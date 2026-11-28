@@ -97,11 +97,12 @@ export function moveTarget(
   relay: Push,
   tree: LiveTree,
   placed: Map<string, NodePatch>,
-  posed: PatchLookup
+  posed: PatchLookup,
+  posed3D: PatchLookup = placed
 ): boolean {
   if (!flagsAnyPart(relay.flags)) return pushSetsTarget(relay.space, relay.flags);
   if (relay.space === 'Node3D') {
-    const local = newTargetLocal(relay, SPACE_3D, tree, placed);
+    const local = newTargetLocal(relay, SPACE_3D, tree, posed3D);
     if (local === null) return false;
     placed.set(relay.target.path, { transform: local });
     return true;

@@ -5,8 +5,12 @@ import {
   type Transform3D,
 } from '../../../../godot/math/transform3d.js';
 import { HARNESS_CAPTURE, replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
-import { physicsTicksThrough, type PhysicsClock } from '../../../../godot/scene/physicsTicks.js';
-import { liveRelayView } from '../../../shared/remotetransform/remoteTransforms.js';
+import { physicsTickCounter } from '../../../../godot/scene/physicsTicks.js';
+import {
+  liveRelayView,
+  type relayRun,
+  type AttachmentListeners,
+} from '../../../shared/remotetransform/remoteTransforms.js';
 import { nodesAMoveReaches } from '../../../shared/remotetransform/relayTree.js';
 import { resolveLiteralOnLiveTree } from '../../../../r3f/nodePathUniqueNames.js';
 import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../../r3f/liveGlobalTransform.js';
@@ -70,12 +74,6 @@ export interface AttachmentFrame {
   seats: NodePatches;
 }
 
-// Consecutive transform flushes only advance a rig after a deferred update (scene_tree.cpp:631-652,701-721).
-const updatesThroughCapture = perObject(
-  (clock: PhysicsClock) =>
-    HARNESS_CAPTURE.frame + 1 + physicsTicksThrough(HARNESS_CAPTURE.frame, HARNESS_CAPTURE.fixedFps, clock)
-);
-
 /** Node::_can_process uses the nearest process owner; the root defaults to pausable (node.cpp:906-933). */
 function processModeOf(tree: LiveTree, path: string): number {
   for (let at: string | null = path; at; at = parentPathOf(at)) {
@@ -105,7 +103,9 @@ function connectionFor(
     processMode: binding.overridePose ? processModeOf(tree, path) : ProcessMode.PROCESS_MODE_INHERIT,
     write: binding.overridePose
       ? (placed) =>
-          binding.external ? relativeTransform3D(globalAt(path, placed), globalAt(skeleton, placed)) : local
+          binding.external
+            ? relativeTransform3D(globalAt(path, placed), globalAt(skeleton, placed))
+            : ((placed.get(path)?.transform as Transform3D | undefined) ?? local)
       : undefined,
     local: binding.external
       ? (pose, placed) =>
@@ -168,7 +168,8 @@ export function writeAttachmentPoses(
   bindings: ReadonlyMap<string, AttachmentBinding>,
   rigAt: (skeleton: LiveLink) => LoadedSkeletonPose,
   driven: ReadonlySet<string>,
-  externalDriver: boolean
+  externalDriver: boolean,
+  prepareRelays?: (listeners: AttachmentListeners) => ReturnType<typeof relayRun>
 ) {
   const seats = new Map<string, NodePatch>();
   const placed = layeredPatches(patches, seats);
@@ -238,8 +239,15 @@ export function writeAttachmentPoses(
           .filter((path) => drivers.has(path))
       : []
   );
+  const relays = prepareRelays?.({
+    drivers: [...drivers.keys()].map((path) => tree.at(path)!),
+    riders: [...rigs.values()].flatMap((rig) =>
+      rig.connections.filter((c) => !c.write).map((c) => tree.at(c.path)!)
+    ),
+    seats,
+  });
   const frames = new Map<string, AttachmentFrame>();
-  const pending = new Set(drivers.keys());
+  const pending = new Set(relays?.entered ?? drivers.keys());
   const signalled = new Set<Rig>();
   const writeOther: WriteOther = (path, bone, transform) => {
     const other = rigs.get(path)!;
@@ -259,7 +267,7 @@ export function writeAttachmentPoses(
       placed,
       phase,
       (connection) => {
-        for (const path of carried(connection)) pending.add(path);
+        for (const path of relays?.moved(tree.at(connection.path)!) ?? carried(connection)) pending.add(path);
       },
       modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target),
       writeOther
@@ -351,46 +359,66 @@ export function writeAttachmentPoses(
     update(rig, 'entry');
   }
 
-  // Equal-valued transform setters also dirty the rig for its next modifier update.
-  const flush = () => {
-    const entered = [...pending];
-    pending.clear();
-    const dirty = new Set(signalled);
-    signalled.clear();
-    replayTransformFlushes(entered, 1, (path) => dirty.add(drivers.get(path)!.notify()));
-    return dirty;
+  const dirty = new Set<Rig>();
+  const changed = new Set<Rig>();
+  const states = new Map<Rig, unknown>();
+  const notify = (path: string) => {
+    const rig = drivers.get(path)!.notify();
+    dirty.add(rig);
+    changed.add(rig);
   };
-  const rigStates = new Map<Rig, unknown>();
-  let previous: unknown;
-  let waves = 0;
-  while (pending.size || signalled.size) {
-    const dirty = flush();
-    for (const rig of dirty) update(rig, waves === 0 ? 'entry' : 'paused');
-    if (!pending.size && !signalled.size) break;
-    for (const rig of dirty) {
-      rigStates.set(rig, [
+  const flush = () => {
+    if (!pending.size) return;
+    const current = [...pending];
+    pending.clear();
+    const next = relays ? relays.flush(current, 1, notify) : replayTransformFlushes(current, 1, notify);
+    for (const path of next) pending.add(path);
+  };
+  const checkpoint = () => {
+    for (const rig of changed) {
+      states.set(rig, [
         rig.loaded.poses.poseTransforms(),
         [...(rig.loaded.result()?.globals ?? [])],
         frames.get(rig.link.path)!.drawn.poseTransforms(),
       ]);
     }
-    const checkpoint = [
-      waves > 0,
+    changed.clear();
+    return [
       [...pending],
+      [...dirty].map((rig) => rig.link.path),
       [...signalled].map((rig) => rig.link.path),
+      relays && [...patches],
       [...seats],
-      [...rigStates.values()],
+      relays?.visualState(),
+      [...states.values()],
     ];
-    if (sameData(previous, checkpoint)) break;
-    previous = checkpoint;
-    if (
-      ++waves >= HARNESS_CAPTURE.frame + 1 &&
-      waves >= updatesThroughCapture(tree.ctx.project.physicsClock)
-    ) {
-      // The last transform flush changes the persistent file pose after skin and riders were sampled.
+  };
+  let first = true;
+  const ticks = physicsTickCounter(HARNESS_CAPTURE.fixedFps, tree.ctx.project.physicsClock);
+  capture: for (let frame = 0; frame <= HARNESS_CAPTURE.frame; frame++) {
+    const count = ticks();
+    for (let step = 0; step <= count; step++) {
+      const idle = step === count;
+      const before = idle && !first ? checkpoint() : undefined;
       flush();
-      break;
+      for (const rig of signalled) dirty.add(rig);
+      signalled.clear();
+      for (const rig of dirty) {
+        update(rig, first ? 'entry' : 'paused');
+        changed.add(rig);
+      }
+      first = false;
+      dirty.clear();
+      for (const rig of signalled) changed.add(rig);
+      flush();
+      if (idle) {
+        const after = before && checkpoint();
+        const queued = pending.size > 0;
+        flush();
+        if (before && sameData(before, after) && (!queued || sameData(after, checkpoint()))) break capture;
+      }
+      if (!dirty.size && !signalled.size && !pending.size) break capture;
     }
   }
-  return { seats, frames };
+  return { seats, frames, relays: relays?.finish() };
 }

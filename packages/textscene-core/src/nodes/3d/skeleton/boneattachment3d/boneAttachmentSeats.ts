@@ -22,7 +22,7 @@ import {
 import { attachmentBindings } from './attachmentBindings.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D } from '../../../../r3f/liveGlobalTransform.js';
-import { liveNodePatches } from '../../../../r3f/liveNodePatches.js';
+import { liveNodePatches, sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { NodePatch, NodePatches } from '../../../../r3f/nodePatch.js';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings.js';
@@ -61,6 +61,7 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   // What each ancestor stands on, held as the property patches the transform walk reads: where a
   // RemoteTransform has moved a node, then each seat of this pass, parents first as the fold runs.
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
+  const attachments = () => sceneAttachments(tree, snapshot);
   const placed = new Map(patches);
   // The global transform of each asked path, and the inverse of each asked parent: the fold visits
   // a parent before its children, so a path's global is final once first asked.
@@ -81,10 +82,11 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
     return inverse;
   };
   tree.fold<void, void>(undefined, (link, _, descend) => {
-    seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats);
+    if (link.step.node.type === 'BoneAttachment3D')
+      seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats, attachments());
     descend();
   });
-  return keptSeats(tree, seats, patches);
+  return seats.size ? keptSeats(tree, seats, attachments()) : seats;
 };
 
 /**
@@ -98,9 +100,9 @@ const previousSeats = perObject(() => new Map<string, PlacedSeat>());
 function keptSeats(
   tree: LiveTree,
   seats: Map<string, PlacedSeat>,
-  patches: NodePatches
+  attachments: ReturnType<typeof attachmentBindings>
 ): Map<string, PlacedSeat> {
-  const frames = seats.size ? attachmentBindings(tree, patches).updates?.frames : undefined;
+  const frames = attachments.updates?.frames;
   for (const [path, seat] of seats) {
     const node = tree.at(path)?.step.node;
     if (!node) continue;
@@ -139,16 +141,16 @@ function seatOf(
   placed: Map<string, NodePatch>,
   globalAt: (path: string) => Transform3D,
   parentInverseAt: (path: string) => Transform3D,
-  seats: Map<string, PlacedSeat>
+  seats: Map<string, PlacedSeat>,
+  attachments: ReturnType<typeof attachmentBindings>
 ): void {
   const node = link.step.node;
-  if (node.type !== 'BoneAttachment3D') return;
   const parent = seatParent(link.path, (node.properties as Node3DProperties).top_level);
-  const binding = attachmentBindings(tree, patches).bindings.get(link.path)!;
+  const binding = attachments.bindings.get(link.path)!;
   const { bone: selection, skeleton } = binding;
   const posed =
     !binding.overridePose && skeleton && (typeof selection === 'string' || selection >= 0)
-      ? posedSkeletonOf(skeleton, tree, patches)
+      ? posedSkeletonOf(skeleton, tree, patches, attachments)
       : null;
   const bone = typeof selection === 'string' ? (posed?.findBone(selection) ?? -1) : selection;
   if (!skeleton || !posed || bone < 0) {

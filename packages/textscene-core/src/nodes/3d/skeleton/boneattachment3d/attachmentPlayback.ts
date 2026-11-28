@@ -1,6 +1,5 @@
 import type { LiveScenePass } from '../../../../r3f/liveScenePass.js';
-import { liveScenePassResults } from '../../../../r3f/liveScenePass.js';
-import { liveNodePatches } from '../../../../r3f/liveNodePatches.js';
+import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
 import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
 import { sameTransform3D } from '../../../../godot/math/transform3d.js';
@@ -10,14 +9,12 @@ import { sameElements } from '../../../../utils/sameElements.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
 import type { AnimatedPose, BonePoses } from '../../skeleton3d/skeletonPose.js';
 import type { BoneSample, SampledSkeleton } from '../../skeleton3d/poseSample.js';
-import { attachmentBindings } from './attachmentBindings.js';
 import type { AttachmentFrame, CarriedDriver } from './attachmentPoseWrites.js';
 
 const NO_FRAMES = new Map<string, AttachmentFrame>();
 
 export const playbackFrames: LiveScenePass<AttachmentFrame> = (tree, snapshot) =>
-  attachmentBindings(tree, liveScenePassResults(liveNodePatches, tree, snapshot)).updates?.frames ??
-  NO_FRAMES;
+  sceneAttachments(tree, snapshot).updates?.frames ?? NO_FRAMES;
 
 /** All tracked rigs and the rigs their rider notifications can reach, in attachment tree order. */
 export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>, roots: ReadonlySet<string>) {

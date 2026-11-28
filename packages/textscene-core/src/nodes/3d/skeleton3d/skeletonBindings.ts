@@ -16,7 +16,7 @@ import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { boneTrackModifier, modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
-import { liveNodePatches } from '../../../r3f/liveNodePatches.js';
+import { liveNodePatches, sceneAttachments } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
 import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
@@ -95,8 +95,9 @@ export function bindMeshesToSkeletons(
   const skins = new Map<string, AutomaticSkin>();
   // Where the nodes stand once a RemoteTransform has moved them, as a modifier reads them.
   const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
+  const attachments = () => sceneAttachments(tree, snapshot);
   tree.fold<void, void>(undefined, ({ step, path }, _, descend) => {
-    const skin = boundSkinOf(step.node, path, tree, placed);
+    const skin = boundSkinOf(step.node, path, tree, placed, attachments);
     if (skin) skins.set(path, skin);
     descend();
   });
@@ -115,7 +116,8 @@ function boundSkinOf(
   node: TscnNode,
   path: string,
   tree: LiveTree,
-  placed: NodePatches
+  placed: NodePatches,
+  attachments: () => ReturnType<typeof attachmentBindings>
 ): AutomaticSkin | undefined {
   if (node.type !== 'MeshInstance3D') return undefined;
   const properties = node.properties as MeshInstance3DProperties;
@@ -123,7 +125,7 @@ function boundSkinOf(
   const skeletonPath = resolveLiteralOnLiveTree(path, properties.skeleton, tree);
   const skeleton = skeletonPath === null ? null : tree.at(skeletonPath);
   if (skeleton?.step.node.type !== 'Skeleton3D') return undefined;
-  return posedSkeletonOf(skeleton, tree, placed).skin;
+  return posedSkeletonOf(skeleton, tree, placed, attachments()).skin;
 }
 
 /**
@@ -156,8 +158,12 @@ const keptPoses = perObject(() => new Map<string, KeptPosed>());
  * node, the modifier nodes and what they read as they were hands back the same posed skeleton, over
  * which the skin runs the poses it holds.
  */
-export function posedSkeletonOf(skeleton: LiveLink, tree: LiveTree, placed: NodePatches): PosedSkeleton {
-  const bindings = attachmentBindings(tree, placed);
+export function posedSkeletonOf(
+  skeleton: LiveLink,
+  tree: LiveTree,
+  placed: NodePatches,
+  bindings = attachmentBindings(tree, placed)
+): PosedSkeleton {
   const loaded = bindings.poses.get(skeleton.path);
   const frame = bindings.updates?.frames.get(skeleton.path);
   const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;

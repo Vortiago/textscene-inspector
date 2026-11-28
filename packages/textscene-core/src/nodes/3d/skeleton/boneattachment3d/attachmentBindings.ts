@@ -148,7 +148,11 @@ class Attachment {
   }
 }
 
-function loadAttachments(tree: LiveTree, patches: NodePatches) {
+export function loadAttachments(
+  tree: LiveTree,
+  patches: NodePatches,
+  prepareRelays?: Parameters<typeof writeAttachmentPoses>[6]
+) {
   const attachments = new Map<string, Attachment>();
   let connection = 0;
   const connect = () => connection++;
@@ -204,7 +208,7 @@ function loadAttachments(tree: LiveTree, patches: NodePatches) {
     externalDriver ||= binding.external;
   }
   const updates = driven.size
-    ? writeAttachmentPoses(tree, patches, bindings, rigAt, driven, externalDriver)
+    ? writeAttachmentPoses(tree, patches, bindings, rigAt, driven, externalDriver, prepareRelays)
     : undefined;
   const poses = new Map<string, LoadedPose>();
   for (const [path, rig] of loading) {

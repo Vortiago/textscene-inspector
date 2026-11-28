@@ -1,6 +1,6 @@
 import type { TscnNode } from '../../../parser/types.js';
 import { identityTransform3D, sameTransform3D, type Transform3D } from '../../../godot/math/transform3d.js';
-import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry.js';
+import { poseModifierOf } from '../../../r3f/nodeComponentRegistrations.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
@@ -45,7 +45,7 @@ export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNod
   tree.fold<void, void>(
     undefined,
     (link) => {
-      const reader = nodeComponentRegistry.poseModifierOf(link.step.node.type);
+      const reader = poseModifierOf(link.step.node.type);
       if (reader) children.push({ link, reader });
     },
     skeleton

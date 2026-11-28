@@ -26,7 +26,8 @@ With `override_pose` on, the attachment writes its transform to the bone. An ext
 converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`). The default paused
 preview runs the queued transform changes and the skeleton updates they cause. A rider can carry another
 driver, so a chain can take several updates to settle. A moving cycle shows the last skin and rider poses
-at the reference capture frame.
+at the reference capture frame. A rider can carry a RemoteTransform3D that moves an ordinary
+parent or a second driver. The transform queue places the target and updates the bone from that position.
 
 During bone-track playback, each skeleton runs its modifiers and then calls the connected attachments
 in order. A rider connected before the driver sees the pose at that point in the signal. A later rider

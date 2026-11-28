@@ -49,6 +49,10 @@ while the playhead is held. Each skeleton update runs the modifiers and dispatch
 in connection order before skinning
 (`bone_attachment_3d.cpp:269-321`, `skeleton_3d.cpp:336-413`).
 
+When a relay and a driven skeleton read or move the same branch, the placement pass runs their
+transform notifications together. The logical and drawn patches, skins, seats and inspector then
+read the same result. An independent relay keeps its own transform replay.
+
 ## Considered Options
 
 - **Compose the sub-scenes into the parse, then run the passes.** Rejected. Sub-scenes load lazily
