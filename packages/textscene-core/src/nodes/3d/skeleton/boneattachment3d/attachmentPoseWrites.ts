@@ -63,6 +63,9 @@ export interface AttachmentFrame {
   otherTargets: readonly string[];
   filePose(): BonePoses;
   carried: readonly CarriedDriver[];
+  notifications: readonly string[];
+  relayTargets: readonly string[];
+  relays?: ReturnType<typeof relayRun>;
   sample(
     persistent: BonePoses,
     active: Map<string, NodePatch>,
@@ -192,7 +195,8 @@ export function writeAttachmentPoses(
     children.set(link.path, nodes);
     return nodes;
   };
-  const readsScene = externalDriver || [...driven].some((path) => modifiersAt(tree.at(path)!).length > 0);
+  const readsScene =
+    !!prepareRelays || externalDriver || [...driven].some((path) => modifiersAt(tree.at(path)!).length > 0);
   for (const [path, binding] of bindings) {
     const { skeleton, heldLocal } = binding;
     if (!readsScene && (!skeleton || !driven.has(skeleton.path))) continue;
@@ -277,6 +281,10 @@ export function writeAttachmentPoses(
       previous.modifiers = modifiers;
       return;
     }
+    const notifications = rig.connections
+      .filter((c) => !c.write)
+      .flatMap((c) => relays?.moved(tree.at(c.path)!) ?? carried(c));
+    const route = relays?.route(notifications);
     let inputs: unknown;
     frames.set(rig.link.path, {
       playbackInputs() {
@@ -288,6 +296,8 @@ export function writeAttachmentPoses(
           rig.link.path,
           ...rig.connections.map((c) => c.path),
           ...this.carried.map((driver) => driver.path),
+          ...(route?.sources ?? []),
+          ...this.relayTargets,
           ...reads,
         ]);
         const transforms = new Map<string, unknown>();
@@ -310,6 +320,8 @@ export function writeAttachmentPoses(
           ]),
           this.carried.map((driver) => [driver.path, driver.target]),
           this.modifiers.nodes.map((node) => [node.type, node.properties]),
+          route?.sources.map((path) => [path, tree.at(path)!.step.node.properties]),
+          this.relayTargets,
           reads,
           [...transforms],
         ];
@@ -320,9 +332,10 @@ export function writeAttachmentPoses(
       seats,
       filePose: () => rig.loaded.afterModifiers([]),
       otherTargets: rig.connections.flatMap((connection) => connection.otherTarget ?? []),
-      carried: rig.connections
-        .filter((c) => !c.write)
-        .flatMap((c) => carried(c).map((path) => drivers.get(path)!)),
+      notifications,
+      carried: (route?.drivers ?? notifications).map((path) => drivers.get(path)!),
+      relayTargets: route?.targets ?? [],
+      relays,
       sample(persistent, active, raw, writeOther) {
         if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
         const poses = persistent.copy();

@@ -31,7 +31,7 @@ import {
 } from '../../../r3f/animation/trackTargets';
 import { GODOT_EULER_ORDER } from '../../../r3f/animation/restPoseTracks';
 import { useAnimatedValueRegistry } from '../../../r3f/contexts/AnimatedValueContext';
-import { useAnimatedBonePoses } from '../../../r3f/contexts/AnimatedBonePosesContext';
+import { useBoneTransport } from '../../../r3f/contexts/AnimatedBonePosesContext';
 import {
   attachmentsForClip,
   attachmentClips,
@@ -231,7 +231,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   );
   const boneClip = useMemo(() => projectBones?.(frames) ?? null, [projectBones, frames]);
   usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);
-  usePushedWrites(useAnimatedBonePoses(), boneClip, isPlaying, actionsRef);
+  usePushedWrites(useBoneTransport(), boneClip, isPlaying, actionsRef);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)} userData={{ nodeType: 'AnimationPlayer' }}>

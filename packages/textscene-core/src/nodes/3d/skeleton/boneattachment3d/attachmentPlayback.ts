@@ -2,14 +2,14 @@ import type { LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
 import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
-import { sameTransform3D } from '../../../../godot/math/transform3d.js';
+import { sameTransform3D, type Transform3D } from '../../../../godot/math/transform3d.js';
 import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
 import { sameData } from '../../../../utils/sameData.js';
 import { sameElements } from '../../../../utils/sameElements.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
 import type { AnimatedPose, BonePoses } from '../../skeleton3d/skeletonPose.js';
-import type { BoneSample, SampledSkeleton } from '../../skeleton3d/poseSample.js';
-import type { AttachmentFrame, CarriedDriver } from './attachmentPoseWrites.js';
+import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../skeleton3d/poseSample.js';
+import type { AttachmentFrame } from './attachmentPoseWrites.js';
 
 const NO_FRAMES = new Map<string, AttachmentFrame>();
 
@@ -29,9 +29,9 @@ export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>,
 }
 
 /** The clip keeps its history when a rebuilt tree supplies equivalent pose inputs. */
-export function attachmentClips(clip: PushedClip<BoneSample>) {
+export function attachmentClips(clip: PushedClip<BoneTransport>) {
   let playing: ReturnType<typeof playAttachments> | undefined;
-  return (frames?: ReadonlyMap<string, AttachmentFrame>): PushedClip<BoneSample> => {
+  return (frames?: ReadonlyMap<string, AttachmentFrame>): PushedClip<BoneTransport> => {
     if (!frames?.size) {
       playing = undefined;
       return clip;
@@ -48,13 +48,23 @@ export function attachmentClips(clip: PushedClip<BoneSample>) {
   };
 }
 
-function playAttachments(clip: PushedClip<BoneSample>, frames: ReadonlyMap<string, AttachmentFrame>) {
+function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<string, AttachmentFrame>) {
   let sampledAt: number | undefined;
   let returnPass = false;
   const active = new Map<string, NodePatch>();
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
-  const pending = new Set<CarriedDriver>();
+  const pending = new Set<string>();
+  const seen = new Map<string, Transform3D>();
+  let outputs = new Map<string, Transform3D>();
+  const planFor = (next: ReadonlyMap<string, AttachmentFrame>) => {
+    const all = [...next.values()];
+    const drivers = new Map(all.flatMap((frame) => frame.carried.map((d) => [d.path, d] as const)));
+    const targets = new Set(all.flatMap((frame) => frame.relayTargets));
+    const relays = targets.size ? all[0]?.relays?.playback(active, seen, targets) : undefined;
+    return { drivers, relays };
+  };
+  let plan = planFor(frames);
   const signalled = new Set<string>();
   const poseOf = (path: string) => {
     let pose = persistent.get(path);
@@ -71,22 +81,40 @@ function playAttachments(clip: PushedClip<BoneSample>, frames: ReadonlyMap<strin
       signalled.add(target);
     });
     if (sample.drawn.didWrite) {
-      for (const driver of frame.carried) pending.add(driver);
+      for (const path of frame.notifications) pending.add(path);
     }
     return sample;
   };
-  const advance = (publish?: (path: string, sample: SampledSkeleton) => void) => {
+  type Publish = (path: string, value: BoneTransport) => void;
+  const display = (publish?: Publish) => {
+    if (!plan.relays) return;
+    const next = plan.relays.locals();
+    for (const [path, local] of next) {
+      const previous = outputs.get(path);
+      if (previous && sameTransform3D(previous, local)) continue;
+      publish?.(relayLocalKey(path), local);
+    }
+    outputs = next;
+  };
+  const advance = (publish?: Publish) => {
     if (!pending.size && !signalled.size) return;
     const queue = [...pending];
     pending.clear();
     const due = [...signalled];
     signalled.clear();
+    const previousLocals = plan.relays && new Map(active);
+    const previousVisuals = plan.relays && new Map(seen);
     const dirty = new Map(due.map((path) => [path, poseOf(path).copy()]));
-    replayTransformFlushes(queue, 1, (driver) => {
+    const write = (path: string) => {
+      const driver = plan.drivers.get(path)!;
       const pose = poseOf(driver.target);
       if (!dirty.has(driver.target)) dirty.set(driver.target, pose.copy());
       driver.write(pose, active);
-    });
+    };
+    const nextQueue = plan.relays
+      ? plan.relays.flush(queue, 3, write)
+      : replayTransformFlushes(queue, 1, write);
+    for (const path of nextQueue) pending.add(path);
     let changed = false;
     for (const [path, before] of dirty) {
       const last = held.get(path);
@@ -102,12 +130,17 @@ function playAttachments(clip: PushedClip<BoneSample>, frames: ReadonlyMap<strin
       }
       changed ||= !before.samePose(poseOf(path));
     }
+    if (publish) display(publish);
+    if (previousLocals && previousVisuals)
+      changed ||=
+        !sameEntries(previousLocals, active, sameData) ||
+        !sameEntries(previousVisuals, seen, sameTransform3D);
     if (!changed && sameElements(queue, [...pending]) && sameElements(due, [...signalled])) {
       pending.clear();
       signalled.clear();
     }
   };
-  const projected: PushedClip<BoneSample> = {
+  const projected: PushedClip<BoneTransport> = {
     name: clip.name,
     advanceHeld: advance,
     sample(time, out, returning) {
@@ -115,6 +148,8 @@ function playAttachments(clip: PushedClip<BoneSample>, frames: ReadonlyMap<strin
       if (!out.size) {
         sampledAt = undefined;
         active.clear();
+        outputs.clear();
+        seen.clear();
         persistent.clear();
         signalled.clear();
         held.clear();
@@ -127,10 +162,14 @@ function playAttachments(clip: PushedClip<BoneSample>, frames: ReadonlyMap<strin
         advance();
         for (const path of frames.keys()) {
           const raw = out.get(path);
-          if (raw && !('drawn' in raw)) held.set(path, update(path, raw));
+          if (raw && !('drawn' in raw) && !('origin' in raw)) held.set(path, update(path, raw));
         }
       }
       for (const [path, sample] of held) out.set(path, sample);
+      if (plan.relays) {
+        display();
+        for (const [path, relayLocal] of outputs) out.set(relayLocalKey(path), relayLocal);
+      }
     },
   };
   return {
@@ -147,14 +186,7 @@ function playAttachments(clip: PushedClip<BoneSample>, frames: ReadonlyMap<strin
         )
           return false;
       }
-      if (pending.size) {
-        const byPath = new Map(
-          [...next.values()].flatMap((frame) => frame.carried.map((d) => [d.path, d] as const))
-        );
-        const previous = [...pending];
-        pending.clear();
-        for (const driver of previous) pending.add(byPath.get(driver.path)!);
-      }
+      plan = planFor(next);
       frames = next;
       return true;
     },

@@ -67,6 +67,15 @@ export const readCopyTransformModifier: PoseModifierReader = (node, world) => {
   };
 };
 
+readCopyTransformModifier.nodeTargets = (node) => {
+  const { active, settings } = node.properties as CopyTransformModifier3DProperties;
+  return active
+    ? settings
+        .filter((setting) => setting.referenceType === REFERENCE_NODE && setting.referenceNode)
+        .map((setting) => setting.referenceNode)
+    : [];
+};
+
 /** `BoneConstraint3D::_process_modification` for one setting: a skip for each missing part. */
 function editWithSetting(poses: BonePoses, world: ModifierWorld, setting: CopyTransformSetting): void {
   if (!(setting.amount > 0)) return;

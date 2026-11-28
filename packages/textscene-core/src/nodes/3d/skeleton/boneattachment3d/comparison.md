@@ -35,7 +35,8 @@ and the skin see the written bone (`bone_attachment_3d.cpp:294-321`, `skeleton_3
 A rider can carry a driver on the same skeleton or on another one. On each draw the preview flushes
 the queued driver transforms before the next bone-track sample. Holding a seek lets those transforms
 settle across draws. An induced update runs the target modifier on the new bone pose and moves its
-riders, even when the playhead stays at the same time.
+riders, even when the playhead stays at the same time. A carried RemoteTransform3D pushes its
+target through the same transform queue, including a target that carries another driver.
 A self-driving cycle runs once per preview draw. Godot can also advance it on a physics tick.
 Stopping preview playback restores the paused file pose.
 

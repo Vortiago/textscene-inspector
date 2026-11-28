@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
-import type { BoneSample } from '../../skeleton3d/poseSample';
+import type { BoneTransport } from '../../skeleton3d/poseSample';
 import { attachmentsForClip, attachmentClips, playbackFrames } from './attachmentPlayback';
 import '../copytransformmodifier3d/index.r3f';
 
@@ -42,7 +42,7 @@ function projected(scene: string, channels: readonly (readonly [string, number])
         out.set('Root/' + name, new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
     },
   })(plan);
-  const out = new Map<string, BoneSample>();
+  const out = new Map<string, BoneTransport>();
   const advance = (time?: number) => {
     if (time !== undefined) {
       out.clear();
@@ -98,7 +98,7 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
           out.set(key, new Map([['b0', { position: [{ x: 7, y: 0, z: 0 }] }]]));
         },
       })(attachmentsForClip(all, roots));
-      const out = new Map<string, BoneSample>();
+      const out = new Map<string, BoneTransport>();
       let time = 0;
       const drive = (name: string) => {
         key = 'Root/' + name;
@@ -136,7 +136,7 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
         },
       })(plan);
       return (time: number) => {
-        const out = new Map<string, BoneSample>();
+        const out = new Map<string, BoneTransport>();
         clip.sample(time, out, false);
         const result = out.get('Root/A')!;
         if (!('drawn' in result)) throw new Error('Expected the passive rig attachment sample');
@@ -196,7 +196,7 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
         out.set('Root/A', new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]));
       },
     });
-    const out = new Map<string, BoneSample>();
+    const out = new Map<string, BoneTransport>();
     const from = (text: string) => {
       const clip = project(
         attachmentsForClip(runPass(playbackFrames, liveTreeOfText(text)), new Set(['Root/A']))

@@ -52,7 +52,8 @@ import {
   useLiveStepOf,
   type SharedLiveTree,
 } from './useLiveSceneTree.js';
-import { useLiveDrawnNode } from './liveNodePatches.js';
+import { RelayTarget } from './animation/RelayTarget.js';
+import { useDispatchedNode } from './liveNodePatches.js';
 import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
 import { resolveInstancePath } from '../resources/SubResourceResolver.js';
 import { useInstancedScene } from './hooks/useInstancedScene.js';
@@ -276,7 +277,7 @@ function PlainNode({
 }: PlainNodeProps): ReactNode {
   // A RemoteTransform target and a path-mode CSGPolygon3D read what the live scene passes bind
   // at their path, since a sub-scene's node is shared by every instance of it (ADR-0060).
-  const node = useLiveDrawnNode(authored, path);
+  const { node, followsRelay } = useDispatchedNode(authored, path);
   const ownOrder = useTreeOrder();
   const inlineBase = inlineChildrenOrder ?? ownOrder;
   const inlineOrders = useMemo(
@@ -384,6 +385,7 @@ function PlainNode({
                 </ParentTypeProvider>
               </CanvasRootScope>
             </TopLevelScope>
+            {followsRelay && <RelayTarget path={path} node={node} />}
           </group>
         </VisibilityParentScope>
       </NodePathProvider>

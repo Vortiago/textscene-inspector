@@ -8,3 +8,7 @@ export interface SampledSkeleton {
 }
 
 export type BoneSample = AnimatedPose | SampledSkeleton;
+
+/** The local node transform a relay pushes as a consequence of a bone track. */
+export type BoneTransport = BoneSample | Transform3D;
+export const relayLocalKey = (path: string) => '\0relay:' + path;
