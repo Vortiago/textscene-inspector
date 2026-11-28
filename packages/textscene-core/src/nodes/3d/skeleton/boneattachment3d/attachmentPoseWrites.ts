@@ -39,6 +39,7 @@ interface Connection {
   path: string;
   bone: number;
   order: number;
+  otherTarget?: string;
   processMode: number;
   write?: (placed: PatchLookup) => Transform3D;
   local: (pose: Transform3D, placed: PatchLookup) => Transform3D;
@@ -49,10 +50,18 @@ export interface CarriedDriver {
   write(pose: BonePoses, seats: NodePatches): void;
 }
 
+type WriteOther = (path: string, bone: number, transform: Transform3D) => void;
+
 export interface AttachmentFrame {
+  otherTargets: readonly string[];
   filePose(): BonePoses;
   carried: readonly CarriedDriver[];
-  sample(persistent: BonePoses, active: Map<string, NodePatch>, raw?: AnimatedPose): SampledSkeleton;
+  sample(
+    persistent: BonePoses,
+    active: Map<string, NodePatch>,
+    raw?: AnimatedPose,
+    writeOther?: WriteOther
+  ): SampledSkeleton;
   drawn: BonePoses;
   modifiers: Modifiers;
   seats: NodePatches;
@@ -89,7 +98,7 @@ function connectionFor(
   return {
     path,
     bone,
-    order: binding.connectedBeforeEntry ?? Infinity,
+    order: binding.emitters?.get(binding.skeleton!) ?? Infinity,
     processMode: binding.overridePose ? processModeOf(tree, path) : ProcessMode.PROCESS_MODE_INHERIT,
     write: binding.overridePose
       ? (placed) =>
@@ -118,7 +127,8 @@ function dispatch(
   placed: PatchLookup,
   phase: 'entry' | 'paused' | 'playing',
   onPausedRide?: (connection: Connection) => void,
-  persist?: (bone: number, transform: Transform3D) => void
+  persist?: (bone: number, transform: Transform3D) => void,
+  writeOther?: WriteOther
 ) {
   for (const connection of connections) {
     if (connection.write) {
@@ -131,8 +141,11 @@ function dispatch(
       )
         continue;
       const target = connection.write(placed);
-      pose.setGlobalPose(connection.bone, target);
-      persist?.(connection.bone, target);
+      if (connection.otherTarget) writeOther?.(connection.otherTarget, connection.bone, target);
+      else {
+        pose.setGlobalPose(connection.bone, target);
+        persist?.(connection.bone, target);
+      }
     } else {
       ride(connection, pose, seats, placed);
       onPausedRide?.(connection);
@@ -157,6 +170,14 @@ export function writeAttachmentPoses(
   const seats = new Map<string, NodePatch>();
   const placed = layeredPatches(patches, seats);
   const rigs = new Map<string, Rig>();
+  const rigFor = (link: LiveLink): Rig => {
+    let rig = rigs.get(link.path);
+    if (!rig) {
+      rig = { link, loaded: rigAt(link), connections: [] };
+      rigs.set(link.path, rig);
+    }
+    return rig;
+  };
   const drivers = new Map<string, CarriedDriver & { notify(): Rig }>();
   // A modifier on a driven rig can read a follower in a different branch.
   const children = new Map<string, ReturnType<typeof modifierNodesOf>>();
@@ -176,18 +197,24 @@ export function writeAttachmentPoses(
     const loaded = rigAt(skeleton);
     const bone = typeof binding.bone === 'string' ? loaded.findBone(binding.bone) : binding.bone;
     if (loaded.nameAt(bone) === undefined) continue;
-    const rig = rigs.get(skeleton.path) ?? { link: skeleton, loaded, connections: [] };
-    rigs.set(skeleton.path, rig);
+    const rig = rigFor(skeleton);
     const properties = patchedNode(tree.at(path)!.step.node, placed.get(path)).properties as Node3DProperties;
     const connection = connectionFor(tree, path, skeleton.path, binding, bone, properties);
-    rig.connections.push(connection);
     const { write } = connection;
+    if (!write || !binding.boundBeforeEntry || binding.emitters?.has(skeleton))
+      rig.connections.push(connection);
+    if (write && binding.emitters) {
+      for (const [emitter, order] of binding.emitters) {
+        if (emitter.path !== skeleton.path)
+          rigFor(emitter).connections.push({ ...connection, order, otherTarget: skeleton.path });
+      }
+    }
     if (write) {
       const notify = () => {
         loaded.setGlobalPose(bone, write(placed));
         return rig;
       };
-      if (binding.connectedBeforeEntry === undefined) notify();
+      if (!binding.boundBeforeEntry) notify();
       drivers.set(path, {
         notify,
         target: skeleton.path,
@@ -209,6 +236,12 @@ export function writeAttachmentPoses(
   );
   const frames = new Map<string, AttachmentFrame>();
   const pending = new Set(drivers.keys());
+  const signalled = new Set<Rig>();
+  const writeOther: WriteOther = (path, bone, transform) => {
+    const other = rigs.get(path)!;
+    other.loaded.setGlobalPose(bone, transform);
+    signalled.add(other);
+  };
   const update = (rig: Rig, phase: 'entry' | 'paused') => {
     const nodes = modifiersAt(rig.link);
     const previous = frames.get(rig.link.path);
@@ -224,7 +257,8 @@ export function writeAttachmentPoses(
       (connection) => {
         for (const path of carried(connection)) pending.add(path);
       },
-      modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target)
+      modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target),
+      writeOther
     );
     if (previous) {
       previous.drawn = drawn;
@@ -236,10 +270,11 @@ export function writeAttachmentPoses(
       modifiers,
       seats,
       filePose: () => rig.loaded.afterModifiers([]),
+      otherTargets: rig.connections.flatMap((connection) => connection.otherTarget ?? []),
       carried: rig.connections
         .filter((c) => !c.write)
         .flatMap((c) => carried(c).map((path) => drivers.get(path)!)),
-      sample(persistent, active, raw) {
+      sample(persistent, active, raw, writeOther) {
         if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
         const poses = persistent.copy();
         persistent.didWrite = false;
@@ -256,7 +291,8 @@ export function writeAttachmentPoses(
             sampled,
             'playing',
             undefined,
-            nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target)
+            nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target),
+            writeOther
           );
           persistent.didWrite = false;
         }
@@ -278,17 +314,18 @@ export function writeAttachmentPoses(
   const flush = () => {
     const entered = [...pending];
     pending.clear();
-    const dirty = new Set<Rig>();
+    const dirty = new Set(signalled);
+    signalled.clear();
     replayTransformFlushes(entered, 1, (path) => dirty.add(drivers.get(path)!.notify()));
     return dirty;
   };
   const rigStates = new Map<Rig, unknown>();
   let previous: unknown;
   let waves = 0;
-  while (pending.size) {
+  while (pending.size || signalled.size) {
     const dirty = flush();
     for (const rig of dirty) update(rig, waves === 0 ? 'entry' : 'paused');
-    if (!pending.size) break;
+    if (!pending.size && !signalled.size) break;
     for (const rig of dirty) {
       rigStates.set(rig, [
         rig.loaded.poses.poseTransforms(),
@@ -296,7 +333,13 @@ export function writeAttachmentPoses(
         frames.get(rig.link.path)!.drawn.poseTransforms(),
       ]);
     }
-    const checkpoint = [waves > 0, [...pending], [...seats], [...rigStates.values()]];
+    const checkpoint = [
+      waves > 0,
+      [...pending],
+      [...signalled].map((rig) => rig.link.path),
+      [...seats],
+      [...rigStates.values()],
+    ];
     if (sameData(previous, checkpoint)) break;
     previous = checkpoint;
     if (

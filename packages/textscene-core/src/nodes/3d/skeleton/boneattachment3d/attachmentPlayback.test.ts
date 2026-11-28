@@ -64,6 +64,64 @@ function projected(scene: string, channels: readonly (readonly [string, number])
 }
 
 describe('a clip carrying an external bone driver', () => {
+  it.each([
+    ['B', ['A']],
+    ['C', ['A', 'B']],
+    ['A', ['A']],
+  ] as const)(
+    'keeps the signal emitters when instance setters retarget the driver to %s',
+    (target, sources) => {
+      const base =
+        start +
+        rig('A') +
+        writer('Driver', 'A', '..', 1).replace('use_external_skeleton = true\n', '') +
+        follower('Tip', 'A') +
+        rig('B') +
+        follower('Tip', 'B') +
+        rig('C') +
+        follower('Tip', 'C');
+      const retarget = (resource: string, name: string) => `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://${resource}.tscn" id="Child"]
+[node name="Root" instance=ExtResource("Child")]
+[node name="Driver" parent="A" index="0"]
+use_external_skeleton = true
+external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
+`;
+      const tree = liveTreeOfText(retarget(target === 'C' ? 'middle' : 'base', target), {
+        'res://base.tscn': base,
+        'res://middle.tscn': retarget('base', 'B'),
+      });
+      const all = runPass(playbackFrames, tree);
+      const path = 'Root/' + target;
+      let key = path;
+      const roots = new Set([path, ...sources.map((name) => 'Root/' + name)]);
+      const clip = clipWithAttachments(
+        {
+          name: 'move',
+          sample(_t, out) {
+            out.set(key, new Map([['b0', { position: [{ x: 7, y: 0, z: 0 }] }]]));
+          },
+        },
+        attachmentsForClip(all, roots)
+      );
+      const out = new Map<string, BoneSample>();
+      const drive = (name: string) => {
+        key = 'Root/' + name;
+        out.clear();
+        clip.sample(0, out, false);
+        clip.advanceHeld?.((at, pose) => out.set(at, pose));
+        const sample = out.get(path)!;
+        if (!('drawn' in sample)) throw new Error('Missing attachment sample');
+        return sample.locals.get(path + '/Tip')!.origin.x;
+      };
+      for (const source of sources) {
+        expect(drive(target)).toBe(target === 'A' ? 1 : 7);
+        expect(drive(source)).toBe(1);
+      }
+      expect(all.get(path)!.drawn.globalPose(0).origin.x).toBe(1);
+    }
+  );
+
   it('starts a newly selected clip from file seats on a tracked passive rig', () => {
     const aCopy = bCopies
       .replace('parent="B"', 'parent="A"')

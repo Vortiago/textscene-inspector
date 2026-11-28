@@ -22,7 +22,10 @@ export const playbackFrames: LiveScenePass<AttachmentFrame> = (tree, snapshot) =
 export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>, roots: ReadonlySet<string>) {
   const reached = new Set(roots);
   for (const path of reached) {
-    for (const driver of frames.get(path)?.carried ?? []) reached.add(driver.target);
+    const frame = frames.get(path);
+    if (!frame) continue;
+    for (const target of frame.otherTargets) reached.add(target);
+    for (const driver of frame.carried) reached.add(driver.target);
   }
   return new Map([...frames].filter(([path]) => reached.has(path)));
 }
@@ -37,6 +40,7 @@ export function clipWithAttachments(
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
   const pending = new Set<CarriedDriver>();
+  const signalled = new Set<string>();
   const poseOf = (path: string) => {
     let pose = persistent.get(path);
     if (!pose) {
@@ -47,17 +51,22 @@ export function clipWithAttachments(
   };
   const update = (path: string, raw?: AnimatedPose) => {
     const frame = frames.get(path)!;
-    const sample = frame.sample(poseOf(path), active, raw);
+    const sample = frame.sample(poseOf(path), active, raw, (target, bone, transform) => {
+      poseOf(target).setGlobalPose(bone, transform);
+      signalled.add(target);
+    });
     if (sample.drawn.didWrite) {
       for (const driver of frame.carried) pending.add(driver);
     }
     return sample;
   };
   const advance = (publish?: (path: string, sample: SampledSkeleton) => void) => {
-    if (!pending.size) return;
+    if (!pending.size && !signalled.size) return;
     const queue = [...pending];
     pending.clear();
-    const dirty = new Map<string, BonePoses>();
+    const due = [...signalled];
+    signalled.clear();
+    const dirty = new Map(due.map((path) => [path, poseOf(path).copy()]));
     replayTransformFlushes(queue, 1, (driver) => {
       const pose = poseOf(driver.target);
       if (!dirty.has(driver.target)) dirty.set(driver.target, pose.copy());
@@ -78,7 +87,10 @@ export function clipWithAttachments(
       }
       changed ||= !before.samePose(poseOf(path));
     }
-    if (!changed && sameElements(queue, [...pending])) pending.clear();
+    if (!changed && sameElements(queue, [...pending]) && sameElements(due, [...signalled])) {
+      pending.clear();
+      signalled.clear();
+    }
   };
   return {
     name: clip.name,
@@ -88,6 +100,7 @@ export function clipWithAttachments(
       if (!out.size) {
         active.clear();
         persistent.clear();
+        signalled.clear();
         held.clear();
         pending.clear();
         return;

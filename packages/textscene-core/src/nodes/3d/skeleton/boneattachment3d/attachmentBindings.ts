@@ -17,7 +17,8 @@ export interface AttachmentBinding {
   bone: number | string;
   external: boolean;
   heldLocal?: Transform3D;
-  connectedBeforeEntry?: number;
+  boundBeforeEntry: boolean;
+  emitters?: ReadonlyMap<LiveLink, number>;
 }
 
 type Load = ReturnType<typeof attachmentLoad>;
@@ -25,7 +26,8 @@ type Load = ReturnType<typeof attachmentLoad>;
 class Attachment {
   private readonly state: AttachmentSettings;
   private heldLocal?: Transform3D;
-  private connectedBeforeEntry?: number;
+  private bound = false;
+  private emitters?: Map<LiveLink, number>;
   private cachedExternal: LiveLink | null = null;
   readonly layers;
 
@@ -72,10 +74,16 @@ class Attachment {
       case 'useExternalSkeleton':
         this.state.useExternalSkeleton = write.value;
         if (write.value) {
+          const addressed = this.skeleton(load);
+          if (this.bound && addressed) this.emitters?.delete(addressed);
           const external = this.updateExternal(load);
           const rig = external && load.canReach(external) ? this.poses(external) : null;
           if (rig && this.state.boneIdx < 0) this.state.boneIdx = rig.findBone(this.state.boneName);
-          this.connectedBeforeEntry = rig && this.state.boneIdx >= 0 ? this.connect() : undefined;
+          this.bound = !!rig && this.state.boneIdx >= 0;
+          if (this.bound && external) {
+            this.emitters ??= new Map();
+            if (!this.emitters.has(external)) this.emitters.set(external, this.connect());
+          }
         }
         break;
     }
@@ -83,17 +91,15 @@ class Attachment {
 
   result(): AttachmentBinding {
     const skeleton = this.state.useExternalSkeleton ? this.updateExternal() : this.skeleton();
-    const bone =
-      this.connectedBeforeEntry === undefined && this.state.boneIdx < 0
-        ? this.state.boneName
-        : this.state.boneIdx;
+    const bone = !this.bound && this.state.boneIdx < 0 ? this.state.boneName : this.state.boneIdx;
     return {
       skeleton,
       bone,
       overridePose: this.state.overridePose,
       external: this.state.useExternalSkeleton,
       heldLocal: this.heldLocal,
-      connectedBeforeEntry: this.connectedBeforeEntry,
+      boundBeforeEntry: this.bound,
+      emitters: this.emitters,
     };
   }
 
