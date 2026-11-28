@@ -50,20 +50,15 @@ export interface CarriedDriver {
 }
 
 export interface AttachmentFrame {
-  release(active: Map<string, NodePatch>): void;
+  filePose(): BonePoses;
   carried: readonly CarriedDriver[];
-  sample(
-    raw: AnimatedPose | undefined,
-    incoming: Iterable<CarriedDriver>,
-    active: Map<string, NodePatch>
-  ): SampledSkeleton;
+  sample(persistent: BonePoses, active: Map<string, NodePatch>, raw?: AnimatedPose): SampledSkeleton;
   drawn: BonePoses;
   modifiers: Modifiers;
   seats: NodePatches;
 }
 
-// scene_tree.cpp:631-652,701-721. Adjacent transform flushes with no deferred skeleton
-// update between them cannot advance an attachment a second time.
+// Consecutive transform flushes only advance a rig after a deferred update (scene_tree.cpp:631-652,701-721).
 const updatesThroughCapture = perObject(
   (clock: PhysicsClock) =>
     HARNESS_CAPTURE.frame + 1 + physicsTicksThrough(HARNESS_CAPTURE.frame, HARNESS_CAPTURE.fixedFps, clock)
@@ -115,8 +110,7 @@ function ride(connection: Connection, pose: BonePoses, seats: Map<string, NodePa
   seats.set(connection.path, { transform: connection.local(pose.globalPose(connection.bone), placed) });
 }
 
-/** `skeleton_updated` visits connections in order. The default paused tree keeps each
- * driver's override dirty from entry. Playing a clip clears it in the internal process. */
+/** The internal process rearms drivers before their next ordered `skeleton_updated` callback. */
 function dispatch(
   connections: readonly Connection[],
   pose: BonePoses,
@@ -241,28 +235,37 @@ export function writeAttachmentPoses(
       drawn,
       modifiers,
       seats,
-      release(active) {
-        for (const connection of rig.connections) active.delete(connection.path);
-      },
+      filePose: () => rig.loaded.afterModifiers([]),
       carried: rig.connections
         .filter((c) => !c.write)
         .flatMap((c) => carried(c).map((path) => drivers.get(path)!)),
-      sample(raw, incoming, active) {
-        const poses = rig.loaded.afterModifiers([]);
-        for (const driver of incoming) driver.write(poses, active);
-        if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(poses);
+      sample(persistent, active, raw) {
+        if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
+        const poses = persistent.copy();
+        persistent.didWrite = false;
         const sampled = layeredPatches(placed, active);
         const modifiers = this.modifiers.reads.length
           ? modifiersOf(rig.link, tree, sampled, nodes)
           : this.modifiers;
         applyModifiers(poses, modifiers.edits);
-        if (poses.didWrite) dispatch(rig.connections, poses, active, sampled, 'playing');
+        if (poses.didWrite) {
+          dispatch(
+            rig.connections,
+            poses,
+            active,
+            sampled,
+            'playing',
+            undefined,
+            nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target)
+          );
+          persistent.didWrite = false;
+        }
         const locals = new Map<string, Transform3D>();
         for (const connection of rig.connections) {
           const local = sampled.get(connection.path)?.transform;
           if (!connection.write && local) locals.set(connection.path, local as Transform3D);
         }
-        return { drawn: poses, local: (path) => locals.get(path) };
+        return { drawn: poses, locals };
       },
     });
   };
@@ -271,8 +274,7 @@ export function writeAttachmentPoses(
     update(rig, 'entry');
   }
 
-  // A queued transform dirties its skeleton even at an identical position. Each
-  // dirty rig updates once, including its modifiers, before the next notification.
+  // Equal-valued transform setters also dirty the rig for its next modifier update.
   const flush = () => {
     const entered = [...pending];
     pending.clear();

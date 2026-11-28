@@ -198,7 +198,7 @@ function makePosed(
     if (pose !== preparedFor) {
       preparedFor = pose;
       if (frame) {
-        sample = pose ? frame.sample(pose, [], new Map()) : undefined;
+        sample = pose ? frame.sample(frame.filePose(), new Map(), pose) : undefined;
       } else {
         poseUnder(
           poses,
@@ -213,11 +213,11 @@ function makePosed(
     globalPose: (bone) => (frame?.drawn ?? prepare(null)).globalPose(bone),
     globalPoseUnder: (bone, pose) => (!pose && frame ? frame.drawn : prepare(pose)).globalPose(bone),
     attachmentLocal: (path, pose) => {
-      if (pose && 'drawn' in pose) return pose.local(path);
+      if (pose && 'drawn' in pose) return pose.locals.get(path);
       if (!frame) return undefined;
       if (pose) {
         prepare(pose);
-        return sample?.local(path);
+        return sample?.locals.get(path);
       }
       return frame.seats.get(path)?.transform as Transform3D | undefined;
     },

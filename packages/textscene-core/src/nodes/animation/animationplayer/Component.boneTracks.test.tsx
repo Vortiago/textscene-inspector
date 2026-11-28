@@ -10,6 +10,7 @@ import * as logger from '../../../logger';
 import {
   mountWithPlayer,
   objectAt,
+  pauseAt,
   play,
   sceneRoot,
   select,
@@ -157,9 +158,14 @@ external_skeleton = NodePath("../Skeleton3D")
       expect(boneMatrices(renderer)[12]).toBe(1);
       await play();
       await renderer.advanceFrames(1, 0.01);
+      await renderer.advanceFrames(1, 0.01);
       expect(boneMatrices(renderer)[12]).toBe(4);
       expect(objectAt(root, 'Early').position.x).toBe(both ? 9 : 4);
       expect(objectAt(root, 'Late').position.x).toBe(4);
+      await pauseAt(0.25);
+      await renderer.advanceFrames(1, 0.01);
+      await renderer.advanceFrames(1, 0.01);
+      expect(objectAt(root, 'Early').position.x).toBe(4);
       await select('Root/OtherPlayer');
       await play();
       await renderer.advanceFrames(1, 0.01);

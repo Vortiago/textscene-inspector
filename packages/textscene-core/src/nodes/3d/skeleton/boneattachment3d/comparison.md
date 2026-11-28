@@ -31,10 +31,13 @@ at the reference capture frame.
 During bone-track playback, each skeleton runs its modifiers and then calls the connected attachments
 in order. A rider connected before the driver sees the pose at that point in the signal. A later rider
 and the skin see the written bone (`bone_attachment_3d.cpp:294-321`, `skeleton_3d.cpp:344-403`).
-A rider can carry a driver of another skeleton. The preview shows the settled pose at the selected
-playhead, including the other skeleton's modifiers, skin and riders. Godot can draw a transitional
-pose while the first external transform notification is pending. Stopping preview playback restores
-the paused file pose.
+A rider can carry a driver on the same skeleton or on another one. On each draw the preview flushes
+the queued driver transforms before the next bone-track sample. Holding a seek lets those transforms
+settle across draws. In Godot 4.6.3, a rider moving from x=0 to 3 carries a driver at local x=1.
+A modifier copying the driven bone shows x=1 on the first draw and x=4 on the next. If that bone also
+has a track at x=9, its earlier and later riders show 9 and 4 during playback, then 4 and 4 when held.
+A self-driving cycle runs once per preview draw. Godot can also advance it on a physics tick.
+Stopping preview playback restores the paused file pose.
 
 ## Linting
 

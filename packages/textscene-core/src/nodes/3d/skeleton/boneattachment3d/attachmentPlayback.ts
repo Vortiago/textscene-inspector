@@ -3,80 +3,101 @@ import { liveScenePassResults } from '../../../../r3f/liveScenePass.js';
 import { liveNodePatches } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
 import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
-import type { BoneSample } from '../../skeleton3d/poseSample.js';
+import { sameTransform3D } from '../../../../godot/math/transform3d.js';
+import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
+import { sameElements } from '../../../../utils/sameElements.js';
+import { sameEntries } from '../../../../utils/sameEntries.js';
+import type { AnimatedPose, BonePoses } from '../../skeleton3d/skeletonPose.js';
+import type { BoneSample, SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import { attachmentBindings } from './attachmentBindings.js';
 import type { AttachmentFrame, CarriedDriver } from './attachmentPoseWrites.js';
 
-const NO_DRIVERS: readonly CarriedDriver[] = [];
 const NO_FRAMES = new Map<string, AttachmentFrame>();
 
 export const playbackFrames: LiveScenePass<AttachmentFrame> = (tree, snapshot) =>
   attachmentBindings(tree, liveScenePassResults(liveNodePatches, tree, snapshot)).updates?.frames ??
   NO_FRAMES;
 
-/** The rig paths a bone clip can affect, in source-before-target order. An edge back to
- * a rig already being visited reads the seats held from the preceding sample. */
+/** All tracked rigs and the rigs their rider notifications can reach, in attachment tree order. */
 export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>, roots: ReadonlySet<string>) {
-  const seen = new Set<string>();
-  const postorder: [string, AttachmentFrame][] = [];
-  const visit = (path: string) => {
-    const frame = frames.get(path);
-    if (!frame || seen.has(path)) return;
-    seen.add(path);
-    for (const driver of frame.carried) visit(driver.target);
-    postorder.push([path, frame]);
-  };
-  for (const path of [...frames.keys()].reverse()) {
-    if (roots.has(path)) visit(path);
+  const reached = new Set(roots);
+  for (const path of reached) {
+    for (const driver of frames.get(path)?.carried ?? []) reached.add(driver.target);
   }
-  return new Map(postorder.reverse());
+  return new Map([...frames].filter(([path]) => reached.has(path)));
 }
 
-/** The selected clip owns its sampled seats. The ordinary push store releases both
- * directly sampled rigs and rigs reached through an external driver when the clip stops. */
+/** Clip-owned seats and induced rig samples follow the ordinary push-store release on stop. */
 export function clipWithAttachments(
   clip: PushedClip<BoneSample>,
   frames?: ReadonlyMap<string, AttachmentFrame>
 ): PushedClip<BoneSample> {
   if (!frames?.size) return clip;
   const active = new Map<string, NodePatch>();
-  const last = new Set<string>();
-  const rank = new Map([...frames.keys()].map((path, index) => [path, index]));
-  type Pending = Map<string, Set<CarriedDriver>>;
-  let deferred: Pending | undefined;
+  const persistent = new Map<string, BonePoses>();
+  const held = new Map<string, SampledSkeleton>();
+  const pending = new Set<CarriedDriver>();
+  const poseOf = (path: string) => {
+    let pose = persistent.get(path);
+    if (!pose) {
+      pose = frames.get(path)!.filePose();
+      persistent.set(path, pose);
+    }
+    return pose;
+  };
+  const update = (path: string, raw?: AnimatedPose) => {
+    const frame = frames.get(path)!;
+    const sample = frame.sample(poseOf(path), active, raw);
+    if (sample.drawn.didWrite) {
+      for (const driver of frame.carried) pending.add(driver);
+    }
+    return sample;
+  };
+  const advance = (publish?: (path: string, sample: SampledSkeleton) => void) => {
+    if (!pending.size) return;
+    const queue = [...pending];
+    pending.clear();
+    const dirty = new Map<string, BonePoses>();
+    replayTransformFlushes(queue, 1, (driver) => {
+      const pose = poseOf(driver.target);
+      if (!dirty.has(driver.target)) dirty.set(driver.target, pose.copy());
+      driver.write(pose, active);
+    });
+    let changed = false;
+    for (const [path, before] of dirty) {
+      const last = held.get(path);
+      const next = update(path);
+      if (
+        !last ||
+        !next.drawn.samePose(last.drawn) ||
+        !sameEntries(next.locals, last.locals, sameTransform3D)
+      ) {
+        held.set(path, next);
+        publish?.(path, next);
+        changed = true;
+      }
+      changed ||= !before.samePose(poseOf(path));
+    }
+    if (!changed && sameElements(queue, [...pending])) pending.clear();
+  };
   return {
     name: clip.name,
+    advanceHeld: advance,
     sample(time, out, returning) {
       clip.sample(time, out, returning);
       if (!out.size) {
         active.clear();
-        deferred = undefined;
-        last.clear();
+        persistent.clear();
+        held.clear();
+        pending.clear();
         return;
       }
-      let incoming = deferred;
-      deferred = undefined;
-      for (const [path, frame] of frames) {
-        const direct = out.get(path);
-        if (direct && 'drawn' in direct) continue;
-        const queued = incoming?.get(path);
-        if (!direct && !queued) {
-          if (last.delete(path)) frame.release(active);
-          continue;
-        }
-        last.add(path);
-        const result = frame.sample(direct, queued ? [...queued].reverse() : NO_DRIVERS, active);
-        out.set(path, result);
-        if (!result.drawn.didWrite) continue;
-        for (const driver of frame.carried) {
-          if (driver.target === path) continue;
-          const next =
-            rank.get(driver.target)! < rank.get(path)! ? (deferred ??= new Map()) : (incoming ??= new Map());
-          const target = next.get(driver.target) ?? new Set();
-          target.add(driver);
-          next.set(driver.target, target);
-        }
+      advance();
+      for (const path of frames.keys()) {
+        const raw = out.get(path);
+        if (raw && !('drawn' in raw)) held.set(path, update(path, raw));
       }
+      for (const [path, sample] of held) out.set(path, sample);
     },
   };
 }

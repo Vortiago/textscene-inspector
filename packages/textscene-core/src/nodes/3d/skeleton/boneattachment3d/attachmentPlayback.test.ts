@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import type { BoneSample } from '../../skeleton3d/poseSample';
 import { attachmentsForClip, clipWithAttachments, playbackFrames } from './attachmentPlayback';
@@ -11,9 +11,9 @@ bones/1/name = "b1"
 `;
 const follower = (name: string, parent: string, bone = 0) =>
   `[node name="${name}" type="BoneAttachment3D" parent="${parent}"]\nbone_idx = ${bone}\n`;
-const writer = (name: string, parent: string, target: string, offset: number) =>
+const writer = (name: string, parent: string, target: string, offset: number, bone = 0) =>
   `[node name="${name}" type="BoneAttachment3D" parent="${parent}"]
-bone_idx = 0
+bone_idx = ${bone}
 override_pose = true
 use_external_skeleton = true
 external_skeleton = NodePath("${target}")
@@ -46,13 +46,21 @@ function projected(scene: string, channels: readonly (readonly [string, number])
     plan
   );
   const out = new Map<string, BoneSample>();
-  clip.sample(0.1, out, false);
+  const advance = (time?: number) => {
+    if (time !== undefined) {
+      out.clear();
+      clip.sample(time, out, false);
+    } else {
+      clip.advanceHeld?.((path, sample) => out.set(path, sample));
+    }
+  };
+  advance(0.1);
   const forRig = (name: string) => {
     const value = out.get('Root/' + name);
     if (!value || !('drawn' in value)) throw new Error('Missing posed rig ' + name);
     return value;
   };
-  return { out, forRig };
+  return { out, forRig, advance, frames };
 }
 
 describe('a clip carrying an external bone driver', () => {
@@ -82,7 +90,7 @@ describe('a clip carrying an external bone driver', () => {
         clip.sample(time, out, false);
         const result = out.get('Root/A')!;
         if (!('drawn' in result)) throw new Error('Expected the passive rig attachment sample');
-        return result.local('Root/A/Tip')!.origin.x;
+        return result.locals.get('Root/A/Tip')!.origin.x;
       };
     };
     const first = played(3);
@@ -103,25 +111,85 @@ describe('a clip carrying an external bone driver', () => {
         ['A', 3],
       ],
     ] as const) {
-      const { forRig } = projected(scene, channels);
+      const { forRig, advance } = projected(scene, channels);
+      advance(0.2);
       const result = forRig('B');
-      expect(result.local('Root/Early')!.origin.x).toBe(9);
-      expect(result.local('Root/Late')!.origin.x).toBe(4);
+      expect(result.locals.get('Root/Early')!.origin.x).toBe(9);
+      expect(result.locals.get('Root/Late')!.origin.x).toBe(4);
       expect(result.drawn.globalPose(0).origin.x).toBe(4);
+      advance();
+      expect(forRig('B').locals.get('Root/Early')!.origin.x).toBe(4);
+      expect(forRig('B').locals.get('Root/Late')!.origin.x).toBe(4);
     }
   });
 
   it.each([true, false])('orders the carried writes from two sources with A before C=%s', (aFirst) => {
     const c = rig('C') + follower('Seat', 'C') + writer('DriveB', 'C/Seat', '../../../B', 2);
     const scene = early + b + (aFirst ? a + c : c + a) + late;
-    const { forRig } = projected(scene, [
+    const { forRig, advance } = projected(scene, [
       ['C', 7],
       ['A', 3],
     ]);
+    advance();
     const result = forRig('B');
-    expect(result.local('Root/Early')!.origin.x).toBe(aFirst ? 4 : 9);
-    expect(result.local('Root/Late')!.origin.x).toBe(aFirst ? 9 : 4);
+    expect(result.locals.get('Root/Early')!.origin.x).toBe(aFirst ? 4 : 9);
+    expect(result.locals.get('Root/Late')!.origin.x).toBe(aFirst ? 9 : 4);
     expect(result.drawn.globalPose(0).origin.x).toBe(aFirst ? 9 : 4);
+  });
+
+  it('returns to a different bone on a directly sampled rig during one held seek', () => {
+    const back = follower('Seat', 'B') + writer('DriveBack', 'B/Seat', '../../../A', 2, 1);
+    const scene = rig('B') + back + a + follower('Tip', 'A', 1);
+    const { forRig, advance } = projected(scene, [['A', 3]]);
+    expect(forRig('A').locals.get('Root/A/Tip')?.origin.x).toBe(3);
+    advance();
+    advance();
+    expect(forRig('A').locals.get('Root/A/Tip')?.origin.x).toBe(6);
+    expect(forRig('A').drawn.globalPose(1).origin.x).toBe(6);
+    expect(forRig('B').drawn.globalPose(0).origin.x).toBe(4);
+  });
+
+  it.each([2, 8])('settles %i dependent bones and their modifier on a held sample of one rig', (last) => {
+    const bones = Array.from({ length: last }, (_, i) => `bones/${i + 2}/name = "b${i + 2}"\n`).join('');
+    const chain = Array.from(
+      { length: last },
+      (_, i) => follower('Seat' + i, 'A', i) + writer('Driver', 'A/Seat' + i, '../..', 1, i + 1)
+    )
+      .reverse()
+      .join('');
+    const copy = bCopies
+      .replace('parent="B"', 'parent="A"')
+      .replace('apply_bone_name = "b1"', `apply_bone_name = "b${last + 1}"`)
+      .replace('reference_bone_name = "b0"', `reference_bone_name = "b${last}"`);
+    const { forRig, advance, frames } = projected(
+      rig('A') + bones + chain + copy + follower('Tip', 'A', last + 1),
+      [['A', 3]]
+    );
+    for (let draw = 0; draw <= last; draw++) advance();
+    const sampled = forRig('A');
+    expect(sampled.drawn.globalPose(last + 1).origin.x).toBe(3 + last);
+    expect(sampled.locals.get('Root/A/Tip')?.origin.x).toBe(3 + last);
+    advance();
+    const update = vi.spyOn(frames.get('Root/A')!, 'sample');
+    advance();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it.each([0, 15])('advances feedback on held and moving draws with %i independent riders', (extra) => {
+    const cycle =
+      rig('A') +
+      'bones/2/name = "b2"\n' +
+      follower('Seat', 'A', 1) +
+      writer('Driver', 'A/Seat', '../..', 1, 1) +
+      bCopies.replace('parent="B"', 'parent="A"').replace('"b1"', '"b2"').replace('"b0"', '"b1"') +
+      follower('Tip', 'A', 2) +
+      Array.from({ length: extra }, (_, i) => follower('Extra' + i, 'A')).join('');
+    const { forRig, advance, frames } = projected(cycle, [['A', 3]]);
+    const file = frames.get('Root/A')!.drawn.globalPose(2).origin.x;
+    for (const [i, time] of [undefined, undefined, 0.2, 0.3, undefined].entries()) {
+      expect(forRig('A').locals.get('Root/A/Tip')!.origin.x).toBe(file + 1 + i);
+      advance(time);
+    }
   });
 
   it('runs the carried write before B’s modifier and carries B’s resulting rider to C', () => {
@@ -133,9 +201,11 @@ describe('a clip carrying an external bone driver', () => {
       rig('C') +
       follower('Seat', 'C') +
       rig('Elsewhere');
-    const { forRig, out } = projected(scene, [['A', 3]]);
+    const { forRig, out, advance } = projected(scene, [['A', 3]]);
+    advance();
+    advance();
     expect(forRig('B').drawn.globalPose(1).origin.x).toBe(4);
-    expect(forRig('C').local('Root/C/Seat')!.origin.x).toBe(6);
+    expect(forRig('C').locals.get('Root/C/Seat')!.origin.x).toBe(6);
     expect(out.has('Root/Elsewhere')).toBe(false);
   });
 });

@@ -24,6 +24,8 @@ import {
   type Quaternion,
 } from '../../../godot/math/quaternion.js';
 import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
+import { sameData } from '../../../utils/sameData.js';
+import { sameEntries } from '../../../utils/sameEntries.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 
 /** One entry of `bones/<i>/…` (`skeleton_3d.h:105-113`). */
@@ -276,6 +278,20 @@ export class BonePoses {
     // A copy of the list only: `write` replaces a bone and never changes one.
     this.bones = [...bones];
     this.retainGlobals(loadedGlobals);
+  }
+
+  copy(): BonePoses {
+    const copy = new BonePoses(this.bones, this.showRestOnly, this.rig, this.retained);
+    copy.didWrite = this.didWrite;
+    return copy;
+  }
+
+  samePose(other: BonePoses): boolean {
+    return (
+      sameData(this.bones, other.bones) &&
+      (this.retained === other.retained ||
+        (!!this.retained && !!other.retained && sameEntries(this.retained, other.retained, sameTransform3D)))
+    );
   }
 
   /** Puts every bone back to the pose of the file, so the next frame edits a pose as `new` would. */
