@@ -139,10 +139,10 @@ function seatOf(
 ): void {
   const node = link.step.node;
   if (node.type !== 'BoneAttachment3D') return;
-  const binding = attachmentBindings(tree).bindings.get(link.path)!;
+  const binding = attachmentBindings(tree, patches).bindings.get(link.path)!;
   const { bone: selection, skeleton } = binding;
   const posed =
-    skeleton && (typeof selection === 'string' || selection >= 0)
+    !binding.overridePose && skeleton && (typeof selection === 'string' || selection >= 0)
       ? posedSkeletonOf(skeleton, tree, patches)
       : null;
   const bone = typeof selection === 'string' ? (posed?.findBone(selection) ?? -1) : selection;

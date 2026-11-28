@@ -7,7 +7,7 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
 import { sameElements } from '../../../../utils/sameElements.js';
-import { BonePoses, type Bone } from '../../skeleton3d/skeletonPose.js';
+import { BonePoses, poseUnder, type PoseModifier, type Bone } from '../../skeleton3d/skeletonPose.js';
 import type { Skeleton3DProperties, SkeletonLayer } from '../../skeleton3d/types.js';
 
 export interface LoadedPose {
@@ -17,7 +17,7 @@ export interface LoadedPose {
 
 export class LoadedSkeletonPose {
   private readonly bones: Bone[];
-  private hasReset = false;
+  private hasPoseWrite = false;
   private readonly globals = new Map<number, Transform3D>();
   private editor?: BonePoses;
   private showRestOnly: boolean;
@@ -30,7 +30,7 @@ export class LoadedSkeletonPose {
     this.bones = [...bones];
   }
 
-  private get poses(): BonePoses {
+  get poses(): BonePoses {
     return (this.editor ??= new BonePoses(this.bones, this.showRestOnly, undefined, this.globals));
   }
 
@@ -70,14 +70,28 @@ export class LoadedSkeletonPose {
   reset(index: number): void {
     const bone = this.bones[index];
     if (!bone) return;
-    this.hasReset = true;
+    this.hasPoseWrite = true;
     // skeleton_3d.cpp:856-888,908-914
     this.bones[index] = { ...bone, position: bone.rest.origin, ...decomposeTransform3D(bone.rest) };
     this.editor = undefined;
   }
 
+  afterModifiers(edits: readonly PoseModifier[]): BonePoses {
+    if (!edits.length) return this.poses;
+    const copy = new BonePoses(this.bones, this.showRestOnly, this.poses.rig, this.globals);
+    return poseUnder(copy, edits);
+  }
+
+  setGlobalPose(index: number, global: Transform3D): void {
+    const bone = this.poses.setGlobalPose(index, global);
+    if (!bone) return;
+    this.hasPoseWrite = true;
+    this.bones[index] = bone;
+    this.poses.forgetGlobalSubtree(index, this.globals);
+  }
+
   result(): LoadedPose | undefined {
-    if (!this.hasReset && (!this.applied || !this.globals.size)) return undefined;
+    if (!this.hasPoseWrite && (!this.applied || !this.globals.size)) return undefined;
     return { bones: this.bones, globals: this.globals };
   }
 }

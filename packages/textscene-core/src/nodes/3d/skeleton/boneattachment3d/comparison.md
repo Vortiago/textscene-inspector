@@ -20,9 +20,11 @@ current skeleton (`bone_attachment_3d.cpp:117-119,178-214`). Turning off `overri
 resets that bone to its local rest (`skeleton_3d.cpp:908-914`).
 
 The previewer seats the node on the bone pose over the live scene tree, after the modifiers and
-the bone poses a clip writes. The boxes of the fixture ride the swung-aside ribbon. A node that
-reaches no skeleton or no bone keeps the transform the file states, and so does a node with
-`override_pose` on.
+the bone poses a clip writes. The boxes of the fixture ride the swung-aside ribbon. An unbound attachment keeps its own transform.
+
+With `override_pose` on, the attachment writes its transform to the bone before modifiers run.
+An external attachment first converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`).
+The skin and the other attachments follow the written pose. The driver keeps its transform.
 
 ## Linting
 
@@ -52,6 +54,4 @@ substitution.
 
 ## Known limitations
 
-- **Approximated** The write of an `override_pose` transform back onto its bone: the node keeps
-  its authored transform, where Godot pushes it onto the bone.
 - **Not drawn** A scene override of `bone_name`, `bone_idx`, `override_pose` or `use_external_skeleton` on a `BoneAttachment3D` in an instanced GLB is ignored with a warning, where Godot reads it.

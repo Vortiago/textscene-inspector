@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { instanceAs } from '../../testing/reactThreeTestInstance';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { parseTscnContent } from '../../../../scene/parseScene';
 import type { SceneGraph } from '../../../../core/SceneGraph';
@@ -144,6 +145,21 @@ describe('<BoneAttachment3D>', () => {
     root.updateMatrixWorld(true);
     expect(seat.position.x).toBeCloseTo(2, 5);
     expect(seat.position.y).toBeCloseTo(7, 5);
+  });
+
+  it('draws the box at the driver and deforms the ribbon with the same pose', async () => {
+    const renderer = await renderScene(readFixture('unit-bone-attachment-3d-override-pose.tscn'));
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    const box = objectAt(root, 'GreenBox').getWorldPosition(new THREE.Vector3());
+    expect(box.toArray()).toEqual([expect.closeTo(0.3, 5), expect.closeTo(-0.1, 5), 0]);
+    const mesh = instanceAs<THREE.SkinnedMesh>(renderer.scene.findByType('SkinnedMesh'));
+    const matrix = new THREE.Matrix4().fromArray(mesh.skeleton.boneMatrices!, 2 * 16);
+    const atRest = new THREE.Vector3(0, 0.1, 0);
+    expect(atRest.applyMatrix4(matrix).toArray()).toEqual(
+      box.toArray().map((value) => expect.closeTo(value, 5))
+    );
+    await renderer.unmount();
   });
 
   it('moves with the clip a player pushes on the skeleton, and rests when it releases', async () => {

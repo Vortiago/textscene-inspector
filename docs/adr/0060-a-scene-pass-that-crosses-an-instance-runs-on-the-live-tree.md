@@ -41,6 +41,7 @@ skin as it was hands back the same array.
 
 A BoneAttachment3D resolves its instance setters on the live tree while the loader can reach their targets.
 The attachment and each bound mesh share the resulting local bone poses and any global poses already read.
+On tree entry, a bound driver writes its transform into its bone (`bone_attachment_3d.cpp:155-176,313-317`).
 The pose model applies animation and modifiers to that state (`bone_attachment_3d.cpp:190-233`, `skeleton_3d.cpp:532-569,856-914`).
 
 ## Considered Options

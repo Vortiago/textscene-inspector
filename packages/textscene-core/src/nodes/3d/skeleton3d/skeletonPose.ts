@@ -350,6 +350,17 @@ export class BonePoses {
     this.write(index, { position: { ...pose.origin }, ...decomposeTransform3D(pose) });
   }
 
+  setGlobalPose(index: number, global: Transform3D): Bone | undefined {
+    if (!this.bones[index]) return undefined;
+    // skeleton_3d.cpp:573-583
+    const parent = this.parentOf(index);
+    this.setPose(
+      index,
+      parent < 0 ? global : multiplyTransform3D(affineInverseTransform3D(this.globalPose(parent)), global)
+    );
+    return this.bones[index];
+  }
+
   /** The pose of every bone in table order, as `get_bone_pose` gives each. */
   poseTransforms(): Transform3D[] {
     return this.bones.map(poseOf);

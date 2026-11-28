@@ -18,3 +18,15 @@ A parented index setter reads the global bone pose before tree entry (`:207-211,
 A later reset changes the local position, rotation and scale (`skeleton_3d.cpp:908-914`).
 Outside the tree these setters leave cached global poses intact (`skeleton_3d.cpp:856-888`).
 The next global read starts at the first cached ancestor (`skeleton_3d.cpp:532-563`).
+
+
+## Writes on tree entry
+
+A driver writes once on binding (`:113-126,313-317`). A parented driver writes its local transform.
+An external driver first converts its global transform to skeleton space (`:155-176`).
+The skeleton converts the result to the parent bone's space and stores position, rotation and scale
+(`skeleton_3d.cpp:573-583,842-854`).
+
+Bindings run in tree order. Each driver also queues a transform notification on entry (`node_3d.cpp:79-82,171`).
+The queue adds each entry at the front and processes the front first (`self_list.h:45-60`, `scene_tree.cpp:198-202`).
+Two drivers on one bone therefore leave the first driver's transform in the initial frame.

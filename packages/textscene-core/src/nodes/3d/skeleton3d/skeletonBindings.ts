@@ -11,10 +11,9 @@
  */
 
 import type { TscnNode } from '../../../parser/types.js';
-import { identityTransform3D, sameTransform3D, type Transform3D } from '../../../godot/math/transform3d.js';
-import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry.js';
+import type { Transform3D } from '../../../godot/math/transform3d.js';
+import { modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
-import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
@@ -124,80 +123,6 @@ function boundSkinOf(
   return posedSkeletonOf(skeleton, tree, placed).skin;
 }
 
-/** The global transform of the node that `target` names from the modifier at `modifierPath`, as a modifier read it. */
-interface NodeRead {
-  modifierPath: string;
-  target: string;
-  global: Transform3D | null;
-}
-
-/**
- * The pose edit of each SkeletonModifier3D child of a skeleton that makes one, in child order, and
- * what the edits read: the modifier nodes, the global transform of the skeleton, and each node of
- * the scene they ask for. An edit asks when it runs, so `reads` fills after the edits are made, and
- * a node asked for again answers what it answered first: the edits of a skin always see one scene.
- */
-interface Modifiers {
-  edits: PoseModifier[];
-  nodes: TscnNode[];
-  skeletonGlobal: Transform3D | null;
-  reads: NodeRead[];
-}
-
-function modifiersOf(skeleton: LiveLink, tree: LiveTree, placed: NodePatches): Modifiers {
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads: [] };
-  tree.fold<void, void>(
-    undefined,
-    ({ step, path: modifierPath }) => {
-      const reader = nodeComponentRegistry.poseModifierOf(step.node.type);
-      if (!reader) return;
-      modifiers.skeletonGlobal ??=
-        liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
-      const edit = reader(step.node, {
-        skeletonGlobal: modifiers.skeletonGlobal,
-        nodeGlobal: (target) => {
-          const earlier = modifiers.reads.find(
-            (read) => read.modifierPath === modifierPath && read.target === target
-          );
-          if (earlier) return earlier.global;
-          const global = referenceNodeGlobal(tree, placed, modifierPath, target);
-          modifiers.reads.push({ modifierPath, target, global });
-          return global;
-        },
-      });
-      modifiers.nodes.push(step.node);
-      if (edit) modifiers.edits.push(edit);
-    },
-    skeleton
-  );
-  return modifiers;
-}
-
-/** Whether the scene `tree` holds answers each read of `previous` as it did, so its edits would make the same pose. */
-function readsHold(previous: Modifiers, current: Modifiers, tree: LiveTree, placed: NodePatches): boolean {
-  return (
-    sameWorld(previous.skeletonGlobal, current.skeletonGlobal) &&
-    previous.reads.every((read) =>
-      sameWorld(read.global, referenceNodeGlobal(tree, placed, read.modifierPath, read.target))
-    )
-  );
-}
-
-/** The global transform of the Node3D that `target` names from the modifier at `modifierPath`. */
-function referenceNodeGlobal(
-  tree: LiveTree,
-  placed: NodePatches,
-  modifierPath: string,
-  target: string
-): Transform3D | null {
-  const resolved = resolveLiteralOnLiveTree(modifierPath, target, tree);
-  return resolved === null ? null : liveGlobalTransform3D(tree, resolved, placed);
-}
-
-function sameWorld(a: Transform3D | null, b: Transform3D | null): boolean {
-  return a === b || (a !== null && b !== null && sameTransform3D(a, b));
-}
-
 /**
  * One skin for each Skeleton3D node with no modifier child, shared by every mesh bound to it. A
  * load that leaves the node as it is hands back the same skin, so a bound mesh does not draw again.
@@ -228,7 +153,7 @@ const keptPoses = perObject(() => new Map<string, KeptPosed>());
  * which the skin runs the poses it holds.
  */
 export function posedSkeletonOf(skeleton: LiveLink, tree: LiveTree, placed: NodePatches): PosedSkeleton {
-  const loaded = scenePose(skeleton, tree);
+  const loaded = scenePose(skeleton, tree, placed);
   const modifiers = modifiersOf(skeleton, tree, placed);
   const kept = keptPoses(skeleton.step.node);
   const previous = kept.get(skeleton.path);

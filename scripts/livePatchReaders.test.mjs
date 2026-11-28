@@ -23,6 +23,10 @@ const NEEDS_NO_OVERLAY = new Map([
     'Reads the authored bone table before a scene pass runs.',
   ],
   [
+    'nodes/3d/skeleton3d/sceneModifiers.ts',
+    'Reads modifier settings. Each transform read takes the live placements.',
+  ],
+  [
     'nodes/animation/animationplayer/Component.tsx',
     'Asks whether the node a track names is a Skeleton3D, by type.',
   ],
