@@ -344,15 +344,11 @@ function PlainNode({
   const drawn = (
     <GuardedNodeComponent node={node}>
       {children.length > 0 ? (
-        /* At every level, so a non-sprite parent overwrites with white:
-           `sprite_3d.cpp:75` accumulates from the immediate parent only. */
+        /* Only the immediate Sprite3D parent supplies the accumulated tint (sprite_3d.cpp:75). */
         <SpriteBase3DChildAccum node={node}>
           {startsCanvas ? (
             <CanvasLayerScope node={node}>
-              {/* `<CanvasLayerScope>` is shared with the Control walk's
-                  `CanvasLayer` painter. A canvas root below draws on this
-                  layer's canvas (`canvas_item.cpp:246-252`), so a node that
-                  escapes inside it stays under the layer's own group. */}
+              {/* An escaped root keeps this CanvasLayer space (canvas_item.cpp:246-252). */}
               <WorldRoot>{children}</WorldRoot>
             </CanvasLayerScope>
           ) : (
