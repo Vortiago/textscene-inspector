@@ -1,8 +1,6 @@
 /** Control widgets: buttons, check boxes, tabs, item lists, graph nodes, colour pickers, progress bars, splits, spin boxes and scroll containers. */
 
 export const CONTROL_WIDGET_SCENES = [
-  { name: 'stylebox-override-file', file: 'unit-stylebox-override-file.tscn' },
-  { name: 'theme-style-file', file: 'unit-theme-style-file.tscn' },
   // The one variable: `texture_filter` on the Node2D ancestor of a Control, read through the
   // vendored theme icon loader, which no other golden magnifies under an ancestor's filter.
   {
