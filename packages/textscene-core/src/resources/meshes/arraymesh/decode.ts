@@ -54,7 +54,7 @@ export function decodeArrayMesh({ file, properties }: LoadedSection, selfPath: s
   if (!surfacesRaw) return { surfaces: [] };
 
   const filePath = resourceFilePath(selfPath);
-  const resources = fileResources(file);
+  const resources = fileResources(file, filePath);
   return decodeSurfaces(surfacesRaw, selfPath, (block) => ({
     materialPath: materialPathInFile(readMaterialRef(block), resources, filePath) ?? undefined,
   }));

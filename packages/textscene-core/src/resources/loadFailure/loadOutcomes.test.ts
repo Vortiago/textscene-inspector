@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { loaderServing } from '../testing/servingResourceLoader';
 import { busServing } from '../testing/servingFileBus';
+import { looseDeclaredPath } from '../resPath';
 import { ResourceLoader } from '../ResourceLoader';
 import type { LoadOutcome } from './loadOutcome';
 
@@ -24,6 +25,27 @@ async function outcomeOf(loader: ResourceLoader, path: string): Promise<LoadOutc
 }
 
 describe('ResourceLoader.loadOutcomes', () => {
+  it('checks a loose parent texture’s own import sidecar even when the root holds a namesake', async () => {
+    const main = 'res://main.tscn';
+    const icon = '../art/icon.png';
+    const files = {
+      [main]: ATLAS_SCENE.replace('res://art/icon.png', icon),
+      'res://icon.png': 'decoy',
+      [icon]: 'texture',
+      [icon + '.import']: '[remap]\nimporter="texture"\ntype="CompressedTexture2D"\nvalid=false\n',
+    };
+    const loader = loaderServing(files);
+    loader.fileEventBus!.getProvider().resolveDeclaredPath = looseDeclaredPath;
+    expect(await outcomeOf(loader, main)).toEqual({
+      isFailed: true,
+      chain: [main, icon],
+      cause: 'unimported',
+    });
+    files[icon + '.import'] = files[icon + '.import']!.replace('valid=false', 'valid=true');
+    loader.provideFile(icon + '.import');
+    expect(await outcomeOf(loader, main)).toEqual({ isFailed: false });
+  });
+
   it('fails a scene whose [sub_resource] reads a missing file', async () => {
     const loader = loaderServing({ 'res://main.tscn': ATLAS_SCENE });
 

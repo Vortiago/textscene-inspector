@@ -1,3 +1,4 @@
+import { looseDeclaredPath } from '../resources/resPath';
 import { describe, expect, it, vi } from 'vitest';
 import { openScene } from './openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
@@ -15,6 +16,34 @@ describe('openScene', () => {
     const scene = openScene({ source: sceneOf('Main'), provider, rootScenePath: 'res://main.tscn' });
     const { sceneGraph } = scene.parse();
     expect(sceneGraph?.scenes.get('res://main.tscn')?.nodes[0]?.name).toBe('Main');
+  });
+
+  it('keeps the inline graph key while using an explicitly named project file as its origin', () => {
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="skin"]\n[node name="Panel" type="Panel"]';
+    const inline = openScene({ source, provider });
+    const named = openScene({ source, provider, rootScenePath: 'res://__inline__.tscn' });
+    expect(named.rootScenePath).toBe(inline.rootScenePath);
+    const declared = (scene: typeof inline) =>
+      scene.parse().sceneGraph!.scenes.get(scene.rootScenePath)!.externalResources[0]!.path;
+    expect(declared(inline)).toBe('skin.tres');
+    expect(declared(named)).toBe('res://skin.tres');
+  });
+
+  it('opens a loose workspace scene with its graph address and provider-relative parent reference', () => {
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="Texture2D" path="../art/wood.png" id="wood"]\n[ext_resource type="StyleBoxFlat" path="res://../art/skin.tres" id="bad"]\n[node name="Sprite" type="Sprite2D"]';
+    const scene = openScene({
+      source,
+      rootScenePath: 'res://scene.tscn',
+      provider: { ...provider, resolveDeclaredPath: looseDeclaredPath },
+    });
+    expect(
+      scene
+        .parse()
+        .sceneGraph?.scenes.get(scene.rootScenePath)
+        ?.externalResources.map((r) => r.path)
+    ).toEqual(['../art/wood.png', 'res://../art/skin.tres']);
   });
 
   it('parses the text once, however often a view reads it', () => {

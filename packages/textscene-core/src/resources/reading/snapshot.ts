@@ -20,6 +20,7 @@ import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
   findExtResource,
+  pathOfDeclaration,
   findSubResource,
   parseResourceReference,
   loadsAsParsedResource,
@@ -37,7 +38,7 @@ import {
   type ResourceKind,
   type ResourceSnapshot,
 } from './read';
-import { referenceKey, type ScopedReference } from './scopedReference';
+import { referenceHeldBy, type ScopedReference } from './scopedReference';
 
 /** A resource a reference names, with what a nested reference written in it resolves in. */
 interface Located {
@@ -175,10 +176,11 @@ function locate(
   if (parsed?.type === 'SubResource') {
     const section = findSubResource(resources.internalResources, parsed.id);
     if (!section) return UNAVAILABLE['unknown-id'];
-    const address = reference.origin === undefined ? null : subResourcePath(reference.origin, parsed.id);
+    const key = subResourcePath(reference.origin ?? '', parsed.id);
+    const address = reference.origin === undefined ? null : key;
     return {
       held: heldOf(section.type, section.data, address, reference.isHeldLocally),
-      key: referenceKey(reference),
+      key,
       resources,
       origin: reference.origin,
     };
@@ -186,7 +188,9 @@ function locate(
   const ext =
     parsed?.type === 'ExtResource' ? findExtResource(resources.externalResources, parsed.id) : undefined;
   if (parsed?.type === 'ExtResource' && !ext) return UNAVAILABLE['unknown-id'];
-  const path = resolveExtResourcePath(ref, resources.externalResources);
+  const path = ext
+    ? pathOfDeclaration(ext, reference.origin)
+    : resolveExtResourcePath(ref, resources.externalResources);
   const filePath = path && resourceFilePath(path);
   if (!path || !filePath) return UNAVAILABLE['wrong-type'];
   if (kind.readsFilesWhole) return heldWhole(path, ext?.type ?? IMPORTED_FILE, reference);
@@ -250,12 +254,12 @@ function heldOf(
 
 /** A reference written in the resource `holder` names: the holder's tables, and the holder joins the chain. */
 function nestedReference(holder: Located, ref: string | undefined): ScopedReference {
-  return {
+  return referenceHeldBy(
     ref,
-    resources: holder.resources,
-    origin: holder.origin,
-    isHeldLocally: holder.held.isHeldLocally && holder.held.isLocalToScene,
-  };
+    holder.resources,
+    holder.held.isHeldLocally && holder.held.isLocalToScene,
+    holder.origin
+  );
 }
 
 function decoded<T>(

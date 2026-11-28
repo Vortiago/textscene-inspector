@@ -102,7 +102,7 @@ import { isTopLevelItem, WHOLE_CANVAS_RANGE, type PaintRange } from '../../canva
 import { canvasPaintPassFrom, WINDOW_CANVAS_PAINT } from '../../canvasItemPass/canvasItemPaint';
 import {
   builtControlIcons,
-  resolveStyleBoxes,
+  styleBoxesOn,
   resolveThemedColors,
   resolveThemedConstants,
   resolveThemedIcons,
@@ -295,6 +295,7 @@ function buildForest(
   { inheritedRtl, viewport, themeOwners, rootRange }: ForestStart,
   viewportTargetSize: ViewportTargetSize
 ): ForestResult {
+  const readStyleBoxes = styleBoxesOn(snapshot);
   const pendingScenes = new Map<string, PendingScene>();
   const pendingTextures = new Set<string>();
   const pendingResourceFiles = new Set<string>();
@@ -647,7 +648,7 @@ function buildForest(
     themeScope: ReturnType<typeof themeResolutionScope>
   ): Pick<SolveNode, 'styleBoxes' | 'fontOverrides' | 'colors' | 'constants' | 'icons'> {
     return {
-      styleBoxes: resolveStyleBoxes(node, scope, themeScope),
+      styleBoxes: readStyleBoxes(node, scope, themeScope),
       fontOverrides: resolveFontOverrides(node, scope.externalResources, scope.internalResources),
       colors: resolveThemedColors(node, themeScope),
       constants: resolveThemedConstants(node, themeScope),
@@ -701,6 +702,7 @@ function buildForest(
       resources: scope,
       themeChain,
       projectFonts,
+      readStyleBoxes,
       settledFonts,
     };
   }
@@ -835,6 +837,7 @@ function buildForest(
       resources: ownScope,
       themeChain: nodeThemeChain,
       projectFonts,
+      readStyleBoxes,
       settledFonts,
     };
     const hoistedBelow = isBoundary ? [] : childHoisted;
@@ -947,8 +950,7 @@ function useSolveForest(
       ? last.key
       : viewportTargetSize;
 
-  // The Font reads go through the snapshot host, which requests and pins them. The other caches
-  // stay below with their own request loops.
+  // The snapshot host requests and pins the fonts and StyleBoxes the solve reads.
   const forest = useSnapshotHost(
     useCallback(
       (snapshot: ResourceSnapshot) =>

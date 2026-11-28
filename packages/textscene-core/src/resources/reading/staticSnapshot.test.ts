@@ -10,7 +10,7 @@ import { staticSnapshot } from './staticSnapshot.testkit';
 import { snapshotOver } from './snapshot';
 import { parseTresFile, type ParsedResource } from '../../parser/parsedResource';
 import { literalText } from '../../godot/string/string';
-import { nodeReference, referenceKey } from './scopedReference';
+import { nodeReference, referenceHeldBy, referenceKey } from './scopedReference';
 import { namedKind, resourceFile, sceneTables, type Named } from './reading.testkit';
 import type { Read, ResourceKind } from './read';
 import { FONT_FILES } from '../fileKinds';
@@ -219,6 +219,11 @@ describe('a nested read', () => {
 });
 
 describe('the key of a reference', () => {
+  it('uses the origin carried by the tables holding a built-in reference', () => {
+    const tables = { ...sceneTables(''), origin: A_FILE };
+    expect(referenceKey(referenceHeldBy('SubResource("r")', tables, false))).toBe(A_FILE + '::r');
+  });
+
   it('differs for one id in two files', () => {
     const scene = sceneTables('');
     const inScene = nodeReference('SubResource("r")', scene);

@@ -11,7 +11,8 @@ renders_as: a StyleBox quad
 
 Panel is a bare rectangular Control that paints its `theme_override_styles/panel`
 StyleBox and holds free-anchored children. The previewer draws that StyleBox (fill,
-corner arcs and border ring) onto the canvas.
+corner arcs and border ring) onto the canvas. Both the override and the Theme's
+`Panel/styles/panel` slot accept a StyleBox from the scene or a separate resource file.
 
 ## Linting
 

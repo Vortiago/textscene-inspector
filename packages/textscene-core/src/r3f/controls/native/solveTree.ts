@@ -8,6 +8,7 @@ import type { SceneScope, TscnNode } from '../../../parser/types';
 import { perObject } from '../../../utils/perObject';
 import { parentPathOf } from '../../../utils/nodePath';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
+import type { styleBoxesOn } from './themeItems';
 import type { ProjectFonts } from '../../../resources/fonts/font/projectFonts';
 import type { SettledFonts } from './text/settledFonts';
 import type { FontResource } from '../../../resources/fonts/font/types';
@@ -129,6 +130,7 @@ export interface SolveNode {
    * without a `theme` adds no entry. Required, like `fontOverrides`.
    */
   themeChain: readonly ThemeResource[];
+  readStyleBoxes: ReturnType<typeof styleBoxesOn>;
   /**
    * The project's theme and default font. Every font lookup ends at them, before the bundled font.
    * Required, like `fontOverrides`.

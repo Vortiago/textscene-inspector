@@ -292,6 +292,8 @@ export interface TscnNode extends RawNode {
 }
 
 export interface TscnExternalResource {
+  /** An external path already resolved to a request key outside the project namespace. */
+  readonly isProviderKey?: true;
   id: string;
   path: string;
   type: string;

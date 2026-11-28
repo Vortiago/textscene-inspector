@@ -24,9 +24,7 @@ describe('stylebox slice registration', () => {
     expect(resourceSliceRegistry.byTypeName('StyleBoxEmpty')?.busType ?? null).toBe('resource');
   });
 
-  it('leaves the other box types unclaimed', () => {
-    // StyleBoxTexture and StyleBoxLine have no consumer here, so they must not
-    // resolve to this slice.
+  it('leaves StyleBoxTexture and StyleBoxLine to the snapshot reader', () => {
     expect(resourceSliceRegistry.byTypeName('StyleBoxTexture')).toBeNull();
     expect(resourceSliceRegistry.byTypeName('StyleBoxLine')).toBeNull();
   });

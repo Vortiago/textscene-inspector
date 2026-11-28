@@ -1,20 +1,14 @@
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../parser/types';
 import type { MisplacedHeading } from '../../parser/headingOrder';
-import {
-  getBaseDir,
-  isAbsolutePath,
-  pathJoin,
-  simplifyPath,
-  simplifyResPath,
-} from '../../godot/string/string';
+import { simplifyResPath } from '../../godot/string/string';
 import {
   valueReadsAt,
   valueReadsIn,
   type LiteralRead,
   type ValueRead,
 } from '../../godot/variant/resourceRef';
-import { findExtResource } from '../SubResourceResolver';
+import { findExtResource, pathOfDeclaration } from '../SubResourceResolver';
 
 type Values = Readonly<Record<string, string>>;
 
@@ -109,6 +103,11 @@ function readsOf(values: readonly Values[]): ValueRead[][] {
   return values.flatMap(Object.values).map(valueReadsIn);
 }
 
+/** A provider can observe a key it assigned to a declaration. */
+function canObserve(path: string, declaration?: TscnExternalResource): boolean {
+  return path.startsWith('res://') || declaration?.isProviderKey === true;
+}
+
 /** Values only, as only a read reports a failed load (resource_format_text.cpp:147-157). */
 function filesRead(
   file: string,
@@ -118,14 +117,14 @@ function filesRead(
   const types = new Map<string, string | null>();
   for (const read of values.flat()) {
     const ext = read.kind === 'ExtResource' ? findExtResource(externalResources, read.id) : null;
-    const path = ext ? extResourcePathIn(file, ext.path) : read.kind === 'Resource' && read.path;
+    const path = ext ? pathOfDeclaration(ext, file) : read.kind === 'Resource' && read.path;
     if (!path) continue;
     const at = ext ? path : simplifyResPath(path);
+    if (!canObserve(at, ext ?? undefined)) continue;
     // The `[ext_resource]` heading's type wins over a literal's none.
     if (!types.has(at) || types.get(at) === null) types.set(at, ext?.type ?? null);
   }
-  // A path the previewer cannot place is never claimed missing.
-  return [...types].filter(([path]) => path.startsWith('res://')).map(([path, type]) => ({ path, type }));
+  return [...types].map(([path, type]) => ({ path, type }));
 }
 
 /** What a read is judged against: the file's `[ext_resource]` headings and its sections in order. */
@@ -172,8 +171,7 @@ function failingFileReads(file: string, { ordered, stop, misplaced }: ReadsToSto
   const failing = new Map<string, FailingFileRead>();
   for (const { read, declared, value, line } of stop < 0 ? ordered : ordered.slice(0, stop)) {
     const failure = failingReadOf({ file, externalResources: declared, line }, read, value.place);
-    // A uid or a path off `res://` may load.
-    if (failure?.path.startsWith('res://') && !failing.has(failure.path)) failing.set(failure.path, failure);
+    if (failure && !failing.has(failure.path)) failing.set(failure.path, failure);
   }
   return { failing: [...failing.values()], parseStop: stop < 0 ? misplaced : readStopOf(ordered[stop]!) };
 }
@@ -236,7 +234,9 @@ function failsParse(
 
 function extFailingRead({ file, externalResources, line }: ReadAt, read: ValueRead): FailingFileRead | null {
   const ext = read.kind === 'ExtResource' ? findExtResource(externalResources, read.id) : undefined;
-  return ext ? { path: extResourcePathIn(file, ext.path), kind: 'section ExtResource', uid: '', line } : null;
+  if (!ext) return null;
+  const path = pathOfDeclaration(ext, file);
+  return canObserve(path, ext) ? { path, kind: 'section ExtResource', uid: '', line } : null;
 }
 
 function literalFailingRead(
@@ -244,13 +244,9 @@ function literalFailingRead(
   read: LiteralRead,
   kind: FailingReadKind
 ): FailingFileRead | null {
-  return read.path === null ? null : { path: simplifyResPath(read.path), kind, uid: read.uid, line };
-}
-
-/** A `path=` relative to the file that writes it (resource_format_text.cpp:508-510). */
-function extResourcePathIn(file: string, path: string): string {
-  if (path.includes('://') || isAbsolutePath(path)) return simplifyResPath(path);
-  return simplifyPath(pathJoin(getBaseDir(file), path));
+  if (read.path === null) return null;
+  const path = simplifyResPath(read.path);
+  return canObserve(path) ? { path, kind, uid: read.uid, line } : null;
 }
 
 /** Each node's `instance=` and properties, written ones included, as the live tree reads them. */

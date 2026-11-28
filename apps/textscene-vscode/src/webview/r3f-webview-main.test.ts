@@ -281,6 +281,37 @@ describe('scene path handling', () => {
     expect(captured.shellProps?.scene).toBe(captured.scenes[1]);
   });
 
+  it('switches between unnamed text and a project file named __inline__.tscn', async () => {
+    await mountFresh();
+    dispatch({ type: 'loadTscn', content: 'project', scenePath: 'res://__inline__.tscn' });
+    await waitFor(() => sceneText() === 'project');
+    dispatch({ type: 'loadTscn', content: 'unnamed', scenePath: null });
+    await waitFor(() => sceneText() === 'unnamed');
+    expect(captured.scenes.map((scene) => scene.isDisposed)).toEqual([true, true, false]);
+  });
+
+  it('opens a new scope when a project marker appears beside a loose file', async () => {
+    await mountFresh();
+    const load = (hasProjectFile: boolean, content: string) =>
+      dispatch({ type: 'loadTscn', scenePath: 'res://panel.tscn', hasProjectFile, content });
+    load(false, 'loose');
+    await waitFor(() => sceneText() === 'loose');
+    const loose = captured.scenes.at(-1)!;
+    expect(loose.provider.resolveDeclaredPath?.('res://widgets/card.tscn', 'icon.png')).toBe(
+      'res://widgets/icon.png'
+    );
+    expect(loose.provider.resolveDeclaredPath?.('res://widgets/card.tscn', '../../art/wood.png')).toBe(
+      '../art/wood.png'
+    );
+    load(false, 'edited');
+    await waitFor(() => sceneText() === 'edited');
+    expect(captured.scenes.at(-1)).toBe(loose);
+    load(true, 'project');
+    await waitFor(() => sceneText() === 'project');
+    expect(loose.isDisposed).toBe(true);
+    expect(captured.scenes.at(-1)?.provider).toBe(captured.scenes[0]?.provider);
+  });
+
   it('keeps the scene for a new text under the same path', async () => {
     await mountFresh();
 

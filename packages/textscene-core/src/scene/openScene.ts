@@ -8,7 +8,7 @@ import { parseSubResourcePath } from '../resources/subResourcePath.js';
 import { loadedResourceType } from './loadedResourceType.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import type { NodeHandle } from './nodeHandle.js';
-import { parseTscnContent, type ParseResult } from './parseScene.js';
+import { DEFAULT_ROOT_SCENE_PATH, parseTscnContent, type ParseResult } from './parseScene.js';
 import type { SceneFailure, SceneFile } from './sceneFiles.js';
 import { SceneListeners } from './sceneListeners.js';
 import { SceneNodes } from './sceneNodes.js';
@@ -17,8 +17,7 @@ import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
 
-/** The path a scene opens under when the host names none. */
-export const DEFAULT_ROOT_SCENE_PATH = 'res://__inline__.tscn';
+export { DEFAULT_ROOT_SCENE_PATH };
 
 const NO_FILES: readonly SceneFile[] = [];
 
@@ -72,11 +71,8 @@ function sectionOf(section: TscnInternalResource | null): LoadedResource | null 
   return section && { type: section.type, properties: section.data };
 }
 
-export function openScene({
-  source,
-  provider,
-  rootScenePath = DEFAULT_ROOT_SCENE_PATH,
-}: OpenSceneOptions): Scene {
+export function openScene({ source, provider, rootScenePath: file }: OpenSceneOptions): Scene {
+  const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   let currentSource = source;
   let parsed: ParseResult | null = null;
   /** Written only by `runtime`: made at the first lookup, so a scene no host asks of loads no tree. */
@@ -84,7 +80,7 @@ export function openScene({
   /** Written only by `dispose`: a read of the files after it would build a runtime that nothing disposes. */
   let isDisposed = false;
 
-  const parse = (): ParseResult => (parsed ??= parseTscnContent(currentSource, rootScenePath));
+  const parse = (): ParseResult => (parsed ??= parseTscnContent(currentSource, file, provider));
   const graph = (): SceneGraph | null => parse().sceneGraph;
   const properties: ScenePropertyState = {
     current: null,
