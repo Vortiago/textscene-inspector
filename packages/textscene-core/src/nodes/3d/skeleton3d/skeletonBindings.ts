@@ -18,13 +18,13 @@ import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
-import type { NodePatches } from '../../../r3f/nodePatch.js';
+import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 import { sameElements } from '../../../utils/sameElements.js';
 import { perObject } from '../../../utils/perObject.js';
 import { warnOnce } from '../../../utils/warnOnce.js';
 import { sameLoadedPose, type LoadedPose } from '../skeleton/boneattachment3d/loadedSkeletonPose.js';
-import { scenePose } from '../skeleton/boneattachment3d/attachmentBindings.js';
+import { attachmentBindings } from '../skeleton/boneattachment3d/attachmentBindings.js';
 import type { MeshInstance3DProperties } from '../meshinstance3d/types.js';
 import {
   animationPass,
@@ -153,15 +153,17 @@ const keptPoses = perObject(() => new Map<string, KeptPosed>());
  * which the skin runs the poses it holds.
  */
 export function posedSkeletonOf(skeleton: LiveLink, tree: LiveTree, placed: NodePatches): PosedSkeleton {
-  const loaded = scenePose(skeleton, tree, placed);
-  const modifiers = modifiersOf(skeleton, tree, placed);
+  const bindings = attachmentBindings(tree, placed);
+  const loaded = bindings.poses.get(skeleton.path);
+  const beforeModifiers = bindings.seats ? layeredPatches(placed, bindings.seats) : placed;
+  const modifiers = modifiersOf(skeleton, tree, beforeModifiers);
   const kept = keptPoses(skeleton.step.node);
   const previous = kept.get(skeleton.path);
   if (
     previous &&
     sameLoadedPose(previous.loaded, loaded) &&
     sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    readsHold(previous.modifiers, modifiers, tree, placed)
+    readsHold(previous.modifiers, modifiers, tree, beforeModifiers)
   ) {
     previous.loaded = loaded;
     return previous.posed;

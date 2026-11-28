@@ -22,9 +22,8 @@ import {
   type Transform2DColumns,
 } from '../../../godot/math/transform2d.js';
 import {
-  affineInverseTransform3D,
+  relativeTransform3D,
   identityTransform3D,
-  multiplyTransform3D,
   transformColumnsAlong,
   type Transform3D,
 } from '../../../godot/math/transform3d.js';
@@ -147,7 +146,7 @@ export function localFromGlobal3D(
   chain: Map<string, TscnNode>
 ): Transform3D {
   const parentGlobal = parentPath ? globalTransform3D(parentPath, chain) : identityTransform3D();
-  return multiplyTransform3D(affineInverseTransform3D(parentGlobal), global);
+  return relativeTransform3D(global, parentGlobal);
 }
 
 function localTransform3D(node: TscnNode): Transform3D {

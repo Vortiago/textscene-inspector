@@ -9,7 +9,8 @@
  * THREE object in the pass, as the pose model is.
  */
 
-import { parentPathOf } from '../../../../utils/nodePath.js';
+import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
+import type { Node3DProperties } from '../../../base/node3d/types.js';
 import { perObject } from '../../../../utils/perObject.js';
 import {
   affineInverseTransform3D,
@@ -72,9 +73,7 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
     return global;
   };
   const parentInverses = new Map<string, Transform3D>();
-  const parentInverseAt = (path: string): Transform3D => {
-    const parentPath = parentPathOf(path);
-    if (!parentPath) return identityTransform3D();
+  const parentInverseAt = (parentPath: string): Transform3D => {
     const known = parentInverses.get(parentPath);
     if (known) return known;
     const inverse = affineInverseTransform3D(globalAt(parentPath));
@@ -139,6 +138,7 @@ function seatOf(
 ): void {
   const node = link.step.node;
   if (node.type !== 'BoneAttachment3D') return;
+  const parent = seatParent(link.path, (node.properties as Node3DProperties).top_level);
   const binding = attachmentBindings(tree, patches).bindings.get(link.path)!;
   const { bone: selection, skeleton } = binding;
   const posed =
@@ -149,7 +149,6 @@ function seatOf(
   if (!skeleton || !posed || bone < 0) {
     if (binding.heldLocal) {
       const local = binding.heldLocal;
-      const parent = parentPathOf(link.path);
       placed.set(link.path, { transform: local });
       seats.set(link.path, {
         skeletonPath: skeleton?.path ?? '',
@@ -164,8 +163,7 @@ function seatOf(
   if (!binding.external) {
     // `set_transform(bone_global_pose)` (:311): the pose is the local transform, and the parent
     // that carries it is the skeleton the seat came off.
-    const parentPath = parentPathOf(link.path);
-    const parentGlobal = parentPath ? globalAt(parentPath) : identityTransform3D();
+    const parentGlobal = parent ? globalAt(parent) : identityTransform3D();
     placed.set(link.path, { transform: pose });
     seats.set(link.path, {
       skeletonPath: skeleton.path,
@@ -179,9 +177,8 @@ function seatOf(
   // `set_global_transform(skeleton_global * bone_global_pose)` (:305), read as a local under the
   // parent the scene puts the node in, seated ancestors in place.
   const skeletonGlobal = globalAt(skeleton.path);
-  const global = multiplyTransform3D(skeletonGlobal, pose);
-  const parentInverse = parentInverseAt(link.path);
-  const local = multiplyTransform3D(parentInverse, global);
+  const parentInverse = parent ? parentInverseAt(parent) : null;
+  const { global, local } = externalBoneSeat(pose, skeletonGlobal, parentInverse);
   placed.set(link.path, { transform: local });
   seats.set(link.path, {
     skeletonPath: skeleton.path,
@@ -189,9 +186,6 @@ function seatOf(
     bone,
     global,
     localUnder: (animated) =>
-      multiplyTransform3D(
-        parentInverse,
-        multiplyTransform3D(skeletonGlobal, posed.globalPoseUnder(bone, animated))
-      ),
+      externalBoneSeat(posed.globalPoseUnder(bone, animated), skeletonGlobal, parentInverse).local,
   });
 }

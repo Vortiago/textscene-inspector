@@ -11,6 +11,7 @@ import {
   interpolateTransform3D,
   multiplyTransform3D,
   sameTransform3D,
+  relativeTransform3D,
   transform3DFromQuaternionScale,
   type Transform3D,
 } from '../../../godot/math/transform3d.js';
@@ -354,10 +355,7 @@ export class BonePoses {
     if (!this.bones[index]) return undefined;
     // skeleton_3d.cpp:573-583
     const parent = this.parentOf(index);
-    this.setPose(
-      index,
-      parent < 0 ? global : multiplyTransform3D(affineInverseTransform3D(this.globalPose(parent)), global)
-    );
+    this.setPose(index, parent < 0 ? global : relativeTransform3D(global, this.globalPose(parent)));
     return this.bones[index];
   }
 

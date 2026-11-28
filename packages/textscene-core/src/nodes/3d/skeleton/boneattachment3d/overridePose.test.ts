@@ -20,6 +20,9 @@ const external = driver
     'parent="Holder"]\nuse_external_skeleton = true\nexternal_skeleton = NodePath("../../Skeleton3D")'
   )
   .replace('0.3, -0.1', '0.1, 0.1');
+const nestedExternal = external
+  .replace('parent="Holder"', 'parent="Skeleton3D/Holder"')
+  .replace('../../Skeleton3D', '../..');
 const second = driver.replace('"Driver"', '"Second"').replace('0.3, -0.1', '-0.25, 0.21');
 const follower = '[node name="Follower" type="BoneAttachment3D" parent="Skeleton3D"]\nbone_name = "b5"\n';
 
@@ -61,6 +64,16 @@ describe('a BoneAttachment3D that writes its pose', () => {
     const clip = new Map([['b3', { position: [{ x: 0, y: 1, z: 0 }] }]]);
     expect(skeleton.globalPoseUnder(5, clip).origin).toEqual(position(0.3, 0.5));
     expect(skeleton.globalPose(5).origin).toEqual(position(0.3, -0.7));
+  });
+
+  it('keys a driven skeleton to the current placement of its driver', () => {
+    const tree = liveTreeOfText(ribbon);
+    const skeleton = tree.at('Root/Skeleton3D')!;
+    const transform = { ...identityTransform3D(), origin: { x: 1, y: 2, z: 3 } };
+    const patches = new Map([['Root/Skeleton3D/Driver', { transform }]]);
+    expect(posedSkeletonOf(skeleton, tree, NO_PATCHES).globalPose(2).origin).toEqual(position(0.3, -0.1));
+    expect(posedSkeletonOf(skeleton, tree, patches).globalPose(2).origin).toEqual(position(1, 2, 3));
+    expect(posedSkeletonOf(skeleton, tree, NO_PATCHES).globalPose(2).origin).toEqual(position(0.3, -0.1));
   });
 
   it('writes the external transform in skeleton space from a translated holder', () => {
@@ -116,23 +129,44 @@ describe('a BoneAttachment3D that writes its pose', () => {
       'type="Node3D" parent="."]',
       'type="BoneAttachment3D" parent="Skeleton3D"]\nbone_idx = 2'
     );
-    const child = external
-      .replace('parent="Holder"', 'parent="Skeleton3D/Holder"')
-      .replace('../../Skeleton3D', '../..')
-      .replace('bone_idx = 2', 'bone_name = "b4"');
+    const child = nestedExternal.replace('bone_idx = 2', 'bone_name = "b4"');
     expect(posed(rig + seat + child).globalPose(4).origin).toEqual(position(-0.036603, 0.236603));
     expect(posed(rig + seat + child + driver).globalPose(4).origin).toEqual(position(0.4, 0));
   });
 
   it('writes from the modified bone of an external driver’s parent attachment', () => {
     const seat = '[node name="Holder" type="BoneAttachment3D" parent="Skeleton3D"]\nbone_idx = 4\n';
-    const child = external
-      .replace('parent="Holder"', 'parent="Skeleton3D/Holder"')
-      .replace('../../Skeleton3D', '../..')
-      .replace('bone_idx = 2', 'bone_idx = 5');
+    const child = nestedExternal.replace('bone_idx = 2', 'bone_idx = 5');
     const tip = posed(rig + seat + child + modifier).globalPose(5);
     expect(tip.origin).toEqual(position(0.24641, -0.2));
     expect(tip.basis_x).toEqual(position(-1, 0));
+  });
+
+  const topRider = `[node name="Rider" type="BoneAttachment3D" parent="Holder"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../Skeleton3D")
+bone_idx = 2
+top_level = true
+
+[node name="Target" type="Node3D" parent="Holder/Rider"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.25, 0)
+`;
+  const movedRider = rig + driver + holder.replace('0.2, 0, 0)', '4, 3, 0)') + topRider;
+
+  it('keeps a top-level external rider in world space under a translated holder', () => {
+    const seat = runPass(seatBoneAttachments, liveTreeOfText(movedRider)).get('Root/Holder/Rider')!;
+    expect(seat.localUnder(null).origin).toEqual(position(0.3, -0.1));
+  });
+
+  it('reads a modifier target below a rider on the written bone', () => {
+    const copyNode = modifier
+      .replace(
+        'reference_bone_name = "b2"',
+        'reference_type = 1\nsettings/0/reference_node = NodePath("../../Holder/Rider/Target")'
+      )
+      .replace('copy = 2', 'copy = 1')
+      .replace('relative = true', 'relative = false');
+    expect(posed(movedRider + copyNode).globalPose(4).origin).toEqual(position(0.8, 0.15));
   });
 
   it('runs the copy modifier on the rotation the driver wrote to its reference bone', () => {

@@ -1,12 +1,13 @@
 import {
   affineInverseTransform3D,
   identityTransform3D,
-  multiplyTransform3D,
+  relativeTransform3D,
 } from '../../../../godot/math/transform3d.js';
 import { liveGlobalTransform3D } from '../../../../r3f/liveGlobalTransform.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
-import { patchedNode, type NodePatches } from '../../../../r3f/nodePatch.js';
-import { parentPathOf } from '../../../../utils/nodePath.js';
+import { layeredPatches, patchedNode, type NodePatch, type NodePatches } from '../../../../r3f/nodePatch.js';
+import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
+import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
 import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import { modifiersOf } from '../../skeleton3d/sceneModifiers.js';
@@ -17,20 +18,20 @@ export function writeAttachmentPoses(
   tree: LiveTree,
   patches: NodePatches,
   bindings: ReadonlyMap<string, AttachmentBinding>,
-  rigAt: (skeleton: LiveLink) => LoadedSkeletonPose
-): void {
-  const placed = new Map(patches);
+  rigAt: (skeleton: LiveLink) => LoadedSkeletonPose,
+  driven: ReadonlySet<string>,
+  externalDriver: boolean
+): NodePatches {
+  const seats = new Map<string, NodePatch>();
+  const placed = layeredPatches(patches, seats);
   const globalAt = (path: string) => liveGlobalTransform3D(tree, path, placed) ?? identityTransform3D();
   const writes: (() => void)[] = [];
   const riders: (() => void)[] = [];
   const modified = new Map<string, BonePoses>();
-  const externalDriver = Array.from(bindings.values()).some(
-    (binding) => binding.overridePose && binding.external
-  );
   for (const [path, binding] of bindings) {
-    if (!binding.overridePose && !externalDriver) continue;
     const { skeleton, external, heldLocal } = binding;
-    if (heldLocal) placed.set(path, { transform: heldLocal });
+    if (!externalDriver && (!skeleton || !driven.has(skeleton.path))) continue;
+    if (heldLocal) seats.set(path, { transform: heldLocal });
     if (!skeleton) continue;
     const rig = rigAt(skeleton);
     const bone = typeof binding.bone === 'string' ? rig.findBone(binding.bone) : binding.bone;
@@ -40,7 +41,7 @@ export function writeAttachmentPoses(
     if (binding.overridePose) {
       const write = () => {
         const global = external
-          ? multiplyTransform3D(affineInverseTransform3D(globalAt(skeleton.path)), globalAt(path))
+          ? relativeTransform3D(globalAt(path), globalAt(skeleton.path))
           : (properties.transform ?? identityTransform3D());
         rig.setGlobalPose(bone, global);
       };
@@ -50,14 +51,11 @@ export function writeAttachmentPoses(
       const ride = (poses: BonePoses) => {
         let local = poses.globalPose(bone);
         if (external) {
-          const parent = parentPathOf(path);
-          const world = multiplyTransform3D(globalAt(skeleton.path), local);
-          local =
-            parent && !properties.top_level
-              ? multiplyTransform3D(affineInverseTransform3D(globalAt(parent)), world)
-              : world;
+          const parent = seatParent(path, properties.top_level);
+          const parentInverse = parent ? affineInverseTransform3D(globalAt(parent)) : null;
+          local = externalBoneSeat(local, globalAt(skeleton.path), parentInverse).local;
         }
-        placed.set(path, { transform: local });
+        seats.set(path, { transform: local });
       };
       ride(rig.poses);
       riders.push(() => {
@@ -70,7 +68,11 @@ export function writeAttachmentPoses(
       });
     }
   }
+  if (externalDriver) {
+    for (const ride of riders) ride();
+    modified.clear();
+  }
+  replayTransformFlushes(writes, 1, (write) => write());
   for (const ride of riders) ride();
-  // node_3d.cpp:79-82,171; self_list.h:45-60; scene_tree.cpp:198-202
-  for (let i = writes.length - 1; i >= 0; i--) writes[i]!();
+  return seats;
 }

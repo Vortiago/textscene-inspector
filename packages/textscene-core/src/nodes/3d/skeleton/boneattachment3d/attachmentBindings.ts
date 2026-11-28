@@ -21,10 +21,6 @@ export interface AttachmentBinding {
 
 type Load = ReturnType<typeof attachmentLoad>;
 
-export function scenePose(skeleton: LiveLink, tree: LiveTree, patches: NodePatches): LoadedPose | undefined {
-  return attachmentBindings(tree, patches).poses.get(skeleton.path);
-}
-
 class Attachment {
   private readonly state: AttachmentSettings;
   private heldLocal?: Transform3D;
@@ -181,21 +177,38 @@ function loadAttachments(tree: LiveTree, patches: NodePatches) {
   pending.sort((a, b) => compareLoadOrder(a.order, b.order));
   for (const step of pending) step.apply();
   const bindings = new Map<string, AttachmentBinding>();
-  for (const [path, target] of attachments) bindings.set(path, target.result());
-  if ([...bindings.values()].some((binding) => binding.overridePose)) {
-    writeAttachmentPoses(tree, patches, bindings, rigAt);
+  const driven = new Set<string>();
+  let externalDriver = false;
+  for (const [path, target] of attachments) {
+    const binding = target.result();
+    bindings.set(path, binding);
+    if (!binding.overridePose || !binding.skeleton) continue;
+    const rig = rigAt(binding.skeleton);
+    if (typeof binding.bone === 'string') binding.bone = rig.findBone(binding.bone);
+    if (rig.nameAt(binding.bone) === undefined) continue;
+    driven.add(binding.skeleton.path);
+    externalDriver ||= binding.external;
   }
+  const seats = driven.size
+    ? writeAttachmentPoses(tree, patches, bindings, rigAt, driven, externalDriver)
+    : undefined;
   const poses = new Map<string, LoadedPose>();
   for (const [path, rig] of loading) {
     const pose = rig.result();
     if (pose) poses.set(path, pose);
   }
-  return { bindings, poses };
+  return { bindings, poses, seats };
 }
 
-const bindingsOf = perObject((tree: LiveTree) =>
-  perObject((patches: NodePatches) => loadAttachments(tree, patches))
-);
+const bindingsOf = perObject((tree: LiveTree) => {
+  let independent: ReturnType<typeof loadAttachments> | undefined;
+  const byPlacement = perObject((patches: NodePatches) => {
+    const result = loadAttachments(tree, patches);
+    if (!result.seats) independent = result;
+    return result;
+  });
+  return (patches: NodePatches) => independent ?? byPlacement(patches);
+});
 
 export function attachmentBindings(tree: LiveTree, patches: NodePatches) {
   return bindingsOf(tree)(patches);

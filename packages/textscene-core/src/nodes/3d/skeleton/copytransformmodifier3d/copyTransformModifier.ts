@@ -14,7 +14,7 @@ import {
   type Quaternion,
 } from '../../../../godot/math/quaternion.js';
 import {
-  affineInverseTransform3D,
+  relativeTransform3D,
   decomposeTransform3D,
   interpolateTransform3D,
   multiplyTransform3D,
@@ -118,7 +118,7 @@ function referenceNodeTransform(
   const parent = poses.parentOf(applyBone);
   const skeleton =
     parent >= 0 ? multiplyTransform3D(world.skeletonGlobal, poses.globalPose(parent)) : world.skeletonGlobal;
-  return multiplyTransform3D(affineInverseTransform3D(skeleton), node);
+  return relativeTransform3D(node, skeleton);
 }
 
 /** `_process_copy` (`:398-488`): mask, invert, place and blend `reference`, then write the flagged parts. */
