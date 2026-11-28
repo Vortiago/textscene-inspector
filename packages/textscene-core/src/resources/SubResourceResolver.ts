@@ -6,7 +6,7 @@
 
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { resourceRef } from '../godot/variant/resourceRef.js';
-import { simplifyResPath } from '../godot/string/string.js';
+import { isAbsolutePath, simplifyResPath } from '../godot/string/string.js';
 import { extResourcePathIn } from './resPath.js';
 import {
   GODOT_SHADER_EXTENSION,
@@ -43,6 +43,23 @@ export function parseResourceReference(
   return parsed ? { type: parsed.kind, id: parsed.id } : null;
 }
 
+/** A loose-file declaration can already name its target relative to the open document. */
+export function pathOfDeclaration(entry: TscnExternalResource, file?: string): string {
+  return entry.isProviderRelative ? entry.path : extResourcePathIn(file, entry.path);
+}
+
+/** Resolve before moving declarations between files, retaining authorized host-relative spellings. */
+export function resolveDeclarations(
+  resources: readonly TscnExternalResource[],
+  file: string
+): TscnExternalResource[] {
+  return resources.map((entry) => {
+    const path = pathOfDeclaration(entry, file);
+    if (!isAbsolutePath(path)) return { ...entry, path, isProviderRelative: true };
+    return path === entry.path ? entry : { ...entry, path };
+  });
+}
+
 /**
  * Resolve an `ExtResource("id")` reference, or a raw `res://` path that passes
  * through, to a `res://` path. Null when the reference matches neither form or
@@ -60,8 +77,8 @@ export function resolveExtResourcePath(
   if (ref.startsWith('res://')) return simplifyResPath(ref);
   const parsed = parseResourceReference(ref);
   if (!parsed || parsed.type !== 'ExtResource') return null;
-  const path = findExtResource(externalResources, parsed.id)?.path;
-  return path === undefined ? null : extResourcePathIn(origin, path);
+  const entry = findExtResource(externalResources, parsed.id);
+  return entry ? pathOfDeclaration(entry, origin) : null;
 }
 
 /**

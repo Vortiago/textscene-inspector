@@ -1,4 +1,3 @@
-import { extResourcePathIn } from '../resPath';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../parser/types';
 import type { MisplacedHeading } from '../../parser/headingOrder';
@@ -9,7 +8,7 @@ import {
   type LiteralRead,
   type ValueRead,
 } from '../../godot/variant/resourceRef';
-import { findExtResource } from '../SubResourceResolver';
+import { findExtResource, pathOfDeclaration } from '../SubResourceResolver';
 
 type Values = Readonly<Record<string, string>>;
 
@@ -113,7 +112,7 @@ function filesRead(
   const types = new Map<string, string | null>();
   for (const read of values.flat()) {
     const ext = read.kind === 'ExtResource' ? findExtResource(externalResources, read.id) : null;
-    const path = ext ? extResourcePathIn(file, ext.path) : read.kind === 'Resource' && read.path;
+    const path = ext ? pathOfDeclaration(ext, file) : read.kind === 'Resource' && read.path;
     if (!path) continue;
     const at = ext ? path : simplifyResPath(path);
     // The `[ext_resource]` heading's type wins over a literal's none.
@@ -231,7 +230,7 @@ function failsParse(
 
 function extFailingRead({ file, externalResources, line }: ReadAt, read: ValueRead): FailingFileRead | null {
   const ext = read.kind === 'ExtResource' ? findExtResource(externalResources, read.id) : undefined;
-  return ext ? { path: extResourcePathIn(file, ext.path), kind: 'section ExtResource', uid: '', line } : null;
+  return ext ? { path: pathOfDeclaration(ext, file), kind: 'section ExtResource', uid: '', line } : null;
 }
 
 function literalFailingRead(

@@ -290,6 +290,23 @@ describe('scene path handling', () => {
     expect(captured.scenes.map((scene) => scene.isDisposed)).toEqual([true, true, false]);
   });
 
+  it('opens a new scope when a project marker appears beside a loose file', async () => {
+    await mountFresh();
+    const load = (hasProjectFile: boolean, content: string) =>
+      dispatch({ type: 'loadTscn', scenePath: 'res://panel.tscn', hasProjectFile, content });
+    load(false, 'loose');
+    await waitFor(() => sceneText() === 'loose');
+    const loose = captured.scenes.at(-1)!;
+    expect(loose.provider.declaringFile?.('res://widgets/card.tscn')).toBe('widgets/card.tscn');
+    load(false, 'edited');
+    await waitFor(() => sceneText() === 'edited');
+    expect(captured.scenes.at(-1)).toBe(loose);
+    load(true, 'project');
+    await waitFor(() => sceneText() === 'project');
+    expect(loose.isDisposed).toBe(true);
+    expect(captured.scenes.at(-1)?.provider).toBe(captured.scenes[0]?.provider);
+  });
+
   it('keeps the scene for a new text under the same path', async () => {
     await mountFresh();
 

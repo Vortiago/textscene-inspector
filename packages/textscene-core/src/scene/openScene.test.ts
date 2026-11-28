@@ -29,6 +29,22 @@ describe('openScene', () => {
     expect(declared(named)).toBe('res://skin.tres');
   });
 
+  it('opens a loose workspace scene with its graph address and provider-relative parent reference', () => {
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="Texture2D" path="../art/wood.png" id="wood"]\n[ext_resource type="StyleBoxFlat" path="res://../art/skin.tres" id="bad"]\n[node name="Sprite" type="Sprite2D"]';
+    const scene = openScene({
+      source,
+      rootScenePath: 'res://scene.tscn',
+      provider: { ...provider, declaringFile: (file: string) => file.replace(/^res:\/\//, '') },
+    });
+    expect(
+      scene
+        .parse()
+        .sceneGraph?.scenes.get(scene.rootScenePath)
+        ?.externalResources.map((r) => r.path)
+    ).toEqual(['../art/wood.png', 'res://../art/skin.tres']);
+  });
+
   it('parses the text once, however often a view reads it', () => {
     const parse = vi.spyOn(TscnParser.prototype, 'parse');
     const scene = openScene({ source: sceneOf('Main'), provider });

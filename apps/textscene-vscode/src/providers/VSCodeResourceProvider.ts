@@ -73,11 +73,13 @@ export class VSCodeResourceProvider implements ResourceProvider {
    */
   async resPathOf(fileUri: vscode.Uri): Promise<string | null> {
     const root = await this.roots.rootOf(this.documentUri).catch(() => null);
-    if (root === null || !isWithinDirectory(root.uri, fileUri)) return null;
-    const rootPath = forwardSlashes(root.uri.path);
-    const filePath = forwardSlashes(fileUri.path);
-    if (isSamePath(rootPath, filePath, HOST_PATH_CASE)) return null;
-    return `${RES_SCHEME}${filePath.slice(rootPath.length).replace(/^\//, '')}`;
+    return resPathIn(root, fileUri);
+  }
+
+  /** The graph path remains available when the document lives under a synthetic loose root. */
+  async documentAddress(): Promise<{ scenePath: string | null; hasProjectFile: boolean }> {
+    const root = await this.roots.rootOf(this.documentUri).catch(() => null);
+    return { scenePath: resPathIn(root, this.documentUri), hasProjectFile: await isProjectRoot(root) };
   }
 
   /** Every `res://` path `loadResource` served, for a caller that must re-fetch them all. */
@@ -104,7 +106,7 @@ export class VSCodeResourceProvider implements ResourceProvider {
       return uri;
     }
 
-    const bound = root && (await root.existingFile(PROJECT_FILE_PATH)) ? root.uri : this.workspaceRoot;
+    const bound = root && (await isProjectRoot(root)) ? root.uri : this.workspaceRoot;
     const uri = vscode.Uri.joinPath(directoryOf(this.documentUri), resourcePath);
     if (!isWithinDirectory(bound, uri)) {
       throw new Error(
@@ -114,6 +116,18 @@ export class VSCodeResourceProvider implements ResourceProvider {
     this.servedRoot = root;
     return uri;
   }
+}
+
+async function isProjectRoot(root: WorkspaceResRoot | null): Promise<boolean> {
+  return !!(root && (await root.existingFile(PROJECT_FILE_PATH)));
+}
+
+function resPathIn(root: WorkspaceResRoot | null, fileUri: vscode.Uri): string | null {
+  if (root === null || !isWithinDirectory(root.uri, fileUri)) return null;
+  const rootPath = forwardSlashes(root.uri.path);
+  const filePath = forwardSlashes(fileUri.path);
+  if (isSamePath(rootPath, filePath, HOST_PATH_CASE)) return null;
+  return `${RES_SCHEME}${filePath.slice(rootPath.length).replace(/^\//, '')}`;
 }
 
 function isWithinDirectory(directory: vscode.Uri, file: vscode.Uri): boolean {

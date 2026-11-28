@@ -15,6 +15,8 @@ export type LoadTscnMessage = {
   content: string;
   /** The document's `res://` path, which names its sub-resources. Null where no `res://` root holds it. */
   scenePath: string | null;
+  /** False when the host uses the scene directory as a synthetic project root. */
+  hasProjectFile?: boolean;
 };
 
 /** Successful response to a webview `loadResource` request. */

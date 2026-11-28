@@ -3,6 +3,8 @@
 import type { DirectoryEntry } from './projectListing.js';
 
 export interface ResourceProvider {
+  /** The base for declarations in a file when the provider serves it outside a Godot project. */
+  declaringFile?(path: string): string;
   /**
    * @param path - Godot resource path, such as "res://scenes/player.tscn"
    * @param type - Optional resource type hint, such as "PackedScene" or "Texture2D"

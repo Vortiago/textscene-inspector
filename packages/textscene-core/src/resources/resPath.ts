@@ -18,7 +18,7 @@ export const RES_SCHEME = 'res://';
 
 /** @canonical An ext_resource path relative to the file that writes it (resource_format_text.cpp:508-510). */
 export function extResourcePathIn(file: string | undefined, path: string): string {
-  if (file === undefined || path.includes('://') || isAbsolutePath(path)) return simplifyResPath(path);
+  if (file === undefined || isAbsolutePath(path)) return simplifyResPath(path);
   return simplifyPath(pathJoin(getBaseDir(file), path));
 }
 

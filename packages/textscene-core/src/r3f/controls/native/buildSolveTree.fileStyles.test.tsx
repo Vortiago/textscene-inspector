@@ -166,3 +166,76 @@ it('keeps a nested or inherited Panel override relative to the scene that wrote 
     ]);
   });
 });
+
+it('shares a Theme slot and a file::id override within each parsed file and across a reload', async () => {
+  const source = (width: number) => `[gd_resource type="Theme" format=3]
+[sub_resource type="StyleBoxFlat" id="box"]
+border_width_left = ${width}
+[resource]
+resource_local_to_scene = true
+Panel/styles/panel = SubResource("box")`;
+  const nodes = [
+    controlNode('Themed', 'Panel', { theme: 'ExtResource("theme")' }),
+    controlNode('Override', 'Panel', { themeOverrideStyles: { panel: 'ExtResource("box")' } }),
+  ];
+  const external = [
+    { id: 'theme', type: 'Theme', path: THEME },
+    { id: 'box', type: 'StyleBoxFlat', path: THEME + '::box' },
+  ];
+  const open = (width: number) => {
+    const files = { [THEME]: source(width) };
+    const loader = loaderServing(files);
+    const { result } = renderHook(() => useBuildSolveTree(nodes, external, []), {
+      wrapper: loaderWrapper(loader),
+    });
+    const boxes = () => result.current.tree.map((node) => node.styleBoxes.panel);
+    return { files, loader, boxes };
+  };
+  const a = open(7);
+  const b = open(23);
+  const check = async (project: typeof a, width: number) => {
+    await waitFor(() => {
+      const [themed, direct] = project.boxes();
+      expect(themed?.borderWidth.left).toBe(width);
+      expect(direct).toBe(themed);
+    });
+  };
+  await check(a, 7);
+  await check(b, 23);
+  const before = a.boxes()[0];
+  expect(b.boxes()[0]).not.toBe(before);
+  a.files[THEME] = source(19);
+  act(() => a.loader.provideFile(THEME));
+  await check(a, 19);
+  await check(b, 23);
+  expect(a.boxes()[0]).not.toBe(before);
+});
+
+it('reads a loose child, its Theme and its StyleBoxTexture in their own directories', async () => {
+  const child = 'res://widgets/card.tscn';
+  const theme = 'res://widgets/card.tres';
+  const boxFile = '../art/box.tres';
+  const loader = loaderServing({
+    [child]:
+      '[gd_scene format=3]\n[ext_resource type="Theme" path="res://widgets/card.tres" id="theme"]\n[node name="Card" type="Panel"]\ntheme = ExtResource("theme")',
+    [theme]:
+      '[gd_resource type="Theme" format=3]\n[ext_resource type="StyleBoxTexture" path="../../art/box.tres" id="box"]\n[resource]\nPanel/styles/panel = ExtResource("box")',
+    [boxFile]:
+      '[gd_resource type="StyleBoxTexture" format=3]\n[ext_resource type="Texture2D" path="fill.png" id="fill"]\n[resource]\ntexture = ExtResource("fill")',
+  });
+  const provider = loader.fileEventBus!.getProvider();
+  provider.declaringFile = (file) => file.replace(/^res:\/\//, '');
+  const source =
+    '[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://widgets/card.tscn" id="card"]\n[node name="Card" instance=ExtResource("card")]';
+  const graph = parseTscnContent(source, 'res://main.tscn', 'main.tscn').sceneGraph!;
+  const parsed = graph.scenes.get('res://main.tscn')!;
+  const { result } = renderHook(
+    () => useBuildSolveTree(parsed.nodes, parsed.externalResources, parsed.internalResources),
+    { wrapper: loaderWrapper(loader) }
+  );
+  await waitFor(() => {
+    const box = result.current.tree[0]?.styleBoxes.panel;
+    assert(box && isStyleBoxTexture(box) && box.texture.texture);
+    expect(referenceKey(box.texture.texture)).toBe('../art/fill.png');
+  });
+});

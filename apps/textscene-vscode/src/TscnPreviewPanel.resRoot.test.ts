@@ -64,6 +64,27 @@ async function fsPathOfNextLoad(triggerMessage: (msg: unknown) => void, resPath:
 }
 
 describe('TscnPreviewPanel res:// root', () => {
+  it('distinguishes a synthetic root from a project in the same directory, keeping its graph path', async () => {
+    projectFilesIn();
+    (vscode.workspace.getWorkspaceFolder as Mock).mockReturnValue({ uri: createMockUri('/workspace') });
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="Texture2D" path="../art/wood.png" id="wood"]\n[node name="Sprite" type="Sprite2D"]\ntexture = ExtResource("wood")';
+    const { webview, panel, triggerMessage } = await openReadyPreviewPanel(source, SCENE);
+    const latest = () =>
+      webview.postMessage.mock.calls
+        .map(([msg]) => msg)
+        .filter((msg) => msg.type === 'loadTscn')
+        .at(-1);
+    expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: false });
+    expect(await fsPathOfNextLoad(triggerMessage, '../art/wood.png')).toBe('/workspace/art/wood.png');
+    projectFilesIn('/workspace/game');
+    await projectFileEvent(panel, '/workspace/game/project.godot', 'onDidCreate');
+    expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: true });
+    projectFilesIn();
+    await projectFileEvent(panel, '/workspace/game/project.godot', 'onDidDelete');
+    expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: false });
+  });
+
   it("reads a loose scene's res:// path under the scene's own directory, not the workspace root", async () => {
     projectFilesIn();
     const { triggerMessage } = await openPanelServingTexture();

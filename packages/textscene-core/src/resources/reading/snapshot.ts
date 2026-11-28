@@ -1,4 +1,3 @@
-import { extResourcePathIn } from '../resPath';
 /**
  * The read of a resource above the one inner seam, "what does the loader hold at this file":
  * the hop from a reference to the resource it names, the decode cache and the cycle guard. Both
@@ -21,6 +20,7 @@ import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
   findExtResource,
+  pathOfDeclaration,
   findSubResource,
   parseResourceReference,
   loadsAsParsedResource,
@@ -189,7 +189,7 @@ function locate(
     parsed?.type === 'ExtResource' ? findExtResource(resources.externalResources, parsed.id) : undefined;
   if (parsed?.type === 'ExtResource' && !ext) return UNAVAILABLE['unknown-id'];
   const path = ext
-    ? extResourcePathIn(reference.origin, ext.path)
+    ? pathOfDeclaration(ext, reference.origin)
     : resolveExtResourcePath(ref, resources.externalResources);
   const filePath = path && resourceFilePath(path);
   if (!path || !filePath) return UNAVAILABLE['wrong-type'];

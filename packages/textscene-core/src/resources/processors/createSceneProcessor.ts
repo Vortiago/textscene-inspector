@@ -1,4 +1,4 @@
-import { extResourcePathIn } from '../resPath';
+import { resolveDeclarations } from '../SubResourceResolver';
 /**
  * The PackedScene processor on the shared `createResourceProcessor` loop, exposed
  * as `ResourceLoader.scenes`. It is the PackedScene slice's loader-facing adapter
@@ -103,18 +103,17 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      return resolveSceneResourcePaths(parser.parse(content), metadata.path);
+      return resolveSceneResourcePaths(
+        parser.parse(content),
+        provider.declaringFile?.(metadata.path) ?? metadata.path
+      );
     },
   });
 }
 
 /** @canonical Resolve a scene's external declarations before inheritance moves overrides between tables. */
 export function resolveSceneResourcePaths(scene: TscnScene, file: string): TscnScene {
-  const externalResources = scene.externalResources.map((entry) => {
-    const path = extResourcePathIn(file, entry.path);
-    return path === entry.path ? entry : { ...entry, path };
-  });
-  return { ...scene, externalResources };
+  return { ...scene, externalResources: resolveDeclarations(scene.externalResources, file) };
 }
 
 /**

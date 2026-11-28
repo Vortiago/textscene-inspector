@@ -247,9 +247,11 @@ export class TscnPreviewPanel {
     if (!provider) {
       return;
     }
-    if (isProjectFile(fileUri) && (await provider.hasResRootMoved())) {
-      this._reloadUnderMovedRoot(provider);
-      return;
+    if (isProjectFile(fileUri)) {
+      const moved = await provider.hasResRootMoved();
+      if (moved) this._reloadUnderMovedRoot(provider);
+      await this._loadTscnContent(this._currentResource);
+      if (moved) return;
     }
     // A file that appeared or went away edits a folder listing, even one never read as a resource. An edit cannot.
     const resPath =
@@ -336,16 +338,23 @@ export class TscnPreviewPanel {
         return;
       }
       const textContent = new TextDecoder().decode(fileContent);
-      const scenePath = (await this._getResourceProvider()?.resPathOf(resource)) ?? null;
+      const { scenePath, hasProjectFile } = (await this._getResourceProvider()?.documentAddress()) ?? {
+        scenePath: null,
+        hasProjectFile: false,
+      };
       if (load !== this._latestLoad) {
         return;
       }
-      if (this._previousLoad?.content === textContent && this._previousLoad.scenePath === scenePath) {
+      if (
+        this._previousLoad?.content === textContent &&
+        this._previousLoad.scenePath === scenePath &&
+        this._previousLoad.hasProjectFile === hasProjectFile
+      ) {
         return;
       }
 
       // The host sends the full text: the webview re-parses and React reconciles.
-      this._previousLoad = { type: 'loadTscn', content: textContent, scenePath };
+      this._previousLoad = { type: 'loadTscn', content: textContent, scenePath, hasProjectFile };
 
       // A tree without its `message` listener yet gets this text from the
       // `webviewReady` replay.

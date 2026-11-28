@@ -292,6 +292,8 @@ export interface TscnNode extends RawNode {
 }
 
 export interface TscnExternalResource {
+  /** A host-relative path already placed by its declaring file in a loose workspace. */
+  readonly isProviderRelative?: true;
   id: string;
   path: string;
   type: string;

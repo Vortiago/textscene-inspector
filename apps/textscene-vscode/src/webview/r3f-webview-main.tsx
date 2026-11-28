@@ -61,6 +61,15 @@ interface WebviewAppProps {
 
 function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
   const [scene, setScene] = useState(firstScene);
+  const [looseFiles] = useState(() => {
+    const { provider } = firstScene;
+    return {
+      declaringFile: (file: string) => file.replace(/^res:\/\//, ''),
+      loadResource: provider.loadResource.bind(provider),
+      watch: provider.watch?.bind(provider),
+      listDirectory: provider.listDirectory?.bind(provider),
+    };
+  });
   /** Written only by the `loadTscn` handler, which disposes the scene it replaces. */
   const sceneRef = useRef(firstScene);
   const documentPath = useRef<string | null>(null);
@@ -97,13 +106,14 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
       if (!isHostToWebviewMessage(message)) return;
       if (message.type === 'loadTscn') {
         const scenePath = message.scenePath;
-        const isNewScene = scenePath !== documentPath.current;
+        const provider = scenePath && message.hasProjectFile === false ? looseFiles : firstScene.provider;
+        const isNewScene = scenePath !== documentPath.current || provider !== sceneRef.current.provider;
         if (isNewScene) {
           documentPath.current = scenePath;
           sceneRef.current.dispose();
           sceneRef.current = openScene({
             source: '',
-            provider: firstScene.provider,
+            provider,
             rootScenePath: scenePath ?? undefined,
           });
           setScene(sceneRef.current);
@@ -137,7 +147,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
       isListeningRef.current = false;
       window.removeEventListener('message', onMessage);
     };
-  }, [vscode, firstScene, handleCaptureStateChange]);
+  }, [vscode, firstScene, looseFiles, handleCaptureStateChange]);
 
   const [panelId] = useState(() => `vscode-${Math.random().toString(36).slice(2, 10)}`);
 

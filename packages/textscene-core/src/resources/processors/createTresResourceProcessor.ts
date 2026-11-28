@@ -12,6 +12,7 @@ import { createResourceProcessor, type ResourceProcessor } from '../createResour
 import { GODOT_SHADER_EXTENSION } from '../../godot/project/resourceFormats';
 import { parseShaderFile, parseTresFile, type ParsedResource } from '../../parser/parsedResource';
 import { parseBinaryResource } from '../formats/binaryresource/parse';
+import { resolveDeclarations } from '../SubResourceResolver';
 import { fileExtension } from '../fileExtension';
 import { resourceSliceRegistry } from '../sliceRegistration';
 
@@ -31,7 +32,12 @@ export function createTresResourceProcessor(
     // peer waiting on it waits out its timeout. The parse fails other text at once.
     process: async (path, data) => {
       if (typeof data !== 'string') return bytesParser(path)(data);
-      return fileExtension(path) === GODOT_SHADER_EXTENSION ? parseShaderFile(data) : parseTresFile(data);
+      if (fileExtension(path) === GODOT_SHADER_EXTENSION) return parseShaderFile(data);
+      const parsed = parseTresFile(data);
+      const file = fileEventBus?.getProvider().declaringFile?.(path);
+      return file === undefined
+        ? parsed
+        : { ...parsed, extResources: resolveDeclarations(parsed.extResources, file) };
     },
   });
 }
