@@ -190,16 +190,12 @@ describe('a pending setter', () => {
     const scene = openScene({ source: source(1), provider });
     const root = scene.getNode('.');
     const tables = await propertyAccess.loadPropertyAccess();
-    const load = vi.spyOn(propertyAccess, 'loadPropertyAccess').mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          queueMicrotask(() => {
-            resolve(tables);
-            // The setter resolves its target before the new text frees it.
-            queueMicrotask(() => scene.setSource(source(4)));
-          });
-        })
-    );
+    const load = vi.spyOn(propertyAccess, 'loadPropertyAccess').mockImplementationOnce(() => {
+      const ready = Promise.resolve(tables);
+      // The setter resolves its target before the new text frees it.
+      void ready.then(() => queueMicrotask(() => scene.setSource(source(4))));
+      return ready;
+    });
     onTestFinished(() => load.mockRestore());
 
     await expect(root.set('z_index', 8)).rejects.toThrow(/freed by a new text/);
