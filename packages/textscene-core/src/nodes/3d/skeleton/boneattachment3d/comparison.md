@@ -61,8 +61,6 @@ substitution.
 
 ## Known limitations
 
-- A skeleton configured to process while the scene tree is paused can run its modifiers on additional
-  process frames in Godot. The preview samples the default paused processing mode. A chain of modifiers
-  reading successive riders can therefore stop at an earlier rider ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
+- Riders can differ when Godot continues processing a modifier chain on a skeleton configured to run while paused ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
 
 - **Not drawn** A scene override of `bone_name`, `bone_idx`, `override_pose` or `use_external_skeleton` on a `BoneAttachment3D` in an instanced GLB is ignored with a warning, where Godot reads it.
