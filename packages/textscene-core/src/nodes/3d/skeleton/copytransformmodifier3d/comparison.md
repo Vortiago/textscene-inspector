@@ -33,4 +33,4 @@ The parser reads `active`, `influence`, `setting_count` and every `settings/<i>/
 ## Known limitations
 
 - **Not drawn** A CopyTransformModifier3D under a Skeleton3D inside an instanced GLB changes nothing, where Godot runs it.
-- **Approximated** A reference below a BoneAttachment3D reads its initial seat when a driver writes its skeleton. Godot reads the seat from the previous update. A reference below an undriven attachment can read the authored transform.
+- **Approximated** A reference below an attachment can read its initial seat or authored transform, where Godot reads the seat from the previous update.
