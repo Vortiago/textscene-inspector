@@ -33,6 +33,8 @@ export class TscnPreviewPanel {
   private _currentResource: vscode.Uri;
   /** Last text read off disk, with its `res://` path: both the re-read diff and the ready replay read it. */
   private _previousLoad: LoadTscnMessage | undefined;
+  /** A scope change reuses the latest text read, including one still in flight. */
+  private _documentText: PromiseLike<string> | undefined;
   /**
    * Written only by `_loadTscnContent`, which takes the next number per read. A save
    * starts two reads (the save event and the watcher), so a read that finishes
@@ -250,7 +252,7 @@ export class TscnPreviewPanel {
     if (isProjectFile(fileUri)) {
       const moved = await provider.hasResRootMoved();
       if (moved) this._reloadUnderMovedRoot(provider);
-      await this._loadTscnContent(this._currentResource);
+      await this._loadTscnContent(this._currentResource, this._documentText);
       if (moved) return;
     }
     // A file that appeared or went away edits a folder listing, even one never read as a resource. An edit cannot.
@@ -330,14 +332,15 @@ export class TscnPreviewPanel {
     this._loadDocument();
   }
 
-  private async _loadTscnContent(resource: vscode.Uri) {
+  private async _loadTscnContent(resource: vscode.Uri, text?: PromiseLike<string>) {
     const load = ++this._latestLoad;
     try {
-      const fileContent = await vscode.workspace.fs.readFile(resource);
+      this._documentText =
+        text ?? vscode.workspace.fs.readFile(resource).then((bytes) => new TextDecoder().decode(bytes));
+      const textContent = await this._documentText;
       if (load !== this._latestLoad) {
         return;
       }
-      const textContent = new TextDecoder().decode(fileContent);
       const { scenePath, hasProjectFile } = (await this._getResourceProvider()?.documentAddress()) ?? {
         scenePath: null,
         hasProjectFile: false,
@@ -366,6 +369,7 @@ export class TscnPreviewPanel {
       if (load !== this._latestLoad) {
         return;
       }
+      this._documentText = undefined;
       vscode.window.showErrorMessage(
         `Failed to load TSCN file: ${error instanceof Error ? error.message : 'Unknown error'}`
       );

@@ -125,7 +125,10 @@ describe('TscnPreviewPanel res:// root', () => {
     const { webview, triggerMessage, panel } = await openPanelServingTexture();
     projectFilesIn('/workspace/game', '/workspace/other');
 
+    const read = vscode.workspace.fs.readFile as Mock;
+    read.mockClear();
     await projectFileEvent(panel, '/workspace/other/project.godot', 'onDidCreate');
+    expect(read).not.toHaveBeenCalled();
 
     expect(changedPaths(webview)).toEqual([]);
     expect(await fsPathOfNextLoad(triggerMessage, 'res://textures/wood.png')).toBe(

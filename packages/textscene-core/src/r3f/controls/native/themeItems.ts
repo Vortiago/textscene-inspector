@@ -17,11 +17,7 @@ import type { SceneScope } from '../../liveSceneTree';
 import type { ShareNode, SolveNode, ThemedIconRef } from './solveTree';
 import type { ResolvedStyleBox } from './parseStyleBox';
 import type { ResourceSnapshot } from '../../../resources/reading/read';
-import {
-  nodeReference,
-  referenceHeldBy,
-  type ScopedReference,
-} from '../../../resources/reading/scopedReference';
+import { referenceHeldBy } from '../../../resources/reading/scopedReference';
 import { STYLE_BOX } from '../../../resources/styles/stylebox/kind';
 import { defaultColorsOf, defaultConstantsOf, defaultStyleBoxesOf } from './defaultThemeRecords';
 
@@ -34,13 +30,10 @@ const NO_DEFAULT_ICONS: Readonly<Record<string, Readonly<Record<string, ThemedIc
 const NO_STYLE_OVERRIDES: Readonly<Record<string, ResolvedStyleBox>> = {};
 
 export function styleBoxesOn(snapshot: ResourceSnapshot) {
-  function readSlots(
-    slots: Readonly<Record<string, string>>,
-    referenceFor: (ref: string) => ScopedReference
-  ) {
+  function readSlots(slots: Readonly<Record<string, string>>, resources: SceneScope, isHeldLocally: boolean) {
     const boxes: Record<string, ResolvedStyleBox> = Object.create(null);
     for (const [name, ref] of Object.entries(slots)) {
-      const box = snapshot.read(referenceFor(ref), STYLE_BOX).value;
+      const box = snapshot.read(referenceHeldBy(ref, resources, isHeldLocally), STYLE_BOX).value;
       if (box) boxes[name] = box;
     }
     return boxes;
@@ -52,16 +45,15 @@ export function styleBoxesOn(snapshot: ResourceSnapshot) {
     const { resources } = theme;
     if (!resources) return styles;
     const local = isThemeLocalToScene(theme);
-    const referenceFor = (ref: string) => referenceHeldBy(ref, resources, local);
     for (const [type, slots] of Object.entries(theme.styles ?? {})) {
-      styles[type] = readSlots(slots, referenceFor);
+      styles[type] = readSlots(slots, resources, local);
     }
     return styles;
   });
 
   return (node: TscnNode, scope: SceneScope, themeScope: ThemeResolutionScope) => {
     const overrides = (node.properties as ControlProperties).themeOverrideStyles;
-    const boxes = overrides ? readSlots(overrides, (ref) => nodeReference(ref, scope)) : NO_STYLE_OVERRIDES;
+    const boxes = overrides ? readSlots(overrides, scope, IS_HELD_BY_NODE) : NO_STYLE_OVERRIDES;
     return mergeThemedRecord(themeScope, boxes, themeStyles, defaultStyleBoxesOf);
   };
 }

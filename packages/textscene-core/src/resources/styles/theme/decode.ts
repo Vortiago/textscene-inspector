@@ -8,6 +8,7 @@
 import { unquoteStringName } from '../../../parser/utils';
 import { parseOptionalFloat } from '../../../parser/valueParsers';
 import { parseColorOrUndefined } from '../../../utils/colorParser';
+import type { FileResources } from '../../resourceSection';
 import type { SceneResources } from '../../../r3f/SceneResourcesContext';
 import { FONT_SUB_RESOURCE_TYPES } from '../../fonts/font/decode';
 import type { FontResource } from '../../fonts/font/types';
@@ -153,7 +154,7 @@ function scanTheme<T>(
 /** Decodes a Theme body in its file's shared scope, which names its built-in fonts and style slots. */
 export function decodeThemeAddresses(
   properties: Record<string, string>,
-  resources: SceneResources & { readonly origin: string }
+  resources: FileResources
 ): ThemeAddresses {
   const extPathById = extResourcePathsById(resources.externalResources);
   const gate = subResourceTypeGate(resources.internalResources, FONT_SUB_RESOURCE_TYPES);

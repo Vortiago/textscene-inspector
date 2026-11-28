@@ -61,7 +61,7 @@ function buildScopedSection(file: ParsedResource, path: string): ScopedResource 
   return { resource, resources: fileResources(file, resourceFilePath(path)) };
 }
 
-type FileResources = SceneResources & { readonly origin: string };
+export type FileResources = SceneResources & { readonly origin: string };
 const scopesOf = perObject((_file: ParsedResource) => new Map<string, FileResources>());
 
 /** Every section of a parsed file shares one scope at its file address. */
