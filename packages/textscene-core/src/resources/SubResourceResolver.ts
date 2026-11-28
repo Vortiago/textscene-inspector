@@ -7,6 +7,7 @@
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { resourceRef } from '../godot/variant/resourceRef.js';
 import { isAbsolutePath, simplifyResPath } from '../godot/string/string.js';
+import type { ResourceProvider } from './ResourceProvider.js';
 import { extResourcePathIn } from './resPath.js';
 import {
   GODOT_SHADER_EXTENSION,
@@ -51,10 +52,15 @@ export function pathOfDeclaration(entry: TscnExternalResource, file?: string): s
 /** Resolve before moving declarations between files, retaining authorized host-relative spellings. */
 export function resolveDeclarations(
   resources: readonly TscnExternalResource[],
-  file: string
+  file: string,
+  provider?: ResourceProvider
 ): TscnExternalResource[] {
   return resources.map((entry) => {
-    const path = pathOfDeclaration(entry, file);
+    if (entry.isProviderRelative) return entry;
+    const path =
+      !isAbsolutePath(entry.path) && provider?.resolveDeclaredPath
+        ? provider.resolveDeclaredPath(file, entry.path)
+        : extResourcePathIn(file, entry.path);
     if (!isAbsolutePath(path)) return { ...entry, path, isProviderRelative: true };
     return path === entry.path ? entry : { ...entry, path };
   });

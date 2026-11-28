@@ -1,3 +1,4 @@
+import { looseDeclaredPath } from '../resources/resPath';
 import { describe, expect, it, vi } from 'vitest';
 import { openScene } from './openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
@@ -35,7 +36,7 @@ describe('openScene', () => {
     const scene = openScene({
       source,
       rootScenePath: 'res://scene.tscn',
-      provider: { ...provider, declaringFile: (file: string) => file.replace(/^res:\/\//, '') },
+      provider: { ...provider, resolveDeclaredPath: looseDeclaredPath },
     });
     expect(
       scene

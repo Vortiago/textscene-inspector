@@ -1,3 +1,4 @@
+import { extResourcePathIn, looseDeclaredPath } from '../../../resources/resPath';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { assert, describe, expect, it, vi } from 'vitest';
 import { openScene } from '../../../scene/openScene';
@@ -225,10 +226,10 @@ it('reads a loose child, its Theme and its StyleBoxTexture in their own director
       '[gd_resource type="StyleBoxTexture" format=3]\n[ext_resource type="Texture2D" path="fill.png" id="fill"]\n[resource]\ntexture = ExtResource("fill")',
   });
   const provider = loader.fileEventBus!.getProvider();
-  provider.declaringFile = (file) => file.replace(/^res:\/\//, '');
+  provider.resolveDeclaredPath = looseDeclaredPath;
   const source =
     '[gd_scene format=3]\n[ext_resource type="PackedScene" path="res://widgets/card.tscn" id="card"]\n[node name="Card" instance=ExtResource("card")]';
-  const graph = parseTscnContent(source, 'res://main.tscn', 'main.tscn').sceneGraph!;
+  const graph = parseTscnContent(source, 'res://main.tscn', provider).sceneGraph!;
   const parsed = graph.scenes.get('res://main.tscn')!;
   const { result } = renderHook(
     () => useBuildSolveTree(parsed.nodes, parsed.externalResources, parsed.internalResources),
@@ -246,7 +247,7 @@ it('resolves a custom provider’s bare scene key from its explicit declaring fi
     `[gd_resource type="StyleBoxFlat" format=3]\n[resource]\nborder_width_left = ${width}`;
   const loader = loaderServing({ 'skin.tres': style(31), 'ui/skin.tres': style(7) });
   const provider = loader.fileEventBus!.getProvider();
-  provider.declaringFile = (file) => file;
+  provider.resolveDeclaredPath = extResourcePathIn;
   const rootScenePath = 'ui/main.tscn';
   const source =
     '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="box"]\n[node name="Panel" type="Panel"]\ntheme_override_styles/panel = ExtResource("box")';

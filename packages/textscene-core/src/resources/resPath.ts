@@ -121,6 +121,15 @@ export function resRelativePath(resPath: string): string | null {
   return resPath.startsWith(RES_SCHEME) ? normalizeRelativePath(resPath.slice(RES_SCHEME.length)) : null;
 }
 
+/** In a loose workspace, only a relative declaration above the synthetic root needs a host-relative key. */
+export function looseDeclaredPath(file: string, relative: string): string {
+  const from = isAbsolutePath(file) ? file : RES_SCHEME + file;
+  const path = extResourcePathIn(from, relative);
+  return !isAbsolutePath(relative) && path.startsWith(RES_SCHEME) && resRelativePath(path) === null
+    ? path.slice(RES_SCHEME.length)
+    : path;
+}
+
 /** The host path of `resPath` under `projectRoot`, or null for a path that is not `res://` or that escapes the root. */
 export function resolveResPath(projectRoot: string, resPath: string): string | null {
   const relative = resRelativePath(resPath);

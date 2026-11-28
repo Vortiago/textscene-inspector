@@ -297,7 +297,12 @@ describe('scene path handling', () => {
     load(false, 'loose');
     await waitFor(() => sceneText() === 'loose');
     const loose = captured.scenes.at(-1)!;
-    expect(loose.provider.declaringFile?.('res://widgets/card.tscn')).toBe('widgets/card.tscn');
+    expect(loose.provider.resolveDeclaredPath?.('res://widgets/card.tscn', 'icon.png')).toBe(
+      'res://widgets/icon.png'
+    );
+    expect(loose.provider.resolveDeclaredPath?.('res://widgets/card.tscn', '../../art/wood.png')).toBe(
+      '../art/wood.png'
+    );
     load(false, 'edited');
     await waitFor(() => sceneText() === 'edited');
     expect(captured.scenes.at(-1)).toBe(loose);

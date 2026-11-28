@@ -14,6 +14,7 @@ import {
 } from '@textscene/core';
 import { openScene, type Scene } from '@textscene/renderer';
 import { isHostToWebviewMessage, type WebviewToHostMessage } from '../protocol';
+import { looseDeclaredPath } from '@textscene/core/resources/resPath';
 import { WebviewResourceProvider } from './WebviewResourceProvider';
 import { readInitialConfig, resolveInitialViewportMode } from './initialConfig';
 
@@ -64,7 +65,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
   const [looseFiles] = useState(() => {
     const { provider } = firstScene;
     return {
-      declaringFile: (file: string) => file.replace(/^res:\/\//, ''),
+      resolveDeclaredPath: looseDeclaredPath,
       loadResource: provider.loadResource.bind(provider),
       watch: provider.watch?.bind(provider),
       listDirectory: provider.listDirectory?.bind(provider),

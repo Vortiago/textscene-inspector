@@ -36,10 +36,10 @@ export function createTresResourceProcessor(
     // peer waiting on it waits out its timeout. The parse fails other text at once.
     process: async (path, data) => {
       const parsed = await parseResourceData(path, data);
-      const file = fileEventBus?.getProvider().declaringFile?.(path);
-      return file === undefined
+      const provider = fileEventBus?.getProvider();
+      return !provider?.resolveDeclaredPath
         ? parsed
-        : { ...parsed, extResources: resolveDeclarations(parsed.extResources, file) };
+        : { ...parsed, extResources: resolveDeclarations(parsed.extResources, path, provider) };
     },
   });
 }

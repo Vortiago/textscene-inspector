@@ -3,6 +3,7 @@ import { tscnSceneToParsedScene, buildSceneGraph } from '../core/SceneGraph.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import type { TscnScene } from '../parser/types.js';
 import { isGltfPath } from '../godot/import/gltf.js';
+import type { ResourceProvider } from '../resources/ResourceProvider.js';
 import { RES_SCHEME } from '../resources/resPath.js';
 import {
   resolveSceneResourcePaths,
@@ -16,11 +17,7 @@ export interface ParseResult {
   error: string | null;
 }
 
-export function parseTscnContent(
-  content: string,
-  file?: string,
-  declaringFile = file?.startsWith(RES_SCHEME) ? file : undefined
-): ParseResult {
+export function parseTscnContent(content: string, file?: string, provider?: ResourceProvider): ParseResult {
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
   if (isGltfPath(rootScenePath)) {
@@ -42,7 +39,9 @@ export function parseTscnContent(
     }
 
     const scene =
-      declaringFile === undefined ? tscnScene : resolveSceneResourcePaths(tscnScene, declaringFile);
+      file !== undefined && (provider?.resolveDeclaredPath || file.startsWith(RES_SCHEME))
+        ? resolveSceneResourcePaths(tscnScene, file, provider)
+        : tscnScene;
     return toParseResult(rootScenePath, scene);
   } catch (err) {
     return {

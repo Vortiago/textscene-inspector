@@ -80,12 +80,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
   /** Written only by `dispose`: a read of the files after it would build a runtime that nothing disposes. */
   let isDisposed = false;
 
-  const parse = (): ParseResult =>
-    (parsed ??= parseTscnContent(
-      currentSource,
-      file,
-      file === undefined ? undefined : provider.declaringFile?.(file)
-    ));
+  const parse = (): ParseResult => (parsed ??= parseTscnContent(currentSource, file, provider));
   const graph = (): SceneGraph | null => parse().sceneGraph;
   const properties: ScenePropertyState = {
     current: null,

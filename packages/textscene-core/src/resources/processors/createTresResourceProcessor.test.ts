@@ -1,3 +1,4 @@
+import { looseDeclaredPath } from '../resPath';
 /**
  * Generic .tres processor: fetches a Godot resource file through the
  * FileEventBus and parses it into a ParsedResource on the 'resource' bus slot.
@@ -67,7 +68,7 @@ describe('createTresResourceProcessor', () => {
     });
     const file = new FileEventBus({
       loadResource: async () => bytes,
-      declaringFile: (address) => address.slice('res://'.length),
+      resolveDeclaredPath: looseDeclaredPath,
     });
     const eventBus = new ResourceEventBus();
     const processor = createTresResourceProcessor(file, eventBus);

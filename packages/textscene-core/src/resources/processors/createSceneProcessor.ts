@@ -103,17 +103,21 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      return resolveSceneResourcePaths(
-        parser.parse(content),
-        provider.declaringFile?.(metadata.path) ?? metadata.path
-      );
+      return resolveSceneResourcePaths(parser.parse(content), metadata.path, provider);
     },
   });
 }
 
 /** @canonical Resolve a scene's external declarations before inheritance moves overrides between tables. */
-export function resolveSceneResourcePaths(scene: TscnScene, file: string): TscnScene {
-  return { ...scene, externalResources: resolveDeclarations(scene.externalResources, file) };
+export function resolveSceneResourcePaths(
+  scene: TscnScene,
+  file: string,
+  provider?: ResourceProvider
+): TscnScene {
+  return {
+    ...scene,
+    externalResources: resolveDeclarations(scene.externalResources, file, provider),
+  };
 }
 
 /**
