@@ -6,13 +6,8 @@
 
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { resourceRef } from '../godot/variant/resourceRef.js';
-import {
-  getBaseDir,
-  isAbsolutePath,
-  pathJoin,
-  simplifyPath,
-  simplifyResPath,
-} from '../godot/string/string.js';
+import { simplifyResPath } from '../godot/string/string.js';
+import { extResourcePathIn } from './resPath.js';
 import {
   GODOT_SHADER_EXTENSION,
   GODOT_TEXT_RESOURCE_FILE_EXTENSION,
@@ -46,12 +41,6 @@ export function parseResourceReference(
 ): { type: 'SubResource' | 'ExtResource'; id: string } | null {
   const parsed = resourceRef(ref);
   return parsed ? { type: parsed.kind, id: parsed.id } : null;
-}
-
-/** @canonical An ext_resource path relative to the file that writes it (resource_format_text.cpp:508-510). */
-export function extResourcePathIn(file: string | undefined, path: string): string {
-  if (file === undefined || path.includes('://') || isAbsolutePath(path)) return simplifyResPath(path);
-  return simplifyPath(pathJoin(getBaseDir(file), path));
 }
 
 /**

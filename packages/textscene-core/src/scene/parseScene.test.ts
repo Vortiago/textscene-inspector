@@ -16,13 +16,15 @@ describe('parseTscnContent', () => {
     vi.restoreAllMocks();
   });
 
-  it.each([DEFAULT_ROOT_SCENE_PATH, 'loose/main.tscn'])(
+  it.each([undefined, 'loose/main.tscn'])(
     'keeps paths written in a scene without a project address: %s',
     (path) => {
       const source =
         '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="skin"]\n[node name="Panel" type="Panel"]';
       const { sceneGraph } = parseTscnContent(source, path);
-      expect(sceneGraph!.scenes.get(path)!.externalResources[0]?.path).toBe('skin.tres');
+      expect(sceneGraph!.scenes.get(path ?? DEFAULT_ROOT_SCENE_PATH)!.externalResources[0]?.path).toBe(
+        'skin.tres'
+      );
     }
   );
 

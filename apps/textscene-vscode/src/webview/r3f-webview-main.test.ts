@@ -281,6 +281,15 @@ describe('scene path handling', () => {
     expect(captured.shellProps?.scene).toBe(captured.scenes[1]);
   });
 
+  it('switches between unnamed text and a project file named __inline__.tscn', async () => {
+    await mountFresh();
+    dispatch({ type: 'loadTscn', content: 'project', scenePath: 'res://__inline__.tscn' });
+    await waitFor(() => sceneText() === 'project');
+    dispatch({ type: 'loadTscn', content: 'unnamed', scenePath: null });
+    await waitFor(() => sceneText() === 'unnamed');
+    expect(captured.scenes.map((scene) => scene.isDisposed)).toEqual([true, true, false]);
+  });
+
   it('keeps the scene for a new text under the same path', async () => {
     await mountFresh();
 

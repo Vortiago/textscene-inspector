@@ -16,7 +16,8 @@ export interface ParseResult {
   error: string | null;
 }
 
-export function parseTscnContent(content: string, rootScenePath: string): ParseResult {
+export function parseTscnContent(content: string, file?: string): ParseResult {
+  const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
   if (isGltfPath(rootScenePath)) {
     return toParseResult(rootScenePath, synthesiseGLBScene(rootScenePath));
@@ -36,9 +37,7 @@ export function parseTscnContent(content: string, rootScenePath: string): ParseR
       };
     }
 
-    const hasProjectAddress =
-      rootScenePath.startsWith(RES_SCHEME) && rootScenePath !== DEFAULT_ROOT_SCENE_PATH;
-    const scene = hasProjectAddress ? resolveSceneResourcePaths(tscnScene, rootScenePath) : tscnScene;
+    const scene = file?.startsWith(RES_SCHEME) ? resolveSceneResourcePaths(tscnScene, file) : tscnScene;
     return toParseResult(rootScenePath, scene);
   } catch (err) {
     return {

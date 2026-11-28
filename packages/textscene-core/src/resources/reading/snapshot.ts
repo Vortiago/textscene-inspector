@@ -1,3 +1,4 @@
+import { extResourcePathIn } from '../resPath';
 /**
  * The read of a resource above the one inner seam, "what does the loader hold at this file":
  * the hop from a reference to the resource it names, the decode cache and the cycle guard. Both
@@ -19,7 +20,6 @@ import { holdsResource } from '../../godot/scene/resourceLiteral';
 import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
-  extResourcePathIn,
   findExtResource,
   findSubResource,
   parseResourceReference,

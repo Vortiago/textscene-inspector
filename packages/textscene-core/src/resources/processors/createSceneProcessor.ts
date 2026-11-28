@@ -1,3 +1,4 @@
+import { extResourcePathIn } from '../resPath';
 /**
  * The PackedScene processor on the shared `createResourceProcessor` loop, exposed
  * as `ResourceLoader.scenes`. It is the PackedScene slice's loader-facing adapter
@@ -12,7 +13,6 @@ import { TscnParser } from '../../parser/TscnParser';
 import { UnparsedTextError } from '../../parser/unparsedTextError';
 import { seatScene } from '../../parser/sceneTreeBuilder';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
-import { extResourcePathIn } from '../SubResourceResolver';
 import { isGltfPath } from '../../godot/import/gltf';
 import { fileBaseName } from '../../godot/string/string';
 import { GLB_SCENE_ROOT_TYPE } from '../glbSceneRoot';

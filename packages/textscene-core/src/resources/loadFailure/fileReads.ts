@@ -1,3 +1,4 @@
+import { extResourcePathIn } from '../resPath';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../parser/types';
 import type { MisplacedHeading } from '../../parser/headingOrder';
@@ -8,7 +9,7 @@ import {
   type LiteralRead,
   type ValueRead,
 } from '../../godot/variant/resourceRef';
-import { extResourcePathIn, findExtResource } from '../SubResourceResolver';
+import { findExtResource } from '../SubResourceResolver';
 
 type Values = Readonly<Record<string, string>>;
 

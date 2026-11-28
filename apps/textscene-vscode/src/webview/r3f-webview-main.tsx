@@ -63,6 +63,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
   const [scene, setScene] = useState(firstScene);
   /** Written only by the `loadTscn` handler, which disposes the scene it replaces. */
   const sceneRef = useRef(firstScene);
+  const documentPath = useRef<string | null>(null);
   const [content, setContent] = useState<string>('');
   /** Written by the host's `previewVisibility`. Undefined until it posts one, and the shell then shows the preview. */
   const [isVisible, setIsVisible] = useState<boolean>();
@@ -95,14 +96,15 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
       const message: unknown = event.data;
       if (!isHostToWebviewMessage(message)) return;
       if (message.type === 'loadTscn') {
-        const scenePath = message.scenePath ?? firstScene.rootScenePath;
-        const isNewScene = scenePath !== sceneRef.current.rootScenePath;
+        const scenePath = message.scenePath;
+        const isNewScene = scenePath !== documentPath.current;
         if (isNewScene) {
+          documentPath.current = scenePath;
           sceneRef.current.dispose();
           sceneRef.current = openScene({
             source: '',
             provider: firstScene.provider,
-            rootScenePath: scenePath,
+            rootScenePath: scenePath ?? undefined,
           });
           setScene(sceneRef.current);
         }

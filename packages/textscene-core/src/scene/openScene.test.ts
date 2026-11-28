@@ -17,6 +17,18 @@ describe('openScene', () => {
     expect(sceneGraph?.scenes.get('res://main.tscn')?.nodes[0]?.name).toBe('Main');
   });
 
+  it('keeps the inline graph key while using an explicitly named project file as its origin', () => {
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="skin"]\n[node name="Panel" type="Panel"]';
+    const inline = openScene({ source, provider });
+    const named = openScene({ source, provider, rootScenePath: 'res://__inline__.tscn' });
+    expect(named.rootScenePath).toBe(inline.rootScenePath);
+    const declared = (scene: typeof inline) =>
+      scene.parse().sceneGraph!.scenes.get(scene.rootScenePath)!.externalResources[0]!.path;
+    expect(declared(inline)).toBe('skin.tres');
+    expect(declared(named)).toBe('res://skin.tres');
+  });
+
   it('parses the text once, however often a view reads it', () => {
     const parse = vi.spyOn(TscnParser.prototype, 'parse');
     const scene = openScene({ source: sceneOf('Main'), provider });

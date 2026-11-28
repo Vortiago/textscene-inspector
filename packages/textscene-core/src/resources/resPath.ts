@@ -6,9 +6,21 @@
  */
 
 import { PROJECT_FILE_NAME } from '../godot/project/project.js';
-import { pathJoin } from '../godot/string/string.js';
+import {
+  getBaseDir,
+  isAbsolutePath,
+  pathJoin,
+  simplifyPath,
+  simplifyResPath,
+} from '../godot/string/string.js';
 
 export const RES_SCHEME = 'res://';
+
+/** @canonical An ext_resource path relative to the file that writes it (resource_format_text.cpp:508-510). */
+export function extResourcePathIn(file: string | undefined, path: string): string {
+  if (file === undefined || path.includes('://') || isAbsolutePath(path)) return simplifyResPath(path);
+  return simplifyPath(pathJoin(getBaseDir(file), path));
+}
 
 /**
  * `path` without its trailing slashes. A loop, not `/\/+$/`: that regex backtracks quadratically on a
