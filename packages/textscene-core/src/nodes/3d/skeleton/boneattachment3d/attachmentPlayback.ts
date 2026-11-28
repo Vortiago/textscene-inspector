@@ -28,7 +28,7 @@ export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>,
   return new Map([...frames].filter(([path]) => reached.has(path)));
 }
 
-/** The transport owns its history until stop. A rebuilt tree can replace equivalent inputs on the next draw. */
+/** The clip keeps its history when a rebuilt tree supplies equivalent pose inputs. */
 export function attachmentClips(clip: PushedClip<BoneSample>) {
   let playing: ReturnType<typeof playAttachments> | undefined;
   return (frames?: ReadonlyMap<string, AttachmentFrame>): PushedClip<BoneSample> => {
