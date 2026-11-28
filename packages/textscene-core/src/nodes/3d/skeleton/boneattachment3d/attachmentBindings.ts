@@ -25,7 +25,6 @@ type Load = ReturnType<typeof attachmentLoad>;
 class Attachment {
   private readonly state: AttachmentSettings;
   private heldLocal?: Transform3D;
-  private bound = false;
   private connectedBeforeEntry?: number;
   private cachedExternal: LiveLink | null = null;
   readonly layers;
@@ -76,8 +75,7 @@ class Attachment {
           const external = this.updateExternal(load);
           const rig = external && load.canReach(external) ? this.poses(external) : null;
           if (rig && this.state.boneIdx < 0) this.state.boneIdx = rig.findBone(this.state.boneName);
-          this.bound = !!rig && this.state.boneIdx >= 0;
-          this.connectedBeforeEntry = this.bound ? this.connect() : undefined;
+          this.connectedBeforeEntry = rig && this.state.boneIdx >= 0 ? this.connect() : undefined;
         }
         break;
     }
@@ -85,7 +83,10 @@ class Attachment {
 
   result(): AttachmentBinding {
     const skeleton = this.state.useExternalSkeleton ? this.updateExternal() : this.skeleton();
-    const bone = !this.bound && this.state.boneIdx < 0 ? this.state.boneName : this.state.boneIdx;
+    const bone =
+      this.connectedBeforeEntry === undefined && this.state.boneIdx < 0
+        ? this.state.boneName
+        : this.state.boneIdx;
     return {
       skeleton,
       bone,

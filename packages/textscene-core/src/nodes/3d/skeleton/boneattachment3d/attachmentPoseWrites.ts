@@ -6,8 +6,8 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { HARNESS_CAPTURE, replayTransformFlushes } from '../../../../godot/scene/transformFlushes.js';
 import { physicsTicksThrough, type PhysicsClock } from '../../../../godot/scene/physicsTicks.js';
+import { liveRelayView } from '../../../shared/remotetransform/remoteTransforms.js';
 import { nodesAMoveReaches } from '../../../shared/remotetransform/relayTree.js';
-import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry.js';
 import { liveGlobalTransform3D } from '../../../../r3f/liveGlobalTransform.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import {
@@ -21,19 +21,17 @@ import { perObject } from '../../../../utils/perObject.js';
 import { parentPathOf } from '../../../../utils/nodePath.js';
 import { parseOptionalInt } from '../../../../parser/valueParsers.js';
 import { ProcessMode } from '../../../../godot/scene/node.js';
-import { warnOnce } from '../../../../utils/warnOnce.js';
-import type { Skeleton3DProperties } from '../../skeleton3d/types.js';
 import type { SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import { sameData } from '../../../../utils/sameData.js';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
+import { applyModifiers, type AnimatedPose, type BonePoses } from '../../skeleton3d/skeletonPose.js';
 import {
-  animationPass,
-  applyModifiers,
-  type AnimatedPose,
-  type BonePoses,
-} from '../../skeleton3d/skeletonPose.js';
-import { modifiersOf, type Modifiers } from '../../skeleton3d/sceneModifiers.js';
+  boneTrackModifier,
+  modifierNodesOf,
+  modifiersOf,
+  type Modifiers,
+} from '../../skeleton3d/sceneModifiers.js';
 import type { AttachmentBinding } from './attachmentBindings.js';
 import type { LoadedSkeletonPose } from './loadedSkeletonPose.js';
 
@@ -46,13 +44,12 @@ interface Connection {
   local: (pose: Transform3D, placed: PatchLookup) => Transform3D;
 }
 
-interface CarriedDriver {
+export interface CarriedDriver {
   target: string;
   write(pose: BonePoses, seats: NodePatches): void;
 }
 
 export interface AttachmentFrame {
-  driven: boolean;
   release(active: Map<string, NodePatch>): void;
   carried: readonly CarriedDriver[];
   sample(
@@ -166,20 +163,17 @@ export function writeAttachmentPoses(
   const seats = new Map<string, NodePatch>();
   const placed = layeredPatches(patches, seats);
   const rigs = new Map<string, Rig>();
-  const drivers = new Map<string, () => Rig>();
-  const driverAt = new Map<string, CarriedDriver>();
+  const drivers = new Map<string, CarriedDriver & { notify(): Rig }>();
   // A modifier on a driven rig can read a follower in a different branch.
-  const readsScene =
-    externalDriver ||
-    [...driven].some((path) =>
-      tree
-        .fold<void, boolean>(
-          undefined,
-          (child) => !!nodeComponentRegistry.poseModifierOf(child.step.node.type),
-          tree.at(path)!
-        )
-        .includes(true)
-    );
+  const children = new Map<string, ReturnType<typeof modifierNodesOf>>();
+  const modifiersAt = (link: LiveLink) => {
+    const kept = children.get(link.path);
+    if (kept) return kept;
+    const nodes = modifierNodesOf(link, tree);
+    children.set(link.path, nodes);
+    return nodes;
+  };
+  const readsScene = externalDriver || [...driven].some((path) => modifiersAt(tree.at(path)!).length > 0);
   for (const [path, binding] of bindings) {
     const { skeleton, heldLocal } = binding;
     if (!readsScene && (!skeleton || !driven.has(skeleton.path))) continue;
@@ -200,8 +194,8 @@ export function writeAttachmentPoses(
         return rig;
       };
       if (binding.connectedBeforeEntry === undefined) notify();
-      drivers.set(path, notify);
-      driverAt.set(path, {
+      drivers.set(path, {
+        notify,
         target: skeleton.path,
         write(poses, active) {
           poses.setGlobalPose(bone, write(layeredPatches(placed, active)));
@@ -212,14 +206,9 @@ export function writeAttachmentPoses(
     }
   }
 
-  const view = {
-    typeOf: (link: LiveLink) => link.step.node.type,
-    rawPropertiesOf: (link: LiveLink) => link.step.node.rawProperties,
-    childrenOf: (link: LiveLink) => tree.fold<void, LiveLink>(undefined, (child) => child, link),
-  };
   const carried = perObject((connection: Connection) =>
     externalDriver
-      ? nodesAMoveReaches(view, tree.at(connection.path)!, 'Node3D')
+      ? nodesAMoveReaches(liveRelayView(tree), tree.at(connection.path)!, 'Node3D')
           .map((link) => link.path)
           .filter((path) => drivers.has(path))
       : []
@@ -227,7 +216,10 @@ export function writeAttachmentPoses(
   const frames = new Map<string, AttachmentFrame>();
   const pending = new Set(drivers.keys());
   const update = (rig: Rig, phase: 'entry' | 'paused') => {
-    const modifiers = modifiersOf(rig.link, tree, placed);
+    const nodes = modifiersAt(rig.link);
+    const previous = frames.get(rig.link.path);
+    const modifiers =
+      previous && !nodes.length ? previous.modifiers : modifiersOf(rig.link, tree, placed, nodes);
     const drawn = rig.loaded.afterModifiers(modifiers.edits);
     dispatch(
       rig.connections,
@@ -240,43 +232,34 @@ export function writeAttachmentPoses(
       },
       modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target)
     );
-    const frame = frames.get(rig.link.path);
-    if (frame) {
-      frame.drawn = drawn;
-      frame.modifiers = modifiers;
+    if (previous) {
+      previous.drawn = drawn;
+      previous.modifiers = modifiers;
       return;
     }
     frames.set(rig.link.path, {
       drawn,
       modifiers,
       seats,
-      driven: driven.has(rig.link.path),
       release(active) {
         for (const connection of rig.connections) active.delete(connection.path);
       },
       carried: rig.connections
         .filter((c) => !c.write)
-        .flatMap((c) => carried(c).map((path) => driverAt.get(path)!)),
+        .flatMap((c) => carried(c).map((path) => drivers.get(path)!)),
       sample(raw, incoming, active) {
         const poses = rig.loaded.afterModifiers([]);
         for (const driver of incoming) driver.write(poses, active);
-        if (raw) {
-          const { motionScale } = rig.link.step.node.properties as Skeleton3DProperties;
-          animationPass(raw, motionScale, (name) =>
-            warnOnce(
-              rig.link.step.node,
-              name,
-              `[AnimationPlayer] the Skeleton3D at ${rig.link.path} has no bone "${name}", so its track binds nothing`
-            )
-          ).edit(poses);
-        }
+        if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(poses);
         const sampled = layeredPatches(placed, active);
-        const modifiers = this.modifiers.reads.length ? modifiersOf(rig.link, tree, sampled) : this.modifiers;
+        const modifiers = this.modifiers.reads.length
+          ? modifiersOf(rig.link, tree, sampled, nodes)
+          : this.modifiers;
         applyModifiers(poses, modifiers.edits);
         if (poses.didWrite) dispatch(rig.connections, poses, active, sampled, 'playing');
         const locals = new Map<string, Transform3D>();
         for (const connection of rig.connections) {
-          const local = (active.get(connection.path) ?? seats.get(connection.path))?.transform;
+          const local = sampled.get(connection.path)?.transform;
           if (!connection.write && local) locals.set(connection.path, local as Transform3D);
         }
         return { drawn: poses, local: (path) => locals.get(path) };
@@ -294,7 +277,7 @@ export function writeAttachmentPoses(
     const entered = [...pending];
     pending.clear();
     const dirty = new Set<Rig>();
-    replayTransformFlushes(entered, 1, (path) => dirty.add(drivers.get(path)!()));
+    replayTransformFlushes(entered, 1, (path) => dirty.add(drivers.get(path)!.notify()));
     return dirty;
   };
   const rigStates = new Map<Rig, unknown>();

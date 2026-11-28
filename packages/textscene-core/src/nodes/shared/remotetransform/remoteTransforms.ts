@@ -112,7 +112,7 @@ interface Visual {
 type ListEntry = Relay | Visual;
 
 /** The live tree as the relay walk reads it. A `%Name` resolves through the tree's unique names. */
-const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink> => ({
+export const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink> => ({
   typeOf: (link) => link.step.node.type,
   rawPropertiesOf: (link) => link.step.node.rawProperties,
   childrenOf: (link) => tree.fold<void, LiveLink>(undefined, (child) => child, link),

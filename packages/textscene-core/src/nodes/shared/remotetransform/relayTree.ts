@@ -68,11 +68,7 @@ function isOnOneLine<N>(view: RelayTreeView<N>, node: N, other: N): boolean {
  * itself before its CanvasItem children's (`canvas_item.cpp:1069-1101`). A `top_level` child keeps
  * its place, so the walk stops there.
  */
-export function nodesAMoveReaches<N>(
-  view: Pick<RelayTreeView<N>, 'typeOf' | 'rawPropertiesOf' | 'childrenOf'>,
-  target: N,
-  reached: RelayClass['reached']
-): N[] {
+export function nodesAMoveReaches<N>(view: RelayTreeView<N>, target: N, reached: RelayClass['reached']): N[] {
   const nodes: N[] = [];
   const walk = (node: N): void => {
     if (reached === 'CanvasItem') nodes.push(node);
@@ -85,7 +81,7 @@ export function nodesAMoveReaches<N>(
 
 /** The children of `node` that a move of it carries: those of the `reached` family that are not `top_level`. */
 export function childrenAMoveCarries<N>(
-  view: Pick<RelayTreeView<N>, 'typeOf' | 'rawPropertiesOf' | 'childrenOf'>,
+  view: RelayTreeView<N>,
   node: N,
   reached: RelayClass['reached']
 ): N[] {

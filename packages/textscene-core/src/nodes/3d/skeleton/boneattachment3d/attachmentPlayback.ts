@@ -5,8 +5,9 @@ import type { NodePatch } from '../../../../r3f/nodePatch.js';
 import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
 import type { BoneSample } from '../../skeleton3d/poseSample.js';
 import { attachmentBindings } from './attachmentBindings.js';
-import type { AttachmentFrame } from './attachmentPoseWrites.js';
+import type { AttachmentFrame, CarriedDriver } from './attachmentPoseWrites.js';
 
+const NO_DRIVERS: readonly CarriedDriver[] = [];
 const NO_FRAMES = new Map<string, AttachmentFrame>();
 
 export const playbackFrames: LiveScenePass<AttachmentFrame> = (tree, snapshot) =>
@@ -25,8 +26,8 @@ export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>,
     for (const driver of frame.carried) visit(driver.target);
     postorder.push([path, frame]);
   };
-  for (const [path, frame] of [...frames].reverse()) {
-    if (roots.has(path) && (frame.driven || frame.carried.length)) visit(path);
+  for (const path of [...frames.keys()].reverse()) {
+    if (roots.has(path)) visit(path);
   }
   return new Map(postorder.reverse());
 }
@@ -40,36 +41,37 @@ export function clipWithAttachments(
   if (!frames?.size) return clip;
   const active = new Map<string, NodePatch>();
   const last = new Set<string>();
-  let deferred = new Map<string, Set<AttachmentFrame['carried'][number]>>();
+  const rank = new Map([...frames.keys()].map((path, index) => [path, index]));
+  type Pending = Map<string, Set<CarriedDriver>>;
+  let deferred: Pending | undefined;
   return {
     name: clip.name,
     sample(time, out, returning) {
       clip.sample(time, out, returning);
       if (!out.size) {
         active.clear();
-        deferred.clear();
+        deferred = undefined;
         last.clear();
         return;
       }
-      const incoming = deferred;
-      deferred = new Map();
-      const visited = new Set<string>();
+      let incoming = deferred;
+      deferred = undefined;
       for (const [path, frame] of frames) {
-        visited.add(path);
         const direct = out.get(path);
         if (direct && 'drawn' in direct) continue;
-        const queued = incoming.get(path);
+        const queued = incoming?.get(path);
         if (!direct && !queued) {
           if (last.delete(path)) frame.release(active);
           continue;
         }
         last.add(path);
-        const result = frame.sample(direct, [...(queued ?? [])].reverse(), active);
+        const result = frame.sample(direct, queued ? [...queued].reverse() : NO_DRIVERS, active);
         out.set(path, result);
         if (!result.drawn.didWrite) continue;
         for (const driver of frame.carried) {
           if (driver.target === path) continue;
-          const next = visited.has(driver.target) ? deferred : incoming;
+          const next =
+            rank.get(driver.target)! < rank.get(path)! ? (deferred ??= new Map()) : (incoming ??= new Map());
           const target = next.get(driver.target) ?? new Set();
           target.add(driver);
           next.set(driver.target, target);

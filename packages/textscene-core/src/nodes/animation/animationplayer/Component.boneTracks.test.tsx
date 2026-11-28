@@ -126,9 +126,7 @@ tracks/${index}/keys = PackedFloat32Array(0,1,${x},0,0,1,1,${x},0,0)
 `;
       const tracks = [position(0, 'A', 3)];
       if (both) tracks.push(position(1, 'Skeleton3D', 9));
-      const scene =
-        playedScene(clip(...tracks)) +
-        `
+      const aNodes = `
 [node name="A" type="Skeleton3D" parent="."]
 bones/0/name = "b0"
 [node name="SeatA" type="BoneAttachment3D" parent="A"]
@@ -141,9 +139,8 @@ override_pose = true
 transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
 `;
       const direct = clip(position(0, 'Skeleton3D', 11))
-        .replaceAll('Bend', 'Direct')
-        .replaceAll('Lib', 'OtherLib')
-        .replace('AnimationOtherLibrary', 'AnimationLibrary');
+        .replaceAll('"Bend"', '"Direct"')
+        .replaceAll('"Lib"', '"OtherLib"');
       const second = `[node name="OtherPlayer" type="AnimationPlayer" parent="."]
 libraries/ = SubResource("OtherLib")
 `;
@@ -155,13 +152,7 @@ bone_idx = 0
 use_external_skeleton = true
 external_skeleton = NodePath("../Skeleton3D")
 `;
-      const renderer = await mounted(
-        scene
-          .replace('[node name="Root"', direct + '[node name="Root"')
-          .replace('[node name="A"', early + '[node name="A"') +
-          late +
-          second
-      );
+      const renderer = await mounted(playedScene(clip(...tracks) + direct) + early + aNodes + late + second);
       const root = sceneRoot(renderer);
       expect(boneMatrices(renderer)[12]).toBe(1);
       await play();

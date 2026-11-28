@@ -7,7 +7,7 @@ import {
 } from '../../../../godot/math/transform3d.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
 import { sameElements } from '../../../../utils/sameElements.js';
-import { BonePoses, poseUnder, type PoseModifier, type Bone } from '../../skeleton3d/skeletonPose.js';
+import { BonePoses, applyModifiers, type PoseModifier, type Bone } from '../../skeleton3d/skeletonPose.js';
 import type { Skeleton3DProperties, SkeletonLayer } from '../../skeleton3d/types.js';
 
 export interface LoadedPose {
@@ -78,7 +78,7 @@ export class LoadedSkeletonPose {
 
   afterModifiers(edits: readonly PoseModifier[]): BonePoses {
     const copy = new BonePoses(this.bones, this.showRestOnly, this.poses.rig, this.globals);
-    return poseUnder(copy, edits);
+    return applyModifiers(copy, edits);
   }
 
   setGlobalPose(index: number, global: Transform3D): void {

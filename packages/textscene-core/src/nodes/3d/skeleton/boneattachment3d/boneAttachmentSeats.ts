@@ -84,7 +84,7 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
     seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats);
     descend();
   });
-  return keptSeats(tree, seats);
+  return keptSeats(tree, seats, patches);
 };
 
 /**
@@ -95,11 +95,16 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
 const previousSeats = perObject(() => new Map<string, PlacedSeat>());
 
 /** `seats`, each one replaced by the seat the node had before where the two hold the same content. */
-function keptSeats(tree: LiveTree, seats: Map<string, PlacedSeat>): Map<string, PlacedSeat> {
+function keptSeats(
+  tree: LiveTree,
+  seats: Map<string, PlacedSeat>,
+  patches: NodePatches
+): Map<string, PlacedSeat> {
+  const frames = seats.size ? attachmentBindings(tree, patches).updates?.frames : undefined;
   for (const [path, seat] of seats) {
     const node = tree.at(path)?.step.node;
     if (!node) continue;
-    const previous = previousSeats(node);
+    const previous = previousSeats(frames?.get(seat.skeletonPath) ?? node);
     const kept = previous.get(path);
     if (
       kept &&

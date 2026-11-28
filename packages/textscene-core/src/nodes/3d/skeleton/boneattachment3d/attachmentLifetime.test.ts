@@ -1,0 +1,44 @@
+// @vitest-environment node
+import { collectGarbage } from '../../../../utils/collectGarbage.testkit';
+import { expect, it } from 'vitest';
+import { TscnParser } from '../../../../parser/TscnParser';
+import { readFixture } from '../../../../linter/testing/fixtureCheck';
+import { liveTreeOf } from '../../../../r3f/liveSceneTree';
+import { contextOver, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
+import { seatBoneAttachments } from './boneAttachmentSeats';
+
+it('releases a closed host while another instance of its driven PackedScene remains open', async () => {
+  const parse = (text: string) => new TscnParser().parse(text);
+  const child = parse(
+    readFixture('unit-bone-attachment-3d-override-pose.tscn') +
+      '\n[node name="Follower" type="BoneAttachment3D" parent="Skeleton3D"]\nbone_idx = 2\n'
+  );
+  function host(name: string) {
+    const main = parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://rig.tscn" id="1"]
+[node name="${name}" type="Node3D"]
+[node name="Body" parent="." instance=ExtResource("1")]
+`);
+    return liveTreeOf(main.nodes, contextOver(main, { 'res://rig.tscn': child }));
+  }
+  const open = host('Open');
+  const closed = ['skin', 'seat'].map((mode) => {
+    const tree = host(mode);
+    if (mode === 'skin') {
+      expect(runPass(bindMeshesToSkeletons, tree).get('skin/Body/Ribbon')!.matrices[2]!.origin.x).toBeCloseTo(
+        0.3
+      );
+    } else {
+      expect(
+        runPass(seatBoneAttachments, tree).get('seat/Body/Skeleton3D/Follower')!.localUnder(null).origin.x
+      ).toBeCloseTo(0.3);
+    }
+    return new WeakRef(tree);
+  });
+  await collectGarbage();
+  for (const ref of closed) expect(ref.deref()).toBeUndefined();
+  expect(
+    runPass(seatBoneAttachments, open).get('Open/Body/Skeleton3D/Follower')!.global.origin.x
+  ).toBeCloseTo(0.3);
+});

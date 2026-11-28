@@ -1,6 +1,5 @@
 // @vitest-environment node
-import { Session } from 'node:inspector/promises';
-import { setImmediate } from 'node:timers/promises';
+import { collectGarbage } from '../../utils/collectGarbage.testkit';
 import { expect, it } from 'vitest';
 import { SHADER_MODE } from '../materials/fogmaterial/shaderMode';
 import { ENVIRONMENT } from '../environment/kind';
@@ -20,17 +19,6 @@ function readEnvironment(snapshot: ResourceSnapshot, id: string, sky = '') {
 function closedEnvironment(snapshot: ResourceSnapshot, id: string, sky: string) {
   const { tables, answer } = readEnvironment(snapshot, id, sky);
   return [new WeakRef(tables), new WeakRef(answer.value)];
-}
-
-async function collectGarbage() {
-  const inspector = new Session();
-  inspector.connect();
-  try {
-    await setImmediate();
-    await inspector.post('HeapProfiler.collectGarbage');
-  } finally {
-    inspector.disconnect();
-  }
 }
 
 it.each(['one loader', 'no loader'])(

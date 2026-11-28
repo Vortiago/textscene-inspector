@@ -56,6 +56,41 @@ function projected(scene: string, channels: readonly (readonly [string, number])
 }
 
 describe('a clip carrying an external bone driver', () => {
+  it('starts a newly selected clip from file seats on a tracked passive rig', () => {
+    const aCopy = bCopies
+      .replace('parent="B"', 'parent="A"')
+      .replace(
+        'reference_bone_name = "b0"',
+        'reference_type = 1\nsettings/0/reference_node = NodePath("../Seat")'
+      );
+    const passive = rig('A') + follower('Seat', 'A') + follower('Tip', 'A', 1) + aCopy;
+    const other = b + writer('Static', '.', '../B', 1);
+    const frames = runPass(playbackFrames, liveTreeOfText(start + passive + other));
+    const plan = attachmentsForClip(frames, new Set(['Root/A']));
+    const played = (x: number) => {
+      const clip = clipWithAttachments(
+        {
+          name: 'move',
+          sample(_time, out) {
+            out.set('Root/A', new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
+          },
+        },
+        plan
+      );
+      return (time: number) => {
+        const out = new Map<string, BoneSample>();
+        clip.sample(time, out, false);
+        const result = out.get('Root/A')!;
+        if (!('drawn' in result)) throw new Error('Expected the passive rig attachment sample');
+        return result.local('Root/A/Tip')!.origin.x;
+      };
+    };
+    const first = played(3);
+    expect(first(0)).toBe(0);
+    expect(first(0.1)).toBe(3);
+    expect(played(7)(0)).toBe(0);
+  });
+
   it.each([true, false])('samples simultaneous tracks in signal order with A first=%s', (aFirst) => {
     const scene = early + (aFirst ? a + b : b + a) + late;
     for (const channels of [

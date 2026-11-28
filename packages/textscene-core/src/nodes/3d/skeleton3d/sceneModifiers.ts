@@ -5,7 +5,10 @@ import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import type { PatchLookup } from '../../../r3f/nodePatch.js';
-import type { PoseModifier } from './skeletonPose.js';
+import { warnOnce } from '../../../utils/warnOnce.js';
+import type { Skeleton3DProperties } from './types.js';
+import type { PoseModifierReader } from './poseModifier.js';
+import { animationPass, type AnimatedPose, type PoseModifier } from './skeletonPose.js';
 
 interface NodeRead {
   modifierPath: string;
@@ -20,33 +23,64 @@ export interface Modifiers {
   reads: NodeRead[];
 }
 
-/** @canonical The pose modifiers of a live Skeleton3D and the transforms they read */
-export function modifiersOf(skeleton: LiveLink, tree: LiveTree, placed: PatchLookup): Modifiers {
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads: [] };
+/** The bone tracks applied to this live skeleton, with its authored scale and warning scope. */
+export function boneTrackModifier(skeleton: LiveLink, pose: AnimatedPose, warnings: object): PoseModifier {
+  const { motionScale } = skeleton.step.node.properties as Skeleton3DProperties;
+  return animationPass(pose, motionScale, (name) =>
+    warnOnce(
+      warnings,
+      name,
+      `[AnimationPlayer] the Skeleton3D at ${skeleton.path} has no bone "${name}", so its track binds nothing`
+    )
+  );
+}
+
+interface ModifierNode {
+  link: LiveLink;
+  reader: PoseModifierReader;
+}
+
+export function modifierNodesOf(skeleton: LiveLink, tree: LiveTree): ModifierNode[] {
+  const children: ModifierNode[] = [];
   tree.fold<void, void>(
     undefined,
-    ({ step, path: modifierPath }) => {
-      const reader = nodeComponentRegistry.poseModifierOf(step.node.type);
-      if (!reader) return;
-      modifiers.skeletonGlobal ??=
-        liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
-      const edit = reader(step.node, {
-        skeletonGlobal: modifiers.skeletonGlobal,
-        nodeGlobal: (target) => {
-          const earlier = modifiers.reads.find(
-            (read) => read.modifierPath === modifierPath && read.target === target
-          );
-          if (earlier) return earlier.global;
-          const global = referenceNodeGlobal(tree, placed, modifierPath, target);
-          modifiers.reads.push({ modifierPath, target, global });
-          return global;
-        },
-      });
-      modifiers.nodes.push(step.node);
-      if (edit) modifiers.edits.push(edit);
+    (link) => {
+      const reader = nodeComponentRegistry.poseModifierOf(link.step.node.type);
+      if (reader) children.push({ link, reader });
     },
     skeleton
   );
+  return children;
+}
+
+/** @canonical The pose modifiers of a live Skeleton3D and the transforms they read */
+export function modifiersOf(
+  skeleton: LiveLink,
+  tree: LiveTree,
+  placed: PatchLookup,
+  children = modifierNodesOf(skeleton, tree)
+): Modifiers {
+  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads: [] };
+  for (const {
+    link: { step, path: modifierPath },
+    reader,
+  } of children) {
+    modifiers.skeletonGlobal ??= liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
+    const edit = reader(step.node, {
+      skeletonGlobal: modifiers.skeletonGlobal,
+      nodeGlobal: (target) => {
+        const earlier = modifiers.reads.find(
+          (read) => read.modifierPath === modifierPath && read.target === target
+        );
+        if (earlier) return earlier.global;
+        const global = referenceNodeGlobal(tree, placed, modifierPath, target);
+        modifiers.reads.push({ modifierPath, target, global });
+        return global;
+      },
+    });
+    modifiers.nodes.push(step.node);
+    if (edit) modifiers.edits.push(edit);
+  }
   return modifiers;
 }
 

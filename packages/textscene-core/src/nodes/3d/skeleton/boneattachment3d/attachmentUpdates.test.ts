@@ -4,6 +4,8 @@ import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { NO_PATCHES } from '../../../../r3f/nodePatch';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings';
+import { attachmentsForClip, playbackFrames, clipWithAttachments } from './attachmentPlayback';
+import type { BoneSample } from '../../skeleton3d/poseSample';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import '../copytransformmodifier3d/index.r3f';
 
@@ -80,11 +82,28 @@ describe('skeleton updates after the entry flush', () => {
       const copies = [0, 1, 2].map(copyRider).join('');
       const tree = liveTreeOfText(rigWith(4) + copies + driver('Driver', 'Rig', 0, 3));
       const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
-      const sample = () => new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]);
-      const first = sample();
+      const plan = attachmentsForClip(runPass(playbackFrames, tree), new Set(['Root/Rig']));
+      const play = () => {
+        const clip = clipWithAttachments(
+          {
+            name: 'move',
+            sample(_t, out) {
+              out.set('Root/Rig', new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]));
+            },
+          },
+          plan
+        );
+        return (time: number) => {
+          const out = new Map<string, BoneSample>();
+          clip.sample(time, out, false);
+          return out.get('Root/Rig')!;
+        };
+      };
+      const sample = play();
+      const first = sample(0);
       expect(poses.skin.matricesUnder(first).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
       expect(poses.globalPoseUnder(3, first).origin.x).toBe(0);
-      const held = sample();
+      const held = sample(0.1);
       if (automaticFirst) expect(poses.skin.matricesUnder(held).map((t) => t.origin.x)).toEqual([3, 3, 3, 3]);
       else expect(poses.globalPoseUnder(3, held).origin.x).toBe(3);
       const named = poses.skin.withSkin([{ name: 'b3', bone: -1, pose: identityTransform3D() }]);
@@ -93,7 +112,7 @@ describe('skeleton updates after the entry flush', () => {
       expect(named.matricesUnder(held)[0]!.origin.x).toBe(3);
       expect(poses.skin.matricesUnder(held)[3]!.origin.x).toBe(3);
       expect(poses.skin.matricesUnder(null).map((t) => t.origin.x)).toEqual([3, 3, 0, 0]);
-      expect(poses.skin.matricesUnder(sample()).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
+      expect(poses.skin.matricesUnder(play()(0)).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
     }
   );
 

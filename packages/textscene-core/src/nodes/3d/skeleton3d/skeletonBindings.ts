@@ -13,13 +13,13 @@
 import type { BoneSample, SampledSkeleton } from './poseSample.js';
 import type { TscnNode } from '../../../parser/types.js';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
-import { modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
+import { boneTrackModifier, modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
 import { liveNodePatches } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
-import { layeredPatches, type NodePatch, type NodePatches } from '../../../r3f/nodePatch.js';
+import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 import { sameElements } from '../../../utils/sameElements.js';
 import { perObject } from '../../../utils/perObject.js';
@@ -29,7 +29,6 @@ import type { AttachmentFrame } from '../skeleton/boneattachment3d/attachmentPos
 import { attachmentBindings } from '../skeleton/boneattachment3d/attachmentBindings.js';
 import type { MeshInstance3DProperties } from '../meshinstance3d/types.js';
 import {
-  animationPass,
   automaticSkinMatrices,
   BonePoses,
   poseUnder,
@@ -163,7 +162,7 @@ export function posedSkeletonOf(skeleton: LiveLink, tree: LiveTree, placed: Node
   const frame = bindings.updates?.frames.get(skeleton.path);
   const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;
   const modifiers = frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers);
-  const kept = keptPoses(skeleton.step.node);
+  const kept = keptPoses(frame ?? skeleton.step.node);
   const previous = kept.get(skeleton.path);
   if (
     previous &&
@@ -186,34 +185,24 @@ function makePosed(
   loaded: LoadedPose | undefined,
   frame?: AttachmentFrame
 ): PosedSkeleton {
-  const { bones, showRestOnly, motionScale } = skeleton.step.node.properties as Skeleton3DProperties;
+  const { bones, showRestOnly } = skeleton.step.node.properties as Skeleton3DProperties;
   // One pose editor for the skeleton: each frame starts it again from the file pose.
-  const poses = new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
-  const warnUnknownBone = (name: string) =>
-    warnOnce(
-      poses,
-      name,
-      `[AnimationPlayer] the Skeleton3D at ${skeleton.path} has no bone "${name}", so its track binds nothing`
-    );
+  const poses =
+    frame?.drawn ?? new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
   // The pose `poses` holds once the edits of one clip pose ran on it, null for the file pose. Every
   // skin of the skeleton shares it, so the edits run once for each pose however many skins ask.
   let preparedFor: AnimatedPose | null | undefined;
-  const activeSeats = frame ? new Map<string, NodePatch>() : undefined;
   let sample: SampledSkeleton | undefined;
   const prepare = (pose: BoneSample | null): BonePoses => {
     if (pose && 'drawn' in pose) return pose.drawn;
     if (pose !== preparedFor) {
       preparedFor = pose;
-      if (frame && activeSeats) {
-        if (pose) sample = frame.sample(pose, [], activeSeats);
-        else {
-          activeSeats.clear();
-          sample = undefined;
-        }
+      if (frame) {
+        sample = pose ? frame.sample(pose, [], new Map()) : undefined;
       } else {
         poseUnder(
           poses,
-          pose ? [animationPass(pose, motionScale, warnUnknownBone), ...modifiers.edits] : modifiers.edits
+          pose ? [boneTrackModifier(skeleton, pose, poses), ...modifiers.edits] : modifiers.edits
         );
       }
     }
