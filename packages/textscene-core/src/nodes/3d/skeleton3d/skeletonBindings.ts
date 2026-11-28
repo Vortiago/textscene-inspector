@@ -10,6 +10,7 @@
  * reader poses the skeleton again in its own way.
  */
 
+import type { BoneSample, SampledSkeleton } from './poseSample.js';
 import type { TscnNode } from '../../../parser/types.js';
 import type { Transform3D } from '../../../godot/math/transform3d.js';
 import { modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
@@ -48,7 +49,7 @@ export interface BoundSkin {
    * The matrices when `pose` replaces the parts of the bone poses that it writes and the modifiers
    * run on the result. The same `pose` answers the same array, so meshes bound to one skeleton share it.
    */
-  matricesUnder(pose: AnimatedPose | null): readonly Transform3D[];
+  matricesUnder(pose: BoneSample | null): readonly Transform3D[];
 }
 
 /**
@@ -75,9 +76,9 @@ export interface PosedSkeleton {
   /** `get_bone_global_pose` of `bone` in the file pose, after the modifiers ran. */
   globalPose(bone: number): Transform3D;
   /** `get_bone_global_pose` of `bone` under `pose`, where null poses the file again. */
-  globalPoseUnder(bone: number, pose: AnimatedPose | null): Transform3D;
+  globalPoseUnder(bone: number, pose: BoneSample | null): Transform3D;
   /** The local transform sampled when the attachment received skeleton_updated. */
-  attachmentLocal(path: string, pose: AnimatedPose | null): Transform3D | undefined;
+  attachmentLocal(path: string, pose: BoneSample | null): Transform3D | undefined;
   /** The automatic skin over this pose, which a MeshInstance3D bound to the skeleton reads. */
   skin: AutomaticSkin;
 }
@@ -198,31 +199,40 @@ function makePosed(
   // skin of the skeleton shares it, so the edits run once for each pose however many skins ask.
   let preparedFor: AnimatedPose | null | undefined;
   const activeSeats = frame ? new Map<string, NodePatch>() : undefined;
-  const prepare = (pose: AnimatedPose | null): BonePoses => {
-    if (frame && !pose) {
-      if (preparedFor) activeSeats?.clear();
-      preparedFor = null;
-      return frame.drawn;
-    }
+  let sample: SampledSkeleton | undefined;
+  const prepare = (pose: BoneSample | null): BonePoses => {
+    if (pose && 'drawn' in pose) return pose.drawn;
     if (pose !== preparedFor) {
       preparedFor = pose;
-      const edits = frame && activeSeats ? frame.modifiersUnder(activeSeats).edits : modifiers.edits;
-      poseUnder(poses, pose ? [animationPass(pose, motionScale, warnUnknownBone), ...edits] : edits);
-      if (frame && activeSeats && poses.didWrite) frame.play(activeSeats, poses);
+      if (frame && activeSeats) {
+        if (pose) sample = frame.sample(pose, [], activeSeats);
+        else {
+          activeSeats.clear();
+          sample = undefined;
+        }
+      } else {
+        poseUnder(
+          poses,
+          pose ? [animationPass(pose, motionScale, warnUnknownBone), ...modifiers.edits] : modifiers.edits
+        );
+      }
     }
-    return poses;
+    return sample?.drawn ?? frame?.drawn ?? poses;
   };
   return {
     findBone: (name) => poses.findBone(name),
-    globalPose: (bone) => prepare(null).globalPose(bone),
-    globalPoseUnder: (bone, pose) => prepare(pose).globalPose(bone),
+    globalPose: (bone) => (frame?.drawn ?? prepare(null)).globalPose(bone),
+    globalPoseUnder: (bone, pose) => (!pose && frame ? frame.drawn : prepare(pose)).globalPose(bone),
     attachmentLocal: (path, pose) => {
+      if (pose && 'drawn' in pose) return pose.local(path);
       if (!frame) return undefined;
-      prepare(pose);
-      return ((pose && activeSeats?.get(path)) || frame.seats.get(path))?.transform as
-        Transform3D | undefined;
+      if (pose) {
+        prepare(pose);
+        return sample?.local(path);
+      }
+      return frame.seats.get(path)?.transform as Transform3D | undefined;
     },
-    skin: makeSkin(skeleton, loaded, poses, prepare, modifiers.edits),
+    skin: makeSkin(skeleton, loaded, poses, prepare, modifiers.edits, frame?.drawn),
   };
 }
 
@@ -231,15 +241,16 @@ function makeSkin(
   skeleton: LiveLink,
   loaded: LoadedPose | undefined,
   poses: BonePoses,
-  prepare: (pose: AnimatedPose | null) => BonePoses,
-  edits: readonly PoseModifier[]
+  prepare: (pose: BoneSample | null) => BonePoses,
+  edits: readonly PoseModifier[],
+  drawn?: BonePoses
 ): AutomaticSkin {
   /** The matrices of `bindings` (the automatic ones where undefined) under each pose, kept for the last. */
   const matricesUnderOf = (
     file: readonly Transform3D[],
     bindings?: readonly SkinBinding[]
   ): BoundSkin['matricesUnder'] => {
-    let lastPose: AnimatedPose | null | undefined;
+    let lastPose: BoneSample | null | undefined;
     let lastMatrices: readonly Transform3D[] = [];
     return (pose) => {
       if (pose === lastPose) return lastMatrices;
@@ -257,7 +268,7 @@ function makeSkin(
     const bindings = poses.resolveBinds(binds, (message) =>
       warnOnce(binds, message, `[MeshInstance3D] the Skeleton3D at ${skeleton.path}: ${message}`)
     );
-    const matrices = prepare(null).bindMatrices(bindings);
+    const matrices = (drawn ?? prepare(null)).bindMatrices(bindings);
     const bound: BoundSkin = {
       skeletonPath: skeleton.path,
       matrices,

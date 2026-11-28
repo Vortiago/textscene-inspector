@@ -7,7 +7,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import * as logger from '../../../logger';
-import { mountWithPlayer, play, select, stop } from '../../../r3f/testing/animationPlayback';
+import {
+  mountWithPlayer,
+  objectAt,
+  play,
+  sceneRoot,
+  select,
+  stop,
+} from '../../../r3f/testing/animationPlayback';
 import { ribbonBonesText, ribbonScene } from '../../3d/testing/skinnedRibbon.testkit';
 import { instanceAs } from '../../3d/testing/reactThreeTestInstance';
 
@@ -109,6 +116,68 @@ describe('an AnimationPlayer track on Skeleton3D:<bone>', () => {
     expectMatrices(boneMatrices(renderer), await staticTwin());
     expect(boneMatrices(renderer)).not.toEqual(boneMatrices(await mounted(ribbonScene())));
   });
+
+  it.each([false, true])(
+    'carries a bone sample across a rider to the bound mesh (both rigs keyed=%s)',
+    async (both) => {
+      const position = (index: number, path: string, x: number) => `tracks/${index}/type = "position_3d"
+tracks/${index}/path = NodePath("${path}:b0")
+tracks/${index}/keys = PackedFloat32Array(0,1,${x},0,0,1,1,${x},0,0)
+`;
+      const tracks = [position(0, 'A', 3)];
+      if (both) tracks.push(position(1, 'Skeleton3D', 9));
+      const scene =
+        playedScene(clip(...tracks)) +
+        `
+[node name="A" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+[node name="SeatA" type="BoneAttachment3D" parent="A"]
+bone_idx = 0
+[node name="DriverB" type="BoneAttachment3D" parent="A/SeatA"]
+bone_idx = 0
+use_external_skeleton = true
+external_skeleton = NodePath("../../../Skeleton3D")
+override_pose = true
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
+`;
+      const direct = clip(position(0, 'Skeleton3D', 11))
+        .replaceAll('Bend', 'Direct')
+        .replaceAll('Lib', 'OtherLib')
+        .replace('AnimationOtherLibrary', 'AnimationLibrary');
+      const second = `[node name="OtherPlayer" type="AnimationPlayer" parent="."]
+libraries/ = SubResource("OtherLib")
+`;
+      const early = `[node name="Early" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 0
+`;
+      const late = `[node name="Late" type="BoneAttachment3D" parent="."]
+bone_idx = 0
+use_external_skeleton = true
+external_skeleton = NodePath("../Skeleton3D")
+`;
+      const renderer = await mounted(
+        scene
+          .replace('[node name="Root"', direct + '[node name="Root"')
+          .replace('[node name="A"', early + '[node name="A"') +
+          late +
+          second
+      );
+      const root = sceneRoot(renderer);
+      expect(boneMatrices(renderer)[12]).toBe(1);
+      await play();
+      await renderer.advanceFrames(1, 0.01);
+      expect(boneMatrices(renderer)[12]).toBe(4);
+      expect(objectAt(root, 'Early').position.x).toBe(both ? 9 : 4);
+      expect(objectAt(root, 'Late').position.x).toBe(4);
+      await select('Root/OtherPlayer');
+      await play();
+      await renderer.advanceFrames(1, 0.01);
+      expect(objectAt(root, 'Early').position.x).toBe(11);
+      expect(objectAt(root, 'Late').position.x).toBe(1);
+      await stop();
+      expect(boneMatrices(renderer)[12]).toBe(1);
+    }
+  );
 
   it('moves the skin in place, never building the skeleton again', async () => {
     const filePose = boneMatrices(await mounted(ribbonScene()));

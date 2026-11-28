@@ -20,6 +20,7 @@ import {
   useAnimatedBonePoses,
 } from '../../../../r3f/contexts/AnimatedBonePosesContext';
 import type { PushStore } from '../../../../r3f/contexts/pushStore';
+import type { BoneSample } from '../../skeleton3d/poseSample';
 import type { AnimatedPose, BonePose } from '../../skeleton3d/skeletonPose';
 import type { Vector3 } from '../../../../godot/math/vector';
 import type { Quaternion } from '../../../../godot/math/quaternion';
@@ -54,7 +55,7 @@ mesh = SubResource("Box")
 `;
 }
 
-let bonePoses: PushStore<AnimatedPose> | null = null;
+let bonePoses: PushStore<BoneSample> | null = null;
 
 function Capture(): null {
   bonePoses = useAnimatedBonePoses();

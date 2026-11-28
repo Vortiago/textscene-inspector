@@ -26,7 +26,7 @@ import { liveNodePatches } from '../../../../r3f/liveNodePatches.js';
 import { liveScenePassResults, type LiveScenePass } from '../../../../r3f/liveScenePass.js';
 import type { NodePatch, NodePatches } from '../../../../r3f/nodePatch.js';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings.js';
-import type { AnimatedPose } from '../../skeleton3d/skeletonPose.js';
+import type { BoneSample } from '../../skeleton3d/poseSample.js';
 import type { PosedSkeleton } from '../../skeleton3d/skeletonBindings.js';
 
 /** Where a bound BoneAttachment3D stands, which its component takes for its own transform. */
@@ -43,7 +43,7 @@ export interface BoneAttachmentSeat {
    * external one composes its skeleton's global under its parent's global (:305), which stands
    * where the seats before it put themselves.
    */
-  localUnder(pose: AnimatedPose | null): Transform3D;
+  localUnder(pose: BoneSample | null): Transform3D;
 }
 
 interface PlacedSeat extends BoneAttachmentSeat {

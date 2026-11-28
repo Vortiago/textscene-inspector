@@ -18,10 +18,21 @@ import {
   type PatchLookup,
 } from '../../../../r3f/nodePatch.js';
 import { perObject } from '../../../../utils/perObject.js';
+import { parentPathOf } from '../../../../utils/nodePath.js';
+import { parseOptionalInt } from '../../../../parser/valueParsers.js';
+import { ProcessMode } from '../../../../godot/scene/node.js';
+import { warnOnce } from '../../../../utils/warnOnce.js';
+import type { Skeleton3DProperties } from '../../skeleton3d/types.js';
+import type { SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import { sameData } from '../../../../utils/sameData.js';
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
-import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
+import {
+  animationPass,
+  applyModifiers,
+  type AnimatedPose,
+  type BonePoses,
+} from '../../skeleton3d/skeletonPose.js';
 import { modifiersOf, type Modifiers } from '../../skeleton3d/sceneModifiers.js';
 import type { AttachmentBinding } from './attachmentBindings.js';
 import type { LoadedSkeletonPose } from './loadedSkeletonPose.js';
@@ -30,16 +41,28 @@ interface Connection {
   path: string;
   bone: number;
   order: number;
+  processMode: number;
   write?: (placed: PatchLookup) => Transform3D;
   local: (pose: Transform3D, placed: PatchLookup) => Transform3D;
 }
 
+interface CarriedDriver {
+  target: string;
+  write(pose: BonePoses, seats: NodePatches): void;
+}
+
 export interface AttachmentFrame {
+  driven: boolean;
+  release(active: Map<string, NodePatch>): void;
+  carried: readonly CarriedDriver[];
+  sample(
+    raw: AnimatedPose | undefined,
+    incoming: Iterable<CarriedDriver>,
+    active: Map<string, NodePatch>
+  ): SampledSkeleton;
   drawn: BonePoses;
   modifiers: Modifiers;
   seats: NodePatches;
-  play(seats: Map<string, NodePatch>, pose: BonePoses): void;
-  modifiersUnder(seats: NodePatches): Modifiers;
 }
 
 // scene_tree.cpp:631-652,701-721. Adjacent transform flushes with no deferred skeleton
@@ -48,6 +71,15 @@ const updatesThroughCapture = perObject(
   (clock: PhysicsClock) =>
     HARNESS_CAPTURE.frame + 1 + physicsTicksThrough(HARNESS_CAPTURE.frame, HARNESS_CAPTURE.fixedFps, clock)
 );
+
+/** Node::_can_process uses the nearest process owner; the root defaults to pausable (node.cpp:906-933). */
+function processModeOf(tree: LiveTree, path: string): number {
+  for (let at: string | null = path; at; at = parentPathOf(at)) {
+    const mode = parseOptionalInt(tree.at(at)?.step.node.rawProperties.process_mode);
+    if (mode !== undefined && mode !== ProcessMode.PROCESS_MODE_INHERIT) return mode;
+  }
+  return ProcessMode.PROCESS_MODE_PAUSABLE;
+}
 
 /** The transform a listener takes, in its own space at the moment the skeleton calls it. */
 function connectionFor(
@@ -66,6 +98,7 @@ function connectionFor(
     path,
     bone,
     order: binding.connectedBeforeEntry ?? Infinity,
+    processMode: binding.overridePose ? processModeOf(tree, path) : ProcessMode.PROCESS_MODE_INHERIT,
     write: binding.overridePose
       ? (placed) =>
           binding.external ? relativeTransform3D(globalAt(path, placed), globalAt(skeleton, placed)) : local
@@ -92,11 +125,23 @@ function dispatch(
   pose: BonePoses,
   seats: Map<string, NodePatch>,
   placed: PatchLookup,
-  onPausedRide?: (connection: Connection) => void
+  phase: 'entry' | 'paused' | 'playing',
+  onPausedRide?: (connection: Connection) => void,
+  persist?: (bone: number, transform: Transform3D) => void
 ) {
   for (const connection of connections) {
     if (connection.write) {
-      if (!onPausedRide) pose.setGlobalPose(connection.bone, connection.write(placed));
+      const mode = connection.processMode;
+      if (
+        phase === 'entry' ||
+        (mode !== ProcessMode.PROCESS_MODE_ALWAYS &&
+          mode !==
+            (phase === 'paused' ? ProcessMode.PROCESS_MODE_WHEN_PAUSED : ProcessMode.PROCESS_MODE_PAUSABLE))
+      )
+        continue;
+      const target = connection.write(placed);
+      pose.setGlobalPose(connection.bone, target);
+      persist?.(connection.bone, target);
     } else {
       ride(connection, pose, seats, placed);
       onPausedRide?.(connection);
@@ -122,6 +167,7 @@ export function writeAttachmentPoses(
   const placed = layeredPatches(patches, seats);
   const rigs = new Map<string, Rig>();
   const drivers = new Map<string, () => Rig>();
+  const driverAt = new Map<string, CarriedDriver>();
   // A modifier on a driven rig can read a follower in a different branch.
   const readsScene =
     externalDriver ||
@@ -155,6 +201,12 @@ export function writeAttachmentPoses(
       };
       if (binding.connectedBeforeEntry === undefined) notify();
       drivers.set(path, notify);
+      driverAt.set(path, {
+        target: skeleton.path,
+        write(poses, active) {
+          poses.setGlobalPose(bone, write(layeredPatches(placed, active)));
+        },
+      });
     } else {
       ride(connection, loaded.poses, seats, placed);
     }
@@ -174,12 +226,20 @@ export function writeAttachmentPoses(
   );
   const frames = new Map<string, AttachmentFrame>();
   const pending = new Set(drivers.keys());
-  const update = (rig: Rig) => {
+  const update = (rig: Rig, phase: 'entry' | 'paused') => {
     const modifiers = modifiersOf(rig.link, tree, placed);
     const drawn = rig.loaded.afterModifiers(modifiers.edits);
-    dispatch(rig.connections, drawn, seats, placed, (connection) => {
-      for (const path of carried(connection)) pending.add(path);
-    });
+    dispatch(
+      rig.connections,
+      drawn,
+      seats,
+      placed,
+      phase,
+      (connection) => {
+        for (const path of carried(connection)) pending.add(path);
+      },
+      modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target)
+    );
     const frame = frames.get(rig.link.path);
     if (frame) {
       frame.drawn = drawn;
@@ -190,19 +250,42 @@ export function writeAttachmentPoses(
       drawn,
       modifiers,
       seats,
-      modifiersUnder(active) {
-        return this.modifiers.reads.length
-          ? modifiersOf(rig.link, tree, layeredPatches(placed, active))
-          : this.modifiers;
+      driven: driven.has(rig.link.path),
+      release(active) {
+        for (const connection of rig.connections) active.delete(connection.path);
       },
-      play(active, pose) {
-        dispatch(rig.connections, pose, active, layeredPatches(placed, active));
+      carried: rig.connections
+        .filter((c) => !c.write)
+        .flatMap((c) => carried(c).map((path) => driverAt.get(path)!)),
+      sample(raw, incoming, active) {
+        const poses = rig.loaded.afterModifiers([]);
+        for (const driver of incoming) driver.write(poses, active);
+        if (raw) {
+          const { motionScale } = rig.link.step.node.properties as Skeleton3DProperties;
+          animationPass(raw, motionScale, (name) =>
+            warnOnce(
+              rig.link.step.node,
+              name,
+              `[AnimationPlayer] the Skeleton3D at ${rig.link.path} has no bone "${name}", so its track binds nothing`
+            )
+          ).edit(poses);
+        }
+        const sampled = layeredPatches(placed, active);
+        const modifiers = this.modifiers.reads.length ? modifiersOf(rig.link, tree, sampled) : this.modifiers;
+        applyModifiers(poses, modifiers.edits);
+        if (poses.didWrite) dispatch(rig.connections, poses, active, sampled, 'playing');
+        const locals = new Map<string, Transform3D>();
+        for (const connection of rig.connections) {
+          const local = (active.get(connection.path) ?? seats.get(connection.path))?.transform;
+          if (!connection.write && local) locals.set(connection.path, local as Transform3D);
+        }
+        return { drawn: poses, local: (path) => locals.get(path) };
       },
     });
   };
   for (const rig of rigs.values()) {
     rig.connections.sort((a, b) => a.order - b.order);
-    update(rig);
+    update(rig, 'entry');
   }
 
   // A queued transform dirties its skeleton even at an identical position. Each
@@ -219,7 +302,7 @@ export function writeAttachmentPoses(
   let waves = 0;
   while (pending.size) {
     const dirty = flush();
-    for (const rig of dirty) update(rig);
+    for (const rig of dirty) update(rig, waves === 0 ? 'entry' : 'paused');
     if (!pending.size) break;
     for (const rig of dirty) {
       rigStates.set(rig, [
@@ -228,7 +311,7 @@ export function writeAttachmentPoses(
         frames.get(rig.link.path)!.drawn.poseTransforms(),
       ]);
     }
-    const checkpoint = [[...pending], [...seats], [...rigStates.values()]];
+    const checkpoint = [waves > 0, [...pending], [...seats], [...rigStates.values()]];
     if (sameData(previous, checkpoint)) break;
     previous = checkpoint;
     if (

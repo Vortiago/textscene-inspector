@@ -31,7 +31,10 @@ at the reference capture frame.
 During bone-track playback, each skeleton runs its modifiers and then calls the connected attachments
 in order. A rider connected before the driver sees the pose at that point in the signal. A later rider
 and the skin see the written bone (`bone_attachment_3d.cpp:294-321`, `skeleton_3d.cpp:344-403`).
-Stopping playback restores the paused file pose.
+A rider can carry a driver of another skeleton. The preview shows the settled pose at the selected
+playhead, including the other skeleton's modifiers, skin and riders. Godot can draw a transitional
+pose while the first external transform notification is pending. Stopping preview playback restores
+the paused file pose.
 
 ## Linting
 

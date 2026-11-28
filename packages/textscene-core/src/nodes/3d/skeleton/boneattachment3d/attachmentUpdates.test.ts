@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { NO_PATCHES } from '../../../../r3f/nodePatch';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
@@ -73,18 +74,28 @@ describe('skeleton updates after the entry flush', () => {
     ]);
   });
 
-  it('takes one modifier sample for all consumers and resumes from the file seats after stop', () => {
-    const copies = [0, 1, 2].map(copyRider).join('');
-    const tree = liveTreeOfText(rigWith(4) + copies + driver('Driver', 'Rig', 0, 3));
-    const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
-    const sample = () => new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]);
-    const first = sample();
-    expect(poses.skin.matricesUnder(first).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
-    expect(poses.globalPoseUnder(3, first).origin.x).toBe(0);
-    expect(poses.skin.matricesUnder(sample()).map((t) => t.origin.x)).toEqual([3, 3, 3, 3]);
-    expect(poses.skin.matricesUnder(null).map((t) => t.origin.x)).toEqual([3, 3, 0, 0]);
-    expect(poses.skin.matricesUnder(sample()).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
-  });
+  it.each([true, false])(
+    'keeps a held sample when a named skin binds, with the automatic skin read first=%s',
+    (automaticFirst) => {
+      const copies = [0, 1, 2].map(copyRider).join('');
+      const tree = liveTreeOfText(rigWith(4) + copies + driver('Driver', 'Rig', 0, 3));
+      const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
+      const sample = () => new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]);
+      const first = sample();
+      expect(poses.skin.matricesUnder(first).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
+      expect(poses.globalPoseUnder(3, first).origin.x).toBe(0);
+      const held = sample();
+      if (automaticFirst) expect(poses.skin.matricesUnder(held).map((t) => t.origin.x)).toEqual([3, 3, 3, 3]);
+      else expect(poses.globalPoseUnder(3, held).origin.x).toBe(3);
+      const named = poses.skin.withSkin([{ name: 'b3', bone: -1, pose: identityTransform3D() }]);
+      expect(named.matrices[0]!.origin.x).toBe(0);
+      expect(poses.globalPose(3).origin.x).toBe(0);
+      expect(named.matricesUnder(held)[0]!.origin.x).toBe(3);
+      expect(poses.skin.matricesUnder(held)[3]!.origin.x).toBe(3);
+      expect(poses.skin.matricesUnder(null).map((t) => t.origin.x)).toEqual([3, 3, 0, 0]);
+      expect(poses.skin.matricesUnder(sample()).map((t) => t.origin.x)).toEqual([3, 3, 3, 0]);
+    }
+  );
 
   it('reads the reference rider on a second skeleton from its live seat', () => {
     const other = `[node name="Other" type="Skeleton3D" parent="."]
@@ -164,6 +175,29 @@ bone_idx = 0
     expect(after.localUnder(null).origin).toEqual(xy(0.3, -0.1));
   });
 
+  it.each([
+    ['disabled', 0, 4, 1, 1.3],
+    ['paused only', 0, 2, 1, 1.3],
+    ['inherited from disabled parent', 4, 0, 1, 1.3],
+    ['pausable under disabled parent', 4, 1, 0.3, -0.1],
+    ['always', 0, 3, 0.3, -0.1],
+  ] as const)(
+    're-arms a playing driver only when its internal process runs (%s)',
+    (_, parentMode, driverMode, x, y) => {
+      const scene = ribbon
+        .replace('bones/0/name =', `process_mode = ${parentMode}\nbones/0/name =`)
+        .replace('override_pose = true', `override_pose = true\nprocess_mode = ${driverMode}`);
+      const tree = liveTreeOfText(scene);
+      const seats = runPass(seatBoneAttachments, tree);
+      const clip = new Map([['b2', { position: [{ x: 1, y: 1, z: 0 }] }]]);
+      expect(seats.get('Root/Rig/Before')?.localUnder(clip).origin).toEqual(xy(1, 1.3));
+      expect(seats.get('Root/Rig/After')?.localUnder(clip).origin).toEqual(xy(x, y));
+      expect(posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES).globalPoseUnder(2, clip).origin).toEqual(
+        xy(x, y)
+      );
+    }
+  );
+
   it('dispatches an instanced external setter that connected before tree entry first', () => {
     const host = `[gd_scene format=3]
 [ext_resource type="PackedScene" path="res://rig.tscn" id="1"]
@@ -205,6 +239,23 @@ ${setting}
       const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
       expect(poses.globalPose(2).origin.x).toBeCloseTo(0.3, 5);
       expect(poses.globalPoseUnder(2, new Map()).origin.x).toBeCloseTo(playingX, 5);
+    }
+  );
+
+  it.each([2, 3])(
+    're-arms a paused driver in mode %i after an internal process and another dirty update',
+    (mode) => {
+      const writers = driver('First', 'Rig', 1, 3) + driver('Second', 'Rig', 1, 7);
+      const drivers = writers.replaceAll(
+        'override_pose = true',
+        `override_pose = true\nprocess_mode = ${mode}`
+      );
+      const file = (nodes: string) => {
+        const tree = liveTreeOfText(rigWith(2) + nodes + drivers);
+        return posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES).globalPose(1).origin.x;
+      };
+      expect(file('')).toBe(3);
+      expect(file(constantDriver)).toBe(7);
     }
   );
 

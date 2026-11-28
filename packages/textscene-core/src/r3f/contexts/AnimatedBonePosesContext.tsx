@@ -3,12 +3,12 @@
  * ADR-0017). The meshes bound to the skeleton listen and update their skin in place.
  */
 
-import type { AnimatedPose } from '../../nodes/3d/skeleton3d/skeletonPose';
+import type { BoneSample } from '../../nodes/3d/skeleton3d/poseSample';
 import { createPushStoreContext, type PushStore } from './pushStore';
 
-export type AnimatedBonePoseRegistry = PushStore<AnimatedPose>;
+export type AnimatedBonePoseRegistry = PushStore<BoneSample>;
 
 const { Provider: AnimatedBonePosesProvider, useStore: useAnimatedBonePoses } =
-  createPushStoreContext<AnimatedPose>('AnimatedBonePosesContext');
+  createPushStoreContext<BoneSample>('AnimatedBonePosesContext');
 
 export { AnimatedBonePosesProvider, useAnimatedBonePoses };

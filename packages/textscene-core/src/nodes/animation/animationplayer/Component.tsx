@@ -32,6 +32,14 @@ import {
 import { GODOT_EULER_ORDER } from '../../../r3f/animation/restPoseTracks';
 import { useAnimatedValueRegistry } from '../../../r3f/contexts/AnimatedValueContext';
 import { useAnimatedBonePoses } from '../../../r3f/contexts/AnimatedBonePosesContext';
+import {
+  attachmentsForClip,
+  clipWithAttachments,
+  playbackFrames,
+} from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
+import type { AttachmentFrame } from '../../3d/skeleton/boneattachment3d/attachmentPoseWrites.js';
+import { useLiveScenePassSelection } from '../../../r3f/liveScenePass.js';
+import { sameEntries } from '../../../utils/sameEntries.js';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
@@ -211,9 +219,15 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => (selectedClip && selectedClip.values.length > 0 ? valuesPushedBy(selectedClip) : null),
     [selectedClip]
   );
+  const selectFrames = useMemo(() => {
+    if (!isPlaying || !selectedClip?.bones.length) return null;
+    const targets = new Set(selectedClip.bones.map((bone) => bone.skeletonPath));
+    return (frames: ReadonlyMap<string, AttachmentFrame>) => attachmentsForClip(frames, targets);
+  }, [isPlaying, selectedClip]);
+  const frames = useLiveScenePassSelection(playbackFrames, selectFrames, sameEntries);
   const boneClip = useMemo(
-    () => (selectedClip && selectedClip.bones.length > 0 ? bonesPushedBy(selectedClip) : null),
-    [selectedClip]
+    () => (selectFrames && selectedClip ? clipWithAttachments(bonesPushedBy(selectedClip), frames) : null),
+    [selectFrames, selectedClip, frames]
   );
   usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);
   usePushedWrites(useAnimatedBonePoses(), boneClip, isPlaying, actionsRef);

@@ -164,6 +164,11 @@ export function automaticSkinMatrices(
  */
 export function poseUnder(poses: BonePoses, modifiers: readonly PoseModifier[]): BonePoses {
   poses.reset();
+  return applyModifiers(poses, modifiers);
+}
+
+/** Applies the modifiers to the current pose after any pending transform writes. */
+export function applyModifiers(poses: BonePoses, modifiers: readonly PoseModifier[]): BonePoses {
   for (const modifier of modifiers) runModifier(poses, modifier);
   return poses;
 }
