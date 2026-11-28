@@ -1,20 +1,14 @@
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../parser/types';
 import type { MisplacedHeading } from '../../parser/headingOrder';
-import {
-  getBaseDir,
-  isAbsolutePath,
-  pathJoin,
-  simplifyPath,
-  simplifyResPath,
-} from '../../godot/string/string';
+import { simplifyResPath } from '../../godot/string/string';
 import {
   valueReadsAt,
   valueReadsIn,
   type LiteralRead,
   type ValueRead,
 } from '../../godot/variant/resourceRef';
-import { findExtResource } from '../SubResourceResolver';
+import { extResourcePathIn, findExtResource } from '../SubResourceResolver';
 
 type Values = Readonly<Record<string, string>>;
 
@@ -245,12 +239,6 @@ function literalFailingRead(
   kind: FailingReadKind
 ): FailingFileRead | null {
   return read.path === null ? null : { path: simplifyResPath(read.path), kind, uid: read.uid, line };
-}
-
-/** A `path=` relative to the file that writes it (resource_format_text.cpp:508-510). */
-function extResourcePathIn(file: string, path: string): string {
-  if (path.includes('://') || isAbsolutePath(path)) return simplifyResPath(path);
-  return simplifyPath(pathJoin(getBaseDir(file), path));
 }
 
 /** Each node's `instance=` and properties, written ones included, as the live tree reads them. */

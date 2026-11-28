@@ -1,20 +1,14 @@
 /**
- * A resolved `StyleBoxLine` SubResource (`style_box_line.h`/`.cpp`) for any
- * Control's `theme_override_styles/*` slot, which `parseStyleBox.ts`
- * dispatches here.
- *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { TscnInternalResource } from '../../../parser/types';
-import { parseResourceReference, findSubResource } from '../../../resources/SubResourceResolver';
 import { colorOr } from '../../../utils/colorParser';
 import { floatOr, intOr, boolOr } from '../../../parser/valueParsers';
 import type { Rgba } from '../../../godot/math/math';
-import { contentMarginOr } from '../../../resources/styles/stylebox/decode';
+import { contentMarginOr } from './decode';
 
 export interface StyleBoxLineData {
   color: Rgba;
@@ -57,22 +51,7 @@ export function lineStyleMargin(vertical: boolean, thickness: number): StyleBoxL
   };
 }
 
-/**
- * Resolves a StyleBox-slot ref to a `StyleBoxLineData`, or `null` for an absent
- * or malformed ref, a non-SubResource form, an unknown id, or a resource that
- * is not a `StyleBoxLine`.
- */
-export function parseStyleBoxLine(
-  ref: string | undefined,
-  internalResources: readonly TscnInternalResource[]
-): StyleBoxLineData | null {
-  if (!ref) return null;
-  const parsed = parseResourceReference(ref);
-  if (!parsed || parsed.type !== 'SubResource') return null;
-  const resource = findSubResource(internalResources, parsed.id);
-  if (!resource || resource.type !== 'StyleBoxLine') return null;
-
-  const data = resource.data;
+export function decodeStyleBoxLine(data: Readonly<Record<string, string>>): StyleBoxLineData {
   const thickness = intOr(data.thickness, 1, CONTEXT);
   const vertical = boolOr(data.vertical, false, CONTEXT);
 

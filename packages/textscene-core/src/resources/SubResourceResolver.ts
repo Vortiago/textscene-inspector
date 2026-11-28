@@ -6,7 +6,13 @@
 
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { resourceRef } from '../godot/variant/resourceRef.js';
-import { simplifyResPath } from '../godot/string/string.js';
+import {
+  getBaseDir,
+  isAbsolutePath,
+  pathJoin,
+  simplifyPath,
+  simplifyResPath,
+} from '../godot/string/string.js';
 import {
   GODOT_SHADER_EXTENSION,
   GODOT_TEXT_RESOURCE_FILE_EXTENSION,
@@ -42,6 +48,12 @@ export function parseResourceReference(
   return parsed ? { type: parsed.kind, id: parsed.id } : null;
 }
 
+/** @canonical An ext_resource path relative to the file that writes it (resource_format_text.cpp:508-510). */
+export function extResourcePathIn(file: string | undefined, path: string): string {
+  if (file === undefined || path.includes('://') || isAbsolutePath(path)) return simplifyResPath(path);
+  return simplifyPath(pathJoin(getBaseDir(file), path));
+}
+
 /**
  * Resolve an `ExtResource("id")` reference, or a raw `res://` path that passes
  * through, to a `res://` path. Null when the reference matches neither form or
@@ -49,7 +61,8 @@ export function parseResourceReference(
  */
 export function resolveExtResourcePath(
   ref: string | null | undefined,
-  externalResources: readonly TscnExternalResource[]
+  externalResources: readonly TscnExternalResource[],
+  origin?: string
 ): string | null {
   if (!ref) return null;
   // Simplified on the way out, both arms: Godot runs every resource address
@@ -59,7 +72,7 @@ export function resolveExtResourcePath(
   const parsed = parseResourceReference(ref);
   if (!parsed || parsed.type !== 'ExtResource') return null;
   const path = findExtResource(externalResources, parsed.id)?.path;
-  return path === undefined ? null : simplifyResPath(path);
+  return path === undefined ? null : extResourcePathIn(origin, path);
 }
 
 /**

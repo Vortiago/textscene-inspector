@@ -165,7 +165,10 @@ export function decodeThemeAddresses(
   const extPathById = extResourcePathsById(extResources);
   const gate = subResourceTypeGate(subResources, FONT_SUB_RESOURCE_TYPES);
   const scanned = scanTheme(properties, (ref) => resolveRefToResourcePath(ref, extPathById, selfPath, gate));
-  return { ...scanned, resources: { externalResources: extResources, internalResources: subResources } };
+  return {
+    ...scanned,
+    resources: { externalResources: extResources, internalResources: subResources, origin: selfPath },
+  };
 }
 
 /**

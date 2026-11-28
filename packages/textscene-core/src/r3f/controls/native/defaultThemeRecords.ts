@@ -14,7 +14,7 @@ import { neutralStyleBox } from '../../../resources/styles/stylebox/decode';
 import { perObject } from '../../../utils/perObject';
 import { styleBoxLineBox } from './parseStyleBox';
 import { flatStyleBox, freezeStyleBox, ZERO_SIDES, type StyleBoxFlatData } from './styleBoxFlat';
-import { lineStyleMargin } from './styleBoxLine';
+import { lineStyleMargin } from '../../../resources/styles/stylebox/line';
 
 /**
  * `StyleBox::get_margin` (`style_box.cpp:78-86`) for each side: a negative (unset) margin reads

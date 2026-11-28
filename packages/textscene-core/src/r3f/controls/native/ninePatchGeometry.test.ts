@@ -5,13 +5,8 @@
  * function's branches, never from this renderer or a screenshot.
  */
 import { describe, expect, it } from 'vitest';
-import {
-  ninePatchGeometry,
-  axisStretchModeOf,
-  type NinePatchInput,
-  type NinePatchGeometryBuffers,
-} from './ninePatchGeometry';
-import { AxisStretchMode } from '../../../godot/scene/gui';
+import { ninePatchGeometry, type NinePatchInput, type NinePatchGeometryBuffers } from './ninePatchGeometry';
+import { AxisStretchMode, axisStretchModeOf } from '../../../godot/scene/gui';
 
 interface Quad {
   x0: number;

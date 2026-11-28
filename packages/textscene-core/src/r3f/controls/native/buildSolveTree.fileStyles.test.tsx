@@ -1,0 +1,162 @@
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { assert, describe, expect, it, vi } from 'vitest';
+import { TscnParser } from '../../../parser/TscnParser';
+import { parseTresFile } from '../../../parser/parsedResource';
+import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { loaderWrapper } from '../../../resources/testing/loaderWrapper';
+import { controlNode } from './testing/solveNode';
+import { themeResource } from './testing/themeResource';
+import { useBuildSolveTree } from './buildSolveTree';
+import { themeItemsOfType } from './themeItems';
+import { defaultStyleBoxesOf } from './defaultThemeRecords';
+import { isStyleBoxTexture } from './parseStyleBox';
+import { referenceKey } from '../../../resources/reading/scopedReference';
+import { loaderServing } from '../../../resources/testing/servingResourceLoader';
+import { defaultThemeAt } from '../../../godot/scene/defaultTheme/defaultTheme';
+
+const BOX = 'res://ui/panel.tres';
+const THEME = 'res://ui/theme.tres';
+const red = parseTresFile(
+  '[gd_resource type="StyleBoxFlat" format=3]\n\n[resource]\nbg_color = Color(1, 0, 0, 1)\n'
+);
+const panelDefault = defaultStyleBoxesOf(defaultThemeAt(1)).Panel!.panel;
+const table = [{ id: 'box', path: BOX, type: 'StyleBoxFlat' }];
+
+describe.each(['override', 'Theme', 'internal Control'] as const)('a file StyleBox through %s', (route) => {
+  it('uses the default until the file arrives, requests it once and retains its decoded box', async () => {
+    const fake = createFakeResourceLoader();
+    const requests = vi.fn();
+    fake.resources.setRequestImpl(requests);
+    const override = route === 'override';
+    const node = controlNode(
+      'Owner',
+      route === 'internal Control' ? 'Control' : 'Panel',
+      override ? { themeOverrideStyles: { panel: 'ExtResource("box")' } } : { theme: 'ExtResource("theme")' }
+    );
+    const nodes = [node];
+    const external = override
+      ? table
+      : [
+          { id: 'theme', path: THEME, type: 'Theme' },
+          { id: 'box', path: 'res://wrong.tres', type: 'StyleBoxFlat' },
+        ];
+    fake.themes._resolve(
+      THEME,
+      themeResource({
+        styles: { Panel: { panel: 'ExtResource("box")' } },
+        resources: { internalResources: [], externalResources: table },
+      })
+    );
+    const { result, rerender } = renderHook(() => useBuildSolveTree(nodes, external, []), {
+      wrapper: loaderWrapper(fake.loader),
+    });
+    const box = () => {
+      const owner = result.current.tree[0]!;
+      return (route === 'internal Control' ? themeItemsOfType(owner, 'Panel') : owner).styleBoxes.panel;
+    };
+    expect(box()).toBe(panelDefault);
+    expect(requests.mock.calls).toEqual([[BOX]]);
+    await act(async () => fake.resources._resolve(BOX, red));
+    const loaded = box();
+    expect(loaded?.bgColor).toEqual({ r: 1, g: 0, b: 0, a: 1 });
+    rerender();
+    expect(box()).toBe(loaded);
+    expect(requests.mock.calls).toEqual([[BOX]]);
+  });
+});
+
+it('preserves the file address of a texture built into a Theme with its StyleBox', async () => {
+  const loader = loaderServing({
+    [THEME]: [
+      '[gd_resource type="Theme" format=3]',
+      '[sub_resource type="ViewportTexture" id="view"]',
+      'viewport_path = NodePath("Preview")',
+      '[sub_resource type="StyleBoxTexture" id="box"]',
+      'resource_local_to_scene = true',
+      'texture = SubResource("view")',
+      '[resource]',
+      'resource_local_to_scene = true',
+      'Panel/styles/panel = SubResource("box")',
+    ].join('\n'),
+  });
+  const nodes = [controlNode('Panel', 'Panel', { theme: 'ExtResource("theme")' })];
+  const external = [{ id: 'theme', type: 'Theme', path: THEME }];
+  const { result } = renderHook(() => useBuildSolveTree(nodes, external, []), {
+    wrapper: loaderWrapper(loader),
+  });
+  await waitFor(() => {
+    const box = result.current.tree[0]?.styleBoxes.panel;
+    assert(box && isStyleBoxTexture(box) && box.texture.texture);
+    expect(referenceKey(box.texture.texture)).toBe(THEME + '::view');
+    expect(box.texture.texture.isHeldLocally).toBe(true);
+  });
+});
+
+it('resolves a relative StyleBox path from the directory of the Theme file', async () => {
+  const themePath = 'res://ui/themes/dialog.tres';
+  const loader = loaderServing({
+    [themePath]: [
+      '[gd_resource type="Theme" format=3]',
+      '[ext_resource type="StyleBoxFlat" path="../skins/dialog.tres" id="panel"]',
+      '[resource]',
+      'Panel/styles/panel = ExtResource("panel")',
+    ].join('\n'),
+    'res://ui/skins/dialog.tres':
+      '[gd_resource type="StyleBoxFlat" format=3]\n[resource]\nborder_width_left = 13',
+  });
+  const nodes = [controlNode('Panel', 'Panel', { theme: 'ExtResource("theme")' })];
+  const external = [{ id: 'theme', type: 'Theme', path: themePath }];
+  const { result } = renderHook(() => useBuildSolveTree(nodes, external, []), {
+    wrapper: loaderWrapper(loader),
+  });
+
+  await waitFor(() => expect(result.current.tree[0]?.styleBoxes.panel?.borderWidth.left).toBe(13));
+});
+
+it('keeps a nested or inherited Panel override relative to the scene that wrote it', async () => {
+  const main = new TscnParser().parse(
+    [
+      '[gd_scene format=3]',
+      '[ext_resource type="StyleBoxFlat" path="res://skin.tres" id="skin"]',
+      '[ext_resource type="PackedScene" path="res://base/card.tscn" id="base"]',
+      '[ext_resource type="PackedScene" path="res://derived/card.tscn" id="derived"]',
+      '[node name="Main" type="Panel"]',
+      'theme_override_styles/panel = ExtResource("skin")',
+      '[node name="Base" parent="." instance=ExtResource("base")]',
+      '[node name="Derived" parent="." instance=ExtResource("derived")]',
+    ].join('\n')
+  );
+  const skin = (width: number) =>
+    `[gd_resource type="StyleBoxFlat" format=3]\n[resource]\nborder_width_left = ${width}`;
+  const heading = '[ext_resource type="StyleBoxFlat" uid="uid://cloor321p5nh" path="skin.tres" id="skin"]';
+  const override = 'theme_override_styles/panel = ExtResource("skin")';
+  const loader = loaderServing({
+    'res://skin.tres': skin(2),
+    'res://base/skin.tres': skin(7),
+    'res://derived/skin.tres': skin(19),
+    'res://base/card.tscn': [
+      '[gd_scene format=3]',
+      heading,
+      '[node name="Panel" type="Panel"]',
+      override,
+    ].join('\n'),
+    'res://derived/card.tscn': [
+      '[gd_scene format=3]',
+      '[ext_resource type="PackedScene" path="../base/card.tscn" id="base"]',
+      heading,
+      '[node name="Card" instance=ExtResource("base")]',
+      override,
+    ].join('\n'),
+  });
+  const { result } = renderHook(
+    () => useBuildSolveTree(main.nodes, main.externalResources, main.internalResources),
+    { wrapper: loaderWrapper(loader) }
+  );
+
+  await waitFor(() => {
+    const root = result.current.tree[0]!;
+    expect([root, ...root.children].map((panel) => panel.styleBoxes.panel?.borderWidth.left)).toEqual([
+      2, 7, 19,
+    ]);
+  });
+});

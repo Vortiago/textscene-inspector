@@ -65,7 +65,11 @@ describe('decodeThemeAddresses', () => {
       sub
     );
     expect(addresses.styles?.Panel?.panel).toBe('SubResource("2")');
-    expect(addresses.resources).toEqual({ externalResources: ext, internalResources: sub });
+    expect(addresses.resources).toEqual({
+      externalResources: ext,
+      internalResources: sub,
+      origin: 'res://theme.tres',
+    });
   });
 
   it('decodes <Type>/colors/<name> (Theme::get_color, theme.cpp:761-767)', () => {

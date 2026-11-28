@@ -66,6 +66,8 @@ function detectCategory(filename) {
     filename.startsWith('unit-margin-container') ||
     filename.startsWith('unit-scroll-container') ||
     filename.startsWith('unit-panel') ||
+    filename.startsWith('unit-stylebox-') ||
+    filename.startsWith('unit-theme-style-') ||
     filename.startsWith('unit-button') ||
     filename.startsWith('unit-texture-rect') ||
     filename.startsWith('unit-rich-text-label') ||

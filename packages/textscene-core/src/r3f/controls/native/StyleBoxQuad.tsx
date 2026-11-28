@@ -15,8 +15,8 @@ import * as THREE from 'three';
 import { styleBoxFlatGeometry } from './styleBoxFlatGeometry';
 import { isDrawn, type StyleBoxFlatData } from './styleBoxFlat';
 import type { ResolvedStyleBox, StyleBoxLineBox, StyleBoxTextureBox } from './parseStyleBox';
-import type { StyleBoxLineData } from './styleBoxLine';
-import type { StyleBoxTextureData } from './styleBoxTexture';
+import type { StyleBoxLineData } from '../../../resources/styles/stylebox/line';
+import type { StyleBoxTextureData } from '../../../resources/styles/stylebox/texture';
 import { styleBoxLineDrawRect } from './styleBoxLineGeometry';
 import { ninePatchGeometry } from './ninePatchGeometry';
 import type { Rect2 } from '../../../godot/math/rect2';
@@ -30,7 +30,6 @@ import {
 import { useCanvasItemMerge } from '../../components/LitCanvasItemPixels';
 import { materialProgramInputs } from '../../materialProgramInputs';
 import { canvasMapProps, useOwnerCanvas2DTexture } from '../../canvas2DTextureDecode';
-import { referenceHeldBy } from '../../../resources/reading';
 import { useTexture2D } from '../../../resources/useTexture2D';
 import type { Rgba } from '../../../godot/math/math';
 import { useDisposeOnRelease } from '../../useDisposeOnRelease';
@@ -200,18 +199,10 @@ interface ImageLike {
   height?: number;
 }
 
-/**
- * `StyleBoxTexture::draw` (`style_box_texture.cpp:165-184`): the
- * `canvas_item_add_nine_patch` that `NinePatchRect` draws, resolved as
- * `ninepatchrect/Component.tsx` does. `texture.resources` is the node's own
- * scope, embedded at parse time, so no scope prop is needed.
- */
 function StyleBoxTextureMesh({ texture, rect, tint, renderOrder, clippingPlanes }: StyleBoxTextureMeshProps) {
   const canvasItemMerge = useCanvasItemMerge();
   const canvasSpace = useCanvasColorSpace();
-  const { texture: rawTexture } = useTexture2D(
-    referenceHeldBy(texture.texture, texture.resources, texture.isHeldLocally)
-  );
+  const { texture: rawTexture } = useTexture2D(texture.texture);
 
   const geometry = useMemo(() => {
     const image = rawTexture?.image as ImageLike | undefined;

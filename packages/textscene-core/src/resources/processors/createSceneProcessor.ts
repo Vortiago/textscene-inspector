@@ -12,6 +12,7 @@ import { TscnParser } from '../../parser/TscnParser';
 import { UnparsedTextError } from '../../parser/unparsedTextError';
 import { seatScene } from '../../parser/sceneTreeBuilder';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
+import { extResourcePathIn } from '../SubResourceResolver';
 import { isGltfPath } from '../../godot/import/gltf';
 import { fileBaseName } from '../../godot/string/string';
 import { GLB_SCENE_ROOT_TYPE } from '../glbSceneRoot';
@@ -102,7 +103,13 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      return parser.parse(content);
+      const scene = parser.parse(content);
+      // An inherited override may move to another scene's tables after this parse.
+      const externalResources = scene.externalResources.map((entry) => {
+        const path = extResourcePathIn(metadata.path, entry.path);
+        return path === entry.path ? entry : { ...entry, path };
+      });
+      return { ...scene, externalResources };
     },
   });
 }

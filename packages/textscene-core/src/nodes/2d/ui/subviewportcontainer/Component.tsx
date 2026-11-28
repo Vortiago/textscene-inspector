@@ -41,6 +41,7 @@ interface ViewportSurfaceNativeProps {
   /** This viewport's piece of the container's slot, in tree order. */
   slot: CanvasSlot;
   theme: NativeControlComponentProps['theme'];
+  readStyleBoxes: SolveNode['readStyleBoxes'];
   measureText: NativeControlComponentProps['measureText'];
   externalResources: readonly TscnExternalResource[];
   internalResources: readonly TscnInternalResource[];
@@ -72,6 +73,7 @@ function ViewportSurfaceNative({
   slot,
   theme,
   measureText,
+  readStyleBoxes,
   externalResources,
   internalResources,
   tint,
@@ -145,6 +147,7 @@ function ViewportSurfaceNative({
       labelSettingsFont: null,
       themeChain: [],
       projectFonts: NO_PROJECT_FONTS,
+      readStyleBoxes,
       settledFonts,
       colors: {},
       constants: {},
@@ -153,7 +156,7 @@ function ViewportSurfaceNative({
       // child of this node, so its refs name the same pools.
       resources: { externalResources, internalResources },
     }),
-    [path, viewport, rtl, locale, externalResources, internalResources, settledFonts]
+    [path, viewport, rtl, locale, externalResources, internalResources, readStyleBoxes, settledFonts]
   );
 
   // With `stretch` on, the viewport draws over the container's whole rect (`:142`). With it off, it
@@ -236,6 +239,7 @@ export function SubViewportContainer({
         <ViewportSurfaceNative
           key={viewport.name}
           viewport={viewport}
+          readStyleBoxes={solveNode.readStyleBoxes}
           path={joinPath(livePath, viewport.name)}
           containerRect={rect}
           stretch={stretch}
