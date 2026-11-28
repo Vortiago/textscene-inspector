@@ -56,5 +56,6 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
       wroteLocal.current = move && !move.correction ? move : null;
     });
   });
+  // paint-order-safe: this relay moves a Node3D above any descendant canvas item’s own paint group.
   return <group ref={visual}>{children}</group>;
 }
