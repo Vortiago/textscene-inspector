@@ -159,18 +159,21 @@ function seatOf(
     }
     return;
   }
+  const captured = posed.attachmentLocal(link.path, null);
   const pose = posed.globalPose(bone);
   if (!binding.external) {
     // `set_transform(bone_global_pose)` (:311): the pose is the local transform, and the parent
     // that carries it is the skeleton the seat came off.
     const parentGlobal = parent ? globalAt(parent) : identityTransform3D();
-    placed.set(link.path, { transform: pose });
+    const local = captured ?? pose;
+    placed.set(link.path, { transform: local });
     seats.set(link.path, {
       skeletonPath: skeleton.path,
       source: posed,
       bone,
-      global: multiplyTransform3D(parentGlobal, pose),
-      localUnder: (animated) => posed.globalPoseUnder(bone, animated),
+      global: multiplyTransform3D(parentGlobal, local),
+      localUnder: (animated) =>
+        posed.attachmentLocal(link.path, animated) ?? posed.globalPoseUnder(bone, animated),
     });
     return;
   }
@@ -178,7 +181,9 @@ function seatOf(
   // parent the scene puts the node in, seated ancestors in place.
   const skeletonGlobal = globalAt(skeleton.path);
   const parentInverse = parent ? parentInverseAt(parent) : null;
-  const { global, local } = externalBoneSeat(pose, skeletonGlobal, parentInverse);
+  const seat = externalBoneSeat(pose, skeletonGlobal, parentInverse);
+  const local = captured ?? seat.local;
+  const global = captured ? (parent ? multiplyTransform3D(globalAt(parent), local) : local) : seat.global;
   placed.set(link.path, { transform: local });
   seats.set(link.path, {
     skeletonPath: skeleton.path,
@@ -186,6 +191,7 @@ function seatOf(
     bone,
     global,
     localUnder: (animated) =>
+      posed.attachmentLocal(link.path, animated) ??
       externalBoneSeat(posed.globalPoseUnder(bone, animated), skeletonGlobal, parentInverse).local,
   });
 }

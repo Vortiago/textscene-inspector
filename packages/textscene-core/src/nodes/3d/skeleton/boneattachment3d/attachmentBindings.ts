@@ -17,6 +17,7 @@ export interface AttachmentBinding {
   bone: number | string;
   external: boolean;
   heldLocal?: Transform3D;
+  connectedBeforeEntry?: number;
 }
 
 type Load = ReturnType<typeof attachmentLoad>;
@@ -25,6 +26,7 @@ class Attachment {
   private readonly state: AttachmentSettings;
   private heldLocal?: Transform3D;
   private bound = false;
+  private connectedBeforeEntry?: number;
   private cachedExternal: LiveLink | null = null;
   readonly layers;
 
@@ -32,7 +34,8 @@ class Attachment {
     private readonly link: LiveLink,
     private readonly tree: LiveTree,
     private readonly poses: (skeleton: LiveLink) => LoadedSkeletonPose,
-    private readonly attachments: ReadonlyMap<string, Attachment>
+    private readonly attachments: ReadonlyMap<string, Attachment>,
+    private readonly connect: () => number
   ) {
     const properties = link.step.node.properties as BoneAttachment3DProperties;
     this.state = { ...(properties.bindingOverrides?.base ?? properties) };
@@ -74,6 +77,7 @@ class Attachment {
           const rig = external && load.canReach(external) ? this.poses(external) : null;
           if (rig && this.state.boneIdx < 0) this.state.boneIdx = rig.findBone(this.state.boneName);
           this.bound = !!rig && this.state.boneIdx >= 0;
+          this.connectedBeforeEntry = this.bound ? this.connect() : undefined;
         }
         break;
     }
@@ -88,6 +92,7 @@ class Attachment {
       overridePose: this.state.overridePose,
       external: this.state.useExternalSkeleton,
       heldLocal: this.heldLocal,
+      connectedBeforeEntry: this.connectedBeforeEntry,
     };
   }
 
@@ -138,6 +143,8 @@ class Attachment {
 
 function loadAttachments(tree: LiveTree, patches: NodePatches) {
   const attachments = new Map<string, Attachment>();
+  let connection = 0;
+  const connect = () => connection++;
   const loading = new Map<string, LoadedSkeletonPose>();
   const rigAt = (skeleton: LiveLink) => {
     const previous = loading.get(skeleton.path);
@@ -149,7 +156,7 @@ function loadAttachments(tree: LiveTree, patches: NodePatches) {
   const pending: { order: readonly number[]; apply(): void }[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
     if (link.step.node.type === 'BoneAttachment3D') {
-      const target = new Attachment(link, tree, rigAt, attachments);
+      const target = new Attachment(link, tree, rigAt, attachments, connect);
       attachments.set(link.path, target);
       for (const layer of target.layers) {
         const load = attachmentLoad(link, tree, layer);
@@ -189,7 +196,7 @@ function loadAttachments(tree: LiveTree, patches: NodePatches) {
     driven.add(binding.skeleton.path);
     externalDriver ||= binding.external;
   }
-  const seats = driven.size
+  const updates = driven.size
     ? writeAttachmentPoses(tree, patches, bindings, rigAt, driven, externalDriver)
     : undefined;
   const poses = new Map<string, LoadedPose>();
@@ -197,14 +204,14 @@ function loadAttachments(tree: LiveTree, patches: NodePatches) {
     const pose = rig.result();
     if (pose) poses.set(path, pose);
   }
-  return { bindings, poses, seats };
+  return { bindings, poses, updates };
 }
 
 const bindingsOf = perObject((tree: LiveTree) => {
   let independent: ReturnType<typeof loadAttachments> | undefined;
   const byPlacement = perObject((patches: NodePatches) => {
     const result = loadAttachments(tree, patches);
-    if (!result.seats) independent = result;
+    if (!result.updates) independent = result;
     return result;
   });
   return (patches: NodePatches) => independent ?? byPlacement(patches);

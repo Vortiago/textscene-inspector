@@ -113,8 +113,7 @@ function useAnimatedPose(skeleton: SkinSkeleton | null, skin: BoundSkin | undefi
   const poses = useAnimatedBonePoses();
   useEffect(() => {
     if (!skeleton || !skin) return;
-    const follow = (pose: AnimatedPose | null) =>
-      skeleton.writeSkin(pose ? skin.matricesUnder(pose) : skin.matrices);
+    const follow = (pose: AnimatedPose | null) => skeleton.writeSkin(skin.matricesUnder(pose));
     return poses.subscribe(skin.skeletonPath, follow);
   }, [skeleton, skin, poses]);
 }

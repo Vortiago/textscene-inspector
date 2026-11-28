@@ -77,7 +77,6 @@ export class LoadedSkeletonPose {
   }
 
   afterModifiers(edits: readonly PoseModifier[]): BonePoses {
-    if (!edits.length) return this.poses;
     const copy = new BonePoses(this.bones, this.showRestOnly, this.poses.rig, this.globals);
     return poseUnder(copy, edits);
   }

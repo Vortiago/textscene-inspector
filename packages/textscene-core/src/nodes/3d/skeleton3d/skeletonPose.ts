@@ -255,6 +255,8 @@ function runModifier(poses: BonePoses, { influence, edit }: PoseModifier): void 
  * `ERR_FAIL_INDEX` default and writes nothing.
  */
 export class BonePoses {
+  /** A valid bone setter dirties the skeleton even when the component keeps its value. */
+  didWrite = false;
   private readonly bones: Bone[];
   /** Written only by `globals`; every setter and `reset` clear it. */
   private cache: Transform3D[] | undefined;
@@ -273,6 +275,7 @@ export class BonePoses {
 
   /** Puts every bone back to the pose of the file, so the next frame edits a pose as `new` would. */
   reset(): void {
+    this.didWrite = false;
     this.rig.bones.forEach((bone, index) => {
       this.bones[index] = bone;
     });
@@ -414,6 +417,7 @@ export class BonePoses {
   private write(index: number, change: Partial<Pick<Bone, 'position' | 'rotation' | 'scale'>>): void {
     const bone = this.bones[index];
     if (!bone) return;
+    this.didWrite = true;
     this.bones[index] = { ...bone, ...change };
     if (this.retained) this.forgetGlobalSubtree(index, this.retained);
     this.cache = undefined;

@@ -22,9 +22,16 @@ resets that bone to its local rest (`skeleton_3d.cpp:908-914`).
 The previewer seats the node on the bone pose over the live scene tree, after the modifiers and
 the bone poses a clip writes. The boxes of the fixture ride the swung-aside ribbon. An unbound attachment keeps its own transform.
 
-With `override_pose` on, the attachment writes its transform to the bone before modifiers run.
-An external attachment first converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`).
-The skin and the other attachments follow the written pose. The driver keeps its transform.
+With `override_pose` on, the attachment writes its transform to the bone. An external attachment first
+converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`). The default paused
+preview runs the queued transform changes and the skeleton updates they cause. A rider can carry another
+driver, so a chain can take several updates to settle. A moving cycle shows the last skin and rider poses
+at the reference capture frame.
+
+During bone-track playback, each skeleton runs its modifiers and then calls the connected attachments
+in order. A rider connected before the driver sees the pose at that point in the signal. A later rider
+and the skin see the written bone (`bone_attachment_3d.cpp:294-321`, `skeleton_3d.cpp:344-403`).
+Stopping playback restores the paused file pose.
 
 ## Linting
 
@@ -53,5 +60,9 @@ tree. Only strict still format-checks the lot, so a bad value here is an error r
 substitution.
 
 ## Known limitations
+
+- A skeleton configured to process while the scene tree is paused can run its modifiers on additional
+  process frames in Godot. The preview samples the default paused processing mode. A chain of modifiers
+  reading successive riders can therefore stop at an earlier rider ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
 
 - **Not drawn** A scene override of `bone_name`, `bone_idx`, `override_pose` or `use_external_skeleton` on a `BoneAttachment3D` in an instanced GLB is ignored with a warning, where Godot reads it.
