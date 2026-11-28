@@ -189,8 +189,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     restore,
   });
 
-  // ADR-0016/0017: the THREE mixer drives transforms only. The selected clip's value tracks and bone
-  // tracks are sampled at the live playhead each frame and pushed to the registries the nodes listen on.
+  // ADR-0016/0017: sample the clip's value and bone tracks at the transform mixer's playhead.
   const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';
   const selectedClip = useMemo(
     () => (isDriving ? (driven.find((d) => d.name === transport.selectedClip) ?? null) : null),

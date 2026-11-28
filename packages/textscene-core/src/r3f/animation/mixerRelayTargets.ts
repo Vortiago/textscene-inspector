@@ -30,7 +30,7 @@ function channels(properties: Set<string>) {
   };
 }
 
-/** Per selected clip. Only directly tracked relay targets need their mixer and presented locals kept apart. */
+/** Keeps the mixer and drawn locals of targets shared by a carried relay and the selected clip. */
 export function mixerRelayTargets() {
   let scratch: Object3D | undefined;
   type Target = {
@@ -124,8 +124,7 @@ export function mixerRelayTargets() {
         action = next;
         paths = wanted;
       }
-      // THREE skips a binding setter when its weighted output is unchanged. Restore those keyed
-      // parts before moving, then keep the new mixer input apart from the relay's drawn local.
+      // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
       for (const { object, clean, shown, channels, sampled, presented } of selected.values()) {
         clean.rotation.order = shown.rotation.order = object.rotation.order;
         if (sampled && presented) {
