@@ -34,7 +34,7 @@ import { useAnimatedValueRegistry } from '../../../r3f/contexts/AnimatedValueCon
 import { useAnimatedBonePoses } from '../../../r3f/contexts/AnimatedBonePosesContext';
 import {
   attachmentsForClip,
-  clipWithAttachments,
+  attachmentClips,
   playbackFrames,
 } from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
 import type { AttachmentFrame } from '../../3d/skeleton/boneattachment3d/attachmentPoseWrites.js';
@@ -225,10 +225,11 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     return (frames: ReadonlyMap<string, AttachmentFrame>) => attachmentsForClip(frames, targets);
   }, [isPlaying, selectedClip]);
   const frames = useLiveScenePassSelection(playbackFrames, selectFrames, sameEntries);
-  const boneClip = useMemo(
-    () => (selectFrames && selectedClip ? clipWithAttachments(bonesPushedBy(selectedClip), frames) : null),
-    [selectFrames, selectedClip, frames]
+  const projectBones = useMemo(
+    () => (selectFrames && selectedClip ? attachmentClips(bonesPushedBy(selectedClip)) : null),
+    [selectFrames, selectedClip]
   );
+  const boneClip = useMemo(() => projectBones?.(frames) ?? null, [projectBones, frames]);
   usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);
   usePushedWrites(useAnimatedBonePoses(), boneClip, isPlaying, actionsRef);
 

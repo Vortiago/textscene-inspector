@@ -288,6 +288,7 @@ export class BonePoses {
 
   samePose(other: BonePoses): boolean {
     return (
+      this.showRestOnly === other.showRestOnly &&
       sameData(this.bones, other.bones) &&
       (this.retained === other.retained ||
         (!!this.retained && !!other.retained && sameEntries(this.retained, other.retained, sameTransform3D)))

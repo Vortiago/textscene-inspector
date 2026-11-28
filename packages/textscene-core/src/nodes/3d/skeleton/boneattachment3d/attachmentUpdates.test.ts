@@ -4,7 +4,7 @@ import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { NO_PATCHES } from '../../../../r3f/nodePatch';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { posedSkeletonOf } from '../../skeleton3d/skeletonBindings';
-import { attachmentsForClip, playbackFrames, clipWithAttachments } from './attachmentPlayback';
+import { attachmentsForClip, playbackFrames, attachmentClips } from './attachmentPlayback';
 import type { BoneSample } from '../../skeleton3d/poseSample';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import '../copytransformmodifier3d/index.r3f';
@@ -84,15 +84,12 @@ describe('skeleton updates after the entry flush', () => {
       const poses = posedSkeletonOf(tree.at('Root/Rig')!, tree, NO_PATCHES);
       const plan = attachmentsForClip(runPass(playbackFrames, tree), new Set(['Root/Rig']));
       const play = () => {
-        const clip = clipWithAttachments(
-          {
-            name: 'move',
-            sample(_t, out) {
-              out.set('Root/Rig', new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]));
-            },
+        const clip = attachmentClips({
+          name: 'move',
+          sample(_t, out) {
+            out.set('Root/Rig', new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]));
           },
-          plan
-        );
+        })(plan);
         return (time: number) => {
           const out = new Map<string, BoneSample>();
           clip.sample(time, out, false);

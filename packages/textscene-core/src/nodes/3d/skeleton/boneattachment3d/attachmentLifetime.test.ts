@@ -6,6 +6,7 @@ import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
 import { contextOver, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
+import { attachmentClips, attachmentsForClip, playbackFrames } from './attachmentPlayback';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 
 it('releases a closed host while another instance of its driven PackedScene remains open', async () => {
@@ -36,7 +37,27 @@ it('releases a closed host while another instance of its driven PackedScene rema
     }
     return new WeakRef(tree);
   });
+  const path = 'Open/Body/Skeleton3D';
+  const project = attachmentClips({
+    name: 'held',
+    sample(_t, out) {
+      out.set(path, new Map([['b0', { position: [{ x: 1, y: 0, z: 0 }] }]]));
+    },
+  });
+  const play = (tree: ReturnType<typeof host>) => {
+    const clip = project(attachmentsForClip(runPass(playbackFrames, tree), new Set([path])));
+    clip.sample(0.1, new Map(), false);
+    return clip;
+  };
+  const old = (() => {
+    const tree = host('Open');
+    play(tree);
+    return new WeakRef(tree);
+  })();
+  const live = play(open);
   await collectGarbage();
+  expect(old.deref()).toBeUndefined();
+  live.advanceHeld?.(() => {});
   for (const ref of closed) expect(ref.deref()).toBeUndefined();
   expect(
     runPass(seatBoneAttachments, open).get('Open/Body/Skeleton3D/Follower')!.global.origin.x

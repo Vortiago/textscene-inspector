@@ -8,7 +8,8 @@ import { HARNESS_CAPTURE, replayTransformFlushes } from '../../../../godot/scene
 import { physicsTicksThrough, type PhysicsClock } from '../../../../godot/scene/physicsTicks.js';
 import { liveRelayView } from '../../../shared/remotetransform/remoteTransforms.js';
 import { nodesAMoveReaches } from '../../../shared/remotetransform/relayTree.js';
-import { liveGlobalTransform3D } from '../../../../r3f/liveGlobalTransform.js';
+import { resolveLiteralOnLiveTree } from '../../../../r3f/nodePathUniqueNames.js';
+import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../../r3f/liveGlobalTransform.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import {
   layeredPatches,
@@ -46,6 +47,7 @@ interface Connection {
 }
 
 export interface CarriedDriver {
+  path: string;
   target: string;
   write(pose: BonePoses, seats: NodePatches): void;
 }
@@ -53,6 +55,7 @@ export interface CarriedDriver {
 type WriteOther = (path: string, bone: number, transform: Transform3D) => void;
 
 export interface AttachmentFrame {
+  playbackInputs(): unknown;
   otherTargets: readonly string[];
   filePose(): BonePoses;
   carried: readonly CarriedDriver[];
@@ -216,6 +219,7 @@ export function writeAttachmentPoses(
       };
       if (!binding.boundBeforeEntry) notify();
       drivers.set(path, {
+        path,
         notify,
         target: skeleton.path,
         write(poses, active) {
@@ -265,7 +269,44 @@ export function writeAttachmentPoses(
       previous.modifiers = modifiers;
       return;
     }
+    let inputs: unknown;
     frames.set(rig.link.path, {
+      playbackInputs() {
+        if (inputs) return inputs;
+        const reads = this.modifiers.reads.map(({ modifierPath, target }) =>
+          resolveLiteralOnLiveTree(modifierPath, target, tree)
+        );
+        const paths = new Set([
+          rig.link.path,
+          ...rig.connections.map((c) => c.path),
+          ...this.carried.map((driver) => driver.path),
+          ...reads,
+        ]);
+        const transforms = new Map<string, unknown>();
+        for (const path of paths)
+          if (path) {
+            for (const [at, node] of nodesOnTheWayTo(tree, path, placed)) {
+              const { transform, top_level } = node.properties as Node3DProperties;
+              transforms.set(at, [node.type, transform, top_level]);
+            }
+          }
+        inputs = [
+          rig.link.step.node.rawProperties.motion_scale,
+          rig.connections.map((c) => [
+            c.path,
+            c.bone,
+            c.processMode,
+            !!c.write,
+            c.otherTarget,
+            bindings.get(c.path)?.external,
+          ]),
+          this.carried.map((driver) => [driver.path, driver.target]),
+          this.modifiers.nodes.map((node) => [node.type, node.properties]),
+          reads,
+          [...transforms],
+        ];
+        return inputs;
+      },
       drawn,
       modifiers,
       seats,

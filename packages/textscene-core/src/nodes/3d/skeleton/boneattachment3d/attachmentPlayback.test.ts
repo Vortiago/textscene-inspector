@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
 import type { BoneSample } from '../../skeleton3d/poseSample';
-import { attachmentsForClip, clipWithAttachments, playbackFrames } from './attachmentPlayback';
+import { attachmentsForClip, attachmentClips, playbackFrames } from './attachmentPlayback';
 import '../copytransformmodifier3d/index.r3f';
 
 const start = '[gd_scene format=3]\n[node name="Root" type="Node3D"]\n';
@@ -35,16 +35,13 @@ settings/0/relative = false
 function projected(scene: string, channels: readonly (readonly [string, number])[]) {
   const frames = runPass(playbackFrames, liveTreeOfText(start + scene));
   const plan = attachmentsForClip(frames, new Set(channels.map(([name]) => 'Root/' + name)));
-  const clip = clipWithAttachments(
-    {
-      name: 'move',
-      sample(_time, out) {
-        for (const [name, x] of channels)
-          out.set('Root/' + name, new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
-      },
+  const clip = attachmentClips({
+    name: 'move',
+    sample(_time, out) {
+      for (const [name, x] of channels)
+        out.set('Root/' + name, new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
     },
-    plan
-  );
+  })(plan);
   const out = new Map<string, BoneSample>();
   const advance = (time?: number) => {
     if (time !== undefined) {
@@ -95,20 +92,18 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
       const path = 'Root/' + target;
       let key = path;
       const roots = new Set([path, ...sources.map((name) => 'Root/' + name)]);
-      const clip = clipWithAttachments(
-        {
-          name: 'move',
-          sample(_t, out) {
-            out.set(key, new Map([['b0', { position: [{ x: 7, y: 0, z: 0 }] }]]));
-          },
+      const clip = attachmentClips({
+        name: 'move',
+        sample(_t, out) {
+          out.set(key, new Map([['b0', { position: [{ x: 7, y: 0, z: 0 }] }]]));
         },
-        attachmentsForClip(all, roots)
-      );
+      })(attachmentsForClip(all, roots));
       const out = new Map<string, BoneSample>();
+      let time = 0;
       const drive = (name: string) => {
         key = 'Root/' + name;
         out.clear();
-        clip.sample(0, out, false);
+        clip.sample(++time, out, false);
         clip.advanceHeld?.((at, pose) => out.set(at, pose));
         const sample = out.get(path)!;
         if (!('drawn' in sample)) throw new Error('Missing attachment sample');
@@ -134,15 +129,12 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
     const frames = runPass(playbackFrames, liveTreeOfText(start + passive + other));
     const plan = attachmentsForClip(frames, new Set(['Root/A']));
     const played = (x: number) => {
-      const clip = clipWithAttachments(
-        {
-          name: 'move',
-          sample(_time, out) {
-            out.set('Root/A', new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
-          },
+      const clip = attachmentClips({
+        name: 'move',
+        sample(_time, out) {
+          out.set('Root/A', new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
         },
-        plan
-      );
+      })(plan);
       return (time: number) => {
         const out = new Map<string, BoneSample>();
         clip.sample(time, out, false);
@@ -193,6 +185,42 @@ external_skeleton = NodePath("${name === 'A' ? '..' : '../../' + name}")
     expect(result.locals.get('Root/Early')!.origin.x).toBe(aFirst ? 4 : 9);
     expect(result.locals.get('Root/Late')!.origin.x).toBe(aFirst ? 9 : 4);
     expect(result.drawn.globalPose(0).origin.x).toBe(aFirst ? 9 : 4);
+  });
+
+  it('keeps a settled seek across an unrelated reparse and invalidates a changed driver', () => {
+    const back = follower('Seat', 'B') + writer('DriveBack', 'B/Seat', '../../../A', 2, 1);
+    const scene = start + rig('B') + back + a + follower('Tip', 'A', 1);
+    const project = attachmentClips({
+      name: 'move',
+      sample(_time, out) {
+        out.set('Root/A', new Map([['b0', { position: [{ x: 3, y: 0, z: 0 }] }]]));
+      },
+    });
+    const out = new Map<string, BoneSample>();
+    const from = (text: string) => {
+      const clip = project(
+        attachmentsForClip(runPass(playbackFrames, liveTreeOfText(text)), new Set(['Root/A']))
+      );
+      out.clear();
+      clip.sample(0.1, out, false);
+      return () => clip.advanceHeld?.((path, pose) => out.set(path, pose));
+    };
+    const tip = () => {
+      const sample = out.get('Root/A')!;
+      if (!('drawn' in sample)) throw new Error('Missing return sample');
+      return sample.locals.get('Root/A/Tip')!.origin.x;
+    };
+    const first = from(scene);
+    first();
+    first();
+    expect(tip()).toBe(6);
+    from(scene + '[node name="Other" type="Node3D" parent="."]\n');
+    expect(tip()).toBe(6);
+    const changed = from(scene.replace(',2,0,0)', ',4,0,0)'));
+    expect(tip()).toBe(5);
+    changed();
+    changed();
+    expect(tip()).toBe(8);
   });
 
   it('returns to a different bone on a directly sampled rig during one held seek', () => {
