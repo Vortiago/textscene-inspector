@@ -138,13 +138,16 @@ class MainTimerSync {
   }
 }
 
-/**
- * The physics ticks Godot runs from process frame 0 to the end of process frame `frame`, at
- * `fixedFps` process frames a second.
- */
-export function physicsTicksThrough(frame: number, fixedFps: number, clock: PhysicsClock): number {
+/** Each call advances one process frame and counts its physics ticks. */
+export function physicsTickCounter(fixedFps: number, clock: PhysicsClock): () => number {
   const sync = new MainTimerSync(clock, fixedFps);
+  return () => sync.advance();
+}
+
+/** The total physics ticks from process frame zero through `frame`, at the fixed frame rate. */
+export function physicsTicksThrough(frame: number, fixedFps: number, clock: PhysicsClock): number {
+  const count = physicsTickCounter(fixedFps, clock);
   let ticks = 0;
-  for (let f = 0; f <= frame; f++) ticks += sync.advance();
+  for (let f = 0; f <= frame; f++) ticks += count();
   return ticks;
 }

@@ -63,6 +63,28 @@ function expectIdentity(transform: Transform3D | undefined): void {
 
 const CHAIN: Bone[] = [bone('b0', -1, [0, 0.5, 0]), bone('b1', 0, [0, -0.2, 0]), bone('b2', 1, [0, -0.2, 0])];
 
+describe('setGlobalPose', () => {
+  it('stores the global pose in the space of the current parent bone', () => {
+    const poses = new BonePoses(CHAIN, false);
+    poses.setGlobalPose(1, translation(2, 4, 6));
+    expectOrigin(poses.pose(1), 2, 3.5, 6);
+    expectOrigin(poses.globalPose(2), 2, 3.8, 6);
+  });
+
+  it('writes a root in skeleton space', () => {
+    const poses = new BonePoses(CHAIN, false);
+    poses.setGlobalPose(0, translation(2, 4, 6));
+    expectOrigin(poses.pose(0), 2, 4, 6);
+  });
+
+  it('keeps all local poses for an index past the last bone', () => {
+    const poses = new BonePoses(CHAIN, false);
+    const before = poses.poseTransforms();
+    expect(poses.setGlobalPose(CHAIN.length, translation(2, 4, 6))).toBeUndefined();
+    expect(poses.poseTransforms()).toEqual(before);
+  });
+});
+
 it('preserves a loaded global across a sibling write and drops it when the parent moves', () => {
   const bones = [bone('root', -1, [1, 0, 0]), bone('held', 0, [2, 0, 0]), bone('other', 0, [3, 0, 0])];
   const poses = new BonePoses(

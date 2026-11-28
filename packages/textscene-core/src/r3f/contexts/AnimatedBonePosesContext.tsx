@@ -3,12 +3,16 @@
  * ADR-0017). The meshes bound to the skeleton listen and update their skin in place.
  */
 
-import type { AnimatedPose } from '../../nodes/3d/skeleton3d/skeletonPose';
+import type { BoneSample, BoneTransport } from '../../nodes/3d/skeleton3d/poseSample';
 import { createPushStoreContext, type PushStore } from './pushStore';
 
-export type AnimatedBonePoseRegistry = PushStore<AnimatedPose>;
+export type AnimatedBonePoseRegistry = PushStore<BoneSample>;
 
-const { Provider: AnimatedBonePosesProvider, useStore: useAnimatedBonePoses } =
-  createPushStoreContext<AnimatedPose>('AnimatedBonePosesContext');
+const { Provider: AnimatedBonePosesProvider, useStore: useBoneTransport } =
+  createPushStoreContext<BoneTransport>('AnimatedBonePosesContext');
 
-export { AnimatedBonePosesProvider, useAnimatedBonePoses };
+/** A skeleton path receives only bone samples. Relay target keys use their own namespace. */
+export const useAnimatedBonePoses = (): AnimatedBonePoseRegistry =>
+  useBoneTransport() as AnimatedBonePoseRegistry;
+
+export { AnimatedBonePosesProvider, useBoneTransport };

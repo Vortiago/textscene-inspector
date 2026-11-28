@@ -22,9 +22,8 @@ import {
   type Transform2DColumns,
 } from '../../../godot/math/transform2d.js';
 import {
-  affineInverseTransform3D,
+  relativeTransform3D,
   identityTransform3D,
-  multiplyTransform3D,
   transformColumnsAlong,
   type Transform3D,
 } from '../../../godot/math/transform3d.js';
@@ -98,11 +97,12 @@ export function moveTarget(
   relay: Push,
   tree: LiveTree,
   placed: Map<string, NodePatch>,
-  posed: PatchLookup
+  posed: PatchLookup,
+  posed3D: PatchLookup = placed
 ): boolean {
   if (!flagsAnyPart(relay.flags)) return pushSetsTarget(relay.space, relay.flags);
   if (relay.space === 'Node3D') {
-    const local = newTargetLocal(relay, SPACE_3D, tree, placed);
+    const local = newTargetLocal(relay, SPACE_3D, tree, posed3D);
     if (local === null) return false;
     placed.set(relay.target.path, { transform: local });
     return true;
@@ -147,7 +147,7 @@ export function localFromGlobal3D(
   chain: Map<string, TscnNode>
 ): Transform3D {
   const parentGlobal = parentPath ? globalTransform3D(parentPath, chain) : identityTransform3D();
-  return multiplyTransform3D(affineInverseTransform3D(parentGlobal), global);
+  return relativeTransform3D(global, parentGlobal);
 }
 
 function localTransform3D(node: TscnNode): Transform3D {

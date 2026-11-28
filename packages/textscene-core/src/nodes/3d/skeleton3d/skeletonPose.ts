@@ -11,6 +11,7 @@ import {
   interpolateTransform3D,
   multiplyTransform3D,
   sameTransform3D,
+  relativeTransform3D,
   transform3DFromQuaternionScale,
   type Transform3D,
 } from '../../../godot/math/transform3d.js';
@@ -23,6 +24,8 @@ import {
   type Quaternion,
 } from '../../../godot/math/quaternion.js';
 import { vector3Add, vector3Scaled, vector3Sub, type Vector3 } from '../../../godot/math/vector.js';
+import { sameData } from '../../../utils/sameData.js';
+import { sameEntries } from '../../../utils/sameEntries.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 
 /** One entry of `bones/<i>/…` (`skeleton_3d.h:105-113`). */
@@ -163,6 +166,11 @@ export function automaticSkinMatrices(
  */
 export function poseUnder(poses: BonePoses, modifiers: readonly PoseModifier[]): BonePoses {
   poses.reset();
+  return applyModifiers(poses, modifiers);
+}
+
+/** Applies the modifiers to the current pose after any pending transform writes. */
+export function applyModifiers(poses: BonePoses, modifiers: readonly PoseModifier[]): BonePoses {
   for (const modifier of modifiers) runModifier(poses, modifier);
   return poses;
 }
@@ -254,6 +262,8 @@ function runModifier(poses: BonePoses, { influence, edit }: PoseModifier): void 
  * `ERR_FAIL_INDEX` default and writes nothing.
  */
 export class BonePoses {
+  /** A valid bone setter dirties the skeleton even when the component keeps its value. */
+  didWrite = false;
   private readonly bones: Bone[];
   /** Written only by `globals`; every setter and `reset` clear it. */
   private cache: Transform3D[] | undefined;
@@ -270,8 +280,24 @@ export class BonePoses {
     this.retainGlobals(loadedGlobals);
   }
 
+  copy(): BonePoses {
+    const copy = new BonePoses(this.bones, this.showRestOnly, this.rig, this.retained);
+    copy.didWrite = this.didWrite;
+    return copy;
+  }
+
+  samePose(other: BonePoses): boolean {
+    return (
+      this.showRestOnly === other.showRestOnly &&
+      sameData(this.bones, other.bones) &&
+      (this.retained === other.retained ||
+        (!!this.retained && !!other.retained && sameEntries(this.retained, other.retained, sameTransform3D)))
+    );
+  }
+
   /** Puts every bone back to the pose of the file, so the next frame edits a pose as `new` would. */
   reset(): void {
+    this.didWrite = false;
     this.rig.bones.forEach((bone, index) => {
       this.bones[index] = bone;
     });
@@ -350,6 +376,14 @@ export class BonePoses {
     this.write(index, { position: { ...pose.origin }, ...decomposeTransform3D(pose) });
   }
 
+  setGlobalPose(index: number, global: Transform3D): Bone | undefined {
+    if (!this.bones[index]) return undefined;
+    // skeleton_3d.cpp:573-583
+    const parent = this.parentOf(index);
+    this.setPose(index, parent < 0 ? global : relativeTransform3D(global, this.globalPose(parent)));
+    return this.bones[index];
+  }
+
   /** The pose of every bone in table order, as `get_bone_pose` gives each. */
   poseTransforms(): Transform3D[] {
     return this.bones.map(poseOf);
@@ -405,6 +439,7 @@ export class BonePoses {
   private write(index: number, change: Partial<Pick<Bone, 'position' | 'rotation' | 'scale'>>): void {
     const bone = this.bones[index];
     if (!bone) return;
+    this.didWrite = true;
     this.bones[index] = { ...bone, ...change };
     if (this.retained) this.forgetGlobalSubtree(index, this.retained);
     this.cache = undefined;

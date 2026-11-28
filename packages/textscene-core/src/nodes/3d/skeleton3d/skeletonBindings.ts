@@ -10,25 +10,25 @@
  * reader poses the skeleton again in its own way.
  */
 
+import type { BoneSample, SampledSkeleton } from './poseSample.js';
 import type { TscnNode } from '../../../parser/types.js';
-import { identityTransform3D, sameTransform3D, type Transform3D } from '../../../godot/math/transform3d.js';
-import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry.js';
+import type { Transform3D } from '../../../godot/math/transform3d.js';
+import { boneTrackModifier, modifiersOf, readsHold, type Modifiers } from './sceneModifiers.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
-import { liveGlobalTransform3D } from '../../../r3f/liveGlobalTransform.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
-import { liveNodePatches } from '../../../r3f/liveNodePatches.js';
+import { liveNodePatches, sceneAttachments } from '../../../r3f/liveNodePatches.js';
 import { liveScenePassResults } from '../../../r3f/liveScenePass.js';
 import type { ResourceSnapshot } from '../../../resources/reading';
-import type { NodePatches } from '../../../r3f/nodePatch.js';
+import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 import { sameElements } from '../../../utils/sameElements.js';
 import { perObject } from '../../../utils/perObject.js';
 import { warnOnce } from '../../../utils/warnOnce.js';
 import { sameLoadedPose, type LoadedPose } from '../skeleton/boneattachment3d/loadedSkeletonPose.js';
-import { scenePose } from '../skeleton/boneattachment3d/attachmentBindings.js';
+import type { AttachmentFrame } from '../skeleton/boneattachment3d/attachmentPoseWrites.js';
+import { attachmentBindings } from '../skeleton/boneattachment3d/attachmentBindings.js';
 import type { MeshInstance3DProperties } from '../meshinstance3d/types.js';
 import {
-  animationPass,
   automaticSkinMatrices,
   BonePoses,
   poseUnder,
@@ -48,7 +48,7 @@ export interface BoundSkin {
    * The matrices when `pose` replaces the parts of the bone poses that it writes and the modifiers
    * run on the result. The same `pose` answers the same array, so meshes bound to one skeleton share it.
    */
-  matricesUnder(pose: AnimatedPose): readonly Transform3D[];
+  matricesUnder(pose: BoneSample | null): readonly Transform3D[];
 }
 
 /**
@@ -75,7 +75,9 @@ export interface PosedSkeleton {
   /** `get_bone_global_pose` of `bone` in the file pose, after the modifiers ran. */
   globalPose(bone: number): Transform3D;
   /** `get_bone_global_pose` of `bone` under `pose`, where null poses the file again. */
-  globalPoseUnder(bone: number, pose: AnimatedPose | null): Transform3D;
+  globalPoseUnder(bone: number, pose: BoneSample | null): Transform3D;
+  /** The local transform sampled when the attachment received skeleton_updated. */
+  attachmentLocal(path: string, pose: BoneSample | null): Transform3D | undefined;
   /** The automatic skin over this pose, which a MeshInstance3D bound to the skeleton reads. */
   skin: AutomaticSkin;
 }
@@ -93,8 +95,9 @@ export function bindMeshesToSkeletons(
   const skins = new Map<string, AutomaticSkin>();
   // Where the nodes stand once a RemoteTransform has moved them, as a modifier reads them.
   const placed = liveScenePassResults(liveNodePatches, tree, snapshot);
+  const attachments = () => sceneAttachments(tree, snapshot);
   tree.fold<void, void>(undefined, ({ step, path }, _, descend) => {
-    const skin = boundSkinOf(step.node, path, tree, placed);
+    const skin = boundSkinOf(step.node, path, tree, placed, attachments);
     if (skin) skins.set(path, skin);
     descend();
   });
@@ -113,7 +116,8 @@ function boundSkinOf(
   node: TscnNode,
   path: string,
   tree: LiveTree,
-  placed: NodePatches
+  placed: NodePatches,
+  attachments: () => ReturnType<typeof attachmentBindings>
 ): AutomaticSkin | undefined {
   if (node.type !== 'MeshInstance3D') return undefined;
   const properties = node.properties as MeshInstance3DProperties;
@@ -121,81 +125,7 @@ function boundSkinOf(
   const skeletonPath = resolveLiteralOnLiveTree(path, properties.skeleton, tree);
   const skeleton = skeletonPath === null ? null : tree.at(skeletonPath);
   if (skeleton?.step.node.type !== 'Skeleton3D') return undefined;
-  return posedSkeletonOf(skeleton, tree, placed).skin;
-}
-
-/** The global transform of the node that `target` names from the modifier at `modifierPath`, as a modifier read it. */
-interface NodeRead {
-  modifierPath: string;
-  target: string;
-  global: Transform3D | null;
-}
-
-/**
- * The pose edit of each SkeletonModifier3D child of a skeleton that makes one, in child order, and
- * what the edits read: the modifier nodes, the global transform of the skeleton, and each node of
- * the scene they ask for. An edit asks when it runs, so `reads` fills after the edits are made, and
- * a node asked for again answers what it answered first: the edits of a skin always see one scene.
- */
-interface Modifiers {
-  edits: PoseModifier[];
-  nodes: TscnNode[];
-  skeletonGlobal: Transform3D | null;
-  reads: NodeRead[];
-}
-
-function modifiersOf(skeleton: LiveLink, tree: LiveTree, placed: NodePatches): Modifiers {
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads: [] };
-  tree.fold<void, void>(
-    undefined,
-    ({ step, path: modifierPath }) => {
-      const reader = nodeComponentRegistry.poseModifierOf(step.node.type);
-      if (!reader) return;
-      modifiers.skeletonGlobal ??=
-        liveGlobalTransform3D(tree, skeleton.path, placed) ?? identityTransform3D();
-      const edit = reader(step.node, {
-        skeletonGlobal: modifiers.skeletonGlobal,
-        nodeGlobal: (target) => {
-          const earlier = modifiers.reads.find(
-            (read) => read.modifierPath === modifierPath && read.target === target
-          );
-          if (earlier) return earlier.global;
-          const global = referenceNodeGlobal(tree, placed, modifierPath, target);
-          modifiers.reads.push({ modifierPath, target, global });
-          return global;
-        },
-      });
-      modifiers.nodes.push(step.node);
-      if (edit) modifiers.edits.push(edit);
-    },
-    skeleton
-  );
-  return modifiers;
-}
-
-/** Whether the scene `tree` holds answers each read of `previous` as it did, so its edits would make the same pose. */
-function readsHold(previous: Modifiers, current: Modifiers, tree: LiveTree, placed: NodePatches): boolean {
-  return (
-    sameWorld(previous.skeletonGlobal, current.skeletonGlobal) &&
-    previous.reads.every((read) =>
-      sameWorld(read.global, referenceNodeGlobal(tree, placed, read.modifierPath, read.target))
-    )
-  );
-}
-
-/** The global transform of the Node3D that `target` names from the modifier at `modifierPath`. */
-function referenceNodeGlobal(
-  tree: LiveTree,
-  placed: NodePatches,
-  modifierPath: string,
-  target: string
-): Transform3D | null {
-  const resolved = resolveLiteralOnLiveTree(modifierPath, target, tree);
-  return resolved === null ? null : liveGlobalTransform3D(tree, resolved, placed);
-}
-
-function sameWorld(a: Transform3D | null, b: Transform3D | null): boolean {
-  return a === b || (a !== null && b !== null && sameTransform3D(a, b));
+  return posedSkeletonOf(skeleton, tree, placed, attachments()).skin;
 }
 
 /**
@@ -227,53 +157,76 @@ const keptPoses = perObject(() => new Map<string, KeptPosed>());
  * node, the modifier nodes and what they read as they were hands back the same posed skeleton, over
  * which the skin runs the poses it holds.
  */
-export function posedSkeletonOf(skeleton: LiveLink, tree: LiveTree, placed: NodePatches): PosedSkeleton {
-  const loaded = scenePose(skeleton, tree);
-  const modifiers = modifiersOf(skeleton, tree, placed);
-  const kept = keptPoses(skeleton.step.node);
+export function posedSkeletonOf(
+  skeleton: LiveLink,
+  tree: LiveTree,
+  placed: NodePatches,
+  bindings = attachmentBindings(tree, placed)
+): PosedSkeleton {
+  const loaded = bindings.poses.get(skeleton.path);
+  const frame = bindings.updates?.frames.get(skeleton.path);
+  const kept = keptPoses(frame ?? skeleton.step.node);
   const previous = kept.get(skeleton.path);
+  if (frame && previous) return previous.posed;
+  const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;
+  const modifiers = frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers);
   if (
     previous &&
     sameLoadedPose(previous.loaded, loaded) &&
     sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    readsHold(previous.modifiers, modifiers, tree, placed)
+    readsHold(previous.modifiers, modifiers, tree, beforeModifiers)
   ) {
     previous.loaded = loaded;
     return previous.posed;
   }
-  const posed = makePosed(skeleton, modifiers, loaded);
+  const posed = makePosed(skeleton, modifiers, loaded, frame);
   kept.set(skeleton.path, { loaded, modifiers, posed });
   return posed;
 }
 
-function makePosed(skeleton: LiveLink, modifiers: Modifiers, loaded: LoadedPose | undefined): PosedSkeleton {
-  const { bones, showRestOnly, motionScale } = skeleton.step.node.properties as Skeleton3DProperties;
+function makePosed(
+  skeleton: LiveLink,
+  modifiers: Modifiers,
+  loaded: LoadedPose | undefined,
+  frame?: AttachmentFrame
+): PosedSkeleton {
+  const { bones, showRestOnly } = skeleton.step.node.properties as Skeleton3DProperties;
   // One pose editor for the skeleton: each frame starts it again from the file pose.
-  const poses = new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
-  const warnUnknownBone = (name: string) =>
-    warnOnce(
-      poses,
-      name,
-      `[AnimationPlayer] the Skeleton3D at ${skeleton.path} has no bone "${name}", so its track binds nothing`
-    );
+  const poses =
+    frame?.drawn ?? new BonePoses(loaded?.bones ?? bones, showRestOnly, undefined, loaded?.globals);
   // The pose `poses` holds once the edits of one clip pose ran on it, null for the file pose. Every
   // skin of the skeleton shares it, so the edits run once for each pose however many skins ask.
   let preparedFor: AnimatedPose | null | undefined;
-  const prepare = (pose: AnimatedPose | null): BonePoses => {
+  let sample: SampledSkeleton | undefined;
+  const prepare = (pose: BoneSample | null): BonePoses => {
+    if (pose && 'drawn' in pose) return pose.drawn;
     if (pose !== preparedFor) {
       preparedFor = pose;
-      poseUnder(
-        poses,
-        pose ? [animationPass(pose, motionScale, warnUnknownBone), ...modifiers.edits] : modifiers.edits
-      );
+      if (frame) {
+        sample = pose ? frame.sample(frame.filePose(), new Map(), pose) : undefined;
+      } else {
+        poseUnder(
+          poses,
+          pose ? [boneTrackModifier(skeleton, pose, poses), ...modifiers.edits] : modifiers.edits
+        );
+      }
     }
-    return poses;
+    return sample?.drawn ?? frame?.drawn ?? poses;
   };
   return {
     findBone: (name) => poses.findBone(name),
-    globalPose: (bone) => prepare(null).globalPose(bone),
-    globalPoseUnder: (bone, pose) => prepare(pose).globalPose(bone),
-    skin: makeSkin(skeleton, loaded, poses, prepare, modifiers.edits),
+    globalPose: (bone) => (frame?.drawn ?? prepare(null)).globalPose(bone),
+    globalPoseUnder: (bone, pose) => (!pose && frame ? frame.drawn : prepare(pose)).globalPose(bone),
+    attachmentLocal: (path, pose) => {
+      if (pose && 'drawn' in pose) return pose.locals.get(path);
+      if (!frame) return undefined;
+      if (pose) {
+        prepare(pose);
+        return sample?.locals.get(path);
+      }
+      return frame.seats.get(path)?.transform as Transform3D | undefined;
+    },
+    skin: makeSkin(skeleton, loaded, poses, prepare, modifiers.edits, frame?.drawn),
   };
 }
 
@@ -282,18 +235,22 @@ function makeSkin(
   skeleton: LiveLink,
   loaded: LoadedPose | undefined,
   poses: BonePoses,
-  prepare: (pose: AnimatedPose | null) => BonePoses,
-  edits: readonly PoseModifier[]
+  prepare: (pose: BoneSample | null) => BonePoses,
+  edits: readonly PoseModifier[],
+  drawn?: BonePoses
 ): AutomaticSkin {
   /** The matrices of `bindings` (the automatic ones where undefined) under each pose, kept for the last. */
-  const matricesUnderOf = (bindings?: readonly SkinBinding[]): BoundSkin['matricesUnder'] => {
-    let lastPose: AnimatedPose | undefined;
+  const matricesUnderOf = (
+    file: readonly Transform3D[],
+    bindings?: readonly SkinBinding[]
+  ): BoundSkin['matricesUnder'] => {
+    let lastPose: BoneSample | null | undefined;
     let lastMatrices: readonly Transform3D[] = [];
     return (pose) => {
       if (pose === lastPose) return lastMatrices;
       lastPose = pose;
       const posed = prepare(pose);
-      lastMatrices = bindings ? posed.bindMatrices(bindings) : posed.skinMatrices();
+      lastMatrices = pose ? (bindings ? posed.bindMatrices(bindings) : posed.skinMatrices()) : file;
       return lastMatrices;
     };
   };
@@ -305,19 +262,21 @@ function makeSkin(
     const bindings = poses.resolveBinds(binds, (message) =>
       warnOnce(binds, message, `[MeshInstance3D] the Skeleton3D at ${skeleton.path}: ${message}`)
     );
+    const matrices = (drawn ?? prepare(null)).bindMatrices(bindings);
     const bound: BoundSkin = {
       skeletonPath: skeleton.path,
-      matrices: prepare(null).bindMatrices(bindings),
-      matricesUnder: matricesUnderOf(bindings),
+      matrices,
+      matricesUnder: matricesUnderOf(matrices, bindings),
     };
     skinsOfBinds.set(binds, bound);
     return bound;
   };
+  const matrices =
+    edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : prepare(null).skinMatrices();
   return {
     skeletonPath: skeleton.path,
-    matrices:
-      edits.length === 0 && !loaded ? automaticSkinOf(skeleton.step.node) : prepare(null).skinMatrices(),
-    matricesUnder: matricesUnderOf(),
+    matrices,
+    matricesUnder: matricesUnderOf(matrices),
     withSkin: skinOfBinds,
   };
 }

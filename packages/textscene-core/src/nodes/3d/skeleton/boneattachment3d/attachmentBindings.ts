@@ -1,6 +1,8 @@
 import { nodePathLiteral } from '../../../../godot/variant/variantParser.js';
 import { parentPathOf, pathBetween } from '../../../../utils/nodePath.js';
 import { perObject } from '../../../../utils/perObject.js';
+import type { NodePatches } from '../../../../r3f/nodePatch.js';
+import { writeAttachmentPoses } from './attachmentPoseWrites.js';
 import type { Transform3D } from '../../../../godot/math/transform3d.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import { resolveLiteralOnLiveTree } from '../../../../r3f/nodePathUniqueNames.js';
@@ -9,23 +11,23 @@ import { LoadedSkeletonPose, type LoadedPose } from './loadedSkeletonPose.js';
 import type { AttachmentSettings, AttachmentWrite, BoneAttachment3DProperties } from './types.js';
 import type { Skeleton3DProperties } from '../../skeleton3d/types.js';
 
-interface AttachmentBinding {
+export interface AttachmentBinding {
+  overridePose: boolean;
   skeleton: LiveLink | null;
   bone: number | string;
   external: boolean;
   heldLocal?: Transform3D;
+  boundBeforeEntry: boolean;
+  emitters?: ReadonlyMap<LiveLink, number>;
 }
 
 type Load = ReturnType<typeof attachmentLoad>;
-
-export function scenePose(skeleton: LiveLink, tree: LiveTree): LoadedPose | undefined {
-  return attachmentBindings(tree).poses.get(skeleton.path);
-}
 
 class Attachment {
   private readonly state: AttachmentSettings;
   private heldLocal?: Transform3D;
   private bound = false;
+  private emitters?: Map<LiveLink, number>;
   private cachedExternal: LiveLink | null = null;
   readonly layers;
 
@@ -33,7 +35,8 @@ class Attachment {
     private readonly link: LiveLink,
     private readonly tree: LiveTree,
     private readonly poses: (skeleton: LiveLink) => LoadedSkeletonPose,
-    private readonly attachments: ReadonlyMap<string, Attachment>
+    private readonly attachments: ReadonlyMap<string, Attachment>,
+    private readonly connect: () => number
   ) {
     const properties = link.step.node.properties as BoneAttachment3DProperties;
     this.state = { ...(properties.bindingOverrides?.base ?? properties) };
@@ -71,10 +74,16 @@ class Attachment {
       case 'useExternalSkeleton':
         this.state.useExternalSkeleton = write.value;
         if (write.value) {
+          const addressed = this.skeleton(load);
+          if (this.bound && addressed) this.emitters?.delete(addressed);
           const external = this.updateExternal(load);
           const rig = external && load.canReach(external) ? this.poses(external) : null;
           if (rig && this.state.boneIdx < 0) this.state.boneIdx = rig.findBone(this.state.boneName);
           this.bound = !!rig && this.state.boneIdx >= 0;
+          if (this.bound && external) {
+            this.emitters ??= new Map();
+            if (!this.emitters.has(external)) this.emitters.set(external, this.connect());
+          }
         }
         break;
     }
@@ -85,9 +94,12 @@ class Attachment {
     const bone = !this.bound && this.state.boneIdx < 0 ? this.state.boneName : this.state.boneIdx;
     return {
       skeleton,
-      bone: this.state.overridePose ? -1 : bone,
+      bone,
+      overridePose: this.state.overridePose,
       external: this.state.useExternalSkeleton,
       heldLocal: this.heldLocal,
+      boundBeforeEntry: this.bound,
+      emitters: this.emitters,
     };
   }
 
@@ -136,8 +148,14 @@ class Attachment {
   }
 }
 
-export const attachmentBindings = perObject((tree: LiveTree) => {
+export function loadAttachments(
+  tree: LiveTree,
+  patches: NodePatches,
+  prepareRelays?: Parameters<typeof writeAttachmentPoses>[6]
+) {
   const attachments = new Map<string, Attachment>();
+  let connection = 0;
+  const connect = () => connection++;
   const loading = new Map<string, LoadedSkeletonPose>();
   const rigAt = (skeleton: LiveLink) => {
     const previous = loading.get(skeleton.path);
@@ -149,7 +167,7 @@ export const attachmentBindings = perObject((tree: LiveTree) => {
   const pending: { order: readonly number[]; apply(): void }[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
     if (link.step.node.type === 'BoneAttachment3D') {
-      const target = new Attachment(link, tree, rigAt, attachments);
+      const target = new Attachment(link, tree, rigAt, attachments, connect);
       attachments.set(link.path, target);
       for (const layer of target.layers) {
         const load = attachmentLoad(link, tree, layer);
@@ -177,14 +195,42 @@ export const attachmentBindings = perObject((tree: LiveTree) => {
   pending.sort((a, b) => compareLoadOrder(a.order, b.order));
   for (const step of pending) step.apply();
   const bindings = new Map<string, AttachmentBinding>();
-  for (const [path, target] of attachments) bindings.set(path, target.result());
+  const driven = new Set<string>();
+  let externalDriver = false;
+  for (const [path, target] of attachments) {
+    const binding = target.result();
+    bindings.set(path, binding);
+    if (!binding.overridePose || !binding.skeleton) continue;
+    const rig = rigAt(binding.skeleton);
+    if (typeof binding.bone === 'string') binding.bone = rig.findBone(binding.bone);
+    if (rig.nameAt(binding.bone) === undefined) continue;
+    driven.add(binding.skeleton.path);
+    externalDriver ||= binding.external;
+  }
+  const updates = driven.size
+    ? writeAttachmentPoses(tree, patches, bindings, rigAt, driven, externalDriver, prepareRelays)
+    : undefined;
   const poses = new Map<string, LoadedPose>();
   for (const [path, rig] of loading) {
     const pose = rig.result();
     if (pose) poses.set(path, pose);
   }
-  return { bindings, poses };
+  return { bindings, poses, updates };
+}
+
+const bindingsOf = perObject((tree: LiveTree) => {
+  let independent: ReturnType<typeof loadAttachments> | undefined;
+  const byPlacement = perObject((patches: NodePatches) => {
+    const result = loadAttachments(tree, patches);
+    if (!result.updates) independent = result;
+    return result;
+  });
+  return (patches: NodePatches) => independent ?? byPlacement(patches);
 });
+
+export function attachmentBindings(tree: LiveTree, patches: NodePatches) {
+  return bindingsOf(tree)(patches);
+}
 
 function pathTextOf(literal: string | undefined): string {
   if (literal === undefined) return '';

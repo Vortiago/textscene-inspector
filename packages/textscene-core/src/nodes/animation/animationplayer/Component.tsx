@@ -5,7 +5,7 @@
  * under the scene's AnimationTransport. It loads stopped, and stopping restores what it captured.
  */
 
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { AnimationClip, Object3D } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -19,6 +19,7 @@ import {
 import type { BoundClips } from '../../../r3f/contexts/AnimationDriverContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
+import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { usePlaybackLoop } from '../../../r3f/animation/usePlaybackLoop';
 import { applyLoopOverride, loopSettingsFor } from '../../../r3f/animation/loopOverride';
 import { useAnimationDriverMount } from '../../../r3f/animation/useAnimationDriverMount';
@@ -31,7 +32,15 @@ import {
 } from '../../../r3f/animation/trackTargets';
 import { GODOT_EULER_ORDER } from '../../../r3f/animation/restPoseTracks';
 import { useAnimatedValueRegistry } from '../../../r3f/contexts/AnimatedValueContext';
-import { useAnimatedBonePoses } from '../../../r3f/contexts/AnimatedBonePosesContext';
+import { useBoneTransport } from '../../../r3f/contexts/AnimatedBonePosesContext';
+import {
+  attachmentsForClip,
+  attachmentClips,
+  playbackFrames,
+} from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
+import type { AttachmentFrame } from '../../3d/skeleton/boneattachment3d/attachmentPoseWrites.js';
+import { useLiveScenePassSelection } from '../../../r3f/liveScenePass.js';
+import { sameEntries } from '../../../utils/sameEntries.js';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
@@ -135,6 +144,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // `bind` reads the scene as it stands when a driver builds a mixer, this player's or an
   // AnimationTree's (ADR-0019). A target that mounts later makes the binding stale.
   const nodeObjectMap = useOptionalSelection()?.nodeObjectMap ?? null;
+  const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
   const bind = useCallback((): BoundClips => {
     const nodeObjects = nodeObjectMap ?? new Map<string, Object3D>();
     const findTarget = trackTargetFinder(nodeObjects);
@@ -146,6 +156,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
       else missing.push(path);
     }
     applyGodotEulerOrder(clips, targets);
+    boundTargets.current = targets;
     return {
       clips: clips.map((clip) => bindClip(clip, targets)),
       targets: [...targets.values()],
@@ -178,6 +189,32 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     restore,
   });
 
+  // ADR-0016/0017: sample the clip's value and bone tracks at the transform mixer's playhead.
+  const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';
+  const selectedClip = useMemo(
+    () => (isDriving ? (driven.find((d) => d.name === transport.selectedClip) ?? null) : null),
+    [isDriving, driven, transport.selectedClip]
+  );
+  const valueClip = useMemo(
+    () => (selectedClip && selectedClip.values.length > 0 ? valuesPushedBy(selectedClip) : null),
+    [selectedClip]
+  );
+  const selectFrames = useMemo(() => {
+    if (!isPlaying || !selectedClip?.bones.length) return null;
+    const targets = new Set(selectedClip.bones.map((bone) => bone.skeletonPath));
+    return (frames: ReadonlyMap<string, AttachmentFrame>) => attachmentsForClip(frames, targets);
+  }, [isPlaying, selectedClip]);
+  const frames = useLiveScenePassSelection(playbackFrames, selectFrames, sameEntries);
+  const mixerTargets = useMemo(mixerRelayTargets, []);
+  const relayTargets = useMemo(() => {
+    if (!frames?.size) return null;
+    const clip = clips.find((clip) => clip.name === selectedClip?.name);
+    if (!clip?.tracks.length) return null;
+    const reached = new Set([...frames.values()].flatMap((frame) => frame.relayTargets));
+    const paths = new Set(trackTargetPaths([clip]).filter((path) => reached.has(path)));
+    return paths.size ? paths : null;
+  }, [frames, clips, selectedClip]);
+  useLayoutEffect(() => () => mixerTargets.clear(), [mixerTargets, isPlaying, selectedClip]);
   // A player that is not driving is forced to the 'stopped' state so it never
   // touches the scene (and restores the authored pose when it stops driving).
   const effectiveState: PlayState = isDriving ? transport.playState : 'stopped';
@@ -188,6 +225,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     // The preview speed multiplier stacks on top of the authored
     // speed_scale: it never replaces it.
     speedScale: (properties.speed_scale ?? 1) * transport.playbackSpeed,
+    moveMixer:
+      selectFrames && selectedClip?.mixer.tracks.length
+        ? (action, move) => mixerTargets.move(action, relayTargets, boundTargets.current!, move)
+        : undefined,
     mixerRef,
     actionsRef,
     configureAction: (action, clipName) => {
@@ -200,23 +241,13 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     restore,
   });
 
-  // ADR-0016/0017: the THREE mixer drives transforms only. The selected clip's value tracks and bone
-  // tracks are sampled at the live playhead each frame and pushed to the registries the nodes listen on.
-  const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';
-  const selectedClip = useMemo(
-    () => (isDriving ? (driven.find((d) => d.name === transport.selectedClip) ?? null) : null),
-    [isDriving, driven, transport.selectedClip]
+  const projectBones = useMemo(
+    () => (selectFrames && selectedClip ? attachmentClips(bonesPushedBy(selectedClip), mixerTargets) : null),
+    [selectFrames, selectedClip, mixerTargets]
   );
-  const valueClip = useMemo(
-    () => (selectedClip && selectedClip.values.length > 0 ? valuesPushedBy(selectedClip) : null),
-    [selectedClip]
-  );
-  const boneClip = useMemo(
-    () => (selectedClip && selectedClip.bones.length > 0 ? bonesPushedBy(selectedClip) : null),
-    [selectedClip]
-  );
+  const boneClip = useMemo(() => projectBones?.(frames) ?? null, [projectBones, frames]);
   usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);
-  usePushedWrites(useAnimatedBonePoses(), boneClip, isPlaying, actionsRef);
+  usePushedWrites(useBoneTransport(), boneClip, isPlaying, actionsRef);
 
   return (
     <group name={node.name} {...node3dGroupSpread(transform)} userData={{ nodeType: 'AnimationPlayer' }}>

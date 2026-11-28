@@ -122,6 +122,11 @@ export function affineInverseTransform3D(transform: Transform3D): Transform3D {
   return { ...inverse, origin: transform3DXform(inverse, { x: -x, y: -y, z: -z }) };
 }
 
+/** @canonical A global Transform3D in a parent's local space */
+export function relativeTransform3D(global: Transform3D, parent: Transform3D): Transform3D {
+  return multiplyTransform3D(affineInverseTransform3D(parent), global);
+}
+
 /**
  * The basis of `directions` with each column set to the length of the same column of `lengths`
  * ({@link basisColumnsAlong}), at the origin of `directions`.

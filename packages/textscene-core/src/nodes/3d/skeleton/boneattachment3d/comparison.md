@@ -20,9 +20,26 @@ current skeleton (`bone_attachment_3d.cpp:117-119,178-214`). Turning off `overri
 resets that bone to its local rest (`skeleton_3d.cpp:908-914`).
 
 The previewer seats the node on the bone pose over the live scene tree, after the modifiers and
-the bone poses a clip writes. The boxes of the fixture ride the swung-aside ribbon. A node that
-reaches no skeleton or no bone keeps the transform the file states, and so does a node with
-`override_pose` on.
+the bone poses a clip writes. The boxes of the fixture ride the swung-aside ribbon. An unbound attachment keeps its own transform.
+
+With `override_pose` on, the attachment writes its transform to the bone. An external attachment first
+converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`). The default paused
+preview runs the queued transform changes and the skeleton updates they cause. A rider can carry another
+driver, so a chain can take several updates to settle. A moving cycle shows the last skin and rider poses
+at the reference capture frame. A rider can carry a RemoteTransform3D that moves an ordinary
+parent or a second driver. The transform queue places the target and updates the bone from that position.
+
+During bone-track playback, each skeleton runs its modifiers and then calls the connected attachments
+in order. A rider connected before the driver sees the pose at that point in the signal. A later rider
+and the skin see the written bone (`bone_attachment_3d.cpp:294-321`, `skeleton_3d.cpp:344-403`).
+A rider can carry a driver on the same skeleton or on another one. On each draw the preview flushes
+the queued driver transforms before the next bone-track sample. Holding a seek lets those transforms
+settle across draws. An induced update runs the target modifier on the new bone pose and moves its
+riders, even when the playhead stays at the same time. A carried RemoteTransform3D pushes its
+target through the same transform queue, including a target that carries another driver. When the clip also
+animates that target, a partial relay uses its current animated transform for the parts it keeps.
+A self-driving cycle runs once per preview draw. Godot can also advance it on a physics tick.
+Stopping preview playback restores the paused file pose.
 
 ## Linting
 
@@ -52,6 +69,8 @@ substitution.
 
 ## Known limitations
 
-- **Approximated** The write of an `override_pose` transform back onto its bone: the node keeps
-  its authored transform, where Godot pushes it onto the bone.
+- A passive rider on a skeleton with no override can report its authored transform in the scene API ([#2237](https://github.com/Vortiago/textscene-inspector/issues/2237)).
+
+- Riders can differ when Godot continues processing a modifier chain on a skeleton configured to run while paused ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
+
 - **Not drawn** A scene override of `bone_name`, `bone_idx`, `override_pose` or `use_external_skeleton` on a `BoneAttachment3D` in an instanced GLB is ignored with a warning, where Godot reads it.

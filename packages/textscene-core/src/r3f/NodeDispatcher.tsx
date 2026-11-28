@@ -52,7 +52,8 @@ import {
   useLiveStepOf,
   type SharedLiveTree,
 } from './useLiveSceneTree.js';
-import { useLiveDrawnNode } from './liveNodePatches.js';
+import { RelayTarget } from './animation/RelayTarget.js';
+import { useDispatchedNode } from './liveNodePatches.js';
 import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
 import { resolveInstancePath } from '../resources/SubResourceResolver.js';
 import { useInstancedScene } from './hooks/useInstancedScene.js';
@@ -276,7 +277,7 @@ function PlainNode({
 }: PlainNodeProps): ReactNode {
   // A RemoteTransform target and a path-mode CSGPolygon3D read what the live scene passes bind
   // at their path, since a sub-scene's node is shared by every instance of it (ADR-0060).
-  const node = useLiveDrawnNode(authored, path);
+  const { node, followsRelay } = useDispatchedNode(authored, path);
   const ownOrder = useTreeOrder();
   const inlineBase = inlineChildrenOrder ?? ownOrder;
   const inlineOrders = useMemo(
@@ -340,6 +341,23 @@ function PlainNode({
     );
   }
 
+  const drawn = (
+    <GuardedNodeComponent node={node}>
+      {children.length > 0 ? (
+        /* Only the immediate Sprite3D parent supplies the accumulated tint (sprite_3d.cpp:75). */
+        <SpriteBase3DChildAccum node={node}>
+          {startsCanvas ? (
+            <CanvasLayerScope node={node}>
+              {/* An escaped root keeps this CanvasLayer space (canvas_item.cpp:246-252). */}
+              <WorldRoot>{children}</WorldRoot>
+            </CanvasLayerScope>
+          ) : (
+            <>{children}</>
+          )}
+        </SpriteBase3DChildAccum>
+      ) : null}
+    </GuardedNodeComponent>
+  );
   // The wrapper is registered both ways: the pointer root resolves a hit mesh to
   // its nearest registered ancestor, and the highlights find a path's Object3D.
   return (
@@ -361,25 +379,13 @@ function PlainNode({
                   every level it lifts past is a CanvasItem. */}
                 <ParentTypeProvider value={node.type}>
                   <ControlCanvasSpace node={node} path={path}>
-                    <GuardedNodeComponent node={node}>
-                      {children.length > 0 ? (
-                        /* At every level, so a non-sprite parent overwrites with white:
-                       `sprite_3d.cpp:75` accumulates from the immediate parent only. */
-                        <SpriteBase3DChildAccum node={node}>
-                          {startsCanvas ? (
-                            <CanvasLayerScope node={node}>
-                              {/* `<CanvasLayerScope>` is shared with the Control walk's
-                              `CanvasLayer` painter. A canvas root below draws on this
-                              layer's canvas (`canvas_item.cpp:246-252`), so a node that
-                              escapes inside it stays under the layer's own group. */}
-                              <WorldRoot>{children}</WorldRoot>
-                            </CanvasLayerScope>
-                          ) : (
-                            <>{children}</>
-                          )}
-                        </SpriteBase3DChildAccum>
-                      ) : null}
-                    </GuardedNodeComponent>
+                    {followsRelay ? (
+                      <RelayTarget path={path} node={node}>
+                        {drawn}
+                      </RelayTarget>
+                    ) : (
+                      drawn
+                    )}
                   </ControlCanvasSpace>
                 </ParentTypeProvider>
               </CanvasRootScope>
