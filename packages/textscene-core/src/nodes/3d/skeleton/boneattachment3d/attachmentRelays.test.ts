@@ -14,7 +14,7 @@ import {
 import '../../../../r3f/sceneLiveTree';
 import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
-import { liveDrawnPatches, liveNodePatches } from '../../../../r3f/liveNodePatches';
+import { liveNodePatches } from '../../../../r3f/liveNodePatches';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 
 const mixed = `[gd_scene format=3]
@@ -83,6 +83,38 @@ it('draws a rider-carried relay target, its external driver, skin and sibling ri
   );
 });
 
+it('reports the same driven rider transform with or without an unrelated mixed relay branch', async () => {
+  const own =
+    mixed.slice(0, mixed.indexOf('[node name="Relay"')) +
+    'transform = Transform3D(1,0,0,0,1,0,0,0,1,99,0,0)\n';
+  const other = mixed
+    .slice(mixed.indexOf('[node name="A"'), mixed.indexOf('[node name="Ribbon"'))
+    .replaceAll('"A"', '"Extra"')
+    .replaceAll('"A/', '"Extra/');
+  const passiveSibling = `[node name="Passive" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+bones/0/position = Vector3(6,0,0)
+[node name="Unrelated" type="BoneAttachment3D" parent="Passive"]
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)
+`;
+  for (const source of [own + passiveSibling, own + passiveSibling + other]) {
+    const scene = openScene({
+      source,
+      provider: { loadResource: async () => null },
+      rootScenePath: 'res://main.tscn',
+    });
+    await vi.waitFor(async () =>
+      expect(await scene.getNode('A/Seat').get('transform')).toEqual(
+        variant('Transform3D(1,0,0,0,1,0,0,0,1,3,0,0)')
+      )
+    );
+    expect(await scene.getNode('Passive/Unrelated').get('transform')).toEqual(
+      variant('Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)')
+    );
+  }
+});
+
 const passive = mixed.replace(
   /\[node name="Source"[\s\S]*?(?=\[node name="Seat")/,
   'bones/0/position = Vector3(3,0,0)\n'
@@ -94,6 +126,12 @@ length = 1.0
 tracks/0/type = "position_3d"
 tracks/0/path = NodePath("A:b0")
 tracks/0/keys = PackedFloat32Array(0,1,7,0,0,1,1,7,0,0)
+tracks/1/type = "position_3d"
+tracks/1/path = NodePath("Holder/Stand")
+tracks/1/keys = PackedFloat32Array(0,1,5,0,0,1,1,5,0,0)
+tracks/2/type = "position_3d"
+tracks/2/path = NodePath("A/Seat/Lag")
+tracks/2/keys = PackedFloat32Array(0,1,5,0,0,1,1,5,0,0)
 [sub_resource type="AnimationLibrary" id="Library"]
 _data = {&"move": SubResource("Move")}
 `;
@@ -104,7 +142,13 @@ libraries = {&"": SubResource("Library")}
 it.each(['held', 'playing'])(
   'transports a passive rider’s relay into a holder, skin and rider while %s',
   async (mode) => {
-    const scene = passive.replace('[node name="Root"', clip + '[node name="Root"') + player;
+    const lagging = `[node name="Lag" type="MeshInstance3D" parent="A/Seat"]
+mesh = SubResource("Box")
+`;
+    const scene =
+      passive
+        .replace('[node name="Relay"', lagging + '[node name="Relay"')
+        .replace('[node name="Root"', clip + '[node name="Root"') + player;
     const { renderer } = await mountWithPlayer(scene, 'Root/Player');
     const root = sceneRoot(renderer);
     const mesh = instanceAs<THREE.SkinnedMesh>(renderer.scene.findByType('SkinnedMesh'));
@@ -118,9 +162,18 @@ it.each(['held', 'playing'])(
     await play();
     if (mode === 'held') await pauseAt(0.1);
     await renderer.advanceFrames(1, 0.01);
+    const lag = objectAt(root, 'Lag');
+    expect(lag.position.x).toBeCloseTo(5);
+    expect(lag.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(8);
     await renderer.advanceFrames(1, 0.01);
-    expect(positions()).toEqual([7, 8, 8, 10, 10, 10]);
+    expect(positions()).toEqual([7, 8, 13, 10, 10, 10]);
+    expect(lag.position.x).toBeCloseTo(5);
+    expect(lag.getWorldPosition(new THREE.Vector3()).x).toBeCloseTo(12);
     await stop();
+    expect(lag.position.x).toBe(5);
+    await renderer.advanceFrames(1, 0);
+    expect(lag.position.x).toBe(0);
+    expect(lag.getWorldPosition(new THREE.Vector3()).x).toBe(3);
     expect(positions()).toEqual([3, 4, 4, 6, 6, 6]);
   }
 );
@@ -190,18 +243,21 @@ settings/0/relative = false
   expect(placed.get('Root/Rig/Tip')?.transform).toMatchObject({ origin: { x: 0 } });
 });
 
-it('preserves a disjoint relay cycle’s placed and drawn phases beside a driven rig', () => {
+it('preserves a disjoint relay cycle’s placed and drawn phases beside a driven rig', async () => {
   const cycle = readFixture('unit-remote-transform-3d-cycle.tscn');
-  const plain = liveTreeOfText(cycle);
-  const together = liveTreeOfText(
+  const together =
     cycle +
-      mixed
-        .slice(mixed.indexOf('[node name="A"'), mixed.indexOf('[node name="Ribbon"'))
-        .replace('mesh = SubResource("Box")', '')
-  );
-  for (const pass of [liveNodePatches, liveDrawnPatches]) {
-    const before = runPass(pass, plain);
-    const after = runPass(pass, together);
-    for (const [path, patch] of before) expect(after.get(path)).toEqual(patch);
-  }
+    mixed
+      .slice(mixed.indexOf('[node name="A"'), mixed.indexOf('[node name="Ribbon"'))
+      .replace('mesh = SubResource("Box")', '');
+  const before = runPass(liveNodePatches, liveTreeOfText(cycle));
+  const after = runPass(liveNodePatches, liveTreeOfText(together));
+  for (const [path, patch] of before) expect(after.get(path)).toEqual(patch);
+  const boxTransform = async (scene: string) => {
+    const { renderer } = await mountWithPlayer(scene, 'Root');
+    const box = objectAt(sceneRoot(renderer), 'Box');
+    box.updateWorldMatrix(true, false);
+    return box.matrixWorld.elements;
+  };
+  expect(await boxTransform(together)).toEqual(await boxTransform(cycle));
 });

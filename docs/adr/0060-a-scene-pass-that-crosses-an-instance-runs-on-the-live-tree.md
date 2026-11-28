@@ -50,8 +50,10 @@ in connection order before skinning
 (`bone_attachment_3d.cpp:269-321`, `skeleton_3d.cpp:336-413`).
 
 When a relay and a driven skeleton read or move the same branch, the placement pass runs their
-transform notifications together. The logical and drawn patches, skins, seats and inspector then
-read the same result. An independent relay keeps its own transform replay.
+transform notifications together. The placement pass publishes what the relays and participating
+attachments write. Skins, seats and inspector queries read that result. During playback the
+relay sets its target's local transform. A visual notification can temporarily offset the drawing
+of a child while its own animated transform continues. An independent relay keeps its own replay.
 
 ## Considered Options
 

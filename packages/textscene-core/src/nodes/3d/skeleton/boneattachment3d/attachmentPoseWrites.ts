@@ -65,6 +65,7 @@ export interface AttachmentFrame {
   carried: readonly CarriedDriver[];
   notifications: readonly string[];
   relayTargets: readonly string[];
+  relayObservers: readonly string[];
   relays?: ReturnType<typeof relayRun>;
   sample(
     persistent: BonePoses,
@@ -163,6 +164,8 @@ interface Rig {
   link: LiveLink;
   loaded: LoadedSkeletonPose;
   connections: Connection[];
+  drawn?: BonePoses;
+  modifiers?: Modifiers;
 }
 
 export function writeAttachmentPoses(
@@ -187,14 +190,7 @@ export function writeAttachmentPoses(
   };
   const drivers = new Map<string, CarriedDriver & { notify(): Rig }>();
   // A modifier on a driven rig can read a follower in a different branch.
-  const children = new Map<string, ReturnType<typeof modifierNodesOf>>();
-  const modifiersAt = (link: LiveLink) => {
-    const kept = children.get(link.path);
-    if (kept) return kept;
-    const nodes = modifierNodesOf(link, tree);
-    children.set(link.path, nodes);
-    return nodes;
-  };
+  const modifiersAt = perObject((link: LiveLink) => modifierNodesOf(link, tree));
   const readsScene =
     !!prepareRelays || externalDriver || [...driven].some((path) => modifiersAt(tree.at(path)!).length > 0);
   for (const [path, binding] of bindings) {
@@ -236,13 +232,6 @@ export function writeAttachmentPoses(
     }
   }
 
-  const carried = perObject((connection: Connection) =>
-    externalDriver
-      ? nodesAMoveReaches(liveRelayView(tree), tree.at(connection.path)!, 'Node3D')
-          .map((link) => link.path)
-          .filter((path) => drivers.has(path))
-      : []
-  );
   const relays = prepareRelays?.({
     drivers: [...drivers.keys()].map((path) => tree.at(path)!),
     riders: [...rigs.values()].flatMap((rig) =>
@@ -250,7 +239,15 @@ export function writeAttachmentPoses(
     ),
     seats,
   });
-  const frames = new Map<string, AttachmentFrame>();
+  const notificationsOf = perObject((connection: Connection) => {
+    const link = tree.at(connection.path)!;
+    if (relays) return relays.moved(link);
+    return externalDriver
+      ? nodesAMoveReaches(liveRelayView(tree), link, 'Node3D')
+          .map((child) => child.path)
+          .filter((path) => drivers.has(path))
+      : [];
+  });
   const pending = new Set(relays?.entered ?? drivers.keys());
   const signalled = new Set<Rig>();
   const writeOther: WriteOther = (path, bone, transform) => {
@@ -260,9 +257,8 @@ export function writeAttachmentPoses(
   };
   const update = (rig: Rig, phase: 'entry' | 'paused') => {
     const nodes = modifiersAt(rig.link);
-    const previous = frames.get(rig.link.path);
     const modifiers =
-      previous && !nodes.length ? previous.modifiers : modifiersOf(rig.link, tree, placed, nodes);
+      !nodes.length && rig.modifiers ? rig.modifiers : modifiersOf(rig.link, tree, placed, nodes);
     const drawn = rig.loaded.afterModifiers(modifiers.edits);
     dispatch(
       rig.connections,
@@ -271,101 +267,13 @@ export function writeAttachmentPoses(
       placed,
       phase,
       (connection) => {
-        for (const path of relays?.moved(tree.at(connection.path)!) ?? carried(connection)) pending.add(path);
+        for (const path of notificationsOf(connection)) pending.add(path);
       },
       modifiers.nodes.length ? undefined : (bone, target) => rig.loaded.setGlobalPose(bone, target),
       writeOther
     );
-    if (previous) {
-      previous.drawn = drawn;
-      previous.modifiers = modifiers;
-      return;
-    }
-    const notifications = rig.connections
-      .filter((c) => !c.write)
-      .flatMap((c) => relays?.moved(tree.at(c.path)!) ?? carried(c));
-    const route = relays?.route(notifications);
-    let inputs: unknown;
-    frames.set(rig.link.path, {
-      playbackInputs() {
-        if (inputs) return inputs;
-        const reads = this.modifiers.reads.map(({ modifierPath, target }) =>
-          resolveLiteralOnLiveTree(modifierPath, target, tree)
-        );
-        const paths = new Set([
-          rig.link.path,
-          ...rig.connections.map((c) => c.path),
-          ...this.carried.map((driver) => driver.path),
-          ...(route?.sources ?? []),
-          ...this.relayTargets,
-          ...reads,
-        ]);
-        const transforms = new Map<string, unknown>();
-        for (const path of paths)
-          if (path) {
-            for (const [at, node] of nodesOnTheWayTo(tree, path, placed)) {
-              const { transform, top_level } = node.properties as Node3DProperties;
-              transforms.set(at, [node.type, transform, top_level]);
-            }
-          }
-        inputs = [
-          rig.link.step.node.rawProperties.motion_scale,
-          rig.connections.map((c) => [
-            c.path,
-            c.bone,
-            c.processMode,
-            !!c.write,
-            c.otherTarget,
-            bindings.get(c.path)?.external,
-          ]),
-          this.carried.map((driver) => [driver.path, driver.target]),
-          this.modifiers.nodes.map((node) => [node.type, node.properties]),
-          route?.sources.map((path) => [path, tree.at(path)!.step.node.properties]),
-          this.relayTargets,
-          reads,
-          [...transforms],
-        ];
-        return inputs;
-      },
-      drawn,
-      modifiers,
-      seats,
-      filePose: () => rig.loaded.afterModifiers([]),
-      otherTargets: rig.connections.flatMap((connection) => connection.otherTarget ?? []),
-      notifications,
-      carried: (route?.drivers ?? notifications).map((path) => drivers.get(path)!),
-      relayTargets: route?.targets ?? [],
-      relays,
-      sample(persistent, active, raw, writeOther) {
-        if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
-        const poses = persistent.copy();
-        persistent.didWrite = false;
-        const sampled = layeredPatches(placed, active);
-        const modifiers = this.modifiers.reads.length
-          ? modifiersOf(rig.link, tree, sampled, nodes)
-          : this.modifiers;
-        applyModifiers(poses, modifiers.edits);
-        if (poses.didWrite) {
-          dispatch(
-            rig.connections,
-            poses,
-            active,
-            sampled,
-            'playing',
-            undefined,
-            nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target),
-            writeOther
-          );
-          persistent.didWrite = false;
-        }
-        const locals = new Map<string, Transform3D>();
-        for (const connection of rig.connections) {
-          const local = sampled.get(connection.path)?.transform;
-          if (!connection.write && local) locals.set(connection.path, local as Transform3D);
-        }
-        return { drawn: poses, locals };
-      },
-    });
+    rig.drawn = drawn;
+    rig.modifiers = modifiers;
   };
   for (const rig of rigs.values()) {
     rig.connections.sort((a, b) => a.order - b.order);
@@ -392,7 +300,7 @@ export function writeAttachmentPoses(
       states.set(rig, [
         rig.loaded.poses.poseTransforms(),
         [...(rig.loaded.result()?.globals ?? [])],
-        frames.get(rig.link.path)!.drawn.poseTransforms(),
+        rig.drawn!.poseTransforms(),
       ]);
     }
     changed.clear();
@@ -400,7 +308,6 @@ export function writeAttachmentPoses(
       [...pending],
       [...dirty].map((rig) => rig.link.path),
       [...signalled].map((rig) => rig.link.path),
-      relays && [...patches],
       [...seats],
       relays?.visualState(),
       [...states.values()],
@@ -433,5 +340,100 @@ export function writeAttachmentPoses(
       if (!dirty.size && !signalled.size && !pending.size) break capture;
     }
   }
-  return { seats, frames, relays: relays?.finish() };
+  // Clip routes use the final paused draw, including the last frame of a moving cycle.
+  const frames = new Map<string, AttachmentFrame>();
+  const affectedSeats = new Map<string, NodePatch>();
+  for (const rig of rigs.values()) {
+    const nodes = modifiersAt(rig.link);
+    const notifications = rig.connections.filter((c) => !c.write).flatMap(notificationsOf);
+    const route = relays?.route(notifications);
+    const carried = (route?.drivers ?? notifications).map((path) => drivers.get(path)!);
+    if (driven.has(rig.link.path) || carried.length) {
+      for (const c of rig.connections) if (!c.write) affectedSeats.set(c.path, seats.get(c.path)!);
+    }
+    let inputs: unknown;
+    frames.set(rig.link.path, {
+      playbackInputs() {
+        if (inputs) return inputs;
+        const reads = this.modifiers.reads.map(({ modifierPath, target }) =>
+          resolveLiteralOnLiveTree(modifierPath, target, tree)
+        );
+        const paths = new Set([
+          rig.link.path,
+          ...rig.connections.map((c) => c.path),
+          ...this.carried.map((driver) => driver.path),
+          ...(route?.sources ?? []),
+          ...this.relayTargets,
+          ...this.relayObservers,
+          ...reads,
+        ]);
+        const transforms = new Map<string, unknown>();
+        for (const path of paths)
+          if (path) {
+            for (const [at, node] of nodesOnTheWayTo(tree, path, placed)) {
+              const { transform, top_level } = node.properties as Node3DProperties;
+              transforms.set(at, [node.type, transform, top_level]);
+            }
+          }
+        inputs = [
+          rig.link.step.node.rawProperties.motion_scale,
+          rig.connections.map((c) => [
+            c.path,
+            c.bone,
+            c.processMode,
+            !!c.write,
+            c.otherTarget,
+            bindings.get(c.path)?.external,
+          ]),
+          this.carried.map((driver) => [driver.path, driver.target]),
+          this.modifiers.nodes.map((node) => [node.type, node.properties]),
+          route?.sources.map((path) => [path, tree.at(path)!.step.node.properties]),
+          this.relayTargets,
+          this.relayObservers,
+          reads,
+          [...transforms],
+        ];
+        return inputs;
+      },
+      drawn: rig.drawn!,
+      modifiers: rig.modifiers!,
+      seats,
+      filePose: () => rig.loaded.afterModifiers([]),
+      otherTargets: rig.connections.flatMap((connection) => connection.otherTarget ?? []),
+      notifications,
+      carried,
+      relayTargets: route?.targets ?? [],
+      relayObservers: route?.observers ?? [],
+      relays,
+      sample(persistent, active, raw, writeOther) {
+        if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
+        const poses = persistent.copy();
+        const sampled = layeredPatches(placed, active);
+        const modifiers = this.modifiers.reads.length
+          ? modifiersOf(rig.link, tree, sampled, nodes)
+          : this.modifiers;
+        applyModifiers(poses, modifiers.edits);
+        if (poses.didWrite) {
+          dispatch(
+            rig.connections,
+            poses,
+            active,
+            sampled,
+            'playing',
+            undefined,
+            nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target),
+            writeOther
+          );
+        }
+        persistent.didWrite = false;
+        const locals = new Map<string, Transform3D>();
+        for (const connection of rig.connections) {
+          const local = sampled.get(connection.path)?.transform;
+          if (!connection.write && local) locals.set(connection.path, local as Transform3D);
+        }
+        return { drawn: poses, locals };
+      },
+    });
+  }
+  return { seats, affectedSeats, frames, relays: relays?.finish() };
 }

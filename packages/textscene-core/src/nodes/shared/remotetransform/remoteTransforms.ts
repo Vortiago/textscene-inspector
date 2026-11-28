@@ -22,7 +22,13 @@ import {
   type PatchLookup,
 } from '../../../r3f/nodePatch.js';
 import { sameData } from '../../../utils/sameData.js';
-import { identityTransform3D, type Transform3D } from '../../../godot/math/transform3d.js';
+import {
+  affineInverseTransform3D,
+  multiplyTransform3D,
+  sameTransform3D,
+  identityTransform3D,
+  type Transform3D,
+} from '../../../godot/math/transform3d.js';
 import {
   HARNESS_CAPTURE,
   replayTransformFlushes,
@@ -32,8 +38,14 @@ import {
 import type { PhysicsClock } from '../../../godot/scene/physicsTicks.js';
 import { perObject } from '../../../utils/perObject.js';
 import { localFromGlobal3D, moveTarget, type Push } from './relayPush.js';
-import type { RelayClass } from './relayRules.js';
+import { flagsAnyPart, type RelayClass } from './relayRules.js';
 import { childrenAMoveCarries, nodesAMoveReaches, relayOf, type RelayTreeView } from './relayTree.js';
+
+/** A local set on the target, or the extra parent transform needed to draw a lagging visual. */
+export interface RelayLocal {
+  transform: Transform3D;
+  correction: boolean;
+}
 
 /** Where the RemoteTransform pass leaves the nodes of a tree, by live path. */
 export interface RelayPoses {
@@ -75,13 +87,9 @@ export interface AttachmentListeners {
 }
 
 /** A single SceneTree transform list shared by relays, visual notifications and optional bone drivers. */
-export function relayRun(
-  tree: LiveTree,
-  solvedBones: () => NodePatches,
-  placed = new Map<string, NodePatch>(),
-  attachments?: AttachmentListeners
-) {
+export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachments?: AttachmentListeners) {
   const { relays } = relayInventory(tree);
+  const placed = attachments?.seats ?? new Map<string, NodePatch>();
   const posed = layeredPatches({ get: (path) => solvedBones().get(path) }, placed);
   const listenerAt = new Map<string, ListEntry>();
   for (const relay of relays) if (relay.flags.useGlobal) listenerAt.set(relay.link.path, relay);
@@ -104,10 +112,17 @@ export function relayRun(
   const localRelayAt = new Map(relays.filter((r) => !r.flags.useGlobal).map((r) => [r.link.path, r]));
   const visuals = entered.filter((entry): entry is Visual => entry.kind === 'visual');
   const notified = new Map<string, Transform3D>();
-  function flushIn(writes: Map<string, NodePatch>, reads: PatchLookup, seen: Map<string, Transform3D>) {
+  const targetWrites = attachments && new Set<string>();
+  function flushIn(
+    writes: Map<string, NodePatch>,
+    reads: PatchLookup,
+    seen: Map<string, Transform3D>,
+    written?: Set<string>
+  ) {
     const pushing = new Set<Relay>();
     const push = (relay: Relay, queue: QueueTransformChange<string>): void => {
       if (pushing.has(relay) || !moveTarget(relay, tree, writes, posed, reads)) return;
+      if (written && flagsAnyPart(relay.flags)) written.add(relay.target.path);
       pushing.add(relay);
       for (const queued of queuedBy(relay)) queue(queued.link.path);
       const localTarget = localRelayAt.get(relay.target.path);
@@ -126,9 +141,12 @@ export function relayRun(
     entered: entered.map((entry) => entry.link.path),
     moved: (link: LiveLink) => moved(link, 'Node3D').map((entry) => entry.link.path),
     visualState: () => [...notified],
-    flush: flushIn(placed, placed, notified),
+    flush: flushIn(placed, placed, notified, targetWrites),
     finish(): RelayPoses {
-      return { placed, drawn: drawnTransformsOf(visuals, tree, placed, notified) };
+      return {
+        placed: targetWrites ? new Map([...targetWrites].map((path) => [path, placed.get(path)!])) : placed,
+        drawn: drawnTransformsOf(visuals, tree, placed, notified),
+      };
     },
     route(initial: readonly string[]) {
       const reached = new Set(initial);
@@ -154,11 +172,21 @@ export function relayRun(
             visible.add(child.path);
         }
       }
-      return { drivers, targets: [...targets, ...visible], sources: [...sources] };
+      return { drivers, targets: [...targets], observers: [...visible], sources: [...sources] };
     },
-    playback(active: Map<string, NodePatch>, seen: Map<string, Transform3D>, targets: ReadonlySet<string>) {
+    playback(
+      active: Map<string, NodePatch>,
+      seen: Map<string, Transform3D>,
+      targets: ReadonlySet<string>,
+      observers: ReadonlySet<string>
+    ) {
       const reads = layeredPatches(placed, active);
-      const observed = visuals.filter((entry) => targets.has(entry.link.path));
+      const observed = visuals.filter((entry) => observers.has(entry.link.path));
+      const fileDrawn = drawnTransformsOf(observed, tree, placed, notified);
+      const transformAt = (path: string) =>
+        (reads.get(path)?.transform as Transform3D | undefined) ??
+        (tree.at(path)!.step.node.properties as { transform?: Transform3D }).transform ??
+        identityTransform3D();
       for (const entry of observed) {
         const path = entry.link.path;
         const file = notified.get(path);
@@ -168,13 +196,24 @@ export function relayRun(
         flush: flushIn(active, reads, seen),
         locals() {
           const drawn = drawnTransformsOf(observed, tree, reads, seen);
-          const locals = new Map<string, Transform3D>();
+          const locals = new Map<string, RelayLocal>();
           for (const path of targets) {
-            const local =
-              drawn.get(path)?.transform ??
-              reads.get(path)?.transform ??
-              (tree.at(path)?.step.node.properties as { transform?: Transform3D }).transform;
-            locals.set(path, (local as Transform3D | undefined) ?? identityTransform3D());
+            if (!active.has(path)) continue;
+            const local = drawn.get(path)?.transform as Transform3D | undefined;
+            locals.set(path, { transform: local ?? transformAt(path), correction: false });
+          }
+          for (const path of observers) {
+            if (locals.has(path) || (!drawn.has(path) && !fileDrawn.has(path))) continue;
+            const logical = transformAt(path);
+            const base = active.has(path)
+              ? logical
+              : ((fileDrawn.get(path)?.transform as Transform3D | undefined) ?? logical);
+            const local = (drawn.get(path)?.transform as Transform3D | undefined) ?? logical;
+            if (!sameTransform3D(local, base))
+              locals.set(path, {
+                transform: multiplyTransform3D(local, affineInverseTransform3D(base)),
+                correction: true,
+              });
           }
           return locals;
         },

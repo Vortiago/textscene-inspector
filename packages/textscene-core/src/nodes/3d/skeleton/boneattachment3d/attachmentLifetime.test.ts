@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { TscnParser } from '../../../../parser/TscnParser';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { liveTreeOf } from '../../../../r3f/liveSceneTree';
-import { contextOver, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { contextOver, runPass, liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
 import { attachmentClips, attachmentsForClip, playbackFrames } from './attachmentPlayback';
 import { seatBoneAttachments } from './boneAttachmentSeats';
@@ -62,4 +62,27 @@ it('releases a closed host while another instance of its driven PackedScene rema
   expect(
     runPass(seatBoneAttachments, open).get('Open/Body/Skeleton3D/Follower')!.global.origin.x
   ).toBeCloseTo(0.3);
+});
+
+it('releases a superseded loader snapshot of a still-open mixed relay and skeleton', async () => {
+  const tree = liveTreeOfText(
+    readFixture('unit-bone-attachment-3d-override-pose.tscn') +
+      `
+[node name="Seat" type="BoneAttachment3D" parent="Skeleton3D"]
+bone_idx = 2
+[node name="Relay" type="RemoteTransform3D" parent="Skeleton3D/Seat"]
+remote_path = NodePath("../../../Holder")
+[node name="Holder" type="Node3D" parent="."]
+`
+  );
+  const old = (() => {
+    const snapshot = treeSnapshot(tree);
+    expect(playbackFrames(tree, snapshot).size).toBeGreaterThan(0);
+    return new WeakRef(snapshot);
+  })();
+  const open = treeSnapshot(tree);
+  const frames = playbackFrames(tree, open);
+  await collectGarbage();
+  expect(old.deref()).toBeUndefined();
+  expect(playbackFrames(tree, open)).toBe(frames);
 });

@@ -139,7 +139,6 @@ const automaticSkinOf = perObject((skeleton: TscnNode): readonly Transform3D[] =
 
 /** What a kept posed skeleton was made of, which a load compares to tell whether it still holds. */
 interface KeptPosed {
-  frame?: AttachmentFrame;
   loaded: LoadedPose | undefined;
   modifiers: Modifiers;
   posed: PosedSkeleton;
@@ -166,22 +165,22 @@ export function posedSkeletonOf(
 ): PosedSkeleton {
   const loaded = bindings.poses.get(skeleton.path);
   const frame = bindings.updates?.frames.get(skeleton.path);
-  const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;
-  const modifiers = frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers);
   const kept = keptPoses(frame ?? skeleton.step.node);
   const previous = kept.get(skeleton.path);
+  if (frame && previous) return previous.posed;
+  const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;
+  const modifiers = frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers);
   if (
     previous &&
-    previous.frame === frame &&
     sameLoadedPose(previous.loaded, loaded) &&
     sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    (frame !== undefined || readsHold(previous.modifiers, modifiers, tree, beforeModifiers))
+    readsHold(previous.modifiers, modifiers, tree, beforeModifiers)
   ) {
     previous.loaded = loaded;
     return previous.posed;
   }
   const posed = makePosed(skeleton, modifiers, loaded, frame);
-  kept.set(skeleton.path, { loaded, modifiers, posed, frame });
+  kept.set(skeleton.path, { loaded, modifiers, posed });
   return posed;
 }
 

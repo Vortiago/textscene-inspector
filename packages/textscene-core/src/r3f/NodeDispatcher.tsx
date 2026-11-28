@@ -341,6 +341,27 @@ function PlainNode({
     );
   }
 
+  const drawn = (
+    <GuardedNodeComponent node={node}>
+      {children.length > 0 ? (
+        /* At every level, so a non-sprite parent overwrites with white:
+           `sprite_3d.cpp:75` accumulates from the immediate parent only. */
+        <SpriteBase3DChildAccum node={node}>
+          {startsCanvas ? (
+            <CanvasLayerScope node={node}>
+              {/* `<CanvasLayerScope>` is shared with the Control walk's
+                  `CanvasLayer` painter. A canvas root below draws on this
+                  layer's canvas (`canvas_item.cpp:246-252`), so a node that
+                  escapes inside it stays under the layer's own group. */}
+              <WorldRoot>{children}</WorldRoot>
+            </CanvasLayerScope>
+          ) : (
+            <>{children}</>
+          )}
+        </SpriteBase3DChildAccum>
+      ) : null}
+    </GuardedNodeComponent>
+  );
   // The wrapper is registered both ways: the pointer root resolves a hit mesh to
   // its nearest registered ancestor, and the highlights find a path's Object3D.
   return (
@@ -362,30 +383,17 @@ function PlainNode({
                   every level it lifts past is a CanvasItem. */}
                 <ParentTypeProvider value={node.type}>
                   <ControlCanvasSpace node={node} path={path}>
-                    <GuardedNodeComponent node={node}>
-                      {children.length > 0 ? (
-                        /* At every level, so a non-sprite parent overwrites with white:
-                       `sprite_3d.cpp:75` accumulates from the immediate parent only. */
-                        <SpriteBase3DChildAccum node={node}>
-                          {startsCanvas ? (
-                            <CanvasLayerScope node={node}>
-                              {/* `<CanvasLayerScope>` is shared with the Control walk's
-                              `CanvasLayer` painter. A canvas root below draws on this
-                              layer's canvas (`canvas_item.cpp:246-252`), so a node that
-                              escapes inside it stays under the layer's own group. */}
-                              <WorldRoot>{children}</WorldRoot>
-                            </CanvasLayerScope>
-                          ) : (
-                            <>{children}</>
-                          )}
-                        </SpriteBase3DChildAccum>
-                      ) : null}
-                    </GuardedNodeComponent>
+                    {followsRelay ? (
+                      <RelayTarget path={path} node={node}>
+                        {drawn}
+                      </RelayTarget>
+                    ) : (
+                      drawn
+                    )}
                   </ControlCanvasSpace>
                 </ParentTypeProvider>
               </CanvasRootScope>
             </TopLevelScope>
-            {followsRelay && <RelayTarget path={path} node={node} />}
           </group>
         </VisibilityParentScope>
       </NodePathProvider>

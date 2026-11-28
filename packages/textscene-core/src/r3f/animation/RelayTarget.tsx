@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
+import type { Group } from 'three';
 import type { TscnNode } from '../../parser/types.js';
 import type { Transform3D } from '../../godot/math/transform3d.js';
 import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
@@ -7,19 +8,28 @@ import { useSelection } from '../contexts/SelectionContext.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
 import { lookupDrawnObjects, type DrawnObjects } from '../drawnObjects.js';
 
-/** A relay moved by a bone track writes the local transform of its actual drawn node. */
-export function RelayTarget({ path, node }: { path: string; node: TscnNode }) {
+/** A relay sets its target's local. Visual notification lag applies outside the node's own animated local. */
+export function RelayTarget({ path, node, children }: { path: string; node: TscnNode; children: ReactNode }) {
   const store = useBoneTransport();
   const objects = useSelection().nodeObjectMap;
+  const visual = useRef<Group>(null);
+  const wroteLocal = useRef(false);
   // Subscribing again after a commit reapplies a held sample over the component's new file props.
   useEffect(() => {
     let found: DrawnObjects | null = null;
     const file = (node.properties as { transform?: Transform3D }).transform;
     return store.subscribe(relayLocalKey(path), (sample) => {
-      found = lookupDrawnObjects(objects, [path], found);
-      const target = found.objects[0];
-      if (target) applyNodeTransform(target, decomposeForR3F(sample && 'origin' in sample ? sample : file));
+      const move = sample && 'correction' in sample ? sample : null;
+      if (visual.current)
+        applyNodeTransform(visual.current, decomposeForR3F(move?.correction ? move.transform : undefined));
+      if (wroteLocal.current || (move && !move.correction)) {
+        found = lookupDrawnObjects(objects, [path], found);
+        const target = found.objects[0];
+        if (target)
+          applyNodeTransform(target, decomposeForR3F(move && !move.correction ? move.transform : file));
+      }
+      wroteLocal.current = !!move && !move.correction;
     });
   });
-  return null;
+  return <group ref={visual}>{children}</group>;
 }

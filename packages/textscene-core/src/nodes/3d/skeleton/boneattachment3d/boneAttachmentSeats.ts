@@ -11,7 +11,7 @@
 
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
-import { perObject } from '../../../../utils/perObject.js';
+import { keptPerLivePath } from '../../../../r3f/keptPerLivePath.js';
 import {
   affineInverseTransform3D,
   identityTransform3D,
@@ -89,12 +89,14 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   return seats.size ? keptSeats(tree, seats, attachments()) : seats;
 };
 
-/**
- * Written only by `seatBoneAttachments`: the previous seat of each node of the live tree, at each
- * live path, so a load that leaves a node's seat as it was hands back the same seat and its reader
- * does not re-render. The entries clear when nothing holds the node any more.
- */
-const previousSeats = perObject(() => new Map<string, PlacedSeat>());
+const keepSeat = keptPerLivePath<PlacedSeat>(
+  (kept, seat) =>
+    kept.skeletonPath === seat.skeletonPath &&
+    kept.bone === seat.bone &&
+    kept.source === seat.source &&
+    sameTransform3D(kept.global, seat.global) &&
+    sameAsks(kept, seat)
+);
 
 /** `seats`, each one replaced by the seat the node had before where the two hold the same content. */
 function keptSeats(
@@ -106,20 +108,7 @@ function keptSeats(
   for (const [path, seat] of seats) {
     const node = tree.at(path)?.step.node;
     if (!node) continue;
-    const previous = previousSeats(frames?.get(seat.skeletonPath) ?? node);
-    const kept = previous.get(path);
-    if (
-      kept &&
-      kept.skeletonPath === seat.skeletonPath &&
-      kept.bone === seat.bone &&
-      kept.source === seat.source &&
-      sameTransform3D(kept.global, seat.global) &&
-      sameAsks(kept, seat)
-    ) {
-      seats.set(path, kept);
-    } else {
-      previous.set(path, seat);
-    }
+    seats.set(path, keepSeat(frames?.get(seat.skeletonPath) ?? node, path, seat));
   }
   return seats;
 }

@@ -20,16 +20,16 @@ import {
   relayRun,
   type RelayPoses,
 } from '../nodes/shared/remotetransform/remoteTransforms.js';
-import { nodesAMoveReaches } from '../nodes/shared/remotetransform/relayTree.js';
+import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
 import { modifierNodesOf } from '../nodes/3d/skeleton3d/sceneModifiers.js';
 import { resolveLiteralOnLiveTree } from './nodePathUniqueNames.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
-import { joinPath } from '../utils/nodePath.js';
+import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { sameEntries } from '../utils/sameEntries.js';
 import { sameData } from '../utils/sameData.js';
 import { perObject } from '../utils/perObject.js';
-import type { LiveTree } from './liveSceneTree.js';
+import type { LiveLink, LiveTree } from './liveSceneTree.js';
 import {
   liveScenePassResults,
   liveTreeResult,
@@ -92,31 +92,33 @@ function sharesAttachmentTransforms(tree: LiveTree): boolean {
   const relays = inventory.relays.filter((relay) => relay.space === 'Node3D');
   if (!relays.length) return false;
   const ends = new Set(relays.flatMap(({ link, target }) => [link.path, target.path]));
-  const reads = new Set<string>();
+  const targets = new Set(relays.map((relay) => relay.target.path));
   const view = liveRelayView(tree);
+  const targetMoves = perObject((link: LiveLink): boolean => {
+    if (targets.has(link.path)) return true;
+    const parent = parentPathOf(link.path);
+    return !!parent && parentMoveCarries(view, link, 'Node3D') && targetMoves(tree.at(parent)!);
+  });
   let touches = false;
-  tree.fold<void, void>(undefined, (link, _, descend) => {
+  tree.fold<boolean, void>(false, (link, parentRides, descend) => {
     if (touches) return;
-    if (link.step.node.type === 'BoneAttachment3D') {
-      reads.add(link.path);
-      touches = nodesAMoveReaches(view, link, 'Node3D').some((entry) => ends.has(entry.path));
-    } else if (link.step.node.type === 'Skeleton3D') {
-      reads.add(link.path);
+    const type = link.step.node.type;
+    const rides = type === 'BoneAttachment3D' || (parentRides && parentMoveCarries(view, link, 'Node3D'));
+    touches =
+      (rides && ends.has(link.path)) ||
+      ((type === 'BoneAttachment3D' || type === 'Skeleton3D') && targetMoves(link));
+    if (!touches && type === 'Skeleton3D') {
       for (const { link: modifier, reader } of modifierNodesOf(link, tree)) {
         for (const literal of reader.nodeTargets?.(modifier.step.node) ?? []) {
           const path = resolveLiteralOnLiveTree(modifier.path, literal, tree);
-          if (path) reads.add(path);
+          const reference = path && tree.at(path);
+          if (reference && targetMoves(reference)) touches = true;
         }
       }
     }
-    descend();
+    if (!touches) descend(rides);
   });
-  return (
-    touches ||
-    relays.some(({ target }) =>
-      nodesAMoveReaches(view, target, 'Node3D').some((entry) => reads.has(entry.path))
-    )
-  );
+  return touches;
 }
 
 /** The RemoteTransform pass over `tree`, run once for both passes below, over the bones the stacks solve. */
@@ -125,19 +127,35 @@ const relayPoses: LiveTreeDerivation<
 > = (tree, snapshot) => {
   // Asked at most once: a tree with no relay that reads a pose solves no stack, and each ask
   // re-checks every read of the stacks.
+  let files: ResourceSnapshot | undefined = snapshot;
   let solvedBones: NodePatches | undefined;
-  const solved = () => (solvedBones ??= liveScenePassResults(solveSkeleton2DBones, tree, snapshot));
-  if (sharesAttachmentTransforms(tree)) {
-    const result = loadAttachments(tree, NO_PATCHES, (listeners) =>
-      relayRun(tree, solved, listeners.seats, listeners)
+  const solved = () =>
+    (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
+  const mixed = sharesAttachmentTransforms(tree)
+    ? loadAttachments(tree, NO_PATCHES, (listeners) => relayRun(tree, solved, listeners))
+    : undefined;
+  const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved);
+  // Playback only carries 3D transforms. The completed entry replay can release its source snapshot.
+  files = undefined;
+  const targets =
+    mixed?.updates &&
+    new Set(
+      [...mixed.updates.frames.values()].flatMap((frame) => [...frame.relayTargets, ...frame.relayObservers])
     );
-    if (result.updates?.relays) {
-      const targets = new Set([...result.updates.frames.values()].flatMap((frame) => frame.relayTargets));
-      return { ...result.updates.relays, targets, attachments: () => result };
-    }
-  }
-  const poses = applyRemoteTransforms(tree, solved);
-  return { ...poses, attachments: () => attachmentBindings(tree, poses.placed) };
+  const attachments =
+    mixed ?? (relayInventory(tree).hasDriver ? attachmentBindings(tree, poses.placed) : undefined);
+  const seats = attachments?.updates?.affectedSeats;
+  const placed = seats?.size
+    ? poses.placed.size
+      ? mergedPatches(poses.placed, seats)
+      : seats
+    : poses.placed;
+  return {
+    placed,
+    drawn: poses.drawn,
+    targets,
+    attachments: () => attachments ?? attachmentBindings(tree, poses.placed),
+  };
 };
 
 export function sceneAttachments(tree: LiveTree, snapshot: ResourceSnapshot) {
@@ -173,7 +191,7 @@ export function solvedNodePatchesOf(tree: LiveTree, snapshot: ResourceSnapshot):
  * {@link liveNodePatches} with each mesh that draws behind its node moved to where Godot draws it.
  * Only the nodes the drawn transforms touch take a new patch, so only they are kept a second time.
  */
-export const liveDrawnPatches: LiveScenePass<NodePatch> = (tree, snapshot) => {
+const liveDrawnPatches: LiveScenePass<NodePatch> = (tree, snapshot) => {
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
   const { drawn } = liveTreeResult(relayPoses, tree, snapshot);
   if (drawn.size === 0) return patches;
