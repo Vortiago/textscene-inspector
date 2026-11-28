@@ -19,6 +19,7 @@ import { holdsResource } from '../../godot/scene/resourceLiteral';
 import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
+  extResourcePathIn,
   findExtResource,
   findSubResource,
   parseResourceReference,
@@ -37,7 +38,7 @@ import {
   type ResourceKind,
   type ResourceSnapshot,
 } from './read';
-import { referenceHeldBy, referenceKey, type ScopedReference } from './scopedReference';
+import { referenceHeldBy, type ScopedReference } from './scopedReference';
 
 /** A resource a reference names, with what a nested reference written in it resolves in. */
 interface Located {
@@ -175,10 +176,11 @@ function locate(
   if (parsed?.type === 'SubResource') {
     const section = findSubResource(resources.internalResources, parsed.id);
     if (!section) return UNAVAILABLE['unknown-id'];
-    const address = reference.origin === undefined ? null : subResourcePath(reference.origin, parsed.id);
+    const key = subResourcePath(reference.origin ?? '', parsed.id);
+    const address = reference.origin === undefined ? null : key;
     return {
       held: heldOf(section.type, section.data, address, reference.isHeldLocally),
-      key: referenceKey(reference),
+      key,
       resources,
       origin: reference.origin,
     };
@@ -186,7 +188,9 @@ function locate(
   const ext =
     parsed?.type === 'ExtResource' ? findExtResource(resources.externalResources, parsed.id) : undefined;
   if (parsed?.type === 'ExtResource' && !ext) return UNAVAILABLE['unknown-id'];
-  const path = resolveExtResourcePath(ref, resources.externalResources, reference.origin);
+  const path = ext
+    ? extResourcePathIn(reference.origin, ext.path)
+    : resolveExtResourcePath(ref, resources.externalResources);
   const filePath = path && resourceFilePath(path);
   if (!path || !filePath) return UNAVAILABLE['wrong-type'];
   if (kind.readsFilesWhole) return heldWhole(path, ext?.type ?? IMPORTED_FILE, reference);
