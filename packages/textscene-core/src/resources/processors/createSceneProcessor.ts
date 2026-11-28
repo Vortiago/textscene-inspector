@@ -103,15 +103,18 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      const scene = parser.parse(content);
-      // An inherited override may move to another scene's tables after this parse.
-      const externalResources = scene.externalResources.map((entry) => {
-        const path = extResourcePathIn(metadata.path, entry.path);
-        return path === entry.path ? entry : { ...entry, path };
-      });
-      return { ...scene, externalResources };
+      return resolveSceneResourcePaths(parser.parse(content), metadata.path);
     },
   });
+}
+
+/** @canonical Resolve a scene's external declarations before inheritance moves overrides between tables. */
+export function resolveSceneResourcePaths(scene: TscnScene, file: string): TscnScene {
+  const externalResources = scene.externalResources.map((entry) => {
+    const path = extResourcePathIn(file, entry.path);
+    return path === entry.path ? entry : { ...entry, path };
+  });
+  return { ...scene, externalResources };
 }
 
 /**

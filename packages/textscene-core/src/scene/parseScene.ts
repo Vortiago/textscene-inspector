@@ -3,7 +3,13 @@ import { tscnSceneToParsedScene, buildSceneGraph } from '../core/SceneGraph.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import type { TscnScene } from '../parser/types.js';
 import { isGltfPath } from '../godot/import/gltf.js';
-import { synthesiseGLBScene } from '../resources/processors/createSceneProcessor.js';
+import { RES_SCHEME } from '../resources/resPath.js';
+import {
+  resolveSceneResourcePaths,
+  synthesiseGLBScene,
+} from '../resources/processors/createSceneProcessor.js';
+
+export const DEFAULT_ROOT_SCENE_PATH = 'res://__inline__.tscn';
 
 export interface ParseResult {
   sceneGraph: SceneGraph | null;
@@ -30,7 +36,10 @@ export function parseTscnContent(content: string, rootScenePath: string): ParseR
       };
     }
 
-    return toParseResult(rootScenePath, tscnScene);
+    const hasProjectAddress =
+      rootScenePath.startsWith(RES_SCHEME) && rootScenePath !== DEFAULT_ROOT_SCENE_PATH;
+    const scene = hasProjectAddress ? resolveSceneResourcePaths(tscnScene, rootScenePath) : tscnScene;
+    return toParseResult(rootScenePath, scene);
   } catch (err) {
     return {
       sceneGraph: null,

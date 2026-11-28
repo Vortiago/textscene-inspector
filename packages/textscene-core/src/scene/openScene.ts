@@ -8,7 +8,7 @@ import { parseSubResourcePath } from '../resources/subResourcePath.js';
 import { loadedResourceType } from './loadedResourceType.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import type { NodeHandle } from './nodeHandle.js';
-import { parseTscnContent, type ParseResult } from './parseScene.js';
+import { DEFAULT_ROOT_SCENE_PATH, parseTscnContent, type ParseResult } from './parseScene.js';
 import type { SceneFailure, SceneFile } from './sceneFiles.js';
 import { SceneListeners } from './sceneListeners.js';
 import { SceneNodes } from './sceneNodes.js';
@@ -17,8 +17,7 @@ import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
 
-/** The path a scene opens under when the host names none. */
-export const DEFAULT_ROOT_SCENE_PATH = 'res://__inline__.tscn';
+export { DEFAULT_ROOT_SCENE_PATH };
 
 const NO_FILES: readonly SceneFile[] = [];
 

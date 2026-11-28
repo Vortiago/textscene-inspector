@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TscnParser } from '../parser/TscnParser.js';
-import { parseTscnContent } from './parseScene.js';
+import { DEFAULT_ROOT_SCENE_PATH, parseTscnContent } from './parseScene.js';
 
 const MINIMAL_TSCN = `[gd_scene load_steps=1 format=3]
 
@@ -15,6 +15,16 @@ describe('parseTscnContent', () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
+
+  it.each([DEFAULT_ROOT_SCENE_PATH, 'loose/main.tscn'])(
+    'keeps paths written in a scene without a project address: %s',
+    (path) => {
+      const source =
+        '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="skin"]\n[node name="Panel" type="Panel"]';
+      const { sceneGraph } = parseTscnContent(source, path);
+      expect(sceneGraph!.scenes.get(path)!.externalResources[0]?.path).toBe('skin.tres');
+    }
+  );
 
   it('builds a SceneGraph rooted at the given path for valid content', () => {
     const { sceneGraph, error } = parseTscnContent(MINIMAL_TSCN, 'res://my-scene.tscn');

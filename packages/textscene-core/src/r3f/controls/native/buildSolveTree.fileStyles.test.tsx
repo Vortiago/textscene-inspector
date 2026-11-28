@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { assert, describe, expect, it, vi } from 'vitest';
-import { TscnParser } from '../../../parser/TscnParser';
+import { parseTscnContent } from '../../../scene/parseScene';
 import { parseTresFile } from '../../../parser/parsedResource';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { loaderWrapper } from '../../../resources/testing/loaderWrapper';
@@ -114,24 +114,28 @@ it('resolves a relative StyleBox path from the directory of the Theme file', asy
 });
 
 it('keeps a nested or inherited Panel override relative to the scene that wrote it', async () => {
-  const main = new TscnParser().parse(
+  const rootPath = 'res://ui/main.tscn';
+  const { sceneGraph } = parseTscnContent(
     [
       '[gd_scene format=3]',
-      '[ext_resource type="StyleBoxFlat" path="res://skin.tres" id="skin"]',
+      '[ext_resource type="StyleBoxFlat" path="skin.tres" id="skin"]',
       '[ext_resource type="PackedScene" path="res://base/card.tscn" id="base"]',
       '[ext_resource type="PackedScene" path="res://derived/card.tscn" id="derived"]',
       '[node name="Main" type="Panel"]',
       'theme_override_styles/panel = ExtResource("skin")',
       '[node name="Base" parent="." instance=ExtResource("base")]',
       '[node name="Derived" parent="." instance=ExtResource("derived")]',
-    ].join('\n')
+    ].join('\n'),
+    rootPath
   );
+  const main = sceneGraph!.scenes.get(rootPath)!;
   const skin = (width: number) =>
     `[gd_resource type="StyleBoxFlat" format=3]\n[resource]\nborder_width_left = ${width}`;
   const heading = '[ext_resource type="StyleBoxFlat" uid="uid://cloor321p5nh" path="skin.tres" id="skin"]';
   const override = 'theme_override_styles/panel = ExtResource("skin")';
   const loader = loaderServing({
-    'res://skin.tres': skin(2),
+    'res://skin.tres': skin(31),
+    'res://ui/skin.tres': skin(2),
     'res://base/skin.tres': skin(7),
     'res://derived/skin.tres': skin(19),
     'res://base/card.tscn': [
@@ -148,12 +152,14 @@ it('keeps a nested or inherited Panel override relative to the scene that wrote 
       override,
     ].join('\n'),
   });
+  const requested = vi.spyOn(loader.resources, 'request');
   const { result } = renderHook(
     () => useBuildSolveTree(main.nodes, main.externalResources, main.internalResources),
     { wrapper: loaderWrapper(loader) }
   );
 
   await waitFor(() => {
+    expect(requested.mock.calls.map(([path]) => path)).toContain('res://ui/skin.tres');
     const root = result.current.tree[0]!;
     expect([root, ...root.children].map((panel) => panel.styleBoxes.panel?.borderWidth.left)).toEqual([
       2, 7, 19,
