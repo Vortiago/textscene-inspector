@@ -261,7 +261,9 @@ export class SceneNodes implements HandleHost {
         `expected a property that keeps the tree's shape, got "${property}": a write of it is not in this release`
       );
     }
+    const generation = this.generation;
     const { access, node } = await this.propertyTarget(path);
+    this.assertSameText(generation, path);
     const graph = this.source.graph();
     if (!graph || !access.isWritable(graph, livePathOf(path))) {
       throw new Error(
