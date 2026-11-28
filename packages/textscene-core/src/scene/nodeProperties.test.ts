@@ -4,6 +4,7 @@ import { openScene } from './openScene';
 import { variant, type SceneValue } from './variant';
 import type { ResourceProvider } from '../resources/ResourceProvider';
 import * as logger from '../logger';
+import * as propertyAccess from './loadPropertyAccess';
 
 const provider: ResourceProvider = { loadResource: async () => null };
 
@@ -180,6 +181,39 @@ const sceneOfHeld = () =>
 function drawnText(scene: ReturnType<typeof sceneOfHeld>, path: string, property: string): unknown {
   return scene.written()?.flattenedNodes.find((node) => node.path === path)?.data.rawProperties[property];
 }
+
+describe('a pending setter', () => {
+  const source = (zIndex: number) =>
+    `[gd_scene format=3]\n[node name="Root" type="Node2D"]\nz_index = ${zIndex}`;
+
+  it('rejects the write when a new text frees its target', async ({ onTestFinished }) => {
+    const scene = openScene({ source: source(1), provider });
+    const root = scene.getNode('.');
+    const tables = await propertyAccess.loadPropertyAccess();
+    const load = vi.spyOn(propertyAccess, 'loadPropertyAccess').mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          queueMicrotask(() => {
+            resolve(tables);
+            // The setter resolves its target before the new text frees it.
+            queueMicrotask(() => scene.setSource(source(4)));
+          });
+        })
+    );
+    onTestFinished(() => load.mockRestore());
+
+    await expect(root.set('z_index', 8)).rejects.toThrow(/freed by a new text/);
+    expect(drawnText(scene, 'Root', 'z_index')).toBe('4');
+  });
+
+  it('writes to its target when setSource receives the same text', async () => {
+    const scene = openScene({ source: source(1), provider });
+    const writing = scene.getNode('.').set('z_index', 8);
+    scene.setSource(source(1));
+    await expect(writing).resolves.toBe(true);
+    expect(drawnText(scene, 'Root', 'z_index')).toBe('8');
+  });
+});
 
 describe('a resource the scene file holds, named by its path as Godot loads it', () => {
   const sphere = 'Resource("res://main.tscn::SphereMesh_1")';
