@@ -5,7 +5,7 @@
  * under the scene's AnimationTransport. It loads stopped, and stopping restores what it captured.
  */
 
-import { useCallback, useMemo, useRef } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { AnimationClip, Object3D } from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -19,6 +19,7 @@ import {
 import type { BoundClips } from '../../../r3f/contexts/AnimationDriverContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useOptionalSelection } from '../../../r3f/contexts/SelectionContext';
+import { mixerRelayTargets } from '../../../r3f/animation/mixerRelayTargets.js';
 import { usePlaybackLoop } from '../../../r3f/animation/usePlaybackLoop';
 import { applyLoopOverride, loopSettingsFor } from '../../../r3f/animation/loopOverride';
 import { useAnimationDriverMount } from '../../../r3f/animation/useAnimationDriverMount';
@@ -143,6 +144,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // `bind` reads the scene as it stands when a driver builds a mixer, this player's or an
   // AnimationTree's (ADR-0019). A target that mounts later makes the binding stale.
   const nodeObjectMap = useOptionalSelection()?.nodeObjectMap ?? null;
+  const boundTargets = useRef<ReadonlyMap<string, Object3D> | null>(null);
   const bind = useCallback((): BoundClips => {
     const nodeObjects = nodeObjectMap ?? new Map<string, Object3D>();
     const findTarget = trackTargetFinder(nodeObjects);
@@ -154,6 +156,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
       else missing.push(path);
     }
     applyGodotEulerOrder(clips, targets);
+    boundTargets.current = targets;
     return {
       clips: clips.map((clip) => bindClip(clip, targets)),
       targets: [...targets.values()],
@@ -186,28 +189,6 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     restore,
   });
 
-  // A player that is not driving is forced to the 'stopped' state so it never
-  // touches the scene (and restores the authored pose when it stops driving).
-  const effectiveState: PlayState = isDriving ? transport.playState : 'stopped';
-  usePlaybackLoop({
-    playState: effectiveState,
-    selectedClip: isDriving ? transport.selectedClip : null,
-    transportTime: transport.time,
-    // The preview speed multiplier stacks on top of the authored
-    // speed_scale: it never replaces it.
-    speedScale: (properties.speed_scale ?? 1) * transport.playbackSpeed,
-    mixerRef,
-    actionsRef,
-    configureAction: (action, clipName) => {
-      // 'auto' keeps the clip's authored Godot loop_mode (through loopSettingsFor).
-      const authoredMode = loopModes.get(clipName) ?? AnimationLoopMode.NONE;
-      applyLoopOverride(action, transport.loopOverride, loopSettingsFor(authoredMode));
-    },
-    reconfigureKey: transport.loopOverride,
-    reportTime: transport.reportTime,
-    restore,
-  });
-
   // ADR-0016/0017: the THREE mixer drives transforms only. The selected clip's value tracks and bone
   // tracks are sampled at the live playhead each frame and pushed to the registries the nodes listen on.
   const isPlaying = transport.playState === 'playing' || transport.playState === 'paused';
@@ -225,9 +206,45 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     return (frames: ReadonlyMap<string, AttachmentFrame>) => attachmentsForClip(frames, targets);
   }, [isPlaying, selectedClip]);
   const frames = useLiveScenePassSelection(playbackFrames, selectFrames, sameEntries);
+  const mixerTargets = useMemo(mixerRelayTargets, []);
+  const relayTargets = useMemo(() => {
+    if (!frames?.size) return null;
+    const clip = clips.find((clip) => clip.name === selectedClip?.name);
+    if (!clip?.tracks.length) return null;
+    const reached = new Set([...frames.values()].flatMap((frame) => frame.relayTargets));
+    const paths = new Set(trackTargetPaths([clip]).filter((path) => reached.has(path)));
+    return paths.size ? paths : null;
+  }, [frames, clips, selectedClip]);
+  useLayoutEffect(() => () => mixerTargets.clear(), [mixerTargets, isPlaying, selectedClip]);
+  // A player that is not driving is forced to the 'stopped' state so it never
+  // touches the scene (and restores the authored pose when it stops driving).
+  const effectiveState: PlayState = isDriving ? transport.playState : 'stopped';
+  usePlaybackLoop({
+    playState: effectiveState,
+    selectedClip: isDriving ? transport.selectedClip : null,
+    transportTime: transport.time,
+    // The preview speed multiplier stacks on top of the authored
+    // speed_scale: it never replaces it.
+    speedScale: (properties.speed_scale ?? 1) * transport.playbackSpeed,
+    moveMixer:
+      selectFrames && selectedClip?.mixer.tracks.length
+        ? (action, move) => mixerTargets.move(action, relayTargets, boundTargets.current!, move)
+        : undefined,
+    mixerRef,
+    actionsRef,
+    configureAction: (action, clipName) => {
+      // 'auto' keeps the clip's authored Godot loop_mode (through loopSettingsFor).
+      const authoredMode = loopModes.get(clipName) ?? AnimationLoopMode.NONE;
+      applyLoopOverride(action, transport.loopOverride, loopSettingsFor(authoredMode));
+    },
+    reconfigureKey: transport.loopOverride,
+    reportTime: transport.reportTime,
+    restore,
+  });
+
   const projectBones = useMemo(
-    () => (selectFrames && selectedClip ? attachmentClips(bonesPushedBy(selectedClip)) : null),
-    [selectFrames, selectedClip]
+    () => (selectFrames && selectedClip ? attachmentClips(bonesPushedBy(selectedClip), mixerTargets) : null),
+    [selectFrames, selectedClip, mixerTargets]
   );
   const boneClip = useMemo(() => projectBones?.(frames) ?? null, [projectBones, frames]);
   usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);

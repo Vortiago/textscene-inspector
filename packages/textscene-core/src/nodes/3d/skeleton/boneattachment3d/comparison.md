@@ -36,7 +36,8 @@ A rider can carry a driver on the same skeleton or on another one. On each draw 
 the queued driver transforms before the next bone-track sample. Holding a seek lets those transforms
 settle across draws. An induced update runs the target modifier on the new bone pose and moves its
 riders, even when the playhead stays at the same time. A carried RemoteTransform3D pushes its
-target through the same transform queue, including a target that carries another driver.
+target through the same transform queue, including a target that carries another driver. When the clip also
+animates that target, a partial relay uses its current animated transform for the parts it keeps.
 A self-driving cycle runs once per preview draw. Godot can also advance it on a physics tick.
 Stopping preview playback restores the paused file pose.
 
@@ -67,6 +68,8 @@ tree. Only strict still format-checks the lot, so a bad value here is an error r
 substitution.
 
 ## Known limitations
+
+- A passive rider on a skeleton with no override can report its authored transform in the scene API ([#2237](https://github.com/Vortiago/textscene-inspector/issues/2237)).
 
 - Riders can differ when Godot continues processing a modifier chain on a skeleton configured to run while paused ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
 

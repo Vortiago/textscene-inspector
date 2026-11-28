@@ -8,6 +8,7 @@ import {
   objectAt,
   sceneRoot,
   pauseAt,
+  selectClip,
   play,
   stop,
 } from '../../../../r3f/testing/animationPlayback';
@@ -177,6 +178,138 @@ mesh = SubResource("Box")
     expect(positions()).toEqual([3, 4, 4, 6, 6, 6]);
   }
 );
+
+const holderTracks = `tracks/1/type = "position_3d"
+tracks/1/path = NodePath("Holder")
+tracks/1/keys = PackedFloat32Array(0,1,5,0,0,1,1,5,0,0)
+tracks/2/type = "rotation_3d"
+tracks/2/path = NodePath("Holder")
+tracks/2/keys = PackedFloat32Array(0,1,0,0,0.70710678,0.70710678,1,1,0,0,0.70710678,0.70710678)
+tracks/3/type = "scale_3d"
+tracks/3/path = NodePath("Holder")
+tracks/3/keys = PackedFloat32Array(0,1,2,3,4,1,1,2,3,4)
+`;
+
+function sceneWithMaskedRelay(flags: string[], tracks = holderTracks) {
+  const transformClip = clip.replace(
+    /tracks\/1\/type[\s\S]*?(?=\[sub_resource type="AnimationLibrary")/,
+    tracks
+  );
+  return (
+    passive
+      .replace(
+        'remote_path =',
+        flags.map((part) => 'update_' + part + ' = false\n').join('') + 'remote_path ='
+      )
+      .replace('[node name="Root"', transformClip + '[node name="Root"') + player
+  );
+}
+
+it.each([
+  { keep: ['position'], position: 5, scale: [1, 1, 1], angle: 0, tip: [7, 0] },
+  { keep: ['rotation'], position: 8, scale: [1, 1, 1], angle: Math.PI / 2, tip: [8, 2] },
+  { keep: ['scale'], position: 8, scale: [2, 3, 4], angle: 0, tip: [12, 0] },
+  { keep: ['position', 'rotation', 'scale'], position: 5, scale: [2, 3, 4], angle: Math.PI / 2, tip: [5, 4] },
+])(
+  'composes the selected mixer’s $keep with a partial relay for the target, skin and rider',
+  async ({ keep, position, scale, angle, tip }) => {
+    const { renderer } = await mountWithPlayer(sceneWithMaskedRelay(keep), 'Root/Player');
+    const root = sceneRoot(renderer);
+    const holder = objectAt(root, 'Holder');
+    const rider = objectAt(root, 'Tip');
+    const mesh = instanceAs<THREE.SkinnedMesh>(renderer.scene.findByType('SkinnedMesh'));
+    const fileX = holder.position.x;
+    await play();
+    for (const mode of ['moving', 'held']) {
+      if (mode === 'held') await pauseAt(0.15);
+      for (let i = 0; i < 4; i++) await renderer.advanceFrames(1, 0.01);
+      expect(holder.position.x).toBeCloseTo(position);
+      expect(holder.rotation.z).toBeCloseTo(angle);
+      for (const [axis, value] of scale.entries()) expect(holder.scale.getComponent(axis)).toBeCloseTo(value);
+      for (const [i, expected] of tip.entries()) {
+        expect(rider.position.getComponent(i)).toBeCloseTo(expected);
+        expect(mesh.skeleton.boneMatrices![12 + i]).toBeCloseTo(expected);
+      }
+    }
+    await stop();
+    await renderer.advanceFrames(1, 0);
+    expect(holder.position.x).toBe(fileX);
+    expect(rider.position.x).toBe(fileX + 2);
+  }
+);
+
+it('retains a collapsed animated axis while the relay moves its origin', async () => {
+  const tracks = holderTracks.replaceAll('2,3,4', '0,3,4');
+  const { renderer } = await mountWithPlayer(
+    sceneWithMaskedRelay(['rotation', 'scale'], tracks),
+    'Root/Player'
+  );
+  const root = sceneRoot(renderer);
+  const holder = objectAt(root, 'Holder');
+  await play();
+  await pauseAt(0.2);
+  for (let i = 0; i < 4; i++) await renderer.advanceFrames(1, 0.01);
+  holder.updateWorldMatrix(true, false);
+  expect(holder.matrixWorld.elements[0]).toBeCloseTo(0);
+  expect(holder.matrixWorld.elements[4]).toBeCloseTo(-3);
+  expect(holder.scale.x).toBe(0);
+  expect(objectAt(root, 'Tip').position.x).toBeCloseTo(8);
+});
+
+it('releases the shared local to a newly selected position track, then restores its file pose on stop', async () => {
+  const second = `[sub_resource type="Animation" id="Other"]
+resource_name = "other"
+length = 1.0
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Holder")
+tracks/0/keys = PackedFloat32Array(0,1,11,0,0,1,1,11,0,0)
+`;
+  const scene = sceneWithMaskedRelay(['rotation'])
+    .replace('[sub_resource type="AnimationLibrary"', second + '[sub_resource type="AnimationLibrary"')
+    .replace('&"move": SubResource("Move")', '&"move": SubResource("Move"), &"other": SubResource("Other")');
+  const { renderer } = await mountWithPlayer(scene, 'Root/Player');
+  const holder = objectAt(sceneRoot(renderer), 'Holder');
+  await play();
+  for (let i = 0; i < 3; i++) await renderer.advanceFrames(1, 0.03);
+  expect(holder.position.x).toBe(8);
+  await selectClip('other');
+  await renderer.advanceFrames(1, 0.02);
+  await pauseAt(0.4);
+  for (let i = 0; i < 3; i++) await renderer.advanceFrames(1, 0.01);
+  expect(holder.position.x).toBe(11);
+  await stop();
+  await renderer.advanceFrames(1, 0);
+  expect(holder.position.x).toBe(4);
+});
+
+it('keeps the same cubic and overlapping position tracks as an uncoupled sibling at a held endpoint and on a return pass', async () => {
+  const tracks = (name: string, i: number) => `tracks/${i}/type = "position_3d"
+tracks/${i}/path = NodePath("${name}")
+tracks/${i}/interp = 2
+tracks/${i}/keys = PackedFloat32Array(0,1,1,0,0,0.6,1,12,0,0,1,1,2,0,0)
+tracks/${i + 1}/type = "position_3d"
+tracks/${i + 1}/path = NodePath("${name}")
+tracks/${i + 1}/keys = PackedFloat32Array(0,1,3,0,0,1,1,9,0,0)
+`;
+  const scene =
+    sceneWithMaskedRelay(['position'], tracks('Holder', 1) + tracks('Twin', 3)).replace(
+      'length = 1.0',
+      'length = 1.0\nloop_mode = 2'
+    ) + '[node name="Twin" type="Node3D" parent="."]';
+  const { renderer } = await mountWithPlayer(scene, 'Root/Player');
+  const root = sceneRoot(renderer);
+  const holder = objectAt(root, 'Holder');
+  const twin = objectAt(root, 'Twin');
+  await play();
+  for (const delta of [0.88, 0.04, 0.19, 0.1]) {
+    await renderer.advanceFrames(1, delta);
+    expect(holder.position.x).toBeCloseTo(twin.position.x);
+  }
+  await pauseAt(0.96);
+  for (let i = 0; i < 3; i++) await renderer.advanceFrames(1, 0.01);
+  expect(holder.position.x).toBeCloseTo(twin.position.x);
+  expect(objectAt(root, 'Tip').position.x).toBeCloseTo(twin.position.x + 2);
+});
 
 function relayChain(hops: number, target: string, offset: number) {
   return Array.from(

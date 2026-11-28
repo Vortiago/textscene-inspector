@@ -97,5 +97,5 @@ export function usePushedWrites<T>(
   useEffect(() => {
     sampledAt.current = null;
   }, [clip]);
-  useEffect(() => release, [release]);
+  useEffect(() => release, [release, clip?.name]);
 }

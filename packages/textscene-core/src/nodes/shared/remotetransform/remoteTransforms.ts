@@ -41,10 +41,13 @@ import { localFromGlobal3D, moveTarget, type Push } from './relayPush.js';
 import { flagsAnyPart, type RelayClass } from './relayRules.js';
 import { childrenAMoveCarries, nodesAMoveReaches, relayOf, type RelayTreeView } from './relayTree.js';
 
+export type MixerLocal = (path: string, base: Transform3D) => Transform3D | undefined;
+
 /** A local set on the target, or the extra parent transform needed to draw a lagging visual. */
 export interface RelayLocal {
   transform: Transform3D;
   correction: boolean;
+  release?: (base: Transform3D) => Transform3D | undefined;
 }
 
 /** Where the RemoteTransform pass leaves the nodes of a tree, by live path. */
@@ -177,6 +180,7 @@ export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachm
     playback(
       active: Map<string, NodePatch>,
       seen: Map<string, Transform3D>,
+      written: Set<string>,
       targets: ReadonlySet<string>,
       observers: ReadonlySet<string>
     ) {
@@ -193,12 +197,20 @@ export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachm
         if (file && !seen.has(path)) seen.set(path, file);
       }
       return {
-        flush: flushIn(active, reads, seen),
+        flush: flushIn(active, reads, seen, written),
+        sampleTargets(read: MixerLocal, pending: Set<string>) {
+          for (const path of targets) {
+            const transform = read(path, transformAt(path));
+            if (!transform) continue;
+            active.set(path, { transform });
+            for (const entry of moved(tree.at(path)!, 'Node3D')) pending.add(entry.link.path);
+          }
+        },
         locals() {
           const drawn = drawnTransformsOf(observed, tree, reads, seen);
           const locals = new Map<string, RelayLocal>();
           for (const path of targets) {
-            if (!active.has(path)) continue;
+            if (!written.has(path)) continue;
             const local = drawn.get(path)?.transform as Transform3D | undefined;
             locals.set(path, { transform: local ?? transformAt(path), correction: false });
           }

@@ -8,9 +8,14 @@ import { sameData } from '../../../../utils/sameData.js';
 import { sameElements } from '../../../../utils/sameElements.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
 import type { AnimatedPose, BonePoses } from '../../skeleton3d/skeletonPose.js';
-import type { RelayLocal } from '../../../shared/remotetransform/remoteTransforms.js';
+import type { MixerLocal, RelayLocal } from '../../../shared/remotetransform/remoteTransforms.js';
 import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import type { AttachmentFrame } from './attachmentPoseWrites.js';
+
+interface MixerTargets {
+  read: MixerLocal;
+  present: (path: string) => RelayLocal['release'];
+}
 
 const NO_FRAMES = new Map<string, AttachmentFrame>();
 
@@ -30,7 +35,7 @@ export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>,
 }
 
 /** The clip keeps its history when a rebuilt tree supplies equivalent pose inputs. */
-export function attachmentClips(clip: PushedClip<BoneTransport>) {
+export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTargets) {
   let playing: ReturnType<typeof playAttachments> | undefined;
   return (frames?: ReadonlyMap<string, AttachmentFrame>): PushedClip<BoneTransport> => {
     if (!frames?.size) {
@@ -38,7 +43,7 @@ export function attachmentClips(clip: PushedClip<BoneTransport>) {
       return clip;
     }
     const forTree = () => {
-      if (!playing?.useFrames(frames)) playing = playAttachments(clip, frames);
+      if (!playing?.useFrames(frames)) playing = playAttachments(clip, frames, mixer);
       return playing.clip;
     };
     return {
@@ -49,7 +54,11 @@ export function attachmentClips(clip: PushedClip<BoneTransport>) {
   };
 }
 
-function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<string, AttachmentFrame>) {
+function playAttachments(
+  clip: PushedClip<BoneTransport>,
+  frames: ReadonlyMap<string, AttachmentFrame>,
+  mixer?: MixerTargets
+) {
   let sampledAt: number | undefined;
   let returnPass = false;
   const active = new Map<string, NodePatch>();
@@ -57,6 +66,7 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
   const held = new Map<string, SampledSkeleton>();
   const pending = new Set<string>();
   const seen = new Map<string, Transform3D>();
+  const writtenTargets = new Set<string>();
   let outputs = new Map<string, RelayLocal>();
   const planFor = (next: ReadonlyMap<string, AttachmentFrame>) => {
     const all = [...next.values()];
@@ -64,7 +74,9 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
     const targets = new Set(all.flatMap((frame) => frame.relayTargets));
     const observers = new Set(all.flatMap((frame) => frame.relayObservers));
     const relays =
-      targets.size || observers.size ? all[0]?.relays?.playback(active, seen, targets, observers) : undefined;
+      targets.size || observers.size
+        ? all[0]?.relays?.playback(active, seen, writtenTargets, targets, observers)
+        : undefined;
     return { drivers, relays };
   };
   let plan = planFor(frames);
@@ -89,6 +101,10 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
     return sample;
   };
   type Publish = (path: string, value: BoneTransport) => void;
+  const forTarget = (path: string, local: RelayLocal) => {
+    const release = !local.correction && mixer?.present(path);
+    return release ? { ...local, release } : local;
+  };
   const display = (publish?: Publish, release?: (path: string) => void) => {
     if (!plan.relays) return;
     const next = plan.relays.locals();
@@ -99,7 +115,7 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
           previous?.correction !== local.correction ||
           !sameTransform3D(previous.transform, local.transform)
         )
-          publish(relayLocalKey(path), local);
+          publish(relayLocalKey(path), forTarget(path, local));
       }
     }
     if (release) for (const path of outputs.keys()) if (!next.has(path)) release(relayLocalKey(path));
@@ -159,6 +175,7 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
         sampledAt = undefined;
         active.clear();
         outputs.clear();
+        writtenTargets.clear();
         seen.clear();
         persistent.clear();
         signalled.clear();
@@ -170,6 +187,7 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
       if (time !== sampledAt || returning !== returnPass) {
         sampledAt = time;
         returnPass = returning;
+        if (mixer) plan.relays?.sampleTargets(mixer.read, pending);
         advance();
         for (const path of frames.keys()) {
           const raw = out.get(path);
@@ -179,7 +197,7 @@ function playAttachments(clip: PushedClip<BoneTransport>, frames: ReadonlyMap<st
       for (const [path, sample] of held) out.set(path, sample);
       if (plan.relays) {
         display();
-        for (const [path, relayLocal] of outputs) out.set(relayLocalKey(path), relayLocal);
+        for (const [path, relayLocal] of outputs) out.set(relayLocalKey(path), forTarget(path, relayLocal));
       }
     },
   };
