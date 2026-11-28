@@ -16,7 +16,11 @@ export interface ParseResult {
   error: string | null;
 }
 
-export function parseTscnContent(content: string, file?: string, declaringFile = file): ParseResult {
+export function parseTscnContent(
+  content: string,
+  file?: string,
+  declaringFile = file?.startsWith(RES_SCHEME) ? file : undefined
+): ParseResult {
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
   if (isGltfPath(rootScenePath)) {
@@ -38,9 +42,7 @@ export function parseTscnContent(content: string, file?: string, declaringFile =
     }
 
     const scene =
-      file?.startsWith(RES_SCHEME) && declaringFile
-        ? resolveSceneResourcePaths(tscnScene, declaringFile)
-        : tscnScene;
+      declaringFile === undefined ? tscnScene : resolveSceneResourcePaths(tscnScene, declaringFile);
     return toParseResult(rootScenePath, scene);
   } catch (err) {
     return {

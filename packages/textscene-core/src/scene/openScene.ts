@@ -81,7 +81,11 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
   let isDisposed = false;
 
   const parse = (): ParseResult =>
-    (parsed ??= parseTscnContent(currentSource, file, file && provider.declaringFile?.(file)));
+    (parsed ??= parseTscnContent(
+      currentSource,
+      file,
+      file === undefined ? undefined : provider.declaringFile?.(file)
+    ));
   const graph = (): SceneGraph | null => parse().sceneGraph;
   const properties: ScenePropertyState = {
     current: null,

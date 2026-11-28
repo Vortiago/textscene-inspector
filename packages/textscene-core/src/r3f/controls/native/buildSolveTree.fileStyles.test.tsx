@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { assert, describe, expect, it, vi } from 'vitest';
+import { openScene } from '../../../scene/openScene';
 import { parseTscnContent } from '../../../scene/parseScene';
 import { parseTresFile } from '../../../parser/parsedResource';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
@@ -238,4 +239,22 @@ it('reads a loose child, its Theme and its StyleBoxTexture in their own director
     assert(box && isStyleBoxTexture(box) && box.texture.texture);
     expect(referenceKey(box.texture.texture)).toBe('../art/fill.png');
   });
+});
+
+it('resolves a custom provider’s bare scene key from its explicit declaring file', async () => {
+  const style = (width: number) =>
+    `[gd_resource type="StyleBoxFlat" format=3]\n[resource]\nborder_width_left = ${width}`;
+  const loader = loaderServing({ 'skin.tres': style(31), 'ui/skin.tres': style(7) });
+  const provider = loader.fileEventBus!.getProvider();
+  provider.declaringFile = (file) => file;
+  const rootScenePath = 'ui/main.tscn';
+  const source =
+    '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="box"]\n[node name="Panel" type="Panel"]\ntheme_override_styles/panel = ExtResource("box")';
+  const scene = openScene({ source, rootScenePath, provider });
+  const parsed = scene.parse().sceneGraph!.scenes.get(rootScenePath)!;
+  const { result } = renderHook(
+    () => useBuildSolveTree(parsed.nodes, parsed.externalResources, parsed.internalResources),
+    { wrapper: loaderWrapper(loader) }
+  );
+  await waitFor(() => expect(result.current.tree[0]?.styleBoxes.panel?.borderWidth.left).toBe(7));
 });
