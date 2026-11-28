@@ -29,7 +29,9 @@ export class WebviewResourceProvider implements ResourceProvider {
       if (message.type === 'resourceLoaded') {
         this.settle(message.requestId)?.resolve(decodeResourceResponse(message));
       } else if (message.type === 'resourceLoadError') {
-        this.settle(message.requestId)?.reject(new Error(message.error));
+        const request = this.settle(message.requestId);
+        if (message.notFound) request?.resolve(null);
+        else request?.reject(new Error(message.error));
       } else if (message.type === 'directoryListed') {
         this.settle(message.requestId)?.resolve(message.entries);
       } else if (message.type === 'resourceChanged') {
@@ -39,7 +41,7 @@ export class WebviewResourceProvider implements ResourceProvider {
     });
   }
 
-  async loadResource(path: string, type?: string, maxBytes?: number): Promise<string | ArrayBuffer> {
+  async loadResource(path: string, type?: string, maxBytes?: number): Promise<string | ArrayBuffer | null> {
     return this.request('resource', `Resource load timeout: ${path}`, (requestId) => ({
       type: 'loadResource',
       path,

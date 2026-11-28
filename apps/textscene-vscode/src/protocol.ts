@@ -30,6 +30,7 @@ export type ResourceLoadErrorMessage = {
   type: 'resourceLoadError';
   requestId: string;
   error: string;
+  notFound?: true;
 };
 
 /** The answer to a webview `listDirectory`: the folder's entries, or null when the workspace has no such folder. */

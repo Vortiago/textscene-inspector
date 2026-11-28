@@ -218,6 +218,7 @@ it('reads a loose child, its Theme and its StyleBoxTexture in their own director
   const theme = 'res://widgets/card.tres';
   const boxFile = '../art/box.tres';
   const loader = loaderServing({
+    '../art/fill.png': 'texture',
     [child]:
       '[gd_scene format=3]\n[ext_resource type="Theme" path="res://widgets/card.tres" id="theme"]\n[node name="Card" type="Panel"]\ntheme = ExtResource("theme")',
     [theme]:

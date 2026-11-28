@@ -27,7 +27,11 @@ export class VSCodeResourceProvider implements ResourceProvider {
     private readonly documentUri: vscode.Uri
   ) {}
 
-  async loadResource(resourcePath: string, type?: string, maxBytes?: number): Promise<string | ArrayBuffer> {
+  async loadResource(
+    resourcePath: string,
+    type?: string,
+    maxBytes?: number
+  ): Promise<string | ArrayBuffer | null> {
     info(`[VSCodeResourceProvider] Loading ${type ?? 'file'}: ${resourcePath}`);
     try {
       const fsPath = await this.resolve(resourcePath);
@@ -42,6 +46,7 @@ export class VSCodeResourceProvider implements ResourceProvider {
         resourcePath
       );
     } catch (cause) {
+      if (cause instanceof Error && 'code' in cause && cause.code === 'FileNotFound') return null;
       const errorMsg = `Failed to load resource: ${resourcePath} (${cause instanceof Error ? cause.message : 'Unknown error'})`;
       error(`[VSCodeResourceProvider] ${errorMsg}`);
       throw new Error(errorMsg, { cause });

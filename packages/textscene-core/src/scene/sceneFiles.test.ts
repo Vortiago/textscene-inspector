@@ -562,6 +562,7 @@ describe('a loose workspace texture dependency', () => {
     ['res://badge.png', 'res://badge.png', false],
     ['../art/badge.png', '../art/badge.png', true],
     ['../art/badge.png', '../art/badge.png', false],
+    ['art/badge.png', '/assets/badge.png', true],
   ] as const)(
     'keeps one file and watch key for %s at %s with root decoy %s through deletion and recovery',
     async (declared, key, rootDecoy) => {
@@ -574,7 +575,7 @@ texture = SubResource("a")`;
       let present = true;
       let changed: (path: string) => void = () => {};
       const provider: ResourceProvider = {
-        resolveDeclaredPath: looseDeclaredPath,
+        resolveDeclaredPath: key.startsWith('/') ? () => key : looseDeclaredPath,
         loadResource: async (path) =>
           path === MAIN
             ? source

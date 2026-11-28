@@ -103,9 +103,9 @@ function readsOf(values: readonly Values[]): ValueRead[][] {
   return values.flatMap(Object.values).map(valueReadsIn);
 }
 
-/** A declared host-relative key is observable through its provider. An opaque authored path is not. */
+/** A provider can observe a key it assigned to a declaration. */
 function canObserve(path: string, declaration?: TscnExternalResource): boolean {
-  return path.startsWith('res://') || declaration?.isProviderRelative === true;
+  return path.startsWith('res://') || declaration?.isProviderKey === true;
 }
 
 /** Values only, as only a read reports a failed load (resource_format_text.cpp:147-157). */

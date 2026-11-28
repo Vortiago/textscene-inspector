@@ -389,6 +389,15 @@ export class TscnPreviewPanel {
       }
 
       const content = await provider.loadResource(resourcePath, resourceType, maxBytes);
+      if (content === null) {
+        this._postMessageToWebview({
+          type: 'resourceLoadError',
+          requestId,
+          error: `File not found: ${resourcePath}`,
+          notFound: true,
+        });
+        return;
+      }
       const payload = encodeResourceResponse(content);
 
       this._postMessageToWebview({

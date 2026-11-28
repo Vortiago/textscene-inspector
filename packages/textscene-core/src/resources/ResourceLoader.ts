@@ -23,7 +23,7 @@ import { createDirectoryProcessor } from './processors/createDirectoryProcessor'
 import { createLoadOutcomeProcessor } from './processors/createLoadOutcomeProcessor';
 import type { LoadFacts, LoadOutcome } from './loadFailure/loadOutcome';
 import { resourceFailingReads, sceneFailingReads } from './loadFailure/fileReads';
-import { isAbsolutePath } from '../godot/string/string';
+import { RES_SCHEME } from './resPath';
 import { existsInListing, folderOf, listsImportSidecar } from './loadFailure/fileExists';
 import { importSidecarPath } from '../godot/project/resourceFormats';
 import { parseImportFile } from '../parser/importParser';
@@ -166,7 +166,7 @@ export class ResourceLoader {
       exists: async (file) => {
         // The file itself, so its creation or removal clears the outcome.
         this.dependencies.record(dependent, file);
-        if (!isAbsolutePath(file)) {
+        if (!file.startsWith(RES_SCHEME)) {
           this.dependencies.record(dependent, importSidecarPath(file));
           return this.isPresent(file);
         }
@@ -175,7 +175,7 @@ export class ResourceLoader {
       },
       isImportFailed: async (file) => {
         if (
-          isAbsolutePath(file) &&
+          file.startsWith(RES_SCHEME) &&
           !listsImportSidecar(file, await this.currentListing(dependent, folderOf(file)))
         )
           return false;
