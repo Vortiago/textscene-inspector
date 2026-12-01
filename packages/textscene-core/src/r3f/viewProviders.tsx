@@ -37,21 +37,15 @@ export function viewProviders({
     ),
     (children) => <AnimationTransportScope>{children}</AnimationTransportScope>,
     (children) => <AnimationDriverProvider>{children}</AnimationDriverProvider>,
-    // A `<SubViewport>` publishes its target here and a `ViewportTexture` resolves
-    // it by NodePath. It wraps both canvases and the DOM overlay, since consumers
-    // live on both sides (ADR-0033).
+    // Wraps both canvases and the DOM overlay: a ViewportTexture reads its target on both sides (ADR-0033).
     (children) => <ViewportTextureProvider>{children}</ViewportTextureProvider>,
-    // Inside the texture registry: a pass registers its ordering edge and
-    // publishes the target it rendered, so the two are read together.
+    // Inside the texture registry, so a pass's ordering edge and its target are read together.
     (children) => <ViewportPassProvider>{children}</ViewportPassProvider>,
-    // A stretching SubViewportContainer publishes its solved rect and the
-    // publisher sizes the target from it, since Godot's `recalc_force_viewport_sizes`
-    // makes the container's rect the viewport's size. It wraps both canvases too.
+    // A stretching container's rect sizes its viewport, as `recalc_force_viewport_sizes` does.
     (children) => <ViewportRectProvider>{children}</ViewportRectProvider>,
     (children) => <AnimatedValueProvider>{children}</AnimatedValueProvider>,
     (children) => <AnimatedBonePosesProvider>{children}</AnimatedBonePosesProvider>,
-    // Outermost of the Control-facing providers, since both theme-scale consumers,
-    // `<Canvas2DStage>` and `<ControlRasterHosts>`, sit under it.
+    // Outermost Control-facing provider: `<Canvas2DStage>` and `<ControlRasterHosts>` read its theme scale.
     (children) => <ProjectSettingsProvider>{children}</ProjectSettingsProvider>
   );
 }
