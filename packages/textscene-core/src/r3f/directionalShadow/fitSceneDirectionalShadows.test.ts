@@ -17,8 +17,10 @@ import type { WebGLExtensions } from 'three/src/renderers/webgl/WebGLExtensions.
 const DECLARATION: DirectionalShadowDeclaration = {
   maxDistance: 80,
   pancakeSize: 20,
+  flattensNearCasters: true,
   fadeStart: 0.8,
   depthBias: -0.002,
+  casterBias: 0,
   normalBias: 2,
   transmittanceBias: 0,
   filterRadius: 2,
@@ -42,7 +44,8 @@ function sceneWithSun(options: {
   declared: boolean;
   casts: boolean;
   splitCount?: number;
-  pancakeSize?: number;
+  flattensNearCasters?: boolean;
+  casterBias?: number;
 }): {
   scene: THREE.Scene;
   light: THREE.DirectionalLight;
@@ -55,7 +58,8 @@ function sceneWithSun(options: {
     light.userData = directionalShadowUserData({
       ...DECLARATION,
       splitCount: options.splitCount ?? 1,
-      pancakeSize: options.pancakeSize ?? DECLARATION.pancakeSize,
+      flattensNearCasters: options.flattensNearCasters ?? DECLARATION.flattensNearCasters,
+      casterBias: options.casterBias ?? DECLARATION.casterBias,
     });
   }
   scene.add(light, light.target);
@@ -104,13 +108,19 @@ describe('fitSceneDirectionalShadows', () => {
     expect(splitSunOf(light)!.shadow.holdsBox(caster)).toBe(false);
   });
 
-  it('flattens casters nearer the light than the box for a pancake size above zero', () => {
-    const flattens = [20, 0].map((pancakeSize) => {
-      const { scene, light } = sceneWithSun({ declared: true, casts: true, pancakeSize });
+  it('flattens casters nearer the light than the box as the light declares', () => {
+    const flattens = [true, false].map((flattensNearCasters) => {
+      const { scene, light } = sceneWithSun({ declared: true, casts: true, flattensNearCasters });
       fitRender(scene, viewingCamera());
       return splitSunOf(light)!.shadow.flattensNearCasters;
     });
     expect(flattens).toEqual([true, false]);
+  });
+
+  it('biases the casters as the light declares', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, casterBias: 0.005 });
+    fitRender(scene, viewingCamera());
+    expect(splitSunOf(light)!.shadow.casterBias).toBe(0.005);
   });
 
   it('marks the first drawn light as the one a shadowmask in mode Only fills', () => {

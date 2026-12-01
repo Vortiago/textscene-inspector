@@ -1,10 +1,11 @@
 import type { Node, NodeMaterial } from 'three/webgpu';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { uniform, vec4 } from 'three/tsl';
-import { generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
+import { generatedMaterialProgram, generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
-import { transpileSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
+import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
   SOFT_LOW_SHADOW_SAMPLES,
@@ -117,6 +118,61 @@ function undeclaredUniforms(stage: string): string[] {
   return [...read].filter((name) => !declared.has(name));
 }
 
+describe('transpileSpatial in a gl_compatibility project', () => {
+  const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+  const compatibility = (source: string) => transpileSpatial(source, { renderingMethod: 'gl_compatibility' });
+
+  it("links the shader into Godot's GLES3 scene template, not Forward+'s", () => {
+    const { uniforms } = compatibility(LIT);
+    expect(uniforms.has('DirectionalLights.directional_lights.direction')).toBe(true);
+    expect(uniforms.has('directional_lights.data.direction')).toBe(false);
+  });
+
+  it("decodes the template's sRGB colour into the previewer's linear frame", () => {
+    const decode = /0\.0773993808/;
+    expect(generatedMaterialProgram(compatibility(LIT).material).fragment).toMatch(decode);
+    expect(generatedMaterialProgram(transpileSpatial(LIT).material).fragment).not.toMatch(decode);
+  });
+
+  it('writes a point size for every draw, as the GLES3 vertex stage does', () => {
+    expect(generatedMaterialProgram(compatibility(LIT).material).vertex).toContain('gl_PointSize');
+  });
+
+  it("keeps a source_color sampler in sRGB, as GLES3's template converts ALBEDO itself (scene.glsl:2199)", () => {
+    const source =
+      'shader_type spatial;\nuniform sampler2D tint : source_color;\nvoid fragment() {\n\tALBEDO = texture(tint, UV).rgb;\n}\n';
+    const colourSpaceOf = (spatial: ReturnType<typeof transpileSpatial>) => {
+      const tint = spatial.parameters.get('tint')!;
+      tint.set(new THREE.DataTexture(new Uint8Array(4), 1, 1));
+      return (tint as unknown as { value: { value: THREE.Texture } }).value.value.colorSpace;
+    };
+    expect([colourSpaceOf(compatibility(source)), colourSpaceOf(transpileSpatial(source))]).toEqual([
+      THREE.NoColorSpace,
+      THREE.SRGBColorSpace,
+    ]);
+  });
+
+  /** A shader that reads or writes each built-in GLES3 renames to a GLSL one. */
+  const GLSL_BUILT_IN_USES: Readonly<Record<string, string>> = {
+    INSTANCE_ID: 'void vertex() {\n\tVERTEX.x += float(INSTANCE_ID);\n}\n',
+    VERTEX_ID: 'void vertex() {\n\tVERTEX.x += float(VERTEX_ID);\n}\n',
+    FRAGCOORD: 'void fragment() {\n\tALBEDO = vec3(FRAGCOORD.x);\n}\n',
+    FRONT_FACING: 'void fragment() {\n\tALBEDO = vec3(FRONT_FACING ? 1.0 : 0.0);\n}\n',
+    POINT_COORD: 'void fragment() {\n\tALBEDO = vec3(POINT_COORD, 0.0);\n}\n',
+    DEPTH: 'void fragment() {\n\tALBEDO = vec3(0.5);\n\tDEPTH = 0.5;\n}\n',
+  };
+  const glslBuiltIns = Object.entries(MODE_TABLES['gles3/spatial']!.renames)
+    .filter(([, glsl]) => glsl.startsWith('gl_'))
+    .map(([name]) => name);
+
+  it.each(glslBuiltIns)('draws a shader that uses %s', (name) => {
+    const use = GLSL_BUILT_IN_USES[name];
+    expect(use, `a shader that uses ${name}`).toBeDefined();
+    const { material } = compatibility(`shader_type spatial;\n${use}`);
+    expect(() => generatedMaterialProgram(material)).not.toThrow();
+  });
+});
+
 describe("a transpiled spatial material's first program", () => {
   it("keys Godot's default shadow quality before the first draw, so the first draw keeps its program", () => {
     const material = transpileSpatial(
@@ -191,5 +247,20 @@ describe('the program key of a transpiled spatial material', () => {
     first.parameters.get('tex')!.set(new THREE.DataTexture(new Uint8Array(4), 1, 1));
     second.parameters.get('tex')!.set(new THREE.DataTexture(new Uint8Array(4), 1, 1));
     expect(keyOf(first)).toBe(keyOf(second));
+  });
+});
+
+describe('disposeSpatial', () => {
+  it('frees the material, the added pass material and the row textures', () => {
+    const mul = 'shader_type spatial;\nrender_mode blend_mul;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+    const spatial = transpileSpatial(mul, { renderingMethod: 'gl_compatibility' });
+    const disposed = [
+      spatial.material,
+      spatial.addedPassMaterial!,
+      ...[...spatial.buffers.values()].map((rows) => rows.texture),
+    ].map((freed) => vi.spyOn(freed, 'dispose'));
+    disposeSpatial(spatial);
+
+    expect(disposed.map((spy) => spy.mock.calls.length)).toEqual(disposed.map(() => 1));
   });
 });

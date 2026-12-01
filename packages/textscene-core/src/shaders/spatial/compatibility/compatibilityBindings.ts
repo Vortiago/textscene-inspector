@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import type { UniformNode } from 'three/webgpu';
+import { GODOT_DEFAULT_VISUAL_LAYERS, GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
+import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
+import type { TemplateUniform } from '../../template/templateUniforms.js';
+import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
+import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directionalLights.js';
+import { specialiseDirectionalPasses } from './directionalPasses.js';
+import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
+import { SHADOW_BINDINGS } from './directionalShadowRows.js';
+import {
+  bindRadianceMap,
+  COMPATIBILITY_SKY_BINDINGS,
+  RADIANCE_SPECIALISATION,
+} from './compatibilityRadiance.js';
+import { compatibilityFrame, shadowedSunsOf, type CompatibilityFrame } from './compatibilityFrame.js';
+import { isNonUniformScale, NON_UNIFORM_SCALE } from '../instanceData.js';
+import type { SpatialScene } from '../spatialBindings.js';
+import type { SpecialisedRender } from '../packedSpecialisation.js';
+import { SCENE_DATA } from '../sceneDataBlock.js';
+import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
+
+const LIGHTS = 'DirectionalLights.directional_lights';
+
+/** No instance uniforms: `shader_uniforms_offset` of -1, as a uint. */
+const NO_INSTANCE_UNIFORMS = 0xffffffff;
+
+const NO_AMBIENT: Readonly<THREE.Vector4> = new THREE.Vector4(0, 0, 0, 0);
+
+/** Scratch of the scene table's values, overwritten by the next draw. */
+const inverseProjection = new THREE.Matrix4();
+const viewportSize = new THREE.Vector2();
+const screenPixelSize = new THREE.Vector2();
+const ambientColourEnergy = new THREE.Vector4();
+
+/** `_setup_environment` (rasterizer_scene_gles3.cpp:1506). */
+const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
+  {
+    uniform: `${SCENE_DATA}.projection_matrix`,
+    godot: 'rasterizer_scene_gles3.cpp:1507-1511',
+    value: (frame) => frame.projection,
+  },
+  {
+    uniform: `${SCENE_DATA}.inv_projection_matrix`,
+    godot: 'rasterizer_scene_gles3.cpp:1512',
+    value: (frame) => inverseProjection.copy(frame.projection).invert(),
+  },
+  {
+    uniform: `${SCENE_DATA}.inv_view_matrix`,
+    godot: 'rasterizer_scene_gles3.cpp:1513',
+    value: (frame) => frame.camera.matrixWorld,
+  },
+  {
+    uniform: `${SCENE_DATA}.view_matrix`,
+    godot: 'rasterizer_scene_gles3.cpp:1514',
+    value: (frame) => frame.camera.matrixWorldInverse,
+  },
+  {
+    uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
+    godot: 'rasterizer_scene_gles3.cpp:1515',
+    value: (frame) => frame.camera.matrixWorld,
+  },
+  {
+    uniform: `${SCENE_DATA}.camera_visible_layers`,
+    godot: 'rasterizer_scene_gles3.cpp:1516',
+    value: () => GODOT_EDITOR_LAYERS_MASK,
+  },
+  {
+    uniform: `${SCENE_DATA}.directional_light_count`,
+    godot: 'rasterizer_scene_gles3.cpp:1532',
+    value: (frame) => frame.baseSunCount,
+  },
+  {
+    uniform: `${SCENE_DATA}.directional_shadow_count`,
+    godot: 'rasterizer_scene_gles3.cpp:1535',
+    value: (frame) => frame.shadowedSuns.length,
+  },
+  { uniform: `${SCENE_DATA}.z_far`, godot: 'rasterizer_scene_gles3.cpp:1537', value: (f) => f.camera.far },
+  { uniform: `${SCENE_DATA}.z_near`, godot: 'rasterizer_scene_gles3.cpp:1538', value: (f) => f.camera.near },
+  {
+    uniform: `${SCENE_DATA}.viewport_size`,
+    godot: 'rasterizer_scene_gles3.cpp:1540-1541',
+    value: (frame) => viewportSize.set(frame.width, frame.height),
+  },
+  {
+    uniform: `${SCENE_DATA}.screen_pixel_size`,
+    godot: 'rasterizer_scene_gles3.cpp:1543-1545',
+    value: (frame) => screenPixelSize.set(1 / frame.width, 1 / frame.height),
+  },
+  { uniform: `${SCENE_DATA}.luminance_multiplier`, godot: 'rasterizer_scene_gles3.cpp:2351', value: () => 1 },
+  { uniform: `${SCENE_DATA}.time`, godot: 'rasterizer_scene_gles3.cpp:1553', value: (frame) => frame.time },
+  // With no Environment, Godot leaves the ambient zero and off.
+  {
+    uniform: `${SCENE_DATA}.ambient_light_color_energy`,
+    godot: 'rasterizer_scene_gles3.cpp:1569, 1576-1581, 1622',
+    value: ({ hasEnvironment, ambientLight, sky }) =>
+      hasEnvironment
+        ? ambientColourEnergy.set(ambientLight.r, ambientLight.g, ambientLight.b, sky?.energyMultiplier ?? 1)
+        : NO_AMBIENT,
+  },
+  {
+    uniform: `${SCENE_DATA}.use_ambient_light`,
+    godot: 'rasterizer_scene_gles3.cpp:1582, 1595, 1622',
+    value: (frame) => frame.hasEnvironment,
+  },
+  {
+    uniform: `${SCENE_DATA}.emissive_exposure_normalization`,
+    godot: 'rasterizer_scene_gles3.cpp:1625',
+    value: (frame) => frame.emissiveExposure,
+  },
+  {
+    uniform: `${SCENE_DATA}.IBL_exposure_normalization`,
+    godot: 'rasterizer_scene_gles3.cpp:1626',
+    value: () => 1,
+  },
+  // The previewer's frame applies the exposure, as Godot's post pass does for a frame it tone maps.
+  { uniform: 'TonemapData.exposure', godot: 'rasterizer_scene_gles3.cpp:2400', value: () => 1 },
+];
+
+const NO_COLOR: Readonly<THREE.Color> = new THREE.Color(0, 0, 0);
+
+/** One member of every sun's row, refilled in place on each draw. */
+function sunMember<T>(
+  member: string,
+  godot: string,
+  valueOf: (light: DirectionalLight, slot: number, frame: CompatibilityFrame) => T,
+  empty: T
+): Binding<CompatibilityFrame> {
+  const slots = new Array<T>(MAX_DIRECTIONAL_LIGHTS);
+  return {
+    uniform: `${LIGHTS}.${member}`,
+    godot,
+    value: (frame) => {
+      for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
+        const light = frame.sunSlots[slot];
+        slots[slot] = light ? valueOf(light, slot, frame) : empty;
+      }
+      return slots;
+    },
+  };
+}
+
+/** `DirectionalLightData` of each sun (`rasterizer_scene_gles3.cpp:1708-1745`). */
+const SUN_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
+  sunMember(
+    'direction',
+    'rasterizer_scene_gles3.cpp:1708-1712',
+    (_, slot, frame) => frame.viewDirections[slot]!,
+    new THREE.Vector3()
+  ),
+  // `enabled` is bit 0, which only a sky reads.
+  sunMember('enabled_bake_mode', 'rasterizer_scene_gles3.cpp:1714', (light) => light.bakeMode << 1, 0),
+  // Without physical light units, the energy takes PI.
+  sunMember('energy', 'rasterizer_scene_gles3.cpp:1716-1722', (light) => light.energy * Math.PI, 0),
+  sunMember('color', 'rasterizer_scene_gles3.cpp:1728-1731', (light) => light.color, NO_COLOR),
+  sunMember('size', 'rasterizer_scene_gles3.cpp:1733-1734', (light) => light.size, 0),
+  sunMember('specular', 'rasterizer_scene_gles3.cpp:1736', (light) => light.specular, 0),
+  sunMember('mask', 'rasterizer_scene_gles3.cpp:1738', (light) => light.cullMask >>> 0, 0),
+  sunMember(
+    'shadow_opacity',
+    'rasterizer_scene_gles3.cpp:1740-1742',
+    (light) => light.shadow?.opacity ?? 0,
+    0
+  ),
+];
+
+/** Writes each uniform of a Compatibility program that the binding tables name, from `scene`. */
+export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
+  const frame = compatibilityFrame(scene);
+  writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(SUN_BINDINGS, spatial.uniforms, frame);
+  writeBindings(SHADOW_BINDINGS, spatial.uniforms, frame);
+  writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, frame);
+  writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, frame);
+  bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
+  bindRadianceMap(spatial.textures, scene);
+}
+
+/** Writes the light passes and fog a Compatibility program folds, before three keys it. */
+export function specialiseCompatibility(spatial: TranspiledSpatial, render: SpecialisedRender): void {
+  specialiseDirectionalPasses(spatial.specialisations, shadowedSunsOf(render.directionalLights));
+  specialiseFog(spatial.specialisations, render);
+  writeBindings([RADIANCE_SPECIALISATION], spatial.specialisations, render);
+}
+
+/** The uniforms Godot sets for each draw of an uncompressed surface (rasterizer_scene_gles3.cpp:3732). */
+export function bindCompatibilityDraws(
+  uniforms: ReadonlyMap<string, TemplateUniform>,
+  { instanceLayers = () => GODOT_DEFAULT_VISUAL_LAYERS }: SpatialOptions
+): void {
+  const perDraw = (name: string, valueOf: (object: THREE.Object3D) => unknown) =>
+    (uniforms.get(name) as UniformNode<unknown> | undefined)?.onObjectUpdate(({ object }) =>
+      valueOf(object!)
+    );
+  perDraw('world_transform', (object) => object.matrixWorld);
+  perDraw('model_flags', (object) => (isNonUniformScale(object.matrixWorld) ? NON_UNIFORM_SCALE : 0));
+  perDraw('instance_offset', () => NO_INSTANCE_UNIFORMS);
+  perDraw('layer_mask', instanceLayers);
+  writeBindings(UNCOMPRESSED_SURFACE, uniforms, undefined);
+}
+
+/** The compression uniforms of an uncompressed surface, the same for every draw. */
+const UNCOMPRESSED_SURFACE: readonly Binding<undefined>[] = [
+  {
+    uniform: 'compressed_aabb_position',
+    godot: 'rasterizer_scene_gles3.cpp:3740',
+    value: () => new THREE.Vector3(0, 0, 0),
+  },
+  {
+    uniform: 'compressed_aabb_size',
+    godot: 'rasterizer_scene_gles3.cpp:3741',
+    value: () => new THREE.Vector3(1, 1, 1),
+  },
+  {
+    uniform: 'uv_scale',
+    godot: 'rasterizer_scene_gles3.cpp:3742',
+    value: () => new THREE.Vector4(0, 0, 0, 0),
+  },
+];

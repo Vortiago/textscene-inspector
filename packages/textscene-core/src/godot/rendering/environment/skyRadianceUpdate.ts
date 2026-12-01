@@ -32,6 +32,13 @@ export function automaticSkyMode(sky: AutomaticSkyInput): SkyUpdateMode {
   return 'quality';
 }
 
+/** The GLES3 mode of an Automatic sky, at any radiance size (rasterizer_scene_gles3.cpp:676-687). */
+export function compatibilityAutomaticSkyMode(sky: Omit<AutomaticSkyInput, 'radianceSize'>): SkyUpdateMode {
+  if (sky.time || sky.position) return 'real-time';
+  if (sky.light || sky.fogScattersSun || sky.hasBufferUniforms) return 'incremental';
+  return 'quality';
+}
+
 /** How one sky's radiance updates: its mode, and the layers an incremental sky filters in turn. */
 export interface SkyUpdatePlan {
   mode: SkyUpdateMode;

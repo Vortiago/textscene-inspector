@@ -38,7 +38,13 @@ export {
   type SkyScene,
   type SkyVolumetricFog,
 } from './sky/skyBindings.js';
-export { transpileSpatial, type SpatialOptions, type TranspiledSpatial } from './spatial/transpileSpatial.js';
+export {
+  disposeSpatial,
+  transpileSpatial,
+  type SpatialOptions,
+  type TranspiledSpatial,
+} from './spatial/transpileSpatial.js';
+export { followWithAddedPasses } from './spatial/compatibility/addedPassDraw.js';
 export { DEFAULT_CANVAS_SHADER } from './canvas/defaultCanvasShader.js';
 export {
   CANVAS_VARIANTS,

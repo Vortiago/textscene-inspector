@@ -27,7 +27,7 @@ ended at its 30 s load deadline (#2075).
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
-is the measured 2,344,610 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
+is the measured 2,400,105 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
 octmap compute stages (`shaders/template/compute`, `resources/sky/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
@@ -54,6 +54,11 @@ drawn through the canvas template's lit variant, with its light rows and the sha
 (`r3f/lighting2d/lightRows.ts`, `shaders/canvas/canvasLights.ts`, `r3f/canvasShader`), adds 5,994 B, with the cull of its batches by item rect. The
 texture upload count of the frame recording (`r3f/frameProfile/textureUploads.ts`) adds 42 B. A user's `light()` under
 2D lights, with its 17 light built-in rows (`shaders/language/instructionTable.generated.ts`), adds 574 B.
+A spatial shader in a gl_compatibility project drawn through Godot's GLES3 scene shader, its template text,
+mode table and directional passes (`shaders/spatial/compatibility`, `gles3/` template files), adds 51,207 B.
+The caster bias of a sun's shadow pass in a gl_compatibility project (`r3f/positionalShadow/atlasDepthMaterials.ts`) adds 637 B.
+The radiance cube of a sky in a gl_compatibility project, its GLES3 sky pass, filter and bindings
+(`resources/sky/cubeRadiance.ts`, `shaders/sky/cubemapSky.ts`), a MUL surface's second light draw and the light check of a specialised render add 4,194 B.
 
 The shader translator adds about 464,000 B to the script. The groups below gzip alone, so they are shares
 of that growth, not exact bytes:

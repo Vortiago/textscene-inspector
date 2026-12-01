@@ -12,11 +12,11 @@ export interface ModeTable {
   /** The descriptor set of the material's textures, a number or the C++ enumerator's name. */
   readonly texture_layout_set: number | string;
   readonly base_uniform_string: string;
-  readonly base_varying_index?: number;
+  readonly base_varying_index: number;
   readonly default_filter: string;
   readonly default_repeat: string;
   readonly global_buffer_array_variable: string;
-  readonly instance_uniform_index_variable?: string;
-  readonly apply_luminance_multiplier?: boolean;
-  readonly check_multiview_samplers?: boolean;
+  readonly instance_uniform_index_variable: string;
+  readonly apply_luminance_multiplier: boolean;
+  readonly check_multiview_samplers: boolean;
 }

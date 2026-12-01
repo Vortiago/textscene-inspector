@@ -64,6 +64,8 @@ export interface SpatialPipeline {
   readonly stencil: StencilTest | null;
   /** Null for the surface's own primitive. Godot draws points whenever `uses_point_size` holds. */
   readonly pointDraw: PointDraw | null;
+  /** `render_mode unshaded` (`material_storage.cpp:3009`). */
+  readonly isUnshaded: boolean;
   /** `render_mode wireframe` (`scene_shader_forward_clustered.cpp:119`). */
   readonly usesWireframe: boolean;
 }
@@ -180,6 +182,7 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     stencil,
     pointDraw: sizesPoints(names) ? 'emulated' : usesPointSize ? 'native' : null,
     usesWireframe: modes.includes('wireframe'),
+    isUnshaded: modes.includes('unshaded'),
   };
 }
 

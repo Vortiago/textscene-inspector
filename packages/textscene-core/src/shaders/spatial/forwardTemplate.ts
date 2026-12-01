@@ -1,0 +1,64 @@
+import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
+import type * as THREE from 'three';
+import { glClipPosition, vulkanFragCoord, vulkanPointCoord } from '../template/vulkanStage.js';
+import { TreeMemo } from '../template/treeMemo.js';
+import { dfgTextureNode } from './dfgTexture.js';
+import { readDirectionalShadowAtlas } from './directionalLights.js';
+import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
+import { instanceWords } from './instanceData.js';
+import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
+import { radianceOctmapNode } from './sceneSky.js';
+import { SCENE_DATA } from './sceneDataBlock.js';
+import { specialiseForward, writeForwardBindings } from './spatialBindings.js';
+import type { SpatialTemplate } from './spatialTemplate.js';
+
+/** The template Forward+ draws a spatial shader with, as Godot's Vulkan driver builds it. */
+export const FORWARD_TEMPLATE: SpatialTemplate = {
+  // The colour pass with no pass flags: no defines (`scene_shader_forward_clustered.cpp:640-690`).
+  colour: {
+    shaderType: 'spatial',
+    template: 'forward_clustered/scene_forward_clustered.glsl',
+    defines: '',
+    memo: new TreeMemo(),
+    specialisedMembers: SPECIALISED_MEMBERS,
+  },
+  // `SHADER_VERSION_DEPTH_PASS` (`scene_shader_forward_clustered.cpp:644`).
+  depthDefines: '\n#define MODE_RENDER_DEPTH\n',
+  clip: {
+    position: (vertex, clip, step) => glClipPosition(vertex, clip, { step }),
+    fragCoord: (clip) => vulkanFragCoord(clip),
+    pointCoord: vulkanPointCoord,
+  },
+  // RD fills a colour uniform in linear (storage_rd/material_storage.cpp:45).
+  usesLinearColors: true,
+  prepassThreshold: `${SCENE_DATA}.opaque_prepass_threshold`,
+  prepare(resources, options) {
+    resources.textures.set('dfg', dfgTextureNode());
+    resources.textures.set('radiance_octmap', radianceOctmapNode());
+    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
+    // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).
+    for (const [name, value] of PACKED_SPECIALISATION_DEFAULTS)
+      resources.uniforms.presetSpecialisation(name, value);
+  },
+  colourDefines: () => '',
+  bindDraws(resources, options) {
+    const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
+    resources.buffers.byName
+      .get('instances')
+      ?.writeEachDraw((object) => instanceWordsOf(object, instanceLayers(object)));
+  },
+  frameColour: ({ stages }) => stages.fragment(),
+  bindings: {
+    write: writeForwardBindings,
+    specialise: specialiseForward,
+  },
+};
+
+/** The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw. */
+function instanceWordsOf(object: THREE.Object3D, layers: number): Uint32Array {
+  if ((object as THREE.InstancedMesh).isInstancedMesh)
+    throw new Error(
+      `expected a Mesh for a transpiled spatial shader, got the InstancedMesh ${object.name || object.uuid}: Godot's MultiMesh rows are not ported yet`
+    );
+  return instanceWords(object.matrixWorld, layers);
+}

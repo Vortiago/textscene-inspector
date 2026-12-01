@@ -36,6 +36,8 @@ import { degToRad } from '../../../../godot/math/math';
 import { fogLightUserData } from '../../../../r3f/fog/fogLightDeclaration';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
 import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
+import { useProjectSettings } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { projectRenderingMethod } from '../../../../parser/projectSettingsParser';
 
 export function DirectionalLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as DirectionalLight3DProperties;
@@ -46,7 +48,11 @@ export function DirectionalLight3D({ node, children }: NodeComponentProps) {
   // A Sky Only light lights no surface. It keeps its energy for the sky, which reads it from `userData`.
   const intensity = directionalLightLightsSurfaces(skyMode) ? lightIntensity(properties) : 0;
   const skyEnergy = signedLightEnergy(properties);
-  const shadow = useMemo(() => directionalShadowDeclaration(properties), [properties]);
+  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const shadow = useMemo(
+    () => directionalShadowDeclaration(properties, renderingMethod),
+    [properties, renderingMethod]
+  );
   const fogEnergy = lightFogEnergy(properties);
   const specularAmount = directionalLightSpecularAmount(properties);
   const angularDistance = properties.light_angular_distance ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.size;

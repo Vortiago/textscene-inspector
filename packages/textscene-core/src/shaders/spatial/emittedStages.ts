@@ -6,7 +6,8 @@ import type { TemplateStageNode } from '../template/templateTree.js';
 export interface EmittedStages {
   readonly position: Node;
   readonly isPositionInvariant: boolean;
-  readonly fragment: () => Node;
+  /** The fragment stage's colour under the variant's defines or `defines`, with `inputs` over its globals. */
+  readonly fragment: (defines?: string, inputs?: ReadonlyMap<string, Node>) => Node;
 }
 
 /** Whether `stage` declares `invariant gl_Position;` (`scene_forward_clustered.glsl:185`). */

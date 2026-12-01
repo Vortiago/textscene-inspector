@@ -11,7 +11,7 @@ import {
   MAX_ROUGHNESS_LOD,
   SKY_ROUGHNESS_LAYERS_DEFAULT,
 } from '../../godot/rendering/environment/skyReflection.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialFrame, SpatialScene } from './spatialBindings.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 
 /** The sky an Environment lights surfaces with: Godot's radiance octmap array and its settings. */
@@ -34,6 +34,8 @@ export interface SceneSky {
   readonly isAmbientSource: boolean;
   /** Whether the reflection source gives surfaces the sky (`render_scene_data_rd.cpp:196-199`). */
   readonly isReflected: boolean;
+  /** GLES3's radiance cube, absent outside a gl_compatibility project. */
+  readonly radianceCube?: THREE.CubeTexture;
 }
 
 /** The template's texture of the sky's layers. */
@@ -83,7 +85,7 @@ const radianceBasis = new THREE.Matrix3();
 const cameraBasis = new THREE.Matrix3();
 
 /** Zero unless a surface reads the sky, as Godot writes it only then (`render_scene_data_rd.cpp:201-205`). */
-function radianceInverseXform({ sky, camera }: SpatialFrame): THREE.Matrix3 {
+export function radianceInverseXform({ sky, camera }: Pick<SpatialScene, 'sky' | 'camera'>): THREE.Matrix3 {
   if (!sky || !skyFlagsOf(sky)) return radianceBasis.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
   return radianceBasis.multiplyMatrices(sky.worldToSky, cameraBasis.setFromMatrix4(camera.matrixWorld));
 }

@@ -596,7 +596,7 @@ void fragment() {
 
 const RED = showing('vec3(1.0, 0.0, 0.0)');
 
-/** Each surface's own depth draw on gl_compatibility, in colours of 0 or 1, where both outputs agree. */
+/** Each surface's own depth draw on gl_compatibility. */
 const COMPATIBILITY_DEPTH_SCENES = [
   {
     ...modeScene(
@@ -689,6 +689,23 @@ const ENVIRONMENT_FOG_SCENES = [
     fog_light_color: [0.3, 0.4, 0.9],
     fog_light_energy: 1.5,
   }),
+];
+
+/** The environment's fog in a gl_compatibility project, through GLES3's scene data and specialisations. */
+const COMPATIBILITY_FOG_SCENES = [
+  ...ENVIRONMENT_FOG_SCENES.slice(0, 2).map((scene) => ({
+    ...scene,
+    name: `${scene.name}-compatibility`,
+    renderingMethod: 'gl_compatibility',
+  })),
+  {
+    ...environmentFogScene('spatial-environment-fog-sun-scatter-compatibility', {
+      fog_density: 0.3,
+      fog_sun_scatter: 0.6,
+    }),
+    lights: [{ type: 'DirectionalLight3D', rotation: [-20, 180, 0], properties: { light_energy: 2 } }],
+    renderingMethod: 'gl_compatibility',
+  },
 ];
 
 /** A shader that moves the sphere in `vertex()` under `modes`, and shows its normal. */
@@ -1125,6 +1142,7 @@ export const MESH_SCENES = [
   ...STENCIL_SCENES,
   ...FOG_SCENES,
   ...ENVIRONMENT_FOG_SCENES,
+  ...COMPATIBILITY_FOG_SCENES,
   ...POINT_SCENES,
   ...LIT_SCENES,
 ];

@@ -11,7 +11,7 @@ import {
   type SkyUpdatePlan,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
 import type { Vector3 } from '../../godot/math/vector';
-import { skyUpdateMode } from '../../resources/sky/decode';
+import { compatibilitySkyUpdateMode, skyUpdateMode } from '../../resources/sky/decode';
 import { DEFAULT_FAST_FILTER_QUALITY } from '../../godot/rendering/environment/skyReflection';
 import { perObject } from '../../utils/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
@@ -65,6 +65,14 @@ export function skyUpdatePlan(sky: Sky, fogScattersSun: boolean): SkyUpdatePlan 
   return { mode: skyUpdateMode(sky, fogScattersSun), layers: roughnessLayersOf(sky.radianceFilter) };
 }
 
+/** Steps each octmap layer, never fewer than the cube's mips (rasterizer_scene_gles3.cpp:962). */
+export function compatibilitySkyUpdatePlan(sky: Sky, fogScattersSun: boolean): SkyUpdatePlan {
+  return {
+    mode: compatibilitySkyUpdateMode(sky, fogScattersSun),
+    layers: roughnessLayersOf(sky.radianceFilter),
+  };
+}
+
 /** The radiance update of each sky, which every Environment drawing it shares (`sky.h:251`). */
 export const radianceUpdateOf = perObject((_sky: Sky) => newSkyRadianceUpdate());
 
@@ -94,8 +102,10 @@ function inputKey({
   fastFilterQuality = DEFAULT_FAST_FILTER_QUALITY,
   asBackground,
   rotation,
+  toneMapping,
 }: SkyBakeInput): string {
   return [
+    toneMapping ? Object.values(toneMapping).join(',') : '',
     Object.entries(textures)
       .map(([name, texture]) => `${name}=${samplerKey(texture)}`)
       .sort(),
@@ -190,10 +200,10 @@ function bakeSky(
   const energy = energyMultiplier * exposure;
   const built = buildEnvironment(gl, { ...sky, lights: exposed(lights.lights, exposure), energy });
   if (!built) return null;
-  const { layers, ...baked } = built;
+  const { layers, radianceCube, ...baked } = built;
   const energies = new Array<number>(roughnessLayersOf(sky.sky.radianceFilter)).fill(energy);
   const drawn = { lightData, isStepped: false, isFiltering: false, energies };
-  return { ...baked, radiance: new SkyRadiance(gl, layers, rotation), drawn };
+  return { ...baked, radiance: new SkyRadiance(gl, layers, rotation, radianceCube), drawn };
 }
 
 /** What a render asks of the radiance layers. */

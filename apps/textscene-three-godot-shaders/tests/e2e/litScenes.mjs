@@ -198,7 +198,7 @@ const FLAT_SCENES = [
   },
 ];
 
-export const LIT_SCENES = [
+const FORWARD_SCENES = [
   ...SUN_SCENES,
   ...SURFACE_SCENES,
   ...MODE_SCENES,
@@ -207,3 +207,18 @@ export const LIT_SCENES = [
   ...LIGHT_FUNCTION_SCENES,
   ...FLAT_SCENES,
 ];
+
+/** Lit scenes again in a gl_compatibility project, which Godot lights with its GLES3 scene shader. */
+const COMPATIBILITY_SCENES = [
+  'spatial-lit-ambient-only',
+  'spatial-lit-suns',
+  'spatial-lit-sun-colour',
+  'spatial-lit-rough-dielectric',
+  'spatial-lit-light-function',
+].map((name) => ({
+  ...FORWARD_SCENES.find((scene) => scene.name === name),
+  name: `${name}-compatibility`,
+  renderingMethod: 'gl_compatibility',
+}));
+
+export const LIT_SCENES = [...FORWARD_SCENES, ...COMPATIBILITY_SCENES];

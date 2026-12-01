@@ -32,8 +32,10 @@ function splitCastingSun(): THREE.DirectionalLight {
   light.userData = directionalShadowUserData({
     maxDistance: 80,
     pancakeSize: 20,
+    flattensNearCasters: true,
     fadeStart: 0.8,
     depthBias: 0,
+    casterBias: 0,
     normalBias: 0,
     transmittanceBias: 0,
     filterRadius: 1,

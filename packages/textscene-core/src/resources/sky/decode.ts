@@ -1,6 +1,7 @@
 import type { ShaderSkyText, Sky, SkyBake, SkyProcessing } from './types';
 import {
   automaticSkyMode,
+  compatibilityAutomaticSkyMode,
   type SkyProcessMode,
   type SkyUpdateMode,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
@@ -52,6 +53,12 @@ const REAL_TIME_BAKE: SkyBake = { radianceFilter: 'fast', radianceSize: REAL_TIM
 export function skyUpdateMode(sky: Sky, fogScattersSun: boolean): SkyUpdateMode {
   if (sky.processMode !== 'automatic') return sky.processMode;
   return automaticSkyMode({ ...sky.material.usage, radianceSize: sky.radianceSize, fogScattersSun });
+}
+
+/** How `sky`'s radiance cube updates in a gl_compatibility project (`rasterizer_scene_gles3.cpp:674-689`). */
+export function compatibilitySkyUpdateMode(sky: Sky, fogScattersSun: boolean): SkyUpdateMode {
+  if (sky.processMode !== 'automatic') return sky.processMode;
+  return compatibilityAutomaticSkyMode({ ...sky.material.usage, fogScattersSun });
 }
 
 /** `sky` with the fast filter when Automatic runs it real-time, which the scene's fog never decides. */

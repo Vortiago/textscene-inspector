@@ -183,8 +183,10 @@ function declaredLight(splitCount: number): THREE.DirectionalLight {
   light.userData = directionalShadowUserData({
     maxDistance: 50,
     pancakeSize: 20,
+    flattensNearCasters: true,
     fadeStart: 0.8,
     depthBias: 0,
+    casterBias: 0,
     normalBias: 2,
     transmittanceBias: 0,
     filterRadius: 2,

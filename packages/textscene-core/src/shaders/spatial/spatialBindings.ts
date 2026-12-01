@@ -19,6 +19,7 @@ import {
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
+import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
@@ -30,6 +31,8 @@ export interface SpatialScene {
   readonly time: number;
   /** `ambient_light_color_energy.rgb`, linear: the clear colour with no Environment. */
   readonly ambientLight: THREE.Color;
+  /** Whether an Environment draws the frame. */
+  readonly hasEnvironment: boolean;
   /** The sky the Environment lights surfaces with, or nothing with no sky. */
   readonly sky?: SceneSky;
   /** The camera attributes' exposure factor, 1 with none (`render_scene_data_rd.cpp:239, 254`). */
@@ -51,9 +54,6 @@ export interface SpatialFrame extends SpatialScene {
   /** Whether the material draws in Godot's alpha pass, whose scene data has no roughness limiter. */
   readonly isAlphaPass: boolean;
 }
-
-/** `Camera3D::layers`' default: the 20 visual layers. */
-const ALL_VISUAL_LAYERS = 0xfffff;
 
 function roughnessLimiterOf(scene: SpatialScene): RoughnessLimiter {
   return scene.roughnessLimiter ?? GODOT_ROUGHNESS_LIMITER;
@@ -117,7 +117,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
   {
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'render_scene_data_rd.cpp:127',
-    value: () => ALL_VISUAL_LAYERS,
+    value: () => GODOT_EDITOR_LAYERS_MASK,
   },
   // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
   { uniform: `${SCENE_DATA}.pass_alpha_multiplier`, godot: 'render_scene_data_rd.cpp:128', value: () => 1 },
@@ -165,8 +165,25 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
   },
 ];
 
-/** Writes each uniform of `spatial` the binding table names, from `scene`. */
+/** Writes each uniform of `spatial` its template's binding tables name, from `scene`. */
 export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
+  spatial.bindings.write(spatial, scene);
+}
+
+/** Writes the specialisations of `spatial`, which pick the colour pass's program. */
+export function specialiseSpatial(spatial: TranspiledSpatial, render: SpecialisedRender): void {
+  // A JavaScript caller that passes the fog alone would drop the fog bit with no type error.
+  if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
+    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
+  }
+  if (!Array.isArray(render.directionalLights)) {
+    throw new Error(`expected a render with directionalLights, got ${JSON.stringify(render)}`);
+  }
+  spatial.bindings.specialise?.(spatial, render);
+}
+
+/** Writes each uniform of a Forward+ program that the binding tables name, from `scene`. */
+export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
   scene.camera.updateWorldMatrix(true, false);
   const projection = projectionOf(scene);
   const frame = {
@@ -184,17 +201,13 @@ export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
 }
 
-/** Writes the specialisation constants of `spatial`, which pick the colour pass's program. */
-export function specialiseSpatial(spatial: TranspiledSpatial, render: SpecialisedRender): void {
-  // A JavaScript caller that passes the fog alone would drop the fog bit with no type error.
-  if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
-    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
-  }
+/** Writes the specialisation constants of a Forward+ program. */
+export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
   writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, undefined);
 }
 
-/** The uniform every vertex stage of the scene template reads, so its object update runs before each draw. */
+/** The uniform every spatial template's vertex stage reads, whose object update runs before each draw. */
 const DRAW_HOOK = `${SCENE_DATA}.projection_matrix`;
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */

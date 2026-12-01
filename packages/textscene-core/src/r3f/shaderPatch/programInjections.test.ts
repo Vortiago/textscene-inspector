@@ -42,6 +42,7 @@ import {
   AtlasDepthMaterial,
   FlattenedAtlasDepthMaterial,
   ParaboloidDepthMaterial,
+  SunAtlasDepthMaterial,
 } from '../positionalShadow/atlasDepthMaterials';
 import { createClipMask } from '../canvasGroup/clipMask';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
@@ -236,6 +237,12 @@ const INJECTIONS: readonly InjectionCase[] = [
     'flattened depth',
     ['depth'],
     () => new FlattenedAtlasDepthMaterial()
+  ),
+  compiledBy(
+    'positionalShadow/atlasDepthMaterials.ts',
+    'caster bias',
+    ['depth'],
+    () => new SunAtlasDepthMaterial()
   ),
   compiledBy(
     'positionalShadow/atlasDepthMaterials.ts',

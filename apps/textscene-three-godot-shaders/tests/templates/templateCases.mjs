@@ -2,14 +2,15 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   glslFiles,
-  TEMPLATE_DIR,
+  RD_TEMPLATE_DIR,
   WAITS_FOR_FSR,
 } from '../../../../scripts/godot-templates/templateFiles.mjs';
 import { coveringSets, definedNames, isMaterialName, testedNames, variantText } from './defineSets.mjs';
 
+// RenderingDevice compiles only its own templates, so a GLES3 one is left out.
 /** Each file with stages, the files only stages include, and the files that wait for third-party code. */
 export function templateFiles(godotDir, { splitStages }) {
-  const dir = join(godotDir, TEMPLATE_DIR);
+  const dir = join(godotDir, RD_TEMPLATE_DIR);
   const read = (path) => {
     try {
       return readFileSync(join(dir, path), 'utf8');

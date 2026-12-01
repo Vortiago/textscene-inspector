@@ -83,8 +83,11 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
   /** Each slot box's depth from its light side to its far side: Godot's `farplane`. The fitter writes it. */
   readonly zRanges = new THREE.Vector4();
 
-  /** Whether a positive pancake size flattens nearer casters (`render_forward_clustered.cpp:2606`). */
+  /** Whether the pass flattens casters in front of its box (`render_forward_clustered.cpp:2606`). */
   flattensNearCasters = true;
+
+  /** The bias the shadow pass moves each caster by, per world unit of a split's depth range. */
+  casterBias = 0;
 
   /** The fade over the far end of the last split, which the fitter writes with the slots. */
   fade: DirectionalShadowFade = NO_SHADOW_FADE;

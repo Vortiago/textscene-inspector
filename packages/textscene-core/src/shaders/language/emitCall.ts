@@ -31,6 +31,10 @@ export interface CallResult {
   readonly written: readonly Value[];
 }
 
+/** Written only by `CalledFunctions.buildingFor`: the next function number of each build. */
+// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+const functionCounts = new WeakMap<object, { next: number }>();
+
 /** The GLSL functions of one shader, each built at its first call. */
 export class CalledFunctions {
   /** One map per build: three reuses a layout function's first code and names (`NodeBuilder.js:2759`). */
@@ -38,6 +42,9 @@ export class CalledFunctions {
 
   /** The functions of the build under way. Written only by `buildingFor`. */
   private built = new Map<string, GlslFunction>();
+
+  /** The build's function count, which every stage it emits shares, so two emits name no struct twice. */
+  private count = { next: 0 };
 
   /** Written only by `constantResult`, once for each function: nothing for one that does not fold. */
   private readonly constantResults = new Map<string, Lanes | undefined>();
@@ -77,6 +84,9 @@ export class CalledFunctions {
       this.builtBy.set(builder, built);
     }
     this.built = built;
+    let count = functionCounts.get(builder);
+    if (!count) functionCounts.set(builder, (count = { next: 0 }));
+    this.count = count;
   }
 
   /** With a value for each argument but an `out` one. */
@@ -105,7 +115,7 @@ export class CalledFunctions {
     let built = this.built.get(key);
     if (built === undefined) {
       // GLSL ES reserves every name with two underscores in a row (section 3.8), as in `_unpack`'s.
-      const glslName = `sl${this.built.size}_${tree.lowered.rname}`.replace(/__+/g, '_');
+      const glslName = `sl${this.count.next++}_${tree.lowered.rname}`.replace(/__+/g, '_');
       built = new GlslFunction(tree, glslName, this.structOf, this.body, new Map([...samplers, ...views]));
       this.built.set(key, built);
     }

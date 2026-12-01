@@ -1,5 +1,6 @@
-import { screenCoordinate, uv, vec2 } from 'three/tsl';
-import type { Node } from 'three/webgpu';
+import * as THREE from 'three';
+import { screenCoordinate, texture, uv, vec2 } from 'three/tsl';
+import type { Node, TextureNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { generatedFragmentShader } from '../generatedShader.testkit';
 import { parse } from '../language/parse.js';
@@ -53,6 +54,29 @@ describe('emitTemplateStage', () => {
 
   it('gives each texture a node to bind', () => {
     expect([...skyFragment().textures.keys()]).toContain('volumetric_fog_texture');
+  });
+
+  it('gives a uniform of the default block a uniform by its name', () => {
+    expect(stageOf('uniform float strength;', 'color = vec4(strength);').uniforms.has('strength')).toBe(true);
+  });
+
+  it('names the members of a block with no instance name by the block name', () => {
+    const { uniforms } = stageOf(
+      'layout(std140) uniform Tonemap { float exposure; };',
+      'color = vec4(exposure);'
+    );
+    expect(uniforms.has('Tonemap.exposure')).toBe(true);
+  });
+
+  it("compares a GLES shadow sampler's reads with the depth, as a combined shadow sampler does", () => {
+    const resources = programResources();
+    resources.textures.set('atlas', texture(new THREE.DepthTexture(1, 1)) as unknown as TextureNode);
+    const { result } = stageOf(
+      'uniform highp sampler2DShadow atlas;',
+      'color = vec4(textureProjLod(atlas, vec4(0.5, 0.5, 0.25, 1.0), 0.0));',
+      resources
+    );
+    expect(generatedFragmentShader(result)).toMatch(/uniform (highp )?sampler2DShadow/);
   });
 
   it('gives a const global its folded value', () => {
