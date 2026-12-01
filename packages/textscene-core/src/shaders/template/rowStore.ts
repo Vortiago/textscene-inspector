@@ -1,6 +1,13 @@
 import * as THREE from 'three';
 import { add, ivec2, nodeObject, uniform } from 'three/tsl';
-import { NodeUpdateType, TextureNode, type Node, type NodeFrame, type UniformNode } from 'three/webgpu';
+import {
+  NodeUpdateType,
+  TextureNode,
+  type Node,
+  type NodeBuilder,
+  type NodeFrame,
+  type UniformNode,
+} from 'three/webgpu';
 import { intNode, tsl } from '../language/compositeParts.js';
 
 /** The texels of one row. WebGL 2 promises 2048 texels a side, so a row stays inside it. */
@@ -28,6 +35,11 @@ class RowsNode extends TextureNode {
   drawWrites: ((frame: NodeFrame) => void)[] = [];
   /** The node and each clone of it: `RowStore.readEachDraw` points every one at the texture a draw reads. */
   family: RowsNode[] = [this];
+
+  // Rows are stored top-down, never flipped: a fetch carries no flip branch (r187 `TextureNode.js:412`).
+  setupUV(_builder: NodeBuilder, uvNode: Node): Node {
+    return uvNode;
+  }
 
   override update(frame: NodeFrame): undefined {
     for (const write of this.drawWrites) write(frame);

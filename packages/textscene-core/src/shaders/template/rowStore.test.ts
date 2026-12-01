@@ -22,6 +22,13 @@ describe('RowStore', () => {
     expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(1);
   });
 
+  it('reads its rows as stored, with no flip branch at each fetch', () => {
+    const rows = flagsBlock(new RowStore());
+    expect(generatedFragmentShader(vec4(flagsOf(rows) as never, 0, 0, 0) as unknown as Node)).not.toContain(
+      'textureSize'
+    );
+  });
+
   it('moves the regions after a block that grows, with their words', () => {
     const store = new RowStore();
     const [first, second] = [store.region(), store.region()];
