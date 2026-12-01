@@ -59,5 +59,5 @@ Godot draws the first eight visible directional lights in the scene and stops. A
 ## Known limitations
 
 - **Editor only** The light-tinted billboard icon appears only in Godot's editor, and here it draws when the Gizmos toggle is on.
-- **Approximated** In a gl_compatibility project, a light with four blended splits darkens the nearer splits less than Godot's (#2246).
+- **Approximated** With four blended splits whose split offsets do not rise, Godot draws a dark band at a split with no depth, and the previewer does not (#2246).
 - **Approximated** The editor camera's clip planes follow the framing, so the shadow's splits and fade can end nearer or further than in Godot's editor.
