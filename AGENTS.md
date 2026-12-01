@@ -65,8 +65,10 @@ CI job fails, fix the cause.
 - `pnpm test:visual:update` rewrites baselines. Inspect them, then commit.
 - The Goldens touched workflow comments on each pull request that changes a baseline. It links the
   image diff and the scene on the branch's and main's Cloudflare Pages previews.
-- A new golden moves one variable. Its `.tscn` header names that variable and says why no
-  other scene shows a regression in it.
+- A new golden moves one variable, or several when a unit test or a package's e2e test also checks
+  each variable. The golden's `.tscn` header names its variables, the test for each, and why no
+  other golden shows a regression in them. Its chapter entry opens with `// The one variable: …`
+  or `// The variables: …`.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
   names. Two pull requests then rarely edit one file.
@@ -126,11 +128,11 @@ and prints exact pixels. It is a tool, not a gate.
 ## Vertical slices
 
 A node type lives in `packages/textscene-core/src/nodes/<category>/<type>/`: `parser.ts`,
-`linterParser.ts`, `linter.ts`, `propertyFormatter.ts` (optional), `Component.tsx`,
+`linterParser.ts`, `linter.ts`, `Component.tsx`,
 `types.ts`, `comparison.md` (format in `scripts/compare-docs/SHEET-STANDARD.md`) and
 co-located `*.test.ts(x)`. It has three entry points:
 
-- `index.ts`: parser and formatter, wired into `src/parser/TscnParser.ts`.
+- `index.ts`: the parser, wired into `src/parser/TscnParser.ts`.
 - `index.linter.ts`: validators and rules, wired into `src/linter/index.ts`. It never
   imports `Component.tsx`.
 - `index.r3f.ts`: the only importer of `./Component`, wired into `src/r3f/nodes/index.ts`.

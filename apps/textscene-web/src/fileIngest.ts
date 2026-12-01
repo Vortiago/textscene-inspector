@@ -4,6 +4,8 @@
  * closes over per-render values and is rebuilt on every render.
  */
 
+import { extResourcePathIn } from '@textscene/core/resources/resPath';
+import { fixtureFileToRes } from './corpusRoot';
 import { info, warn } from '@textscene/core/logger';
 import { pickRootMostTscn, matchResourceFiles, extResourcePaths, type MatchResult } from './multiFileUpload';
 
@@ -115,13 +117,10 @@ export function createFileIngest(deps: FileIngestDeps): (files: readonly File[])
       const replaceMissingPaths = resourceRoot === '' ? missingPaths : new Set<string>();
       // A multi-.tscn pick already parsed the scene, so its paths are reused. A
       // single-.tscn batch parses here, only because there are files to match.
-      applyMatchResult(
-        matchResourceFiles(
-          picked.extResourcePaths ?? extResourcePaths(picked.text),
-          others,
-          replaceMissingPaths
-        )
-      );
+      const scenePath = fixtureFileToRes(picked.file.name, '');
+      const declared = picked.extResourcePaths ?? extResourcePaths(picked.text);
+      const paths = declared.map((path) => extResourcePathIn(scenePath, path));
+      applyMatchResult(matchResourceFiles(paths, others, replaceMissingPaths));
     }
   };
 }

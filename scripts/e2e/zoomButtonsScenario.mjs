@@ -39,6 +39,7 @@ export async function runZoomButtonsScenario(browser, baseUrl) {
   const zoomOut = hud.getByRole('button', { name: 'Zoom out' });
   const readout = hud.locator('span');
   const pill = page.getByTestId('viewport-controls-hint');
+  const pillText = await pill.textContent();
   const layout = {
     stageWidth: (await page.getByTestId('canvas-2d-stage').boundingBox()).width,
     pill: await boxOf(pill),
@@ -53,15 +54,25 @@ export async function runZoomButtonsScenario(browser, baseUrl) {
   const top = await clickToEnd(zoomIn, readout);
   const bottom = await clickToEnd(zoomOut, readout);
   await context.close();
-  return { layout, opened, afterOut, afterIn, top, bottom, diagnostics };
+  return { layout, pillText, opened, afterOut, afterIn, top, bottom, diagnostics };
 }
+
+/** The 2D summary the view's `controlsHelp` gives the pill. */
+export const SUMMARY_2D = 'drag = pan · wheel = zoom · pinch = zoom';
 
 const overlaps = (a, b) =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /** Records the scenario's claims on `gate`. */
-export function checkZoomButtons(gate, { layout, opened, afterOut, afterIn, top, bottom, diagnostics }) {
+export function checkZoomButtons(
+  gate,
+  { layout, pillText, opened, afterOut, afterIn, top, bottom, diagnostics }
+) {
   checkDiagnostics(gate, '[zoom buttons]', diagnostics);
+  gate.check(
+    pillText.includes(SUMMARY_2D),
+    `[zoom buttons] the controls pill reads ${JSON.stringify(pillText)}, expected the view's 2D summary "${SUMMARY_2D}"`
+  );
   gate.check(
     !overlaps(layout.pill, layout.hud),
     `[zoom buttons] the controls pill ${JSON.stringify(layout.pill)} covers the zoom HUD ` +

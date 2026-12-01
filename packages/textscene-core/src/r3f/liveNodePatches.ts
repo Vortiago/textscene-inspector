@@ -9,14 +9,27 @@
 import { useMemo } from 'react';
 import type { TscnNode } from '../parser/types.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
-import { applyRemoteTransforms, type RelayPoses } from '../nodes/shared/remotetransform/remoteTransforms.js';
+import {
+  attachmentBindings,
+  loadAttachments,
+} from '../nodes/3d/skeleton/boneattachment3d/attachmentBindings.js';
+import {
+  applyRemoteTransforms,
+  liveRelayView,
+  relayInventory,
+  relayRun,
+  type RelayPoses,
+} from '../nodes/shared/remotetransform/remoteTransforms.js';
+import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
+import { modifierNodesOf } from '../nodes/3d/skeleton3d/sceneModifiers.js';
+import { resolveLiteralOnLiveTree } from './nodePathUniqueNames.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
-import { joinPath } from '../utils/nodePath.js';
+import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { sameEntries } from '../utils/sameEntries.js';
 import { sameData } from '../utils/sameData.js';
 import { perObject } from '../utils/perObject.js';
-import type { LiveTree } from './liveSceneTree.js';
+import type { LiveLink, LiveTree } from './liveSceneTree.js';
 import {
   liveScenePassResults,
   liveTreeResult,
@@ -73,16 +86,81 @@ function mergedPatches(first: NodePatches, second: NodePatches): Map<string, Nod
   return merged;
 }
 
+function sharesAttachmentTransforms(tree: LiveTree): boolean {
+  const inventory = relayInventory(tree);
+  if (!inventory.hasDriver) return false;
+  const relays = inventory.relays.filter((relay) => relay.space === 'Node3D');
+  if (!relays.length) return false;
+  const ends = new Set(relays.flatMap(({ link, target }) => [link.path, target.path]));
+  const targets = new Set(relays.map((relay) => relay.target.path));
+  const view = liveRelayView(tree);
+  const targetMoves = perObject((link: LiveLink): boolean => {
+    if (targets.has(link.path)) return true;
+    const parent = parentPathOf(link.path);
+    return !!parent && parentMoveCarries(view, link, 'Node3D') && targetMoves(tree.at(parent)!);
+  });
+  let touches = false;
+  tree.fold<boolean, void>(false, (link, parentRides, descend) => {
+    if (touches) return;
+    const type = link.step.node.type;
+    const rides = type === 'BoneAttachment3D' || (parentRides && parentMoveCarries(view, link, 'Node3D'));
+    touches =
+      (rides && ends.has(link.path)) ||
+      ((type === 'BoneAttachment3D' || type === 'Skeleton3D') && targetMoves(link));
+    if (!touches && type === 'Skeleton3D') {
+      for (const { link: modifier, reader } of modifierNodesOf(link, tree)) {
+        for (const literal of reader.nodeTargets?.(modifier.step.node) ?? []) {
+          const path = resolveLiteralOnLiveTree(modifier.path, literal, tree);
+          const reference = path && tree.at(path);
+          if (reference && targetMoves(reference)) touches = true;
+        }
+      }
+    }
+    if (!touches) descend(rides);
+  });
+  return touches;
+}
+
 /** The RemoteTransform pass over `tree`, run once for both passes below, over the bones the stacks solve. */
-const relayPoses: LiveTreeDerivation<RelayPoses> = (tree, snapshot) => {
+const relayPoses: LiveTreeDerivation<
+  RelayPoses & { targets?: Set<string>; attachments(): ReturnType<typeof attachmentBindings> }
+> = (tree, snapshot) => {
   // Asked at most once: a tree with no relay that reads a pose solves no stack, and each ask
   // re-checks every read of the stacks.
+  let files: ResourceSnapshot | undefined = snapshot;
   let solvedBones: NodePatches | undefined;
-  return applyRemoteTransforms(
-    tree,
-    () => (solvedBones ??= liveScenePassResults(solveSkeleton2DBones, tree, snapshot))
-  );
+  const solved = () =>
+    (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
+  const mixed = sharesAttachmentTransforms(tree)
+    ? loadAttachments(tree, NO_PATCHES, (listeners) => relayRun(tree, solved, listeners))
+    : undefined;
+  const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved);
+  // Playback only carries 3D transforms. The completed entry replay can release its source snapshot.
+  files = undefined;
+  const targets =
+    mixed?.updates &&
+    new Set(
+      [...mixed.updates.frames.values()].flatMap((frame) => [...frame.relayTargets, ...frame.relayObservers])
+    );
+  const attachments =
+    mixed ?? (relayInventory(tree).hasDriver ? attachmentBindings(tree, poses.placed) : undefined);
+  const seats = attachments?.updates?.affectedSeats;
+  const placed = seats?.size
+    ? poses.placed.size
+      ? mergedPatches(poses.placed, seats)
+      : seats
+    : poses.placed;
+  return {
+    placed,
+    drawn: poses.drawn,
+    targets,
+    attachments: () => attachments ?? attachmentBindings(tree, poses.placed),
+  };
 };
+
+export function sceneAttachments(tree: LiveTree, snapshot: ResourceSnapshot) {
+  return liveTreeResult(relayPoses, tree, snapshot).attachments();
+}
 
 /**
  * Every property patch of `tree`. The RemoteTransform pass runs before the CSGPolygon3D path pass,
@@ -152,14 +230,33 @@ function useNodeThrough<N extends TscnNode | null>(
   return useMemo(() => (node ? patchedNode(node, patch) : node), [node, patch]);
 }
 
-/** `node` with the property values the live passes bind at the live path `path`, as the inspector shows it. */
-export function useLivePatchedNode<N extends TscnNode | null>(node: N, path: string | null): N {
-  return useNodeThrough(liveNodePatches, node, path);
-}
-
 /** `node` as render draws it at the live path `path`: {@link liveDrawnPatches} laid over it. */
 export function useLiveDrawnNode<N extends TscnNode | null>(node: N, path: string | null): N {
   return useNodeThrough(liveDrawnPatches, node, path);
+}
+
+class RelayedPlacement {
+  constructor(readonly patch: NodePatch) {}
+}
+
+const withRelayLocal = perObject((patch: NodePatch) => new RelayedPlacement(patch));
+const UNPATCHED: NodePatch = {};
+
+/** A dispatcher uses its existing placement subscription for a carried relay's live local as well. */
+const dispatchPatches: LiveScenePass<NodePatch | RelayedPlacement> = (tree, snapshot) => {
+  const patches = liveScenePassResults(liveDrawnPatches, tree, snapshot);
+  const targets = liveTreeResult(relayPoses, tree, snapshot).targets;
+  if (!targets?.size) return patches;
+  const marked = new Map<string, NodePatch | RelayedPlacement>(patches);
+  for (const path of targets) marked.set(path, withRelayLocal(patches.get(path) ?? UNPATCHED));
+  return marked;
+};
+
+export function useDispatchedNode(node: TscnNode, path: string) {
+  const placed = useLiveScenePass(dispatchPatches, canTakePatch(node.type) ? path : null);
+  const followsRelay = placed instanceof RelayedPlacement;
+  const patch = followsRelay ? placed.patch : placed;
+  return { node: useMemo(() => patchedNode(node, patch), [node, patch]), followsRelay };
 }
 
 /** The live path of each node of `chain`, a run of nested nodes that starts below `basePath`. */

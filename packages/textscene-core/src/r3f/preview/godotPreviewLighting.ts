@@ -23,8 +23,8 @@ import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import type { ResolvedEnvironment } from '../environment/WorldEnvironmentScope';
 
 /** The node types the editor counts, one independent counter each. */
-export const PREVIEW_SUN_YIELD_TYPE = 'DirectionalLight3D';
-export const PREVIEW_ENVIRONMENT_YIELD_TYPE = 'WorldEnvironment';
+const PREVIEW_SUN_YIELD_TYPE = 'DirectionalLight3D';
+const PREVIEW_ENVIRONMENT_YIELD_TYPE = 'WorldEnvironment';
 
 /**
  * "These default rotations place the preview sun at an angular altitude of 60

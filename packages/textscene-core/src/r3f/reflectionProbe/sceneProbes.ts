@@ -20,7 +20,7 @@ import type { FastFilterQuality } from '../../godot/rendering/environment/skyRef
 import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext.js';
 import { compareTreeOrder } from '../contexts/TreeOrderContext.js';
 import { drawOffscreen } from '../offscreen/draw.js';
-import { beginStep, endStep } from '../frameProfile/frameProfile.js';
+import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { observeSceneCamera, observeSceneCull, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { holdSceneRows, type SceneRows } from '../sceneRows/sceneRows.js';
 import { leaveSlot, showInSlot } from '../sharedTexture.js';
@@ -164,12 +164,12 @@ export class SceneProbes {
     this.markCapturesStale(frame);
     const drawn = layersToCapture(probes, (probe, layer) => !this.isCaptured(probe, layer, frame));
     if (drawn.length > 0) {
-      beginStep(this.renderer, 'Reflection probes');
-      // Each capture of the frame keeps the sky state its faces start from, before any face steps it.
-      const skyState = realTimeSkyState(this.scene);
-      const captureFrame = { ...frame, skyState, bakeAtlasLayers: bake };
-      for (const layer of drawn) this.capture(probes[layer]!, layer, atlas, captureFrame);
-      endStep(this.renderer, 'Reflection probes');
+      withFrameStep(this.renderer, 'Reflection probes', () => {
+        // Each capture of the frame keeps the sky state its faces start from, before any face steps it.
+        const skyState = realTimeSkyState(this.scene);
+        const captureFrame = { ...frame, skyState, bakeAtlasLayers: bake };
+        for (const layer of drawn) this.capture(probes[layer]!, layer, atlas, captureFrame);
+      });
     }
     const captured = probes.filter((probe) => this.captures.has(probe));
     if (drawn.length > 0 || !sameElements(captured, this.packed)) this.pack(captured);

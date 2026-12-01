@@ -89,7 +89,7 @@ function bootstrap(overrides = {}) {
 describe('editor-camera constants mirror the previewer', () => {
   it('matches godotEditorCamera.ts', async () => {
     const { editorCameraDirection, editorCameraPosition, EDITOR_CAMERA_FOV } =
-      await import('../../packages/textscene-core/src/r3f/godotEditorCamera.ts');
+      await import('../../packages/textscene-core/src/r3f/editorView/godotEditorCamera.ts');
     const core = editorCameraDirection();
     expect(EDITOR_CAMERA_DIRECTION[0]).toBeCloseTo(core.x, 6);
     expect(EDITOR_CAMERA_DIRECTION[1]).toBeCloseTo(core.y, 6);
@@ -103,7 +103,8 @@ describe('editor-camera constants mirror the previewer', () => {
 
   it('matches frameSceneBounds.ts’s framing margin', async () => {
     const THREE = await import('three');
-    const { frameSceneBounds } = await import('../../packages/textscene-core/src/r3f/frameSceneBounds.ts');
+    const { frameSceneBounds } =
+      await import('../../packages/textscene-core/src/r3f/editorView/frameSceneBounds.ts');
     const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2)));
     const camera = new THREE.PerspectiveCamera(EDITOR_FOV);
@@ -123,7 +124,7 @@ describe('editor-camera constants mirror the previewer', () => {
     const { DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT } =
       await import('../../packages/textscene-core/src/parser/projectSettingsParser.ts');
     const { FIT_ON_OPEN_2D_STORAGE_KEY: coreKey } =
-      await import('../../packages/textscene-core/src/r3f/components/Canvas2DStage/viewport2d.ts');
+      await import('../../packages/textscene-core/src/r3f/world2D/viewport2d.ts');
     expect(CANVAS_2D_CAPTURE.width).toBe(DEFAULT_VIEWPORT_WIDTH);
     expect(CANVAS_2D_CAPTURE.height).toBe(DEFAULT_VIEWPORT_HEIGHT);
     expect(FIT_ON_OPEN_2D_STORAGE_KEY).toBe(coreKey);
@@ -1014,6 +1015,17 @@ describe('the render wait fits inside the render pass', () => {
     expect(NEVER_SETTLES_CAPTURE_FRAME).toBe(CONVERGENCE_FRAMES + RENDER_WAIT_MAX_FRAMES - 1);
     const wait = bootstrap().split('func _await_rendered')[1].split('\nfunc ')[0];
     expect(wait).toMatch(/while Engine\.get_process_frames\(\) < NEVER_SETTLES_CAPTURE_FRAME:/);
+  });
+
+  it('waits for frame history in the effective environment with --no-previews', () => {
+    const script = bootstrap();
+    const wait = script.split('func _await_rendered')[1].split('\nfunc ')[0];
+
+    expect(wait).toContain('if not (PREVIEWS or IN_GAME) and not _has_frame_history(source):\n\t\treturn');
+    const history = script.split('func _has_frame_history')[1].split('\nfunc ')[0];
+    expect(history).toContain('_environment_in_effect(source)');
+    expect(history).toContain('environment.ssil_enabled');
+    expect(history).toContain('_has_fog_history(source)');
   });
 
   it('holds the quiet window only while every global transform holds still', () => {

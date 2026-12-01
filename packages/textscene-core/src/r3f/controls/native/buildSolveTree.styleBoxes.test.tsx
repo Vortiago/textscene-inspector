@@ -8,7 +8,7 @@ import { renderHook } from '@testing-library/react';
 import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../../../parser/types';
 import { useBuildSolveTree } from './buildSolveTree';
 import { controlNode } from './testing/solveNode';
-import type { StyleBoxTextureData } from './styleBoxTexture';
+import { isStyleBoxTexture } from './parseStyleBox';
 import { defaultStyleBoxesOf } from './defaultThemeRecords';
 import { defaultThemeAt } from '../../../godot/scene/defaultTheme/defaultTheme';
 
@@ -78,9 +78,8 @@ describe('useBuildSolveTree style boxes', () => {
 
   it("keeps a StyleBoxTexture override, resolved against the node's own external-resource scope", () => {
     const boxes = styleBoxesOf(panelWith({ panel: 'SubResource("Texture_x")' }));
-    const box = boxes.panel as { styleBoxKind?: string; texture?: { texture?: string } } | undefined;
-    expect(box?.styleBoxKind).toBe('texture');
-    expect(box?.texture?.texture).toBe('ExtResource("1_tex")');
+    const box = boxes.panel;
+    expect(box && isStyleBoxTexture(box) && box.texture.texture?.ref).toBe('ExtResource("1_tex")');
     expect(boxes.panel!.contentMargin).toEqual({ left: 3, top: 0, right: 0, bottom: 0 });
   });
 
@@ -105,6 +104,6 @@ describe('useBuildSolveTree style boxes', () => {
   });
 });
 
-function textureOf(box: unknown): StyleBoxTextureData | undefined {
-  return (box as { texture?: StyleBoxTextureData } | undefined)?.texture;
+function textureOf(box: ReturnType<typeof styleBoxesOf>[string] | undefined) {
+  return box && isStyleBoxTexture(box) ? box.texture.texture : null;
 }

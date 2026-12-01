@@ -29,17 +29,13 @@ export function nodeReference(ref: string | undefined, scope: SceneResources): S
   return referenceHeldBy(ref, scope, true);
 }
 
-/**
- * `ref` in the tables of the resource that holds it, with no origin: a material slot, a
- * StyleBoxTexture, a TileSet source, a SpriteFrames frame. `isHeldLocally` is false when a holder
- * on the way is not local to scene. The source scan lists each caller.
- */
 export function referenceHeldBy(
   ref: string | undefined,
-  resources: SceneResources,
-  isHeldLocally: boolean
+  resources: SceneResources & { readonly origin?: string },
+  isHeldLocally: boolean,
+  origin = resources.origin
 ): ScopedReference {
-  return { ref, resources, isHeldLocally };
+  return { ref, resources, isHeldLocally, origin };
 }
 
 /** No scene holds a project setting, so its file resolves in no tables and is local to none. */
@@ -69,7 +65,10 @@ export function referenceKey(reference: ScopedReference): string {
   const { ref, origin = '' } = reference;
   const parsed = ref === undefined ? null : parseResourceReference(ref);
   if (parsed?.type === 'SubResource') return subResourcePath(origin, parsed.id);
-  return resolveExtResourcePath(ref, reference.resources.externalResources) ?? `${origin}?${ref ?? ''}`;
+  return (
+    resolveExtResourcePath(ref, reference.resources.externalResources, reference.origin) ??
+    `${origin}?${ref ?? ''}`
+  );
 }
 
 /** The address an error names: a path, `path::id` in another file, or the reference for the scene's own. */

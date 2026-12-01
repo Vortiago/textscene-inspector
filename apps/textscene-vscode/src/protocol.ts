@@ -13,6 +13,10 @@ import type { WireResourcePayload } from './wireCodec';
 export type LoadTscnMessage = {
   type: 'loadTscn';
   content: string;
+  /** The document's `res://` path, which names its sub-resources. Null where no `res://` root holds it. */
+  scenePath: string | null;
+  /** False when the host uses the scene directory as a synthetic project root. */
+  hasProjectFile?: boolean;
 };
 
 /** Successful response to a webview `loadResource` request. */
@@ -26,6 +30,7 @@ export type ResourceLoadErrorMessage = {
   type: 'resourceLoadError';
   requestId: string;
   error: string;
+  notFound?: true;
 };
 
 /** The answer to a webview `listDirectory`: the folder's entries, or null when the workspace has no such folder. */

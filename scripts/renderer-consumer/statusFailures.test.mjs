@@ -6,7 +6,15 @@ const SETTLED = { scriptedNodeCount: 0, hasCurrentCamera: false };
 const PASSING = {
   statusSettled: SETTLED,
   settled: SETTLED,
-  undrawn: [{ path: '/root/Root/Sign', meshTypes: ['FutureMesh'], isEmptyShape: false, shaderErrors: [] }],
+  undrawn: [
+    {
+      path: '/root/Root/Sign',
+      meshTypes: ['FutureMesh'],
+      isEmptyShape: false,
+      shaderErrors: [],
+      hasNoComponent: false,
+    },
+  ],
   heardTextureBuild: true,
   settledAfterWrite: [null, SETTLED],
   idleCalls: 0,

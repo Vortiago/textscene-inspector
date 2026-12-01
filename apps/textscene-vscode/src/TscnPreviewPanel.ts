@@ -5,9 +5,8 @@
  */
 
 import * as vscode from 'vscode';
-import { PROJECT_FILE_NAME } from '@textscene/core/godot';
 import { error as logError, warn } from '@textscene/core/logger';
-import type { HostToWebviewMessage } from './protocol';
+import type { HostToWebviewMessage, LoadTscnMessage } from './protocol';
 import { VSCodeResourceProvider } from './providers/VSCodeResourceProvider';
 import { buildPanelHtml } from './panelHtml';
 import { dispatchWebviewMessage, type WebviewMessageHandlers } from './webviewDispatch';
@@ -16,12 +15,14 @@ import { relayWebviewLog } from './hostLogRelay';
 import { writeClipboard } from './writeClipboard';
 import { encodeResourceResponse } from './wireCodec';
 import { PreviewCaptureQueue, type PreviewCapture } from './previewCaptureQueue';
+import type { WorkspaceResRoots } from './resRoots/workspaceResRoots';
+import { isProjectFile } from './watchPatterns';
 
 export { dispatchWebviewMessage } from './webviewDispatch';
 export type { WebviewMessageHandlers } from './webviewDispatch';
 
 /** What a watcher saw happen to a file. */
-export type FileChange = 'changed' | 'created' | 'deleted';
+export type FileChange = 'changed' | 'created' | 'deleted' | 'created-or-deleted';
 
 export class TscnPreviewPanel {
   public static readonly viewType = 'tscnPreview';
@@ -30,8 +31,10 @@ export class TscnPreviewPanel {
   private readonly _extensionUri: vscode.Uri;
   private _disposables: vscode.Disposable[] = [];
   private _currentResource: vscode.Uri;
-  /** Last text read off disk: both the re-read diff and the ready replay read it. */
-  private _previousContent: string | undefined;
+  /** Last text read off disk, with its `res://` path: both the re-read diff and the ready replay read it. */
+  private _previousLoad: LoadTscnMessage | undefined;
+  /** A scope change reuses the latest text read, including one still in flight. */
+  private _documentText: PromiseLike<string> | undefined;
   /**
    * Written only by `_loadTscnContent`, which takes the next number per read. A save
    * starts two reads (the save event and the watcher), so a read that finishes
@@ -41,11 +44,7 @@ export class TscnPreviewPanel {
   private _onDidDispose: vscode.EventEmitter<void> = new vscode.EventEmitter<void>();
   public readonly onDidDispose: vscode.Event<void> = this._onDidDispose.event;
 
-  /**
-   * Webview-ready handshake. The `useEffect` that installs the webview's `message`
-   * listener runs after `createRoot().render(...)`, so a post sent before it is
-   * dropped. Posts wait on this flag, and `webviewReady` replays `_previousContent`.
-   */
+  /** Posts wait on this flag: one before the webview's listener is dropped. `webviewReady` sets it. */
   private _webviewReady = false;
   /**
    * The visibility last posted to the current document, so a view-state change that leaves it as
@@ -57,12 +56,7 @@ export class TscnPreviewPanel {
   /** Set by a `webviewLoadFailed`, which loads the document once more. Cleared by `webviewReady`. */
   private _hasReloadedDocument = false;
 
-  /**
-   * Cached per panel, so the `res://` root walk and the served `fsPath -> res://`
-   * map (`VSCodeResourceProvider.getServedResPath`) survive across requests and
-   * dependency changes. `update()` discards it when the document changes, and
-   * `handleDependencyChange` when a `project.godot` change moves the `res://` root.
-   */
+  // The provider records served paths so edits can refresh the resources the webview is using.
   private _resourceProvider: VSCodeResourceProvider | null = null;
 
   private readonly _captures = new PreviewCaptureQueue({
@@ -70,7 +64,11 @@ export class TscnPreviewPanel {
     postPing: (pingId) => this._postMessageToWebview({ type: 'capturePing', pingId }),
   });
 
-  public static create(extensionUri: vscode.Uri, resource: vscode.Uri): TscnPreviewPanel {
+  public static create(
+    extensionUri: vscode.Uri,
+    resource: vscode.Uri,
+    roots: WorkspaceResRoots
+  ): TscnPreviewPanel {
     const column = vscode.window.activeTextEditor
       ? vscode.window.activeTextEditor.viewColumn! + 1
       : vscode.ViewColumn.Two;
@@ -87,14 +85,19 @@ export class TscnPreviewPanel {
       }
     );
 
-    return new TscnPreviewPanel(panel, extensionUri, resource);
+    return new TscnPreviewPanel(panel, extensionUri, resource, roots);
   }
 
   public reveal(column?: vscode.ViewColumn): void {
     this._panel.reveal(column);
   }
 
-  public constructor(panel: vscode.WebviewPanel, extensionUri: vscode.Uri, resource: vscode.Uri) {
+  public constructor(
+    panel: vscode.WebviewPanel,
+    extensionUri: vscode.Uri,
+    resource: vscode.Uri,
+    private readonly _roots: WorkspaceResRoots
+  ) {
     this._panel = panel;
     this._extensionUri = extensionUri;
     this._currentResource = resource;
@@ -114,12 +117,9 @@ export class TscnPreviewPanel {
         // A remounted tree has rendered nothing yet, so it hears the visibility again.
         this._postedVisibility = null;
         this._postVisibility();
-        // Every remount, such as a move to another editor group, posts ready with
-        // an empty tree. Replay always, so a ready webview holds the current text:
-        // the `_previousContent` diff swallows a later re-read, which leaves the
-        // preview on "Loading scene…".
-        if (this._previousContent !== undefined) {
-          this._postMessageToWebview({ type: 'loadTscn', content: this._previousContent });
+        // A remount posts ready with an empty tree, and the diff swallows a re-read: replay always.
+        if (this._previousLoad !== undefined) {
+          this._postMessageToWebview(this._previousLoad);
         }
       },
       webviewLoadFailed: (msg) => {
@@ -225,7 +225,11 @@ export class TscnPreviewPanel {
     if (!workspaceFolder) {
       return null;
     }
-    this._resourceProvider = new VSCodeResourceProvider(workspaceFolder.uri, this._currentResource);
+    this._resourceProvider = new VSCodeResourceProvider(
+      this._roots,
+      workspaceFolder.uri,
+      this._currentResource
+    );
     return this._resourceProvider;
   }
 
@@ -245,9 +249,11 @@ export class TscnPreviewPanel {
     if (!provider) {
       return;
     }
-    if (isProjectFile(fileUri) && (await provider.hasResRootMoved())) {
-      this._reloadUnderMovedRoot(provider);
-      return;
+    if (isProjectFile(fileUri)) {
+      const moved = await provider.hasResRootMoved();
+      if (moved) this._reloadUnderMovedRoot(provider);
+      await this._loadTscnContent(this._currentResource, this._documentText);
+      if (moved) return;
     }
     // A file that appeared or went away edits a folder listing, even one never read as a resource. An edit cannot.
     const resPath =
@@ -326,32 +332,44 @@ export class TscnPreviewPanel {
     this._loadDocument();
   }
 
-  private async _loadTscnContent(resource: vscode.Uri) {
+  private async _loadTscnContent(resource: vscode.Uri, text?: PromiseLike<string>) {
     const load = ++this._latestLoad;
     try {
-      const fileContent = await vscode.workspace.fs.readFile(resource);
+      this._documentText =
+        text ?? vscode.workspace.fs.readFile(resource).then((bytes) => new TextDecoder().decode(bytes));
+      const textContent = await this._documentText;
       if (load !== this._latestLoad) {
         return;
       }
-      const textContent = new TextDecoder().decode(fileContent);
-
-      if (this._previousContent === textContent) {
+      const { scenePath, hasProjectFile } = (await this._getResourceProvider()?.documentAddress()) ?? {
+        scenePath: null,
+        hasProjectFile: false,
+      };
+      if (load !== this._latestLoad) {
+        return;
+      }
+      if (
+        this._previousLoad?.content === textContent &&
+        this._previousLoad.scenePath === scenePath &&
+        this._previousLoad.hasProjectFile === hasProjectFile
+      ) {
         return;
       }
 
       // The host sends the full text: the webview re-parses and React reconciles.
-      this._previousContent = textContent;
+      this._previousLoad = { type: 'loadTscn', content: textContent, scenePath, hasProjectFile };
 
       // A tree without its `message` listener yet gets this text from the
       // `webviewReady` replay.
       if (this._webviewReady) {
-        this._postMessageToWebview({ type: 'loadTscn', content: textContent });
+        this._postMessageToWebview(this._previousLoad);
       }
     } catch (error) {
       // A later read decides what the preview shows, so its result is the one to report.
       if (load !== this._latestLoad) {
         return;
       }
+      this._documentText = undefined;
       vscode.window.showErrorMessage(
         `Failed to load TSCN file: ${error instanceof Error ? error.message : 'Unknown error'}`
       );
@@ -371,6 +389,15 @@ export class TscnPreviewPanel {
       }
 
       const content = await provider.loadResource(resourcePath, resourceType, maxBytes);
+      if (content === null) {
+        this._postMessageToWebview({
+          type: 'resourceLoadError',
+          requestId,
+          error: `File not found: ${resourcePath}`,
+          notFound: true,
+        });
+        return;
+      }
       const payload = encodeResourceResponse(content);
 
       this._postMessageToWebview({
@@ -408,9 +435,4 @@ export class TscnPreviewPanel {
     if (this._disposed) return;
     this._panel.webview.postMessage(message);
   }
-}
-
-/** Whether `fileUri` names a `project.godot`, whose directory is the `res://` root. */
-function isProjectFile(fileUri: vscode.Uri): boolean {
-  return fileUri.path.split('/').pop() === PROJECT_FILE_NAME;
 }

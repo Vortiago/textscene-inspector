@@ -22,7 +22,7 @@ import {
   CanvasFrameStepsProvider,
   createCanvasFrameSteps,
   useRecordWriter,
-} from '../components/Canvas2DStage/canvasFrameSequence';
+} from '../world2D/canvasFrameSequence';
 
 const WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 const NIGHT: Rgba = { r: 0.2, g: 0.3, b: 0.6, a: 1 };

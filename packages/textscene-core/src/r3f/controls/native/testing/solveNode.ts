@@ -5,12 +5,14 @@
  *     const n: SolveNode = { ...solveNode(), path: 'L', node: controlNode('L', 'Label') };
  */
 
+import { styleBoxesOn } from '../themeItems';
+import { staticSnapshot } from '../../../../resources/reading/staticSnapshot.testkit';
 import type { TscnNode } from '../../../../parser/types';
 import type { ControlProperties } from '../../../../nodes/2d/ui/control/types';
 import { NO_PROJECT_FONTS, type ProjectFonts } from '../../../../resources/fonts/font/projectFonts';
 import { defaultThemeAt } from '../../../../godot/scene/defaultTheme/defaultTheme';
 import type { SolveNode } from '../solveTree';
-import { settledFontsOf } from '../text/useSettledFont';
+import { testSettledFonts } from './testSettledFonts';
 import { canvasItemFieldsOf } from '../../../canvasItemPass/canvasItemFields';
 import {
   CHAIN_START_INHERITANCE,
@@ -61,6 +63,7 @@ export function solveNode(): Pick<
   | 'fontOverrides'
   | 'labelSettings'
   | 'labelSettingsFont'
+  | 'readStyleBoxes'
   | 'themeChain'
   | 'projectFonts'
   | 'settledFonts'
@@ -86,9 +89,10 @@ export function solveNode(): Pick<
     labelSettings: null,
     labelSettingsFont: null,
     themeChain: NO_THEME_CHAIN,
+    readStyleBoxes: styleBoxesOn(staticSnapshot({})),
     projectFonts: NO_PROJECT_FONTS,
     // The store a component rendered with no resource loader reads, so a node and its painter agree.
-    settledFonts: settledFontsOf(null),
+    settledFonts: testSettledFonts(),
     colors: NO_COLORS,
     constants: NO_CONSTANTS,
     icons: NO_ICONS,

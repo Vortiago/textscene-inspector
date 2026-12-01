@@ -16,7 +16,7 @@ import { writeSunShadowUniforms } from './directionalShadow/sunShadowUniforms.js
 import { OmniShadowCopy } from './positionalShadow/omniShadowCopy.js';
 import { positionalShadowAtlas, positionalShadowAtlasBuild } from './positionalShadow/shadowAtlasTarget.js';
 import { perObject } from '../utils/perObject.js';
-import { beginStep, countShadowDraws, endStep } from './frameProfile/frameProfile.js';
+import { countShadowDraws, withFrameStep } from './frameProfile/frameProfile.js';
 import type { RenderStep } from './frameProfile/frameStats.js';
 
 /**
@@ -105,24 +105,24 @@ function readersOf(renderer: THREE.WebGLRenderer): Readers {
     const areas = draws ? collected(lights, isSlottedAreaLight) : NO_LIGHTS;
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
     const isTimed = draws && lights.length > 0 && !isReading;
-    if (isTimed) beginStep(renderer, 'Shadows');
-    allocatePositionalShadowAtlas(renderer);
-    // One whole clear of the positional atlas, unless an omni light keeps an earlier pass's slot.
-    const clearsPositionalWhole = !lights.some(keepsOmniSlot);
-    threePass.draw(lights, scene, camera);
-    sunAtlasClear.start();
-    if (clearsPositionalWhole) positionalAtlasClear.start();
-    try {
-      drawProjectedShadows(threePass, projected, scene, camera);
-      drawAreaShadows(threePass, areas, scene, camera);
-    } finally {
-      // Off in the reverse order, so each hook finds its own clear on top.
-      positionalAtlasClear.end();
-      sunAtlasClear.end();
-    }
-    // After the slot draws, whose clear erases a copy. Godot copies first: render_forward_clustered.cpp:2722.
-    copyOmniShadows(renderer, copy, copied);
-    if (isTimed) endStep(renderer, 'Shadows');
+    withFrameStep(renderer, isTimed ? 'Shadows' : null, () => {
+      allocatePositionalShadowAtlas(renderer);
+      // One whole clear of the positional atlas, unless an omni light keeps an earlier pass's slot.
+      const clearsPositionalWhole = !lights.some(keepsOmniSlot);
+      threePass.draw(lights, scene, camera);
+      sunAtlasClear.start();
+      if (clearsPositionalWhole) positionalAtlasClear.start();
+      try {
+        drawProjectedShadows(threePass, projected, scene, camera);
+        drawAreaShadows(threePass, areas, scene, camera);
+      } finally {
+        // Off in the reverse order, so each hook finds its own clear on top.
+        positionalAtlasClear.end();
+        sunAtlasClear.end();
+      }
+      // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
+      copyOmniShadows(renderer, copy, copied);
+    });
     if (isReading) {
       readMaps(readers, scene, camera);
     } else {
@@ -169,9 +169,9 @@ function readMapsTimed(
   camera: THREE.Camera
 ): void {
   if (!readers.has(scene)) return;
-  beginStep(renderer, READ_STEP);
-  readMaps(readers, scene, camera);
-  endStep(renderer, READ_STEP);
+  withFrameStep(renderer, READ_STEP, () => {
+    readMaps(readers, scene, camera);
+  });
 }
 
 /** Copies each light's cube into the atlas. Each copy leaves the render target as it found it. */

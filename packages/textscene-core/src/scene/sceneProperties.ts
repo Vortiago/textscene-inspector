@@ -1,29 +1,33 @@
-import type { ParsedScene } from '../core/SceneGraph.js';
+import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import type { TscnExternalResource } from '../parser/types.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
 import * as logger from '../logger.js';
-import { findSubResource } from '../resources/SubResourceResolver.js';
+import { writtenSceneGraph } from './writtenScene.js';
+import type { PropertyAccess } from './loadPropertyAccess.js';
 import { parseSubResourcePath, subResourcePath } from '../resources/subResourcePath.js';
 import type { DerivedProperties, NodeReader, NodeReads } from './derived/derivedProperty.js';
+import type { ListedReads } from './listed/listedProperties.js';
 import type { ContainerVisibility, SceneTreeNode } from './sceneRuntime.js';
 import { WriteStore, type SceneWrites } from './sceneWrites.js';
 import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
 
-/** The class table and the defaults: hundreds of kB, so they load on the first `get` or `set`. */
-export type PropertyAccess = typeof import('./propertyAccess.js');
-
-export function loadPropertyAccess(): Promise<PropertyAccess> {
-  return import('./propertyAccess.js');
-}
-
 /** The id prefix of a file `scene.load` gave, which no Godot-written id starts with. */
 const LOADED_ID_PREFIX = 'textscene_load_';
+
+/** The inputs and result of the most recent write replay. */
+interface WrittenGraph {
+  readonly parsed: SceneGraph;
+  readonly writes: SceneWrites;
+  readonly resources: readonly TscnExternalResource[];
+  readonly result: SceneGraph;
+}
 
 /** The host's reads and writes of the properties of the scene's nodes, by live path. */
 export class SceneProperties {
   private readonly store = new WriteStore();
+  private written: WrittenGraph | null = null;
   /** Written only by `derivedAt`, keyed by live path with its class, since a load can seat another class. */
   private readonly derived = new Map<string, { type: string; properties: DerivedProperties | null }>();
   /** Written only by `unknownProperty`: each name warned of, once for the scene's life. */
@@ -37,30 +41,45 @@ export class SceneProperties {
     private readonly rootScenePath: string,
     private readonly rootScene: () => ParsedScene | undefined,
     private readonly treeNode: (livePath: string) => SceneTreeNode | null,
-    /** The node in the tree of the written scene, where a container's sort reads the writes. */
-    private readonly writtenTreeNode: (livePath: string) => SceneTreeNode | null
+    /** The node in the written scene's tree, where a container's sort and a live pass read the writes. */
+    private readonly writtenTreeNode: (livePath: string) => SceneTreeNode | null,
+    /** The resource a path names, as a class's `_get` loads it. */
+    private readonly resource: ListedReads['resource']
   ) {}
 
   writes(): SceneWrites {
     return this.store.current();
   }
 
-  /** The files the writes name, which the written graph adds to the root scene's own. */
-  resources(): readonly TscnExternalResource[] {
-    return this.loadedList;
+  writtenGraph(parsed: SceneGraph): SceneGraph {
+    const writes = this.writes();
+    const resources = this.loadedList;
+    const last = this.written;
+    if (last?.parsed === parsed && last.writes === writes && last.resources === resources) return last.result;
+    const result = writtenSceneGraph(parsed, writes, resources);
+    this.written = { parsed, writes, resources, result };
+    return result;
   }
 
   clear(): void {
+    this.written = null;
     this.store.clear();
     this.derived.clear();
     this.loaded.clear();
     this.loadedList = [];
   }
 
-  get(access: PropertyAccess, livePath: string, node: SceneTreeNode, property: string): SceneValue | null {
+  async get(
+    access: PropertyAccess,
+    livePath: string,
+    node: SceneTreeNode,
+    property: string
+  ): Promise<SceneValue | null> {
     const derived = this.derivedAt(access, livePath, node);
-    const outcome = access.resolveGet(node, property, derived, this.readsAt(access, livePath, node));
+    const reads = this.readsAt(access, livePath, node);
+    const outcome = await access.resolveGet(node, property, derived, reads, this.resource);
     if (outcome.kind === 'unknown') return this.unknownProperty(node, property, null);
+    if (outcome.kind === 'refused') return null;
     if (outcome.kind === 'unported') throw unportedProperty(property, outcome.declaredBy);
     return sceneValueOf(this.sortedValue(livePath, property) ?? outcome.value);
   }
@@ -140,13 +159,14 @@ export class SceneProperties {
     return parent && this.readerAt(access, parentPath, parent);
   }
 
-  /** A node's properties as `get` answers them, with undefined where `get` would refuse. */
+  /** A node's ClassDB and derived properties as `get` answers them, undefined for any other name. */
   private readerAt(access: PropertyAccess, livePath: string, node: SceneTreeNode): NodeReader {
     return {
       type: node.type,
       get: (property) => {
         const derived = this.derivedAt(access, livePath, node);
-        const outcome = access.resolveGet(node, property, derived, this.readsAt(access, livePath, node));
+        const reads = this.readsAt(access, livePath, node);
+        const outcome = access.resolveClassGet(node, property, derived, reads);
         return outcome.kind === 'value' ? outcome.value : undefined;
       },
       parent: () => this.parentReader(access, livePath),
@@ -160,6 +180,7 @@ export class SceneProperties {
       written: this.writes().get(livePath) ?? {},
       nodeReading: { classExists, resourceOf: (kind, id) => node.resourceOf(kind, id) },
       writtenReading: { classExists, resourceOf: (kind, id) => this.rootResourceOf(kind, id) },
+      placedProperty: (property) => this.writtenTreeNode(livePath)?.placedProperty(property),
     });
   }
 
@@ -170,14 +191,6 @@ export class SceneProperties {
       logger.warn(`expected a property of ${node.type}, got "${property}": the class has no such property`);
     }
     return answer;
-  }
-
-  /** The class of the root scene's sub-resource that `path` names, or null for any other path. */
-  subResourceClass(path: string): string | null {
-    const { filePath, subResourceId } = parseSubResourcePath(path);
-    if (subResourceId === undefined || filePath !== this.rootScenePath) return null;
-    const scene = this.rootScene();
-    return (scene && findSubResource(scene.internalResources, subResourceId)?.type) ?? null;
   }
 
   /** The resource an id of the host's writes names: a file `scene.load` gave, else one of the root scene. */

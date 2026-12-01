@@ -1,8 +1,3 @@
-/**
- * The strict parser's `ParseObserver`: it collects every syntax and format error as a `ParseError`, checks each
- * `[node]` heading, runs the registered property validators and records the lines and heading reads the linter needs.
- */
-
 import type { ParseObserver } from '../../parser/TscnParserCore.js';
 import type { BuiltSection } from '../../parser/types.js';
 import type { ParseError, SectionLines } from '../types.js';
@@ -45,9 +40,10 @@ export function strictObserver(): StrictObserver {
       });
     },
 
-    onSectionStart: (heading, section, line) => {
-      reads.read(heading, line);
-      lines.start();
+    onSectionStart: (heading, section, line, columns) => {
+      const column = columns.start + 1;
+      reads.read(heading, line, column);
+      lines.start(column);
       if (section !== 'node') {
         owner = sectionOwnerOf(heading, section);
         return;
@@ -58,6 +54,7 @@ export function strictObserver(): StrictObserver {
       instanced.record(heading, isRoot);
       const context = {
         line,
+        column,
         isRoot,
         owner: nodeOwner,
         hasInstancedAncestor: instanced.hasInstancedAncestor,
@@ -67,7 +64,7 @@ export function strictObserver(): StrictObserver {
 
     onProperty: (property) => {
       // The key the scan stores the value under, so a reader of the bag finds the line.
-      lines.record(property.stored.key, property.line);
+      lines.record(property.stored.key, property.line, property.column + 1);
       const error = propertyRefusal(property);
       if (error) errors.push({ ...error, ...owner });
     },

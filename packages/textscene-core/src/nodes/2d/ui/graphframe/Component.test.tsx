@@ -8,7 +8,9 @@ import * as THREE from 'three';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { parseStyleBox } from '../../../../r3f/controls/native/parseStyleBox';
+import { staticSnapshot } from '../../../../resources/reading/staticSnapshot.testkit';
+import { referenceIn } from '../../../../resources/reading/scopedReference.testkit';
+import { STYLE_BOX } from '../../../../resources/styles/stylebox/kind';
 import { drawnStyleBox } from '../../../../r3f/controls/native/testing/drawnStyleBox';
 import { painterEnv } from '../../../../r3f/controls/native/testing/painterProps';
 import {
@@ -64,24 +66,26 @@ function texturePanel(properties: Partial<GraphFrameProperties> = {}): SolveNode
     ...n,
     styleBoxes: {
       ...n.styleBoxes,
-      panel: parseStyleBox(
-        'SubResource("frame")',
-        [{ id: '1', path: 'res://frame.png', type: 'Texture2D' }],
-        [
-          {
-            id: 'frame',
-            type: 'StyleBoxTexture',
-            data: {
-              texture: 'ExtResource("1")',
-              texture_margin_left: '4',
-              texture_margin_top: '4',
-              texture_margin_right: '4',
-              texture_margin_bottom: '4',
+      panel: staticSnapshot({}).read(
+        referenceIn(
+          'SubResource("frame")',
+          [{ id: '1', path: 'res://frame.png', type: 'Texture2D' }],
+          [
+            {
+              id: 'frame',
+              type: 'StyleBoxTexture',
+              data: {
+                texture: 'ExtResource("1")',
+                texture_margin_left: '4',
+                texture_margin_top: '4',
+                texture_margin_right: '4',
+                texture_margin_bottom: '4',
+              },
             },
-          },
-        ],
-        true
-      )!,
+          ]
+        ),
+        STYLE_BOX
+      ).value!,
     },
   };
 }

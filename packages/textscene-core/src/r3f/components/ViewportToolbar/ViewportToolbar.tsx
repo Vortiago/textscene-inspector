@@ -5,24 +5,16 @@ import {
   SHOW_STORAGE_KEYS,
   isPersistedShowKey,
   VIEWPORT_MODE_STORAGE_KEY,
-  type ViewportMode,
-} from '../../contexts/ViewportModeContext.js';
+} from '../ViewportMode/ViewportModeContext.js';
+import type { ViewportMode } from '../../viewportMode.js';
 import { RUNNING_GAME_SHOW, type ViewShow } from '../../viewShow/viewShow.js';
-import {
-  useIsFreelookAvailable,
-  useIsFreelookToggled,
-  useOptionalViewportActions,
-} from '../../contexts/ViewportActionsContext.js';
-import { useOptionalHierarchy } from '../../contexts/HierarchyContext.js';
 import { writePersisted } from '../../hooks/usePersistedState.js';
-import { useLiveSceneNodes } from '../../useLiveSceneTree.js';
-import {
-  PREVIEW_ENVIRONMENT_YIELD_TYPE,
-  PREVIEW_SUN_YIELD_TYPE,
-  YIELDS_A_PREVIEW,
-} from '../../preview/godotPreviewLighting.js';
+import type { Scene } from '../../../scene/openScene.js';
+import { NOTHING_YIELDED, useScenePreviewYield, type ScenePreviewYield } from './scenePreviewYield.js';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import type { CanvasView } from '../../TscnCanvas.js';
+import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
+import { useHeardFreelook } from '../TscnPreviewShell/previewViewStatus.js';
 import { captureWhenSettled } from '../TscnPreviewShell/viewSettle.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import * as logger from '../../../logger.js';
@@ -50,8 +42,8 @@ interface DisplayToggleState {
   setShowKey: (key: keyof ViewShow, on: boolean) => void;
   frameOnOpen: boolean;
   setFrameOnOpen: (frame: boolean) => void;
-  sceneHasSun: boolean;
-  sceneHasEnvironment: boolean;
+  /** Null while the scene read is pending. */
+  previewYield: ScenePreviewYield | null;
 }
 
 const NO_EFFECT_IN_GAME_TITLE = 'No effect in the In-game view, which draws as the game does';
@@ -71,16 +63,18 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
     };
     return key in RUNNING_GAME_SHOW ? editorOnly(toggle) : toggle;
   };
-  // A preview the scene supplies its own of is disabled and unchecked, as Godot's button (ADR-0025).
+  // Disabled and unchecked once the scene supplies its own (ADR-0025), and disabled while that is unknown.
   const ofPreview = (
     key: 'previewSun' | 'previewEnvironment',
     label: string,
-    isYielded: boolean,
-    titles: { yielded: string; shown: string }
+    isYielded: boolean | null,
+    titles: { yielded: string; shown: string; pending: string }
   ): DisplayToggle => {
+    if (isYielded === null) return { ...ofShow(key, label, titles.pending), disabled: true };
     const toggle = ofShow(key, label, isYielded ? titles.yielded : titles.shown);
     return isYielded ? { ...toggle, checked: false, disabled: true } : toggle;
   };
+  const { previewYield } = state;
   return [
     ofShow(
       'gizmos',
@@ -104,13 +98,15 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
           }),
           ofShow('grid', 'Grid', 'Show a ground-plane reference grid'),
           ofShow('fog', 'Fog', "Draw the Environment's depth and volumetric fog. Off skips the fog passes."),
-          ofPreview('previewSun', 'Preview Sun', state.sceneHasSun, {
+          ofPreview('previewSun', 'Preview Sun', previewYield?.sceneHasSun ?? null, {
             yielded: 'Scene contains DirectionalLight3D. Preview disabled.',
             shown: "Godot's editor preview sun, for a scene with no light of its own",
+            pending: 'Checking the scene for a DirectionalLight3D',
           }),
-          ofPreview('previewEnvironment', 'Preview Sky', state.sceneHasEnvironment, {
+          ofPreview('previewEnvironment', 'Preview Sky', previewYield?.sceneHasEnvironment ?? null, {
             yielded: 'Scene contains WorldEnvironment. Preview disabled.',
             shown: "Godot's editor preview sky, for a scene with no environment of its own",
+            pending: 'Checking the scene for a WorldEnvironment',
           }),
         ]),
   ];
@@ -140,25 +136,25 @@ function download(file: Blob, filename: string): void {
 }
 
 export interface ViewportToolbarProps {
-  /** The mounted view, or null while none is: Screenshot saves its image. */
-  view: Pick<ViewAnswers, 'captureImage' | 'settled'> | null;
+  /** Null while no view is mounted. The camera buttons move its editor camera. */
+  view: Pick<CanvasView, 'captureImage' | 'settled' | 'editorCamera'> | null;
+  /** The preview toggles read its nodes. */
+  scene: Scene;
+  /** Whether the scene's text parses, so Reset Camera and Screenshot have a scene to act on. */
+  hasScene: boolean;
 }
 
-export function ViewportToolbar({ view }: ViewportToolbarProps) {
+export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps) {
   const { mode, setMode, show, setShow, frameOnOpen, setFrameOnOpen } = useViewportMode();
-  const camera = useOptionalViewportActions();
-  const isFreelookToggled = useIsFreelookToggled();
-  const isFreelookAvailable = useIsFreelookAvailable() ?? false;
+  // Both: the view's camera follows a mode switch one render after the toolbar does.
+  const camera = mode === '3D' && view?.editorCamera?.type === 'Camera3D' ? view.editorCamera : null;
+  const freelook = useHeardFreelook();
   const preview = usePreviewCamera();
   const isPreviewing = (preview?.camera ?? null) !== null;
-  const hierarchy = useOptionalHierarchy();
-  const sceneLoaded = Boolean(hierarchy?.sceneGraph);
 
   // Godot disables a preview button, with the reason in its label, once the
   // scene supplies its own, so no preview doubles the scene's light (ADR-0025).
-  const yielding = useLiveSceneNodes(YIELDS_A_PREVIEW);
-  const sceneHasSun = yielding.some((entry) => entry.node.type === PREVIEW_SUN_YIELD_TYPE);
-  const sceneHasEnvironment = yielding.some((entry) => entry.node.type === PREVIEW_ENVIRONMENT_YIELD_TYPE);
+  const sceneYield = useScenePreviewYield(scene);
 
   const [isCapturing, setIsCapturing] = useState(false);
   function handleScreenshot() {
@@ -188,38 +184,37 @@ export function ViewportToolbar({ view }: ViewportToolbarProps) {
     setShowKey: handleShowChange,
     frameOnOpen,
     setFrameOnOpen: handleFrameOnOpenChange,
-    sceneHasSun,
-    sceneHasEnvironment,
+    previewYield: hasScene ? sceneYield : NOTHING_YIELDED,
   });
 
   return (
     <div className={styles.toolbar} role="toolbar" aria-label="Viewport controls">
       {/* Reset Camera orbits in 3D, so it hides in 2D. */}
-      {mode === '3D' && camera && (
+      {camera && (
         <button
           type="button"
           className={styles.resetButton}
           onClick={() => {
             preview?.endPreview();
-            camera.resetCamera();
+            camera.call('reset').catch(warnOfCameraFailure);
           }}
-          disabled={!sceneLoaded}
+          disabled={!hasScene}
           data-testid="reset-camera-button"
           title="End any camera preview and return the editor camera to the default view"
         >
           Reset Camera
         </button>
       )}
-      {/* Present once a 3D canvas has registered its freelook, so it hides in 2D too. */}
-      {mode === '3D' && camera && isFreelookToggled !== null && (
+      {/* Present once the view reports a 3D canvas's freelook, so it hides in 2D too. */}
+      {camera && freelook && (
         <button
           type="button"
-          className={isFreelookToggled ? `${styles.freelookButton} ${styles.active}` : styles.freelookButton}
-          onClick={camera.toggleFreelook}
-          disabled={isPreviewing || !isFreelookAvailable}
-          aria-pressed={isFreelookToggled}
+          className={freelook.isToggled ? `${styles.freelookButton} ${styles.active}` : styles.freelookButton}
+          onClick={() => void camera.set('freelook', !freelook.isToggled).catch(warnOfCameraFailure)}
+          disabled={isPreviewing || !freelook.isAvailable}
+          aria-pressed={freelook.isToggled}
           data-testid="freelook-button"
-          title={freelookTitle(isPreviewing, isFreelookAvailable)}
+          title={freelookTitle(isPreviewing, freelook.isAvailable)}
         >
           Freelook
         </button>
@@ -229,7 +224,7 @@ export function ViewportToolbar({ view }: ViewportToolbarProps) {
           type="button"
           className={styles.resetButton}
           onClick={handleScreenshot}
-          disabled={!sceneLoaded || isCapturing}
+          disabled={!hasScene || isCapturing}
           data-testid="screenshot-button"
           title="Save the current view as a PNG"
         >

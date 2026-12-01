@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { beginStep, endStep, recordFrames, startFrameCount, type FrameProfile } from './frameProfile';
+import { recordFrames, withFrameStep, startFrameCount, type FrameProfile } from './frameProfile';
 import type { FrameRecording } from './frameStats';
 import { addDrawGpuTime, DrawSources, Recording, timeEachDraw } from './frameRecording';
 import {
@@ -77,9 +77,7 @@ describe('recordFrames', () => {
     runFrames(profile, 0, 3, () => clock.advance(9));
     const recorded = recordFrames({ frames: 4 });
     runFrames(profile, 3, 4, () => {
-      beginStep(renderer, 'Shadows');
-      clock.advance(3);
-      endStep(renderer, 'Shadows');
+      withFrameStep(renderer, 'Shadows', () => clock.advance(3));
     });
     const [recording] = await recorded;
     expect(recording).toMatchObject({ frames: 4, frameMs: FRAME_INTERVAL_MS, cpuMs: 3 });
@@ -205,14 +203,12 @@ describe('recordFrames with draws', () => {
     const depth = new THREE.MeshDepthMaterial();
     const recorded = recordFrames({ frames: 2, draws: true });
     runFrames(profile, 0, 3, () => {
-      beginStep(renderer, 'Scene draw');
-      draw(renderer, floor, lit);
-      draw(renderer, floor, lit);
-      draw(renderer, wall, lit);
-      beginStep(renderer, 'Shadows');
-      draw(renderer, wall, depth);
-      endStep(renderer, 'Shadows');
-      endStep(renderer, 'Scene draw');
+      withFrameStep(renderer, 'Scene draw', () => {
+        draw(renderer, floor, lit);
+        draw(renderer, floor, lit);
+        draw(renderer, wall, lit);
+        withFrameStep(renderer, 'Shadows', () => draw(renderer, wall, depth));
+      });
       gpu.resolve();
     });
     const [recording] = await recorded;
@@ -272,9 +268,7 @@ describe('recordFrames with draws', () => {
     const profile = timed(renderer);
     const recorded = recordFrames({ frames: 2, draws: true });
     runFrames(profile, 0, 3, () => {
-      beginStep(renderer, 'Shadows');
-      renderer.clear();
-      endStep(renderer, 'Shadows');
+      withFrameStep(renderer, 'Shadows', () => renderer.clear());
       gpu.resolve();
     });
     const [recording] = await recorded;

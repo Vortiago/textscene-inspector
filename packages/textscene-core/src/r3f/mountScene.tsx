@@ -3,18 +3,24 @@ import { createRoot } from 'react-dom/client';
 import * as logger from '../logger.js';
 import type { Scene } from '../scene/openScene.js';
 import type { NodeHandle } from '../scene/nodeHandle.js';
-import { TscnCanvas, type TscnCanvasMode } from './TscnCanvas.js';
-import { TscnSceneProvider } from './TscnSceneProvider.js';
+import { TscnCanvas } from './TscnCanvas.js';
+import type { ViewportMode } from './viewportMode.js';
 import { assertCameraPath } from './viewCamera.js';
 import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
 import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from './viewShow/viewShow.js';
+import {
+  createEditorCameras,
+  withEditorView,
+  type EditorViewAnswers,
+} from './editorView/editorCamera/editorCameras.js';
+import { EditorCamerasProvider } from './editorView/editorCamera/EditorCamerasContext.js';
 
 export interface ViewOptions {
   /** `in-game` by default. */
-  mode?: TscnCanvasMode;
+  mode?: ViewportMode;
   /** `false` draws only the frames a load, a settle or a capture needs. `true` by default. */
   visible?: boolean;
   /** The 3D mode's Camera3D, by path from the scene's root. `null`, the default, is the editor camera. */
@@ -34,7 +40,7 @@ type MountedOptions = Omit<ViewOptions, 'show'> &
   Required<Pick<ViewOptions, 'mode' | 'visible' | 'camera'>> & { show: ViewShow };
 
 /** `settled` rejects for a failed mount and after a dispose. */
-export interface View extends ViewAnswers {
+export interface View extends ViewAnswers, EditorViewAnswers {
   /** Changes only the keys given a value, in `show` too. A `settled` from before a switch waits for it. */
   update(options: ViewOptions): void;
   /** The scene stays open for another view. */
@@ -46,6 +52,7 @@ const DEFAULT_OPTIONS: MountedOptions = { mode: 'in-game', visible: true, camera
 export function mountScene(element: HTMLElement, scene: Scene, options: ViewOptions = {}): View {
   let current = withGiven(DEFAULT_OPTIONS, checked(scene, options));
   const store = createViewStatusStore();
+  const cameras = createEditorCameras();
   // Aborts with the reason the view will never settle: a failed mount, or the dispose.
   const ending = new AbortController();
   let isDisposed = false;
@@ -57,25 +64,24 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
   });
   const render = () =>
     root.render(
-      <TscnSceneProvider scene={scene}>
-        <ViewStatusProvider store={store}>
-          <TscnCanvas {...current} />
-        </ViewStatusProvider>
-      </TscnSceneProvider>
+      <ViewStatusProvider store={store}>
+        <EditorCamerasProvider cameras={cameras}>
+          <TscnCanvas scene={scene} {...current} />
+        </EditorCamerasProvider>
+      </ViewStatusProvider>
     );
   render();
-  const answers = viewAnswers({
-    scene,
-    store,
-    ending: ending.signal,
-    lookedThrough: () => (current.mode === '3D' ? current.camera : null),
-  });
-  return {
-    get settled() {
-      return answers.settled;
-    },
-    captureImage: answers.captureImage,
-    status: answers.status,
+  const answers = withEditorView(
+    viewAnswers({
+      scene,
+      store,
+      ending: ending.signal,
+      lookedThrough: () => (current.mode === '3D' ? current.camera : null),
+    }),
+    cameras,
+    () => current.mode
+  );
+  const lifecycle: Pick<View, 'update' | 'dispose'> = {
     update(next) {
       if (isDisposed) throw new Error('expected a mounted view to update, got a disposed one');
       current = withGiven(current, checked(scene, next));
@@ -92,9 +98,11 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
       const canvases = [...element.querySelectorAll('canvas')];
       root.unmount();
       ending.abort(new Error('expected the view to settle before its dispose'));
+      cameras.end(new Error('expected a mounted view, got a disposed one'));
       canvases.forEach(loseContext);
     },
   };
+  return Object.assign(answers, lifecycle);
 }
 
 // A key set to `undefined` keeps its value, as if `given` left it out. `null` is a value.

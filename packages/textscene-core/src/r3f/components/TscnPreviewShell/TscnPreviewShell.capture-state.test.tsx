@@ -10,7 +10,7 @@ import type {
   ViewStatus,
   ViewStatusStore,
 } from '../../viewStatus/viewStatus';
-import { useOptionalHierarchy } from '../../contexts/HierarchyContext';
+import type { Scene } from '../../../scene/openScene';
 import { ViewStatusProvider, useViewStatusStore } from '../../viewStatus/ViewStatusContext';
 import { StatusChangeReporter } from '../../viewStatus/StatusChangeReporter';
 import type { PendingSceneWork } from '../../sceneWork';
@@ -69,18 +69,17 @@ vi.mock('../../TscnCanvas', () => ({
       <StubCanvas {...props} />
     </ViewStatusProvider>
   ),
-  TscnSceneContents: () => null,
 }));
 
 interface StubProps {
+  scene: Scene;
   mode?: string;
   onStatusChange?: (status: ViewStatus) => void;
   ref?: Ref<ViewAnswers>;
 }
 
-function StubCanvas({ mode = '3D', onStatusChange, ref }: StubProps) {
+function StubCanvas({ scene, mode = '3D', onStatusChange, ref }: StubProps) {
   const store = useViewStatusStore()!;
-  const scene = useOptionalHierarchy()!.scene!;
   viewStore = store;
   viewScene = scene;
   // A switch replaces the stage, which leaves the status and attaches again.

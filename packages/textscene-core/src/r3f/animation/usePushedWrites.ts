@@ -16,6 +16,7 @@ import { clipTimeOf, isOnReturnPass } from './actionHelpers';
  */
 export interface PushedClip<T> {
   name: string;
+  advanceHeld?: (publish: (key: string, value: T) => void, release?: (key: string) => void) => void;
   sample: (time: number, out: Map<string, T>, isReturnPass: boolean) => void;
 }
 
@@ -46,6 +47,21 @@ export function usePushedWrites<T>(
     sampledAt.current = null;
   }, [store]);
 
+  const publishHeld = useCallback(
+    (key: string, value: T) => {
+      written.current.set(key, value);
+      store.set(key, value);
+    },
+    [store]
+  );
+
+  const releaseHeld = useCallback(
+    (key: string) => {
+      if (written.current.delete(key)) store.set(key, null);
+    },
+    [store]
+  );
+
   useFrame(() => {
     const action = clip ? actionsRef.current.get(clip.name) : undefined;
     if (!clip || !isPlaying || !action) {
@@ -56,7 +72,10 @@ export function usePushedWrites<T>(
     // on the values it wrote.
     const time = clipTimeOf(action);
     const isReturnPass = isOnReturnPass(action);
-    if (time === sampledAt.current && isReturnPass === sampledReturnPass.current) return;
+    if (time === sampledAt.current && isReturnPass === sampledReturnPass.current) {
+      clip.advanceHeld?.(publishHeld, releaseHeld);
+      return;
+    }
     sampledAt.current = time;
     sampledReturnPass.current = isReturnPass;
     const now = sampled.current;
@@ -78,5 +97,5 @@ export function usePushedWrites<T>(
   useEffect(() => {
     sampledAt.current = null;
   }, [clip]);
-  useEffect(() => release, [release]);
+  useEffect(() => release, [release, clip?.name]);
 }

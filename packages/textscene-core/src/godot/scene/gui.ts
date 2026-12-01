@@ -6,7 +6,7 @@
  * property's hint or its constant prints.
  */
 
-import { enumNamesByValue, relabelEnumNames } from '../classdb/enumNames.js';
+import { enumNamesByValue, relabelEnumNames, type EnumValue } from '../classdb/enumNames.js';
 
 /**
  * `TextureRect::ExpandMode` (`texture_rect.h:39-46`, bound at `texture_rect.cpp:153-158`). The labels
@@ -33,6 +33,13 @@ export const AxisStretchMode = {
   TILE: 1,
   TILE_FIT: 2,
 } as const;
+
+/** A stored axis stretch mode, with an absent or unknown value read as `STRETCH`. */
+export function axisStretchModeOf(value: number | undefined): EnumValue<typeof AxisStretchMode> {
+  return value === AxisStretchMode.TILE || value === AxisStretchMode.TILE_FIT
+    ? value
+    : AxisStretchMode.STRETCH;
+}
 
 export const AXIS_STRETCH_MODE_NAMES = relabelEnumNames(
   enumNamesByValue(AxisStretchMode),

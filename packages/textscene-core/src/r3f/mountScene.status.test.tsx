@@ -41,10 +41,19 @@ describe('the status of a mounted view', () => {
 
     expect(view.status()).toEqual({
       settled: null,
-      pending: { textures: 0, fonts: 0 },
+      pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
       frame: null,
-      undrawn: [{ path: '/root/Main', meshTypes: ['EditorMesh'], isEmptyShape: false, shaderErrors: [] }],
+      undrawn: [
+        {
+          path: '/root/Main',
+          meshTypes: ['EditorMesh'],
+          isEmptyShape: false,
+          shaderErrors: [],
+          hasNoComponent: false,
+        },
+      ],
       isSoftwareRendering: true,
+      freelook: null,
     });
     view.dispose();
   });
@@ -65,7 +74,15 @@ describe('the status of a mounted view', () => {
     await vi.waitFor(() =>
       expect(second).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          undrawn: [{ path: '/root/Main', meshTypes: ['GameMesh'], isEmptyShape: false, shaderErrors: [] }],
+          undrawn: [
+            {
+              path: '/root/Main',
+              meshTypes: ['GameMesh'],
+              isEmptyShape: false,
+              shaderErrors: [],
+              hasNoComponent: false,
+            },
+          ],
         })
       )
     );

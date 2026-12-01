@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mutableTransform2D, type MutableTransform2D } from '../../godot/math/transform2d';
 import type { TargetViewport } from '../../shaders/canvas/canvasBindings';
-import { FLIP_Y, World2DCamera } from '../components/Canvas2DStage/world2DCamera';
+import { FLIP_Y, World2DCamera } from '../world2D/world2DCamera';
 
 /** Scratch for one transform, overwritten by the next call. */
 const clip = new THREE.Matrix4();

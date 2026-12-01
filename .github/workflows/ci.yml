@@ -382,6 +382,9 @@ jobs:
       # The prebuild hook builds @textscene/core.
       - run: pnpm --filter @textscene/web-previewer build
 
+      # Reads the chunk graph the build writes beside its scripts.
+      - run: pnpm check:bundle-size:web
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-previewer
@@ -514,6 +517,8 @@ jobs:
         with:
           template-files: artifact
 
+      - uses: ./.github/actions/cache-vscode-test
+
       # textscene-inspector is the VS Code extension package (apps/textscene-vscode).
       - if: runner.os == 'Linux'
         run: xvfb-run -a pnpm --filter textscene-inspector test:integration
@@ -592,6 +597,8 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           template-files: artifact
+
+      - uses: ./.github/actions/cache-vscode-test
 
       # The runner reads the package beside the extension manifest, where `vsce package` writes it.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

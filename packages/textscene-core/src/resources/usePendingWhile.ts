@@ -4,13 +4,14 @@
  */
 
 import { useEffect } from 'react';
-import { useResourceLoader } from './useResource';
+import { useViewWork } from './ResourceLoaderContext';
+import type { ViewWork } from './viewWork';
 
-/** Counts the caller as one pending load while `pending` holds. */
-export function usePendingWhile(pending: boolean): void {
-  const loader = useResourceLoader();
+/** Counts the caller as one piece of its view's `kind` of work while `isPending` holds. */
+export function usePendingWhile(isPending: boolean, kind: keyof ViewWork = 'resources'): void {
+  const pending = useViewWork()?.[kind];
   useEffect(() => {
-    if (!loader || !pending) return undefined;
-    return loader.beginPending();
-  }, [loader, pending]);
+    if (!pending || !isPending) return undefined;
+    return pending.begin();
+  }, [pending, isPending]);
 }

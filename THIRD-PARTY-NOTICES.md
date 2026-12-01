@@ -254,9 +254,9 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/nodes/2d/ui/ninepatchrect/nativeSolver.ts` | `scene/gui/nine_patch_rect.cpp` (`NinePatchRect::get_minimum_size`), `scene/main/canvas_item.h` and `scene/main/viewport.h` (the texture filter/repeat defaults a nine-patch samples under) |
 | `packages/textscene-core/src/nodes/2d/ui/progressbar/nativeSolver.ts` | `scene/gui/progress_bar.cpp` (`ProgressBar::get_minimum_size`, `_notification`'s `NOTIFICATION_DRAW` background/fill windowing per `fill_mode` and the centred percentage label) and `scene/theme/default_theme.cpp` (ProgressBar's `background`/`fill` styleboxes and `font_color`/`font_outline_color`) |
 | `packages/textscene-core/src/nodes/2d/ui/separator/separatorPlacement.ts` | `scene/gui/separator.cpp` (`Separator::_notification`'s `NOTIFICATION_DRAW` placement rect) and `scene/resources/style_box.cpp` (`StyleBox::get_minimum_size`) |
-| `packages/textscene-core/src/r3f/controls/native/styleBoxLine.ts` | `scene/resources/style_box_line.h`/`.cpp` (`StyleBoxLine`'s fields and `get_style_margin`) and `scene/resources/style_box.cpp` (`StyleBox::get_margin`) |
+| `packages/textscene-core/src/resources/styles/stylebox/line.ts` | `scene/resources/style_box_line.h`/`.cpp` (`StyleBoxLine`'s fields and `get_style_margin`) and `scene/resources/style_box.cpp` (`StyleBox::get_margin`) |
 | `packages/textscene-core/src/r3f/controls/native/styleBoxLineGeometry.ts` | `scene/resources/style_box_line.cpp` (`StyleBoxLine::draw`) |
-| `packages/textscene-core/src/r3f/controls/native/styleBoxTexture.ts` | `scene/resources/style_box_texture.h`/`.cpp` (`StyleBoxTexture`'s fields, `get_style_margin`, and the rect/region/margin computation in `draw`) and `scene/resources/style_box.cpp` (`StyleBox::get_margin`) |
+| `packages/textscene-core/src/resources/styles/stylebox/texture.ts` | `scene/resources/style_box_texture.h`/`.cpp` (`StyleBoxTexture`'s fields, `get_style_margin`, and the rect/region/margin computation in `draw`) and `scene/resources/style_box.cpp` (`StyleBox::get_margin`) |
 | `packages/textscene-core/src/r3f/controls/native/StyleBoxQuad.tsx` | `scene/resources/style_box_line.cpp` (`StyleBoxLine::draw`) and `scene/resources/style_box_texture.cpp` (`StyleBoxTexture::draw`'s `expand_margin` grow and `modulate_color` composition) |
 | `packages/textscene-core/src/nodes/2d/ui/shared/scrollBarSolver.ts` | `scene/gui/scroll_bar.cpp` (`ScrollBar::get_minimum_size`, `get_area_size`, `get_grabber_size`, `get_grabber_offset` and `_notification`'s `NOTIFICATION_DRAW` track/grabber rects) |
 | `packages/textscene-core/src/nodes/2d/ui/texturebutton/nativeSolver.ts` | `scene/gui/texture_button.cpp` (`TextureButton::get_minimum_size` and `_notification`'s `NOTIFICATION_DRAW` per-state texture selection and `stretch_mode` rect math, including its float arithmetic where TextureRect truncates) |
@@ -311,7 +311,7 @@ Beyond the transcriptions above, property defaults, enum values, default colours
 editor constants are read from Godot source throughout the codebase and cited per file at
 the point of use, for example `nodes/physics/shared/debugColor.ts`,
 `resources/sky/decode.ts`, `resources/textures/gradienttexture2d/parser.ts`,
-`resources/tileset/tilePlacement.ts` and `r3f/godotEditorCamera.ts`.
+`resources/tileset/tilePlacement.ts` and `r3f/editorView/godotEditorCamera.ts`.
 
 ### Vendored theme icons
 
@@ -405,7 +405,7 @@ Godot Engine files under the same MIT licence below.
 
 ### Vendored viewport icon
 
-`packages/textscene-core/src/r3f/components/FreelookSpeedReadout/viewportSpeedIcon.ts` embeds an unmodified copy of `editor/icons/ViewportSpeed.svg`, the icon Godot 4.6.3's 3D editor draws under its freelook speed bar, base64-encoded the same way. It is a Godot Engine file under the same MIT licence below.
+`packages/textscene-core/src/r3f/editorView/FreelookSpeedReadout/viewportSpeedIcon.ts` embeds an unmodified copy of `editor/icons/ViewportSpeed.svg`, the icon Godot 4.6.3's 3D editor draws under its freelook speed bar, base64-encoded the same way. It is a Godot Engine file under the same MIT licence below.
 
 ### Vendored node icons
 

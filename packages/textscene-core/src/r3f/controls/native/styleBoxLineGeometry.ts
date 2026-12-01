@@ -10,7 +10,7 @@
  */
 
 import type { Rect2 } from '../../../godot/math/rect2';
-import type { StyleBoxLineData } from './styleBoxLine';
+import type { StyleBoxLineData } from '../../../resources/styles/stylebox/line';
 
 /**
  * `style_box_line.cpp:88-98`. `box.vertical` is the resource's own field, not a

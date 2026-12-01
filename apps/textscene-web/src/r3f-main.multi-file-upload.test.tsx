@@ -42,18 +42,6 @@ vi.mock('@textscene/renderer', async () => {
   };
 });
 
-vi.mock('@textscene/core', async () => {
-  const real = await vi.importActual<typeof import('@textscene/core')>('@textscene/core');
-  return {
-    ...real,
-    useMissingResources: () => {
-      const value = real.useMissingResources();
-      const override = missingPathsOverride.current;
-      return override ? { ...value, missingFiles: [...override].map(missingFile) } : value;
-    },
-  };
-});
-
 import { Linter } from '@textscene/core/linter';
 import { R3FApp } from './r3f-main';
 import { WebResourceProvider } from './providers/WebResourceProvider';
@@ -154,6 +142,27 @@ describe('multi-file upload via the file input', () => {
     expect(screen.getByTestId('uploaded-tscn-label').textContent).toBe('multi-scene.tscn');
 
     expect(addUploadedFileSpy).toHaveBeenCalledWith('res://textures/player.png', textureFile);
+  });
+
+  it('registers relative Sprite2D and Panel dependencies at the addresses the dropped scene reads', async () => {
+    const add = vi.spyOn(WebResourceProvider.prototype, 'addUploadedFile');
+    render(<R3FApp />);
+    await waitForScene();
+
+    const source = `[gd_scene format=3]
+[ext_resource type="Texture2D" path="art/fill.png" id="image"]
+[ext_resource type="StyleBoxFlat" path="skin.tres" id="style"]
+[node name="RelativeDrop" type="Node2D"]
+[node name="Sprite" type="Sprite2D" parent="."]
+texture = ExtResource("image")
+[node name="Panel" type="Panel" parent="."]
+theme_override_styles/panel = ExtResource("style")`;
+    const texture = new File(['png'], 'fill.png');
+    const style = new File(['[gd_resource type="StyleBoxFlat" format=3]\n[resource]'], 'skin.tres');
+    dropFiles([new File([source], 'main.tscn'), texture, style]);
+    await waitForScene('RelativeDrop');
+    expect(add).toHaveBeenCalledWith('res://art/fill.png', texture);
+    expect(add).toHaveBeenCalledWith('res://skin.tres', style);
   });
 
   it('loads the scene alone when no accompanying file matches anything it references', async () => {

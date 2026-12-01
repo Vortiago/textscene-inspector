@@ -26,7 +26,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "fog-volume": {
     "drawCalls": 16,
@@ -55,7 +56,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "sun-soft-shadow": {
     "drawCalls": 71,
@@ -176,7 +178,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "reflection-probe": {
     "drawCalls": 10,
@@ -201,13 +204,14 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "pointlight2d": {
-    "drawCalls": 6,
+    "drawCalls": 2,
     "steps": {
       "2D lights": {
-        "drawCalls": 4,
+        "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
@@ -222,7 +226,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "pointlight2d-translated": {
     "drawCalls": 2,
@@ -256,7 +261,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "demo-3d-platformer": {
     "drawCalls": 414,
@@ -285,7 +291,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "demo-3d-platformer-write-each-frame": {
     "drawCalls": 412,
@@ -314,7 +321,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "canvas-item-instances": {
     "drawCalls": 8,
@@ -351,10 +359,10 @@
     }
   },
   "demo-2d-lights-and-shadows": {
-    "drawCalls": 46,
+    "drawCalls": 36,
     "steps": {
       "2D lights": {
-        "drawCalls": 10,
+        "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
@@ -369,7 +377,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "dungeon": {
     "drawCalls": 607,
@@ -390,7 +399,8 @@
         "drawCalls": 0,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "dungeon-translated": {
     "drawCalls": 611,
@@ -428,7 +438,8 @@
         "drawCalls": 1,
         "runs": 1
       }
-    }
+    },
+    "sceneRenders": 0
   },
   "in-game-hud-over-world": {
     "drawCalls": 9,
@@ -447,6 +458,237 @@
       },
       "Other": {
         "drawCalls": 1,
+        "runs": 1
+      }
+    },
+    "sceneRenders": 0
+  },
+  "dungeon-write-each-frame": {
+    "drawCalls": 309,
+    "sceneRenders": 0,
+    "steps": {
+      "2D lights": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 308,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "dungeon-pan": {
+    "drawCalls": 607,
+    "sceneRenders": 0,
+    "steps": {
+      "2D lights": {
+        "drawCalls": 298,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 308,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "dungeon-zoom": {
+    "drawCalls": 607,
+    "sceneRenders": 0,
+    "steps": {
+      "2D lights": {
+        "drawCalls": 298,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 308,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "dungeon-zoomed-in": {
+    "drawCalls": 112,
+    "sceneRenders": 0,
+    "steps": {
+      "2D lights": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 111,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "dungeon-zoomed-in-pan": {
+    "drawCalls": 258,
+    "sceneRenders": 0,
+    "steps": {
+      "2D lights": {
+        "drawCalls": 146,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 111,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "depth-fog-orbit": {
+    "drawCalls": 13,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Fog": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "depth-fog-pan": {
+    "drawCalls": 13,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Fog": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "depth-fog-zoom": {
+    "drawCalls": 13,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Fog": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "depth-fog-freelook": {
+    "drawCalls": 13,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Fog": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
         "runs": 1
       }
     }

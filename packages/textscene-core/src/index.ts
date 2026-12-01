@@ -5,7 +5,6 @@
  */
 
 export { TscnParser } from './parser/TscnParser';
-export type { TscnNode } from './parser/types';
 
 export { setLogAdapter, info, warn } from './logger';
 export type { LogAdapter } from './logger';
@@ -13,7 +12,7 @@ export type { LogAdapter } from './logger';
 export { isBinaryResourceType } from './resources/resourceProviderUtils';
 
 export {
-  useMissingResources,
+  useMissingRowCount,
   TscnPreviewShell,
   PENDING_CAPTURE,
   type PreviewCaptureState,

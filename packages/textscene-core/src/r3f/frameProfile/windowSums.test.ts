@@ -47,6 +47,7 @@ describe('statsOf', () => {
       gpuMs: null,
       hasGpuTimer: true,
       uploadsPerFrame: 0,
+      sceneRendersPerFrame: 0,
       steps: [{ step: 'Other', cpuMs: 0, gpuMs: null, runsPerFrame: 1, drawCallsPerFrame: 0 }],
     });
   });

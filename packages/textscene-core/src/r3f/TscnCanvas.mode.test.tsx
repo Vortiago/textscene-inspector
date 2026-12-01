@@ -14,14 +14,14 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
 }));
 
 // Canvas2DStage.test.tsx covers the stage. This records what the view hands it.
-vi.mock('./components/Canvas2DStage/Canvas2DStage', () => ({
+vi.mock('./editorView/Canvas2DStage/Canvas2DStage', () => ({
   Canvas2DStage: ({ nodes, scenePath }: { nodes: readonly { name: string }[]; scenePath: string }) => (
     <div data-testid="stage-2d" data-roots={nodes.map((node) => node.name).join(',')} data-path={scenePath} />
   ),
 }));
 
 // FreelookSpeedReadout.test.tsx covers the readout. This records where the view draws it.
-vi.mock('./components/FreelookSpeedReadout/FreelookSpeedReadout', () => ({
+vi.mock('./editorView/FreelookSpeedReadout/FreelookSpeedReadout', () => ({
   FreelookSpeedReadout: () => <div data-testid="speed-readout" />,
 }));
 
@@ -37,42 +37,44 @@ const SCENE_2D = `[gd_scene format=3]
 
 const provider: ResourceProvider = { loadResource: async () => null };
 
+const openRoot = () => openScene({ source: SCENE, provider });
+
 const stages = () => screen.queryAllByTestId('canvas').map((canvas) => canvas.dataset.stage);
 
 describe('<TscnCanvas> mode', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('mounts the editor’s 3D stage with no mode, as before the mode existed', () => {
-    render(<TscnCanvas />);
+    render(<TscnCanvas scene={openRoot()} />);
     expect(stages()).toEqual(['editor']);
   });
 
   it('mounts the game’s stage in the In-game mode', async () => {
-    render(<TscnCanvas mode="in-game" />);
+    render(<TscnCanvas scene={openRoot()} mode="in-game" />);
     await screen.findByTestId('canvas');
     expect(stages()).toEqual(['game']);
   });
 
   it('replaces the stage on a change of mode, and leaves one canvas', async () => {
-    const { rerender } = render(<TscnCanvas mode="3D" />);
-    rerender(<TscnCanvas mode="in-game" />);
+    const { rerender } = render(<TscnCanvas scene={openRoot()} mode="3D" />);
+    rerender(<TscnCanvas scene={openRoot()} mode="in-game" />);
     await screen.findByTestId('canvas');
     expect(stages()).toEqual(['game']);
   });
 
   it('draws the freelook speed readout over the 3D stage, as Godot draws it on its viewport', () => {
-    render(<TscnCanvas mode="3D" />);
+    render(<TscnCanvas scene={openRoot()} mode="3D" />);
     expect(screen.queryByTestId('speed-readout')).not.toBeNull();
   });
 
   it('draws no freelook speed readout in the In-game mode', async () => {
-    render(<TscnCanvas mode="in-game" />);
+    render(<TscnCanvas scene={openRoot()} mode="in-game" />);
     await screen.findByTestId('canvas');
     expect(screen.queryByTestId('speed-readout')).toBeNull();
   });
 
   it('puts the host’s class on the element it fills', () => {
-    const { container } = render(<TscnCanvas className="game-panel" />);
+    const { container } = render(<TscnCanvas scene={openRoot()} className="game-panel" />);
     expect(container.querySelector('.game-panel')).not.toBeNull();
   });
 

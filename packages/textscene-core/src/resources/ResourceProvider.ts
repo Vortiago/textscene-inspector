@@ -3,6 +3,8 @@
 import type { DirectoryEntry } from './projectListing.js';
 
 export interface ResourceProvider {
+  /** The request key for an authored relative external path when the host supplies the file's address. */
+  resolveDeclaredPath?(file: string, relative: string): string;
   /**
    * @param path - Godot resource path, such as "res://scenes/player.tscn"
    * @param type - Optional resource type hint, such as "PackedScene" or "Texture2D"

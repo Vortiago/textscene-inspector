@@ -1,12 +1,11 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { useTextureWorkWhile } from '../../resources/textures/textureWork';
 import { paddedAtlasLayout, paddedAtlasSize, type AtlasPixels } from '../../resources/tileset/paddedAtlas';
 import { imageSize } from '../../resources/formats/image/imagePixels';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
 import type { Texture2DResult } from '../../resources/useTexture2D';
 import { usePendingWhile } from '../../resources/usePendingWhile';
-import { useResourceLoader } from '../../resources/useResource';
+import { useResourceLoader } from '../../resources/ResourceLoaderContext';
 import { vector2Equals } from '../../godot/math/vector';
 import { perObject } from '../../utils/perObject';
 import { inThreadJobRunner, type WorkerJobRunner } from '../../workers/WorkerJobRunner';
@@ -99,7 +98,7 @@ function usePaddedCopy(texture: THREE.Texture | null, source: AtlasSourceModel):
   useDisposeOnRelease(shown);
   const isBuilding = texture !== null && !isBuilt;
   usePendingWhile(isBuilding);
-  useTextureWorkWhile(isBuilding);
+  usePendingWhile(isBuilding, 'textures');
   return shown?.built ?? 'building';
 }
 

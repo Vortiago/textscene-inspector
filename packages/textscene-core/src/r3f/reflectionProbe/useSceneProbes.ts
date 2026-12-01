@@ -3,11 +3,11 @@
  * frame. The first holder drives, so a scene with several probes updates them once.
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import { memoisedImport } from '../../resources/memoisedImport.js';
 import { useLazyModuleState } from '../../resources/useLazyModule.js';
-import { useResourceLoader } from '../../resources/useResource.js';
+import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler.js';
 import { pendingSceneWork, totalPendingWork } from '../sceneWork.js';
 import { SceneHolding } from '../sceneHolding.js';
@@ -33,7 +33,8 @@ export function useSceneProbes(): void {
   const scene = useThree((state) => state.scene);
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
-  const loader = useResourceLoader();
+  const work = useViewWork();
+  const [pendingWork] = useState(() => pendingSceneWork(null));
   const loaded = useLazyModuleState(loadProbeBake, true);
   const nodesHandler = useNodesHandler(gl);
   const bake = typeof loaded === 'object' && loaded !== null ? loaded.module : null;
@@ -60,7 +61,7 @@ export function useSceneProbes(): void {
   useFrame(() => {
     const probes = probesOfScenes.drivenBy(scene, holder);
     if (!probes) return;
-    const pending = totalPendingWork(pendingSceneWork(loader));
+    const pending = totalPendingWork(pendingSceneWork(work, pendingWork));
     if (probes.update(pending, frame.current)) invalidate();
   });
 }

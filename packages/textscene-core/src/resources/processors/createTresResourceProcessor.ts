@@ -6,17 +6,22 @@
  * with `parseBytes` reads its own bytes.
  */
 
-import type { FileEventBus } from '../FileEventBus';
+import type { FileData, FileEventBus } from '../FileEventBus';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
 import { GODOT_SHADER_EXTENSION } from '../../godot/project/resourceFormats';
 import { parseShaderFile, parseTresFile, type ParsedResource } from '../../parser/parsedResource';
 import { parseBinaryResource } from '../formats/binaryresource/parse';
+import { resolveDeclarations } from '../SubResourceResolver';
 import { fileExtension } from '../fileExtension';
 import { resourceSliceRegistry } from '../sliceRegistration';
 
-function bytesParser(path: string): (bytes: ArrayBuffer) => ParsedResource | Promise<ParsedResource> {
-  return resourceSliceRegistry.byPath(path)?.parseBytes ?? parseBinaryResource;
+function parseResourceData(path: string, data: FileData): ParsedResource | Promise<ParsedResource> {
+  if (typeof data === 'string') {
+    return fileExtension(path) === GODOT_SHADER_EXTENSION ? parseShaderFile(data) : parseTresFile(data);
+  }
+  const parse = resourceSliceRegistry.byPath(path)?.parseBytes ?? parseBinaryResource;
+  return parse(data);
 }
 
 export function createTresResourceProcessor(
@@ -30,8 +35,11 @@ export function createTresResourceProcessor(
     // Every arrival, not `.tres` alone: a request this declines stays in flight, and a
     // peer waiting on it waits out its timeout. The parse fails other text at once.
     process: async (path, data) => {
-      if (typeof data !== 'string') return bytesParser(path)(data);
-      return fileExtension(path) === GODOT_SHADER_EXTENSION ? parseShaderFile(data) : parseTresFile(data);
+      const parsed = await parseResourceData(path, data);
+      const provider = fileEventBus?.getProvider();
+      return !provider?.resolveDeclaredPath
+        ? parsed
+        : { ...parsed, extResources: resolveDeclarations(parsed.extResources, path, provider) };
     },
   });
 }

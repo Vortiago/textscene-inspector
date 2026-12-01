@@ -16,7 +16,9 @@ import {
   solveNode as emptySolveNode,
   withThemeItems,
 } from '../../../../r3f/controls/native/testing/solveNode';
-import { parseStyleBox } from '../../../../r3f/controls/native/parseStyleBox';
+import { staticSnapshot } from '../../../../resources/reading/staticSnapshot.testkit';
+import { referenceIn } from '../../../../resources/reading/scopedReference.testkit';
+import { STYLE_BOX } from '../../../../resources/styles/stylebox/kind';
 import { SeparatorChrome } from './Component';
 
 const RECT = { x: 0, y: 0, w: 100, h: 25 };
@@ -81,7 +83,10 @@ describe('<SeparatorChrome>', () => {
     );
     // `SeparatorChrome` reads only `solveNode.styleBoxes.separator`, resolved here by the walk's own
     // StyleBox parser, not by hand.
-    node.styleBoxes = { separator: parseStyleBox('SubResource("Line_1")', [], resources, true)! };
+    node.styleBoxes = {
+      separator: staticSnapshot({}).read(referenceIn('SubResource("Line_1")', [], resources), STYLE_BOX)
+        .value!,
+    };
     const renderer = await ReactThreeTestRenderer.create(
       <SeparatorChrome
         {...painterEnv()}

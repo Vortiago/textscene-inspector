@@ -3,7 +3,7 @@
 - Status: Accepted
 - Related: ADR-0006 (viewport-mode seam), ADR-0024 (DOM overlays need the second
   browser harness), `GodotEditorControls.tsx` + `godotEditorCursor.ts`,
-  `components/ViewportControlsHelp/bindings.ts`.
+  `editorView/controlsHelp.ts`.
 
 ## Context
 
@@ -68,9 +68,10 @@ tablet-plus-mouse setup a pen drag orbits and does not select. A tap still selec
 
 **The app shows the bindings**, through `<ViewportControlsHelp>`: a summary pill always
 visible over the viewport, and a panel behind it that groups each binding by device. The
-rows live in `bindings.ts` as data. Each row that a resolver governs carries the input
-that produces it, so `bindings.test.ts` feeds each one to the real resolver and fails
-when the table and the code disagree.
+rows live in `controlsHelp.ts` as data, and a view hands them to the panel as its
+`controlsHelp`. Each row that a resolver governs carries the input that produces it, so
+`controlsHelp.test.ts` feeds each one to the real resolver and fails when the table and
+the code disagree.
 
 That guard covers the app's own table only. `docs/user-guide-web.md`, this ADR's wheel
 table and `apps/textscene-vscode/README.md` are hand-written prose and can drift.
@@ -174,7 +175,7 @@ Godot has no Reset Camera. The previewer's Reset Camera ends a preview and then 
 ## Amendment: freelook has a toggle, and three keys of the previewer's own
 
 Godot's freelook has two ways in: the held right button, and the `Shift+F` toggle
-(`node_3d_editor_plugin.cpp:9962`, `2741-2746`). Both run one state, `r3f/freelook.ts`: whether it
+(`node_3d_editor_plugin.cpp:9962`, `2741-2746`). Both run one state, `r3f/editorView/freelook.ts`: whether it
 is on, the held flight keys and the speed. The rules are Godot's:
 
 - The wheel changes the flight speed while freelook is on, and does not zoom (`:1880-1888`). The
@@ -201,8 +202,8 @@ tab, which no page can prevent. In VS Code the webview forwards the chord to the
 Ctrl+W closes the preview and Ctrl+Shift+W closes the window. Down stays on Q, Godot's key.
 
 **The toolbar has a Freelook button**, for a user who does not know the shortcut. It reaches the
-canvas through `ViewportActionsContext`, as Reset Camera does, so `@textscene/renderer`, which
-ships no toolbar, gains no export: its canvas has the `Shift+F` toggle alone.
+canvas through the view's editor camera (`camera.set('freelook', …)`), so `@textscene/renderer`,
+which ships no toolbar, gains no export: its canvas has the `Shift+F` toggle alone.
 
 ### Considered options
 

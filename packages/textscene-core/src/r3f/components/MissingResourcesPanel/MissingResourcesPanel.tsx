@@ -1,10 +1,11 @@
 import type { ChangeEvent } from 'react';
-import { useMissingResources } from '../../contexts/MissingResourcesContext.js';
+import type { ResourceRows } from './resourceRows.js';
 import type { SceneFile } from '../../../scene/sceneFiles.js';
 import { failureChainText } from '../../../resources/loadFailure/failureText.js';
 import styles from './MissingResourcesPanel.module.css';
 
 export interface MissingResourcesPanelProps {
+  rows: ResourceRows;
   /** Called when the user picks a file for a missing row, with the file that failed first. */
   onUpload: (path: string, file: File) => void;
   /**
@@ -14,8 +15,8 @@ export interface MissingResourcesPanelProps {
   onRemove: (path: string) => void;
 }
 
-export function MissingResourcesPanel({ onUpload, onRemove }: MissingResourcesPanelProps) {
-  const { missingFiles, uploadedPaths, removeUploaded } = useMissingResources();
+export function MissingResourcesPanel({ rows, onUpload, onRemove }: MissingResourcesPanelProps) {
+  const { missingFiles, uploadedPaths, removeUploaded } = rows;
 
   // With nothing missing and nothing uploaded, the panel takes no space.
   if (missingFiles.length === 0 && uploadedPaths.size === 0) {

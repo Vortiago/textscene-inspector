@@ -1,9 +1,16 @@
+/** The source heading and parenting state when Godot runs the setters. */
+export interface OverridePhase {
+  beforeParenting?: boolean;
+  file?: symbol;
+  line?: number;
+}
+
 /**
  * The override a merged property map holds. Godot runs the base's setters, then the override's in
  * its own file order (`packed_scene.cpp:264`, `:369-492`), so a setter that reads another property needs
  * what the base left and which keys the override writes.
  */
-export interface OverrideLayer<Properties> {
+export interface OverrideLayer<Properties> extends OverridePhase {
   /** The properties the node held before the override. */
   held: Properties;
   /** The keys the override writes, in its file's order. */
@@ -24,19 +31,6 @@ import type { TscnNode } from '../parser/types';
 import { warn } from '../logger';
 import { createTypeRegistry } from './createTypeRegistry';
 
-export interface PropertyItem {
-  label: string;
-  value: string;
-}
-
-export interface PropertySection {
-  title: string;
-  items: PropertyItem[];
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Generic formatter accepts any parsed properties
-type PropertyFormatter = (properties: any) => PropertySection[];
-
 export interface NodeTypeRegistration {
   /** Node type name, such as 'MeshInstance3D' or 'Node3D'. */
   typeName: string;
@@ -52,9 +46,6 @@ export interface NodeTypeRegistration {
     override?: OverrideLayer<any>
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Generic registry supports any node property type
   ) => any;
-
-  /** Optional property formatter for custom details panel display */
-  propertyFormatter?: PropertyFormatter;
 
   /** The `visible` the node writes onto its children, for a container that writes one. */
   writesChildVisibility?: ChildVisibilityFn;

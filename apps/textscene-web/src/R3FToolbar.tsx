@@ -1,10 +1,4 @@
-/**
- * The web previewer's toolbar, rendered through the shell's `toolbar` slot. It
- * reads only its props and the shell's missing-resources context.
- */
-
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useMissingResources } from '@textscene/core';
 import { fixtures } from './fixturesAll';
 import { FixtureTreeView } from './FixtureTree';
 import { IS_PUBLIC_SITE } from './siteEdition';
@@ -24,6 +18,8 @@ export interface ToolbarProps {
   onTogglePane: () => void;
   /** Compact problem-count text (such as "✖ 1 / ⚠ 2"), or `null` when the buffer is clean. */
   problemBadge: string | null;
+  /** The count of the scene's missing files, which the Resources tab lists. */
+  missingCount: number;
 }
 
 /** Small scene/node glyph for the scene chip. */
@@ -51,15 +47,13 @@ export function Toolbar({
   paneVisible,
   onTogglePane,
   problemBadge,
+  missingCount,
 }: ToolbarProps) {
   // Reset Camera lives in the shared <ViewportToolbar>, floated over the viewport.
   const tscnInputRef = useRef<HTMLInputElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
-
-  // The shell's `<MissingResourcesProvider>` gives the files the Resources tab lists.
-  const { missingFiles } = useMissingResources();
 
   const currentLabel = uploadedTscnName ?? fixtures.find((f) => f.file === fixtureFile)?.name ?? 'No scene';
 
@@ -170,13 +164,13 @@ export function Toolbar({
         </a>
       )}
 
-      {missingFiles.length > 0 && (
+      {missingCount > 0 && (
         <span
           className={styles.missingResourcesBadge}
           data-testid="missing-resources-badge"
           title="Files this scene loads are missing: see the Resources tab"
         >
-          ⚠ {missingFiles.length} missing
+          ⚠ {missingCount} missing
         </span>
       )}
 

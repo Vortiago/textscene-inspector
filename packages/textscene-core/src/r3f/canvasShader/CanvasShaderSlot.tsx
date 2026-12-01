@@ -10,7 +10,7 @@ import type { CanvasTextureRepeat, CanvasTextureState } from '../../shaders/canv
 import { useCanvasColorSpace } from '../canvasColorSpace';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { useCanvasModulate } from '../canvasModulate';
-import { useRecordWriter } from '../components/Canvas2DStage/canvasFrameSequence';
+import { useRecordWriter } from '../world2D/canvasFrameSequence';
 import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanvasItemPixels';
 import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';

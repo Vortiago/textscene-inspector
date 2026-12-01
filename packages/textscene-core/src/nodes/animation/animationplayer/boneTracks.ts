@@ -8,7 +8,8 @@ import type { Quaternion } from '../../../godot/math/quaternion.js';
 import { storedReal } from '../../../godot/math/real.js';
 import type { Vector3 } from '../../../godot/math/vector.js';
 import { sampleQuaternionTrack, sampleVector3Track } from '../../../godot/scene/animationTrackSampler.js';
-import type { AnimatedPose, BonePose } from '../../3d/skeleton3d/skeletonPose';
+import type { BoneTransport } from '../../3d/skeleton3d/poseSample';
+import type { BonePose } from '../../3d/skeleton3d/skeletonPose';
 import type { GodotAnimation } from './animationResolver';
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
@@ -95,7 +96,7 @@ function quaternionOf(value: unknown): Quaternion {
 export function sampleBonePoses(
   tracks: readonly BoneTrack[],
   time: number,
-  out: Map<string, AnimatedPose>
+  out: Map<string, BoneTransport>
 ): void {
   for (const track of tracks) {
     const { scratch, gathered } = track;

@@ -22,7 +22,10 @@ export interface ModifierWorld {
  * The pose edit of a modifier node, or null where it makes none: a modifier that is not active, or
  * a type with no effect without a tracker.
  */
-export type PoseModifierReader = (node: TscnNode, world: ModifierWorld) => PoseModifier | null;
+export interface PoseModifierReader {
+  (node: TscnNode, world: ModifierWorld): PoseModifier | null;
+  nodeTargets?(node: TscnNode): readonly string[];
+}
 
 /** The reader of a type with no effect on the pose: Godot gives it no edit to run. */
 export const noPoseEdit: PoseModifierReader = () => null;

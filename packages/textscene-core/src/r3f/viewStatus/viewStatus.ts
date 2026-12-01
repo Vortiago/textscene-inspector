@@ -1,6 +1,11 @@
 import { createExternalStore } from '../../utils/externalStore.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
-import { describePendingWork, hasPendingWork, type PendingSceneWork } from '../sceneWork.js';
+import {
+  describePendingWork,
+  hasPendingWork,
+  isSamePendingWork,
+  type PendingSceneWork,
+} from '../sceneWork.js';
 import type { FrameStats } from '../frameProfile/frameStats.js';
 import { createUndrawnNodes, type UndrawnNode, type UndrawnReason } from './undrawnNodes.js';
 
@@ -15,23 +20,32 @@ export interface ViewSettled {
 export interface ViewStatus {
   /** The settled value, or null while the view is pending. */
   settled: ViewSettled | null;
-  /** The textures and fonts still building on the page: two views of one page count each other's. */
-  pending: { textures: number; fonts: number };
+  /** The loads, textures and fonts this view waits for. Another view's work is not counted. */
+  pending: PendingSceneWork;
   /** The last window of frame numbers, or null before the first: its `timings` need `show.performance`. */
   frame: FrameStats | null;
   /** Each node the view holds and does not draw as authored, in path order. */
   undrawn: readonly UndrawnNode[];
   /** The browser draws the view's WebGL in software, so every frame is slow. */
   isSoftwareRendering: boolean;
+  /** The 3D mode's freelook: on from the toggle, and whether the projection has one. Null in other modes. */
+  freelook: ViewFreelook | null;
+}
+
+export interface ViewFreelook {
+  isToggled: boolean;
+  /** False in orthographic view, where Godot has no freelook. */
+  isAvailable: boolean;
 }
 
 /** What a host has heard before a view reports: nothing settled, pending, measured, undrawn or found. */
 export const EMPTY_VIEW_STATUS: ViewStatus = {
   settled: null,
-  pending: { textures: 0, fonts: 0 },
+  pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
   frame: null,
   undrawn: [],
   isSoftwareRendering: false,
+  freelook: null,
 };
 
 export interface LiveScene {
@@ -60,6 +74,8 @@ export interface ViewStatusStore {
   softwareRenderingFound(): void;
   /** Null once the profile stops. */
   frameMeasured(stats: FrameStats | null): void;
+  /** Null once the 3D mode's canvas leaves. */
+  freelookChanged(freelook: ViewFreelook | null): void;
   /** Null while pending, and with no view attached. The drawn frame's own facts, so a hook renders once. */
   settled(): ViewSettled | null;
   /** An attached view that has not settled: no view at all waits on nothing. */
@@ -94,9 +110,10 @@ export function createViewStatusStore(): ViewStatusStore {
   let capture: PendingCapture | null = null;
   let reader: (() => RgbaImage) | null = null;
   let isReadQueued = false;
-  const pending = { textures: 0, fonts: 0 };
+  const pending: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
   let frame: FrameStats | null = null;
   let isSoftwareRendering = false;
+  let freelook: ViewFreelook | null = null;
   // Written only by `status`, and cleared by each change it shows.
   let shown: ViewStatus | null = null;
   const undrawn = createUndrawnNodes();
@@ -144,14 +161,14 @@ export function createViewStatusStore(): ViewStatusStore {
       frame,
       undrawn: undrawn.nodes(),
       isSoftwareRendering,
+      freelook,
     };
     return shown;
   }
 
   function workChanged(work: PendingSceneWork): void {
-    if (work.textures === pending.textures && work.fonts === pending.fonts) return;
-    pending.textures = work.textures;
-    pending.fonts = work.fonts;
+    if (isSamePendingWork(work, pending)) return;
+    Object.assign(pending, work);
     notify();
   }
 
@@ -270,6 +287,11 @@ export function createViewStatusStore(): ViewStatusStore {
     frameMeasured(stats) {
       if (stats === frame) return;
       frame = stats;
+      notify();
+    },
+    freelookChanged(next) {
+      if (next?.isToggled === freelook?.isToggled && next?.isAvailable === freelook?.isAvailable) return;
+      freelook = next;
       notify();
     },
     settled,

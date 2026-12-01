@@ -7,7 +7,7 @@
 import { describe, expect, it, type Mock } from 'vitest';
 import * as vscode from 'vscode';
 import { TscnPreviewPanel } from './TscnPreviewPanel';
-import { forgetProjectFiles } from './resRoot';
+import { fireWorkspacePathEvent } from './resRoots/workspaceResRoots.testkit';
 import { createMockUri, type MockWebview } from './test-setup';
 import { openReadyPreviewPanel, settle } from './previewPanel.testkit';
 
@@ -38,10 +38,13 @@ async function openPanelServingTexture() {
   return opened;
 }
 
-/** A `project.godot` event as the extension relays it: its own listener forgets the shared answers first. */
-async function projectFileEvent(panel: TscnPreviewPanel, fsPath: string): Promise<void> {
-  forgetProjectFiles();
-  await panel.handleDependencyChange(createMockUri(fsPath));
+async function projectFileEvent(
+  panel: TscnPreviewPanel,
+  path: string,
+  kind: 'onDidCreate' | 'onDidDelete'
+): Promise<void> {
+  fireWorkspacePathEvent(kind, path);
+  await panel.handleDependencyChange(createMockUri(path), 'created-or-deleted');
 }
 
 function changedPaths(webview: MockWebview): string[] {
@@ -61,6 +64,27 @@ async function fsPathOfNextLoad(triggerMessage: (msg: unknown) => void, resPath:
 }
 
 describe('TscnPreviewPanel res:// root', () => {
+  it('distinguishes a synthetic root from a project in the same directory, keeping its graph path', async () => {
+    projectFilesIn();
+    (vscode.workspace.getWorkspaceFolder as Mock).mockReturnValue({ uri: createMockUri('/workspace') });
+    const source =
+      '[gd_scene format=3]\n[ext_resource type="Texture2D" path="../art/wood.png" id="wood"]\n[node name="Sprite" type="Sprite2D"]\ntexture = ExtResource("wood")';
+    const { webview, panel, triggerMessage } = await openReadyPreviewPanel(source, SCENE);
+    const latest = () =>
+      webview.postMessage.mock.calls
+        .map(([msg]) => msg)
+        .filter((msg) => msg.type === 'loadTscn')
+        .at(-1);
+    expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: false });
+    expect(await fsPathOfNextLoad(triggerMessage, '../art/wood.png')).toBe('/workspace/art/wood.png');
+    projectFilesIn('/workspace/game');
+    await projectFileEvent(panel, '/workspace/game/project.godot', 'onDidCreate');
+    expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: true });
+    projectFilesIn();
+    await projectFileEvent(panel, '/workspace/game/project.godot', 'onDidDelete');
+    expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: false });
+  });
+
   it("reads a loose scene's res:// path under the scene's own directory, not the workspace root", async () => {
     projectFilesIn();
     const { triggerMessage } = await openPanelServingTexture();
@@ -75,7 +99,7 @@ describe('TscnPreviewPanel res:// root', () => {
     const { webview, triggerMessage, panel } = await openPanelServingTexture();
     projectFilesIn('/workspace');
 
-    await projectFileEvent(panel, '/workspace/project.godot');
+    await projectFileEvent(panel, '/workspace/project.godot', 'onDidCreate');
 
     expect(changedPaths(webview)).toEqual(['res://textures/wood.png']);
     expect(await fsPathOfNextLoad(triggerMessage, 'res://textures/wood.png')).toBe(
@@ -88,7 +112,7 @@ describe('TscnPreviewPanel res:// root', () => {
     const { webview, triggerMessage, panel } = await openPanelServingTexture();
     projectFilesIn();
 
-    await projectFileEvent(panel, '/workspace/project.godot');
+    await projectFileEvent(panel, '/workspace/project.godot', 'onDidDelete');
 
     expect(changedPaths(webview)).toEqual(['res://textures/wood.png']);
     expect(await fsPathOfNextLoad(triggerMessage, 'res://textures/wood.png')).toBe(
@@ -101,7 +125,10 @@ describe('TscnPreviewPanel res:// root', () => {
     const { webview, triggerMessage, panel } = await openPanelServingTexture();
     projectFilesIn('/workspace/game', '/workspace/other');
 
-    await projectFileEvent(panel, '/workspace/other/project.godot');
+    const read = vscode.workspace.fs.readFile as Mock;
+    read.mockClear();
+    await projectFileEvent(panel, '/workspace/other/project.godot', 'onDidCreate');
+    expect(read).not.toHaveBeenCalled();
 
     expect(changedPaths(webview)).toEqual([]);
     expect(await fsPathOfNextLoad(triggerMessage, 'res://textures/wood.png')).toBe(
