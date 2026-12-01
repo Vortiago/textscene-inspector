@@ -658,8 +658,14 @@ function headingAfterValue(value: string): number | null {
 
 /** Whether the scan closes the value at the token before some `[` that may open a heading in `chunk`. */
 function closesBeforeBracket(chunk: string, state: ValueScanState): boolean {
+  // One pass, the state carried between matches. A slice never ends on a backslash, which escapes past it.
+  let scanState = state;
+  let scannedTo = 0;
   for (const match of chunk.matchAll(MAY_HOLD_HEADING_ALL)) {
-    if (!isIncompleteState(scanValueChunk(chunk.slice(0, match.index + 1), state))) return true;
+    if (chunk[match.index] === '\\') continue;
+    scanState = scanValueChunk(chunk.slice(scannedTo, match.index + 1), scanState);
+    scannedTo = match.index + 1;
+    if (!isIncompleteState(scanState)) return true;
   }
   return false;
 }
