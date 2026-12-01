@@ -18,6 +18,15 @@ export async function runPerformanceRunScenario(browser, baseUrl) {
     label: 'performance run',
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
   });
+  try {
+    return { ...(await recordedIssue(page)), diagnostics };
+  } finally {
+    await context.close();
+  }
+}
+
+/** The issue link the panel offers after a recorded run, or the reason it shows instead. */
+async function recordedIssue(page) {
   const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
   await panel.getByRole('button', { name: 'Record run' }).click();
   const send = panel.getByRole('link', { name: 'Send to GitHub' });
@@ -25,8 +34,7 @@ export async function runPerformanceRunScenario(browser, baseUrl) {
   await send.or(failure).waitFor({ timeout: RECORD_TIMEOUT_MS });
   const issueUrl = (await send.count()) > 0 ? await send.getAttribute('href') : null;
   const reason = issueUrl ? null : await failure.textContent();
-  await context.close();
-  return { issueUrl, reason, diagnostics };
+  return { issueUrl, reason };
 }
 
 /** Records the scenario's claims on `gate`. */

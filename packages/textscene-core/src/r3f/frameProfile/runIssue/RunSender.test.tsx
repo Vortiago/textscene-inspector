@@ -57,6 +57,15 @@ describe('RunSender', () => {
     expect(screen.getByRole('button', { name: 'Record run' })).toBeTruthy();
   });
 
+  it('shows why a recorded run could not become an issue (error case)', async () => {
+    const { record, settle } = pendingRecord();
+    render(<RunSender record={record} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Record run' }));
+    await act(async () => settle().resolve([]));
+    expect(screen.getByRole('alert').textContent).not.toBe('');
+    expect(screen.getByRole('button', { name: 'Record run' })).toBeTruthy();
+  });
+
   it('offers to record again after a recorded run', async () => {
     const { record, settle } = pendingRecord();
     render(<RunSender record={record} />);

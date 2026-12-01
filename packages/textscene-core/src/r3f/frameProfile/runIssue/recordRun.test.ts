@@ -44,7 +44,9 @@ async function drawUntilSettled<T>(
 ): Promise<{ result: T; frames: number }> {
   const run = start();
   let isSettled = false;
-  void run.finally(() => (isSettled = true));
+  const markSettled = () => (isSettled = true);
+  // Both arms, not `finally`: its derived promise would reject unhandled beside `await run`.
+  run.then(markSettled, markSettled);
   let frames = 0;
   while (!isSettled && frames < 4 * RUN_FRAMES) {
     frames = drawFrame();

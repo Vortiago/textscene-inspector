@@ -12,7 +12,13 @@ export function runIssueUrl(recordings: readonly FrameRecording[]): string {
   const title = runTitle(recordings[0]!);
   const urlShowing = (drawsShown: number) => issueUrl(title, runBody(recordings, drawsShown));
   const mostDraws = Math.max(...recordings.map((recording) => recording.draws?.length ?? 0));
-  return urlShowing(mostDrawsThatFit(urlShowing, mostDraws));
+  const url = urlShowing(mostDrawsThatFit(urlShowing, mostDraws));
+  if (url.length > MAX_ISSUE_URL_LENGTH) {
+    throw new Error(
+      `expected an issue link of at most ${MAX_ISSUE_URL_LENGTH} characters, got ${url.length}`
+    );
+  }
+  return url;
 }
 
 /** The most draws a view shows while the URL fits, by a binary search from 0 to `mostDraws`. */
@@ -79,15 +85,20 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
     const [median, high] = draw.gpuSpread
       ? [formatMs(draw.gpuSpread.medianMs), formatMs(draw.gpuSpread.highMs)]
       : [PENDING, PENDING];
-    return `| ${draw.step} | ${draw.object} | ${draw.material} | ${formatGpuMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
+    return `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatGpuMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
   });
   const leftOut = draws.length - rows.length;
   return [
     '| Draw step | Object | Material | GPU ms | Median | 90th | Calls |',
     '|---|---|---|--:|--:|--:|--:|',
     ...rows,
-    ...(leftOut > 0 ? ['', `${leftOut} faster draws left out.`] : []),
+    ...(leftOut > 0 ? ['', `${leftOut} more draws left out.`] : []),
   ];
+}
+
+/** A scene's own name as one Markdown table cell: a `|` or a line break in it would end the row. */
+function tableCell(name: string): string {
+  return name.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
 function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings, spread: GpuSpread | null): string {

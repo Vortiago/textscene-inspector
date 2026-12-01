@@ -15,11 +15,13 @@ export function RunSender({ record }: { record: () => Promise<FrameRecording[]> 
 
   const startRecording = () => {
     setRun({ state: 'recording' });
-    record().then(
-      (recordings) => setRun({ state: 'recorded', issueUrl: runIssueUrl(recordings) }),
-      (error: unknown) =>
-        setRun({ state: 'failed', reason: error instanceof Error ? error.message : String(error) })
-    );
+    record()
+      .then(runIssueUrl)
+      .then(
+        (issueUrl) => setRun({ state: 'recorded', issueUrl }),
+        (error: unknown) =>
+          setRun({ state: 'failed', reason: error instanceof Error ? error.message : String(error) })
+      );
   };
 
   return (

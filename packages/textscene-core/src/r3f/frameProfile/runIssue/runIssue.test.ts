@@ -100,7 +100,23 @@ describe('runIssueUrl', () => {
     expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL_LENGTH);
     expect(body).toContain('| Tile0 |');
     expect(body).not.toContain('| Tile399 |');
-    expect(body).toMatch(/\n\d+ faster draws left out\./);
+    expect(body).toMatch(/\n\d+ more draws left out\./);
+  });
+
+  it('keeps a draw whose names hold a table border or a line break in its own row (edge case)', () => {
+    const named = { ...draw('Left|Right', 4.5), material: 'Two\nLines' };
+    const { body } = issueOf(runIssueUrl([{ ...RECORDING, draws: [named] }]));
+    expect(body).toContain('| 2D lights | Left\\|Right | Two Lines | 4.50 |');
+  });
+
+  it('fails with the length when the run does not fit a URL without its draws (error case)', () => {
+    const longPage = {
+      ...RECORDING,
+      device: { ...RECORDING.device, url: `https://p.example/${'x'.repeat(9000)}` },
+    };
+    expect(() => runIssueUrl([longPage])).toThrow(
+      /expected an issue link of at most 8000 characters, got \d+/
+    );
   });
 
   it('gives each recorded view its own section', () => {

@@ -114,9 +114,24 @@ export interface FrameProfile {
 
 /** The overlay's numbers over `options.frames` frames, per view with Performance on. Rejects with none on. */
 export async function recordFrames(options: RecordOptions = {}): Promise<FrameRecording[]> {
+  return Promise.all(timedProfiles().map((profile) => profile.record(options)));
+}
+
+/** Each timed view's numbers over `frames`, then its draws over as many: a draw's query slows its frame. */
+export async function recordFramesThenDraws(frames: number): Promise<FrameRecording[]> {
+  return Promise.all(
+    timedProfiles().map(async (profile) => {
+      const view = await profile.record({ frames });
+      const { draws } = await profile.record({ frames, draws: true });
+      return { ...view, draws };
+    })
+  );
+}
+
+function timedProfiles(): Profile[] {
   const timed = [...profiles.values()].filter((profile) => profile.isTimed);
   if (timed.length === 0) throw new Error('expected a view with Performance on in its View menu, got none');
-  return Promise.all(timed.map((profile) => profile.record(options)));
+  return timed;
 }
 
 class Profile implements FrameProfile {
