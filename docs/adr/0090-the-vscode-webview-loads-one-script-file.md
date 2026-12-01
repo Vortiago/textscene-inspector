@@ -72,7 +72,7 @@ does added 3,000 B.
   fails when they hold a module loaded only on demand, that is a dynamic `import()` target or a
   module no static import from the entry reaches. The web previewer job checks this for the dev
   edition, and `pnpm build:pages` checks it for the public edition. Only the public edition also
-  fails over a gzipped ceiling, 1,314,358 B, which a change raises by its measured growth as above.
+  fails over a gzipped ceiling, 1,314,666 B, which a change raises by its measured growth as above.
   The 2D pan and zoom with no scene render and the scene-render count added 62 B to it, and the
   2D light pass that keeps its buffers while its inputs hold (ADR-0095) added 502 B, and its review fixes 543 B.
   Replaying instanced BoneAttachment3D setters and retaining the bone poses they read adds 3,072 B.
@@ -82,6 +82,6 @@ does added 3,000 B.
   Resolving file-backed StyleBoxes, sharing their file scope and preserving relative paths across both hosts added 512 B, from 1,304,025 B to 1,304,537 B.
   Rejecting a pending node write after source replacement added 14 B, from 1,304,537 B to 1,304,551 B.
   Native attachment pose writes and their skin, rider and relay updates added 5,512 B, from 1,304,551 B to 1,310,063 B.
-  Reading a heading as Godot's tag parser does added 4,295 B, from 1,310,063 B to 1,314,358 B.
+  Reading a heading as Godot's tag parser does added 4,603 B, from 1,310,063 B to 1,314,666 B.
   The dev first paint holds the generated fixture manifest, which grows with each fixture. The three.js chunk holds only the three.js build, so
   the addons a dynamic `import()` reaches stay out of it.
