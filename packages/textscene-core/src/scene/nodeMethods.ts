@@ -2,7 +2,8 @@ import { classInTree, descendsFromClass, findInClassChain } from '../godot/class
 import type { NodeHandle } from './nodeHandle.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
 import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
-import { absolutePathOf, ROOT_WINDOW_PATH } from './nodePathWalk.js';
+import { absolutePathOf } from './nodePathWalk.js';
+import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
 import type { ViewportCameras } from './viewportCameras.js';
 import { animationLibrariesOf, animationNamesOf, type LibraryTexts } from './animationLibraries.js';
 import type { LoadedResource } from './listed/listedProperties.js';

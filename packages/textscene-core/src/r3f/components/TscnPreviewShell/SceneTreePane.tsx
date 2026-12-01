@@ -32,8 +32,7 @@ export function SceneTreePane({
   onNodeReveal?: (path: string, name: string) => void;
   onOpenSubScene?: (scenePath: string) => void;
 }) {
-  // On an error, `<SceneTreeViewer>` with a null sceneGraph shows "Loading
-  // scene…" and looks stuck. This message points at the error banner instead.
+  // On a text that fails, the tree shows "Loading scene…" and looks stuck, so this points at the banner.
   let treeBody: ReactNode;
   if (error) {
     treeBody = (

@@ -1,6 +1,7 @@
 // Every node-type component registers itself on first import.
 import './nodes/index.js';
 
+export { useMissingRowCount } from './components/MissingResourcesPanel/resourceRows.js';
 export { TscnPreviewShell } from './components/TscnPreviewShell/TscnPreviewShell.js';
 export {
   PENDING_CAPTURE,

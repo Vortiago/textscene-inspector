@@ -23,6 +23,11 @@ export function useResourceRows(scene: Scene): ResourceRows {
   );
 }
 
+/** The count of missing rows the Resources tab lists, for a badge that agrees with the tab. */
+export function useMissingRowCount(scene: Scene | undefined): number {
+  return useMissingRows(useSceneFiles(scene)).length;
+}
+
 /** The missing files, each kept as it last failed while it loads again, so no row blinks out on a reload. */
 function useMissingRows(files: readonly SceneFile[]): readonly SceneFile[] {
   const lastMissing = useRef<ReadonlyMap<string, SceneFile>>(new Map());

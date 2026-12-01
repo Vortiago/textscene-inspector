@@ -4,13 +4,12 @@ import {
   useMemo,
   useReducer,
   useState,
-  useSyncExternalStore,
   type ChangeEvent,
   type CSSProperties,
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { TscnPreviewShell } from '@textscene/core';
+import { TscnPreviewShell, useMissingRowCount } from '@textscene/core';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
 import { fixtures } from './fixturesAll';
@@ -44,8 +43,6 @@ function missingFilesOf(scene: Scene | null): ReadonlySet<string> {
   const files = scene?.files() ?? [];
   return new Set(files.filter((file) => file.state === 'missing').map((file) => file.path));
 }
-
-const subscribeToNothing = (): (() => void) => () => {};
 
 /**
  * A browser refuses the write outside a secure context or without permission: that is logged, not
@@ -113,10 +110,7 @@ export function R3FApp() {
     fixtureFileToRes(renderedFixtureFile || uploadedTscnName || 'empty.tscn', resourceRoot)
   );
   const [selected, select] = useNodeSelection(scene);
-  const missingCount = useSyncExternalStore(
-    scene?.subscribe ?? subscribeToNothing,
-    () => missingFilesOf(scene).size
-  );
+  const missingCount = useMissingRowCount(scene ?? undefined);
   useEffect(() => {
     if (scene) exposeScene(scene, select);
   }, [scene, select]);

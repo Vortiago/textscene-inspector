@@ -61,6 +61,23 @@ describe('<SceneTreeViewer>', () => {
     expect(await screen.findByText('Root')).toBeTruthy();
   });
 
+  it('renders the loading state while an instanced root waits on its sub-scene', () => {
+    const source = `[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://pending.tscn" id="1"]
+
+[node name="Root" instance=ExtResource("1")]
+`;
+    const scene = openTreeScene(source, { 'res://pending.tscn': new Promise<string>(() => {}) });
+    render(
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} />
+      </PanelProviders>
+    );
+    expect(screen.getByText(/Loading scene/i)).toBeTruthy();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
   it('renders the root node name', async () => {
     await renderSceneTree(ROOT_WITH_MESH);
     expect(screen.getByText('Root')).toBeTruthy();

@@ -80,4 +80,18 @@ describe('<TextShell> PreviewErrorBoundary (#216)', () => {
     consoleSpy.mockRestore();
     shouldCrash.current = false;
   });
+
+  it('keeps the fallback through a text that fails to parse, which a remounted view throws on', () => {
+    shouldCrash.current = true;
+    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const { rerender } = render(<TextShell panelId="p1" content={MINIMAL_TSCN} />);
+    shouldCrash.current = false;
+    rerender(<TextShell panelId="p1" content="[node name=" />);
+
+    expect(screen.getByText('The viewport crashed while rendering this scene.')).toBeTruthy();
+    expect(screen.queryByTestId('viewport-stub')).toBeNull();
+
+    consoleSpy.mockRestore();
+  });
 });

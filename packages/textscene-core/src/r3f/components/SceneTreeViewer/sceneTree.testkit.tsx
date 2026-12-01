@@ -3,7 +3,7 @@ import { expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import '../../sceneLiveTree.js';
 import { openScene, type Scene } from '../../../scene/openScene';
-import { ROOT_WINDOW_PATH } from '../../../scene/nodePathWalk';
+import { ROOT_WINDOW_PATH } from '../../../godot/scene/window';
 import type { NodeHandle } from '../../../scene/nodeHandle';
 import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import type { UndrawnNode } from '../../viewStatus/undrawnNodes';
