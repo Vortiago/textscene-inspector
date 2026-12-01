@@ -1,6 +1,7 @@
 {
   "depth-fog": {
     "drawCalls": 16,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 4,
@@ -26,11 +27,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "fog-volume": {
     "drawCalls": 16,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 4,
@@ -56,11 +57,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "sun-soft-shadow": {
     "drawCalls": 71,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 11,
@@ -86,6 +87,7 @@
   },
   "sun-soft-shadow-hard-twin": {
     "drawCalls": 71,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 11,
@@ -111,6 +113,7 @@
   },
   "compatibility-sun-shadows": {
     "drawCalls": 198,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 27,
@@ -136,6 +139,7 @@
   },
   "compatibility-sky": {
     "drawCalls": 4,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 2,
@@ -157,6 +161,7 @@
   },
   "glow": {
     "drawCalls": 16,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 2,
@@ -178,11 +183,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "reflection-probe": {
     "drawCalls": 10,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 1,
@@ -204,11 +209,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "pointlight2d": {
     "drawCalls": 2,
+    "sceneRenders": 0,
     "steps": {
       "2D lights": {
         "drawCalls": 0,
@@ -226,11 +231,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "pointlight2d-translated": {
     "drawCalls": 2,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 1,
@@ -248,6 +253,7 @@
   },
   "modulate-200-sprites": {
     "drawCalls": 201,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 200,
@@ -261,11 +267,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "demo-3d-platformer": {
     "drawCalls": 414,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 194,
@@ -291,11 +297,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "demo-3d-platformer-write-each-frame": {
     "drawCalls": 412,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 194,
@@ -321,11 +327,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "canvas-item-instances": {
     "drawCalls": 8,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 7,
@@ -343,6 +349,7 @@
   },
   "canvas-item-instances-translated": {
     "drawCalls": 8,
+    "sceneRenders": 0,
     "steps": {
       "Scene draw": {
         "drawCalls": 7,
@@ -360,6 +367,7 @@
   },
   "demo-2d-lights-and-shadows": {
     "drawCalls": 36,
+    "sceneRenders": 0,
     "steps": {
       "2D lights": {
         "drawCalls": 0,
@@ -377,11 +385,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "dungeon": {
     "drawCalls": 309,
+    "sceneRenders": 0,
     "steps": {
       "2D lights": {
         "drawCalls": 0,
@@ -399,11 +407,11 @@
         "drawCalls": 0,
         "runs": 1
       }
-    },
-    "sceneRenders": 0
+    }
   },
   "dungeon-translated": {
     "drawCalls": 322,
+    "sceneRenders": 0,
     "steps": {
       "2D lights": {
         "drawCalls": 0,
@@ -422,46 +430,6 @@
         "runs": 1
       }
     }
-  },
-  "in-game-camera3d": {
-    "drawCalls": 6,
-    "steps": {
-      "SubViewports": {
-        "drawCalls": 4,
-        "runs": 1
-      },
-      "Depth prepass": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Other": {
-        "drawCalls": 1,
-        "runs": 1
-      }
-    },
-    "sceneRenders": 0
-  },
-  "in-game-hud-over-world": {
-    "drawCalls": 9,
-    "steps": {
-      "SubViewports": {
-        "drawCalls": 6,
-        "runs": 1
-      },
-      "Depth prepass": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Canvas copy": {
-        "drawCalls": 1,
-        "runs": 1
-      },
-      "Other": {
-        "drawCalls": 1,
-        "runs": 1
-      }
-    },
-    "sceneRenders": 0
   },
   "dungeon-write-each-frame": {
     "drawCalls": 309,
@@ -689,6 +657,46 @@
       },
       "Other": {
         "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "in-game-camera3d": {
+    "drawCalls": 6,
+    "sceneRenders": 0,
+    "steps": {
+      "SubViewports": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 1,
+        "runs": 1
+      }
+    }
+  },
+  "in-game-hud-over-world": {
+    "drawCalls": 9,
+    "sceneRenders": 0,
+    "steps": {
+      "SubViewports": {
+        "drawCalls": 6,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 1,
         "runs": 1
       }
     }
