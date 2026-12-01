@@ -27,8 +27,7 @@ const webviewDir = resolve(here, 'webview') + sep;
 const ALLOWED_EXTERNALS = new Set(['vscode']);
 
 describe('web extension host boundary (vscode.dev web worker)', () => {
-  // The webview subtree is a browser DOM bundle, and its one host-side file,
-  // `webviewHtml.ts`, imports nothing. `@textscene/core/*` and `@textscene/utils/*` resolve into their src.
+  // The webview subtree is a browser bundle, and its host-side `webviewHtml.ts` imports nothing.
   const closure = walkImportClosure(resolve(here, 'extension.ts'), {
     packageAliases: { '@textscene/core': coreSrc, '@textscene/utils': utilsSrc },
     exclude: (file) => file.endsWith('.test.ts') || file.startsWith(webviewDir),
