@@ -418,6 +418,9 @@ describe('canvasShaderDraw lighting', () => {
     shadowMasked: new Set<number>(),
   });
 
+  // The node handler counts one render for each draw, so each draw here takes the next.
+  let renderId = 0;
+
   /** Runs the light hook of `draw`'s `variant` as one render draws it. */
   function render(
     item: ReturnType<typeof itemOf>,
@@ -428,7 +431,7 @@ describe('canvasShaderDraw lighting', () => {
     const camera = new THREE.OrthographicCamera();
     block['store'].node.update({
       renderer: {},
-      renderId: 1,
+      renderId: ++renderId,
       frameId: 1,
       object: draw.object,
       camera,
