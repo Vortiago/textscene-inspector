@@ -12,6 +12,8 @@ function sceneWithCurrentCameras(cameras3D: CurrentCameraPaths, cameras2D: Curre
   return {
     subscribe,
     written: () => null,
+    parse: () => null,
+    getNodeOrNull: () => null,
     observe: subscribe,
     currentCamera3D: (viewport: string | null) => cameras3D.get(viewport) ?? null,
     currentCamera2D: (viewport: string | null) => cameras2D.get(viewport) ?? null,

@@ -6,7 +6,6 @@
  */
 
 import * as THREE from 'three';
-import type { TscnNode } from '../../parser/types';
 import { createEnvironmentSettings } from '../../resources/environment/build';
 import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
 import { lerpColor } from '../../godot/math/math';
@@ -18,10 +17,7 @@ import { degToRad } from '../../godot/math/math.js';
 import { BackgroundMode } from '../../godot/scene/environment.js';
 import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import type { ResolvedEnvironment } from '../environment/WorldEnvironmentScope';
-
-/** The node types the editor counts, one independent counter each. */
-const PREVIEW_SUN_YIELD_TYPE = 'DirectionalLight3D';
-const PREVIEW_ENVIRONMENT_YIELD_TYPE = 'WorldEnvironment';
+import type { ScenePreviewYield } from '../../godot/editor/previewYield.js';
 
 /**
  * "These default rotations place the preview sun at an angular altitude of 60
@@ -39,34 +35,19 @@ export const PREVIEW_SUN_SHADOW_MAX_DISTANCE = 100;
 const PREVIEW_SKY_TOP: Rgba = { r: 0.385, g: 0.454, b: 0.55, a: 1 };
 const PREVIEW_GROUND_BOTTOM: Rgba = { r: 0.2, g: 0.169, b: 0.133, a: 1 };
 
-/**
- * The nodes Godot's two counters watch. A stable module-level predicate: the
- * live-tree hook memoises on it.
- */
-export const YIELDS_A_PREVIEW = (node: TscnNode): boolean =>
-  node.type === PREVIEW_SUN_YIELD_TYPE || node.type === PREVIEW_ENVIRONMENT_YIELD_TYPE;
-
 export interface PreviewToggles {
   sun: boolean;
   environment: boolean;
 }
 
 /**
- * Which previews to mount. Mirrors `_node_added`: by node type only, so a hidden
- * `DirectionalLight3D` with zero energy still takes the preview sun away.
+ * Which previews to mount: each toggle that is on, while the scene holds none of its own. The
+ * editor counts by class (`_node_added`), so a hidden DirectionalLight3D with zero energy counts.
  */
-export function previewYield(sceneNodeTypes: Iterable<string>, toggles: PreviewToggles): PreviewToggles {
-  let hasDirectionalLight = false;
-  let hasWorldEnvironment = false;
-
-  for (const type of sceneNodeTypes) {
-    if (type === PREVIEW_ENVIRONMENT_YIELD_TYPE) hasWorldEnvironment = true;
-    else if (type === PREVIEW_SUN_YIELD_TYPE) hasDirectionalLight = true;
-  }
-
+export function previewYield(scene: ScenePreviewYield, toggles: PreviewToggles): PreviewToggles {
   return {
-    sun: toggles.sun && !hasDirectionalLight,
-    environment: toggles.environment && !hasWorldEnvironment,
+    sun: toggles.sun && !scene.sceneHasSun,
+    environment: toggles.environment && !scene.sceneHasEnvironment,
   };
 }
 

@@ -1,5 +1,5 @@
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { Scene } from '../../../scene/openScene.js';
+import type { NodeHandle } from './nodeHandle.js';
+import type { Scene } from './openScene.js';
 
 type NodeLookup = Pick<Scene, 'getNodeOrNull'>;
 

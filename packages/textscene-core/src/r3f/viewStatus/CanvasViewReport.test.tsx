@@ -18,6 +18,8 @@ import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import { useProceduralTexture } from '../../resources/useProceduralTexture';
 import type { ProceduralTextureLookup } from '../../resources/textures/proceduralBuilds';
 import { useSettledFonts } from '../controls/native/text/useSettledFont';
+import * as previewYield from '../../godot/editor/previewYield';
+import { AwaitedYieldProvider } from '../preview/usePreviewYield';
 import '../nodes';
 
 /** Enough frames for work that a frame advances, such as a texture upload, to finish. */
@@ -101,8 +103,10 @@ async function mountEditor(source: string, extra?: ReactNode) {
         <Counter />
         <Probe />
         <view.Probe />
-        <TscnSceneContents />
-        <CanvasViewReport />
+        <AwaitedYieldProvider>
+          <TscnSceneContents />
+          <CanvasViewReport />
+        </AwaitedYieldProvider>
         {extra}
       </ViewStatusProvider>
     </TscnSceneProvider>
@@ -218,6 +222,33 @@ describe('the settled signal of an editor view', () => {
     await settle();
     await renderer.unmount();
     expect(status.settled()).toBeNull();
+  });
+
+  it('is pending until the scene answers whether it holds a sun and a sky', async () => {
+    let answer!: (value: previewYield.ScenePreviewYield) => void;
+    vi.spyOn(previewYield, 'previewYieldOf').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const { status, settle } = await mountEditor(NO_CAMERA);
+    await settle();
+    expect(status.settled()).toBeNull();
+
+    await act(async () => answer(previewYield.NOTHING_YIELDED));
+    await settle();
+    expect(status.settled()).not.toBeNull();
+  });
+
+  it('is pending after an edit until the scene answers again for the new text', async () => {
+    const { scene, status, settle } = await mountEditor(NO_CAMERA);
+    await settle();
+    let answer!: (value: previewYield.ScenePreviewYield) => void;
+    vi.spyOn(previewYield, 'previewYieldOf').mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    await act(async () => scene.setSource(SCRIPTED_WITH_CAMERA));
+    await settleLoads();
+    await settle();
+    expect(status.settled()).toBeNull();
+
+    await act(async () => answer(previewYield.NOTHING_YIELDED));
+    await settle();
+    expect(status.settled()).not.toBeNull();
   });
 
   it('reports a frame once its render has drawn it', async () => {

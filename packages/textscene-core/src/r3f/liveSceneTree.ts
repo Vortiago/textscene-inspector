@@ -101,12 +101,6 @@ export type LiveTreeSources = Pick<LiveTreeContext, 'sceneCache' | 'project'>;
 /** The scene cache of `ctx` as the walks over it read it: each path asked of the loader once. */
 const snapshotScenes = perObject((ctx: LiveTreeContext): CachedSceneSource => answeredOnce(ctx.sceneCache));
 
-/** A node in the live tree: its effective (collapsed) identity and its full path. */
-export interface LiveTreeEntry {
-  node: LiveNode;
-  path: string;
-}
-
 /**
  * The node as the tree and viewport render it: a single-root `.tscn` instance
  * collapses into its sub-scene root (Instance root merge, ADR-0013), carrying the
@@ -849,47 +843,4 @@ export function resolveLiveEntry(
   if (!links || links.length === 0) return null;
   const last = links[links.length - 1]!;
   return { node: last.collapsed, instanceRef: last.raw.instance };
-}
-
-/**
- * Depth-first walk of the live tree, calling `visit` with each collapsed node and its full path.
- * It skips a scene tile's instance and what it holds, which the edited scene does not own, so no
- * panel lists them, as Godot's Scene dock lists none.
- */
-function walkLiveTree(
-  roots: readonly TscnNode[],
-  ctx: LiveTreeContext,
-  visit: (entry: LiveTreeEntry) => void,
-  descend?: (node: LiveNode) => boolean
-): void {
-  liveTreeOf(roots, ctx).fold<void, void>(undefined, ({ raw, step, path }, _, descendInto) => {
-    if (raw.isUnowned) return;
-    visit({ node: step.node, path });
-    // `descend` prunes only the children, so a consumer can count a boundary
-    // without counting what is behind it.
-    if (!descend || descend(step.node)) descendInto();
-  });
-}
-
-/**
- * Every live-tree node that satisfies `predicate`, with its path. `descend` false skips its children.
- *
- * @canonical A walk of the Live scene tree
- */
-export function collectLiveNodes(
-  roots: readonly TscnNode[],
-  ctx: LiveTreeContext,
-  predicate: (node: LiveNode) => boolean,
-  descend?: (node: LiveNode) => boolean
-): LiveTreeEntry[] {
-  const out: LiveTreeEntry[] = [];
-  walkLiveTree(
-    roots,
-    ctx,
-    (entry) => {
-      if (predicate(entry.node)) out.push(entry);
-    },
-    descend
-  );
-  return out;
 }

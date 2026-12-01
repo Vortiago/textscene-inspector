@@ -6,12 +6,8 @@
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from '../parser/TscnParser';
 import type { TscnScene } from '../parser/types';
-import {
-  collectLiveNodes,
-  resolveLiveEntry,
-  type LiveTreeContext,
-  type LiveTreeEntry,
-} from './liveSceneTree';
+import { resolveLiveEntry, type LiveTreeContext } from './liveSceneTree';
+import { collectLiveNodes, type LiveTreeEntry } from './testing/liveTreeNodes';
 import { contextOver } from './liveSceneTree.testkit';
 
 const KID = `[gd_scene format=3]

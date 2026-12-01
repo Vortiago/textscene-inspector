@@ -10,7 +10,12 @@ import type { ViewportMode } from '../../viewportMode.js';
 import { RUNNING_GAME_SHOW, type ViewShow } from '../../viewShow/viewShow.js';
 import { writePersisted } from '../../hooks/usePersistedState.js';
 import type { Scene } from '../../../scene/openScene.js';
-import { NOTHING_YIELDED, useScenePreviewYield, type ScenePreviewYield } from './scenePreviewYield.js';
+import {
+  NOTHING_YIELDED,
+  previewYieldOf,
+  type ScenePreviewYield,
+} from '../../../godot/editor/previewYield.js';
+import { useSceneRead } from '../../sceneRead.js';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
 import type { CanvasView } from '../../TscnCanvas.js';
 import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
@@ -154,7 +159,7 @@ export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps)
 
   // Godot disables a preview button, with the reason in its label, once the
   // scene supplies its own, so no preview doubles the scene's light (ADR-0025).
-  const sceneYield = useScenePreviewYield(scene);
+  const sceneYield = useSceneRead(scene, previewYieldOf);
 
   const [isCapturing, setIsCapturing] = useState(false);
   function handleScreenshot() {

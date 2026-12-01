@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { useSceneRead } from './sceneRead';
-import { openScene } from '../../../scene/openScene';
-import type { NodeHandle } from '../../../scene/nodeHandle';
-import '../../sceneLiveTree.js';
+import { openScene } from '../scene/openScene';
+import type { NodeHandle } from '../scene/nodeHandle';
+import './sceneLiveTree.js';
 
 const sceneOf = (rootName: string) => `[gd_scene format=3]\n\n[node name="${rootName}" type="Node3D"]\n`;
 

@@ -11,11 +11,10 @@ import { directionalShadowUserData } from './directionalShadow/declaration';
 import { splitSunOf } from './directionalShadow/splitSun';
 import { positionalShadowUserData } from './positionalShadow/declaration';
 import { TscnSceneContents } from './SceneContents';
-import { HierarchyProvider } from './contexts/HierarchyContext';
-import { SelectionProvider } from './contexts/SelectionContext';
 import { ViewShowProvider } from './viewShow/ViewShowContext';
-import { createSceneGraphFromTscnScene } from '../core/SceneGraph.testkit';
-import { TscnParser } from '../parser/TscnParser';
+import { TscnSceneProvider } from './TscnSceneProvider';
+import { openScene } from '../scene/openScene';
+import { settleLoads } from './testing/settleLoads';
 import { degToRad } from '../godot/math/math.js';
 import { ROOT_POSITIONAL_SHADOW_ATLAS } from '../godot/scene/viewport';
 
@@ -26,16 +25,17 @@ type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 const UNFITTED_LEFT = new THREE.DirectionalLight().shadow.camera.left;
 
 async function renderScene(sceneText: string): Promise<Renderer> {
-  const graph = createSceneGraphFromTscnScene(new TscnParser().parse(sceneText));
-  return ReactThreeTestRenderer.create(
-    <HierarchyProvider value={{ sceneGraph: graph, panelId: 'p' }}>
-      <SelectionProvider>
-        <ViewShowProvider show={{ previewSun: true, previewEnvironment: false }}>
-          <TscnSceneContents />
-        </ViewShowProvider>
-      </SelectionProvider>
-    </HierarchyProvider>
+  const scene = openScene({ source: sceneText, provider: { loadResource: async () => null } });
+  const renderer = await ReactThreeTestRenderer.create(
+    <TscnSceneProvider scene={scene}>
+      <ViewShowProvider show={{ previewSun: true, previewEnvironment: false }}>
+        <TscnSceneContents />
+      </ViewShowProvider>
+    </TscnSceneProvider>
   );
+  // The preview sun mounts with the scene's `find_children` answer.
+  await settleLoads();
+  return renderer;
 }
 
 function onlyDirectionalLight(renderer: Renderer): THREE.DirectionalLight {
