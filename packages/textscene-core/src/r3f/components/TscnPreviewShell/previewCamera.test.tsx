@@ -33,7 +33,7 @@ function renderPreview(scene: Scene, initialCamera?: string) {
 }
 
 function renderViewCamera(scene: Scene, initialCamera?: string) {
-  return renderHook(() => useViewCamera(scene), { wrapper: previewWrapper(scene, initialCamera) }).result;
+  return renderHook(() => useViewCamera(), { wrapper: previewWrapper(scene, initialCamera) }).result;
 }
 
 const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
@@ -60,6 +60,11 @@ describe('the camera the shell hands its view', () => {
 
   it('names a deep-linked camera to the view before it enters the tree, so a missing one fails the settle', () => {
     const scene = openScene({ source: WITHOUT_CAMERA, provider: NO_FILES });
+    expect(renderViewCamera(scene, 'Main/Eye').current).toBe('/root/Main/Eye');
+  });
+
+  it('names a deep-linked camera to the view while the scene has no root node', () => {
+    const scene = openScene({ source: 'not a scene', provider: NO_FILES });
     expect(renderViewCamera(scene, 'Main/Eye').current).toBe('/root/Main/Eye');
   });
 

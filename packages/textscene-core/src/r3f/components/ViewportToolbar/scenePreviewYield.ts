@@ -8,7 +8,8 @@ export interface ScenePreviewYield {
   readonly sceneHasEnvironment: boolean;
 }
 
-const NO_YIELD: ScenePreviewYield = { sceneHasSun: false, sceneHasEnvironment: false };
+/** With no scene open, both previews are on offer. */
+export const NOTHING_YIELDED: ScenePreviewYield = { sceneHasSun: false, sceneHasEnvironment: false };
 
 // node_3d_editor_plugin.cpp:9322 counts every node below the scene's viewport, the unowned root too.
 async function holdsClass(root: NodeHandle, type: string): Promise<boolean> {
@@ -24,7 +25,7 @@ async function previewYieldOf(root: NodeHandle): Promise<ScenePreviewYield> {
   return { sceneHasSun, sceneHasEnvironment };
 }
 
-/** Asked again on each change of the scene's text or tree. No yield until the first answer lands. */
-export function useScenePreviewYield(scene: Scene): ScenePreviewYield {
-  return useSceneRead(scene, previewYieldOf) ?? NO_YIELD;
+/** Asked again on each change of the scene's text or tree. Null until the first answer lands. */
+export function useScenePreviewYield(scene: Scene): ScenePreviewYield | null {
+  return useSceneRead(scene, previewYieldOf);
 }

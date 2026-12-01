@@ -28,7 +28,7 @@ export const ViewportArea = memo(function ViewportArea({
   onStatusChange,
 }: ViewportAreaProps) {
   const { mode, show } = useViewportMode();
-  const camera = useViewCamera(scene);
+  const camera = useViewCamera();
   const selection = usePreviewSelection();
   const outlined = useOutlinedNode();
   // The view reads the shell's providers: a `scene` prop would mount a second selection and pass.

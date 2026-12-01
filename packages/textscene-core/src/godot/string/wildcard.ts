@@ -1,7 +1,4 @@
 /**
- * `String::match` and `String::matchn`: a wildcard match (`core/string/ustring.cpp:3524-3551`). `*` takes any
- * run, `?` takes one character that is not a dot, and an empty text or pattern matches nothing.
- *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
@@ -18,6 +15,7 @@ const upper = (character: string): number => simpleUpper(character.codePointAt(0
 
 const sameWithoutCase: SameCharacter = (text, wildcard) => upper(text) === upper(wildcard);
 
+// ustring.cpp:3524: `*` takes any run, and `?` takes one character that is not a dot.
 function matchesFrom(
   pattern: string[],
   at: number,
@@ -43,10 +41,12 @@ function wildcardMatches(text: string, wildcard: string, isSame: SameCharacter):
   return matchesFrom([...wildcard], 0, [...text], 0, isSame);
 }
 
+/** `String::match`. */
 export function wildcardMatch(text: string, wildcard: string): boolean {
   return wildcardMatches(text, wildcard, sameWithCase);
 }
 
+/** `String::matchn`. */
 export function wildcardMatchNoCase(text: string, wildcard: string): boolean {
   return wildcardMatches(text, wildcard, sameWithoutCase);
 }

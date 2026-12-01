@@ -24,7 +24,7 @@ function useLacksCamera3D(scene: Scene): boolean {
 
 /** What the In-game view leaves out of the game's first frame. */
 export function GameStartNotes({ scene }: { scene: Scene }) {
-  const scriptedNodeCount = useHeardScriptedNodeCount();
+  const scriptedNodeCount = useHeardScriptedNodeCount(scene);
   const lacksCamera3D = useLacksCamera3D(scene);
   const notes = [
     ...(scriptedNodeCount > 0 ? [scriptsNote(scriptedNodeCount)] : []),

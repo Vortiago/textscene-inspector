@@ -3,7 +3,7 @@ import { useHierarchy } from '../../contexts/HierarchyContext.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useUndrawnNode } from '../TscnPreviewShell/previewViewStatus.js';
-import { livePathOf, nodeAtLivePath } from '../TscnPreviewShell/rootWindow.js';
+import { livePathOfNode, nodeAtLivePath } from '../TscnPreviewShell/rootWindow.js';
 import { spelledLiveNodePath } from '../../../utils/nodePath.js';
 import { PropertySection } from './PropertySection.js';
 import { useInspection } from './inspection.js';
@@ -72,7 +72,7 @@ export function NodeDetailsPanel({ onCopyNodePath }: NodeDetailsPanelProps) {
         {parent && !isRootNode && (
           <div className={styles.row}>
             <span className={styles.label}>Parent:</span>
-            <span className={styles.value}>{livePathOf(parent)}</span>
+            <span className={styles.value}>{livePathOfNode(parent)}</span>
           </div>
         )}
         {inspection && inspection.instancedScene !== null && (

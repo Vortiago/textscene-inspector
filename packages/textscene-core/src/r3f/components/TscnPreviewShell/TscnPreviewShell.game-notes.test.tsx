@@ -66,6 +66,9 @@ async function openIn(mode: ViewportMode, content: string, status: ViewStatus = 
 
 const notes = () => screen.queryAllByTestId('game-start-note').map((note) => note.textContent);
 
+/** A macrotask, after which every node read the notes start has landed. */
+const settleReads = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
+
 describe('<TextShell> In-game notes', () => {
   it('says that scripts do not run, with the count the view settled on', async () => {
     await openIn('in-game', SPRITE_2D, settledWith(2));
@@ -90,26 +93,25 @@ describe('<TextShell> In-game notes', () => {
 
   it('says that no camera is current for a 3D scene with no Camera3D', async () => {
     await openIn('in-game', NO_CAMERA_3D);
-    await vi.waitFor(() =>
-      expect(notes()).toEqual(['No Camera3D is current, so the 3D world does not draw.'])
-    );
+    await settleReads();
+    expect(notes()).toEqual(['No Camera3D is current, so the 3D world does not draw.']);
   });
 
   it('shows no camera note for a 3D scene whose Camera3D is current', async () => {
     await openIn('in-game', CURRENT_CAMERA_3D);
-    await act(async () => {});
+    await settleReads();
     expect(notes()).toEqual([]);
   });
 
   it('shows no note in the editor’s 3D view, which draws through the editor camera', async () => {
     await openIn('3D', NO_CAMERA_3D, settledWith(2));
-    await act(async () => {});
+    await settleReads();
     expect(notes()).toEqual([]);
   });
 
   it('needs no root camera for 3D content inside a SubViewport', async () => {
     await openIn('in-game', SUBVIEWPORT_3D);
-    await act(async () => {});
+    await settleReads();
     expect(notes()).toEqual([]);
   });
 });

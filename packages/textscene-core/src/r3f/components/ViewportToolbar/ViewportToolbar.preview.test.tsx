@@ -53,8 +53,23 @@ async function renderAnswered(body: string) {
 
 const sun = () => screen.getByLabelText('Preview Sun') as HTMLInputElement;
 const sky = () => screen.getByLabelText('Preview Sky') as HTMLInputElement;
+const titleOf = (toggle: HTMLInputElement) => toggle.closest('label')?.getAttribute('title');
+const SUN_YIELDED = 'Scene contains DirectionalLight3D. Preview disabled.';
+const SKY_YIELDED = 'Scene contains WorldEnvironment. Preview disabled.';
 
 describe('preview lighting toggles', () => {
+  it('holds both previews disabled until the scene read lands, so no first frame shows a wrong state', async () => {
+    renderWithScene(sceneWith('\n[node name="Sun" type="DirectionalLight3D" parent="."]\n'));
+    expect(sun().disabled).toBe(true);
+    expect(sky().disabled).toBe(true);
+    expect(titleOf(sky())).toMatch(/Checking the scene/);
+
+    await act(async () => {});
+
+    expect(titleOf(sun())).toBe(SUN_YIELDED);
+    expect(sky().disabled).toBe(false);
+  });
+
   it('offers both, checked, for a scene that supplies neither', async () => {
     await renderAnswered('\n[node name="Cube" type="MeshInstance3D" parent="."]\n');
     expect(sun().checked).toBe(true);
@@ -75,7 +90,7 @@ describe('preview lighting toggles', () => {
 
   it('disables the sun — and only the sun — for a scene with a DirectionalLight3D', async () => {
     renderWithScene(sceneWith('\n[node name="Sun" type="DirectionalLight3D" parent="."]\n'));
-    await vi.waitFor(() => expect(sun().disabled).toBe(true));
+    await vi.waitFor(() => expect(titleOf(sun())).toBe(SUN_YIELDED));
     expect(sun().checked).toBe(false);
     expect(sky().disabled).toBe(false);
     expect(sky().checked).toBe(true);
@@ -83,7 +98,7 @@ describe('preview lighting toggles', () => {
 
   it('disables the sky — and only the sky — for a scene with a WorldEnvironment', async () => {
     renderWithScene(sceneWith('\n[node name="WorldEnvironment" type="WorldEnvironment" parent="."]\n'));
-    await vi.waitFor(() => expect(sky().disabled).toBe(true));
+    await vi.waitFor(() => expect(titleOf(sky())).toBe(SKY_YIELDED));
     expect(sky().checked).toBe(false);
     expect(sun().disabled).toBe(false);
     expect(sun().checked).toBe(true);
@@ -99,7 +114,7 @@ describe('preview lighting toggles', () => {
   // node_3d_editor_plugin.cpp:9322 counts every node below the edited scene's viewport, the root too.
   it('disables the sun for a scene whose root node is the DirectionalLight3D', async () => {
     renderWithScene(openScene({ source: SUN_SCENE, provider: NO_FILES }));
-    await vi.waitFor(() => expect(sun().disabled).toBe(true));
+    await vi.waitFor(() => expect(titleOf(sun())).toBe(SUN_YIELDED));
   });
 
   it('disables the sun for a DirectionalLight3D inside a SubViewport', async () => {
@@ -108,7 +123,7 @@ describe('preview lighting toggles', () => {
         '\n[node name="View" type="SubViewport" parent="."]\n\n[node name="Sun" type="DirectionalLight3D" parent="View"]\n'
       )
     );
-    await vi.waitFor(() => expect(sun().disabled).toBe(true));
+    await vi.waitFor(() => expect(titleOf(sun())).toBe(SUN_YIELDED));
   });
 
   it('disables the sun for a DirectionalLight3D inside an instanced scene', async () => {
@@ -127,13 +142,13 @@ describe('preview lighting toggles', () => {
       provider,
     });
     renderWithScene(scene);
-    await vi.waitFor(() => expect(sun().disabled).toBe(true));
+    await vi.waitFor(() => expect(titleOf(sun())).toBe(SUN_YIELDED));
   });
 
   it('gives the sun back once an edit removes the scene’s DirectionalLight3D', async () => {
     const scene = sceneWith('\n[node name="Sun" type="DirectionalLight3D" parent="."]\n');
     renderWithScene(scene);
-    await vi.waitFor(() => expect(sun().disabled).toBe(true));
+    await vi.waitFor(() => expect(titleOf(sun())).toBe(SUN_YIELDED));
     act(() => scene.setSource('[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n'));
     await vi.waitFor(() => expect(sun().disabled).toBe(false));
   });

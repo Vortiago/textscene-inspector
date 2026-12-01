@@ -10,7 +10,7 @@ import type { ViewportMode } from '../../viewportMode.js';
 import { RUNNING_GAME_SHOW, type ViewShow } from '../../viewShow/viewShow.js';
 import { writePersisted } from '../../hooks/usePersistedState.js';
 import type { Scene } from '../../../scene/openScene.js';
-import { useScenePreviewYield } from './scenePreviewYield.js';
+import { NOTHING_YIELDED, useScenePreviewYield, type ScenePreviewYield } from './scenePreviewYield.js';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
 import type { CanvasView } from '../../TscnCanvas.js';
 import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
@@ -42,8 +42,8 @@ interface DisplayToggleState {
   setShowKey: (key: keyof ViewShow, on: boolean) => void;
   frameOnOpen: boolean;
   setFrameOnOpen: (frame: boolean) => void;
-  sceneHasSun: boolean;
-  sceneHasEnvironment: boolean;
+  /** Null while the scene read is pending. */
+  previewYield: ScenePreviewYield | null;
 }
 
 const NO_EFFECT_IN_GAME_TITLE = 'No effect in the In-game view, which draws as the game does';
@@ -63,16 +63,18 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
     };
     return key in RUNNING_GAME_SHOW ? editorOnly(toggle) : toggle;
   };
-  // A preview the scene supplies its own of is disabled and unchecked, as Godot's button (ADR-0025).
+  // Disabled and unchecked once the scene supplies its own (ADR-0025), and disabled while that is unknown.
   const ofPreview = (
     key: 'previewSun' | 'previewEnvironment',
     label: string,
-    isYielded: boolean,
-    titles: { yielded: string; shown: string }
+    isYielded: boolean | null,
+    titles: { yielded: string; shown: string; pending: string }
   ): DisplayToggle => {
+    if (isYielded === null) return { ...ofShow(key, label, titles.pending), disabled: true };
     const toggle = ofShow(key, label, isYielded ? titles.yielded : titles.shown);
     return isYielded ? { ...toggle, checked: false, disabled: true } : toggle;
   };
+  const { previewYield } = state;
   return [
     ofShow(
       'gizmos',
@@ -96,13 +98,15 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
           }),
           ofShow('grid', 'Grid', 'Show a ground-plane reference grid'),
           ofShow('fog', 'Fog', "Draw the Environment's depth and volumetric fog. Off skips the fog passes."),
-          ofPreview('previewSun', 'Preview Sun', state.sceneHasSun, {
+          ofPreview('previewSun', 'Preview Sun', previewYield?.sceneHasSun ?? null, {
             yielded: 'Scene contains DirectionalLight3D. Preview disabled.',
             shown: "Godot's editor preview sun, for a scene with no light of its own",
+            pending: 'Checking the scene for a DirectionalLight3D',
           }),
-          ofPreview('previewEnvironment', 'Preview Sky', state.sceneHasEnvironment, {
+          ofPreview('previewEnvironment', 'Preview Sky', previewYield?.sceneHasEnvironment ?? null, {
             yielded: 'Scene contains WorldEnvironment. Preview disabled.',
             shown: "Godot's editor preview sky, for a scene with no environment of its own",
+            pending: 'Checking the scene for a WorldEnvironment',
           }),
         ]),
   ];
@@ -150,7 +154,7 @@ export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps)
 
   // Godot disables a preview button, with the reason in its label, once the
   // scene supplies its own, so no preview doubles the scene's light (ADR-0025).
-  const { sceneHasSun, sceneHasEnvironment } = useScenePreviewYield(scene);
+  const sceneYield = useScenePreviewYield(scene);
 
   const [isCapturing, setIsCapturing] = useState(false);
   function handleScreenshot() {
@@ -180,8 +184,7 @@ export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps)
     setShowKey: handleShowChange,
     frameOnOpen,
     setFrameOnOpen: handleFrameOnOpenChange,
-    sceneHasSun,
-    sceneHasEnvironment,
+    previewYield: hasScene ? sceneYield : NOTHING_YIELDED,
   });
 
   return (

@@ -1,5 +1,6 @@
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
+import { ROOT_WINDOW_PATH } from '../../../scene/nodePathWalk.js';
 
 type NodeLookup = Pick<Scene, 'getNodeOrNull'>;
 
@@ -13,10 +14,9 @@ export function nodeAtLivePath(scene: NodeLookup, livePath: string): NodeHandle 
   return sceneRootOf(scene)?.getParent()?.getNodeOrNull(livePath) ?? null;
 }
 
-/** The absolute path a live path names, whether or not a node is there yet. Null before a scene. */
-export function absolutePathAt(scene: NodeLookup, livePath: string): string | null {
-  const rootWindow = sceneRootOf(scene)?.getParent();
-  return rootWindow ? `${rootWindow.path}/${livePath}` : null;
+/** The absolute path a live path names, whether or not a node or a scene root is there yet. */
+export function absolutePathAt(livePath: string): string {
+  return `${ROOT_WINDOW_PATH}/${livePath}`;
 }
 
 /** The name of the node and of each ancestor below the root window, root first, by `get_parent`. */
@@ -35,6 +35,6 @@ export function livePathsOf(node: NodeHandle): string[] {
 }
 
 /** Null for a node a new text has freed, whose parent no longer answers. */
-export function livePathOf(node: NodeHandle | null): string | null {
+export function livePathOfNode(node: NodeHandle | null): string | null {
   return node?.isInsideTree() ? namesBelowRootWindow(node).join('/') : null;
 }

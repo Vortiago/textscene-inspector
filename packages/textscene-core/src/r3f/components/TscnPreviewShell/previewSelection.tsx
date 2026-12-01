@@ -11,7 +11,7 @@ import {
   useSelectedNodePathStore,
 } from '../../contexts/SelectionContext.js';
 import { useExternalStoreValue } from '../../hooks/createExternalStore.js';
-import { livePathOf, livePathsOf, nodeAtLivePath } from './rootWindow.js';
+import { livePathOfNode, livePathsOf, nodeAtLivePath } from './rootWindow.js';
 
 /** The selected node and the hovered tree row. The view outlines the hovered one, else the selected one. */
 export interface PreviewSelection {
@@ -58,7 +58,7 @@ export function PreviewSelectionProvider({
   const [hovered] = useState(() => createExternalStore<NodeHandle | null>(null));
   useDropOnLeave(scene, current, select);
   useDropHoverOnLeave(scene, hovered);
-  const selectedPath = useMemo(() => livePathOf(current), [current]);
+  const selectedPath = useMemo(() => livePathOfNode(current), [current]);
   useShowInPanel(current);
   useDriveAnimation(selectedPath);
   const value = useMemo<PreviewSelection>(

@@ -49,7 +49,7 @@ async function found(node: NodeHandle, ...args: CallArgument[]): Promise<string[
   return answer.map((child) => (isNodeHandle(child) ? child.path.slice('/root/'.length) : String(child)));
 }
 
-// Each answer is measured in Godot 4.6.3 on these scenes (reports/2054/d4b/find-children-probe).
+// Each answer is measured in Godot 4.6.3 on these scenes.
 describe('find_children', () => {
   it.each<[string, string, CallArgument[], string[]]>([
     [

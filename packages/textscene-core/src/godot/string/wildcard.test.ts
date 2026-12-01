@@ -30,7 +30,7 @@ describe('wildcardMatchNoCase', () => {
 });
 
 describe('wildcardMatch', () => {
-  // Measured in Godot 4.6.3 through `find_children` (reports/2054/d4b/find-children-probe).
+  // Measured in Godot 4.6.3 through `find_children`.
   it('keeps case', () => {
     expect(wildcardMatch('Sun2', 'S*')).toBe(true);
     expect(wildcardMatch('sun_lower', 'S*')).toBe(false);
