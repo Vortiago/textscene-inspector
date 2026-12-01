@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { DrawStats, FrameRecording } from '../frameStats';
-import { MAX_ISSUE_URL_LENGTH, runIssueUrl } from './runIssue';
+import { runIssueUrl } from './runIssue';
+
+/** The longest new-issue link GitHub opens. */
+const MAX_ISSUE_URL_LENGTH = 8000;
 
 const RECORDING: FrameRecording = {
   fps: 8.04,

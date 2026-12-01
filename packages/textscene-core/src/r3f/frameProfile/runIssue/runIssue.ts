@@ -5,7 +5,7 @@ import { formatCount, formatGpuMs, formatMs, PENDING } from '../formatTimes.js';
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
 /** GitHub answers a longer new-issue URL with an error page, so a run's draws shrink to fit. */
-export const MAX_ISSUE_URL_LENGTH = 8000;
+const MAX_ISSUE_URL_LENGTH = 8000;
 
 /** A new-issue link of the project's repository, filled in with `recordings` as tables. */
 export function runIssueUrl(recordings: readonly FrameRecording[]): string {

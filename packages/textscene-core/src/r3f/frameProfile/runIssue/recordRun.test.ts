@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { FrameProfile } from '../frameProfile';
 import { startFrameProfile, timerContext } from '../frameProfile.testkit';
-import { RUN_FRAMES, recordRun } from './recordRun';
+import { recordRun } from './recordRun';
+
+/** The frames a run averages: two seconds at 60 frames a second. */
+const RUN_FRAMES = 120;
 
 const started: FrameProfile[] = [];
 
