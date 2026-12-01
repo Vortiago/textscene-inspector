@@ -29,7 +29,7 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('fetch', async (url: string) =>
       url === `${SCRIPT}.map` ? new Response(JSON.stringify(map)) : new Response('', { status: 404 })
     );
-    const times = await startFunctionSampling()(1);
+    const times = await startFunctionSampling().end(10);
     expect(times).toMatchObject({
       functions: [{ name: 'renderLights', source: 'src/lights.ts:5', selfMs: 10 }],
     });
@@ -40,22 +40,58 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('location', new URL('https://elsewhere.example/'));
     const fetched: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
-    await startFunctionSampling()(1);
+    await startFunctionSampling().end(10);
     expect(fetched).toEqual([]);
   });
 
   it('keeps the minified names when the source map does not load (edge case)', async () => {
     vi.stubGlobal('Profiler', FakeProfiler);
-    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
-    const times = await startFunctionSampling()(1);
+    vi.stubGlobal('location', new URL('https://preview.example/'));
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
+    const times = await startFunctionSampling().end(10);
+    expect(fetched).toEqual([`${SCRIPT}.map`]);
     expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
+  });
+
+  it('reads no map for the page itself or a module the dev server serves with a query (edge case)', async () => {
+    const pageAndModule = {
+      ...TRACE,
+      resources: ['https://preview.example/?fixture=a.tscn', 'https://preview.example/src/main.tsx?t=1'],
+    };
+    vi.stubGlobal(
+      'Profiler',
+      class extends FakeProfiler {
+        override stop = () => Promise.resolve(pageAndModule);
+      }
+    );
+    vi.stubGlobal('location', new URL('https://preview.example/'));
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
+    await startFunctionSampling().end(10);
+    expect(fetched).toEqual([]);
+  });
+
+  it('stops the profiler without reading a map when the run is cancelled (error case)', async () => {
+    let stops = 0;
+    vi.stubGlobal(
+      'Profiler',
+      class extends FakeProfiler {
+        override stop = () => (stops++, Promise.resolve(TRACE));
+      }
+    );
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
+    startFunctionSampling().cancel();
+    await Promise.resolve();
+    expect([stops, fetched]).toEqual([1, []]);
   });
 
   it('keeps the minified names when the file beside a script is not a source map (edge case)', async () => {
     vi.stubGlobal('Profiler', FakeProfiler);
     vi.stubGlobal('location', new URL('https://preview.example/'));
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'index.html' })));
-    const times = await startFunctionSampling()(1);
+    const times = await startFunctionSampling().end(10);
     expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
   });
 
@@ -67,14 +103,14 @@ describe('startFunctionSampling', () => {
         stop = () => Promise.reject(new Error('the profiler was already stopped'));
       }
     );
-    expect(await startFunctionSampling()(1)).toEqual({
+    expect(await startFunctionSampling().end(10)).toEqual({
       unavailableReason: 'the profile did not read: the profiler was already stopped',
     });
   });
 
   it('says why a browser without the sampling profiler gives no function times (edge case)', async () => {
     vi.stubGlobal('Profiler', undefined);
-    expect(await startFunctionSampling()(1)).toEqual({
+    expect(await startFunctionSampling().end(10)).toEqual({
       unavailableReason: 'this browser has no JS Self-Profiling API (Chrome and Edge have it)',
     });
   });
@@ -88,7 +124,7 @@ describe('startFunctionSampling', () => {
         }
       }
     );
-    expect(await startFunctionSampling()(1)).toEqual({
+    expect(await startFunctionSampling().end(10)).toEqual({
       unavailableReason: 'the page may not profile: Document-Policy js-profiling is not set',
     });
   });

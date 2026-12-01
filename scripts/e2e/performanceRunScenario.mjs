@@ -8,6 +8,9 @@ const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/ne
 /** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
 const RECORD_TIMEOUT_MS = 90_000;
 
+/** As `apps/textscene-web/public/_headers` sends it, so the run samples functions. */
+const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
+
 /* global window */
 // `window` exists only in the browser that runs the init script.
 
@@ -17,6 +20,7 @@ export async function runPerformanceRunScenario(browser, baseUrl) {
     fixture: PERFORMANCE_RUN_FIXTURE,
     label: 'performance run',
     initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
+    documentHeaders: PROFILING_HEADERS,
   });
   try {
     return { ...(await recordedIssue(page)), diagnostics };

@@ -89,4 +89,15 @@ describe('recordRun', () => {
     expect(framesAtStop).toBeGreaterThanOrEqual(RUN_FRAMES);
     expect(framesAtStop).toBeLessThan(RUN_FRAMES + 3);
   });
+
+  it('joins the run in progress when pressed again, so two runs never time each other (edge case)', async () => {
+    let second: Promise<unknown> | null = null;
+    const startTwice = () => {
+      const first = recordRun();
+      second = recordRun();
+      return first;
+    };
+    const { result } = await drawUntilSettled(floorView(), startTwice);
+    expect(await second).toBe(result);
+  });
 });

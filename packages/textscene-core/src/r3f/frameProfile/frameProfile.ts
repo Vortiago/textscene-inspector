@@ -117,21 +117,27 @@ export async function recordFrames(options: RecordOptions = {}): Promise<FrameRe
   return Promise.all(timedProfiles().map((profile) => profile.record(options)));
 }
 
-/** Each timed view's frames, then its draws over as many: `overFrames` runs and settles before the draws. */
+/** What runs over a run's first recordings: it starts before them, then ends with them or is cancelled. */
+export interface OverFrames<T> {
+  end(views: readonly FrameRecording[]): Promise<T>;
+  cancel(): void;
+}
+
+/** Each timed view's frames, then its draws over as many: `overFrames` ends and settles before the draws. */
 export async function recordFramesThenDraws<T>(
   frames: number,
-  overFrames: () => () => Promise<T>
+  startOverFrames: () => OverFrames<T>
 ): Promise<{ views: FrameRecording[]; overFrames: T }> {
   const timed = timedProfiles();
-  const end = overFrames();
+  const overFrames = startOverFrames();
   let views: FrameRecording[];
-  let ended: Promise<T>;
   try {
     views = await Promise.all(timed.map((profile) => profile.record({ frames })));
-  } finally {
-    ended = end();
+  } catch (error) {
+    overFrames.cancel();
+    throw error;
   }
-  const overFramesResult = await ended;
+  const overFramesResult = await overFrames.end(views);
   const drawn = await Promise.all(timed.map((profile) => profile.record({ frames, draws: true })));
   return {
     views: views.map((view, index) => ({ ...view, draws: drawn[index]!.draws })),

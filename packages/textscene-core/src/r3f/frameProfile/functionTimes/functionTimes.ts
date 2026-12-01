@@ -1,4 +1,4 @@
-import { perObject } from '../../../utils/perObject.js';
+import { originalPositionOf, type SourceMap } from './sourceMap.js';
 
 /** A trace of the JS Self-Profiling API's `Profiler.stop()`: each sample's stack of frames. */
 export interface ProfilerTrace {
@@ -8,13 +8,6 @@ export interface ProfilerTrace {
   stacks: readonly { frameId: number; parentId?: number }[];
   /** A sample without `stackId` ran no script. */
   samples: readonly { timestamp: number; stackId?: number }[];
-}
-
-/** The fields of a version 3 source map that name a generated position. */
-export interface SourceMap {
-  sources: readonly string[];
-  names: readonly string[];
-  mappings: string;
 }
 
 export interface FunctionTime {
@@ -37,8 +30,8 @@ export interface FunctionTimes {
 
 export interface FunctionTimesOptions {
   intervalMs: number;
-  /** The frames the samples ran over, which each time is divided by. */
-  frames: number;
+  /** The mean frame interval over the samples: a function's share of the samples times it is its time per frame. */
+  frameMs: number;
   /** Each script's source map, by the script's URL. */
   sourceMaps: ReadonlyMap<string, SourceMap>;
 }
@@ -52,7 +45,7 @@ export function functionTimesOf(trace: ProfilerTrace, options: FunctionTimesOpti
     if (stackId === undefined) idleSamples += 1;
     else countStack(trace.stacks, stackId, labels, counts);
   }
-  const msPerSample = options.intervalMs / options.frames;
+  const msPerSample = trace.samples.length > 0 ? options.frameMs / trace.samples.length : 0;
   const functions = [...counts.values()]
     .map(({ label, self, total }) => ({ ...label, selfMs: self * msPerSample, totalMs: total * msPerSample }))
     .sort((a, b) => b.selfMs - a.selfMs || b.totalMs - a.totalMs);
@@ -109,92 +102,15 @@ function labelOf(
       source: `${fileNameOf(script)}:${frame.line}:${frame.column}`,
     };
   }
+  // An anonymous function's start maps to whatever name comes first in it, such as a parameter's.
   return {
-    name: nameOrAnonymous(original.name ?? frame.name),
+    name: frame.name ? (original.name ?? frame.name) : nameOrAnonymous(frame.name),
     source: `${repoPathOf(original.source)}:${original.line + 1}`,
   };
 }
 
 function nameOrAnonymous(name: string): string {
   return name || '(anonymous)';
-}
-
-interface OriginalPosition {
-  source: string;
-  line: number;
-  name: string | null;
-}
-
-/** Each generated line's mappings in column order, decoded once for every frame a map names. */
-const decodedMappings = perObject(decodeMappings);
-
-/** The source of the last mapping at or before `column` of `line`, null for none or an unmapped segment. */
-function originalPositionOf(map: SourceMap, line: number, column: number): OriginalPosition | null {
-  const segments = decodedMappings(map)[line] ?? [];
-  let low = 0;
-  let high = segments.length;
-  while (low < high) {
-    const middle = (low + high) >> 1;
-    if (segments[middle]!.column <= column) low = middle + 1;
-    else high = middle;
-  }
-  return low > 0 ? segments[low - 1]!.original : null;
-}
-
-/** A generated column, and the source position it maps to, or null for a segment that maps nothing. */
-interface Segment {
-  column: number;
-  original: OriginalPosition | null;
-}
-
-/** A map's mappings as absolute positions: each field but the generated column carries across lines. */
-function decodeMappings(map: SourceMap): Segment[][] {
-  const state = { source: 0, line: 0, sourceColumn: 0, name: 0 };
-  return map.mappings.split(';').map((generatedLine) => {
-    let column = 0;
-    const segments: Segment[] = [];
-    for (const segment of generatedLine.split(',')) {
-      if (segment === '') continue;
-      const fields = decodeVlq(segment);
-      column += fields[0]!;
-      if (fields.length < 4) {
-        segments.push({ column, original: null });
-        continue;
-      }
-      state.source += fields[1]!;
-      state.line += fields[2]!;
-      state.sourceColumn += fields[3]!;
-      const hasName = fields.length >= 5;
-      if (hasName) state.name += fields[4]!;
-      const name = hasName ? (map.names[state.name] ?? null) : null;
-      const original = { source: map.sources[state.source] ?? '', line: state.line, name };
-      segments.push({ column, original });
-    }
-    return segments;
-  });
-}
-
-const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-const VLQ_CONTINUES = 32;
-
-/** The signed numbers of one source map segment, in base-64 variable-length quantities. */
-function decodeVlq(segment: string): number[] {
-  const values: number[] = [];
-  let value = 0;
-  let shift = 0;
-  for (const char of segment) {
-    const digit = BASE64.indexOf(char);
-    value += (digit & (VLQ_CONTINUES - 1)) << shift;
-    if (digit & VLQ_CONTINUES) {
-      shift += 5;
-      continue;
-    }
-    // The lowest bit is the sign.
-    values.push(value & 1 ? -(value >>> 1) : value >>> 1);
-    value = 0;
-    shift = 0;
-  }
-  return values;
 }
 
 function fileNameOf(url: string): string {

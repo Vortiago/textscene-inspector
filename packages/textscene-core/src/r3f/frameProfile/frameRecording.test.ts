@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { beginStep, endStep, recordFrames, startFrameCount, type FrameProfile } from './frameProfile';
+import {
+  beginStep,
+  endStep,
+  recordFrames,
+  recordFramesThenDraws,
+  startFrameCount,
+  type FrameProfile,
+} from './frameProfile';
 import type { FrameRecording } from './frameStats';
 import { addDrawGpuTime, DrawSources, Recording, timeEachDraw } from './frameRecording';
 import {
@@ -190,6 +197,56 @@ describe('recordFrames', () => {
     const recorded = recordFrames({ frames: 2 });
     runFrames(profile, 0, 2);
     expect((await recorded)[0]).not.toHaveProperty('draws');
+  });
+});
+
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve));
+}
+
+describe('recordFramesThenDraws', () => {
+  /** What runs over the frames, with the calls it got. */
+  function overFrames() {
+    const calls: string[] = [];
+    const start = () => {
+      calls.push('start');
+      return {
+        end: (views: readonly FrameRecording[]) => (
+          calls.push(`end ${views.length}`),
+          Promise.resolve('ended')
+        ),
+        cancel: () => void calls.push('cancel'),
+      };
+    };
+    return { calls, start };
+  }
+
+  it('ends what runs over the frames with the recorded views, before the draws are timed', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const over = overFrames();
+    const recorded = recordFramesThenDraws(2, over.start);
+    runFrames(profile, 0, 2);
+    await nextTask();
+    expect(over.calls).toEqual(['start', 'end 1']);
+    runFrames(profile, 2, 2);
+    expect((await recorded).overFrames).toBe('ended');
+  });
+
+  it('starts nothing while no view has Performance on (error case)', async () => {
+    started.push(startFrameCount(cpuOnlyRenderer(), () => {}));
+    const over = overFrames();
+    await expect(recordFramesThenDraws(2, over.start)).rejects.toThrow('expected a view with Performance on');
+    expect(over.calls).toEqual([]);
+  });
+
+  it('cancels what runs over the frames when their recording fails (edge case)', async () => {
+    const profile = timed(cpuOnlyRenderer());
+    const over = overFrames();
+    const recorded = recordFramesThenDraws(10, over.start);
+    runFrames(profile, 0, 3);
+    profile.stopTimings();
+    await expect(recorded).rejects.toThrow('Performance turned off');
+    expect(over.calls).toEqual(['start', 'cancel']);
   });
 });
 

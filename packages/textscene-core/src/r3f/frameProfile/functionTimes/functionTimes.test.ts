@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { functionTimesOf, type ProfilerTrace, type SourceMap } from './functionTimes';
+import { functionTimesOf, type ProfilerTrace } from './functionTimes';
+import type { SourceMap } from './sourceMap';
 
 const SCRIPT = 'https://preview.example/assets/index-abc.js';
 
@@ -28,7 +29,8 @@ const MAP: SourceMap = {
   mappings: 'AAAAA,UAIEC',
 };
 
-const OPTIONS = { intervalMs: 10, frames: 2, sourceMaps: new Map<string, SourceMap>() };
+/** Five samples over frames of 25 ms: each sample is 5 ms of a frame. */
+const OPTIONS = { intervalMs: 10, frameMs: 25, sourceMaps: new Map<string, SourceMap>() };
 
 function rowOf(times: ReturnType<typeof functionTimesOf>, name: string) {
   return times.functions.find((time) => time.name === name);
@@ -60,7 +62,7 @@ describe('functionTimesOf', () => {
       stacks: [{ frameId: 0 }, { frameId: 0, parentId: 0 }],
       samples: [{ timestamp: 0, stackId: 1 }],
     };
-    expect(rowOf(functionTimesOf(recursive, OPTIONS), 'loop')?.totalMs).toBe(5);
+    expect(rowOf(functionTimesOf(recursive, OPTIONS), 'loop')?.totalMs).toBe(25);
   });
 
   it("names a function and its source line through the script's source map", () => {
@@ -98,7 +100,7 @@ describe('functionTimesOf', () => {
       ],
     };
     const times = functionTimesOf(twice, { ...OPTIONS, sourceMaps: new Map([[SCRIPT, MAP]]) });
-    expect(times.functions.map((time) => [time.name, time.selfMs])).toEqual([['renderLights', 10]]);
+    expect(times.functions.map((time) => [time.name, time.selfMs])).toEqual([['renderLights', 25]]);
   });
 
   it('keeps the minified name of code a segment maps to no source (edge case)', () => {
@@ -132,5 +134,16 @@ describe('functionTimesOf', () => {
       OPTIONS
     );
     expect(times.functions[0]?.name).toBe('(anonymous)');
+  });
+
+  it('names an anonymous function as anonymous, not by the first name its start maps to (edge case)', () => {
+    const arrow: ProfilerTrace = {
+      ...TRACE,
+      frames: [{ name: '', resourceId: 0, line: 1, column: 13 }],
+      stacks: [{ frameId: 0 }],
+      samples: [{ timestamp: 0, stackId: 0 }],
+    };
+    const times = functionTimesOf(arrow, { ...OPTIONS, sourceMaps: new Map([[SCRIPT, MAP]]) });
+    expect(times.functions[0]).toMatchObject({ name: '(anonymous)', source: 'core/src/r3f/lights.ts:5' });
   });
 });

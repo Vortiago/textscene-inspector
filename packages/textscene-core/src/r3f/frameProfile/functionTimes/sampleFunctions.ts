@@ -1,4 +1,5 @@
-import { functionTimesOf, type FunctionTimes, type ProfilerTrace, type SourceMap } from './functionTimes.js';
+import { functionTimesOf, type FunctionTimes, type ProfilerTrace } from './functionTimes.js';
+import type { SourceMap } from './sourceMap.js';
 
 /** Function times, or why the browser gave none. */
 export type FunctionProfile = FunctionTimes | { unavailableReason: string };
@@ -19,62 +20,76 @@ type BrowserProfilerConstructor = new (options: {
   maxBufferSize: number;
 }) => BrowserProfiler;
 
-/** Starts the browser's sampling profiler, and answers a function that stops it after `frames`. */
-export function startFunctionSampling(): (frames: number) => Promise<FunctionProfile> {
+/** A running sample of each function: `end` times them per frame of `frameMs`, `cancel` drops them. */
+export interface FunctionSampling {
+  end(frameMs: number): Promise<FunctionProfile>;
+  cancel(): void;
+}
+
+/** Starts the browser's sampling profiler. */
+export function startFunctionSampling(): FunctionSampling {
   const Profiler = (globalThis as { Profiler?: BrowserProfilerConstructor }).Profiler;
-  if (!Profiler) {
-    return unavailable('this browser has no JS Self-Profiling API (Chrome and Edge have it)');
-  }
+  if (!Profiler) return unavailable('this browser has no JS Self-Profiling API (Chrome and Edge have it)');
   let profiler: BrowserProfiler;
   try {
     profiler = new Profiler({ sampleInterval: SAMPLE_INTERVAL_MS, maxBufferSize: MAX_SAMPLES });
   } catch (error) {
     return unavailable(`the page may not profile: ${messageOf(error)}`);
   }
-  return async (frames) => {
-    try {
-      return await timesOfStopped(profiler, frames);
-    } catch (error) {
-      // The function times are an extra: their failure keeps the run's view numbers.
-      return { unavailableReason: `the profile did not read: ${messageOf(error)}` };
-    }
+  return {
+    end: async (frameMs) => {
+      try {
+        return await timesOfStopped(profiler, frameMs);
+      } catch (error) {
+        // The function times are an extra: their failure keeps the run's view numbers.
+        return { unavailableReason: `the profile did not read: ${messageOf(error)}` };
+      }
+    },
+    cancel: () => {
+      // A failed run reads no trace, so its stop only frees the profiler.
+      profiler.stop().catch(() => {});
+    },
   };
 }
 
-/** Stops `profiler` and times each function it sampled over `frames`. */
-async function timesOfStopped(profiler: BrowserProfiler, frames: number): Promise<FunctionTimes> {
+/** Stops `profiler` and times each function it sampled per frame of `frameMs`. */
+async function timesOfStopped(profiler: BrowserProfiler, frameMs: number): Promise<FunctionTimes> {
   const trace = await profiler.stop();
   const sourceMaps = await readSourceMaps(trace.resources);
-  return functionTimesOf(trace, { intervalMs: profiler.sampleInterval, frames, sourceMaps });
+  return functionTimesOf(trace, { intervalMs: profiler.sampleInterval, frameMs, sourceMaps });
 }
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function unavailable(unavailableReason: string): () => Promise<FunctionProfile> {
-  return () => Promise.resolve({ unavailableReason });
+function unavailable(unavailableReason: string): FunctionSampling {
+  return { end: () => Promise.resolve({ unavailableReason }), cancel: () => {} };
 }
 
-/** The source map of each of the page's own scripts that has one beside it, as the web build writes them. */
+/** The source map beside each of the page's own scripts, as the web build writes them. */
 async function readSourceMaps(scripts: readonly string[]): Promise<Map<string, SourceMap>> {
   const maps = new Map<string, SourceMap>();
   await Promise.all(
-    scripts.filter(isOwnScript).map(async (script) => {
-      const map = await readSourceMap(script);
+    scripts.map(async (script) => {
+      const mapUrl = mapUrlOf(script);
+      const map = mapUrl && (await readSourceMap(mapUrl));
       if (map) maps.set(script, map);
     })
   );
   return maps;
 }
 
-function isOwnScript(script: string): boolean {
-  return new URL(script, globalThis.location?.href).origin === globalThis.location?.origin;
+/** The map beside a built script of the page's own site, or null for a page, a module or another site. */
+function mapUrlOf(script: string): string | null {
+  const url = new URL(script, globalThis.location?.href);
+  const isOwnBuiltScript = url.origin === globalThis.location?.origin && url.pathname.endsWith('.js');
+  return isOwnBuiltScript ? `${url.origin}${url.pathname}.map` : null;
 }
 
-async function readSourceMap(script: string): Promise<SourceMap | null> {
+async function readSourceMap(mapUrl: string): Promise<SourceMap | null> {
   try {
-    const response = await fetch(`${script}.map`);
+    const response = await fetch(mapUrl);
     return response.ok ? sourceMapOf(await response.json()) : null;
   } catch {
     // A script without a map keeps its minified names, which the issue still places.
