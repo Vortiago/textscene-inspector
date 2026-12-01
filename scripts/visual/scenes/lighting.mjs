@@ -102,7 +102,7 @@ export const LIGHTING_SCENES = [
   // (ADR-0025). Godot's render of it is at
   // scripts/godot-ref/reference/preview-lighting.png. Shadow-bearing.
   { name: 'preview-lighting', file: 'unit-preview-lighting.tscn' },
-  // The same scene with a hidden DirectionalLight3D, which takes the preview sun away.
+  // The one variable: a hidden DirectionalLight3D, which takes the preview sun away.
   { name: 'preview-sun-hidden-light', file: 'unit-preview-sun-hidden-light.tscn' },
   // The light-transport pair, one per way energy reaches a surface. Each puts
   // an unshaded patch of the surface's albedo on the lit plane. Godot renders a

@@ -40,10 +40,7 @@ export interface PreviewToggles {
   environment: boolean;
 }
 
-/**
- * Which previews to mount: each toggle that is on, while the scene holds none of its own. The
- * editor counts by class (`_node_added`), so a hidden DirectionalLight3D with zero energy counts.
- */
+/** The editor counts by class (`_node_added`), so a hidden DirectionalLight3D with zero energy counts. */
 export function previewYield(scene: ScenePreviewYield, toggles: PreviewToggles): PreviewToggles {
   return {
     sun: toggles.sun && !scene.sceneHasSun,

@@ -1,5 +1,3 @@
-/** Which of the 3D editor's previews a scene takes away by holding its own sun or sky. */
-
 /** A node that answers `Object::call`, such as a node handle of an open scene. */
 interface CallTarget {
   call(method: string, ...args: unknown[]): Promise<unknown>;

@@ -8,10 +8,7 @@ export interface LiveTreeEntry {
   path: string;
 }
 
-/**
- * Every live-tree node that satisfies `predicate`, with its path, depth first. `descend` false skips
- * its children. It skips a scene tile's instance and what it holds, as Godot's Scene dock lists none.
- */
+/** `descend` false skips the children. Skips a scene tile's instance, as Godot's Scene dock lists none. */
 export function collectLiveNodes(
   roots: readonly TscnNode[],
   ctx: LiveTreeContext,

@@ -8,7 +8,7 @@ import { previewEnvironment, previewSunDirection, previewYield } from './godotPr
 import type { ProceduralSkyProperties } from '../../resources/sky/types';
 import { radToDeg } from '../../godot/math/math.js';
 
-// node_3d_editor_plugin.cpp:9529 and :9559: each preview shows while its toggle is on and the scene holds none.
+// node_3d_editor_plugin.cpp:9529 and :9559: a preview shows while its toggle is on and the scene has none.
 describe('previewYield', () => {
   const on = { sun: true, environment: true };
   const neither = { sceneHasSun: false, sceneHasEnvironment: false };

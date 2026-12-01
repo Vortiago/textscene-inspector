@@ -1,4 +1,3 @@
-/** The root world's preview sun as the hosts mount it, from the scene's own `find_children` answer. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { act } from 'react';
