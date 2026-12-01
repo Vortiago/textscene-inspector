@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { SceneSky } from '../../shaders/spatial/sceneSky.js';
-import { uvBorderSizeOf } from '../../shaders/sky/skyBindings.js';
+import { radianceLayersOf } from '../../shaders/sky/radiance/bakeSkyRadiance.js';
 import { renderedSky, skyRotation, type ShownSky } from '../sky/skyRadiance.js';
 
 /** Written only by `sceneSkyLight`, cleared by a draw with no sky. `show` makes a new record each render. */
@@ -18,12 +18,8 @@ export function sceneSkyLight(): SceneSky | undefined {
 }
 
 function lightOf(sky: ShownSky): SceneSky {
-  const { layout, target } = sky.layers;
   return {
-    layers: target.texture,
-    layerEnergies: sky.energies,
-    pixelSize: layout.pixelSize,
-    borderSize: uvBorderSizeOf(layout.borderSize),
+    ...radianceLayersOf(sky.layers, sky.energies),
     worldToSky: new THREE.Matrix3().fromArray(skyRotation),
     energyMultiplier: sky.energyMultiplier,
     ambientContribution: sky.contribution,

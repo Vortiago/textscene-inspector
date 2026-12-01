@@ -24,30 +24,13 @@ import {
   type SkyLayers,
 } from './octmapArrays.js';
 import { skyPass } from './skyPass.js';
+import { perRenderer } from '../../pipeline/perRenderer.js';
 
 /** Made once per renderer, as each bake would otherwise compile them again. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const radianceOctmapPasses = new WeakMap<THREE.WebGLRenderer, THREE.ShaderMaterial>();
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const radianceMipPasses = new WeakMap<THREE.WebGLRenderer, THREE.ShaderMaterial>();
-
-function radianceOctmapPassFor(gl: THREE.WebGLRenderer): THREE.ShaderMaterial {
-  let pass = radianceOctmapPasses.get(gl);
-  if (!pass) {
-    pass = skyPass(RADIANCE_OCTMAP_FRAGMENT_SHADER, ['radiance', 'size', 'borderSize']);
-    radianceOctmapPasses.set(gl, pass);
-  }
-  return pass;
-}
-
-function radianceMipPassFor(gl: THREE.WebGLRenderer): THREE.ShaderMaterial {
-  let pass = radianceMipPasses.get(gl);
-  if (!pass) {
-    pass = skyPass(RADIANCE_MIP_FRAGMENT_SHADER, ['layers', 'mip']);
-    radianceMipPasses.set(gl, pass);
-  }
-  return pass;
-}
+const radianceOctmapPassFor = perRenderer(() =>
+  skyPass(RADIANCE_OCTMAP_FRAGMENT_SHADER, ['radiance', 'size', 'borderSize'])
+);
+const radianceMipPassFor = perRenderer(() => skyPass(RADIANCE_MIP_FRAGMENT_SHADER, ['layers', 'mip']));
 
 /** `fast` for a real-time bake, or Godot's importance-sampling filter for `layout`. */
 function layerFilter(

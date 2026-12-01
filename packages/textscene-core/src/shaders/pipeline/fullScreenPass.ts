@@ -4,6 +4,7 @@
  */
 
 import * as THREE from 'three';
+import { perRenderer } from './perRenderer.js';
 
 /**
  * Maps the unit plane onto NDC, and hands the fragment shader the target's uv, 0 to 1, as `vUv`.
@@ -24,38 +25,24 @@ const quadCamera = new THREE.Camera();
  * dispose listener that closes over the renderer on each geometry and material it draws, so one
  * quad or pass shared by every renderer would keep each renderer that drew it alive.
  */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const quads = new WeakMap<THREE.WebGLRenderer, THREE.Mesh>();
-
-function quadFor(renderer: THREE.WebGLRenderer): THREE.Mesh {
-  let quad = quads.get(renderer);
-  if (!quad) {
-    quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
-    // The quad ignores every matrix, so its bounds say nothing about where it lands.
-    quad.frustumCulled = false;
-    quads.set(renderer, quad);
-  }
+const quadFor = perRenderer(() => {
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
+  // The quad ignores every matrix, so its bounds say nothing about where it lands.
+  quad.frustumCulled = false;
   return quad;
-}
+});
 
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const triangles = new WeakMap<THREE.WebGLRenderer, THREE.Mesh>();
-
-function triangleFor(renderer: THREE.WebGLRenderer): THREE.Mesh {
-  let triangle = triangles.get(renderer);
-  if (!triangle) {
-    // In the unit plane's coordinates, so `FULL_SCREEN_VERTEX` maps it to (-1, -1), (3, -1), (-1, 3).
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute(
-      'position',
-      new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 1.5, -0.5, 0, -0.5, 1.5, 0]), 3)
-    );
-    triangle = new THREE.Mesh(geometry);
-    triangle.frustumCulled = false;
-    triangles.set(renderer, triangle);
-  }
+// In the unit plane's coordinates, so `FULL_SCREEN_VERTEX` maps it to (-1, -1), (3, -1), (-1, 3).
+const triangleFor = perRenderer(() => {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute(
+    'position',
+    new THREE.BufferAttribute(new Float32Array([-0.5, -0.5, 0, 1.5, -0.5, 0, -0.5, 1.5, 0]), 3)
+  );
+  const triangle = new THREE.Mesh(geometry);
+  triangle.frustumCulled = false;
   return triangle;
-}
+});
 
 /**
  * A pass that overwrites its target with `fragmentShader`, reading `uniforms`.

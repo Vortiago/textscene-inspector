@@ -19,6 +19,7 @@ export {
   DEFAULT_CANVAS_SHADER,
   DEFAULT_TIME_ROLLOVER_SECONDS,
   directionalLightRow,
+  disposeSky,
   disposeSpatial,
   emulatedPointGeometry,
   followWithAddedPasses,

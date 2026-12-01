@@ -3,20 +3,19 @@ import { glslFn } from 'three/tsl';
 import {
   bakeSkyRadiance,
   createDepthPrepass,
+  disposeSky,
   emulatedPointGeometry,
   followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
-  skyMaterialShader,
   SkyResolutionPasses,
   specialiseSpatial,
-  textToVariant,
-  transpileSky,
   transpileSpatial,
   withGodotAttributes,
   writeSkyBindings,
   writeSpatialBindings,
 } from '@textscene/three-godot-shaders';
 import { framePixels } from './framePixels.js';
+import { skyLight, skyOfMaterial } from './skyDraw.js';
 import { displayRenderer, euler, godotCamera, lightAxis, linear, shaderTime } from './godotView.js';
 
 /** A fragment whose GLSL reads a name it never declares, which every driver refuses. */
@@ -96,12 +95,14 @@ const sunsOf = (lights = []) =>
 function skyLights(lights) {
   return sunsOf(lights)
     .filter((light) => light.sky_mode !== LIGHT_ONLY)
-    .map((light) => ({
-      direction: lightAxis(light.rotation),
-      energy: light.light_negative ? -light.light_energy : light.light_energy,
-      color: linear(light.light_color),
-      size: THREE.MathUtils.degToRad(light.light_angular_distance),
-    }));
+    .map((light) =>
+      skyLight({
+        rotation: light.rotation,
+        energy: light.light_negative ? -light.light_energy : light.light_energy,
+        color: light.light_color,
+        size: light.light_angular_distance,
+      })
+    );
 }
 
 /** The directional lights of a scene that light surfaces, as the light buffer reads them. */
@@ -120,28 +121,16 @@ function directionalLights(lights) {
     }));
 }
 
-/** The sky shader of a sky material class with Godot's values for `properties`, a pass at a time. */
-function skyMaterialPass({ class: className, properties }, pass) {
-  const variants = Object.fromEntries(
-    Object.entries(properties).map(([name, text]) => [name, textToVariant(text)])
-  );
-  const shader = skyMaterialShader(className, { properties: variants, textures: new Set() });
-  if (!shader) throw new Error(`expected a sky material class, got ${className}`);
-  const sky = transpileSky(shader.code, { pass });
-  for (const [name, value] of Object.entries(shader.parameters)) sky.parameters.get(name)?.set(value);
-  return sky;
-}
-
 /**
  * A WorldEnvironment's sky, in the background and as the light of surfaces: the background
  * mode Sky, with the ambient and reflection sources at their default, Background.
  */
 function environmentSky(spec, lights, camera) {
-  const baked = bakeSkyRadiance(displayRenderer, skyMaterialPass(spec.sky.material, 'octmap'), {
+  const baked = bakeSkyRadiance(displayRenderer, skyOfMaterial(spec.sky.material, 'octmap'), {
     lights,
     clock: { time: shaderTime(spec.clock) },
   });
-  const background = skyMaterialPass(spec.sky.material, 'background');
+  const background = skyOfMaterial(spec.sky.material, 'background');
   writeSkyBindings(background, { camera, time: shaderTime(spec.clock), brightness: 1, lights });
   const passes = new SkyResolutionPasses(background);
   passes.draw(displayRenderer, camera, new THREE.Vector2(spec.width, spec.height));
@@ -156,10 +145,7 @@ function environmentSky(spec, lights, camera) {
   const dispose = () => {
     baked.dispose();
     passes.dispose();
-    for (const draw of [background, background.half, background.quarter]) {
-      draw?.mesh.geometry.dispose();
-      draw?.mesh.material.dispose();
-    }
+    disposeSky(background);
   };
   return { sceneSky, background: background.mesh, dispose };
 }

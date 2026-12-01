@@ -20,7 +20,8 @@ export type SkyBake =
   | { radianceFilter: 'fast'; radianceSize: typeof REAL_TIME_RADIANCE_SIZE }
   | { radianceFilter: 'importance-sample'; radianceSize: number };
 
-const REAL_TIME_BAKE: SkyBake = { radianceFilter: 'fast', radianceSize: REAL_TIME_RADIANCE_SIZE };
+/** A real-time sky's bake, at `REAL_TIME_RADIANCE_SIZE` whatever its `radiance_size`. */
+export const REAL_TIME_BAKE: SkyBake = { radianceFilter: 'fast', radianceSize: REAL_TIME_RADIANCE_SIZE };
 
 /** How Godot bakes the layers of a sky updated in `mode` (`sky.cpp:1335-1344`). */
 export function skyBakeOf(mode: SkyProcessMode, radianceSize: number): SkyBake {
@@ -43,6 +44,11 @@ export type ReflectionAtlas = OctmapArray<SkyOctmapLayout>;
 /** The roughness layers of a sky baked with `radianceFilter`, seven when real-time (`sky.cpp:1547-1550`). */
 export function roughnessLayersOf(radianceFilter: SkyBake['radianceFilter']): number {
   return radianceFilter === 'fast' ? REAL_TIME_ROUGHNESS_LAYERS : SKY_ROUGHNESS_LAYERS_DEFAULT;
+}
+
+/** The energy of each layer of a bake at `energy`, which Godot bakes into every layer. */
+export function layerEnergiesOf(radianceFilter: SkyBake['radianceFilter'], energy: number): number[] {
+  return new Array<number>(roughnessLayersOf(radianceFilter)).fill(energy);
 }
 
 /** The array of a sky baked as `bake`. */

@@ -1,4 +1,4 @@
-import { skyBakeOf } from '../../shaders/sky/radiance/octmapArrays';
+import { REAL_TIME_BAKE, skyBakeOf } from '../../shaders/sky/radiance/octmapArrays';
 import type { ShaderSkyText, Sky, SkyProcessing } from './types';
 import {
   automaticSkyMode,
@@ -61,6 +61,6 @@ export function compatibilitySkyUpdateMode(sky: Sky, fogScattersSun: boolean): S
 /** `sky` with the fast filter when Automatic runs it real-time, which the scene's fog never decides. */
 export function withAutomaticBake(sky: Sky): Sky {
   return sky.processMode === 'automatic' && skyUpdateMode(sky, false) === 'real-time'
-    ? { ...sky, ...skyBakeOf('real-time', sky.radianceSize) }
+    ? { ...sky, ...REAL_TIME_BAKE }
     : sky;
 }

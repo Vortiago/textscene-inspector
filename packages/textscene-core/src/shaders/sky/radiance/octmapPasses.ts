@@ -14,6 +14,7 @@ import {
 } from '../../template/compute/scatterPasses.js';
 import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
 import { hasNodesHandler } from '../../pipeline/nodeObject.js';
+import { perRenderer } from '../../pipeline/perRenderer.js';
 import type { FastFilter } from './layerFilter.js';
 
 /** A value a lowered pass reads by its template name: a uniform's, or a texture. */
@@ -69,20 +70,14 @@ const CAMERA = new THREE.Camera();
 const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) / 2, borderSize);
 
 /** One draw of a stage's only pass per renderer, as each draw holds the programs the renderer compiles. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const downsamplers = new WeakMap<THREE.WebGLRenderer, ComputeDraw>();
-
-function downsamplerFor(gl: THREE.WebGLRenderer): ComputeDraw {
-  let downsampler = downsamplers.get(gl);
-  if (!downsampler) {
-    const file = 'effects/octmap_downsampler.glsl';
-    const passes = computePasses(computeStage(file, ''));
+const onlyPassFor = (file: string, defines = '') =>
+  perRenderer<ComputeDraw>(() => {
+    const passes = computePasses(computeStage(file, defines));
     if (passes.length !== 1) throw new Error(`expected one pass of ${file}, found ${passes.length}`);
-    downsampler = emitComputePass(passes[0]!);
-    downsamplers.set(gl, downsampler);
-  }
-  return downsampler;
-}
+    return emitComputePass(passes[0]!);
+  });
+
+const downsamplerFor = onlyPassFor('effects/octmap_downsampler.glsl');
 
 /** Draws the downsample of `source` into `target`, `size` wide (`copy_effects.cpp:1145-1160`). */
 export function drawDownsample(
@@ -97,41 +92,25 @@ export function drawDownsample(
 }
 
 /** The fill of GGX samples and the pass that reads them, one each per renderer. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const roughnessPasses = new WeakMap<THREE.WebGLRenderer, readonly [ComputeDraw, ComputeDraw]>();
-
-function roughnessFor(gl: THREE.WebGLRenderer): readonly [ComputeDraw, ComputeDraw] {
-  let passes = roughnessPasses.get(gl);
-  if (!passes) {
-    const [fill, layer] = computePasses(computeStage('effects/octmap_roughness.glsl', ''));
-    passes = [emitComputePass(fill!), emitComputePass(layer!)];
-    roughnessPasses.set(gl, passes);
-  }
-  return passes;
-}
+const roughnessFor = perRenderer<readonly [ComputeDraw, ComputeDraw]>(() => {
+  const [fill, layer] = computePasses(computeStage('effects/octmap_roughness.glsl', ''));
+  return [emitComputePass(fill!), emitComputePass(layer!)];
+});
 
 /** The target the GGX samples fill, one texel an entry of the stage's shared array, per renderer. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const samplesTargets = new WeakMap<THREE.WebGLRenderer, THREE.WebGLRenderTarget>();
-
-function samplesTargetFor(gl: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
-  let target = samplesTargets.get(gl);
-  if (!target) {
-    const [fill] = roughnessFor(gl);
-    if (fill.target.kind !== 'shared')
-      throw new Error(
-        `expected the roughness stage to fill a shared array first, got a ${fill.target.kind} pass`
-      );
-    target = new THREE.WebGLRenderTarget(fill.target.array.length, 1, {
-      type: THREE.FloatType,
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-      depthBuffer: false,
-    });
-    samplesTargets.set(gl, target);
-  }
-  return target;
-}
+const samplesTargetFor = perRenderer<THREE.WebGLRenderTarget>((gl) => {
+  const [fill] = roughnessFor(gl);
+  if (fill.target.kind !== 'shared')
+    throw new Error(
+      `expected the roughness stage to fill a shared array first, got a ${fill.target.kind} pass`
+    );
+  return new THREE.WebGLRenderTarget(fill.target.array.length, 1, {
+    type: THREE.FloatType,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+    depthBuffer: false,
+  });
+});
 
 /** What `copy_effects.cpp:1345-1363` reads to filter one roughness layer. */
 export interface RoughnessLayer {
@@ -183,31 +162,22 @@ export function drawRoughness(
 const TEXTURE_ARRAY = '#define USE_TEXTURE_ARRAY\n';
 const HIGH_QUALITY = '#define USE_HIGH_QUALITY\n';
 
-/** A renderer's fast filter passes by table and path, written only by `fastFilterPassesFor`. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const fastFilterPasses = new WeakMap<THREE.WebGLRenderer, Map<string, readonly ComputeDraw[]>>();
-
 /** The fast filter's scatter passes of each table and path, which `copy_effects.cpp:196-204` picks. */
-function fastFilterPassesFor(
-  gl: THREE.WebGLRenderer,
-  quality: FastFilterQuality,
-  isTextureArray: boolean
-): readonly ComputeDraw[] {
-  let held = fastFilterPasses.get(gl);
-  if (!held) fastFilterPasses.set(gl, (held = new Map()));
-  const key = `${quality}/${isTextureArray}`;
-  let passes = held.get(key);
-  if (!passes) {
-    const defines = (quality === 'high' ? HIGH_QUALITY : '') + (isTextureArray ? TEXTURE_ARRAY : '');
-    passes = computePasses(computeStage('effects/octmap_filter.glsl', defines)).map((pass) => {
+function fastFilterPassesFor(quality: FastFilterQuality, isTextureArray: boolean) {
+  const defines = (quality === 'high' ? HIGH_QUALITY : '') + (isTextureArray ? TEXTURE_ARRAY : '');
+  return perRenderer<readonly ComputeDraw[]>(() =>
+    computePasses(computeStage('effects/octmap_filter.glsl', defines)).map((pass) => {
       const draw = emitComputePass(pass);
       draw.buffers.get('data')!.write(coefficientWords(quality));
       return draw;
-    });
-    held.set(key, passes);
-  }
-  return passes;
+    })
+  );
 }
+
+const FAST_FILTER_PASSES = {
+  low: { layers: fastFilterPassesFor('low', true), mips: fastFilterPassesFor('low', false) },
+  high: { layers: fastFilterPassesFor('high', true), mips: fastFilterPassesFor('high', false) },
+} as const;
 
 /** `coeffs` is `vec4[7][5][6]`, or `vec4[7][5][3][24]` with high quality (`octmap_filter.glsl:57-62`). */
 const COEFFICIENT_LEVELS = 7;
@@ -243,7 +213,7 @@ export function drawFastFilter(
   { quality, isTextureArray }: Pick<FastFilter, 'quality' | 'isTextureArray'>,
   sizes: readonly number[]
 ): FilteredImages {
-  const passes = fastFilterPassesFor(gl, quality, isTextureArray);
+  const passes = FAST_FILTER_PASSES[quality][isTextureArray ? 'layers' : 'mips'](gl);
   const target = passes[0]?.target;
   if (target?.kind !== 'scatter')
     throw new Error(
@@ -308,13 +278,11 @@ export interface Atlas {
 const ATLAS_SIDE = 2048;
 
 /** A renderer's atlases by the image sizes each was laid out for, written only by `atlasFor`. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const heldAtlases = new WeakMap<THREE.WebGLRenderer, Map<string, Atlas>>();
+const heldAtlasesOf = perRenderer<Map<string, Atlas>>(() => new Map());
 
 /** The atlas images `sizes` wide fit in, one for each layout, as a sky and a probe bake in turn. */
 function atlasFor(gl: THREE.WebGLRenderer, sizes: readonly number[]): Atlas {
-  let held = heldAtlases.get(gl);
-  if (!held) heldAtlases.set(gl, (held = new Map()));
+  const held = heldAtlasesOf(gl);
   const key = sizes.join(',');
   let atlas = held.get(key);
   if (!atlas) held.set(key, (atlas = laidOut(sizes)));

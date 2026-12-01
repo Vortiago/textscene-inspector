@@ -8,7 +8,7 @@ import { SKY_RADIANCE_SIZE_DEFAULT } from '../../../godot/scene/sky.js';
 import type { ProjectSampling } from '../../uniforms/samplerState.js';
 import { uvBorderSizeOf, type SkyLight } from '../skyBindings.js';
 import type { TranspiledSky } from '../transpileSky.js';
-import { roughnessLayersOf, skyBakeOf } from './octmapArrays.js';
+import { layerEnergiesOf, skyBakeOf, type SkyLayers } from './octmapArrays.js';
 import { OctmapRadiance } from './octmapRadiance.js';
 import { ShaderSkyOctmap } from './shaderSkyOctmap.js';
 
@@ -22,6 +22,19 @@ export interface RadianceLayers {
   readonly pixelSize: number;
   /** The padding of each side, in UV: Godot's `uv_border_size` (`sky.cpp:1559`). */
   readonly borderSize: number;
+}
+
+/** `layers` as a lit surface reads them, each at its entry of `layerEnergies`. */
+export function radianceLayersOf(
+  { layout, target }: SkyLayers,
+  layerEnergies: ArrayLike<number>
+): RadianceLayers {
+  return {
+    layers: target.texture,
+    layerEnergies,
+    pixelSize: layout.pixelSize,
+    borderSize: uvBorderSizeOf(layout.borderSize),
+  };
 }
 
 /** The `Sky` resource and the render a bake takes, Godot's defaults where left out. */
@@ -73,12 +86,6 @@ export function bakeSkyRadiance(
   const bake = skyBakeOf(mode, radianceSize);
   const octmapSky = new ShaderSkyOctmap(sky, lights, sky.usage.passColors, clock);
   const octmap = new OctmapRadiance(renderer, bake, octmapSky, energy, { sampling, fastFilterQuality });
-  const { layout, target } = octmap.layers;
-  const radiance: RadianceLayers = {
-    layers: target.texture,
-    layerEnergies: new Array<number>(roughnessLayersOf(bake.radianceFilter)).fill(energy),
-    pixelSize: layout.pixelSize,
-    borderSize: uvBorderSizeOf(layout.borderSize),
-  };
+  const radiance = radianceLayersOf(octmap.layers, layerEnergiesOf(bake.radianceFilter, energy));
   return { radiance, dispose: () => octmap.dispose() };
 }

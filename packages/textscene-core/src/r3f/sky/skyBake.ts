@@ -4,7 +4,7 @@ import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance'
 import type { buildShaderSkyEnvironment } from '../../resources/sky/shaderSky';
 import type { Sky } from '../../resources/sky/types';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
-import { roughnessLayersOf } from '../../shaders/sky/radiance/octmapArrays';
+import { layerEnergiesOf, roughnessLayersOf } from '../../shaders/sky/radiance/octmapArrays';
 import {
   newSkyRadianceUpdate,
   type SkyRadianceStep,
@@ -202,7 +202,7 @@ function bakeSky(
   const built = buildEnvironment(gl, { ...sky, lights: exposed(lights.lights, exposure), energy });
   if (!built) return null;
   const { layers, radianceCube, ...baked } = built;
-  const energies = new Array<number>(roughnessLayersOf(sky.sky.radianceFilter)).fill(energy);
+  const energies = layerEnergiesOf(sky.sky.radianceFilter, energy);
   const drawn = { lightData, isStepped: false, isFiltering: false, energies };
   return { ...baked, radiance: new SkyRadiance(gl, layers, rotation, radianceCube), drawn };
 }

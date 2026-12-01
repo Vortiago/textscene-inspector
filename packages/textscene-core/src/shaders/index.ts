@@ -19,6 +19,7 @@ export type { ShaderDecoders } from './preprocessor/decoders.js';
 export type { TranspiledFunction } from './language/emitter.js';
 export {
   bindRadiance,
+  disposeSky,
   transpileSky,
   type SkyDraw,
   type SkyOptions,

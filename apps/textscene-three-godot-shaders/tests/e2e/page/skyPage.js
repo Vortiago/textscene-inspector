@@ -2,37 +2,21 @@ import * as THREE from 'three';
 import {
   bakeSkyRadiance,
   bindRadiance,
-  skyMaterialShader,
+  disposeSky,
   SkyResolutionPasses,
-  textToVariant,
   transpileSky,
   writeSkyBindings,
 } from '@textscene/three-godot-shaders';
 import { framePixels } from './framePixels.js';
-import { displayRenderer, godotCamera, lightAxis, linear, shaderTime } from './godotView.js';
-
-function skyLight(light) {
-  const direction = lightAxis(light.rotation);
-  const color = linear(light.color);
-  return { direction, energy: light.energy, color, size: THREE.MathUtils.degToRad(light.size) };
-}
+import { displayRenderer, godotCamera, linear, shaderTime } from './godotView.js';
+import { skyLight, skyOfMaterial } from './skyDraw.js';
 
 /** The sky's own radiance, baked from its octmap pass as Godot bakes it (`sky.cpp:1273`), lit by `lights`. */
 const radianceOf = (source, lights) =>
   bakeSkyRadiance(displayRenderer, transpileSky(source, { pass: 'octmap' }), { lights });
 
 /** The sky of a scene's shader, or of its sky material class through the shader Godot generates for it. */
-function sceneSky({ source, material }) {
-  if (!material) return transpileSky(source);
-  const properties = Object.fromEntries(
-    Object.entries(material.properties).map(([name, text]) => [name, textToVariant(text)])
-  );
-  const shader = skyMaterialShader(material.class, { properties, textures: new Set() });
-  if (!shader) throw new Error(`expected a sky material class, got ${material.class}`);
-  const sky = transpileSky(shader.code);
-  for (const [name, value] of Object.entries(shader.parameters)) sky.parameters.get(name)?.set(value);
-  return sky;
-}
+const sceneSky = ({ source, material }) => (material ? skyOfMaterial(material) : transpileSky(source));
 
 /** The pixels of `scene`'s sky, or `{ error }` when the transpilation refuses it. */
 function drawSky(spec) {
@@ -74,13 +58,8 @@ function drawSky(spec) {
   });
   passes.dispose();
   baked?.dispose();
-  for (const draw of [sky, sky.half, sky.quarter]) if (draw) disposeDraw(draw);
+  disposeSky(sky);
   return { pixels: Array.from(opaque(pixels)) };
-}
-
-function disposeDraw(draw) {
-  draw.mesh.geometry.dispose();
-  draw.mesh.material.dispose();
 }
 
 /** Godot's viewport with no transparent background reads opaque, and the sky writes alpha 0. */
