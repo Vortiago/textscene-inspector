@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 
-// Restores the target even when `draw` throws: a renderer left on a pass's target draws the next frame into it.
+// Restores the target even when `draw` throws, or the next frame draws into a pass's target.
 export function drawOffscreen<T>(renderer: THREE.WebGLRenderer, draw: () => T): T {
   const target = renderer.getRenderTarget();
   const layer = renderer.getActiveCubeFace();
