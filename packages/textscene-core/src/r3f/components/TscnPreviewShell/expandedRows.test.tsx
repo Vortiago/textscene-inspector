@@ -38,10 +38,10 @@ describe('the expanded rows', () => {
     expect(result.current.paths.size).toBe(0);
   });
 
-  it('reveals a row by expanding each of its ancestors and keeps the others', () => {
+  it('expands each path it is given and keeps the others', () => {
     const { result } = renderRows();
     act(() => result.current.toggle('Other'));
-    act(() => result.current.reveal('A/B/C'));
+    act(() => result.current.expand(['A', 'A/B']));
     expect([...result.current.paths].sort()).toEqual(['A', 'A/B', 'Other']);
   });
 
@@ -100,19 +100,19 @@ describe('the expanded rows', () => {
   });
 });
 
-describe('revealing a row', () => {
-  it('keeps the same set when every ancestor is expanded', () => {
+describe('expanding rows', () => {
+  it('keeps the same set when every path is expanded', () => {
     const { result } = renderRows();
     act(() => result.current.set(new Set(['Main', 'Main/Ship'])));
     const before = result.current.paths;
-    act(() => result.current.reveal('Main/Ship/Engine'));
+    act(() => result.current.expand(['Main', 'Main/Ship']));
     expect(result.current.paths).toBe(before);
   });
 
-  it('keeps the same set for the root, which has no ancestor (edge case)', () => {
+  it('keeps the same set for no path, as the root row has no ancestor (edge case)', () => {
     const { result } = renderRows();
     const before = result.current.paths;
-    act(() => result.current.reveal('Main'));
+    act(() => result.current.expand([]));
     expect(result.current.paths).toBe(before);
   });
 });

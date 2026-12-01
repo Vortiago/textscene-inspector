@@ -1,5 +1,4 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { getAncestorPaths } from '../../../utils/nodePath.js';
 import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
 import { useExternalStoreSelection, useExternalStoreValue } from '../../hooks/createExternalStore.js';
 
@@ -8,8 +7,8 @@ export interface ExpandedRowActions {
   toggle(path: string): void;
   set(paths: ReadonlySet<string>): void;
   clear(): void;
-  /** Expands each collapsed ancestor of `path`, so its row shows. */
-  reveal(path: string): void;
+  /** Expands each of `paths` that is collapsed, such as a row's ancestors so the row shows. */
+  expand(paths: readonly string[]): void;
 }
 
 interface ExpandedRows {
@@ -40,14 +39,14 @@ function createExpandedRows(): ExpandedRows {
     // A copy, so a caller that changes its set later changes no row behind the store's back.
     set: (next) => paths.set(new Set(next)),
     clear: () => paths.set(NO_PATHS),
-    reveal: (path) => paths.set(withAncestorsExpanded(paths.get(), path)),
+    expand: (expanded) => paths.set(withExpanded(paths.get(), expanded)),
   };
   return { paths, actions };
 }
 
-/** `expanded` with each ancestor of `nodePath` added, or `expanded` itself when none is missing. */
-function withAncestorsExpanded(expanded: ReadonlySet<string>, nodePath: string): ReadonlySet<string> {
-  const missing = getAncestorPaths(nodePath).filter((ancestor) => !expanded.has(ancestor));
+/** `expanded` with each of `added`, or `expanded` itself when none is missing. */
+function withExpanded(expanded: ReadonlySet<string>, added: readonly string[]): ReadonlySet<string> {
+  const missing = added.filter((path) => !expanded.has(path));
   return missing.length === 0 ? expanded : new Set([...expanded, ...missing]);
 }
 

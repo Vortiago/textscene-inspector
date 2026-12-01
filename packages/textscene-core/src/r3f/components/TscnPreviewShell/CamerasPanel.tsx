@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import { absolutePathOf } from '../../../scene/nodePathWalk.js';
+import type { NodeHandle } from '../../../scene/nodeHandle.js';
+import type { Scene } from '../../../scene/openScene.js';
 import { GameCameraRows } from './GameCameraRows.js';
 import { useCameraRows, type CameraRow } from './cameraRows.js';
 import { usePreviewCamera } from './previewCamera.js';
@@ -9,9 +10,9 @@ import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras
 import styles from './TscnPreviewShell.module.css';
 
 /** The scene's cameras: an editor preview in the 3D and 2D views, the current cameras In-game. */
-export function CamerasPanel() {
+export function CamerasPanel({ scene }: { scene: Scene }) {
   const { mode } = useViewportMode();
-  const read = useCameraRows();
+  const read = useCameraRows(scene);
   const cameras = read ?? [];
 
   if (mode === 'in-game') {
@@ -45,8 +46,8 @@ function EditorCameraRows({ cameras3d, cameras2d }: EditorCameraRowsProps) {
     setMode('3D');
   }
 
-  function lookThrough2D(path: string) {
-    frame2D(path);
+  function lookThrough2D(camera: NodeHandle) {
+    frame2D(camera);
     setMode('2D');
   }
 
@@ -75,14 +76,14 @@ function EditorCameraRows({ cameras3d, cameras2d }: EditorCameraRowsProps) {
             data-active={active}
             onClick={() => preview3D(c.path)}
           >
-            <span className={styles.camName}>{c.name}</span>
+            <span className={styles.camName}>{c.node.name}</span>
             <span className={styles.camTag}>{active ? 'active' : 'use'}</span>
           </button>
         );
       })}
       {cameras2d.map((c) => (
-        <button key={c.path} type="button" className={styles.camRow} onClick={() => lookThrough2D(c.path)}>
-          <span className={styles.camName}>{c.name}</span>
+        <button key={c.path} type="button" className={styles.camRow} onClick={() => lookThrough2D(c.node)}>
+          <span className={styles.camName}>{c.node.name}</span>
           <span className={styles.camTag}>2D · frame view</span>
         </button>
       ))}
@@ -91,15 +92,15 @@ function EditorCameraRows({ cameras3d, cameras2d }: EditorCameraRowsProps) {
 }
 
 /** Waits for the 2D mode, since one click switches the mode and asks for the frame in one render. */
-function useFrame2D(): (cameraPath: string) => void {
+function useFrame2D(): (camera: NodeHandle) => void {
   const view = usePreviewView();
   const { mode } = useViewportMode();
-  const [pending, setPending] = useState<string | null>(null);
+  const [pending, setPending] = useState<NodeHandle | null>(null);
   useEffect(() => {
     const camera = view?.editorCamera;
     if (!pending || mode !== '2D' || camera?.type !== 'Camera2D') return;
     setPending(null);
-    camera.call('frame_camera_view', absolutePathOf(pending)).catch(warnOfCameraFailure);
+    camera.call('frame_camera_view', pending.path).catch(warnOfCameraFailure);
   }, [pending, mode, view]);
   return setPending;
 }

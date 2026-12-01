@@ -4,10 +4,10 @@
  * a resolver change without a table change fails, and the reverse too.
  */
 import { describe, expect, it } from 'vitest';
-import { freelookDirectionOf } from '../../editorView/editorKeyBindings';
-import { resolveNavMode, resolveWheelMode } from '../../editorView/godotEditorCursor';
-import { resolveTouchMode } from '../../editorView/pointerGesture';
-import { controlsFor, type Binding, type BindingOutcome } from './bindings';
+import { freelookDirectionOf } from './editorKeyBindings';
+import { resolveNavMode, resolveWheelMode } from './godotEditorCursor';
+import { resolveTouchMode } from './pointerGesture';
+import { EDITOR_CONTROLS_HELP, type Binding, type BindingOutcome } from './controlsHelp';
 
 /** What a row's prose calls each navigation mode. A flight direction goes by its own name. */
 const MODE_LABEL: Record<string, string> = {
@@ -46,7 +46,7 @@ const ALL_KEY_CODES = [
 ];
 
 const TRIGGERED = (['2D', '3D'] as const).flatMap((mode) =>
-  controlsFor(mode).groups.flatMap((group) =>
+  EDITOR_CONTROLS_HELP[mode].groups.flatMap((group) =>
     group.bindings
       .filter((binding) => binding.trigger)
       .map((binding) => ({ mode, device: group.device, binding }))
@@ -70,7 +70,7 @@ describe('the advertised bindings match the resolvers', () => {
     for (const { binding } of TRIGGERED) {
       expect(binding.resolvesTo === null || typeof binding.resolvesTo === 'string').toBe(true);
     }
-    const mouse = controlsFor('3D').groups.find((group) => group.device === 'Mouse');
+    const mouse = EDITOR_CONTROLS_HELP['3D'].groups.find((group) => group.device === 'Mouse');
     expect(mouse?.bindings.every((binding) => binding.trigger)).toBe(true);
   });
 
