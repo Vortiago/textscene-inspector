@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { FrameProfile } from '../frameProfile';
 import { startFrameProfile, timerContext } from '../frameProfile.testkit';
@@ -11,6 +11,7 @@ const started: FrameProfile[] = [];
 
 afterEach(() => {
   for (const profile of started.splice(0)) profile.stop();
+  vi.unstubAllGlobals();
 });
 
 /** A timed view whose every frame draws `Floor` for 2 ms of GPU time. */
@@ -61,12 +62,31 @@ async function drawUntilSettled<T>(
 describe('recordRun', () => {
   it("adds each draw's GPU time to a recording of the view's frames", async () => {
     const { result } = await drawUntilSettled(floorView(), recordRun);
-    expect(result[0]!.frames).toBe(RUN_FRAMES);
-    expect(result[0]!.draws?.map((draw) => [draw.object, draw.gpuMs])).toEqual([['Floor', 2]]);
+    expect(result.views[0]!.frames).toBe(RUN_FRAMES);
+    expect(result.views[0]!.draws?.map((draw) => [draw.object, draw.gpuMs])).toEqual([['Floor', 2]]);
   });
 
   it('times the draws in frames after those it averages, so their queries cost those frames nothing', async () => {
     const { frames } = await drawUntilSettled(floorView(), recordRun);
     expect(frames).toBeGreaterThanOrEqual(2 * RUN_FRAMES);
+  });
+
+  it('samples the functions over the frames it averages, and stops before the draws are timed', async () => {
+    let framesDrawn = 0;
+    let framesAtStop = -1;
+    vi.stubGlobal(
+      'Profiler',
+      class {
+        readonly sampleInterval = 10;
+        stop = () => {
+          framesAtStop = framesDrawn;
+          return Promise.resolve({ resources: [], frames: [], stacks: [], samples: [] });
+        };
+      }
+    );
+    const drawFrame = floorView();
+    await drawUntilSettled(() => (framesDrawn = drawFrame()), recordRun);
+    expect(framesAtStop).toBeGreaterThanOrEqual(RUN_FRAMES);
+    expect(framesAtStop).toBeLessThan(RUN_FRAMES + 3);
   });
 });

@@ -1,17 +1,24 @@
 import type { DrawStats, FrameRecording, FrameTimings, GpuSpread, StepStats } from '../frameStats.js';
 import type { RecordedDevice } from '../recordedDevice.js';
 import { formatCount, formatGpuMs, formatMs, PENDING } from '../formatTimes.js';
+import type { FunctionProfile } from '../functionTimes/sampleFunctions.js';
+import type { Run } from './recordRun.js';
 
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
 /** GitHub answers a longer new-issue URL with an error page, so a run's draws shrink to fit. */
 const MAX_ISSUE_URL_LENGTH = 8000;
 
-/** A new-issue link of the project's repository, filled in with `recordings` as tables. */
-export function runIssueUrl(recordings: readonly FrameRecording[]): string {
-  const title = runTitle(recordings[0]!);
-  const urlShowing = (drawsShown: number) => issueUrl(title, runBody(recordings, drawsShown));
-  const mostDraws = Math.max(...recordings.map((recording) => recording.draws?.length ?? 0));
+/** The functions an issue lists: a function past them takes under a tenth of a millisecond. */
+const FUNCTIONS_SHOWN = 20;
+
+/** A new-issue link of the project's repository, filled in with `run` as tables. */
+export function runIssueUrl({ views, functions }: Run): string {
+  const title = runTitle(views[0]!);
+  const functionSection = functionsSection(functions);
+  const urlShowing = (drawsShown: number) =>
+    issueUrl(title, `${viewsSection(views, drawsShown)}\n${functionSection}`);
+  const mostDraws = Math.max(...views.map((view) => view.draws?.length ?? 0));
   const url = urlShowing(mostDrawsThatFit(urlShowing, mostDraws));
   if (url.length > MAX_ISSUE_URL_LENGTH) {
     throw new Error(
@@ -42,8 +49,32 @@ function runTitle({ device, fps }: FrameRecording): string {
 }
 
 /** Each recording's section, with at most `drawsShown` of its draws. */
-function runBody(recordings: readonly FrameRecording[], drawsShown: number): string {
+function viewsSection(recordings: readonly FrameRecording[], drawsShown: number): string {
   return recordings.map((recording, index) => viewSection(recording, index + 1, drawsShown)).join('\n');
+}
+
+function functionsSection(profile: FunctionProfile): string {
+  if ('unavailableReason' in profile)
+    return `## Functions\n\nNo function times: ${profile.unavailableReason}.\n`;
+  const { intervalMs, samples, idleSamples, functions } = profile;
+  const idlePercent = samples > 0 ? Math.round((100 * idleSamples) / samples) : 0;
+  const rows = functions
+    .slice(0, FUNCTIONS_SHOWN)
+    .map(
+      (time) =>
+        `| ${formatMs(time.selfMs)} | ${formatMs(time.totalMs)} | ${tableCell(time.name)} | ${tableCell(time.source)} |`
+    );
+  return [
+    '## Functions',
+    '',
+    `${samples} samples, one every ${intervalMs} ms, ${idlePercent} % of them outside any script.`,
+    `CPU ms per frame over the frames above, the ${FUNCTIONS_SHOWN} longest by own time.`,
+    '',
+    '| Own ms | Total ms | Function | Source |',
+    '|--:|--:|---|---|',
+    ...rows,
+    '',
+  ].join('\n');
 }
 
 function viewSection(recording: FrameRecording, view: number, drawsShown: number): string {
@@ -98,7 +129,7 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
 
 /** A scene's own name as one Markdown table cell: a `|` or a line break in it would end the row. */
 function tableCell(name: string): string {
-  return name.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return name.split('|').join('\\|').split(/\r?\n/).join(' ');
 }
 
 function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings, spread: GpuSpread | null): string {

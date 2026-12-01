@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { FrameRecording } from '../frameStats';
+import type { Run } from './recordRun';
 import { RunSender } from './RunSender';
 
 const RECORDING = {
@@ -22,10 +23,14 @@ const RECORDING = {
   timings: { gpuMs: null, hasGpuTimer: false, uploadsPerFrame: 0, steps: [] },
 } satisfies FrameRecording;
 
+function runOf(views: FrameRecording[]): Run {
+  return { views, functions: { unavailableReason: 'no sampler in this test' } };
+}
+
 /** A record call the test settles by hand. */
 function pendingRecord() {
-  let settle!: { resolve: (recordings: FrameRecording[]) => void; reject: (error: Error) => void };
-  const record = () => new Promise<FrameRecording[]>((resolve, reject) => (settle = { resolve, reject }));
+  let settle!: { resolve: (run: Run) => void; reject: (error: Error) => void };
+  const record = () => new Promise<Run>((resolve, reject) => (settle = { resolve, reject }));
   return { record, settle: () => settle };
 }
 
@@ -34,7 +39,7 @@ describe('RunSender', () => {
     const { record, settle } = pendingRecord();
     render(<RunSender record={record} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record run' }));
-    await act(async () => settle().resolve([RECORDING]));
+    await act(async () => settle().resolve(runOf([RECORDING])));
     const send = screen.getByRole('link', { name: 'Send to GitHub' });
     expect(send.getAttribute('href')).toMatch(
       /^https:\/\/github\.com\/Vortiago\/textscene-inspector\/issues\/new\?/
@@ -61,7 +66,7 @@ describe('RunSender', () => {
     const { record, settle } = pendingRecord();
     render(<RunSender record={record} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record run' }));
-    await act(async () => settle().resolve([]));
+    await act(async () => settle().resolve(runOf([])));
     expect(screen.getByRole('alert').textContent).not.toBe('');
     expect(screen.getByRole('button', { name: 'Record run' })).toBeTruthy();
   });
@@ -70,7 +75,7 @@ describe('RunSender', () => {
     const { record, settle } = pendingRecord();
     render(<RunSender record={record} />);
     fireEvent.click(screen.getByRole('button', { name: 'Record run' }));
-    await act(async () => settle().resolve([RECORDING]));
+    await act(async () => settle().resolve(runOf([RECORDING])));
     expect(screen.getByRole('button', { name: 'Record again' })).toBeTruthy();
   });
 });

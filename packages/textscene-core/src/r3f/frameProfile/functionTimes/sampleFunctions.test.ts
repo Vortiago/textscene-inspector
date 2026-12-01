@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ProfilerTrace } from './functionTimes';
+import { startFunctionSampling } from './sampleFunctions';
+
+const SCRIPT = 'https://preview.example/assets/index-abc.js';
+
+const TRACE: ProfilerTrace = {
+  resources: [SCRIPT],
+  frames: [{ name: 'a', resourceId: 0, line: 1, column: 13 }],
+  stacks: [{ frameId: 0 }],
+  samples: [{ timestamp: 0, stackId: 0 }],
+};
+
+/** A browser profiler that samples every 10 ms and stops with `TRACE`. */
+class FakeProfiler {
+  readonly sampleInterval = 10;
+  stop = () => Promise.resolve(TRACE);
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('startFunctionSampling', () => {
+  it('names each sampled function through the source map beside its script', async () => {
+    vi.stubGlobal('Profiler', FakeProfiler);
+    const map = { sources: ['../../src/lights.ts'], names: ['renderLights'], mappings: 'UAIEA' };
+    vi.stubGlobal('fetch', async (url: string) =>
+      url === `${SCRIPT}.map` ? new Response(JSON.stringify(map)) : new Response('', { status: 404 })
+    );
+    const times = await startFunctionSampling()(1);
+    expect(times).toMatchObject({
+      functions: [{ name: 'renderLights', source: 'src/lights.ts:5', selfMs: 10 }],
+    });
+  });
+
+  it('keeps the minified names when the source map does not load (edge case)', async () => {
+    vi.stubGlobal('Profiler', FakeProfiler);
+    vi.stubGlobal('fetch', async () => new Response('', { status: 404 }));
+    const times = await startFunctionSampling()(1);
+    expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
+  });
+
+  it('says why a browser without the sampling profiler gives no function times (edge case)', async () => {
+    vi.stubGlobal('Profiler', undefined);
+    expect(await startFunctionSampling()(1)).toEqual({
+      unavailableReason: 'this browser has no JS Self-Profiling API (Chrome and Edge have it)',
+    });
+  });
+
+  it('says why a page that may not profile gives no function times (error case)', async () => {
+    vi.stubGlobal(
+      'Profiler',
+      class {
+        constructor() {
+          throw new Error('Document-Policy js-profiling is not set');
+        }
+      }
+    );
+    expect(await startFunctionSampling()(1)).toEqual({
+      unavailableReason: 'the page may not profile: Document-Policy js-profiling is not set',
+    });
+  });
+});

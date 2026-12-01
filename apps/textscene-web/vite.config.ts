@@ -6,6 +6,9 @@ import { WORKSPACE_RENDERER_ALIAS } from '../../scripts/workspaceRenderer.mjs';
 
 const isPublicSite = isPublicSiteBuild();
 
+/** As `public/_headers` sets it on Cloudflare Pages, so a local run samples functions too. */
+const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
+
 export default defineConfig({
   // The job worker, as one script string the page starts from a blob URL (ADR-0042).
   plugins: [react(), textureWorkerSource()],
@@ -23,7 +26,9 @@ export default defineConfig({
     open: true,
     // Tailscale MagicDNS hosts: Vite 6 blocks unknown Host headers by default.
     allowedHosts: ['.ts.net'],
+    headers: PROFILING_HEADERS,
   },
+  preview: { headers: PROFILING_HEADERS },
   build: {
     outDir: 'dist',
     // The public edition ships no source maps: only a debugger reads them, and they

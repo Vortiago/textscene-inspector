@@ -1,46 +1,46 @@
 import { useState } from 'react';
-import type { FrameRecording } from '../frameStats.js';
+import type { Run } from './recordRun.js';
 import { runIssueUrl } from './runIssue.js';
 import styles from './RunSender.module.css';
 
-type Run =
+type Sending =
   | { state: 'idle' }
   | { state: 'recording' }
   | { state: 'recorded'; issueUrl: string }
   | { state: 'failed'; reason: string };
 
 /** Records a run of the views with Performance on, then links to a GitHub issue that holds it. */
-export function RunSender({ record }: { record: () => Promise<FrameRecording[]> }) {
-  const [run, setRun] = useState<Run>({ state: 'idle' });
+export function RunSender({ record }: { record: () => Promise<Run> }) {
+  const [sending, setSending] = useState<Sending>({ state: 'idle' });
 
   const startRecording = () => {
-    setRun({ state: 'recording' });
+    setSending({ state: 'recording' });
     record()
       .then(runIssueUrl)
       .then(
-        (issueUrl) => setRun({ state: 'recorded', issueUrl }),
+        (issueUrl) => setSending({ state: 'recorded', issueUrl }),
         (error: unknown) =>
-          setRun({ state: 'failed', reason: error instanceof Error ? error.message : String(error) })
+          setSending({ state: 'failed', reason: error instanceof Error ? error.message : String(error) })
       );
   };
 
   return (
     <div className={styles.sender}>
-      {run.state === 'recorded' && (
+      {sending.state === 'recorded' && (
         // A link, not `window.open` after the recording: a phone blocks a pop-up the tap did not open.
-        <a className={styles.send} href={run.issueUrl} target="_blank" rel="noopener noreferrer">
+        <a className={styles.send} href={sending.issueUrl} target="_blank" rel="noopener noreferrer">
           Send to GitHub
         </a>
       )}
-      <button type="button" disabled={run.state === 'recording'} onClick={startRecording}>
-        {recordLabel(run)}
+      <button type="button" disabled={sending.state === 'recording'} onClick={startRecording}>
+        {recordLabel(sending)}
       </button>
-      {run.state === 'failed' && <p role="alert">{run.reason}</p>}
+      {sending.state === 'failed' && <p role="alert">{sending.reason}</p>}
     </div>
   );
 }
 
-function recordLabel(run: Run): string {
-  if (run.state === 'recording') return 'Recording…';
-  return run.state === 'recorded' ? 'Record again' : 'Record run';
+function recordLabel(sending: Sending): string {
+  if (sending.state === 'recording') return 'Recording…';
+  return sending.state === 'recorded' ? 'Record again' : 'Record run';
 }

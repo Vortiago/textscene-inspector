@@ -648,7 +648,7 @@ The **frame profile**'s numbers on each view with Performance on, averaged over 
 _Avoid_: "benchmark" (it measures the frames the view draws anyway).
 
 **Performance run**:
-A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console.
+A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console.
 _Avoid_: "telemetry" (nothing leaves the page until the person submits the issue).
 
 **Render step**:

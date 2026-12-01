@@ -117,15 +117,25 @@ export async function recordFrames(options: RecordOptions = {}): Promise<FrameRe
   return Promise.all(timedProfiles().map((profile) => profile.record(options)));
 }
 
-/** Each timed view's numbers over `frames`, then its draws over as many: a draw's query slows its frame. */
-export async function recordFramesThenDraws(frames: number): Promise<FrameRecording[]> {
-  return Promise.all(
-    timedProfiles().map(async (profile) => {
-      const view = await profile.record({ frames });
-      const { draws } = await profile.record({ frames, draws: true });
-      return { ...view, draws };
-    })
-  );
+/** Each timed view's frames, then its draws over as many, with `overFrames` running over the frames alone. */
+export async function recordFramesThenDraws<T>(
+  frames: number,
+  overFrames: () => () => T
+): Promise<{ views: FrameRecording[]; overFrames: T }> {
+  const timed = timedProfiles();
+  const end = overFrames();
+  let views: FrameRecording[];
+  let overFramesResult: T;
+  try {
+    views = await Promise.all(timed.map((profile) => profile.record({ frames })));
+  } finally {
+    overFramesResult = end();
+  }
+  const drawn = await Promise.all(timed.map((profile) => profile.record({ frames, draws: true })));
+  return {
+    views: views.map((view, index) => ({ ...view, draws: drawn[index]!.draws })),
+    overFrames: overFramesResult,
+  };
 }
 
 function timedProfiles(): Profile[] {
