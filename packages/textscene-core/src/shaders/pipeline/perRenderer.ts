@@ -1,6 +1,11 @@
 import type * as THREE from 'three';
 
-/** A build that throws stores nothing, so the next ask builds again. */
+/**
+ * A value built once for each renderer. A build that throws stores nothing, so the next ask builds again.
+ *
+ * @canonical A cache keyed by a renderer in the shader module
+ *   The shader module cannot import `utils/perObject` (ADR-0072), so it keys its passes here.
+ */
 export function perRenderer<T>(
   build: (renderer: THREE.WebGLRenderer) => T
 ): (renderer: THREE.WebGLRenderer) => T {

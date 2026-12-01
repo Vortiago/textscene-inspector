@@ -4,7 +4,7 @@ import type { SkyBackdrop } from '../../r3f/sky/skyBackground';
 import type { SkyEnvironment, SkyLight } from './build';
 
 /** What a sky's environment holds beside its radiance. */
-export interface SkyEnvironmentParts {
+interface SkyEnvironmentParts {
   background: SkyBackdrop | null;
   disposeBackground: () => void;
   setLights: (lights: readonly SkyLight[]) => void;

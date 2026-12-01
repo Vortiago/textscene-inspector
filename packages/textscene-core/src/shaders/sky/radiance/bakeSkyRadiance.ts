@@ -64,7 +64,7 @@ export interface BakedSkyRadiance {
 const NO_TIME = { time: 0 };
 
 /** How a sky's octmap pass draws and is filtered, the bake's own choice of layers left out. */
-export type OctmapRadianceOptions = Omit<SkyRadianceOptions, 'radianceSize' | 'processMode'>;
+type OctmapRadianceOptions = Omit<SkyRadianceOptions, 'radianceSize' | 'processMode'>;
 
 /** A sky's octmap pass baked in place, and the lights its next bake draws. */
 export interface SkyOctmapRadiance {

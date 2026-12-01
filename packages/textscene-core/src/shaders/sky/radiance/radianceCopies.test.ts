@@ -32,6 +32,34 @@ describe('drawCubeToOctmap', () => {
 
     expect(draws.map(({ material, target }) => [material.type, target])).toEqual([['NodeMaterial', octmap]]);
   });
+
+  it('draws an octmap one texel wide (edge case)', async () => {
+    const { renderer } = await nodeTestRenderer();
+    const octmap = new THREE.WebGLRenderTarget(1, 1);
+
+    const draws = drawsOf(renderer, () =>
+      drawCubeToOctmap(renderer, new THREE.WebGLCubeRenderTarget(1).texture, octmap, 1)
+    );
+
+    expect(draws.map(({ target }) => target)).toEqual([octmap]);
+  });
+
+  it("hands a draw's failure to the caller (error case)", async () => {
+    const { renderer } = await nodeTestRenderer();
+    vi.spyOn(renderer, 'render').mockImplementation(() => {
+      throw new Error('context lost');
+    });
+
+    expect(() =>
+      drawCubeToOctmap(
+        renderer,
+        new THREE.WebGLCubeRenderTarget(8).texture,
+        new THREE.WebGLRenderTarget(4, 4),
+        0.8
+      )
+    ).toThrow('context lost');
+    vi.restoreAllMocks();
+  });
 });
 
 describe('drawRadianceMip', () => {
@@ -43,5 +71,27 @@ describe('drawRadianceMip', () => {
     const draws = drawsOf(renderer, () => drawRadianceMip(renderer, layers.target.texture, 1, half));
 
     expect(draws.map(({ material, target }) => [material.type, target])).toEqual([['NodeMaterial', half]]);
+  });
+
+  it('copies the last mip, one texel wide (edge case)', async () => {
+    const { renderer } = await nodeTestRenderer();
+    const layers = createSkyLayers(BAKE);
+    const last = new THREE.WebGLRenderTarget(1, 1);
+
+    const draws = drawsOf(renderer, () => drawRadianceMip(renderer, layers.target.texture, 7, last));
+
+    expect(draws.map(({ target }) => target)).toEqual([last]);
+  });
+
+  it("hands a draw's failure to the caller (error case)", async () => {
+    const { renderer } = await nodeTestRenderer();
+    vi.spyOn(renderer, 'render').mockImplementation(() => {
+      throw new Error('context lost');
+    });
+
+    expect(() =>
+      drawRadianceMip(renderer, createSkyLayers(BAKE).target.texture, 1, new THREE.WebGLRenderTarget(4, 4))
+    ).toThrow('context lost');
+    vi.restoreAllMocks();
   });
 });

@@ -99,8 +99,11 @@ export function drawPass(
   target: THREE.WebGLRenderTarget
 ): void {
   setUniforms(pass, values);
-  drawFullScreen(renderer, pass, target);
-  releaseTextures(pass);
+  try {
+    drawFullScreen(renderer, pass, target);
+  } finally {
+    releaseTextures(pass);
+  }
 }
 
 /** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */

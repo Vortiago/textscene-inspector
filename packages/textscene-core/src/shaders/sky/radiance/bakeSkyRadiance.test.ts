@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
 import { transpileSky } from '../transpileSky.js';
 import { DEFAULT_SKY } from '../defaultSky.testkit';
-import { bakeSkyRadiance, octmapRadianceOf } from './bakeSkyRadiance';
+import { bakeSkyRadiance, octmapRadianceOf, radianceLayersOf } from './bakeSkyRadiance';
+import { createSkyLayers } from './octmapArrays';
 
 const TIME_SKY = 'shader_type sky;\n\nvoid sky() {\n\tCOLOR = vec3(fract(TIME));\n}\n';
 
@@ -74,6 +75,36 @@ describe('bakeSkyRadiance', () => {
     bakeAndFree();
 
     expect(renderer.info.memory.textures).toBe(texturesAfterFirst);
+  });
+
+  it('frees the sky it owns when the bake fails (error case)', async () => {
+    const { renderer } = await nodeTestRenderer();
+    const sky = octmapPass(DEFAULT_SKY);
+    const freed = vi.spyOn(sky.unsetPassTexture, 'dispose');
+    vi.spyOn(renderer, 'render').mockImplementation(() => {
+      throw new Error('context lost');
+    });
+
+    expect(() => bakeSkyRadiance(renderer, sky, { radianceSize: 32 })).toThrow('context lost');
+    expect(freed).toHaveBeenCalled();
+  });
+});
+
+describe('radianceLayersOf', () => {
+  const LAYERS = createSkyLayers({ radianceFilter: 'importance-sample', radianceSize: 32 });
+
+  it('reads the layers with their energies and the octmap sizes', () => {
+    const radiance = radianceLayersOf(LAYERS, [1, 2]);
+
+    expect([radiance.layers, radiance.layerEnergies, radiance.pixelSize]).toEqual([
+      LAYERS.target.texture,
+      [1, 2],
+      1 / 32,
+    ]);
+  });
+
+  it('hands the padding of each side over as UV (edge case)', () => {
+    expect(radianceLayersOf(LAYERS, []).borderSize).toBeCloseTo(8 / 80);
   });
 });
 
