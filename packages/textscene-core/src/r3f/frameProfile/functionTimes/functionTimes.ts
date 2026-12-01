@@ -30,7 +30,7 @@ export interface FunctionTimes {
 
 export interface FunctionTimesOptions {
   intervalMs: number;
-  /** The mean frame interval over the samples: a function's share of the samples times it is its time per frame. */
+  /** The mean frame interval of the samples: a function's share of them times this is its time per frame. */
   frameMs: number;
   /** Each script's source map, by the script's URL. */
   sourceMaps: ReadonlyMap<string, SourceMap>;

@@ -81,10 +81,7 @@ const VLQ_CONTINUES = 32;
 const COMMA = 44;
 const SEMICOLON = 59;
 
-/**
- * Adds each segment of the line starting at `start` to `state`, calls `onSegment` after each, and
- * answers where the line ends. Every field but the generated column carries on into the next line.
- */
+/** Adds each segment from `start` to `state` and answers the line's end: all but the column carry on. */
 function walkLine(
   mappings: string,
   start: number,
