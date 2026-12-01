@@ -3,9 +3,12 @@ import { join, relative } from 'node:path';
 import { godotVersion } from '../godot-shader-language/readSource.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
+/** The templates of Godot's RenderingDevice renderers, Forward+ and Mobile. */
+export const RD_TEMPLATE_DIR = 'servers/rendering/renderer_rd/shaders';
+
 /** Godot's template directories, each with its key prefix: an `#include` resolves under its own prefix. */
 export const TEMPLATE_DIRS = [
-  { dir: 'servers/rendering/renderer_rd/shaders', prefix: '' },
+  { dir: RD_TEMPLATE_DIR, prefix: '' },
   { dir: 'drivers/gles3/shaders', prefix: 'gles3/' },
 ];
 
