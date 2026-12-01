@@ -7,6 +7,7 @@ export const RENDER_STEPS = [
   'SubViewports',
   'Reflection probes',
   '2D lights',
+  '2D shadow atlas',
   'Scene draw',
   'Depth prepass',
   'Normal-roughness prepass',

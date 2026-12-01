@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LIGHT_CULL_KEY, directionalLightCullKey } from './lightCullKey';
 import type { CanvasLightDeclaration, ItemPlacement } from './itemLightList';
-import { isShadowedByLight, itemTemplateLights, layerLightCandidates } from './templateLights';
+import { itemShadowMasked, itemTemplateLights, layerLightCandidates } from './templateLights';
 
 function positional(
   sequence: number,
@@ -11,7 +11,6 @@ function positional(
     reach: { ...DEFAULT_LIGHT_CULL_KEY, layerMin: 0, layerMax: 0 },
     sequence,
     shadowItemCullMask: null,
-    castsShadow: false,
     tintsShadow: false,
     mixes: false,
     ...overrides,
@@ -24,7 +23,6 @@ function directional(slot: number, overrides: Partial<CanvasLightDeclaration> = 
     sequence: null,
     slot,
     shadowItemCullMask: null,
-    castsShadow: false,
     tintsShadow: false,
     mixes: false,
     ...overrides,
@@ -87,27 +85,13 @@ describe('itemTemplateLights', () => {
   });
 });
 
-describe('isShadowedByLight', () => {
-  it('holds for a positional light that casts onto the mask of the item', () => {
-    const casting = positional(0, { castsShadow: true, shadowItemCullMask: 1 });
-    expect(isShadowedByLight(new Map([[0, casting]]), ITEM)).toBe(true);
-  });
-
-  it("fails for a casting light whose shadow mask misses the item's mask", () => {
-    const casting = positional(0, { castsShadow: true, shadowItemCullMask: 2 });
-    expect(isShadowedByLight(new Map([[0, casting]]), ITEM)).toBe(false);
-  });
-
-  it('holds for a casting directional light on the layer', () => {
-    expect(isShadowedByLight(new Map([[0, directional(0, { castsShadow: true })]]), ITEM)).toBe(true);
-  });
-
-  it('fails for a casting light that does not reach the item', () => {
-    const elsewhere = positional(0, {
-      castsShadow: true,
-      shadowItemCullMask: 1,
-      reach: { ...DEFAULT_LIGHT_CULL_KEY, layerMin: 0, layerMax: 0, itemCullMask: 4 },
-    });
-    expect(isShadowedByLight(new Map([[0, elsewhere]]), ITEM)).toBe(false);
+describe('itemShadowMasked', () => {
+  it("takes the lights whose shadow_item_cull_mask meets the item's light_mask", () => {
+    const lights = new Map([
+      [0, positional(0, { shadowItemCullMask: 0b01 })],
+      [1, positional(1, { shadowItemCullMask: 0b10 })],
+      [2, positional(2)],
+    ]);
+    expect([...itemShadowMasked(lights, [0, 1, 2], 0b01)]).toEqual([0]);
   });
 });

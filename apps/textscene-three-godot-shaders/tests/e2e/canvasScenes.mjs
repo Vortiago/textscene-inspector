@@ -659,6 +659,52 @@ const LIGHTS = [POINT_LIGHT, DIRECTIONAL_LIGHT];
 const litRectScene = (name, source, rows, fields = {}) =>
   shadedRectScene(name, source, rows, { lights: LIGHTS, ...fields });
 
+/** The shadow of a light that the item shows apart from the unshadowed light: blue, opaque, PCF5, sharp. */
+const SHADOW = { color: [0.2, 0.4, 1, 1], filter: 'pcf5', smooth: 0 };
+
+/** The point light with a larger texture, so its shadow falls across the whole item. */
+const shadowedPointLight = (shadow) => ({
+  ...POINT_LIGHT,
+  textureScale: 3,
+  shadow: { ...SHADOW, ...shadow },
+});
+
+const SHADOWED_DIRECTIONAL_LIGHT = {
+  ...DIRECTIONAL_LIGHT,
+  color: [1, 1, 1, 1],
+  energy: 1,
+  shadow: SHADOW,
+};
+
+/** A small wall right of the point light, whose shadow runs on across the item. */
+const WALL = {
+  position: [36, 22],
+  polygon: [
+    [-3, -5],
+    [3, -5],
+    [3, 5],
+    [-3, 5],
+  ],
+  cullMode: 'disabled',
+};
+
+/** A box round the point light: each edge faces it the same way, so a cull mode drops all or none. */
+const ROOM = {
+  position: [26, 22],
+  polygon: [
+    [-8, -8],
+    [8, -8],
+    [8, 8],
+    [-8, 8],
+  ],
+};
+
+const CULL_MODES = ['disabled', 'clockwise', 'counter_clockwise'];
+
+/** A rect scene of `source` under one shadowed PointLight2D and a wall, unless `fields` give others. */
+const shadowedRectScene = (name, source, rows, fields = {}) =>
+  shadedRectScene(name, source, rows, { lights: [shadowedPointLight({})], occluders: [WALL], ...fields });
+
 const LIT_SCENES = [
   litRectScene('canvas-lit-default', DEFAULT_CANVAS, undefined),
   litRectScene('canvas-lit-blend-modes', DEFAULT_CANVAS, undefined, {
@@ -716,12 +762,32 @@ const LIT_SCENES = [
     }),
     lightRows('TEXTURE', 'TEXTURE_PIXEL_SIZE', 'UV')
   ),
-  // No light here casts a shadow, so the write changes nothing, as in Godot (`canvas.glsl:541`).
-  litRectScene(
+  shadowedRectScene(
     'canvas-light-shadow-modulate',
     shaderText({ light: 'SHADOW_MODULATE = vec4(0.5);\n\tLIGHT = LIGHT_COLOR * 0.5;' }),
     lightRows('SHADOW_MODULATE')
   ),
+  shadowedRectScene('canvas-light-shadow-filter-none', DEFAULT_CANVAS, undefined, {
+    lights: [shadowedPointLight({ filter: 'none' })],
+  }),
+  shadowedRectScene('canvas-light-shadow-filter-pcf5', DEFAULT_CANVAS, undefined, {
+    lights: [shadowedPointLight({ filter: 'pcf5' })],
+  }),
+  shadowedRectScene('canvas-light-shadow-filter-pcf13-smooth', DEFAULT_CANVAS, undefined, {
+    lights: [shadowedPointLight({ filter: 'pcf13', smooth: 8 })],
+  }),
+  shadowedRectScene('canvas-light-shadow-colour-alpha', DEFAULT_CANVAS, undefined, {
+    lights: [shadowedPointLight({ color: [0.2, 0.4, 1, 0.5] })],
+  }),
+  ...CULL_MODES.map((cullMode) =>
+    shadowedRectScene(`canvas-light-shadow-cull-${cullMode.replace('_', '-')}`, DEFAULT_CANVAS, undefined, {
+      occluders: [{ ...ROOM, cullMode }],
+    })
+  ),
+  shadowedRectScene('canvas-light-shadow-directional', DEFAULT_CANVAS, undefined, {
+    lights: [SHADOWED_DIRECTIONAL_LIGHT],
+    occluders: [{ ...WALL, position: [40, 18] }],
+  }),
   meshScene(
     'canvas-light-point-coord',
     { primitive: 'points', vertices: STRIP.vertices.map(centre), colors: STRIP.colors },

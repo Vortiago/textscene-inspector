@@ -48,7 +48,6 @@ export function PointLightQuads({ term }: { term: PointLightTerm }) {
     reach,
     sequence: lightDrawSequence(listed, null),
     shadowItemCullMask: casts ? shadow.itemCullMask : null,
-    castsShadow: casts,
     tintsShadow,
     mixes: term.blendMode === Light2DBlendMode.MIX,
     rowSource,

@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { Node } from 'three/webgpu';
 import { generatedFragmentShader } from '../../generatedShader.testkit.js';
 import { computePasses } from './computePasses.js';
-import { computeStage } from './computeStage.js';
+import { ownTemplateStage } from '../link.js';
 import { emitComputePass } from './emitComputePass.js';
 
 /** The draw of the downsampler's one pass, with its fragment shader built. */
 function downsampler() {
-  const [pass] = computePasses(computeStage('effects/octmap_downsampler.glsl', ''));
+  const [pass] = computePasses(ownTemplateStage('effects/octmap_downsampler.glsl', 'compute', ''));
   const draw = emitComputePass(pass!);
   const shader = generatedFragmentShader(
     (draw.mesh.material as unknown as { fragmentNode: Node }).fragmentNode

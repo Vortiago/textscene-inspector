@@ -24,7 +24,6 @@ import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceA
 import { devicePoints, sizesPoints, type DevicePoints } from '../template/devicePoints.js';
 import { emitTemplateStage, programResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
 import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
-import { pinnedMacros } from '../template/preprocess.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
@@ -43,6 +42,7 @@ import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
+import { readAsStored } from '../language/readAsStored.js';
 import { canvasBlendState } from './canvasBlend.js';
 
 /** In Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
@@ -70,16 +70,12 @@ export const CANVAS_VARIANT_DEFINES: Readonly<Record<CanvasVariant, string>> = {
 const writesPointSize = (variant: CanvasVariant) =>
   CANVAS_VARIANT_DEFINES[variant].includes('USE_POINT_SIZE');
 
-/** A shadowed item draws classic, so a lit draw folds out the shadow code SwiftShader takes minutes on. */
-const NO_CANVAS_SHADOWS = pinnedMacros('#define LIGHT_FLAGS_HAS_SHADOW 0');
-
 /** One template for every variant: the defines key each stage in the memo, which lives with the page. */
 const CANVAS: ProgramTemplate = {
   shaderType: 'canvas_item',
   template: 'canvas.glsl',
   defines: CANVAS_VARIANT_DEFINES.quad,
   memo: new TreeMemo(),
-  pinnedMacros: NO_CANVAS_SHADOWS,
 };
 
 /** Every lit draw of a canvas reads one `light_array` texture, uploaded once a frame. */
@@ -231,7 +227,7 @@ function canvasDraw(
     depthWrite: false,
   });
   // Emitted anew at each specialisation: three caches function code by node (`NodeBuilder.js:2759`).
-  material.stageWith(() =>
+  material.stageWith(() => {
     Object.assign(
       material,
       stages({ ...program, resources }, target.rows, {
@@ -240,8 +236,9 @@ function canvasDraw(
         usesPointSize,
         viewportInTarget,
       })
-    )
-  );
+    );
+    readShadowAtlasAsStored(resources.textures);
+  });
   return {
     material,
     emulatesPoints,
@@ -252,6 +249,12 @@ function canvasDraw(
     buffers: resources.buffers.byName,
     viewportInTarget,
   };
+}
+
+/** A constant flip, not a uniform one: SwiftShader takes minutes on 13 PCF13 taps that each branch on it. */
+function readShadowAtlasAsStored(textures: ReadonlyMap<string, TextureNode>): void {
+  const atlas = textures.get('shadow_atlas_texture');
+  if (atlas) readAsStored(atlas);
 }
 
 /** No `file`: it names a fault's position only, so two files of one text share a program. */

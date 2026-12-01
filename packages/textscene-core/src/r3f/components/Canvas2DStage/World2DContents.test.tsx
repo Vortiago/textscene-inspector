@@ -11,16 +11,21 @@ vi.mock('../../controls/index.js', () => ({
   ControlCanvasLayer: () => <mesh name="native-controls-stub" />,
 }));
 
+const dispatched = vi.hoisted(() => ({ renders: 0 }));
+
 // A stand-in dispatcher shows the edited root's `[editable]` paths that reach the nodes.
 vi.mock('../../NodeDispatcher.js', async () => {
   const { useInstanceOwners } = await import('../../contexts/InstanceOwnersContext');
   const { useCanvasColorSpace } = await import('../../canvasColorSpace');
   return {
     NodeDispatcher: () => (
-      <>
-        <mesh name={`editable:${useInstanceOwners()[0]!.editablePaths.join(',')}`} />
-        <mesh name={`canvas-linear:${useCanvasColorSpace().isLinear}`} />
-      </>
+      dispatched.renders++,
+      (
+        <>
+          <mesh name={`editable:${useInstanceOwners()[0]!.editablePaths.join(',')}`} />
+          <mesh name={`canvas-linear:${useCanvasColorSpace().isLinear}`} />
+        </>
+      )
     ),
   };
 });
@@ -63,6 +68,23 @@ describe('World2DContents edited root', () => {
       </SelectionProvider>
     );
     expect(rendered.scene.findAllByProps({ name: 'editable:Door' })).toHaveLength(1);
+  });
+});
+
+describe('World2DContents pan', () => {
+  it('moves the camera without rendering the scene again', async () => {
+    const rendered = await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} />
+      </SelectionProvider>
+    );
+    const renders = dispatched.renders;
+    await rendered.update(
+      <SelectionProvider>
+        <World2DContents {...baseProps} pan={{ x: 40, y: 0 }} />
+      </SelectionProvider>
+    );
+    expect(dispatched.renders).toBe(renders);
   });
 });
 

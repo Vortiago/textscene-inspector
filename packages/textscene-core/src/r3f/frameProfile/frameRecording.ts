@@ -9,7 +9,16 @@ export interface RecordOptions {
   frames?: number;
   /** Times each draw call and each clear on the GPU too, at the cost of a query each. False by default. */
   draws?: boolean;
+  /** A part each frame of the recording draws without, so the frame time shows that part's cost. */
+  without?: DrawnPart;
 }
+
+/** A part of the frame a recording can leave out: `shadows` is the 2D shadow atlas and its sampling. */
+export type DrawnPart = 'shadows';
+
+const DRAWN_PARTS: readonly string[] = ['shadows'] satisfies readonly DrawnPart[];
+
+export const isDrawnPart = (part: string): part is DrawnPart => DRAWN_PARTS.includes(part);
 
 const DEFAULT_FRAMES = 120;
 
@@ -30,18 +39,25 @@ export class Recording {
   private stallTimer: ReturnType<typeof setTimeout> | undefined;
   readonly frames: number;
   readonly timesDraws: boolean;
+  readonly without: DrawnPart | null;
   readonly result: Promise<FrameRecording>;
   /** Written only by `finish` and `fail`: the profile drops a settled recording at the next frame. */
   isSettled = false;
   private resolve!: (recording: FrameRecording) => void;
   private reject!: (error: Error) => void;
 
-  constructor({ frames = DEFAULT_FRAMES, draws = false }: RecordOptions) {
+  constructor({ frames = DEFAULT_FRAMES, draws = false, without }: RecordOptions) {
     if (!Number.isInteger(frames) || frames < 2) {
       throw new Error(`expected a whole count of 2 frames or more, got ${frames}`);
     }
+    if (without !== undefined && !isDrawnPart(without)) {
+      throw new Error(
+        `expected ${DRAWN_PARTS.map((part) => `'${part}'`).join(' or ')} to draw without, got ${without}`
+      );
+    }
     this.frames = frames;
     this.timesDraws = draws;
+    this.without = without ?? null;
     this.result = new Promise((resolve, reject) => {
       this.resolve = resolve;
       this.reject = reject;

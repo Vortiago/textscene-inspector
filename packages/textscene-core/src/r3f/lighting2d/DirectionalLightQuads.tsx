@@ -37,7 +37,6 @@ export function DirectionalLightQuads({ term }: { term: DirectionalLightTerm }) 
     sequence: null,
     slot: slot ?? undefined,
     shadowItemCullMask: null,
-    castsShadow: casters.length > 0,
     tintsShadow,
     mixes: term.blendMode === Light2DBlendMode.MIX,
     rowSource,
