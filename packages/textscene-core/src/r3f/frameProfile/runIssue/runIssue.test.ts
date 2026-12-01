@@ -113,6 +113,22 @@ describe('runIssueUrl', () => {
     expect(body).toMatch(/\n\d+ more draws left out\./);
   });
 
+  it('lists the draws by calls alone, most first, when the browser offers no GPU timer (edge case)', () => {
+    const timings = { ...RECORDING.timings, gpuMs: null, hasGpuTimer: false };
+    const untimed = (object: string, callsPerFrame: number) => ({
+      ...draw(object, 0),
+      gpuMs: null,
+      gpuSpread: null,
+      callsPerFrame,
+    });
+    const draws = [untimed('Clear', 1), untimed('Light2D2', 79)];
+    const { body } = issueOf(urlOf([{ ...RECORDING, timings, gpuSpread: null, draws }]));
+    expect(body).toContain('| Draw step | Object | Material | Calls |');
+    expect(body.indexOf('| 2D lights | Light2D2 | ShaderMaterial | 79 |')).toBeLessThan(
+      body.indexOf('| 2D lights | Clear | ShaderMaterial | 1 |')
+    );
+  });
+
   it('keeps a draw whose names hold a table border or a line break in its own row (edge case)', () => {
     const named = { ...draw('Left|Right', 4.5), material: 'Two\nLines' };
     const { body } = issueOf(urlOf([{ ...RECORDING, draws: [named] }]));

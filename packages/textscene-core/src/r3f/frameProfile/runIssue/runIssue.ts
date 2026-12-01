@@ -95,10 +95,7 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     '',
     ...stepTable(timings.steps),
   ];
-  if (recording.draws) {
-    const note = `A second recording of ${recording.frames} frames timed each draw.`;
-    lines.push('', note, '', ...drawTable(recording.draws, drawsShown));
-  }
+  if (recording.draws) lines.push('', ...drawsPart(recording, recording.draws, drawsShown));
   return `${lines.join('\n')}\n`;
 }
 
@@ -113,6 +110,18 @@ function stepTable(steps: readonly StepStats[]): string[] {
   ];
 }
 
+function drawsPart(recording: FrameRecording, draws: readonly DrawStats[], shown: number): string[] {
+  const frames = `A second recording of ${recording.frames} frames`;
+  if (!recording.timings.hasGpuTimer) {
+    return [
+      `${frames} counted each draw's calls, as this browser offers no GPU timer.`,
+      '',
+      ...callTable(draws, shown),
+    ];
+  }
+  return [`${frames} timed each draw.`, '', ...drawTable(draws, shown)];
+}
+
 /** The first `shown` of `draws`, slowest first, and a count of the rest. */
 function drawTable(draws: readonly DrawStats[], shown: number): string[] {
   const rows = draws.slice(0, shown).map((draw) => {
@@ -121,13 +130,33 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
       : [PENDING, PENDING];
     return `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatGpuMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
   });
-  const leftOut = draws.length - rows.length;
   return [
     '| Draw step | Object | Material | GPU ms | Median | 90th | Calls |',
     '|---|---|---|--:|--:|--:|--:|',
     ...rows,
-    ...(leftOut > 0 ? ['', `${leftOut} more draws left out.`] : []),
+    ...leftOutLine(draws.length - rows.length),
   ];
+}
+
+/** The first `shown` of `draws` by calls, most first, and a count of the rest. */
+function callTable(draws: readonly DrawStats[], shown: number): string[] {
+  const rows = [...draws]
+    .sort((a, b) => b.callsPerFrame - a.callsPerFrame)
+    .slice(0, shown)
+    .map(
+      (draw) =>
+        `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatCount(draw.callsPerFrame)} |`
+    );
+  return [
+    '| Draw step | Object | Material | Calls |',
+    '|---|---|---|--:|',
+    ...rows,
+    ...leftOutLine(draws.length - rows.length),
+  ];
+}
+
+function leftOutLine(leftOut: number): string[] {
+  return leftOut > 0 ? ['', `${leftOut} more draws left out.`] : [];
 }
 
 /** A name or path as one Markdown table cell: a `|` or a line break in it would end the row. */

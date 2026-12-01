@@ -24,7 +24,7 @@ async function recordNewRun(): Promise<Run> {
   const { views, overFrames } = await recordFramesThenDraws(RUN_FRAMES, () => {
     const sampling = startFunctionSampling();
     // Function times are per frame of the first view, whose frame interval the samples share.
-    return { end: (recorded) => sampling.end(recorded[0]!.frameMs), cancel: () => sampling.cancel() };
+    return { end: (recorded) => sampling.end(recorded[0]!), cancel: () => sampling.cancel() };
   });
   return { views, functions: overFrames };
 }

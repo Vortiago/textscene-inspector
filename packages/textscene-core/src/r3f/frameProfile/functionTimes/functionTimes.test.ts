@@ -29,8 +29,8 @@ const MAP: SourceMap = {
   mappings: 'AAAAA,UAIEC',
 };
 
-/** Five samples over frames of 25 ms: each sample is 5 ms of a frame. */
-const OPTIONS = { intervalMs: 10, frameMs: 25, sourceMaps: new Map<string, SourceMap>() };
+/** Five samples over two frames of 25 ms: each sample is 5 ms of a frame. */
+const OPTIONS = { intervalMs: 10, frameMs: 25, frames: 2, sourceMaps: new Map<string, SourceMap>() };
 
 function rowOf(times: ReturnType<typeof functionTimesOf>, name: string) {
   return times.functions.find((time) => time.name === name);
@@ -54,6 +54,12 @@ describe('functionTimesOf', () => {
 
   it('counts the samples outside any script as idle', () => {
     expect(functionTimesOf(TRACE, OPTIONS)).toMatchObject({ samples: 5, idleSamples: 1 });
+  });
+
+  it('counts only the samples of the recorded frames, the last before the profiler stopped (edge case)', () => {
+    const times = functionTimesOf(TRACE, { ...OPTIONS, frames: 1 });
+    expect(times.samples).toBe(3);
+    expect(rowOf(times, 'light')).toBeUndefined();
   });
 
   it('counts a function once per sample, however often it recurses (edge case)', () => {

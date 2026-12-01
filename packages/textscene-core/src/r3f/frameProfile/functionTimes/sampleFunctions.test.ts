@@ -4,6 +4,8 @@ import { startFunctionSampling } from './sampleFunctions';
 
 const SCRIPT = 'https://preview.example/assets/index-abc.js';
 
+const RECORDED = { frameMs: 10, frames: 120 };
+
 const TRACE: ProfilerTrace = {
   resources: [SCRIPT],
   frames: [{ name: 'a', resourceId: 0, line: 1, column: 13 }],
@@ -29,7 +31,7 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('fetch', async (url: string) =>
       url === `${SCRIPT}.map` ? new Response(JSON.stringify(map)) : new Response('', { status: 404 })
     );
-    const times = await startFunctionSampling().end(10);
+    const times = await startFunctionSampling().end(RECORDED);
     expect(times).toMatchObject({
       functions: [{ name: 'renderLights', source: 'src/lights.ts:5', selfMs: 10 }],
     });
@@ -40,7 +42,7 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('location', new URL('https://elsewhere.example/'));
     const fetched: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
-    await startFunctionSampling().end(10);
+    await startFunctionSampling().end(RECORDED);
     expect(fetched).toEqual([]);
   });
 
@@ -49,7 +51,7 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('location', new URL('https://preview.example/'));
     const fetched: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
-    const times = await startFunctionSampling().end(10);
+    const times = await startFunctionSampling().end(RECORDED);
     expect(fetched).toEqual([`${SCRIPT}.map`]);
     expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
   });
@@ -68,7 +70,7 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('location', new URL('https://preview.example/'));
     const fetched: string[] = [];
     vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
-    await startFunctionSampling().end(10);
+    await startFunctionSampling().end(RECORDED);
     expect(fetched).toEqual([]);
   });
 
@@ -91,7 +93,7 @@ describe('startFunctionSampling', () => {
     vi.stubGlobal('Profiler', FakeProfiler);
     vi.stubGlobal('location', new URL('https://preview.example/'));
     vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'index.html' })));
-    const times = await startFunctionSampling().end(10);
+    const times = await startFunctionSampling().end(RECORDED);
     expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
   });
 
@@ -103,14 +105,14 @@ describe('startFunctionSampling', () => {
         stop = () => Promise.reject(new Error('the profiler was already stopped'));
       }
     );
-    expect(await startFunctionSampling().end(10)).toEqual({
+    expect(await startFunctionSampling().end(RECORDED)).toEqual({
       unavailableReason: 'the profile did not read: the profiler was already stopped',
     });
   });
 
   it('says why a browser without the sampling profiler gives no function times (edge case)', async () => {
     vi.stubGlobal('Profiler', undefined);
-    expect(await startFunctionSampling().end(10)).toEqual({
+    expect(await startFunctionSampling().end(RECORDED)).toEqual({
       unavailableReason: 'this browser has no JS Self-Profiling API (Chrome and Edge have it)',
     });
   });
@@ -124,7 +126,7 @@ describe('startFunctionSampling', () => {
         }
       }
     );
-    expect(await startFunctionSampling().end(10)).toEqual({
+    expect(await startFunctionSampling().end(RECORDED)).toEqual({
       unavailableReason: 'the page may not profile: Document-Policy js-profiling is not set',
     });
   });

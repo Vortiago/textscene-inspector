@@ -1,4 +1,9 @@
-import { functionTimesOf, type FunctionTimes, type ProfilerTrace } from './functionTimes.js';
+import {
+  functionTimesOf,
+  type FunctionTimes,
+  type FunctionTimesOptions,
+  type ProfilerTrace,
+} from './functionTimes.js';
 import type { SourceMap } from './sourceMap.js';
 
 /** Function times, or why the browser gave none. */
@@ -20,9 +25,12 @@ type BrowserProfilerConstructor = new (options: {
   maxBufferSize: number;
 }) => BrowserProfiler;
 
-/** A running sample of each function: `end` times them per frame of `frameMs`, `cancel` drops them. */
+/** A running sample of each function: `end` times them per recorded frame, `cancel` drops them. */
+/** The recorded frames the samples are of: their count and mean interval. */
+export type RecordedFrames = Pick<FunctionTimesOptions, 'frameMs' | 'frames'>;
+
 export interface FunctionSampling {
-  end(frameMs: number): Promise<FunctionProfile>;
+  end(recorded: RecordedFrames): Promise<FunctionProfile>;
   cancel(): void;
 }
 
@@ -37,9 +45,9 @@ export function startFunctionSampling(): FunctionSampling {
     return unavailable(`the page may not profile: ${messageOf(error)}`);
   }
   return {
-    end: async (frameMs) => {
+    end: async (recorded) => {
       try {
-        return await timesOfStopped(profiler, frameMs);
+        return await timesOfStopped(profiler, recorded);
       } catch (error) {
         // The function times are an extra: their failure keeps the run's view numbers.
         return { unavailableReason: `the profile did not read: ${messageOf(error)}` };
@@ -52,11 +60,11 @@ export function startFunctionSampling(): FunctionSampling {
   };
 }
 
-/** Stops `profiler` and times each function it sampled per frame of `frameMs`. */
-async function timesOfStopped(profiler: BrowserProfiler, frameMs: number): Promise<FunctionTimes> {
+/** Stops `profiler` and times each function it sampled per recorded frame. */
+async function timesOfStopped(profiler: BrowserProfiler, recorded: RecordedFrames): Promise<FunctionTimes> {
   const trace = await profiler.stop();
   const sourceMaps = await readSourceMaps(trace.resources);
-  return functionTimesOf(trace, { intervalMs: profiler.sampleInterval, frameMs, sourceMaps });
+  return functionTimesOf(trace, { intervalMs: profiler.sampleInterval, ...recorded, sourceMaps });
 }
 
 function messageOf(error: unknown): string {

@@ -32,6 +32,8 @@ export interface FunctionTimesOptions {
   intervalMs: number;
   /** The mean frame interval of the samples: a function's share of them times this is its time per frame. */
   frameMs: number;
+  /** The recorded frames, which ended as the profiler stopped: earlier samples are of other work. */
+  frames: number;
   /** Each script's source map, by the script's URL. */
   sourceMaps: ReadonlyMap<string, SourceMap>;
 }
@@ -40,16 +42,23 @@ export interface FunctionTimesOptions {
 export function functionTimesOf(trace: ProfilerTrace, options: FunctionTimesOptions): FunctionTimes {
   const labels = trace.frames.map((frame) => labelOf(frame, trace.resources, options.sourceMaps));
   const counts = new Map<string, SampleCount>();
+  const samples = samplesOfFrames(trace.samples, options.frames * options.frameMs);
   let idleSamples = 0;
-  for (const { stackId } of trace.samples) {
+  for (const { stackId } of samples) {
     if (stackId === undefined) idleSamples += 1;
     else countStack(trace.stacks, stackId, labels, counts);
   }
-  const msPerSample = trace.samples.length > 0 ? options.frameMs / trace.samples.length : 0;
+  const msPerSample = samples.length > 0 ? options.frameMs / samples.length : 0;
   const functions = [...counts.values()]
     .map(({ label, self, total }) => ({ ...label, selfMs: self * msPerSample, totalMs: total * msPerSample }))
     .sort((a, b) => b.selfMs - a.selfMs || b.totalMs - a.totalMs);
-  return { intervalMs: options.intervalMs, samples: trace.samples.length, idleSamples, functions };
+  return { intervalMs: options.intervalMs, samples: samples.length, idleSamples, functions };
+}
+
+/** The samples of the last `windowMs` before the last sample. */
+function samplesOfFrames(samples: ProfilerTrace['samples'], windowMs: number): ProfilerTrace['samples'] {
+  const last = samples.at(-1)?.timestamp ?? 0;
+  return samples.filter((sample) => sample.timestamp >= last - windowMs);
 }
 
 /** The samples a function ran in, and those it was on the stack in. */
