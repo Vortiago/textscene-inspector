@@ -191,7 +191,7 @@ function referenceItemsAt(
   const reference = openReferenceAt(textBeforeCursor);
   if (!reference) return undefined;
   const items = resourceIdItems(document, reference.kind, reference.id);
-  return replacing(items, position, position.character - reference.id.length);
+  return replacing(items, position, position.character - reference.typedLength);
 }
 
 async function valueItems(

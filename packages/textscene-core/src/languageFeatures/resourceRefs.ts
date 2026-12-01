@@ -52,10 +52,12 @@ export function referenceInValue(literal: string): ResourceReference | undefined
   return reference ? toReference(reference) : undefined;
 }
 
-/** The reference a line ends inside, with the id typed so far, for id completion. */
-export function openReferenceAt(textBeforeCursor: string): ResourceReference | undefined {
+/** The reference a line ends inside, with the id typed so far and its length as typed, for id completion. */
+export function openReferenceAt(
+  textBeforeCursor: string
+): (ResourceReference & { typedLength: number }) | undefined {
   const reference = openResourceRef(textBeforeCursor);
-  return reference ? toReference(reference) : undefined;
+  return reference ? { ...toReference(reference), typedLength: reference.typedLength } : undefined;
 }
 
 /** The reference occurrences on each zero-based line, read once per document. */

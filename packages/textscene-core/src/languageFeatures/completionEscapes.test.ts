@@ -26,6 +26,20 @@ async function insertedAt(
   return items.map((item) => item.insertText ?? item.label);
 }
 
+/** Each line the completions at a place give once accepted, the typed text they replace removed. */
+async function lineAfterAccepting(
+  lines: readonly string[],
+  line: number,
+  character: number
+): Promise<string[]> {
+  const items = await completionsAt(new LanguageDocument(lines.join('\n')), { line: line - 1, character });
+  const text = lines[line - 1]!;
+  return items.map((item) => {
+    const start = item.replaces?.start.character ?? character;
+    return text.slice(0, start) + (item.insertText ?? item.label) + text.slice(character);
+  });
+}
+
 describe('a completion of a decoded heading value', () => {
   it.each(SPELLINGS)('writes the id %s back as %s', async (written, inserted) => {
     const use = 'mesh = SubResource("")';
@@ -80,7 +94,8 @@ describe('a completion of a decoded heading value', () => {
   it.each([
     ['a\\\\', 'a\\\\b'],
     ['a\\"', 'a\\"b'],
-  ])('offers the id after the escaped prefix %s', async (typed, inserted) => {
+    ['\\u0061', 'a\\\\b'],
+  ])('completes the escaped prefix %s to the id %s', async (typed, completed) => {
     const use = `mesh = SubResource("${typed}`;
     const lines = [
       '[gd_scene format=3]',
@@ -89,6 +104,6 @@ describe('a completion of a decoded heading value', () => {
       '[node name="Root" type="MeshInstance3D"]',
       use,
     ];
-    expect(await insertedAt(lines, 5, use.length)).toEqual([inserted]);
+    expect(await lineAfterAccepting(lines, 5, use.length)).toContain(`mesh = SubResource("${completed}`);
   });
 });

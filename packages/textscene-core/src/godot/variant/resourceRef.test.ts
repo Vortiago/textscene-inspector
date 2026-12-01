@@ -282,11 +282,23 @@ describe('resourceRefSpansByLine', () => {
 
 describe('openResourceRef', () => {
   it('reads the kind and the id typed so far inside an open quote', () => {
-    expect(openResourceRef('mesh = SubResource( "Box')).toEqual({ kind: 'SubResource', id: 'Box' });
+    expect(openResourceRef('mesh = SubResource( "Box')).toEqual({
+      kind: 'SubResource',
+      id: 'Box',
+      typedLength: 3,
+    });
   });
 
   it('reads an empty id right after the opening quote', () => {
-    expect(openResourceRef('texture = ExtResource("')).toEqual({ kind: 'ExtResource', id: '' });
+    expect(openResourceRef('texture = ExtResource("')).toEqual({
+      kind: 'ExtResource',
+      id: '',
+      typedLength: 0,
+    });
+  });
+
+  it('counts the id as typed, escapes whole, apart from the decoded id', () => {
+    expect(openResourceRef('SubResource("a\\\\')).toEqual({ kind: 'SubResource', id: 'a\\', typedLength: 3 });
   });
 
   it('answers null once the quote is closed', () => {

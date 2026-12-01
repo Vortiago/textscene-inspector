@@ -156,15 +156,25 @@ export function resourceRef(raw: string): ResourceRef | null {
   return { kind: match[1] as ResourceRef['kind'], id: refId(match[2], match[3]) };
 }
 
-/** An open reference at the end of a text, `[1]` its kind and `[2]` the id typed so far. */
+/** An open reference at the end of a text: `[1]` its kind, `[2]` the id as typed, `[3]` its escaped body. */
 const OPEN_RESOURCE_REF_RE = new RegExp(
-  `(SubResource|ExtResource)${WS}\\(${WS}"(${STRING_BODY_SOURCE})\\\\?$`
+  `(SubResource|ExtResource)${WS}\\(${WS}"((${STRING_BODY_SOURCE})\\\\?)$`
 );
 
-/** The reference a text ends inside, with its typed id decoded, or null. An editor completes the id. */
-export function openResourceRef(text: string): ResourceRef | null {
+/** A reference a text ends inside: its id typed so far, decoded, and the length of that id as typed. */
+export interface OpenResourceRef extends ResourceRef {
+  readonly typedLength: number;
+}
+
+/** The reference a text ends inside, or null. A completion replaces its `typedLength` characters. */
+export function openResourceRef(text: string): OpenResourceRef | null {
   const match = OPEN_RESOURCE_REF_RE.exec(text);
-  return match ? { kind: match[1] as ResourceRef['kind'], id: decodeStringBody(match[2]!) } : null;
+  if (!match) return null;
+  return {
+    kind: match[1] as ResourceRef['kind'],
+    id: decodeStringBody(match[3]!),
+    typedLength: match[2]!.length,
+  };
 }
 
 /** `Resource("…")` with one quoted argument, or two: `[1]` and `[2]`. */

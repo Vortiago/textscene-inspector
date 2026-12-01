@@ -188,6 +188,8 @@ export class TscnParserCore {
     let currentHeadingColumn = 1;
     // Where the next pass starts on its line: past a heading's `]`, Godot reads the rest of the line as body.
     let resumeColumn = 0;
+    // A resumed line slices this strip: every resume column is outside a string, so its comment stays put.
+    let stripped = { lineIndex: -1, fromColumn: 0, code: '' };
     // The newlines a string escapes so far, which Godot's line counter skips (variant_parser.cpp:386).
     let skippedLines = 0;
     // The type a `.tres` header declares. Its `[resource]` body has no type:
@@ -607,7 +609,15 @@ export class TscnParserCore {
       // A `;` comment ends the line for Godot's reader wherever it sits, so it goes before any read.
       const column = resumeColumn;
       resumeColumn = 0;
-      const line = stripLineComment(lines[i]!.slice(column), pendingMultiline?.scanState.inString ?? false);
+      if (stripped.lineIndex !== i || column < stripped.fromColumn) {
+        const inString = pendingMultiline?.scanState.inString ?? false;
+        stripped = {
+          lineIndex: i,
+          fromColumn: column,
+          code: stripLineComment(lines[i]!.slice(column), inString),
+        };
+      }
+      const line = stripped.code.slice(column - stripped.fromColumn);
       const lineNumber = i + 1;
       const godotLine = lineNumber - skippedLines;
 
