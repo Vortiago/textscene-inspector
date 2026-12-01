@@ -151,9 +151,9 @@ describe('each string escape, as Godot 4.6.3 reads it from a file', () => {
     expect(previewerLoadResult(bodyFile(name))).toBe('loads Root[A(5.0, 5.0)]');
   });
 
-  // The body reader judges no body value yet, so the previewer loads where Godot stops at line 6.
-  it.each(REFUSED)('loads a body string with %s, where Godot stops', (name) => {
-    expect(previewerLoadResult(bodyFile(name))).toBe('loads Root[A(5.0, 5.0)]');
+  it.each(REFUSED)('stops the load at a body string with %s', (name) => {
+    const file = bodyFile(name);
+    expect(previewerLoadResult(file)).toBe(`Parse Error: Parse error. [Resource file ${file.path}:6]`);
   });
 });
 

@@ -68,24 +68,16 @@ const CASES = Object.entries(PLACES).flatMap(([place, lines]) =>
   })
 );
 
-// The body reader judges no body value yet, so a `]` read as the value loads where Godot stops.
-const isBodyValue = ({ name }: { name: string }) => name.endsWith('__bracket');
-const READ_BY_SCAN = CASES.filter((entry) => !isBodyValue(entry));
-
 describe('a key with no value before a key, a heading, a `]` or the end, as Godot 4.6.3 loads it', () => {
   it('measures every case', () => {
     expect(CASES.map(({ name }) => name).sort()).toEqual(Object.keys(GODOT).sort());
   });
 
-  it.each(READ_BY_SCAN)('$name', ({ file, expected }) => {
+  it.each(CASES)('$name', ({ file, expected }) => {
     expect(previewerLoadResult(file)).toBe(expected.replace('@', file.path));
   });
 
-  it.each(CASES.filter(isBodyValue))('$name loads, where Godot stops', ({ file }) => {
-    expect(previewerLoadResult(file)).toMatch(/^loads /);
-  });
-
-  it.each(READ_BY_SCAN)('$name gives one diagnostic', ({ file }) => {
+  it.each(CASES)('$name gives one diagnostic', ({ file }) => {
     const diagnostics = new Linter().lint(file.text).filter(({ message }) => message.includes('"key ="'));
     expect(diagnostics).toHaveLength(1);
   });

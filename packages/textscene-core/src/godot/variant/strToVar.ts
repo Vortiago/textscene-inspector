@@ -26,6 +26,8 @@ type Token =
 /** A token `get_token` refuses: the reader sees a `TK_ERROR` token, and the message stays beside it. */
 class TokenError extends Error {}
 
+const UNTERMINATED_STRING = 'Unterminated string';
+
 /** `VariantParser::tk_name`, the name a message gives each token (`variant_parser.cpp:129-147`). */
 const TOKEN_NAMES: Readonly<Record<Token['kind'], string>> = {
   curlyOpen: "'{'",
@@ -46,6 +48,28 @@ const TOKEN_NAMES: Readonly<Record<Token['kind'], string>> = {
   eof: 'EOF',
   error: 'ERROR',
 };
+
+/** `parse_value`'s refusal of a token no value starts with (`variant_parser.cpp:1638`). */
+function expectedValue(kind: Token['kind']): string {
+  return `Expected value, got '${TOKEN_NAMES[kind]}'`;
+}
+
+/** The refusal of a key with no value before the end of the text. */
+export const VALUE_AT_END = expectedValue('eof');
+
+/** `parse_tag`'s refusal of text where a tag opens, and a packed array's of a missing `[`. */
+export const EXPECTED_TAG_OPEN = "Expected '['";
+
+/** The kinds `ValueReader.value` reads a value from. */
+const VALUE_STARTS: ReadonlySet<Token['kind']> = new Set([
+  'curlyOpen',
+  'bracketOpen',
+  'identifier',
+  'number',
+  'string',
+  'stringName',
+  'color',
+]);
 
 const PUNCTUATION: Readonly<Record<string, Token['kind']>> = {
   '{': 'curlyOpen',
@@ -262,7 +286,7 @@ export class Tokens {
     let lead = 0;
     for (;;) {
       const c = this.char();
-      if (c === '' || c === '\0') throw new TokenError('Unterminated string');
+      if (c === '' || c === '\0') throw new TokenError(UNTERMINATED_STRING);
       if (c === '"') break;
       if (c !== '\\') {
         if (lead) throw new TokenError('Invalid UTF-16 sequence in string, unpaired lead surrogate');
@@ -310,12 +334,12 @@ export class Tokens {
   /** The code an escape names, or the text of an escaped character Godot reads as written. */
   private escaped(): number | string {
     const next = this.char();
-    if (next === '' || next === '\0') throw new TokenError('Unterminated string');
+    if (next === '' || next === '\0') throw new TokenError(UNTERMINATED_STRING);
     if (next !== 'u' && next !== 'U') return ESCAPES[next] ?? next;
     let code = 0;
     for (let i = 0; i < (next === 'U' ? 6 : 4); i++) {
       const digit = this.char();
-      if (digit === '' || digit === '\0') throw new TokenError('Unterminated string');
+      if (digit === '' || digit === '\0') throw new TokenError(UNTERMINATED_STRING);
       if (!isHexDigit(digit)) throw new TokenError('Malformed hex constant in string');
       code = code * 16 + Number.parseInt(digit, 16);
     }
@@ -530,7 +554,7 @@ export class ValueReader {
       case 'color':
         return { type: T.COLOR, value: token.value };
       default:
-        throw new ParseError(`Expected value, got '${TOKEN_NAMES[token.kind]}'`);
+        throw new ParseError(expectedValue(token.kind));
     }
   }
 
@@ -739,18 +763,18 @@ export class ValueReader {
   }
 
   private typedArray(): VariantValue {
-    this.expect('bracketOpen', "Expected '['");
+    this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const elementType = this.containerType();
     this.expect('bracketClose', "Expected ']'");
     this.expect('parenOpen', "Expected '('");
-    this.expect('bracketOpen', "Expected '['");
+    this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const elements = this.arrayBody();
     this.expect('parenClose', "Expected ')'");
     return elementType ? { type: T.ARRAY, elements, elementType } : { type: T.ARRAY, elements };
   }
 
   private typedDictionary(): VariantValue {
-    this.expect('bracketOpen', "Expected '['");
+    this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const keyType = this.containerType();
     this.expect('comma', "Expected ',' after key type");
     const valueType = this.containerType();
@@ -841,6 +865,15 @@ export function readVariant(text: string, reading: VariantReading = {}): Variant
   } catch (error) {
     return { error: refusalOf(error).message };
   }
+}
+
+/** `parse_value`'s refusal of the token after `=` at `at`, or null: the end and an open string are not. */
+export function firstTokenRefusal(text: string, at: number): { message: string; offset: number } | null {
+  const tokens = new Tokens(text, at);
+  const first = tokens.next();
+  if (VALUE_STARTS.has(first.kind) || first.kind === 'eof') return null;
+  if (first.kind === 'error' && first.message === UNTERMINATED_STRING) return null;
+  return { message: expectedValue(first.kind), offset: tokens.tokenStart.offset };
 }
 
 /** The offset past the first value in `text`, where `parse_tag_assign_eof` returns, or null. */

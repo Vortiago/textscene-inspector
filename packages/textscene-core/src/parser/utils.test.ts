@@ -8,6 +8,7 @@ import {
   parseProperty,
   isHeading,
   isGodotBlank,
+  isLenientBlank,
   godotIndent,
   headerIndent,
   leadingSpace,
@@ -312,6 +313,20 @@ describe('isGodotBlank', () => {
     expect(isGodotBlank('; comment')).toBe(false);
     expect(isGodotBlank('a')).toBe(false);
     expect(isGodotBlank('  a  ')).toBe(false);
+  });
+
+  it('reads a no-break space, as `get_token` does', () => {
+    expect(isGodotBlank('\u00a0')).toBe(false);
+  });
+});
+
+describe('isLenientBlank', () => {
+  it('skips a line of JavaScript white space that Godot reads', () => {
+    expect(['\u00a0', '\u3000', '\ufeff', ' \t'].map(isLenientBlank)).toEqual([true, true, true, true]);
+  });
+
+  it('reads a line with text', () => {
+    expect(isLenientBlank('\u00a0a')).toBe(false);
   });
 });
 

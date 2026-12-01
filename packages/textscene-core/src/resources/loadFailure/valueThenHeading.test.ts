@@ -120,15 +120,8 @@ const CASES = Object.entries(WRITTEN).map(([name, text]) => ({
   expected: GODOT[name]!,
 }));
 
-// Godot refuses `^"x"` alone too, and the body reader judges no body value yet, so it loads.
-const isBodyValue = ({ name }: { name: string }) => name.startsWith('node_path__');
-
 describe('a heading after a value on its line, as Godot 4.6.3 loads it', () => {
-  it.each(CASES.filter((entry) => !isBodyValue(entry)))('$name', ({ file, expected }) => {
+  it.each(CASES)('$name', ({ file, expected }) => {
     expect(previewerLoadResult(file)).toBe(expected.replace('@', file.path));
-  });
-
-  it.each(CASES.filter(isBodyValue))('$name loads, where Godot stops', ({ file }) => {
-    expect(previewerLoadResult(file)).toMatch(/^loads /);
   });
 });

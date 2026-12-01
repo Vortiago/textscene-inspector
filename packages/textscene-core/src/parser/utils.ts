@@ -1,6 +1,5 @@
 import { stringArrayBodies } from '../godot/variant/variantParser';
-import { strToVar } from '../godot/variant/strToVar.js';
-import { VARIANT_TYPE } from '../godot/variant/variantType.js';
+import { decodeStringBody } from '../godot/variant/stringBody.js';
 import { isTokenGap } from '../godot/variant/tokenGap.js';
 
 /** Zero-based character offsets on one line, `end` exclusive. */
@@ -65,12 +64,21 @@ export function headerIndent(line: string): number {
 }
 
 /**
- * A line with nothing to read: codes `get_token` skips, or JavaScript white space the lenient path skips.
+ * A line with nothing Godot reads: only codes `get_token` skips. A no-break space is read, and refused.
  *
  * @canonical Whether a line holds nothing Godot reads
  */
 export function isGodotBlank(line: string): boolean {
-  return godotIndent(line) === line.length || line.trim().length === 0;
+  return godotIndent(line) === line.length;
+}
+
+/**
+ * A line the lenient tree skips: Godot's blank, or JavaScript white space that Godot refuses.
+ *
+ * @canonical Whether the lenient tree reads nothing on a line
+ */
+export function isLenientBlank(line: string): boolean {
+  return isGodotBlank(line) || line.trim().length === 0;
 }
 
 /**
@@ -235,7 +243,7 @@ function readHeadingValue(value: string): { content: string; quoteWidth: 0 | 1 }
   // string ends.
   if (!isWholeString(value)) return { content: value, quoteWidth: 0 };
   const inner = value.slice(1, -1);
-  return { content: decodeEscapes(inner), quoteWidth: 1 };
+  return { content: decodeStringBody(inner), quoteWidth: 1 };
 }
 
 /**
@@ -434,26 +442,6 @@ export function isIncompleteState(state: ValueScanState): boolean {
   return state.inString || state.depth > 0;
 }
 
-/** A string's text, decoded as the tokenizer reads it from a file. Text Godot refuses stays as written. */
-function decodeEscapes(text: string): string {
-  if (!text.includes('\\')) return text;
-  const read = strToVar(`"${escapeBareQuotes(text)}"`);
-  return read.type === VARIANT_TYPE.STRING ? read.value : text;
-}
-
-/** `text` with each quote no backslash escapes escaped, so the tokenizer reads it whole as one string. */
-function escapeBareQuotes(text: string): string {
-  if (!text.includes('"')) return text;
-  let escaped = '';
-  let backslashes = 0;
-  for (const c of text) {
-    if (c === '"' && backslashes % 2 === 0) escaped += '\\';
-    escaped += c;
-    backslashes = c === '\\' ? backslashes + 1 : 0;
-  }
-  return escaped;
-}
-
 /**
  * A value as a STRING slot reads it: the quotes and any `&"…"` jacket come off, and the
  * escapes decode. A value that is not one whole string literal is read as a string's
@@ -461,7 +449,7 @@ function escapeBareQuotes(text: string): string {
  * dictionary key arrives here without them.
  */
 export function unquoteString(value: string): string {
-  return decodeEscapes(stringLiteralBody(value) ?? value);
+  return decodeStringBody(stringLiteralBody(value) ?? value);
 }
 
 /**
@@ -471,7 +459,7 @@ export function unquoteString(value: string): string {
  */
 export function unquoteLiteral(value: string): string {
   const body = stringLiteralBody(value);
-  return body === null ? value : decodeEscapes(body);
+  return body === null ? value : decodeStringBody(body);
 }
 
 /**

@@ -1,5 +1,5 @@
 import { GodotError, ParseError, refusalOf, type ParseErrorCode } from './parseError.js';
-import { Tokens, ValueReader, type VariantReading } from './strToVar.js';
+import { EXPECTED_TAG_OPEN, Tokens, ValueReader, type VariantReading } from './strToVar.js';
 
 /** A field value as written: its source span, and the line Godot's counter stands on at its first token. */
 export interface TagField {
@@ -65,7 +65,7 @@ export function readTag(
   try {
     const open = tokens.next();
     if (open.kind === 'eof') return null;
-    if (open.kind !== 'bracketOpen') throw new ParseError("Expected '['");
+    if (open.kind !== 'bracketOpen') throw new ParseError(EXPECTED_TAG_OPEN);
     readBody(tokens, new ValueReader(tokens, reading), tag);
     return { name: tag.name!, fields: tag.fields, end: tokens.offset, endLine: tokens.line };
   } catch (error) {

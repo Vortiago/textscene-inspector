@@ -73,7 +73,7 @@ const SHAPES: readonly (readonly [string, string | null, string | null])[] = [
 ];
 
 /** Body values Godot refuses and the previewer loads, owned by the port of the body reader. */
-const BODY_GAPS = new Set(['^"a/b"', 'StringName("x")']);
+const BODY_GAPS = new Set(['StringName("x")']);
 
 function failureOf(text: string): string | null {
   const scene = 'res://case.tscn';

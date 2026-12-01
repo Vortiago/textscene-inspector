@@ -6,8 +6,7 @@
  */
 
 import { isTokenGap } from './tokenGap.js';
-import { strToVar } from './strToVar.js';
-import { VARIANT_TYPE } from './variantType.js';
+import { decodeStringBody } from './stringBody.js';
 import { stringLiteral } from '../string/string.js';
 
 const WS = '\\s*';
@@ -152,14 +151,7 @@ export interface ResourceRef {
 
 /** The id of {@link RESOURCE_ID}'s set capture: digits as written, a quoted id decoded as in a heading. */
 function refId(quoted: string | undefined, digits: string | undefined): string {
-  return quoted === undefined ? digits! : decodedId(quoted);
-}
-
-/** A quoted id's text as the file tokenizer reads it, or as written where Godot refuses it. */
-function decodedId(quoted: string): string {
-  if (!quoted.includes('\\')) return quoted;
-  const read = strToVar(`"${quoted}"`);
-  return read.type === VARIANT_TYPE.STRING ? read.value : quoted;
+  return quoted === undefined ? digits! : decodeStringBody(quoted);
 }
 
 /** The reference a whole value is, or null when it is not one. */

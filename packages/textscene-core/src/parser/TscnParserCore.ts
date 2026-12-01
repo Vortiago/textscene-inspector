@@ -32,6 +32,7 @@ import {
   headerIndent,
   trimEndSpace,
   isGodotBlank,
+  isLenientBlank,
   splitLines,
 } from './utils.js';
 import type { ParsedHeading, ValueScanState } from './utils.js';
@@ -42,7 +43,14 @@ import {
   SECTION_READING,
   type TagField,
 } from '../godot/variant/tagReader.js';
-import { readVariant, strToVar, variantEnd } from '../godot/variant/strToVar.js';
+import {
+  EXPECTED_TAG_OPEN,
+  firstTokenRefusal,
+  readVariant,
+  strToVar,
+  VALUE_AT_END,
+  variantEnd,
+} from '../godot/variant/strToVar.js';
 import { VARIANT_TYPE } from '../godot/variant/variantType.js';
 import { parseExternalResource, parseInternalResource } from './resourceParsers.js';
 import {
@@ -350,6 +358,24 @@ export class TscnParserCore {
         code: 'MISSING_HEADING_FIELD',
       });
 
+    // Godot reads the token after `=` as the value, on its line or a later one (variant_parser.cpp:1952).
+    const refuseFirstToken = (key: string, afterEquals: number, from: number) => {
+      const refused = firstTokenRefusal(content, afterEquals);
+      if (!refused) return;
+      const at = lineAndColumnOf(lineStarts, refused.offset, from);
+      headings.refuse({
+        error: refused.message,
+        code: GodotError.ParseError,
+        line: at.line + 1 - skippedLines,
+      });
+      observer?.onError?.({
+        message: `Godot reads this as the value of "${key} =" and stops: ${refused.message}`,
+        line: at.line + 1,
+        column: at.column + 1,
+        code: 'INVALID_PROPERTY_FORMAT',
+      });
+    };
+
     // Godot reads the next token as the value, so a key or heading stops it (resource_format_text.cpp:291).
     const refuseAwaitedValue = (
       key: string,
@@ -385,7 +411,7 @@ export class TscnParserCore {
 
     // After a heading with no body, plain `parse_tag` refuses text (resource_format_text.cpp:40, :1185).
     const refuseBody = (line: string, lineNumber: number, godotLine: number, column: number) => {
-      headings.refuse({ error: "Expected '['", code: GodotError.ParseError, line: godotLine });
+      headings.refuse({ error: EXPECTED_TAG_OPEN, code: GodotError.ParseError, line: godotLine });
       observer?.onError?.({
         message: `Godot reads no body after [${headings.previous()}]: "${line.trim()}"`,
         line: lineNumber,
@@ -414,7 +440,7 @@ export class TscnParserCore {
             refuseAwaitedValue(pendingMultiline.key, line, { line: lineNumber, column, godotLine });
           // The lenient path keeps the next key, so an empty value stays empty.
           storePending();
-        } else if (awaitsValue && isGodotBlank(line)) {
+        } else if (awaitsValue && isLenientBlank(line)) {
           continue;
         } else {
           // Godot reads the value from the token after the `=`, so a value on a later line starts there.
@@ -452,13 +478,14 @@ export class TscnParserCore {
       const readsHeader = headings.previous() === null && !headings.isStopped();
       const indent = readsHeader ? headerIndent(line) : godotIndent(line);
       // A comment-only line is already blank: `stripLineComment` above is the one place a `;` is read.
-      if (readsHeader ? indent === line.length : isGodotBlank(line)) continue;
+      if (indent === line.length) continue;
 
       const opensTag = readsHeader || line[indent] === '[';
       if (!opensTag && !headings.isStopped() && readsNoBody(headings.previous())) {
         refuseBody(line, lineNumber, godotLine, column + indent);
         continue;
       }
+      if (!opensTag && isLenientBlank(line)) continue;
       if (opensTag) {
         const reading = headings.previous() === null ? HEADER_READING : SECTION_READING;
         const tag = readTag(content, lineStarts[i]! + column + indent, godotLine, reading);
@@ -546,6 +573,8 @@ export class TscnParserCore {
       }
 
       if (currentHeading) {
+        if (!headings.isStopped())
+          refuseFirstToken(property.key, lineStarts[i]! + column + line.indexOf('=') + 1, i);
         const scanState = scanValueChunk(property.value, INITIAL_SCAN_STATE);
         const awaitsValue = property.value === '';
         if (awaitsValue || isIncompleteState(scanState)) {
@@ -629,9 +658,6 @@ export class TscnParserCore {
     return 'none';
   }
 }
-
-/** `parse_value`'s message for the end of the file read as a value (variant_parser.cpp:1638). */
-const VALUE_AT_END = "Expected value, got 'EOF'";
 
 // The linter's `connection-missing-field` and `editable-missing-path` rules report these kinds.
 const RULE_REPORTED: ReadonlySet<string> = new Set(['connection', 'editable']);
