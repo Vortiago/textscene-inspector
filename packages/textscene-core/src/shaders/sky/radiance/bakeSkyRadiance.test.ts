@@ -29,7 +29,7 @@ describe('bakeSkyRadiance', () => {
       energy: 2.5,
     });
 
-    expect([...radiance.layerEnergies]).toEqual(Array(8).fill(2.5));
+    expect(Array.from(radiance.layerEnergies)).toEqual(Array(8).fill(2.5));
   });
 
   // 32 px of radiance doubles to 64 and pads to 80 with 8 px on each side (`sky.cpp:1553-1559`).
