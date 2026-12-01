@@ -43,8 +43,7 @@ class RowsNode extends TextureNode {
     return uvNode;
   }
 
-  // Every clone updates at each draw (r187 `NodeFrame.js:294`), and `renderId` counts the draws
-  // (`WebGLNodesHandler.js:598`): the writes are the family's, so they run once a draw.
+  // Every clone updates at each draw (`NodeFrame.js:294`); `renderId` counts draws (`WebGLNodesHandler.js:598`).
   override update(frame: NodeFrame): undefined {
     if (frame.renderId === this.written.renderId) return undefined;
     this.written.renderId = frame.renderId;
