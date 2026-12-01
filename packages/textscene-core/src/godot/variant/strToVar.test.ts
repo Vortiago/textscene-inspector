@@ -158,6 +158,14 @@ describe('Tokens', () => {
   });
 });
 
+describe('readVariant', () => {
+  it('refuses a value nested past the call stack, a depth where Godot crashes', () => {
+    expect(readVariant(`${'['.repeat(100_000)}0${']'.repeat(100_000)}`)).toEqual({
+      error: 'Nesting too deep',
+    });
+  });
+});
+
 describe('variantEnd', () => {
   it('ends past the first value, before the text after it', () => {
     expect(variantEnd('{ "a": [1] } [node]', {})).toBe(12);
@@ -165,6 +173,10 @@ describe('variantEnd', () => {
 
   it('gives null where the value does not parse', () => {
     expect(variantEnd('Vector2(1, ', {})).toBeNull();
+  });
+
+  it('gives null for a value nested past the call stack, a depth where Godot crashes', () => {
+    expect(variantEnd(`${'['.repeat(100_000)}0${']'.repeat(100_000)} [node]`, {})).toBeNull();
   });
 
   it('ends a string over two lines at the text length', () => {

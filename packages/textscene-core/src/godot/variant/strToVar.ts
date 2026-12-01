@@ -9,7 +9,7 @@ import {
   type VariantValue,
 } from './variantValue.js';
 import { DEFAULT_COLOR, htmlColor } from '../math/color.js';
-import { GodotError, ParseError } from './parseError.js';
+import { GodotError, ParseError, refusalOf } from './parseError.js';
 import { isTokenGap } from './tokenGap.js';
 
 const T = VARIANT_TYPE;
@@ -821,8 +821,7 @@ export function readVariant(text: string, reading: VariantReading = {}): Variant
   try {
     return { value: new ValueReader(tokens, reading).value(first) };
   } catch (error) {
-    if (error instanceof ParseError) return { error: error.message };
-    throw error;
+    return { error: refusalOf(error).message };
   }
 }
 
@@ -835,8 +834,8 @@ export function variantEnd(text: string, reading: VariantReading): number | null
     new ValueReader(tokens, reading).value(first);
     return tokens.offset;
   } catch (error) {
-    if (error instanceof ParseError) return null;
-    throw error;
+    refusalOf(error);
+    return null;
   }
 }
 

@@ -1,4 +1,4 @@
-import { GodotError, ParseError, type ParseErrorCode } from './parseError.js';
+import { GodotError, ParseError, refusalOf, type ParseErrorCode } from './parseError.js';
 import { Tokens, ValueReader, type VariantReading } from './strToVar.js';
 
 /** A field value as written: its source span, and the line Godot's counter stands on at its first token. */
@@ -79,14 +79,6 @@ export function readTag(
       stop: tokens.tokenStart.offset,
     };
   }
-}
-
-/** The refusal a read error is. A stack overflow, a depth where Godot itself crashes, is refused too. */
-function refusalOf(error: unknown): ParseError {
-  if (error instanceof ParseError) return error;
-  if (error instanceof RangeError && /call stack/i.test(error.message))
-    return new ParseError('Nesting too deep');
-  throw error;
 }
 
 /** `_parse_tag` after its `[`, writing the name and each field into `tag` as it reads them. */

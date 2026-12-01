@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ERROR_NAMES, GodotError, ParseError } from './parseError';
+import { ERROR_NAMES, GodotError, ParseError, refusalOf } from './parseError';
 
 describe('ParseError', () => {
   it('stops with ERR_PARSE_ERROR when no code is given', () => {
@@ -19,5 +19,20 @@ describe('ERROR_NAMES', () => {
   it('names each code as error_list.cpp prints it', () => {
     expect(ERROR_NAMES[GodotError.ParseError]).toBe('Parse error');
     expect(ERROR_NAMES[GodotError.FileCorrupt]).toBe('File corrupt');
+  });
+});
+
+describe('refusalOf', () => {
+  it('keeps a parse error as it is', () => {
+    const error = new ParseError('Expected value');
+    expect(refusalOf(error)).toBe(error);
+  });
+
+  it('refuses a stack overflow as too deep', () => {
+    expect(refusalOf(new RangeError('Maximum call stack size exceeded')).message).toBe('Nesting too deep');
+  });
+
+  it('rethrows any other error', () => {
+    expect(() => refusalOf(new RangeError('Invalid array length'))).toThrow('Invalid array length');
   });
 });

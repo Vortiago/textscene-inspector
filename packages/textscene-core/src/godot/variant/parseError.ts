@@ -24,3 +24,11 @@ export class ParseError extends Error {
     super(message);
   }
 }
+
+/** The refusal a read error is: a read past the call stack, where Godot itself crashes, is refused too. */
+export function refusalOf(error: unknown): ParseError {
+  if (error instanceof ParseError) return error;
+  if (error instanceof RangeError && /call stack/i.test(error.message))
+    return new ParseError('Nesting too deep');
+  throw error;
+}
