@@ -13,7 +13,7 @@ import {
 } from './materials/godotAlphaAntialiasing';
 import { mipmapBiasInjection, viewportSamplersUserData } from './materials/godotMipmapBias';
 import { triplanarInjection } from './materials/godotTriplanar';
-import { perObject } from '../utils/perObject';
+import { perObject } from '../shaders/pipeline/perObject';
 
 /** The subset of three's `onBeforeCompile` argument an injection may touch. */
 export interface ProgramShader {

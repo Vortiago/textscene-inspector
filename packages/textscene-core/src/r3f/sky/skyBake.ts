@@ -14,7 +14,7 @@ import {
 import type { Vector3 } from '../../godot/math/vector';
 import { compatibilitySkyUpdateMode, skyUpdateMode } from '../../resources/sky/decode';
 import { DEFAULT_FAST_FILTER_QUALITY } from '../../godot/rendering/environment/skyReflection';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import { SkyRadiance } from './skyRadiance';
 import type { SkyBackdrop } from './skyBackground';

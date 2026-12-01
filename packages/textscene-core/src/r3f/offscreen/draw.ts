@@ -1,5 +1,3 @@
-/** Draws into render targets of a pass's own and leaves the renderer as the caller had it. */
-
 import * as THREE from 'three';
 
 /** The colour of a target no clear has touched. */

@@ -73,12 +73,13 @@ describe('drawRadianceMip', () => {
     expect(draws.map(({ material, target }) => [material.type, target])).toEqual([['NodeMaterial', half]]);
   });
 
-  it('copies the last mip, one texel wide (edge case)', async () => {
+  it('copies the last mip of the layers (edge case)', async () => {
     const { renderer } = await nodeTestRenderer();
     const layers = createSkyLayers(BAKE);
-    const last = new THREE.WebGLRenderTarget(1, 1);
+    const lastMip = layers.layout.downsampledSizes.length;
+    const last = new THREE.WebGLRenderTarget(10, 10);
 
-    const draws = drawsOf(renderer, () => drawRadianceMip(renderer, layers.target.texture, 7, last));
+    const draws = drawsOf(renderer, () => drawRadianceMip(renderer, layers.target.texture, lastMip, last));
 
     expect(draws.map(({ target }) => target)).toEqual([last]);
   });

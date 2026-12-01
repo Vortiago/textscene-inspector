@@ -27,7 +27,7 @@ import {
   shapedTextSizeWidthPx,
   type GlyphPlacement,
 } from '../../../r3f/controls/native/text/textLayout';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import { recentlyRead } from '../../../utils/recentlyRead';
 import type { GodotSurface } from '../godotSurface';
 import { SurfaceWriter } from '../primitivemesh/surfaceWriter';

@@ -85,12 +85,21 @@ export function octmapRadianceOf(
   return { radiance, setLights: (next) => octmapSky.setLights(next) };
 }
 
-/** The `Sky` resource offers only these sizes (`sky.h:41-47`). A refused size frees `sky`, which the bake owns. */
-function assertRadianceSize(sky: TranspiledSky, radianceSize: number): void {
-  if (SKY_RADIANCE_SIZES.includes(radianceSize)) return;
+/** Frees `sky`, which the bake owns, and throws `message`. */
+function refuse(sky: TranspiledSky, message: string): never {
   disposeSky(sky);
-  const sizes = `${SKY_RADIANCE_SIZES.slice(0, -1).join(', ')} or ${SKY_RADIANCE_SIZES.at(-1)}`;
-  throw new Error(`expected a radiance size of ${sizes}, got ${radianceSize}`);
+  throw new Error(message);
+}
+
+/** Refuses a sky not transpiled for the octmap pass, or a size `Sky` does not offer (`sky.h:41-47`). */
+function assertBakeable(sky: TranspiledSky, radianceSize: number): void {
+  if (sky.pass !== 'octmap') {
+    refuse(sky, `expected a sky transpiled for the octmap pass, got the ${sky.pass} pass`);
+  }
+  if (!SKY_RADIANCE_SIZES.includes(radianceSize)) {
+    const sizes = `${SKY_RADIANCE_SIZES.slice(0, -1).join(', ')} or ${SKY_RADIANCE_SIZES.at(-1)}`;
+    refuse(sky, `expected a radiance size of ${sizes}, got ${radianceSize}`);
+  }
 }
 
 /** `sky`'s layers for Forward+ and Mobile, its bake resolved from `processMode` as Godot's is. Owns `sky`. */
@@ -99,7 +108,7 @@ export function bakeSkyRadiance(
   sky: TranspiledSky,
   { radianceSize = SKY_RADIANCE_SIZE_DEFAULT, processMode = 'automatic', ...options }: SkyRadianceOptions = {}
 ): BakedSkyRadiance {
-  assertRadianceSize(sky, radianceSize);
+  assertBakeable(sky, radianceSize);
   // No fog: a sun scatter only makes a sky incremental, whose first bake is whole (`sky.cpp:1263-1267`).
   const mode =
     processMode === 'automatic'

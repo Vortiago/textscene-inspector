@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { AtlasTextureLayout } from '../resources/textures/atlastexture/types';
 import { copySampling } from '../resources/textures/copySampling';
 import { imageSize, readRenderTargetPixels, type ImagePixels } from '../resources/formats/image/imagePixels';
-import { perObject } from '../utils/perObject';
+import { perObject } from '../shaders/pipeline/perObject';
 import { drawOffscreen } from '../shaders/pipeline/drawOffscreen';
 import type { TargetCopy } from '../shaders/uniforms/textureCopies';
 import { holdUntilReleased, isHeld } from './useDisposeOnRelease';

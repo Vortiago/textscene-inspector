@@ -15,7 +15,7 @@ import {
 import { alphaToCoverageBlendState, type MaterialBlendState } from '../../shaders/pipeline/blendState';
 import { coversOneSample } from '../../shaders/pipeline/oneSampleTarget';
 import { ALPHA_HASH_CHUNK, ALPHA_TEST_CHUNK } from './surfaceAlphaPatch';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 
 const ALPHA_TEST_PARS_CHUNK = '#include <alphatest_pars_fragment>';
 

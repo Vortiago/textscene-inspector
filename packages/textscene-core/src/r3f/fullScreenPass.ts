@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 
 /**
  * Maps the unit plane onto NDC, and hands the fragment shader the target's uv, 0 to 1, as `vUv`.

@@ -7,7 +7,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '../../../../../shaders/pipeline/perObject';
 import { tableFits, type SfntFile } from '../sfntTables';
 
 /** One axis: its tag as the 32-bit integer HarfBuzz makes of four characters, and its range in 16.16. */

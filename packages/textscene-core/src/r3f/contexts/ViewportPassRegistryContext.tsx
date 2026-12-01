@@ -17,7 +17,7 @@ import {
 } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as logger from '../../logger.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { orderViewportPasses, type ViewportPassCycle } from '../../nodes/viewport/passOrder.js';
 import { GateClock, renderingPassIds, type GatedPass, type PassGate } from '../viewportRender/renderGate.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';

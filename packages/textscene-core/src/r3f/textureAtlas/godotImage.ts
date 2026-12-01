@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { imageSize, readImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { isLiveTarget, liveTargetPixels } from '../liveTargets.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { isBottomUp, reverseRowsInPlace, reversedRows } from '../../utils/reversedRows.js';
 
 /** Pixels as Godot's image holds them: RGBA8 sRGB bytes, the top row first. */

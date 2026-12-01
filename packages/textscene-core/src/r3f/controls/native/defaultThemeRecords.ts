@@ -11,7 +11,7 @@ import type {
 } from '../../../godot/scene/defaultTheme/defaultTheme';
 import type { Rgba } from '../../../godot/math/math';
 import { neutralStyleBox } from '../../../resources/styles/stylebox/decode';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import { styleBoxLineBox } from './parseStyleBox';
 import { flatStyleBox, freezeStyleBox, ZERO_SIDES, type StyleBoxFlatData } from './styleBoxFlat';
 import { lineStyleMargin } from './styleBoxLine';

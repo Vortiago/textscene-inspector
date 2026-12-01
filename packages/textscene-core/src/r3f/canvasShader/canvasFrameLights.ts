@@ -7,7 +7,7 @@ import {
   type CanvasLightRow,
   type CanvasLightsFrame,
 } from '../../shaders/canvas/canvasLights';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';

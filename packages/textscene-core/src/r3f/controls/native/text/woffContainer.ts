@@ -3,7 +3,7 @@
  * table is a zlib stream, or stored raw when compression did not shrink it.
  */
 
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import {
   zlibBlockInflater,
   type BlockInflater,

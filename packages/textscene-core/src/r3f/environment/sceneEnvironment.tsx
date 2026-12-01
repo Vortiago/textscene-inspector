@@ -9,7 +9,7 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { drawAtExposure, worldExposureOfScene } from '../exposure/sceneExposure';
 
 /** Writes one part of an Environment onto its scene, and answers the call that takes it off. */

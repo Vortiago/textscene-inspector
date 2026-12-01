@@ -19,7 +19,7 @@ import {
 } from './itemLightList.js';
 import type { PassMesh } from './lightAccumulationPass.js';
 import { rect2Intersects, rect2Merge, type Rect2 } from '../../godot/math/rect2.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { sameElements } from '../../utils/sameElements.js';
 
 /** A lit item as the cap sees it. */

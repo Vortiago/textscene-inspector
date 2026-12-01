@@ -10,7 +10,7 @@
  */
 
 import { parentPathOf } from '../../../../utils/nodePath.js';
-import { perObject } from '../../../../utils/perObject.js';
+import { perObject } from '../../../../shaders/pipeline/perObject.js';
 import {
   affineInverseTransform3D,
   identityTransform3D,

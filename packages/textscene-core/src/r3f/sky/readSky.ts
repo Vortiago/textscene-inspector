@@ -1,7 +1,7 @@
 import type { AuthoredSky, Sky } from '../../resources/sky/types';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
 import { withAutomaticBake } from '../../resources/sky/decode';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import type { SkyTranspiler } from './skyTranspiler';
 
 /** The sky with its shader read, or null while the transpiler or the parse options load. */

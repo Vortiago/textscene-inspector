@@ -10,7 +10,7 @@ import { nodeComponentRegistry } from './NodeComponentRegistry.js';
 import { ParentTypeProvider } from './parentSpaceScope.js';
 import { DispatchedNode, InPaintFrame } from './NodeDispatcher.js';
 import { is2DUIType } from './controls/has2DUIContent.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { ChildPaintFrames } from './canvasItemPass/nodePaint.js';
 
 interface UndrawnChildrenProps {

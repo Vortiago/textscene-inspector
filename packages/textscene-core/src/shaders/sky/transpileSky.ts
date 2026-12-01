@@ -56,6 +56,7 @@ export interface SkyDraw {
 }
 
 export interface TranspiledSky extends SkyDraw {
+  readonly pass: SkyPass;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value in every pass. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** The half resolution pass, for `use_half_res_pass` (`sky.cpp:76`). */
@@ -108,6 +109,7 @@ export function transpileParsedSky(
   const modes = new Set(parsed.tree.renderModes.map((mode) => mode.name));
   const sky: TranspiledSky = {
     ...draw('full', full),
+    pass,
     parameters,
     ...(modes.has('use_half_res_pass') && { half: draw('half') }),
     ...(modes.has('use_quarter_res_pass') && { quarter: draw('quarter') }),

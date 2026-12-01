@@ -5,7 +5,7 @@
  */
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { createExternalStore } from '../../../../utils/externalStore';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import type { FontMetrics } from './fontMetrics';
 import type { RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import { loadSceneFontMetrics } from './sceneFontLoad';

@@ -30,7 +30,7 @@ import {
 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { readAsStored } from '../../language/readAsStored.js';
-import { perRenderer } from '../../pipeline/perRenderer.js';
+import { perObject } from '../../pipeline/perObject.js';
 import { passMesh } from '../../template/compute/emitComputePass.js';
 import { drawPassMesh } from './octmapPasses.js';
 
@@ -76,7 +76,7 @@ function drawCopy<Value extends THREE.Texture>(
   }
 }
 
-const cubeToOctmapFor = perRenderer(() => {
+const cubeToOctmapFor = perObject(() => {
   const size = uniform(1);
   const borderSize = uniform(1);
   const direction = octToVec3WithBorder(fragCoord.div(size) as unknown as Vec2Node, float(borderSize));
@@ -99,7 +99,7 @@ export function drawCubeToOctmap(
   drawCopy(gl, pass, radiance, target);
 }
 
-const radianceMipFor = perRenderer(() => {
+const radianceMipFor = perObject(() => {
   const mip = uniform(0, 'int');
   const rows = uniform(1, 'int');
   const row = rows.sub(1).sub(int(fragCoord.y));

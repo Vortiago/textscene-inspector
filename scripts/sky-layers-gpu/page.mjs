@@ -80,12 +80,7 @@ function rangeOf(layer, mip, pixels) {
 /** The ranges of the layers `radianceFilter` bakes from the sky `colourOf` describes. */
 function bake(colourOf, radianceFilter) {
   const radiance = radianceCube(colourOf);
-  const layers = bakeSkyLayers(
-    renderer,
-    radiance.texture,
-    { radianceFilter, radianceSize: RADIANCE_SIZE },
-    0
-  );
+  const layers = bakeSkyLayers(renderer, radiance.texture, { radianceFilter, radianceSize: RADIANCE_SIZE });
   const ranges = rangesOf(layers);
   disposeSkyLayers(layers);
   radiance.dispose();
@@ -139,7 +134,7 @@ function orientationOf({ layout, target }, mipSizes = [layout.size, ...layout.do
 /** The orientation of the layers `radianceFilter` bakes from the axis-colour sky, at `radianceSize`. */
 function bakeAxisColour(radianceFilter, radianceSize) {
   const radiance = radianceCube(axisColour, radianceSize);
-  const layers = bakeSkyLayers(renderer, radiance.texture, { radianceFilter, radianceSize }, 0);
+  const layers = bakeSkyLayers(renderer, radiance.texture, { radianceFilter, radianceSize });
   const texels = orientationOf(layers);
   disposeSkyLayers(layers);
   radiance.dispose();
@@ -171,12 +166,10 @@ function pixelsOf(target, layer, mip, size) {
 /** Mip 1 of the axis-colour sky's layer 0, and its copy for a half-resolution pass. */
 function radianceMipCopy() {
   const radiance = radianceCube(axisColour);
-  const layers = bakeSkyLayers(
-    renderer,
-    radiance.texture,
-    { radianceFilter: 'importance-sample', radianceSize: RADIANCE_SIZE },
-    0
-  );
+  const layers = bakeSkyLayers(renderer, radiance.texture, {
+    radianceFilter: 'importance-sample',
+    radianceSize: RADIANCE_SIZE,
+  });
   const size = layers.layout.downsampledSizes[0];
   const copy = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, depthBuffer: false });
   copyRadianceMip(renderer, layers, 1, copy);

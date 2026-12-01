@@ -9,7 +9,7 @@ import {
 } from '../../shaders/sky/transpileSky';
 import { compileSky, type SkyCompile } from '../../shaders/sky/compileSky';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime';
 import { LRUCache } from '../LRUCache';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';

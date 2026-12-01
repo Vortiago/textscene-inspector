@@ -9,7 +9,7 @@ import { peekSceneFontOutlines } from '../../../r3f/controls/native/text/sceneFo
 import type { SettledChainFace, SettledFonts } from '../../../r3f/controls/native/text/settledFonts';
 import { withOutlines } from '../../../r3f/controls/native/text/fontMetrics';
 import { identityKey } from '../../../utils/identityKey';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import { resolveFontReference } from '../../fonts/font/resolveFontReference';
 import { fontForNode } from '../../styles/theme/lookup';
 import type { LoadedFont, ResolvableResource, ScopedResource } from '../../scopedResource';

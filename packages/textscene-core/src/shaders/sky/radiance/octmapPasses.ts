@@ -14,7 +14,7 @@ import {
 } from '../../template/compute/scatterPasses.js';
 import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
 import { hasNodesHandler } from '../../pipeline/nodeObject.js';
-import { perRenderer } from '../../pipeline/perRenderer.js';
+import { perObject } from '../../pipeline/perObject.js';
 import type { FastFilter } from './layerFilter.js';
 
 /** A value a lowered pass reads by its template name: a uniform's, or a texture. */
@@ -82,7 +82,7 @@ const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) /
 
 /** One draw of a stage's only pass per renderer, as each draw holds the programs the renderer compiles. */
 const onlyPassFor = (file: string, defines = '') =>
-  perRenderer<ComputeDraw>(() => {
+  perObject<THREE.WebGLRenderer, ComputeDraw>(() => {
     const passes = computePasses(computeStage(file, defines));
     if (passes.length !== 1) throw new Error(`expected one pass of ${file}, found ${passes.length}`);
     return emitComputePass(passes[0]!);
@@ -103,13 +103,13 @@ export function drawDownsample(
 }
 
 /** The fill of GGX samples and the pass that reads them, one each per renderer. */
-const roughnessFor = perRenderer<readonly [ComputeDraw, ComputeDraw]>(() => {
+const roughnessFor = perObject<THREE.WebGLRenderer, readonly [ComputeDraw, ComputeDraw]>(() => {
   const [fill, layer] = computePasses(computeStage('effects/octmap_roughness.glsl', ''));
   return [emitComputePass(fill!), emitComputePass(layer!)];
 });
 
 /** The target the GGX samples fill, one texel an entry of the stage's shared array, per renderer. */
-const samplesTargetFor = perRenderer<THREE.WebGLRenderTarget>((gl) => {
+const samplesTargetFor = perObject<THREE.WebGLRenderer, THREE.WebGLRenderTarget>((gl) => {
   const [fill] = roughnessFor(gl);
   if (fill.target.kind !== 'shared')
     throw new Error(
@@ -176,7 +176,7 @@ const HIGH_QUALITY = '#define USE_HIGH_QUALITY\n';
 /** The fast filter's scatter passes of each table and path, which `copy_effects.cpp:196-204` picks. */
 function fastFilterPassesFor(quality: FastFilterQuality, isTextureArray: boolean) {
   const defines = (quality === 'high' ? HIGH_QUALITY : '') + (isTextureArray ? TEXTURE_ARRAY : '');
-  return perRenderer<readonly ComputeDraw[]>(() =>
+  return perObject<THREE.WebGLRenderer, readonly ComputeDraw[]>(() =>
     computePasses(computeStage('effects/octmap_filter.glsl', defines)).map((pass) => {
       const draw = emitComputePass(pass);
       draw.buffers.get('data')!.write(coefficientWords(quality));
@@ -289,7 +289,7 @@ export interface Atlas {
 const ATLAS_SIDE = 2048;
 
 /** A renderer's atlases by the image sizes each was laid out for, written only by `atlasFor`. */
-const heldAtlasesOf = perRenderer<Map<string, Atlas>>(() => new Map());
+const heldAtlasesOf = perObject<THREE.WebGLRenderer, Map<string, Atlas>>(() => new Map());
 
 /** The atlas images `sizes` wide fit in, one for each layout, as a sky and a probe bake in turn. */
 function atlasFor(gl: THREE.WebGLRenderer, sizes: readonly number[]): Atlas {

@@ -6,7 +6,7 @@
  * swap and a multiple substitution read every character of the run.
  */
 
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import { recentlyRead } from '../../../../utils/recentlyRead';
 import { scriptTagsOf } from './autofit/afScripts';
 import { defaultSubstitution } from './autofit/openTypeFeatures';

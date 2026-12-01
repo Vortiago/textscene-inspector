@@ -83,6 +83,17 @@ describe('bakeSkyRadiance', () => {
     );
   });
 
+  it('refuses a sky transpiled for the background pass (error case)', async () => {
+    const { renderer } = await nodeTestRenderer();
+    const sky = transpileSky(DEFAULT_SKY);
+    const freed = vi.spyOn(sky.unsetPassTexture, 'dispose');
+
+    expect(() => bakeSkyRadiance(renderer, sky)).toThrow(
+      'expected a sky transpiled for the octmap pass, got the background pass'
+    );
+    expect(freed).toHaveBeenCalled();
+  });
+
   it('frees the sky it owns when it refuses the radiance size (error case)', async () => {
     const { renderer } = await nodeTestRenderer();
     const sky = octmapPass(DEFAULT_SKY);

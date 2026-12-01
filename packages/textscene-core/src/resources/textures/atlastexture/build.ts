@@ -14,7 +14,7 @@ import type { MipLevel } from '../../processing/mipChain';
 import { clamp } from '../../../godot/math/math';
 import { copyGodotFormat } from '../sourceColorSpace';
 import { isBottomUp } from '../../../utils/reversedRows';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import type { AtlasTextureLayout } from './types';
 
 /**
