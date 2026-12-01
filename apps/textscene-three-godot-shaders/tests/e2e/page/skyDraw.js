@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { skyMaterialShader, textToVariant, transpileSky } from '@textscene/three-godot-shaders';
 import { lightAxis, linear } from './godotView.js';
 
-/** A sun as the sky reads it (`sky.cpp:1069-1097`), from its rotation, colour, energy and angular size in degrees. */
+/** A sun as the sky reads it (`sky.cpp:1069-1097`), its angular size in degrees. */
 export function skyLight({ rotation, color, energy, size }) {
   return {
     direction: lightAxis(rotation),

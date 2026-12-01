@@ -121,10 +121,7 @@ function directionalLights(lights) {
     }));
 }
 
-/**
- * A WorldEnvironment's sky, in the background and as the light of surfaces: the background
- * mode Sky, with the ambient and reflection sources at their default, Background.
- */
+/** A WorldEnvironment's sky behind the scene and on its surfaces, both sources left at Background. */
 function environmentSky(spec, lights, camera) {
   const baked = bakeSkyRadiance(displayRenderer, skyOfMaterial(spec.sky.material, 'octmap'), {
     lights,

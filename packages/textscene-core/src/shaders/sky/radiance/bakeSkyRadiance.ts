@@ -62,10 +62,7 @@ export interface BakedSkyRadiance {
 
 const NO_TIME = { time: 0 };
 
-/**
- * Bakes the roughness layers of `sky`, a sky's octmap pass, as Godot bakes a sky's radiance
- * (`sky.cpp:1273-1356`). The bake owns `sky` from here on and frees it with the layers.
- */
+/** Bakes the layers of `sky`'s octmap pass (`sky.cpp:1273-1356`), and owns `sky` from here on. */
 export function bakeSkyRadiance(
   renderer: THREE.WebGLRenderer,
   sky: TranspiledSky,

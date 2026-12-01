@@ -11,11 +11,7 @@ import {
 import { GODOT_SAMPLING, type ProjectSampling } from '../../uniforms/samplerState.js';
 import type { SkyProcessMode } from '../../../godot/rendering/environment/skyRadianceUpdate.js';
 
-/**
- * How Godot bakes a sky's radiance layers: GGX importance sampling, or the fast filter. The fast
- * filter comes only with a real-time sky, which Godot bakes at `REAL_TIME_RADIANCE_SIZE` whatever
- * its `radiance_size` (`sky.cpp:590-592`).
- */
+/** GGX importance sampling, or a real-time sky's fast filter at its fixed size (`sky.cpp:590-592`). */
 export type SkyBake =
   | { radianceFilter: 'fast'; radianceSize: typeof REAL_TIME_RADIANCE_SIZE }
   | { radianceFilter: 'importance-sample'; radianceSize: number };
