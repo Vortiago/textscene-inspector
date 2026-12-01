@@ -28,7 +28,12 @@ export class ParseError extends Error {
 /** The refusal a read error is: a read past the call stack, where Godot itself crashes, is refused too. */
 export function refusalOf(error: unknown): ParseError {
   if (error instanceof ParseError) return error;
-  if (error instanceof RangeError && /call stack/i.test(error.message))
-    return new ParseError('Nesting too deep');
+  if (isStackOverflow(error)) return new ParseError('Nesting too deep');
   throw error;
+}
+
+/** V8 and JavaScriptCore throw a `RangeError` on the call stack, SpiderMonkey an `InternalError`. */
+function isStackOverflow(error: unknown): boolean {
+  if (error instanceof RangeError) return /call stack/i.test(error.message);
+  return error instanceof Error && error.name === 'InternalError' && /recursion/i.test(error.message);
 }

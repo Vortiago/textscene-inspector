@@ -32,6 +32,16 @@ describe('refusalOf', () => {
     expect(refusalOf(new RangeError('Maximum call stack size exceeded')).message).toBe('Nesting too deep');
   });
 
+  it("refuses Firefox's stack overflow, an InternalError, as too deep", () => {
+    const overflow = Object.assign(new Error('too much recursion'), { name: 'InternalError' });
+    expect(refusalOf(overflow).message).toBe('Nesting too deep');
+  });
+
+  it('rethrows any other InternalError', () => {
+    const tooLarge = Object.assign(new Error('allocation size overflow'), { name: 'InternalError' });
+    expect(() => refusalOf(tooLarge)).toThrow('allocation size overflow');
+  });
+
   it('rethrows any other error', () => {
     expect(() => refusalOf(new RangeError('Invalid array length'))).toThrow('Invalid array length');
   });
