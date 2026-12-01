@@ -21,8 +21,14 @@ export function useCameraRows(scene: Scene): readonly CameraRow[] | null {
   if (!kinds) return null;
   return [...states.values()].flatMap((state) => {
     const kind = kinds.get(state.path);
-    return kind ? [{ ...state, ...kind }] : [];
+    const node = kind && currentNodeOf(scene, kind.node, state.path);
+    return kind && node ? [{ ...state, ...kind, node }] : [];
   });
+}
+
+/** A new text frees the handle a read holds before the next read lands, so a click finds the new node. */
+function currentNodeOf(scene: Scene, read: NodeHandle, path: string): NodeHandle | null {
+  return read.isInsideTree() ? read : nodeAtLivePath(scene, path);
 }
 
 /** Read again only for a new text or a camera that enters or leaves, so a current switch reads nothing. */

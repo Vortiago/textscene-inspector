@@ -3,7 +3,7 @@
 - Status: Accepted
 - Related: ADR-0006 (viewport-mode seam), ADR-0024 (DOM overlays need the second
   browser harness), `GodotEditorControls.tsx` + `godotEditorCursor.ts`,
-  `components/ViewportControlsHelp/bindings.ts`.
+  `editorView/controlsHelp.ts`.
 
 ## Context
 
@@ -68,9 +68,10 @@ tablet-plus-mouse setup a pen drag orbits and does not select. A tap still selec
 
 **The app shows the bindings**, through `<ViewportControlsHelp>`: a summary pill always
 visible over the viewport, and a panel behind it that groups each binding by device. The
-rows live in `bindings.ts` as data. Each row that a resolver governs carries the input
-that produces it, so `bindings.test.ts` feeds each one to the real resolver and fails
-when the table and the code disagree.
+rows live in `controlsHelp.ts` as data, and a view hands them to the panel as its
+`controlsHelp`. Each row that a resolver governs carries the input that produces it, so
+`controlsHelp.test.ts` feeds each one to the real resolver and fails when the table and
+the code disagree.
 
 That guard covers the app's own table only. `docs/user-guide-web.md`, this ADR's wheel
 table and `apps/textscene-vscode/README.md` are hand-written prose and can drift.
