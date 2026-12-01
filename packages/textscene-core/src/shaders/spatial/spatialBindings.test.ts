@@ -41,6 +41,7 @@ function written({
     time: 2.5,
     ambientLight,
     emissiveExposure: 0.25,
+    hasEnvironment: true,
     fog,
     directionalLights,
     roughnessLimiter,
@@ -231,6 +232,7 @@ describe('beforeEachDraw', () => {
         time: 1,
         ambientLight: new THREE.Color(),
         emissiveExposure: 1,
+        hasEnvironment: true,
         directionalLights: [],
       });
     });

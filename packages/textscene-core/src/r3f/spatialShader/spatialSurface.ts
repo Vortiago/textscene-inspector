@@ -30,6 +30,7 @@ import {
 } from '../directionalShadow/shadowAtlas.js';
 import { hasDirectionalSoftShadowAngle } from '../../shaders/spatial/directionalLights.js';
 import { sceneAmbientLight } from '../surfaceLight/sceneAmbientLight.js';
+import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
 import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import { visualLayersOf } from '../visualLayers.js';
@@ -136,6 +137,7 @@ function sceneOf(
     height,
     time: canvasShaderTime(gl).time,
     ambientLight: unmixedAmbientLight(sceneAmbient, sky, ambientLight),
+    hasEnvironment: hasEnvironmentOn(scene),
     ...(sky && { sky }),
     emissiveExposure: EMISSION_EXPOSURE[0]!,
     fog: renderedEnvironmentFog(),

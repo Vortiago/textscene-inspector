@@ -10,9 +10,6 @@ import { inPass } from '../uniforms/programKey.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { DEPTH_FLAGS, spatialPassMembership, type SpatialPipeline } from './spatialPipeline.js';
 import { setPosition, type EmittedStages } from './emittedStages.js';
-import { SCENE_DATA } from './sceneDataBlock.js';
-
-const THRESHOLD = `${SCENE_DATA}.opaque_prepass_threshold`;
 
 /** Which surfaces a renderer's depth prepass draws, and which it draws with the default material. */
 interface PrepassRule {
@@ -42,6 +39,8 @@ export interface PrepassProgram {
   readonly depthStages: () => EmittedStages;
   readonly shader: MaterialShader;
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The uniform the depth variant cuts alpha at. */
+  readonly threshold: string;
 }
 
 /** What `renderer`'s depth prepass draws of a transpiled surface: null keeps it out. */
@@ -88,7 +87,7 @@ function ownDepthMaterial(material: BoundNodeMaterial, program: PrepassProgram):
   });
   depth.side = material.side;
   // Only the depth variant reads it.
-  const threshold = program.uniforms.get(THRESHOLD) as UniformNode<number> | undefined;
+  const threshold = program.uniforms.get(program.threshold) as UniformNode<number> | undefined;
   if (threshold) threshold.value = DEPTH_PREPASS_OPAQUE_THRESHOLD;
   return depth;
 }

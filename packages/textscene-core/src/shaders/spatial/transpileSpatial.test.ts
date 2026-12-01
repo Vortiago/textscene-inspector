@@ -2,7 +2,7 @@ import type { Node, NodeMaterial } from 'three/webgpu';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { uniform, vec4 } from 'three/tsl';
-import { generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
+import { generatedMaterialProgram, generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { transpileSpatial } from './transpileSpatial.js';
 import {
@@ -116,6 +116,27 @@ function undeclaredUniforms(stage: string): string[] {
   const read = new Set([...stage.matchAll(/\bnodeUniform\d+\b/g)].map((reading) => reading[0]));
   return [...read].filter((name) => !declared.has(name));
 }
+
+describe('transpileSpatial in a gl_compatibility project', () => {
+  const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+  const compatibility = (source: string) => transpileSpatial(source, { renderingMethod: 'gl_compatibility' });
+
+  it("links the shader into Godot's GLES3 scene template, not Forward+'s", () => {
+    const { uniforms } = compatibility(LIT);
+    expect(uniforms.has('DirectionalLights.directional_lights.direction')).toBe(true);
+    expect(uniforms.has('directional_lights.data.direction')).toBe(false);
+  });
+
+  it("decodes the template's sRGB colour into the previewer's linear frame", () => {
+    const decode = /0\.0773993808/;
+    expect(generatedMaterialProgram(compatibility(LIT).material).fragment).toMatch(decode);
+    expect(generatedMaterialProgram(transpileSpatial(LIT).material).fragment).not.toMatch(decode);
+  });
+
+  it('writes a point size for every draw, as the GLES3 vertex stage does', () => {
+    expect(generatedMaterialProgram(compatibility(LIT).material).vertex).toContain('gl_PointSize');
+  });
+});
 
 describe("a transpiled spatial material's first program", () => {
   it("keys Godot's default shadow quality before the first draw, so the first draw keeps its program", () => {

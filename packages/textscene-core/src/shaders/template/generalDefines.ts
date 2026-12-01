@@ -12,6 +12,10 @@ const OCT_SIZE = 6;
 const OCCLUSION_SIZE = 128 / 16;
 const SH_SIZE = 16;
 
+/** `rendering/limits/opengl/max_renderable_lights` and the per-object limit (rendering_server.cpp:3840). */
+const MAX_RENDERABLE_LIGHTS = 32;
+export const MAX_LIGHTS_PER_OBJECT = 8;
+
 /** The forward renderers' lightmaps and material set (`render_forward_clustered.h:66-72`). */
 const forwardDefines = (...extra: readonly string[]) =>
   defines(
@@ -59,4 +63,13 @@ export const GENERAL_DEFINES: Readonly<Record<string, string>> = {
   'effects/octmap_downsampler.glsl': defines('OCTMAP_FORMAT rgba16f'),
   'effects/octmap_filter.glsl': defines('OCTMAP_FORMAT rgba16f'),
   'effects/octmap_roughness.glsl': defines('OCTMAP_FORMAT rgba16f'),
+  // rasterizer_scene_gles3.cpp:4440-4450, at the default project settings.
+  'gles3/scene.glsl':
+    '#define MAX_GLOBAL_SHADER_UNIFORMS 256\n' +
+    defines(
+      `MAX_LIGHT_DATA_STRUCTS ${MAX_RENDERABLE_LIGHTS}`,
+      `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${MAX_DIRECTIONAL_LIGHTS}`,
+      `MAX_FORWARD_LIGHTS ${MAX_LIGHTS_PER_OBJECT}u`,
+      `MAX_ROUGHNESS_LOD ${MAX_ROUGHNESS_LOD}`
+    ),
 };

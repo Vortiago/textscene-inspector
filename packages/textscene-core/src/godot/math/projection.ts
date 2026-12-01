@@ -35,3 +35,27 @@ export const depthCorrection = (isFlipped: boolean): number[] => [
   0.5,
   1,
 ];
+
+/**
+ * `Projection::set_depth_correction` (`projection.cpp:787-807`) with z reversed and not remapped, by columns.
+ *
+ * @canonical Godot's Compatibility depth correction of a projection
+ */
+export const compatibilityDepthCorrection = (isFlipped: boolean): number[] => [
+  1,
+  0,
+  0,
+  0,
+  0,
+  isFlipped ? -1 : 1,
+  0,
+  0,
+  0,
+  0,
+  -1,
+  0,
+  0,
+  0,
+  0,
+  1,
+];

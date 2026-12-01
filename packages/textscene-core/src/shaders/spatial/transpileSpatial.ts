@@ -1,4 +1,3 @@
-import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
 import * as THREE from 'three';
 import {
   attribute,
@@ -26,11 +25,9 @@ import {
   type WrittenBuiltIn,
 } from '../template/emitTemplate.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
-import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
+import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
-import { instanceWords } from './instanceData.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
-import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { devicePoints, type DevicePoints } from '../template/devicePoints.js';
 import { coveredOnOneSample } from '../pipeline/singleSampleCoverage.js';
 import {
@@ -43,27 +40,18 @@ import {
   type PointDraw,
   type SpatialPipeline,
 } from './spatialPipeline.js';
-import {
-  glClipPosition,
-  NATIVE_POINT_SIZE,
-  vertexAttributes,
-  vulkanFragCoord,
-  vulkanPointCoord,
-  type ClipStep,
-} from '../template/vulkanStage.js';
+import { NATIVE_POINT_SIZE, vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
 import { declaresInvariantPosition, setPosition, type EmittedStages } from './emittedStages.js';
-import { TreeMemo } from '../template/treeMemo.js';
 import type { Stacked, Vec4 } from '../tslTypes.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
 import { spatialPrepassDraw } from './spatialPrepass.js';
-import { dfgTextureNode } from './dfgTexture.js';
-import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
-import { radianceOctmapNode } from './sceneSky.js';
-import { readDirectionalShadowAtlas } from './directionalLights.js';
 import type { StoredDepthRead } from './directionalShadowDepth.js';
-import { rendererOf } from '../preprocessor/renderingMethod.js';
+import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
+import { FORWARD_TEMPLATE } from './forwardTemplate.js';
+import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
+import type { SceneBindings, SpatialTemplate } from './spatialTemplate.js';
 import { BoundNodeMaterial } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
@@ -71,16 +59,11 @@ import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
-/** `SHADER_VERSION_DEPTH_PASS`, which the depth prepass draws (`scene_shader_forward_clustered.cpp:644`). */
-const DEPTH_DEFINES = '\n#define MODE_RENDER_DEPTH\n';
-
-/** The colour pass with no pass flags (`scene_shader_forward_clustered.cpp:640-690`): no defines. */
-const SCENE: ProgramTemplate = {
-  shaderType: 'spatial',
-  template: 'forward_clustered/scene_forward_clustered.glsl',
-  defines: '',
-  memo: new TreeMemo(),
-  specialisedMembers: SPECIALISED_MEMBERS,
+/** The scene template of each renderer. Mobile draws with Forward+'s. */
+const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
+  forward_plus: FORWARD_TEMPLATE,
+  mobile: FORWARD_TEMPLATE,
+  gl_compatibility: COMPATIBILITY_TEMPLATE,
 };
 
 export interface TranspiledSpatial {
@@ -102,6 +85,8 @@ export interface TranspiledSpatial {
   readonly pointDraw: PointDraw | null;
   /** A surface of this material draws into a light's shadow. */
   readonly castsShadow: boolean;
+  /** What a frame writes into the material's program. */
+  readonly bindings: SceneBindings;
 }
 
 export interface SpatialOptions extends ShaderOptions {
@@ -115,18 +100,18 @@ export interface SpatialOptions extends ShaderOptions {
 
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
 export function transpileSpatial(source: string, options: SpatialOptions = {}): TranspiledSpatial {
+  const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
+  const template = TEMPLATES[renderer];
   const parsed = parsedShader(source, options);
   const { linked, resources, parameters, parameterValues } = linkedProgram(
     parsed,
     options.file ?? '',
-    SCENE,
+    template.colour,
     { sampling: options.sampling }
   );
-  resources.textures.set('dfg', dfgTextureNode());
-  resources.textures.set('radiance_octmap', radianceOctmapNode());
-  readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
+  template.prepare(resources, options);
   const pipeline = spatialPipeline(parsed.tree);
-  const emitStages = stageEmitter(linked, resources, parameterValues, pipeline);
+  const emitStages = stageEmitter(linked, resources, parameterValues, pipeline, template);
   const shader = {
     parameters: [...parameters.values()],
     source: shaderSource(parsed, options.file ?? ''),
@@ -134,24 +119,26 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   };
   const material = new BoundNodeMaterial(shader);
   material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);
-  // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).
-  for (const [name, value] of PACKED_SPECIALISATION_DEFAULTS)
-    resources.uniforms.presetSpecialisation(name, value);
-  material.stageWith(() => setColourStages(material, emitStages(SCENE.defines), pipeline));
+  material.stageWith(() =>
+    setColourStages(
+      material,
+      emitStages(colourDefinesOf(template, resources, pipeline)),
+      resources,
+      pipeline,
+      template
+    )
+  );
   applySpatialPipeline(material, pipeline);
-  const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
   if (drawsLines(pipeline, renderer)) drawAsLines(material);
   const program = {
-    depthStages: () => emitStages(DEPTH_DEFINES),
+    depthStages: () => emitStages(template.depthDefines),
     shader,
     uniforms: resources.uniforms.byName,
+    threshold: template.prepassThreshold,
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   const queueError = stencilQueueError(pipeline, options.file ?? '');
-  const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
-  resources.buffers.byName
-    .get('instances')
-    ?.writeEachDraw((object) => instanceWordsOf(object, instanceLayers(object)));
+  template.bindDraws(resources, options);
   return {
     material,
     uniforms: resources.uniforms.byName,
@@ -162,7 +149,17 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     printedErrors: queueError === undefined ? [] : [queueError],
     pointDraw: pipeline.pointDraw,
     castsShadow: castsShadow(pipeline),
+    bindings: template.bindings,
   };
+}
+
+/** The template's colour defines and the material's under the specialisation values now. */
+function colourDefinesOf(
+  template: SpatialTemplate,
+  resources: ProgramResources,
+  pipeline: SpatialPipeline
+): string {
+  return template.colour.defines + template.colourDefines(resources.uniforms.specialisations, pipeline);
 }
 
 /** The colour pass's code key: the text, each option that changes the code, and the textures it samples. */
@@ -192,7 +189,8 @@ function stageEmitter(
   linked: LinkedProgram['linked'],
   resources: ProgramResources,
   parameterValues: LinkedProgram['parameterValues'],
-  pipeline: SpatialPipeline
+  pipeline: SpatialPipeline,
+  { clip }: SpatialTemplate
 ): (defines: string) => EmittedStages {
   return (defines) => {
     const vertexStage = linked('vertex', defines);
@@ -205,15 +203,15 @@ function stageEmitter(
       ['gl_VertexIndex', int(attribute(VERTEX_ID_ATTRIBUTE, 'float')) as unknown as Node],
       ['gl_InstanceIndex', instanceIndexOf(pipeline.pointDraw)],
     ]);
-    const vulkanClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
-    const fragCoord = vulkanFragCoord(vulkanClip);
+    const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
+    const fragCoord = clip.fragCoord(godotClip);
     const vertex = emitTemplateStage(
       vertexStage,
       vertexInputs,
       {
         name: 'gl_Position',
         type: 'vec4',
-        beside: pointSizeWrites(pipeline.pointDraw, points),
+        beside: pointSizeWrites(points),
       },
       resources
     );
@@ -221,7 +219,7 @@ function stageEmitter(
       ...parameterValues,
       ['gl_FragCoord', fragCoord],
       ['gl_FrontFacing', pipeline.pointDraw ? (bool(true) as unknown as Node) : godotFrontFacing()],
-      ['gl_PointCoord', points?.coord ?? vulkanPointCoord()],
+      ['gl_PointCoord', points?.coord ?? clip.pointCoord()],
     ]);
     const fragmentResult: StageResult = {
       name: 'frag_color',
@@ -229,29 +227,22 @@ function stageEmitter(
       beside: pipeline.writesDepth ? [fragDepth(fragCoord)] : [],
     };
     return {
-      position: glClipPosition(vertex.result, vulkanClip, {
-        step: points && pointExpansion(points, resources),
-      }),
+      position: clip.position(vertex.result, godotClip, points && pointExpansion(points, resources)),
       isPositionInvariant: declaresInvariantPosition(vertexStage),
-      fragment: () =>
-        emitTemplateStage(linked('fragment', defines), fragmentInputs, fragmentResult, resources).result,
+      fragment: (passDefines = defines, inputs = new Map()) =>
+        emitTemplateStage(
+          linked('fragment', passDefines),
+          new Map([...fragmentInputs, ...inputs]),
+          fragmentResult,
+          resources
+        ).result,
     };
   };
 }
 
-/** The `gl_PointSize` write of a points surface: native points draw at size 1, emulated ones at the size. */
-function pointSizeWrites(pointDraw: PointDraw | null, points: DevicePoints | null): WrittenBuiltIn[] {
-  if (!pointDraw) return [];
+/** The `gl_PointSize` write: emulated points draw at the size, and every other draw at size 1. */
+function pointSizeWrites(points: DevicePoints | null): WrittenBuiltIn[] {
   return [points?.size ?? NATIVE_POINT_SIZE];
-}
-
-/** The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw. */
-function instanceWordsOf(object: THREE.Object3D, layers: number): Uint32Array {
-  if ((object as THREE.InstancedMesh).isInstancedMesh)
-    throw new Error(
-      `expected a Mesh for a transpiled spatial shader, got the InstancedMesh ${object.name || object.uuid}: Godot's MultiMesh rows are not ported yet`
-    );
-  return instanceWords(object.matrixWorld, layers);
 }
 
 /** `points` widening each point by the size the template wrote, in Godot's viewport. */
@@ -290,8 +281,10 @@ function alphaCovered(colour: Node, pipeline: SpatialPipeline): Node {
 function setColourStages(
   material: BoundNodeMaterial,
   stages: EmittedStages,
-  pipeline: SpatialPipeline
+  resources: ProgramResources,
+  pipeline: SpatialPipeline,
+  template: SpatialTemplate
 ): void {
   setPosition(material, stages);
-  material.fragmentNode = alphaCovered(stages.fragment(), pipeline);
+  material.fragmentNode = alphaCovered(template.frameColour({ stages, resources, pipeline }), pipeline);
 }

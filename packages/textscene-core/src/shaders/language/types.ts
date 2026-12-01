@@ -40,6 +40,9 @@ export const isSamplerType = (type: ValueType): boolean => /^[iu]?sampler/.test(
 /** Whether `type` is a Vulkan texture with no sampler, as a template declares: `texture2D`, `utexture3D`. */
 export const isTextureType = (type: string): boolean => /^[iu]?texture[A-Z0-9]/.test(type);
 
+/** Whether `type` is a storage image: `image2D`, `uimage3D`. */
+export const isImageType = (type: string): boolean => /^[iu]?image[A-Z0-9]/.test(type);
+
 /** The texture kind a sampler type reads: 2D, a cube, 3D, 2D layers, or cubes as layers. */
 export type TextureKind = 'flat' | 'cube' | 'volume' | 'layers' | 'cubes';
 

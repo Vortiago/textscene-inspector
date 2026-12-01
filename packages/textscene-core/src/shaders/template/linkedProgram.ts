@@ -8,7 +8,13 @@ import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.j
 import { bindParameters, type TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { programResources, type ProgramResources } from './emitTemplate.js';
 import { godotId } from './godotIds.js';
-import { compileMaterial, linkTemplateStage, type CompiledMaterial } from './link.js';
+import {
+  compileMaterial,
+  isCompatibilityTemplate,
+  linkTemplateStage,
+  type CompiledMaterial,
+} from './link.js';
+import type { ModeTable } from './modeTable.js';
 import { MODE_TABLES } from './modeTables.generated.js';
 import type { Macro } from './preprocess.js';
 import type { StageName } from './stages.js';
@@ -37,6 +43,11 @@ export interface LinkedProgram {
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** The node of each material uniform, by the name it has in the linked stages. */
   readonly parameterValues: ReadonlyArray<readonly [string, Value]>;
+}
+
+/** The actions of the compiler that builds `program`'s template: a Compatibility one has its own. */
+function modeTableOf({ shaderType, template }: ProgramTemplate): ModeTable {
+  return MODE_TABLES[isCompatibilityTemplate(template) ? `gles3/${shaderType}` : shaderType]!;
 }
 
 /** How a material's uniforms take their values. */
@@ -77,7 +88,7 @@ export function linkedProgram(
         transpilerVersion: TRANSPILER_VERSION,
       },
       () => {
-        material ??= compileMaterial(withGlslTypes(tree), MODE_TABLES[program.shaderType]!);
+        material ??= compileMaterial(withGlslTypes(tree), modeTableOf(program));
         return linkTemplateStage(program.template, stage, defines, material, program.pinnedMacros);
       }
     );

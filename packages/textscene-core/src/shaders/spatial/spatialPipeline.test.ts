@@ -188,6 +188,7 @@ describe('spatialPipeline', () => {
       stencil: null,
       pointDraw: null,
       usesWireframe: false,
+      isUnshaded: true,
     });
   });
 

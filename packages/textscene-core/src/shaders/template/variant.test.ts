@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { variantLines } from './variant.js';
+import { compatibilityVariantLines, variantLines } from './variant.js';
 
 const DEFINES = {
   general: '\n#define G 1\n',
@@ -31,5 +31,21 @@ describe('variantLines', () => {
 
   it('ends the stage with an empty line, as Godot joins its lines', () => {
     expect(variantLines([line('x', 1)], DEFINES).at(-1)).toEqual({ text: '', file: 't.glsl', line: 2 });
+  });
+});
+
+describe('compatibilityVariantLines', () => {
+  const text = (lines: ReturnType<typeof compatibilityVariantLines>) =>
+    lines.map((each) => (each.slot ? '' : each.text)).join('\n');
+
+  it("heads the stage with WebGL 2's version and the defines, as no #VERSION_DEFINES stands", () => {
+    const lines = compatibilityVariantLines([line('void main() {}', 1)], DEFINES);
+    expect(text(lines)).toMatch(/^#version 300 es\n#define MATERIAL_UNIFORMS_USED\n#define SKY_CODE_USED\n/);
+  });
+
+  it('declares no Vulkan driver and one view', () => {
+    const lines = text(compatibilityVariantLines([], DEFINES));
+    expect(lines).not.toContain('RENDER_DRIVER_VULKAN');
+    expect(lines).toContain('#define MAX_VIEWS 1');
   });
 });

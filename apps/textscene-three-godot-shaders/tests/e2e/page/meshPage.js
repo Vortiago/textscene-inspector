@@ -172,6 +172,8 @@ function drawMesh(spec) {
       height,
       time: shaderTime(spec.clock),
       ambientLight: GODOT_CLEAR_COLOR,
+      // `fogged_world` is the only Environment a scene adds.
+      hasEnvironment: fog !== undefined,
       emissiveExposure: 1,
       fog,
       directionalLights: lights,
