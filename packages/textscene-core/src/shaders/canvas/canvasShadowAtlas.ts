@@ -142,7 +142,7 @@ export class CanvasShadowAtlas {
     setMat2x4(constants, 'constants.modelview', lightXform);
     setNumber(constants, 'constants.z_far', far);
     setNumber(constants, 'constants.z_near', near);
-    const quadrant = this.size / 4;
+    const quadrant = Math.floor(this.size / 4);
     QUADRANT_DIRECTIONS.forEach(([x, y], side) => {
       this.setViewport(gl, quadrant * side, index, quadrant);
       setVector(constants, 'constants.direction', [x, y]);

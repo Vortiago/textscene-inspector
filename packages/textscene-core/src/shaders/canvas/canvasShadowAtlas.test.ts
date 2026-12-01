@@ -82,6 +82,24 @@ describe('CanvasShadowAtlas.drawPositional', () => {
     expect(shadow.matrix).toMatchObject({ tx: -5, ty: -7 });
   });
 
+  it("places the quadrants at whole quarters of an atlas size that 4 does not divide, as Godot's (`:1095`)", () => {
+    const gl = rendererStub();
+    const atlas = new CanvasShadowAtlas(2050);
+    const occluders = [occluder()];
+    atlas.setOccluders(occluders);
+    const quadrants: number[][] = [];
+    gl.render.mockImplementation(
+      () => void quadrants.push([atlas.target.viewport.x, atlas.target.viewport.z])
+    );
+    atlas.drawPositional(asRenderer(gl), 0, { onScreen: IDENTITY, radius: 10 }, occluders, [0]);
+    expect(quadrants).toEqual([
+      [0, 512],
+      [512, 512],
+      [1024, 512],
+      [1536, 512],
+    ]);
+  });
+
   it('draws no occluder for a light that lists none', () => {
     const gl = rendererStub();
     const atlas = new CanvasShadowAtlas(256);
