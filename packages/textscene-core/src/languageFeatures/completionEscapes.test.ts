@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { completionsAt } from './completion';
 import { LanguageDocument } from './document';
+import { definitionRangeAt } from './navigation';
 
 /** A heading value as the file spells it, and the spelling a completion writes back as Godot writes it. */
 const SPELLINGS: readonly (readonly [string, string])[] = [
@@ -49,5 +50,45 @@ describe('a completion of a decoded heading value', () => {
       '.',
       inserted,
     ]);
+  });
+
+  it.each(SPELLINGS)('links a reference to the id %s to its heading', (written) => {
+    const use = `mesh = SubResource("${written}")`;
+    const lines = [
+      '[gd_scene format=3]',
+      `[sub_resource type="BoxMesh" id="${written}"]`,
+      '[node name="Root" type="MeshInstance3D"]',
+      use,
+    ];
+    const document = new LanguageDocument(lines.join('\n'));
+    const range = definitionRangeAt(document, { line: 3, character: use.indexOf('(') + 2 });
+    expect(range?.start.line).toBe(1);
+  });
+
+  it.each(SPELLINGS)('links a parent path through the node name %s to its heading', (written) => {
+    const lines = [
+      '[gd_scene format=3]',
+      '[node name="Root" type="Node3D"]',
+      `[node name="${written}" type="Node3D" parent="."]`,
+      `[node name="Hand" type="Node3D" parent="${written}"]`,
+    ];
+    const document = new LanguageDocument(lines.join('\n'));
+    const range = definitionRangeAt(document, { line: 3, character: lines[3]!.indexOf('parent="') + 9 });
+    expect(range?.start.line).toBe(2);
+  });
+
+  it.each([
+    ['a\\\\', 'a\\\\b'],
+    ['a\\"', 'a\\"b'],
+  ])('offers the id after the escaped prefix %s', async (typed, inserted) => {
+    const use = `mesh = SubResource("${typed}`;
+    const lines = [
+      '[gd_scene format=3]',
+      '[sub_resource type="BoxMesh" id="a\\\\b"]',
+      '[sub_resource type="BoxMesh" id="a\\"b"]',
+      '[node name="Root" type="MeshInstance3D"]',
+      use,
+    ];
+    expect(await insertedAt(lines, 5, use.length)).toEqual([inserted]);
   });
 });

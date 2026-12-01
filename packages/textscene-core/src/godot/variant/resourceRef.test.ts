@@ -47,8 +47,8 @@ describe('resourceRef', () => {
     });
   });
 
-  it('requires a non-empty id, and rejects a non-reference', () => {
-    expect(resourceRef('SubResource("")')).toBeNull();
+  it('reads an empty id, which Godot 4.6.3 resolves, and rejects a non-reference', () => {
+    expect(resourceRef('SubResource("")')).toEqual({ kind: 'SubResource', id: '' });
     expect(resourceRef('null')).toBeNull();
     expect(resourceRef('Resource("x")')).toBeNull();
   });

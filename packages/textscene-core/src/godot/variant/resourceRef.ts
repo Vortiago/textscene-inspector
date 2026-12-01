@@ -7,17 +7,12 @@
 
 import { isTokenGap } from './tokenGap.js';
 import { decodeStringBody } from './stringBody.js';
-import { stringLiteral } from '../string/string.js';
+import { STRING_BODY_SOURCE, stringLiteral } from '../string/string.js';
 
 const WS = '\\s*';
 
-/**
- * The id argument: `[1]` a quoted id, or `[2]` the old-style integer index. The loader takes `TK_NUMBER` as well as `TK_STRING`
- * (`resource_format_text.cpp:107`, `:128`) and stringifies it, as the header's `id=` is (`:488`, `:1048`), so `id=1` and `ExtResource(1)` meet as "1".
- * Unsigned digits only: the `-`/fraction/exponent numbers `get_token` also reads (`variant_parser.cpp:419-486`) never named an index.
- * `[^"]+`, not `[\w-]+`: every resolver reads the quoted body as written, so a narrower class makes the linter stricter than they are.
- */
-const RESOURCE_ID = `(?:"([^"]+)"|(\\d+))`;
+/** `[1]` a quoted id, empty or escaped, or `[2]` an unsigned index (`resource_format_text.cpp:107`). */
+const RESOURCE_ID = `(?:"(${STRING_BODY_SOURCE})"|(\\d+))`;
 
 /** `[1]` the kind, then the two id captures of {@link RESOURCE_ID}. */
 const RESOURCE_REF_BODY = `(SubResource|ExtResource)${WS}\\(${WS}${RESOURCE_ID}${WS}\\)`;
@@ -162,12 +157,14 @@ export function resourceRef(raw: string): ResourceRef | null {
 }
 
 /** An open reference at the end of a text, `[1]` its kind and `[2]` the id typed so far. */
-const OPEN_RESOURCE_REF_RE = new RegExp(`(SubResource|ExtResource)${WS}\\(${WS}"([^"]*)$`);
+const OPEN_RESOURCE_REF_RE = new RegExp(
+  `(SubResource|ExtResource)${WS}\\(${WS}"(${STRING_BODY_SOURCE})\\\\?$`
+);
 
-/** The reference a text ends inside, with the quoted id typed so far, or null. An editor completes the id. */
+/** The reference a text ends inside, with its typed id decoded, or null. An editor completes the id. */
 export function openResourceRef(text: string): ResourceRef | null {
   const match = OPEN_RESOURCE_REF_RE.exec(text);
-  return match ? { kind: match[1] as ResourceRef['kind'], id: match[2]! } : null;
+  return match ? { kind: match[1] as ResourceRef['kind'], id: decodeStringBody(match[2]!) } : null;
 }
 
 /** `Resource("…")` with one quoted argument, or two: `[1]` and `[2]`. */
