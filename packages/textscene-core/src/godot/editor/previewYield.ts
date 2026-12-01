@@ -25,7 +25,7 @@ async function holdsClass(window: CallTarget, className: string): Promise<boolea
   return Array.isArray(found) && found.length > 0;
 }
 
-/** One function for every reader, so a reader that shares reads by function reads the tree once. */
+/** One function for every reader, as a shared read keys on the function. */
 export async function previewYieldOf(root: SceneRoot): Promise<ScenePreviewYield> {
   const window = root.getParent();
   if (!window) return NOTHING_YIELDED;

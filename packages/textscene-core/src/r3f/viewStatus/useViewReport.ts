@@ -61,7 +61,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
   );
   const revision = useNoticedRevision(scene);
   const isAttached = useAttachedView(scene);
-  const isAwaitingYield = useAwaitedYield();
+  const awaitedYield = useAwaitedYield();
   // One record per view, filled in place each frame: the status reads only the last one.
   const [frame] = useState<DrawnFrame>(() => ({
     revision: 0,
@@ -77,7 +77,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     frame.revision = revision;
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
-    frame.isAwaitingYield = isAwaitingYield();
+    frame.isAwaitingYield = awaitedYield?.current ?? false;
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);

@@ -13,7 +13,7 @@ import { DrawnEnvironmentLayer, EnvironmentLayer, type EnvironmentLayerProps } f
 import { NoEnvironmentLayer } from './NoEnvironmentLayer';
 import { Compositor } from './Compositor';
 import { useDraws3D } from './draws3D';
-import { previewEnvironment } from '../preview/godotPreviewLighting';
+import { previewEnvironment, type PreviewToggles } from '../preview/godotPreviewLighting';
 import { PreviewSun } from '../preview/PreviewSun';
 import { usePreviewYield } from '../preview/usePreviewYield';
 import {
@@ -147,7 +147,7 @@ export function SharedWorldEnvironmentScope({ children }: { children: ReactNode 
 /** One compositor tonemaps every 3D frame with whichever Environment applies (ADR-0061). */
 function RootEnvironment({ children }: { children: ReactNode }) {
   const preview = usePreviewYield();
-  const world = useRootWorldEnvironment(preview?.environment ?? null);
+  const world = useRootWorldEnvironment(preview);
   const authored = useViewEnvironment(world);
   const draws3D = useDraws3D();
   const shown = resolvedEnvironment(authored);
@@ -165,17 +165,14 @@ function RootEnvironment({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The preview stands in while no WorldEnvironment node does, even one with no valid Environment.
- * `previewsEnvironment` is null while the scene has not answered whether it holds one.
- */
-function useRootWorldEnvironment(previewsEnvironment: boolean | null): EnvironmentResolution | null {
+/** The preview stands in while no WorldEnvironment node does, even one with no valid Environment. */
+function useRootWorldEnvironment(preview: PreviewToggles | null): EnvironmentResolution | null {
   const chosen = environments.useChosen();
   const { fallbackEnvironment } = useViewportDescription();
-  const isPreviewShown = previewsEnvironment !== false && !chosen;
+  const isPreviewHeld = !chosen && (preview === null || preview.environment);
   // The preview draws in place of the fallback, so its file is not loaded.
-  const fallback = useFallbackEnvironment(isPreviewShown ? null : fallbackEnvironment);
-  if (isPreviewShown) return previewsEnvironment ? previewResolution() : PENDING_RESOLUTION;
+  const fallback = useFallbackEnvironment(isPreviewHeld ? null : fallbackEnvironment);
+  if (isPreviewHeld) return preview ? previewResolution() : PENDING_RESOLUTION;
   if (!chosen) return fallback;
   return chosen.status === 'none' ? fallback : chosen;
 }

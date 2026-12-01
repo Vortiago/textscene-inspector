@@ -34,7 +34,7 @@ interface LandedAnswer<T> {
 }
 
 export interface SceneAnswer<T> extends LandedAnswer<T> {
-  /** Whether the answer read the scene as it stands, so no read for a newer text or tree is on its way. */
+  /** False while a read of a newer text or tree is on its way. */
   readonly isCurrent: boolean;
 }
 
