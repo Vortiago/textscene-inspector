@@ -1,10 +1,7 @@
 import { CanvasShadowAtlas } from './canvasShadowAtlas.js';
 import { occluderGeometry } from './canvasOcclusion.js';
 
-/**
- * The atlas parts a lit template draw hands its light pass. The occluder pass links Godot's template,
- * so only the lazy lit draw loads it, not the first paint.
- */
+/** The atlas parts a lazy lit draw hands its light pass: the occluder pass is kept out of the first paint. */
 export const SHADOW_ATLAS_KIT = {
   createAtlas: (size: number) => new CanvasShadowAtlas(size),
   occluderGeometry,
