@@ -2,6 +2,7 @@ import { INT32_MIN } from '../../godot/variant/intWidth.js';
 import { binaryLane } from './glslangArithmetic.js';
 import type { Expression, OperatorNode, Scalar } from './shaderTree.js';
 import { shapeOf } from './types.js';
+import { perObject } from '../pipeline/perObject.js';
 
 /** The binary operators Godot evaluates (`shader_language.cpp:2069`). */
 const EVALUATED = new Set([
@@ -28,16 +29,8 @@ const EVALUATED = new Set([
 /** A value-known lane list, or nothing for a node whose values Godot does not know. */
 type Values = readonly Scalar[] | undefined;
 
-/** Written only by `evaluationOf`: a node does not change once reduced, and an entry goes with its node. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const evaluations = new WeakMap<OperatorNode, Evaluation>();
-
-/** The evaluation of `node`, made once. */
-function evaluationOf(node: OperatorNode): Evaluation {
-  let evaluation = evaluations.get(node);
-  if (evaluation === undefined) evaluations.set(node, (evaluation = evaluated(node)));
-  return evaluation;
-}
+/** The evaluation of `node`, made once: a node does not change once reduced. */
+const evaluationOf = perObject((node: OperatorNode): Evaluation => evaluated(node));
 
 /** A unary operator keeps values only on a `bool`: Godot compares lane count with an enumerator (:2318). */
 function knownValues(node: Expression): Values {

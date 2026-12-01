@@ -38,7 +38,7 @@ const RADIANCE_OCTMAP = 'radiance_octmap';
 const NO_LAYERS = defaultTexture('layers', 'black') as THREE.DataArrayTexture;
 
 /** Each program's energies of its layers, by its texture node. Written only by `radianceOctmapNode`. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- `radianceOctmapNode` writes it, so no read builds a value and perObject does not fit.
 const energiesOf = new WeakMap<TextureNode, { array: number[] }>();
 
 /** The node of the sky's layers, whose reads scale by their layer's energy, as Godot bakes it into each. */

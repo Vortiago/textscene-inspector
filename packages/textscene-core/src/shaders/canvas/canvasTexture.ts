@@ -7,6 +7,7 @@ import { applySamplerState, GODOT_SAMPLING, type ProjectSampling } from '../unif
 import type { SamplerSettings } from '../uniforms/samplerTextures.js';
 import { SharedCopies, TextureCopies } from '../uniforms/textureCopies.js';
 import type { CanvasDraw } from './transpileCanvas.js';
+import { perObject } from '../pipeline/perObject.js';
 
 /** A texture's `texpixel_size`: one over its size in texels. */
 export interface TexelSize {
@@ -228,13 +229,11 @@ function stateConfiguration(
   };
 }
 
-/** Written only by `sharedAtlasCopiesOf`: one atlas copy per sampler state, not an upload per item. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const sharedAtlasCopies = new WeakMap<ProjectSampling, Map<string, SharedCopies>>();
+/** One atlas copy per sampler state, not an upload per item. */
+const sharedAtlasCopies = perObject((_sampling: ProjectSampling) => new Map<string, SharedCopies>());
 
 function sharedAtlasCopiesOf(sampling: ProjectSampling, state: CanvasTextureState): SharedCopies {
-  let byState = sharedAtlasCopies.get(sampling);
-  if (!byState) sharedAtlasCopies.set(sampling, (byState = new Map()));
+  const byState = sharedAtlasCopies(sampling);
   const key = stateKey(state);
   let copies = byState.get(key);
   if (!copies) byState.set(key, (copies = new SharedCopies(stateConfiguration(state, sampling))));

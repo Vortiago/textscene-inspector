@@ -6,7 +6,7 @@ interface ObjectHook {
 }
 
 /** Written only by `registerNodesHandler`: three gives no getter (`WebGLRenderer.js:1077`). */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- `registerNodesHandler` writes it, so no read builds a value and perObject does not fit.
 const handlers = new WeakMap<THREE.WebGLRenderer, ObjectHook>();
 
 export function registerNodesHandler(renderer: THREE.WebGLRenderer, handler: ObjectHook): void {
