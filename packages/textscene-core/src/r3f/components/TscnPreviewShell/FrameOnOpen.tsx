@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
 import type { CanvasView, SceneValue } from '../../renderer.js';
-import { warnOfCameraFailure } from './cameraFailure.js';
+import { warnOfCameraFailure } from '@textscene/utils/logger';
 import type { HeardStatusStore } from './previewViewStatus.js';
 import { usePreviewCamera } from './previewCamera.js';
 

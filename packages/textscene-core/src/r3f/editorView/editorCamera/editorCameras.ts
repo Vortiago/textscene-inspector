@@ -4,7 +4,6 @@ import { valueArguments, type CallResult } from '../../../scene/nodeMethods.js';
 import type { SceneValue } from '../../../scene/variant.js';
 import type { ViewportMode } from '../../viewportMode.js';
 import { EDITOR_CONTROLS_HELP, type EditorControlsHelp } from '../controlsHelp.js';
-import * as logger from '@textscene/utils/logger';
 
 /** What a mounted stage does to its camera. The node waits for one, as the stage loads on demand. */
 export interface EditorCameraBacking {
@@ -131,12 +130,4 @@ export function withEditorView<Answers extends object>(
     editorCamera: { get: () => cameras.of(mode()), enumerable: true },
     controlsHelp: { value: EDITOR_CONTROLS_HELP, enumerable: true },
   }) as Answers & EditorViewAnswers;
-}
-
-/**
- * A write the view ended under, or its stage refused, warns instead of rejecting unhandled.
- * @canonical A UI write to the editor camera that no caller awaits
- */
-export function warnOfCameraFailure(error: unknown): void {
-  logger.warn(`[EditorCamera] ${error instanceof Error ? error.message : String(error)}`);
 }

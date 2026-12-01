@@ -10,7 +10,7 @@ import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from './viewShow/viewShow.js';
+import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
 import {
   createEditorCameras,
   withEditorView,

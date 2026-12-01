@@ -3,7 +3,7 @@ import { act, render, renderHook } from '@testing-library/react';
 import { memo, useState, type ReactNode } from 'react';
 import { RunningGameScope } from '../contexts/EditorHintContext';
 import { ViewShowProvider, useShowGizmos, useViewShow } from './ViewShowContext';
-import type { ViewShow } from './viewShow';
+import type { ViewShow } from '@textscene/utils/viewShow';
 
 /** Every helper on, and labels and fog off. */
 const EVERY_HELPER: ViewShow = {

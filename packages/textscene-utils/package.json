@@ -45,6 +45,11 @@
       "types": "./dist/isTypingTarget.d.ts",
       "import": "./dist/isTypingTarget.js"
     },
+    "./viewShow": {
+      "@textscene/source": "./src/viewShow.ts",
+      "types": "./dist/viewShow.d.ts",
+      "import": "./dist/viewShow.js"
+    },
     "./sceneRead": {
       "@textscene/source": "./src/sceneRead.ts",
       "types": "./dist/sceneRead.d.ts",

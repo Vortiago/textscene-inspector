@@ -6,6 +6,7 @@ import {
   isPersistedShowKey,
   VIEWPORT_MODE_STORAGE_KEY,
 } from '../ViewportMode/ViewportModeContext.js';
+import { RUNNING_GAME_SHOW } from '@textscene/utils/viewShow';
 import type { CanvasView, Scene, ViewShow, ViewportMode } from '../../renderer.js';
 import { writePersisted } from '@textscene/utils/usePersistedState';
 import {
@@ -15,7 +16,7 @@ import {
 } from '../../../godot/project/editorPreviewYield.js';
 import { useSceneRead } from '@textscene/utils/sceneRead';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
-import { warnOfCameraFailure } from '../TscnPreviewShell/cameraFailure.js';
+import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { useHeardFreelook } from '../TscnPreviewShell/previewViewStatus.js';
 import { captureWhenSettled } from '../TscnPreviewShell/viewSettle.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
@@ -53,7 +54,7 @@ const NO_EFFECT_IN_GAME_TITLE = 'No effect in the In-game view, which draws as t
 /** The overlays the Display menu offers, and their state, in the menu's order. */
 function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[] {
   const { show } = state;
-  // The game sets every helper but the frame time panel (scene_tree.h:142-144), so In-game disables them.
+  // A toggle the running game overrides is disabled In-game. It keeps the user's value.
   const editorOnly = (toggle: DisplayToggle): DisplayToggle =>
     state.mode === 'in-game' ? { ...toggle, title: NO_EFFECT_IN_GAME_TITLE, disabled: true } : toggle;
   const ofShow = (key: keyof ViewShow, label: string, title: string): DisplayToggle => {
@@ -63,7 +64,7 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
       checked: show[key],
       onChange: (on: boolean) => state.setShowKey(key, on),
     };
-    return key === 'performance' ? toggle : editorOnly(toggle);
+    return key in RUNNING_GAME_SHOW ? editorOnly(toggle) : toggle;
   };
   // Disabled and unchecked once the scene supplies its own (ADR-0025), and disabled while that is unknown.
   const ofPreview = (

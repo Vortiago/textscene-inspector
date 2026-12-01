@@ -4,7 +4,7 @@ import { mountScene, type ViewOptions } from './mountScene';
 import { openScene } from '../scene/openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
 import { PERFORMANCE_TESTIDS } from './frameProfile/performanceTestIds';
-import type { ViewShow } from './viewShow/viewShow';
+import type { ViewShow } from '@textscene/utils/viewShow';
 
 // A happy-dom render creates no WebGL context.
 vi.mock('@react-three/fiber', async (importOriginal) => ({

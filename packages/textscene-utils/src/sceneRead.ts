@@ -10,6 +10,11 @@ export interface TreeNode {
   isInsideTree(): boolean;
 }
 
+/** Only a node has children: a Variant is a frozen `{ type, text }`. */
+export function isNodeHandle<T>(value: T): value is Extract<T, TreeNode> {
+  return typeof value === 'object' && value !== null && 'getChildren' in value;
+}
+
 /** The calls of an open scene that these hooks make, so this package imports no renderer. */
 export interface ReadableScene<N extends TreeNode = TreeNode> {
   /** A new result for each new text, so its identity marks the text a read saw. */
@@ -17,6 +22,8 @@ export interface ReadableScene<N extends TreeNode = TreeNode> {
   subscribe(listener: () => void): () => void;
   observe(path: string | null, listener: () => void): () => void;
   getNodeOrNull(path: string): N | null;
+  /** Changes with each change of the text, the writes or the tree. */
+  revision(): number;
 }
 
 /** An async read of the scene from its root node, such as a count or a class walk. */
@@ -85,7 +92,20 @@ export function useSceneFiles<F>(
 
 const rootOf = <N extends TreeNode>(scene: ReadableScene<N>): N | null => scene.getNodeOrNull('.');
 
-const shapeOfScene = (scene: ReadableScene | undefined): string => (scene ? shapeOf(rootOf(scene)) : '');
+/** Written only by `shapeOfScene`. A new revision replaces a scene's entry. */
+// eslint-disable-next-line no-restricted-syntax -- perObject is core's, and this package imports no core
+const shapesOf = new WeakMap<ReadableScene, { readonly revision: number; readonly shape: string }>();
+
+/** One walk of the tree for each scene and revision, however many reads key on its shape. */
+function shapeOfScene(scene: ReadableScene | undefined): string {
+  if (!scene) return '';
+  const revision = scene.revision();
+  const kept = shapesOf.get(scene);
+  if (kept?.revision === revision) return kept.shape;
+  const shape = shapeOf(rootOf(scene));
+  shapesOf.set(scene, { revision, shape });
+  return shape;
+}
 
 /** The answer of `read` and the text and tree shape it read, the last that landed for this scene. */
 interface LandedAnswer<T> {
@@ -94,7 +114,7 @@ interface LandedAnswer<T> {
   readonly value: T | null;
 }
 
-export interface SceneAnswer<T> extends LandedAnswer<T> {
+interface SceneAnswer<T> extends LandedAnswer<T> {
   /** False while a read of a newer text or tree is on its way. */
   readonly isCurrent: boolean;
 }
@@ -122,7 +142,7 @@ export function useSceneAnswer<N extends TreeNode, T>(
       (error: unknown) => {
         // A read that fails over nodes still in the tree lands as no answer, so no reader waits forever.
         if (!root?.isInsideTree()) throw error;
-        logger.error(`expected the scene's nodes to read, got ${String(error)}`);
+        logReadFailure(error);
         return { parse, shape, value: null };
       }
     );
@@ -157,13 +177,17 @@ export function useLandedRead<T>(
       })
       .catch((error: unknown) => {
         // A new text frees the nodes during the read, and the read runs again over the new ones.
-        if (root?.isInsideTree()) logger.error(`expected the scene's nodes to read, got ${String(error)}`);
+        if (root?.isInsideTree()) logReadFailure(error);
       });
     return () => {
       isLatest = false;
     };
   }, [scene, start]);
   return landed && landed.scene === scene ? landed.answer : null;
+}
+
+function logReadFailure(error: unknown): void {
+  logger.error(`expected the scene's nodes to read, got ${String(error)}`);
 }
 
 function shapeOf(node: TreeNode | null): string {
