@@ -65,8 +65,9 @@ CI job fails, fix the cause.
 - `pnpm test:visual:update` rewrites baselines. Inspect them, then commit.
 - The Goldens touched workflow comments on each pull request that changes a baseline. It links the
   image diff and the scene on the branch's and main's Cloudflare Pages previews.
-- A new golden moves one variable. Its `.tscn` header names that variable and says why no
-  other scene shows a regression in it.
+- A new golden moves one variable, or covers several features when a smaller test (a unit test or
+  a package's test scene) also checks each one. Its `.tscn` header names what the scene checks,
+  the smaller test for each feature, and why no other scene shows a regression in it.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
   names. Two pull requests then rarely edit one file.
