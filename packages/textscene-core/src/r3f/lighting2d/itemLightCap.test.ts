@@ -292,16 +292,19 @@ describe("capItemLights's list for the canvas template", () => {
     expect(lit.takeGodotLights).toHaveBeenCalledWith([...Array(CAP).keys()]);
   });
 
-  it('hands nothing while the placement holds 15 lights or fewer', () => {
+  it('hands only the lights that meet the item while 15 or fewer reach its placement', () => {
     const lit = item();
-    step(lights(CAP), [lit], litQuads(CAP));
-    expect(lit.takeGodotLights).not.toHaveBeenCalled();
+    step(
+      lights(3),
+      [lit],
+      litQuads(3, (ordinal) => (ordinal === 0 ? 1000 : 0))
+    );
+    expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
   });
 
-  it('hands null back once the placement is no longer crowded', () => {
-    const lit = item();
-    const again = step(lights(CAP + 1), [lit], litQuads(CAP + 1));
-    again(lights(CAP));
-    expect(lit.takeGodotLights).toHaveBeenLastCalledWith(null);
+  it('hands nothing to an item with no mounted geometry while its placement is not crowded', () => {
+    const lit = { ...item(), geometry: { current: null } };
+    step(lights(3), [lit], litQuads(3));
+    expect(lit.takeGodotLights).not.toHaveBeenCalled();
   });
 });
