@@ -1,4 +1,4 @@
-import type { SkyBake } from '../../shaders/sky/radiance/octmapArrays';
+import { skyBakeOf } from '../../shaders/sky/radiance/octmapArrays';
 import type { ShaderSkyText, Sky, SkyProcessing } from './types';
 import {
   automaticSkyMode,
@@ -6,7 +6,6 @@ import {
   type SkyProcessMode,
   type SkyUpdateMode,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
-import { REAL_TIME_RADIANCE_SIZE } from '../../godot/rendering/environment/skyReflection';
 import { SKY_RADIANCE_SIZES, SKY_RADIANCE_SIZE_DEFAULT } from '../../godot/scene/sky';
 import { parseOptionalInt } from '../../parser/valueParsers';
 
@@ -40,15 +39,12 @@ export function decodeSky<Material extends ShaderSkyText>(
   material: Material
 ): Sky<Material> {
   const processing = decodeSkyProcessing(data);
-  return { material, processMode: processing.processMode, ...skyBake(processing) };
+  return {
+    material,
+    processMode: processing.processMode,
+    ...skyBakeOf(processing.processMode, processing.radianceSize),
+  };
 }
-
-/** How Godot bakes the layers (`sky.cpp:1335-1344`): only a real-time sky takes the fast filter. */
-function skyBake({ processMode, radianceSize }: SkyProcessing): SkyBake {
-  return processMode === 'real-time' ? REAL_TIME_BAKE : { radianceFilter: 'importance-sample', radianceSize };
-}
-
-const REAL_TIME_BAKE: SkyBake = { radianceFilter: 'fast', radianceSize: REAL_TIME_RADIANCE_SIZE };
 
 /** The mode Godot runs `sky` in: Automatic resolves from the material and the scene's fog. */
 export function skyUpdateMode(sky: Sky, fogScattersSun: boolean): SkyUpdateMode {
@@ -65,6 +61,6 @@ export function compatibilitySkyUpdateMode(sky: Sky, fogScattersSun: boolean): S
 /** `sky` with the fast filter when Automatic runs it real-time, which the scene's fog never decides. */
 export function withAutomaticBake(sky: Sky): Sky {
   return sky.processMode === 'automatic' && skyUpdateMode(sky, false) === 'real-time'
-    ? { ...sky, ...REAL_TIME_BAKE }
+    ? { ...sky, ...skyBakeOf('real-time', sky.radianceSize) }
     : sky;
 }

@@ -72,6 +72,7 @@ import { projectFastFilterQuality, projectSampling } from '../../parser/projectS
 import { isLiveTarget, liveTargetDrawCount } from '../liveTargets';
 import type { Vector3 } from '../../godot/math/vector';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
+import { beginStep, endStep } from '../frameProfile/frameProfile';
 
 interface SkyLayerProps {
   sky: AuthoredSky;
@@ -218,7 +219,9 @@ export function SkyLayer({
       const step = stepSkyRadiance(update, plan, render, isLightDirtied || isFrameDirtied);
       const position = update.previousPosition;
       const draw = { position, isDrawnEachBake: isFrameRead, lightData: lightDataKey(lightData) };
+      beginStep(gl, 'Sky radiance');
       const isDrawn = bake.step(render, step, draw);
+      endStep(gl, 'Sky radiance');
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
       if (!isDrawn || isFrameRead || lightData.lights === notedLights) return;

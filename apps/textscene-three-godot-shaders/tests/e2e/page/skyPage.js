@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  bakeSkyRadiance,
   bindRadiance,
   skyMaterialShader,
   SkyResolutionPasses,
@@ -16,34 +17,9 @@ function skyLight(light) {
   return { direction, energy: light.energy, color, size: THREE.MathUtils.degToRad(light.size) };
 }
 
-/** Godot's radiance array at size 256: 64 px of border on each side of 512 (`sky.cpp:1551-1569`). */
-const RADIANCE_OCTMAP = { size: 640, layers: 8, borderSize: 1 - (64 * 2) / 640 };
-
-/** Draws the sky's octmap pass as Godot draws layer 0 of its radiance (`sky.cpp:1330`), lit by `lights`. */
-function radianceOf(source, lights) {
-  const octmap = transpileSky(source, { pass: 'octmap' });
-  const camera = new THREE.PerspectiveCamera(90, 1, 0.01, 10);
-  writeSkyBindings(octmap, {
-    camera,
-    time: 0,
-    brightness: 1,
-    lights,
-    borderSize: RADIANCE_OCTMAP.borderSize,
-  });
-  const { size, layers } = RADIANCE_OCTMAP;
-  const target = new THREE.WebGLArrayRenderTarget(size, size, layers, {
-    type: THREE.HalfFloatType,
-    depthBuffer: false,
-    minFilter: THREE.LinearFilter,
-  });
-  const scene = new THREE.Scene();
-  scene.add(octmap.mesh);
-  displayRenderer.setRenderTarget(target, 0);
-  displayRenderer.render(scene, camera);
-  displayRenderer.setRenderTarget(null);
-  disposeDraw(octmap);
-  return target;
-}
+/** The sky's own radiance, baked from its octmap pass as Godot bakes it (`sky.cpp:1273`), lit by `lights`. */
+const radianceOf = (source, lights) =>
+  bakeSkyRadiance(displayRenderer, transpileSky(source, { pass: 'octmap' }), { lights });
 
 /** The sky of a scene's shader, or of its sky material class through the shader Godot generates for it. */
 function sceneSky({ source, material }) {
@@ -77,15 +53,15 @@ function drawSky(spec) {
     density: 0.01,
   };
   const lights = spec.lights.map(skyLight);
-  const radiance = spec.readsRadiance ? radianceOf(spec.source, lights) : null;
-  if (radiance) bindRadiance(sky, radiance.texture);
+  const baked = spec.readsRadiance ? radianceOf(spec.source, lights) : null;
+  if (baked) bindRadiance(sky, baked.radiance.layers);
   writeSkyBindings(sky, {
     camera,
     time: shaderTime(spec.clock),
     brightness: 1,
     fog,
     lights,
-    ...(radiance && { borderSize: RADIANCE_OCTMAP.borderSize }),
+    ...(baked && { borderSize: 1 - 2 * baked.radiance.borderSize }),
   });
   const passes = new SkyResolutionPasses(sky);
   passes.draw(displayRenderer, camera, new THREE.Vector2(width, height));
@@ -97,7 +73,7 @@ function drawSky(spec) {
     colorSpace: THREE.SRGBColorSpace,
   });
   passes.dispose();
-  radiance?.dispose();
+  baked?.dispose();
   for (const draw of [sky, sky.half, sky.quarter]) if (draw) disposeDraw(draw);
   return { pixels: Array.from(opaque(pixels)) };
 }

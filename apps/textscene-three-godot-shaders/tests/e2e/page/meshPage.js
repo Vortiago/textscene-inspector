@@ -1,13 +1,19 @@
 import * as THREE from 'three';
 import { glslFn } from 'three/tsl';
 import {
+  bakeSkyRadiance,
   createDepthPrepass,
   emulatedPointGeometry,
   followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
+  skyMaterialShader,
+  SkyResolutionPasses,
   specialiseSpatial,
+  textToVariant,
+  transpileSky,
   transpileSpatial,
   withGodotAttributes,
+  writeSkyBindings,
   writeSpatialBindings,
 } from '@textscene/three-godot-shaders';
 import { framePixels } from './framePixels.js';
@@ -42,7 +48,7 @@ const fogModeDensity = (mode, next) => (mode !== next && next === 0 ? 0.01 : 1);
 function environmentFog(properties) {
   if (!properties) return undefined;
   const fog = { ...FOG_DEFAULTS };
-  // In the order `fogged_world` sets them: a density before `fog_mode` gives way to its reset.
+  // In the order `world_of` sets them: a density before `fog_mode` gives way to its reset.
   for (const [property, value] of Object.entries(properties)) {
     if (property === 'fog_mode') fog.fog_density = fogModeDensity(fog.fog_mode, value);
     fog[property] = value;
@@ -76,13 +82,31 @@ const SUN_DEFAULTS = {
   sky_mode: 0,
 };
 
+/** `DirectionalLight3D.SKY_MODE_LIGHT_ONLY`, a light the sky skips (`sky.cpp:1069`). */
+const LIGHT_ONLY = 1;
+
 /** `DirectionalLight3D.SKY_MODE_SKY_ONLY`, a light Godot's light buffer skips (`light_storage.cpp:631`). */
 const SKY_ONLY = 2;
 
+/** Each sun of a scene with Godot's defaults where it sets none. */
+const sunsOf = (lights = []) =>
+  lights.map(({ rotation, properties }) => ({ rotation, ...SUN_DEFAULTS, ...properties }));
+
+/** The directional lights of a scene that the sky reads (`sky.cpp:1069-1097`). */
+function skyLights(lights) {
+  return sunsOf(lights)
+    .filter((light) => light.sky_mode !== LIGHT_ONLY)
+    .map((light) => ({
+      direction: lightAxis(light.rotation),
+      energy: light.light_negative ? -light.light_energy : light.light_energy,
+      color: linear(light.light_color),
+      size: THREE.MathUtils.degToRad(light.light_angular_distance),
+    }));
+}
+
 /** The directional lights of a scene that light surfaces, as the light buffer reads them. */
-function directionalLights(lights = []) {
-  return lights
-    .map(({ rotation, properties }) => ({ rotation, ...SUN_DEFAULTS, ...properties }))
+function directionalLights(lights) {
+  return sunsOf(lights)
     .filter((light) => light.sky_mode !== SKY_ONLY)
     .map((light) => ({
       direction: lightAxis(light.rotation),
@@ -94,6 +118,50 @@ function directionalLights(lights = []) {
       bakeMode: light.light_bake_mode,
       volumetricFogEnergy: light.light_volumetric_fog_energy,
     }));
+}
+
+/** The sky shader of a sky material class with Godot's values for `properties`, a pass at a time. */
+function skyMaterialPass({ class: className, properties }, pass) {
+  const variants = Object.fromEntries(
+    Object.entries(properties).map(([name, text]) => [name, textToVariant(text)])
+  );
+  const shader = skyMaterialShader(className, { properties: variants, textures: new Set() });
+  if (!shader) throw new Error(`expected a sky material class, got ${className}`);
+  const sky = transpileSky(shader.code, { pass });
+  for (const [name, value] of Object.entries(shader.parameters)) sky.parameters.get(name)?.set(value);
+  return sky;
+}
+
+/**
+ * A WorldEnvironment's sky, in the background and as the light of surfaces: the background
+ * mode Sky, with the ambient and reflection sources at their default, Background.
+ */
+function environmentSky(spec, lights, camera) {
+  const baked = bakeSkyRadiance(displayRenderer, skyMaterialPass(spec.sky.material, 'octmap'), {
+    lights,
+    clock: { time: shaderTime(spec.clock) },
+  });
+  const background = skyMaterialPass(spec.sky.material, 'background');
+  writeSkyBindings(background, { camera, time: shaderTime(spec.clock), brightness: 1, lights });
+  const passes = new SkyResolutionPasses(background);
+  passes.draw(displayRenderer, camera, new THREE.Vector2(spec.width, spec.height));
+  const sceneSky = {
+    ...baked.radiance,
+    worldToSky: new THREE.Matrix3(),
+    energyMultiplier: 1,
+    ambientContribution: 1,
+    isAmbientSource: true,
+    isReflected: true,
+  };
+  const dispose = () => {
+    baked.dispose();
+    passes.dispose();
+    for (const draw of [background, background.half, background.quarter]) {
+      draw?.mesh.geometry.dispose();
+      draw?.mesh.material.dispose();
+    }
+  };
+  return { sceneSky, background: background.mesh, dispose };
 }
 
 /** Each corner of each triangle in three's order: three's front face winds the other way. */
@@ -165,6 +233,7 @@ function drawMesh(spec) {
   const camera = godotCamera(spec);
   const fog = environmentFog(spec.fog);
   const lights = directionalLights(spec.lights);
+  const sky = spec.sky ? environmentSky(spec, skyLights(spec.lights), camera) : undefined;
   const drawsDirectionalSoftShadows = hasDirectionalSoftShadowAngle(lights);
   for (const spatial of transpiled.values()) {
     writeSpatialBindings(spatial, {
@@ -172,9 +241,10 @@ function drawMesh(spec) {
       width,
       height,
       time: shaderTime(spec.clock),
-      ambientLight: GODOT_CLEAR_COLOR,
-      // `fogged_world` is the only Environment a scene adds.
-      hasEnvironment: fog !== undefined,
+      // An Environment's `ambient_light_color` is black by default.
+      ambientLight: sky ? new THREE.Color(0, 0, 0) : GODOT_CLEAR_COLOR,
+      hasEnvironment: fog !== undefined || sky !== undefined,
+      sky: sky?.sceneSky,
       emissiveExposure: 1,
       fog,
       directionalLights: lights,
@@ -202,7 +272,8 @@ function drawMesh(spec) {
   scene.add(
     spec.parent ? placed(new THREE.Group(), spec.parent).add(...meshes) : new THREE.Group().add(...meshes),
     prepass.first,
-    prepass.last
+    prepass.last,
+    ...(sky ? [sky.background] : [])
   );
   displayRenderer.setClearColor(GODOT_CLEAR_COLOR, 1);
   const faults = [];
@@ -217,6 +288,7 @@ function drawMesh(spec) {
     samples: spec.msaa ?? 0,
   });
   for (const spatial of transpiled.values()) spatial.material.dispose();
+  sky?.dispose();
   prepass.dispose();
   for (const drawn of new Set([geometry, ...meshes.map((mesh) => mesh.geometry)])) drawn.dispose();
   if (faults.length > 0) return { faults: faults.map(({ name, message, log }) => ({ name, message, log })) };

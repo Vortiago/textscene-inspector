@@ -9,6 +9,7 @@ import {
   type SkyRadianceLayout,
 } from '../../../godot/rendering/environment/skyReflection.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../../uniforms/samplerState.js';
+import type { SkyProcessMode } from '../../../godot/rendering/environment/skyRadianceUpdate.js';
 
 /**
  * How Godot bakes a sky's radiance layers: GGX importance sampling, or the fast filter. The fast
@@ -18,6 +19,13 @@ import { GODOT_SAMPLING, type ProjectSampling } from '../../uniforms/samplerStat
 export type SkyBake =
   | { radianceFilter: 'fast'; radianceSize: typeof REAL_TIME_RADIANCE_SIZE }
   | { radianceFilter: 'importance-sample'; radianceSize: number };
+
+const REAL_TIME_BAKE: SkyBake = { radianceFilter: 'fast', radianceSize: REAL_TIME_RADIANCE_SIZE };
+
+/** How Godot bakes the layers of a sky updated in `mode` (`sky.cpp:1335-1344`). */
+export function skyBakeOf(mode: SkyProcessMode, radianceSize: number): SkyBake {
+  return mode === 'real-time' ? REAL_TIME_BAKE : { radianceFilter: 'importance-sample', radianceSize };
+}
 
 /** An octmap array holding only the mips `layout` names, so a read's lod stops at the last as in Godot. */
 interface OctmapArray<Layout extends SkyOctmapLayout> {

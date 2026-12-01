@@ -5,6 +5,7 @@ import type { RecordedDevice } from './recordedDevice.js';
 /** The render steps a frame profile times, in the order the overlay lists them. */
 export const RENDER_STEPS = [
   'SubViewports',
+  'Sky radiance',
   'Reflection probes',
   '2D lights',
   'Scene draw',

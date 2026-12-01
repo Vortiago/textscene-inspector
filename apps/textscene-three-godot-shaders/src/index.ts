@@ -8,6 +8,7 @@ export {
   attributesGeometry,
   attributesObject,
   attributesVariant,
+  bakeSkyRadiance,
   bindCanvasLightsEachDraw,
   bindRadiance,
   CANVAS_BINDINGS,
@@ -65,6 +66,7 @@ export {
 } from '@textscene/core/shaders';
 export type {
   AttributesConstants,
+  BakedSkyRadiance,
   CanvasDraw,
   CanvasFrame,
   CanvasItemDraw,
@@ -98,6 +100,7 @@ export type {
   Playback,
   PointDraw,
   PointLightPlacement,
+  RadianceLayers,
   RendererShaderOptions,
   RenderingMethod,
   SceneSky,
@@ -110,6 +113,7 @@ export type {
   SkyMaterialProperties,
   SkyMaterialShader,
   SkyOptions,
+  SkyRadianceOptions,
   SkyScene,
   SkyVolumetricFog,
   SpatialOptions,
