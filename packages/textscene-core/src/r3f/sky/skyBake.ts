@@ -4,7 +4,7 @@ import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance'
 import type { buildShaderSkyEnvironment } from '../../resources/sky/shaderSky';
 import type { Sky } from '../../resources/sky/types';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
-import { layerEnergiesOf, roughnessLayersOf } from '../../shaders/sky/radiance/octmapArrays';
+import { layerEnergiesOf, roughnessLayersOf } from '../../godot/rendering/environment/skyBake';
 import {
   newSkyRadianceUpdate,
   type SkyRadianceStep,

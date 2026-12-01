@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { SkyBake, SkyLayers } from './octmapArrays';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake';
+import type { SkyLayers } from './octmapArrays';
 import { cubeRadiance } from './skyLayers';
 import { OctmapRadiance, type OctmapSky, type RadianceFilterSettings } from './octmapRadiance';
 

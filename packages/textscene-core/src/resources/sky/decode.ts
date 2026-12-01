@@ -1,4 +1,4 @@
-import { REAL_TIME_BAKE, skyBakeOf } from '../../shaders/sky/radiance/octmapArrays';
+import { REAL_TIME_BAKE, skyBakeOf } from '../../godot/rendering/environment/skyBake';
 import type { ShaderSkyText, Sky, SkyProcessing } from './types';
 import {
   automaticSkyMode,

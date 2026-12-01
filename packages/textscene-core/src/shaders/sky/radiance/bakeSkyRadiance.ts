@@ -8,7 +8,8 @@ import { SKY_RADIANCE_SIZE_DEFAULT } from '../../../godot/scene/sky.js';
 import type { ProjectSampling } from '../../uniforms/samplerState.js';
 import { uvBorderSizeOf, type SkyLight } from '../skyBindings.js';
 import type { TranspiledSky } from '../transpileSky.js';
-import { layerEnergiesOf, skyBakeOf, type SkyLayers } from './octmapArrays.js';
+import { layerEnergiesOf, skyBakeOf } from '../../../godot/rendering/environment/skyBake.js';
+import type { SkyLayers } from './octmapArrays.js';
 import { OctmapRadiance } from './octmapRadiance.js';
 import { ShaderSkyOctmap } from './shaderSkyOctmap.js';
 

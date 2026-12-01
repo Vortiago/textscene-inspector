@@ -9,7 +9,7 @@ import {
 import { skyMaterialText } from './skyMaterialText';
 import { readShaderSky } from './shaderSky';
 import { warningsOf } from '../../r3f/testing/logWarnings';
-import type { SkyBake } from '../../shaders/sky/radiance/octmapArrays';
+import type { SkyBake } from '../../godot/rendering/environment/skyBake';
 import type { Sky } from './types';
 import type { SkyUsage } from '../../shaders/sky/skyUsage';
 

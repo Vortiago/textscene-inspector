@@ -2,13 +2,8 @@ import type * as THREE from 'three';
 import type { FastFilterQuality, SkyOctmapLayout } from '../../../godot/rendering/environment/skyReflection';
 import { VECTOR3_ZERO, type Vector3 } from '../../../godot/math/vector';
 import type { ProjectSampling } from '../../uniforms/samplerState';
-import {
-  createSkyLayers,
-  disposeSkyLayers,
-  swapSkyLayerTargets,
-  type SkyBake,
-  type SkyLayers,
-} from './octmapArrays';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake';
+import { createSkyLayers, disposeSkyLayers, swapSkyLayerTargets, type SkyLayers } from './octmapArrays';
 import { SkyLayerBaker } from './skyLayers';
 
 /** A sky drawn into Godot's octmap for each bake of its radiance (`sky.cpp:1322`). */

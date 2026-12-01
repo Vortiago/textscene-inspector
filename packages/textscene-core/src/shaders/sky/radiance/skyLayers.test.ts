@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createReflectionAtlas, createSkyLayers, type SkyBake } from './octmapArrays';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake';
+import { createReflectionAtlas, createSkyLayers } from './octmapArrays';
 import { drawDownsample, drawFastFilter } from './octmapPasses';
 import { bakeAtlasLayers, SkyLayerBaker } from './skyLayers';
 import { reflectionAtlasLayout } from '../../../godot/rendering/environment/reflectionProbe';

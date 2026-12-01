@@ -1,6 +1,6 @@
 import type { ShaderText } from '../materials/shadermaterial/types';
 import type { SkyUsage } from '../../shaders/sky/skyUsage';
-import type { SkyBake } from '../../shaders/sky/radiance/octmapArrays';
+import type { SkyBake } from '../../godot/rendering/environment/skyBake';
 import type { SkyProcessMode } from '../../godot/rendering/environment/skyRadianceUpdate';
 
 /** A sky shader: a ShaderMaterial's of `shader_type sky`, or the one a sky material generates. */

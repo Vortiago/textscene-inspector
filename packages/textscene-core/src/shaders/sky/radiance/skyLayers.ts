@@ -15,11 +15,11 @@ import {
   type FilteredImages,
 } from './octmapPasses.js';
 import { drawCubeToOctmap, drawRadianceMip } from './radianceCopies.js';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import {
   MIPMAPPED_TARGET_OPTIONS,
   TARGET_OPTIONS,
   type ReflectionAtlas,
-  type SkyBake,
   type SkyLayers,
 } from './octmapArrays.js';
 

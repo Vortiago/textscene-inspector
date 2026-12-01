@@ -1,28 +1,12 @@
 import * as THREE from 'three';
 import { withMipLevels } from '../../pipeline/mipLevels.js';
+import { roughnessLayersOf, type SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import {
-  REAL_TIME_RADIANCE_SIZE,
-  REAL_TIME_ROUGHNESS_LAYERS,
-  SKY_ROUGHNESS_LAYERS_DEFAULT,
   skyOctmapLayout,
   type SkyOctmapLayout,
   type SkyRadianceLayout,
 } from '../../../godot/rendering/environment/skyReflection.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../../uniforms/samplerState.js';
-import type { SkyProcessMode } from '../../../godot/rendering/environment/skyRadianceUpdate.js';
-
-/** GGX importance sampling, or a real-time sky's fast filter at its fixed size (`sky.cpp:590-592`). */
-export type SkyBake =
-  | { radianceFilter: 'fast'; radianceSize: typeof REAL_TIME_RADIANCE_SIZE }
-  | { radianceFilter: 'importance-sample'; radianceSize: number };
-
-/** A real-time sky's bake, at `REAL_TIME_RADIANCE_SIZE` whatever its `radiance_size`. */
-export const REAL_TIME_BAKE: SkyBake = { radianceFilter: 'fast', radianceSize: REAL_TIME_RADIANCE_SIZE };
-
-/** How Godot bakes the layers of a sky updated in `mode` (`sky.cpp:1335-1344`). */
-export function skyBakeOf(mode: SkyProcessMode, radianceSize: number): SkyBake {
-  return mode === 'real-time' ? REAL_TIME_BAKE : { radianceFilter: 'importance-sample', radianceSize };
-}
 
 /** An octmap array holding only the mips `layout` names, so a read's lod stops at the last as in Godot. */
 interface OctmapArray<Layout extends SkyOctmapLayout> {
@@ -36,16 +20,6 @@ export type SkyLayers = OctmapArray<SkyRadianceLayout>;
 
 /** Godot's reflection atlas: a layer per probe, a mip per roughness layer (`light_storage.cpp:1487`). */
 export type ReflectionAtlas = OctmapArray<SkyOctmapLayout>;
-
-/** The roughness layers of a sky baked with `radianceFilter`, seven when real-time (`sky.cpp:1547-1550`). */
-export function roughnessLayersOf(radianceFilter: SkyBake['radianceFilter']): number {
-  return radianceFilter === 'fast' ? REAL_TIME_ROUGHNESS_LAYERS : SKY_ROUGHNESS_LAYERS_DEFAULT;
-}
-
-/** The energy of each layer of a bake at `energy`, which Godot bakes into every layer. */
-export function layerEnergiesOf(radianceFilter: SkyBake['radianceFilter'], energy: number): number[] {
-  return new Array<number>(roughnessLayersOf(radianceFilter)).fill(energy);
-}
 
 /** The array of a sky baked as `bake`. */
 function skyLayersLayout({ radianceFilter, radianceSize }: SkyBake): SkyRadianceLayout {

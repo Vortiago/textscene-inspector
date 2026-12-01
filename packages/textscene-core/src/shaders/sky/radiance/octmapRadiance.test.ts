@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
-import type { SkyBake } from './octmapArrays';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake';
 import { OctmapRadiance, type OctmapSky } from './octmapRadiance';
 
 const BAKE: SkyBake = { radianceFilter: 'importance-sample', radianceSize: 32 };
