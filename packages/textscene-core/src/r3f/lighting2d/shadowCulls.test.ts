@@ -75,4 +75,9 @@ describe('directionalOccluders', () => {
   it('drops an occluder whose mask misses the shadow mask', () => {
     expect(directionalOccluders(directional(0, 1, 100), CLIP, [occluder(above.bounds, 0b10)])).toEqual([]);
   });
+
+  it('culls with the view alone for a light with a zero axis', () => {
+    const inside = occluder(box(40, 40, 60, 60));
+    expect(directionalOccluders(directional(0, 0, 100), CLIP, [inside, above])).toEqual([inside]);
+  });
 });

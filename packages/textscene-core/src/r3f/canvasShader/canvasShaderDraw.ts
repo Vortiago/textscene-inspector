@@ -221,7 +221,8 @@ export function canvasShaderDraw(
   // Written by `writeLights`: the bits of `lighting` in the last listing, rewritten when they change.
   let lights = NO_ITEM_LIGHTS;
   let lightsFrame: CanvasLightsFrame | null = null;
-  let lightsOrdinals: readonly number[] | null = null;
+  // The whole lighting, not its `lights`: the cap can hand the same list with a new `shadowMasked`.
+  let lightsLighting: ItemLighting | null = null;
   const writeColors = () => {
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
@@ -230,10 +231,9 @@ export function canvasShaderDraw(
   };
   const writeLights = () => {
     const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);
-    const ordinals = lighting?.lights ?? null;
-    if (frame === lightsFrame && ordinals === lightsOrdinals) return;
+    if (frame === lightsFrame && lighting === lightsLighting) return;
     lightsFrame = frame;
-    lightsOrdinals = ordinals;
+    lightsLighting = lighting;
     const bits =
       frame && lighting ? itemLightBitsIn(frame, lighting.lights, lighting.shadowMasked) : NO_ITEM_LIGHTS;
     if (sameLightBits(bits, lights)) return;

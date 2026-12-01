@@ -14,7 +14,6 @@ import {
 } from '../../shaders/canvas/canvasLights.js';
 import { canvasShadowAtlasSize } from '../../godot/rendering/canvasShadowAtlas.js';
 import { CanvasShadowAtlas, type LightShadow } from '../../shaders/canvas/canvasShadowAtlas.js';
-import { perObject } from '../../utils/perObject.js';
 import { pointBounds } from '../editRect/pointBounds.js';
 import { onScreenInto, type TargetView } from '../canvasShader/targetView.js';
 import { visibleInTree } from '../visibleInTree.js';
@@ -31,9 +30,6 @@ interface HeldOccluder {
   readonly onScreen: MutableTransform2D;
 }
 
-/** Written only by `frameOccluders`; a polygon change replaces the segments, so they key the geometry. */
-const heldOccluders = perObject(newHeldOccluder);
-
 /** A light pass's 2D shadow atlas and rows, drawn only while a lit template draw reads the pass. */
 export class TemplateShadows {
   /** The lit template draws that read the pass, each added and removed by its own draw. */
@@ -47,6 +43,8 @@ export class TemplateShadows {
   private drawnKey: AtlasKey | null = null;
   /** The key `draw` fills each frame, swapped with `drawnKey` on a miss. */
   private nextKey: AtlasKey = { numbers: [], geometries: [] };
+  /** Written only by `heldOccluders`: each polygon's quads, disposed once no caster holds them. */
+  private readonly held = new Map<Float32Array, HeldOccluder>();
 
   /** The atlas the lit draws read, with no texture while no light casts a shadow. */
   get atlasRead(): ShadowAtlasRead {
@@ -73,7 +71,8 @@ export class TemplateShadows {
       this.readAtlas(null, size);
       return;
     }
-    const inputs = { size, clip: clipRect(view), shadowed, occluders: frameOccluders(casters, view) };
+    const occluders = frameOccluders(casters, view, this.heldOccluders(casters));
+    const inputs = { size, clip: clipRect(view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
     const atlas = this.atlasOf(size);
@@ -94,6 +93,23 @@ export class TemplateShadows {
     this.atlas = null;
     this.drawnKey = null;
     this.rows.clear();
+    for (const { geometry } of this.held.values()) geometry.dispose();
+    this.held.clear();
+  }
+
+  /** Each caster's held occluder, built for a new polygon, with the geometry of a gone one disposed. */
+  private heldOccluders(casters: readonly ShadowCaster[]): (segments: Float32Array) => HeldOccluder {
+    const live = new Set(casters.map(({ segments }) => segments));
+    for (const [segments, { geometry }] of this.held) {
+      if (live.has(segments)) continue;
+      geometry.dispose();
+      this.held.delete(segments);
+    }
+    return (segments) => {
+      let held = this.held.get(segments);
+      if (!held) this.held.set(segments, (held = newHeldOccluder(segments)));
+      return held;
+    };
   }
 
   private readAtlas(texture: THREE.Texture | null, size: number): void {
@@ -161,6 +177,8 @@ function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasI
     numbers.push(ordinal, reach, shadow.itemCullMask, shadow.filterSmooth);
     numbers.push(shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a);
     pushTransform(numbers, light.onScreen);
+    // A point light's rect culls its occluders, and `texture_offset` moves it with no other number.
+    if (light.kind === 'point') for (const { x, y } of light.rect) numbers.push(x, y);
   }
   for (const occluder of occluders) {
     numbers.push(occluder.cullMode, occluder.lightMask);
@@ -200,10 +218,14 @@ function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']
 }
 
 /** Each visible caster's occluder in viewport pixels (`renderer_viewport.cpp:528-548`). */
-function frameOccluders(casters: readonly ShadowCaster[], view: TargetView): FrameOccluder[] {
+function frameOccluders(
+  casters: readonly ShadowCaster[],
+  view: TargetView,
+  heldOf: (segments: Float32Array) => HeldOccluder
+): FrameOccluder[] {
   return casters.flatMap((caster) => {
     if (!visibleInTree(caster.object)) return [];
-    const held = heldOccluders(caster.segments);
+    const held = heldOf(caster.segments);
     caster.object.updateWorldMatrix(true, false);
     onScreenInto(held.onScreen, view, caster.object);
     const { x, y, w, h } = held.local;

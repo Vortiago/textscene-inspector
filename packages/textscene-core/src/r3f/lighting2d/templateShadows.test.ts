@@ -5,6 +5,7 @@ import { CanvasShadowAtlas } from '../../shaders/canvas/canvasShadowAtlas';
 import type { PointLightTerm } from './CanvasLight2D';
 import type { CanvasLightDeclaration } from './itemLightList';
 import type { ShadowedLight } from './lightRows';
+import type { ShadowCaster } from './shadowCasterRegistry';
 import { TemplateShadows } from './templateShadows';
 
 const GL = {} as THREE.WebGLRenderer;
@@ -14,10 +15,15 @@ const TERM = {
   shadow: { enabled: true, itemCullMask: 1, color: { r: 0, g: 0, b: 0, a: 1 }, filter: 0, filterSmooth: 0 },
 } as PointLightTerm;
 
-function pointAt(tx: number): ShadowedLight {
+function pointAt(tx: number, rectX = 0): ShadowedLight {
   const onScreen = { a: 1, b: 0, c: 0, d: 1, tx, ty: 0 };
-  const corner = { x: 0, y: 0 };
+  const corner = { x: rectX, y: 0 };
   return { kind: 'point', onScreen, radius: 10, rect: [corner, corner, corner, corner], term: TERM };
+}
+
+function casterOf(): ShadowCaster {
+  const segments = new Float32Array([0, 0, 0, 1, 0, 0]);
+  return { segments, cullMode: 0, occluderLightMask: 1, object: new THREE.Object3D() };
 }
 
 function lightsOf(light: ShadowedLight): ReadonlyMap<number, CanvasLightDeclaration> {
@@ -61,5 +67,20 @@ describe('TemplateShadows', () => {
     shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
     expect(drawPositional).not.toHaveBeenCalled();
     expect(shadows.atlasRead.texture).toBeNull();
+  });
+
+  it("draws the atlas again when a light's rect moves with no other number", () => {
+    const shadows = shadowsDrawn();
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5, 40)), [], 256);
+    expect(drawPositional).toHaveBeenCalledTimes(2);
+  });
+
+  it('disposes the quads of a caster once it is gone', () => {
+    const shadows = shadowsDrawn();
+    const dispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [casterOf()], 256);
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    expect(dispose).toHaveBeenCalledTimes(1);
   });
 });

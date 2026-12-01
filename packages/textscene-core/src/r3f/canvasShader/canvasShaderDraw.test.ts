@@ -478,6 +478,21 @@ describe('canvasShaderDraw lighting', () => {
     expect([words[FLAGS]! & 15, ...words.slice(28, 32)]).toEqual([2, ...BITS.lights]);
   });
 
+  it('writes the shadow-masked bit when only the shadowed lights change', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const lighting = lightingOf();
+    draw.setLighting(lighting);
+    render(item, draw);
+    draw.writeRecords();
+
+    draw.setLighting({ ...lighting, shadowMasked: new Set([2]) });
+    draw.writeRecords();
+
+    expect((recordWords(draw.object.children[0]!)[FLAGS]! >> 13) & 1).toBe(1);
+  });
+
   it('writes no light into the records before the first render lists the lights', () => {
     const draw = drawOf();
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
@@ -522,6 +537,26 @@ describe('canvasShaderDraw lighting', () => {
     draw.setLighting(lightingOf());
 
     expect(item.draw('quad').textures.get('atlas_texture')!.value).not.toBe(placeholder);
+  });
+
+  it('binds no shadow atlas once no light casts, as the last one may be disposed', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    const shadowAtlas = item.draw('quad').textures.get('shadow_atlas_texture')!;
+    const placeholder = shadowAtlas.value;
+    const lighting = lightingOf();
+    const atlasRead: { texture: THREE.Texture | null; size: number } = {
+      texture: new THREE.Texture(),
+      size: 2048,
+    };
+    vi.spyOn(lighting.rows.shadows, 'atlasRead', 'get').mockImplementation(() => atlasRead);
+    draw.setLighting(lighting);
+    render(item, draw);
+
+    atlasRead.texture = null;
+    render(item, draw);
+
+    expect(shadowAtlas.value).toBe(placeholder);
   });
 
   it("points a lit draw at its canvas layer's light rows, and writes the directional count", () => {

@@ -301,12 +301,14 @@ export type LightsFrameOf = (frame: NodeFrame) => CanvasLightsFrame | null;
 
 /** Points `draw`'s `light_array` at its layer's texture before each draw: one upload for every lit draw. */
 export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrameOf): void {
+  const atlas = draw.textures.get('shadow_atlas_texture');
+  // The program's own default while no light casts, so a disposed atlas is never left bound.
+  const noAtlas = atlas?.value;
   draw.buffers.get('light_array')?.readEachDraw((nodeFrame) => {
     const lights = framesOf(nodeFrame);
     if (!lights) return null;
     writeBindings(LIGHT_BINDINGS, draw.uniforms, lights);
-    const atlas = draw.textures.get('shadow_atlas_texture');
-    if (atlas && lights.shadowAtlas.texture) atlas.value = lights.shadowAtlas.texture;
+    if (atlas && noAtlas) atlas.value = lights.shadowAtlas.texture ?? noAtlas;
     return lights.texture;
   });
 }

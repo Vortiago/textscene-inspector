@@ -36,7 +36,8 @@ export function directionalOccluders(
   occluders: readonly FrameOccluder[]
 ): ShadowOccluder[] {
   const length = Math.hypot(light.onScreen.c, light.onScreen.d);
-  const back = light.term.maxDistance / length;
+  // A zero axis normalises to zero in Godot, so the view sweeps nowhere instead of to NaN.
+  const back = length > 0 ? light.term.maxDistance / length : 0;
   const sweep = { x: -light.onScreen.c * back, y: -light.onScreen.d * back };
   const corners: Quad2 = [
     { x: 0, y: 0 },
