@@ -8,7 +8,7 @@ import { SKY_RADIANCE_SIZE_DEFAULT } from '../../../godot/scene/sky.js';
 import type { ProjectSampling } from '../../uniforms/samplerState.js';
 import { uvBorderSizeOf, type SkyLight } from '../skyBindings.js';
 import type { TranspiledSky } from '../transpileSky.js';
-import { layerEnergiesOf, skyBakeOf } from '../../../godot/rendering/environment/skyBake.js';
+import { layerEnergiesOf, skyBakeOf, type SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import type { SkyLayers } from './octmapArrays.js';
 import { OctmapRadiance } from './octmapRadiance.js';
 import { ShaderSkyOctmap } from './shaderSkyOctmap.js';
@@ -42,7 +42,7 @@ export function radianceLayersOf(
 export interface SkyRadianceOptions {
   /** `radiance_size` in pixels. */
   readonly radianceSize?: number;
-  /** `process_mode`. Automatic resolves from what the sky reads, as with no fog that scatters the sun. */
+  /** `process_mode`. Automatic resolves from what the sky reads. */
   readonly processMode?: SkyProcessMode;
   /** The directional lights the sky's `LIGHTn_*` read. */
   readonly lights?: readonly SkyLight[];
@@ -63,27 +63,40 @@ export interface BakedSkyRadiance {
 
 const NO_TIME = { time: 0 };
 
-/** Bakes the layers of `sky`'s octmap pass (`sky.cpp:1273-1356`), and owns `sky` from here on. */
+/** How a sky's octmap pass draws and is filtered, the bake's own choice of layers left out. */
+export type OctmapRadianceOptions = Omit<SkyRadianceOptions, 'radianceSize' | 'processMode'>;
+
+/** A sky's octmap pass baked in place, and the lights its next bake draws. */
+export interface SkyOctmapRadiance {
+  readonly radiance: OctmapRadiance;
+  setLights(lights: readonly SkyLight[]): void;
+}
+
+/** Bakes the layers of `sky`'s octmap pass as `bake` (`sky.cpp:1273-1356`), and owns `sky` from here on. */
+export function octmapRadianceOf(
+  renderer: THREE.WebGLRenderer,
+  sky: TranspiledSky,
+  bake: SkyBake,
+  { lights = [], clock = NO_TIME, energy = 1, sampling, fastFilterQuality }: OctmapRadianceOptions = {}
+): SkyOctmapRadiance {
+  const octmapSky = new ShaderSkyOctmap(sky, lights, sky.usage.passColors, clock);
+  const radiance = new OctmapRadiance(renderer, bake, octmapSky, energy, { sampling, fastFilterQuality });
+  return { radiance, setLights: (next) => octmapSky.setLights(next) };
+}
+
+/** `sky`'s layers, its bake resolved from `processMode` as Godot's is, and owns `sky` from here on. */
 export function bakeSkyRadiance(
   renderer: THREE.WebGLRenderer,
   sky: TranspiledSky,
-  {
-    radianceSize = SKY_RADIANCE_SIZE_DEFAULT,
-    processMode = 'automatic',
-    lights = [],
-    clock = NO_TIME,
-    energy = 1,
-    sampling,
-    fastFilterQuality,
-  }: SkyRadianceOptions = {}
+  { radianceSize = SKY_RADIANCE_SIZE_DEFAULT, processMode = 'automatic', ...options }: SkyRadianceOptions = {}
 ): BakedSkyRadiance {
+  // No fog: a sun scatter only makes a sky incremental, whose first bake is whole (`sky.cpp:1263-1267`).
   const mode =
     processMode === 'automatic'
       ? automaticSkyMode({ ...sky.usage, radianceSize, fogScattersSun: false })
       : processMode;
   const bake = skyBakeOf(mode, radianceSize);
-  const octmapSky = new ShaderSkyOctmap(sky, lights, sky.usage.passColors, clock);
-  const octmap = new OctmapRadiance(renderer, bake, octmapSky, energy, { sampling, fastFilterQuality });
-  const radiance = radianceLayersOf(octmap.layers, layerEnergiesOf(bake.radianceFilter, energy));
+  const { radiance: octmap } = octmapRadianceOf(renderer, sky, bake, options);
+  const radiance = radianceLayersOf(octmap.layers, layerEnergiesOf(bake.radianceFilter, options.energy ?? 1));
   return { radiance, dispose: () => octmap.dispose() };
 }

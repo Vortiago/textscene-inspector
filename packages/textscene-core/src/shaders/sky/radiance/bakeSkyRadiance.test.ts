@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
 import { transpileSky } from '../transpileSky.js';
 import { DEFAULT_SKY } from '../defaultSky.testkit';
-import { bakeSkyRadiance } from './bakeSkyRadiance';
+import { bakeSkyRadiance, octmapRadianceOf } from './bakeSkyRadiance';
 
 const TIME_SKY = 'shader_type sky;\n\nvoid sky() {\n\tCOLOR = vec3(fract(TIME));\n}\n';
 
@@ -74,5 +74,18 @@ describe('bakeSkyRadiance', () => {
     bakeAndFree();
 
     expect(renderer.info.memory.textures).toBe(texturesAfterFirst);
+  });
+});
+
+describe('octmapRadianceOf', () => {
+  it('bakes the layers of the bake it is given, whatever the sky reads', async () => {
+    const { renderer } = await nodeTestRenderer();
+
+    const { radiance } = octmapRadianceOf(renderer, octmapPass(TIME_SKY), {
+      radianceFilter: 'importance-sample',
+      radianceSize: 32,
+    });
+
+    expect(radiance.layers.target.depth).toBe(8);
   });
 });
