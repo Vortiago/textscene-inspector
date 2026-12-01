@@ -1,19 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import * as logger from './logger.js';
+import { perObject } from './perObject.js';
 import { subscribeToNothing } from './subscribeToNothing.js';
-
-/** The calls of a node handle that a read of the tree's shape makes. */
-export interface TreeNode {
-  readonly path: string;
-  readonly type: string;
-  getChildren(): readonly TreeNode[];
-  isInsideTree(): boolean;
-}
-
-/** Only a node has children: a Variant is a frozen `{ type, text }`. */
-export function isNodeHandle<T>(value: T): value is Extract<T, TreeNode> {
-  return typeof value === 'object' && value !== null && 'getChildren' in value;
-}
+import type { TreeNode } from './treeNode.js';
 
 /** The calls of an open scene that these hooks make, so this package imports no renderer. */
 export interface ReadableScene<N extends TreeNode = TreeNode> {
@@ -92,20 +81,12 @@ export function useSceneFiles<F>(
 
 const rootOf = <N extends TreeNode>(scene: ReadableScene<N>): N | null => scene.getNodeOrNull('.');
 
-/** Written only by `shapeOfScene`. A new revision replaces a scene's entry. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is core's, and this package imports no core
-const shapesOf = new WeakMap<ReadableScene, { readonly revision: number; readonly shape: string }>();
-
 /** One walk of the tree for each scene and revision, however many reads key on its shape. */
-function shapeOfScene(scene: ReadableScene | undefined): string {
-  if (!scene) return '';
-  const revision = scene.revision();
-  const kept = shapesOf.get(scene);
-  if (kept?.revision === revision) return kept.shape;
-  const shape = shapeOf(rootOf(scene));
-  shapesOf.set(scene, { revision, shape });
-  return shape;
-}
+const shapeAtRevision = perObject((scene: ReadableScene) => shapeOf(rootOf(scene)), {
+  stamp: (scene) => scene.revision(),
+});
+
+const shapeOfScene = (scene: ReadableScene | undefined): string => (scene ? shapeAtRevision(scene) : '');
 
 /** The answer of `read` and the text and tree shape it read, the last that landed for this scene. */
 interface LandedAnswer<T> {
@@ -201,8 +182,7 @@ interface PendingRead {
 }
 
 /** Written only by `sharedRead`. A new text or shape replaces a read's entry. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is core's, and this package imports no core
-const readsOf = new WeakMap<ReadableScene, Map<SceneRead<never, unknown>, PendingRead>>();
+const readsOf = perObject((_scene: ReadableScene) => new Map<SceneRead<never, unknown>, PendingRead>());
 
 /** One read for each scene, text and shape, so two panels that show one answer read the tree once. */
 function sharedRead<N extends TreeNode, T>(
@@ -212,8 +192,7 @@ function sharedRead<N extends TreeNode, T>(
   parse: unknown,
   shape: string
 ): Promise<T> {
-  let reads = readsOf.get(scene);
-  if (!reads) readsOf.set(scene, (reads = new Map()));
+  const reads = readsOf(scene);
   const pending = reads.get(read);
   if (pending && pending.parse === parse && pending.shape === shape) return pending.answer as Promise<T>;
   const answer = read(root);

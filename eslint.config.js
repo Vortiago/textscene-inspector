@@ -114,7 +114,7 @@ const MODULE_WEAKMAP = {
     "Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > NewExpression.init[callee.name='WeakMap']",
   ].join(', '),
   message:
-    'Build a cache keyed by an object with perObject (utils/perObject.ts, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
+    'Build a cache keyed by an object with perObject (@textscene/utils/perObject, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
 };
 
 /**
@@ -355,16 +355,21 @@ export default [
     },
   },
 
-  // The utils package sits below core and the previewer, so it imports neither.
+  // The utils package sits below core and the previewer, so it imports neither, and ships to the browser.
   {
     files: ['packages/textscene-utils/src/**/*.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': restrictedImports([
-        {
-          group: ['@textscene/*', '!@textscene/utils'],
-          message: 'The utils package imports no other workspace package: core and the previewer import it.',
-        },
-      ]),
+      'no-restricted-imports': restrictedImports(
+        [
+          ...NODE_ONLY_PATTERNS,
+          {
+            group: ['@textscene/*', '!@textscene/utils'],
+            message:
+              'The utils package imports no other workspace package: core and the previewer import it.',
+          },
+        ],
+        NODE_BUILTIN_PATHS
+      ),
     },
   },
 

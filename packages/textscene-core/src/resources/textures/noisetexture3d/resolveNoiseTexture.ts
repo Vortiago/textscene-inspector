@@ -3,7 +3,7 @@
  * NoiseTexture2D (ADR-0042).
  */
 
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { proceduralBuild, type ProceduralBuildPlan, type ProceduralTextureLookup } from '../proceduralBuilds';
 import type { NoiseTexture3DSource } from '../texture3d/types';
 import { noiseDataTexture3D, noiseTexture3DFits } from './build';

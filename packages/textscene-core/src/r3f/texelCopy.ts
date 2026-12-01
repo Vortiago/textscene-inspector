@@ -7,7 +7,7 @@
 
 import type * as THREE from 'three';
 import { drawFullScreen, fullScreenPass } from './fullScreenPass';
-import { perObject } from '../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * Where each target pixel reads, in GL texel space (row 0 at the bottom): the source column is the

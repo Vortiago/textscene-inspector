@@ -33,7 +33,7 @@ export function NodeDetailsPanel({ scene, onCopyNodePath }: NodeDetailsPanelProp
   const parent = node.getParent();
   // The root node's parent is the root window, which the panel does not name.
   const isRootNode = !parent?.getParent();
-  // scene_tree_dock.cpp:1255 copies the node's path from the edited scene's root.
+  // scene_tree_dock.cpp:1255
   const copiedPath = relPathTo(scene.getNodeOrNull('.')?.path ?? '', node.path);
   const isPreviewed = preview?.camera === path;
 

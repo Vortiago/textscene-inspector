@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
 import { drawOffscreen } from '../offscreen/draw.js';
 import { showInSlot } from '../sharedTexture.js';

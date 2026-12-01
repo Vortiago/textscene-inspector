@@ -14,7 +14,7 @@ import { codePointCount, utf16OffsetOf } from '../../../../godot/string/codePoin
 import { VisibleCharactersBehavior } from '../../../../godot/text/textServerEnums';
 import type { GlyphPlacement, TextLineLayout } from '../../../../r3f/controls/native/text/textLayout';
 import { parseOptionalFloat, parseOptionalInt } from '../../../../parser/valueParsers';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 interface VisibleCharsState {
   visibleChars: number;

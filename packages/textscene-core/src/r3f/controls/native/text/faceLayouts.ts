@@ -4,7 +4,7 @@
  */
 import type { FontMetrics } from './fontMetrics';
 import type { GlyphPlacement, TextLayoutResult } from './textLayout';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /** One list per layout, so a painter memoised on each layout keeps its hits. */
 export const faceLayouts = perObject(splitByFace);

@@ -5,7 +5,7 @@
  * object caches from `utils`, so no consumer pulls in Open Sans's baked data.
  */
 
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { identityKey } from '../../../../utils/identityKey';
 import { recentlyRead } from '../../../../utils/recentlyRead';
 import type { LookupGlyph } from './autofit/openTypeGdef';

@@ -1,7 +1,7 @@
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { createWorkCount, type WorkCount } from '../../../../resources/workCount';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import type { FontMetrics } from './fontMetrics';
 import type { RegisteredCanvasFontMetrics } from './runtimeFontMetrics';
 import { loadSceneFontMetrics } from './sceneFontLoad';

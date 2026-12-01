@@ -17,7 +17,7 @@ import { parseOptionalInt } from '../../../../parser/valueParsers';
 import { dictNumberEntries } from '../../../../godot/variant/variantParser';
 import type { OpentypeCoordinates } from './fontMetrics';
 import { NO_FACE_SPACING, type FaceSpacing } from './fontSpacing';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 export type FileWithBytes = FontFileResource & { bytes: ArrayBuffer };
 type FileWithBitmap = FontFileResource & { bitmap: BitmapFont };

@@ -6,7 +6,7 @@
  */
 
 import { parseIdTrail } from '../godot/scene/packedScene.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { DocumentSection, LanguageDocument } from './document.js';
 import { nodeSectionOfConnectionEnd, nodeSectionOfParent } from './nodeSeating.js';
 import { headingAttribute, lineRange, lineRangeContains } from './ranges.js';

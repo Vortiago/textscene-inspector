@@ -11,7 +11,7 @@ import {
   resourceRefSpansByLine,
   type ResourceRef,
 } from '../godot/variant/resourceRef.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { LanguageDocument, DocumentSection } from './document.js';
 import { headingAttribute, lineRange, lineRangeContains, spanContains } from './ranges.js';
 import type { Position, Range } from './types.js';

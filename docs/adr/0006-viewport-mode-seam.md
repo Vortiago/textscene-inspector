@@ -86,7 +86,7 @@ no window. The status belongs to a view, not to the scene.
 
 ## Amendment: the helpers a view draws are one `show` option
 
-The view reads its editor helpers from one option, `show` (`viewShow/viewShow.ts`): `grid`,
+The view reads its editor helpers from one option, `show` (`@textscene/utils/viewShow`): `grid`,
 `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and
 `performance`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
 every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.

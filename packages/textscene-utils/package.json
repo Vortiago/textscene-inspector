@@ -30,6 +30,11 @@
       "types": "./dist/keySet.d.ts",
       "import": "./dist/keySet.js"
     },
+    "./perObject": {
+      "@textscene/source": "./src/perObject.ts",
+      "types": "./dist/perObject.d.ts",
+      "import": "./dist/perObject.js"
+    },
     "./ErrorBoundary": {
       "@textscene/source": "./src/ErrorBoundary.tsx",
       "types": "./dist/ErrorBoundary.d.ts",
@@ -49,6 +54,11 @@
       "@textscene/source": "./src/viewShow.ts",
       "types": "./dist/viewShow.d.ts",
       "import": "./dist/viewShow.js"
+    },
+    "./treeNode": {
+      "@textscene/source": "./src/treeNode.ts",
+      "types": "./dist/treeNode.d.ts",
+      "import": "./dist/treeNode.js"
     },
     "./sceneRead": {
       "@textscene/source": "./src/sceneRead.ts",

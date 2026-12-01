@@ -1,5 +1,5 @@
 import type { TscnInternalResource } from '../parser/types';
-import { perObject } from '../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * A stable key over a resource's content, for memoising what is built from it. The parser

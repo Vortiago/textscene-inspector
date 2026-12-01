@@ -28,7 +28,7 @@ import { splitAttachedChildren } from './internal/glb-scene-root/glbNodeOverride
 import { joinPath } from '../utils/nodePath.js';
 import { nodePathNames } from '../godot/string/nodePath.js';
 import { sameElements } from '../utils/sameElements.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { NOTHING_CACHED, answeredOnce, keptWhileAnswered, type CacheSource } from './cacheSources.js';
 import type { ParsedResource } from '../parser/parsedResource.js';
 import type { ControlLocalTransforms } from './contexts/YSortContext.js';

@@ -40,7 +40,8 @@ function isVariant(value: unknown): value is Variant {
 
 /** The Godot value of what a host passed. */
 export function valueOfSceneValue(value: SceneValue): VariantValue {
-  if (typeof value !== 'object') return variantValueOfPrimitive(value);
+  if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string')
+    return variantValueOfPrimitive(value);
   if (isVariant(value)) return values.get(value)!;
   throw new Error(`expected a boolean, a number, a string or variant(text), got ${String(value)}`);
 }

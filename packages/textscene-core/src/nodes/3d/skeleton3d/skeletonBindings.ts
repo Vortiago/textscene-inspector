@@ -22,7 +22,7 @@ import type { ResourceSnapshot } from '../../../resources/reading';
 import { layeredPatches, type NodePatches } from '../../../r3f/nodePatch.js';
 import type { SkinBind } from '../../../resources/skin/types.js';
 import { sameElements } from '../../../utils/sameElements.js';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { warnOnce } from '../../../utils/warnOnce.js';
 import { sameLoadedPose, type LoadedPose } from '../skeleton/boneattachment3d/loadedSkeletonPose.js';
 import type { AttachmentFrame } from '../skeleton/boneattachment3d/attachmentPoseWrites.js';

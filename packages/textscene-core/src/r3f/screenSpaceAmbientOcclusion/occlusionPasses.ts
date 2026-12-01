@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { drawPass, multipleTargetPass, namedUniformPass } from '../fullScreenPass.js';
 import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/types.js';
 import {

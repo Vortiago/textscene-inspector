@@ -7,7 +7,7 @@ import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import type { Scene } from '../../scene/openScene.js';
 import { propertyWriteRevision } from '../../scene/writeRevisions.js';
 import { useSceneSnapshot } from '@textscene/utils/sceneRead';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { TargetRenderState } from './renderGate.js';
 import type { SubViewportProperties } from '../../nodes/viewport/subviewport/types.js';
 import { useViewportGate } from './useViewportGate.js';

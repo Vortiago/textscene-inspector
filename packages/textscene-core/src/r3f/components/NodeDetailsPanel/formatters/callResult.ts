@@ -1,4 +1,4 @@
-import { isNodeHandle } from '@textscene/utils/sceneRead';
+import { isNodeHandle } from '@textscene/utils/treeNode';
 import { isNodeArray, type CallResult } from '../../sceneReads/callAnswers.js';
 import { valueOfAnswer } from './answerValue.js';
 import { VARIANT_TYPE as T } from '../../../../godot/variant/variantType';

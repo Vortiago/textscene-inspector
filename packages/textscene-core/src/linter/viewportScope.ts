@@ -5,7 +5,7 @@
 
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { searchAncestors, type SceneRoots } from './parentType.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { RawNode, RawScene } from '../parser/types.js';
 
 /**

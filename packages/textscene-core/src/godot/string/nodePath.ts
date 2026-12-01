@@ -52,17 +52,19 @@ export function simplifiedNames(names: readonly string[]): string[] {
   return kept;
 }
 
+/** A `..` for each name of `from` past the shared start, then the rest of `to` (node_path.cpp:272-300). */
+export function namesBetween(from: readonly string[], to: readonly string[]): string[] {
+  let common = 0;
+  while (common < from.length && common < to.length && from[common] === to[common]) common++;
+  return [...from.slice(common).map(() => '..'), ...to.slice(common)];
+}
+
 /** `NodePath::rel_path_to` (node_path.cpp:261-307), empty where either path is not absolute. */
 export function relPathTo(from: string, to: string): string {
   if (!from.startsWith('/') || !to.startsWith('/')) return '';
   const colon = to.indexOf(':');
   const subnames = colon === -1 ? '' : to.slice(colon);
-  const fromNames = nodePathWalkNames(from);
-  const toNames = nodePathWalkNames(to);
-  let common = 0;
-  while (common < fromNames.length && common < toNames.length && fromNames[common] === toNames[common])
-    common++;
-  const names = [...fromNames.slice(common).map(() => '..'), ...toNames.slice(common)];
+  const names = namesBetween(nodePathWalkNames(from), nodePathWalkNames(to));
   return (names.length === 0 ? '.' : names.join('/')) + subnames;
 }
 

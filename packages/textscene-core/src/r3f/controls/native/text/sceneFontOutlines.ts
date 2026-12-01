@@ -19,7 +19,7 @@ import {
   type FileWithBytes,
 } from './sceneFontResolution';
 import type { SettledFonts } from './settledFonts';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { CONTOUR_LOAD, openFontOutlines, type GlyphLoad, type SfntOutlines } from './sfntOutlines';
 
 /** Undefined while the load runs. Null is a font that holds no outlines this reader opens. */

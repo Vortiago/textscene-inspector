@@ -11,7 +11,7 @@ import type { ParsedResource } from '../parser/parsedResource.js';
 import type { CacheSource } from './cacheSources.js';
 import { loaderSnapshots, NO_LOADER, type SnapshotSource } from '../resources/reading/loaderSnapshots.js';
 import type { CachedFile } from '../resources/useLoadedFiles.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { sameEntries } from '../utils/sameEntries.js';
 

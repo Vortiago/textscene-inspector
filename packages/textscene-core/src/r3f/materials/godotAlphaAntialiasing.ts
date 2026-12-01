@@ -15,7 +15,7 @@ import {
 import { alphaToCoverageBlendState } from '../../resources/materials/standardmaterial3d/blendState';
 import type { MaterialBlendState } from '../../resources/materials/standardmaterial3d/types';
 import { ALPHA_HASH_CHUNK, ALPHA_TEST_CHUNK } from './surfaceAlphaPatch';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 const ALPHA_TEST_PARS_CHUNK = '#include <alphatest_pars_fragment>';
 

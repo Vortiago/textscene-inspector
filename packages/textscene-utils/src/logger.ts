@@ -34,7 +34,10 @@ export function error(message: string, ...args: unknown[]): void {
   adapter?.error(message, ...args);
 }
 
-/** The message of a thrown value, which need not be an Error. */
+/**
+ * The message of a thrown value, which need not be an Error.
+ * @canonical The message of a caught value
+ */
 export function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }

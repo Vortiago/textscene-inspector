@@ -2,7 +2,7 @@
 import { nodePathLiteral } from '../godot/variant/variantParser.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import type { RawNode } from '../parser/types.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * Scene-tree facts built in one depth-first pass for the helpers below. A rule calls

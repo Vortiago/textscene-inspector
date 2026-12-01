@@ -12,7 +12,7 @@ import { armDiagnostic } from '../../../linter/ruleArms.js';
 import { extractNodePath, nodesOfType } from '../../../linter/linterUtils.js';
 import { parentIdentity } from '../../../linter/parentType.js';
 import { resolveNodePath } from '../../../linter/nodePathResolve.js';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { RELAY_CLASSES, flagsAnyPart } from './relayRules.js';
 import { nodesAMoveReaches, relayOf, type Relay, type RelayTreeView } from './relayTree.js';
 

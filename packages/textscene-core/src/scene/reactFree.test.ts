@@ -8,6 +8,7 @@ const repoRoot = resolve(here, '../../../..');
 
 describe('the scene module', () => {
   const closure = walkImportClosure(resolve(here, 'openScene.ts'), {
+    packageAliases: { '@textscene/utils': resolve(repoRoot, 'packages/textscene-utils/src') },
     exclude: (file) => file.endsWith('.test.ts') || file.endsWith('.testkit.ts'),
     relativeTo: repoRoot,
   });

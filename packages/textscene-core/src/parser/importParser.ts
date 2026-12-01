@@ -13,7 +13,7 @@ import {
   type ValueScanState,
 } from './utils';
 import * as logger from '@textscene/utils/logger';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
 import { DEFAULT_GLTF_NAMING_VERSION, type GltfNamingOptions } from '../godot/import/gltfImportNames.js';
 import { parseOptionalFloat, parseOptionalInt } from './valueParsers.js';

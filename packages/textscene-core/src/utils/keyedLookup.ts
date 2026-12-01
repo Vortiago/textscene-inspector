@@ -3,7 +3,7 @@
  * table with many lookups reads each entry once instead of a scan for each lookup.
  */
 
-import { perObject } from './perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * A lookup over tables that never change once looked up: the parser freezes the tables it hands

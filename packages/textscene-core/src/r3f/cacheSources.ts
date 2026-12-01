@@ -3,7 +3,7 @@
  * null answer is a file that is loading or has failed, which a walk reads as not cached.
  */
 
-import { perObject } from '../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 export interface CacheSource<T> {
   /** Snapshot views of a loader share its resource reads across scene reparses. */

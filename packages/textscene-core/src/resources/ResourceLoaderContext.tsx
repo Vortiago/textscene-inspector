@@ -3,7 +3,7 @@ import type { ResourceLoader } from './ResourceLoader';
 import type { WorkCount } from './workCount';
 import { createViewWork, type ViewWork } from './viewWork';
 import { createSettledFonts, type SettledFonts } from '../r3f/controls/native/text/settledFonts';
-import { perObject } from '../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * Frames a load's consumers take to commit after the loader settles. They commit within a render

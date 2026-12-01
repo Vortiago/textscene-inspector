@@ -21,16 +21,32 @@ const RELEASE_TARGETS = {
   vscode: {
     directory: 'apps/textscene-vscode',
     kind: 'extension',
-    inputs: ['packages/textscene-core', 'apps/textscene-web'],
+    inputs: ['packages/textscene-core', 'packages/textscene-utils', 'apps/textscene-web'],
   },
-  linter: { directory: 'apps/textscene-linter', kind: 'npm', inputs: ['packages/textscene-core'] },
-  lsp: { directory: 'apps/textscene-lsp', kind: 'npm', inputs: ['packages/textscene-core'] },
-  tscn: { directory: 'apps/textscene-tscn', kind: 'npm', inputs: ['packages/textscene-core'] },
-  renderer: { directory: 'apps/textscene-renderer', kind: 'npm', inputs: ['packages/textscene-core'] },
+  linter: {
+    directory: 'apps/textscene-linter',
+    kind: 'npm',
+    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
+  },
+  lsp: {
+    directory: 'apps/textscene-lsp',
+    kind: 'npm',
+    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
+  },
+  tscn: {
+    directory: 'apps/textscene-tscn',
+    kind: 'npm',
+    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
+  },
+  renderer: {
+    directory: 'apps/textscene-renderer',
+    kind: 'npm',
+    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
+  },
   shaders: {
     directory: 'apps/textscene-three-godot-shaders',
     kind: 'npm',
-    inputs: ['packages/textscene-core'],
+    inputs: ['packages/textscene-core', 'packages/textscene-utils'],
   },
 };
 

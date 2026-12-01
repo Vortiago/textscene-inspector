@@ -16,7 +16,7 @@ import {
 import { isCanvasItem, isControlType } from '../canvasItemClass';
 import { WHITE_MODULATE } from '../canvasItemModulate';
 import { node2DLocalTransform } from '../node2dTransform';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /** What one canvas item states of itself, before anything it inherits. */
 export interface CanvasItemNodeFields {

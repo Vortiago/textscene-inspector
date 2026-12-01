@@ -13,7 +13,7 @@ import type { InstanceNameSetting, OwnerHandOff } from '../parser/nodeOwner';
 import { scopeOf, type LiveNode } from './liveNode';
 import { indicesWhere, replacedAtIndices } from './liveTreeIndex';
 import type { CollapseInstance } from './seatEscaped';
-import { perObject } from '../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 const holdsSetting = (node: LiveNode, isIt: (setting: InstanceNameSetting) => boolean): boolean =>
   node.instanceNameSettings?.some(isIt) ?? false;

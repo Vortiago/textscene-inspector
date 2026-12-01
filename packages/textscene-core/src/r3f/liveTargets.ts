@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import type { AtlasTextureLayout } from '../resources/textures/atlastexture/types';
 import { copySampling } from '../resources/textures/copySampling';
 import { imageSize, readRenderTargetPixels, type ImagePixels } from '../resources/formats/image/imagePixels';
-import { perObject } from '../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { drawOffscreen } from './offscreen/draw';
 import { isHeld } from './useDisposeOnRelease';
 import { holdsSrgbBytes, markSrgbBytes } from './srgbByteTextures';

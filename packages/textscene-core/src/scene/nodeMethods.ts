@@ -1,4 +1,4 @@
-import { isNodeHandle } from '@textscene/utils/sceneRead';
+import { isNodeHandle } from '@textscene/utils/treeNode';
 import { classInTree, descendsFromClass, findInClassChain } from '../godot/classdb/classBaseTypes.js';
 import type { NodeHandle } from './nodeHandle.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';

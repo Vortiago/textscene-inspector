@@ -13,7 +13,7 @@ import { rehomeOverride } from './rehomeOverride.js';
 import { layerRawOverride } from './layerRawOverride.js';
 import { GLB_SCENE_ROOT_TYPE } from './glbSceneRoot.js';
 import { cachedUniqueNamesBelowRoot } from '../utils/uniqueNames.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * The instance node's keys were written against the outer scope, the root's against the
