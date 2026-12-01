@@ -42,18 +42,6 @@ vi.mock('@textscene/renderer', async () => {
   };
 });
 
-vi.mock('@textscene/core', async () => {
-  const real = await vi.importActual<typeof import('@textscene/core')>('@textscene/core');
-  return {
-    ...real,
-    useMissingResources: () => {
-      const value = real.useMissingResources();
-      const override = missingPathsOverride.current;
-      return override ? { ...value, missingFiles: [...override].map(missingFile) } : value;
-    },
-  };
-});
-
 import { Linter } from '@textscene/core/linter';
 import { R3FApp } from './r3f-main';
 import { WebResourceProvider } from './providers/WebResourceProvider';

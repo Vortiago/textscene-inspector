@@ -51,6 +51,7 @@ const CORE_DIRECTORIES_OUTSIDE_SHADERS = [
 /** An app that mounts the view imports these from `@textscene/renderer`, as an npm user does. */
 export const RENDERER_ENTRY_NAMES = [
   'CameraState',
+  'CanvasView',
   'NodeHandle',
   'ResourceProvider',
   'Scene',
@@ -60,10 +61,14 @@ export const RENDERER_ENTRY_NAMES = [
   'SceneFileState',
   'SceneValue',
   'TscnCanvas',
+  'UndrawnNode',
   'Variant',
   'View',
+  'ViewFreelook',
   'ViewOptions',
+  'ViewShow',
   'ViewStatus',
+  'ViewportMode',
   'mountScene',
   'openScene',
   'variant',

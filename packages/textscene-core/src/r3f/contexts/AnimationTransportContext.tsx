@@ -104,6 +104,12 @@ export function useIsActivePath(path: string | null): boolean {
   return path !== null && activePath === path;
 }
 
+/** The view's transport: the one a provider above gives, so the previewer's Animation tab drives it. */
+export function AnimationTransportScope({ children }: { children: ReactNode }) {
+  const hasOuter = useContext(AnimationTransportContext) !== NO_OP;
+  return hasOuter ? children : <AnimationTransportProvider>{children}</AnimationTransportProvider>;
+}
+
 export function AnimationTransportProvider({ children }: { children: ReactNode }) {
   const [activePath, setActivePath] = useState<string | null>(null);
   const [registration, setRegistration] = useState<PlayerRegistration | null>(null);

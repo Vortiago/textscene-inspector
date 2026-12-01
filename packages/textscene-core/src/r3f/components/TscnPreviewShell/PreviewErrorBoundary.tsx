@@ -4,22 +4,23 @@
  * `<ErrorBoundary>` instead. `resetKeys`, not a `key` remount, clears the error on a new `SceneGraph`, so a reparse
  * keeps the viewport camera state.
  */
-import type { ReactNode } from 'react';
-import { useWrittenGraph } from '../../contexts/HierarchyContext.js';
+import { useSyncExternalStore, type ReactNode } from 'react';
+import type { Scene } from '../../../scene/openScene.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
 import styles from './TscnPreviewShell.module.css';
 
 interface PreviewErrorBoundaryProps {
+  scene: Scene;
   children: ReactNode;
   /** Fired with each caught error, and with null when the viewport renders again. */
   onViewportErrorChange?: (error: Error | null) => void;
 }
 
-export function PreviewErrorBoundary({ children, onViewportErrorChange }: PreviewErrorBoundaryProps) {
-  const sceneGraph = useWrittenGraph();
+export function PreviewErrorBoundary({ scene, children, onViewportErrorChange }: PreviewErrorBoundaryProps) {
+  const written = useSyncExternalStore(scene.subscribe, scene.written);
   return (
     <ErrorBoundary
-      resetKeys={[sceneGraph]}
+      resetKeys={[written]}
       onError={(error) => onViewportErrorChange?.(error)}
       onReset={() => onViewportErrorChange?.(null)}
       fallback={(error, reset) => (

@@ -1,10 +1,11 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { SceneFile } from '../../scene/sceneFiles.js';
-import { useOptionalHierarchy } from './HierarchyContext.js';
-import { useSceneFiles } from '../hooks/useSceneFiles.js';
-import { withKey, withoutKey } from '../../utils/keySet.js';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import type { Scene } from '../../../scene/openScene.js';
+import type { SceneFile } from '../../../scene/sceneFiles.js';
+import { useSceneFiles } from '../../hooks/useSceneFiles.js';
+import { withKey, withoutKey } from '../../../utils/keySet.js';
 
-export interface MissingResourcesContextValue {
+/** The rows of the Resources tab, which the shell keeps while the tab is closed. */
+export interface ResourceRows {
   /** The scene's files whose state is `missing`, by path. */
   missingFiles: readonly SceneFile[];
   /** Files that loaded after the scene gave them as missing. */
@@ -12,29 +13,14 @@ export interface MissingResourcesContextValue {
   removeUploaded: (path: string) => void;
 }
 
-const NOOP: MissingResourcesContextValue = {
-  missingFiles: [],
-  uploadedPaths: new Set(),
-  removeUploaded: () => {},
-};
-
-const MissingResourcesContext = createContext<MissingResourcesContextValue>(NOOP);
-MissingResourcesContext.displayName = 'MissingResourcesContext';
-
-export function MissingResourcesProvider({ children }: { children: ReactNode }) {
-  const files = useSceneFiles(useOptionalHierarchy()?.scene);
+export function useResourceRows(scene: Scene): ResourceRows {
+  const files = useSceneFiles(scene);
   const missingFiles = useMissingRows(files);
   const [uploadedPaths, removeUploaded] = useUploadedPaths(files, missingFiles);
-  const value = useMemo<MissingResourcesContextValue>(
+  return useMemo(
     () => ({ missingFiles, uploadedPaths, removeUploaded }),
     [missingFiles, uploadedPaths, removeUploaded]
   );
-
-  return <MissingResourcesContext.Provider value={value}>{children}</MissingResourcesContext.Provider>;
-}
-
-export function useMissingResources(): MissingResourcesContextValue {
-  return useContext(MissingResourcesContext);
 }
 
 /** The missing files, each kept as it last failed while it loads again, so no row blinks out on a reload. */

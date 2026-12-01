@@ -1,4 +1,4 @@
-import { useSyncExternalStore, useId, useMemo, type ReactNode } from 'react';
+import { useSyncExternalStore, useId, useMemo, useState, type ReactNode } from 'react';
 import type { Scene } from '../scene/openScene.js';
 import { useSceneLoader } from './sceneResourcePipeline.js';
 import './sceneLiveTree.js';
@@ -14,7 +14,10 @@ interface TscnSceneProviderProps {
 export function TscnSceneProvider({ scene, children }: TscnSceneProviderProps) {
   const panelId = useId();
   const { sceneGraph, error } = useSyncExternalStore(scene.subscribe, scene.parse);
-  if (error) throw new Error(`expected the text of a .tscn scene, got: ${error}`);
+  const [drawnScene, setDrawnScene] = useState<Scene | null>(null);
+  if (!error && drawnScene !== scene) setDrawnScene(scene);
+  // A text that fails after one that parsed draws nothing and keeps the view, so a typo keeps the camera.
+  if (error && drawnScene !== scene) throw new Error(`expected the text of a .tscn scene, got: ${error}`);
   const hierarchyValue = useMemo(() => ({ sceneGraph, panelId, scene }), [sceneGraph, panelId, scene]);
   const withProviders = viewProviders({
     hierarchyValue,

@@ -5,11 +5,6 @@ import type { Scene } from '../../../scene/openScene.js';
 import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
 import { useAnimationTransport } from '../../contexts/AnimationTransportContext.js';
 import { useExpandedRowActions } from './expandedRows.js';
-import {
-  UNWRITTEN_PATH_STORE,
-  useOptionalSelection,
-  useSelectedNodePathStore,
-} from '../../contexts/SelectionContext.js';
 import { useExternalStoreValue } from '../../hooks/createExternalStore.js';
 import { livePathOfNode, livePathsOf, nodeAtLivePath } from './rootWindow.js';
 
@@ -118,11 +113,9 @@ export function usePreviewSelection(): PreviewSelection | null {
   return useContext(PreviewSelectionContext);
 }
 
-/** Selects the node at a live path: through the shell inside one, else in the panel alone. */
+/** Selects the node at a live path through the shell. Outside one, nothing hears it. */
 export function useSelectPath(): (path: string | null) => void {
-  const preview = usePreviewSelection();
-  const panel = useOptionalSelection();
-  return preview?.selectPath ?? panel?.setSelectedNodePath ?? NO_SELECT;
+  return usePreviewSelection()?.selectPath ?? NO_SELECT;
 }
 
 const NO_SELECT = (): void => {};
@@ -162,13 +155,9 @@ export function useOutlinedNode(): NodeHandle | null {
   return hovered ?? preview?.selected ?? null;
 }
 
-/** The live path of the selected node: the shell's selection inside one, else the panel's alone. */
+/** The live path of the shell's selected node. Null outside a shell. */
 export function useSelectedPath(): string | null {
-  const preview = usePreviewSelection();
-  const panelStore = useSelectedNodePathStore();
-  // Inside a shell that store holds what the view outlines, a hovered row too, so it reads none.
-  const panelPath = useExternalStoreValue(preview ? UNWRITTEN_PATH_STORE : panelStore);
-  return preview ? preview.selectedPath : panelPath;
+  return usePreviewSelection()?.selectedPath ?? null;
 }
 
 const NO_HOVER = createExternalStore<NodeHandle | null>(null);

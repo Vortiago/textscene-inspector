@@ -5,7 +5,6 @@ import type { Scene } from '../scene/openScene.js';
 import type { NodeHandle } from '../scene/nodeHandle.js';
 import { TscnCanvas } from './TscnCanvas.js';
 import type { ViewportMode } from './viewportMode.js';
-import { TscnSceneProvider } from './TscnSceneProvider.js';
 import { assertCameraPath } from './viewCamera.js';
 import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
@@ -65,13 +64,11 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
   });
   const render = () =>
     root.render(
-      <TscnSceneProvider scene={scene}>
-        <ViewStatusProvider store={store}>
-          <EditorCamerasProvider cameras={cameras}>
-            <TscnCanvas {...current} />
-          </EditorCamerasProvider>
-        </ViewStatusProvider>
-      </TscnSceneProvider>
+      <ViewStatusProvider store={store}>
+        <EditorCamerasProvider cameras={cameras}>
+          <TscnCanvas scene={scene} {...current} />
+        </EditorCamerasProvider>
+      </ViewStatusProvider>
     );
   render();
   const answers = withEditorView(

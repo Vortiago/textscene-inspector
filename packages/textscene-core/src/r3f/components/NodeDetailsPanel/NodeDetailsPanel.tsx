@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useHierarchy } from '../../contexts/HierarchyContext.js';
+import type { Scene } from '../../../scene/openScene.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useUndrawnNode } from '../TscnPreviewShell/previewViewStatus.js';
@@ -10,15 +10,15 @@ import { useInspection } from './inspection.js';
 import styles from './NodeDetailsPanel.module.css';
 
 interface NodeDetailsPanelProps {
+  scene: Scene;
   /** Receives the node path as Godot's "Copy Node Path" writes it. Without it the Path row has no copy button. */
   onCopyNodePath?: (nodePath: string) => void;
 }
 
-export function NodeDetailsPanel({ onCopyNodePath }: NodeDetailsPanelProps) {
+export function NodeDetailsPanel({ scene, onCopyNodePath }: NodeDetailsPanelProps) {
   const path = useSelectedPath();
-  const { scene } = useHierarchy();
   const preview = usePreviewCamera();
-  const node = path === null || !scene ? null : nodeAtLivePath(scene, path);
+  const node = path === null ? null : nodeAtLivePath(scene, path);
   const inspection = useInspection(scene, node);
   const undrawn = useUndrawnNode(path ?? '');
 

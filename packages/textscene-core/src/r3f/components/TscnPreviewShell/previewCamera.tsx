@@ -1,6 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Scene } from '../../../scene/openScene.js';
-import { absolutePathOf } from '../../../scene/nodePathWalk.js';
 import { nodeAtLivePath } from './rootWindow.js';
 
 /** The Camera3D the shell's 3D view looks through, which the shell hands the view as `camera`. */
@@ -54,5 +53,8 @@ export function usePreviewCamera(): PreviewCamera | null {
 /** The view's `camera`: the previewed Camera3D's absolute path, in the tree yet or not. Null for none. */
 export function useViewCamera(): string | null {
   const camera = usePreviewCamera()?.camera ?? null;
-  return camera === null ? null : absolutePathOf(camera);
+  return camera === null ? null : `${ROOT_WINDOW_PATH}/${camera}`;
 }
+
+/** Godot names the root window `root` (scene_tree.cpp:2045), so a live path below it is absolute here. */
+const ROOT_WINDOW_PATH = '/root';

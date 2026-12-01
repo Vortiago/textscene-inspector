@@ -31,8 +31,8 @@ export type CanvasView = ViewAnswers & EditorViewAnswers;
 const GameView = lazy(() => import('./gameView/GameView.js').then((m) => ({ default: m.GameView })));
 
 export interface TscnCanvasProps extends Omit<HostSelectionProps, 'children'> {
-  /** The scene `openScene` gave. The entry requires it. Without it, the shell's view reads its provider. */
-  scene?: Scene;
+  /** The scene `openScene` gave. Every view of it shares its parse and its resource loader. */
+  scene: Scene;
   /** `3D` by default. A change replaces the stage, so one canvas is live. */
   mode?: ViewportMode;
   /** `false` draws only the frames a load, a settle or a capture needs. Without it, the host decides. */
@@ -78,7 +78,7 @@ export function TscnCanvas({
       {view}
     </HostSelection>
   );
-  return scene ? <TscnSceneProvider scene={scene}>{stage}</TscnSceneProvider> : stage;
+  return <TscnSceneProvider scene={scene}>{stage}</TscnSceneProvider>;
 }
 
 type ViewProps = Pick<

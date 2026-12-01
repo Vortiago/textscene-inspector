@@ -8,6 +8,7 @@ import { checkViewStatus, runViewStatusScenario, VIEW_STATUS_FIXTURE } from './v
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
 import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
+import { checkParseError, measureParseError, runParseErrorScenario } from './parseErrorScenario.mjs';
 import { checkDragPan2D, measureDragPan2D, runDragPan2DScenario } from './dragPan2DScenario.mjs';
 import { inkStats } from '../vscode/pixels.mjs';
 import { shardOf } from '../shards/shards.mjs';
@@ -156,6 +157,14 @@ export const SCENARIOS = [
     run: runZoomButtonsScenario,
     check: checkZoomButtons,
     measure: measureZoomButtons,
+  },
+  {
+    name: 'parse error',
+    title: 'parse error: a broken source text and its fix keep the 2D zoom',
+    seconds: 8,
+    run: runParseErrorScenario,
+    check: checkParseError,
+    measure: measureParseError,
   },
   {
     name: 'drag pan 2D',

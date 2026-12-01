@@ -9,9 +9,7 @@ import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import type { UndrawnNode } from '../../viewStatus/undrawnNodes';
 import { EMPTY_VIEW_STATUS } from '../../viewStatus/viewStatus';
 import { createExternalStore } from '../../../utils/externalStore';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
-import { SelectionProvider } from '../../contexts/SelectionContext';
-import { ExpandedRowsProvider } from '../TscnPreviewShell/expandedRows';
+import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';
 import { SceneTreeViewer, type SceneTreeViewerProps } from './SceneTreeViewer';
 import { rowsOf, treeReadOf, type TreeRow } from './treeRows';
@@ -19,7 +17,7 @@ import { rowsOf, treeReadOf, type TreeRow } from './treeRows';
 /** The files a scene of a tree test instances, by `res://` path: a text, bytes, or a load the test ends. */
 export type TreeFiles = Readonly<Record<string, string | ArrayBuffer | Promise<string>>>;
 
-export interface TreeOptions extends SceneTreeViewerProps {
+export interface TreeOptions extends Omit<SceneTreeViewerProps, 'scene'> {
   readonly files?: TreeFiles;
   /** What the shell's view reports it does not draw. */
   readonly undrawn?: readonly UndrawnNode[];
@@ -43,16 +41,12 @@ export async function renderSceneTree(
   const scene = openTreeScene(source, files, rootScenePath);
   const status = createExternalStore({ status: { ...EMPTY_VIEW_STATUS, undrawn }, round: 0 });
   const rendered = render(
-    <HierarchyProvider value={{ sceneGraph: scene.written(), panelId: 'p', scene }}>
-      <PreviewViewStatusProvider value={status}>
-        <SelectionProvider>
-          <ExpandedRowsProvider>
-            <SceneTreeViewer {...props} />
-            {beside}
-          </ExpandedRowsProvider>
-        </SelectionProvider>
-      </PreviewViewStatusProvider>
-    </HierarchyProvider>
+    <PreviewViewStatusProvider value={status}>
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} {...props} />
+        {beside}
+      </PanelProviders>
+    </PreviewViewStatusProvider>
   );
   await screen.findByRole('treeitem');
   return { scene, ...rendered };

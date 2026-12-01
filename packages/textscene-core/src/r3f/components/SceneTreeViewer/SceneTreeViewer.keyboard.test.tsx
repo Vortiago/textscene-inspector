@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, screen, fireEvent } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { useSelectedNodePath, useSelection } from '../../contexts/SelectionContext';
+import { useSelectPath, useSelectedPath } from '../TscnPreviewShell/previewSelection';
 import { renderSceneTree } from './sceneTree.testkit';
 
 /** A scene of `names` below one root, as Node3D, nested where `nested` is true. */
@@ -62,7 +62,7 @@ describe('<SceneTreeViewer> keyboard operability (#224)', () => {
   it('ArrowDown moves focus + selection to the next sibling row', async () => {
     let selectedNodePath: string | null = null;
     function Observer() {
-      selectedNodePath = useSelectedNodePath();
+      selectedNodePath = useSelectedPath();
       return null;
     }
     await renderExpanded(SIBLINGS, <Observer />);
@@ -164,13 +164,14 @@ describe('<SceneTreeViewer> keyboard operability (#224)', () => {
   it('keeps the tab stop on the root row while the selected node has no row', async () => {
     let select: (path: string) => void = () => undefined;
     function Selector() {
-      select = useSelection().setSelectedNodePath;
+      select = useSelectPath();
       return null;
     }
     await renderSceneTree(PARENT, { beside: <Selector /> });
     fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    act(() => select('Root/Child'));
 
-    act(() => select('Root/Child/Unlisted'));
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
 
     expect(rowFor('Root').tabIndex).toBe(0);
   });

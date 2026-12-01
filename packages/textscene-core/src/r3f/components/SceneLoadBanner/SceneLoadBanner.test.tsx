@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import '../../sceneLiveTree';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
 import { openScene } from '../../../scene/openScene';
 import { SceneLoadBanner } from './SceneLoadBanner';
 
@@ -49,11 +48,7 @@ function mount(files: Record<string, string>, source = MAIN) {
     provider: { loadResource: async (path) => files[path] ?? null },
     rootScenePath: 'res://main.tscn',
   });
-  render(
-    <HierarchyProvider value={{ sceneGraph: scene.parse().sceneGraph, panelId: 'p', scene }}>
-      <SceneLoadBanner />
-    </HierarchyProvider>
-  );
+  render(<SceneLoadBanner scene={scene} />);
   return scene;
 }
 

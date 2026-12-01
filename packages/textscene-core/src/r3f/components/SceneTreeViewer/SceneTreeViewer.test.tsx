@@ -2,10 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SceneTreeViewer } from './SceneTreeViewer';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
-import { SelectionProvider, useSelectedNodePath } from '../../contexts/SelectionContext';
-import { ExpandedRowsProvider, useExpandedPaths } from '../TscnPreviewShell/expandedRows';
-import { createSceneGraphFromTscnScene } from '../../../core/SceneGraph.testkit';
+import { useExpandedPaths } from '../TscnPreviewShell/expandedRows';
+import { useSelectedPath } from '../TscnPreviewShell/previewSelection';
+import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
 import { openTreeScene, renderSceneTree, rowAt } from './sceneTree.testkit';
 
 const ROOT_WITH_MESH = `[gd_scene format=3]
@@ -41,32 +40,25 @@ const MYSTERY = `[gd_scene format=3]
 `;
 
 describe('<SceneTreeViewer>', () => {
-  it('renders empty-state copy for a graph with no node', async () => {
+  it('renders empty-state copy for a scene with no node', async () => {
     const scene = openTreeScene('[gd_scene format=3]\n');
-    const sceneGraph = createSceneGraphFromTscnScene({ nodes: [] });
     render(
-      <HierarchyProvider value={{ sceneGraph, panelId: 'p', scene }}>
-        <SelectionProvider>
-          <ExpandedRowsProvider>
-            <SceneTreeViewer />
-          </ExpandedRowsProvider>
-        </SelectionProvider>
-      </HierarchyProvider>
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} />
+      </PanelProviders>
     );
     expect(await screen.findByText('No nodes to display')).toBeTruthy();
   });
 
-  it('renders a passive loading state when sceneGraph is null', () => {
+  it('renders a passive loading state until the tree read lands', async () => {
+    const scene = openTreeScene(ROOT_WITH_MESH);
     render(
-      <HierarchyProvider value={{ sceneGraph: null, panelId: 'p' }}>
-        <SelectionProvider>
-          <ExpandedRowsProvider>
-            <SceneTreeViewer />
-          </ExpandedRowsProvider>
-        </SelectionProvider>
-      </HierarchyProvider>
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} />
+      </PanelProviders>
     );
     expect(screen.getByText(/Loading scene/i)).toBeTruthy();
+    expect(await screen.findByText('Root')).toBeTruthy();
   });
 
   it('renders the root node name', async () => {
@@ -79,10 +71,10 @@ describe('<SceneTreeViewer>', () => {
     expect(within(rowAt('Root')!).getByTitle('Node3D').textContent).toBe('N3D');
   });
 
-  it('clicking a row sets selectedNodePath in SelectionContext', async () => {
+  it('clicking a row selects its node in the shell', async () => {
     let observed: string | null = 'sentinel';
     function Observer() {
-      observed = useSelectedNodePath();
+      observed = useSelectedPath();
       return null;
     }
     await renderSceneTree(ROOT_WITH_MESH, { beside: <Observer /> });

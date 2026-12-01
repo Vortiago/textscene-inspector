@@ -12,7 +12,6 @@ export type { LogAdapter } from './logger';
 export { isBinaryResourceType } from './resources/resourceProviderUtils';
 
 export {
-  useMissingResources,
   TscnPreviewShell,
   PENDING_CAPTURE,
   type PreviewCaptureState,

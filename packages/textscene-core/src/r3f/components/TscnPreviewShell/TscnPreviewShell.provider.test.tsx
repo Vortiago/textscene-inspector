@@ -1,15 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { TextShell } from './TscnPreviewShell.testkit';
+import type { Scene } from '../../../scene/openScene';
 import { EditableProvider } from '../../../resources/testing/hotReloadHarness';
 
 const HUD_PATH = 'res://hud.tscn';
 
+// The stub follows the provider through the scene's loader, as the view does.
 vi.mock('../../TscnCanvas', async () => {
-  const { useResource } = await import('../../../resources/useResource');
+  const { useSceneLoader } = await import('../../sceneResourcePipeline');
   return {
-    TscnCanvas: () => {
-      useResource('res://hud.tscn', 'scene');
+    TscnCanvas: ({ scene }: { scene: Scene }) => {
+      useSceneLoader(scene);
       return <div data-testid="canvas-stub" />;
     },
   };

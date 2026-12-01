@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useEffect } from 'react';
 import { act, render } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { PROJECT_FILE_PATH } from '../godot/project/project';
@@ -8,7 +9,7 @@ import { useResourceLoader } from '../resources/ResourceLoaderContext';
 import { TscnSceneProvider } from './TscnSceneProvider';
 import { TscnSceneContents } from './SceneContents';
 import { useSelection, useSelectedNodePath } from './contexts/SelectionContext';
-import { useHierarchy } from './contexts/HierarchyContext';
+import { useOptionalHierarchy } from './contexts/HierarchyContext';
 import { openScene } from '../scene/openScene';
 import { resourcePipelineOf } from './sceneResourcePipeline';
 
@@ -160,6 +161,28 @@ describe('<TscnSceneProvider>', () => {
     ).toThrow('expected the text of a .tscn scene');
   });
 
+  it('keeps its children through a text that holds no scene after one that does, as a typo mid-edit', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const scene = openScene({ source: BOX_SCENE, provider: emptyProvider() });
+    let mounts = 0;
+    function MountCounter() {
+      useEffect(() => {
+        mounts += 1;
+      }, []);
+      return null;
+    }
+    render(
+      <TscnSceneProvider scene={scene}>
+        <MountCounter />
+      </TscnSceneProvider>
+    );
+
+    act(() => scene.setSource('[this is { not valid tscn at all'));
+    act(() => scene.setSource(BOX_SCENE.replace('Cube', 'Box')));
+
+    expect(mounts).toBe(1);
+  });
+
   it('draws nothing for empty text, as the previewer does for an empty file', () => {
     expect(() =>
       render(
@@ -192,7 +215,7 @@ describe('<TscnSceneProvider>', () => {
     /** A child that records the scene graph and the resource loader it reads. */
     function contextProbe(seen: { graphs: Set<unknown>; loaders: Set<unknown> }) {
       return function ContextProbe() {
-        seen.graphs.add(useHierarchy().sceneGraph);
+        seen.graphs.add(useOptionalHierarchy()?.sceneGraph);
         seen.loaders.add(useResourceLoader());
         return null;
       };

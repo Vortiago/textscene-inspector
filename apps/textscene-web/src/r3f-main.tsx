@@ -4,6 +4,7 @@ import {
   useMemo,
   useReducer,
   useState,
+  useSyncExternalStore,
   type ChangeEvent,
   type CSSProperties,
 } from 'react';
@@ -43,6 +44,8 @@ function missingFilesOf(scene: Scene | null): ReadonlySet<string> {
   const files = scene?.files() ?? [];
   return new Set(files.filter((file) => file.state === 'missing').map((file) => file.path));
 }
+
+const subscribeToNothing = (): (() => void) => () => {};
 
 /**
  * A browser refuses the write outside a secure context or without permission: that is logged, not
@@ -110,6 +113,10 @@ export function R3FApp() {
     fixtureFileToRes(renderedFixtureFile || uploadedTscnName || 'empty.tscn', resourceRoot)
   );
   const [selected, select] = useNodeSelection(scene);
+  const missingCount = useSyncExternalStore(
+    scene?.subscribe ?? subscribeToNothing,
+    () => missingFilesOf(scene).size
+  );
   useEffect(() => {
     if (scene) exposeScene(scene, select);
   }, [scene, select]);
@@ -312,6 +319,7 @@ export function R3FApp() {
                 paneVisible={sourcePane.visible}
                 onTogglePane={toggleSourcePane}
                 problemBadge={problemBadge}
+                missingCount={missingCount}
               />
             }
           />

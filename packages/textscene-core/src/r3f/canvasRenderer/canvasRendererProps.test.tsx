@@ -7,6 +7,7 @@ import { Canvas, useThree } from '@react-three/fiber';
 import { World2DCanvas } from '../world2D/World2DCanvas';
 import { createExternalStore } from '../../utils/externalStore';
 import { TscnCanvas } from '../TscnCanvas';
+import { openScene } from '../../scene/openScene';
 import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from './canvasRendererProps';
 
 // happy-dom creates no WebGL context, so each canvas test reads the props its `<Canvas>` receives.
@@ -15,8 +16,14 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
   Canvas: vi.fn(() => null),
 }));
 
+const openRoot = () =>
+  openScene({
+    source: '[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n',
+    provider: { loadResource: async () => null },
+  });
+
 const CANVASES: [string, () => ReactElement][] = [
-  ['TscnCanvas', () => <TscnCanvas />],
+  ['TscnCanvas', () => <TscnCanvas scene={openRoot()} />],
   [
     'World2DCanvas',
     () => (
