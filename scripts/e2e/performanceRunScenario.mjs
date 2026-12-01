@@ -1,4 +1,3 @@
-/** Records a run from the Performance panel and reads the GitHub issue its Send link fills in. */
 import { PERFORMANCE_TESTIDS, SHOW_PERFORMANCE_STORAGE_KEY } from '../visual/preview/appContract.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
@@ -12,6 +11,7 @@ const RECORD_TIMEOUT_MS = 90_000;
 /* global window */
 // `window` exists only in the browser that runs the init script.
 
+/** Records a run from the Performance panel, and answers the issue link its Send offers. */
 export async function runPerformanceRunScenario(browser, baseUrl) {
   const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: PERFORMANCE_RUN_FIXTURE,
@@ -23,9 +23,8 @@ export async function runPerformanceRunScenario(browser, baseUrl) {
   const send = panel.getByRole('link', { name: 'Send to GitHub' });
   const failure = panel.getByRole('alert');
   await send.or(failure).waitFor({ timeout: RECORD_TIMEOUT_MS });
-  const isSent = (await send.count()) > 0;
-  const issueUrl = isSent ? await send.getAttribute('href') : null;
-  const reason = isSent ? null : await failure.textContent();
+  const issueUrl = (await send.count()) > 0 ? await send.getAttribute('href') : null;
+  const reason = issueUrl ? null : await failure.textContent();
   await context.close();
   return { issueUrl, reason, diagnostics };
 }

@@ -1,25 +1,30 @@
 import type { DrawStats, FrameRecording, FrameTimings, GpuSpread, StepStats } from '../frameStats.js';
 import type { RecordedDevice } from '../recordedDevice.js';
+import { formatCount, formatGpuMs, formatMs, PENDING } from '../formatTimes.js';
 
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
 /** GitHub answers a longer new-issue URL with an error page, so a run's draws shrink to fit. */
 export const MAX_ISSUE_URL_LENGTH = 8000;
 
-/** A time whose GPU result has not arrived, as the Performance panel shows it. */
-const PENDING = '–';
-
 /** A new-issue link of the project's repository, filled in with `recordings` as tables. */
 export function runIssueUrl(recordings: readonly FrameRecording[]): string {
   const title = runTitle(recordings[0]!);
-  const draws = recordings.map((recording) => recording.draws?.length ?? 0);
-  let url = issueUrl(title, runBody(recordings, draws));
-  while (url.length > MAX_ISSUE_URL_LENGTH && draws.some((count) => count > 0)) {
-    const longest = draws.indexOf(Math.max(...draws));
-    draws[longest] = Math.floor(draws[longest]! * 0.8);
-    url = issueUrl(title, runBody(recordings, draws));
+  const urlShowing = (drawsShown: number) => issueUrl(title, runBody(recordings, drawsShown));
+  const mostDraws = Math.max(...recordings.map((recording) => recording.draws?.length ?? 0));
+  return urlShowing(mostDrawsThatFit(urlShowing, mostDraws));
+}
+
+/** The most draws a view shows while the URL fits, by a binary search from 0 to `mostDraws`. */
+function mostDrawsThatFit(urlShowing: (drawsShown: number) => string, mostDraws: number): number {
+  let fits = 0;
+  let tooMany = mostDraws + 1;
+  while (tooMany - fits > 1) {
+    const middle = Math.floor((fits + tooMany) / 2);
+    if (urlShowing(middle).length <= MAX_ISSUE_URL_LENGTH) fits = middle;
+    else tooMany = middle;
   }
-  return url;
+  return fits;
 }
 
 function issueUrl(title: string, body: string): string {
@@ -30,11 +35,9 @@ function runTitle({ device, fps }: FrameRecording): string {
   return `Performance run: ${device.gpu ?? 'unnamed GPU'}, ${fps.toFixed(1)} FPS`;
 }
 
-/** Each recording's section, with the first `drawsShown[i]` draws of recording `i`. */
-function runBody(recordings: readonly FrameRecording[], drawsShown: readonly number[]): string {
-  return recordings
-    .map((recording, index) => viewSection(recording, index + 1, drawsShown[index]!))
-    .join('\n');
+/** Each recording's section, with at most `drawsShown` of its draws. */
+function runBody(recordings: readonly FrameRecording[], drawsShown: number): string {
+  return recordings.map((recording, index) => viewSection(recording, index + 1, drawsShown)).join('\n');
 }
 
 function viewSection(recording: FrameRecording, view: number, drawsShown: number): string {
@@ -45,16 +48,16 @@ function viewSection(recording: FrameRecording, view: number, drawsShown: number
     '',
     `- Page: ${device.url}`,
     `- GPU: ${device.gpu ?? 'unnamed'}, ${width}×${height} at pixel ratio ${pixelRatio}`,
-    `- ${ms(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${ms(recording.cpuMs)} ms`,
+    `- ${formatMs(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${formatMs(recording.cpuMs)} ms`,
     `- ${gpuTotalText(timings, recording.gpuSpread)}`,
     `- ${storedDepthText(device)}`,
-    `- ${count(recording.drawCallsPerFrame)} draws, ${count(timings.uploadsPerFrame)} texture uploads a frame`,
+    `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame`,
     '',
     ...stepTable(timings.steps),
   ];
   if (recording.draws) {
-    lines.push('', `A second recording of ${recording.frames} frames timed each draw.`, '');
-    lines.push(...drawTable(recording.draws, drawsShown));
+    const note = `A second recording of ${recording.frames} frames timed each draw.`;
+    lines.push('', note, '', ...drawTable(recording.draws, drawsShown));
   }
   return `${lines.join('\n')}\n`;
 }
@@ -65,7 +68,7 @@ function stepTable(steps: readonly StepStats[]): string[] {
     '|---|--:|--:|--:|--:|',
     ...steps.map(
       (step) =>
-        `| ${step.step} | ${ms(step.cpuMs)} | ${gpuMs(step.gpuMs)} | ${count(step.drawCallsPerFrame)} | ${count(step.runsPerFrame)} |`
+        `| ${step.step} | ${formatMs(step.cpuMs)} | ${formatGpuMs(step.gpuMs)} | ${formatCount(step.drawCallsPerFrame)} | ${formatCount(step.runsPerFrame)} |`
     ),
   ];
 }
@@ -73,10 +76,10 @@ function stepTable(steps: readonly StepStats[]): string[] {
 /** The first `shown` of `draws`, slowest first, and a count of the rest. */
 function drawTable(draws: readonly DrawStats[], shown: number): string[] {
   const rows = draws.slice(0, shown).map((draw) => {
-    const spread = draw.gpuSpread;
-    const median = spread ? ms(spread.medianMs) : PENDING;
-    const high = spread ? ms(spread.highMs) : PENDING;
-    return `| ${draw.step} | ${draw.object} | ${draw.material} | ${gpuMs(draw.gpuMs)} | ${median} | ${high} | ${count(draw.callsPerFrame)} |`;
+    const [median, high] = draw.gpuSpread
+      ? [formatMs(draw.gpuSpread.medianMs), formatMs(draw.gpuSpread.highMs)]
+      : [PENDING, PENDING];
+    return `| ${draw.step} | ${draw.object} | ${draw.material} | ${formatGpuMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
   });
   const leftOut = draws.length - rows.length;
   return [
@@ -87,9 +90,9 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
   ];
 }
 
-function gpuTotalText({ hasGpuTimer, gpuMs: total }: FrameTimings, spread: GpuSpread | null): string {
+function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings, spread: GpuSpread | null): string {
   if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
-  return `GPU ${gpuMs(total)} ms${spreadText(spread)}`;
+  return `GPU ${formatGpuMs(gpuMs)} ms${spreadText(spread)}`;
 }
 
 function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {
@@ -106,18 +109,5 @@ function yesNo(isPresent: boolean): string {
 
 function spreadText(spread: GpuSpread | null): string {
   if (!spread) return '';
-  return ` (median ${ms(spread.medianMs)}, 10th ${ms(spread.lowMs)}, 90th ${ms(spread.highMs)})`;
-}
-
-function ms(value: number): string {
-  return value.toFixed(2);
-}
-
-function gpuMs(value: number | null): string {
-  return value === null ? PENDING : ms(value);
-}
-
-/** A per-frame count, with one decimal only where the frames differ. */
-function count(perFrame: number): string {
-  return String(Number(perFrame.toFixed(1)));
+  return ` (median ${formatMs(spread.medianMs)}, 10th ${formatMs(spread.lowMs)}, 90th ${formatMs(spread.highMs)})`;
 }

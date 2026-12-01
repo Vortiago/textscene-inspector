@@ -13,7 +13,7 @@ type Run =
 export function RunSender({ record }: { record: () => Promise<FrameRecording[]> }) {
   const [run, setRun] = useState<Run>({ state: 'idle' });
 
-  const recordRun = () => {
+  const startRecording = () => {
     setRun({ state: 'recording' });
     record().then(
       (recordings) => setRun({ state: 'recorded', issueUrl: runIssueUrl(recordings) }),
@@ -30,7 +30,7 @@ export function RunSender({ record }: { record: () => Promise<FrameRecording[]> 
           Send to GitHub
         </a>
       )}
-      <button type="button" disabled={run.state === 'recording'} onClick={recordRun}>
+      <button type="button" disabled={run.state === 'recording'} onClick={startRecording}>
         {recordLabel(run)}
       </button>
       {run.state === 'failed' && <p role="alert">{run.reason}</p>}

@@ -1,23 +1,8 @@
 import type { ReactNode } from 'react';
 import type { FrameStats, FrameTimings } from './frameStats.js';
+import { formatCount, formatGpuMs, formatMs, PENDING } from './formatTimes.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
 import styles from './PerformancePanel.module.css';
-
-/** A GPU time whose result has not arrived yet. */
-const PENDING = '–';
-
-function formatMs(ms: number): string {
-  return ms.toFixed(2);
-}
-
-/** A per-frame count, with one decimal only where the window's frames differ. */
-function formatCount(perFrame: number): string {
-  return String(Number(perFrame.toFixed(1)));
-}
-
-function formatGpuMs(ms: number | null): string {
-  return ms === null ? PENDING : formatMs(ms);
-}
 
 function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings): string {
   if (!hasGpuTimer) return 'GPU n/a';
@@ -28,14 +13,8 @@ function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings): string {
 export function PerformancePanel({ stats, controls }: { stats: FrameStats | null; controls?: ReactNode }) {
   return (
     <div className={styles.panel} data-testid={PERFORMANCE_TESTIDS.overlay}>
-      {stats ? (
-        <>
-          <WindowStats stats={stats} />
-          {controls}
-        </>
-      ) : (
-        'Measuring…'
-      )}
+      {stats ? <WindowStats stats={stats} /> : 'Measuring…'}
+      {stats && controls}
     </div>
   );
 }

@@ -1,10 +1,10 @@
-/* The panel takes no pointer events, so its controls take them back. */
 .sender {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--tsi-space-2, 0.5rem);
   margin-top: var(--tsi-space-1, 0.25rem);
+  /* The panel takes no pointer events, so its controls take them back. */
   pointer-events: auto;
 }
 
