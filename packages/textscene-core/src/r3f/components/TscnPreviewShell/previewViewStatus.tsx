@@ -59,16 +59,12 @@ PreviewViewStatusContext.displayName = 'PreviewViewStatusContext';
 
 export const PreviewViewStatusProvider = PreviewViewStatusContext.Provider;
 
-/** The entry of the node at the live path `livePath`: an entry names its node by `get_path`. */
-function undrawnNodeAt(undrawn: readonly UndrawnNode[], livePath: string): UndrawnNode | null {
-  const path = `${ROOT_WINDOW_PATH}/${livePath}`;
-  return undrawn.find((node) => node.path === path) ?? null;
-}
-
 /** What the shell's view holds of the node at the live path `livePath` and does not draw, or null. */
 export function useUndrawnNode(livePath: string): UndrawnNode | null {
   const store = useContext(PreviewViewStatusContext);
-  return useHeardSelection(store, (status) => (status ? undrawnNodeAt(status.undrawn, livePath) : null));
+  // An entry names its node by `get_path`.
+  const path = `${ROOT_WINDOW_PATH}/${livePath}`;
+  return useHeardSelection(store, (status) => status?.undrawn.find((node) => node.path === path) ?? null);
 }
 
 /** The count of the view's last settle of `scene`, held while it settles again. Zero with no view. */

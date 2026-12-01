@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { Scene, SceneFile } from '../../renderer.js';
-import { useSceneFiles } from '../sceneReads/sceneFiles.js';
+import { useSceneFiles } from '@textscene/utils/sceneRead';
 import { withKey, withoutKey } from '@textscene/utils/keySet';
 
 /** The rows of the Resources tab, which the shell keeps while the tab is closed. */

@@ -4,7 +4,7 @@ import { useSceneLoader } from './sceneResourcePipeline.js';
 import './sceneLiveTree.js';
 import { SceneChangeResetter } from './SceneChangeResetter.js';
 import { viewProviders } from './viewProviders.js';
-import { useSceneFiles } from './hooks/useSceneFiles.js';
+import { useSceneFiles } from '@textscene/utils/sceneRead';
 
 interface TscnSceneProviderProps {
   /** Every view of the scene shares its parse and its resource loader. */

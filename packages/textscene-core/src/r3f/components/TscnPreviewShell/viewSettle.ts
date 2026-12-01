@@ -44,7 +44,7 @@ export function useViewSettle(
   return !isPending && isAnswerCurrent ? answer.settle : PENDING;
 }
 
-function reasonOf(error: unknown): string {
+export function reasonOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 

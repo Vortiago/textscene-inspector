@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
 import type { NodeHandle, Scene } from '../../renderer.js';
 import * as logger from '@textscene/utils/logger';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { useLandedRead, type LandingRead } from '@textscene/utils/sceneRead';
 import { instancedScenePath } from './formatters/base/instanceSection.js';
 import { formatterOf } from './formatters/index.js';
@@ -14,11 +15,9 @@ export interface Inspection {
   readonly isCamera3D: boolean;
 }
 
-const NO_REVISION = () => () => undefined;
-
 /** Null until the first read of `node` lands. A write, a new text and a load each read it again. */
 export function useInspection(scene: Scene | undefined, node: NodeHandle | null): Inspection | null {
-  const revision = useSyncExternalStore(scene?.subscribe ?? NO_REVISION, () => scene?.revision() ?? 0);
+  const revision = useSyncExternalStore(scene?.subscribe ?? subscribeToNothing, () => scene?.revision() ?? 0);
   const start = useMemo(
     () =>
       scene && node ? (): LandingRead<Inspection> => ({ root: node, answer: inspect(scene, node) }) : null,

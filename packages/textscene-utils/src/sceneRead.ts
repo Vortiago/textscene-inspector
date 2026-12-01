@@ -74,6 +74,15 @@ export function useSceneSnapshot<S extends ReadableScene, T>(
   return useSyncExternalStore(scene?.subscribe ?? subscribeToNothing, snapshot, snapshot);
 }
 
+const NO_FILES: readonly never[] = [];
+
+/** `scene.files()`, rendered again on each change. No files without a scene. */
+export function useSceneFiles<F>(
+  scene: (ReadableScene & { files(): readonly F[] }) | undefined
+): readonly F[] {
+  return useSceneSnapshot(scene, (current) => current.files(), NO_FILES);
+}
+
 const rootOf = <N extends TreeNode>(scene: ReadableScene<N>): N | null => scene.getNodeOrNull('.');
 
 const shapeOfScene = (scene: ReadableScene | undefined): string => (scene ? shapeOf(rootOf(scene)) : '');
