@@ -1,5 +1,6 @@
 import { GodotError, ParseError, refusalOf, type ParseErrorCode } from './parseError.js';
-import { EXPECTED_TAG_OPEN, Tokens, ValueReader, type VariantReading } from './strToVar.js';
+import { ValueReader, type VariantReading } from './strToVar.js';
+import { EXPECTED_TAG_OPEN, Tokens } from './tokens.js';
 
 /** A field value as written: its source span, and the line Godot's counter stands on at its first token. */
 export interface TagField {

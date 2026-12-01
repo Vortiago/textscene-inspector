@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isEscapedNewline, readVariant, strToVar, Tokens, ValueReader, variantEnd } from './strToVar';
+import { readVariant, strToVar, ValueReader, variantEnd } from './strToVar';
+import { isEscapedNewline, Tokens } from './tokens';
 import { ParseError } from './parseError';
 import { varToStr } from './varToStr';
 import { VARIANT_TYPE as T } from './variantType';
