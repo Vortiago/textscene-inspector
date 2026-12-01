@@ -8,8 +8,15 @@ export interface ViewWork {
   textures: WorkCount;
   /** The font loads it peeked, and the glyph bitmaps its text runs wait on. */
   fonts: WorkCount;
+  /** The code imports its readers wait on. */
+  modules: WorkCount;
 }
 
 export function createViewWork(): ViewWork {
-  return { resources: createImmediateWorkCount(), textures: createWorkCount(), fonts: createWorkCount() };
+  return {
+    resources: createImmediateWorkCount(),
+    textures: createWorkCount(),
+    fonts: createWorkCount(),
+    modules: createWorkCount(),
+  };
 }

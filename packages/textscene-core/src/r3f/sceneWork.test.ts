@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { memoisedImport } from '../resources/memoisedImport';
 import { createViewWork } from '../resources/viewWork';
 import {
   describePendingWork,
@@ -32,19 +31,18 @@ describe('pending scene work', () => {
     );
   });
 
-  it('counts a code import in flight, so a sky shader that still loads keeps the view pending', async () => {
-    let land!: (module: object) => void;
-    const load = memoisedImport(() => new Promise<object>((resolve) => (land = resolve)));
+  it('counts a code import its own view waits on', () => {
     const work = createViewWork();
-    const landed = load();
-    const whileLoading = [pendingSceneWork(work).modules, isViewWorking(work)];
-    land({});
-    await landed;
-    expect([whileLoading, pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([
-      [1, true],
-      0,
-      false,
-    ]);
+    work.modules.begin();
+
+    expect([pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([1, true]);
+  });
+
+  it('counts no code import that only another view waits on', () => {
+    createViewWork().modules.begin();
+    const work = createViewWork();
+
+    expect([pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([0, false]);
   });
 
   it('names a pending module', () => {
@@ -84,9 +82,10 @@ describe('the work of a view', () => {
     work.resources.begin();
     work.textures.begin();
     work.fonts.begin();
+    work.modules.begin();
     await Promise.resolve();
 
-    expect(heard).toHaveLength(3);
+    expect(heard).toHaveLength(4);
   });
 
   it('tells a subscriber nothing once it unsubscribes', async () => {

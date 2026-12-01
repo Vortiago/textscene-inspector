@@ -1,4 +1,3 @@
-/** A lazy module loads once for every caller, counts as one pending load until it lands, and reads null before. */
 import { describe, expect, it } from 'vitest';
 import { act, render } from '@testing-library/react';
 import { ResourceLoader } from './ResourceLoader';
@@ -31,8 +30,10 @@ function mount(probe: PendingProbe, load: LazyImport<string>, seen: (string | nu
   );
 }
 
+const modulesPending = (probe: PendingProbe) => probe.work().modules.pending();
+
 describe('useLazyModule', () => {
-  it('reads null and counts one pending load until the module lands', async () => {
+  it('reads null and counts one pending module in its view until the module lands', async () => {
     const probe = createPendingProbe();
     const chunk = deferred<string>();
     const seen: (string | null)[] = [];
@@ -41,9 +42,9 @@ describe('useLazyModule', () => {
       memoisedImport(() => chunk.promise),
       seen
     );
-    expect([seen.at(-1), probe.pending()]).toEqual([null, 1]);
+    expect([seen.at(-1), modulesPending(probe)]).toEqual([null, 1]);
     await act(async () => chunk.resolve('module'));
-    expect([seen.at(-1), probe.pending()]).toEqual(['module', 0]);
+    expect([seen.at(-1), modulesPending(probe)]).toEqual(['module', 0]);
   });
 
   it('stops counting a module that fails to load, and keeps reading null', async () => {
@@ -56,7 +57,7 @@ describe('useLazyModule', () => {
       seen
     );
     await act(async () => chunk.reject(new Error('chunk lost')));
-    expect([seen.at(-1), probe.pending()]).toEqual([null, 0]);
+    expect([seen.at(-1), modulesPending(probe)]).toEqual([null, 0]);
   });
 
   it('reads a module that has already landed on the first render, with no pending load', async () => {
@@ -65,7 +66,28 @@ describe('useLazyModule', () => {
     await load();
     const seen: (string | null)[] = [];
     mount(probe, load, seen);
-    expect([seen[0], probe.pending()]).toEqual(['module', 0]);
+    expect([seen[0], modulesPending(probe)]).toEqual(['module', 0]);
+  });
+
+  it('counts the load in its own view only', async () => {
+    const reader = createPendingProbe();
+    const other = createPendingProbe();
+    const chunk = deferred<string>();
+    mount(
+      reader,
+      memoisedImport(() => chunk.promise),
+      []
+    );
+    render(
+      <ResourceLoaderProvider loader={new ResourceLoader()}>
+        <other.Probe />
+      </ResourceLoaderProvider>
+    );
+
+    const counts = [modulesPending(reader), modulesPending(other)];
+    await act(async () => chunk.resolve('module'));
+
+    expect(counts).toEqual([1, 0]);
   });
 
   it('counts no pending load for a module that has already failed', async () => {
@@ -74,7 +96,7 @@ describe('useLazyModule', () => {
     await load().catch(() => {});
     const seen: (string | null)[] = [];
     mount(probe, load, seen);
-    expect([seen[0], probe.pending()]).toEqual([null, 0]);
+    expect([seen[0], modulesPending(probe)]).toEqual([null, 0]);
   });
 });
 

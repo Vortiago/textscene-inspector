@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, renderHook } from '@testing-library/react';
 import { viewWrapper } from '../resources/testing/pendingProbe';
 import { memoisedImport } from '../resources/memoisedImport';
+import { useLazyModule } from '../resources/useLazyModule';
 import { useSceneAssetsSettled } from './useSceneAssetsSettled';
 
 function renderInView() {
@@ -28,14 +29,22 @@ describe('useSceneAssetsSettled', () => {
     expect(result.current).toBe(true);
   });
 
-  it('is pending while a code import loads, and settled once it lands', async () => {
-    const { result } = renderInView();
+  it('is pending while a code import of the view loads, and settled once it lands', async () => {
+    const view = viewWrapper();
     let land!: (module: object) => void;
-    const landed = memoisedImport(() => new Promise<object>((resolve) => (land = resolve)))();
+    const load = memoisedImport(() => new Promise<object>((resolve) => (land = resolve)));
+    const Reader = () => (useLazyModule(load), null);
+    const { result } = renderHook(() => useSceneAssetsSettled(), {
+      wrapper: ({ children }) => (
+        <view.wrapper>
+          <Reader />
+          {children}
+        </view.wrapper>
+      ),
+    });
     await noticed();
     expect(result.current).toBe(false);
-    land({});
-    await act(() => landed);
+    await act(async () => land({}));
     await noticed();
     expect(result.current).toBe(true);
   });

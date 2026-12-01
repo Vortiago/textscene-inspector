@@ -104,15 +104,15 @@ describe('every native quad primitive spreads useControlClipPlanes()', () => {
 async function meshesOf(tscn: string): Promise<THREE.Mesh[]> {
   const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
-  const { Probe, pending } = createPendingProbe();
+  const probe = createPendingProbe();
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack workspace="2d" loader={fake.loader} scene={parsed}>
-      <Probe />
+      <probe.Probe />
       <ControlCanvasLayer nodes={parsed.nodes} />
     </SceneStack>
   );
   // A run of the bundled font is a pending load until its outlines load.
-  await settlePendingLoads({ pending });
+  await settlePendingLoads(probe);
   const first = (renderer.scene as unknown as { children?: Array<{ instance?: THREE.Object3D }> })
     .children?.[0]?.instance;
   let root: THREE.Object3D | null | undefined = first;

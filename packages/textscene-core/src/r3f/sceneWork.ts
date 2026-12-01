@@ -1,5 +1,4 @@
 import type { ViewWork } from '../resources/viewWork.js';
-import { moduleWork } from '../resources/memoisedImport.js';
 import { subscribeToNothing } from '../utils/subscribeToNothing.js';
 
 export interface PendingSceneWork {
@@ -9,8 +8,6 @@ export interface PendingSceneWork {
   modules: number;
 }
 
-// Module imports count page-wide, not per view: one memoised import serves every view.
-
 /** Fills `into` when given, so a per-frame caller allocates nothing. */
 export function pendingSceneWork(
   work: ViewWork | null,
@@ -19,7 +16,7 @@ export function pendingSceneWork(
   into.resources = work?.resources.pending() ?? 0;
   into.textures = work?.textures.pending() ?? 0;
   into.fonts = work?.fonts.pending() ?? 0;
-  into.modules = work ? moduleWork.pending() : 0;
+  into.modules = work?.modules.pending() ?? 0;
   return into;
 }
 
@@ -31,7 +28,7 @@ export function pendingSceneWork(
 export function isViewWorking(work: ViewWork | null): boolean {
   return (
     work !== null &&
-    work.resources.pending() + work.textures.pending() + work.fonts.pending() + moduleWork.pending() > 0
+    work.resources.pending() + work.textures.pending() + work.fonts.pending() + work.modules.pending() > 0
   );
 }
 
@@ -42,7 +39,7 @@ export function isViewWorking(work: ViewWork | null): boolean {
  */
 export function subscribeSceneWork(work: ViewWork | null, onChange: () => void): () => void {
   if (!work) return subscribeToNothing();
-  const stops = [work.resources, work.textures, work.fonts, moduleWork].map((count) =>
+  const stops = [work.resources, work.textures, work.fonts, work.modules].map((count) =>
     count.subscribe(onChange)
   );
   return () => stops.forEach((stop) => stop());
