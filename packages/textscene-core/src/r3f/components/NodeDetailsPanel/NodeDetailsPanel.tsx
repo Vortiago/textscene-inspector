@@ -3,7 +3,7 @@ import type { Scene } from '../../../scene/openScene.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useUndrawnNode } from '../TscnPreviewShell/previewViewStatus.js';
-import { livePathOfNode, nodeAtLivePath } from '../TscnPreviewShell/rootWindow.js';
+import { livePathOfNode, nodeAtLivePath } from '../../../scene/rootWindow.js';
 import { spelledLiveNodePath } from '../../../utils/nodePath.js';
 import { PropertySection } from './PropertySection.js';
 import { useInspection } from './inspection.js';

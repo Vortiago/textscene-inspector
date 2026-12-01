@@ -4,7 +4,7 @@ import type { ParseResult } from '../../../scene/parseScene.js';
 import type { Scene } from '../../../scene/openScene.js';
 import type { ViewportMode } from '../../viewportMode.js';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import { useSceneAnswer } from './sceneRead.js';
+import { useSceneAnswer } from '../../sceneRead.js';
 
 /** The root's class picks the workspace once per scene (ADR-0006), an instanced root its sub-scene's. */
 export function WorkspaceAutoSelect({ scene }: { scene: Scene }) {

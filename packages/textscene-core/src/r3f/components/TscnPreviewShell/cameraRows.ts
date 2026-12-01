@@ -4,7 +4,7 @@ import type { CameraState } from '../../../scene/viewportCameras.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
 import * as logger from '../../../logger.js';
-import { nodeAtLivePath } from './rootWindow.js';
+import { nodeAtLivePath } from '../../../scene/rootWindow.js';
 
 /** A camera of the scene as the panel lists it: its state, its node and its kind. */
 export interface CameraRow extends CameraState {

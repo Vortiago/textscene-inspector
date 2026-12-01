@@ -12,7 +12,8 @@ import { createSceneGraphFromTscnScene } from '../../../../core/SceneGraph.testk
 import { TscnParser } from '../../../../parser/TscnParser';
 import type { TscnNode, TscnScene } from '../../../../parser/types';
 import { useSelection, type SelectionContextValue } from '../../../../r3f/contexts/SelectionContext';
-import { useLiveSceneNodes } from '../../../../r3f/useLiveSceneTree';
+import { useSharedLiveTree } from '../../../../r3f/useLiveSceneTree';
+import { collectLiveNodes } from '../../../../r3f/testing/liveTreeNodes';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import { DispatchedScene } from '../../../../r3f/testing/DispatchedScene';
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
@@ -318,7 +319,10 @@ const everyNode = () => true;
 
 function Probe({ probe, children }: { probe: SceneTileProbe; children: ReactNode }) {
   probe.selection = useSelection();
-  probe.livePaths = useLiveSceneNodes(everyNode).map((entry) => entry.path);
+  const liveTree = useSharedLiveTree();
+  probe.livePaths = liveTree
+    ? collectLiveNodes(liveTree.roots, liveTree.ctx, everyNode).map((entry) => entry.path)
+    : [];
   return children;
 }
 
