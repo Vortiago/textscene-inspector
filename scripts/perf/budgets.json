@@ -381,10 +381,10 @@
     "sceneRenders": 0
   },
   "dungeon": {
-    "drawCalls": 607,
+    "drawCalls": 309,
     "steps": {
       "2D lights": {
-        "drawCalls": 298,
+        "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
@@ -403,10 +403,10 @@
     "sceneRenders": 0
   },
   "dungeon-translated": {
-    "drawCalls": 611,
+    "drawCalls": 322,
     "steps": {
       "2D lights": {
-        "drawCalls": 289,
+        "drawCalls": 0,
         "runs": 1
       },
       "Scene draw": {
@@ -574,7 +574,7 @@
     }
   },
   "depth-fog-orbit": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -582,7 +582,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -604,7 +604,7 @@
     }
   },
   "depth-fog-pan": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -612,7 +612,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -634,7 +634,7 @@
     }
   },
   "depth-fog-zoom": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -642,7 +642,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -664,7 +664,7 @@
     }
   },
   "depth-fog-freelook": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -672,7 +672,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
