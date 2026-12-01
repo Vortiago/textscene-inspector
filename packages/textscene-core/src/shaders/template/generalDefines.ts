@@ -14,7 +14,7 @@ const SH_SIZE = 16;
 
 /** `rendering/limits/opengl/max_renderable_lights` and the per-object limit (rendering_server.cpp:3840). */
 const MAX_RENDERABLE_LIGHTS = 32;
-export const MAX_LIGHTS_PER_OBJECT = 8;
+const MAX_LIGHTS_PER_OBJECT = 8;
 
 /** The forward renderers' lightmaps and material set (`render_forward_clustered.h:66-72`). */
 const forwardDefines = (...extra: readonly string[]) =>
