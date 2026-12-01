@@ -25,6 +25,8 @@ function useLastNonNull<T>(value: T | null): T | null {
 
 export function PreviewErrorBoundary({ scene, children, onViewportErrorChange }: PreviewErrorBoundaryProps) {
   const written = useLastNonNull(useSyncExternalStore(scene.subscribe, scene.written));
+  // No retry on a text that fails: the remounted view throws on it. A text that parses resets the boundary.
+  const isParsed = useSyncExternalStore(scene.subscribe, () => scene.parse().error === null);
   return (
     <ErrorBoundary
       resetKeys={[written]}
@@ -36,9 +38,11 @@ export function PreviewErrorBoundary({ scene, children, onViewportErrorChange }:
             <strong>The viewport crashed while rendering this scene.</strong>
           </p>
           <p className={styles.viewportCrashedDetail}>{error.message}</p>
-          <button type="button" onClick={reset}>
-            Try again
-          </button>
+          {isParsed && (
+            <button type="button" onClick={reset}>
+              Try again
+            </button>
+          )}
         </div>
       )}
     >
