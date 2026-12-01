@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Scene } from '../../../scene/openScene.js';
-import { absolutePathAt, nodeAtLivePath } from './rootWindow.js';
+import { absolutePathOf } from '../../../scene/nodePathWalk.js';
+import { nodeAtLivePath } from './rootWindow.js';
 
 /** The Camera3D the shell's 3D view looks through, which the shell hands the view as `camera`. */
 export interface PreviewCamera {
@@ -53,5 +54,5 @@ export function usePreviewCamera(): PreviewCamera | null {
 /** The view's `camera`: the previewed Camera3D's absolute path, in the tree yet or not. Null for none. */
 export function useViewCamera(): string | null {
   const camera = usePreviewCamera()?.camera ?? null;
-  return camera === null ? null : absolutePathAt(camera);
+  return camera === null ? null : absolutePathOf(camera);
 }
