@@ -178,7 +178,7 @@ function drawMesh(spec) {
       fog,
       directionalLights: lights,
     });
-    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows });
+    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows, directionalLights: lights });
   }
   const primitive = spec.primitive ?? 'triangles';
   const geometry = geometryOf(spec.mesh, primitive);

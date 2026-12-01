@@ -454,6 +454,15 @@ describe('the directional soft shadow specialisation', () => {
       'expected a render with drawsDirectionalSoftShadows'
     );
   });
+
+  it('refuses a render that names no directional lights, which the light passes key on (error case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const noLights = { drawsDirectionalSoftShadows: false } as unknown as Parameters<
+      typeof specialiseSpatial
+    >[1];
+
+    expect(() => specialiseSpatial(spatial, noLights)).toThrow('expected a render with directionalLights');
+  });
 });
 
 describe('the shadow quality specialisation', () => {

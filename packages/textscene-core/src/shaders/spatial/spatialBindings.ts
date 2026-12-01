@@ -176,6 +176,9 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
   if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
     throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
   }
+  if (!Array.isArray(render.directionalLights)) {
+    throw new Error(`expected a render with directionalLights, got ${JSON.stringify(render)}`);
+  }
   spatial.bindings.specialise?.(spatial, render);
 }
 
