@@ -5,7 +5,7 @@
  * uint16 atlas_x, uint16 atlas_y, uint16 alternative_tile.
  */
 
-import { warn } from '../../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { packedArrayLiteral } from '../../../../godot/variant/variantParser.js';
 import { int32Elements } from '../../../../godot/variant/packedInt32.js';
 import { decodeBase64Bytes, readPackedByteArrayLiteral } from '../../../../godot/variant/packedBytes.js';

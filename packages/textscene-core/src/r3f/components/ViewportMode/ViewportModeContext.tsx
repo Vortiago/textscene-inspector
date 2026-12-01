@@ -1,7 +1,6 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import { isBoolean, readPersisted } from '../../hooks/usePersistedState.js';
-import { DEFAULT_SHOW, withShown, type ViewShow } from '../../viewShow/viewShow.js';
-import { isViewportMode, type ViewportMode } from '../../viewportMode.js';
+import { isBoolean, readPersisted } from '@textscene/utils/usePersistedState';
+import type { ViewportMode, ViewShow } from '../../renderer.js';
 
 /**
  * The localStorage keys of the persisted viewport preferences. The shell
@@ -34,6 +33,30 @@ export interface PersistedViewport {
   mode: ViewportMode;
   show: Partial<ViewShow>;
   frameOnOpen: boolean;
+}
+
+/** The helpers a session that chose none sees. The grid is off, as the view's own default has it. */
+const DEFAULT_SHOW: ViewShow = {
+  grid: false,
+  gizmos: true,
+  collisions: false,
+  labels: true,
+  navigation: true,
+  previewSun: true,
+  previewEnvironment: true,
+  fog: true,
+  performance: false,
+};
+
+function isViewportMode(value: unknown): value is ViewportMode {
+  return value === '2D' || value === '3D' || value === 'in-game';
+}
+
+/** `given` over `show`, key by key. A key set to `undefined` keeps its value. */
+function withShown(show: ViewShow, given: Partial<ViewShow> | undefined): ViewShow {
+  const shown = { ...show };
+  for (const key of Object.keys(show) as (keyof ViewShow)[]) shown[key] = given?.[key] ?? show[key];
+  return shown;
 }
 
 /** The preferences of a session that persisted none: 3D, the default helpers, Godot's fixed orbit. */

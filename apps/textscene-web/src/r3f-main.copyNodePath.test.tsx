@@ -2,11 +2,11 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 
-import { warn } from '@textscene/core/logger';
+import { warn } from '@textscene/utils/logger';
 import { R3FApp } from './r3f-main';
 
-vi.mock('@textscene/core/logger', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@textscene/core/logger')>()),
+vi.mock('@textscene/utils/logger', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/utils/logger')>()),
   warn: vi.fn(),
 }));
 

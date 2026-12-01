@@ -6,7 +6,7 @@
  */
 
 import { FLOATS_PER_VERTEX } from '../../../godot/math/vector';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { parsePackedInt32Arrays, parsePackedVector3Array } from '../../shapes/packedArray';
 import { drawableNavigationPolygons } from '../polygonIndices';
 import type { NavigationMeshData } from './types';

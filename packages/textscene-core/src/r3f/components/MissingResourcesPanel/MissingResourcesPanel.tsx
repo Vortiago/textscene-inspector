@@ -1,7 +1,7 @@
 import type { ChangeEvent } from 'react';
 import type { ResourceRows } from './resourceRows.js';
-import type { SceneFile } from '../../../scene/sceneFiles.js';
-import { failureChainText } from '../../../resources/loadFailure/failureText.js';
+import type { SceneFile } from '../../renderer.js';
+import { failureChainText } from './failureText.js';
 import styles from './MissingResourcesPanel.module.css';
 
 export interface MissingResourcesPanelProps {

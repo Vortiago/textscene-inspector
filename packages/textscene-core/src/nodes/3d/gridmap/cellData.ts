@@ -5,7 +5,7 @@
  * the cell int packs the item id (bits 0-15) and an orientation 0-23 (bits 16-20).
  */
 
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { toInt16, toUint32 } from '../../../godot/variant/intWidth.js';
 import { dictCallField } from '../../../godot/variant/variantParser.js';

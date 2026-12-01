@@ -1,7 +1,7 @@
 /** External-resource metadata, looked up by id or by path. */
 
 import type { ExtResource } from '../parser/types';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { simplifyResPath } from '../godot/string/string.js';
 
 export class MetadataStore {

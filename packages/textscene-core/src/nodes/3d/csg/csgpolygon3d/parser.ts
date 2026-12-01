@@ -5,7 +5,7 @@ import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
 import { finishCsgParse } from '../sharedParser';
 import { boolOr, floatOr, intOr } from '../../../../parser/valueParsers';
 import { parsePackedVector2Array } from '../../../../resources/shapes/packedArray';
-import { warn } from '../../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { CSGPolygon3DProperties } from './types';
 
 /**

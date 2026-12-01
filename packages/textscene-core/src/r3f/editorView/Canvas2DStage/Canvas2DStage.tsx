@@ -18,7 +18,7 @@ import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../..
 import { useEditorCamera2D } from '../editorCamera/useEditorCamera2D.js';
 import type { CameraView2D } from '../editorCamera/editorCamera2D.js';
 import { createLateReader } from './lateReader.js';
-import { isBoolean, readPersisted } from '../../hooks/usePersistedState.js';
+import { isBoolean, readPersisted } from '@textscene/utils/usePersistedState';
 import {
   clampWheelNotches,
   isGesturePointer,
@@ -36,8 +36,8 @@ import { createEditRects, EditRectsProvider } from '../../editRect/editRects.js'
 import { useViewFocus } from '../viewFocus.js';
 import { FocusSelection2D, Stage2DProvider, type Stage2D } from './FocusSelection2D.js';
 import type { StageView } from '../../world2D/stageView.js';
-import { createExternalStore } from '../../../utils/externalStore.js';
-import { useExternalStoreValue } from '../../hooks/createExternalStore.js';
+import { createExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { Rect2 } from '../../../godot/math/rect2.js';
 import styles from './Canvas2DStage.module.css';
 

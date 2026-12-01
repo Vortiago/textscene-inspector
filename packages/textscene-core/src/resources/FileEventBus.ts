@@ -4,7 +4,7 @@
  */
 
 import type { ResourceProvider } from './ResourceProvider.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { resourceSliceRegistry } from './sliceRegistration.js';
 
 export type FileData = ArrayBuffer | string;

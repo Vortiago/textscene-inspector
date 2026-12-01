@@ -1,4 +1,4 @@
-import { createExternalStore } from '../../utils/externalStore.js';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import type { RgbaImage } from '../../utils/encodePng.js';
 import {
   describePendingWork,

@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useDismissable } from '../../hooks/useDismissable.js';
-import { useGlobalShortcut } from '../../hooks/useGlobalShortcut.js';
-import type { ControlsHelp } from '../../editorView/controlsHelp.js';
+import { useDismissable } from '../hooks/useDismissable.js';
+import { useGlobalShortcut } from '../hooks/useGlobalShortcut.js';
+import type { CanvasView } from '../../renderer.js';
 import styles from './ViewportControlsHelp.module.css';
+
+type EditorControlsHelp = CanvasView['controlsHelp'];
 
 interface ViewportControlsHelpProps {
   mode: '2D' | '3D';
   /** The view's bindings for `mode`. */
-  help: ControlsHelp;
+  help: EditorControlsHelp[keyof EditorControlsHelp];
 }
 
 export function ViewportControlsHelp({ mode, help }: ViewportControlsHelpProps) {

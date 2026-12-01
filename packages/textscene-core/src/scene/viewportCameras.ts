@@ -1,6 +1,6 @@
 import { nodeDefaultText } from '../godot/classdb/nodeDefault.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { TreeCamera } from './sceneRuntime.js';
 
 /** What the cameras read of the scene. */

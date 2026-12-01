@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { PENDING_CAPTURE, previewCaptureStateOf, type PreviewCaptureState } from './previewCaptureState.js';
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import type { ViewAnswers } from './previewCaptureState.js';
 import type { ViewSettle } from './viewSettle.js';
 
 interface CaptureStateReporterProps {

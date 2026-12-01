@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { createExternalStore } from '../../utils/externalStore.js';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import type { FreelookControl, FreelookState } from './freelook.js';
 
 interface FreelookSlot {

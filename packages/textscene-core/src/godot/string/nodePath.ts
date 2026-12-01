@@ -52,6 +52,20 @@ export function simplifiedNames(names: readonly string[]): string[] {
   return kept;
 }
 
+/** `NodePath::rel_path_to` (node_path.cpp:261-307), empty where either path is not absolute. */
+export function relPathTo(from: string, to: string): string {
+  if (!from.startsWith('/') || !to.startsWith('/')) return '';
+  const colon = to.indexOf(':');
+  const subnames = colon === -1 ? '' : to.slice(colon);
+  const fromNames = nodePathWalkNames(from);
+  const toNames = nodePathWalkNames(to);
+  let common = 0;
+  while (common < fromNames.length && common < toNames.length && fromNames[common] === toNames[common])
+    common++;
+  const names = [...fromNames.slice(common).map(() => '..'), ...toNames.slice(common)];
+  return (names.length === 0 ? '.' : names.join('/')) + subnames;
+}
+
 /** `UNIQUE_NODE_PREFIX` (string_name.h:36). */
 export const UNIQUE_NODE_PREFIX = '%';
 

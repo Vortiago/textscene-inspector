@@ -1,6 +1,7 @@
 /** The browser ResourceProvider: uploaded files in memory, then the fixtures mirror. */
 
-import { isBinaryResourceType, info } from '@textscene/core';
+import { isBinaryResourceType } from '@textscene/core';
+import { info } from '@textscene/utils/logger';
 import type { ResourceProvider } from '@textscene/renderer';
 import type { DirectoryEntry } from '@textscene/core/resources/projectListing';
 import { fixtureUrlForRes } from '../corpusRoot';

@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { warn } from '../../logger.js';
+import { warn } from '@textscene/utils/logger';
 
 type ChunkName = keyof typeof THREE.ShaderChunk;
 

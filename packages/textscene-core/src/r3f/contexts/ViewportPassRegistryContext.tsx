@@ -16,7 +16,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useFrame } from '@react-three/fiber';
-import * as logger from '../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { perObject } from '../../utils/perObject.js';
 import { orderViewportPasses, type ViewportPassCycle } from '../../nodes/viewport/passOrder.js';
 import { GateClock, renderingPassIds, type GatedPass, type PassGate } from '../viewportRender/renderGate.js';
@@ -25,8 +25,8 @@ import { useTreeOrder, type TreeOrder } from './TreeOrderContext.js';
 import { useSceneAssetsSettled } from '../useSceneAssetsSettled.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { updateTextureAtlases, useTextureAtlasFrame } from '../textureAtlas/updateTextureAtlases.js';
-import { createExternalStore, type ExternalStore } from '../../utils/externalStore.js';
-import { useExternalStoreSelection, useExternalStoreValue } from '../hooks/createExternalStore.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreSelection, useExternalStoreValue } from '@textscene/utils/useExternalStore';
 
 export interface ViewportPass {
   /** ids (dispatcher-absolute node paths) of the viewports nested one level down, in tree order. */

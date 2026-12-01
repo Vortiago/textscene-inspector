@@ -1,12 +1,12 @@
 /** The host's one clipboard write: a refused write is logged, not thrown. */
 
 import { describe, expect, it, vi } from 'vitest';
-import { warn } from '@textscene/core/logger';
+import { warn } from '@textscene/utils/logger';
 import { vscode } from './test-setup';
 import { writeClipboard } from './writeClipboard';
 
-vi.mock('@textscene/core/logger', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@textscene/core/logger')>()),
+vi.mock('@textscene/utils/logger', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/utils/logger')>()),
   warn: vi.fn(),
 }));
 

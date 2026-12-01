@@ -1,5 +1,5 @@
 import type { FontResource } from '../../../../resources/fonts/font/types';
-import { createExternalStore } from '../../../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { createWorkCount, type WorkCount } from '../../../../resources/workCount';
 import { perObject } from '../../../../utils/perObject';
 import type { FontMetrics } from './fontMetrics';

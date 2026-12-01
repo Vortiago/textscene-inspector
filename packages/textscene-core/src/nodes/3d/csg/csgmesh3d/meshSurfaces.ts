@@ -5,7 +5,7 @@
  */
 
 import { DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE } from '../../../../godot/scene/primitiveMesh';
-import { warn } from '../../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ParsedResource } from '../../../../parser/parsedResource';
 import type { CsgGeometryContext } from '../../../../r3f/csg/csgRegistration';
 import type { CsgMaterialAddress } from '../../../../r3f/csg/csgMaterials';

@@ -9,7 +9,7 @@ import { AnimationPanel } from '../AnimationPanel/AnimationPanel.js';
 import { MissingResourcesPanel } from '../MissingResourcesPanel/MissingResourcesPanel.js';
 import { CamerasPanel } from './CamerasPanel.js';
 import { SceneLoadBanner } from '../SceneLoadBanner/SceneLoadBanner.js';
-import type { Scene } from '../../../scene/openScene.js';
+import type { Scene } from '../../renderer.js';
 import type { ResourceRows } from '../MissingResourcesPanel/resourceRows.js';
 import styles from './TscnPreviewShell.module.css';
 

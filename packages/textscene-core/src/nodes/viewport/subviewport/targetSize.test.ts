@@ -4,7 +4,7 @@
  * (`viewport.cpp:1120`, `p_size.maxi(2)`), and the previewer caps it at `MAX_TEXTURE_EXTENT`.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { TscnNode } from '../../../parser/types';
 import type { Vector2 } from '../../../godot/math/vector';
 import type { ViewportRect } from '../../../r3f/contexts/ViewportRectContext';

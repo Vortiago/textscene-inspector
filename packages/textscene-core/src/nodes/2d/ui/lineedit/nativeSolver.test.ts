@@ -11,7 +11,7 @@ import type { SolveContext } from '../../../../r3f/controls/native/solverRegistr
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { LineEditProperties } from './types';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';

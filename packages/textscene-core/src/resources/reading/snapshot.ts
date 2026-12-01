@@ -5,7 +5,7 @@
  * and no React.
  */
 
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { perObject } from '../../utils/perObject';
 import { sameData } from '../../utils/sameData';
 import type { ParsedResource } from '../../parser/parsedResource';

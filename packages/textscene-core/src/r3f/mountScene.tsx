@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../scene/openScene.js';
 import type { NodeHandle } from '../scene/nodeHandle.js';
 import { TscnCanvas } from './TscnCanvas.js';

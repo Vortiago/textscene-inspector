@@ -5,8 +5,8 @@
  * keeps the viewport camera state.
  */
 import { useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
-import { ErrorBoundary } from '../ErrorBoundary.js';
+import type { Scene } from '../../renderer.js';
+import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import styles from './TscnPreviewShell.module.css';
 
 interface PreviewErrorBoundaryProps {

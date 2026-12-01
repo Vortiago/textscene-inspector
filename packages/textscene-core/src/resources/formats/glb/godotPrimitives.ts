@@ -14,7 +14,7 @@ import {
   gltfObjects,
   type GltfJsonObject,
 } from '../../../godot/import/gltf';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 
 /** A GLTFLoader plugin that rewrites each mesh's primitives in `parser.json` before the parse. */
 export function godotPrimitives(parser: GLTFParser): GLTFLoaderPlugin {

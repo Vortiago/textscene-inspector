@@ -1,8 +1,8 @@
-import { useTreeSnapshot } from '../../currentCamera.js';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { Scene } from '../../../scene/openScene.js';
+import { useTreeSnapshot } from '@textscene/utils/sceneRead';
+import type { NodeHandle, Scene } from '../../renderer.js';
 import { useHeardScriptedNodeCount } from './previewViewStatus.js';
-import { holdsClassOutsideViewport, useSceneRead } from '../../sceneRead.js';
+import { useSceneRead } from '@textscene/utils/sceneRead';
+import { holdsClassOutsideViewport } from '../sceneReads/classWalk.js';
 import styles from './TscnPreviewShell.module.css';
 
 function scriptsNote(scriptedNodeCount: number): string {

@@ -1,9 +1,8 @@
 import { createContext, useContext, useState } from 'react';
-import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
-import { useExternalStoreSelection } from '../../hooks/createExternalStore.js';
-import { undrawnNodeAt, type UndrawnNode } from '../../viewStatus/undrawnNodes.js';
-import type { ViewFreelook, ViewStatus } from '../../viewStatus/viewStatus.js';
-import type { Scene } from '../../../scene/openScene.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreSelection } from '@textscene/utils/useExternalStore';
+import type { Scene, UndrawnNode, ViewFreelook, ViewStatus } from '../../renderer.js';
+import { ROOT_WINDOW_PATH } from '../../../godot/scene/window.js';
 
 /** The status the shell's view last reported, and how many times it has turned pending. */
 export interface HeardStatus {
@@ -59,6 +58,12 @@ const PreviewViewStatusContext = createContext<ExternalStore<HeardStatus>>(NO_VI
 PreviewViewStatusContext.displayName = 'PreviewViewStatusContext';
 
 export const PreviewViewStatusProvider = PreviewViewStatusContext.Provider;
+
+/** The entry of the node at the live path `livePath`: an entry names its node by `get_path`. */
+function undrawnNodeAt(undrawn: readonly UndrawnNode[], livePath: string): UndrawnNode | null {
+  const path = `${ROOT_WINDOW_PATH}/${livePath}`;
+  return undrawn.find((node) => node.path === path) ?? null;
+}
 
 /** What the shell's view holds of the node at the live path `livePath` and does not draw, or null. */
 export function useUndrawnNode(livePath: string): UndrawnNode | null {

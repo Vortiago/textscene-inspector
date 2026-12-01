@@ -6,7 +6,7 @@
  */
 
 import type { RuleArm } from './types.js';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 /**
  * One diagnostic a resource rule reports, on the line of the property it names, or on the

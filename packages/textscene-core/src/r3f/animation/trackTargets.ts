@@ -6,7 +6,7 @@
  */
 
 import { AnimationClip, type KeyframeTrack, type Matrix4, type Object3D } from 'three';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import {
   godotBoneRest,
   godotNodeName,

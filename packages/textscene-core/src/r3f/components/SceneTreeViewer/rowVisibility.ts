@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
-import * as logger from '../../../logger.js';
+import type { Scene } from '../../renderer.js';
+import * as logger from '@textscene/utils/logger';
 import { rowsOf, type TreeRow } from './treeRows.js';
 
 const NO_VISIBILITY: ReadonlyMap<string, boolean> = new Map();

@@ -1,6 +1,6 @@
 import type { Scene } from '../../scene/openScene.js';
 import type { SceneFile } from '../../scene/sceneFiles.js';
-import { useSceneSnapshot } from './useSceneSnapshot.js';
+import { useSceneSnapshot } from '@textscene/utils/sceneRead';
 
 const NO_FILES: readonly SceneFile[] = [];
 

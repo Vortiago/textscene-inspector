@@ -4,7 +4,7 @@ import { valueArguments, type CallResult } from '../../../scene/nodeMethods.js';
 import type { SceneValue } from '../../../scene/variant.js';
 import type { ViewportMode } from '../../viewportMode.js';
 import { EDITOR_CONTROLS_HELP, type EditorControlsHelp } from '../controlsHelp.js';
-import * as logger from '../../../logger.js';
+import * as logger from '@textscene/utils/logger';
 
 /** What a mounted stage does to its camera. The node waits for one, as the stage loads on demand. */
 export interface EditorCameraBacking {

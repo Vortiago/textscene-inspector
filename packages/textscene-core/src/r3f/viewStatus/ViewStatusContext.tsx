@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { subscribeToNothing } from '../../utils/subscribeToNothing.js';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { createViewStatusStore, type ViewStatusStore } from './viewStatus.js';
 
 const ViewStatusContext = createContext<ViewStatusStore | null>(null);

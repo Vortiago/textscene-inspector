@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTypeRegistry } from './createTypeRegistry';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 describe('createTypeRegistry', () => {
   it('registers and retrieves values by type name', () => {

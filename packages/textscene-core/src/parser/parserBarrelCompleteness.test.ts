@@ -10,7 +10,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nodeRegistry } from '../core/NodeRegistry.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 // The ONLY registration import in this file. Adding a slice import here would
 // register it behind the barrel's back and make every assertion below vacuous.
 import { TscnParser } from './TscnParser.js';

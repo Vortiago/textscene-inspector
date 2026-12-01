@@ -8,7 +8,7 @@
 
 import * as THREE from 'three';
 import type { Sky, SkyBake } from './types';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { skyFragmentShader, skyGlsl, SKY_VERTEX_SHADER } from './skyShaders';
 import { skyUniforms, type SkyLight, type SkyUniforms } from './skyUniforms';
 import { releaseView, textureView } from '../textures/textureView';

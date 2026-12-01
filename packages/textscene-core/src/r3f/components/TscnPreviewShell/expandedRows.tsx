@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
-import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
-import { useExternalStoreSelection, useExternalStoreValue } from '../../hooks/createExternalStore.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreSelection, useExternalStoreValue } from '@textscene/utils/useExternalStore';
 
 /** What changes the scene tree's expanded rows. The previewer owns them: the view draws no tree. */
 export interface ExpandedRowActions {

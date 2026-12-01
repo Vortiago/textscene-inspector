@@ -5,7 +5,7 @@
  * so the answer is never there on the first peek. It never throws.
  */
 import type { FontResource } from '../../../../resources/fonts/font/types';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { bitmapFontOutlines } from './bitmapFontOutlines';
 import {
   BUNDLED_FACE,

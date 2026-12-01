@@ -31,7 +31,7 @@ import { createFileIngest } from './fileIngest';
 import { useFileDrop } from './useFileDrop';
 import { useUploadError } from './useUploadError';
 import { FIXTURE_LOADING_TESTID } from './fixtureLoadingTestId';
-import { warn } from '@textscene/core/logger';
+import { warn } from '@textscene/utils/logger';
 import { Toolbar } from './R3FToolbar';
 import styles from './r3f-main.module.css';
 

@@ -9,7 +9,7 @@ import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
 import { settleLoads } from '../testing/settleLoads';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { createTextureFromBuffer } from '../../resources/formats/image/textureProcessing';
 import '../nodes';
 

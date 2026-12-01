@@ -3,7 +3,7 @@
  * SubResource or from a `.tres`. No THREE and no React.
  */
 
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ResourceKind, ScopedReference } from '../../reading';
 import { decodeMultiMesh } from './decode';
 import type { MultiMeshData } from './types';

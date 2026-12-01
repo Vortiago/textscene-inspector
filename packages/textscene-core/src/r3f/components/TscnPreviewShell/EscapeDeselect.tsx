@@ -1,5 +1,5 @@
 import { useSelectPath } from './previewSelection.js';
-import { useGlobalShortcut } from '../../hooks/useGlobalShortcut.js';
+import { useGlobalShortcut } from '../hooks/useGlobalShortcut.js';
 
 // Global, not scoped to the canvas, so Escape clears the selection in 2D and 3D alike.
 export function EscapeDeselect() {

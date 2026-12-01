@@ -8,7 +8,7 @@ import type { NodeHandle } from '../../../scene/nodeHandle';
 import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import type { UndrawnNode } from '../../viewStatus/undrawnNodes';
 import { EMPTY_VIEW_STATUS } from '../../viewStatus/viewStatus';
-import { createExternalStore } from '../../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';
 import { SceneTreeViewer, type SceneTreeViewerProps } from './SceneTreeViewer';

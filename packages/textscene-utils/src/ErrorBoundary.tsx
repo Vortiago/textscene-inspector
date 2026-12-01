@@ -1,11 +1,5 @@
-/**
- * A render-time error boundary for an exception thrown in render, such as NaN in
- * a BufferGeometry. R3F mounts its scene in a separate reconciler root, which an
- * outer boundary cannot catch, so the same class serves `PreviewErrorBoundary`
- * and `NodeDispatcher`'s per-node catch.
- */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import * as logger from '../../logger.js';
+import * as logger from './logger.js';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -30,6 +24,7 @@ interface ErrorBoundaryState {
   error: Error | null;
 }
 
+/** R3F mounts its scene in its own reconciler root, which an outer boundary cannot catch. */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   override state: ErrorBoundaryState = { error: null };
 

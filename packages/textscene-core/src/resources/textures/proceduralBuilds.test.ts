@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { NOISE_PIXEL_CASES } from './noisetexture2d/pixelCases.testkit';
 import type { WorkerJobOutput } from '../../workers/jobs';
 import { fakeJobRunner as fakeRunner } from '../../workers/fakeJobRunner.testkit';

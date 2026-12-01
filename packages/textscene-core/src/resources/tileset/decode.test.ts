@@ -4,7 +4,7 @@
  * texture refs resolve against the scene's external resources.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { tileSetInFile, tileSetInScene } from './testing/readTileSet';
 import { referenceKey } from '../reading';
 import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMaterial';

@@ -5,7 +5,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { staticSnapshot } from './staticSnapshot.testkit';
 import { snapshotOver } from './snapshot';
 import { parseTresFile, type ParsedResource } from '../../parser/parsedResource';

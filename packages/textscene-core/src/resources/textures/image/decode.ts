@@ -14,7 +14,7 @@ import {
   dictNumberField,
   dictStringField,
 } from '../../../godot/variant/variantParser.js';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { lowerLevelSizes } from '../../processing/mipChain';
 import { BLOCK_FORMATS, blockBytes, decodeBlocks } from './blocks/decodeBlocks';
 import type { SavedImage } from './kind';

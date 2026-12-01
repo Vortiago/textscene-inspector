@@ -6,11 +6,11 @@ import {
   type ChangeEvent,
   type KeyboardEvent,
 } from 'react';
-import * as logger from '../../../logger.js';
-import type { Scene } from '../../../scene/openScene.js';
+import * as logger from '@textscene/utils/logger';
+import type { Scene } from '../../renderer.js';
 import { useExpandedPaths, useExpandedRowActions } from '../TscnPreviewShell/expandedRows.js';
 import { useSelectPath, useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
-import { useSceneRead } from '../../sceneRead.js';
+import { useSceneRead } from '@textscene/utils/sceneRead';
 import { ROOT_VISIBILITY, TreeNode } from './TreeNode.js';
 import { rowsOf, treeReadOf, type TreeRow } from './treeRows.js';
 import { useRowVisibility } from './rowVisibility.js';

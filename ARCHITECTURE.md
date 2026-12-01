@@ -15,6 +15,7 @@ completion. A host supplies files and a place to draw or edit.
 | Package | Does | Built with |
 | --- | --- | --- |
 | `packages/textscene-core` | Parser, linter, renderer, preview shell | tsc |
+| `packages/textscene-utils` | The helpers core and the preview shell share: the logger, the external store, the scene read hooks. Private | tsc |
 | `apps/textscene-web` | Web previewer and the Source pane (ADR-0020) | Vite |
 | `apps/textscene-vscode` | VS Code extension: preview webview and language features | esbuild |
 | `apps/textscene-lsp` | `tscn-lsp` language server for any LSP client | esbuild |
@@ -281,6 +282,7 @@ A test or a script fails when one of these rules breaks.
 | The linter and the lenient parser import no React or three.js | `linter/reactFree.test.ts`, an ESLint `no-restricted-imports` rule |
 | The language-feature engine and the `tscn-lsp` server import no React or three.js | `languageFeatures/reactFree.test.ts`, an ESLint `no-restricted-imports` rule, `apps/textscene-lsp/src/reactFree.test.ts` |
 | `godot/` imports nothing | `noDependencies.test.ts` |
+| `packages/textscene-utils` imports no other workspace package | an ESLint `no-restricted-imports` rule |
 | `shaders/` imports only three.js, `godot/` and its own files | `shaders/importRule.test.ts`, an ESLint `no-restricted-imports` rule |
 | No module outside `godot/` re-exports a `godot/` name, no group has a barrel, and no enum outside `godot/` copies a `godot/` enum | `engineFactRoutes.test.ts` |
 | Every slice is wired into its barrels | `barrelCompleteness`, `parserBarrelCompleteness` |

@@ -6,7 +6,7 @@
  * non-greedy brace match isolates each surface.
  */
 
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { parseGodotFloat } from '../../../godot/variant/number.js';
 import { dictCallField, dictNumberField, dictStringField } from '../../../godot/variant/variantParser.js';
 import { parseGodotInt } from '../../../godot/variant/intReader.js';

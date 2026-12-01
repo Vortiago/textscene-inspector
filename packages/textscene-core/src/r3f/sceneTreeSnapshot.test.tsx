@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { useTreeSnapshot } from './currentCamera';
+import { useTreeSnapshot } from '@textscene/utils/sceneRead';
 import { openScene, type Scene } from '../scene/openScene';
 
 const sceneOf = (rootName: string) => `[gd_scene format=3]\n\n[node name="${rootName}" type="Node3D"]\n`;

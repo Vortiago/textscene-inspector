@@ -12,7 +12,7 @@ import { controlNode, solveNode } from '../../../../r3f/controls/native/testing/
 import { OPEN_SANS_FONT_METRICS } from '../../../../r3f/controls/native/text/openSansFontMetrics';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import type { ThemeResource } from '../../../../resources/styles/theme/types';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { faceOfStyle, resolveRichTextFaces, richTextStylesInUse } from './styleFaces';
 import { NO_PROJECT_FONTS } from '../../../../resources/fonts/font/projectFonts';
 

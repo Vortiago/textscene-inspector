@@ -5,7 +5,7 @@
  * stay in Godot 2D space (+Y down), and `r3f/navigationOverlay.ts` converts them.
  */
 
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ResourceKind } from '../../reading';
 import { parsePackedInt32Arrays, parsePackedVector2Array } from '../../shapes/packedArray';
 import { drawableNavigationPolygons } from '../polygonIndices';

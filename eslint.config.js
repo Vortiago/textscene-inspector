@@ -208,9 +208,9 @@ export default [
     },
   },
 
-  // TypeScript files - Browser + Node.js environment (core package - runs in both)
+  // TypeScript files - Browser + Node.js environment (core and the utils it shares - run in both)
   {
-    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
     languageOptions: {
       parser: tsparser,
       parserOptions: {
@@ -348,10 +348,23 @@ export default [
     },
   },
   {
-    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
       'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP],
+    },
+  },
+
+  // The utils package sits below core and the previewer, so it imports neither.
+  {
+    files: ['packages/textscene-utils/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': restrictedImports([
+        {
+          group: ['@textscene/*', '!@textscene/utils'],
+          message: 'The utils package imports no other workspace package: core and the previewer import it.',
+        },
+      ]),
     },
   },
 

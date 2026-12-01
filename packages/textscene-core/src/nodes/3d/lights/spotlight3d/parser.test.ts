@@ -1,7 +1,7 @@
 /** SpotLight3D parser. */
 
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseSpotLight3D } from './parser';
 import { heading } from '../../../../parser/testing/parserKit';
 

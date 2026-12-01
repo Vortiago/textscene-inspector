@@ -1,5 +1,5 @@
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import { isNodeHandle } from '../../../scene/nodeMethods.js';
+import type { NodeHandle } from '../../renderer.js';
+import { isNodeHandle } from '../sceneReads/callAnswers.js';
 
 /** The classes that have the eye (scene_tree_editor.cpp:608). */
 export type VisibilityChain = 'Node3D' | 'CanvasItem' | 'CanvasLayer' | 'Window';

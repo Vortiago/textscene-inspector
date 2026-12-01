@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { Scene } from '../../../scene/openScene.js';
-import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
+import type { NodeHandle, Scene } from '../../renderer.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
 import { useAnimationTransport } from '../../contexts/AnimationTransportContext.js';
 import { useExpandedRowActions } from './expandedRows.js';
-import { useExternalStoreValue } from '../../hooks/createExternalStore.js';
-import { livePathOfNode, livePathsOf, nodeAtLivePath } from '../../../scene/rootWindow.js';
+import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
+import { livePathOfNode, livePathsOf, nodeAtLivePath } from '../sceneReads/livePaths.js';
 
 /** The selected node and the hovered tree row. The view outlines the hovered one, else the selected one. */
 export interface PreviewSelection {

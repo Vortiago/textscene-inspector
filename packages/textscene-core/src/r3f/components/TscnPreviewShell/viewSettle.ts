@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import type { Scene } from '../../renderer.js';
+import type { ViewAnswers } from './previewCaptureState.js';
 
 /** Whether the view has settled on the scene's current revision, or why it never will. */
 export type ViewSettle =

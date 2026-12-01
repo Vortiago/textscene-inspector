@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { ParsedHeading } from '../../../../parser/utils';
 import { parseCheckButton } from './parser';
 

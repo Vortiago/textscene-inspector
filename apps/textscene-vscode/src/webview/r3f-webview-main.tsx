@@ -5,13 +5,8 @@
  */
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  PENDING_CAPTURE,
-  TscnPreviewShell,
-  setLogAdapter,
-  type LogAdapter,
-  type PreviewCaptureState,
-} from '@textscene/core';
+import { PENDING_CAPTURE, TscnPreviewShell, type PreviewCaptureState } from '@textscene/core';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 import { openScene, type Scene } from '@textscene/renderer';
 import { isHostToWebviewMessage, type WebviewToHostMessage } from '../protocol';
 import { looseDeclaredPath } from '@textscene/core/resources/resPath';

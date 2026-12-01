@@ -6,7 +6,7 @@ import { sizeEveryElement } from '../../testing/sizeEveryElement';
 vi.mock('../../world2D/World2DCanvas', async () => {
   const { FocusSelection2D } = await import('./FocusSelection2D');
   const { useSyncExternalStore } = await import('react');
-  type Source = import('../../../utils/externalStore').ExternalStore<
+  type Source = import('@textscene/utils/externalStore').ExternalStore<
     import('../../world2D/stageView').StageView
   >;
   return {

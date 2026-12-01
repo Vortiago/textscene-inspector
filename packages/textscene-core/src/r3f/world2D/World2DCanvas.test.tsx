@@ -8,7 +8,7 @@ import { Canvas, type CanvasProps } from '@react-three/fiber';
 import { World2DCanvas } from './World2DCanvas';
 import { World2DCamera } from './world2DCamera';
 import { PreviewVisibilityProvider } from '../contexts/PreviewVisibilityContext';
-import { createExternalStore } from '../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 
 const VIEW = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
 

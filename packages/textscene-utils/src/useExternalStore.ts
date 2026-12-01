@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { ExternalStore } from '../../utils/externalStore.js';
+import type { ExternalStore } from './externalStore.js';
 
 /**
  * Subscribes the calling component to an {@link ExternalStore}'s value.

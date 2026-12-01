@@ -3,7 +3,7 @@ import '../r3f/sceneLiveTree.js';
 import { openScene } from './openScene';
 import { variant, type SceneValue } from './variant';
 import type { ResourceProvider } from '../resources/ResourceProvider';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import * as propertyAccess from './loadPropertyAccess';
 
 const provider: ResourceProvider = { loadResource: async () => null };

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import type { SceneValue } from '../../../scene/variant.js';
-import { warnOfCameraFailure, type EditorViewAnswers } from '../../editorView/editorCamera/editorCameras.js';
+import type { CanvasView, SceneValue } from '../../renderer.js';
+import { warnOfCameraFailure } from './cameraFailure.js';
 import type { HeardStatusStore } from './previewViewStatus.js';
 import { usePreviewCamera } from './previewCamera.js';
 
@@ -11,7 +11,7 @@ const FIT_DELAYS_MS = [150, 500, 1100];
 interface FrameOnOpenProps {
   rootScenePath: string;
   hasScene: boolean;
-  view: Pick<EditorViewAnswers, 'editorCamera'> | null;
+  view: Pick<CanvasView, 'editorCamera'> | null;
   heard: HeardStatusStore;
 }
 

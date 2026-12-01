@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { readPersistedViewport, ViewportModeProvider } from '../ViewportMode/ViewportModeContext.js';
-import { isBoolean, usePersistedState } from '../../hooks/usePersistedState.js';
+import { isBoolean, usePersistedState } from '@textscene/utils/usePersistedState';
 import { ViewportToolbar } from '../ViewportToolbar/ViewportToolbar.js';
 import { Splitter } from '../Splitter/Splitter.js';
 import { ViewportArea } from './ViewportArea.js';
@@ -47,9 +47,8 @@ import {
   type HeardStatusStore,
 } from './previewViewStatus.js';
 import type { ViewSettle } from './viewSettle.js';
-import type { CanvasView } from '../../TscnCanvas.js';
+import type { CanvasView, Scene } from '../../renderer.js';
 import type { TscnPreviewShellProps } from './previewShellProps.js';
-import type { Scene } from '../../../scene/openScene.js';
 import { useResourceRows } from '../MissingResourcesPanel/resourceRows.js';
 import styles from './TscnPreviewShell.module.css';
 

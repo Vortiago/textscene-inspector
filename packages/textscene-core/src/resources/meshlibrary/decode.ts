@@ -5,7 +5,7 @@
  * the TileSet decode: silent on absent fields, warn-then-skip on malformed, no throw.
  */
 
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { parseSlotInt } from '../../godot/variant/intReader.js';
 import { stringToInt } from '../../godot/string/string.js';

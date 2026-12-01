@@ -19,7 +19,7 @@ import { sfntFaceGlyphs } from './sfntFaceGlyphs';
 import { FALLBACK_MARK_TABLE_TAGS, parseSfntScalars, readAxisDefaults, type SfntFile } from './sfntTables';
 import { readSfntUnderline, type SfntUnderline } from './sfntUnderline';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 
 /**
  * Design units per em for a font `sfntTables.ts` cannot parse; every measurement uses this size.

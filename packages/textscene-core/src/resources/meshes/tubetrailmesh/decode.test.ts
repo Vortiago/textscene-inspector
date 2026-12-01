@@ -5,7 +5,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { subResource } from '../../../testing/subResource';
 import { decodeTubeTrailMesh } from './decode';
 

@@ -15,7 +15,7 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
 vi.mock('../../viewStatus/CanvasViewReport', () => ({ CanvasViewReport: () => null }));
 vi.mock('../../world2D/World2DContents', async () => {
   const { useSyncExternalStore } = await import('react');
-  type Source = import('../../../utils/externalStore').ExternalStore<
+  type Source = import('@textscene/utils/externalStore').ExternalStore<
     import('../../world2D/stageView').StageView
   >;
   function ViewReader({ view }: { view: Source }) {

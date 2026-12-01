@@ -2,7 +2,7 @@
 
 import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
 import { SceneNodeCount } from './SceneStats.js';
-import type { Scene } from '../../../scene/openScene.js';
+import type { Scene } from '../../renderer.js';
 import styles from './TscnPreviewShell.module.css';
 
 // Lazy, so the panel stays out of the first canvas-paint bundle. `React.lazy`

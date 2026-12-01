@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useSceneAnswer, useSceneRead } from './sceneRead';
+import { useSceneAnswer, useSceneRead } from '@textscene/utils/sceneRead';
 import { openScene } from '../scene/openScene';
 import type { NodeHandle } from '../scene/nodeHandle';
 import './sceneLiveTree.js';

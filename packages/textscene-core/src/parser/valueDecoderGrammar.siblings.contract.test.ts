@@ -5,7 +5,7 @@
  * and authored and absent values are honoured. None ever stores NaN.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { heading } from './testing/parserKit';
 import { parseSpotLight3D } from '../nodes/3d/lights/spotlight3d/parser';
 import { parseOmniLight3D } from '../nodes/3d/lights/omnilight3d/parser';

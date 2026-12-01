@@ -71,6 +71,9 @@ vi.mock('@textscene/core', () => ({
     }, [onCaptureStateChange]);
     return createElement('div', { 'data-testid': 'fake-shell' });
   },
+}));
+
+vi.mock('@textscene/utils/logger', () => ({
   setLogAdapter: vi.fn((adapter: CapturedLogAdapter) => {
     captured.logAdapter = adapter;
   }),

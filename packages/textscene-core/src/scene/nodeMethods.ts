@@ -58,13 +58,8 @@ export interface PortedMethod {
   run(target: MethodTarget, args: readonly CallArgument[], name: string): CallResult | Promise<CallResult>;
 }
 
-export function isNodeHandle(value: unknown): value is NodeHandle {
+function isNodeHandle(value: unknown): value is NodeHandle {
   return typeof value === 'object' && value !== null && 'getChildren' in value;
-}
-
-/** `Array.isArray` does not narrow a readonly array out of a union. */
-export function isNodeArray(value: CallResult): value is readonly NodeHandle[] {
-  return Array.isArray(value);
 }
 
 function cannotConvert(name: string, from: string, to: string): Error {

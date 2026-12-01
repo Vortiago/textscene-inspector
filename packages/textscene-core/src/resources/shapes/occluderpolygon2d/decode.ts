@@ -4,7 +4,7 @@
  * declines the resource, as a LightOccluder2D with no polygon draws and casts nothing.
  */
 
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { ResourceKind } from '../../reading';
 import { parsePackedVector2Array } from '../packedArray';

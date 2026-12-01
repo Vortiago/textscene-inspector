@@ -1,5 +1,5 @@
-import type { NodeHandle } from '../../../../scene/nodeHandle';
-import { valueOfSceneValue, type SceneValue } from '../../../../scene/variant';
+import type { NodeHandle, SceneValue } from '../../../renderer.js';
+import { valueOfAnswer } from './answerValue.js';
 import { VARIANT_TYPE as T } from '../../../../godot/variant/variantType';
 import {
   componentsOf,
@@ -85,7 +85,7 @@ export class NodeValues<P extends string> {
   }
 
   private value(property: P): VariantValue {
-    return valueOfSceneValue(this.answer(property));
+    return valueOfAnswer(this.answer(property));
   }
 
   private answer(property: P): SceneValue {

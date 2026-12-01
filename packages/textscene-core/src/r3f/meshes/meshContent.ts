@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import type * as THREE from 'three';
 import type { TscnInternalResource } from '../../parser/types';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { projectPrimitiveMeshTexelSize } from '../../parser/projectSettingsParser';
 import { decodeSceneArrayMesh } from '../../resources/meshes/arraymesh/decode';
 import { godotSurfaceParts, type SurfacePrimitive } from '../../resources/meshes/godotSurface';

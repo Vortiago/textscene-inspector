@@ -4,7 +4,7 @@
  * (ADR-0047). Runtime code imports from here, since ./fixtures stays base-only and
  * JSON-parseable for the showcase tooling.
  */
-import { warn } from '@textscene/core';
+import { warn } from '@textscene/utils/logger';
 import { fixtures as baseFixtures, type Fixture } from './fixtures';
 import { IS_PUBLIC_SITE } from './siteEdition';
 

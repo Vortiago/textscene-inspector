@@ -20,7 +20,7 @@ import {
 import { AnimationUpdateMode } from '../../../godot/scene/animation.js';
 import type { GodotAnimation } from './animationResolver';
 import type { GodotKeyframe, GodotTrack } from './trackParser';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { degToRad } from '../../../godot/math/math.js';
 import { VECTOR3_AXES } from '../../../godot/math/vector.js';
 

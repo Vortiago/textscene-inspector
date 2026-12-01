@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import {
   NOISE_PIXEL_CASES,
   PINNED_PIXEL_HASHES,

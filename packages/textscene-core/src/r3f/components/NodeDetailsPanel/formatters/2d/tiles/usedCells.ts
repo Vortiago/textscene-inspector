@@ -1,4 +1,4 @@
-import type { CallResult } from '../../../../../../scene/nodeMethods';
+import type { CallResult } from '../../../../sceneReads/callAnswers.js';
 import { arrayElementsOf } from '../../callResult';
 
 /** `get_used_cells` answers `Array[Vector2i]`, one `Vector2i` a cell. */

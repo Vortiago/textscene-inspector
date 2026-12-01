@@ -79,7 +79,7 @@ import { useGlb } from '../resources/useGlb.js';
 import { GlbRootNode } from './internal/glb-scene-root/GlbRootNode.js';
 import { loneGlbRootPath } from '../resources/glbSceneRoot.js';
 import { prefetchCsgModule } from './csg/csgModule.js';
-import { warn } from '../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { usePlaceViewport } from './contexts/ViewportPassRegistryContext.js';
 import { UndrawnNodeChildren } from './UndrawnNodeChildren.js';
 import { isViewportBoundary } from './viewportRender/viewportBoundary.js';

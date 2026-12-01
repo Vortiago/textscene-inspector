@@ -5,7 +5,7 @@
  */
 
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { boolOr, intOr, realVec3Or } from '../../../parser/valueParsers.js';
 import { parseQuaternion } from '../../../parser/vectors.js';
 import { parseTransform3D } from '../../../utils/transform.js';

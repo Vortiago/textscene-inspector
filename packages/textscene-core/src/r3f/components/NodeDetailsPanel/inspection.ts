@@ -1,8 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { Scene } from '../../../scene/openScene.js';
-import * as logger from '../../../logger.js';
-import { useLandedRead, type LandingRead } from '../../sceneRead.js';
+import type { NodeHandle, Scene } from '../../renderer.js';
+import * as logger from '@textscene/utils/logger';
+import { useLandedRead, type LandingRead } from '@textscene/utils/sceneRead';
 import { instancedScenePath } from './formatters/base/instanceSection.js';
 import { formatterOf } from './formatters/index.js';
 import { inspectedNode, type PropertySection } from './formatters/inspectedNode.js';

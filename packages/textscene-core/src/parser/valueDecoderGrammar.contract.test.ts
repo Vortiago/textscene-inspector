@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseOptionalVector2 } from './valueParsers';
 import { parseVector2 } from './vectors';
 import { heading } from './testing/parserKit';
@@ -20,8 +20,7 @@ import { parseMeshInstance3D } from '../nodes/3d/meshinstance3d/parser';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
-  // The slices warn through the pluggable module logger (`import { warn } from '../logger'`),
-  // not console.warn, so spy the module object for importers to see the spy.
+  // The slices warn through the module logger, not console.warn, so the spy sits on the module object.
   warnSpy = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {

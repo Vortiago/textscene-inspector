@@ -9,7 +9,7 @@ import type { ResourceEventBus, ResourceType } from './ResourceEventBus';
 import type { LRUCache } from './LRUCache';
 import { CachedFailure, type CacheEntry } from './resourceProcessorTypes';
 import { resourceFilePath } from './subResourcePath';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 interface LoadLaneContext<T> {
   cache: LRUCache<CacheEntry<T>>;

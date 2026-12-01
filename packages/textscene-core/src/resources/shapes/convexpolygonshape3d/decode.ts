@@ -1,7 +1,7 @@
 /** ConvexPolygonShape3D decode: `points` in, a flat hull point cloud out. */
 
 import { parsePackedVector3Array } from '../packedArray';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ConvexPolygonShape3DProperties } from './types';
 
 export function decodeConvexPolygonShape3D(

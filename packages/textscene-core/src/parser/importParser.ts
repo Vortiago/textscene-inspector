@@ -12,7 +12,7 @@ import {
   unquoteLiteral,
   type ValueScanState,
 } from './utils';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { perObject } from '../utils/perObject.js';
 import { boolSlotValue } from '../godot/variant/variantBool.js';
 import { DEFAULT_GLTF_NAMING_VERSION, type GltfNamingOptions } from '../godot/import/gltfImportNames.js';

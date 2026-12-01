@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
-import { isNodeHandle, type CallArgument } from './nodeMethods';
+import type { CallArgument } from './nodeMethods';
 import type { NodeHandle } from './nodeHandle';
 import type { ResourceProvider } from '../resources/ResourceProvider';
 
@@ -46,7 +46,7 @@ async function loadedMain(): Promise<Scene> {
 async function found(node: NodeHandle, ...args: CallArgument[]): Promise<string[]> {
   const answer = await node.call('find_children', ...args);
   if (!Array.isArray(answer)) throw new Error(`expected an array of nodes, got ${String(answer)}`);
-  return answer.map((child) => (isNodeHandle(child) ? child.path.slice('/root/'.length) : String(child)));
+  return (answer as readonly NodeHandle[]).map((child) => child.path.slice('/root/'.length));
 }
 
 // Each answer is measured in Godot 4.6.3 on these scenes.

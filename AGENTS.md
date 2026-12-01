@@ -2,6 +2,7 @@
 
 TextScene Inspector parses, lints and renders Godot `.tscn` files with react-three-fiber. The
 pnpm monorepo holds `packages/textscene-core` (parser, linter, r3f components),
+`packages/textscene-utils` (the helpers core and the preview shell share, never published),
 `packages/textscene-dev-kit` (shared test helpers, never published), `apps/textscene-web` (web
 previewer), `apps/textscene-vscode` (VS Code extension), `apps/textscene-lsp` (`tscn-lsp`
 language server), `apps/textscene-linter` (CLI linter), `apps/textscene-tscn` (`@textscene/tscn`,

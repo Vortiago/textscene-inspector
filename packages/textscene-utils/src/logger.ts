@@ -1,5 +1,3 @@
-/** Core logging system with pluggable output adapters. */
-
 export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error';
 
 export interface LogAdapter {

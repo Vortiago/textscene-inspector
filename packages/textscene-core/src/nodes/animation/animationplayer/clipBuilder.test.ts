@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { AnimationMixer, Object3D, type AnimationClip } from 'three';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { bindClip } from '../../../r3f/animation/trackTargets';
 import { resolveRelativePath } from '../../../godot/string/nodePath';
 import { buildClip } from './clipBuilder';

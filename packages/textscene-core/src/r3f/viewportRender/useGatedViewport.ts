@@ -6,7 +6,7 @@ import { useLayoutEffect, useState } from 'react';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import type { Scene } from '../../scene/openScene.js';
 import { propertyWriteRevision } from '../../scene/writeRevisions.js';
-import { useSceneSnapshot } from '../hooks/useSceneSnapshot.js';
+import { useSceneSnapshot } from '@textscene/utils/sceneRead';
 import { perObject } from '../../utils/perObject.js';
 import { TargetRenderState } from './renderGate.js';
 import type { SubViewportProperties } from '../../nodes/viewport/subviewport/types.js';
