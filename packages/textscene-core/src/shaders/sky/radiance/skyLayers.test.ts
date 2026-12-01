@@ -1,11 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createReflectionAtlas, createSkyLayers } from './octmapArrays';
+import { createReflectionAtlas, createSkyLayers, type SkyBake } from './octmapArrays';
 import { drawDownsample, drawFastFilter } from './octmapPasses';
 import { bakeAtlasLayers, SkyLayerBaker } from './skyLayers';
-import { reflectionAtlasLayout } from '../../godot/rendering/environment/reflectionProbe';
-import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
-import type { SkyBake } from './types';
+import { reflectionAtlasLayout } from '../../../godot/rendering/environment/reflectionProbe';
+import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
 import { bakeSkyLayers } from './skyLayers.testkit';
 
 vi.mock('./octmapPasses', async (actual) => {

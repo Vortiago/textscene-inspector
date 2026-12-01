@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { drawFullScreen, releaseTextures, setUniforms } from '../../r3f/fullScreenPass.js';
-import { withMipLevels } from '../../r3f/mipLevels.js';
-import { drawOffscreen } from '../../r3f/offscreen/draw.js';
-import { perObject } from '../../utils/perObject.js';
+import { drawFullScreen, releaseTextures, setUniforms } from '../../pipeline/fullScreenPass.js';
+import { withMipLevels } from '../../pipeline/mipLevels.js';
+import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import {
   DEFAULT_FAST_FILTER_QUALITY,
   type FastFilterQuality,
   type SkyOctmapLayout,
-} from '../../godot/rendering/environment/skyReflection.js';
+} from '../../../godot/rendering/environment/skyReflection.js';
 import { FAST_FILTERS, importanceSampleFilter, type FastFilter, type LayerFilter } from './layerFilter.js';
 import {
   drawDownsample,
@@ -21,18 +20,34 @@ import {
   MIPMAPPED_TARGET_OPTIONS,
   TARGET_OPTIONS,
   type ReflectionAtlas,
+  type SkyBake,
   type SkyLayers,
 } from './octmapArrays.js';
 import { skyPass } from './skyPass.js';
-import type { SkyBake } from './types.js';
 
 /** Made once per renderer, as each bake would otherwise compile them again. */
-const radianceOctmapPassFor = perObject<THREE.WebGLRenderer, THREE.ShaderMaterial>(() =>
-  skyPass(RADIANCE_OCTMAP_FRAGMENT_SHADER, ['radiance', 'size', 'borderSize'])
-);
-const radianceMipPassFor = perObject<THREE.WebGLRenderer, THREE.ShaderMaterial>(() =>
-  skyPass(RADIANCE_MIP_FRAGMENT_SHADER, ['layers', 'mip'])
-);
+// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+const radianceOctmapPasses = new WeakMap<THREE.WebGLRenderer, THREE.ShaderMaterial>();
+// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+const radianceMipPasses = new WeakMap<THREE.WebGLRenderer, THREE.ShaderMaterial>();
+
+function radianceOctmapPassFor(gl: THREE.WebGLRenderer): THREE.ShaderMaterial {
+  let pass = radianceOctmapPasses.get(gl);
+  if (!pass) {
+    pass = skyPass(RADIANCE_OCTMAP_FRAGMENT_SHADER, ['radiance', 'size', 'borderSize']);
+    radianceOctmapPasses.set(gl, pass);
+  }
+  return pass;
+}
+
+function radianceMipPassFor(gl: THREE.WebGLRenderer): THREE.ShaderMaterial {
+  let pass = radianceMipPasses.get(gl);
+  if (!pass) {
+    pass = skyPass(RADIANCE_MIP_FRAGMENT_SHADER, ['layers', 'mip']);
+    radianceMipPasses.set(gl, pass);
+  }
+  return pass;
+}
 
 /** `fast` for a real-time bake, or Godot's importance-sampling filter for `layout`. */
 function layerFilter(

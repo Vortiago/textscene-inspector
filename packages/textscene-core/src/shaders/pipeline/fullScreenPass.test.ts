@@ -10,7 +10,7 @@ import {
   releaseTextures,
   setUniforms,
 } from './fullScreenPass';
-import { testRenderer } from '../testing/recordingWebGL';
+import { testRenderer } from '../../testing/recordingWebGL';
 
 const FRAGMENT = 'void main() { gl_FragColor = vec4(1.0); }';
 

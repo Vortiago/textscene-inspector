@@ -1,12 +1,15 @@
 import type * as THREE from 'three';
-import type { FastFilterQuality, SkyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
-import { VECTOR3_ZERO, type Vector3 } from '../../godot/math/vector';
-import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
-import { createSkyLayers, disposeSkyLayers, swapSkyLayerTargets, type SkyLayers } from './octmapArrays';
+import type { FastFilterQuality, SkyOctmapLayout } from '../../../godot/rendering/environment/skyReflection';
+import { VECTOR3_ZERO, type Vector3 } from '../../../godot/math/vector';
+import type { ProjectSampling } from '../../uniforms/samplerState';
+import {
+  createSkyLayers,
+  disposeSkyLayers,
+  swapSkyLayerTargets,
+  type SkyBake,
+  type SkyLayers,
+} from './octmapArrays';
 import { SkyLayerBaker } from './skyLayers';
-import type { RadianceInPlace, SkyEnvironment, SkyLight } from './build';
-import type { SkyBackdrop } from '../../r3f/sky/skyBackground';
-import type { SkyBake } from './types';
 
 /** A sky drawn into Godot's octmap for each bake of its radiance (`sky.cpp:1322`). */
 export interface OctmapSky {
@@ -27,6 +30,16 @@ export interface OctmapSky {
 export interface RadianceFilterSettings {
   sampling?: ProjectSampling;
   fastFilterQuality?: FastFilterQuality;
+}
+
+/** Bakes the layers again into the array the readers sample, as for a dirty sky (`sky.cpp:1273`). */
+export interface RadianceInPlace {
+  /** Bakes every layer at `energy`. A `key` names the texels, and the bake before keeps its layers. */
+  bakeAgain(position: Readonly<Vector3>, energy: number, key?: string): void;
+  /** Bakes layer 0 alone to be read at `energy`, as an incremental sky does. `filterLayer` does the rest. */
+  bakeFirstLayerAgain(position: Readonly<Vector3>, energy: number): void;
+  /** Filters `layer` from the last bake of layer 0. */
+  filterLayer(layer: number): void;
 }
 
 /** A sky's radiance layers from its octmap pass, kept for a dirty render to bake again in place. */
@@ -127,38 +140,4 @@ export class OctmapRadiance implements RadianceInPlace {
     return (octmap: THREE.WebGLRenderTarget, layout: SkyOctmapLayout) =>
       this.octmapSky.draw(this.gl, octmap, layout, position, energy);
   }
-}
-
-/** What a sky's environment holds beside its radiance. */
-interface SkyEnvironmentParts {
-  background: SkyBackdrop | null;
-  disposeBackground: () => void;
-  setLights: (lights: readonly SkyLight[]) => void;
-}
-
-/** The environment of `radiance`. A sky no render dirties after its build keeps only its layers. */
-export function octmapSkyEnvironment(
-  radiance: OctmapRadiance,
-  isDirtiable: boolean,
-  { background, disposeBackground, setLights }: SkyEnvironmentParts
-): SkyEnvironment {
-  if (!isDirtiable) {
-    const layers = radiance.releaseLayers();
-    const dispose = () => {
-      disposeBackground();
-      disposeSkyLayers(layers);
-    };
-    return { background, layers, dispose };
-  }
-  const dispose = () => {
-    disposeBackground();
-    radiance.dispose();
-  };
-  return {
-    background,
-    layers: radiance.layers,
-    radianceInPlace: radiance,
-    setLights,
-    dispose,
-  };
 }

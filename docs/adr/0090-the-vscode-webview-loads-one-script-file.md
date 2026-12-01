@@ -29,7 +29,7 @@ ended at its 30 s load deadline (#2075).
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
 is the measured 2,400,105 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
-octmap compute stages (`shaders/template/compute`, `resources/sky/octmapPasses.ts`) adds 5,479 B of
+octmap compute stages (`shaders/template/compute`, `shaders/sky/radiance/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
 measure recorded. Godot's coefficient table for the high-quality fast filter of a sky's radiance
 (`skyFastFilterHighQualityCoefficients.ts`) adds 44,073 B of the measure. A lit spatial shader under

@@ -12,7 +12,7 @@
 
 import * as THREE from 'three';
 import { accumulationState } from './lightQuad.js';
-import { FULL_SCREEN_VERTEX, multipleTargetPass } from '../fullScreenPass.js';
+import { FULL_SCREEN_VERTEX, multipleTargetPass } from '../../shaders/pipeline/fullScreenPass.js';
 import { LIGHT_OUTPUTS } from './lightQuadShaders.js';
 import { shadowMapUniforms } from './shadowMap/shadowMapTexture.js';
 import {

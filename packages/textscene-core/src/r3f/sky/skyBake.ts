@@ -1,9 +1,10 @@
 import type * as THREE from 'three';
-import type { RadianceInPlace, SkyEnvironmentInput, SkyLight } from '../../resources/sky/build';
+import type { SkyEnvironmentInput, SkyLight } from '../../resources/sky/build';
+import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance';
 import type { buildShaderSkyEnvironment } from '../../resources/sky/shaderSky';
 import type { Sky } from '../../resources/sky/types';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
-import { roughnessLayersOf } from '../../resources/sky/octmapArrays';
+import { roughnessLayersOf } from '../../shaders/sky/radiance/octmapArrays';
 import {
   newSkyRadianceUpdate,
   type SkyRadianceStep,

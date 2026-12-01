@@ -1,4 +1,4 @@
-import type { SkyBake } from './types';
+import type { SkyBake } from '../../shaders/sky/radiance/octmapArrays';
 
 /** Each doubling costs four times the bake. Metal balls under a 512 sky stay within 0.07/255 of Godot's. */
 const LARGEST_RADIANCE_SIZE = 256;

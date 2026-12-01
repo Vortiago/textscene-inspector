@@ -1,4 +1,5 @@
-import type { ShaderSkyText, Sky, SkyBake, SkyProcessing } from './types';
+import type { SkyBake } from '../../shaders/sky/radiance/octmapArrays';
+import type { ShaderSkyText, Sky, SkyProcessing } from './types';
 import {
   automaticSkyMode,
   compatibilityAutomaticSkyMode,

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { handleOf, installedSlot, leaveSlot, showInSlot } from '../sharedTexture.js';
-import type { SkyLayers } from '../../resources/sky/octmapArrays.js';
-import { OCTMAP_GLSL } from '../../resources/sky/skyLayerShaders.js';
+import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays.js';
+import { OCTMAP_GLSL } from '../../shaders/sky/radiance/skyLayerShaders.js';
 import { installedOr } from '../shaderPatch/litUniform.js';
 import { worldToSky } from './skyRotation.js';
 import {

@@ -4,12 +4,12 @@
  */
 import * as THREE from 'three';
 import { installNodesHandler } from '../../packages/textscene-core/src/shaders/nodesHandler.ts';
-import { disposeSkyLayers } from '../../packages/textscene-core/src/resources/sky/octmapArrays.ts';
-import { bakeSkyLayers } from '../../packages/textscene-core/src/resources/sky/skyLayers.testkit.ts';
+import { disposeSkyLayers } from '../../packages/textscene-core/src/shaders/sky/radiance/octmapArrays.ts';
+import { bakeSkyLayers } from '../../packages/textscene-core/src/shaders/sky/radiance/skyLayers.testkit.ts';
 import { REAL_TIME_RADIANCE_SIZE } from '../../packages/textscene-core/src/godot/rendering/environment/skyReflection.ts';
 import { reflectionAtlasLayout } from '../../packages/textscene-core/src/godot/rendering/environment/reflectionProbe.ts';
-import { createReflectionAtlas } from '../../packages/textscene-core/src/resources/sky/octmapArrays.ts';
-import { bakeAtlasLayers } from '../../packages/textscene-core/src/resources/sky/skyLayers.ts';
+import { createReflectionAtlas } from '../../packages/textscene-core/src/shaders/sky/radiance/octmapArrays.ts';
+import { bakeAtlasLayers } from '../../packages/textscene-core/src/shaders/sky/radiance/skyLayers.ts';
 
 /* global window, document */
 // `window` and `document` exist only in the browser that loads this page.

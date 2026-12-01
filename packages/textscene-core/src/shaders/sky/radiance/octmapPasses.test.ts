@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { FAST_FILTER_COEFFICIENTS } from '../../godot/rendering/environment/skyFastFilterCoefficients';
-import { FAST_FILTER_HIGH_QUALITY_COEFFICIENTS } from '../../godot/rendering/environment/skyFastFilterHighQualityCoefficients';
-import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
-import { testRenderer } from '../../testing/recordingWebGL';
+import { FAST_FILTER_COEFFICIENTS } from '../../../godot/rendering/environment/skyFastFilterCoefficients';
+import { FAST_FILTER_HIGH_QUALITY_COEFFICIENTS } from '../../../godot/rendering/environment/skyFastFilterHighQualityCoefficients';
+import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
+import { testRenderer } from '../../../testing/recordingWebGL';
 import {
   coefficientWords,
   drawDownsample,
@@ -13,11 +13,11 @@ import {
   laidOut,
   roughnessValues,
 } from './octmapPasses';
-import type { ComputeDraw } from '../../shaders/template/compute/emitComputePass';
+import type { ComputeDraw } from '../../template/compute/emitComputePass';
 
 const draws = vi.hoisted(() => [] as ComputeDraw[]);
-vi.mock('../../shaders/template/compute/emitComputePass', async (original) => {
-  const emitted = await original<typeof import('../../shaders/template/compute/emitComputePass')>();
+vi.mock('../../template/compute/emitComputePass', async (original) => {
+  const emitted = await original<typeof import('../../template/compute/emitComputePass')>();
   return {
     ...emitted,
     emitComputePass: (...args: Parameters<typeof emitted.emitComputePass>) => {

@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { writeSkyBindings, type SkyLight } from '../../shaders/sky/skyBindings.js';
-import { disposeSky, type TranspiledSky } from '../../shaders/sky/transpileSky.js';
-import { SkyResolutionPasses, type SkyPassResolution } from '../../shaders/sky/skyResolutionPasses.js';
-import type { Vector3 } from '../../godot/math/vector.js';
-import type { SkyLayers } from '../../resources/sky/octmapArrays.js';
-import { copyRadianceMip } from '../../resources/sky/skyLayers.js';
-import type { OctmapSky } from '../../resources/sky/octmapRadiance.js';
-import type { SkyOctmapLayout } from '../../godot/rendering/environment/skyReflection.js';
-import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
+import { writeSkyBindings, type SkyLight } from '../skyBindings.js';
+import { disposeSky, type TranspiledSky } from '../transpileSky.js';
+import { SkyResolutionPasses, type SkyPassResolution } from '../skyResolutionPasses.js';
+import type { Vector3 } from '../../../godot/math/vector.js';
+import type { SkyLayers } from './octmapArrays.js';
+import { copyRadianceMip } from './skyLayers.js';
+import type { OctmapSky } from './octmapRadiance.js';
+import type { SkyOctmapLayout } from '../../../godot/rendering/environment/skyReflection.js';
 
 /** Godot's octmap pass views from the origin with no rotation (`sky.cpp:1275-1281`, `:1330`). */
 const octmapCamera = new THREE.PerspectiveCamera(90, 1, 0.01, 10);
@@ -22,7 +21,9 @@ export class ShaderSkyOctmap implements OctmapSky {
   constructor(
     private readonly sky: TranspiledSky,
     private lights: readonly SkyLight[],
-    colorsRead: readonly SkyPassResolution[]
+    colorsRead: readonly SkyPassResolution[],
+    /** The shader time each draw reads, which the caller advances. */
+    private readonly clock: { readonly time: number }
   ) {
     this.scene.add(sky.mesh);
     this.passes = new SkyResolutionPasses(sky, colorsRead);
@@ -41,7 +42,7 @@ export class ShaderSkyOctmap implements OctmapSky {
     writeSkyBindings(this.sky, {
       camera: octmapCamera,
       position,
-      time: canvasShaderTime(gl).time,
+      time: this.clock.time,
       brightness,
       luminance: 1 / brightness,
       lights: this.lights,

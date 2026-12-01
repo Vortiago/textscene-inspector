@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { perObject } from '../../utils/perObject.js';
-import { drawPass, multipleTargetPass, namedUniformPass } from '../fullScreenPass.js';
+import { drawPass, multipleTargetPass, namedUniformPass } from '../../shaders/pipeline/fullScreenPass.js';
 import { NEAREST_TARGET } from '../environment/passTarget.js';
 import { GODOT_DEPTH } from './frameGlsl.js';
 

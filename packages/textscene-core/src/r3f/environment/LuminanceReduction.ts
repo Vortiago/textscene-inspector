@@ -16,8 +16,8 @@ import {
   luminanceChainSizes,
   luminanceReduceGlsl,
 } from '../../resources/environment/godotLuminance';
-import { drawFullScreen, fullScreenPass } from '../fullScreenPass';
-import { drawOffscreen } from '../offscreen/draw';
+import { drawFullScreen, fullScreenPass } from '../../shaders/pipeline/fullScreenPass';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { createPassTarget } from './passTarget';
 
 /**

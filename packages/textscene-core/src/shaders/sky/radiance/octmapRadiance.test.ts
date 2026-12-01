@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
-import { OctmapRadiance, octmapSkyEnvironment, type OctmapSky } from './octmapRadiance';
-import type { SkyBake } from './types';
+import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
+import type { SkyBake } from './octmapArrays';
+import { OctmapRadiance, type OctmapSky } from './octmapRadiance';
 
 const BAKE: SkyBake = { radianceFilter: 'importance-sample', radianceSize: 32 };
 
@@ -18,8 +18,6 @@ function recordedSky(draw: OctmapSky['draw'] = () => {}) {
   };
   return { sky, origins };
 }
-
-const NO_PARTS = { background: null, disposeBackground: () => {}, setLights: () => {} };
 
 describe('OctmapRadiance', () => {
   it('bakes the first radiance with POSITION at the origin', async () => {
@@ -132,38 +130,5 @@ describe('OctmapRadiance kept layers', () => {
     radiance.dispose();
 
     expect(freed).toHaveBeenCalledOnce();
-  });
-});
-
-describe('octmapSkyEnvironment', () => {
-  it('keeps a bake in place for a sky a render can dirty', async () => {
-    const { renderer } = await nodeTestRenderer();
-    const radiance = new OctmapRadiance(renderer, BAKE, recordedSky().sky, 1);
-
-    const environment = octmapSkyEnvironment(radiance, true, NO_PARTS);
-
-    expect(environment.radianceInPlace).toBe(radiance);
-  });
-
-  it('keeps only the layers of a sky no render dirties (edge case)', async () => {
-    const { renderer } = await nodeTestRenderer();
-    const { sky } = recordedSky();
-    const radiance = new OctmapRadiance(renderer, BAKE, sky, 1);
-
-    const environment = octmapSkyEnvironment(radiance, false, NO_PARTS);
-
-    expect(environment.radianceInPlace).toBeUndefined();
-    expect(sky.dispose).toHaveBeenCalledOnce();
-  });
-
-  it('frees the background and the radiance together', async () => {
-    const { renderer } = await nodeTestRenderer();
-    const { sky } = recordedSky();
-    const disposeBackground = vi.fn();
-    const radiance = new OctmapRadiance(renderer, BAKE, sky, 1);
-
-    octmapSkyEnvironment(radiance, true, { ...NO_PARTS, disposeBackground }).dispose();
-
-    expect([disposeBackground.mock.calls.length, sky.dispose.mock.calls.length]).toEqual([1, 1]);
   });
 });

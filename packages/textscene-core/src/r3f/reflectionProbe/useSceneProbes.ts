@@ -22,7 +22,7 @@ import { useViewportDescription } from '../viewportRender/viewportDescriptionCon
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
 
 /** Imported by the first probe only: its bake draws Godot's compute stages, which hold three's TSL. */
-const loadProbeBake = memoisedImport(() => import('../../resources/sky/skyLayers.js'));
+const loadProbeBake = memoisedImport(() => import('../../shaders/sky/radiance/skyLayers.js'));
 
 const PROBE_BAKE_LOAD_FAILURE =
   '[ReflectionProbe] The previewer could not load its probe bake, so no probe captures. Reload to try again.';
