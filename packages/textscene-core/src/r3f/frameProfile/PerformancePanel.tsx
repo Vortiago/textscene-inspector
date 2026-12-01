@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { FrameStats, FrameTimings } from './frameStats.js';
 import { PERFORMANCE_TESTIDS } from './performanceTestIds.js';
 import styles from './PerformancePanel.module.css';
@@ -23,11 +24,18 @@ function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings): string {
   return gpuMs === null ? `GPU ${PENDING}` : `GPU ${formatMs(gpuMs)} ms`;
 }
 
-/** Null `stats` is a profile that has not published its first window. */
-export function PerformancePanel({ stats }: { stats: FrameStats | null }) {
+/** Null `stats` is a profile that has not published its first window, which shows no `controls`. */
+export function PerformancePanel({ stats, controls }: { stats: FrameStats | null; controls?: ReactNode }) {
   return (
     <div className={styles.panel} data-testid={PERFORMANCE_TESTIDS.overlay}>
-      {stats ? <WindowStats stats={stats} /> : 'Measuring…'}
+      {stats ? (
+        <>
+          <WindowStats stats={stats} />
+          {controls}
+        </>
+      ) : (
+        'Measuring…'
+      )}
     </div>
   );
 }
