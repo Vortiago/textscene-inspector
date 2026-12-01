@@ -1,5 +1,4 @@
-import { useSyncExternalStore } from 'react';
-import { useSceneTreeSubscription } from '../../currentCamera.js';
+import { useTreeSnapshot } from '../../currentCamera.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
 import { useHeardScriptedNodeCount } from './previewViewStatus.js';
@@ -14,12 +13,12 @@ function scriptsNote(scriptedNodeCount: number): string {
 // A Node3D inside a SubViewport draws through that viewport's camera.
 const holdsNode3D = (root: NodeHandle) => holdsClassOutsideViewport(root, 'Node3D');
 
+const rootWindowCamera3D = (scene: Scene) => scene.currentCamera3D(null);
+
 /** 3D content in the root window, and no current Camera3D to draw it (`renderer_viewport.cpp:362`). */
 function useLacksCamera3D(scene: Scene): boolean {
   const has3DContent = useSceneRead(scene, holdsNode3D) === true;
-  const currentCamera3D = useSyncExternalStore(useSceneTreeSubscription(scene), () =>
-    scene.currentCamera3D(null)
-  );
+  const currentCamera3D = useTreeSnapshot(scene, rootWindowCamera3D);
   return has3DContent && currentCamera3D === null;
 }
 

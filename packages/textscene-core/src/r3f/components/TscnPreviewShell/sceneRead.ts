@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { useSceneTreeSubscription } from '../../currentCamera.js';
+import { useSceneTreeSubscription, useTreeSnapshot } from '../../currentCamera.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { ParseResult } from '../../../scene/parseScene.js';
 import type { Scene } from '../../../scene/openScene.js';
@@ -24,6 +24,8 @@ export async function holdsClassOutsideViewport(node: NodeHandle, className: str
   return answers.includes(true);
 }
 
+const shapeOfScene = (scene: Scene | undefined): string => (scene ? shapeOf(sceneRootOf(scene)) : '');
+
 /** The answer of `read` and the text it read, the last that landed for this scene. */
 export interface SceneAnswer<T> {
   readonly parse: ParseResult | null;
@@ -37,9 +39,8 @@ export function useSceneRead<T>(scene: Scene | undefined, read: SceneRead<T>): T
 
 /** Null until a first read lands. A write moves no owner and no class, so it reads nothing again. */
 export function useSceneAnswer<T>(scene: Scene | undefined, read: SceneRead<T>): SceneAnswer<T> | null {
-  const observeTree = useSceneTreeSubscription(scene);
-  const parse = useSyncExternalStore(observeTree, () => scene?.parse() ?? null);
-  const shape = useSyncExternalStore(observeTree, () => (scene ? shapeOf(sceneRootOf(scene)) : ''));
+  const parse = useSyncExternalStore(useSceneTreeSubscription(scene), () => scene?.parse() ?? null);
+  const shape = useTreeSnapshot(scene, shapeOfScene);
   const start = useCallback((): LandingRead<SceneAnswer<T>> => {
     const root = scene ? sceneRootOf(scene) : null;
     const value = root && scene ? sharedRead(scene, read, root, parse, shape) : Promise.resolve(null);

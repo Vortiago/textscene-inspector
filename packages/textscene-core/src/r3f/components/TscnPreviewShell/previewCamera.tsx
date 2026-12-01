@@ -1,13 +1,5 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react';
-import { useSceneTreeSubscription } from '../../currentCamera.js';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useTreeSnapshot } from '../../currentCamera.js';
 import type { Scene } from '../../../scene/openScene.js';
 import { nodeAtLivePath } from './rootWindow.js';
 
@@ -62,7 +54,9 @@ export function usePreviewCamera(): PreviewCamera | null {
 /** The view's `camera`: the previewed Camera3D's `get_path`, null for none or one not in the tree. */
 export function useViewCamera(scene: Scene): string | null {
   const camera = usePreviewCamera()?.camera ?? null;
-  return useSyncExternalStore(useSceneTreeSubscription(scene), () =>
-    camera === null ? null : (nodeAtLivePath(scene, camera)?.path ?? null)
+  const read = useCallback(
+    (at: Scene) => (camera === null ? null : (nodeAtLivePath(at, camera)?.path ?? null)),
+    [camera]
   );
+  return useTreeSnapshot(scene, read);
 }
