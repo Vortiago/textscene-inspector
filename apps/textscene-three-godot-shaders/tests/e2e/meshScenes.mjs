@@ -691,7 +691,7 @@ const ENVIRONMENT_FOG_SCENES = [
   }),
 ];
 
-/** The environment's fog in a gl_compatibility project, which GLES3's scene data and specialisations carry. */
+/** The environment's fog in a gl_compatibility project, through GLES3's scene data and specialisations. */
 const COMPATIBILITY_FOG_SCENES = [
   ...ENVIRONMENT_FOG_SCENES.slice(0, 2).map((scene) => ({
     ...scene,

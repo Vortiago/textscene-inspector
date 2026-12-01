@@ -65,6 +65,16 @@ export const MATERIAL_SCENES = [
     file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-soft-shadow.tscn',
     storedDepthRead: 'float',
   },
+  // A RIM dielectric under two suns on gl_compatibility. Godot 4.6.3: 0 px. Forward+ template: 14,502 px.
+  {
+    name: 'material-spatial-shader-compatibility-lit-sun',
+    file: 'compatibility-lit/unit-compatibility-lit-sun.tscn',
+  },
+  // Two shadowed suns in GLES3's light passes. Godot 4.6.3: 538 px, max 46. Forward+ template: 229,550 px.
+  {
+    name: 'material-spatial-shader-compatibility-lit-sun-shadows',
+    file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
+  },
   // A StandardMaterial3D through Godot's generated shader. Godot 4.6.3: 10 px over 2/255, max 9.
   {
     name: 'material-standard-material-lit',
