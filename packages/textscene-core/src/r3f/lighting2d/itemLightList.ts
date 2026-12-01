@@ -34,8 +34,6 @@ export interface CanvasLightDeclaration {
    * directional light's shadow reaches every item, so it declares null.
    */
   readonly shadowItemCullMask: number | null;
-  /** Whether the light has occluders to cast from: a positional one also sets `shadowItemCullMask`. */
-  readonly castsShadow: boolean;
   /** Whether the light adds a `shadow_color` where it is blocked. */
   readonly tintsShadow: boolean;
   /** Whether the light blends by MIX, which a normal-mapped item reads to shade it. */

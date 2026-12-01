@@ -1,40 +1,20 @@
 import * as THREE from 'three';
-import { mutableTransform2D, type Transform2DColumns } from '../../godot/math/transform2d';
-import { transformInViewportInto, type TargetViewport } from '../../shaders/canvas/canvasBindings';
+import { mutableTransform2D } from '../../godot/math/transform2d';
 import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering';
 import {
   CanvasLightsTexture,
   type CanvasLightRow,
   type CanvasLightsFrame,
+  type ShadowAtlasRead,
 } from '../../shaders/canvas/canvasLights';
+import { TemplateShadows } from '../lighting2d/templateShadows';
 import { perObject } from '../../shaders/pipeline/perObject';
 import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
-import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasItemFrame } from './canvasFrameBlocks';
-import { canvasDataTransformInto, targetViewportInto } from './canvasTransforms';
-
-/** Where a light row is read from: the render's camera and target, and the canvas it lights. */
-export interface CanvasLightView {
-  readonly camera: THREE.Camera;
-  readonly size: { readonly width: number; readonly height: number };
-  /** Godot's viewport in the target, or undefined for the whole target. */
-  readonly viewport: TargetViewport | undefined;
-  /** `p_canvas_transform`: the canvas transform of the canvas the rows light, in viewport pixels. */
-  readonly canvasTransform: Transform2DColumns;
-}
-
-/** Writes `object`'s local frame into `out` as the camera's transform into Godot's viewport pixels. */
-export function onScreenInto(
-  out: ReturnType<typeof mutableTransform2D>,
-  view: Omit<CanvasLightView, 'canvasTransform'>,
-  object: THREE.Object3D | null
-): Transform2DColumns {
-  canvasDataTransformInto(out, view.camera, object, view.size);
-  return view.viewport ? transformInViewportInto(out, out, view.viewport) : out;
-}
+import { onScreenInto, targetViewOf, type CanvasLightView } from './targetView';
 
 /** One canvas layer's light rows as the last listing left them. */
 interface WrittenFrame {
@@ -53,11 +33,13 @@ interface WrittenFrame {
   readonly lights: CanvasLightsTexture;
 }
 
+/** The rows of a frame no listing has written yet. */
+const NO_ROWS: CanvasLightRows = { lights: new Map(), shadows: new TemplateShadows() };
+
 /** Written only by this module's listings, by canvas frame: two CanvasLayers can share a layer number. */
 const writtenFramesOf = perObject((_canvas: object) => new Map<number, WrittenFrame>());
 
 const targetSize = new THREE.Vector2();
-const viewport: TargetViewport = { x: 0, y: 0, width: 0, height: 0, scale: 1 };
 const canvasTransform = mutableTransform2D();
 
 /** Scratch of one listing, compared with the last one before it is kept. */
@@ -105,34 +87,26 @@ export function nextCanvasLightsOf(
 /** Lists the held layer's lights again on its view, and keeps the frame while the listing holds. */
 function relist(held: WrittenFrame, canvas: THREE.Object3D | null): CanvasLightsFrame {
   const view = lightView(held.camera!, held.size, canvas);
-  const directionalCount = listLights(held.rows.lights, held.layer, view);
+  const directionalCount = listLights(held.rows, held.layer, view);
   if (!isSameListing(held, directionalCount)) keepListing(held, directionalCount);
   return held.frame;
 }
 
 /** Lists the lights of `layer` on `view` into the scratch, directional first, at most 256 in all. */
-function listLights(
-  lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  layer: number,
-  view: CanvasLightView
-): number {
+function listLights(rows: CanvasLightRows, layer: number, view: CanvasLightView): number {
   ordinals.length = 0;
   listed.length = 0;
-  const candidates = layerLightCandidates(lights, layer);
-  listEach(lights, candidates.directional, view);
+  const candidates = layerLightCandidates(rows.lights, layer);
+  listEach(rows, candidates.directional, view);
   const directionalCount = ordinals.length;
-  listEach(lights, candidates.positional, view);
+  listEach(rows, candidates.positional, view);
   return directionalCount;
 }
 
-function listEach(
-  lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  candidates: readonly number[],
-  view: CanvasLightView
-): void {
+function listEach(rows: CanvasLightRows, candidates: readonly number[], view: CanvasLightView): void {
   for (const ordinal of candidates) {
     if (ordinals.length === MAX_LIGHTS_PER_RENDER) return;
-    const row = lights.get(ordinal)!.rowSource?.listedRow(view);
+    const row = rows.lights.get(ordinal)!.rowSource?.listedRow(view, rows.shadows.rowOf(ordinal));
     if (!row) continue;
     ordinals.push(ordinal);
     listed.push(row);
@@ -143,12 +117,12 @@ function newWrittenFrame(frames: Map<number, WrittenFrame>, layer: number): Writ
   const lights = new CanvasLightsTexture();
   const held: WrittenFrame = {
     layer,
-    rows: { lights: new Map() },
+    rows: NO_ROWS,
     frameId: Number.NaN,
     camera: null,
     size: { width: 0, height: 0 },
     writtenAtRender: Number.NaN,
-    frame: lights.write([], 0),
+    frame: lights.write([], 0, NO_ROWS.shadows.atlasRead),
     ordinals: [],
     listed: [],
     lights,
@@ -165,6 +139,7 @@ function isWrittenFor(held: WrittenFrame, rows: CanvasLightRows, drawn: CanvasIt
 function isSameListing(held: WrittenFrame, directionalCount: number): boolean {
   if (held.frame.directionalCount !== directionalCount || held.ordinals.length !== ordinals.length)
     return false;
+  if (!sameAtlasRead(held.frame.shadowAtlas, held.rows.shadows.atlasRead)) return false;
   for (let index = 0; index < ordinals.length; index++)
     if (held.ordinals[index] !== ordinals[index] || held.listed[index] !== listed[index]) return false;
   return true;
@@ -174,7 +149,11 @@ function isSameListing(held: WrittenFrame, directionalCount: number): boolean {
 function keepListing(held: WrittenFrame, directionalCount: number): void {
   held.ordinals.splice(0, held.ordinals.length, ...ordinals);
   held.listed.splice(0, held.listed.length, ...listed);
-  held.frame = held.lights.write(listed, directionalCount, ordinals);
+  held.frame = held.lights.write(listed, directionalCount, held.rows.shadows.atlasRead, ordinals);
+}
+
+function sameAtlasRead(a: ShadowAtlasRead, b: ShadowAtlasRead): boolean {
+  return a.texture === b.texture && a.size === b.size;
 }
 
 function lightView(
@@ -182,6 +161,6 @@ function lightView(
   size: { readonly width: number; readonly height: number },
   canvas: THREE.Object3D | null
 ): CanvasLightView {
-  const target = { camera, size, viewport: targetViewportInto(viewport, camera, size) };
+  const target = targetViewOf(camera, size);
   return { ...target, canvasTransform: onScreenInto(canvasTransform, target, canvas) };
 }

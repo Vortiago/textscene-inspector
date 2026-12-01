@@ -1,10 +1,4 @@
-/**
- * What the 2D-world canvas draws: the CanvasItem world and the native Control canvas in one
- * orthographic view, with a camera that tracks the stage's pan and zoom. `World2DCanvas` mounts
- * it inside its `<Canvas>`.
- */
-
-import { lazy, useLayoutEffect, useState } from 'react';
+import { lazy, memo, useLayoutEffect, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../../../parser/types.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
@@ -65,14 +59,24 @@ function CameraRig({ pan, zoom }: { pan: Vector2; zoom: number }) {
   return null;
 }
 
-export function World2DContents({
+export function World2DContents({ pan, zoom, ...scene }: World2DCanvasProps) {
+  return (
+    <>
+      <CameraRig pan={pan} zoom={zoom} />
+      <World2DScene {...scene} />
+    </>
+  );
+}
+
+type World2DSceneProps = Omit<World2DCanvasProps, 'pan' | 'zoom'>;
+
+// Memoised apart from the camera: a pan moves the camera at each pointer move, not the scene's items.
+const World2DScene = memo(function World2DScene({
   nodes,
   internalResources,
   externalResources,
   editableInstances,
-  pan,
-  zoom,
-}: World2DCanvasProps) {
+}: World2DSceneProps) {
   const canvasModulate = useCanvasModulateColor(nodes);
   const canvasSpace = useRootCanvasColorSpace();
   const [frameSteps] = useState(createCanvasFrameSteps);
@@ -81,7 +85,6 @@ export function World2DContents({
       <CanvasRendererScope>
         <SceneResourcesProvider internalResources={internalResources} externalResources={externalResources}>
           <EditedRootProvider editableInstances={editableInstances}>
-            <CameraRig pan={pan} zoom={zoom} />
             <ProjectClearColor />
             <CanvasFrameStepsProvider steps={frameSteps}>
               <CanvasFrameRender steps={frameSteps} />
@@ -113,4 +116,4 @@ export function World2DContents({
       </CanvasRendererScope>
     </CanvasWorkspaceProvider>
   );
-}
+});

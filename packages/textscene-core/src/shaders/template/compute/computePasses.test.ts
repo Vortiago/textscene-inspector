@@ -4,7 +4,7 @@ import { preprocess } from '../preprocess.js';
 import { printTemplateStage } from '../printTemplate.js';
 import { variantLines } from '../variant.js';
 import { computePasses } from './computePasses.js';
-import { computeStage } from './computeStage.js';
+import { ownTemplateStage } from '../link.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
 
@@ -94,12 +94,12 @@ describe('computePasses', () => {
   });
 
   it("lowers Godot's octmap downsampler into one pass over its destination", () => {
-    const passes = computePasses(computeStage('effects/octmap_downsampler.glsl', ''));
+    const passes = computePasses(ownTemplateStage('effects/octmap_downsampler.glsl', 'compute', ''));
     expect(passes.map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'dest_octmap' }]);
   });
 
   it("fills Godot's GGX samples of octmap_roughness once, then draws its destination from them", () => {
-    const passes = computePasses(computeStage('effects/octmap_roughness.glsl', ''));
+    const passes = computePasses(ownTemplateStage('effects/octmap_roughness.glsl', 'compute', ''));
     expect(passes.map((pass) => pass.target)).toEqual([
       { kind: 'shared', array: { name: 'samples', elementType: 'vec4', length: 256 } },
       { kind: 'image', name: 'dest_octmap' },
@@ -107,14 +107,16 @@ describe('computePasses', () => {
   });
 
   it('reads a shared array after its fill as a texel of its texture', () => {
-    const passes = computePasses(computeStage('effects/octmap_roughness.glsl', ''));
+    const passes = computePasses(ownTemplateStage('effects/octmap_roughness.glsl', 'compute', ''));
     const text = mainText(passes[1]!.stage);
     expect(text).toContain('texelFetch(compute_shared_samples, ivec2(int(i), 0), 0)');
     expect(text).not.toMatch(/samples\[/);
   });
 
   it('runs a fill over the invocations of one group and keeps the value written at its entry', () => {
-    const text = mainText(computePasses(computeStage('effects/octmap_roughness.glsl', ''))[0]!.stage);
+    const text = mainText(
+      computePasses(ownTemplateStage('effects/octmap_roughness.glsl', 'compute', ''))[0]!.stage
+    );
     expect(text).toContain('uint gl_LocalInvocationIndex = lowered_invocation_1;');
     expect(text).toMatch(/if \(\(int\(sample_idx\) == compute_entry\)\)/);
     expect(text).not.toContain('imageStore');
@@ -122,7 +124,9 @@ describe('computePasses', () => {
 
   it("scatters Godot's octmap filter into its six images, once a store of the 2 by 2 block of an array layer", () => {
     const stores = (defines: string) =>
-      computePasses(computeStage('effects/octmap_filter.glsl', defines)).map((pass) => pass.target);
+      computePasses(ownTemplateStage('effects/octmap_filter.glsl', 'compute', defines)).map(
+        (pass) => pass.target
+      );
     expect(stores('')).toHaveLength(1);
     expect(stores('#define USE_TEXTURE_ARRAY\n')).toHaveLength(4);
   });

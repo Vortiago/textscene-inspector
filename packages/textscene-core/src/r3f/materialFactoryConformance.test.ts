@@ -196,6 +196,8 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/canvas/canvasOcclusion.ts':
+    'the two occluder pass materials of a 2D shadow atlas, built once with their shaders fixed and never drawn through React; a draw moves only their push constants',
   'packages/textscene-core/src/r3f/directionalShadow/twoByteFilterProbe.ts':
     'the filter probe: one pixel drawn offscreen once per renderer in a throwaway scene, disposed in the same call',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':
@@ -281,6 +283,8 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':
+    'puts an occluder pass material on the atlas’s own mesh, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':
     'puts one of its two present materials on its own quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/fullScreenPass.ts':

@@ -17,10 +17,10 @@ import {
 } from 'react';
 import { useShadowSampler } from '../components/Canvas2DStage/canvasFrameSequence';
 import {
-  createShadowCasterRegistry,
   NoShadowCasterRegistry,
   ShadowCasterProvider,
   worldShadowCasters,
+  type ShadowCasterRegistry,
   type WorldShadowCaster,
 } from './shadowCasterRegistry';
 import { createCasterMotionWatch } from './shadowCasterMotion';
@@ -83,8 +83,14 @@ function sameQuad(a: Quad2, b: Quad2): boolean {
   return a.every((corner, i) => corner.x === b[i]!.x && corner.y === b[i]!.y);
 }
 
-export function ShadowCasterStage({ children }: { children: ReactNode }) {
-  const registry = useMemo(createShadowCasterRegistry, []);
+/** The registry is the light pass's, which reads the casters again for each render's shadow atlas. */
+export function ShadowCasterStage({
+  registry,
+  children,
+}: {
+  registry: ShadowCasterRegistry;
+  children: ReactNode;
+}) {
   const [casters, setCasters] = useState<readonly WorldShadowCaster[]>(NO_CASTERS);
   // What the context already holds. Comparing against state inside the setter
   // would make the sample itself part of an updater React may replay.

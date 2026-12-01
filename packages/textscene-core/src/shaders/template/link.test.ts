@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parse } from '../language/parse.js';
 import { tokenize } from '../language/tokenizer.js';
-import { compileMaterial, linkTemplateStage, templateVariant } from './link.js';
+import { compileMaterial, linkTemplateStage, ownTemplateStage, templateVariant } from './link.js';
 import { MODE_TABLES } from './modeTables.generated.js';
 import { printTemplateStage } from './printTemplate.js';
 import { DEFAULT_SKY } from '../sky/defaultSky.testkit';
@@ -182,5 +182,20 @@ describe('linkTemplateStage', () => {
     expect(() => skyFragment(DEFAULT_SKY, table)).toThrow(
       expect.objectContaining({ position: expect.objectContaining({ file: 'user.gdshader', line: 4 }) })
     );
+  });
+});
+
+describe('ownTemplateStage', () => {
+  const occlusionVertex = (defines: string) =>
+    printTemplateStage(ownTemplateStage('canvas_occlusion.glsl', 'vertex', defines));
+
+  it("keeps the code of the stage's defines", () => {
+    expect(occlusionVertex('\n#define MODE_SHADOW\n#define POSITIONAL_SHADOW\n')).toContain(
+      'occluder_transforms'
+    );
+  });
+
+  it('leaves out the code of a define it is not given', () => {
+    expect(occlusionVertex('\n#define MODE_SHADOW\n')).not.toContain('occluder_transforms');
   });
 });

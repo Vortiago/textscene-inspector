@@ -28,7 +28,7 @@ import {
 import type { ApartLightBuffers, CanvasLightList } from './lightPassContext.js';
 import { defaultWhiteTexture } from '../materials/defaultWhiteTexture.js';
 import type { ItemLighting } from '../canvasShader/canvasShaderDraw.js';
-import { isShadowedByLight, itemTemplateLights } from './templateLights.js';
+import { itemShadowMasked, itemTemplateLights } from './templateLights.js';
 import { TemplateDrawClaims } from './templateDrawClaims.js';
 
 export type { CanvasItemLightingProps };
@@ -156,8 +156,6 @@ export interface LitItem {
 export interface ItemTemplateLighting extends ItemLighting {
   /** Whether the item draws with `use_lighting`: a light reaches it. */
   readonly isLit: boolean;
-  /** Whether a light shadows it, which the template draws only once 2D shadows are ported. */
-  readonly isShadowed: boolean;
 }
 
 export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions): LitItem {
@@ -182,19 +180,31 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
     () => ({ lightMask, z: zFinal, layer: canvasLayer, takenLights }),
     [lightMask, zFinal, canvasLayer, takenLights]
   );
-  useCapItemLights(placement, geometryRef, setTakenLights, setGodotLights);
+  const claims = useRef<TemplateDrawClaims | null>(null);
+  claims.current ??= new TemplateDrawClaims();
+  const itemClaims = claims.current;
+  const capped = useMemo(
+    () => ({
+      geometry: geometryRef,
+      take: setTakenLights,
+      takeGodotLights: setGodotLights,
+      readsGodotLights: () => itemClaims.isClaimed,
+    }),
+    [itemClaims]
+  );
+  useCapItemLights(placement, capped);
   const list = lists.get(placementId(placement));
   const isReachedByLight = useMemo(() => isReachedByAnyLight(lights, placement), [lights, placement]);
-  const template = useMemo<ItemTemplateLighting>(
-    () => ({
+  const template = useMemo<ItemTemplateLighting>(() => {
+    const itemLights = itemTemplateLights(lights, placement, godotLights);
+    return {
       rows: lightRows,
       layer: canvasLayer,
-      lights: itemTemplateLights(lights, placement, godotLights),
+      lights: itemLights,
+      shadowMasked: itemShadowMasked(lights, itemLights, placement.lightMask),
       isLit: isReachedByLight,
-      isShadowed: isShadowedByLight(lights, placement),
-    }),
-    [lightRows, canvasLayer, lights, placement, godotLights, isReachedByLight]
-  );
+    };
+  }, [lightRows, canvasLayer, lights, placement, godotLights, isReachedByLight]);
 
   const uniforms = useRef<CanvasItemLightingUniforms | null>(null);
   uniforms.current ??= createUniforms(resolution);
@@ -217,9 +227,6 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
 
   const { isLinear: isLinearCanvas } = canvasSpace;
   const plainProps = useMemo(() => canvasItemLightingProps(bound, isLinearCanvas), [bound, isLinearCanvas]);
-  const claims = useRef<TemplateDrawClaims | null>(null);
-  claims.current ??= new TemplateDrawClaims();
-  const itemClaims = claims.current;
   return useMemo(
     () => ({
       placement,

@@ -15,6 +15,7 @@ import {
 import type { CanvasShaderCommand } from './canvasCommands';
 import { DEFAULT_LIGHT_CULL_KEY, directionalLightCullKey } from '../lighting2d/lightCullKey';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
+import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { RowBlock } from '../../shaders/template/rowBlock';
@@ -384,6 +385,7 @@ describe('canvasShaderDraw lighting', () => {
     height: 0,
     position: { x: 0, y: -1 },
     atlasRect: { x: 0, y: 0, w: 0, h: 0 },
+    shadow: null,
   });
 
   const lightOf = (sequence: number | null, row: CanvasLightRow): CanvasLightDeclaration => ({
@@ -394,10 +396,9 @@ describe('canvasShaderDraw lighting', () => {
     sequence,
     slot: sequence === null ? 0 : undefined,
     shadowItemCullMask: null,
-    castsShadow: false,
     tintsShadow: false,
     mixes: false,
-    rowSource: { listedRow: () => row },
+    rowSource: { listedRow: () => row, shadowedLight: () => null },
   });
 
   /** A sun at index 0 of `light_array`, then the positional ordinals 1 and 2 at indices 1 and 2. */
@@ -407,9 +408,18 @@ describe('canvasShaderDraw lighting', () => {
       [1, lightOf(0, rowOf(0.75))],
       [2, lightOf(1, rowOf(1))],
     ]),
+    shadows: new TemplateShadows(),
   });
 
-  const lightingOf = (lights: readonly number[] = [2, 1]) => ({ rows: rows(), layer: 0, lights });
+  const lightingOf = (lights: readonly number[] = [2, 1]) => ({
+    rows: rows(),
+    layer: 0,
+    lights,
+    shadowMasked: new Set<number>(),
+  });
+
+  // The node handler counts one render for each draw, so each draw here takes the next.
+  let renderId = 0;
 
   /** Runs the light hook of `draw`'s `variant` as one render draws it. */
   function render(
@@ -421,7 +431,7 @@ describe('canvasShaderDraw lighting', () => {
     const camera = new THREE.OrthographicCamera();
     block['store'].node.update({
       renderer: {},
-      renderId: 1,
+      renderId: ++renderId,
       frameId: 1,
       object: draw.object,
       camera,
@@ -471,6 +481,21 @@ describe('canvasShaderDraw lighting', () => {
     expect([words[FLAGS]! & 15, ...words.slice(28, 32)]).toEqual([2, ...BITS.lights]);
   });
 
+  it('writes the shadow-masked bit when only the shadowed lights change', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const lighting = lightingOf();
+    draw.setLighting(lighting);
+    render(item, draw);
+    draw.writeRecords();
+
+    draw.setLighting({ ...lighting, shadowMasked: new Set([2]) });
+    draw.writeRecords();
+
+    expect((recordWords(draw.object.children[0]!)[FLAGS]! >> 13) & 1).toBe(1);
+  });
+
   it('writes no light into the records before the first render lists the lights', () => {
     const draw = drawOf();
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
@@ -515,6 +540,26 @@ describe('canvasShaderDraw lighting', () => {
     draw.setLighting(lightingOf());
 
     expect(item.draw('quad').textures.get('atlas_texture')!.value).not.toBe(placeholder);
+  });
+
+  it('binds no shadow atlas once no light casts, as the last one may be disposed', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    const shadowAtlas = item.draw('quad').textures.get('shadow_atlas_texture')!;
+    const placeholder = shadowAtlas.value;
+    const lighting = lightingOf();
+    const atlasRead: { texture: THREE.Texture | null; size: number } = {
+      texture: new THREE.Texture(),
+      size: 2048,
+    };
+    vi.spyOn(lighting.rows.shadows, 'atlasRead', 'get').mockImplementation(() => atlasRead);
+    draw.setLighting(lighting);
+    render(item, draw);
+
+    atlasRead.texture = null;
+    render(item, draw);
+
+    expect(shadowAtlas.value).toBe(placeholder);
   });
 
   it("points a lit draw at its canvas layer's light rows, and writes the directional count", () => {

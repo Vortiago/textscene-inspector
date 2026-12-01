@@ -1,9 +1,3 @@
-/**
- * Godot's 15-light cap on each item and its 256-light budget for a render, run once a frame ahead
- * of the light pass. Only an item on a placement where a light can drop is measured, and it
- * re-renders only when its list changes.
- */
-
 import * as THREE from 'three';
 import { computeWorldBoundingBox } from '../bounds.js';
 import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
@@ -32,6 +26,8 @@ export interface CappedItem {
   take(takenLights: readonly number[] | null): void;
   /** Hands a template item the first 15 positional lights that meet its rect, or null while all fit. */
   takeGodotLights(godotLights: readonly number[] | null): void;
+  /** Whether a template draw reads the item's lights: only then is an uncrowded item measured. */
+  readsGodotLights(): boolean;
 }
 
 interface ItemLightCap {
@@ -59,8 +55,8 @@ interface Crowding {
   readonly positionalOrder: readonly number[];
   /** The declared directional lights in list order. */
   readonly directionalOrder: readonly number[];
-  /** The candidates at each placement, by `placementId`, or null where they all fit. */
-  readonly candidates: Map<string, readonly number[] | null>;
+  /** The candidates at each placement, by `placementId`. */
+  readonly candidates: Map<string, readonly number[]>;
 }
 
 /** An entry clears when its `lights` state is collected. */
@@ -73,25 +69,24 @@ const crowdingOf = perObject((lights: ReadonlyMap<number, CanvasLightDeclaration
   };
 });
 
-/** Whether a light can drop: more positional lights than an item takes, or lights than a render. */
-function canDrop({ canExceedBudget, positionalOrder }: Crowding): boolean {
-  return canExceedBudget || positionalOrder.length > MAX_POSITIONAL_LIGHTS_PER_ITEM;
-}
-
-/** The candidates at `placement` while they crowd it or the budget can drop one, else null. */
-function crowdedCandidates(
+/** The positional lights that reach `placement`, built once for each placement. */
+function placementCandidates(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   crowding: Crowding,
   placement: ItemPlacement
-): readonly number[] | null {
+): readonly number[] {
   const id = placementId(placement);
   let candidates = crowding.candidates.get(id);
-  if (candidates === undefined) {
-    const all = positionalCandidates(lights, crowding.positionalOrder, placement);
-    candidates = all.length > MAX_POSITIONAL_LIGHTS_PER_ITEM || crowding.canExceedBudget ? all : null;
+  if (!candidates) {
+    candidates = positionalCandidates(lights, crowding.positionalOrder, placement);
     crowding.candidates.set(id, candidates);
   }
   return candidates;
+}
+
+/** Whether a light can drop from `candidates`: more than an item takes, or more lights than a render. */
+function canDrop({ canExceedBudget }: Crowding, candidates: readonly number[]): boolean {
+  return canExceedBudget || candidates.length > MAX_POSITIONAL_LIGHTS_PER_ITEM;
 }
 
 /** The roles whose quad covers a light's whole reach. */
@@ -173,9 +168,9 @@ function layerBudget(
 
 /** The light lists an item takes, and the world rect it covers. */
 interface CappedList {
-  /** The classic list, or null for its placement's. */
+  /** The classic list, positional then directional lights, or null for its placement's. */
   readonly list: readonly number[] | null;
-  /** The positional lights the template takes, at most 15. */
+  /** The positional lights the template takes: at most 15, each meeting the item's rect (`:2369`). */
   readonly godotLights: readonly number[];
   readonly itemRect: Rect2;
 }
@@ -198,16 +193,11 @@ class FrameBudget {
     private readonly rects: ReadonlyMap<number, Rect2>
   ) {}
 
-  /**
-   * The list `item` takes from its `candidates`, or null where it reads its placement's list. An
-   * item's list is its whole list: the positional lights it takes and the directional lights its
-   * layer lists.
-   */
-  listOf(item: CappedItem, candidates: readonly number[]): CappedList | null {
+  /** The lists `item` takes of `candidates`: a classic `list` of null reads its placement's list. */
+  listOf(item: CappedItem, candidates: readonly number[]): CappedList {
     const { directional, dropsDirectional, overBudget } = this.budgetAt(item.placement.layer);
     const taken = this.withinBudget(candidates, overBudget);
     const dropsLight = taken !== candidates || dropsDirectional;
-    if (!dropsLight && candidates.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return null;
     const itemRect = worldRect(item.geometry.current);
     const lists = itemPositionalLights(taken, itemRect, this.rects);
     const godotLights = lists.godot;
@@ -256,21 +246,17 @@ function sameLights(a: readonly number[] | null, b: readonly number[] | null): b
 /** Hands each item its light list this frame, where it changed, and records its window. */
 export function capItemLights({ lights, items, passMeshes, viewport, windows }: ItemLightCap): void {
   const crowding = crowdingOf(lights);
-  const isCrowded = canDrop(crowding);
   let frame: FrameBudget | null = null;
   windows.clear();
   for (const [item, handed] of items) {
-    const candidates = isCrowded ? crowdedCandidates(lights, crowding, item.placement) : null;
     let list: readonly number[] | null = null;
     let godotLights: readonly number[] | null = null;
-    if (candidates) {
+    const candidates = placementCandidates(lights, crowding, item.placement);
+    if (item.geometry.current && (item.readsGodotLights() || canDrop(crowding, candidates))) {
       frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport));
       const capped = frame.listOf(item, candidates);
-      if (capped) {
-        ({ list, godotLights } = capped);
-        if (list)
-          recordWindow(windows, placementId({ ...item.placement, takenLights: list }), capped.itemRect);
-      }
+      ({ list, godotLights } = capped);
+      if (list) recordWindow(windows, placementId({ ...item.placement, takenLights: list }), capped.itemRect);
     }
     handGodotLights(item, godotLights);
     if (sameLights(list, handed)) continue;

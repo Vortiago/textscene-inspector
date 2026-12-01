@@ -22,6 +22,13 @@ describe('RowStore', () => {
     expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(1);
   });
 
+  it('reads its rows as stored, with no flip branch at each fetch', () => {
+    const rows = flagsBlock(new RowStore());
+    expect(generatedFragmentShader(vec4(flagsOf(rows) as never, 0, 0, 0) as unknown as Node)).not.toContain(
+      'textureSize'
+    );
+  });
+
   it('moves the regions after a block that grows, with their words', () => {
     const store = new RowStore();
     const [first, second] = [store.region(), store.region()];
@@ -39,6 +46,20 @@ describe('RowStore', () => {
     store.write(region, Uint32Array.of(7));
     const data = (store.texture.image as { data: Uint32Array }).data;
     expect([region.rows, store.texture.image === texture, data[0], data[ROW_WORDS]]).toEqual([2, true, 7, 0]);
+  });
+
+  it('reads the texture of a draw once, however many fetches the program makes', () => {
+    const store = new RowStore();
+    const region = store.region();
+    let reads = 0;
+    store.readEachDraw(region, () => (reads++, null));
+    const fetches = [
+      store.fetch(region, 0 as never, 0 as never),
+      store.fetch(region, 1 as never, 0 as never),
+    ];
+    const draw = { renderId: 1, object: {} } as never;
+    for (const fetch of fetches) (fetch as unknown as { update(frame: never): void }).update(draw);
+    expect(reads).toBe(1);
   });
 
   it('clears the words a shorter write leaves', () => {

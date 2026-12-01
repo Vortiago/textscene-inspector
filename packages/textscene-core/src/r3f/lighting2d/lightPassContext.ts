@@ -4,6 +4,7 @@
  * why each light list has its own buffer.
  */
 
+import { TemplateShadows } from './templateShadows.js';
 import { createContext, useContext } from 'react';
 import * as THREE from 'three';
 import type { CanvasLightDeclaration, ItemPlacement, LitItemRead, PassMeshRole } from './itemLightList.js';
@@ -115,7 +116,7 @@ export const INERT_CANVAS_LIGHTING: CanvasLighting2D = {
   registerItem: (_placement: ItemPlacement, _read: LitItemRead) => () => {},
   registerCappedItem: (_item: CappedItem) => () => {},
   registerApartPlacer: (_ordinal: number, _placer: ApartPlacer) => () => {},
-  lightRows: { lights: new Map() },
+  lightRows: { lights: new Map(), shadows: new TemplateShadows() },
   registerPassMesh: (_mesh: THREE.Object3D, _ordinal: number, _role: PassMeshRole) => () => {},
   registerPassStep: (_step: LightPassStep) => () => {},
 };

@@ -4,12 +4,13 @@
  * `setState` from a child's render is an update during render.
  */
 
-import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { LIGHT_PASS_LAYER } from './lightPassLayers.js';
 import type { CanvasLightDeclaration, ItemPlacement, LitItemRead, PassMeshRole } from './itemLightList.js';
 import { useCanvasLighting2D } from './lightPassContext.js';
 import type { TemplateDrawClaims } from './templateDrawClaims.js';
+import type { CappedItem } from './itemLightCap.js';
 
 /**
  * Declares a light while `enabled` holds, until a value changes or unmount. It depends on the
@@ -23,7 +24,7 @@ export function useRegisterCanvasLight2D(
   const { registerLight } = useCanvasLighting2D();
   const [ordinal, setOrdinal] = useState<number | null>(null);
   const { itemCullMask, zMin, zMax, layerMin, layerMax } = declaration.reach;
-  const { sequence, slot, shadowItemCullMask, castsShadow, tintsShadow, mixes, rowSource } = declaration;
+  const { sequence, slot, shadowItemCullMask, tintsShadow, mixes, rowSource } = declaration;
   useEffect(() => {
     if (!enabled) {
       setOrdinal(null);
@@ -34,7 +35,6 @@ export function useRegisterCanvasLight2D(
       sequence,
       slot,
       shadowItemCullMask,
-      castsShadow,
       tintsShadow,
       mixes,
       rowSource,
@@ -52,7 +52,6 @@ export function useRegisterCanvasLight2D(
     sequence,
     slot,
     shadowItemCullMask,
-    castsShadow,
     tintsShadow,
     mixes,
     rowSource,
@@ -77,27 +76,17 @@ export function useRegisterLitItem(
 }
 
 /** Hands the per-item cap an uncapped item at `placement`, and hands the item null again on release. */
-export function useCapItemLights(
-  placement: ItemPlacement,
-  geometry: RefObject<THREE.Object3D | null>,
-  take: (takenLights: readonly number[] | null) => void,
-  takeGodotLights: (godotLights: readonly number[] | null) => void
-): void {
+export function useCapItemLights(placement: ItemPlacement, item: Omit<CappedItem, 'placement'>): void {
   const { registerCappedItem } = useCanvasLighting2D();
   const { lightMask, z, layer } = placement;
   useEffect(() => {
-    const release = registerCappedItem({
-      placement: { lightMask, z, layer, takenLights: null },
-      geometry,
-      take,
-      takeGodotLights,
-    });
+    const release = registerCappedItem({ ...item, placement: { lightMask, z, layer, takenLights: null } });
     return () => {
       release();
-      take(null);
-      takeGodotLights(null);
+      item.take(null);
+      item.takeGodotLights(null);
     };
-  }, [registerCappedItem, lightMask, z, layer, geometry, take, takeGodotLights]);
+  }, [registerCappedItem, lightMask, z, layer, item]);
 }
 
 /**

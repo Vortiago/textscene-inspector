@@ -6,7 +6,7 @@ import {
   type FastFilterQuality,
 } from '../../../godot/rendering/environment/skyReflection.js';
 import { computePasses } from '../../template/compute/computePasses.js';
-import { computeStage } from '../../template/compute/computeStage.js';
+import { ownTemplateStage } from '../../template/link.js';
 import {
   COMPUTE_ATLAS_SIZE,
   computeOriginName,
@@ -88,7 +88,7 @@ const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) /
 /** One draw of a stage's only pass per renderer, as each draw holds the programs the renderer compiles. */
 const onlyPassFor = (file: string, defines = '') =>
   perObject<THREE.WebGLRenderer, ComputeDraw>(() => {
-    const passes = computePasses(computeStage(file, defines));
+    const passes = computePasses(ownTemplateStage(file, 'compute', defines));
     if (passes.length !== 1) throw new Error(`expected one pass of ${file}, found ${passes.length}`);
     return emitComputePass(passes[0]!);
   });
@@ -109,7 +109,7 @@ export function drawDownsample(
 
 /** The fill of GGX samples and the pass that reads them, one each per renderer. */
 const roughnessFor = perObject<THREE.WebGLRenderer, readonly [ComputeDraw, ComputeDraw]>(() => {
-  const [fill, layer] = computePasses(computeStage('effects/octmap_roughness.glsl', ''));
+  const [fill, layer] = computePasses(ownTemplateStage('effects/octmap_roughness.glsl', 'compute', ''));
   return [emitComputePass(fill!), emitComputePass(layer!)];
 });
 
@@ -182,7 +182,7 @@ const HIGH_QUALITY = '#define USE_HIGH_QUALITY\n';
 function fastFilterPassesFor(quality: FastFilterQuality, isTextureArray: boolean) {
   const defines = (quality === 'high' ? HIGH_QUALITY : '') + (isTextureArray ? TEXTURE_ARRAY : '');
   return perObject<THREE.WebGLRenderer, readonly ComputeDraw[]>(() =>
-    computePasses(computeStage('effects/octmap_filter.glsl', defines)).map((pass) => {
+    computePasses(ownTemplateStage('effects/octmap_filter.glsl', 'compute', defines)).map((pass) => {
       const draw = emitComputePass(pass);
       draw.buffers.get('data')!.write(coefficientWords(quality));
       return draw;

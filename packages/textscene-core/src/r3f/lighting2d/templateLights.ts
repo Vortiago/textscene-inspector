@@ -1,5 +1,5 @@
 import { perObject } from '../../shaders/pipeline/perObject.js';
-import { lightReachesItem, reachesCanvasLayer } from './lightCullKey.js';
+import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,
   positionalCandidates,
@@ -49,16 +49,13 @@ export function itemTemplateLights(
   return godotLights ?? positionalCandidates(lights, ordersOf(lights).positional, placement);
 }
 
-/** Whether a light that reaches `placement` casts a shadow on it (`canvas.glsl:747, 807`). */
-export function isShadowedByLight(
+/** The lights of `ordinals` whose shadow reaches `lightMask` (`renderer_canvas_render_rd.cpp:2376`). */
+export function itemShadowMasked(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  placement: ItemPlacement
-): boolean {
-  for (const light of lights.values()) {
-    const { lightMask, z, layer } = placement;
-    if (!light.castsShadow || !lightReachesItem(light.reach, lightMask, z, layer)) continue;
-    if (light.sequence === null) return true;
-    if (((light.shadowItemCullMask ?? 0) & placement.lightMask) !== 0) return true;
-  }
-  return false;
+  ordinals: readonly number[],
+  lightMask: number
+): ReadonlySet<number> {
+  return new Set(
+    ordinals.filter((ordinal) => ((lights.get(ordinal)?.shadowItemCullMask ?? 0) & lightMask) !== 0)
+  );
 }

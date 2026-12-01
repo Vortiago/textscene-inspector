@@ -644,7 +644,7 @@ The measurement of every frame on one renderer while the Performance toggle is o
 _Avoid_: "profiler" for the overlay. "stats" for the timing itself.
 
 **Frame recording** (`recordFrames`):
-The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
+The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
 _Avoid_: "benchmark" (it measures the frames the view draws anyway).
 
 **Render step**:
@@ -707,6 +707,9 @@ A render target texture that a **sub-viewport** pass redraws, which every reader
 
 **Light pass host** (`r3f/lighting2d/lightPassHost.ts`):
 The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033).
+
+**Template shadows** (`r3f/lighting2d/templateShadows.ts`):
+A **light pass host**'s 2D shadow atlas for the canvas template's lit draws: each shadowed light's occluders drawn through `canvas_occlusion.glsl` into Godot's atlas rows, and each light's row of it. It draws only while a lit template draw reads the pass. The classic draw keeps its own shadow map (ADR-0030).
 
 **Light kept apart** (`r3f/lighting2d/apartLight.ts`):
 A light on a list that a normal-mapped canvas item reads, drawn alone into its own layer instead of the list's accumulation buffer, with where it sits and its height, so the item shades it by its own normal term (ADR-0062).

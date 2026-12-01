@@ -7,7 +7,6 @@ import { applySamplerState, GODOT_SAMPLING, type ProjectSampling } from '../unif
 import type { SamplerSettings } from '../uniforms/samplerTextures.js';
 import { SharedCopies, TextureCopies } from '../uniforms/textureCopies.js';
 import type { CanvasDraw } from './transpileCanvas.js';
-import { perObject } from '../pipeline/perObject.js';
 
 /** A texture's `texpixel_size`: one over its size in texels. */
 export interface TexelSize {
@@ -74,7 +73,7 @@ const DEFAULT_SPECULAR_MAP_USED = 1 << 10;
 const SPECULAR_OFF_SHININESS = 0.999;
 
 /** One channel as `uint8_t(CLAMP(x * 255.0, 0.0, 255.0))` casts it: truncated. */
-const unorm8 = (channel: number) => Math.trunc(clamp(channel * 255, 0, 255));
+export const unorm8 = (channel: number) => Math.trunc(clamp(channel * 255, 0, 255));
 
 /** `renderer_canvas_render_rd.cpp:3345-3349`, unsigned as `unpackUnorm4x8` reads it. */
 const packedSpecular = ({ r, g, b, a }: Rgba) =>
@@ -131,7 +130,11 @@ export class CanvasTextureBinding {
   private readonly normal = defaultTexture('flat', 'normal');
 
   /** Written only by `bind`: the light atlas the binding holds a shared copy of, and that copy's state. */
-  private atlas: { readonly source: THREE.Texture; readonly copies: SharedCopies } | null = null;
+  private atlas: {
+    readonly source: THREE.Texture;
+    readonly key: string;
+    readonly copies: SharedCopies;
+  } | null = null;
 
   constructor(
     private readonly draw: CanvasDraw,
@@ -193,16 +196,17 @@ export class CanvasTextureBinding {
 
   /** The new copy is held before the old one goes, so a copy bound again never drops to no holder. */
   private bindLightAtlas(source: THREE.Texture, state: CanvasTextureState): THREE.Texture {
-    const copies = sharedAtlasCopiesOf(this.sampling, state);
+    const key = sharedAtlasKey(this.sampling, state);
+    const copies = sharedAtlasCopiesOf(key, this.sampling, state);
     const copy = copies.hold(source);
     this.releaseLightAtlas();
-    this.atlas = { source, copies };
+    this.atlas = { source, key, copies };
     this.setTexture('atlas_texture', copy);
     return copy;
   }
 
   private releaseLightAtlas(): void {
-    this.atlas?.copies.release(this.atlas.source);
+    if (this.atlas?.copies.release(this.atlas.source)) sharedAtlasCopies.delete(this.atlas.key);
     this.atlas = null;
   }
 
@@ -229,13 +233,19 @@ function stateConfiguration(
   };
 }
 
-/** One atlas copy per sampler state, not an upload per item. */
-const sharedAtlasCopies = perObject((_sampling: ProjectSampling) => new Map<string, SharedCopies>());
+/** Written by `sharedAtlasCopiesOf`, and cleared of a key by the release that frees its last copy. */
+const sharedAtlasCopies = new Map<string, SharedCopies>();
 
-function sharedAtlasCopiesOf(sampling: ProjectSampling, state: CanvasTextureState): SharedCopies {
-  const byState = sharedAtlasCopies(sampling);
-  const key = stateKey(state);
-  let copies = byState.get(key);
-  if (!copies) byState.set(key, (copies = new SharedCopies(stateConfiguration(state, sampling))));
+// By value, not by object: each translator builds its own equal sampling.
+const sharedAtlasKey = (sampling: ProjectSampling, state: CanvasTextureState) =>
+  `${sampling.anisotropicFilteringLevel} ${sampling.useNearestMipmapFilter} ${stateKey(state)}`;
+
+function sharedAtlasCopiesOf(
+  key: string,
+  sampling: ProjectSampling,
+  state: CanvasTextureState
+): SharedCopies {
+  let copies = sharedAtlasCopies.get(key);
+  if (!copies) sharedAtlasCopies.set(key, (copies = new SharedCopies(stateConfiguration(state, sampling))));
   return copies;
 }

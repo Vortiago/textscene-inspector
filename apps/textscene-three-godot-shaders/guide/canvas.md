@@ -12,7 +12,7 @@ A polygon and a mesh surface draw through the attributes variant, one draw each.
 
 A viewport with `use_hdr_2d` keeps colours linear. Set `usesLinearColors` on the frame, the item and the texture state: the template then turns the vertex colours linear, Godot's C++ turns the modulate colours linear, and the texture reads through its sRGB view. Without it, the texels and the colours reach the frame as they are stored.
 
-A draw that a 2D light reaches is lit with `specialiseCanvasDraw(draw, { useLighting: true })`. `pointLightRow(placement)` and `directionalLightRow(placement)` give a light's row of `light_array` as Godot fills it. `CanvasLightsTexture.write(rows, directionalCount)` writes the rows of one canvas layer, directional rows first, and returns the frame. `bindCanvasLightsEachDraw(draw, framesOf)` points each lit draw at that frame. `itemLightBitsIn(frame, ordinals)` gives the light count and indices of an item. Set them as the `lights` of its `CanvasItemDraw`, and every record and push constant of the item carries them. A PointLight2D's texture is read from Godot's decal atlas, which `CanvasTextureBinding.bind(texture, state, maps, lightAtlas)` binds. A light that casts a shadow does not draw through the template yet (#1785).
+A draw that a 2D light reaches is lit with `specialiseCanvasDraw(draw, { useLighting: true })`. `pointLightRow(placement)` and `directionalLightRow(placement)` give a light's row of `light_array` as Godot fills it. `CanvasLightsTexture.write(rows, directionalCount, shadowAtlas)` writes the rows of one canvas layer, directional rows first, and returns the frame. `shadowAtlas` is the `{ texture, size }` of the 2D shadow atlas, with a null texture while no light casts a shadow. `bindCanvasLightsEachDraw(draw, framesOf)` points each lit draw at that frame. `itemLightBitsIn(frame, ordinals, shadowMasked)` gives the light count and indices of an item, and its shadow-masked bit for each ordinal in `shadowMasked`: the lights whose `item_shadow_mask` meets the item's light mask. Set them as the `lights` of its `CanvasItemDraw`, and every record and push constant of the item carries them. A PointLight2D's texture is read from Godot's decal atlas, which `CanvasTextureBinding.bind(texture, state, maps, lightAtlas)` binds. A light that casts a shadow reads Godot's 2D shadow atlas. `CanvasShadowAtlas(size)` draws it through `canvas_occlusion.glsl`: inside `drawing(renderer, work)`, `setOccluders(occluders)` takes each LightOccluder2D's `occluderGeometry(edges)`, cull mode and transform in viewport pixels, and `drawPositional` and `drawDirectional` draw one light's rows each. `lightShadowRow(shadow, { color, smooth }, size)` gives the shadow fields of that light's row.
 
 A user's `canvas_item` shader links into the same template: `vertex()` fills the slot after the template reads the command's vertex, UV and colour, and `fragment()` fills the slot after the template samples the texture. Each built-in reads as the template's local for it. A shader's `render_mode` blend word sets the material's blend state, and `blend_disabled` blends nothing. Give `transpileCanvasItem` the option `rows: 'godot'` for a render target whose GL row 0 is Godot's top row, as the previewer's 2D frame is: the clip y and `FRAGCOORD` then keep Godot's direction.
 
@@ -1390,6 +1390,102 @@ void light() {
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/canvas-light-shadow-modulate-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-modulate-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-filter-none`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-filter-none-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-filter-none-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-filter-pcf5`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-filter-pcf5-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-filter-pcf5-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-filter-pcf13-smooth`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-filter-pcf13-smooth-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-filter-pcf13-smooth-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-colour-alpha`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-colour-alpha-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-colour-alpha-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-cull-disabled`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-cull-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-cull-disabled-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-cull-clockwise`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-cull-clockwise-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-cull-clockwise-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-cull-counter-clockwise`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-cull-counter-clockwise-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-cull-counter-clockwise-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-directional`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-directional-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-directional-three.png" width="256" alt="Transpilation"> |
 
 ## Showcase `canvas-light-point-coord`
 

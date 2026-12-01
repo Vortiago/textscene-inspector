@@ -27,7 +27,7 @@ ended at its 30 s load deadline (#2075).
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
-is the measured 2,402,939 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
+is the measured 2,407,453 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
 octmap compute stages (`shaders/template/compute`, `shaders/sky/radiance/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
@@ -58,8 +58,11 @@ A spatial shader in a gl_compatibility project drawn through Godot's GLES3 scene
 mode table and directional passes (`shaders/spatial/compatibility`, `gles3/` template files), adds 51,207 B.
 The caster bias of a sun's shadow pass in a gl_compatibility project (`r3f/positionalShadow/atlasDepthMaterials.ts`) adds 637 B.
 The radiance cube of a sky in a gl_compatibility project, its GLES3 sky pass, filter and bindings
-(`resources/sky/cubeRadiance.ts`, `shaders/sky/cubemapSky.ts`), a MUL surface's second light draw and the light check of a specialised render add 4,194 B. The sky bake in the shader module, its cube and mip copies as TSL passes
-(`shaders/sky/radiance/radianceCopies.ts`) and the frame profile's sky radiance step add 2,834 B.
+(`resources/sky/cubeRadiance.ts`, `shaders/sky/cubemapSky.ts`), a MUL surface's second light draw and the light check of a specialised render add 4,194 B.
+The 2D shadow atlas that the lit variant reads, with Godot's occluder pass (`r3f/lighting2d/templateShadows.ts`,
+`shaders/canvas/canvasShadowAtlas.ts`, `shaders/canvas/canvasOcclusion.ts`), adds 4,294 B.
+The sky bake in the shader module, its cube and mip copies as TSL passes
+(`shaders/sky/radiance/radianceCopies.ts`) and the frame profile's sky radiance step add 3,054 B.
 
 The shader translator adds about 464,000 B to the script. The groups below gzip alone, so they are shares
 of that growth, not exact bytes:
