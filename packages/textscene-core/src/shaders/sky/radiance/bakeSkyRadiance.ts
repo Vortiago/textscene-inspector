@@ -76,6 +76,16 @@ export interface SkyOctmapRadiance {
   setLights(lights: readonly SkyLight[]): void;
 }
 
+/** `sky`'s octmap pass, which owns `sky` from here on. Frees `sky` if the pass cannot be made. */
+function octmapSkyOf(sky: TranspiledSky, lights: readonly SkyLight[], clock: { readonly time: number }) {
+  try {
+    return new ShaderSkyOctmap(sky, lights, sky.usage.passColors, clock);
+  } catch (error) {
+    disposeSky(sky);
+    throw error;
+  }
+}
+
 /** Bakes the layers of `sky`'s octmap pass as `bake` (`sky.cpp:1273-1356`), and owns `sky` from here on. */
 export function octmapRadianceOf(
   renderer: THREE.WebGLRenderer,
@@ -90,7 +100,7 @@ export function octmapRadianceOf(
     position,
   }: OctmapRadianceOptions = {}
 ): SkyOctmapRadiance {
-  const octmapSky = new ShaderSkyOctmap(sky, lights, sky.usage.passColors, clock);
+  const octmapSky = octmapSkyOf(sky, lights, clock);
   const radiance = new OctmapRadiance(renderer, bake, octmapSky, energy, {
     sampling,
     fastFilterQuality,

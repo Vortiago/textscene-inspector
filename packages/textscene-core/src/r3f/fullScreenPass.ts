@@ -98,8 +98,8 @@ export function drawPass(
   values: Record<string, unknown>,
   target: THREE.WebGLRenderTarget
 ): void {
-  setUniforms(pass, values);
   try {
+    setUniforms(pass, values);
     drawFullScreen(renderer, pass, target);
   } finally {
     releaseTextures(pass);

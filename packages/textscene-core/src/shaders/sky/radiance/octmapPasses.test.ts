@@ -127,7 +127,7 @@ describe('drawDownsample', () => {
 
     expect(() =>
       drawDownsample(renderer, new THREE.Texture(), new THREE.WebGLRenderTarget(4, 4), 4, 0.8)
-    ).toThrow('expected a nodes handler on the renderer before a lowered pass draws');
+    ).toThrow('expected a nodes handler on the renderer before a node pass draws');
   });
 
   it('draws with a pass of its own on each renderer (edge case)', async () => {
@@ -209,7 +209,7 @@ describe('drawRoughness', () => {
     const { renderer } = await testRenderer();
 
     expect(() => drawRoughness(renderer, LAYER, new THREE.WebGLRenderTarget(4, 4), 0, 0)).toThrow(
-      'expected a nodes handler on the renderer before a lowered pass draws'
+      'expected a nodes handler on the renderer before a node pass draws'
     );
   });
 

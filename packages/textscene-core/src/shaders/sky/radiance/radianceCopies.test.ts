@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { nodeTestRenderer } from '../../../testing/nodeTestRenderer';
+import { testRenderer } from '../../../testing/recordingWebGL';
 import { createSkyLayers } from './octmapArrays';
 import { drawCubeToOctmap, drawRadianceMip } from './radianceCopies';
 
@@ -42,6 +43,19 @@ describe('drawCubeToOctmap', () => {
     );
 
     expect(draws.map(({ target }) => target)).toEqual([octmap]);
+  });
+
+  it('refuses a renderer that draws no node materials (error case)', async () => {
+    const { renderer } = await testRenderer();
+
+    expect(() =>
+      drawCubeToOctmap(
+        renderer,
+        new THREE.WebGLCubeRenderTarget(8).texture,
+        new THREE.WebGLRenderTarget(4, 4),
+        0.8
+      )
+    ).toThrow('expected a nodes handler');
   });
 
   it("hands a draw's failure to the caller (error case)", async () => {

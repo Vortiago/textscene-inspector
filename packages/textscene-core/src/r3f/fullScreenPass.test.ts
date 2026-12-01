@@ -183,6 +183,16 @@ describe('drawPass', () => {
     );
   });
 
+  it('lets go of a texture it set before it refused a name (error case)', async () => {
+    const { renderer } = await testRenderer();
+    const pass = namedUniformPass('Pass', FRAGMENT, ['source']);
+
+    expect(() =>
+      drawPass(renderer, pass, { source: new THREE.Texture(), sise: 640 }, new THREE.WebGLRenderTarget(4, 4))
+    ).toThrow('got sise');
+    expect(pass.uniforms.source!.value).toBeNull();
+  });
+
   it('lets go of each texture it read after the draw, render targets too, and keeps the rest', async () => {
     const { renderer } = await testRenderer();
     const pass = namedUniformPass('Pass', FRAGMENT, ['source', 'chain', 'size']);
