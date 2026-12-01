@@ -6,6 +6,7 @@
 
 import type * as THREE from 'three';
 import { GpuTimer } from './gpuTimer.js';
+import { pageDrawsWithout } from './drawnWithout.js';
 import {
   RENDER_STEPS,
   type DrawSource,
@@ -61,9 +62,9 @@ export function innermostStep(renderer: THREE.WebGLRenderer): RenderStep | null 
   return profiles.get(renderer)?.innermostStep() ?? null;
 }
 
-/** Whether a recording on `renderer` draws this frame without `part`. */
+/** Whether this frame on `renderer` draws without `part`: the page asks by `?without`, or a recording. */
 export function drawsWithout(renderer: THREE.WebGLRenderer, part: DrawnPart): boolean {
-  return profiles.get(renderer)?.drawsWithout(part) ?? false;
+  return pageDrawsWithout(part) || (profiles.get(renderer)?.drawsWithout(part) ?? false);
 }
 
 /** Opens the view's own draw of its scene, whose shadow pass draws count as objects, in the open frame. */

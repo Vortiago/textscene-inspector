@@ -18,6 +18,8 @@ export type DrawnPart = 'shadows';
 
 const DRAWN_PARTS: readonly string[] = ['shadows'] satisfies readonly DrawnPart[];
 
+export const isDrawnPart = (part: string): part is DrawnPart => DRAWN_PARTS.includes(part);
+
 const DEFAULT_FRAMES = 120;
 
 /** A recording with no frame for this long fails: a hidden view or a background tab draws none. */
@@ -48,7 +50,7 @@ export class Recording {
     if (!Number.isInteger(frames) || frames < 2) {
       throw new Error(`expected a whole count of 2 frames or more, got ${frames}`);
     }
-    if (without !== undefined && !DRAWN_PARTS.includes(without)) {
+    if (without !== undefined && !isDrawnPart(without)) {
       throw new Error(
         `expected ${DRAWN_PARTS.map((part) => `'${part}'`).join(' or ')} to draw without, got ${without}`
       );
