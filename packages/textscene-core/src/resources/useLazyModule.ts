@@ -4,10 +4,7 @@ import type { LazyImport, LazyState } from './memoisedImport';
 
 // Not Suspense: `<Canvas>` mounts its own reconciler root, so a suspended node would blank its siblings.
 /**
- * The module `load` gives, or null before it lands. The caller counts as one pending module of its
- * view until then, so a capture waits for the chunk. A module that fails to load reads null for good, and the
- * caller draws as it does before the load. An import that has already landed or failed reads so
- * from the first render.
+ * Null until the module lands, and for good if it fails. The caller's view counts it as pending meanwhile.
  *
  * @canonical A component's lazily loaded module
  */

@@ -19,8 +19,7 @@ export async function settleLoads(): Promise<void> {
 }
 
 /**
- * Settles until the view counts no pending load or code import. The counts are read between passes:
- * `act` holds updates.
+ * Settles until the view counts no pending load or code import, read between passes: `act` holds updates.
  *
  * @canonical In tests, the lazy chunks a render started
  */
