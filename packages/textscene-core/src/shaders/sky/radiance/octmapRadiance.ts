@@ -37,6 +37,11 @@ export interface RadianceInPlace {
   filterLayer(layer: number): void;
 }
 
+/** How the first bake filters its layers, and where the sky's `POSITION` is, the origin when left out. */
+interface FirstBakeSettings extends RadianceFilterSettings {
+  readonly position?: Readonly<Vector3>;
+}
+
 /** A sky's radiance layers from its octmap pass, kept for a dirty render to bake again in place. */
 export class OctmapRadiance implements RadianceInPlace {
   readonly layers: SkyLayers;
@@ -48,13 +53,13 @@ export class OctmapRadiance implements RadianceInPlace {
   /** The full bake before, by key: a software WebGL bake takes 0.9 s. Freed with the radiance. */
   private kept: { layers: SkyLayers; key: string | null } | null = null;
 
-  /** Bakes the first radiance at `energy`, `POSITION` at the origin. Disposes `octmapSky` if that fails. */
+  /** Bakes the first radiance at `energy`, `POSITION` at `position`. Disposes `octmapSky` if that fails. */
   constructor(
     private readonly gl: THREE.WebGLRenderer,
     bake: SkyBake,
     private readonly octmapSky: OctmapSky,
     energy: number,
-    { sampling, fastFilterQuality }: RadianceFilterSettings = {}
+    { sampling, fastFilterQuality, position = VECTOR3_ZERO }: FirstBakeSettings = {}
   ) {
     this.bake = bake;
     this.sampling = sampling;
@@ -69,7 +74,7 @@ export class OctmapRadiance implements RadianceInPlace {
     }
     this.layers = layers;
     try {
-      this.bakeAgain(VECTOR3_ZERO, energy);
+      this.bakeAgain(position, energy);
     } catch (error) {
       this.dispose();
       throw error;

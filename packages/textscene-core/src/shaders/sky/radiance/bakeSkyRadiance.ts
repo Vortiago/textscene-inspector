@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { Vector3 } from '../../../godot/math/vector.js';
 import {
   automaticSkyMode,
   type SkyProcessMode,
@@ -47,6 +48,8 @@ export interface SkyRadianceOptions {
   readonly processMode?: SkyProcessMode;
   /** The directional lights the sky's `LIGHTn_*` read. */
   readonly lights?: readonly SkyLight[];
+  /** The camera's global position, which `POSITION` reads (`sky.cpp:1330`). The origin when left out. */
+  readonly position?: Readonly<Vector3>;
   /** The `TIME` the sky reads. */
   readonly clock?: { readonly time: number };
   /** `background_energy_multiplier` times the exposure, which Godot bakes into each layer. */
@@ -78,10 +81,21 @@ export function octmapRadianceOf(
   renderer: THREE.WebGLRenderer,
   sky: TranspiledSky,
   bake: SkyBake,
-  { lights = [], clock = NO_TIME, energy = 1, sampling, fastFilterQuality }: OctmapRadianceOptions = {}
+  {
+    lights = [],
+    clock = NO_TIME,
+    energy = 1,
+    sampling,
+    fastFilterQuality,
+    position,
+  }: OctmapRadianceOptions = {}
 ): SkyOctmapRadiance {
   const octmapSky = new ShaderSkyOctmap(sky, lights, sky.usage.passColors, clock);
-  const radiance = new OctmapRadiance(renderer, bake, octmapSky, energy, { sampling, fastFilterQuality });
+  const radiance = new OctmapRadiance(renderer, bake, octmapSky, energy, {
+    sampling,
+    fastFilterQuality,
+    position,
+  });
   return { radiance, setLights: (next) => octmapSky.setLights(next) };
 }
 

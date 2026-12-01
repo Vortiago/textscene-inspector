@@ -4,6 +4,7 @@ import { transpileSky } from '../transpileSky.js';
 import { DEFAULT_SKY } from '../defaultSky.testkit';
 import { bakeSkyRadiance, octmapRadianceOf, radianceLayersOf } from './bakeSkyRadiance';
 import { createSkyLayers } from './octmapArrays';
+import { ShaderSkyOctmap } from './shaderSkyOctmap';
 
 const TIME_SKY = 'shader_type sky;\n\nvoid sky() {\n\tCOLOR = vec3(fract(TIME));\n}\n';
 
@@ -101,6 +102,17 @@ describe('bakeSkyRadiance', () => {
 
     expect(() => bakeSkyRadiance(renderer, sky, { radianceSize: 0 })).toThrow('got 0');
     expect(freed).toHaveBeenCalled();
+  });
+
+  // Godot draws the octmap with POSITION at the camera (`sky.cpp:1330`).
+  it('bakes with POSITION at the position it is given', async () => {
+    const { renderer } = await nodeTestRenderer();
+    const drawn = vi.spyOn(ShaderSkyOctmap.prototype, 'draw');
+
+    bakeSkyRadiance(renderer, octmapPass(DEFAULT_SKY), { radianceSize: 32, position: { x: 1, y: 2, z: 3 } });
+
+    expect(drawn.mock.calls.map(([, , , position]) => ({ ...position }))).toEqual([{ x: 1, y: 2, z: 3 }]);
+    drawn.mockRestore();
   });
 
   // The first bake leaves the renderer's own pass targets, which every bake after it shares.
