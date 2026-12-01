@@ -84,7 +84,7 @@ export function octmapRadianceOf(
   return { radiance, setLights: (next) => octmapSky.setLights(next) };
 }
 
-/** `sky`'s layers, its bake resolved from `processMode` as Godot's is, and owns `sky` from here on. */
+/** `sky`'s layers for Forward+ and Mobile, its bake resolved from `processMode` as Godot's is. Owns `sky`. */
 export function bakeSkyRadiance(
   renderer: THREE.WebGLRenderer,
   sky: TranspiledSky,

@@ -220,8 +220,12 @@ export function SkyLayer({
       const position = update.previousPosition;
       const draw = { position, isDrawnEachBake: isFrameRead, lightData: lightDataKey(lightData) };
       beginStep(gl, 'Sky radiance');
-      const isDrawn = bake.step(render, step, draw);
-      endStep(gl, 'Sky radiance');
+      let isDrawn: boolean;
+      try {
+        isDrawn = bake.step(render, step, draw);
+      } finally {
+        endStep(gl, 'Sky radiance');
+      }
       noteRealTimeSkyState(scene, radianceStateOf(update, radiance.drawn.energies));
       // New lights note a change of the Environment, which probes capture again. An exposure alone does not.
       if (!isDrawn || isFrameRead || lightData.lights === notedLights) return;
