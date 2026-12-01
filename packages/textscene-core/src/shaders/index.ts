@@ -58,6 +58,20 @@ export {
 } from './canvas/canvasBindings.js';
 export type { CanvasItemDraw } from './canvas/canvasInstance.js';
 export {
+  bindCanvasLightsEachDraw,
+  CanvasLightsTexture,
+  directionalLightRow,
+  itemLightBitsIn,
+  pointLightRow,
+  type CanvasLightRow,
+  type CanvasLightsFrame,
+  type DirectionalLightPlacement,
+  type ItemLightBits,
+  type Light2DValues,
+  type LightsFrameOf,
+  type PointLightPlacement,
+} from './canvas/canvasLights.js';
+export {
   NINE_PATCH_AXIS_MODES,
   ninePatchInstanceData,
   quadBatchGeometry,

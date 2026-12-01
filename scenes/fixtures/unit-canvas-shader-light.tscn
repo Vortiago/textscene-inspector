@@ -1,0 +1,107 @@
+[gd_scene format=3]
+; Sprite2Ds whose shaders write light() under a PointLight2D and a DirectionalLight2D: a banded
+; light over a written NORMAL_MAP, a light from the light's place and kind, and a light from the
+; item's texture and specular map with a SHADOW_MODULATE write.
+
+[ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
+
+[sub_resource type="Gradient" id="Gradient_grey"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.7, 0.6, 0.5, 1, 0.4, 0.5, 0.7, 1)
+
+[sub_resource type="GradientTexture2D" id="Tex_grey"]
+gradient = SubResource("Gradient_grey")
+width = 240
+height = 240
+fill_to = Vector2(1, 1)
+
+[sub_resource type="Gradient" id="Gradient_spec"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.2, 0.2, 0.2, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="Tex_spec"]
+gradient = SubResource("Gradient_spec")
+width = 240
+height = 240
+fill_from = Vector2(0, 0)
+fill_to = Vector2(0, 1)
+
+[sub_resource type="CanvasTexture" id="CT_spec"]
+diffuse_texture = SubResource("Tex_grey")
+specular_texture = SubResource("Tex_spec")
+specular_color = Color(1, 0.9, 0.7, 1)
+specular_shininess = 0.6
+
+[sub_resource type="Shader" id="Shader_bands"]
+code = "shader_type canvas_item;
+
+void fragment() {
+	NORMAL_MAP = vec3(UV, 1.0);
+}
+
+void light() {
+	float facing = max(dot(NORMAL, LIGHT_DIRECTION), 0.0);
+	LIGHT = vec4(LIGHT_COLOR.rgb * COLOR.rgb * floor(facing * LIGHT_ENERGY * 4.0) / 4.0, LIGHT_COLOR.a);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_bands"]
+shader = SubResource("Shader_bands")
+
+[sub_resource type="Shader" id="Shader_place"]
+code = "shader_type canvas_item;
+
+void light() {
+	float near = 1.0 - clamp(distance(LIGHT_POSITION.xy, LIGHT_VERTEX.xy) / 300.0, 0.0, 1.0);
+	vec3 tint = LIGHT_IS_DIRECTIONAL ? vec3(0.1, 0.2, 0.4) : LIGHT_COLOR.rgb * near;
+	LIGHT = vec4(tint * COLOR.rgb + vec3(fract(SCREEN_UV.x * 4.0) * 0.1), 0.5);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_place"]
+shader = SubResource("Shader_place")
+
+[sub_resource type="Shader" id="Shader_maps"]
+code = "shader_type canvas_item;
+
+void light() {
+	SHADOW_MODULATE = vec4(0.25);
+	vec4 texel = texture(TEXTURE, UV + vec2(TEXTURE_PIXEL_SIZE.x * 8.0, 0.0));
+	LIGHT = vec4(LIGHT_COLOR.rgb * texel.bgr + SPECULAR_SHININESS.rgb * 0.25, LIGHT_COLOR.a * 0.3);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_maps"]
+shader = SubResource("Shader_maps")
+
+[node name="Root" type="Node2D"]
+
+[node name="Bands" type="Sprite2D" parent="."]
+material = SubResource("Material_bands")
+position = Vector2(220, 324)
+texture = SubResource("Tex_grey")
+
+[node name="Place" type="Sprite2D" parent="."]
+material = SubResource("Material_place")
+position = Vector2(576, 324)
+rotation = 0.3
+texture = SubResource("Tex_grey")
+
+[node name="Maps" type="Sprite2D" parent="."]
+material = SubResource("Material_maps")
+position = Vector2(932, 324)
+texture = SubResource("CT_spec")
+
+[node name="Point" type="PointLight2D" parent="."]
+position = Vector2(560, 300)
+texture = ExtResource("1_light")
+texture_scale = 1.0
+height = 40.0
+energy = 1.4
+color = Color(1, 0.75, 0.45, 1)
+
+[node name="Sun" type="DirectionalLight2D" parent="."]
+rotation = 0.6
+height = 0.4
+energy = 0.6
+color = Color(0.5, 0.7, 1, 1)

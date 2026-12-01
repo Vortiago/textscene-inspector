@@ -3,11 +3,10 @@ import { mutableTransform2D, type Transform2DColumns } from '../../godot/math/tr
 import { transformInViewportInto, type TargetViewport } from '../../shaders/canvas/canvasBindings';
 import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering';
 import {
-  lightArrayWords,
+  CanvasLightsTexture,
   type CanvasLightRow,
   type CanvasLightsFrame,
 } from '../../shaders/canvas/canvasLights';
-import { RowStore, type RowRegion } from '../../shaders/template/rowStore';
 import { perObject } from '../../utils/perObject';
 import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
@@ -51,9 +50,7 @@ interface WrittenFrame {
   /** The ordinals and rows the frame lists, in order: a listing of the same keeps the frame. */
   readonly ordinals: number[];
   readonly listed: CanvasLightRow[];
-  /** The texture of the frame's words, which every lit draw of the layer reads. */
-  readonly store: RowStore;
-  readonly region: RowRegion;
+  readonly lights: CanvasLightsTexture;
 }
 
 /** Written only by this module's listings, by canvas frame: two CanvasLayers can share a layer number. */
@@ -143,7 +140,7 @@ function listEach(
 }
 
 function newWrittenFrame(frames: Map<number, WrittenFrame>, layer: number): WrittenFrame {
-  const store = new RowStore();
+  const lights = new CanvasLightsTexture();
   const held: WrittenFrame = {
     layer,
     rows: { lights: new Map() },
@@ -151,11 +148,10 @@ function newWrittenFrame(frames: Map<number, WrittenFrame>, layer: number): Writ
     camera: null,
     size: { width: 0, height: 0 },
     writtenAtRender: Number.NaN,
-    frame: { words: new Uint32Array(0), directionalCount: 0, indexOf: new Map(), texture: store.texture },
+    frame: lights.write([], 0),
     ordinals: [],
     listed: [],
-    store,
-    region: store.region(),
+    lights,
   };
   frames.set(layer, held);
   return held;
@@ -178,14 +174,7 @@ function isSameListing(held: WrittenFrame, directionalCount: number): boolean {
 function keepListing(held: WrittenFrame, directionalCount: number): void {
   held.ordinals.splice(0, held.ordinals.length, ...ordinals);
   held.listed.splice(0, held.listed.length, ...listed);
-  const words = lightArrayWords(listed);
-  held.store.write(held.region, words);
-  held.frame = {
-    words,
-    directionalCount,
-    indexOf: new Map(ordinals.map((ordinal, index) => [ordinal, index])),
-    texture: held.store.texture,
-  };
+  held.frame = held.lights.write(listed, directionalCount, ordinals);
 }
 
 function lightView(

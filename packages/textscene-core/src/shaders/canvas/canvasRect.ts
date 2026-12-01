@@ -8,6 +8,7 @@ import {
   instanceRecord,
   modulated,
   type InstanceRecord,
+  writeLightsOf,
 } from './canvasInstance.js';
 import { DEFAULT_TEXEL_SIZE, type TexelSize } from './canvasTexture.js';
 
@@ -71,6 +72,7 @@ export function rectInstanceData(
 ): ArrayBuffer {
   const record = instanceRecord(item);
   writeRectInstance(record, command, item, texelSize);
+  writeLightsOf(record, item);
   return record.bytes;
 }
 
@@ -175,7 +177,8 @@ export function ninePatchInstanceData(
   /** The texture's `texpixel_size`, or nothing for a nine-patch with no texture. */
   texelSize: TexelSize | undefined
 ): ArrayBuffer {
-  const { bytes, floats, words } = instanceRecord(item);
+  const record = instanceRecord(item);
+  const { floats, words } = record;
   const { source } = command;
   const hasSource = source.x !== 0 || source.y !== 0 || source.w !== 0 || source.h !== 0;
   if (texelSize && hasSource) {
@@ -197,7 +200,8 @@ export function ninePatchInstanceData(
     (axisModeIndex(command.axisX) << NINEPATCH_H_MODE_SHIFT) |
     (axisModeIndex(command.axisY) << NINEPATCH_V_MODE_SHIFT) |
     (command.drawsCenter ? NINEPATCH_DRAW_CENTER : 0);
-  return bytes;
+  writeLightsOf(record, item);
+  return record.bytes;
 }
 
 function axisModeIndex(mode: NinePatchAxisMode): number {

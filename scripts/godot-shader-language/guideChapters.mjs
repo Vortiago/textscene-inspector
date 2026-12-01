@@ -687,7 +687,8 @@ const CANVAS_CHAPTER = {
     "A rect and a nine-patch draw as Godot's quad batch does. `textureRectRegion(rect, source, modulate, { transpose, clipUv })` is the rect command of `draw_texture_rect_region`: a negative size flips that axis. `rectInstanceData(command, item, texelSize)` and `ninePatchInstanceData(command, item, texelSize)` write Godot's 128-byte `InstanceData` record. `quadBatchGeometry(records)` gives the instanced quad that reads each record as the attributes `attrib_A` to `attrib_H`.\n\n" +
     "A primitive of `draw_primitive` draws as Godot's primitive batch does. `primitiveCommand(points, colors, uvs)` repeats the first colour for a point with none. `primitiveInstanceData(command, item)` writes one record for a point, a line or a triangle, and two for a quad, with each colour in half floats. `primitiveDraw(pointCount)` names the variant and the primitive, and `primitiveBatchGeometry(records, pointCount)` gives the geometry. `primitiveObject(primitive, geometry, material)` gives the three.js object that draws it: points, lines, a line strip, triangles or a triangle strip. `primitiveBatchObject(draw, records, pointCount)` gives the object of the draw's variant in one call.\n\n" +
     "A polygon and a mesh surface draw through the attributes variant, one draw each. `polygonCommand(points, colors, uvs)` cuts an outline into triangles, as `draw_polygon` does, and `triangleArrayCommand(indices, points, colors, uvs)` takes the triangles of a Polygon2D. `attributesGeometry(arrays, draw)` writes the vertex arrays, with Godot's default white colour and zero UV for a missing array. `polygonConstants(item)` and `meshConstants(item, { transform, modulate })` give the push constants, and `attributesObject(draw, geometry, primitive, constants)` writes them before each draw of the object.\n\n" +
-    "A viewport with `use_hdr_2d` keeps colours linear. Set `usesLinearColors` on the frame, the item and the texture state: the template then turns the vertex colours linear, Godot's C++ turns the modulate colours linear, and the texture reads through its sRGB view. Without it, the texels and the colours reach the frame as they are stored. 2D lights do not draw yet, and their rows stay open with their issues.\n\n" +
+    "A viewport with `use_hdr_2d` keeps colours linear. Set `usesLinearColors` on the frame, the item and the texture state: the template then turns the vertex colours linear, Godot's C++ turns the modulate colours linear, and the texture reads through its sRGB view. Without it, the texels and the colours reach the frame as they are stored.\n\n" +
+    "A draw that a 2D light reaches is lit with `specialiseCanvasDraw(draw, { useLighting: true })`. `pointLightRow(placement)` and `directionalLightRow(placement)` give a light's row of `light_array` as Godot fills it. `CanvasLightsTexture.write(rows, directionalCount)` writes the rows of one canvas layer, directional rows first, and returns the frame. `bindCanvasLightsEachDraw(draw, framesOf)` points each lit draw at that frame. `itemLightBitsIn(frame, ordinals)` gives the light count and indices of an item. Set them as the `lights` of its `CanvasItemDraw`, and every record and push constant of the item carries them. A PointLight2D's texture is read from Godot's decal atlas, which `CanvasTextureBinding.bind(texture, state, maps, lightAtlas)` binds. A light that casts a shadow does not draw through the template yet (#1785).\n\n" +
     "A user's `canvas_item` shader links into the same template: `vertex()` fills the slot after the template reads the command's vertex, UV and colour, and `fragment()` fills the slot after the template samples the texture. Each built-in reads as the template's local for it. A shader's `render_mode` blend word sets the material's blend state, and `blend_disabled` blends nothing. Give `transpileCanvasItem` the option `rows: 'godot'` for a render target whose GL row 0 is Godot's top row, as the previewer's 2D frame is: the clip y and `FRAGCOORD` then keep Godot's direction.",
   sections: [
     {
@@ -750,6 +751,54 @@ const CANVAS_CHAPTER = {
         row.id === 'canvas_item.vertex.AT_LIGHT_PASS' || row.id === 'canvas_item.fragment.AT_LIGHT_PASS',
       what: "`AT_LIGHT_PASS` is always false: Godot draws an item's lights in the item's one pass (`renderer_canvas_render_rd.cpp:1784`).",
       tsl: '`false`',
+    },
+    {
+      heading: '`LIGHT`, `LIGHT_COLOR`, `LIGHT_ENERGY` and `COLOR` in `light()`',
+      rows: canvasRows('light', 'LIGHT', 'LIGHT_COLOR', 'LIGHT_ENERGY', 'COLOR'),
+      what: "`light()` runs once for each light that reaches the pixel, and `LIGHT` starts at zero (`canvas.glsl:416`). The light's blend mode then adds, subtracts or mixes `LIGHT` into the colour by its alpha (`canvas.glsl:760`, `canvas.glsl:847`). `LIGHT_COLOR` is a directional light's colour with its alpha times its energy, or a PointLight2D's texel times its colour. `LIGHT_ENERGY` is that alpha times energy. `COLOR` is the colour `fragment()` wrote, before the CanvasModulate colour (`canvas.glsl:736`, `canvas.glsl:791`).",
+      tsl: "the parameters `light_color`, `light_energy` and `color` of the template's `light_compute`, and its local `light`",
+    },
+    {
+      heading: '`LIGHT_DIRECTION` and `LIGHT_IS_DIRECTIONAL`',
+      rows: canvasRows('light', 'LIGHT_DIRECTION', 'LIGHT_IS_DIRECTIONAL'),
+      what: "`LIGHT_DIRECTION` points from the pixel toward the light. For a directional light it is the light's direction lifted toward the viewer by its height (`canvas.glsl:419-424`). `LIGHT_IS_DIRECTIONAL` is true in the call for a directional light.",
+      tsl: 'the local `light_direction` and the parameter `is_directional` of `light_compute`',
+    },
+    {
+      heading: '`LIGHT_POSITION` and `LIGHT_VERTEX` in `light()`',
+      rows: canvasRows('light', 'LIGHT_POSITION', 'LIGHT_VERTEX'),
+      what: "`LIGHT_POSITION` is a PointLight2D's place in the render target's pixels with its height as z, or zero for a directional light (`canvas.glsl:421`). `LIGHT_VERTEX` is the `LIGHT_VERTEX` that `fragment()` left.",
+      tsl: 'the parameters `light_position` and `light_vertex` of `light_compute`',
+    },
+    {
+      heading: '`NORMAL` and `SPECULAR_SHININESS` in `light()`',
+      rows: canvasRows('light', 'NORMAL', 'SPECULAR_SHININESS'),
+      what: "`NORMAL` is the normal after `fragment()`, turned by the item's transform and the canvas transform (`canvas.glsl:707-712`). `SPECULAR_SHININESS` is the value `fragment()` left.",
+      tsl: 'the parameters `normal` and `specular_shininess` of `light_compute`',
+    },
+    {
+      heading: '`SCREEN_UV` and `FRAGCOORD` in `light()`',
+      rows: canvasRows('light', 'SCREEN_UV', 'FRAGCOORD'),
+      what: "Each is the pixel's place, as in `fragment()` (`renderer_canvas_render_rd.cpp:1796-1799`).",
+      tsl: "the parameter `screen_uv` of `light_compute`, and the pixel's window coordinate as in `fragment()`",
+    },
+    {
+      heading: '`UV`, `TEXTURE` and `TEXTURE_PIXEL_SIZE` in `light()`',
+      rows: canvasRows('light', 'UV', 'TEXTURE', 'TEXTURE_PIXEL_SIZE'),
+      what: "Each is the value of `fragment()`: `UV` as `fragment()` left it, and the item's texture and its texel size (`renderer_canvas_render_rd.cpp:1774`, `renderer_canvas_render_rd.cpp:1791-1792`).",
+      tsl: "the parameter `uv` of `light_compute`, the texture `color_texture` and the record's texel size",
+    },
+    {
+      heading: '`SHADOW_MODULATE`',
+      rows: canvasRows('light', 'SHADOW_MODULATE'),
+      what: '`SHADOW_MODULATE` starts at one and tints the shadow colour of a light that casts a shadow (`canvas.glsl:541`). With no shadow it changes nothing.',
+      tsl: 'the parameter `shadow_modulate` of `light_compute`',
+    },
+    {
+      heading: '`POINT_COORD` in `light()`',
+      rows: canvasRows('light', 'POINT_COORD'),
+      what: '`POINT_COORD` is the place in the point, as in `fragment()` (`renderer_canvas_render_rd.cpp:1800`).',
+      tsl: 'the same point coordinate as in `fragment()`',
     },
     {
       heading: '`VERTEX`, `UV` and `COLOR` in `vertex()`',

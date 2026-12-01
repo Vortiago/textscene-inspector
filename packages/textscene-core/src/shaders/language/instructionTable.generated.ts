@@ -1701,23 +1701,23 @@ canvas_item.fragment.REGION_RECT	built-in (read only)	servers/rendering/shader_t
 canvas_item.fragment.SCREEN_PIXEL_SIZE	built-in (read only)	servers/rendering/shader_types.cpp:303	#686	canvas.glsl		vec2		native	native
 canvas_item.fragment.POINT_COORD	built-in (read only)	servers/rendering/shader_types.cpp:304	#686	canvas.glsl		vec2		native	native
 canvas_item.fragment.AT_LIGHT_PASS	built-in (read only)	servers/rendering/shader_types.cpp:305	#686	canvas.glsl		bool		native	native
-canvas_item.light.FRAGCOORD	built-in (read only)	servers/rendering/shader_types.cpp:332	#686	canvas.glsl		vec4			
-canvas_item.light.NORMAL	built-in (read only)	servers/rendering/shader_types.cpp:333	#686	canvas.glsl		vec3			
-canvas_item.light.COLOR	built-in (read only)	servers/rendering/shader_types.cpp:334	#686	canvas.glsl		vec4			
-canvas_item.light.UV	built-in (read only)	servers/rendering/shader_types.cpp:335	#686	canvas.glsl		vec2			
-canvas_item.light.SPECULAR_SHININESS	built-in (read only)	servers/rendering/shader_types.cpp:336	#686	canvas.glsl		vec4			
-canvas_item.light.LIGHT_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:337	#686	canvas.glsl		vec4			
-canvas_item.light.LIGHT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:338	#686	canvas.glsl		vec3			
-canvas_item.light.LIGHT_DIRECTION	built-in (read only)	servers/rendering/shader_types.cpp:339	#686	canvas.glsl		vec3			
-canvas_item.light.LIGHT_ENERGY	built-in (read only)	servers/rendering/shader_types.cpp:340	#686	canvas.glsl		float			
-canvas_item.light.LIGHT_IS_DIRECTIONAL	built-in (read only)	servers/rendering/shader_types.cpp:341	#686	canvas.glsl		bool			
-canvas_item.light.LIGHT_VERTEX	built-in (read only)	servers/rendering/shader_types.cpp:342	#686	canvas.glsl		vec3			
-canvas_item.light.LIGHT	built-in	servers/rendering/shader_types.cpp:343	#686	canvas.glsl		vec4			
-canvas_item.light.SHADOW_MODULATE	built-in	servers/rendering/shader_types.cpp:344	#686	canvas.glsl		vec4			
-canvas_item.light.SCREEN_UV	built-in (read only)	servers/rendering/shader_types.cpp:345	#686	canvas.glsl		vec2			
-canvas_item.light.TEXTURE	built-in (read only)	servers/rendering/shader_types.cpp:346	#686	canvas.glsl		sampler2D			
-canvas_item.light.TEXTURE_PIXEL_SIZE	built-in (read only)	servers/rendering/shader_types.cpp:347	#686	canvas.glsl		vec2			
-canvas_item.light.POINT_COORD	built-in (read only)	servers/rendering/shader_types.cpp:348	#686	canvas.glsl		vec2			
+canvas_item.light.FRAGCOORD	built-in (read only)	servers/rendering/shader_types.cpp:332	#686	canvas.glsl		vec4		native	native
+canvas_item.light.NORMAL	built-in (read only)	servers/rendering/shader_types.cpp:333	#686	canvas.glsl		vec3		native	native
+canvas_item.light.COLOR	built-in (read only)	servers/rendering/shader_types.cpp:334	#686	canvas.glsl		vec4		native	native
+canvas_item.light.UV	built-in (read only)	servers/rendering/shader_types.cpp:335	#686	canvas.glsl		vec2		native	native
+canvas_item.light.SPECULAR_SHININESS	built-in (read only)	servers/rendering/shader_types.cpp:336	#686	canvas.glsl		vec4		native	native
+canvas_item.light.LIGHT_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:337	#686	canvas.glsl		vec4		native	native
+canvas_item.light.LIGHT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:338	#686	canvas.glsl		vec3		native	native
+canvas_item.light.LIGHT_DIRECTION	built-in (read only)	servers/rendering/shader_types.cpp:339	#686	canvas.glsl		vec3		native	native
+canvas_item.light.LIGHT_ENERGY	built-in (read only)	servers/rendering/shader_types.cpp:340	#686	canvas.glsl		float		native	native
+canvas_item.light.LIGHT_IS_DIRECTIONAL	built-in (read only)	servers/rendering/shader_types.cpp:341	#686	canvas.glsl		bool		native	native
+canvas_item.light.LIGHT_VERTEX	built-in (read only)	servers/rendering/shader_types.cpp:342	#686	canvas.glsl		vec3		native	native
+canvas_item.light.LIGHT	built-in	servers/rendering/shader_types.cpp:343	#686	canvas.glsl		vec4		native	native
+canvas_item.light.SHADOW_MODULATE	built-in	servers/rendering/shader_types.cpp:344	#686	canvas.glsl		vec4		native	native
+canvas_item.light.SCREEN_UV	built-in (read only)	servers/rendering/shader_types.cpp:345	#686	canvas.glsl		vec2		native	native
+canvas_item.light.TEXTURE	built-in (read only)	servers/rendering/shader_types.cpp:346	#686	canvas.glsl		sampler2D		native	native
+canvas_item.light.TEXTURE_PIXEL_SIZE	built-in (read only)	servers/rendering/shader_types.cpp:347	#686	canvas.glsl		vec2		native	native
+canvas_item.light.POINT_COORD	built-in (read only)	servers/rendering/shader_types.cpp:348	#686	canvas.glsl		vec2		native	native
 particles.global.TIME	built-in (read only)	servers/rendering/shader_types.cpp:363	#1726	particles.glsl		float			
 particles.constants.PI	built-in (read only)	servers/rendering/shader_types.cpp:364	#1726	particles.glsl		float			
 particles.constants.TAU	built-in (read only)	servers/rendering/shader_types.cpp:365	#1726	particles.glsl		float			

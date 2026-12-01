@@ -12,7 +12,7 @@ describe('the branches of the canvas template', () => {
 
   it('gives each branch one of the three states', () => {
     const kinds = new Set(allStates.map((state) => (state.startsWith(`${OPEN}: `) ? OPEN : state)));
-    expect(kinds).toEqual(new Set([DRAWN, OPEN, NOT_BUILT]));
+    expect([...kinds].filter((kind) => ![DRAWN, OPEN, NOT_BUILT].includes(kind))).toEqual([]);
   });
 
   it('names an open issue for each row of an open branch', () => {

@@ -28,8 +28,16 @@ stretched. A TextureRect shows the whole checkerboard.
 A Sprite2D whose `material` is a ShaderMaterial of `shader_type canvas_item` draws through Godot's
 canvas template with the user's `vertex()` and `fragment()`, as Godot does. The shader reads the
 ShaderMaterial's `shader_parameter/*` values, and a child with `use_parent_material` draws with its
-parent's material. A shader that Godot does not compile draws as Godot's default canvas shader. A
-2D light does not shade a sprite with a user's shader yet.
+parent's material. A shader that Godot does not compile draws as Godot's default canvas shader.
+
+## A user's light() under 2D lights
+
+<!-- compare: image=unit-canvas-shader-light status=done fixture=unit-canvas-shader-light.tscn -->
+
+A Sprite2D whose shader writes `light()` draws under a PointLight2D and a DirectionalLight2D as Godot
+does. `light()` runs once for each light, and the light's blend mode adds its `LIGHT` to the colour.
+A `NORMAL_MAP` written in `fragment()` reaches `light()` as `NORMAL`.
+A `SHADOW_MODULATE` write tints a 2D shadow, which a translated item does not draw yet.
 
 ## A user's canvas_item shader under clip_children
 
