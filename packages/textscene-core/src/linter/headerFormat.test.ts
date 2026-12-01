@@ -29,6 +29,15 @@ describe('readHeaderFormat', () => {
     expect(readHeaderFormat(content)).toEqual({ format: 2, line: 1, column: 1 });
   });
 
+  // `parse_tag` stores each field in a map, so a later field of the same key wins (variant_parser.cpp:1868).
+  it.each([
+    ['[gd_scene format=2 format=3]\n', 3],
+    ['[gd_resource format=3 format=2]\n', 2],
+    ['[gd_scene format=2 load_steps=1 format=3]\n', 3],
+  ])('reads the last format field of %j, as the tag map keeps it', (content, format) => {
+    expect(readHeaderFormat(content)?.format).toBe(format);
+  });
+
   it('reads a quoted version as its number, as the `int` it fills reads a String', () => {
     expect(readHeaderFormat('[gd_scene format="2"]\n')?.format).toBe(2);
   });

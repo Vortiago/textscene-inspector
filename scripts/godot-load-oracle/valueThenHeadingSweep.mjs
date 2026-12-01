@@ -30,12 +30,14 @@ const MULTILINE_VALUES = {
   string_name: ['&"a', 'b"'],
 };
 
-/** A heading after the value: whole, with no `]`, with a field that has no value, or with an open string. */
+/** A heading after the value: whole, no `]`, a field with no value, an open string, or an escaped newline. */
 const HEADINGS = {
   closed: HEADING,
   unclosed: '[node name="B" type="Node2D" parent="."',
   malformed: '[node name= type="Node2D" parent="."]',
   open_string: '[node name="B type="Node2D" parent="."]',
+  // A string that escapes its newline, so Godot's line count skips it, then a heading Godot refuses.
+  escaped_newline: '[node name="B" type="Node2D" parent="." x="\\\\\\\nz"]\n[node name="Bad" type=]',
 };
 
 /** `editor_description` holding `value` over its lines, with `heading` after the last one. */
@@ -71,6 +73,10 @@ const cases = [
   { file: 'sub_resource_number.tscn', text: scene(`editor_description = SubResource( 1 ) ${HEADING}`) },
   { file: 'sub_resource_string.tscn', text: scene(`editor_description = SubResource("1") ${HEADING}`) },
   { file: 'split.tscn', text: scene('editor_description = ["a",', `"b"] ${HEADING}`) },
+  {
+    file: 'one_line__escaped_newline.tscn',
+    text: scene(`editor_description = 1 ${HEADINGS.escaped_newline}`),
+  },
   ...Object.entries(MULTILINE_VALUES).flatMap(([kind, value]) =>
     Object.entries(HEADINGS).map(([name, heading]) => ({
       file: `multiline_${kind}__${name}.tscn`,

@@ -192,6 +192,13 @@ item/0/mesh = ExtResource("1_tree")
       expect(scene).not.toHaveProperty('mainResource');
     });
 
+    it.each([
+      ['a whole header', '[gd_resource type="Mesh" type="Environment" format=3]\n'],
+      ['a header refused past its line', '[gd_resource type="Mesh" type="Environment"\nformat=]\n'],
+    ])('keeps the last type field of %s, as the tag map does', (_shape, content) => {
+      expect(parser.parse(content, () => null).scene.resourceType).toBe('Environment');
+    });
+
     it('leaves the header type and the main resource absent for a scene', () => {
       const { scene } = parser.parse('[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n', () => null);
 

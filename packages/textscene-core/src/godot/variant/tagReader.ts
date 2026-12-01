@@ -9,6 +9,16 @@ export interface TagField {
   readonly line: number;
 }
 
+/**
+ * The field of `key` a tag keeps: `parse_tag` maps its fields, so a later one wins (variant_parser.cpp:1868).
+ *
+ * @canonical The field of a key that Godot's tag map keeps
+ */
+export function keptField(fields: readonly TagField[], key: string): TagField | undefined {
+  for (let at = fields.length - 1; at >= 0; at--) if (fields[at]!.key === key) return fields[at];
+  return undefined;
+}
+
 /** A tag that reads: its name, its fields in order, the offset just past its `]`, and Godot's line there. */
 export interface ReadTag {
   readonly name: string;

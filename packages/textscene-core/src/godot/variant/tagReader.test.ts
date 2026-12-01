@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HEADER_READING, readTag, SECTION_READING } from './tagReader';
+import { HEADER_READING, keptField, readTag, SECTION_READING } from './tagReader';
 
 describe('readTag', () => {
   it('reads a tag over several lines to its ], with each field and its line', () => {
@@ -43,5 +43,21 @@ describe('readTag with the header reading', () => {
     expect(readTag('[gd_scene foo=ExtResource( 1 )]', 0, 1, HEADER_READING)).toMatchObject({
       error: 'Expected string as argument for Resource()',
     });
+  });
+});
+
+describe('keptField', () => {
+  const field = (key: string, start: number) => ({ key, start, end: start + 1, line: 1 });
+
+  it('keeps the last field of a key, as the tag map does', () => {
+    expect(keptField([field('format', 0), field('type', 2), field('format', 4)], 'format')?.start).toBe(4);
+  });
+
+  it('gives undefined for a key the tag has not read', () => {
+    expect(keptField([field('type', 0)], 'format')).toBeUndefined();
+  });
+
+  it('gives undefined for a tag with no fields', () => {
+    expect(keptField([], 'format')).toBeUndefined();
   });
 });

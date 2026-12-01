@@ -32,12 +32,13 @@ const MULTILINE_VALUES: Record<string, string[]> = {
   string_name: ['&"a', 'b"'],
 };
 
-/** A heading after the value: whole, with no `]`, with a field that has no value, or with an open string. */
+/** A heading after the value: whole, no `]`, a field with no value, an open string, or an escaped newline. */
 const HEADINGS: Record<string, string> = {
   closed: HEADING,
   unclosed: '[node name="B" type="Node2D" parent="."',
   malformed: '[node name= type="Node2D" parent="."]',
   open_string: '[node name="B type="Node2D" parent="."]',
+  escaped_newline: '[node name="B" type="Node2D" parent="." x="\\\\\\\nz"]\n[node name="Bad" type=]',
 };
 
 /** `editor_description` holding `value` over its lines, with `heading` after the last one. */
@@ -47,11 +48,17 @@ const multilineProperty = ([first, ...rest]: string[], heading: string) => [
   `${rest[rest.length - 1]} ${heading}`,
 ];
 
-/** Godot stops at the heading's line, or for an unclosed heading at the end of the file, two lines on. */
+/** The line Godot names after a value of `value`'s lines, with each heading form after it (measured). */
+const GODOT_STOP_OFFSET: Record<string, number> = {
+  unclosed: 2,
+  malformed: 0,
+  open_string: 0,
+  escaped_newline: 1,
+};
+
 function godotMultiline(value: string[], heading: string): string {
-  const headingLine = 7 + value.length;
   if (heading === 'closed') return LOADS;
-  const line = heading === 'unclosed' ? headingLine + 2 : headingLine;
+  const line = 7 + value.length + GODOT_STOP_OFFSET[heading]!;
   return `Parse Error: Parse error. [Resource file @:${line}]`;
 }
 
@@ -83,6 +90,7 @@ const WRITTEN: Record<string, string> = {
   sub_resource_string: scene(`editor_description = SubResource("1") ${HEADING}`),
   next_line: scene('editor_description =', `"a" ${HEADING}`),
   split: scene('editor_description = ["a",', `"b"] ${HEADING}`),
+  one_line__escaped_newline: scene(`editor_description = 1 ${HEADINGS.escaped_newline}`),
   ...Object.fromEntries(
     Object.entries(MULTILINE_VALUES).flatMap(([kind, value]) =>
       Object.entries(HEADINGS).map(([name, heading]) => [
@@ -103,6 +111,7 @@ const GODOT: Record<string, string> = {
   ),
   node_path__space: 'Parse Error: Parse error. [Resource file @:8]',
   node_path__none: 'Parse Error: Parse error. [Resource file @:8]',
+  one_line__escaped_newline: 'Parse Error: Parse error. [Resource file @:9]',
 };
 
 const CASES = Object.entries(WRITTEN).map(([name, text]) => ({

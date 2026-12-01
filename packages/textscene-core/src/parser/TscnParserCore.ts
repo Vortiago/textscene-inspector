@@ -35,7 +35,13 @@ import {
   splitLines,
 } from './utils.js';
 import type { ParsedHeading, ValueScanState } from './utils.js';
-import { HEADER_READING, readTag, SECTION_READING, type TagField } from '../godot/variant/tagReader.js';
+import {
+  HEADER_READING,
+  keptField,
+  readTag,
+  SECTION_READING,
+  type TagField,
+} from '../godot/variant/tagReader.js';
 import { readVariant, strToVar, variantEnd } from '../godot/variant/strToVar.js';
 import { VARIANT_TYPE } from '../godot/variant/variantType.js';
 import { parseExternalResource, parseInternalResource } from './resourceParsers.js';
@@ -424,18 +430,18 @@ export class TscnParserCore {
           pendingMultiline.endLine = lineNumber;
           const stateBefore = pendingMultiline.scanState;
           pendingMultiline.scanState = scanValueChunk(chunk, stateBefore);
-          if (pendingMultiline.scanState.inString && escapesItsNewline(content, lineStarts, i)) {
-            pendingMultiline.skippedNewlines.push(pendingMultiline.joinedLength);
-            skippedLines++;
-          }
           const isComplete = !isIncompleteState(pendingMultiline.scanState);
           // A heading's own `[` or quote leaves the scan open, so an unclosed heading is looked for too.
           const mayHoldHeading = isComplete || closesBeforeBracket(chunk, stateBefore);
           const headingAt = mayHoldHeading ? headingInLastChunk(pendingMultiline.lines) : null;
           if (headingAt !== null) {
+            // The line's end now belongs to the heading, and the tag reader counts its newline.
             pendingMultiline.lines[pendingMultiline.lines.length - 1] = chunk.slice(0, headingAt);
             resumeColumn = column + indent + headingAt;
             i--;
+          } else if (pendingMultiline.scanState.inString && escapesItsNewline(content, lineStarts, i)) {
+            pendingMultiline.skippedNewlines.push(pendingMultiline.joinedLength);
+            skippedLines++;
           }
           if (isComplete || headingAt !== null) storePending();
           continue;
@@ -630,9 +636,9 @@ const VALUE_AT_END = "Expected value, got 'EOF'";
 // The linter's `connection-missing-field` and `editable-missing-path` rules report these kinds.
 const RULE_REPORTED: ReadonlySet<string> = new Set(['connection', 'editable']);
 
-/** The `type=` string a tag read before it stopped, or undefined where it read none. */
+/** The last `type=` string a tag read before it stopped, as its field map keeps it, or undefined. */
 function typeField(content: string, fields: readonly TagField[]): string | undefined {
-  const field = fields.find(({ key }) => key === 'type');
+  const field = keptField(fields, 'type');
   const value = field && strToVar(content.slice(field.start, field.end));
   return value?.type === VARIANT_TYPE.STRING ? value.value : undefined;
 }

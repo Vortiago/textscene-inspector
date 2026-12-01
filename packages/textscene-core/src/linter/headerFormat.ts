@@ -8,7 +8,7 @@
 import { parseGodotFloat } from '../godot/variant/number.js';
 import { headerIndent } from '../parser/utils.js';
 import { strToVar } from '../godot/variant/strToVar.js';
-import { HEADER_READING, readTag } from '../godot/variant/tagReader.js';
+import { HEADER_READING, keptField, readTag } from '../godot/variant/tagReader.js';
 import { VARIANT_TYPE } from '../godot/variant/variantType.js';
 
 /**
@@ -67,7 +67,7 @@ export function readHeaderFormat(content: string): HeaderFormat | null {
     if (!heading || !('end' in heading)) return null;
     if (heading.name !== 'gd_scene' && heading.name !== 'gd_resource') return null;
 
-    const field = heading.fields.find(({ key }) => key === 'format');
+    const field = keptField(heading.fields, 'format');
     // `parseGodotFloat`, not `Number`: `Number` reads `2e` and `1e-`, which Godot loads, as NaN.
     const parsed =
       field === undefined ? null : parseGodotFloat(formatText(content.slice(field.start, field.end)));
