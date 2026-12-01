@@ -104,6 +104,14 @@ describe('SharedCopies', () => {
     expect(counts.map((count) => count.value)).toEqual([1, 0]);
   });
 
+  it('answers true from the release that frees its last copy', () => {
+    const shared = new SharedCopies(nearest);
+    const [first, second] = [imageTexture(), imageTexture()];
+    shared.hold(first);
+    shared.hold(second);
+    expect([shared.release(first), shared.release(second)]).toEqual([false, true]);
+  });
+
   it('keeps the copy when the texture drops its storage to resize, as an atlas does', () => {
     const shared = new SharedCopies(nearest);
     const source = imageTexture();
