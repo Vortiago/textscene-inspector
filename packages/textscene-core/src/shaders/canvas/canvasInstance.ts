@@ -12,6 +12,8 @@ export interface CanvasItemDraw {
   readonly finalModulate: Rgba;
   /** Whether the render target keeps colours linear, `Viewport.use_hdr_2d`: `use_linear_colors`. */
   readonly usesLinearColors?: boolean;
+  /** The item's light count and light indices, none when left out. */
+  readonly lights?: ItemLightBits;
 }
 
 export const WHITE: Rgba = Object.freeze({ r: 1, g: 1, b: 1, a: 1 });
@@ -55,6 +57,11 @@ export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
 export function writeItemLights({ words }: InstanceRecord, { flags, lights }: ItemLightBits): void {
   words[FLAGS] = (words[FLAGS]! | flags) >>> 0;
   words.set(lights, LIGHTS);
+}
+
+/** Adds the lights of `item`, when it has any, to the flags its command wrote. */
+export function writeLightsOf(record: InstanceRecord, { lights }: CanvasItemDraw): void {
+  if (lights) writeItemLights(record, lights);
 }
 
 /** `_update_transform_2d_to_mat2x3` (`renderer_canvas_render_rd.cpp:76`): the axes, then the origin. */

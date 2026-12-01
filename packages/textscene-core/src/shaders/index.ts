@@ -62,7 +62,6 @@ export {
   CanvasLightsTexture,
   directionalLightRow,
   itemLightBitsIn,
-  NO_ITEM_LIGHTS,
   pointLightRow,
   type CanvasLightRow,
   type CanvasLightsFrame,

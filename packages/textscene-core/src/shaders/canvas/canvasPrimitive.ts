@@ -8,6 +8,7 @@ import {
   instanceRecord,
   modulated,
   WHITE,
+  writeLightsOf,
 } from './canvasInstance.js';
 import { QUAD_VERTICES } from '../../godot/rendering/emulatedPoints.js';
 import { primitiveObject } from './canvasAttributes.js';
@@ -70,13 +71,14 @@ function primitiveRecord(
   item: CanvasItemDraw,
   indices: readonly number[]
 ): ArrayBuffer {
-  const { bytes, floats, words } = instanceRecord(item);
+  const record = instanceRecord(item);
   indices.forEach((point, slot) => {
-    floats.set([points[point]!.x, points[point]!.y], POINTS + slot * 2);
-    floats.set([uvs[point]!.x, uvs[point]!.y], UVS + slot * 2);
-    words.set(packedColor(modulated(colors[point]!, item)), COLORS + slot * 2);
+    record.floats.set([points[point]!.x, points[point]!.y], POINTS + slot * 2);
+    record.floats.set([uvs[point]!.x, uvs[point]!.y], UVS + slot * 2);
+    record.words.set(packedColor(modulated(colors[point]!, item)), COLORS + slot * 2);
   });
-  return bytes;
+  writeLightsOf(record, item);
+  return record.bytes;
 }
 
 /** Two words of half floats, red low and green high, then blue and alpha, as `unpackHalf2x16` reads. */

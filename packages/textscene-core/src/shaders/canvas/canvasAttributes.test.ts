@@ -146,6 +146,13 @@ describe('polygonConstants', () => {
 });
 
 describe('meshConstants', () => {
+  it("carries the item's lights", () => {
+    const lights = { flags: 1, lights: [3, 0, 0, 0] as const };
+    const placement = { transform: ITEM.transform, modulate: ITEM.finalModulate };
+
+    expect(meshConstants({ ...ITEM, lights }, placement).lights).toBe(lights);
+  });
+
   it("places the mesh by its transform inside the item's, and multiplies the modulates", () => {
     const mesh = {
       transform: { a: 1, b: 0, c: 0, d: 1, tx: 1, ty: 2 },

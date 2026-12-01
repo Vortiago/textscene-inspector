@@ -18,6 +18,9 @@ const ITEM = {
 };
 const TEXEL = { x: 1 / 16, y: 1 / 8 };
 
+/** Two lights, at `light_array` rows 1 and 2. */
+const LIGHTS = { flags: 2, lights: [0x0201, 0, 0, 0] as const };
+
 /** The float lanes of attribute `index`, `attrib_A` being 0, and its unsigned lanes. */
 function lanes(record: ArrayBuffer, index: number) {
   return {
@@ -108,7 +111,7 @@ describe('rectInstanceData', () => {
   });
 
   it("adds the item's light count to the flags and its light indices in attrib_H", () => {
-    const record = rectInstanceData(command, ITEM, TEXEL, { flags: 2, lights: [0x0201, 0, 0, 0] });
+    const record = rectInstanceData(command, { ...ITEM, lights: LIGHTS }, TEXEL);
 
     expect([lanes(record, 6).words[2], lanes(record, 7).words]).toEqual([2, [0x0201, 0, 0, 0]]);
   });
@@ -178,6 +181,12 @@ describe('ninePatchInstanceData', () => {
     axisY: 'tile_fit',
     drawsCenter: true,
   };
+
+  it("adds the item's light count to the axis flags and its light indices in attrib_H", () => {
+    const record = ninePatchInstanceData(PATCH, { ...ITEM, lights: LIGHTS }, TEXEL);
+
+    expect([lanes(record, 6).words[2]! & 0xf, lanes(record, 7).words]).toEqual([2, [0x0201, 0, 0, 0]]);
+  });
 
   it('writes the source in texture units in attrib_F and one over its size in attrib_B.zw', () => {
     const record = ninePatchInstanceData(PATCH, ITEM, TEXEL);

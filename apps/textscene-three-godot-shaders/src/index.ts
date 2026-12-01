@@ -28,7 +28,6 @@ export {
   meshConstants,
   NINE_PATCH_AXIS_MODES,
   ninePatchInstanceData,
-  NO_ITEM_LIGHTS,
   PlaybackShaderTime,
   pointLightRow,
   polygonCommand,

@@ -12,7 +12,6 @@ import {
   itemLightBitsIn,
   meshConstants,
   ninePatchInstanceData,
-  NO_ITEM_LIGHTS,
   pointLightRow,
   polygonCommand,
   polygonConstants,
@@ -141,15 +140,15 @@ function lightAtlas({ width, height, texels }) {
 const placedTransform = (position, degrees = 0) =>
   itemTransform({ position, rotation: degrees, scale: [1, 1] });
 
-/** `a * b` of two 2D transforms in columns. */
+/** `a * b` of two 2D transforms in columns, in float as `real_t` rounds it. */
 function multiplied(a, b) {
   return {
-    a: a.a * b.a + a.c * b.b,
-    b: a.b * b.a + a.d * b.b,
-    c: a.a * b.c + a.c * b.d,
-    d: a.b * b.c + a.d * b.d,
-    tx: a.a * b.tx + a.c * b.ty + a.tx,
-    ty: a.b * b.tx + a.d * b.ty + a.ty,
+    a: f(a.a * b.a + a.c * b.b),
+    b: f(a.b * b.a + a.d * b.b),
+    c: f(a.a * b.c + a.c * b.d),
+    d: f(a.b * b.c + a.d * b.d),
+    tx: f(a.a * b.tx + a.c * b.ty + a.tx),
+    ty: f(a.b * b.tx + a.d * b.ty + a.ty),
   };
 }
 
@@ -227,7 +226,12 @@ class SceneDraws {
     };
     const { modulate, selfModulate } = spec.item;
     const finalModulate = rgba(modulate.map((channel, index) => channel * selfModulate[index]));
-    this.itemDraw = { transform: itemTransform(spec.item), finalModulate, usesLinearColors: spec.linear };
+    this.itemDraw = {
+      transform: itemTransform(spec.item),
+      finalModulate,
+      usesLinearColors: spec.linear,
+      lights: this.lights?.bits,
+    };
   }
 
   /** The draw of `variant` with the scene's texture bound, or none, and the texel size it binds. */
@@ -245,11 +249,6 @@ class SceneDraws {
     this.materials.add(draw.material);
     draw.material.onTranslatorFault = (fault) => this.faults.push(fault);
     return { draw, texelSize };
-  }
-
-  /** The bits of the item's lights in its records. */
-  get lightBits() {
-    return this.lights?.bits ?? NO_ITEM_LIGHTS;
   }
 
   /** Specialises `draw` lit, and points its `light_array` at the scene's lights. */
@@ -276,8 +275,7 @@ function rectObjects(draws, { rects }) {
     rectInstanceData(
       textureRectRegion(rect2(rect), rect2(source), rgba(modulate), { transpose, clipUv }),
       draws.itemDraw,
-      texelSize,
-      draws.lightBits
+      texelSize
     )
   );
   return [primitiveObject('triangles', quadBatchGeometry(records), draw.material)];
@@ -341,8 +339,7 @@ function meshObjects(draws, { surface, isTextured }) {
     customs: surface.customs.map((lanes) => Float32Array.from(lanes)),
   };
   const { draw } = draws.draw(attributesVariant(surface.primitive), isTextured);
-  const placement = { transform: IDENTITY, modulate: WHITE };
-  const constants = { ...meshConstants(draws.itemDraw, placement), lights: draws.lightBits };
+  const constants = meshConstants(draws.itemDraw, { transform: IDENTITY, modulate: WHITE });
   return [attributesObject(draw, attributesGeometry(arrays, draw), surface.primitive, constants)];
 }
 
