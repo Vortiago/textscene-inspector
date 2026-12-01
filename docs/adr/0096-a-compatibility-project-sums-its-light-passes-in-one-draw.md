@@ -30,7 +30,7 @@ The defines of a pass come from the scene: the split mode of its sun's shadow, w
 
 ## Consequences
 
-- A lit shader in a gl_compatibility project draws through Godot's GLES3 light code: the lit-sun golden is at 0 px over 2/255 against Godot 4.6.3, and the two-sun shadow golden at 6 px.
+- A lit shader in a gl_compatibility project draws through Godot's GLES3 light code: the lit-sun golden is at 0 px over 2/255 against Godot 4.6.3, and the three-sun shadow golden at 75 px.
 - One uniform holds a sun's caster bias, so each sun with one draws its casters into the atlas in a draw of its own.
 - Each shadowed sun adds one emit of the fragment stage to the program. A scene with more shadowed suns compiles a longer program, but it draws once.
 - A later pass's shadow coordinates are interpolated differently from Godot's. Where the shadow edge crosses a large triangle, the edge can move by a fraction of a texel.

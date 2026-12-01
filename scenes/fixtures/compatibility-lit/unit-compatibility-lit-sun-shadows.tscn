@@ -1,8 +1,9 @@
 [gd_scene format=3 uid="uid://unit_compatibility_lit_sun_shadows"]
 
-; The variables: two shadowed suns, which Godot's Compatibility renderer lights in passes: the first
-; in the base pass with two blended splits, the second, orthogonal, in a pass of its own. The posts
-; take the ground's shader, so every surface draws through the GLES3 scene shader.
+; The variables: three shadowed suns, which Godot's Compatibility renderer lights in passes: the first
+; in the base pass with two blended splits, the second, orthogonal, in a pass of its own, and the third
+; with four blended splits at rising offsets in a third pass. The posts take the ground's shader, so
+; every surface draws through the GLES3 scene shader.
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 size = Vector2(4, 4)
@@ -156,3 +157,15 @@ shadow_normal_bias = 3.0
 shadow_opacity = 0.7
 directional_shadow_mode = 0
 directional_shadow_max_distance = 8.0
+
+[node name="SunFourSplits" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0, -0.766044, 0.642788, 0, 0.642788, 0.766044, -1, 0, 0, 3, 4, 0)
+light_energy = 0.4
+light_color = Color(0.7, 0.85, 1, 1)
+shadow_enabled = true
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.1
+directional_shadow_split_2 = 0.3
+directional_shadow_split_3 = 0.6
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 7.0
