@@ -70,10 +70,63 @@ const SHAPES: readonly (readonly [string, string | null, string | null])[] = [
   ['Object(Resource, "resource_name": "x")', null, null],
   ['[ExtResource("1"), SubResource("s1")]', null, null],
   ['{"k": Array[ExtResource("1")]([])}', null, null],
+  ['false', null, null],
+  ['nil', null, null],
+  ['-inf', null, null],
+  ['inf_neg', null, null],
+  ['0x1F', "res://case.tscn:7 - Parse Error: Expected '=' after identifier.", null],
+  ['-0x10', "res://case.tscn:7 - Parse Error: Expected '=' after identifier.", null],
+  ['1_000', "res://case.tscn:7 - Parse Error: Expected '=' after identifier.", null],
+  [
+    '.5',
+    "res://case.tscn:7 - Parse Error: Expected value, got ''.''.",
+    'Parse Error: Parse error. [Resource file res://case.tscn:8]',
+  ],
+  [
+    '-.5',
+    "res://case.tscn:7 - Parse Error: Expected value, got 'ERROR'.",
+    'Parse Error: Parse error. [Resource file res://case.tscn:8]',
+  ],
+  ['5.', null, null],
+  [
+    '+1',
+    "res://case.tscn:7 - Parse Error: Expected value, got 'ERROR'.",
+    'Parse Error: Parse error. [Resource file res://case.tscn:8]',
+  ],
+  ['#ff0000', null, null],
+  ['#f00', null, null],
+  ['Vector3i(1, 2, 3)', null, null],
+  ['Quaternion(0, 0, 0, 1)', null, null],
+  ['Basis(1, 0, 0, 0, 1, 0, 0, 0, 1)', null, null],
+  ['Plane(0, 1, 0, 0)', null, null],
+  ['AABB(0, 0, 0, 1, 1, 1)', null, null],
+  ['Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)', null, null],
+  ['PackedVector2Array(1, 2)', null, null],
+  ['PackedColorArray(1, 0, 0, 1)', null, null],
+  ['PackedFloat64Array(1.5)', null, null],
+  ['PackedVector4Array()', null, null],
+  ['RID()', null, null],
+  ['Signal()', null, null],
+  ['Callable()', null, null],
+  ['Object(Resource, "resource_name": "x")', null, null],
+  ['Dictionary[String, int]({})', null, null],
+  ['"a\\"b"', null, null],
+  ['"multi\nline"', null, null],
+  ['1 ; c', 'res://case.tscn:8 - Parse Error: Expected identifier.', null],
+  ['"x" ;c', 'res://case.tscn:8 - Parse Error: Expected identifier.', null],
+  ['&"a\\nb"', null, null],
+  ['{1: 2}', null, null],
+  [
+    '[,]',
+    "res://case.tscn:7 - Parse Error: Expected value, got '',''.",
+    'Parse Error: Parse error. [Resource file res://case.tscn:8]',
+  ],
+  ['[1,]', null, null],
+  ['{"a": 1,}', null, null],
 ];
 
 /** Body values Godot refuses and the previewer loads, owned by the port of the body reader. */
-const BODY_GAPS = new Set(['StringName("x")']);
+const BODY_GAPS = new Set(['StringName("x")', '[,]']);
 
 function failureOf(text: string): string | null {
   const scene = 'res://case.tscn';
