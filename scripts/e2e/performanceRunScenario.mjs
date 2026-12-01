@@ -54,9 +54,10 @@ export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
     body.includes('| Step | CPU ms | GPU ms | Draws | Runs |') && body.includes('timed each draw'),
     `[performance run] expected the step and draw tables in the issue body, got "${body.slice(0, 200)}"`
   );
+  const functions = body.slice(body.indexOf('## Functions'));
   gate.check(
-    body.includes('| Own ms | Total ms | Function | Source |'),
-    `[performance run] expected the function table in the issue body, got "${body.slice(body.indexOf('## Functions'), body.indexOf('## Functions') + 200)}"`
+    functions.includes('| Own ms | Total ms | Function | Source |'),
+    `[performance run] expected the function table in the issue body, got "${functions.slice(0, 200)}"`
   );
 }
 

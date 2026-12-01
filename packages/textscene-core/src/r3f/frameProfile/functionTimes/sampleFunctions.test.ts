@@ -24,6 +24,7 @@ afterEach(() => {
 describe('startFunctionSampling', () => {
   it('names each sampled function through the source map beside its script', async () => {
     vi.stubGlobal('Profiler', FakeProfiler);
+    vi.stubGlobal('location', new URL('https://preview.example/?fixture=a.tscn'));
     const map = { sources: ['../../src/lights.ts'], names: ['renderLights'], mappings: 'UAIEA' };
     vi.stubGlobal('fetch', async (url: string) =>
       url === `${SCRIPT}.map` ? new Response(JSON.stringify(map)) : new Response('', { status: 404 })
@@ -32,6 +33,15 @@ describe('startFunctionSampling', () => {
     expect(times).toMatchObject({
       functions: [{ name: 'renderLights', source: 'src/lights.ts:5', selfMs: 10 }],
     });
+  });
+
+  it("reads no source map of another site's script (edge case)", async () => {
+    vi.stubGlobal('Profiler', FakeProfiler);
+    vi.stubGlobal('location', new URL('https://elsewhere.example/'));
+    const fetched: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => (fetched.push(url), new Response('', { status: 404 })));
+    await startFunctionSampling()(1);
+    expect(fetched).toEqual([]);
   });
 
   it('keeps the minified names when the source map does not load (edge case)', async () => {

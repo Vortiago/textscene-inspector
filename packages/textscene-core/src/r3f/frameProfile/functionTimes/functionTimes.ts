@@ -1,3 +1,5 @@
+import { perObject } from '../../../utils/perObject.js';
+
 /** A trace of the JS Self-Profiling API's `Profiler.stop()`: each sample's stack of frames. */
 export interface ProfilerTrace {
   resources: readonly string[];
@@ -64,7 +66,7 @@ interface SampleCount {
   total: number;
 }
 
-/** Adds one sample of the stack `top` to each function on it, keyed by label so merged functions share one. */
+/** Adds one sample of the stack `top` to each function on it, keyed by label so merged ones share it. */
 function countStack(
   stacks: ProfilerTrace['stacks'],
   top: number,
@@ -117,37 +119,49 @@ function nameOrAnonymous(name: string): string {
   return name || '(anonymous)';
 }
 
+interface OriginalPosition {
+  source: string;
+  line: number;
+  name: string | null;
+}
+
+/** Each generated line's mappings in column order, decoded once for every frame a map names. */
+const decodedMappings = perObject(decodeMappings);
+
 /** The source position of the last mapping at or before `column` of generated `line`, or null for none. */
-export function originalPositionOf(
-  map: SourceMap,
-  line: number,
-  column: number
-): { source: string; line: number; name: string | null } | null {
-  const state = { column: 0, source: 0, line: 0, sourceColumn: 0, name: 0 };
-  let found: { source: string; line: number; name: string | null } | null = null;
-  const lines = map.mappings.split(';');
-  for (let index = 0; index <= line && index < lines.length; index++) {
-    state.column = 0;
-    for (const segment of lines[index]!.split(',')) {
+function originalPositionOf(map: SourceMap, line: number, column: number): OriginalPosition | null {
+  const segments = decodedMappings(map)[line] ?? [];
+  let low = 0;
+  let high = segments.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (segments[middle]!.column <= column) low = middle + 1;
+    else high = middle;
+  }
+  return low > 0 ? segments[low - 1]! : null;
+}
+
+/** A map's mappings as absolute positions: each field but the generated column carries across lines. */
+function decodeMappings(map: SourceMap): (OriginalPosition & { column: number })[][] {
+  const state = { source: 0, line: 0, sourceColumn: 0, name: 0 };
+  return map.mappings.split(';').map((generatedLine) => {
+    let column = 0;
+    const segments: (OriginalPosition & { column: number })[] = [];
+    for (const segment of generatedLine.split(',')) {
       if (segment === '') continue;
       const fields = decodeVlq(segment);
-      state.column += fields[0]!;
+      column += fields[0]!;
       if (fields.length < 4) continue;
       state.source += fields[1]!;
       state.line += fields[2]!;
       state.sourceColumn += fields[3]!;
       const hasName = fields.length >= 5;
       if (hasName) state.name += fields[4]!;
-      if (index < line) continue;
-      if (state.column > column) return found;
-      found = {
-        source: map.sources[state.source] ?? '',
-        line: state.line,
-        name: hasName ? (map.names[state.name] ?? null) : null,
-      };
+      const name = hasName ? (map.names[state.name] ?? null) : null;
+      segments.push({ column, source: map.sources[state.source] ?? '', line: state.line, name });
     }
-  }
-  return found;
+    return segments;
+  });
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';

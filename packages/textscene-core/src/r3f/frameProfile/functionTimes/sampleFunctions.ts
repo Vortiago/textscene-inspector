@@ -42,12 +42,20 @@ function unavailable(unavailableReason: string): () => Promise<FunctionProfile> 
   return () => Promise.resolve({ unavailableReason });
 }
 
-/** The source map of each script that has one beside it, as the web build writes them. */
+/** The source map of each of the page's own scripts that has one beside it, as the web build writes them. */
 async function readSourceMaps(scripts: readonly string[]): Promise<Map<string, SourceMap>> {
-  const maps = await Promise.all(
-    scripts.map(async (script) => [script, await readSourceMap(script)] as const)
+  const maps = new Map<string, SourceMap>();
+  await Promise.all(
+    scripts.filter(isOwnScript).map(async (script) => {
+      const map = await readSourceMap(script);
+      if (map) maps.set(script, map);
+    })
   );
-  return new Map(maps.filter((entry): entry is [string, SourceMap] => entry[1] !== null));
+  return maps;
+}
+
+function isOwnScript(script: string): boolean {
+  return new URL(script, globalThis.location?.href).origin === globalThis.location?.origin;
 }
 
 async function readSourceMap(script: string): Promise<SourceMap | null> {
