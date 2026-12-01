@@ -10,7 +10,7 @@ When a Node instances a single-root `.tscn`, the redundant wrapper level collaps
 
 `LiveTree.stepOf` (`r3f/liveSceneTree.ts`) is the one place the merge happens, and its step carries the merged node. The viewport (`InstancedNode` in `NodeDispatcher`), the tree (`TreeNode`) and the inspector all read that step, so they agree on node paths.
 
-The inspector (`NodeDetailsPanel`) reads the selected node through its node handle, and reads it again on each change of the scene, a sub-scene load included. The 📦 external-scene indicator reads the node's `scene_file_path`, as Godot's inspector does, and shows none for the scene's own root, which has no owner.
+The inspector (`NodeDetailsPanel`) reads the selected node through its node handle, and reads it again on each change of the scene, a sub-scene load included. The 📦 external-scene indicator reads the node's `scene_file_path` and shows none for the scene's own root, which has no owner.
 
 ## Consequences
 
