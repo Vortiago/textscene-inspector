@@ -5,15 +5,14 @@
  * character `<= 32` before a token (`:415-417`), so `SubResource ( "id" )` loads like the tight form.
  */
 
+import { isTokenGap } from './tokenGap.js';
+import { decodeStringBody } from './stringBody.js';
+import { STRING_BODY_SOURCE, stringLiteral } from '../string/string.js';
+
 const WS = '\\s*';
 
-/**
- * The id argument: `[1]` a quoted id, or `[2]` the old-style integer index. The loader takes `TK_NUMBER` as well as `TK_STRING`
- * (`resource_format_text.cpp:107`, `:128`) and stringifies it, as the header's `id=` is (`:488`, `:1048`), so `id=1` and `ExtResource(1)` meet as "1".
- * Unsigned digits only: the `-`/fraction/exponent numbers `get_token` also reads (`variant_parser.cpp:419-486`) never named an index.
- * `[^"]+`, not `[\w-]+`: every resolver reads the quoted body as written, so a narrower class makes the linter stricter than they are.
- */
-const RESOURCE_ID = `(?:"([^"]+)"|(\\d+))`;
+/** `[1]` a quoted id, empty or escaped, or `[2]` an unsigned index (`resource_format_text.cpp:107`). */
+const RESOURCE_ID = `(?:"(${STRING_BODY_SOURCE})"|(\\d+))`;
 
 /** `[1]` the kind, then the two id captures of {@link RESOURCE_ID}. */
 const RESOURCE_REF_BODY = `(SubResource|ExtResource)${WS}\\(${WS}${RESOURCE_ID}${WS}\\)`;
@@ -133,7 +132,7 @@ export function renameResourceRefs(text: string, newId: (ref: ResourceRef) => st
   for (const span of loadedRefSpans(text)) {
     const id = newId(span);
     if (id === span.id) continue;
-    renamed += `${text.slice(copiedTo, span.start)}${span.kind}("${id}")`;
+    renamed += `${text.slice(copiedTo, span.start)}${span.kind}(${stringLiteral(id)})`;
     copiedTo = span.end;
   }
   return renamed + text.slice(copiedTo);
@@ -145,12 +144,9 @@ export interface ResourceRef {
   id: string;
 }
 
-/**
- * The id the two captures of {@link RESOURCE_ID} spell. Exactly one is set. Digits stay as written,
- * which is what the heading scanner stores for the header's `id=`.
- */
+/** The id of {@link RESOURCE_ID}'s set capture: digits as written, a quoted id decoded as in a heading. */
 function refId(quoted: string | undefined, digits: string | undefined): string {
-  return quoted ?? digits!;
+  return quoted === undefined ? digits! : decodeStringBody(quoted);
 }
 
 /** The reference a whole value is, or null when it is not one. */
@@ -160,13 +156,25 @@ export function resourceRef(raw: string): ResourceRef | null {
   return { kind: match[1] as ResourceRef['kind'], id: refId(match[2], match[3]) };
 }
 
-/** An open reference at the end of a text, `[1]` its kind and `[2]` the id typed so far. */
-const OPEN_RESOURCE_REF_RE = new RegExp(`(SubResource|ExtResource)${WS}\\(${WS}"([^"]*)$`);
+/** An open reference at the end of a text: `[1]` its kind, `[2]` the id as typed, `[3]` its escaped body. */
+const OPEN_RESOURCE_REF_RE = new RegExp(
+  `(SubResource|ExtResource)${WS}\\(${WS}"((${STRING_BODY_SOURCE})\\\\?)$`
+);
 
-/** The reference a text ends inside, with the quoted id typed so far, or null. An editor completes the id. */
-export function openResourceRef(text: string): ResourceRef | null {
+/** A reference a text ends inside: its id typed so far, decoded, and the length of that id as typed. */
+export interface OpenResourceRef extends ResourceRef {
+  readonly typedLength: number;
+}
+
+/** The reference a text ends inside, or null. A completion replaces its `typedLength` characters. */
+export function openResourceRef(text: string): OpenResourceRef | null {
   const match = OPEN_RESOURCE_REF_RE.exec(text);
-  return match ? { kind: match[1] as ResourceRef['kind'], id: match[2]! } : null;
+  if (!match) return null;
+  return {
+    kind: match[1] as ResourceRef['kind'],
+    id: decodeStringBody(match[3]!),
+    typedLength: match[2]!.length,
+  };
 }
 
 /** `Resource("…")` with one quoted argument, or two: `[1]` and `[2]`. */
@@ -258,7 +266,7 @@ export function valueReadsAt(text: string): ValueReadAt[] {
 /** The offset of the first token after the `(` of the call at `start`, as `get_token` skips `<= 32`. */
 function argumentAt(text: string, start: number): number {
   let at = text.indexOf('(', start) + 1;
-  while (at < text.length && text.charCodeAt(at) <= 32) at++;
+  while (at < text.length && isTokenGap(text.charCodeAt(at))) at++;
   return at;
 }
 

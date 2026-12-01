@@ -31,6 +31,13 @@ describe('resourceRef', () => {
     expect(resourceRef(raw)).toEqual({ kind, id });
   });
 
+  it.each([
+    ['SubResource("a\\\\b")', 'a\\b'],
+    ['ExtResource("x\\u0041")', 'xA'],
+  ])('decodes the escapes of the quoted id in %s, as the heading id decodes them', (raw, id) => {
+    expect(resourceRef(raw)?.id).toBe(id);
+  });
+
   it('accepts an id the old validator class rejected', () => {
     // The validator alone read `[\w-]+` while every resolver read `[^"]+`, so
     // the linter was the strictest reader of an id it does not itself look up.
@@ -40,8 +47,8 @@ describe('resourceRef', () => {
     });
   });
 
-  it('requires a non-empty id, and rejects a non-reference', () => {
-    expect(resourceRef('SubResource("")')).toBeNull();
+  it('reads an empty id, which Godot 4.6.3 resolves, and rejects a non-reference', () => {
+    expect(resourceRef('SubResource("")')).toEqual({ kind: 'SubResource', id: '' });
     expect(resourceRef('null')).toBeNull();
     expect(resourceRef('Resource("x")')).toBeNull();
   });
@@ -275,11 +282,23 @@ describe('resourceRefSpansByLine', () => {
 
 describe('openResourceRef', () => {
   it('reads the kind and the id typed so far inside an open quote', () => {
-    expect(openResourceRef('mesh = SubResource( "Box')).toEqual({ kind: 'SubResource', id: 'Box' });
+    expect(openResourceRef('mesh = SubResource( "Box')).toEqual({
+      kind: 'SubResource',
+      id: 'Box',
+      typedLength: 3,
+    });
   });
 
   it('reads an empty id right after the opening quote', () => {
-    expect(openResourceRef('texture = ExtResource("')).toEqual({ kind: 'ExtResource', id: '' });
+    expect(openResourceRef('texture = ExtResource("')).toEqual({
+      kind: 'ExtResource',
+      id: '',
+      typedLength: 0,
+    });
+  });
+
+  it('counts the id as typed, escapes whole, apart from the decoded id', () => {
+    expect(openResourceRef('SubResource("a\\\\')).toEqual({ kind: 'SubResource', id: 'a\\', typedLength: 3 });
   });
 
   it('answers null once the quote is closed', () => {
@@ -305,6 +324,10 @@ describe('renameResourceRefs', () => {
     expect(renameResourceRefs('[ExtResource ( 1 ), SubResource(2)]', (ref) => ref.id)).toBe(
       '[ExtResource ( 1 ), SubResource(2)]'
     );
+  });
+
+  it('writes a renamed id with its backslash escaped, so it reads back as the same id', () => {
+    expect(renameResourceRefs('SubResource("a")', () => 'a\\b')).toBe('SubResource("a\\\\b")');
   });
 
   it('returns a value with no reference unchanged', () => {
