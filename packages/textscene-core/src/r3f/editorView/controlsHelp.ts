@@ -1,8 +1,3 @@
-/**
- * The editor view's input bindings as data, which `view.controlsHelp` gives a host's help. A row
- * with a `trigger` is held to its resolver by `controlsHelp.test.ts`. This is the only list of the
- * bindings: the docs point to it and repeat none.
- */
 import type { FreelookDirection } from './editorKeyBindings.js';
 import type { NavMode, NavModifiers, Projection } from './godotEditorCursor.js';
 
@@ -276,4 +271,5 @@ const CONTROLS_2D: ControlsHelp = {
 /** The bindings of each editor mode's view. The In-game mode draws as the game does, with none. */
 export type EditorControlsHelp = Readonly<Record<'2D' | '3D', ControlsHelp>>;
 
+/** The only list of the bindings: the docs repeat none, and its test holds each row to its resolver. */
 export const EDITOR_CONTROLS_HELP: EditorControlsHelp = { '2D': CONTROLS_2D, '3D': CONTROLS_3D };

@@ -118,8 +118,7 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
           if (expanded === 'true') {
             if (path) expandedRows.toggle(path);
           } else if (path) {
-            // The parent is the nearest ancestor row, not TreeNode's private DOM
-            // nesting. A root row has none.
+            // The parent is the nearest ancestor row, not TreeNode's DOM nesting.
             const parentPath = rowsByPath.get(path)?.ancestorPaths.at(-1);
             if (parentPath) {
               focusAndSelect(allRows.find((row) => nodePathFor(row) === parentPath));

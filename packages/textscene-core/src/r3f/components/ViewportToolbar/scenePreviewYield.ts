@@ -10,8 +10,7 @@ export interface ScenePreviewYield {
 
 const NO_YIELD: ScenePreviewYield = { sceneHasSun: false, sceneHasEnvironment: false };
 
-// node_3d_editor_plugin.cpp:9322: every node below the edited scene's viewport counts, so the
-// walk starts at the root window, and owned false keeps the unowned root node and all below it.
+// node_3d_editor_plugin.cpp:9322 counts every node below the scene's viewport, the unowned root too.
 async function holdsClass(root: NodeHandle, type: string): Promise<boolean> {
   const found = await root.getParent()?.call('find_children', '', type, true, false);
   return Array.isArray(found) && found.length > 0;

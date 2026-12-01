@@ -59,7 +59,7 @@ export function usePreviewCamera(): PreviewCamera | null {
   return useContext(PreviewCameraContext);
 }
 
-/** The view's `camera`: the previewed Camera3D's `get_path`, null for the editor camera or until it enters. */
+/** The view's `camera`: the previewed Camera3D's `get_path`, null for none or one not in the tree. */
 export function useViewCamera(scene: Scene): string | null {
   const camera = usePreviewCamera()?.camera ?? null;
   return useSyncExternalStore(useSceneTreeSubscription(scene), () =>

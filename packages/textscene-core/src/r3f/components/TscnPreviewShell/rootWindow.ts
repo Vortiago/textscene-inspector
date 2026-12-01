@@ -11,10 +11,7 @@ export function nodeAtLivePath(scene: Pick<Scene, 'getNodeOrNull'>, livePath: st
   return rootWindowOf(scene)?.getNodeOrNull(livePath) ?? null;
 }
 
-/**
- * The live path of each ancestor below the root window and of the node, root first: what
- * `get_path_to` from the root window gives, built from `get_parent` and each name.
- */
+/** `get_path_to` from the root window for each ancestor and the node, root first, by `get_parent`. */
 export function livePathsOf(node: NodeHandle): string[] {
   const names: string[] = [];
   for (let at: NodeHandle | null = node; at?.getParent(); at = at.getParent()) names.unshift(at.name);
