@@ -31,6 +31,13 @@ describe('resourceRef', () => {
     expect(resourceRef(raw)).toEqual({ kind, id });
   });
 
+  it.each([
+    ['SubResource("a\\\\b")', 'a\\b'],
+    ['ExtResource("x\\u0041")', 'xA'],
+  ])('decodes the escapes of the quoted id in %s, as the heading id decodes them', (raw, id) => {
+    expect(resourceRef(raw)?.id).toBe(id);
+  });
+
   it('accepts an id the old validator class rejected', () => {
     // The validator alone read `[\w-]+` while every resolver read `[^"]+`, so
     // the linter was the strictest reader of an id it does not itself look up.
@@ -305,6 +312,10 @@ describe('renameResourceRefs', () => {
     expect(renameResourceRefs('[ExtResource ( 1 ), SubResource(2)]', (ref) => ref.id)).toBe(
       '[ExtResource ( 1 ), SubResource(2)]'
     );
+  });
+
+  it('writes a renamed id with its backslash escaped, so it reads back as the same id', () => {
+    expect(renameResourceRefs('SubResource("a")', () => 'a\\b')).toBe('SubResource("a\\\\b")');
   });
 
   it('returns a value with no reference unchanged', () => {

@@ -6,6 +6,9 @@
  */
 
 import { isTokenGap } from './tokenGap.js';
+import { strToVar } from './strToVar.js';
+import { VARIANT_TYPE } from './variantType.js';
+import { stringLiteral } from '../string/string.js';
 
 const WS = '\\s*';
 
@@ -135,7 +138,7 @@ export function renameResourceRefs(text: string, newId: (ref: ResourceRef) => st
   for (const span of loadedRefSpans(text)) {
     const id = newId(span);
     if (id === span.id) continue;
-    renamed += `${text.slice(copiedTo, span.start)}${span.kind}("${id}")`;
+    renamed += `${text.slice(copiedTo, span.start)}${span.kind}(${stringLiteral(id)})`;
     copiedTo = span.end;
   }
   return renamed + text.slice(copiedTo);
@@ -147,12 +150,16 @@ export interface ResourceRef {
   id: string;
 }
 
-/**
- * The id the two captures of {@link RESOURCE_ID} spell. Exactly one is set. Digits stay as written,
- * which is what the heading scanner stores for the header's `id=`.
- */
+/** The id of {@link RESOURCE_ID}'s set capture: digits as written, a quoted id decoded as in a heading. */
 function refId(quoted: string | undefined, digits: string | undefined): string {
-  return quoted ?? digits!;
+  return quoted === undefined ? digits! : decodedId(quoted);
+}
+
+/** A quoted id's text as the file tokenizer reads it, or as written where Godot refuses it. */
+function decodedId(quoted: string): string {
+  if (!quoted.includes('\\')) return quoted;
+  const read = strToVar(`"${quoted}"`);
+  return read.type === VARIANT_TYPE.STRING ? read.value : quoted;
 }
 
 /** The reference a whole value is, or null when it is not one. */
