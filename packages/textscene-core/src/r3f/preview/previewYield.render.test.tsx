@@ -6,7 +6,7 @@ import { TscnSceneContents } from '../SceneContents';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
-import * as previewYield from '../../godot/editor/previewYield';
+import * as previewYield from '../../godot/editorPreview/previewYield';
 import { settleLoads } from '../testing/settleLoads';
 import '../nodes';
 

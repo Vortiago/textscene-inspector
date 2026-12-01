@@ -3,7 +3,7 @@ import { useViewShow } from '../viewShow/ViewShowContext.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useSceneAnswer } from '../sceneRead.js';
-import { NOTHING_YIELDED, previewYieldOf } from '../../godot/editor/previewYield.js';
+import { NOTHING_YIELDED, previewYieldOf } from '../../godot/editorPreview/previewYield.js';
 import { previewYield, type PreviewToggles } from './godotPreviewLighting.js';
 
 /** Null until the scene's answer lands, so no frame draws a preview the scene takes away. */

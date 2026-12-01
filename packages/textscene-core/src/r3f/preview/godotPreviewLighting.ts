@@ -17,7 +17,7 @@ import { degToRad } from '../../godot/math/math.js';
 import { BackgroundMode } from '../../godot/scene/environment.js';
 import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import type { ResolvedEnvironment } from '../environment/WorldEnvironmentScope';
-import type { ScenePreviewYield } from '../../godot/editor/previewYield.js';
+import type { ScenePreviewYield } from '../../godot/editorPreview/previewYield.js';
 
 /**
  * "These default rotations place the preview sun at an angular altitude of 60

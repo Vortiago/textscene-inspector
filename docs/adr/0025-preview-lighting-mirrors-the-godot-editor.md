@@ -48,7 +48,7 @@ previewer.
 preview sun and preview environment with Godot's own values, and yields them by Godot's
 own rule: two independent presence checks, each a `find_children` by class on the scene's root
 window (so instanced sub-scenes count, as in the editor), with `visible` ignored. The canvas
-and the toolbar ask the same call (`godot/editor/previewYield.ts`). The canvas draws neither
+and the toolbar ask the same call (`godot/editorPreview/previewYield.ts`). The canvas draws neither
 preview until the answer lands, and the view settles only on a frame drawn after the answer
 for the scene as it stands.
 
