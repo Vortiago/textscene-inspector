@@ -7,6 +7,7 @@ import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import type { Vec3, Vec4 } from '../../tslTypes.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
 import type { ColourPasses } from '../spatialTemplate.js';
+import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { fogDefines } from './compatibilityFog.js';
 
 /** The flags of a directional light pass (`rasterizer_scene_gles3.cpp:3482-3519`), as one value's bits. */
@@ -34,7 +35,7 @@ const ADDED_PASS_DEFINES = [
 /** The slot of the sun pass `pass` adds: shadowed suns fill the rows from the end (`:3584-3586`). */
 export const sunSlotOf = (pass: number) => MAX_DIRECTIONAL_LIGHTS - 1 - pass;
 
-/** The specialisation of pass `pass`: its flags, or 0 while the pass draws nothing. */
+/** The specialisation that holds pass `pass`'s flags, 0 while the pass draws nothing. */
 const passName = (pass: number) => `directional_pass_${pass}`;
 
 /** Adds each sun pass's specialisation to `uniforms`, each off until a frame sets it. */
@@ -43,16 +44,24 @@ export function declareDirectionalPasses(uniforms: TemplateUniforms): void {
     uniforms.specialisation(passName(pass), 'uint', 0);
 }
 
-/** Sets each pass's flags from the shadowed suns in pass order: a pass of no sun draws nothing. */
+/** Each pass's flags from the shadowed suns in pass order: a pass of no sun draws nothing. */
+const PASS_SPECIALISATIONS: readonly Binding<readonly DirectionalLight[]>[] = Array.from(
+  { length: MAX_DIRECTIONAL_LIGHTS },
+  (_, pass) => ({
+    uniform: passName(pass),
+    godot: 'rasterizer_scene_gles3.cpp:3482-3519',
+    value: (shadowedSuns) => {
+      const shadow = shadowedSuns[pass]?.shadow;
+      return shadow ? flagsOf(shadow) : 0;
+    },
+  })
+);
+
 export function specialiseDirectionalPasses(
   specialisations: ReadonlyMap<string, Specialisation>,
   shadowedSuns: readonly DirectionalLight[]
 ): void {
-  for (let pass = 0; pass < MAX_DIRECTIONAL_LIGHTS; pass++) {
-    const constant = specialisations.get(passName(pass));
-    const shadow = shadowedSuns[pass]?.shadow;
-    if (constant) constant.value = shadow ? flagsOf(shadow) : 0;
-  }
+  writeBindings(PASS_SPECIALISATIONS, specialisations, shadowedSuns);
 }
 
 function flagsOf(shadow: DirectionalShadow): number {

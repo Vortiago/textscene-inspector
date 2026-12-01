@@ -22,12 +22,14 @@ const sunSlots = new Array<DirectionalLight | undefined>(MAX_DIRECTIONAL_LIGHTS)
 const viewDirections = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Vector3());
 const viewBasis = new THREE.Matrix3();
 
+const DEPTH_CORRECTION: Readonly<THREE.Matrix4> = new THREE.Matrix4().fromArray(
+  compatibilityDepthCorrection(true)
+);
+
 /** `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`). */
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
-  const projection = new THREE.Matrix4()
-    .fromArray(compatibilityDepthCorrection(true))
-    .multiply(scene.camera.projectionMatrix);
+  const projection = new THREE.Matrix4().multiplyMatrices(DEPTH_CORRECTION, scene.camera.projectionMatrix);
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;

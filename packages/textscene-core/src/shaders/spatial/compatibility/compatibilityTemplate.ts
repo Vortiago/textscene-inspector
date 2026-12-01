@@ -11,11 +11,7 @@ import { readDirectionalShadowAtlas } from '../directionalLights.js';
 import type { SpatialTemplate } from '../spatialTemplate.js';
 import { declareFogSpecialisations, fogDefines } from './compatibilityFog.js';
 import { declareDirectionalPasses, directionalPassColour, firstPassDefines } from './directionalPasses.js';
-import {
-  bindCompatibilityDraws,
-  COMPATIBILITY_DRAW_HOOK,
-  writeCompatibilityBindings,
-} from './compatibilityBindings.js';
+import { bindCompatibilityDraws, writeCompatibilityBindings } from './compatibilityBindings.js';
 
 /** The base pass's specialisations (rasterizer_scene_gles3.cpp:3393-3449); counts gate the loops and fog. */
 const BASE_PASS_DEFINES = [
@@ -56,8 +52,6 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
   frameColour: (passes) => linearFrameColour(directionalPassColour(passes)),
   bindings: {
     write: writeCompatibilityBindings,
-    specialise: () => undefined,
-    drawHook: COMPATIBILITY_DRAW_HOOK,
   },
 };
 

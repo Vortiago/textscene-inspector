@@ -1,7 +1,7 @@
 import { FOG_SUN_SCATTER_MIN, FogMode } from '../../../godot/rendering/environment/depthFog.js';
 import type { Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
-import type { Binding } from '../../uniforms/bindingTable.js';
+import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { FOG_BINDINGS } from '../fogBindings.js';
 import type { SpatialScene } from '../spatialBindings.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
@@ -25,23 +25,24 @@ export function declareFogSpecialisations(uniforms: TemplateUniforms): void {
   uniforms.specialisation(SUN_SCATTER, 'bool', false);
 }
 
-/** Sets the fog's specialisations from the Environment's fog (rasterizer_scene_gles3.cpp:2713, 3447). */
-export function specialiseFog(
-  specialisations: ReadonlyMap<string, Specialisation>,
-  { fog, directionalLights }: Pick<SpatialScene, 'fog' | 'directionalLights'>
-): void {
-  setSpecialisation(specialisations, DEPTH_FOG, fog?.mode === FogMode.DEPTH);
-  const scatters = (fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN && directionalLights.length > 0;
-  setSpecialisation(specialisations, SUN_SCATTER, scatters);
-}
+type FogScene = Pick<SpatialScene, 'fog' | 'directionalLights'>;
 
-function setSpecialisation(
-  specialisations: ReadonlyMap<string, Specialisation>,
-  name: string,
-  value: boolean
-): void {
-  const constant = specialisations.get(name);
-  if (constant) constant.value = value;
+const FOG_SPECIALISATIONS: readonly Binding<FogScene>[] = [
+  {
+    uniform: DEPTH_FOG,
+    godot: 'rasterizer_scene_gles3.cpp:2713-2715',
+    value: ({ fog }) => fog?.mode === FogMode.DEPTH,
+  },
+  {
+    uniform: SUN_SCATTER,
+    godot: 'rasterizer_scene_gles3.cpp:3447-3449',
+    value: ({ fog, directionalLights }) =>
+      (fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN && directionalLights.length > 0,
+  },
+];
+
+export function specialiseFog(specialisations: ReadonlyMap<string, Specialisation>, scene: FogScene): void {
+  writeBindings(FOG_SPECIALISATIONS, specialisations, scene);
 }
 
 /** The defines of the fog's specialisations, which every light pass takes. */

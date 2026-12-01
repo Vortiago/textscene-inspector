@@ -23,9 +23,8 @@ export interface ClipConvention {
 /** What a frame writes into a program of the template, and when. */
 export interface SceneBindings {
   write(spatial: TranspiledSpatial, scene: SpatialScene): void;
-  specialise(spatial: TranspiledSpatial, render: SpecialisedRender): void;
-  /** A uniform every vertex stage of the template reads, whose object update runs before each draw. */
-  readonly drawHook: string;
+  /** Left out by a template whose specialisations the scene alone sets. */
+  specialise?(spatial: TranspiledSpatial, render: SpecialisedRender): void;
 }
 
 /** The colour pass of one material, which a template draws in one pass or blends from several. */

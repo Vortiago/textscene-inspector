@@ -9,7 +9,7 @@ import { instanceWords } from './instanceData.js';
 import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
-import { FORWARD_DRAW_HOOK, specialiseForward, writeForwardBindings } from './spatialBindings.js';
+import { specialiseForward, writeForwardBindings } from './spatialBindings.js';
 import type { SpatialTemplate } from './spatialTemplate.js';
 
 /** The template Forward+ draws a spatial shader with, as Godot's Vulkan driver builds it. */
@@ -49,7 +49,6 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   bindings: {
     write: writeForwardBindings,
     specialise: specialiseForward,
-    drawHook: FORWARD_DRAW_HOOK,
   },
 };
 

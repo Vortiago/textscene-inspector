@@ -41,10 +41,11 @@ function instanceFlags(world: THREE.Matrix4): number {
 /** Whether a scale axis is under 0.9 of the largest (`renderer_geometry_instance.cpp:72-78`). */
 export function isNonUniformScale(world: THREE.Matrix4): boolean {
   const e = world.elements;
-  const scales = [0, 4, 8].map((column) =>
-    Math.fround(Math.hypot(e[column]!, e[column + 1]!, e[column + 2]!))
-  );
-  const most = Math.max(...scales);
-  const least = Math.min(...scales);
+  const axis = (column: number) => Math.fround(Math.hypot(e[column]!, e[column + 1]!, e[column + 2]!));
+  const x = axis(0);
+  const y = axis(4);
+  const z = axis(8);
+  const most = Math.max(x, y, z);
+  const least = Math.min(x, y, z);
   return most >= 0 && Math.fround(least / most) < 0.9;
 }

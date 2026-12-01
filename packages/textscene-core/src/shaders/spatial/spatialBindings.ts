@@ -19,6 +19,7 @@ import {
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
+import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
@@ -53,9 +54,6 @@ export interface SpatialFrame extends SpatialScene {
   /** Whether the material draws in Godot's alpha pass, whose scene data has no roughness limiter. */
   readonly isAlphaPass: boolean;
 }
-
-/** `Camera3D::layers`' default: the 20 visual layers. */
-const ALL_VISUAL_LAYERS = 0xfffff;
 
 function roughnessLimiterOf(scene: SpatialScene): RoughnessLimiter {
   return scene.roughnessLimiter ?? GODOT_ROUGHNESS_LIMITER;
@@ -119,7 +117,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
   {
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'render_scene_data_rd.cpp:127',
-    value: () => ALL_VISUAL_LAYERS,
+    value: () => GODOT_EDITOR_LAYERS_MASK,
   },
   // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
   { uniform: `${SCENE_DATA}.pass_alpha_multiplier`, godot: 'render_scene_data_rd.cpp:128', value: () => 1 },
@@ -178,7 +176,7 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
   if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
     throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
   }
-  spatial.bindings.specialise(spatial, render);
+  spatial.bindings.specialise?.(spatial, render);
 }
 
 /** Writes each uniform of a Forward+ program that the binding tables name, from `scene`. */
@@ -206,8 +204,8 @@ export function specialiseForward(spatial: TranspiledSpatial, render: Specialise
   writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, undefined);
 }
 
-/** The uniform every vertex stage of the Forward+ template reads. */
-export const FORWARD_DRAW_HOOK = `${SCENE_DATA}.projection_matrix`;
+/** The uniform every spatial template's vertex stage reads, whose object update runs before each draw. */
+const DRAW_HOOK = `${SCENE_DATA}.projection_matrix`;
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */
 export interface SpatialDraw {
@@ -221,11 +219,10 @@ export interface SpatialDraw {
 
 /** Runs `draw` before each draw of the material or its depth materials. */
 export function beforeEachDraw(spatial: TranspiledSpatial, draw: (drawn: SpatialDraw) => void): void {
-  const { drawHook } = spatial.bindings;
-  const hook = spatial.uniforms.get(drawHook);
+  const hook = spatial.uniforms.get(DRAW_HOOK);
   if (!hook || !('onObjectUpdate' in hook))
     throw new Error(
-      `expected the scene template to read the uniform ${drawHook}, found ${hook ? 'an array' : 'none'}`
+      `expected the scene template to read the uniform ${DRAW_HOOK}, found ${hook ? 'an array' : 'none'}`
     );
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
   hook.onObjectUpdate(({ renderId, camera, scene, object, material }: NodeFrame) =>
