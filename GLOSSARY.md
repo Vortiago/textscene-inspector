@@ -1108,6 +1108,14 @@ One row of the instruction table: a type, a keyword, an operator signature, a st
 One of Godot's renderer GLSL files, such as `scene_forward_clustered.glsl` or `sky.glsl`, which the compiled **Shading language** code is linked into.
 _Avoid_: "base shader".
 
+**Compatibility template** (`shaders/spatial/compatibility/`, ADR-0096):
+The **Template** that a spatial shader in a gl_compatibility project links into: Godot's GLES3 `scene.glsl`.
+_Avoid_: "GLES3 path", "WebGL template".
+
+**Directional pass** (`shaders/spatial/compatibility/directionalPasses.ts`, ADR-0096):
+One of the draws in which the **Compatibility template** lights a surface: the base pass, then one pass for each later shadowed sun. The previewer sums the passes' colour in one draw.
+_Avoid_: "additive pass", "light pass" (the 2D **Light pass host** is another thing).
+
 **Slot** (ADR-0076):
 A place in a **Template** where compiled **Shading language** code goes, such as `#CODE : FRAGMENT`, `#GLOBALS` or `#MATERIAL_UNIFORMS`.
 
