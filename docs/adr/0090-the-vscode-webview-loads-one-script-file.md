@@ -27,7 +27,7 @@ ended at its 30 s load deadline (#2075).
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
-is the measured 2,433,919 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
+is the measured 2,433,968 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
 octmap compute stages (`shaders/template/compute`, `resources/sky/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
@@ -60,6 +60,7 @@ The caster bias of a sun's shadow pass in a gl_compatibility project (`r3f/posit
 The radiance cube of a sky in a gl_compatibility project, its GLES3 sky pass, filter and bindings
 (`resources/sky/cubeRadiance.ts`, `shaders/sky/cubemapSky.ts`), a MUL surface's second light draw and the light check of a specialised render add 4,194 B.
 The merge of main at 5cb238d08 adds 33,814 B. Main's own measure grew 24,591 B over the same commits.
+A per-view count of the code imports a view waits on adds 49 B.
 
 The shader translator adds about 464,000 B to the script. The groups below gzip alone, so they are shares
 of that growth, not exact bytes:
