@@ -3,11 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parsedShader } from '../language/parseShader.js';
 import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import { disposeCubemapSky, transpileCubemapSky, type CubemapSky } from './cubemapSky.js';
-import {
-  CUBE_FACE_ORIENTATIONS,
-  writeCubemapSkyBindings,
-  type CubemapSkyScene,
-} from './cubemapSkyBindings.js';
+import { writeCubemapSkyBindings, type CubemapSkyScene } from './cubemapSkyBindings.js';
 
 const READS_LIGHT =
   'shader_type sky;\nvoid sky() { COLOR = LIGHT0_COLOR * LIGHT0_ENERGY * LIGHT0_SIZE + LIGHT0_DIRECTION + POSITION * TIME; }';
@@ -34,27 +30,28 @@ function written(scene: CubemapSkyScene = SCENE): CubemapSky {
   return sky;
 }
 
-describe('CUBE_FACE_ORIENTATIONS', () => {
-  it("turns the face's -Z onto its normal, as Basis::looking_at does (basis.cpp:1033)", () => {
-    const normals = [
+describe('writeCubemapSkyBindings', () => {
+  it("turns each face's -Z onto its normal, as Basis::looking_at does (basis.cpp:1033)", () => {
+    const sky = written();
+    const looks = [0, 1, 2, 3, 4, 5].map((face) => {
+      writeCubemapSkyBindings(sky, { ...SCENE, face });
+      const orientation = valueOf(sky, 'orientation') as THREE.Matrix4;
+      return new THREE.Vector3(0, 0, -1)
+        .applyMatrix4(orientation)
+        .toArray()
+        .map((lane) => Math.round(lane) + 0);
+    });
+    expect(looks).toEqual([
       [1, 0, 0],
       [-1, 0, 0],
       [0, 1, 0],
       [0, -1, 0],
       [0, 0, 1],
       [0, 0, -1],
-    ];
-    const looks = CUBE_FACE_ORIENTATIONS.map((basis) =>
-      new THREE.Vector3(0, 0, -1)
-        .applyMatrix4(basis)
-        .toArray()
-        .map((lane) => Math.round(lane) + 0)
-    );
-    expect(looks).toEqual(normals);
+    ]);
+    disposeCubemapSky(sky);
   });
-});
 
-describe('writeCubemapSkyBindings', () => {
   it('writes the 90 degree projection that rasterizer_scene_gles3.cpp:995 hands each face', () => {
     const sky = written();
     expect(

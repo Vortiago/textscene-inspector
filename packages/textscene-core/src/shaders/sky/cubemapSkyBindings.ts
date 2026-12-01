@@ -66,7 +66,7 @@ const FACE_VIEWS: readonly (readonly [Vector3Tuple, Vector3Tuple])[] = [
 type Vector3Tuple = readonly [number, number, number];
 
 /** `Basis::looking_at(normal, up)` of each face (basis.cpp:1033-1053), as the `orientation` mat4. */
-export const CUBE_FACE_ORIENTATIONS: readonly THREE.Matrix4[] = FACE_VIEWS.map(([normal, up]) => {
+const CUBE_FACE_ORIENTATIONS: readonly THREE.Matrix4[] = FACE_VIEWS.map(([normal, up]) => {
   const z = new THREE.Vector3(...normal).normalize().negate();
   const x = new THREE.Vector3(...up).cross(z).normalize();
   const y = new THREE.Vector3().crossVectors(z, x);
