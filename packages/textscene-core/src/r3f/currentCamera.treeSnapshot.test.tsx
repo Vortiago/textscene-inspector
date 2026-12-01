@@ -26,4 +26,11 @@ describe('useTreeSnapshot', () => {
     act(() => scene.setSource(sceneOf('Edited')));
     expect(result.current).toBe('Edited');
   });
+
+  it('reads with no scene', () => {
+    const { result } = renderHook(() => useTreeSnapshot(undefined, nameOrNone));
+    expect(result.current).toBe('none');
+  });
 });
+
+const nameOrNone = (scene: Scene | undefined) => scene?.getNode('.').name ?? 'none';

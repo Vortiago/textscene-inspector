@@ -46,7 +46,7 @@ export function useTreeSnapshot<S extends Scene | undefined, T>(scene: S, read: 
   );
   return useSyncExternalStore(subscribe, () => {
     const hit = kept.current;
-    if (hit?.scene === scene && hit.read === read) return hit.value;
+    if (hit && hit.scene === scene && hit.read === read) return hit.value;
     const value = read(scene);
     kept.current = { scene, read, value };
     return value;
