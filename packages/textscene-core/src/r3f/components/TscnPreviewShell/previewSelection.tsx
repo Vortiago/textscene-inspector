@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import type { ReactNode, RefObject } from 'react';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import { liveNodePathOf } from '../../../scene/nodePathWalk.js';
 import type { Scene } from '../../../scene/openScene.js';
 import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
 import { useAnimationTransport } from '../../contexts/AnimationTransportContext.js';
@@ -12,13 +11,15 @@ import {
   useSelectedNodePathStore,
 } from '../../contexts/SelectionContext.js';
 import { useExternalStoreValue } from '../../hooks/createExternalStore.js';
-import { nearestHandle } from '../../hostSelection/HostSelection.js';
+import { livePathOfNode, livePathsOf, nodeAtLivePath } from './rootWindow.js';
 
 /** The selected node and the hovered tree row. The view outlines the hovered one, else the selected one. */
 export interface PreviewSelection {
   selected: NodeHandle | null;
+  /** The selected node's live path, read once per selection for every row that compares it. */
+  selectedPath: string | null;
   select(node: NodeHandle | null): void;
-  /** Selects the node at a live path, or its nearest ancestor with a handle. Null selects none. */
+  /** Selects the node at a live path. Null, or a path that names no node, selects none. */
   selectPath(path: string | null): void;
   /** Hovers the node at a live path, as `selectPath` finds it. Null hovers none. */
   hoverPath(path: string | null): void;
@@ -57,17 +58,19 @@ export function PreviewSelectionProvider({
   const [hovered] = useState(() => createExternalStore<NodeHandle | null>(null));
   useDropOnLeave(scene, current, select);
   useDropHoverOnLeave(scene, hovered);
+  const selectedPath = useMemo(() => livePathOfNode(current), [current]);
   useShowInPanel(current);
-  useDriveAnimation(current);
+  useDriveAnimation(selectedPath);
   const value = useMemo<PreviewSelection>(
     () => ({
       selected: current,
+      selectedPath,
       select,
-      selectPath: (path) => select(path === null ? null : nearestHandle(scene, path)),
-      hoverPath: (path) => hovered.set(path === null ? null : nearestHandle(scene, path)),
+      selectPath: (path) => select(path === null ? null : nodeAtLivePath(scene, path)),
+      hoverPath: (path) => hovered.set(path === null ? null : nodeAtLivePath(scene, path)),
       hovered,
     }),
-    [current, select, scene, hovered]
+    [current, selectedPath, select, scene, hovered]
   );
   return <PreviewSelectionContext.Provider value={value}>{children}</PreviewSelectionContext.Provider>;
 }
@@ -97,18 +100,16 @@ function useDropHoverOnLeave(scene: Scene, hovered: ExternalStore<NodeHandle | n
 
 /** The panel shows the selected row with its ancestors expanded. */
 function useShowInPanel(selected: NodeHandle | null): void {
-  const { reveal } = useExpandedRowActions();
-  const path = liveNodePathOf(selected?.path);
-  // `reveal` is stable, so only a new selection expands rows: a collapse by hand holds.
+  const { expand } = useExpandedRowActions();
+  // `expand` is stable, so only a new selection expands rows: a collapse by hand holds.
   useLayoutEffect(() => {
-    if (path !== null) reveal(path);
-  }, [path, reveal]);
+    if (selected?.isInsideTree()) expand(livePathsOf(selected).slice(0, -1));
+  }, [selected, expand]);
 }
 
 /** The animation tab and the transport follow the selection, not the hover (ADR-0012). */
-function useDriveAnimation(selected: NodeHandle | null): void {
+function useDriveAnimation(path: string | null): void {
   const { setActivePath } = useAnimationTransport();
-  const path = liveNodePathOf(selected?.path);
   useEffect(() => setActivePath(path), [path, setActivePath]);
 }
 
@@ -167,7 +168,7 @@ export function useSelectedPath(): string | null {
   const panelStore = useSelectedNodePathStore();
   // Inside a shell that store holds what the view outlines, a hovered row too, so it reads none.
   const panelPath = useExternalStoreValue(preview ? UNWRITTEN_PATH_STORE : panelStore);
-  return preview ? liveNodePathOf(preview.selected?.path) : panelPath;
+  return preview ? preview.selectedPath : panelPath;
 }
 
 const NO_HOVER = createExternalStore<NodeHandle | null>(null);

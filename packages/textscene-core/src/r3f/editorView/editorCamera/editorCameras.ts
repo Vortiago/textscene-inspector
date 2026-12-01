@@ -3,6 +3,7 @@ import { nodeNotFound } from '../../../scene/nodeHandle.js';
 import { valueArguments, type CallResult } from '../../../scene/nodeMethods.js';
 import type { SceneValue } from '../../../scene/variant.js';
 import type { ViewportMode } from '../../viewportMode.js';
+import { EDITOR_CONTROLS_HELP, type EditorControlsHelp } from '../controlsHelp.js';
 import * as logger from '../../../logger.js';
 
 /** What a mounted stage does to its camera. The node waits for one, as the stage loads on demand. */
@@ -112,21 +113,23 @@ function createSlot(
   };
 }
 
-/** What a view answers of its editor camera: `mountScene` and a `TscnCanvas` ref give it. */
+/** What a view answers of its editor modes: `mountScene` and a `TscnCanvas` ref give it. */
 export interface EditorViewAnswers {
   /** The current editor mode's camera, never in the scene tree. Null in the In-game mode. */
   readonly editorCamera: NodeHandle | null;
+  /** The input bindings of each editor mode, for a host's help. */
+  readonly controlsHelp: EditorControlsHelp;
 }
 
-/** Gives a view's answers the camera of the mode that `mode` reads at each access. */
-export function withEditorCamera<Answers extends object>(
+/** Gives a view's answers the camera of the mode that `mode` reads at each access, and the bindings. */
+export function withEditorView<Answers extends object>(
   answers: Answers,
   cameras: EditorCameras,
   mode: () => ViewportMode
 ): Answers & EditorViewAnswers {
-  return Object.defineProperty(answers, 'editorCamera', {
-    get: () => cameras.of(mode()),
-    enumerable: true,
+  return Object.defineProperties(answers, {
+    editorCamera: { get: () => cameras.of(mode()), enumerable: true },
+    controlsHelp: { value: EDITOR_CONTROLS_HELP, enumerable: true },
   }) as Answers & EditorViewAnswers;
 }
 

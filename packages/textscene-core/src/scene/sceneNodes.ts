@@ -295,6 +295,10 @@ export class SceneNodes implements HandleHost {
         this.assertSameText(generation, path);
         return this.setStored(path, property, value);
       },
+      node: () => {
+        this.assertSameText(generation, path);
+        return this.handleAt(path);
+      },
       handleAt: (livePath) => this.handleAt(absolutePathOf(livePath)),
       sceneFilePath: () => this.treeNodeOf(path, generation)?.sceneFilePath ?? '',
       ownerPath: () => this.treeNodeOf(path, generation)?.ownerPath() ?? null,

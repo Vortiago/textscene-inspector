@@ -1,4 +1,8 @@
-import { useGameStartFacts } from '../../gameView/gameStartFacts.js';
+import { useTreeSnapshot } from '../../currentCamera.js';
+import type { NodeHandle } from '../../../scene/nodeHandle.js';
+import type { Scene } from '../../../scene/openScene.js';
+import { useHeardScriptedNodeCount } from './previewViewStatus.js';
+import { holdsClassOutsideViewport, useSceneRead } from './sceneRead.js';
 import styles from './TscnPreviewShell.module.css';
 
 function scriptsNote(scriptedNodeCount: number): string {
@@ -6,9 +10,22 @@ function scriptsNote(scriptedNodeCount: number): string {
   return `Scripts do not run: ${holders} a script.`;
 }
 
+// A Node3D inside a SubViewport draws through that viewport's camera.
+const holdsNode3D = (root: NodeHandle) => holdsClassOutsideViewport(root, 'Node3D');
+
+const rootWindowCamera3D = (scene: Scene) => scene.currentCamera3D(null);
+
+/** 3D content in the root window, and no current Camera3D to draw it (`renderer_viewport.cpp:362`). */
+function useLacksCamera3D(scene: Scene): boolean {
+  const has3DContent = useSceneRead(scene, holdsNode3D) === true;
+  const currentCamera3D = useTreeSnapshot(scene, rootWindowCamera3D);
+  return has3DContent && currentCamera3D === null;
+}
+
 /** What the In-game view leaves out of the game's first frame. */
-export function GameStartNotes() {
-  const { scriptedNodeCount, lacksCamera3D } = useGameStartFacts();
+export function GameStartNotes({ scene }: { scene: Scene }) {
+  const scriptedNodeCount = useHeardScriptedNodeCount(scene);
+  const lacksCamera3D = useLacksCamera3D(scene);
   const notes = [
     ...(scriptedNodeCount > 0 ? [scriptsNote(scriptedNodeCount)] : []),
     ...(lacksCamera3D ? ['No Camera3D is current, so the 3D world does not draw.'] : []),

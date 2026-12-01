@@ -1,19 +1,30 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { useSceneTreeSubscription } from '../../currentCamera.js';
+import { useSceneTreeSubscription, useTreeSnapshot } from '../../currentCamera.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { ParseResult } from '../../../scene/parseScene.js';
 import type { Scene } from '../../../scene/openScene.js';
-import { ROOT_WINDOW_PATH } from '../../../scene/nodePathWalk.js';
 import * as logger from '../../../logger.js';
+import { sceneRootOf } from './rootWindow.js';
 import { perObject } from '../../../utils/perObject.js';
 
 /** An async read of the scene from its root node, such as a count or a class walk. */
 type SceneRead<T> = (root: NodeHandle) => Promise<T>;
 
-/** The root window's one child. Null before the host has sent a scene. */
-function sceneRootOf(scene: Scene): NodeHandle | null {
-  return scene.getNodeOrNull(ROOT_WINDOW_PATH)?.getChildren()[0] ?? null;
+/** Whether the node or one below it is of `className`, stopping at a viewport, whose content draws apart. */
+export async function holdsClassOutsideViewport(node: NodeHandle, className: string): Promise<boolean> {
+  const [isOfClass, isViewport] = await Promise.all([
+    node.call('is_class', className),
+    node.call('is_class', 'Viewport'),
+  ]);
+  if (isOfClass === true) return true;
+  if (isViewport === true) return false;
+  const answers = await Promise.all(
+    node.getChildren().map((child) => holdsClassOutsideViewport(child, className))
+  );
+  return answers.includes(true);
 }
+
+const shapeOfScene = (scene: Scene | undefined): string => (scene ? shapeOf(sceneRootOf(scene)) : '');
 
 /** The answer of `read` and the text it read, the last that landed for this scene. */
 export interface SceneAnswer<T> {
@@ -28,9 +39,8 @@ export function useSceneRead<T>(scene: Scene | undefined, read: SceneRead<T>): T
 
 /** Null until a first read lands. A write moves no owner and no class, so it reads nothing again. */
 export function useSceneAnswer<T>(scene: Scene | undefined, read: SceneRead<T>): SceneAnswer<T> | null {
-  const observeTree = useSceneTreeSubscription(scene);
-  const parse = useSyncExternalStore(observeTree, () => scene?.parse() ?? null);
-  const shape = useSyncExternalStore(observeTree, () => (scene ? shapeOf(sceneRootOf(scene)) : ''));
+  const parse = useSyncExternalStore(useSceneTreeSubscription(scene), () => scene?.parse() ?? null);
+  const shape = useTreeSnapshot(scene, shapeOfScene);
   const start = useCallback((): LandingRead<SceneAnswer<T>> => {
     const root = scene ? sceneRootOf(scene) : null;
     const value = root && scene ? sharedRead(scene, read, root, parse, shape) : Promise.resolve(null);

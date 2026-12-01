@@ -9,6 +9,7 @@ import { AnimationPanel } from '../AnimationPanel/AnimationPanel.js';
 import { MissingResourcesPanel } from '../MissingResourcesPanel/MissingResourcesPanel.js';
 import { CamerasPanel } from './CamerasPanel.js';
 import { SceneLoadBanner } from '../SceneLoadBanner/SceneLoadBanner.js';
+import type { Scene } from '../../../scene/openScene.js';
 import styles from './TscnPreviewShell.module.css';
 
 // Lazy, so the panel stays out of the first canvas-paint bundle. `React.lazy`
@@ -22,6 +23,7 @@ const NodeDetailsPanel = lazy(() =>
 export type DetailTab = 'inspector' | 'resources' | 'cameras' | 'animation';
 
 export function DetailTabs({
+  scene,
   activeTab,
   setActiveTab,
   animationTabVisible,
@@ -30,6 +32,7 @@ export function DetailTabs({
   onResourceRemove,
   onCopyNodePath,
 }: {
+  scene: Scene;
   activeTab: DetailTab;
   setActiveTab: (tab: DetailTab) => void;
   /** ADR-0012: the Animation tab exists only while an AnimationPlayer is selected. */
@@ -87,7 +90,7 @@ export function DetailTabs({
         )}
         {activeTab === 'cameras' && (
           <div className={styles.detailsPane}>
-            <CamerasPanel />
+            <CamerasPanel scene={scene} />
           </div>
         )}
         {animationTabVisible && activeTab === 'animation' && (

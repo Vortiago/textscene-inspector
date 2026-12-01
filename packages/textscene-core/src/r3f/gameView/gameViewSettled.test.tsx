@@ -55,6 +55,36 @@ const SPRITE = `[gd_scene format=3]
 texture = ExtResource("1")
 `;
 
+const NIL_SCRIPT = `[gd_scene format=3]
+
+[node name="Main" type="Node2D"]
+script = nil
+`;
+
+const SUBVIEWPORT_SCRIPT = `[gd_scene format=3]
+
+[ext_resource type="Script" path="res://mover.gd" id="1"]
+
+[node name="Main" type="Node3D"]
+
+[node name="View" type="SubViewport" parent="."]
+
+[node name="Box" type="CSGBox3D" parent="View"]
+script = ExtResource("1")
+`;
+
+const MISSING_SCRIPT = `[gd_scene format=3]
+
+[ext_resource type="Script" path="res://mover.gd" id="1"]
+[ext_resource type="Script" path="res://gone.gd" id="2"]
+
+[node name="Main" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Box" type="CSGBox3D" parent="."]
+script = ExtResource("1")
+`;
+
 const ICON = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
 
 const files: ResourceProvider = {
@@ -96,6 +126,24 @@ describe('the settled value of the In-game view', () => {
     const renderer = await mountGame(TWO_SCRIPTS_AND_A_CAMERA);
     await drawFrames(renderer, FRAMES_TO_SETTLE);
     expect(seen).toEqual({ scriptedNodeCount: 2, hasCurrentCamera: true });
+  });
+
+  it('counts no script for a script slot that holds nil', async () => {
+    const renderer = await mountGame(NIL_SCRIPT);
+    await drawFrames(renderer, FRAMES_TO_SETTLE);
+    expect(seen?.scriptedNodeCount).toBe(0);
+  });
+
+  it('counts a script inside a SubViewport', async () => {
+    const renderer = await mountGame(SUBVIEWPORT_SCRIPT);
+    await drawFrames(renderer, FRAMES_TO_SETTLE);
+    expect(seen?.scriptedNodeCount).toBe(1);
+  });
+
+  it('counts no script for a node whose script file is missing, as Godot readies none', async () => {
+    const renderer = await mountGame(MISSING_SCRIPT);
+    await drawFrames(renderer, FRAMES_TO_SETTLE);
+    expect(seen?.scriptedNodeCount).toBe(1);
   });
 
   it('reports no current camera for a 3D scene with no Camera3D', async () => {

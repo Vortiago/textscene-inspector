@@ -11,7 +11,7 @@ const FIT_DELAYS_MS = [150, 500, 1100];
 interface FrameOnOpenProps {
   rootScenePath: string;
   hasScene: boolean;
-  view: EditorViewAnswers | null;
+  view: Pick<EditorViewAnswers, 'editorCamera'> | null;
   heard: HeardStatusStore;
 }
 

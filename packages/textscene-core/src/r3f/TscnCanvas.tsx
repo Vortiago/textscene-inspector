@@ -21,7 +21,7 @@ import { useViewStatusStore, ViewStatusScope } from './viewStatus/ViewStatusCont
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import { StatusChangeReporter } from './viewStatus/StatusChangeReporter.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { withEditorCamera, type EditorViewAnswers } from './editorView/editorCamera/editorCameras.js';
+import { withEditorView, type EditorViewAnswers } from './editorView/editorCamera/editorCameras.js';
 import { EditorCamerasScope, useEditorCameras } from './editorView/editorCamera/EditorCamerasContext.js';
 import { Editor2DStage, EditorCanvas } from './editorView/EditorStages.js';
 
@@ -132,7 +132,7 @@ function ViewRef({ viewRef, mode, camera }: { viewRef: Ref<CanvasView> } & ViewR
     if (!ending.current) throw new Error('expected the view to mount before its ref, got no mount');
     // A new handle per mode, so a holder renders again with the camera the mode draws through.
     const drawn = () => mode;
-    return withEditorCamera(
+    return withEditorView(
       viewAnswers({ scene, store, ending: ending.current.signal, lookedThrough }),
       cameras,
       drawn

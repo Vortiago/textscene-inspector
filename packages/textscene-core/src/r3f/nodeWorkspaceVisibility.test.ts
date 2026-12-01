@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { drawsInWorkspace, isClaimedByNode3DEditor } from './nodeWorkspaceVisibility';
+import { drawsInWorkspace } from './nodeWorkspaceVisibility';
 
 import './nodes/index';
 
@@ -21,24 +21,25 @@ describe('drawsInWorkspace of the 3D canvas', () => {
   });
 });
 
-describe('isClaimedByNode3DEditor', () => {
-  it('claims registered 3D content', () => {
-    expect(isClaimedByNode3DEditor('MeshInstance3D')).toBe(true);
+// The 2D canvas mounts each type the 3D editor does not claim.
+describe('drawsInWorkspace of the 2D canvas', () => {
+  it('leaves registered 3D content to the 3D canvas', () => {
+    expect(drawsInWorkspace('MeshInstance3D', '2d')).toBe(false);
   });
 
-  it('leaves 2D content to CanvasItemEditor', () => {
-    expect(isClaimedByNode3DEditor('Sprite2D')).toBe(false);
+  it('draws 2D content', () => {
+    expect(drawsInWorkspace('Sprite2D', '2d')).toBe(true);
   });
 
-  it('leaves a plain Node unclaimed', () => {
-    expect(isClaimedByNode3DEditor('Node')).toBe(false);
+  it('mounts a plain Node', () => {
+    expect(drawsInWorkspace('Node', '2d')).toBe(true);
   });
 
-  it('leaves a SubViewport unclaimed, though it is registered', () => {
-    expect(isClaimedByNode3DEditor('SubViewport')).toBe(false);
+  it('mounts a SubViewport, though it is registered', () => {
+    expect(drawsInWorkspace('SubViewport', '2d')).toBe(true);
   });
 
-  it('leaves an unknown type unclaimed', () => {
-    expect(isClaimedByNode3DEditor('SomeFutureNode')).toBe(false);
+  it('mounts an unknown type', () => {
+    expect(drawsInWorkspace('SomeFutureNode', '2d')).toBe(true);
   });
 });
