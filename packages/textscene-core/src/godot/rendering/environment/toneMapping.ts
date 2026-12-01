@@ -124,3 +124,20 @@ export function toneMappingWhiteParam(mode: number, white: number): number {
       return 1;
   }
 }
+
+/** `tonemapper_params` of `environment_get_tonemap_parameters` (`environment_storage.cpp:274-344`). */
+export function toneMapperParams(
+  mode: number,
+  white: number,
+  agxContrast: number
+): [number, number, number, number] {
+  if (mode !== ToneMapper.AGX) return [toneMappingWhiteParam(mode, white), 0, 0, 0];
+  const crossover = 0.18;
+  const shoulderMax = 1 - crossover;
+  const crossoverPower = crossover ** agxContrast;
+  const toeA = (1 / crossover - 1) * crossoverPower;
+  const slopeDenominator = crossoverPower + toeA;
+  const slope = (agxContrast * crossover ** (agxContrast - 1) * toeA) / (slopeDenominator * slopeDenominator);
+  const w = ((resolvedWhite(mode, white) - crossover) ** 2 / shoulderMax) * slope;
+  return [agxContrast, toeA, slope, w];
+}

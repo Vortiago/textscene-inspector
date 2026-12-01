@@ -32,6 +32,9 @@ export const STAGE_VARIABLES: Readonly<Record<StageName, Readonly<Record<string,
   vertex: {
     gl_VertexIndex: read('int'),
     gl_InstanceIndex: read('int'),
+    // GLSL ES 3.00's names, which GLES3's templates read.
+    gl_VertexID: read('int'),
+    gl_InstanceID: read('int'),
     gl_BaseVertex: read('int'),
     gl_BaseInstance: read('int'),
     gl_DrawID: read('int'),

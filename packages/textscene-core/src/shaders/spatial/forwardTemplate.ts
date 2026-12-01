@@ -29,6 +29,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     fragCoord: (clip) => vulkanFragCoord(clip),
     pointCoord: vulkanPointCoord,
   },
+  // RD fills a colour uniform in linear (storage_rd/material_storage.cpp:45).
+  usesLinearColors: true,
   prepassThreshold: `${SCENE_DATA}.opaque_prepass_threshold`,
   prepare(resources, options) {
     resources.textures.set('dfg', dfgTextureNode());

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import type { UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { writeSpatialBindings } from '../spatialBindings.js';
+import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
 import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
+import type { SceneSky } from '../sceneSky.js';
+import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
 
 const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
 
@@ -78,8 +80,8 @@ function written(
     hasEnvironment,
     fog,
   };
-  // The first frame picks the light passes, whose program declares the shadow rows the second fills.
-  writeSpatialBindings(spatial, scene);
+  // The key picks the light passes, whose program declares the shadow rows the frame fills.
+  specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows: false, directionalLights });
   writeSpatialBindings(spatial, scene);
   const value = (name: string) => (spatial.uniforms.get(name) as UniformNode<unknown>).value;
   const array = (name: string) => (spatial.uniforms.get(name) as { array: unknown[] }).array;
@@ -177,5 +179,80 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
   it('turns every light pass off with no shadowed sun', () => {
     const { specialisation } = written([SUN]);
     expect(specialisation('directional_pass_0')).toBe(0);
+  });
+});
+
+describe("a gl_compatibility program's sky radiance", () => {
+  const radianceCube = new THREE.WebGLCubeRenderTarget(4).texture;
+  const SKY: SceneSky = {
+    layers: new THREE.DataArrayTexture(),
+    layerEnergies: [1],
+    pixelSize: 1 / 256,
+    borderSize: 0,
+    worldToSky: new THREE.Matrix3().makeRotation(0.5),
+    energyMultiplier: 1,
+    ambientContribution: 0.25,
+    isAmbientSource: true,
+    isReflected: true,
+    radianceCube,
+  };
+
+  function writtenUnder(sky: SceneSky | undefined) {
+    const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });
+    const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
+    camera.position.set(0, 1, 3);
+    camera.lookAt(1, 0, 0);
+    const render = { drawsDirectionalSoftShadows: false, directionalLights: [], ...(sky && { sky }) };
+    specialiseSpatial(spatial, render);
+    writeSpatialBindings(spatial, {
+      camera,
+      width: 128,
+      height: 64,
+      time: 0,
+      ambientLight: new THREE.Color(0.1, 0.2, 0.3),
+      emissiveExposure: 1,
+      directionalLights: [],
+      hasEnvironment: true,
+      ...(sky && { sky }),
+    });
+    const value = (name: string) => (spatial.uniforms.get(name) as UniformNode<unknown>).value;
+    return { spatial, camera, value };
+  }
+
+  it("reads the sky's cube under USE_RADIANCE_MAP, as rasterizer_scene_gles3.cpp:3087-3090 binds it", () => {
+    const { spatial } = writtenUnder(SKY);
+
+    expect(spatial.specialisations.get('use_radiance_map')!.value).toBe(true);
+    expect(spatial.textures.get('radiance_map')!.value).toBe(radianceCube);
+    expect(generatedMaterialProgram(spatial.material).fragment).toMatch(/uniform samplerCube /);
+  });
+
+  it('reads no cube with no sky, as Godot binds a black one (edge case)', () => {
+    const { spatial } = writtenUnder(undefined);
+
+    expect(spatial.specialisations.get('use_radiance_map')!.value).toBe(false);
+    expect(generatedMaterialProgram(spatial.material).fragment).not.toMatch(/uniform samplerCube /);
+  });
+
+  it("writes the sky's ambient and reflection flags and its share (rasterizer_scene_gles3.cpp:1571-1603)", () => {
+    const { value } = writtenUnder(SKY);
+
+    expect([
+      value('scene_data_block.data.use_ambient_cubemap'),
+      value('scene_data_block.data.use_reflection_cubemap'),
+      value('scene_data_block.data.ambient_color_sky_mix'),
+    ]).toEqual([true, true, 0.25]);
+  });
+
+  it('turns camera space into sky space, as rasterizer_scene_gles3.cpp:1591-1593 writes it', () => {
+    const { value, camera } = writtenUnder(SKY);
+    const basis = SKY.worldToSky.clone().multiply(new THREE.Matrix3().setFromMatrix4(camera.matrixWorld));
+    // The template holds the `mat3x4` as a `mat4` padded with zeros.
+    const expected = new THREE.Matrix4().setFromMatrix3(basis);
+    expected.elements[15] = 0;
+
+    expect((value('scene_data_block.data.radiance_inverse_xform') as THREE.Matrix4).elements).toEqual(
+      expected.elements
+    );
   });
 });

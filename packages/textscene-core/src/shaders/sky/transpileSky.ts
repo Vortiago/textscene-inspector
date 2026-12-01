@@ -182,7 +182,7 @@ function skyDraw(
 }
 
 /** Godot's default samplers, which a sky reads (`sky.cpp:853`): 4x anisotropy at any project level. */
-function defaultSamplers(sampling: ProjectSampling): ProjectSampling {
+export function defaultSamplers(sampling: ProjectSampling): ProjectSampling {
   return { ...sampling, anisotropicFilteringLevel: GODOT_SAMPLING.anisotropicFilteringLevel };
 }
 
@@ -194,7 +194,7 @@ function glClipPosition(position: Node, isRowsUp: boolean): Node {
 }
 
 /** Godot's `gl_FragCoord`, row 0 at the top. three's `screenCoordinate` counts rows top first. */
-function fragCoord(isRowsUp: boolean): Node {
+export function fragCoord(isRowsUp: boolean): Node {
   const row = isRowsUp ? screenSize.y.sub(screenCoordinate.y) : screenCoordinate.y;
   return vec4(screenCoordinate.x, row, 0, 1) as unknown as Node;
 }
@@ -218,7 +218,7 @@ function disposeSkyDraw({ mesh }: SkyDraw): void {
 }
 
 /** Three vertices, which the template's vertex stage places from their index alone. */
-function skyMesh(
+export function skyMesh(
   position: Node,
   colour: Node,
   shader: MaterialShader

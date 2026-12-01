@@ -27,7 +27,15 @@ import {
 } from './skyLight';
 import { skyEuler } from './skyRotation';
 import { hideShownSky } from './skyRadiance';
-import { holdSkyBake, radianceUpdateOf, type SkyLightsRead, skyUpdatePlan } from './skyBake';
+import {
+  compatibilitySkyUpdatePlan,
+  holdSkyBake,
+  radianceUpdateOf,
+  type SkyLightsRead,
+  skyUpdatePlan,
+} from './skyBake';
+import { GODOT_DEFAULT_TONE_MAPPING, type CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
+import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import {
   noteSkyFrame,
   restartSkyClock,
@@ -90,6 +98,8 @@ interface SkyLayerProps {
   rotation: Vector3;
   /** Whether the fog scatters the sun, which reads the lights for any sky (`sky.cpp:1053`). */
   fogScattersSun?: boolean;
+  /** The environment's tone mapping, which a gl_compatibility project bakes into its radiance cube. */
+  toneMapping?: CubemapToneMapping;
 }
 
 /** Godot's sky shader has four light slots. The other lights do not reach it. */
@@ -107,6 +117,7 @@ export function SkyLayer({
   asBackground = true,
   rotation,
   fogScattersSun = false,
+  toneMapping = GODOT_DEFAULT_TONE_MAPPING,
 }: SkyLayerProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
@@ -125,6 +136,8 @@ export function SkyLayer({
   reflectsRef.current = reflects;
 
   const shaderOptions = useProjectShaderOptions(authoredSky.material.code);
+  const isCompatibility = rendererOf(shaderOptions?.renderingMethod ?? 'forward_plus') === 'gl_compatibility';
+  const { mode: toneMode, exposure: toneExposure, white: toneWhite, agxContrast } = toneMapping;
   const { transpiler, isReady: isTranslatorReady, loadFailure } = useSkyTranslator(gl);
   useShaderErrorReport(loadFailure);
   const sky = useReadSky(authoredSky, transpiler, shaderOptions);
@@ -159,10 +172,15 @@ export function SkyLayer({
       asBackground,
       energyMultiplier,
       rotation: skyRotation,
+      ...(isCompatibility && {
+        toneMapping: { mode: toneMode, exposure: toneExposure, white: toneWhite, agxContrast },
+      }),
     };
     const { bake, release } = holdSkyBake(gl, input, contextRestores);
     const update = radianceUpdateOf(sky);
-    const plan = skyUpdatePlan(sky, fogScattersSun);
+    const plan = isCompatibility
+      ? compatibilitySkyUpdatePlan(sky, fogScattersSun)
+      : skyUpdatePlan(sky, fogScattersSun);
     const readsLights = sky.material.usage.light || fogScattersSun;
     const lightDataAt = (read: SkyLightsRead, drawn: number): SkyLightData =>
       readsLights ? skyLightDataAt(read.lights, read.key, drawn) : NO_SKY_LIGHT_DATA;
@@ -274,6 +292,11 @@ export function SkyLayer({
     rotationX,
     rotationY,
     rotationZ,
+    isCompatibility,
+    toneMode,
+    toneExposure,
+    toneWhite,
+    agxContrast,
   ]);
 
   return <>{textureSlots}</>;

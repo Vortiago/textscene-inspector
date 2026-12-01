@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ToneMapper, resolvedWhite, toneMappingWhiteParam } from './toneMapping.js';
+import { ToneMapper, resolvedWhite, toneMapperParams, toneMappingWhiteParam } from './toneMapping.js';
 
 describe('resolvedWhite — Godot’s environment_get_white floors', () => {
   it('passes an authored white through once it clears the floor (happy path)', () => {
@@ -88,5 +88,24 @@ describe('toneMappingWhiteParam: the shader’s tonemapper_params.x', () => {
 
   it('falls back to no normalisation for a mode with no curve (error path)', () => {
     expect(toneMappingWhiteParam(99, 4)).toBe(1);
+  });
+});
+
+describe('toneMapperParams: the whole tonemapper_params vec4', () => {
+  it('puts the white parameter first for the curves that read one value', () => {
+    expect(toneMapperParams(ToneMapper.FILMIC, 6, 1.25)).toEqual([
+      toneMappingWhiteParam(ToneMapper.FILMIC, 6),
+      0,
+      0,
+      0,
+    ]);
+  });
+
+  it('fills the AgX curve that environment_storage.cpp:314-338 solves on the CPU', () => {
+    const [contrast, toeA, slope, w] = toneMapperParams(ToneMapper.AGX, 16.29, 1.25);
+    const toeAExpected = (1 / 0.18 - 1) * 0.18 ** 1.25;
+    const slopeExpected = (1.25 * 0.18 ** 0.25 * toeAExpected) / (0.18 ** 1.25 + toeAExpected) ** 2;
+    expect([contrast, toeA, slope]).toEqual([1.25, toeAExpected, slopeExpected]);
+    expect(w).toBeCloseTo(((16.29 - 0.18) ** 2 / 0.82) * slopeExpected, 10);
   });
 });

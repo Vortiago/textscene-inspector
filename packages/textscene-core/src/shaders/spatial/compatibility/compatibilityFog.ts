@@ -45,9 +45,15 @@ export function specialiseFog(specialisations: ReadonlyMap<string, Specialisatio
   writeBindings(FOG_SPECIALISATIONS, specialisations, scene);
 }
 
-/** The defines of the fog's specialisations, which every light pass takes. */
-export function fogDefines(specialisations: ReadonlyMap<string, Specialisation>): string {
-  const defineOf = (name: string, define: string) =>
-    specialisations.get(name)?.value === true ? `#define ${define}\n` : '';
-  return defineOf(DEPTH_FOG, 'USE_DEPTH_FOG') + defineOf(SUN_SCATTER, 'USE_SUN_SCATTER');
+const defineOf = (specialisations: ReadonlyMap<string, Specialisation>, name: string, define: string) =>
+  specialisations.get(name)?.value === true ? `#define ${define}\n` : '';
+
+/** The base pass's fog defines. */
+export function basePassFogDefines(specialisations: ReadonlyMap<string, Specialisation>): string {
+  return addedPassFogDefines(specialisations) + defineOf(specialisations, SUN_SCATTER, 'USE_SUN_SCATTER');
+}
+
+/** A later light pass's fog defines: Godot scatters the sun in the base pass only (`:3447-3449`). */
+export function addedPassFogDefines(specialisations: ReadonlyMap<string, Specialisation>): string {
+  return defineOf(specialisations, DEPTH_FOG, 'USE_DEPTH_FOG');
 }

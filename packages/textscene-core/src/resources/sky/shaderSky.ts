@@ -19,10 +19,14 @@ import { ShaderSkyBackground } from '../../r3f/sky/shaderSkyBackground';
 import { ShaderSkyOctmap } from '../../r3f/sky/shaderSkyOctmap';
 import { cappedBake } from './radianceBake';
 import { OctmapRadiance, octmapSkyEnvironment } from './octmapRadiance';
+import { CubeRadiance, withRadianceCube } from './cubeRadiance';
+import { transpileCubemapSky, type CubemapSky } from '../../shaders/sky/cubemapSky';
+import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import { skyUsage } from '../../shaders/sky/skyUsage';
 import { GODOT_DEFAULT_SKY } from '../../godot/rendering/environment/skyShader';
 import type { ShaderSkyProperties, ShaderSkyText } from './types';
 import type { SkyEnvironment, SkyEnvironmentInput } from './build';
+import { GODOT_DEFAULT_TONE_MAPPING } from '../../shaders/sky/cubemapSkyBindings';
 
 /** The sky shader with the built-ins it reads, which decide what draws and bakes it again. */
 export function readShaderSky(material: ShaderSkyText, options: ProjectShaderOptions): ShaderSkyProperties {
@@ -42,6 +46,7 @@ export function buildShaderSkyEnvironment(
     shaderOptions = NO_OPTIONS,
     sampling = GODOT_SAMPLING,
     fastFilterQuality,
+    toneMapping = GODOT_DEFAULT_TONE_MAPPING,
   }: SkyEnvironmentInput
 ): SkyEnvironment | null {
   const { material } = sky;
@@ -50,18 +55,27 @@ export function buildShaderSkyEnvironment(
   let background: ShaderSkyBackground | null = null;
   let octmapSky: ShaderSkyOctmap;
   let radiance: OctmapRadiance;
+  let cube: CubeRadiance | null = null;
+  const bake = cappedBake(sky);
   try {
     background = asBackground ? new ShaderSkyBackground(transpiled('background'), lights) : null;
     octmapSky = new ShaderSkyOctmap(transpiled('octmap'), lights, material.usage.passColors);
-    radiance = new OctmapRadiance(gl, cappedBake(sky), octmapSky, energy, { sampling, fastFilterQuality });
+    radiance = new OctmapRadiance(gl, bake, octmapSky, energy, { sampling, fastFilterQuality });
     background?.readRadiance(radiance.layers);
   } catch (error) {
-    warn('[Sky] could not render the sky environment', error);
-    background?.dispose();
-    return null;
+    return refused(error, background);
+  }
+  try {
+    if (rendererOf(shaderOptions.renderingMethod ?? 'forward_plus') === 'gl_compatibility') {
+      const cubemapSky = transpiledCubemapSky(material, { textures, shaderOptions, sampling });
+      cube = new CubeRadiance(gl, cubemapSky, bake.radianceSize, toneMapping, lights, energy);
+    }
+  } catch (error) {
+    radiance.dispose();
+    return refused(error, background);
   }
   const { usage } = material;
-  return octmapSkyEnvironment(radiance, usage.time || usage.position || usage.light, {
+  const environment = octmapSkyEnvironment(radiance, usage.time || usage.position || usage.light, {
     background,
     disposeBackground: () => background?.dispose(),
     setLights: (next) => {
@@ -69,6 +83,13 @@ export function buildShaderSkyEnvironment(
       octmapSky.setLights(next);
     },
   });
+  return cube ? withRadianceCube(environment, cube) : environment;
+}
+
+function refused(error: unknown, background: ShaderSkyBackground | null): null {
+  warn('[Sky] could not render the sky environment', error);
+  background?.dispose();
+  return null;
 }
 
 /** Sky texts kept compiled for each options: the Source pane makes a new text at each keystroke. */
@@ -121,10 +142,30 @@ function transpiledShaderSky(
   return sky;
 }
 
-function transpiledDefaultSky(pass: SkyPass): TranspiledSky {
+/** The cubemap pass of `material` with its parameters, or of Godot's default sky for one it cannot draw. */
+function transpiledCubemapSky(
+  material: ShaderSkyProperties,
+  {
+    textures,
+    shaderOptions,
+    sampling,
+  }: Required<Pick<SkyEnvironmentInput, 'textures' | 'shaderOptions' | 'sampling'>>
+): CubemapSky {
+  const compile = skyCompileOf(material.code, shaderOptions);
+  if (!('parsed' in compile)) return transpileCubemapSky(defaultSkyParse(), '');
+  const sky = transpileCubemapSky(compile.parsed, material.file, sampling);
+  setMaterialParameters(sky.parameters, material.parameters, textures);
+  return sky;
+}
+
+function defaultSkyParse() {
   defaultSky ??= compileSky(GODOT_DEFAULT_SKY, NO_OPTIONS);
   if (!('parsed' in defaultSky)) throw new Error("expected Godot's default sky to compile");
-  return transpileParsedSky(defaultSky.parsed, '', GODOT_SAMPLING, pass);
+  return defaultSky.parsed;
+}
+
+function transpiledDefaultSky(pass: SkyPass): TranspiledSky {
+  return transpileParsedSky(defaultSkyParse(), '', GODOT_SAMPLING, pass);
 }
 
 /** Why the previewer draws Godot's default sky for `material`, or null when it draws the shader. */

@@ -34,6 +34,14 @@ export interface ColourPasses {
   readonly pipeline: SpatialPipeline;
 }
 
+/** The later light passes of a material whose blend mode no single draw carries. */
+export interface UnfoldedPasses {
+  /** Whether the material's blend leaves its later passes out of `frameColour`. */
+  isUnfolded(pipeline: SpatialPipeline): boolean;
+  /** The linear colour the second draw adds, or nothing while the render keys no later pass. */
+  colour(passes: ColourPasses): Node | null;
+}
+
 /** A renderer's scene template, which a spatial shader links into. */
 export interface SpatialTemplate {
   /** The colour pass. */
@@ -43,6 +51,8 @@ export interface SpatialTemplate {
   readonly clip: ClipConvention;
   /** The uniform the depth variant cuts alpha at. */
   readonly prepassThreshold: string;
+  /** Whether a `source_color` uniform or texture reaches the shader in linear. */
+  readonly usesLinearColors: boolean;
   /** Binds the template's own textures and folds its first specialisation, before the first emit. */
   prepare(resources: ProgramResources, options: SpatialOptions): void;
   /** The colour pass's defines under the specialisation values now. */
@@ -51,5 +61,7 @@ export interface SpatialTemplate {
   bindDraws(resources: ProgramResources, options: SpatialOptions): void;
   /** The colour the previewer's linear frame takes from the colour pass's stages. */
   frameColour(passes: ColourPasses): Node;
+  /** The light passes a blend cannot fold into `frameColour`, which a second draw adds; absent for none. */
+  readonly unfoldedPasses?: UnfoldedPasses;
   readonly bindings: SceneBindings;
 }

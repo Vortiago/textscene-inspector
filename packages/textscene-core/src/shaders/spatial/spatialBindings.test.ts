@@ -50,6 +50,7 @@ function written({
   specialiseSpatial(spatial, {
     fog,
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
+    directionalLights,
   });
   const value = (name: string) =>
     (spatial.uniforms.get(`scene_data_block.data.${name}`) as UniformNode<unknown>).value;
@@ -121,7 +122,7 @@ describe('the fog bindings', () => {
   it('emits the stages again for the program of a depth fog', () => {
     const spatial = transpileSpatial(UNSHADED);
     const before = spatial.material.fragmentNode;
-    specialiseSpatial(spatial, { fog: DEPTH_FOG, drawsDirectionalSoftShadows: false });
+    specialiseSpatial(spatial, { fog: DEPTH_FOG, drawsDirectionalSoftShadows: false, directionalLights: [] });
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 

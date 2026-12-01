@@ -14,7 +14,15 @@ import { lightSizeUserData } from '../lightSize/lightSize';
 import { lightBakeModeUserData } from '../lightBakeMode/lightBakeMode';
 import { fogLightUserData } from '../fog/fogLightDeclaration';
 import { sceneLights } from '../directionalShadow/lightLists';
-import { publishSceneSuns, releaseSceneSuns, sceneSuns, surfaceLightUserData } from './surfaceLight';
+import {
+  beginSunRender,
+  endSunRender,
+  publishSceneSuns,
+  releaseSceneSuns,
+  renderedSuns,
+  sceneSuns,
+  surfaceLightUserData,
+} from './surfaceLight';
 
 const OWN = { cullMask: 6, lightsSurfaces: true };
 
@@ -208,5 +216,30 @@ describe('releaseSceneSuns', () => {
     publishSceneSuns(scene, sceneLights(scene));
     releaseSceneSuns(scene);
     expect(sceneSuns(scene)).toEqual([]);
+  });
+});
+
+describe('renderedSuns', () => {
+  /** A scene whose light pass published one sun at `x`. */
+  function litScene(x: number): THREE.Scene {
+    const scene = new THREE.Scene();
+    sun(scene, [x, 1, 0]);
+    publishSceneSuns(scene, sceneLights(scene));
+    return scene;
+  }
+
+  it('reads the suns of the innermost render under way, then the outer one again', () => {
+    const [outer, inner] = [litScene(1), litScene(-1)];
+    beginSunRender(outer);
+    beginSunRender(inner);
+    const innerSuns = renderedSuns();
+    endSunRender(inner);
+    const outerSuns = renderedSuns();
+    endSunRender(outer);
+    expect([innerSuns, outerSuns]).toEqual([sceneSuns(inner), sceneSuns(outer)]);
+  });
+
+  it('reads no sun outside a render (edge case)', () => {
+    expect(renderedSuns()).toEqual([]);
   });
 });

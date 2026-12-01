@@ -1,6 +1,7 @@
 import { dot, max, normalize, uint, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
+import { BlendMode } from '../../../godot/rendering/materials/blendMode.js';
 import type { ProgramResources } from '../../template/emitTemplate.js';
 import type { Specialisation } from '../../template/specialisation.js';
 import type { TemplateUniforms } from '../../template/templateUniforms.js';
@@ -8,7 +9,7 @@ import type { Vec3, Vec4 } from '../../tslTypes.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
 import type { ColourPasses } from '../spatialTemplate.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
-import { fogDefines } from './compatibilityFog.js';
+import { addedPassFogDefines } from './compatibilityFog.js';
 
 /** The flags of a directional light pass (`rasterizer_scene_gles3.cpp:3482-3519`), as one value's bits. */
 const PASS_FLAGS: Readonly<Record<string, number>> = {
@@ -94,20 +95,64 @@ export function firstPassDefines(
   return isUnshaded || flags === 0 ? '' : flagDefines(flags);
 }
 
-/** Godot adds each later pass to the first's sRGB colour (rasterizer_scene_gles3.cpp:3276): one draw sums. */
-export function directionalPassColour({ stages, resources, pipeline }: ColourPasses): Node {
-  const first = stages.fragment() as unknown as Vec4;
-  const { specialisations } = resources.uniforms;
-  if (pipeline.isUnshaded) return first as unknown as Node;
+/** How the draw takes an added pass's colour so its blend matches Godot's base pass plus the added one. */
+export interface AddedPassFold {
+  readonly sign: 1 | -1;
+  readonly isByAlpha: boolean;
+}
+
+/** MUL multiplies the base pass alone, so no fold carries it (rasterizer_scene_gles3.cpp:3257-3297). */
+export function addedPassFold(blendMode: number): AddedPassFold | undefined {
+  switch (blendMode) {
+    case BlendMode.SUB:
+      return { sign: -1, isByAlpha: false };
+    case BlendMode.PREMULT_ALPHA:
+      return { sign: 1, isByAlpha: true };
+    case BlendMode.MUL:
+      return undefined;
+    default:
+      return { sign: 1, isByAlpha: false };
+  }
+}
+
+/** The first pass's sRGB colour with each later pass folded in, so one draw blends as Godot's passes do. */
+export function directionalPassColour(passes: ColourPasses): Node {
+  const first = passes.stages.fragment() as unknown as Vec4;
+  const fold = passes.pipeline.isUnshaded ? undefined : addedPassFold(passes.pipeline.blendMode);
+  if (!fold) return first as unknown as Node;
   let rgb = first.rgb;
+  for (const added of addedPassColours(passes)) {
+    const scaled = fold.isByAlpha ? added.rgb.mul(first.a) : added.rgb;
+    rgb = fold.sign > 0 ? rgb.add(scaled) : rgb.sub(scaled);
+  }
+  return vec4(rgb, first.a) as unknown as Node;
+}
+
+/** The sRGB sum of the later passes at their alpha, for a blend no fold carries. None without one. */
+export function unfoldedPassColour(passes: ColourPasses): Node | null {
+  if (passes.pipeline.isUnshaded || addedPassFold(passes.pipeline.blendMode)) return null;
+  const [first, ...rest] = addedPassColours(passes);
+  if (!first) return null;
+  const rgb = rest.reduce((sum, colour) => sum.add(colour.rgb), first.rgb);
+  return vec4(rgb, first.a) as unknown as Node;
+}
+
+/** The sRGB colour of each pass after the first under the specialisation values now. */
+function addedPassColours({ stages, resources }: ColourPasses): Vec4[] {
+  const { specialisations } = resources.uniforms;
+  const colours: Vec4[] = [];
   for (let pass = 1; pass < MAX_DIRECTIONAL_LIGHTS; pass++) {
     const flags = flagsOfPass(specialisations, pass);
     if (flags === 0) break;
-    const defines = ADDED_PASS_DEFINES + fogDefines(specialisations) + flagDefines(flags);
-    const added = stages.fragment(defines, addedPassInputs(pass, resources));
-    rgb = rgb.add((added as unknown as Vec4).rgb);
+    const defines = ADDED_PASS_DEFINES + addedPassFogDefines(specialisations) + flagDefines(flags);
+    colours.push(stages.fragment(defines, addedPassInputs(pass, resources)) as unknown as Vec4);
   }
-  return vec4(rgb, first.a) as unknown as Node;
+  return colours;
+}
+
+/** Whether the render keys a pass after the first, which a draw of the later passes draws. */
+export function drawsAddedPasses(specialisations: ReadonlyMap<string, Specialisation>): boolean {
+  return flagsOfPass(specialisations, 1) !== 0;
 }
 
 /** The uniform of a later pass's own shadow row, which the vertex stage of the first pass leaves out. */

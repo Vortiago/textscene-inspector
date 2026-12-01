@@ -1,6 +1,6 @@
 const defines = (...entries: readonly string[]) => entries.map((entry) => `\n#define ${entry}\n`).join('');
 
-/** `renderer_scene_render.h:48` and `sky.cpp:707`. */
+/** `renderer_scene_render.h:48`, and `sky.cpp:707` with `rasterizer_scene_gles3.cpp:4426`. */
 const MAX_DIRECTIONAL_LIGHTS = 8;
 const SKY_DIRECTIONAL_LIGHTS = 4;
 
@@ -72,4 +72,8 @@ export const GENERAL_DEFINES: Readonly<Record<string, string>> = {
       `MAX_FORWARD_LIGHTS ${MAX_LIGHTS_PER_OBJECT}u`,
       `MAX_ROUGHNESS_LOD ${MAX_ROUGHNESS_LOD}`
     ),
+  // rasterizer_scene_gles3.cpp:4507-4510.
+  'gles3/sky.glsl':
+    '#define MAX_GLOBAL_SHADER_UNIFORMS 256\n' +
+    defines(`MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${SKY_DIRECTIONAL_LIGHTS}`),
 };

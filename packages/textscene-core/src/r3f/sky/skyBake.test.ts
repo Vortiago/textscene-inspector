@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection';
 import type { Sky } from '../../resources/sky/types';
-import { holdSkyBake } from './skyBake';
+import { compatibilitySkyUpdatePlan, holdSkyBake } from './skyBake';
 
 type BakeInput = Parameters<typeof holdSkyBake>[1];
 
@@ -45,5 +45,25 @@ describe('holdSkyBake', () => {
     const sky = { radianceFilter: 'fast' } as Sky;
 
     expect(isSharedBake(sky, undefined, 'low')).toBe(true);
+  });
+});
+
+describe('holdSkyBake of a gl_compatibility sky', () => {
+  const sky = { radianceFilter: 'importance-sample' } as Sky;
+  const toneMapped = (exposure: number): BakeInput => ({
+    ...inputOf(sky),
+    toneMapping: { mode: 2, exposure, white: 1, agxContrast: 1.25 },
+  });
+
+  it('bakes again at another tone mapping, which its radiance cube holds', () => {
+    expect(holdSkyBake(gl, toneMapped(1), 0).bake).not.toBe(holdSkyBake(gl, toneMapped(2), 0).bake);
+  });
+});
+
+describe('compatibilitySkyUpdatePlan', () => {
+  it('filters the mips of the radiance cube in turn, as rasterizer_scene_gles3.cpp:962 counts them', () => {
+    const sky = { radianceFilter: 'importance-sample', radianceSize: 256, processMode: 'incremental' } as Sky;
+
+    expect(compatibilitySkyUpdatePlan(sky, false)).toEqual({ mode: 'incremental', layers: 7 });
   });
 });

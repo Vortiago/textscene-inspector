@@ -75,6 +75,11 @@ export const MATERIAL_SCENES = [
     name: 'material-spatial-shader-compatibility-lit-sun-shadows',
     file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
   },
+  // A metal sphere reflects the sky from GLES3's radiance cube. Godot 4.6.3: sphere mean 0.08, max 1.
+  {
+    name: 'material-spatial-shader-compatibility-lit-sky',
+    file: 'compatibility-lit/unit-compatibility-lit-sky.tscn',
+  },
   // A StandardMaterial3D through Godot's generated shader. Godot 4.6.3: 10 px over 2/255, max 9.
   {
     name: 'material-standard-material-lit',

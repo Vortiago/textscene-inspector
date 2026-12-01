@@ -26,6 +26,11 @@ const DEPTH_CORRECTION: Readonly<THREE.Matrix4> = new THREE.Matrix4().fromArray(
   compatibilityDepthCorrection(true)
 );
 
+/** The suns of the light passes, in the order the passes add them (rasterizer_scene_gles3.cpp:1690-1708). */
+export function shadowedSunsOf(suns: readonly DirectionalLight[]): DirectionalLight[] {
+  return suns.slice(0, MAX_DIRECTIONAL_LIGHTS).filter((sun) => sun.shadow);
+}
+
 /** `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`). */
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
@@ -33,11 +38,18 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   sunSlots.fill(undefined);
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;
-  const shadowedSuns: DirectionalLight[] = [];
+  let shadowedCount = 0;
   for (const sun of scene.directionalLights.slice(0, MAX_DIRECTIONAL_LIGHTS)) {
-    const slot = sun.shadow ? sunSlotOf(shadowedSuns.push(sun) - 1) : baseSunCount++;
+    const slot = sun.shadow ? sunSlotOf(shadowedCount++) : baseSunCount++;
     sunSlots[slot] = sun;
     viewDirections[slot]!.copy(sun.direction).applyMatrix3(viewBasis).normalize();
   }
-  return { ...scene, projection, sunSlots, viewDirections, baseSunCount, shadowedSuns };
+  return {
+    ...scene,
+    projection,
+    sunSlots,
+    viewDirections,
+    baseSunCount,
+    shadowedSuns: shadowedSunsOf(scene.directionalLights),
+  };
 }

@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { testRenderer } from '../../testing/recordingWebGL';
+import { installNodesHandler } from '../../shaders/nodesHandler';
+import { parsedShader } from '../../shaders/language/parseShader';
+import { transpileCubemapSky } from '../../shaders/sky/cubemapSky';
+import { cubemapFilterSamples } from '../../godot/rendering/environment/cubemapFilter';
+import { CubeRadiance } from './cubeRadiance';
+
+const SIZE = 32;
+/** `radianceCubeMipmaps(32)`. */
+const MIPMAPS = 4;
+
+const TONE_MAPPING = { mode: 0, exposure: 1, white: 1, agxContrast: 1.25 };
+
+const ORIGIN = { x: 0, y: 0, z: 0 };
+
+interface DrawnFace {
+  readonly target: Parameters<THREE.WebGLRenderer['setRenderTarget']>[0];
+  readonly face: number;
+  readonly mip: number;
+  /** The width of the viewport the draw covers. */
+  readonly width: number;
+}
+
+async function recordedRadiance() {
+  const { renderer } = await testRenderer();
+  installNodesHandler(renderer, 'linear');
+  const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
+  const radiance = new CubeRadiance(renderer, sky, SIZE, TONE_MAPPING, [], 1);
+  const drawn: DrawnFace[] = [];
+  const setTarget = renderer.setRenderTarget.bind(renderer);
+  vi.spyOn(renderer, 'setRenderTarget').mockImplementation((target, face = 0, mip = 0) => {
+    drawn.push({ target, face, mip, width: target?.viewport.z ?? 0 });
+    setTarget(target, face, mip);
+  });
+  return { radiance, drawn, renderer };
+}
+
+/** The faces drawn into the radiance cube, as `face@mip`. */
+const filtered = (radiance: CubeRadiance, drawn: readonly DrawnFace[]) =>
+  drawn.filter(({ target }) => target?.texture === radiance.cube).map(({ face, mip }) => `${face}@${mip}`);
+
+const facesAt = (mip: number) => [0, 1, 2, 3, 4, 5].map((face) => `${face}@${mip}`);
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('CubeRadiance', () => {
+  it('holds a cube of the mips Godot allocates, as rasterizer_scene_gles3.cpp:622 counts them', async () => {
+    const { radiance } = await recordedRadiance();
+    expect(radiance.cube.mipmaps).toHaveLength(MIPMAPS);
+    radiance.dispose();
+  });
+
+  it('filters every mip of the six faces in a full bake (rasterizer_scene_gles3.cpp:1016-1019)', async () => {
+    const { radiance, drawn } = await recordedRadiance();
+    radiance.bakeAgain(ORIGIN, 1);
+    expect(filtered(radiance, drawn)).toEqual([0, 1, 2, 3].flatMap(facesAt));
+    radiance.dispose();
+  });
+
+  it('covers each mip with a viewport of its size (cubemap_filter.cpp:142-143)', async () => {
+    const { radiance, drawn } = await recordedRadiance();
+    radiance.bakeAgain(ORIGIN, 1);
+    const widths = drawn
+      .filter(({ target }) => target?.texture === radiance.cube)
+      .map(({ mip, width }) => [mip, width]);
+    expect(new Set(widths.map((pair) => pair.join('@')))).toEqual(new Set(['0@32', '1@16', '2@8', '3@4']));
+    radiance.dispose();
+  });
+
+  it('copies only the first mip in a bake of the first layer (rasterizer_scene_gles3.cpp:1021)', async () => {
+    const { radiance, drawn } = await recordedRadiance();
+    radiance.bakeFirstLayerAgain(ORIGIN, 1);
+    expect(filtered(radiance, drawn)).toEqual(facesAt(0));
+    radiance.dispose();
+  });
+
+  it('draws six faces of the sky before it filters (rasterizer_scene_gles3.cpp:1010-1014)', async () => {
+    const { radiance, drawn } = await recordedRadiance();
+    radiance.bakeFirstLayerAgain(ORIGIN, 1);
+    const skyFaces = drawn.filter(
+      ({ target }) => target && target.texture !== radiance.cube && target.isRenderTarget
+    );
+    expect(skyFaces.map(({ face, mip }) => `${face}@${mip}`)).toEqual(facesAt(0));
+    radiance.dispose();
+  });
+
+  it('filters a layer from its GGX samples (cubemap_filter.cpp:151-195)', async () => {
+    const { radiance, renderer } = await recordedRadiance();
+    const read: unknown[] = [];
+    const render = renderer.render.bind(renderer);
+    vi.spyOn(renderer, 'render').mockImplementation((object, camera) => {
+      const { uniforms } = (object as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>).material;
+      read.push({ count: uniforms.sample_count!.value, weight: uniforms.weight!.value });
+      render(object, camera);
+    });
+    radiance.filterLayer(2);
+    const { count, weight } = cubemapFilterSamples(2, MIPMAPS, SIZE);
+    expect(read).toEqual(Array.from({ length: 6 }, () => ({ count, weight })));
+    radiance.dispose();
+  });
+
+  it('covers the whole face with the filter, on the screen quad of Godot (copy_effects.cpp:81-94)', async () => {
+    const { radiance, renderer } = await recordedRadiance();
+    const corners: THREE.Box3[] = [];
+    const render = renderer.render.bind(renderer);
+    vi.spyOn(renderer, 'render').mockImplementation((object, camera) => {
+      const { geometry } = object as THREE.Mesh;
+      geometry.computeBoundingBox();
+      corners.push(geometry.boundingBox!.clone());
+      render(object, camera);
+    });
+    radiance.filterLayer(1);
+    const face = new THREE.Box3(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 0));
+    expect(corners.map((box) => box.equals(face))).toEqual(Array.from({ length: 6 }, () => true));
+    radiance.dispose();
+  });
+
+  it('draws nothing for a layer past its last mip, which Godot never filters (edge case)', async () => {
+    const { radiance, drawn } = await recordedRadiance();
+    radiance.filterLayer(MIPMAPS);
+    expect(filtered(radiance, drawn)).toEqual([]);
+    radiance.dispose();
+  });
+});

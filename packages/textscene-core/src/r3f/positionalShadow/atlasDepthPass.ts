@@ -108,6 +108,10 @@ function drawWearing(
   }
 }
 
+/** Written only by `drawBiasedApart`, which empties both after each draw: no array per frame. */
+const unbiasedLights: AtlasLight[] = [];
+const biasedLight: AtlasLight[] = [];
+
 /** One uniform holds the caster bias, so each sun with one draws alone, after the rest draw together. */
 function drawBiasedApart(
   pass: ThreeShadowPass,
@@ -115,21 +119,20 @@ function drawBiasedApart(
   scene: THREE.Scene,
   camera: THREE.Camera
 ): void {
-  drawLights(
-    pass,
-    lights.filter((light) => casterBiasOf(light) === 0),
-    scene,
-    camera
-  );
   try {
+    for (const light of lights) if (casterBiasOf(light) === 0) unbiasedLights.push(light);
+    drawLights(pass, unbiasedLights, scene, camera);
     for (const light of lights) {
       const casterBias = casterBiasOf(light);
       if (casterBias === 0) continue;
       sunCasterBias.value = casterBias;
-      drawLights(pass, [light], scene, camera);
+      biasedLight[0] = light;
+      drawLights(pass, biasedLight, scene, camera);
     }
   } finally {
     sunCasterBias.value = 0;
+    unbiasedLights.length = 0;
+    biasedLight.length = 0;
   }
 }
 

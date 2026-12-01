@@ -9,9 +9,20 @@ import { TreeMemo } from '../../template/treeMemo.js';
 import type { Vec4 } from '../../tslTypes.js';
 import { readDirectionalShadowAtlas } from '../directionalLights.js';
 import type { SpatialTemplate } from '../spatialTemplate.js';
-import { declareFogSpecialisations, fogDefines } from './compatibilityFog.js';
-import { declareDirectionalPasses, directionalPassColour, firstPassDefines } from './directionalPasses.js';
-import { bindCompatibilityDraws, writeCompatibilityBindings } from './compatibilityBindings.js';
+import { basePassFogDefines, declareFogSpecialisations } from './compatibilityFog.js';
+import { declareRadianceMap, radianceMapDefines } from './compatibilityRadiance.js';
+import {
+  addedPassFold,
+  declareDirectionalPasses,
+  directionalPassColour,
+  firstPassDefines,
+  unfoldedPassColour,
+} from './directionalPasses.js';
+import {
+  bindCompatibilityDraws,
+  specialiseCompatibility,
+  writeCompatibilityBindings,
+} from './compatibilityBindings.js';
 
 /** The base pass's specialisations (rasterizer_scene_gles3.cpp:3393-3449); counts gate the loops and fog. */
 const BASE_PASS_DEFINES = [
@@ -40,18 +51,31 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
     fragCoord: compatibilityFragCoord,
     pointCoord: compatibilityPointCoord,
   },
+  // GLES3 fills a colour uniform as stored (material_storage.cpp:776) and decodes ALBEDO (scene.glsl:2199).
+  usesLinearColors: false,
   prepassThreshold: 'opaque_prepass_threshold',
   prepare(resources, options) {
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
     declareDirectionalPasses(resources.uniforms);
     declareFogSpecialisations(resources.uniforms);
+    declareRadianceMap(resources.textures, resources.uniforms);
   },
   colourDefines: (specialisations, pipeline) =>
-    fogDefines(specialisations) + firstPassDefines(specialisations, pipeline.isUnshaded),
+    basePassFogDefines(specialisations) +
+    radianceMapDefines(specialisations) +
+    firstPassDefines(specialisations, pipeline.isUnshaded),
   bindDraws: (resources, options) => bindCompatibilityDraws(resources.uniforms.byName, options),
   frameColour: (passes) => linearFrameColour(directionalPassColour(passes)),
+  unfoldedPasses: {
+    isUnfolded: (pipeline) => !pipeline.isUnshaded && addedPassFold(pipeline.blendMode) === undefined,
+    colour: (passes) => {
+      const colour = unfoldedPassColour(passes);
+      return colour && linearFrameColour(colour);
+    },
+  },
   bindings: {
     write: writeCompatibilityBindings,
+    specialise: specialiseCompatibility,
   },
 };
 

@@ -43,6 +43,23 @@ describe('drawProjectedShadows', () => {
     ]);
   });
 
+  it('draws each frame from the same arrays, so the pass makes no array per frame', () => {
+    const lights = [sun(0), sun(0.005)];
+    const drawnArrays = () => {
+      const arrays: unknown[] = [];
+      const pass: ThreeShadowPass = {
+        shadowMap: { needsUpdate: false } as THREE.WebGLShadowMap,
+        draw: (drawn) => void arrays.push(drawn),
+      };
+      drawProjectedShadows(pass, lights, new THREE.Scene(), new THREE.PerspectiveCamera());
+      return arrays;
+    };
+    const first = drawnArrays();
+    const second = drawnArrays();
+    expect(second).toHaveLength(2);
+    second.forEach((array, index) => expect(array).toBe(first[index]));
+  });
+
   it('leaves the caster bias at zero for the passes after it (edge case)', () => {
     drawsOf([sun(0.005)]);
     expect(sunCasterBias.value).toBe(0);

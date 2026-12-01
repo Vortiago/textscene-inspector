@@ -8,9 +8,15 @@ import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directiona
 import { specialiseDirectionalPasses } from './directionalPasses.js';
 import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
 import { SHADOW_BINDINGS } from './directionalShadowRows.js';
-import { compatibilityFrame, type CompatibilityFrame } from './compatibilityFrame.js';
+import {
+  bindRadianceMap,
+  COMPATIBILITY_SKY_BINDINGS,
+  RADIANCE_SPECIALISATION,
+} from './compatibilityRadiance.js';
+import { compatibilityFrame, shadowedSunsOf, type CompatibilityFrame } from './compatibilityFrame.js';
 import { isNonUniformScale, NON_UNIFORM_SCALE } from '../instanceData.js';
 import type { SpatialScene } from '../spatialBindings.js';
+import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
 import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
 
@@ -165,9 +171,16 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
   writeBindings(SUN_BINDINGS, spatial.uniforms, frame);
   writeBindings(SHADOW_BINDINGS, spatial.uniforms, frame);
   writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, frame);
+  writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, frame);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
-  specialiseDirectionalPasses(spatial.specialisations, frame.shadowedSuns);
-  specialiseFog(spatial.specialisations, scene);
+  bindRadianceMap(spatial.textures, scene);
+}
+
+/** Writes the light passes and fog a Compatibility program folds, before three keys it. */
+export function specialiseCompatibility(spatial: TranspiledSpatial, render: SpecialisedRender): void {
+  specialiseDirectionalPasses(spatial.specialisations, shadowedSunsOf(render.directionalLights));
+  specialiseFog(spatial.specialisations, render);
+  writeBindings([RADIANCE_SPECIALISATION], spatial.specialisations, render);
 }
 
 /** The uniforms Godot sets for each draw of an uncompressed surface (rasterizer_scene_gles3.cpp:3732). */

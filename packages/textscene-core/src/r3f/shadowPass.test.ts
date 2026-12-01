@@ -41,7 +41,13 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
   const threePass = vi.fn();
   const target = new THREE.WebGLRenderTarget(64, 48);
   const renderer = {
-    shadowMap: { enabled: true, autoUpdate: true, needsUpdate: false, render: threePass },
+    shadowMap: {
+      enabled: true,
+      autoUpdate: true,
+      needsUpdate: false,
+      // A copy: the atlas pass reuses its light arrays once three's pass returns.
+      render: (lights: THREE.Light[], ...rest: unknown[]) => threePass([...lights], ...rest),
+    },
     getRenderTarget: vi.fn(() => target),
     getActiveCubeFace: () => 0,
     getActiveMipmapLevel: () => 0,

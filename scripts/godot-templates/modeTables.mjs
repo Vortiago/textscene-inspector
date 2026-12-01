@@ -8,6 +8,7 @@ export const MODE_TABLE_SOURCES = {
   spatial: { file: 'servers/rendering/renderer_rd/forward_clustered/scene_shader_forward_clustered.cpp' },
   canvas_item: { file: 'servers/rendering/renderer_rd/renderer_canvas_render_rd.cpp' },
   'gles3/spatial': { file: 'drivers/gles3/storage/material_storage.cpp', after: '// Setup Scene compiler' },
+  'gles3/sky': { file: 'drivers/gles3/storage/material_storage.cpp', after: '// Setup Sky compiler' },
 };
 
 /** `DefaultIdentifierActions`' values, kept by a field the renderer leaves unset (shader_compiler.h:95). */

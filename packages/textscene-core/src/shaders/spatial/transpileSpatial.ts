@@ -10,6 +10,7 @@ import {
   select,
   uniform,
   varyingProperty,
+  vec4,
 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import {
@@ -51,8 +52,8 @@ import type { StoredDepthRead } from './directionalShadowDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
 import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
-import type { SceneBindings, SpatialTemplate } from './spatialTemplate.js';
-import { BoundNodeMaterial } from '../uniforms/boundMaterial.js';
+import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } from './spatialTemplate.js';
+import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import type { Specialisation } from '../template/specialisation.js';
@@ -87,6 +88,8 @@ export interface TranspiledSpatial {
   readonly castsShadow: boolean;
   /** What a frame writes into the material's program. */
   readonly bindings: SceneBindings;
+  /** The draw after the surface's that adds the light passes its blend cannot fold, or none. */
+  readonly addedPassMaterial?: BoundNodeMaterial;
 }
 
 export interface SpatialOptions extends ShaderOptions {
@@ -107,7 +110,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     parsed,
     options.file ?? '',
     template.colour,
-    { sampling: options.sampling }
+    { sampling: options.sampling, usesLinearColors: template.usesLinearColors }
   );
   template.prepare(resources, options);
   const pipeline = spatialPipeline(parsed.tree);
@@ -130,6 +133,14 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   );
   applySpatialPipeline(material, pipeline);
   if (drawsLines(pipeline, renderer)) drawAsLines(material);
+  const unfolded = template.unfoldedPasses;
+  const addedPassMaterial = unfolded?.isUnfolded(pipeline)
+    ? unfoldedPassMaterial(material, shader, unfolded, () => {
+        const stages = emitStages(colourDefinesOf(template, resources, pipeline));
+        return { stages, resources, pipeline };
+      })
+    : undefined;
+  if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
   const program = {
     depthStages: () => emitStages(template.depthDefines),
     shader,
@@ -150,7 +161,32 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     pointDraw: pipeline.pointDraw,
     castsShadow: castsShadow(pipeline),
     bindings: template.bindings,
+    ...(addedPassMaterial && { addedPassMaterial }),
   };
+}
+
+/** The later passes as one draw after the surface, blended as ADD (rasterizer_scene_gles3.cpp:3274-3276). */
+function unfoldedPassMaterial(
+  material: BoundNodeMaterial,
+  shader: MaterialShader,
+  unfolded: UnfoldedPasses,
+  passes: () => ColourPasses
+): BoundNodeMaterial {
+  const added = new BoundNodeMaterial(shader);
+  // The surface's cull, depth and alpha state, without its nodes or its program's code key.
+  THREE.Material.prototype.copy.call(added, material);
+  added.codeKey = material.codeKey && { ...material.codeKey, source: `${material.codeKey.source}|unfolded` };
+  added.stageWith(() => {
+    const colourPasses = passes();
+    setPosition(added, colourPasses.stages);
+    added.fragmentNode = unfolded.colour(colourPasses) ?? (vec4(0) as unknown as Node);
+  });
+  added.blending = THREE.CustomBlending;
+  added.blendEquation = THREE.AddEquation;
+  added.blendSrc = THREE.SrcAlphaFactor;
+  added.blendDst = THREE.OneFactor;
+  added.depthWrite = false;
+  return added;
 }
 
 /** The template's colour defines and the material's under the specialisation values now. */
@@ -195,13 +231,17 @@ function stageEmitter(
   return (defines) => {
     const vertexStage = linked('vertex', defines);
     const points = pipeline.pointDraw === 'emulated' ? devicePoints() : null;
+    // Godot's vertex index counts in the surface, where a merged mesh's index counts across surfaces.
+    const vertexIndex = int(attribute(VERTEX_ID_ATTRIBUTE, 'float')) as unknown as Node;
+    const instance = instanceIndexOf(pipeline.pointDraw);
     const vertexInputs = new Map([
       ...parameterValues,
       // Each `in` global reads the attribute `withGodotAttributes` writes.
       ...vertexAttributes(vertexStage),
-      // Godot's `gl_VertexIndex` counts in the surface, where a merged mesh's index counts across surfaces.
-      ['gl_VertexIndex', int(attribute(VERTEX_ID_ATTRIBUTE, 'float')) as unknown as Node],
-      ['gl_InstanceIndex', instanceIndexOf(pipeline.pointDraw)],
+      ['gl_VertexIndex', vertexIndex],
+      ['gl_InstanceIndex', instance],
+      ['gl_VertexID', vertexIndex],
+      ['gl_InstanceID', instance],
     ]);
     const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
     const fragCoord = clip.fragCoord(godotClip);

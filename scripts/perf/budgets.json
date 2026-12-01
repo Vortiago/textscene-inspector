@@ -132,6 +132,27 @@
       }
     }
   },
+  "compatibility-sky": {
+    "drawCalls": 4,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "glow": {
     "drawCalls": 16,
     "steps": {

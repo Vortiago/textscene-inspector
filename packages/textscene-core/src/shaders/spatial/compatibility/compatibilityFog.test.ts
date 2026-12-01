@@ -4,7 +4,7 @@ import { FogMode } from '../../../godot/rendering/environment/depthFog.js';
 import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
 import { Specialisation } from '../../template/specialisation.js';
 import type { DirectionalLight } from '../directionalLights.js';
-import { fogDefines, specialiseFog } from './compatibilityFog.js';
+import { addedPassFogDefines, basePassFogDefines, specialiseFog } from './compatibilityFog.js';
 
 const FOG: EnvironmentFog = {
   lightColor: new THREE.Color(0.5, 0.6, 0.7),
@@ -23,16 +23,20 @@ const FOG: EnvironmentFog = {
 
 const SUN = { energy: 1 } as DirectionalLight;
 
-function specialised(fog: EnvironmentFog | undefined, suns: readonly DirectionalLight[] = []) {
+function specialised(
+  fog: EnvironmentFog | undefined,
+  suns: readonly DirectionalLight[] = [],
+  definesOf = basePassFogDefines
+) {
   const specialisations = new Map([
     ['use_depth_fog', new Specialisation('bool', false)],
     ['use_sun_scatter', new Specialisation('bool', false)],
   ]);
   specialiseFog(specialisations, { fog, directionalLights: suns });
-  return fogDefines(specialisations);
+  return definesOf(specialisations);
 }
 
-describe('fogDefines', () => {
+describe('basePassFogDefines', () => {
   it('defines nothing for exponential fog with no sun scatter', () => {
     expect(specialised(FOG, [SUN])).toBe('');
   });
@@ -51,5 +55,17 @@ describe('fogDefines', () => {
 
   it('defines nothing with no Environment', () => {
     expect(specialised(undefined, [SUN])).toBe('');
+  });
+});
+
+describe('addedPassFogDefines', () => {
+  it('keeps depth fog, as every light pass blends its fog alpha', () => {
+    expect(specialised({ ...FOG, mode: FogMode.DEPTH }, [SUN], addedPassFogDefines)).toBe(
+      '#define USE_DEPTH_FOG\n'
+    );
+  });
+
+  it('scatters no sun, which only the base pass does', () => {
+    expect(specialised({ ...FOG, sunScatter: 0.5 }, [SUN], addedPassFogDefines)).toBe('');
   });
 });

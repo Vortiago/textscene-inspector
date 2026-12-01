@@ -14,6 +14,7 @@ export const BUDGET_SCENES = [
     name: 'compatibility-sun-shadows',
     file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
   },
+  { name: 'compatibility-sky', file: 'compatibility-lit/unit-compatibility-lit-sky.tscn' },
   { name: 'glow', file: 'unit-glow-strength.tscn' },
   { name: 'reflection-probe', file: 'unit-reflection-probe.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
