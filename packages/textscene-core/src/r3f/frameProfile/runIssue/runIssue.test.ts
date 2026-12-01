@@ -177,6 +177,12 @@ describe('runIssueUrl', () => {
     expect(body).toContain('| 2.50 | 10.00 | renderLights | core/src/r3f/lights.ts:5 |');
   });
 
+  it("warns that the browser's sampler can credit time to another function than the one that spent it", () => {
+    const functions: FunctionProfile = { intervalMs: 10, samples: 1, idleSamples: 0, functions: [] };
+    const { body } = issueOf(urlOf([RECORDING], functions));
+    expect(body).toContain('A sample can land in another function than the one that spent the time');
+  });
+
   it('says why a run has no function times (edge case)', () => {
     const { body } = issueOf(urlOf([RECORDING]));
     expect(body).toContain('No function times: this browser has no JS Self-Profiling API.');

@@ -55,6 +55,10 @@ function viewsSection(recordings: readonly FrameRecording[], drawsShown: number)
   return recordings.map((recording, index) => viewSection(recording, index + 1, drawsShown)).join('\n');
 }
 
+/** On dungeon.tscn Chrome put 64 % of script samples in `needsUpdate`, a 0.2 ms DevTools profile 0.4 %. */
+const SAMPLER_LIMIT =
+  'A sample can land in another function than the one that spent the time: check a top row against the step table.';
+
 /** The function times, with at most `shown` functions. */
 function functionsSection(profile: FunctionProfile, shown: number): string {
   if ('unavailableReason' in profile)
@@ -72,6 +76,7 @@ function functionsSection(profile: FunctionProfile, shown: number): string {
     '',
     `${samples} samples, one every ${intervalMs} ms, ${idlePercent} % of them outside any script.`,
     `CPU ms per frame over the frames above, the ${rows.length} longest by own time.`,
+    SAMPLER_LIMIT,
     '',
     '| Own ms | Total ms | Function | Source |',
     '|--:|--:|---|---|',
