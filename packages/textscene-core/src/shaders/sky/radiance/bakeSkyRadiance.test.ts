@@ -64,6 +64,34 @@ describe('bakeSkyRadiance', () => {
     expect(radiance.layers.image.depth).toBe(7);
   });
 
+  it('bakes a quality sky above 256 at 256, as the previewer does', async () => {
+    const { renderer } = await nodeTestRenderer();
+
+    const { radiance } = bakeSkyRadiance(renderer, octmapPass(DEFAULT_SKY), {
+      radianceSize: 2048,
+      processMode: 'quality',
+    });
+
+    expect(radiance.pixelSize).toBe(1 / 256);
+  });
+
+  it("refuses a radiance size outside Godot's sizes (error case)", async () => {
+    const { renderer } = await nodeTestRenderer();
+
+    expect(() => bakeSkyRadiance(renderer, octmapPass(DEFAULT_SKY), { radianceSize: 100 })).toThrow(
+      'expected a radiance size of 32, 64, 128, 256, 512, 1024 or 2048, got 100'
+    );
+  });
+
+  it('frees the sky it owns when it refuses the radiance size (error case)', async () => {
+    const { renderer } = await nodeTestRenderer();
+    const sky = octmapPass(DEFAULT_SKY);
+    const freed = vi.spyOn(sky.unsetPassTexture, 'dispose');
+
+    expect(() => bakeSkyRadiance(renderer, sky, { radianceSize: 0 })).toThrow('got 0');
+    expect(freed).toHaveBeenCalled();
+  });
+
   // The first bake leaves the renderer's own pass targets, which every bake after it shares.
   it('frees the textures of its bake on dispose', async () => {
     const { renderer } = await nodeTestRenderer();

@@ -4,13 +4,14 @@ import {
   type SkyProcessMode,
 } from '../../../godot/rendering/environment/skyRadianceUpdate.js';
 import type { FastFilterQuality } from '../../../godot/rendering/environment/skyReflection.js';
-import { SKY_RADIANCE_SIZE_DEFAULT } from '../../../godot/scene/sky.js';
+import { SKY_RADIANCE_SIZES, SKY_RADIANCE_SIZE_DEFAULT } from '../../../godot/scene/sky.js';
 import type { ProjectSampling } from '../../uniforms/samplerState.js';
 import { uvBorderSizeOf, type SkyLight } from '../skyBindings.js';
-import type { TranspiledSky } from '../transpileSky.js';
+import { disposeSky, type TranspiledSky } from '../transpileSky.js';
 import { layerEnergiesOf, skyBakeOf, type SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import type { SkyLayers } from './octmapArrays.js';
 import { OctmapRadiance } from './octmapRadiance.js';
+import { cappedBake } from './radianceBake.js';
 import { ShaderSkyOctmap } from './shaderSkyOctmap.js';
 
 /** A sky's baked roughness layers as a lit surface reads them. */
@@ -40,7 +41,7 @@ export function radianceLayersOf(
 
 /** The `Sky` resource and the render a bake takes, Godot's defaults where left out. */
 export interface SkyRadianceOptions {
-  /** `radiance_size` in pixels. */
+  /** `radiance_size` in pixels. An importance-sampled sky above 256 bakes at 256. */
   readonly radianceSize?: number;
   /** `process_mode`. Automatic resolves from what the sky reads. */
   readonly processMode?: SkyProcessMode;
@@ -84,18 +85,27 @@ export function octmapRadianceOf(
   return { radiance, setLights: (next) => octmapSky.setLights(next) };
 }
 
+/** The `Sky` resource offers only these sizes (`sky.h:41-47`). A refused size frees `sky`, which the bake owns. */
+function assertRadianceSize(sky: TranspiledSky, radianceSize: number): void {
+  if (SKY_RADIANCE_SIZES.includes(radianceSize)) return;
+  disposeSky(sky);
+  const sizes = `${SKY_RADIANCE_SIZES.slice(0, -1).join(', ')} or ${SKY_RADIANCE_SIZES.at(-1)}`;
+  throw new Error(`expected a radiance size of ${sizes}, got ${radianceSize}`);
+}
+
 /** `sky`'s layers for Forward+ and Mobile, its bake resolved from `processMode` as Godot's is. Owns `sky`. */
 export function bakeSkyRadiance(
   renderer: THREE.WebGLRenderer,
   sky: TranspiledSky,
   { radianceSize = SKY_RADIANCE_SIZE_DEFAULT, processMode = 'automatic', ...options }: SkyRadianceOptions = {}
 ): BakedSkyRadiance {
+  assertRadianceSize(sky, radianceSize);
   // No fog: a sun scatter only makes a sky incremental, whose first bake is whole (`sky.cpp:1263-1267`).
   const mode =
     processMode === 'automatic'
       ? automaticSkyMode({ ...sky.usage, radianceSize, fogScattersSun: false })
       : processMode;
-  const bake = skyBakeOf(mode, radianceSize);
+  const bake = cappedBake(skyBakeOf(mode, radianceSize));
   const { radiance: octmap } = octmapRadianceOf(renderer, sky, bake, options);
   const radiance = radianceLayersOf(octmap.layers, layerEnergiesOf(bake.radianceFilter, options.energy ?? 1));
   return { radiance, dispose: () => octmap.dispose() };

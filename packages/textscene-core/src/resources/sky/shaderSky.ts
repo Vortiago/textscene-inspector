@@ -18,7 +18,7 @@ import type { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
 import { ShaderSkyBackground } from '../../r3f/sky/shaderSkyBackground';
 import { octmapRadianceOf, type SkyOctmapRadiance } from '../../shaders/sky/radiance/bakeSkyRadiance';
-import { cappedBake } from './radianceBake';
+import { cappedBake } from '../../shaders/sky/radiance/radianceBake';
 import { octmapSkyEnvironment } from './octmapSkyEnvironment';
 import { CubeRadiance, withRadianceCube } from './cubeRadiance';
 import { transpileCubemapSky, type CubemapSky } from '../../shaders/sky/cubemapSky';
