@@ -122,12 +122,14 @@ export class SharedCopies {
     return held.copy;
   }
 
-  release(source: Texture): void {
+  /** True when this release freed the last copy, so the owner can drop this set. */
+  release(source: Texture): boolean {
     const held = this.held.get(source);
     if (!held) throw new Error('expected a held texture to release, got one no holder holds');
-    if (--held.holders > 0) return;
+    if (--held.holders > 0) return false;
     this.held.delete(source);
     FOLLOWERS.delete(held.copy);
     held.copy.dispose();
+    return this.held.size === 0;
   }
 }

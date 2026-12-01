@@ -71,6 +71,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-tiles', file: 'unit-canvas-shader-tiles.tscn' },
   // A user's light() under a PointLight2D and a DirectionalLight2D. Godot 4.6.3: 0 px over 2/255.
   { name: 'canvas-shader-light', file: 'unit-canvas-shader-light.tscn' },
+  // Shadowed lights on shaded items, each filter and cull mode. Godot 4.6.3: 0 px over 2/255.
+  { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
   // Captured with the switch on, as only these two are.
   {
     name: 'canvas-item-translated-materials',

@@ -16,6 +16,10 @@ export class TemplateDrawClaims {
     };
   };
 
+  get isClaimed(): boolean {
+    return this.count > 0;
+  }
+
   /** Holds `register`'s registration while no draw claims the pixels, until the returned release. */
   whileUnclaimed(register: () => () => void): () => void {
     let release = this.count === 0 ? register() : null;

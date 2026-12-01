@@ -6,6 +6,7 @@
 
 import type * as THREE from 'three';
 import { GpuTimer } from './gpuTimer.js';
+import { pageDrawsWithout } from './drawnWithout.js';
 import {
   RENDER_STEPS,
   type DrawSource,
@@ -23,6 +24,7 @@ import {
   DrawSources,
   Recording,
   timeEachDraw,
+  type DrawnPart,
   type RecordOptions,
 } from './frameRecording.js';
 
@@ -64,6 +66,11 @@ export function innermostStep(renderer: THREE.WebGLRenderer): RenderStep | null 
 /** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
 export function countSceneRender(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.countSceneRender();
+}
+
+/** Whether this frame on `renderer` draws without `part`: the page asks by `?without`, or a recording. */
+export function drawsWithout(renderer: THREE.WebGLRenderer, part: DrawnPart): boolean {
+  return pageDrawsWithout(part) || (profiles.get(renderer)?.drawsWithout(part) ?? false);
 }
 
 /** Opens the view's own draw of its scene, whose shadow pass draws count as objects, in the open frame. */
@@ -250,6 +257,10 @@ class Profile implements FrameProfile {
       sums.objects += objects;
       sums.primitives += primitives;
     });
+  }
+
+  drawsWithout(part: DrawnPart): boolean {
+    return this.recordings.some((recording) => !recording.isSettled && recording.without === part);
   }
 
   innermostStep(): RenderStep | null {

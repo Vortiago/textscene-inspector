@@ -55,9 +55,11 @@ describe("the lit quad, which a user's canvas_item shader adds its textures to",
   it('leaves a material 11 of the 12 fragment uniform blocks', () => {
     expect(MIN_UNIFORM_BLOCKS - uniformBlocksOf(program.fragment)).toBe(11);
   });
-  it('tests no light for a shadow, so SwiftShader compiles it in seconds, not minutes', () => {
-    const hasShadowBit = `${1 << 20}u`;
-    expect(program.fragment).not.toContain(hasShadowBit);
+
+  it('gathers the shadow atlas with a constant flip, so SwiftShader compiles it in seconds, not minutes', () => {
+    const gathers = program.fragment.match(/= tsl_textureGather\([^;]*;/g) ?? [];
+    expect(gathers.length).toBeGreaterThan(0);
+    expect(gathers.every((gather) => gather.endsWith(', false );'))).toBe(true);
   });
 });
 
