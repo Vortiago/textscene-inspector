@@ -35,13 +35,19 @@ class RowsNode extends TextureNode {
   drawWrites: ((frame: NodeFrame) => void)[] = [];
   /** The node and each clone of it: `RowStore.readEachDraw` points every one at the texture a draw reads. */
   family: RowsNode[] = [this];
+  /** Shared by the family: the draw whose writes have run. */
+  written = { renderId: Number.NaN };
 
   // Rows are stored top-down, never flipped: a fetch carries no flip branch (r187 `TextureNode.js:412`).
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
     return uvNode;
   }
 
+  // Every clone updates at each draw (r187 `NodeFrame.js:294`), and `renderId` counts the draws
+  // (`WebGLNodesHandler.js:598`): the writes are the family's, so they run once a draw.
   override update(frame: NodeFrame): undefined {
+    if (frame.renderId === this.written.renderId) return undefined;
+    this.written.renderId = frame.renderId;
     for (const write of this.drawWrites) write(frame);
     return undefined;
   }
@@ -50,6 +56,7 @@ class RowsNode extends TextureNode {
     const node = super.clone();
     node.drawWrites = this.drawWrites;
     node.family = this.family;
+    node.written = this.written;
     this.family.push(node);
     return node;
   }

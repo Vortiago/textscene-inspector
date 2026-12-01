@@ -48,6 +48,20 @@ describe('RowStore', () => {
     expect([region.rows, store.texture.image === texture, data[0], data[ROW_WORDS]]).toEqual([2, true, 7, 0]);
   });
 
+  it('reads the texture of a draw once, however many fetches the program makes', () => {
+    const store = new RowStore();
+    const region = store.region();
+    let reads = 0;
+    store.readEachDraw(region, () => (reads++, null));
+    const fetches = [
+      store.fetch(region, 0 as never, 0 as never),
+      store.fetch(region, 1 as never, 0 as never),
+    ];
+    const draw = { renderId: 1, object: {} } as never;
+    for (const fetch of fetches) (fetch as unknown as { update(frame: never): void }).update(draw);
+    expect(reads).toBe(1);
+  });
+
   it('clears the words a shorter write leaves', () => {
     const store = new RowStore();
     const region = store.region();
