@@ -119,6 +119,17 @@ export async function select(path: string | null): Promise<void> {
   });
 }
 
+export async function selectClip(name: string): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => transport.selectClip(name));
+}
+
+export async function pauseAt(time: number): Promise<void> {
+  await ReactThreeTestRenderer.act(async () => {
+    transport.pause();
+    transport.seek(time);
+  });
+}
+
 export async function stop(): Promise<void> {
   await ReactThreeTestRenderer.act(async () => transport.stop());
 }

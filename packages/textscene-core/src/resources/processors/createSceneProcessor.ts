@@ -1,3 +1,4 @@
+import { resolveDeclarations } from '../SubResourceResolver';
 /**
  * The PackedScene processor on the shared `createResourceProcessor` loop, exposed
  * as `ResourceLoader.scenes`. It is the PackedScene slice's loader-facing adapter
@@ -102,9 +103,21 @@ export function createSceneProcessor({
       if (!SCENE_HEADER.test(content)) {
         throw new UnparsedTextError(`Not a text scene (missing [gd_scene header): ${metadata.path}`);
       }
-      return parser.parse(content);
+      return resolveSceneResourcePaths(parser.parse(content), metadata.path, provider);
     },
   });
+}
+
+/** @canonical Resolve a scene's external declarations before inheritance moves overrides between tables. */
+export function resolveSceneResourcePaths(
+  scene: TscnScene,
+  file: string,
+  provider?: ResourceProvider
+): TscnScene {
+  return {
+    ...scene,
+    externalResources: resolveDeclarations(scene.externalResources, file, provider),
+  };
 }
 
 /**

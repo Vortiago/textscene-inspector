@@ -85,11 +85,17 @@ export function childrenAMoveCarries<N>(
   node: N,
   reached: RelayClass['reached']
 ): N[] {
-  return view
-    .childrenOf(node)
-    .filter(
-      (child) =>
-        descendsFromClass(view.typeOf(child), reached) &&
-        boolSlotValue(view.rawPropertiesOf(child).top_level) !== true
-    );
+  return view.childrenOf(node).filter((child) => parentMoveCarries(view, child, reached));
+}
+
+/** A child that inherits a move of its parent in this transform family. */
+export function parentMoveCarries<N>(
+  view: RelayTreeView<N>,
+  child: N,
+  reached: RelayClass['reached']
+): boolean {
+  return (
+    descendsFromClass(view.typeOf(child), reached) &&
+    boolSlotValue(view.rawPropertiesOf(child).top_level) !== true
+  );
 }

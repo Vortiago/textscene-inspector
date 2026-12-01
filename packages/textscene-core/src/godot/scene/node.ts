@@ -19,7 +19,7 @@ export const NODE_AUTO_TRANSLATE_MODE_NAMES = relabelEnumNames(
 );
 
 /** `Node::ProcessMode` (`scene/main/node.h:75-81`, 4.7.2 `:79-85`). */
-const ProcessMode = {
+export const ProcessMode = {
   PROCESS_MODE_INHERIT: 0,
   PROCESS_MODE_PAUSABLE: 1,
   PROCESS_MODE_WHEN_PAUSED: 2,

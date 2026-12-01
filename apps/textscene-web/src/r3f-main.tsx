@@ -107,9 +107,7 @@ export function R3FApp() {
     forwardedContent,
     corpusFiles,
     // Relative to `resourceRoot`, so it names the rendered fixture. An upload is named by its file.
-    renderedFixtureFile
-      ? fixtureFileToRes(renderedFixtureFile, resourceRoot)
-      : `res://${uploadedTscnName || 'empty.tscn'}`
+    fixtureFileToRes(renderedFixtureFile || uploadedTscnName || 'empty.tscn', resourceRoot)
   );
   const [selected, select] = useNodeSelection(scene);
   useEffect(() => {

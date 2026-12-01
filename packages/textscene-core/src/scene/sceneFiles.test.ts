@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { looseDeclaredPath } from '../resources/resPath';
 import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
 import type { SceneFile } from './sceneFiles';
@@ -553,3 +554,74 @@ function whenFileMissing(scene: Scene, path: string): Promise<readonly SceneFile
     files.some((file) => file.path === path && file.state === 'missing');
   return whenFiles(scene, isMissing, 'not missing');
 }
+
+describe('a loose workspace texture dependency', () => {
+  it.each([
+    ['badge.png', 'res://badge.png', false],
+    ['ui/../badge.png', 'res://badge.png', false],
+    ['res://badge.png', 'res://badge.png', false],
+    ['../art/badge.png', '../art/badge.png', true],
+    ['../art/badge.png', '../art/badge.png', false],
+    ['art/badge.png', '/assets/badge.png', true],
+  ] as const)(
+    'keeps one file and watch key for %s at %s with root decoy %s through deletion and recovery',
+    async (declared, key, rootDecoy) => {
+      const source = `[gd_scene format=3]
+[ext_resource type="Texture2D" path="${declared}" id="p"]
+[sub_resource type="AtlasTexture" id="a"]
+atlas = ExtResource("p")
+[node name="Sprite" type="Sprite2D"]
+texture = SubResource("a")`;
+      let present = true;
+      let changed: (path: string) => void = () => {};
+      const provider: ResourceProvider = {
+        resolveDeclaredPath: key.startsWith('/') ? () => key : looseDeclaredPath,
+        loadResource: async (path) =>
+          path === MAIN
+            ? source
+            : (path === key && present) || (path === 'res://badge.png' && rootDecoy)
+              ? PNG
+              : null,
+        listDirectory: async (folder) =>
+          folder === 'res://'
+            ? [
+                { name: 'main.tscn', isDirectory: false },
+                ...(rootDecoy || (key === 'res://badge.png' && present)
+                  ? [{ name: 'badge.png', isDirectory: false }]
+                  : []),
+              ]
+            : [],
+        watch: (listener) => {
+          changed = listener;
+          return () => {};
+        },
+      };
+      const scene = openScene({ source, provider, rootScenePath: MAIN });
+      const release = resourcePipelineOf(scene).hold();
+      try {
+        const row = () =>
+          scene
+            .files()
+            .filter((f) => f.path === key)
+            .map((f) => f.state);
+        await vi.waitFor(() => expect(row()).toEqual(['loaded']));
+        expect(scene.sceneFailure()).toBeNull();
+        present = false;
+        changed(key);
+        await vi.waitFor(() => {
+          expect(row()).toEqual(['missing']);
+          expect(scene.sceneFailure()?.chain).toEqual([key]);
+        });
+        present = true;
+        changed(key);
+        await vi.waitFor(() => {
+          expect(row()).toEqual(['loaded']);
+          expect(scene.sceneFailure()).toBeNull();
+        });
+      } finally {
+        release();
+        scene.dispose();
+      }
+    }
+  );
+});

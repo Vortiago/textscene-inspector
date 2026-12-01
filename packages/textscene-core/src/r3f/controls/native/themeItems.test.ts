@@ -10,10 +10,12 @@ import type { ThemeResource } from '../../../resources/styles/theme/types';
 import { controlNode } from './testing/solveNode';
 import { themeResource } from './testing/themeResource';
 import { isDrawn } from './styleBoxFlat';
-import { resolveStyleBoxes, resolveThemedColors } from './themeItems';
+import { staticSnapshot } from '../../../resources/reading/staticSnapshot.testkit';
+import { styleBoxesOn, resolveThemedColors } from './themeItems';
 import { defaultStyleBoxesOf } from './defaultThemeRecords';
 import { defaultThemeAt } from '../../../godot/scene/defaultTheme/defaultTheme';
 
+const resolveStyleBoxes = styleBoxesOn(staticSnapshot({}));
 const NO_SCOPE = { externalResources: [], internalResources: [] };
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
 const NO_MARGIN = { left: 0, top: 0, right: 0, bottom: 0 };

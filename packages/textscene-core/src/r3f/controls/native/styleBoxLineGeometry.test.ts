@@ -3,7 +3,7 @@
  * (Godot 4.6.3).
  */
 import { describe, expect, it } from 'vitest';
-import type { StyleBoxLineData } from './styleBoxLine';
+import type { StyleBoxLineData } from '../../../resources/styles/stylebox/line';
 import { styleBoxLineDrawRect } from './styleBoxLineGeometry';
 
 function box(overrides: Partial<StyleBoxLineData> = {}): StyleBoxLineData {

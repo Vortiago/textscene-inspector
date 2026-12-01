@@ -3,6 +3,7 @@
  * material: `meshBasicMaterial`, `vertexColors`, `transparent`,
  * `depthWrite={false}` and `THREE.DoubleSide`.
  */
+import { referenceIn } from '../../../resources/reading/scopedReference.testkit';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { texture2DPlaceholder } from '../../../resources/textures/texture2DPlaceholder';
@@ -328,9 +329,7 @@ describe('<StyleBoxQuad>', () => {
         ...box({}),
         styleBoxKind: 'texture',
         texture: {
-          texture: 'ExtResource("1")',
-          resources: SCOPE,
-          isHeldLocally: true,
+          texture: referenceIn('ExtResource("1")', SCOPE.externalResources, SCOPE.internalResources),
           margin: { left: 0, top: 0, right: 0, bottom: 0 },
           contentMargin: { left: 0, top: 0, right: 0, bottom: 0 },
           expandMargin: { left: 0, top: 0, right: 0, bottom: 0 },
@@ -362,9 +361,7 @@ describe('<StyleBoxQuad>', () => {
         <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
           <StyleBoxQuad
             styleBox={textureBox({
-              texture: 'SubResource("Viewport")',
-              resources: { externalResources: [], internalResources: [viewport] },
-              isHeldLocally: isLocalToScene(styleBox),
+              texture: referenceIn('SubResource("Viewport")', [], [viewport], isLocalToScene(styleBox)),
             })}
             rect={{ x: 0, y: 0, w: 100, h: 50 }}
             renderOrder={0}

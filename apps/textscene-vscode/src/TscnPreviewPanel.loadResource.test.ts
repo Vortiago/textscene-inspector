@@ -180,6 +180,21 @@ describe('TscnPreviewPanel loadResource — error paths', () => {
     expect(loadedMessages(webview)).toHaveLength(0);
   });
 
+  it.each(['FileNotFound', 'NoPermissions'])('preserves the native %s result on the wire', async (code) => {
+    (vscode.workspace.getWorkspaceFolder as Mock).mockReturnValue({ uri: createMockUri('/workspace') });
+    const { webview, triggerMessage } = await openReadyPreviewPanel(MINIMAL_TSCN);
+    (vscode.workspace.fs.readFile as Mock).mockRejectedValueOnce(
+      Object.assign(new Error('read failed'), { code })
+    );
+    triggerMessage({ type: 'loadResource', path: 'res://badge.png', requestId: 'badge' });
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    const [response] = errorMessages(webview);
+    expect(response?.requestId).toBe('badge');
+    expect(response).toHaveProperty('error');
+    if (code === 'FileNotFound') expect(response).toHaveProperty('notFound', true);
+    else expect(response).not.toHaveProperty('notFound');
+  });
+
   it('posts resourceLoadError when the read fails', async () => {
     const { webview, triggerMessage } = await openReadyPreviewPanel(MINIMAL_TSCN);
     (vscode.workspace.getWorkspaceFolder as Mock).mockReturnValue({

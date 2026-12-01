@@ -8,14 +8,27 @@
  * (`remote_transform_3d.cpp:35-36`), across an instance border too. Measured on Godot 4.6.3.
  */
 
+import type { BoneAttachment3DProperties } from '../../3d/skeleton/boneattachment3d/types.js';
 import { parentPathOf, relativeTo } from '../../../utils/nodePath.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../r3f/liveGlobalTransform.js';
 import { resolveLiteralOnLiveTree } from '../../../r3f/nodePathUniqueNames.js';
-import { NO_PATCHES, layeredPatches, type NodePatch, type NodePatches } from '../../../r3f/nodePatch.js';
+import {
+  NO_PATCHES,
+  layeredPatches,
+  type NodePatch,
+  type NodePatches,
+  type PatchLookup,
+} from '../../../r3f/nodePatch.js';
 import { sameData } from '../../../utils/sameData.js';
-import type { Transform3D } from '../../../godot/math/transform3d.js';
+import {
+  affineInverseTransform3D,
+  multiplyTransform3D,
+  sameTransform3D,
+  identityTransform3D,
+  type Transform3D,
+} from '../../../godot/math/transform3d.js';
 import {
   HARNESS_CAPTURE,
   replayTransformFlushes,
@@ -25,8 +38,17 @@ import {
 import type { PhysicsClock } from '../../../godot/scene/physicsTicks.js';
 import { perObject } from '../../../utils/perObject.js';
 import { localFromGlobal3D, moveTarget, type Push } from './relayPush.js';
-import type { RelayClass } from './relayRules.js';
+import { flagsAnyPart, type RelayClass } from './relayRules.js';
 import { childrenAMoveCarries, nodesAMoveReaches, relayOf, type RelayTreeView } from './relayTree.js';
+
+export type MixerLocal = (path: string, base: Transform3D) => Transform3D | undefined;
+
+/** A local set on the target, or the extra parent transform needed to draw a lagging visual. */
+export interface RelayLocal {
+  transform: Transform3D;
+  correction: boolean;
+  release?: (base: Transform3D) => Transform3D | undefined;
+}
 
 /** Where the RemoteTransform pass leaves the nodes of a tree, by live path. */
 export interface RelayPoses {
@@ -54,38 +76,162 @@ export function applyRemoteTransforms(
   tree: LiveTree,
   solvedBones: () => NodePatches = () => NO_PATCHES
 ): RelayPoses {
-  const relays = relaysOf(tree);
+  const { relays } = relayInventory(tree);
   if (relays.length === 0) return NO_POSES;
-  const placed = new Map<string, NodePatch>();
-  const posed = layeredPatches({ get: (path) => solvedBones().get(path) }, placed);
+  const run = relayRun(tree, solvedBones);
+  run.flush(run.entered, harnessFlushes(tree.ctx.project.physicsClock));
+  return run.finish();
+}
 
-  const queuedBy = entriesQueuedByAMoveOf(tree, relays);
-  const entered = entriesOnTheListAtEnterTree(tree, relays, queuedBy);
-  const localRelayAt = new Map(relays.filter((r) => !r.flags.useGlobal).map((r) => [r.link.path, r]));
-  // Godot recurses without end through a cycle of local relays and overflows its stack. The replay
-  // stops at the relay that is already pushing.
-  const pushing = new Set<Relay>();
-  const push = (relay: Relay, queue: QueueTransformChange<ListEntry>): void => {
-    if (pushing.has(relay) || !moveTarget(relay, tree, placed, posed)) return;
-    pushing.add(relay);
-    for (const queued of queuedBy(relay)) queue(queued);
-    // A local relay pushes the moment its own local transform changes (`node_3d.cpp:398-400`,
-    // `canvas_item.h:173-178`).
-    const localTarget = localRelayAt.get(relay.target.path);
-    if (localTarget) push(localTarget, queue);
-    pushing.delete(relay);
+export interface AttachmentListeners {
+  drivers: readonly LiveLink[];
+  riders: readonly LiveLink[];
+  seats: Map<string, NodePatch>;
+}
+
+/** A single SceneTree transform list shared by relays, visual notifications and optional bone drivers. */
+export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachments?: AttachmentListeners) {
+  const { relays } = relayInventory(tree);
+  const placed = attachments?.seats ?? new Map<string, NodePatch>();
+  const posed = layeredPatches({ get: (path) => solvedBones().get(path) }, placed);
+  const listenerAt = new Map<string, ListEntry>();
+  for (const relay of relays) if (relay.flags.useGlobal) listenerAt.set(relay.link.path, relay);
+  for (const link of attachments?.drivers ?? []) listenerAt.set(link.path, { kind: 'driver', link });
+  const queuedByTarget = new Map<string, ListEntry[]>();
+  const moved = (target: LiveLink, reached: RelayClass['reached']) => {
+    let queued = queuedByTarget.get(target.path);
+    if (!queued) {
+      queued = entriesQueuedBy(target, reached, tree, listenerAt);
+      queuedByTarget.set(target.path, queued);
+    }
+    return queued;
   };
-  const flushes = harnessFlushes(tree.ctx.project.physicsClock);
-  replayTransformFlushes(entered, flushes, (entry, queue) => {
-    if (entry.kind === 'relay') push(entry, queue);
-    else entry.notified = liveGlobalTransform3D(tree, entry.link.path, placed)!;
-  });
-  const drawn = drawnTransformsOf(
-    entered.filter((entry): entry is Visual => entry.kind === 'visual'),
-    tree,
-    placed
-  );
-  return { placed, drawn };
+  const queuedBy = (relay: Relay) => moved(relay.target, relay.reached);
+  const entered = entriesOnTheListAtEnterTree(tree, relays, queuedBy, [
+    ...(attachments?.drivers.map((link) => listenerAt.get(link.path)!) ?? []),
+    ...(attachments?.riders.flatMap((link) => moved(link, 'Node3D')) ?? []),
+  ]);
+  const entries = new Map(entered.map((entry) => [entry.link.path, entry]));
+  const localRelayAt = new Map(relays.filter((r) => !r.flags.useGlobal).map((r) => [r.link.path, r]));
+  const visuals = entered.filter((entry): entry is Visual => entry.kind === 'visual');
+  const notified = new Map<string, Transform3D>();
+  const targetWrites = attachments && new Set<string>();
+  function flushIn(
+    writes: Map<string, NodePatch>,
+    reads: PatchLookup,
+    seen: Map<string, Transform3D>,
+    written?: Set<string>
+  ) {
+    const pushing = new Set<Relay>();
+    const push = (relay: Relay, queue: QueueTransformChange<string>): void => {
+      if (pushing.has(relay) || !moveTarget(relay, tree, writes, posed, reads)) return;
+      if (written && flagsAnyPart(relay.flags)) written.add(relay.target.path);
+      pushing.add(relay);
+      for (const queued of queuedBy(relay)) queue(queued.link.path);
+      const localTarget = localRelayAt.get(relay.target.path);
+      if (localTarget) push(localTarget, queue);
+      pushing.delete(relay);
+    };
+    return (paths: readonly string[], count: number, driver?: (path: string) => void) =>
+      replayTransformFlushes(paths, count, (path, queue) => {
+        const entry = entries.get(path)!;
+        if (entry.kind === 'relay') push(entry, queue);
+        else if (entry.kind === 'driver') driver?.(path);
+        else seen.set(path, liveGlobalTransform3D(tree, path, reads)!);
+      });
+  }
+  return {
+    entered: entered.map((entry) => entry.link.path),
+    moved: (link: LiveLink) => moved(link, 'Node3D').map((entry) => entry.link.path),
+    visualState: () => [...notified],
+    flush: flushIn(placed, placed, notified, targetWrites),
+    finish(): RelayPoses {
+      return {
+        placed: targetWrites ? new Map([...targetWrites].map((path) => [path, placed.get(path)!])) : placed,
+        drawn: drawnTransformsOf(visuals, tree, placed, notified),
+      };
+    },
+    route(initial: readonly string[]) {
+      const reached = new Set(initial);
+      const targets = new Set<string>();
+      const sources = new Set<string>();
+      const drivers: string[] = [];
+      const addRelay = (relay: Relay) => {
+        if (sources.has(relay.link.path)) return;
+        sources.add(relay.link.path);
+        targets.add(relay.target.path);
+        for (const queued of queuedBy(relay)) reached.add(queued.link.path);
+        const local = localRelayAt.get(relay.target.path);
+        if (local) addRelay(local);
+      };
+      const visible = new Set<string>();
+      for (const path of reached) {
+        const entry = entries.get(path)!;
+        if (entry.kind === 'relay') addRelay(entry);
+        else if (entry.kind === 'driver') drivers.push(path);
+        else {
+          visible.add(path);
+          for (const child of childrenAMoveCarries(liveRelayView(tree), entry.link, 'Node3D'))
+            visible.add(child.path);
+        }
+      }
+      return { drivers, targets: [...targets], observers: [...visible], sources: [...sources] };
+    },
+    playback(
+      active: Map<string, NodePatch>,
+      seen: Map<string, Transform3D>,
+      written: Set<string>,
+      targets: ReadonlySet<string>,
+      observers: ReadonlySet<string>
+    ) {
+      const reads = layeredPatches(placed, active);
+      const observed = visuals.filter((entry) => observers.has(entry.link.path));
+      const fileDrawn = drawnTransformsOf(observed, tree, placed, notified);
+      const transformAt = (path: string) =>
+        (reads.get(path)?.transform as Transform3D | undefined) ??
+        (tree.at(path)!.step.node.properties as { transform?: Transform3D }).transform ??
+        identityTransform3D();
+      for (const entry of observed) {
+        const path = entry.link.path;
+        const file = notified.get(path);
+        if (file && !seen.has(path)) seen.set(path, file);
+      }
+      return {
+        flush: flushIn(active, reads, seen, written),
+        sampleTargets(read: MixerLocal, pending: Set<string>) {
+          for (const path of targets) {
+            const transform = read(path, transformAt(path));
+            if (!transform) continue;
+            active.set(path, { transform });
+            for (const entry of moved(tree.at(path)!, 'Node3D')) pending.add(entry.link.path);
+          }
+        },
+        locals() {
+          const drawn = drawnTransformsOf(observed, tree, reads, seen);
+          const locals = new Map<string, RelayLocal>();
+          for (const path of targets) {
+            if (!written.has(path)) continue;
+            const local = drawn.get(path)?.transform as Transform3D | undefined;
+            locals.set(path, { transform: local ?? transformAt(path), correction: false });
+          }
+          for (const path of observers) {
+            if (locals.has(path) || (!drawn.has(path) && !fileDrawn.has(path))) continue;
+            const logical = transformAt(path);
+            const base = active.has(path)
+              ? logical
+              : ((fileDrawn.get(path)?.transform as Transform3D | undefined) ?? logical);
+            const local = (drawn.get(path)?.transform as Transform3D | undefined) ?? logical;
+            if (!sameTransform3D(local, base))
+              locals.set(path, {
+                transform: multiplyTransform3D(local, affineInverseTransform3D(base)),
+                correction: true,
+              });
+          }
+          return locals;
+        },
+      };
+    },
+  };
 }
 
 /** The flushes by the harness frame, once for each clock: a clock is one object per value pair. */
@@ -104,15 +250,13 @@ interface Relay extends Push {
 interface Visual {
   readonly kind: 'visual';
   readonly link: LiveLink;
-  /** The global pose its last notification handed the server. Written by the replay. Absent until the first. */
-  notified?: Transform3D;
 }
 
 /** What the replay keeps on the transform-change list: a relay, or a visual it can move. */
-type ListEntry = Relay | Visual;
+type ListEntry = Relay | Visual | { kind: 'driver'; link: LiveLink };
 
 /** The live tree as the relay walk reads it. A `%Name` resolves through the tree's unique names. */
-const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink> => ({
+export const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink> => ({
   typeOf: (link) => link.step.node.type,
   rawPropertiesOf: (link) => link.step.node.rawProperties,
   childrenOf: (link) => tree.fold<void, LiveLink>(undefined, (child) => child, link),
@@ -124,10 +268,14 @@ const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink> => ({
 }));
 
 /** Every relay of `tree` that can move its target, in tree order. */
-function relaysOf(tree: LiveTree): Relay[] {
+export const relayInventory = perObject((tree: LiveTree) => {
+  let hasDriver = false;
   const view = liveRelayView(tree);
   const relays: Relay[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
+    hasDriver ||=
+      link.step.node.type === 'BoneAttachment3D' &&
+      (link.step.node.properties as BoneAttachment3DProperties).overridePose;
     const relay = relayOf(view, link);
     if (relay) {
       const { target, relayClass, flags } = relay;
@@ -142,8 +290,8 @@ function relaysOf(tree: LiveTree): Relay[] {
     }
     descend();
   });
-  return relays;
-}
+  return { relays, hasDriver };
+});
 
 /**
  * The entries that entering the tree puts on the transform-change list, in tree order: every
@@ -154,9 +302,10 @@ function relaysOf(tree: LiveTree): Relay[] {
 function entriesOnTheListAtEnterTree(
   tree: LiveTree,
   relays: readonly Relay[],
-  queuedBy: (relay: Relay) => readonly ListEntry[]
+  queuedBy: (relay: Relay) => readonly ListEntry[],
+  extra: readonly ListEntry[]
 ): ListEntry[] {
-  const entryAt = new Map<string, ListEntry>();
+  const entryAt = new Map(extra.map((entry) => [entry.link.path, entry]));
   for (const relay of relays) {
     if (relay.space === 'Node2D' || relay.flags.useGlobal) entryAt.set(relay.link.path, relay);
     for (const entry of queuedBy(relay)) entryAt.set(entry.link.path, entry);
@@ -168,23 +317,6 @@ function entriesOnTheListAtEnterTree(
     descend();
   });
   return entered;
-}
-
-/** The entries a push of each relay queues, cached by target, as {@link entriesQueuedBy} gives them. */
-function entriesQueuedByAMoveOf(tree: LiveTree, relays: readonly Relay[]): (relay: Relay) => ListEntry[] {
-  // Only a relay in global coordinates asks for the notification.
-  const listenerAt = new Map<string, ListEntry>(
-    relays.filter((r) => r.flags.useGlobal).map((r) => [r.link.path, r])
-  );
-  const queuedByTarget = new Map<string, ListEntry[]>();
-  return ({ target, reached }) => {
-    let queued = queuedByTarget.get(target.path);
-    if (!queued) {
-      queued = entriesQueuedBy(target, reached, tree, listenerAt);
-      queuedByTarget.set(target.path, queued);
-    }
-    return queued;
-  };
 }
 
 /**
@@ -216,10 +348,15 @@ function listenerOrVisualAt(link: LiveLink, listenerAt: Map<string, ListEntry>):
  * it, and each Node3D child of a visual drawn off its node pose that is no visual stands at its own
  * pose: a visual carries its children in render, but in Godot only the visual's own instance lags.
  */
-function drawnTransformsOf(visuals: readonly Visual[], tree: LiveTree, placed: NodePatches): NodePatches {
+function drawnTransformsOf(
+  visuals: readonly Visual[],
+  tree: LiveTree,
+  placed: PatchLookup,
+  notified: ReadonlyMap<string, Transform3D>
+): NodePatches {
   const view = liveRelayView(tree);
   const drawn = new Map<string, NodePatch>();
-  const drawnPoses = new Map(placed);
+  const drawnPoses = layeredPatches(placed, drawn);
   const visualPaths = new Set(visuals.map(({ link }) => link.path));
   const nodePose = (link: LiveLink): Transform3D => liveGlobalTransform3D(tree, link.path, placed)!;
   const standAt = (link: LiveLink, global: Transform3D): void => {
@@ -230,12 +367,11 @@ function drawnTransformsOf(visuals: readonly Visual[], tree: LiveTree, placed: N
       nodesOnTheWayTo(tree, link.path, drawnPoses)
     );
     drawn.set(link.path, { transform: local });
-    drawnPoses.set(link.path, { ...drawnPoses.get(link.path), transform: local });
   };
   // Each pose is read after the nodes above it have moved, as a moved parent carries its children.
   for (const visual of visuals) {
     const ownPose = nodePose(visual.link);
-    const drawnPose = visual.notified ?? ownPose;
+    const drawnPose = notified.get(visual.link.path) ?? ownPose;
     standAt(visual.link, drawnPose);
     // A lagging parent can carry a lagging visual to its drawn pose already, so its children
     // need their own pose even when the visual itself takes no drawn transform.

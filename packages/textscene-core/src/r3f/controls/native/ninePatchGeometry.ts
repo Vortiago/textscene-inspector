@@ -7,13 +7,6 @@
 import { AxisStretchMode } from '../../../godot/scene/gui';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
-/** A stored axis stretch mode, with an absent or unknown value read as `STRETCH`. */
-export function axisStretchModeOf(value: number | undefined): EnumValue<typeof AxisStretchMode> {
-  return value === AxisStretchMode.TILE || value === AxisStretchMode.TILE_FIT
-    ? value
-    : AxisStretchMode.STRETCH;
-}
-
 interface NinePatchMargins {
   left: number;
   top: number;

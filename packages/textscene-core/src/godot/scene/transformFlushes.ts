@@ -44,7 +44,7 @@ export function replayTransformFlushes<T>(
   entered: readonly T[],
   flushes: number,
   notify: (entry: T, queue: QueueTransformChange<T>) => void
-): void {
+): T[] {
   const onList = new Set(entered);
   let list = [...entered].reverse();
   let queuedNewestLast: T[] = [];
@@ -61,4 +61,5 @@ export function replayTransformFlushes<T>(
     list = queuedNewestLast.reverse();
     queuedNewestLast = [];
   }
+  return list.reverse();
 }

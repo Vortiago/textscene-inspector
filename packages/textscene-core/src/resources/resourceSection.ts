@@ -8,7 +8,7 @@ import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnInternalResource } from '../parser/types.js';
 import { perObject } from '../utils/perObject.js';
 import { findSubResource } from './SubResourceResolver.js';
-import { parseSubResourcePath } from './subResourcePath.js';
+import { parseSubResourcePath, resourceFilePath } from './subResourcePath.js';
 import type { ScopedResource } from './scopedResource.js';
 import type { SceneResources } from '../r3f/SceneResourcesContext.js';
 
@@ -58,12 +58,21 @@ export function scopedSection(file: ParsedResource, path: string): ScopedResourc
 function buildScopedSection(file: ParsedResource, path: string): ScopedResource | undefined {
   const resource = findSectionResource(file, path);
   if (!resource) return undefined;
-  return { resource, resources: fileResources(file) };
+  return { resource, resources: fileResources(file, resourceFilePath(path)) };
 }
 
-/** The tables of `file` that its references resolve in. */
-export function fileResources(file: ParsedResource): SceneResources {
-  return { internalResources: file.subResources, externalResources: file.extResources };
+export type FileResources = SceneResources & { readonly origin: string };
+const scopesOf = perObject((_file: ParsedResource) => new Map<string, FileResources>());
+
+/** Every section of a parsed file shares one scope at its file address. */
+export function fileResources(file: ParsedResource, origin: string): FileResources {
+  const scopes = scopesOf(file);
+  let scope = scopes.get(origin);
+  if (!scope) {
+    scope = { internalResources: file.subResources, externalResources: file.extResources, origin };
+    scopes.set(origin, scope);
+  }
+  return scope;
 }
 
 /**

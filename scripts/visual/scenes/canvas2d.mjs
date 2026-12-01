@@ -114,6 +114,8 @@ export const CANVAS_2D_SCENES = [
   // and records the Godot 4.6.3 `--mode 2d` probes of its baseline.
   { name: 'vbox-container-pitch', file: 'unit-vbox-container-pitch.tscn' },
   { name: 'panel-styleboxes', file: 'unit-panel-styleboxes.tscn' },
+  { name: 'stylebox-override-file', file: 'unit-stylebox-override-file.tscn' },
+  { name: 'theme-style-file', file: 'unit-theme-style-file.tscn' },
   // The one variable: the whole-pass stages of `StyleBoxFlat::draw`. `skew`
   // shears the box without moving it and turns anti-aliasing on by itself. The drop shadow draws
   // before everything else. Neither changes a radius or a border width, so no

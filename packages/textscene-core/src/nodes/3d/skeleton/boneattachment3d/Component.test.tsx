@@ -7,6 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import { instanceAs } from '../../testing/reactThreeTestInstance';
+import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { parseTscnContent } from '../../../../scene/parseScene';
 import type { SceneGraph } from '../../../../core/SceneGraph';
 import { DispatchedScene } from '../../../../r3f/testing/DispatchedScene';
@@ -18,6 +20,7 @@ import {
   useAnimatedBonePoses,
 } from '../../../../r3f/contexts/AnimatedBonePosesContext';
 import type { PushStore } from '../../../../r3f/contexts/pushStore';
+import type { BoneSample } from '../../skeleton3d/poseSample';
 import type { AnimatedPose, BonePose } from '../../skeleton3d/skeletonPose';
 import type { Vector3 } from '../../../../godot/math/vector';
 import type { Quaternion } from '../../../../godot/math/quaternion';
@@ -52,7 +55,7 @@ mesh = SubResource("Box")
 `;
 }
 
-let bonePoses: PushStore<AnimatedPose> | null = null;
+let bonePoses: PushStore<BoneSample> | null = null;
 
 function Capture(): null {
   bonePoses = useAnimatedBonePoses();
@@ -145,6 +148,21 @@ describe('<BoneAttachment3D>', () => {
     expect(seat.position.y).toBeCloseTo(7, 5);
   });
 
+  it('draws the box at the driver and deforms the ribbon with the same pose', async () => {
+    const renderer = await renderScene(readFixture('unit-bone-attachment-3d-override-pose.tscn'));
+    const root = sceneRoot(renderer);
+    root.updateMatrixWorld(true);
+    const box = objectAt(root, 'GreenBox').getWorldPosition(new THREE.Vector3());
+    expect(box.toArray()).toEqual([expect.closeTo(0.3, 5), expect.closeTo(-0.1, 5), 0]);
+    const mesh = instanceAs<THREE.SkinnedMesh>(renderer.scene.findByType('SkinnedMesh'));
+    const matrix = new THREE.Matrix4().fromArray(mesh.skeleton.boneMatrices!, 2 * 16);
+    const atRest = new THREE.Vector3(0, 0.1, 0);
+    expect(atRest.applyMatrix4(matrix).toArray()).toEqual(
+      box.toArray().map((value) => expect.closeTo(value, 5))
+    );
+    await renderer.unmount();
+  });
+
   it('moves with the clip a player pushes on the skeleton, and rests when it releases', async () => {
     const renderer = await renderScene(seatScene('bone_idx = 1\n'));
     const { seat } = seatObjects(renderer, 'Lodged');
@@ -161,4 +179,27 @@ describe('<BoneAttachment3D>', () => {
     expect(seat.position.x).toBeCloseTo(0.5, 5);
     expect(seat.position.y).toBeCloseTo(2.5, 5);
   });
+});
+
+it('carries each rider box with the bone its instance selected last', async () => {
+  const file = 'unit-bone-attachment-3d-follow.tscn';
+  const scene = readFixture('unit-bone-attachment-3d-overrides.tscn');
+  const loader = loaderServing({ [`res://${file}`]: readFixture(file) });
+  const renderer = await ReactThreeTestRenderer.create(
+    <DispatchedScene sceneGraph={parsed(scene)} loader={loader} />
+  );
+  await settleLoads();
+  const root = sceneRoot(renderer);
+  root.updateMatrixWorld(true);
+  for (const [name, x, y] of [
+    ['NameFirst', -0.30359, -0.1],
+    ['IndexFirst', 0.65, 0.1],
+  ] as const) {
+    const box = objectAt(objectAt(root, name), 'GreenBox');
+    const position = box.getWorldPosition(new THREE.Vector3());
+    expect(position.x).toBeCloseTo(x, 5);
+    expect(position.y).toBeCloseTo(y, 5);
+    expect(position.z).toBeCloseTo(0.1, 5);
+  }
+  await renderer.unmount();
 });

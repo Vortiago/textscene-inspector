@@ -37,7 +37,7 @@ export interface ScannedTheme<T> {
    */
   isOutsideScenes?: true;
   /** This theme file's own sub-resource pools, which a `styles` or icon ref addresses, never the node's. Optional, as `styles`. */
-  resources?: SceneScope;
+  resources?: SceneScope & { readonly origin?: string };
 }
 
 /**
