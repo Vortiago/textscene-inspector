@@ -17,7 +17,7 @@ describe('readTag', () => {
     });
   });
 
-  it('refuses a nesting too deep for the call stack, where Godot 4.6.3 crashes at 30,000 levels', () => {
+  it('refuses a nesting too deep for the call stack, where Godot 4.6.3 crashes from 11,000 levels', () => {
     const deep = '['.repeat(100_000) + '0' + ']'.repeat(100_000);
     expect(readTag(`[node name="A" x=${deep}]`, 0, 1, SECTION_READING)).toMatchObject({
       name: 'node',

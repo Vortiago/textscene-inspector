@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { TscnParser } from './TscnParser';
 
-/** Past the call stack: Godot 4.6.3 loads 10,000 levels and crashes at 30,000 (`loadOracle.mjs`). */
+/** Past the call stack: Godot 4.6.3 loads 10,500 levels and crashes from 11,000 (`loadOracle.mjs`). */
 const DEEP = `${'['.repeat(100_000)}0${']'.repeat(100_000)}`;
 const HEADER = '[gd_scene format=3]\n\n';
 const ROOT = '[node name="Root" type="Node"]\n';
