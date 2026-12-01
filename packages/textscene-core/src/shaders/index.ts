@@ -71,6 +71,7 @@ export {
   type LightsFrameOf,
   type PointLightPlacement,
 } from './canvas/canvasLights.js';
+export { Light2DBlendMode } from '../godot/scene/light2d.js';
 export {
   NINE_PATCH_AXIS_MODES,
   ninePatchInstanceData,
