@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { godotPolylineToSegments } from './godotPolylineToSegments';
+import { godotPolylineEdges, godotPolylineToSegments } from './godotPolylineToSegments';
 
 const SQUARE = [0, 0, 16, 0, 16, 16, 0, 16];
 
@@ -28,5 +28,21 @@ describe('godotPolylineToSegments', () => {
   it('ignores a dangling odd coordinate', () => {
     const segments = godotPolylineToSegments([0, 0, 5, 5, 9], false)!;
     expect(Array.from(segments)).toEqual([0, 0, 0, 5, -5, 0]);
+  });
+});
+
+describe('godotPolylineEdges', () => {
+  it('closes a closed polygon with the edge back to its first point', () => {
+    expect(Array.from(godotPolylineEdges([0, 0, 10, 0, 10, 5], true)!)).toEqual([
+      0, 0, 10, 0, 10, 0, 10, 5, 10, 5, 0, 0,
+    ]);
+  });
+
+  it('leaves an open polyline open, in Godot y-down coordinates as given', () => {
+    expect(Array.from(godotPolylineEdges([0, 0, 10, -5], false)!)).toEqual([0, 0, 10, -5]);
+  });
+
+  it('gives null under two whole points, ignoring a dangling coordinate', () => {
+    expect(godotPolylineEdges([1, 2, 3], true)).toBeNull();
   });
 });

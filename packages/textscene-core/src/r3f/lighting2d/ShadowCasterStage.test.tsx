@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ShadowCasterStage, useLightShadowCasters } from './ShadowCasterStage';
-import { useShadowCaster } from './shadowCasterRegistry';
+import { createShadowCasterRegistry, useShadowCaster } from './shadowCasterRegistry';
 import { type OccluderCullMode } from './shadowCasterEdges';
 import type { WorldShadowCaster } from './shadowCasterRegistry';
 import { OccluderPolygon2DCullMode } from '../../godot/scene/lightOccluder2d';
@@ -18,44 +18,39 @@ import { CanvasFrameDriver } from '../testing/CanvasFrameDriver';
 function Probe({
   object,
   seen,
-  segments,
+  edges,
   cullMode = OccluderPolygon2DCullMode.DISABLED,
   occluderLightMask = 1,
 }: {
   object: THREE.Object3D;
   seen: (readonly WorldShadowCaster[])[];
-  segments: Float32Array;
+  edges: Float32Array;
   cullMode?: OccluderCullMode;
   occluderLightMask?: number;
 }) {
-  useShadowCaster({ segments, cullMode, occluderLightMask, object });
+  useShadowCaster({ edges, cullMode, occluderLightMask, object });
   seen.push(useLightShadowCasters(true, 1));
   return null;
 }
 
-async function mountStage(
-  object: THREE.Object3D,
-  segments: Float32Array = new Float32Array([0, 0, 0, 10, 0, 0])
-) {
+async function mountStage(object: THREE.Object3D, edges: Float32Array = new Float32Array([0, 0, 10, 0])) {
   const seen: (readonly WorldShadowCaster[])[] = [];
+  const registry = createShadowCasterRegistry();
   const renderer = await ReactThreeTestRenderer.create(
     <CanvasFrameDriver>
-      <ShadowCasterStage>
-        <Probe object={object} seen={seen} segments={segments} />
+      <ShadowCasterStage registry={registry}>
+        <Probe object={object} seen={seen} edges={edges} />
       </ShadowCasterStage>
     </CanvasFrameDriver>
   );
-  return { renderer, seen };
+  return { renderer, seen, registry };
 }
 
-/**
- * Local segments that count reads of their coordinates. Only the flatten reads them, so a
- * frame that reads none has skipped the flatten and its allocations.
- */
-function countedSegments(values: number[]): { segments: Float32Array; reads: () => number } {
+/** Edges that count coordinate reads: only the flatten reads them, so no read means no flatten. */
+function countedEdges(values: number[]): { edges: Float32Array; reads: () => number } {
   let reads = 0;
   const target = new Float32Array(values);
-  const segments = new Proxy(target, {
+  const edges = new Proxy(target, {
     get(array, key) {
       if (typeof key === 'string' && /^\d+$/.test(key)) reads += 1;
       // The typed array's own getters (`length`) need the real array as `this`.
@@ -63,7 +58,7 @@ function countedSegments(values: number[]): { segments: Float32Array; reads: () 
       return typeof value === 'function' ? value.bind(array) : value;
     },
   });
-  return { segments, reads: () => reads };
+  return { edges, reads: () => reads };
 }
 
 /**
@@ -100,9 +95,9 @@ describe('ShadowCasterStage', () => {
   });
 
   it('skips the flatten on a frame where nothing moved, and runs it again after a move', async () => {
-    const counted = countedSegments([0, 0, 0, 10, 0, 0]);
+    const counted = countedEdges([0, 0, 10, 0]);
     const object = new THREE.Group();
-    const { renderer, seen } = await mountStage(object, counted.segments);
+    const { renderer, seen } = await mountStage(object, counted.edges);
     await frames(renderer);
     const readsWhileStill = counted.reads();
     expect(readsWhileStill).toBeGreaterThan(0);
@@ -156,18 +151,18 @@ describe('ShadowCasterStage', () => {
 });
 
 describe('the snapshot the stage compares', () => {
-  const SEGMENTS = new Float32Array([0, 0, 0, 10, 0, 0]);
+  const EDGES = new Float32Array([0, 0, 10, 0]);
 
   /** The snapshots before and after one change to the occluder's props, a frame apart. */
   async function aroundChange(change: Partial<Parameters<typeof Probe>[0]>) {
     const object = new THREE.Group();
-    const { renderer, seen } = await mountStage(object, SEGMENTS);
+    const { renderer, seen, registry } = await mountStage(object, EDGES);
     await frames(renderer);
     const before = seen.at(-1)!;
     await renderer.update(
       <CanvasFrameDriver>
-        <ShadowCasterStage>
-          <Probe object={object} seen={seen} segments={SEGMENTS} {...change} />
+        <ShadowCasterStage registry={registry}>
+          <Probe object={object} seen={seen} edges={EDGES} {...change} />
         </ShadowCasterStage>
       </CanvasFrameDriver>
     );
@@ -189,7 +184,7 @@ describe('the snapshot the stage compares', () => {
 
   it('republishes when the polygon gains a point', async () => {
     const { before, after } = await aroundChange({
-      segments: new Float32Array([0, 0, 0, 10, 0, 0, 10, 5, 0]),
+      edges: new Float32Array([0, 0, 10, 0, 10, -5]),
     });
     expect(after).not.toBe(before);
     expect(Array.from(after[0]!.segments)).toEqual([0, 0, 10, 0, 10, 5]);
@@ -201,7 +196,7 @@ describe('the snapshot the stage compares', () => {
     turned.rotation.z = Math.PI / 2;
     const { before, after } = await aroundChange({
       object: turned,
-      segments: new Float32Array([0, 0, 0, 0, -10, 0]),
+      edges: new Float32Array([0, 0, 0, 10]),
     });
     expect(after).not.toBe(before);
     expect(Array.from(after[0]!.segments).map((value) => Math.round(value) + 0)).toEqual([0, 0, 10, 0]);

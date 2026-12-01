@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { decalAtlasRect, updateDecalAtlas } from '../../nodes/3d/decal/decalAtlas';
-import type { CanvasLightView } from '../canvasShader/canvasFrameLights';
+import type { CanvasLightView } from '../canvasShader/targetView';
 import type { DirectionalLightTerm, LightTerm, PointLightTerm } from './CanvasLight2D';
 import { useLightRowSource, type OwnedLightRow } from './lightRows';
 
@@ -68,41 +68,41 @@ function mountedRow(term: LightTerm, at = new THREE.Vector3()): OwnedLightRow {
 
 describe('the row of a light term', () => {
   it('lists no row before its origin mounts', () => {
-    expect(ownedRow(directionalTerm()).listedRow(VIEW)).toBeNull();
+    expect(ownedRow(directionalTerm()).listedRow(VIEW, null)).toBeNull();
   });
 
   it("lists the light's row once its origin mounts", () => {
-    expect(mountedRow(directionalTerm(3)).listedRow(VIEW)?.color.a).toBe(3);
+    expect(mountedRow(directionalTerm(3)).listedRow(VIEW, null)?.color.a).toBe(3);
   });
 
   it('hands the same row while nothing it reads moved', () => {
     const source = mountedRow(pointTerm());
-    expect(source.listedRow(VIEW)).toBe(source.listedRow(VIEW));
+    expect(source.listedRow(VIEW, null)).toBe(source.listedRow(VIEW, null));
   });
 
   it('builds the row again from a new term', () => {
     const source = mountedRow(directionalTerm(2));
-    source.listedRow(VIEW);
+    source.listedRow(VIEW, null);
     source.term = directionalTerm(3);
-    expect(source.listedRow(VIEW)?.color.a).toBe(3);
+    expect(source.listedRow(VIEW, null)?.color.a).toBe(3);
   });
 
   it('builds the row again once the light moves', () => {
     const origin = new THREE.Object3D();
     const source = ownedRow(pointTerm());
     source.setOrigin(origin);
-    const first = source.listedRow(VIEW);
+    const first = source.listedRow(VIEW, null);
     origin.position.x = 4;
     origin.updateMatrixWorld();
-    expect(source.listedRow(VIEW)).not.toBe(first);
+    expect(source.listedRow(VIEW, null)).not.toBe(first);
   });
 
   it('lists no row for a point light whose texture rect misses the viewport, as Godot culls it', () => {
-    expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW)).toBeNull();
+    expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
   it('lists a directional light wherever its node is', () => {
-    expect(mountedRow(directionalTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW)).not.toBeNull();
+    expect(mountedRow(directionalTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).not.toBeNull();
   });
 });
 

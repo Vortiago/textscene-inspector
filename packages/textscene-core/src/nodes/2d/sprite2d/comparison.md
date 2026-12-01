@@ -37,7 +37,14 @@ parent's material. A shader that Godot does not compile draws as Godot's default
 A Sprite2D whose shader writes `light()` draws under a PointLight2D and a DirectionalLight2D as Godot
 does. `light()` runs once for each light, and the light's blend mode adds its `LIGHT` to the colour.
 A `NORMAL_MAP` written in `fragment()` reaches `light()` as `NORMAL`.
-A `SHADOW_MODULATE` write tints a 2D shadow, which a translated item does not draw yet.
+A `SHADOW_MODULATE` write tints the shadow of a shadowed light.
+
+## A user's shader under shadowed 2D lights
+
+<!-- compare: image=unit-canvas-shader-light-shadows status=done fixture=unit-canvas-shader-light-shadows.tscn -->
+
+Under shadowed lights, the item reads Godot's shadow atlas with each filter and smooth value, and
+the occluders take each cull mode, as Godot does.
 
 ## A user's canvas_item shader under clip_children
 

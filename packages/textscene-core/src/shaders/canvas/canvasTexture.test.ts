@@ -3,6 +3,7 @@ import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from './canvasTexture.js';
 import { WHITE } from './canvasInstance.js';
+import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { specialiseCanvasDraw, transpileCanvasItem } from './transpileCanvas.js';
 
@@ -173,10 +174,10 @@ describe('CanvasTextureBinding', () => {
 });
 
 describe('CanvasTextureBinding light atlas', () => {
-  function litBound() {
+  function litBound(sampling: ProjectSampling = GODOT_SAMPLING) {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     specialiseCanvasDraw(draw, { useLighting: true });
-    const binding = new CanvasTextureBinding(draw);
+    const binding = new CanvasTextureBinding(draw, sampling);
     const atlasBound = () => draw.textures.get('atlas_texture')!.value as THREE.Texture;
     return { binding, atlasBound };
   }
@@ -209,6 +210,16 @@ describe('CanvasTextureBinding light atlas', () => {
 
   it('shares one copy of the light atlas between the bindings of one sampler state', () => {
     const [first, second] = [litBound(), litBound()];
+    const atlas = srgbAtlas();
+
+    first.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+    second.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+
+    expect(first.atlasBound()).toBe(second.atlasBound());
+  });
+
+  it('shares the copy between bindings whose project samplings are equal but not one object', () => {
+    const [first, second] = [litBound({ ...GODOT_SAMPLING }), litBound({ ...GODOT_SAMPLING })];
     const atlas = srgbAtlas();
 
     first.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);

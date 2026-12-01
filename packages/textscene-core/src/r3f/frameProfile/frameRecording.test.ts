@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   beginStep,
+  drawsWithout,
   endStep,
   recordFrames,
   recordFramesThenDraws,
@@ -189,6 +190,27 @@ describe('recordFrames', () => {
     await expect(recordFrames({ frames: 1 })).rejects.toThrow(
       'expected a whole count of 2 frames or more, got 1'
     );
+  });
+
+  it('rejects a part to draw without that it does not know (error case)', async () => {
+    timed(cpuOnlyRenderer());
+    await expect(recordFrames({ without: 'fog' as 'shadows' })).rejects.toThrow(
+      "expected 'shadows' to draw without, got fog"
+    );
+  });
+
+  it('draws its frames without the part asked for, and the frames after it with it', async () => {
+    const renderer = cpuOnlyRenderer();
+    const profile = timed(renderer);
+    const seen: boolean[] = [];
+    const recorded = recordFrames({ frames: 2, without: 'shadows' });
+    runFrames(profile, 0, 4, () => seen.push(drawsWithout(renderer, 'shadows')));
+    await recorded;
+    expect(seen).toEqual([true, true, false, false]);
+  });
+
+  it('draws with every part on a renderer with no profile (edge case)', () => {
+    expect(drawsWithout(cpuOnlyRenderer(), 'shadows')).toBe(false);
   });
 
   it('leaves out the draws unless asked for', async () => {

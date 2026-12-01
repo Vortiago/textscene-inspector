@@ -49,6 +49,10 @@ import type { Rect2 } from '../../godot/math/rect2.js';
 import type { Rgba } from '../../godot/math/math.js';
 import { useDisposeOnRelease } from '../useDisposeOnRelease.js';
 import type { CanvasLightRows } from './lightRows.js';
+import { createShadowCasterRegistry } from './shadowCasterRegistry.js';
+import { useShadowAtlasSize } from './shadowMap/useShadowAtlasSize.js';
+import { TemplateShadows } from './templateShadows.js';
+import { targetViewOf } from '../canvasShader/targetView.js';
 
 interface CanvasLightPassProps {
   /** The canvas the pass lights, and the caller that runs it. */
@@ -145,8 +149,15 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     [apartPlacers]
   );
   // Read by the template draws each render. The lights follow each new state before the draws read them.
-  const lightRows = useRef<CanvasLightRows>({ lights }).current;
-  lightRows.lights = lights;
+  const lightRows = useRef<CanvasLightRows | null>(null);
+  lightRows.current ??= { lights, shadows: new TemplateShadows() };
+  lightRows.current.lights = lights;
+  const rows = lightRows.current;
+  useDisposeOnRelease(rows.shadows);
+  // Occluders matter only to lights, so their registry lives with this pass.
+  const casterRegistry = useMemo(createShadowCasterRegistry, []);
+  const atlasSize = useShadowAtlasSize();
+  const bufferSize = useRef(new THREE.Vector2()).current;
   // One per ordinal, kept for the canvas's life, so an item binds it once: ordinals are dense and
   // reused, so the map stays as small as the most lights the canvas has held at once.
   const apartPlaces = useRef(new Map<number, THREE.Vector3>()).current;
@@ -232,6 +243,9 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     for (const step of passSteps) step(camera, clip);
     capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows });
     for (const ordinal of apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
+    readBufferSize(bufferSize);
+    const view = targetViewOf(camera, { width: bufferSize.x, height: bufferSize.y });
+    rows.shadows.draw(gl, view, lights, casterRegistry.casters(), atlasSize);
     renderLightLists({
       gl,
       scene,
@@ -251,6 +265,10 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     readBufferSize,
     readClip,
     passSteps,
+    rows,
+    casterRegistry,
+    atlasSize,
+    bufferSize,
     lights,
     cappedItems,
     passMeshes,
@@ -296,7 +314,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
       registerItem,
       registerCappedItem,
       registerApartPlacer,
-      lightRows,
+      lightRows: rows,
       registerPassMesh,
       registerPassStep,
     };
@@ -310,7 +328,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     registerItem,
     registerCappedItem,
     registerApartPlacer,
-    lightRows,
+    rows,
     registerPassMesh,
     registerPassStep,
   ]);
@@ -319,11 +337,10 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     <CanvasColorSpaceProvider value={space}>
       <CanvasLighting2DContext.Provider value={value}>
         {plans.length > 0 && <LightAccumulatorSeed material={seedMaterial} />}
-        {/* Occluders matter only to lights, so their registry lives with this pass. The light
-            list's order is a canvas-wide fact too, derived once here, not by each light. */}
+        {/* The light list's order is a canvas-wide fact, derived once here, not by each light. */}
         <CanvasLightSequenceProvider viewportPath={host.canvasPath}>
           <CanvasModulateContext.Provider value={canvasModulate}>
-            <ShadowCasterStage>{children}</ShadowCasterStage>
+            <ShadowCasterStage registry={casterRegistry}>{children}</ShadowCasterStage>
           </CanvasModulateContext.Provider>
         </CanvasLightSequenceProvider>
       </CanvasLighting2DContext.Provider>

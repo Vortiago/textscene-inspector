@@ -7,12 +7,16 @@ import {
   CanvasLightsTexture,
   directionalLightRow,
   itemLightBitsIn,
+  lightShadowRow,
   NO_ITEM_LIGHTS,
   pointLightRow,
   type PointLightPlacement,
+  type ShadowAtlasRead,
 } from './canvasLights';
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
+
+const NO_ATLAS: ShadowAtlasRead = { texture: null, size: 2048 };
 
 const translated = (tx: number, ty: number) => ({ ...TRANSFORM2D_IDENTITY, tx, ty });
 
@@ -29,6 +33,7 @@ const LIGHT: PointLightPlacement = {
   textureScale: 2,
   textureOffset: { x: 10, y: 0 },
   atlasRect: { x: 0.25, y: 0.5, w: 0.125, h: 0.0625 },
+  shadow: null,
 };
 
 describe('pointLightRow', () => {
@@ -60,7 +65,7 @@ describe('pointLightRow', () => {
 });
 
 describe('directionalLightRow', () => {
-  const light = { color: WHITE, energy: 1, blendMode: 0, shadowFilter: 0, height: 0.5 };
+  const light = { color: WHITE, energy: 1, blendMode: 0, shadowFilter: 0, height: 0.5, shadow: null };
 
   it('points toward the light: minus the normalised y axis on screen', () => {
     const turned = { a: 0, b: 2, c: -2, d: 0, tx: 30, ty: 40 };
@@ -75,7 +80,7 @@ describe('directionalLightRow', () => {
 
 /** The `light_array` words a frame of `rows` writes. */
 function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
-  return new CanvasLightsTexture().write(rows, 0).words;
+  return new CanvasLightsTexture().write(rows, 0, NO_ATLAS).words;
 }
 
 describe('the light_array words', () => {
@@ -101,6 +106,32 @@ describe('the light_array words', () => {
   });
 });
 
+describe('the shadow words of a light_array row', () => {
+  const shadow = lightShadowRow(
+    { matrix: translated(-100, -50), zFar: 4, yOffset: 0.25 },
+    { color: { r: 1, g: 0.5, b: 0, a: 2 }, smooth: 3 },
+    2048
+  );
+  const words = lightArrayWords([pointLightRow({ ...LIGHT, shadow })]);
+  const floats = new Float32Array(words.buffer);
+
+  it('sets the shadow flag at bit 20', () => {
+    expect(words[21]! & (1 << 20)).not.toBe(0);
+  });
+
+  it('writes the shadow matrix as two rows, each with its origin last', () => {
+    expect([...floats.subarray(8, 16)]).toEqual([1, 0, 0, -100, 0, 1, 0, -50]);
+  });
+
+  it('packs the clamped shadow colour into one word, red in the lowest byte', () => {
+    expect(words[20]).toBe((255 | (127 << 8) | (0 << 16) | (255 << 24)) >>> 0);
+  });
+
+  it('widens the pixel size by the smooth value, and inverts the far plane', () => {
+    expect([floats[22], floats[26], floats[27]]).toEqual([(1 / 2048) * 4, 0.25, 0.25]);
+  });
+});
+
 describe('itemLightBitsIn', () => {
   /** A frame that lists ordinal 9 as its directional row, then the ordinals 4, 2 and 7. */
   const frame = {
@@ -113,6 +144,7 @@ describe('itemLightBitsIn', () => {
       [7, 3],
     ]),
     texture: new THREE.DataTexture(),
+    shadowAtlas: NO_ATLAS,
   };
 
   /** A frame of no directional row that lists each ordinal under 256 at its own index. */
@@ -123,30 +155,34 @@ describe('itemLightBitsIn', () => {
   };
 
   it("indexes the item's lights into the frame's light_array, in the item's order", () => {
-    expect(itemLightBitsIn(frame, [7, 4])).toEqual({ flags: 2, lights: [3 | (1 << 8), 0, 0, 0] });
+    expect(itemLightBitsIn(frame, [7, 4], new Set())).toEqual({ flags: 2, lights: [3 | (1 << 8), 0, 0, 0] });
   });
 
   it('packs four 8-bit indices a word, the first in the low byte', () => {
-    expect(itemLightBitsIn(identity, [3, 7, 1, 2, 9])).toEqual({
+    expect(itemLightBitsIn(identity, [3, 7, 1, 2, 9], new Set())).toEqual({
       flags: 5,
       lights: [3 | (7 << 8) | (1 << 16) | (2 << 24), 9, 0, 0],
     });
   });
 
   it('packs index 255 in the top byte unsigned', () => {
-    expect(itemLightBitsIn(identity, [0, 0, 0, 255]).lights[0]).toBe(0xff000000);
+    expect(itemLightBitsIn(identity, [0, 0, 0, 255], new Set()).lights[0]).toBe(0xff000000);
   });
 
   it('leaves out a light the render did not list, as Godot lists only lights on screen', () => {
-    expect(itemLightBitsIn(frame, [5, 2])).toEqual({ flags: 1, lights: [2, 0, 0, 0] });
+    expect(itemLightBitsIn(frame, [5, 2], new Set())).toEqual({ flags: 1, lights: [2, 0, 0, 0] });
   });
 
   it('never indexes a directional row as a positional light', () => {
-    expect(itemLightBitsIn(frame, [9, 2])).toEqual({ flags: 1, lights: [2, 0, 0, 0] });
+    expect(itemLightBitsIn(frame, [9, 2], new Set())).toEqual({ flags: 1, lights: [2, 0, 0, 0] });
+  });
+
+  it("sets a shadow-masked light's bit from bit 13, at its place on the item's list", () => {
+    expect(itemLightBitsIn(frame, [5, 4, 7], new Set([7])).flags).toBe(2 | (0b10 << 13));
   });
 
   it('takes no light bits for an item the render lists no light of', () => {
-    expect(itemLightBitsIn(frame, [5])).toBe(NO_ITEM_LIGHTS);
+    expect(itemLightBitsIn(frame, [5], new Set())).toBe(NO_ITEM_LIGHTS);
   });
 
   it('keeps the first 15 listed lights of the item', () => {
@@ -158,7 +194,8 @@ describe('itemLightBitsIn', () => {
     expect(
       itemLightBitsIn(
         many,
-        Array.from({ length: 20 }, (_, n) => 19 - n)
+        Array.from({ length: 20 }, (_, n) => 19 - n),
+        new Set()
       ).flags
     ).toBe(15);
   });
@@ -168,7 +205,7 @@ describe('CanvasLightsTexture', () => {
   const rows = [directionalLightRow({ ...LIGHT, onScreen: TRANSFORM2D_IDENTITY }), pointLightRow(LIGHT)];
 
   it('indexes each row by its ordinal, directional rows first', () => {
-    const frame = new CanvasLightsTexture().write(rows, 1, [9, 4]);
+    const frame = new CanvasLightsTexture().write(rows, 1, NO_ATLAS, [9, 4]);
 
     expect([frame.directionalCount, [...frame.indexOf]]).toEqual([
       1,
@@ -180,18 +217,18 @@ describe('CanvasLightsTexture', () => {
   });
 
   it('indexes each row by its place when it is given no ordinals', () => {
-    expect([...new CanvasLightsTexture().write(rows, 1).indexOf.keys()]).toEqual([0, 1]);
+    expect([...new CanvasLightsTexture().write(rows, 1, NO_ATLAS).indexOf.keys()]).toEqual([0, 1]);
   });
 
   it('refuses ordinals that do not match the rows one to one', () => {
-    expect(() => new CanvasLightsTexture().write(rows, 1, [9])).toThrow(
+    expect(() => new CanvasLightsTexture().write(rows, 1, NO_ATLAS, [9])).toThrow(
       'expected an ordinal for each of 2 rows, got 1'
     );
   });
 
   it('writes the rows into the texture every lit draw reads', () => {
     const lights = new CanvasLightsTexture();
-    const frame = lights.write(rows, 1);
+    const frame = lights.write(rows, 1, NO_ATLAS);
 
     expect([
       frame.texture,
