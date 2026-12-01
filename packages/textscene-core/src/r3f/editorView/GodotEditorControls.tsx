@@ -1,6 +1,6 @@
 /**
  * `<GodotEditorControls>`: Godot's 3D editor navigation, first-party so it matches exactly.
- * `components/ViewportControlsHelp/bindings.ts` lists every binding. A plain left-drag belongs to
+ * `editorView/controlsHelp.ts` lists every binding. A plain left-drag belongs to
  * viewport selection (`useViewportSelection`), as in Godot.
  */
 

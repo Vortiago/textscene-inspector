@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import { SelectionProvider, useSelectedNodePath, useSelection } from '../../contexts/SelectionContext';
 import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHelp';
+import { EDITOR_CONTROLS_HELP } from '../../editorView/controlsHelp';
 import { EscapeDeselect } from './EscapeDeselect';
 
 function Harness() {
@@ -68,7 +69,7 @@ describe('<EscapeDeselect> (#224)', () => {
     const { getByText, getByTestId } = render(
       <SelectionProvider>
         <Harness />
-        <ViewportControlsHelp mode="3D" />
+        <ViewportControlsHelp mode="3D" help={EDITOR_CONTROLS_HELP['3D']} />
       </SelectionProvider>
     );
     act(() => fireEvent.click(getByText('select')));

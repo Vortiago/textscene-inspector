@@ -40,6 +40,15 @@ describe('<TscnCanvas> ref', () => {
     expect(view.current!.editorCamera).toBeNull();
   });
 
+  it('gives the bindings of each editor mode, which the 3D mode summarises by its middle-drag orbit', () => {
+    const view = createRef<CanvasView>();
+    render(<TscnCanvas ref={view} scene={openScene({ source: SCENE, provider: NO_FILES })} />);
+    expect(view.current!.controlsHelp['3D'].summary).toBe(
+      'middle-drag = orbit · shift+wheel = pan · wheel = zoom'
+    );
+    expect(view.current!.controlsHelp['2D'].summary).toBe('drag = pan · wheel = zoom · pinch = zoom');
+  });
+
   it('hands a holder a new view on a mode switch, whose camera is the new mode’s', () => {
     const held: (CanvasView | null)[] = [];
     const hold = (view: CanvasView | null) => void held.push(view);

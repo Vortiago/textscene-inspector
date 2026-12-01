@@ -1,10 +1,10 @@
 /**
- * The viewport's input bindings as data, for the help pill and panel. A row
- * with a `trigger` is held to its resolver by `bindings.test.ts`. This panel is
- * the only list of the bindings: the docs point to it and repeat none.
+ * The editor view's input bindings as data, which `view.controlsHelp` gives a host's help. A row
+ * with a `trigger` is held to its resolver by `controlsHelp.test.ts`. This is the only list of the
+ * bindings: the docs point to it and repeat none.
  */
-import type { FreelookDirection } from '../../editorView/editorKeyBindings.js';
-import type { NavMode, NavModifiers, Projection } from '../../editorView/godotEditorCursor.js';
+import type { FreelookDirection } from './editorKeyBindings.js';
+import type { NavMode, NavModifiers, Projection } from './godotEditorCursor.js';
 
 /**
  * What a row's input resolves to: a navigation mode, or the direction a flight key
@@ -37,13 +37,13 @@ export interface Binding {
 }
 
 /** Bindings for one input device, as the panel groups them. */
-interface BindingGroup {
+export interface BindingGroup {
   readonly device: string;
   readonly bindings: readonly Binding[];
 }
 
 /** What the help surface shows for one viewport mode. */
-interface ControlsHelp {
+export interface ControlsHelp {
   /** The three bindings worth reading at a glance, for the pill. */
   readonly summary: string;
   /** The pill on a touch screen, from the Touch group, since it has no wheel or middle button. */
@@ -273,7 +273,7 @@ const CONTROLS_2D: ControlsHelp = {
   ],
 };
 
-/** The bindings that apply in a viewport mode. */
-export function controlsFor(mode: '2D' | '3D'): ControlsHelp {
-  return mode === '2D' ? CONTROLS_2D : CONTROLS_3D;
-}
+/** The bindings of each editor mode's view. The In-game mode draws as the game does, with none. */
+export type EditorControlsHelp = Readonly<Record<'2D' | '3D', ControlsHelp>>;
+
+export const EDITOR_CONTROLS_HELP: EditorControlsHelp = { '2D': CONTROLS_2D, '3D': CONTROLS_3D };

@@ -14,7 +14,7 @@ import type { ViewStatus } from './viewStatus/viewStatus.js';
 import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from './viewShow/viewShow.js';
 import {
   createEditorCameras,
-  withEditorCamera,
+  withEditorView,
   type EditorViewAnswers,
 } from './editorView/editorCamera/editorCameras.js';
 import { EditorCamerasProvider } from './editorView/editorCamera/EditorCamerasContext.js';
@@ -74,7 +74,7 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
       </TscnSceneProvider>
     );
   render();
-  const answers = withEditorCamera(
+  const answers = withEditorView(
     viewAnswers({
       scene,
       store,

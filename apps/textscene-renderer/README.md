@@ -483,6 +483,10 @@ others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape.
 of freelook: the camera node takes the write. `isAvailable` is `false` in the orthogonal
 projection, which has no freelook. The `TscnCanvas` ref gives `editorCamera` too.
 
+`view.controlsHelp` lists the input bindings of the 3D and 2D modes, for a help panel of your own:
+`view.controlsHelp['3D'].summary` is a one-line summary, `touchSummary` its touch form, and
+`groups` each device's bindings, each an `input` and the `action` it takes.
+
 ### Learn which node a click picked
 
 `onSelect` hears the node a click picks in the 3D mode, and `selected` sets the node the view
@@ -628,7 +632,7 @@ The package exports these names.
 - `TscnCanvas`: the view in React. Its props are `scene` (a `Scene`), the options of `mountScene`
   (`mode`, default `'3D'`, `visible`, `camera`, `selected`, `onSelect`, `show` and
   `onStatusChange`), and `className`. `scene` is required. Its `ref` gives the view's `settled`,
-  `captureImage`, `status` and `editorCamera`. Its unmount ends the view.
+  `captureImage`, `status`, `editorCamera` and `controlsHelp`. Its unmount ends the view.
 - `ResourceProvider` (a type): `loadResource(path, type?)` returns the file as a string or an
   `ArrayBuffer`, or `null` when the file is missing. The optional `watch(listener)` is in "Load a
   file again when it changes".

@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useDismissable } from '../../hooks/useDismissable.js';
 import { useGlobalShortcut } from '../../hooks/useGlobalShortcut.js';
-import { controlsFor } from './bindings.js';
+import type { ControlsHelp } from '../../editorView/controlsHelp.js';
 import styles from './ViewportControlsHelp.module.css';
 
 interface ViewportControlsHelpProps {
   mode: '2D' | '3D';
+  /** The view's bindings for `mode`. */
+  help: ControlsHelp;
 }
 
-export function ViewportControlsHelp({ mode }: ViewportControlsHelpProps) {
+export function ViewportControlsHelp({ mode, help }: ViewportControlsHelpProps) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   const rootRef = useDismissable<HTMLDivElement>(open, close);
-  const { summary, touchSummary, groups } = controlsFor(mode);
+  const { summary, touchSummary, groups } = help;
 
   // `role="dialog"` promises focus inside it. Focus returns to the pill on close.
   const panelRef = useRef<HTMLDivElement>(null);

@@ -173,7 +173,12 @@ export function TscnPreviewShell({
                         <ViewportToolbar view={view} scene={scene} />
                       </div>
                       <PreviewErrorBoundary onViewportErrorChange={setViewportError}>
-                        <ViewportArea scene={scene} viewRef={setView} onStatusChange={heard.onStatusChange} />
+                        <ViewportArea
+                          scene={scene}
+                          controlsHelp={view?.controlsHelp ?? null}
+                          viewRef={setView}
+                          onStatusChange={heard.onStatusChange}
+                        />
                       </PreviewErrorBoundary>
                     </main>
 

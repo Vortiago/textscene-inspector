@@ -4,6 +4,7 @@ import { memo, type Ref } from 'react';
 import { TscnCanvas, type CanvasView } from '../../TscnCanvas.js';
 import type { ViewStatus } from '../../viewStatus/viewStatus.js';
 import type { Scene } from '../../../scene/openScene.js';
+import type { EditorControlsHelp } from '../../editorView/controlsHelp.js';
 import { GameStartNotes } from './GameStartNotes.js';
 import { SwitchTo2DHint } from './SwitchTo2DHint.js';
 import { useViewCamera } from './previewCamera.js';
@@ -12,6 +13,8 @@ import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHe
 
 interface ViewportAreaProps {
   scene: Scene;
+  /** The mounted view's bindings, null until a view mounts. */
+  controlsHelp: EditorControlsHelp | null;
   /** Hears each view's answers as it mounts, and null as it leaves. */
   viewRef: Ref<CanvasView>;
   onStatusChange: (status: ViewStatus) => void;
@@ -20,6 +23,7 @@ interface ViewportAreaProps {
 // A memo: the shell re-renders on each status its view reports, and the canvas would rebuild its tree.
 export const ViewportArea = memo(function ViewportArea({
   scene,
+  controlsHelp,
   viewRef,
   onStatusChange,
 }: ViewportAreaProps) {
@@ -39,17 +43,24 @@ export const ViewportArea = memo(function ViewportArea({
         onStatusChange={onStatusChange}
         ref={viewRef}
       />
-      <ViewportChrome mode={mode} scene={scene} />
+      <ViewportChrome mode={mode} scene={scene} controlsHelp={controlsHelp} />
     </>
   );
 });
 
-function ViewportChrome({ mode, scene }: { mode: ViewportMode; scene: Scene }) {
+interface ViewportChromeProps {
+  mode: ViewportMode;
+  scene: Scene;
+  controlsHelp: EditorControlsHelp | null;
+}
+
+function ViewportChrome({ mode, scene, controlsHelp }: ViewportChromeProps) {
   if (mode === 'in-game') return <GameStartNotes scene={scene} />;
-  if (mode === '2D') return <ViewportControlsHelp mode="2D" />;
+  const help = controlsHelp && <ViewportControlsHelp mode={mode} help={controlsHelp[mode]} />;
+  if (mode === '2D') return help;
   return (
     <>
-      <ViewportControlsHelp mode="3D" />
+      {help}
       <SwitchTo2DHint scene={scene} />
     </>
   );
