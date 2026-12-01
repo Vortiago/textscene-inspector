@@ -550,6 +550,9 @@ export class TscnParserCore {
         return;
       }
 
+      // Read before `i` steps back to reread the line from the heading.
+      const afterEquals = lineStarts[i]! + column + line.indexOf('=') + 1;
+      const fromLine = i;
       const headingAt = headingAfterValue(written.value);
       const property =
         headingAt === null ? written : { ...written, value: trimEndSpace(written.value.slice(0, headingAt)) };
@@ -559,8 +562,7 @@ export class TscnParserCore {
       }
 
       if (currentHeading) {
-        if (!headings.isStopped())
-          refuseFirstToken(property.key, lineStarts[i]! + column + line.indexOf('=') + 1, i);
+        if (!headings.isStopped()) refuseFirstToken(property.key, afterEquals, fromLine);
         const scanState = scanValueChunk(property.value, INITIAL_SCAN_STATE);
         const awaitsValue = property.value === '';
         if (awaitsValue || isIncompleteState(scanState)) {

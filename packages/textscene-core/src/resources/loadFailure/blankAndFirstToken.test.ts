@@ -105,3 +105,15 @@ describe('the token after `=`, as Godot 4.6.3 reads it', () => {
     expect(stopOf(`${HEADER}${SUB}a = ${token}\n\n${ROOT}\n`)).toBe(godot?.replace('@', '3') ?? null);
   });
 });
+
+// The line above holds a heading at the `=` column, so a read from the wrong line stops the load.
+const VALUE_THEN_HEADING = [
+  `${HEADER}[node name="Root" type="Node2D"]\nposition = Vector2(1, 2) [node name="B" type="Node2D" parent="."]\n`,
+  `${HEADER}${SUB}abcdefghijklmnop = 1 ${ROOT}\n`,
+];
+
+describe('the token after `=` before a heading on its line, as Godot 4.6.3 loads it', () => {
+  it.each(VALUE_THEN_HEADING)('reads the token on its own line in %j', (scene) => {
+    expect(stopOf(scene)).toBeNull();
+  });
+});
