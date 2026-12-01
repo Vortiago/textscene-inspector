@@ -3,16 +3,15 @@ import { useSceneTreeSubscription } from '../../currentCamera.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { ParseResult } from '../../../scene/parseScene.js';
 import type { Scene } from '../../../scene/openScene.js';
-import { ROOT_WINDOW_PATH } from '../../../scene/nodePathWalk.js';
 import * as logger from '../../../logger.js';
 import { perObject } from '../../../utils/perObject.js';
 
 /** An async read of the scene from its root node, such as a count or a class walk. */
 type SceneRead<T> = (root: NodeHandle) => Promise<T>;
 
-/** The root window's one child. Null before the host has sent a scene. */
+/** Null before the host has sent a scene. */
 function sceneRootOf(scene: Scene): NodeHandle | null {
-  return scene.getNodeOrNull(ROOT_WINDOW_PATH)?.getChildren()[0] ?? null;
+  return scene.getNodeOrNull('.');
 }
 
 /** The answer of `read` and the text it read, the last that landed for this scene. */

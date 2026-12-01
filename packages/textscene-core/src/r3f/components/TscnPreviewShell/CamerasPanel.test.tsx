@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { CamerasPanel } from './CamerasPanel';
 import { TestPreviewCamera } from './previewCamera.testkit';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
 import { createEditorCameras } from '../../editorView/editorCamera/editorCameras';
 import { PreviewViewProvider } from './previewView';
 import type { SceneValue } from '../../../scene/variant';
@@ -70,16 +69,14 @@ function renderPanel(source = SCENE, files: Record<string, string> = {}, preview
   const provider = { loadResource: async (path: string) => files[path] ?? null };
   const scene = openScene({ source, provider, rootScenePath: 'res://main.tscn' });
   render(
-    <HierarchyProvider value={{ sceneGraph: scene.written(), panelId: 'cams-test', scene }}>
-      <TestPreviewCamera initialCamera={previewedCameraPath}>
-        <ViewportModeProvider>
-          <FakeView>
-            <Probe />
-            <CamerasPanel />
-          </FakeView>
-        </ViewportModeProvider>
-      </TestPreviewCamera>
-    </HierarchyProvider>
+    <TestPreviewCamera initialCamera={previewedCameraPath}>
+      <ViewportModeProvider>
+        <FakeView>
+          <Probe />
+          <CamerasPanel scene={scene} />
+        </FakeView>
+      </ViewportModeProvider>
+    </TestPreviewCamera>
   );
   return scene;
 }

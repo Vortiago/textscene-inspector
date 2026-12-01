@@ -65,6 +65,15 @@ export function useUndrawnNode(livePath: string): UndrawnNode | null {
   return useHeardSelection(store, (status) => (status ? undrawnNodeAt(status.undrawn, livePath) : null));
 }
 
+/** The count of the view's last settle, held while it settles again after an edit. */
+export function useHeardScriptedNodeCount(): number {
+  const store = useContext(PreviewViewStatusContext);
+  const count = useHeardSelection(store, (status) => status?.settled?.scriptedNodeCount ?? null);
+  const [held, setHeld] = useState(0);
+  if (count !== null && count !== held) setHeld(count);
+  return count ?? held;
+}
+
 /** The 3D canvas's freelook, as the shell's view last reported it, or null with none. */
 export function useHeardFreelook(): ViewFreelook | null {
   const store = useContext(PreviewViewStatusContext);

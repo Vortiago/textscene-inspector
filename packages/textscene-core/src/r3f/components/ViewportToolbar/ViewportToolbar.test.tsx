@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { SHOW_STORAGE_KEYS, ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
+import { openScene, type Scene } from '../../../scene/openScene';
 import type { CanvasView } from '../../TscnCanvas';
 import { fakeEditorView } from '../../testing/fakeEditorCamera';
 import { TestPreviewCamera } from '../TscnPreviewShell/previewCamera.testkit';
@@ -18,7 +18,7 @@ import { openDisplayMenu } from './DisplayMenu.testkit';
 function renderToolbar(initialMode?: '2D' | '3D', initialShowCollisions?: boolean) {
   return render(
     <ViewportModeProvider initialMode={initialMode} initialShow={{ collisions: initialShowCollisions }}>
-      <ViewportToolbar view={null} />
+      <ViewportToolbar view={null} scene={null} />
     </ViewportModeProvider>
   );
 }
@@ -143,38 +143,43 @@ function editorView(): { view: ToolbarView; calls: string[] } {
   };
 }
 
-/** Mounts with the camera and hierarchy contexts that Reset Camera needs. */
+function loadedScene(): Scene {
+  return openScene({
+    source: '[gd_scene format=3]\n\n[node name="Main" type="Node3D"]\n',
+    provider: { loadResource: async () => null },
+  });
+}
+
+/** Mounts with the camera context and the scene that Reset Camera needs. */
 function renderWithChrome({
   mode = '3D' as '2D' | '3D',
-  sceneGraph = {} as unknown,
+  scene = loadedScene() as Scene | null,
   view = editorView().view as ToolbarView | null,
   previewedCameraPath = null as string | null,
 } = {}) {
   return render(
-    <HierarchyProvider value={{ sceneGraph: sceneGraph as never, panelId: 'p' }}>
-      <ViewportModeProvider initialMode={mode}>
-        <TestPreviewCamera initialCamera={previewedCameraPath}>
-          <ViewportToolbar view={view} />
-        </TestPreviewCamera>
-      </ViewportModeProvider>
-    </HierarchyProvider>
+    <ViewportModeProvider initialMode={mode}>
+      <TestPreviewCamera initialCamera={previewedCameraPath}>
+        <ViewportToolbar view={view} scene={scene} />
+      </TestPreviewCamera>
+    </ViewportModeProvider>
   );
 }
 
 describe('ViewportToolbar — Reset Camera', () => {
   it('shows an enabled Reset Camera in 3D when a scene is loaded', () => {
-    renderWithChrome({ mode: '3D', sceneGraph: {} });
+    renderWithChrome({ mode: '3D' });
     const btn = screen.getByTestId('reset-camera-button') as HTMLButtonElement;
     expect(btn.disabled).toBe(false);
   });
 
   it('disables Reset Camera when no scene is loaded', () => {
-    renderWithChrome({ mode: '3D', sceneGraph: null });
+    renderWithChrome({ mode: '3D', scene: null });
     expect((screen.getByTestId('reset-camera-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('hides Reset Camera entirely in 2D overlay mode', () => {
-    renderWithChrome({ mode: '2D', sceneGraph: {} });
+    renderWithChrome({ mode: '2D' });
     expect(screen.queryByTestId('reset-camera-button')).toBeNull();
   });
 
@@ -204,19 +209,19 @@ describe('ViewportToolbar — Screenshot', () => {
   it.each(['3D', '2D'] as const)(
     'shows an enabled Screenshot button in %s when a scene is loaded',
     (mode) => {
-      renderWithChrome({ mode, sceneGraph: {}, view: settledView() });
+      renderWithChrome({ mode, view: settledView() });
       const btn = screen.getByTestId('screenshot-button') as HTMLButtonElement;
       expect(btn.disabled).toBe(false);
     }
   );
 
   it('disables Screenshot when no scene is loaded', () => {
-    renderWithChrome({ mode: '3D', sceneGraph: null, view: settledView() });
+    renderWithChrome({ mode: '3D', scene: null, view: settledView() });
     expect((screen.getByTestId('screenshot-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('hides Screenshot while no view is mounted', () => {
-    renderWithChrome({ mode: '3D', sceneGraph: {}, view: null });
+    renderWithChrome({ mode: '3D', view: null });
     expect(screen.queryByTestId('screenshot-button')).toBeNull();
   });
 
@@ -224,7 +229,7 @@ describe('ViewportToolbar — Screenshot', () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     const createSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    renderWithChrome({ mode: '3D', sceneGraph: {}, view: settledView() });
+    renderWithChrome({ mode: '3D', view: settledView() });
 
     fireEvent.click(screen.getByTestId('screenshot-button'));
     await vi.waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
@@ -241,7 +246,7 @@ describe('ViewportToolbar — Screenshot', () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
     const revokeSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    renderWithChrome({ mode: '3D', sceneGraph: {}, view: settledView() });
+    renderWithChrome({ mode: '3D', view: settledView() });
 
     fireEvent.click(screen.getByTestId('screenshot-button'));
     await vi.waitFor(() => expect(clickSpy).toHaveBeenCalledTimes(1));
@@ -266,7 +271,7 @@ describe('ViewportToolbar — Screenshot', () => {
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:shot');
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
-    renderWithChrome({ mode: '3D', sceneGraph: {}, view });
+    renderWithChrome({ mode: '3D', view });
     const button = screen.getByTestId('screenshot-button') as HTMLButtonElement;
 
     fireEvent.click(button);

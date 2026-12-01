@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useSyncExternalStore } from 'react';
 import {
   useViewportMode,
   FRAME_ON_OPEN_STORAGE_KEY,
@@ -8,14 +8,9 @@ import {
 } from '../ViewportMode/ViewportModeContext.js';
 import type { ViewportMode } from '../../viewportMode.js';
 import { RUNNING_GAME_SHOW, type ViewShow } from '../../viewShow/viewShow.js';
-import { useOptionalHierarchy } from '../../contexts/HierarchyContext.js';
 import { writePersisted } from '../../hooks/usePersistedState.js';
-import { useLiveSceneNodes } from '../../useLiveSceneTree.js';
-import {
-  PREVIEW_ENVIRONMENT_YIELD_TYPE,
-  PREVIEW_SUN_YIELD_TYPE,
-  YIELDS_A_PREVIEW,
-} from '../../preview/godotPreviewLighting.js';
+import type { Scene } from '../../../scene/openScene.js';
+import { useScenePreviewYield } from './scenePreviewYield.js';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
 import type { CanvasView } from '../../TscnCanvas.js';
 import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
@@ -139,23 +134,28 @@ function download(file: Blob, filename: string): void {
 export interface ViewportToolbarProps {
   /** Null while no view is mounted. The camera buttons move its editor camera. */
   view: Pick<CanvasView, 'captureImage' | 'settled' | 'editorCamera'> | null;
+  /** Null before the host sends one. The preview toggles read its nodes. */
+  scene: Scene | null;
 }
 
-export function ViewportToolbar({ view }: ViewportToolbarProps) {
+const NO_SUBSCRIPTION = () => () => {};
+
+function useHasParsedScene(scene: Scene | null): boolean {
+  return useSyncExternalStore(scene?.subscribe ?? NO_SUBSCRIPTION, () => scene?.parse().sceneGraph != null);
+}
+
+export function ViewportToolbar({ view, scene }: ViewportToolbarProps) {
   const { mode, setMode, show, setShow, frameOnOpen, setFrameOnOpen } = useViewportMode();
   // Both: the view's camera follows a mode switch one render after the toolbar does.
   const camera = mode === '3D' && view?.editorCamera?.type === 'Camera3D' ? view.editorCamera : null;
   const freelook = useHeardFreelook();
   const preview = usePreviewCamera();
   const isPreviewing = (preview?.camera ?? null) !== null;
-  const hierarchy = useOptionalHierarchy();
-  const sceneLoaded = Boolean(hierarchy?.sceneGraph);
+  const sceneLoaded = useHasParsedScene(scene);
 
   // Godot disables a preview button, with the reason in its label, once the
   // scene supplies its own, so no preview doubles the scene's light (ADR-0025).
-  const yielding = useLiveSceneNodes(YIELDS_A_PREVIEW);
-  const sceneHasSun = yielding.some((entry) => entry.node.type === PREVIEW_SUN_YIELD_TYPE);
-  const sceneHasEnvironment = yielding.some((entry) => entry.node.type === PREVIEW_ENVIRONMENT_YIELD_TYPE);
+  const { sceneHasSun, sceneHasEnvironment } = useScenePreviewYield(scene);
 
   const [isCapturing, setIsCapturing] = useState(false);
   function handleScreenshot() {

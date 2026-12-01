@@ -1,13 +1,13 @@
-import { useOptionalHierarchy } from '../../contexts/HierarchyContext.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
+import type { Scene } from '../../../scene/openScene.js';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
 import { useSceneRead } from './sceneRead.js';
 import styles from './TscnPreviewShell.module.css';
 
 /** CanvasItem content renders only in the 2D workspace, so the 3D one shows a hint. */
-export function SwitchTo2DHint() {
+export function SwitchTo2DHint({ scene }: { scene: Scene }) {
   const { setMode } = useViewportMode();
-  const has2DContent = useSceneRead(useOptionalHierarchy()?.scene, holdsCanvasItem) === true;
+  const has2DContent = useSceneRead(scene, holdsCanvasItem) === true;
   if (!has2DContent) return null;
   return (
     <button

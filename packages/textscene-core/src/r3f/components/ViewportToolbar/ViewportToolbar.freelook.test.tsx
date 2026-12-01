@@ -26,6 +26,7 @@ function renderToolbar({
               settled: new Promise(() => {}),
               captureImage: () => new Promise(() => {}),
             }}
+            scene={null}
           />
         </TestPreviewCamera>
       </PreviewViewStatusProvider>

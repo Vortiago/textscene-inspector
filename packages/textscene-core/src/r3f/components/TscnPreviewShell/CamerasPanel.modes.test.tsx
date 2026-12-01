@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { CamerasPanel } from './CamerasPanel';
 import { PreviewCameraProvider, usePreviewCamera } from './previewCamera';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
 import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportModeContext';
 import type { ViewportMode } from '../../viewportMode';
 import { openScene, type Scene } from '../../../scene/openScene';
@@ -42,14 +41,12 @@ function Probe() {
 async function renderPanel(mode: ViewportMode, source = SCENE): Promise<Scene> {
   const scene = openScene({ source, provider });
   render(
-    <HierarchyProvider value={{ sceneGraph: scene.written(), panelId: 'cams-in-game', scene }}>
-      <PreviewCameraProvider scene={scene}>
-        <ViewportModeProvider initialMode={mode}>
-          <Probe />
-          <CamerasPanel />
-        </ViewportModeProvider>
-      </PreviewCameraProvider>
-    </HierarchyProvider>
+    <PreviewCameraProvider scene={scene}>
+      <ViewportModeProvider initialMode={mode}>
+        <Probe />
+        <CamerasPanel scene={scene} />
+      </ViewportModeProvider>
+    </PreviewCameraProvider>
   );
   // Each row waits on its `is_class` read: every camera of these scenes has a row once the reads land.
   const editorRows = mode === 'in-game' ? 0 : 1;

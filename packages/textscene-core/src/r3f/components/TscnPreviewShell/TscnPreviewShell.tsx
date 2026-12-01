@@ -170,10 +170,10 @@ export function TscnPreviewShell({
                     <main className={styles.center} aria-label="Viewport" ref={viewArea}>
                       {/* Over the viewport, not the header: .viewportToolbarOverlay says why. */}
                       <div className={styles.viewportToolbarOverlay} data-testid="viewport-toolbar-overlay">
-                        <ViewportToolbar view={view} />
+                        <ViewportToolbar view={view} scene={scene} />
                       </div>
                       <PreviewErrorBoundary onViewportErrorChange={setViewportError}>
-                        <ViewportArea viewRef={setView} onStatusChange={heard.onStatusChange} />
+                        <ViewportArea scene={scene} viewRef={setView} onStatusChange={heard.onStatusChange} />
                       </PreviewErrorBoundary>
                     </main>
 
@@ -218,6 +218,7 @@ export function TscnPreviewShell({
                           <MasterDetailHandle value={treeShare} setValue={setTreeShare} />
 
                           <DetailTabs
+                            scene={scene}
                             activeTab={activeTab}
                             setActiveTab={setActiveTab}
                             animationTabVisible={animationTabVisible}
