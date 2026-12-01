@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import * as logger from '../../../logger.js';
-import { getAncestorPaths } from '../../../utils/nodePath.js';
 import { useHierarchy } from '../../contexts/HierarchyContext.js';
 import { useExpandedPaths, useExpandedRowActions } from '../TscnPreviewShell/expandedRows.js';
 import { useSelectPath, useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
@@ -44,7 +43,7 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
 
   const [searchTerm, setSearchTerm] = useState('');
   const listedRows = useMemo(() => rowsOf(root), [root]);
-  const listedPaths = useMemo(() => new Set(listedRows.map((row) => row.path)), [listedRows]);
+  const rowsByPath = useMemo(() => new Map(listedRows.map((row) => [row.path, row])), [listedRows]);
 
   const term = searchTerm.trim().toLowerCase();
 
@@ -52,12 +51,10 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
   const matchingPaths = useMemo<ReadonlySet<string> | null>(() => {
     if (!term) return null;
     const found = new Set<string>();
-    for (const { name, type, path } of listedRows) {
+    for (const { name, type, path, ancestorPaths } of listedRows) {
       if (!name.toLowerCase().includes(term) && !type.toLowerCase().includes(term)) continue;
       found.add(path);
-      for (let slash = path.lastIndexOf('/'); slash > 0; slash = path.lastIndexOf('/', slash - 1)) {
-        found.add(path.slice(0, slash));
-      }
+      ancestorPaths.forEach((ancestor) => found.add(ancestor));
     }
     return found;
   }, [term, listedRows]);
@@ -121,9 +118,9 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
           if (expanded === 'true') {
             if (path) expandedRows.toggle(path);
           } else if (path) {
-            // The parent is the nearest ancestor path, not TreeNode's private DOM
+            // The parent is the nearest ancestor row, not TreeNode's private DOM
             // nesting. A root row has none.
-            const parentPath = getAncestorPaths(path).pop();
+            const parentPath = rowsByPath.get(path)?.ancestorPaths.at(-1);
             if (parentPath) {
               focusAndSelect(allRows.find((row) => nodePathFor(row) === parentPath));
             }
@@ -142,15 +139,15 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
           break;
       }
     },
-    [selectPath, expandedRows]
+    [selectPath, expandedRows, rowsByPath]
   );
 
   // The selected row is the tab stop only while it renders. Otherwise the root row is, or Tab skips the tree.
+  const selectedRow = selectedNodePath === null ? undefined : rowsByPath.get(selectedNodePath);
   const selectedRowRendered =
-    selectedNodePath !== null &&
-    listedPaths.has(selectedNodePath) &&
-    matches(selectedNodePath) &&
-    getAncestorPaths(selectedNodePath).every((p) => expandedPaths.has(p));
+    selectedRow !== undefined &&
+    matches(selectedRow.path) &&
+    selectedRow.ancestorPaths.every((path) => expandedPaths.has(path));
 
   const hasNodes = (sceneGraph?.scenes.get(sceneGraph.rootScene)?.nodes.length ?? 0) > 0;
   if (read && 'failure' in read) {

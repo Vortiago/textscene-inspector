@@ -6,7 +6,7 @@ import type { ViewStatus } from '../../viewStatus/viewStatus.js';
 import type { Scene } from '../../../scene/openScene.js';
 import { GameStartNotes } from './GameStartNotes.js';
 import { SwitchTo2DHint } from './SwitchTo2DHint.js';
-import { usePreviewCamera, viewCameraOf } from './previewCamera.js';
+import { useViewCamera } from './previewCamera.js';
 import { useOutlinedNode, usePreviewSelection } from './previewSelection.js';
 import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHelp.js';
 
@@ -24,7 +24,7 @@ export const ViewportArea = memo(function ViewportArea({
   onStatusChange,
 }: ViewportAreaProps) {
   const { mode, show } = useViewportMode();
-  const camera = viewCameraOf(usePreviewCamera()?.camera ?? null);
+  const camera = useViewCamera(scene);
   const selection = usePreviewSelection();
   const outlined = useOutlinedNode();
   // The view reads the shell's providers: a `scene` prop would mount a second selection and pass.

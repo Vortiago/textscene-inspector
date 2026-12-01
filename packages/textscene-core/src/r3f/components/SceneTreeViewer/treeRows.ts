@@ -1,6 +1,5 @@
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import { isNodeHandle } from '../../../scene/nodeMethods.js';
-import { livePathOf } from '../../../scene/nodePathWalk.js';
 
 /** The classes that have the eye (scene_tree_editor.cpp:608). */
 export type VisibilityChain = 'Node3D' | 'CanvasItem' | 'CanvasLayer' | 'Window';
@@ -10,6 +9,8 @@ export interface TreeRow {
   readonly node: NodeHandle;
   /** The live path the selection names: `Main/Player`. */
   readonly path: string;
+  /** The live path of each ancestor row, root first. */
+  readonly ancestorPaths: readonly string[];
   readonly name: string;
   readonly type: string;
   readonly chain: VisibilityChain | null;
@@ -21,8 +22,9 @@ export interface TreeRow {
 
 const CHAINS: readonly VisibilityChain[] = ['Node3D', 'CanvasItem', 'CanvasLayer', 'Window'];
 
+/** The scene's root node is the root window's child, so its live path is its name. */
 function treeRowsOf(root: NodeHandle): Promise<TreeRow> {
-  return rowOf({ root, editableOwners: new Map(), classes: new Map() }, root);
+  return rowOf({ root, editableOwners: new Map(), classes: new Map() }, root, [], root.name);
 }
 
 /** The dock's rows from the scene's root node, or why they did not read while the nodes stay in the tree. */
@@ -58,21 +60,30 @@ interface ClassAnswers {
   readonly isViewport: boolean;
 }
 
-async function rowOf(walk: RowWalk, node: NodeHandle): Promise<TreeRow> {
+async function rowOf(
+  walk: RowWalk,
+  node: NodeHandle,
+  ancestorPaths: readonly string[],
+  path: string
+): Promise<TreeRow> {
   const [{ chain, isViewport }, sceneFilePath, children] = await Promise.all([
     classAnswersOf(walk, node),
     node === walk.root ? '' : node.get('scene_file_path'),
     listedChildrenOf(walk, node),
   ]);
+  const childAncestorPaths = [...ancestorPaths, path];
   return {
     node,
-    path: livePathOf(node.path),
+    path,
+    ancestorPaths,
     name: node.name,
     type: node.type,
     chain,
     isViewport,
     sceneFilePath: typeof sceneFilePath === 'string' ? sceneFilePath : '',
-    children: await Promise.all(children.map((child) => rowOf(walk, child))),
+    children: await Promise.all(
+      children.map((child) => rowOf(walk, child, childAncestorPaths, `${path}/${child.name}`))
+    ),
   };
 }
 

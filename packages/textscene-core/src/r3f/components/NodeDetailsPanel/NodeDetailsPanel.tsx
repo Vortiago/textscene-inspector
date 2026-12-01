@@ -3,7 +3,7 @@ import { useHierarchy } from '../../contexts/HierarchyContext.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useUndrawnNode } from '../TscnPreviewShell/previewViewStatus.js';
-import { absolutePathOf, liveNodePathOf, ROOT_WINDOW_PATH } from '../../../scene/nodePathWalk.js';
+import { livePathOf, nodeAtLivePath } from '../TscnPreviewShell/rootWindow.js';
 import { spelledLiveNodePath } from '../../../utils/nodePath.js';
 import { PropertySection } from './PropertySection.js';
 import { useInspection } from './inspection.js';
@@ -18,7 +18,7 @@ export function NodeDetailsPanel({ onCopyNodePath }: NodeDetailsPanelProps) {
   const path = useSelectedPath();
   const { scene } = useHierarchy();
   const preview = usePreviewCamera();
-  const node = path === null ? null : (scene?.getNodeOrNull(absolutePathOf(path)) ?? null);
+  const node = path === null || !scene ? null : nodeAtLivePath(scene, path);
   const inspection = useInspection(scene, node);
   const undrawn = useUndrawnNode(path ?? '');
 
@@ -31,6 +31,8 @@ export function NodeDetailsPanel({ onCopyNodePath }: NodeDetailsPanelProps) {
   }
 
   const parent = node.getParent();
+  // The root node's parent is the root window, which the panel does not name.
+  const isRootNode = !parent?.getParent();
   const isPreviewed = preview?.camera === path;
 
   return (
@@ -67,10 +69,10 @@ export function NodeDetailsPanel({ onCopyNodePath }: NodeDetailsPanelProps) {
             </button>
           )}
         </div>
-        {parent && parent.path !== ROOT_WINDOW_PATH && (
+        {parent && !isRootNode && (
           <div className={styles.row}>
             <span className={styles.label}>Parent:</span>
-            <span className={styles.value}>{liveNodePathOf(parent.path)}</span>
+            <span className={styles.value}>{livePathOf(parent)}</span>
           </div>
         )}
         {inspection && inspection.instancedScene !== null && (

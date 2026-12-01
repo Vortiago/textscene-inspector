@@ -1,6 +1,15 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { absolutePathOf } from '../../../scene/nodePathWalk.js';
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
+import { useSceneTreeSubscription } from '../../currentCamera.js';
 import type { Scene } from '../../../scene/openScene.js';
+import { nodeAtLivePath } from './rootWindow.js';
 
 /** The Camera3D the shell's 3D view looks through, which the shell hands the view as `camera`. */
 export interface PreviewCamera {
@@ -37,10 +46,9 @@ export function PreviewCameraProvider({ scene, initialCamera = null, children }:
 function useEndOnLeave(scene: WatchedScene, camera: string | null, setCamera: (camera: null) => void): void {
   useEffect(() => {
     if (camera === null) return undefined;
-    const path = absolutePathOf(camera);
-    let hadNode = scene.getNodeOrNull(path) !== null;
+    let hadNode = nodeAtLivePath(scene, camera) !== null;
     return scene.observe(null, () => {
-      if (scene.getNodeOrNull(path) !== null) hadNode = true;
+      if (nodeAtLivePath(scene, camera) !== null) hadNode = true;
       else if (hadNode) setCamera(null);
     });
   }, [scene, camera, setCamera]);
@@ -51,7 +59,10 @@ export function usePreviewCamera(): PreviewCamera | null {
   return useContext(PreviewCameraContext);
 }
 
-/** The view's `camera`: the absolute path of the previewed Camera3D, or null for the editor camera. */
-export function viewCameraOf(camera: string | null): string | null {
-  return camera === null ? null : absolutePathOf(camera);
+/** The view's `camera`: the previewed Camera3D's `get_path`, null for the editor camera or until it enters. */
+export function useViewCamera(scene: Scene): string | null {
+  const camera = usePreviewCamera()?.camera ?? null;
+  return useSyncExternalStore(useSceneTreeSubscription(scene), () =>
+    camera === null ? null : (nodeAtLivePath(scene, camera)?.path ?? null)
+  );
 }

@@ -2,12 +2,12 @@ import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
 
 /** The root window, the parent of the scene's root node. Null before the host has sent a scene. */
-function rootWindowOf(scene: Scene): NodeHandle | null {
+function rootWindowOf(scene: Pick<Scene, 'getNodeOrNull'>): NodeHandle | null {
   return scene.getNodeOrNull('.')?.getParent() ?? null;
 }
 
 /** `get_node` from the root window, as a live path names a node relative to it. Null for no node. */
-export function nodeAtLivePath(scene: Scene, livePath: string): NodeHandle | null {
+export function nodeAtLivePath(scene: Pick<Scene, 'getNodeOrNull'>, livePath: string): NodeHandle | null {
   return rootWindowOf(scene)?.getNodeOrNull(livePath) ?? null;
 }
 
