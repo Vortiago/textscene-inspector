@@ -107,6 +107,31 @@
       }
     }
   },
+  "compatibility-sun-shadows": {
+    "drawCalls": 198,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 27,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 26,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 144,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "glow": {
     "drawCalls": 16,
     "steps": {
