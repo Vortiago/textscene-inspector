@@ -637,7 +637,7 @@ The package exports these names.
   `ArrayBuffer`, or `null` when the file is missing. The optional `watch(listener)` is in "Load a
   file again when it changes".
 - `mountScene(element, scene, options?)`: mounts the view with no React code of the page's own,
-  and returns a `View`: `settled`, `captureImage`, `status`, `editorCamera`, `update` and
+  and returns a `View`: `settled`, `captureImage`, `status`, `editorCamera`, `controlsHelp`, `update` and
   `dispose`. See "Mount the view with no React code" and "Move the editor camera".
 - `View` and `ViewOptions` (types): what `mountScene` returns, and the options of `mountScene` and
   `update`: `mode` (default `'in-game'`), `visible` (default `true`), `camera` (default `null`),
