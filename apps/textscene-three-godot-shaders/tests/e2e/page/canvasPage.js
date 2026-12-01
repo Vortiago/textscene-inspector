@@ -10,7 +10,6 @@ import {
   DEFAULT_CANVAS_SHADER,
   directionalLightRow,
   itemLightBitsIn,
-  Light2DBlendMode,
   meshConstants,
   ninePatchInstanceData,
   pointLightRow,
@@ -157,12 +156,15 @@ function multiplied(a, b) {
   };
 }
 
+/** `Light2D::BlendMode` by its scene name. */
+const BLEND_MODES = { add: 0, sub: 1, mix: 2 };
+
 /** A light's `light_array` row, as `canvas_render_items` fills it on a canvas of `canvasTransform`. */
 function lightRow(light, canvasTransform, atlas) {
   const values = {
     color: rgba(light.color),
     energy: light.energy,
-    blendMode: Light2DBlendMode[light.blendMode.toUpperCase()],
+    blendMode: BLEND_MODES[light.blendMode],
     shadowFilter: 0,
     height: light.height,
   };

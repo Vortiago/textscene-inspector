@@ -25,7 +25,6 @@ export {
   hasDirectionalSoftShadowAngle,
   installGodotShading,
   itemLightBitsIn,
-  Light2DBlendMode,
   meshConstants,
   NINE_PATCH_AXIS_MODES,
   ninePatchInstanceData,
