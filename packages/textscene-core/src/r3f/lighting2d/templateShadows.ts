@@ -21,6 +21,7 @@ import type { CanvasLightDeclaration } from './itemLightList.js';
 import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
 import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
+import { beginStep, drawsWithout, endStep } from '../frameProfile/frameProfile.js';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
@@ -64,7 +65,7 @@ export class TemplateShadows {
     casters: readonly ShadowCaster[],
     size: number
   ): void {
-    const shadowed = this.litDraws.size > 0 ? shadowedLights(lights, view) : [];
+    const shadowed = this.isRead(gl) ? shadowedLights(lights, view) : [];
     if (shadowed.length === 0) {
       this.rows.clear();
       this.drawnKey = null;
@@ -76,7 +77,9 @@ export class TemplateShadows {
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
     const atlas = this.atlasOf(size);
+    beginStep(gl, '2D shadow atlas');
     const shadows = drawAtlas(gl, atlas, inputs);
+    endStep(gl, '2D shadow atlas');
     this.rows = new Map(
       shadowed.map(({ ordinal, light }, index) => [
         ordinal,
@@ -86,6 +89,11 @@ export class TemplateShadows {
     this.readAtlas(atlas.texture, size);
     this.nextKey = this.drawnKey ?? { numbers: [], geometries: [] };
     this.drawnKey = key;
+  }
+
+  /** Whether a lit draw reads the atlas, unless a recording measures the frame without shadows. */
+  private isRead(gl: THREE.WebGLRenderer): boolean {
+    return this.litDraws.size > 0 && !drawsWithout(gl, 'shadows');
   }
 
   dispose(): void {

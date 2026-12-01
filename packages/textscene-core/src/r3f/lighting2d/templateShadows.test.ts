@@ -7,6 +7,7 @@ import type { CanvasLightDeclaration } from './itemLightList';
 import type { ShadowedLight } from './lightRows';
 import type { ShadowCaster } from './shadowCasterRegistry';
 import { TemplateShadows } from './templateShadows';
+import * as frameProfile from '../frameProfile/frameProfile';
 
 const GL = {} as THREE.WebGLRenderer;
 const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 100 }, viewport: undefined };
@@ -67,6 +68,25 @@ describe('TemplateShadows', () => {
     shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
     expect(drawPositional).not.toHaveBeenCalled();
     expect(shadows.atlasRead.texture).toBeNull();
+  });
+
+  it('draws no atlas and binds none while a recording draws without shadows', () => {
+    vi.spyOn(frameProfile, 'drawsWithout').mockReturnValue(true);
+    const shadows = shadowsDrawn();
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    expect([drawPositional.mock.calls.length, shadows.rowOf(0), shadows.atlasRead.texture]).toEqual([
+      0,
+      null,
+      null,
+    ]);
+  });
+
+  it('times the atlas draw as its own step', () => {
+    const steps: string[] = [];
+    vi.spyOn(frameProfile, 'beginStep').mockImplementation((_gl, step) => void steps.push(`+${step}`));
+    vi.spyOn(frameProfile, 'endStep').mockImplementation((_gl, step) => void steps.push(`-${step}`));
+    shadowsDrawn().draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    expect(steps).toEqual(['+2D shadow atlas', '-2D shadow atlas']);
   });
 
   it("draws the atlas again when a light's rect moves with no other number", () => {
