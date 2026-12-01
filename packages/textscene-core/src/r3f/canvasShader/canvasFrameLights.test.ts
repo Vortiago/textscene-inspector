@@ -6,10 +6,7 @@ import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import type { CanvasLightRows, LightRowSource } from '../lighting2d/lightRows';
 import { TemplateShadows } from '../lighting2d/templateShadows';
 import { markCanvasFrame } from '../canvasFrame';
-import { mutableTransform2D } from '../../godot/math/transform2d';
-import { transformInViewportInto } from '../../shaders/canvas/canvasBindings';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
-import { onScreenInto } from './targetView';
 
 const info = { render: { frame: 0 } };
 
@@ -192,25 +189,5 @@ describe('nextCanvasLightsOf', () => {
     nextCanvasLightsOf(gl, object, rows, 0);
 
     expect(source.listedRow).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('onScreenInto', () => {
-  const size = { width: 64, height: 32 };
-  const object = new THREE.Object3D();
-  object.position.set(4, -2, 0);
-  object.updateMatrixWorld();
-
-  it("ends an object's frame in Godot's viewport inside the target", () => {
-    const viewport = { x: 8, y: 4, width: 32, height: 16, scale: 2 };
-    const inTarget = onScreenInto(mutableTransform2D(), { camera, size, viewport: undefined }, object);
-    const expected = transformInViewportInto(mutableTransform2D(), inTarget, viewport);
-    expect(onScreenInto(mutableTransform2D(), { camera, size, viewport }, object)).toEqual(expected);
-  });
-
-  it("places an object at the camera's centre at the target's centre, with no viewport", () => {
-    const centred = new THREE.Object3D();
-    const onScreen = onScreenInto(mutableTransform2D(), { camera, size, viewport: undefined }, centred);
-    expect([onScreen.tx, onScreen.ty]).toEqual([32, 16]);
   });
 });

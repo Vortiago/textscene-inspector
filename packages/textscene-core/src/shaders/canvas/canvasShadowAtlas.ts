@@ -182,8 +182,10 @@ export class CanvasShadowAtlas {
   dispose(): void {
     this.target.depthTexture?.dispose();
     this.target.dispose();
-    this.positional.material.dispose();
-    this.directional.material.dispose();
+    for (const draw of [this.positional, this.directional]) {
+      draw.material.dispose();
+      draw.transforms?.texture.dispose();
+    }
   }
 
   /** Clears the light's two rows to `clear`, and its depth to 1 (`:1086`, `:1162`). */

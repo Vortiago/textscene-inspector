@@ -1,7 +1,7 @@
 [gd_scene format=3]
-; Sprite2Ds with canvas_item shaders under shadowed lights: a PointLight2D with PCF13, a large
-; smooth and a translucent shadow colour, one with no filter, and a DirectionalLight2D with PCF5.
-; Three occluders take each cull mode, and one item's light() writes SHADOW_MODULATE.
+; Variable: a canvas_item shader under shadowed 2D lights, drawn through the canvas template's atlas.
+; Each filter, smooth, shadow colour and cull mode here has its own classic shadow golden and its own
+; canvas-light-shadow-* package scene, so a regression in one of them shows there, not only here.
 
 [ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
 
