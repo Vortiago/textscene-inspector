@@ -11,6 +11,7 @@ import { ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
 import { openScene, type Scene } from '../../../scene/openScene';
 import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import { ViewportToolbar } from './ViewportToolbar';
+import { plainScene } from './ViewportToolbar.testkit';
 import { openDisplayMenu } from './DisplayMenu.testkit';
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };
@@ -37,7 +38,7 @@ function sceneWith(body: string): Scene {
 function renderWithScene(scene: Scene) {
   const result = render(
     <ViewportModeProvider>
-      <ViewportToolbar view={null} scene={scene} />
+      <ViewportToolbar view={null} scene={scene} hasScene />
     </ViewportModeProvider>
   );
   openDisplayMenu();
@@ -140,7 +141,7 @@ describe('preview lighting toggles', () => {
   it('hides both in 2D — there is no 3D lighting to preview', () => {
     render(
       <ViewportModeProvider initialMode="2D">
-        <ViewportToolbar view={null} scene={null} />
+        <ViewportToolbar view={null} scene={plainScene()} hasScene />
       </ViewportModeProvider>
     );
     // Open, since a closed popover lacks them either way.

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import { useSceneTreeSubscription } from '../../currentCamera.js';
+import { useSceneCameras, useSceneTreeSubscription } from '../../currentCamera.js';
 import type { CameraState } from '../../../scene/viewportCameras.js';
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
@@ -23,17 +23,6 @@ export function useCameraRows(scene: Scene): readonly CameraRow[] | null {
     const kind = kinds.get(state.path);
     return kind ? [{ ...state, ...kind }] : [];
   });
-}
-
-/** A string snapshot, since the scene builds a new map on each read. */
-function useSceneCameras(scene: Scene): ReadonlyMap<string, CameraState> {
-  const snapshot = useSyncExternalStore(useSceneTreeSubscription(scene), () =>
-    JSON.stringify([...scene.cameras().values()])
-  );
-  return useMemo(
-    () => new Map((JSON.parse(snapshot) as CameraState[]).map((camera) => [camera.path, camera])),
-    [snapshot]
-  );
 }
 
 /** Read again only for a new text or a camera that enters or leaves, so a current switch reads nothing. */

@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState } from 'react';
 import {
   useViewportMode,
   FRAME_ON_OPEN_STORAGE_KEY,
@@ -134,24 +134,19 @@ function download(file: Blob, filename: string): void {
 export interface ViewportToolbarProps {
   /** Null while no view is mounted. The camera buttons move its editor camera. */
   view: Pick<CanvasView, 'captureImage' | 'settled' | 'editorCamera'> | null;
-  /** Null before the host sends one. The preview toggles read its nodes. */
-  scene: Scene | null;
+  /** The preview toggles read its nodes. */
+  scene: Scene;
+  /** Whether the scene's text parses, so Reset Camera and Screenshot have a scene to act on. */
+  hasScene: boolean;
 }
 
-const NO_SUBSCRIPTION = () => () => {};
-
-function useHasParsedScene(scene: Scene | null): boolean {
-  return useSyncExternalStore(scene?.subscribe ?? NO_SUBSCRIPTION, () => scene?.parse().sceneGraph != null);
-}
-
-export function ViewportToolbar({ view, scene }: ViewportToolbarProps) {
+export function ViewportToolbar({ view, scene, hasScene }: ViewportToolbarProps) {
   const { mode, setMode, show, setShow, frameOnOpen, setFrameOnOpen } = useViewportMode();
   // Both: the view's camera follows a mode switch one render after the toolbar does.
   const camera = mode === '3D' && view?.editorCamera?.type === 'Camera3D' ? view.editorCamera : null;
   const freelook = useHeardFreelook();
   const preview = usePreviewCamera();
   const isPreviewing = (preview?.camera ?? null) !== null;
-  const sceneLoaded = useHasParsedScene(scene);
 
   // Godot disables a preview button, with the reason in its label, once the
   // scene supplies its own, so no preview doubles the scene's light (ADR-0025).
@@ -200,7 +195,7 @@ export function ViewportToolbar({ view, scene }: ViewportToolbarProps) {
             preview?.endPreview();
             camera.call('reset').catch(warnOfCameraFailure);
           }}
-          disabled={!sceneLoaded}
+          disabled={!hasScene}
           data-testid="reset-camera-button"
           title="End any camera preview and return the editor camera to the default view"
         >
@@ -226,7 +221,7 @@ export function ViewportToolbar({ view, scene }: ViewportToolbarProps) {
           type="button"
           className={styles.resetButton}
           onClick={handleScreenshot}
-          disabled={!sceneLoaded || isCapturing}
+          disabled={!hasScene || isCapturing}
           data-testid="screenshot-button"
           title="Save the current view as a PNG"
         >

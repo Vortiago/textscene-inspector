@@ -6,19 +6,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { SHOW_STORAGE_KEYS, ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
-import { openScene, type Scene } from '../../../scene/openScene';
 import type { CanvasView } from '../../TscnCanvas';
 import { fakeEditorView } from '../../testing/fakeEditorCamera';
 import { TestPreviewCamera } from '../TscnPreviewShell/previewCamera.testkit';
 
 type ToolbarView = Pick<CanvasView, 'settled' | 'captureImage' | 'editorCamera'>;
 import { ViewportToolbar } from './ViewportToolbar';
+import { plainScene } from './ViewportToolbar.testkit';
 import { openDisplayMenu } from './DisplayMenu.testkit';
 
 function renderToolbar(initialMode?: '2D' | '3D', initialShowCollisions?: boolean) {
   return render(
     <ViewportModeProvider initialMode={initialMode} initialShow={{ collisions: initialShowCollisions }}>
-      <ViewportToolbar view={null} scene={null} />
+      <ViewportToolbar view={null} scene={plainScene()} hasScene />
     </ViewportModeProvider>
   );
 }
@@ -143,24 +143,17 @@ function editorView(): { view: ToolbarView; calls: string[] } {
   };
 }
 
-function loadedScene(): Scene {
-  return openScene({
-    source: '[gd_scene format=3]\n\n[node name="Main" type="Node3D"]\n',
-    provider: { loadResource: async () => null },
-  });
-}
-
 /** Mounts with the camera context and the scene that Reset Camera needs. */
 function renderWithChrome({
   mode = '3D' as '2D' | '3D',
-  scene = loadedScene() as Scene | null,
+  hasScene = true,
   view = editorView().view as ToolbarView | null,
   previewedCameraPath = null as string | null,
 } = {}) {
   return render(
     <ViewportModeProvider initialMode={mode}>
       <TestPreviewCamera initialCamera={previewedCameraPath}>
-        <ViewportToolbar view={view} scene={scene} />
+        <ViewportToolbar view={view} scene={plainScene()} hasScene={hasScene} />
       </TestPreviewCamera>
     </ViewportModeProvider>
   );
@@ -174,7 +167,7 @@ describe('ViewportToolbar — Reset Camera', () => {
   });
 
   it('disables Reset Camera when no scene is loaded', () => {
-    renderWithChrome({ mode: '3D', scene: null });
+    renderWithChrome({ mode: '3D', hasScene: false });
     expect((screen.getByTestId('reset-camera-button') as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -216,7 +209,7 @@ describe('ViewportToolbar — Screenshot', () => {
   );
 
   it('disables Screenshot when no scene is loaded', () => {
-    renderWithChrome({ mode: '3D', scene: null, view: settledView() });
+    renderWithChrome({ mode: '3D', hasScene: false, view: settledView() });
     expect((screen.getByTestId('screenshot-button') as HTMLButtonElement).disabled).toBe(true);
   });
 

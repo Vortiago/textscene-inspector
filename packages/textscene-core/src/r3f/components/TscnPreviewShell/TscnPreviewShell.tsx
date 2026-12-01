@@ -170,7 +170,7 @@ export function TscnPreviewShell({
                     <main className={styles.center} aria-label="Viewport" ref={viewArea}>
                       {/* Over the viewport, not the header: .viewportToolbarOverlay says why. */}
                       <div className={styles.viewportToolbarOverlay} data-testid="viewport-toolbar-overlay">
-                        <ViewportToolbar view={view} scene={scene} />
+                        <ViewportToolbar view={view} scene={scene} hasScene={hasScene} />
                       </div>
                       <PreviewErrorBoundary onViewportErrorChange={setViewportError}>
                         <ViewportArea

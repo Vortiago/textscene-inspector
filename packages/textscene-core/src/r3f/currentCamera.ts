@@ -64,11 +64,10 @@ export function useCurrentCameras3D(viewportPaths: readonly string[]): readonly 
 }
 
 /** Each camera of the scene by live path: its viewport, whether it is current, and whether it can be. */
-export function useSceneCameras(): ReadonlyMap<string, CameraState> {
-  const { scene, subscribe } = useCameraSubscription();
+export function useSceneCameras(scene: Scene): ReadonlyMap<string, CameraState> {
   // A string snapshot, since the scene builds a new map on each read.
-  const snapshot = useSyncExternalStore(subscribe, () =>
-    scene ? JSON.stringify([...scene.cameras().values()]) : '[]'
+  const snapshot = useSyncExternalStore(useSceneTreeSubscription(scene), () =>
+    JSON.stringify([...scene.cameras().values()])
   );
   return useMemo(
     () => new Map((JSON.parse(snapshot) as CameraState[]).map((camera) => [camera.path, camera])),

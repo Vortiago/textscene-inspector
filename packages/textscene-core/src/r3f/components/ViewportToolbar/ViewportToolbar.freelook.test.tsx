@@ -5,6 +5,7 @@ import type { ViewportMode } from '../../viewportMode';
 import { fakeEditorView } from '../../testing/fakeEditorCamera';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';
 import { ViewportToolbar } from './ViewportToolbar';
+import { plainScene } from './ViewportToolbar.testkit';
 import { TestPreviewCamera } from '../TscnPreviewShell/previewCamera.testkit';
 
 function renderToolbar({
@@ -26,7 +27,8 @@ function renderToolbar({
               settled: new Promise(() => {}),
               captureImage: () => new Promise(() => {}),
             }}
-            scene={null}
+            scene={plainScene()}
+            hasScene
           />
         </TestPreviewCamera>
       </PreviewViewStatusProvider>

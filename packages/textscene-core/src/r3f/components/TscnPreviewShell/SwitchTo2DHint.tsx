@@ -1,7 +1,7 @@
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import { useSceneRead } from './sceneRead.js';
+import { holdsClassOutsideViewport, useSceneRead } from './sceneRead.js';
 import styles from './TscnPreviewShell.module.css';
 
 /** CanvasItem content renders only in the 2D workspace, so the 3D one shows a hint. */
@@ -21,10 +21,5 @@ export function SwitchTo2DHint({ scene }: { scene: Scene }) {
   );
 }
 
-/** The walk stops at a viewport, whose Controls show only on a surface (ADR-0033). */
-async function holdsCanvasItem(node: NodeHandle): Promise<boolean> {
-  if ((await node.call('is_class', 'CanvasItem')) === true) return true;
-  if ((await node.call('is_class', 'Viewport')) === true) return false;
-  const answers = await Promise.all(node.getChildren().map(holdsCanvasItem));
-  return answers.includes(true);
-}
+// A viewport's Controls show only on a surface (ADR-0033).
+const holdsCanvasItem = (root: NodeHandle) => holdsClassOutsideViewport(root, 'CanvasItem');

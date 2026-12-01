@@ -4,14 +4,24 @@ import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { ParseResult } from '../../../scene/parseScene.js';
 import type { Scene } from '../../../scene/openScene.js';
 import * as logger from '../../../logger.js';
+import { sceneRootOf } from './rootWindow.js';
 import { perObject } from '../../../utils/perObject.js';
 
 /** An async read of the scene from its root node, such as a count or a class walk. */
 type SceneRead<T> = (root: NodeHandle) => Promise<T>;
 
-/** Null before the host has sent a scene. */
-function sceneRootOf(scene: Scene): NodeHandle | null {
-  return scene.getNodeOrNull('.');
+/** Whether the node or one below it is of `className`, stopping at a viewport, whose content draws apart. */
+export async function holdsClassOutsideViewport(node: NodeHandle, className: string): Promise<boolean> {
+  const [isOfClass, isViewport] = await Promise.all([
+    node.call('is_class', className),
+    node.call('is_class', 'Viewport'),
+  ]);
+  if (isOfClass === true) return true;
+  if (isViewport === true) return false;
+  const answers = await Promise.all(
+    node.getChildren().map((child) => holdsClassOutsideViewport(child, className))
+  );
+  return answers.includes(true);
 }
 
 /** The answer of `read` and the text it read, the last that landed for this scene. */

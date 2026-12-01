@@ -213,13 +213,17 @@ async function matchesQuery(child: NodeHandle, { pattern, type }: ChildQuery): P
 
 /** node.cpp:2006-2040: an unowned child is skipped with all below it when only owned nodes count. */
 async function findChildren(node: NodeHandle, query: ChildQuery): Promise<NodeHandle[]> {
-  const found: NodeHandle[] = [];
-  for (const child of node.getChildren()) {
-    if (query.isOwnedOnly && (await child.call('get_owner')) === null) continue;
-    if (await matchesQuery(child, query)) found.push(child);
-    if (query.isRecursive) found.push(...(await findChildren(child, query)));
-  }
-  return found;
+  const found = await Promise.all(node.getChildren().map((child) => findFromChild(child, query)));
+  return found.flat();
+}
+
+async function findFromChild(child: NodeHandle, query: ChildQuery): Promise<NodeHandle[]> {
+  if (query.isOwnedOnly && (await child.call('get_owner')) === null) return [];
+  const [isMatch, below] = await Promise.all([
+    matchesQuery(child, query),
+    query.isRecursive ? findChildren(child, query) : [],
+  ]);
+  return isMatch ? [child, ...below] : below;
 }
 
 const NODE_METHODS: Readonly<Record<string, PortedMethod>> = {

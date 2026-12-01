@@ -25,6 +25,6 @@ async function previewYieldOf(root: NodeHandle): Promise<ScenePreviewYield> {
 }
 
 /** Asked again on each change of the scene's text or tree. No yield until the first answer lands. */
-export function useScenePreviewYield(scene: Scene | null): ScenePreviewYield {
-  return useSceneRead(scene ?? undefined, previewYieldOf) ?? NO_YIELD;
+export function useScenePreviewYield(scene: Scene): ScenePreviewYield {
+  return useSceneRead(scene, previewYieldOf) ?? NO_YIELD;
 }
