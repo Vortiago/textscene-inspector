@@ -17,7 +17,7 @@ import { degToRad } from '../../godot/math/math.js';
 import { BackgroundMode } from '../../godot/scene/environment.js';
 import { ToneMapper } from '../../godot/rendering/environment/toneMapping.js';
 import type { ResolvedEnvironment } from '../environment/WorldEnvironmentScope';
-import type { ScenePreviewYield } from '../../godot/editorPreview/previewYield.js';
+import type { ScenePreviewYield } from '../../godot/project/editorPreviewYield.js';
 
 /**
  * "These default rotations place the preview sun at an angular altitude of 60
@@ -40,7 +40,7 @@ export interface PreviewToggles {
   environment: boolean;
 }
 
-/** The editor counts by class (`_node_added`), so a hidden DirectionalLight3D with zero energy counts. */
+// node_3d_editor_plugin.cpp:9322, :9529, :9559
 export function previewYield(scene: ScenePreviewYield, toggles: PreviewToggles): PreviewToggles {
   return {
     sun: toggles.sun && !scene.sceneHasSun,

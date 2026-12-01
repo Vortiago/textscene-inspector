@@ -3,10 +3,10 @@ import { useViewShow } from '../viewShow/ViewShowContext.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useSceneAnswer } from '../sceneRead.js';
-import { NOTHING_YIELDED, previewYieldOf } from '../../godot/editorPreview/previewYield.js';
+import { NOTHING_YIELDED, previewYieldOf } from '../../godot/project/editorPreviewYield.js';
 import { previewYield, type PreviewToggles } from './godotPreviewLighting.js';
 
-/** Null until the scene's answer lands, so no frame draws a preview the scene takes away. */
+/** Null while the sky waits for the first answer. After an edit the last answer holds, and the view pends. */
 export function usePreviewYield(): PreviewToggles | null {
   const { previewSun, previewEnvironment } = useViewShow();
   const previews = useViewportDescription().previewsEnvironment;
@@ -19,8 +19,9 @@ export function usePreviewYield(): PreviewToggles | null {
   useAwaitedYieldReport(isAsked && !answer?.isCurrent);
   return useMemo(() => {
     if (!isAsked) return { sun, environment };
-    if (!answer) return null;
-    // A value of null means the scene has no root yet, which holds nothing.
+    // No preview sun draws before the answer, and the sky waits only while its toggle can show it.
+    if (!answer) return environment ? null : { sun: false, environment: false };
+    // A value of null means the scene has no root, or its read failed: either holds nothing to yield to.
     return previewYield(answer.value ?? NOTHING_YIELDED, { sun, environment });
   }, [isAsked, answer, sun, environment]);
 }

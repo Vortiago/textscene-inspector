@@ -50,7 +50,16 @@ export function useSceneAnswer<T>(scene: Scene | undefined, read: SceneRead<T>):
   const start = useCallback((): LandingRead<LandedAnswer<T>> => {
     const root = scene ? sceneRootOf(scene) : null;
     const value = root && scene ? sharedRead(scene, read, root, parse, shape) : Promise.resolve(null);
-    return { root, answer: value.then((landed) => ({ parse, shape, value: landed })) };
+    const answer = value.then(
+      (landed) => ({ parse, shape, value: landed }),
+      (error: unknown) => {
+        // A read that fails over nodes still in the tree lands as no answer, so no reader waits forever.
+        if (!root?.isInsideTree()) throw error;
+        logger.error(`expected the scene's nodes to read, got ${String(error)}`);
+        return { parse, shape, value: null };
+      }
+    );
+    return { root, answer };
   }, [scene, read, parse, shape]);
   const landed = useLandedRead(scene, start);
   return useMemo(

@@ -61,7 +61,7 @@ labels for one enum ends in `_NAMES` and starts with its Godot class.
 | `string/` | `core/string`: strings, `StringName`, `NodePath` |
 | `classdb/` | `core/object`: ClassDB captures, base types, property hints, deprecated aliases |
 | `scene/` | `scene/`: `PackedScene`, nodes and resources with their class defaults and setters, animation, particles, CSG, the default theme |
-| `project/` | `core/config`, `core/io` and `editor/`: `project.godot`, the editor scan, resource formats, `Image` |
+| `project/` | `core/config`, `core/io` and `editor/`: `project.godot`, the editor scan, the preview yield, resource formats, `Image` |
 | `import/` | `modules/gltf` and `editor/import`: glTF and scene import |
 | `text/` | `servers/text`, `modules/text_server_adv` and `text_server_fb`: the text server |
 | `audio/` | `servers/audio`: the audio server |

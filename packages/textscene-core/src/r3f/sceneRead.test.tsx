@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useSceneRead } from './sceneRead';
+import { useSceneAnswer, useSceneRead } from './sceneRead';
 import { openScene } from '../scene/openScene';
 import type { NodeHandle } from '../scene/nodeHandle';
 import './sceneLiveTree.js';
@@ -47,5 +47,16 @@ describe('useSceneRead', () => {
     renderHook(() => [useSceneRead(scene, read), useSceneRead(scene, read)]);
     await waitFor(() => expect(read).toHaveBeenCalled());
     expect(read).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useSceneAnswer', () => {
+  it('lands no answer for a read that fails over nodes still in the tree', async () => {
+    const read = vi
+      .fn<(root: NodeHandle) => Promise<string>>()
+      .mockRejectedValue(new Error('expected a class, got none'));
+    const scene = open();
+    const { result } = renderHook(() => useSceneAnswer(scene, read));
+    await waitFor(() => expect(result.current).toMatchObject({ value: null, isCurrent: true }));
   });
 });

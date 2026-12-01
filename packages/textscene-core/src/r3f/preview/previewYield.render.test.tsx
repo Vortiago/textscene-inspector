@@ -6,7 +6,7 @@ import { TscnSceneContents } from '../SceneContents';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
-import * as previewYield from '../../godot/editorPreview/previewYield';
+import * as previewYield from '../../godot/project/editorPreviewYield';
 import { settleLoads } from '../testing/settleLoads';
 import '../nodes';
 
@@ -66,6 +66,14 @@ describe('the preview sun of the root world', () => {
   it('draws the preview sun once the scene answers it holds none', async () => {
     const { renderer } = await mount(NO_SUN);
     await settleLoads();
+    expect(previewSunCount(renderer)).toBe(1);
+  });
+
+  it('draws the preview sun when the scene cannot answer', async () => {
+    vi.spyOn(previewYield, 'previewYieldOf').mockRejectedValue(new Error('expected find_children to answer'));
+    const { renderer } = await mount(NO_SUN);
+    await settleLoads();
+    await act(async () => {});
     expect(previewSunCount(renderer)).toBe(1);
   });
 

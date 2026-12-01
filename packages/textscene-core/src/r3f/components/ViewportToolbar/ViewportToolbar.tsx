@@ -14,7 +14,7 @@ import {
   NOTHING_YIELDED,
   previewYieldOf,
   type ScenePreviewYield,
-} from '../../../godot/editorPreview/previewYield.js';
+} from '../../../godot/project/editorPreviewYield.js';
 import { useSceneRead } from '../../sceneRead.js';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
 import type { CanvasView } from '../../TscnCanvas.js';

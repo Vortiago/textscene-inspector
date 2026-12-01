@@ -1,6 +1,6 @@
 ; The one variable: a hidden DirectionalLight3D in unit-preview-lighting.tscn. The editor counts the light by
 ; class, not by visibility (node_3d_editor_plugin.cpp:9322), so the preview sun yields and casts no shadow, while
-; the preview sky stays. previewYield.test.ts checks the count, previewYield.render.test.tsx the mounted sun. No
+; the preview sky stays. editorPreviewYield.test.ts checks the count, PreviewSun.test.tsx the mounted sun. No
 ; other golden holds a hidden DirectionalLight3D with no WorldEnvironment.
 [gd_scene load_steps=5 format=3]
 

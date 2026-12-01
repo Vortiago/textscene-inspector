@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import '../../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from '../../scene/openScene';
 import type { ResourceProvider } from '../../resources/ResourceProvider';
-import { previewYieldOf } from './previewYield';
+import { NOTHING_YIELDED, previewYieldOf } from './editorPreviewYield';
 
 const SUN_INSIDE = `[gd_scene format=3]
 
@@ -30,6 +30,10 @@ async function yieldOf(scene: Scene) {
 }
 
 describe('previewYieldOf', () => {
+  it('yields nothing for a root outside any window', async () => {
+    expect(await previewYieldOf({ getParent: () => null })).toEqual(NOTHING_YIELDED);
+  });
+
   it('yields nothing for a scene with neither a sun nor an environment', async () => {
     const scene = sceneOf(`[node name="Main" type="Node3D"]
 

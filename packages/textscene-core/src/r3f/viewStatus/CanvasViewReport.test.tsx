@@ -18,7 +18,7 @@ import { createPendingProbe } from '../../resources/testing/pendingProbe';
 import { useProceduralTexture } from '../../resources/useProceduralTexture';
 import type { ProceduralTextureLookup } from '../../resources/textures/proceduralBuilds';
 import { useSettledFonts } from '../controls/native/text/useSettledFont';
-import * as previewYield from '../../godot/editorPreview/previewYield';
+import * as previewYield from '../../godot/project/editorPreviewYield';
 import { AwaitedYieldProvider } from '../preview/usePreviewYield';
 import '../nodes';
 
