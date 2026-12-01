@@ -26,7 +26,7 @@ import { skyUsage } from '../../shaders/sky/skyUsage';
 import { GODOT_DEFAULT_SKY } from '../../godot/rendering/environment/skyShader';
 import type { ShaderSkyProperties, ShaderSkyText } from './types';
 import type { SkyEnvironment, SkyEnvironmentInput } from './build';
-import { GODOT_DEFAULT_TONE_MAPPING } from '../../shaders/sky/cubemapSkyBindings';
+import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
 
 /** The sky shader with the built-ins it reads, which decide what draws and bakes it again. */
 export function readShaderSky(material: ShaderSkyText, options: ProjectShaderOptions): ShaderSkyProperties {
@@ -46,7 +46,7 @@ export function buildShaderSkyEnvironment(
     shaderOptions = NO_OPTIONS,
     sampling = GODOT_SAMPLING,
     fastFilterQuality,
-    toneMapping = GODOT_DEFAULT_TONE_MAPPING,
+    toneMapping = ENVIRONMENT_DEFAULT_TONE_MAPPING,
   }: SkyEnvironmentInput
 ): SkyEnvironment | null {
   const { material } = sky;

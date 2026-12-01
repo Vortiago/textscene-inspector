@@ -34,7 +34,8 @@ import {
   type SkyLightsRead,
   skyUpdatePlan,
 } from './skyBake';
-import { GODOT_DEFAULT_TONE_MAPPING, type CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
+import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
+import type { CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
 import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
 import {
   noteSkyFrame,
@@ -117,7 +118,7 @@ export function SkyLayer({
   asBackground = true,
   rotation,
   fogScattersSun = false,
-  toneMapping = GODOT_DEFAULT_TONE_MAPPING,
+  toneMapping = ENVIRONMENT_DEFAULT_TONE_MAPPING,
 }: SkyLayerProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);

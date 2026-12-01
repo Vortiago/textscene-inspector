@@ -58,7 +58,12 @@ export class CubeRadiance implements RadianceInPlace {
     this.raw = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
     this.radiance = withMipLevels(new THREE.WebGLCubeRenderTarget(size, CUBE_OPTIONS), this.mipmaps);
     this.scene.add(sky.mesh);
-    this.bakeAgain(VECTOR3_ZERO, energy);
+    try {
+      this.bakeAgain(VECTOR3_ZERO, energy);
+    } catch (error) {
+      this.dispose();
+      throw error;
+    }
   }
 
   /** The filtered cube a surface reads as `radiance_map`. */

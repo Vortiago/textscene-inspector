@@ -13,14 +13,6 @@ export interface CubemapToneMapping {
   readonly agxContrast: number;
 }
 
-/** Godot's default Environment: linear, at exposure 1 (`environment.h:115-119`). */
-export const GODOT_DEFAULT_TONE_MAPPING: CubemapToneMapping = {
-  mode: 0,
-  exposure: 1,
-  white: 1,
-  agxContrast: 1.25,
-};
-
 /** What one face draw of the cubemap pass reads (`rasterizer_scene_gles3.cpp:993-1012`). */
 export interface CubemapSkyScene {
   /** The cube face, `GL_TEXTURE_CUBE_MAP_POSITIVE_X` plus this. */

@@ -239,6 +239,15 @@ describe('renderedSuns', () => {
     expect([innerSuns, outerSuns]).toEqual([sceneSuns(inner), sceneSuns(outer)]);
   });
 
+  it('reads no sun after a render that threw before its end, once the scene renders again (error case)', () => {
+    const [scene, inner] = [litScene(1), litScene(-1)];
+    beginSunRender(scene);
+    beginSunRender(inner);
+    beginSunRender(scene);
+    endSunRender(scene);
+    expect(renderedSuns()).toEqual([]);
+  });
+
   it('reads no sun outside a render (edge case)', () => {
     expect(renderedSuns()).toEqual([]);
   });

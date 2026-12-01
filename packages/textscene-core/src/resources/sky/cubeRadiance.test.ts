@@ -5,13 +5,12 @@ import { installNodesHandler } from '../../shaders/nodesHandler';
 import { parsedShader } from '../../shaders/language/parseShader';
 import { transpileCubemapSky } from '../../shaders/sky/cubemapSky';
 import { cubemapFilterSamples } from '../../godot/rendering/environment/cubemapFilter';
+import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
 import { CubeRadiance } from './cubeRadiance';
 
 const SIZE = 32;
 /** `radianceCubeMipmaps(32)`. */
 const MIPMAPS = 4;
-
-const TONE_MAPPING = { mode: 0, exposure: 1, white: 1, agxContrast: 1.25 };
 
 const ORIGIN = { x: 0, y: 0, z: 0 };
 
@@ -27,7 +26,7 @@ async function recordedRadiance() {
   const { renderer } = await testRenderer();
   installNodesHandler(renderer, 'linear');
   const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
-  const radiance = new CubeRadiance(renderer, sky, SIZE, TONE_MAPPING, [], 1);
+  const radiance = new CubeRadiance(renderer, sky, SIZE, ENVIRONMENT_DEFAULT_TONE_MAPPING, [], 1);
   const drawn: DrawnFace[] = [];
   const setTarget = renderer.setRenderTarget.bind(renderer);
   vi.spyOn(renderer, 'setRenderTarget').mockImplementation((target, face = 0, mip = 0) => {
@@ -117,6 +116,25 @@ describe('CubeRadiance', () => {
     const face = new THREE.Box3(new THREE.Vector3(-1, -1, 0), new THREE.Vector3(1, 1, 0));
     expect(corners.map((box) => box.equals(face))).toEqual(Array.from({ length: 6 }, () => true));
     radiance.dispose();
+  });
+
+  it('frees the sky and its cubes when its first bake fails (error case)', async () => {
+    const { renderer } = await testRenderer();
+    installNodesHandler(renderer, 'linear');
+    const sky = transpileCubemapSky(parsedShader('shader_type sky;\nvoid sky() { COLOR = EYEDIR; }', {}), '');
+    const freed: string[] = [];
+    sky.mesh.material.addEventListener('dispose', () => freed.push('sky'));
+    vi.spyOn(THREE.WebGLCubeRenderTarget.prototype, 'dispose').mockImplementation(
+      () => void freed.push('cube')
+    );
+    vi.spyOn(renderer, 'render').mockImplementation(() => {
+      throw new Error('context lost');
+    });
+
+    expect(() => new CubeRadiance(renderer, sky, SIZE, ENVIRONMENT_DEFAULT_TONE_MAPPING, [], 1)).toThrow(
+      'context lost'
+    );
+    expect(freed).toEqual(['sky', 'cube', 'cube']);
   });
 
   it('draws nothing for a layer past its last mip, which Godot never filters (edge case)', async () => {

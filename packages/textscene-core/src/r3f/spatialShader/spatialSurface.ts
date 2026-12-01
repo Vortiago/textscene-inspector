@@ -9,7 +9,7 @@ import {
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
 import { withGodotSurface } from './godotSurfaceWrite.js';
-import { followWithAddedPasses } from './addedPassDraw.js';
+import { followWithAddedPasses } from '../../shaders/spatial/compatibility/addedPassDraw.js';
 import {
   beforeEachDraw,
   specialiseSpatial,
@@ -17,7 +17,11 @@ import {
   type SpatialDraw,
   type SpatialScene,
 } from '../../shaders/spatial/spatialBindings.js';
-import type { SpatialOptions, TranspiledSpatial } from '../../shaders/spatial/transpileSpatial.js';
+import {
+  disposeSpatial,
+  type SpatialOptions,
+  type TranspiledSpatial,
+} from '../../shaders/spatial/transpileSpatial.js';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
 import type { SurfaceShader } from './surfaceShader.js';
 import { warnOnce } from '../../utils/warnOnce.js';
@@ -116,11 +120,7 @@ function prepareDrawnSurface(object: THREE.Object3D): void {
   if (geometry) withGodotSurface(geometry);
 }
 
-export function disposeSpatial({ material, addedPassMaterial, buffers }: TranspiledSpatial): void {
-  material.dispose();
-  addedPassMaterial?.dispose();
-  for (const rows of buffers.values()) rows.texture.dispose();
-}
+export { disposeSpatial };
 
 /** Scratch for the clear colour, ambient light and target size of one draw, overwritten by the next. */
 const clearColor = new THREE.Color();

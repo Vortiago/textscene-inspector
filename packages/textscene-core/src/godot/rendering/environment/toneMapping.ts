@@ -69,6 +69,14 @@ export const NO_ENVIRONMENT_TONE_MAPPING = {
   agxContrast: TONEMAP_AGX_CONTRAST_DEFAULT,
 };
 
+/** A new Environment's tone mapping (`environment.h:115-119`). */
+export const ENVIRONMENT_DEFAULT_TONE_MAPPING = {
+  mode: ToneMapper.LINEAR,
+  exposure: 1,
+  white: 1,
+  agxContrast: TONEMAP_AGX_CONTRAST_DEFAULT,
+};
+
 function filmic(x: number): number {
   const { exposureBias: bias, A, B, C, D, E, F } = FILMIC_CURVE;
   const biasedA = A * bias * bias;

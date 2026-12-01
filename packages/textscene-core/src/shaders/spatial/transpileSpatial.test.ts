@@ -1,10 +1,10 @@
 import type { Node, NodeMaterial } from 'three/webgpu';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { uniform, vec4 } from 'three/tsl';
 import { generatedMaterialProgram, generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
-import { transpileSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
@@ -247,5 +247,20 @@ describe('the program key of a transpiled spatial material', () => {
     first.parameters.get('tex')!.set(new THREE.DataTexture(new Uint8Array(4), 1, 1));
     second.parameters.get('tex')!.set(new THREE.DataTexture(new Uint8Array(4), 1, 1));
     expect(keyOf(first)).toBe(keyOf(second));
+  });
+});
+
+describe('disposeSpatial', () => {
+  it('frees the material, the added pass material and the row textures', () => {
+    const mul = 'shader_type spatial;\nrender_mode blend_mul;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+    const spatial = transpileSpatial(mul, { renderingMethod: 'gl_compatibility' });
+    const disposed = [
+      spatial.material,
+      spatial.addedPassMaterial!,
+      ...[...spatial.buffers.values()].map((rows) => rows.texture),
+    ].map((freed) => vi.spyOn(freed, 'dispose'));
+    disposeSpatial(spatial);
+
+    expect(disposed.map((spy) => spy.mock.calls.length)).toEqual(disposed.map(() => 1));
   });
 });

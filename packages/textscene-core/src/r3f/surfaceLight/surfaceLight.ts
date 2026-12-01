@@ -117,6 +117,9 @@ const scenesInRender: THREE.Scene[] = [];
 
 /** Marks the render of `scene` under way, so a program keyed before its first draw reads its suns. */
 export function beginSunRender(scene: THREE.Scene): void {
+  // A scene never renders inside its own render: an earlier entry is a render that threw before its end.
+  const earlier = scenesInRender.indexOf(scene);
+  if (earlier >= 0) scenesInRender.length = earlier;
   scenesInRender.push(scene);
 }
 

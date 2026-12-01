@@ -61,9 +61,15 @@ describe('holdSkyBake of a gl_compatibility sky', () => {
 });
 
 describe('compatibilitySkyUpdatePlan', () => {
-  it('filters the mips of the radiance cube in turn, as rasterizer_scene_gles3.cpp:962 counts them', () => {
-    const sky = { radianceFilter: 'importance-sample', radianceSize: 256, processMode: 'incremental' } as Sky;
+  it("filters a real-time sky's seven octmap layers, as many as its radiance cube has mips", () => {
+    const sky = { radianceFilter: 'fast', radianceSize: 256, processMode: 'incremental' } as Sky;
 
     expect(compatibilitySkyUpdatePlan(sky, false)).toEqual({ mode: 'incremental', layers: 7 });
+  });
+
+  it('filters each octmap layer of a sky with more layers than the radiance cube has mips', () => {
+    const sky = { radianceFilter: 'importance-sample', radianceSize: 256, processMode: 'incremental' } as Sky;
+
+    expect(compatibilitySkyUpdatePlan(sky, false)).toEqual({ mode: 'incremental', layers: 8 });
   });
 });

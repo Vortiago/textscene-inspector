@@ -12,8 +12,6 @@ import {
 } from '../../godot/rendering/environment/skyRadianceUpdate';
 import type { Vector3 } from '../../godot/math/vector';
 import { compatibilitySkyUpdateMode, skyUpdateMode } from '../../resources/sky/decode';
-import { cappedBake } from '../../resources/sky/radianceBake';
-import { radianceCubeMipmaps } from '../../godot/rendering/environment/cubemapFilter';
 import { DEFAULT_FAST_FILTER_QUALITY } from '../../godot/rendering/environment/skyReflection';
 import { perObject } from '../../utils/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
@@ -67,11 +65,11 @@ export function skyUpdatePlan(sky: Sky, fogScattersSun: boolean): SkyUpdatePlan 
   return { mode: skyUpdateMode(sky, fogScattersSun), layers: roughnessLayersOf(sky.radianceFilter) };
 }
 
-/** How the radiance cube of a gl_compatibility sky updates (rasterizer_scene_gles3.cpp:962). */
+/** Steps each octmap layer, never fewer than the cube's mips (rasterizer_scene_gles3.cpp:962). */
 export function compatibilitySkyUpdatePlan(sky: Sky, fogScattersSun: boolean): SkyUpdatePlan {
   return {
     mode: compatibilitySkyUpdateMode(sky, fogScattersSun),
-    layers: radianceCubeMipmaps(cappedBake(sky).radianceSize),
+    layers: roughnessLayersOf(sky.radianceFilter),
   };
 }
 

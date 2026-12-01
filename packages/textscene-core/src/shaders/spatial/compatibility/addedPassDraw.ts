@@ -1,17 +1,22 @@
 import type * as THREE from 'three';
-import { drawsAddedPasses } from '../../shaders/spatial/compatibility/directionalPasses.js';
-import { setNodeObject } from '../../shaders/pipeline/nodeObject.js';
-import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial.js';
+import { drawsAddedPasses } from './directionalPasses.js';
+import { setNodeObject } from '../../pipeline/nodeObject.js';
+import type { TranspiledSpatial } from '../transpileSpatial.js';
 
 type AfterRender = THREE.Object3D['onAfterRender'];
 
-/** The hooks `followWithAddedPasses` installs, so a second call on one object installs none. */
+/** Written only by `followWithAddedPasses`. Keyed weakly, so a disposed shader's material drops out. */
+// eslint-disable-next-line no-restricted-syntax -- a registry the transpile writes, not a value built from the key
+const spatialOfMaterial = new WeakMap<THREE.Material, TranspiledSpatial>();
+
+/** The hooks `followWithAddedPasses` installs, so a prop that replaces one is wrapped again. */
 const installed = new WeakSet<AfterRender>();
 
 /** Draws the added pass after each colour draw of `spatial` (rasterizer_scene_gles3.cpp:3183). */
 export function followWithAddedPasses(object: THREE.Object3D, spatial: TranspiledSpatial): void {
-  const added = spatial.addedPassMaterial;
-  if (!added || installed.has(object.onAfterRender)) return;
+  if (!spatial.addedPassMaterial) return;
+  spatialOfMaterial.set(spatial.material, spatial);
+  if (installed.has(object.onAfterRender)) return;
   const own = object.onAfterRender;
   const after: AfterRender = function (
     this: THREE.Object3D,
@@ -23,7 +28,9 @@ export function followWithAddedPasses(object: THREE.Object3D, spatial: Transpile
     group
   ) {
     own.call(this, renderer, scene, camera, geometry, material, group);
-    if (material !== spatial.material || !drawsAddedPasses(spatial.specialisations)) return;
+    const drawn = spatialOfMaterial.get(material);
+    const added = drawn?.addedPassMaterial;
+    if (!added || !drawsAddedPasses(drawn.specialisations)) return;
     setNodeObject(renderer, object, added);
     added.onBeforeRender(renderer, scene, camera, geometry, object, group);
     renderer.renderBufferDirect(

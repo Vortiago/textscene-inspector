@@ -3,6 +3,7 @@ import { glslFn } from 'three/tsl';
 import {
   createDepthPrepass,
   emulatedPointGeometry,
+  followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
   specialiseSpatial,
   transpileSpatial,
@@ -187,6 +188,7 @@ function drawMesh(spec) {
     const spatial = transpiled.get(source);
     const { material } = spatial;
     const mesh = placed(drawnObject(geometry, primitive, spatial), object);
+    followWithAddedPasses(mesh, spatial);
     mesh.frustumCulled = false;
     // The alpha pass sorts by depth, as Godot's does (`render_forward_clustered.cpp:955`).
     mesh.renderOrder = material.transparent ? 0 : order;
