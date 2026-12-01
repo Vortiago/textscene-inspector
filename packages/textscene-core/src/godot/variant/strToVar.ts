@@ -180,6 +180,14 @@ export class Tokens {
     return this.lineAt;
   }
 
+  /** Whether the next token is `(`, read without consuming it. */
+  opensParen(): boolean {
+    let at = this.at;
+    while (at < this.text.length && this.text.charCodeAt(at) !== 0 && isTokenGap(this.text.charCodeAt(at)))
+      at++;
+    return this.text[at] === '(';
+  }
+
   /** The offset of the next character to read. */
   get offset(): number {
     return this.at;
@@ -486,6 +494,9 @@ export interface VariantReading {
   readonly stream?: GodotStream;
 }
 
+/** The calls a type argument may be, naming a script. A bare `Resource` before `]` or `,` is the class. */
+const SCRIPT_TYPE_CALLS = new Set(['Resource', 'SubResource', 'ExtResource']);
+
 export class ValueReader {
   private readonly classExists: (className: string) => boolean;
 
@@ -717,7 +728,14 @@ export class ValueReader {
     if (token.kind !== 'identifier') throw new ParseError('Expected type identifier');
     const builtin = BUILTIN_TYPES.get(token.text);
     if (builtin !== undefined) return { builtin };
+    if (SCRIPT_TYPE_CALLS.has(token.text) && this.tokens.opensParen()) return this.scriptType(token);
     return this.classExists(token.text) ? { className: token.text } : undefined;
+  }
+
+  /** A script type argument read as its value (:1216-1240), untyped: no script names its class here. */
+  private scriptType(call: Token): undefined {
+    this.value(call);
+    return undefined;
   }
 
   private typedArray(): VariantValue {
