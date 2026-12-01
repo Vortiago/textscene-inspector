@@ -228,15 +228,12 @@ function stateConfiguration(
   };
 }
 
-/** Written only by `sharedAtlasCopiesOf`: one atlas copy per sampler state, not an upload per item. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const sharedAtlasCopies = new WeakMap<ProjectSampling, Map<string, SharedCopies>>();
+/** Written only by `sharedAtlasCopiesOf`. Keyed by value: each translator builds its own equal sampling. */
+const sharedAtlasCopies = new Map<string, SharedCopies>();
 
 function sharedAtlasCopiesOf(sampling: ProjectSampling, state: CanvasTextureState): SharedCopies {
-  let byState = sharedAtlasCopies.get(sampling);
-  if (!byState) sharedAtlasCopies.set(sampling, (byState = new Map()));
-  const key = stateKey(state);
-  let copies = byState.get(key);
-  if (!copies) byState.set(key, (copies = new SharedCopies(stateConfiguration(state, sampling))));
+  const key = `${sampling.anisotropicFilteringLevel} ${sampling.useNearestMipmapFilter} ${stateKey(state)}`;
+  let copies = sharedAtlasCopies.get(key);
+  if (!copies) sharedAtlasCopies.set(key, (copies = new SharedCopies(stateConfiguration(state, sampling))));
   return copies;
 }
