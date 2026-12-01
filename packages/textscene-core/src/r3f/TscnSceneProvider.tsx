@@ -4,6 +4,7 @@ import { useSceneLoader } from './sceneResourcePipeline.js';
 import './sceneLiveTree.js';
 import { SceneChangeResetter } from './SceneChangeResetter.js';
 import { viewProviders } from './viewProviders.js';
+import { useSceneFiles } from './hooks/useSceneFiles.js';
 
 interface TscnSceneProviderProps {
   /** Every view of the scene shares its parse and its resource loader. */
@@ -19,6 +20,8 @@ export function TscnSceneProvider({ scene, children }: TscnSceneProviderProps) {
   // A text that fails after one that parsed draws nothing and keeps the view, so a typo keeps the camera.
   if (error && drawnScene !== scene) throw new Error(`expected the text of a .tscn scene, got: ${error}`);
   const hierarchyValue = useMemo(() => ({ sceneGraph, panelId, scene }), [sceneGraph, panelId, scene]);
+  // The read of the files starts each load the tree waits on, a sub-scene's too.
+  useSceneFiles(scene);
   const withProviders = viewProviders({
     hierarchyValue,
     loader: useSceneLoader(scene),

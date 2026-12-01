@@ -4,7 +4,6 @@ import { ResourceLoaderProvider } from '../resources/ResourceLoaderContext.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
 import { SelectionProvider } from './contexts/SelectionContext.js';
 import { LiveFilesHost } from './LiveFilesHost.js';
-import { SceneFileWalk } from './SceneFileWalk.js';
 import { AnimatedBonePosesProvider } from './contexts/AnimatedBonePosesContext.js';
 import { AnimatedValueProvider } from './contexts/AnimatedValueContext.js';
 import { AnimationDriverProvider } from './contexts/AnimationDriverContext.js';
@@ -33,7 +32,6 @@ export function viewProviders({
     (children) => (
       <>
         <LiveFilesHost />
-        <SceneFileWalk />
         {children}
       </>
     ),

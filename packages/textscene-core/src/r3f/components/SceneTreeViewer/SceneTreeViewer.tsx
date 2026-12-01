@@ -28,7 +28,7 @@ export interface SceneTreeViewerProps {
 }
 
 export function SceneTreeViewer({ scene, onNodeReveal, onOpenSubScene }: SceneTreeViewerProps) {
-  const hasSceneRoot = useTreeSnapshot(scene, holdsSceneRoot);
+  const hasSceneRoot = useTreeSnapshot(scene, sceneRootOf) !== null;
   const expandedPaths = useExpandedPaths();
   const expandedRows = useExpandedRowActions();
   const selectedNodePath = useSelectedPath();
@@ -221,5 +221,3 @@ export function SceneTreeViewer({ scene, onNodeReveal, onOpenSubScene }: SceneTr
     </div>
   );
 }
-
-const holdsSceneRoot = (scene: Scene): boolean => sceneRootOf(scene) !== null;
