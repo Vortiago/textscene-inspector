@@ -100,7 +100,8 @@ does added 3,000 B.
 > growth against it. When the script reaches the fixed budget, the change is a moment to look at
 > minimising, not to raise the limit.
 > The shader branch keeps its ceiling at the measure until it lands on main, so each of its
-> slices records its growth above.
+> slices records its growth above. The landing, which #1451 owns, sets the fixed budget for the
+> merged script.
 
 ## Consequences
 

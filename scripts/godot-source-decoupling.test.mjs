@@ -30,13 +30,13 @@ const CHECKOUT_RE = new RegExp(
 );
 // A URL, such as the GitHub API fetch in `godotLinks.mjs`, can never be the checkout.
 const URL_RE = /https?:\/\//;
-// `godotSource.mjs` names the thread container's source, a known place a generator may read.
 const CHECKOUT_ALLOWED = new Set([
   // Tells a human how to create the checkout.
   'REFERENCES.md',
   // Creates the checkout on a runner, for the agent of one run to read as the human does.
   '.github/workflows/claude.yml',
   'scripts/godot-source-decoupling.controls.mjs',
+  // Names the thread container's source, a known place a generator may read.
   'scripts/godotSource.mjs',
 ]);
 
