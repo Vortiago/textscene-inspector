@@ -76,14 +76,12 @@ function drawCopy<Value extends THREE.Texture>(
   }
 }
 
-/** A render target's cube, as three negates x of any other cube it reads (r187 `CubeTextureNode.js:113`). */
-const RADIANCE_PLACEHOLDER = new THREE.WebGLCubeRenderTarget(1).texture;
-
 const cubeToOctmapFor = perRenderer(() => {
   const size = uniform(1);
   const borderSize = uniform(1);
   const direction = octToVec3WithBorder(fragCoord.div(size) as unknown as Vec2Node, float(borderSize));
-  const radiance = cubeTexture(RADIANCE_PLACEHOLDER, direction, float(0));
+  // A render target's cube, as three negates x of any other cube it reads (r187 `CubeTextureNode.js:113`).
+  const radiance = cubeTexture(new THREE.WebGLCubeRenderTarget(1).texture, direction, float(0));
   const mesh = passMesh(vec4(radiance.rgb, 1) as unknown as Node);
   return { mesh, size, borderSize, source: radiance as unknown as CopyPass<THREE.CubeTexture>['source'] };
 });
