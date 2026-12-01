@@ -6,6 +6,7 @@ import type { TemplateUniform } from '../../template/templateUniforms.js';
 import { writeBindings, type Binding } from '../../uniforms/bindingTable.js';
 import { bindDirectionalShadowAtlas, type DirectionalLight } from '../directionalLights.js';
 import { specialiseDirectionalPasses } from './directionalPasses.js';
+import { COMPATIBILITY_FOG_BINDINGS, specialiseFog } from './compatibilityFog.js';
 import { SHADOW_BINDINGS } from './directionalShadowRows.js';
 import { compatibilityFrame, type CompatibilityFrame } from './compatibilityFrame.js';
 import { isNonUniformScale, NON_UNIFORM_SCALE } from '../instanceData.js';
@@ -163,8 +164,10 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SUN_BINDINGS, spatial.uniforms, frame);
   writeBindings(SHADOW_BINDINGS, spatial.uniforms, frame);
+  writeBindings(COMPATIBILITY_FOG_BINDINGS, spatial.uniforms, frame);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   specialiseDirectionalPasses(spatial.specialisations, frame.shadowedSuns);
+  specialiseFog(spatial.specialisations, scene);
 }
 
 /** The uniforms Godot sets for each draw of an uncompressed surface (rasterizer_scene_gles3.cpp:3732). */

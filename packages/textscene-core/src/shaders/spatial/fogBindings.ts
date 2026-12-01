@@ -1,14 +1,14 @@
 import { renderedDepthFogRange } from '../../godot/rendering/environment/depthFog.js';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { fogLightColor } from '../pipeline/environmentFog.js';
-import type { SpatialFrame } from './spatialBindings.js';
+import type { SpatialScene } from './spatialBindings.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 
-const depthRangeOf = ({ fog, camera }: SpatialFrame) =>
+const depthRangeOf = ({ fog, camera }: SpatialScene) =>
   renderedDepthFogRange({ begin: fog?.depthBegin ?? 0, end: fog?.depthEnd ?? 0 }, camera.far);
 
 /** Each fog member of `SceneData`. */
-export const FOG_BINDINGS: readonly Binding<SpatialFrame>[] = [
+export const FOG_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.fog_density`,
     godot: 'render_scene_data_rd.cpp:209',

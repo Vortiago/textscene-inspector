@@ -4,8 +4,24 @@ import { describe, expect, it } from 'vitest';
 import { writeSpatialBindings } from '../spatialBindings.js';
 import { transpileSpatial } from '../transpileSpatial.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
+import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
 
 const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+
+const FOG: EnvironmentFog = {
+  lightColor: new THREE.Color(0.8, 0.3, 0.2),
+  lightEnergy: 1,
+  mode: 0,
+  density: 0.3,
+  height: 0,
+  heightDensity: 0,
+  depthCurve: 1,
+  depthBegin: 10,
+  depthEnd: 100,
+  sunScatter: 0,
+  skyAffect: 1,
+  aerialPerspective: 0,
+};
 
 const SUN: DirectionalLight = {
   direction: new THREE.Vector3(0, 1, 0),
@@ -43,7 +59,11 @@ const ORTHOGONAL_SUN: DirectionalLight = {
   shadow: { ...SHADOW, blendSplits: false, splitEnds: [10, 10, 10, 10] },
 };
 
-function written(directionalLights: readonly DirectionalLight[], hasEnvironment = true) {
+function written(
+  directionalLights: readonly DirectionalLight[],
+  hasEnvironment = true,
+  fog?: EnvironmentFog
+) {
   const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
   camera.position.set(0, 1, 3);
@@ -56,6 +76,7 @@ function written(directionalLights: readonly DirectionalLight[], hasEnvironment 
     emissiveExposure: 1,
     directionalLights,
     hasEnvironment,
+    fog,
   };
   // The first frame picks the light passes, whose program declares the shadow rows the second fills.
   writeSpatialBindings(spatial, scene);
@@ -91,6 +112,13 @@ describe('writeSpatialBindings in a gl_compatibility project', () => {
 
     expect(value('scene_data_block.data.use_ambient_light')).toBe(false);
     expect(value('scene_data_block.data.ambient_light_color_energy')).toEqual(new THREE.Vector4(0, 0, 0, 0));
+  });
+
+  it("turns on an Environment's fog and writes its density", () => {
+    const { value } = written([], true, FOG);
+
+    expect(value('scene_data_block.data.fog_enabled')).toBe(true);
+    expect(value('scene_data_block.data.fog_density')).toBe(0.3);
   });
 
   it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {

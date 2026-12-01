@@ -7,6 +7,7 @@ import type { TemplateUniforms } from '../../template/templateUniforms.js';
 import type { Vec3, Vec4 } from '../../tslTypes.js';
 import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
 import type { ColourPasses } from '../spatialTemplate.js';
+import { fogDefines } from './compatibilityFog.js';
 
 /** The flags of a directional light pass (`rasterizer_scene_gles3.cpp:3482-3519`), as one value's bits. */
 const PASS_FLAGS: Readonly<Record<string, number>> = {
@@ -93,7 +94,8 @@ export function directionalPassColour({ stages, resources, pipeline }: ColourPas
   for (let pass = 1; pass < MAX_DIRECTIONAL_LIGHTS; pass++) {
     const flags = flagsOfPass(specialisations, pass);
     if (flags === 0) break;
-    const added = stages.fragment(ADDED_PASS_DEFINES + flagDefines(flags), addedPassInputs(pass, resources));
+    const defines = ADDED_PASS_DEFINES + fogDefines(specialisations) + flagDefines(flags);
+    const added = stages.fragment(defines, addedPassInputs(pass, resources));
     rgb = rgb.add((added as unknown as Vec4).rgb);
   }
   return vec4(rgb, first.a) as unknown as Node;

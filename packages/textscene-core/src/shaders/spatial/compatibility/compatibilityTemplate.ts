@@ -9,6 +9,7 @@ import { TreeMemo } from '../../template/treeMemo.js';
 import type { Vec4 } from '../../tslTypes.js';
 import { readDirectionalShadowAtlas } from '../directionalLights.js';
 import type { SpatialTemplate } from '../spatialTemplate.js';
+import { declareFogSpecialisations, fogDefines } from './compatibilityFog.js';
 import { declareDirectionalPasses, directionalPassColour, firstPassDefines } from './directionalPasses.js';
 import {
   bindCompatibilityDraws,
@@ -47,8 +48,10 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
   prepare(resources, options) {
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
     declareDirectionalPasses(resources.uniforms);
+    declareFogSpecialisations(resources.uniforms);
   },
-  colourDefines: (specialisations, pipeline) => firstPassDefines(specialisations, pipeline.isUnshaded),
+  colourDefines: (specialisations, pipeline) =>
+    fogDefines(specialisations) + firstPassDefines(specialisations, pipeline.isUnshaded),
   bindDraws: (resources, options) => bindCompatibilityDraws(resources.uniforms.byName, options),
   frameColour: (passes) => linearFrameColour(directionalPassColour(passes)),
   bindings: {
