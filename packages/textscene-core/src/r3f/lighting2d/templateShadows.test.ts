@@ -9,7 +9,7 @@ import type { ShadowCaster } from './shadowCasterRegistry';
 import { TemplateShadows } from './templateShadows';
 import * as frameProfile from '../frameProfile/frameProfile';
 
-const GL = {} as THREE.WebGLRenderer;
+const GL = { extensions: { has: () => true } } as unknown as THREE.WebGLRenderer;
 const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 100 }, viewport: undefined };
 const SHADOW = { matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, zFar: 10, yOffset: 0 };
 const TERM = {

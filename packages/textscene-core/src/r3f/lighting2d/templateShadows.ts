@@ -22,6 +22,7 @@ import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
 import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
 import { beginStep, drawsWithout, endStep } from '../frameProfile/frameProfile.js';
+import { warnWithoutFloatColour } from './floatColourWarning.js';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
@@ -81,6 +82,7 @@ export class TemplateShadows {
     const inputs = { size, clip: clipRect(view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
+    warnWithoutFloatColour(gl);
     const atlas = this.atlasOf(size);
     beginStep(gl, '2D shadow atlas');
     const shadows = drawAtlas(gl, atlas, inputs);

@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering.js';
-import * as logger from '../../logger.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import { occluderGeometry } from './canvasOcclusion.js';
 import { CanvasShadowAtlas, type ShadowOccluder } from './canvasShadowAtlas.js';
@@ -11,9 +10,8 @@ const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const OUTSIDE_TARGET = new THREE.WebGLRenderTarget(1, 1);
 
 /** A renderer that records its draws and its target, with Godot's own settings off. */
-function rendererStub(drawsFloatColour = true) {
+function rendererStub() {
   const gl = {
-    extensions: { has: (name: string) => name === 'EXT_color_buffer_float' && drawsFloatColour },
     autoClear: true,
     toneMapping: THREE.ACESFilmicToneMapping,
     outputColorSpace: THREE.SRGBColorSpace,
@@ -65,23 +63,6 @@ describe('CanvasShadowAtlas.drawing', () => {
       });
     expect(failing).toThrow('draw failed');
     expect(gl.target).toBe(OUTSIDE_TARGET);
-  });
-});
-
-describe('CanvasShadowAtlas without float colour targets', () => {
-  it('warns once a renderer that it draws no shadow', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    const gl = rendererStub(false);
-    const atlas = new CanvasShadowAtlas(256);
-    atlas.drawing(asRenderer(gl), () => undefined);
-    atlas.drawing(asRenderer(gl), () => undefined);
-    expect(warn).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not warn a renderer that draws float colour', () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => undefined);
-    new CanvasShadowAtlas(256).drawing(asRenderer(rendererStub()), () => undefined);
-    expect(warn).not.toHaveBeenCalled();
   });
 });
 

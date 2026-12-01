@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering.js';
-import * as logger from '../../logger.js';
 import {
   multiplyTransform2D,
   transform2DAffineInverse,
@@ -68,16 +67,6 @@ const ATLAS_ROWS = MAX_LIGHTS_PER_RENDER * ROWS_PER_LIGHT;
 /** `mat2x4` scratch for `setMat2x4`, held as the zero-padded `mat4` of `withSquareMatrices`. */
 const mat2x4Words = new Float32Array(16);
 
-/** Written only by `warnWithoutFloatColour`; a renderer leaves it when it is collected. */
-const warnedRenderers = new WeakSet<THREE.WebGLRenderer>();
-
-/** Godot packs the depth into RGBA8 on such a GPU (`rasterizer_canvas_gles3.cpp:1669`), not yet ported. */
-function warnWithoutFloatColour(gl: THREE.WebGLRenderer): void {
-  if (gl.extensions.has('EXT_color_buffer_float') || warnedRenderers.has(gl)) return;
-  warnedRenderers.add(gl);
-  logger.warn('[Shadow] this GPU draws no float colour (EXT_color_buffer_float), so 2D shadows do not draw');
-}
-
 /** `_update_shadow_atlas`, with Godot's row 0 at GL row 0 so a lit draw reads it as stored. */
 export class CanvasShadowAtlas {
   readonly target: THREE.WebGLRenderTarget;
@@ -112,7 +101,6 @@ export class CanvasShadowAtlas {
 
   /** Runs `work`, the draws of one render's shadows, then gives back the renderer's target and settings. */
   drawing(gl: THREE.WebGLRenderer, work: () => void): void {
-    warnWithoutFloatColour(gl);
     const { autoClear, toneMapping, outputColorSpace } = gl;
     const target = gl.getRenderTarget();
     const [face, mip] = [gl.getActiveCubeFace(), gl.getActiveMipmapLevel()];
