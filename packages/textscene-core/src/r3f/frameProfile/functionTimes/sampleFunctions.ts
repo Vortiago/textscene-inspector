@@ -29,13 +29,27 @@ export function startFunctionSampling(): (frames: number) => Promise<FunctionPro
   try {
     profiler = new Profiler({ sampleInterval: SAMPLE_INTERVAL_MS, maxBufferSize: MAX_SAMPLES });
   } catch (error) {
-    return unavailable(`the page may not profile: ${error instanceof Error ? error.message : String(error)}`);
+    return unavailable(`the page may not profile: ${messageOf(error)}`);
   }
   return async (frames) => {
-    const trace = await profiler.stop();
-    const sourceMaps = await readSourceMaps(trace.resources);
-    return functionTimesOf(trace, { intervalMs: profiler.sampleInterval, frames, sourceMaps });
+    try {
+      return await timesOfStopped(profiler, frames);
+    } catch (error) {
+      // The function times are an extra: their failure keeps the run's view numbers.
+      return { unavailableReason: `the profile did not read: ${messageOf(error)}` };
+    }
   };
+}
+
+/** Stops `profiler` and times each function it sampled over `frames`. */
+async function timesOfStopped(profiler: BrowserProfiler, frames: number): Promise<FunctionTimes> {
+  const trace = await profiler.stop();
+  const sourceMaps = await readSourceMaps(trace.resources);
+  return functionTimesOf(trace, { intervalMs: profiler.sampleInterval, frames, sourceMaps });
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function unavailable(unavailableReason: string): () => Promise<FunctionProfile> {
@@ -61,9 +75,17 @@ function isOwnScript(script: string): boolean {
 async function readSourceMap(script: string): Promise<SourceMap | null> {
   try {
     const response = await fetch(`${script}.map`);
-    return response.ok ? ((await response.json()) as SourceMap) : null;
+    return response.ok ? sourceMapOf(await response.json()) : null;
   } catch {
     // A script without a map keeps its minified names, which the issue still places.
     return null;
   }
+}
+
+/** `json` as a source map, or null for JSON that is not one, such as a site's page for a missing file. */
+function sourceMapOf(json: unknown): SourceMap | null {
+  const map = json as Partial<SourceMap> | null;
+  const isSourceMap =
+    typeof map?.mappings === 'string' && Array.isArray(map.sources) && Array.isArray(map.names);
+  return isSourceMap ? (map as SourceMap) : null;
 }

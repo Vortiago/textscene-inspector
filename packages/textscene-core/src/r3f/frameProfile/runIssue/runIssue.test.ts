@@ -119,6 +119,28 @@ describe('runIssueUrl', () => {
     expect(body).toContain('| 2D lights | Left\\|Right | Two Lines | 4.50 |');
   });
 
+  it('lists fewer functions when the views leave too little room for them all', () => {
+    const longPage = {
+      ...RECORDING,
+      device: { ...RECORDING.device, url: `https://p.example/${'x'.repeat(5000)}` },
+    };
+    const functions: FunctionProfile = {
+      intervalMs: 10,
+      samples: 100,
+      idleSamples: 0,
+      functions: Array.from({ length: 20 }, (_, index) => ({
+        name: `function${index}`,
+        source: `three/build/three.module.js:${'1'.repeat(100)}`,
+        selfMs: 20 - index,
+        totalMs: 20 - index,
+      })),
+    };
+    const url = urlOf([longPage], functions);
+    expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL_LENGTH);
+    expect(issueOf(url).body).toContain('| function0 |');
+    expect(issueOf(url).body).not.toContain('| function19 |');
+  });
+
   it('fails with the length when the run does not fit a URL without its draws (error case)', () => {
     const longPage = {
       ...RECORDING,

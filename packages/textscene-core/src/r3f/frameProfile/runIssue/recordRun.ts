@@ -16,5 +16,5 @@ export async function recordRun(): Promise<Run> {
     const stop = startFunctionSampling();
     return () => stop(RUN_FRAMES);
   });
-  return { views, functions: await overFrames };
+  return { views, functions: overFrames };
 }

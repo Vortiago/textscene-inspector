@@ -101,6 +101,18 @@ describe('functionTimesOf', () => {
     expect(times.functions.map((time) => [time.name, time.selfMs])).toEqual([['renderLights', 10]]);
   });
 
+  it('keeps the minified name of code a segment maps to no source (edge case)', () => {
+    const unmapped = { ...MAP, mappings: 'AAAAA,K,KAIEC' };
+    const helper: ProfilerTrace = {
+      ...TRACE,
+      frames: [{ name: 'h', resourceId: 0, line: 1, column: 7 }],
+      stacks: [{ frameId: 0 }],
+      samples: [{ timestamp: 0, stackId: 0 }],
+    };
+    const times = functionTimesOf(helper, { ...OPTIONS, sourceMaps: new Map([[SCRIPT, unmapped]]) });
+    expect(times.functions[0]).toMatchObject({ name: 'h', source: 'index-abc.js:1:7' });
+  });
+
   it("names a dependency's source by its package path, after the package store's folders", () => {
     const store = {
       ...MAP,

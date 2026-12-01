@@ -128,7 +128,7 @@ interface OriginalPosition {
 /** Each generated line's mappings in column order, decoded once for every frame a map names. */
 const decodedMappings = perObject(decodeMappings);
 
-/** The source position of the last mapping at or before `column` of generated `line`, or null for none. */
+/** The source of the last mapping at or before `column` of `line`, null for none or an unmapped segment. */
 function originalPositionOf(map: SourceMap, line: number, column: number): OriginalPosition | null {
   const segments = decodedMappings(map)[line] ?? [];
   let low = 0;
@@ -138,27 +138,37 @@ function originalPositionOf(map: SourceMap, line: number, column: number): Origi
     if (segments[middle]!.column <= column) low = middle + 1;
     else high = middle;
   }
-  return low > 0 ? segments[low - 1]! : null;
+  return low > 0 ? segments[low - 1]!.original : null;
+}
+
+/** A generated column, and the source position it maps to, or null for a segment that maps nothing. */
+interface Segment {
+  column: number;
+  original: OriginalPosition | null;
 }
 
 /** A map's mappings as absolute positions: each field but the generated column carries across lines. */
-function decodeMappings(map: SourceMap): (OriginalPosition & { column: number })[][] {
+function decodeMappings(map: SourceMap): Segment[][] {
   const state = { source: 0, line: 0, sourceColumn: 0, name: 0 };
   return map.mappings.split(';').map((generatedLine) => {
     let column = 0;
-    const segments: (OriginalPosition & { column: number })[] = [];
+    const segments: Segment[] = [];
     for (const segment of generatedLine.split(',')) {
       if (segment === '') continue;
       const fields = decodeVlq(segment);
       column += fields[0]!;
-      if (fields.length < 4) continue;
+      if (fields.length < 4) {
+        segments.push({ column, original: null });
+        continue;
+      }
       state.source += fields[1]!;
       state.line += fields[2]!;
       state.sourceColumn += fields[3]!;
       const hasName = fields.length >= 5;
       if (hasName) state.name += fields[4]!;
       const name = hasName ? (map.names[state.name] ?? null) : null;
-      segments.push({ column, source: map.sources[state.source] ?? '', line: state.line, name });
+      const original = { source: map.sources[state.source] ?? '', line: state.line, name };
+      segments.push({ column, original });
     }
     return segments;
   });

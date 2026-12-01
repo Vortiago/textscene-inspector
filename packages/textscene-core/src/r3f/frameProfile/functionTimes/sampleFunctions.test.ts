@@ -51,6 +51,27 @@ describe('startFunctionSampling', () => {
     expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
   });
 
+  it('keeps the minified names when the file beside a script is not a source map (edge case)', async () => {
+    vi.stubGlobal('Profiler', FakeProfiler);
+    vi.stubGlobal('location', new URL('https://preview.example/'));
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ page: 'index.html' })));
+    const times = await startFunctionSampling()(1);
+    expect(times).toMatchObject({ functions: [{ name: 'a', source: 'index-abc.js:1:13' }] });
+  });
+
+  it('says why a profile that does not read gives no function times (error case)', async () => {
+    vi.stubGlobal(
+      'Profiler',
+      class {
+        readonly sampleInterval = 10;
+        stop = () => Promise.reject(new Error('the profiler was already stopped'));
+      }
+    );
+    expect(await startFunctionSampling()(1)).toEqual({
+      unavailableReason: 'the profile did not read: the profiler was already stopped',
+    });
+  });
+
   it('says why a browser without the sampling profiler gives no function times (edge case)', async () => {
     vi.stubGlobal('Profiler', undefined);
     expect(await startFunctionSampling()(1)).toEqual({

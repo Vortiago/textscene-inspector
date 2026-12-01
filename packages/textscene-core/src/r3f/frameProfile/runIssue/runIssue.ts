@@ -6,20 +6,22 @@ import type { Run } from './recordRun.js';
 
 const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
 
-/** GitHub answers a longer new-issue URL with an error page, so a run's draws shrink to fit. */
+/** GitHub answers a longer new-issue URL with an error page, so a run's draws and functions shrink to fit. */
 const MAX_ISSUE_URL_LENGTH = 8000;
 
-/** The functions an issue lists: a function past them takes under a tenth of a millisecond. */
+/** The most functions an issue lists, by own time: the ones left out take the least. */
 const FUNCTIONS_SHOWN = 20;
 
 /** A new-issue link of the project's repository, filled in with `run` as tables. */
 export function runIssueUrl({ views, functions }: Run): string {
   const title = runTitle(views[0]!);
-  const functionSection = functionsSection(functions);
-  const urlShowing = (drawsShown: number) =>
-    issueUrl(title, `${viewsSection(views, drawsShown)}\n${functionSection}`);
+  const urlShowing = (drawsShown: number, functionsShown: number) =>
+    issueUrl(title, `${viewsSection(views, drawsShown)}\n${functionsSection(functions, functionsShown)}`);
+  // The functions fill the room the views leave without draws, and the draws fill the rest.
+  const functionsShown = mostThatFit((shown) => urlShowing(0, shown), FUNCTIONS_SHOWN);
   const mostDraws = Math.max(...views.map((view) => view.draws?.length ?? 0));
-  const url = urlShowing(mostDrawsThatFit(urlShowing, mostDraws));
+  const drawsShown = mostThatFit((shown) => urlShowing(shown, functionsShown), mostDraws);
+  const url = urlShowing(drawsShown, functionsShown);
   if (url.length > MAX_ISSUE_URL_LENGTH) {
     throw new Error(
       `expected an issue link of at most ${MAX_ISSUE_URL_LENGTH} characters, got ${url.length}`
@@ -28,10 +30,10 @@ export function runIssueUrl({ views, functions }: Run): string {
   return url;
 }
 
-/** The most draws a view shows while the URL fits, by a binary search from 0 to `mostDraws`. */
-function mostDrawsThatFit(urlShowing: (drawsShown: number) => string, mostDraws: number): number {
+/** The most rows a table shows while the URL fits, by a binary search from 0 to `most`. */
+function mostThatFit(urlShowing: (shown: number) => string, most: number): number {
   let fits = 0;
-  let tooMany = mostDraws + 1;
+  let tooMany = most + 1;
   while (tooMany - fits > 1) {
     const middle = Math.floor((fits + tooMany) / 2);
     if (urlShowing(middle).length <= MAX_ISSUE_URL_LENGTH) fits = middle;
@@ -53,13 +55,14 @@ function viewsSection(recordings: readonly FrameRecording[], drawsShown: number)
   return recordings.map((recording, index) => viewSection(recording, index + 1, drawsShown)).join('\n');
 }
 
-function functionsSection(profile: FunctionProfile): string {
+/** The function times, with at most `shown` functions. */
+function functionsSection(profile: FunctionProfile, shown: number): string {
   if ('unavailableReason' in profile)
     return `## Functions\n\nNo function times: ${profile.unavailableReason}.\n`;
   const { intervalMs, samples, idleSamples, functions } = profile;
   const idlePercent = samples > 0 ? Math.round((100 * idleSamples) / samples) : 0;
   const rows = functions
-    .slice(0, FUNCTIONS_SHOWN)
+    .slice(0, shown)
     .map(
       (time) =>
         `| ${formatMs(time.selfMs)} | ${formatMs(time.totalMs)} | ${tableCell(time.name)} | ${tableCell(time.source)} |`
@@ -68,7 +71,7 @@ function functionsSection(profile: FunctionProfile): string {
     '## Functions',
     '',
     `${samples} samples, one every ${intervalMs} ms, ${idlePercent} % of them outside any script.`,
-    `CPU ms per frame over the frames above, the ${FUNCTIONS_SHOWN} longest by own time.`,
+    `CPU ms per frame over the frames above, the ${rows.length} longest by own time.`,
     '',
     '| Own ms | Total ms | Function | Source |',
     '|--:|--:|---|---|',
@@ -127,7 +130,7 @@ function drawTable(draws: readonly DrawStats[], shown: number): string[] {
   ];
 }
 
-/** A scene's own name as one Markdown table cell: a `|` or a line break in it would end the row. */
+/** A name or path as one Markdown table cell: a `|` or a line break in it would end the row. */
 function tableCell(name: string): string {
   return name.split('|').join('\\|').split(/\r?\n/).join(' ');
 }
