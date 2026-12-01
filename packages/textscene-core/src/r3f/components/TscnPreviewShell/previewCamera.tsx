@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTreeSnapshot } from '../../currentCamera.js';
 import type { Scene } from '../../../scene/openScene.js';
-import { nodeAtLivePath } from './rootWindow.js';
+import { absolutePathAt, nodeAtLivePath } from './rootWindow.js';
 
 /** The Camera3D the shell's 3D view looks through, which the shell hands the view as `camera`. */
 export interface PreviewCamera {
@@ -51,12 +51,9 @@ export function usePreviewCamera(): PreviewCamera | null {
   return useContext(PreviewCameraContext);
 }
 
-/** The view's `camera`: the previewed Camera3D's `get_path`, null for none or one not in the tree. */
+/** The view's `camera`: the previewed Camera3D's absolute path, in the tree yet or not. Null for none. */
 export function useViewCamera(scene: Scene): string | null {
   const camera = usePreviewCamera()?.camera ?? null;
-  const read = useCallback(
-    (at: Scene) => (camera === null ? null : (nodeAtLivePath(at, camera)?.path ?? null)),
-    [camera]
-  );
+  const read = useCallback((at: Scene) => (camera === null ? null : absolutePathAt(at, camera)), [camera]);
   return useTreeSnapshot(scene, read);
 }

@@ -13,6 +13,12 @@ export function nodeAtLivePath(scene: NodeLookup, livePath: string): NodeHandle 
   return sceneRootOf(scene)?.getParent()?.getNodeOrNull(livePath) ?? null;
 }
 
+/** The absolute path a live path names, whether or not a node is there yet. Null before a scene. */
+export function absolutePathAt(scene: NodeLookup, livePath: string): string | null {
+  const rootWindow = sceneRootOf(scene)?.getParent();
+  return rootWindow ? `${rootWindow.path}/${livePath}` : null;
+}
+
 /** The name of the node and of each ancestor below the root window, root first, by `get_parent`. */
 function namesBelowRootWindow(node: NodeHandle): string[] {
   const names: string[] = [];

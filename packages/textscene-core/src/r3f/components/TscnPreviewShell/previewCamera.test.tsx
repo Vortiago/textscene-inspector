@@ -58,15 +58,9 @@ describe('the camera the shell hands its view', () => {
     expect(renderViewCamera(scene).current).toBeNull();
   });
 
-  it('names a deep-linked camera to the view once it enters the tree', async () => {
+  it('names a deep-linked camera to the view before it enters the tree, so a missing one fails the settle', () => {
     const scene = openScene({ source: WITHOUT_CAMERA, provider: NO_FILES });
-    const viewCamera = renderViewCamera(scene, 'Main/Eye');
-    expect(viewCamera.current).toBeNull();
-
-    await act(async () => scene.setSource(WITH_CAMERA));
-    await act(nextFrame);
-
-    expect(viewCamera.current).toBe('/root/Main/Eye');
+    expect(renderViewCamera(scene, 'Main/Eye').current).toBe('/root/Main/Eye');
   });
 
   it('ends the preview when its camera leaves the tree', async () => {
@@ -75,7 +69,7 @@ describe('the camera the shell hands its view', () => {
     const preview = renderPreview(scene, 'Main/Eye');
 
     await act(async () => scene.setSource(WITHOUT_CAMERA));
-    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    await act(nextFrame);
 
     expect(preview.current?.camera).toBeNull();
   });
@@ -85,7 +79,7 @@ describe('the camera the shell hands its view', () => {
     const preview = renderPreview(scene, 'Main/Later');
 
     await act(async () => scene.setSource(WITH_CAMERA));
-    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    await act(nextFrame);
 
     expect(preview.current?.camera).toBe('Main/Later');
   });
