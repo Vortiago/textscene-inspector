@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { perRenderer } from './perRenderer.js';
+import { perObject } from '../utils/perObject.js';
 
 /**
  * Maps the unit plane onto NDC, and hands the fragment shader the target's uv, 0 to 1, as `vUv`.
@@ -25,7 +25,7 @@ const quadCamera = new THREE.Camera();
  * dispose listener that closes over the renderer on each geometry and material it draws, so one
  * quad or pass shared by every renderer would keep each renderer that drew it alive.
  */
-const quadFor = perRenderer(() => {
+const quadFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(1, 1));
   // The quad ignores every matrix, so its bounds say nothing about where it lands.
   quad.frustumCulled = false;
@@ -33,7 +33,7 @@ const quadFor = perRenderer(() => {
 });
 
 // In the unit plane's coordinates, so `FULL_SCREEN_VERTEX` maps it to (-1, -1), (3, -1), (-1, 3).
-const triangleFor = perRenderer(() => {
+const triangleFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute(
     'position',
@@ -83,7 +83,7 @@ export function multipleTargetPass(pass: THREE.ShaderMaterial): THREE.ShaderMate
 }
 
 /** Sets each uniform `values` names on `pass`, and throws for a name the pass does not declare. */
-export function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
+function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
   for (const [name, value] of Object.entries(values)) {
     const uniform = pass.uniforms[name];
     if (!uniform) throw new Error(`expected a uniform of the pass, got ${name}`);
@@ -104,7 +104,7 @@ export function drawPass(
 }
 
 /** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */
-export function releaseTextures(pass: THREE.ShaderMaterial): void {
+function releaseTextures(pass: THREE.ShaderMaterial): void {
   for (const uniform of Object.values(pass.uniforms)) {
     if (uniform.value instanceof THREE.Texture) uniform.value = null;
   }

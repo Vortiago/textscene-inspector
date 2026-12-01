@@ -152,8 +152,8 @@ function invocationIdsOf(globalId: Node, [x, y, z]: readonly [number, number, nu
   ]);
 }
 
-/** The triangle that covers the target. */
-function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
+/** The triangle that covers the target, drawn with `colour`. */
+export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.Material> {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.BufferAttribute(FULL_SCREEN_TRIANGLE, 3));
   const material = new BoundNodeMaterial();

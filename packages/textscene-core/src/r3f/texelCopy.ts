@@ -6,7 +6,7 @@
  */
 
 import type * as THREE from 'three';
-import { drawFullScreen, fullScreenPass } from '../shaders/pipeline/fullScreenPass';
+import { drawFullScreen, fullScreenPass } from './fullScreenPass';
 import { perObject } from '../utils/perObject';
 
 /**

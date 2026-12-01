@@ -21,7 +21,7 @@ import {
 } from '../../godot/rendering/environment/volumetricFog.js';
 import type { VolumetricFog } from '../../resources/environment/types.js';
 import { directionalShadowAtlasDepth } from '../directionalShadow/shadowAtlas.js';
-import { drawFullScreen, fullScreenPass } from '../../shaders/pipeline/fullScreenPass.js';
+import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
 import { setGodotColorLinear } from '../godotColor.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { positionalShadowAtlasDepth } from '../positionalShadow/shadowAtlasTarget.js';

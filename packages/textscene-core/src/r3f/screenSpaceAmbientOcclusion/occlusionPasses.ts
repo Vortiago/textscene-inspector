@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { perObject } from '../../utils/perObject.js';
-import { drawPass, multipleTargetPass, namedUniformPass } from '../../shaders/pipeline/fullScreenPass.js';
+import { drawPass, multipleTargetPass, namedUniformPass } from '../fullScreenPass.js';
 import type { ScreenSpaceAmbientOcclusion } from '../../resources/environment/types.js';
 import {
   SSAO_ROTATION_MATRICES,

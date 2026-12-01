@@ -20,11 +20,7 @@ import {
 import { LUMINANCE_UNIFORM } from '../../resources/environment/godotLuminance';
 import type { ViewSampler } from '../../resources/textures/textureView';
 import { defaultWhiteTexture } from '../materials/defaultWhiteTexture';
-import {
-  drawFullScreen,
-  drawFullScreenTriangle,
-  fullScreenPass,
-} from '../../shaders/pipeline/fullScreenPass';
+import { drawFullScreen, drawFullScreenTriangle, fullScreenPass } from '../fullScreenPass';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { createPassTarget } from './passTarget';
 import { LuminanceReduction } from './LuminanceReduction';

@@ -40,14 +40,25 @@ function drawCompute(
     binding.value = value;
   }
   try {
-    withStoredOutput(gl, () => {
-      gl.setRenderTarget(target, layer, mip);
-      gl.render(draw.mesh, CAMERA);
-    });
+    drawPassMesh(gl, draw.mesh, target, layer, mip);
   } finally {
     // The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
     for (const [binding, placeholder] of unbound) binding.value = placeholder;
   }
+}
+
+/** Draws `mesh`, a node pass over the whole target, into `layer` and `mip` of `target`. */
+export function drawPassMesh(
+  gl: THREE.WebGLRenderer,
+  mesh: THREE.Mesh,
+  target: THREE.WebGLRenderTarget,
+  layer = 0,
+  mip = 0
+): void {
+  withStoredOutput(gl, () => {
+    gl.setRenderTarget(target, layer, mip);
+    gl.render(mesh, CAMERA);
+  });
 }
 
 /** Runs `draw` with no tone mapping and a linear output, as a node material's output takes both. */
