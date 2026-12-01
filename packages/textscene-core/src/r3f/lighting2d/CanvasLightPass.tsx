@@ -153,7 +153,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   lightRows.current ??= { lights, shadows: new TemplateShadows() };
   lightRows.current.lights = lights;
   const rows = lightRows.current;
-  useEffect(() => () => rows.shadows.dispose(), [rows]);
+  useDisposeOnRelease(rows.shadows);
   // Occluders matter only to lights, so their registry lives with this pass.
   const casterRegistry = useMemo(createShadowCasterRegistry, []);
   const atlasSize = useShadowAtlasSize();
