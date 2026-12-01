@@ -65,7 +65,12 @@ export class TemplateShadows {
     casters: readonly ShadowCaster[],
     size: number
   ): void {
-    const shadowed = this.isRead(gl) ? shadowedLights(lights, view) : [];
+    if (this.litDraws.size === 0) {
+      this.dispose();
+      this.readAtlas(null, size);
+      return;
+    }
+    const shadowed = this.drawsShadows(gl) ? shadowedLights(lights, view) : [];
     if (shadowed.length === 0) {
       this.rows.clear();
       this.drawnKey = null;
@@ -91,9 +96,9 @@ export class TemplateShadows {
     this.drawnKey = key;
   }
 
-  /** Whether a lit draw reads the atlas, unless a recording measures the frame without shadows. */
-  private isRead(gl: THREE.WebGLRenderer): boolean {
-    return this.litDraws.size > 0 && !drawsWithout(gl, 'shadows');
+  /** Whether this frame draws shadows: a recording or `?without=shadows` measures it without them. */
+  private drawsShadows(gl: THREE.WebGLRenderer): boolean {
+    return !drawsWithout(gl, 'shadows');
   }
 
   dispose(): void {

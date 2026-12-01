@@ -96,6 +96,16 @@ describe('TemplateShadows', () => {
     expect(drawPositional).toHaveBeenCalledTimes(2);
   });
 
+  it('frees the atlas and the quads once no lit draw reads the pass', () => {
+    const shadows = shadowsDrawn();
+    const disposeAtlas = vi.spyOn(CanvasShadowAtlas.prototype, 'dispose');
+    const disposeQuads = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [casterOf()], 256);
+    shadows.litDraws.clear();
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [casterOf()], 256);
+    expect([disposeAtlas.mock.calls.length, disposeQuads.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('disposes the quads of a caster once it is gone', () => {
     const shadows = shadowsDrawn();
     const dispose = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');

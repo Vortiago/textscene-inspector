@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { DirectionalLightTerm, LightShadowTerm, PointLightTerm } from './CanvasLight2D';
 import type { ShadowedLight } from './lightRows';
 import type { Quad2 } from './shadowCasterEdges';
-import { directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls';
+import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls';
 
 const SHADOW: LightShadowTerm = {
   enabled: true,
@@ -79,5 +79,19 @@ describe('directionalOccluders', () => {
   it('culls with the view alone for a light with a zero axis', () => {
     const inside = occluder(box(40, 40, 60, 60));
     expect(directionalOccluders(directional(0, 0, 100), CLIP, [inside, above])).toEqual([inside]);
+  });
+});
+
+describe('clipRect', () => {
+  const camera = new THREE.OrthographicCamera();
+  const size = { width: 800, height: 600 };
+
+  it("is Godot's viewport in its own pixels", () => {
+    const viewport = { x: 40, y: 30, width: 320, height: 240, scale: 2 };
+    expect(clipRect({ camera, size, viewport })).toEqual({ x: 0, y: 0, w: 320, h: 240 });
+  });
+
+  it('is the whole target when the render has no viewport', () => {
+    expect(clipRect({ camera, size, viewport: undefined })).toEqual({ x: 0, y: 0, w: 800, h: 600 });
   });
 });

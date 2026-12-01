@@ -216,9 +216,9 @@ function packedColor({ r, g, b, a }: Rgba): number {
   return (unorm8(r) | (unorm8(g) << 8) | (unorm8(b) << 16) | (unorm8(a) << 24)) >>> 0;
 }
 
-/** An item's `lights` and the light count of its `flags` (`renderer_canvas_render_rd.cpp:2366-2386`). */
 const INSTANCE_FLAGS_SHADOW_MASKED_SHIFT = 13;
 
+/** An item's `lights` and the light count of its `flags` (`renderer_canvas_render_rd.cpp:2366-2386`). */
 export interface ItemLightBits {
   /** The count in bits 0 to 3, and the shadow-masked lights from bit 13 (`canvas_uniforms_inc.glsl:16`). */
   readonly flags: number;

@@ -185,27 +185,25 @@ describe('useRegisterLitItem', () => {
 
 describe('useCapItemLights', () => {
   const PLACEMENT: ItemPlacement = { lightMask: 1, z: 0, layer: 0, takenLights: null };
-  const geometry = { current: null };
-  const take = () => {};
-  const takeGodotLights = () => {};
+  const item = {
+    geometry: { current: null },
+    take: () => {},
+    takeGodotLights: () => {},
+    readsGodotLights: () => false,
+  };
 
   function mount() {
     const spies = spyLighting();
-    const hook = renderHook(({ placement }) => useCapItemLights(placement, geometry, take, takeGodotLights), {
+    const hook = renderHook(({ placement }) => useCapItemLights(placement, item), {
       wrapper: spies.Wrap,
       initialProps: { placement: PLACEMENT },
     });
     return { ...spies, ...hook };
   }
 
-  it('hands the cap the uncapped placement, the geometry and both receivers', () => {
+  it('hands the cap the item at its uncapped placement', () => {
     const { registerCappedItem } = mount();
-    expect(registerCappedItem).toHaveBeenCalledWith({
-      placement: PLACEMENT,
-      geometry,
-      take,
-      takeGodotLights,
-    });
+    expect(registerCappedItem).toHaveBeenCalledWith({ ...item, placement: PLACEMENT });
   });
 
   it('stays registered while the cap hands it a light list', () => {

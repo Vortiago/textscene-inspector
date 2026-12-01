@@ -63,3 +63,14 @@ describe('TemplateDrawClaims', () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('TemplateDrawClaims.isClaimed', () => {
+  it('holds from the first claim until the last release', () => {
+    const claims = new TemplateDrawClaims();
+    const [first, second] = [claims.claim(), claims.claim()];
+    first();
+    const whileOneHolds = claims.isClaimed;
+    second();
+    expect([whileOneHolds, claims.isClaimed]).toEqual([true, false]);
+  });
+});

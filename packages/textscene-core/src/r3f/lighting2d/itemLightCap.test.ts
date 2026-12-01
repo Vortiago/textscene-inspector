@@ -66,6 +66,7 @@ function item(x = 0, layer = 0): SpiedItem {
     geometry: { current: geometry },
     take: vi.fn<CappedItem['take']>(),
     takeGodotLights: vi.fn<CappedItem['takeGodotLights']>(),
+    readsGodotLights: () => true,
   };
 }
 
@@ -300,6 +301,12 @@ describe("capItemLights's list for the canvas template", () => {
       litQuads(3, (ordinal) => (ordinal === 0 ? 1000 : 0))
     );
     expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
+  });
+
+  it('measures no item a template draw does not read while 15 or fewer lights reach its placement', () => {
+    const classic = { ...item(), readsGodotLights: () => false };
+    step(lights(3), [classic], litQuads(3));
+    expect(classic.takeGodotLights).not.toHaveBeenCalled();
   });
 
   it('hands nothing to an item with no mounted geometry while its placement is not crowded', () => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { computeWorldBoundingBox } from '../bounds.js';
-import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering.js';
+import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,
@@ -26,6 +26,8 @@ export interface CappedItem {
   take(takenLights: readonly number[] | null): void;
   /** Hands a template item the first 15 positional lights that meet its rect, or null while all fit. */
   takeGodotLights(godotLights: readonly number[] | null): void;
+  /** Whether a template draw reads the item's lights: only then is an uncrowded item measured. */
+  readsGodotLights(): boolean;
 }
 
 interface ItemLightCap {
@@ -47,6 +49,8 @@ interface ItemLightCap {
 
 /** What one `lights` state crowds. The state is immutable, so a new one builds a new entry. */
 interface Crowding {
+  /** Whether the lights declared can fill a render, so a placement of few can still lose one. */
+  readonly canExceedBudget: boolean;
   /** The declared positional lights in list order. */
   readonly positionalOrder: readonly number[];
   /** The declared directional lights in list order. */
@@ -58,6 +62,7 @@ interface Crowding {
 /** An entry clears when its `lights` state is collected. */
 const crowdingOf = perObject((lights: ReadonlyMap<number, CanvasLightDeclaration>): Crowding => {
   return {
+    canExceedBudget: lights.size > MAX_LIGHTS_PER_RENDER,
     positionalOrder: positionalListOrder(lights),
     directionalOrder: directionalListOrder(lights),
     candidates: new Map(),
@@ -77,6 +82,11 @@ function placementCandidates(
     crowding.candidates.set(id, candidates);
   }
   return candidates;
+}
+
+/** Whether a light can drop from `candidates`: more than an item takes, or more lights than a render. */
+function canDrop({ canExceedBudget }: Crowding, candidates: readonly number[]): boolean {
+  return canExceedBudget || candidates.length > MAX_POSITIONAL_LIGHTS_PER_ITEM;
 }
 
 /** The roles whose quad covers a light's whole reach. */
@@ -241,9 +251,10 @@ export function capItemLights({ lights, items, passMeshes, viewport, windows }: 
   for (const [item, handed] of items) {
     let list: readonly number[] | null = null;
     let godotLights: readonly number[] | null = null;
-    if (item.geometry.current) {
+    const candidates = placementCandidates(lights, crowding, item.placement);
+    if (item.geometry.current && (item.readsGodotLights() || canDrop(crowding, candidates))) {
       frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport));
-      const capped = frame.listOf(item, placementCandidates(lights, crowding, item.placement));
+      const capped = frame.listOf(item, candidates);
       ({ list, godotLights } = capped);
       if (list) recordWindow(windows, placementId({ ...item.placement, takenLights: list }), capped.itemRect);
     }

@@ -15,8 +15,7 @@ import { OCCLUDER_POLYGON_2D } from '../../../resources/shapes/occluderpolygon2d
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useShadowCaster } from '../../../r3f/lighting2d/shadowCasterRegistry';
 import type { LightOccluder2DProperties } from './types';
-import { godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
-import { occluderEdges } from './occluderEdges';
+import { godotPolylineEdges, godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
 
 export function LightOccluder2D({ node, children }: NodeComponentProps) {
   const properties = node.properties as LightOccluder2DProperties;
@@ -34,7 +33,7 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
   );
 
   const edges = useMemo(
-    () => (occluder ? occluderEdges(occluder.polygon, occluder.isClosed) : null),
+    () => (occluder ? godotPolylineEdges(occluder.polygon, occluder.isClosed) : null),
     [occluder]
   );
 

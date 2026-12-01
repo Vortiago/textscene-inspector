@@ -180,7 +180,19 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
     () => ({ lightMask, z: zFinal, layer: canvasLayer, takenLights }),
     [lightMask, zFinal, canvasLayer, takenLights]
   );
-  useCapItemLights(placement, geometryRef, setTakenLights, setGodotLights);
+  const claims = useRef<TemplateDrawClaims | null>(null);
+  claims.current ??= new TemplateDrawClaims();
+  const itemClaims = claims.current;
+  const capped = useMemo(
+    () => ({
+      geometry: geometryRef,
+      take: setTakenLights,
+      takeGodotLights: setGodotLights,
+      readsGodotLights: () => itemClaims.isClaimed,
+    }),
+    [itemClaims]
+  );
+  useCapItemLights(placement, capped);
   const list = lists.get(placementId(placement));
   const isReachedByLight = useMemo(() => isReachedByAnyLight(lights, placement), [lights, placement]);
   const template = useMemo<ItemTemplateLighting>(() => {
@@ -215,9 +227,6 @@ export function useLitItem({ material, lightMask = 1, zFinal }: LitItemOptions):
 
   const { isLinear: isLinearCanvas } = canvasSpace;
   const plainProps = useMemo(() => canvasItemLightingProps(bound, isLinearCanvas), [bound, isLinearCanvas]);
-  const claims = useRef<TemplateDrawClaims | null>(null);
-  claims.current ??= new TemplateDrawClaims();
-  const itemClaims = claims.current;
   return useMemo(
     () => ({
       placement,
