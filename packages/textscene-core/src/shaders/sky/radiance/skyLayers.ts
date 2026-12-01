@@ -186,11 +186,7 @@ export function copyRadianceMip(
   releaseTextures(pass);
 }
 
-/**
- * Draws the capture in `radiance` into layer `index` of `atlas`: the radiance into mip 0, and each
- * filtered layer into its own mip, as Godot writes a probe's layers (`sky.cpp:313-333`). Godot copies
- * a capture into its octmap with no sky shader, so it carries no debanding noise.
- */
+/** `sky.cpp:313-333`. A capture reaches the octmap through no sky shader, so it has no debanding noise. */
 export function bakeAtlasLayers(
   gl: THREE.WebGLRenderer,
   radiance: THREE.CubeTexture,
@@ -240,11 +236,7 @@ export function cubeRadiance(gl: THREE.WebGLRenderer, radiance: THREE.CubeTextur
   };
 }
 
-/**
- * Shrinks `source` to each of `sizes` in turn, each mip from the one before
- * (`octmap_downsampler.glsl`), and hands each to `keep` with its index. Each mip draws into a
- * scratch octmap, as a pass cannot read the texture it draws into, so `keep` copies it out.
- */
+/** Each mip draws into a scratch octmap, as a pass cannot read its own target, so `keep` copies it out. */
 function downsample(
   gl: THREE.WebGLRenderer,
   source: THREE.WebGLRenderTarget,
@@ -262,10 +254,7 @@ function downsample(
   });
 }
 
-/**
- * Copies `mip0` into layer `layer` of `layers`, then shrinks it into each of the layer's other mips
- * (`sky.cpp:481-500`).
- */
+/** `sky.cpp:481-500`. */
 function storeSkyLayer(
   gl: THREE.WebGLRenderer,
   { layout, target }: SkyLayers,
@@ -280,11 +269,7 @@ function storeSkyLayer(
   );
 }
 
-/**
- * The octmaps a bake downsamples into before it copies them out, one per width, so every layer draws
- * into the same few. Each width of a run differs from the next, so a downsample never reads the octmap
- * it draws into.
- */
+/** One scratch octmap per width: each width of a run differs, so a downsample never reads its own target. */
 class ScratchOctmaps {
   private readonly targets = new Map<number, THREE.WebGLRenderTarget>();
 

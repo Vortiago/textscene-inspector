@@ -11,10 +11,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-/**
- * `oct_inc.glsl:2-41`. `borderSize` is 1 minus twice the padding in UV. The guard lets the sky's and
- * the probes' chunks both hold it in one program.
- */
+// `oct_inc.glsl:2-41`, guarded so the sky's and the probes' chunks can share a program.
 export const OCTMAP_GLSL = /* glsl */ `
 #ifndef GODOT_OCTMAP
 #define GODOT_OCTMAP
