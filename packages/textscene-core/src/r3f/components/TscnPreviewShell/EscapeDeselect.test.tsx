@@ -4,18 +4,21 @@
  */
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
-import { SelectionProvider, useSelectedNodePath, useSelection } from '../../contexts/SelectionContext';
+import { useState, type ReactNode } from 'react';
+import { openScene } from '../../../scene/openScene';
+import { useSelectPath, useSelectedPath } from './previewSelection';
+import { PanelProviders } from './previewPanels.testkit';
 import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHelp';
 import { EDITOR_CONTROLS_HELP } from '../../editorView/controlsHelp';
 import { EscapeDeselect } from './EscapeDeselect';
 
 function Harness() {
-  const { setSelectedNodePath } = useSelection();
-  const selectedNodePath = useSelectedNodePath();
+  const selectPath = useSelectPath();
+  const selectedNodePath = useSelectedPath();
   return (
     <div>
       <span data-testid="selected">{selectedNodePath ?? '(none)'}</span>
-      <button type="button" onClick={() => setSelectedNodePath('Root/Cube')}>
+      <button type="button" onClick={() => selectPath('Root/Cube')}>
         select
       </button>
       <input data-testid="text-input" />
@@ -24,11 +27,25 @@ function Harness() {
   );
 }
 
+const CUBE_SCENE = `[gd_scene format=3]
+
+[node name="Root" type="Node3D"]
+
+[node name="Cube" type="MeshInstance3D" parent="."]
+`;
+
+function Shell({ children }: { children: ReactNode }) {
+  const [scene] = useState(() =>
+    openScene({ source: CUBE_SCENE, provider: { loadResource: async () => null } })
+  );
+  return <PanelProviders scene={scene}>{children}</PanelProviders>;
+}
+
 function renderHarness() {
   return render(
-    <SelectionProvider>
+    <Shell>
       <Harness />
-    </SelectionProvider>
+    </Shell>
   );
 }
 
@@ -67,10 +84,10 @@ describe('<EscapeDeselect> (#224)', () => {
     // Both listen on window, so without arbitration one Escape closes the legend
     // and also clears the selection.
     const { getByText, getByTestId } = render(
-      <SelectionProvider>
+      <Shell>
         <Harness />
         <ViewportControlsHelp mode="3D" help={EDITOR_CONTROLS_HELP['3D']} />
-      </SelectionProvider>
+      </Shell>
     );
     act(() => fireEvent.click(getByText('select')));
     act(() => fireEvent.click(getByTestId('viewport-controls-hint')));

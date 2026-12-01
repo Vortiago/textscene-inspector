@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { TscnPreviewShell } from '@textscene/core';
+import { TscnPreviewShell, useMissingRowCount } from '@textscene/core';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
 import { fixtures } from './fixturesAll';
@@ -110,6 +110,7 @@ export function R3FApp() {
     fixtureFileToRes(renderedFixtureFile || uploadedTscnName || 'empty.tscn', resourceRoot)
   );
   const [selected, select] = useNodeSelection(scene);
+  const missingCount = useMissingRowCount(scene ?? undefined);
   useEffect(() => {
     if (scene) exposeScene(scene, select);
   }, [scene, select]);
@@ -312,6 +313,7 @@ export function R3FApp() {
                 paneVisible={sourcePane.visible}
                 onTogglePane={toggleSourcePane}
                 problemBadge={problemBadge}
+                missingCount={missingCount}
               />
             }
           />

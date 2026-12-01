@@ -1,6 +1,13 @@
-import { useCallback, useMemo, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from 'react';
 import * as logger from '../../../logger.js';
-import { useHierarchy } from '../../contexts/HierarchyContext.js';
+import type { Scene } from '../../../scene/openScene.js';
 import { useExpandedPaths, useExpandedRowActions } from '../TscnPreviewShell/expandedRows.js';
 import { useSelectPath, useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useSceneRead } from '../TscnPreviewShell/sceneRead.js';
@@ -19,13 +26,20 @@ function nodePathFor(row: HTMLElement): string | null {
 }
 
 export interface SceneTreeViewerProps {
+  scene: Scene;
   /** Fired when a row is double-clicked, with its live path and name, so the host can jump to the source. */
   onNodeReveal?: (path: string, name: string) => void;
   onOpenSubScene?: (scenePath: string) => void;
 }
 
-export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewerProps) {
-  const { sceneGraph, scene } = useHierarchy();
+function hasParsedNodes(scene: Scene): boolean {
+  const { sceneGraph } = scene.parse();
+  return (sceneGraph?.scenes.get(sceneGraph.rootScene)?.nodes.length ?? 0) > 0;
+}
+
+export function SceneTreeViewer({ scene, onNodeReveal, onOpenSubScene }: SceneTreeViewerProps) {
+  // The parse, not the live tree: an instanced root seats only once its sub-scene loads.
+  const hasNodes = useSyncExternalStore(scene.subscribe, () => hasParsedNodes(scene));
   const expandedPaths = useExpandedPaths();
   const expandedRows = useExpandedRowActions();
   const selectedNodePath = useSelectedPath();
@@ -148,7 +162,6 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
     matches(selectedRow.path) &&
     selectedRow.ancestorPaths.every((path) => expandedPaths.has(path));
 
-  const hasNodes = (sceneGraph?.scenes.get(sceneGraph.rootScene)?.nodes.length ?? 0) > 0;
   if (read && 'failure' in read) {
     return (
       <div className={styles.root}>
@@ -156,7 +169,7 @@ export function SceneTreeViewer({ onNodeReveal, onOpenSubScene }: SceneTreeViewe
       </div>
     );
   }
-  if (sceneGraph === null || (hasNodes && !root)) {
+  if (hasNodes && !root) {
     return (
       <div className={styles.root}>
         <div className={styles.empty}>Loading scene…</div>

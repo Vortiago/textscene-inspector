@@ -1,18 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { Scene } from '../../../scene/openScene';
 import type { NodeHandle } from '../../../scene/nodeHandle';
 
 /** Picks the node at a live path as a click in the view does. Written by the canvas stub on each render. */
 let pickInView: (path: string) => void = () => {};
 
 vi.mock('../../TscnCanvas', async () => {
-  const { useOptionalHierarchy } = await import('../../contexts/HierarchyContext');
   const { absolutePathOf } = await import('../../../scene/nodePathWalk');
   return {
-    TscnCanvas: ({ onSelect }: { onSelect?: (node: NodeHandle | null) => void }) => {
-      const scene = useOptionalHierarchy()?.scene;
-      pickInView = (path) => onSelect?.(scene?.getNodeOrNull(absolutePathOf(path)) ?? null);
+    TscnCanvas: ({ scene, onSelect }: { scene: Scene; onSelect?: (node: NodeHandle | null) => void }) => {
+      pickInView = (path) => onSelect?.(scene.getNodeOrNull(absolutePathOf(path)));
       return <div data-testid="canvas-stub" />;
     },
   };

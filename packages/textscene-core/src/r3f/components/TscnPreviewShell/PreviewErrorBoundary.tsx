@@ -4,22 +4,32 @@
  * `<ErrorBoundary>` instead. `resetKeys`, not a `key` remount, clears the error on a new `SceneGraph`, so a reparse
  * keeps the viewport camera state.
  */
-import type { ReactNode } from 'react';
-import { useWrittenGraph } from '../../contexts/HierarchyContext.js';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { Scene } from '../../../scene/openScene.js';
 import { ErrorBoundary } from '../ErrorBoundary.js';
 import styles from './TscnPreviewShell.module.css';
 
 interface PreviewErrorBoundaryProps {
+  scene: Scene;
   children: ReactNode;
   /** Fired with each caught error, and with null when the viewport renders again. */
   onViewportErrorChange?: (error: Error | null) => void;
 }
 
-export function PreviewErrorBoundary({ children, onViewportErrorChange }: PreviewErrorBoundaryProps) {
-  const sceneGraph = useWrittenGraph();
+/** The last value that is not null. A text that fails gives no graph, and a remounted view throws on it. */
+function useLastNonNull<T>(value: T | null): T | null {
+  const [last, setLast] = useState(value);
+  if (value !== null && value !== last) setLast(value);
+  return value ?? last;
+}
+
+export function PreviewErrorBoundary({ scene, children, onViewportErrorChange }: PreviewErrorBoundaryProps) {
+  const written = useLastNonNull(useSyncExternalStore(scene.subscribe, scene.written));
+  // No retry on a text that fails: the remounted view throws on it. A text that parses resets the boundary.
+  const isParsed = useSyncExternalStore(scene.subscribe, () => scene.parse().error === null);
   return (
     <ErrorBoundary
-      resetKeys={[sceneGraph]}
+      resetKeys={[written]}
       onError={(error) => onViewportErrorChange?.(error)}
       onReset={() => onViewportErrorChange?.(null)}
       fallback={(error, reset) => (
@@ -28,9 +38,11 @@ export function PreviewErrorBoundary({ children, onViewportErrorChange }: Previe
             <strong>The viewport crashed while rendering this scene.</strong>
           </p>
           <p className={styles.viewportCrashedDetail}>{error.message}</p>
-          <button type="button" onClick={reset}>
-            Try again
-          </button>
+          {isParsed && (
+            <button type="button" onClick={reset}>
+              Try again
+            </button>
+          )}
         </div>
       )}
     >

@@ -5,6 +5,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
   AnimationTransportProvider,
+  AnimationTransportScope,
   useAnimationTransport,
   type PlayerRegistration,
 } from './AnimationTransportContext';
@@ -272,3 +273,36 @@ describe('AnimationTransportContext — loop override (#224)', () => {
     expect(result.current.loopOverride).toBe('auto');
   });
 });
+
+describe('AnimationTransportScope', () => {
+  it('drives its own transport where no provider is above it', () => {
+    const { result } = renderHook(() => useAnimationTransport(), {
+      wrapper: ({ children }) => <AnimationTransportScope>{children}</AnimationTransportScope>,
+    });
+    act(() => result.current.setActivePath('Root/Player'));
+    expect(result.current.activePath).toBe('Root/Player');
+  });
+
+  it('shares the transport of a provider above it, so a panel outside the view drives its players', () => {
+    let outer!: ReturnType<typeof useAnimationTransport>;
+    const { result } = renderHook(() => useAnimationTransport(), {
+      wrapper: ({ children }) => (
+        <AnimationTransportProvider>
+          <OuterProbe onTransport={(transport) => (outer = transport)} />
+          <AnimationTransportScope>{children}</AnimationTransportScope>
+        </AnimationTransportProvider>
+      ),
+    });
+    act(() => outer.setActivePath('Root/Player'));
+    expect(result.current.activePath).toBe('Root/Player');
+  });
+});
+
+function OuterProbe({
+  onTransport,
+}: {
+  onTransport: (transport: ReturnType<typeof useAnimationTransport>) => void;
+}) {
+  onTransport(useAnimationTransport());
+  return null;
+}

@@ -10,6 +10,7 @@ import { MissingResourcesPanel } from '../MissingResourcesPanel/MissingResources
 import { CamerasPanel } from './CamerasPanel.js';
 import { SceneLoadBanner } from '../SceneLoadBanner/SceneLoadBanner.js';
 import type { Scene } from '../../../scene/openScene.js';
+import type { ResourceRows } from '../MissingResourcesPanel/resourceRows.js';
 import styles from './TscnPreviewShell.module.css';
 
 // Lazy, so the panel stays out of the first canvas-paint bundle. `React.lazy`
@@ -28,6 +29,7 @@ export function DetailTabs({
   setActiveTab,
   animationTabVisible,
   treeShare,
+  resourceRows,
   onResourceUpload,
   onResourceRemove,
   onCopyNodePath,
@@ -39,6 +41,7 @@ export function DetailTabs({
   animationTabVisible: boolean;
   /** The tree's fraction of the dock height. This pane takes the rest. */
   treeShare: number;
+  resourceRows: ResourceRows;
   onResourceUpload?: (path: string, file: File) => void;
   onResourceRemove?: (path: string) => void;
   onCopyNodePath?: (nodePath: string) => void;
@@ -75,14 +78,18 @@ export function DetailTabs({
               </div>
             }
           >
-            <NodeDetailsPanel onCopyNodePath={onCopyNodePath} />
+            <NodeDetailsPanel scene={scene} onCopyNodePath={onCopyNodePath} />
           </Suspense>
         </div>
         {activeTab === 'resources' && (
           <div className={styles.detailsPane}>
-            <SceneLoadBanner />
+            <SceneLoadBanner scene={scene} />
             {onResourceUpload ? (
-              <MissingResourcesPanel onUpload={onResourceUpload} onRemove={onResourceRemove ?? (() => {})} />
+              <MissingResourcesPanel
+                rows={resourceRows}
+                onUpload={onResourceUpload}
+                onRemove={onResourceRemove ?? (() => {})}
+              />
             ) : (
               <div className={styles.emptyState}>Resource uploads aren’t available in this host.</div>
             )}

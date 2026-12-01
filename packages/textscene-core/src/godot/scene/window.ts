@@ -5,6 +5,10 @@ import { boolSlotValue } from '../variant/variantBool.js';
 import { findInClassChain } from '../classdb/classBaseTypes.js';
 import { type Vector2, VECTOR2_ZERO, vector2Equals, vector2Max } from '../math/vector.js';
 
+/** The root window, the parent of the scene's root node (scene_tree.cpp:2045). */
+export const ROOT_WINDOW_NAME = 'root';
+export const ROOT_WINDOW_PATH = `/${ROOT_WINDOW_NAME}`;
+
 /**
  * `Window::Mode` without `MODE_`, each member the `DisplayServer::WindowMode` it aliases
  * (`scene/main/window.h:48-54`, 4.7.2 `:47-53`; `servers/display/display_server.h:63-69`, 4.7.2

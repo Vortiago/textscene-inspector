@@ -28,17 +28,6 @@ export function HierarchyProvider({ value, children }: HierarchyProviderProps) {
   return <HierarchyContext.Provider value={value}>{children}</HierarchyContext.Provider>;
 }
 
-export function useHierarchy(): HierarchyContextValue {
-  const value = useContext(HierarchyContext);
-  if (value === null) {
-    throw new Error(
-      'useHierarchy must be used inside a <TscnPreviewShell> (HierarchyProvider). ' +
-        'See R3F-contracts.md §4.'
-    );
-  }
-  return value;
-}
-
 /**
  * Returns `null` instead of throwing with no provider, so a canvas mounted
  * alone in a test still renders.

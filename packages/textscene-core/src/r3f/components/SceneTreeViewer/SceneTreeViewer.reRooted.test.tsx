@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useSelectedNodePath } from '../../contexts/SelectionContext';
+import { useSelectedPath } from '../TscnPreviewShell/previewSelection';
 import { fixturesDir } from '../../../parser/testing/parserKit';
 import { expandAllRows, renderSceneTree } from './sceneTree.testkit';
 
@@ -22,7 +22,7 @@ describe('<SceneTreeViewer> over edge-missing-parent.tscn', () => {
   it('selects a re-rooted node by its renamed path', async () => {
     let selected: string | null = null;
     function Observer() {
-      selected = useSelectedNodePath();
+      selected = useSelectedPath();
       return null;
     }
     const { scene } = await renderSceneTree(MISSING_PARENT, { beside: <Observer /> });

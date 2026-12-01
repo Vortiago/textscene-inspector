@@ -3,6 +3,8 @@ import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import { useOpenedScene } from '../../testing/useOpenedScene';
 import { TscnPreviewShell } from './TscnPreviewShell';
 import type { TscnPreviewShellProps } from './previewShellProps';
+// The view binds the Live scene tree as it loads. A test with no view binds it here.
+import '../../sceneLiveTree';
 
 interface TextShellProps extends Omit<TscnPreviewShellProps, 'scene'> {
   content: string;

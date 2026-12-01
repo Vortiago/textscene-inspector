@@ -6,8 +6,8 @@ import { absolutePathOf } from '../../../scene/nodePathWalk';
 import type { UndrawnNode } from '../../viewStatus/undrawnNodes';
 import { EMPTY_VIEW_STATUS } from '../../viewStatus/viewStatus';
 import { createExternalStore } from '../../../utils/externalStore';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
-import { SelectionProvider, useSelection } from '../../contexts/SelectionContext';
+import { useSelectPath } from '../TscnPreviewShell/previewSelection';
+import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';
 import { TestPreviewCamera } from '../TscnPreviewShell/previewCamera.testkit';
 import { openTreeScene, type TreeFiles } from '../SceneTreeViewer/sceneTree.testkit';
@@ -24,8 +24,8 @@ export interface InspectorOptions {
 }
 
 function Selector({ path }: { path: string | null }) {
-  const { setSelectedNodePath } = useSelection();
-  return <button data-testid="select-node" onClick={() => setSelectedNodePath(path)} />;
+  const selectPath = useSelectPath();
+  return <button data-testid="select-node" onClick={() => selectPath(path)} />;
 }
 
 /** Selects the node at the live path `selected` once the scene holds it, and waits for its heading. */
@@ -39,18 +39,16 @@ export async function renderInspector(
   const status = createExternalStore({ status: { ...EMPTY_VIEW_STATUS, undrawn }, round: 0 });
   const panel: ReactNode = (
     <>
-      <NodeDetailsPanel onCopyNodePath={onCopyNodePath} />
+      <NodeDetailsPanel scene={scene} onCopyNodePath={onCopyNodePath} />
       <Selector path={selected} />
     </>
   );
   const rendered = render(
-    <HierarchyProvider value={{ sceneGraph: scene.written(), panelId: 'p', scene }}>
-      <PreviewViewStatusProvider value={status}>
-        <SelectionProvider>
-          {hasPreviewCamera ? <TestPreviewCamera>{panel}</TestPreviewCamera> : panel}
-        </SelectionProvider>
-      </PreviewViewStatusProvider>
-    </HierarchyProvider>
+    <PreviewViewStatusProvider value={status}>
+      <PanelProviders scene={scene}>
+        {hasPreviewCamera ? <TestPreviewCamera>{panel}</TestPreviewCamera> : panel}
+      </PanelProviders>
+    </PreviewViewStatusProvider>
   );
   if (selected !== null) {
     await vi.waitFor(() => expect(scene.getNodeOrNull(absolutePathOf(selected))).not.toBeNull());

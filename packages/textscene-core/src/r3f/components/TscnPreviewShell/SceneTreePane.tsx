@@ -1,7 +1,6 @@
 /** The Split Dock's master pane (ADR-0007): the scene tree and its header. */
 
 import { lazy, Suspense, type CSSProperties, type ReactNode } from 'react';
-import type { SceneGraph } from '../../../core/SceneGraph.js';
 import { SceneNodeCount } from './SceneStats.js';
 import type { Scene } from '../../../scene/openScene.js';
 import styles from './TscnPreviewShell.module.css';
@@ -16,7 +15,7 @@ const SceneTreeViewer = lazy(() =>
 
 export function SceneTreePane({
   scene,
-  sceneGraph,
+  hasScene,
   error,
   treeShare,
   onCollapse,
@@ -24,7 +23,8 @@ export function SceneTreePane({
   onOpenSubScene,
 }: {
   scene: Scene;
-  sceneGraph: SceneGraph | null;
+  /** Whether the text parses to a scene. */
+  hasScene: boolean;
   error: string | null;
   /** The master's fraction of the dock height (0..1). */
   treeShare: number;
@@ -32,14 +32,13 @@ export function SceneTreePane({
   onNodeReveal?: (path: string, name: string) => void;
   onOpenSubScene?: (scenePath: string) => void;
 }) {
-  // On an error, `<SceneTreeViewer>` with a null sceneGraph shows "Loading
-  // scene…" and looks stuck. This message points at the error banner instead.
+  // On a text that fails, the tree shows "Loading scene…" and looks stuck, so this points at the banner.
   let treeBody: ReactNode;
   if (error) {
     treeBody = (
       <div className={styles.emptyState}>No scene loaded — fix the parse error above to continue.</div>
     );
-  } else if (sceneGraph === null) {
+  } else if (!hasScene) {
     treeBody = <div className={styles.loading}>Loading scene…</div>;
   } else {
     treeBody = (
@@ -50,7 +49,7 @@ export function SceneTreePane({
           </div>
         }
       >
-        <SceneTreeViewer onNodeReveal={onNodeReveal} onOpenSubScene={onOpenSubScene} />
+        <SceneTreeViewer scene={scene} onNodeReveal={onNodeReveal} onOpenSubScene={onOpenSubScene} />
       </Suspense>
     );
   }

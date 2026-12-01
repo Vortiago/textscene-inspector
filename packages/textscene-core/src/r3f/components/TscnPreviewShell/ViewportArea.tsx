@@ -13,6 +13,8 @@ import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHe
 
 interface ViewportAreaProps {
   scene: Scene;
+  /** Whether the host shows the view. Without it, the view draws as a shown one does. */
+  visible?: boolean;
   /** The mounted view's bindings, null until a view mounts. */
   controlsHelp: EditorControlsHelp | null;
   /** Hears each view's answers as it mounts, and null as it leaves. */
@@ -23,6 +25,7 @@ interface ViewportAreaProps {
 // A memo: the shell re-renders on each status its view reports, and the canvas would rebuild its tree.
 export const ViewportArea = memo(function ViewportArea({
   scene,
+  visible,
   controlsHelp,
   viewRef,
   onStatusChange,
@@ -31,10 +34,11 @@ export const ViewportArea = memo(function ViewportArea({
   const camera = useViewCamera();
   const selection = usePreviewSelection();
   const outlined = useOutlinedNode();
-  // The view reads the shell's providers: a `scene` prop would mount a second selection and pass.
   return (
     <>
       <TscnCanvas
+        scene={scene}
+        visible={visible}
         mode={mode}
         show={show}
         camera={camera}

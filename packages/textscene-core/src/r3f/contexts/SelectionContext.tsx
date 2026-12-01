@@ -137,7 +137,7 @@ export function useOptionalSelection(): SelectionContextValue | null {
 }
 
 /** A path store that nothing writes: the store with no `<SelectionProvider>`. */
-export const UNWRITTEN_PATH_STORE = createExternalStore<string | null>(null);
+const UNWRITTEN_PATH_STORE = createExternalStore<string | null>(null);
 
 /** The store of the path the view outlines, which a reader subscribes to only where it needs it. */
 export function useSelectedNodePathStore(): ExternalStore<string | null> {

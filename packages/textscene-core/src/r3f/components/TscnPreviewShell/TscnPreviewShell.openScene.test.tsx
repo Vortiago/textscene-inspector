@@ -8,7 +8,11 @@ vi.mock('../../TscnCanvas', () => ({
   TscnCanvas: () => <div data-testid="canvas-stub" />,
 }));
 
-import { useHierarchy, useWrittenGraph, type HierarchyContextValue } from '../../contexts/HierarchyContext';
+import {
+  useOptionalHierarchy,
+  useWrittenGraph,
+  type HierarchyContextValue,
+} from '../../contexts/HierarchyContext';
 import { TscnSceneProvider } from '../../TscnSceneProvider';
 import { TscnPreviewShell } from './TscnPreviewShell';
 import { TextShell } from './TscnPreviewShell.testkit';
@@ -33,23 +37,19 @@ describe('<TscnPreviewShell> scene', () => {
 });
 
 describe('<TscnPreviewShell> with the host’s scene', () => {
-  it.each(['shell', 'provider'])('keeps the hierarchy stable across a %s write', async (host) => {
+  it('keeps the view’s hierarchy stable across a write', async () => {
     const scene = openScene({ source: LEVEL, provider: NO_FILES });
-    const values = new Set<HierarchyContextValue>();
+    const values = new Set<HierarchyContextValue | null>();
     const written = new Set<unknown>();
     function Probe() {
-      values.add(useHierarchy());
+      values.add(useOptionalHierarchy());
       written.add(useWrittenGraph());
       return null;
     }
     render(
-      host === 'shell' ? (
-        <TscnPreviewShell panelId="host-scene" scene={scene} toolbar={<Probe />} />
-      ) : (
-        <TscnSceneProvider scene={scene}>
-          <Probe />
-        </TscnSceneProvider>
-      )
+      <TscnSceneProvider scene={scene}>
+        <Probe />
+      </TscnSceneProvider>
     );
     await act(async () => {
       await scene.getNode('Player').set('visible', false);

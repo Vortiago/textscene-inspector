@@ -632,7 +632,13 @@ The package exports these names.
 - `TscnCanvas`: the view in React. Its props are `scene` (a `Scene`), the options of `mountScene`
   (`mode`, default `'3D'`, `visible`, `camera`, `selected`, `onSelect`, `show` and
   `onStatusChange`), and `className`. `scene` is required. Its `ref` gives the view's `settled`,
-  `captureImage`, `status`, `editorCamera` and `controlsHelp`. Its unmount ends the view.
+  `captureImage`, `status`, `editorCamera` and `controlsHelp`. Its unmount ends the view. A view
+  throws on a first text that does not parse. A later such text draws nothing, and the view keeps
+  its editor camera until a text parses again.
+- `CanvasView` (a type): what the `ref` of `TscnCanvas` gives.
+- `ViewportMode`, `ViewShow` and `ViewFreelook` (types): the `mode` and `show` options, and the
+  `freelook` of `ViewStatus`.
+- `UndrawnNode` (a type): an entry of the `undrawn` list of `ViewStatus`.
 - `ResourceProvider` (a type): `loadResource(path, type?)` returns the file as a string or an
   `ArrayBuffer`, or `null` when the file is missing. The optional `watch(listener)` is in "Load a
   file again when it changes".
