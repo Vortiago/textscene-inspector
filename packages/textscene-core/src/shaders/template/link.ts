@@ -18,7 +18,7 @@ import { preprocess } from './preprocess.js';
 import { splitStages, type StageName } from './stages.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
 import type { GlobalNode, TemplateStageNode } from './templateTree.js';
-import { variantLines, type VariantLine } from './variant.js';
+import { compatibilityVariantLines, variantLines, type VariantLine } from './variant.js';
 
 /** What a material gives each variant of a template: Godot's `GeneratedCode` and its defines. */
 export interface CompiledMaterial {
@@ -130,8 +130,13 @@ export function templateVariant(
     hasUniforms: material.hasUniforms,
     codeSections: [...material.code.keys()],
   };
-  return variantLines(lines, defines);
+  return isCompatibilityTemplate(file)
+    ? compatibilityVariantLines(lines, defines)
+    : variantLines(lines, defines);
 }
+
+/** A template of Godot's Compatibility renderer, which `ShaderGLES3` builds. */
+export const isCompatibilityTemplate = (file: string) => file.startsWith('gles3/');
 
 /** The stage functions of a shader type, `sky`: each scope of its built-ins but the shared ones. */
 function stageFunctionsOf(shaderType: string): ReadonlySet<string> {

@@ -123,6 +123,8 @@ export interface SkyOnSurfaces {
 /** The sky a render's surfaces read, its layers with how the surfaces take them. */
 export interface ShownSky extends SkyOnSurfaces {
   readonly layers: SkyLayers;
+  /** GLES3's radiance cube, which a gl_compatibility surface reads. */
+  readonly cube?: THREE.CubeTexture;
 }
 
 /** Written only by `SkyRadiance.show`, `SkyRadiance.hide` and `hideShownSky`: null between renders. */
@@ -145,7 +147,8 @@ export class SkyRadiance {
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
     private readonly layers: SkyLayers,
-    rotation: THREE.Euler
+    rotation: THREE.Euler,
+    private readonly cube?: THREE.CubeTexture
   ) {
     this.toSky = worldToSky(rotation, new THREE.Matrix3()).elements;
   }
@@ -163,7 +166,7 @@ export class SkyRadiance {
     skyEnergies.fill(energies.at(-1)!, energies.length);
     skyRotation.set(this.toSky);
     showInSlot(this.renderer, skyLayersSlot, this.layers.target.texture);
-    rendered = { ...surfaces, layers: this.layers };
+    rendered = { ...surfaces, layers: this.layers, ...(this.cube && { cube: this.cube }) };
   }
 
   /** Leaves the slot off this array before it is freed. */

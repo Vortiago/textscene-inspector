@@ -252,3 +252,49 @@ describe('buildShaderSkyEnvironment of a sky material whose shader Godot generat
     environment.dispose();
   });
 });
+
+describe('buildShaderSkyEnvironment in a gl_compatibility project', () => {
+  const COMPATIBILITY = { decoders: {}, renderingMethod: 'gl_compatibility' } as const;
+
+  function compatibilityEnvironment(renderer: THREE.WebGLRenderer, code: string) {
+    const material = readShaderSky({ code, file: SKY_FILE, parameters: {}, textures: {} }, COMPATIBILITY);
+    const sky = decodeSky({ radiance_size: '1' }, material);
+    return buildShaderSkyEnvironment(renderer, {
+      sky,
+      lights: [],
+      asBackground: false,
+      energy: 1,
+      shaderOptions: COMPATIBILITY,
+    })!;
+  }
+
+  it("bakes GLES3's radiance cube, which its surfaces read (rasterizer_scene_gles3.cpp:3087-3090)", async () => {
+    const { renderer } = await testRenderer();
+    installNodesHandler(renderer, 'linear');
+    const environment = compatibilityEnvironment(renderer, TINTED_SKY);
+
+    expect(environment.radianceCube?.image).toHaveLength(6);
+    environment.dispose();
+  });
+
+  it('bakes the cube again with the layers, for a sky that reads the lights', async () => {
+    const { renderer } = await testRenderer();
+    installNodesHandler(renderer, 'linear');
+    const environment = compatibilityEnvironment(renderer, SUN_SKY);
+    const setTarget = vi.spyOn(renderer, 'setRenderTarget');
+
+    environment.radianceInPlace!.bakeFirstLayerAgain({ x: 0, y: 0, z: 0 }, 1);
+    const cubeDraws = setTarget.mock.calls.filter(([target]) => target?.texture === environment.radianceCube);
+    expect(cubeDraws).toHaveLength(6);
+    environment.dispose();
+  });
+
+  it('bakes no cube in a Forward+ project, whose surfaces read the layers', async () => {
+    const { renderer } = await testRenderer();
+    installNodesHandler(renderer, 'linear');
+    const environment = shaderSkyEnvironment(renderer, decodeSky({}, shaderMaterial(TINTED_SKY)))!;
+
+    expect(environment.radianceCube).toBeUndefined();
+    environment.dispose();
+  });
+});

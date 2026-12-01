@@ -34,12 +34,24 @@ export function glClipPosition(
   vulkanClip: Vec4,
   { step, rows = 'flipped' }: ClipTurn = {}
 ): Node {
+  return turnedClip(position, vulkanClip, step, (clip) => {
+    const y = rows === 'godot' ? clip.y : clip.y.negate();
+    return vec4(clip.x, y, clip.w.sub(clip.z.mul(2)), clip.w) as unknown as Node;
+  });
+}
+
+/** `position` after `step`, kept in `godotClip`, then turned to GL's clip position by `toGl`, built once. */
+export function turnedClip(
+  position: Node,
+  godotClip: Vec4,
+  step: ClipStep | null | undefined,
+  toGl: (clip: Vec4) => Node
+): Node {
   return Fn(() => {
     const clip = (position as unknown as Vec4).toVar();
     step?.(clip as unknown as Vec4);
-    vulkanClip.assign(clip);
-    const y = rows === 'godot' ? clip.y : clip.y.negate();
-    return vec4(clip.x, y, clip.w.sub(clip.z.mul(2)), clip.w);
+    godotClip.assign(clip);
+    return toGl(clip as unknown as Vec4);
   })() as unknown as Node;
 }
 

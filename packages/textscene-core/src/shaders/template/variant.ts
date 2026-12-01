@@ -31,7 +31,7 @@ export interface VariantDefines {
   readonly codeSections: readonly string[];
 }
 
-/** The lines of one variant of a stage, in Godot's order. */
+/** The lines of one variant of a stage of `ShaderRD`, in Godot's order. */
 export function variantLines(lines: readonly StageLine[], defines: VariantDefines): VariantLine[] {
   const out: VariantLine[] = [];
   // `_add_stage` reads the text after `"\n".join(lines) + "\n"`, so its last line is empty.
@@ -75,8 +75,48 @@ function definesText(defines: VariantDefines): string {
   ].join('');
 }
 
+/** The lines of one variant of a `ShaderGLES3` stage, its defines first (shader_gles3.cpp:156-224). */
+export function compatibilityVariantLines(
+  lines: readonly StageLine[],
+  defines: VariantDefines
+): VariantLine[] {
+  const out: VariantLine[] = textLines(compatibilityDefinesText(defines));
+  for (const line of lines) {
+    const slot = slotOf(line.text);
+    out.push(slot && slot !== 'VERSION_DEFINES' ? { slot, file: line.file, line: line.line } : line);
+  }
+  return out;
+}
+
+/** The text `_build_variant_code` writes before a WebGL 2 stage: no multiview, no external texture. */
+function compatibilityDefinesText(defines: VariantDefines): string {
+  return [
+    '#version 300 es\n',
+    defines.hasUniforms ? '#define MATERIAL_UNIFORMS_USED\n' : '',
+    ...defines.codeSections.map((name) => `#define ${name}_CODE_USED\n`),
+    '\n',
+    defines.general,
+    defines.variant,
+    '\n',
+    ...defines.custom,
+    '\n',
+    '#define samplerExternalOES sampler2D\n',
+    '#define ViewIndex uint(0)\n',
+    '#define MAX_VIEWS 1\n',
+    'precision highp float;\n',
+    'precision highp int;\n',
+    'precision highp sampler2D;\n',
+    'precision highp samplerCube;\n',
+    'precision highp sampler2DArray;\n',
+    'precision highp sampler3D;\n',
+  ].join('');
+}
+
 function definesLines(defines: VariantDefines): VariantLine[] {
-  const text = definesText(defines);
+  return textLines(definesText(defines));
+}
+
+function textLines(text: string): VariantLine[] {
   return text
     .slice(0, -1)
     .split('\n')

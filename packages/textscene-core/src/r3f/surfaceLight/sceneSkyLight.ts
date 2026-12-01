@@ -29,6 +29,7 @@ function lightOf(sky: ShownSky): SceneSky {
     ambientContribution: sky.contribution,
     isAmbientSource: sky.isAmbientSource,
     isReflected: sky.isReflected,
+    ...(sky.cube && { radianceCube: sky.cube }),
   };
 }
 

@@ -3,6 +3,7 @@ import { glslFn } from 'three/tsl';
 import {
   createDepthPrepass,
   emulatedPointGeometry,
+  followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
   specialiseSpatial,
   transpileSpatial,
@@ -172,11 +173,13 @@ function drawMesh(spec) {
       height,
       time: shaderTime(spec.clock),
       ambientLight: GODOT_CLEAR_COLOR,
+      // `fogged_world` is the only Environment a scene adds.
+      hasEnvironment: fog !== undefined,
       emissiveExposure: 1,
       fog,
       directionalLights: lights,
     });
-    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows });
+    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows, directionalLights: lights });
   }
   const primitive = spec.primitive ?? 'triangles';
   const geometry = geometryOf(spec.mesh, primitive);
@@ -185,6 +188,7 @@ function drawMesh(spec) {
     const spatial = transpiled.get(source);
     const { material } = spatial;
     const mesh = placed(drawnObject(geometry, primitive, spatial), object);
+    followWithAddedPasses(mesh, spatial);
     mesh.frustumCulled = false;
     // The alpha pass sorts by depth, as Godot's does (`render_forward_clustered.cpp:955`).
     mesh.renderOrder = material.transparent ? 0 : order;

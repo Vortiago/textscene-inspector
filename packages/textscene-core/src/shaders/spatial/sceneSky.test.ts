@@ -39,6 +39,7 @@ function written(sceneSky?: SceneSky) {
     time: 0,
     ambientLight: new THREE.Color(0.1, 0.2, 0.3),
     emissiveExposure: 0.25,
+    hasEnvironment: true,
     directionalLights: [],
     ...(sceneSky && { sky: sceneSky }),
   });

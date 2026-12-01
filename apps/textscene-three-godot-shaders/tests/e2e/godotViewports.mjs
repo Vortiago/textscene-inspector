@@ -89,13 +89,17 @@ export function godotRuns(scenes) {
     const { clock, renderingMethod, depthPrepass } = scene;
     const key =
       clock || renderingMethod || depthPrepass === false
-        ? JSON.stringify([clock, renderingMethod, depthPrepass === false])
+        ? JSON.stringify([clock, renderingMethod, depthPrepass === false, hasCompatibilityEnvironment(scene)])
         : '';
     if (!runs.has(key)) runs.set(key, { scenes: [], options: runOptions(scene) });
     runs.get(key).scenes.push(scene);
   }
   return [...runs.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0)).map(([, run]) => run);
 }
+
+/** GLES3 keeps the last Environment's ambient in a viewport with none (rasterizer_scene_gles3.cpp:1622). */
+const hasCompatibilityEnvironment = ({ renderingMethod, fog }) =>
+  renderingMethod === 'gl_compatibility' && !!fog;
 
 function runOptions({ clock, renderingMethod, depthPrepass }) {
   const method = renderingMethod ? `renderer/rendering_method="${renderingMethod}"\n` : '';

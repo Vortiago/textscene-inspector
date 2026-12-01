@@ -169,17 +169,23 @@ const GODOT_DEPTH: Readonly<THREE.Matrix4> = new THREE.Matrix4().set(
   1
 );
 
-/** `shadow_matrix1` to `4` take a view-space vertex to Godot's depth, which the atlas reads map back. */
+/** Split `split`'s `shadow_matrix`, written into `target`: a view-space vertex to Godot's depth. */
+export function godotShadowMatrix(
+  shadow: DirectionalShadow,
+  split: number,
+  camera: THREE.Camera,
+  target: THREE.Matrix4
+): THREE.Matrix4 {
+  return target.multiplyMatrices(GODOT_DEPTH, shadow.splitMatrix(split)).multiply(camera.matrixWorld);
+}
+
+/** `shadow_matrix1` to `4`, which the atlas reads map back to the stored depth. */
 function splitMatrixMember(split: number): Binding<SpatialFrame> {
   const matrices = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Matrix4());
   return shadowMember(
     `shadow_matrix${split + 1}`,
     'light_storage.cpp:706-728',
-    (shadow, slot, frame) => {
-      return matrices[slot]!.multiplyMatrices(GODOT_DEPTH, shadow.splitMatrix(split)).multiply(
-        frame.camera.matrixWorld
-      );
-    },
+    (shadow, slot, frame) => godotShadowMatrix(shadow, split, frame.camera, matrices[slot]!),
     NO_MATRIX
   );
 }

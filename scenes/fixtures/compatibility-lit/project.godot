@@ -1,0 +1,13 @@
+; A res:// root of its own: the Compatibility renderer is a PROJECT setting.
+
+config_version=5
+
+[application]
+
+config/name="Compatibility lit"
+run/main_scene="res://unit-compatibility-lit-sun.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"

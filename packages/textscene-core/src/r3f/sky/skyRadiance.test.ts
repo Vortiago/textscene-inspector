@@ -272,6 +272,16 @@ describe('renderedSky', () => {
     expect(renderedSky()).toEqual({ ...surfaces, layers });
   });
 
+  it("gives a gl_compatibility sky's radiance cube, which its surfaces read", async () => {
+    const { renderer } = await testRenderer();
+    const layers = bakedLayers(renderer);
+    const cube = new THREE.CubeTexture();
+
+    new SkyRadiance(renderer, layers, new THREE.Euler(), cube).show(surfaces);
+
+    expect(renderedSky()).toEqual({ ...surfaces, layers, cube });
+  });
+
   it('gives no sky once the render ends (edge case)', async () => {
     const { renderer } = await testRenderer();
     radianceOf(renderer).show(surfaces);

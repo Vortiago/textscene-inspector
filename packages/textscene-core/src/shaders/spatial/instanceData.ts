@@ -4,7 +4,7 @@ import type * as THREE from 'three';
 const INSTANCE_WORDS = 44;
 
 /** `INSTANCE_FLAGS_NON_UNIFORM_SCALE` (`scene_forward_clustered_inc.glsl:175`). */
-const NON_UNIFORM_SCALE = 1 << 4;
+export const NON_UNIFORM_SCALE = 1 << 4;
 
 /** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an object that does not fade. */
 const FADE_SHIFT = 24;
@@ -33,14 +33,19 @@ export function transposed3x4(matrix: THREE.Matrix4): number[] {
   return [0, 1, 2].flatMap((row) => [e[row]!, e[4 + row]!, e[8 + row]!, e[12 + row]!]);
 }
 
-/** The fade byte, and the non-uniform scale bit (`renderer_geometry_instance.cpp:72-78`). */
+/** The fade byte, and the non-uniform scale bit. */
 function instanceFlags(world: THREE.Matrix4): number {
+  return ((255 << FADE_SHIFT) | (isNonUniformScale(world) ? NON_UNIFORM_SCALE : 0)) >>> 0;
+}
+
+/** Whether a scale axis is under 0.9 of the largest (`renderer_geometry_instance.cpp:72-78`). */
+export function isNonUniformScale(world: THREE.Matrix4): boolean {
   const e = world.elements;
-  const scales = [0, 4, 8].map((column) =>
-    Math.fround(Math.hypot(e[column]!, e[column + 1]!, e[column + 2]!))
-  );
-  const most = Math.max(...scales);
-  const least = Math.min(...scales);
-  const isNonUniform = most >= 0 && Math.fround(least / most) < 0.9;
-  return ((255 << FADE_SHIFT) | (isNonUniform ? NON_UNIFORM_SCALE : 0)) >>> 0;
+  const axis = (column: number) => Math.fround(Math.hypot(e[column]!, e[column + 1]!, e[column + 2]!));
+  const x = axis(0);
+  const y = axis(4);
+  const z = axis(8);
+  const most = Math.max(x, y, z);
+  const least = Math.min(x, y, z);
+  return most >= 0 && Math.fround(least / most) < 0.9;
 }

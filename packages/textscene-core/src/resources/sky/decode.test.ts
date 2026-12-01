@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSky, decodeSkyProcessing, skyUpdateMode, withAutomaticBake } from './decode';
+import {
+  compatibilitySkyUpdateMode,
+  decodeSky,
+  decodeSkyProcessing,
+  skyUpdateMode,
+  withAutomaticBake,
+} from './decode';
 import { skyMaterialText } from './skyMaterialText';
 import { readShaderSky } from './shaderSky';
 import { warningsOf } from '../../r3f/testing/logWarnings';
@@ -134,6 +140,45 @@ describe('skyUpdateMode — the mode Godot picks for an Automatic sky', () => {
 
   it('keeps the mode a Sky names', () => {
     expect(skyUpdateMode(shaderSky({ time: true }, { process_mode: '1' }), false)).toBe('quality');
+  });
+});
+
+describe('compatibilitySkyUpdateMode — the mode GLES3 picks for an Automatic sky', () => {
+  const shaderSky = (usage: Partial<SkyUsage>, data: Record<string, string> = {}): Sky =>
+    decodeSky(data, {
+      code: '',
+      file: 'res://sky.gdshader',
+      parameters: {},
+      textures: {},
+      usage: {
+        light: false,
+        time: false,
+        position: false,
+        hasBufferUniforms: false,
+        passColors: [],
+        samplers: {},
+        ...usage,
+      },
+    });
+
+  it('runs a shader that reads TIME in real time at any radiance size (rasterizer_scene_gles3.cpp:679-680)', () => {
+    expect(compatibilitySkyUpdateMode(shaderSky({ time: true }, { radiance_size: '1' }), false)).toBe(
+      'real-time'
+    );
+  });
+
+  it('runs a shader that reads a light incrementally (rasterizer_scene_gles3.cpp:681-682)', () => {
+    expect(compatibilitySkyUpdateMode(shaderSky({ light: true }), false)).toBe('incremental');
+  });
+
+  it('runs a shader that reads nothing at full quality', () => {
+    expect(compatibilitySkyUpdateMode(shaderSky({}), false)).toBe('quality');
+  });
+
+  it('keeps the mode a Sky names', () => {
+    expect(compatibilitySkyUpdateMode(shaderSky({ time: true }, { process_mode: '1' }), false)).toBe(
+      'quality'
+    );
   });
 });
 

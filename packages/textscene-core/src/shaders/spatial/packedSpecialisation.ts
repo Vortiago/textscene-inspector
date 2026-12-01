@@ -22,7 +22,7 @@ export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new M
 ]);
 
 /** What the packed constants read from a render. */
-export interface SpecialisedRender extends Pick<SpatialFrame, 'fog'> {
+export interface SpecialisedRender extends Pick<SpatialFrame, 'fog' | 'directionalLights' | 'sky'> {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
 }

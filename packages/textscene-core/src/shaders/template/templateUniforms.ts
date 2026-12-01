@@ -43,9 +43,9 @@ export class TemplateUniforms {
   /** `specialisedMembers` names each block member that folds as a specialisation constant (ADR-0088). */
   constructor(private readonly specialisedMembers: ReadonlySet<string> = new Set()) {}
 
-  /** The value of a uniform block's instance: a struct of its members' uniforms. */
+  /** A block's struct of member uniforms, named by its instance, or by the block name when it has none. */
   block(block: InterfaceBlockNode, structOf: StructOf): StructValue {
-    const name = block.instanceName!;
+    const name = block.instanceName ?? block.blockName;
     const arrays = this.blockArrays.get(name) ?? new BlockArrays(name);
     this.blockArrays.set(name, arrays);
     const members = new Map<string, Value>();
@@ -136,6 +136,15 @@ export class TemplateUniforms {
   /** Folds `value` for the constant `name` from the first emit on. */
   presetSpecialisation(name: string, value: number | boolean): void {
     this.presets.set(name, value);
+  }
+
+  /** A uniform of the default block, `uniform uint omni_light_indices[8];`: an array packs as a block. */
+  plain(name: string, type: string, arraySize?: number): Value {
+    if (!arraySize) return this.uniformOf(name, type);
+    const arrays = new BlockArrays(name);
+    const value = this.array(name, type, arraySize, arrays);
+    arrays.seal();
+    return value;
   }
 
   /** The uniform `name` of `type`, which a block member of that name shares once a stage declares it. */

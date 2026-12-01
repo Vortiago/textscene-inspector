@@ -16,6 +16,7 @@ import { AtlasAreaShadow, type AreaShadowLight } from './positionalShadow/atlasA
 import {
   AtlasDepthMaterial,
   FlattenedAtlasDepthMaterial,
+  SunAtlasDepthMaterial,
   ParaboloidDepthMaterial,
 } from './positionalShadow/atlasDepthMaterials';
 import { AtlasSpotShadow } from './positionalShadow/atlasSpotShadow';
@@ -40,7 +41,13 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
   const threePass = vi.fn();
   const target = new THREE.WebGLRenderTarget(64, 48);
   const renderer = {
-    shadowMap: { enabled: true, autoUpdate: true, needsUpdate: false, render: threePass },
+    shadowMap: {
+      enabled: true,
+      autoUpdate: true,
+      needsUpdate: false,
+      // A copy: the atlas pass reuses its light arrays once three's pass returns.
+      render: (lights: THREE.Light[], ...rest: unknown[]) => threePass([...lights], ...rest),
+    },
     getRenderTarget: vi.fn(() => target),
     getActiveCubeFace: () => 0,
     getActiveMipmapLevel: () => 0,
@@ -221,7 +228,7 @@ describe('installShadowPass', () => {
     expect(threePass.mock.calls.map(([lights]) => lights)).toEqual([[held, unheld, area], [held], [area]]);
   });
 
-  it('draws the flattening split suns, then the other projected lights, before the area lights', () => {
+  it('draws the flattening split suns, then the other split suns, then the spot lights, before the area lights', () => {
     const { renderer, threePass } = fakeRenderer();
     installShadowPass(renderer);
     const [spot, sun, area] = [spotLight(), new SplitSunLight(), areaLight()];
@@ -231,7 +238,8 @@ describe('installShadowPass', () => {
     expect(threePass.mock.calls.map(([lights]) => lights)).toEqual([
       [sun, spot, unflattened, area],
       [sun],
-      [spot, unflattened],
+      [unflattened],
+      [spot],
       [area],
     ]);
     expect(sun.shadow.needsUpdate).toBe(true);
@@ -293,7 +301,7 @@ describe('installShadowPass', () => {
     sun.shadow.flattensNearCasters = false;
     runPass(renderer, [sun], scene);
     expect(worn[1]).not.toBeInstanceOf(FlattenedAtlasDepthMaterial);
-    expect(worn[1]).toBeInstanceOf(AtlasDepthMaterial);
+    expect(worn[1]).toBeInstanceOf(SunAtlasDepthMaterial);
   });
 
   it('draws a spot light’s casters with the atlas’s depth, which writes the colour (edge case)', () => {

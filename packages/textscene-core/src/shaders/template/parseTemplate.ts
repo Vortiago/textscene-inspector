@@ -549,8 +549,10 @@ class TemplateParser implements TemplateScope {
   }
 
   private linkedBlock(block: BlockNode, macros: SlotMacros): BlockNode {
+    // GLES3 pairs RADIANCE with no sampler and reads it as its cube (`shader_compiler.cpp:1338`).
+    const isOctmapRadiance = this.material!.customSamplers['RADIANCE'] !== undefined;
     const radianceRead = withExpressionsMapped(block, (expression) =>
-      isRadianceCall(expression) ? this.radianceText(expression, macros) : expression
+      isOctmapRadiance && isRadianceCall(expression) ? this.radianceText(expression, macros) : expression
     );
     return withExpressionsMapped(radianceRead, (expression) =>
       expression.kind === 'variable' && expression.builtIn ? this.builtInText(expression, macros) : expression

@@ -20,6 +20,11 @@ export function directionalShadowBias(shadowBias: number, softShadowScale: numbe
   return -(shadowBias / 100) * softShadowScale;
 }
 
+/** Per world unit of a split's depth range, unscaled (`rasterizer_scene_gles3.cpp:2137`). */
+export function compatibilityCasterBias(shadowBias: number): number {
+  return shadowBias / 100;
+}
+
 /** Per world unit of a split's depth range, which `bias_scale` holds (`light_storage.cpp:725`). */
 export function directionalTransmittanceBias(transmittanceBias: number, softShadowScale: number): number {
   return (transmittanceBias / 100) * softShadowScale;

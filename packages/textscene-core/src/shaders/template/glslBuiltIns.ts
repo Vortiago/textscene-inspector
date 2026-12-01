@@ -32,6 +32,9 @@ export const STAGE_VARIABLES: Readonly<Record<StageName, Readonly<Record<string,
   vertex: {
     gl_VertexIndex: read('int'),
     gl_InstanceIndex: read('int'),
+    // GLSL ES 3.00's names, which GLES3's templates read.
+    gl_VertexID: read('int'),
+    gl_InstanceID: read('int'),
     gl_BaseVertex: read('int'),
     gl_BaseInstance: read('int'),
     gl_DrawID: read('int'),
@@ -162,6 +165,7 @@ const DECLARATIONS = [
   'float textureLod(sampler2DShadow, vec3, float)',
   'float textureProj(sampler2DShadow, vec4)',
   'float textureProj(sampler2DShadow, vec4, float)',
+  'float textureProjLod(sampler2DShadow, vec4, float)',
   'vec4 textureGather(sampler2DShadow, vec2, float)',
   'gvec4 textureLodOffset(gsampler2D, vec2, float, ivec2)',
   'gvec4 textureLodOffset(gsampler2DArray, vec3, float, ivec2)',

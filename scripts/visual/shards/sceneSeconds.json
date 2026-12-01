@@ -525,6 +525,8 @@
   "material-spatial-shader-depth-test": 6.3,
   "material-spatial-shader-environment-fog": 8.6,
   "material-spatial-shader-fog": 7.2,
+  "material-spatial-shader-compatibility-lit-sun": 44,
+  "material-spatial-shader-compatibility-lit-sun-shadows": 50,
   "material-spatial-shader-lit-outputs": 9.5,
   "material-spatial-shader-lit-sky-dielectric": 49.8,
   "material-spatial-shader-lit-sky-metal": 64.6,

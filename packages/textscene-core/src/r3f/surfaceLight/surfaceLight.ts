@@ -112,6 +112,28 @@ export function sceneSuns(scene: THREE.Scene): readonly DirectionalLight[] {
   return published.suns;
 }
 
+/** The renders under way, the innermost last. Written only by `beginSunRender` and `endSunRender`. */
+const scenesInRender: THREE.Scene[] = [];
+
+/** Marks the render of `scene` under way, so a program keyed before its first draw reads its suns. */
+export function beginSunRender(scene: THREE.Scene): void {
+  // A scene never renders inside its own render: an earlier entry is a render that threw before its end.
+  const earlier = scenesInRender.indexOf(scene);
+  if (earlier >= 0) scenesInRender.length = earlier;
+  scenesInRender.push(scene);
+}
+
+export function endSunRender(scene: THREE.Scene): void {
+  const index = scenesInRender.lastIndexOf(scene);
+  if (index >= 0) scenesInRender.splice(index, 1);
+}
+
+/** The suns of the innermost render under way, none outside a render. */
+export function renderedSuns(): readonly DirectionalLight[] {
+  const scene = scenesInRender.at(-1);
+  return scene ? sceneSuns(scene) : [];
+}
+
 /** Clears the suns of `scene` when its light pass stops, as they hold the released split suns' shadows. */
 export function releaseSceneSuns(scene: THREE.Scene): void {
   Object.assign(publishedSunsOf(scene), { lights: [], suns: null });

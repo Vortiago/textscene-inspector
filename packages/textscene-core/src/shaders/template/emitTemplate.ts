@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { heldInVariable } from '../language/heldInVariable.js';
+import { comparedTextureOf } from '../language/comparedTextures.js';
 import { cubeTexture, Fn, int, texture, texture3D } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { type BodyEmitter, CalledFunctions } from '../language/emitCall.js';
@@ -10,9 +11,15 @@ import { EmitScope } from '../language/emitScope.js';
 import { StatementEmitter } from '../language/emitStatement.js';
 import { subgroupVariables } from '../language/subgroupComposites.js';
 import { emittedGlslTree, type EmittedTree } from '../language/emittedTree.js';
-import { copyInto, declareVariables, type StructOf, type Value } from '../language/emitValue.js';
+import {
+  copyInto,
+  declareVariables,
+  type StructOf,
+  type StructValue,
+  type Value,
+} from '../language/emitValue.js';
 import type { FunctionNode, StructNode } from '../language/shaderTree.js';
-import { isSamplerType, isTextureType, type ValueType } from '../language/types.js';
+import { isImageType, isSamplerType, isTextureType, type ValueType } from '../language/types.js';
 import { withGlobalParameters } from './globalParameters.js';
 import { withSquareMatrices } from './squareMatrices.js';
 import { StageVaryings } from './stageVaryings.js';
@@ -73,6 +80,12 @@ export const programResources = ({
   varyings: new StageVaryings(),
 });
 
+/** A block's instance as one global, or each member as a global when the block has no instance. */
+function setBlockGlobals(block: InterfaceBlockNode, value: StructValue, globals: Map<string, Value>): void {
+  if (block.instanceName !== undefined) globals.set(block.instanceName, value);
+  else for (const [name, member] of value.members) globals.set(name, member);
+}
+
 /** The TSL of `stage`. An input wins over the template's declaration of the same name. */
 export function emitTemplateStage(
   stage: TemplateStageNode,
@@ -92,7 +105,7 @@ export function emitTemplateStage(
     if (declaration.kind === 'struct') structs.set(declaration.name, declaration);
     else if (declaration.kind === 'function') trees.set(declaration.name, loweredOnce(declaration));
     else if (declaration.kind === 'interface block' && declaration.qualifiers.words.includes('uniform'))
-      globals.set(declaration.instanceName!, resources.uniforms.block(declaration, structOf));
+      setBlockGlobals(declaration, resources.uniforms.block(declaration, structOf), globals);
     else if (declaration.kind === 'interface block' && declaration.qualifiers.words.includes('buffer')) {
       const name = declaration.instanceName!;
       globals.set(name, resources.buffers.block(declared.buffers.get(name)!, structLookup(declared.structs)));
@@ -107,7 +120,7 @@ export function emitTemplateStage(
           )
         );
     } else if (declaration.kind === 'global') {
-      uniformGlobals(declaration, globals, textures);
+      uniformGlobals(declaration, globals, resources);
       stageVaryings(stage.stage, declaration, result, resources.varyings, globals, written);
       if (isPlain(stage.stage, declaration)) plain.push(declaration);
     }
@@ -252,7 +265,7 @@ function loweredOnce(definition: FunctionNode): EmittedTree {
 function uniformGlobals(
   global: GlobalNode,
   values: Map<string, Value>,
-  textures: Map<string, TextureNode>
+  { textures, uniforms }: ProgramResources
 ): void {
   const { words } = global.qualifiers;
   for (const declarator of global.declarators) {
@@ -260,6 +273,9 @@ function uniformGlobals(
       values.set(declarator.name, int(0) as unknown as Node);
     } else if (words.includes('uniform') && (isTextureType(global.type) || isSamplerType(global.type))) {
       values.set(declarator.name, textureValue(global.type, declarator, textures));
+    } else if (words.includes('uniform') && !isImageType(global.type)) {
+      // A compute pass turns each image store into a draw, so no stage reads an image as a value.
+      values.set(declarator.name, uniforms.plain(declarator.name, global.type, declarator.arraySize));
     } else if (words.includes('const')) {
       values.set(declarator.name, constantGlobal(global, declarator));
     }
@@ -296,6 +312,8 @@ function textureValue(
     textures.set(name, node);
     return node;
   };
+  // A GLES `sampler2DShadow` compares as an RD template's `sampler2DShadow(texture, sampler)` does.
+  if (type === 'sampler2DShadow') return comparedTextureOf(named(declarator.name));
   if (!declarator.arraySize) return named(declarator.name);
   return {
     kind: 'array',

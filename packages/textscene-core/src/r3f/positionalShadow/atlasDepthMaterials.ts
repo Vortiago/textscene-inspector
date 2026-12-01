@@ -60,6 +60,48 @@ const FLOAT_ATLAS_DEPTH = atlasDepthInjection(
   `vec4( floor( clamp( gl_FragCoord.z, 0.0, 1.0 ) * ${DIRECTIONAL_DEPTH_STEPS} + 0.5 ) / ${DIRECTIONAL_DEPTH_STEPS}, 0.0, 0.0, 1.0 )`
 );
 
+/** The drawn sun's caster bias. Written only by `drawProjectedShadows`, and zero outside it. */
+export const sunCasterBias: THREE.IUniform<number> = { value: 0 };
+
+/** `scene.glsl:794-797`, from the shadow camera at the box's light side (`renderer_scene_cull.cpp:2337`). */
+const CASTER_BIAS_OFFSET = /* glsl */ `uniform float godotCasterBias;
+vec3 godotCasterBiasOffset( vec3 vertex ) {
+#ifdef USE_REVERSED_DEPTH_BUFFER
+	vec2 depthNdc = vec2( 1.0, 0.0 );
+#else
+	vec2 depthNdc = vec2( -1.0, 1.0 );
+#endif
+	mat4 p = projectionMatrix;
+	vec3 lightSide = vec3( - p[ 3 ][ 0 ] / p[ 0 ][ 0 ], - p[ 3 ][ 1 ] / p[ 1 ][ 1 ], ( depthNdc.x - p[ 3 ][ 2 ] ) / p[ 2 ][ 2 ] );
+	float depthRange = abs( ( depthNdc.y - depthNdc.x ) / p[ 2 ][ 2 ] );
+	vec3 fromLightSide = vertex - lightSide;
+	return fromLightSide * godotCasterBias * depthRange / dot( fromLightSide, fromLightSide );
+}`;
+
+// A guard, not a zero offset: a caster at the light side would divide zero by zero.
+const BIASED_VERTEX = /* glsl */ `#include <project_vertex>
+if ( godotCasterBias != 0.0 ) {
+	mvPosition.xyz += godotCasterBiasOffset( mvPosition.xyz );
+	gl_Position = projectionMatrix * mvPosition;
+}`;
+
+const BIAS_CASTERS: ProgramInjection = {
+  cacheKey: 'godot-caster-bias',
+  onBeforeCompile(shader) {
+    shader.uniforms['godotCasterBias'] = sunCasterBias;
+    editedProgram(
+      shader,
+      {
+        vertex: [
+          { three: 'void main() {', godot: `${CASTER_BIAS_OFFSET}\nvoid main() {` },
+          { three: '#include <project_vertex>', godot: BIASED_VERTEX },
+        ],
+      },
+      'caster bias'
+    );
+  },
+};
+
 /** Godot's reversed pancake depth, and the same stop in three's forward clip space. */
 const PANCAKE_REVERSED_Z = DIRECTIONAL_SHADOW_PANCAKE_DEPTH.toFixed(4);
 const PANCAKE_FORWARD_Z = (1 - 2 * DIRECTIONAL_SHADOW_PANCAKE_DEPTH).toFixed(4);
@@ -130,21 +172,27 @@ export class AtlasDepthMaterial extends InjectedDepthMaterial {
   }
 }
 
+export class SunAtlasDepthMaterial extends InjectedDepthMaterial {
+  constructor() {
+    super(composeInjections([BIAS_CASTERS, ATLAS_DEPTH])!);
+  }
+}
+
 export class FlattenedAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([FLATTEN_NEAR_CASTERS, ATLAS_DEPTH])!);
+    super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, ATLAS_DEPTH])!);
   }
 }
 
 export class FloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(FLOAT_ATLAS_DEPTH);
+    super(composeInjections([BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
   }
 }
 
 export class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([FLATTEN_NEAR_CASTERS, FLOAT_ATLAS_DEPTH])!);
+    super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
   }
 }
 

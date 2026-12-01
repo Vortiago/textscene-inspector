@@ -9,6 +9,7 @@ import {
 import { compileSpatial } from '../../shaders/spatial/compileSpatial.js';
 import { isEmulatedPoints } from './pointSurface.js';
 import { withGodotSurface } from './godotSurfaceWrite.js';
+import { followWithAddedPasses } from '../../shaders/spatial/compatibility/addedPassDraw.js';
 import {
   beforeEachDraw,
   specialiseSpatial,
@@ -16,20 +17,25 @@ import {
   type SpatialDraw,
   type SpatialScene,
 } from '../../shaders/spatial/spatialBindings.js';
-import type { SpatialOptions, TranspiledSpatial } from '../../shaders/spatial/transpileSpatial.js';
+import {
+  disposeSpatial,
+  type SpatialOptions,
+  type TranspiledSpatial,
+} from '../../shaders/spatial/transpileSpatial.js';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
 import type { SurfaceShader } from './surfaceShader.js';
 import { warnOnce } from '../../utils/warnOnce.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog } from '../fog/fogFrame.js';
-import { sceneSuns } from '../surfaceLight/surfaceLight.js';
+import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
 } from '../directionalShadow/shadowAtlas.js';
 import { hasDirectionalSoftShadowAngle } from '../../shaders/spatial/directionalLights.js';
 import { sceneAmbientLight } from '../surfaceLight/sceneAmbientLight.js';
+import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
 import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import { visualLayersOf } from '../visualLayers.js';
@@ -77,8 +83,11 @@ export function spatialSurfaceOf(
     specialiseSpatial(spatial, {
       fog: renderedEnvironmentFog(),
       drawsDirectionalSoftShadows: drawsSoftShadows,
+      directionalLights: renderedSuns(),
+      sky: sceneSkyLight(),
     });
   spatial.material.onBeforeProgram = specialise;
+  if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
   try {
     beforeEachDraw(spatial, (drawn) => {
       prepareDrawnSurface(drawn.object);
@@ -88,6 +97,7 @@ export function spatialSurfaceOf(
       if (drawn.material !== spatial.material) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
       specialise();
+      followWithAddedPasses(drawn.object, spatial);
     });
   } catch (failure) {
     disposeSpatial(spatial);
@@ -110,10 +120,7 @@ function prepareDrawnSurface(object: THREE.Object3D): void {
   if (geometry) withGodotSurface(geometry);
 }
 
-export function disposeSpatial({ material, buffers }: TranspiledSpatial): void {
-  material.dispose();
-  for (const rows of buffers.values()) rows.texture.dispose();
-}
+export { disposeSpatial };
 
 /** Scratch for the clear colour, ambient light and target size of one draw, overwritten by the next. */
 const clearColor = new THREE.Color();
@@ -136,6 +143,7 @@ function sceneOf(
     height,
     time: canvasShaderTime(gl).time,
     ambientLight: unmixedAmbientLight(sceneAmbient, sky, ambientLight),
+    hasEnvironment: hasEnvironmentOn(scene),
     ...(sky && { sky }),
     emissiveExposure: EMISSION_EXPOSURE[0]!,
     fog: renderedEnvironmentFog(),

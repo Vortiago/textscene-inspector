@@ -41,6 +41,7 @@ function written({
     time: 2.5,
     ambientLight,
     emissiveExposure: 0.25,
+    hasEnvironment: true,
     fog,
     directionalLights,
     roughnessLimiter,
@@ -49,6 +50,7 @@ function written({
   specialiseSpatial(spatial, {
     fog,
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
+    directionalLights,
   });
   const value = (name: string) =>
     (spatial.uniforms.get(`scene_data_block.data.${name}`) as UniformNode<unknown>).value;
@@ -120,7 +122,7 @@ describe('the fog bindings', () => {
   it('emits the stages again for the program of a depth fog', () => {
     const spatial = transpileSpatial(UNSHADED);
     const before = spatial.material.fragmentNode;
-    specialiseSpatial(spatial, { fog: DEPTH_FOG, drawsDirectionalSoftShadows: false });
+    specialiseSpatial(spatial, { fog: DEPTH_FOG, drawsDirectionalSoftShadows: false, directionalLights: [] });
     expect(spatial.material.fragmentNode).not.toBe(before);
   });
 
@@ -231,6 +233,7 @@ describe('beforeEachDraw', () => {
         time: 1,
         ambientLight: new THREE.Color(),
         emissiveExposure: 1,
+        hasEnvironment: true,
         directionalLights: [],
       });
     });
@@ -450,6 +453,15 @@ describe('the directional soft shadow specialisation', () => {
     expect(() => specialiseSpatial(spatial, fogAlone)).toThrow(
       'expected a render with drawsDirectionalSoftShadows'
     );
+  });
+
+  it('refuses a render that names no directional lights, which the light passes key on (error case)', () => {
+    const spatial = transpileSpatial(UNSHADED);
+    const noLights = { drawsDirectionalSoftShadows: false } as unknown as Parameters<
+      typeof specialiseSpatial
+    >[1];
+
+    expect(() => specialiseSpatial(spatial, noLights)).toThrow('expected a render with directionalLights');
   });
 });
 

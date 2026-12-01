@@ -1,0 +1,258 @@
+import * as THREE from 'three';
+import type { UniformNode } from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { specialiseSpatial, writeSpatialBindings } from '../spatialBindings.js';
+import { transpileSpatial } from '../transpileSpatial.js';
+import type { DirectionalLight, DirectionalShadow } from '../directionalLights.js';
+import type { EnvironmentFog } from '../../pipeline/environmentFog.js';
+import type { SceneSky } from '../sceneSky.js';
+import { generatedMaterialProgram } from '../../generatedShader.testkit.js';
+
+const LIT = 'shader_type spatial;\nvoid fragment() {\n\tALBEDO = vec3(0.5);\n}\n';
+
+const FOG: EnvironmentFog = {
+  lightColor: new THREE.Color(0.8, 0.3, 0.2),
+  lightEnergy: 1,
+  mode: 0,
+  density: 0.3,
+  height: 0,
+  heightDensity: 0,
+  depthCurve: 1,
+  depthBegin: 10,
+  depthEnd: 100,
+  sunScatter: 0,
+  skyAffect: 1,
+  aerialPerspective: 0,
+};
+
+const SUN: DirectionalLight = {
+  direction: new THREE.Vector3(0, 1, 0),
+  energy: 2,
+  color: new THREE.Color(1, 0.5, 0.25),
+  specular: 0.5,
+  size: 0,
+  cullMask: 0xfffff,
+  bakeMode: 2,
+  volumetricFogEnergy: 1,
+};
+
+const splitMatrix = (split: number) =>
+  new THREE.Matrix4().makeScale(0.5, 0.25, 0.125).setPosition(split * 0.25, 0.5, 0.5);
+
+const SHADOW: DirectionalShadow = {
+  opacity: 0.75,
+  softShadowScale: 3,
+  softShadowAngle: 0,
+  blendSplits: true,
+  fade: { from: 80, to: 100 },
+  splitEnds: [10, 25, 60, 100],
+  depthBiases: [0.1, 0.2, 0.3, 0.4],
+  normalBiases: [0.01, 0.02, 0.03, 0.04],
+  transmittanceBiases: [0, 0, 0, 0],
+  rangeBegins: [0, 0, 0, 0],
+  zRanges: [1, 1, 1, 1],
+  splitMatrix,
+};
+
+const SHADOWED_SUN: DirectionalLight = { ...SUN, energy: 3, shadow: SHADOW };
+const ORTHOGONAL_SUN: DirectionalLight = {
+  ...SUN,
+  energy: 4,
+  shadow: { ...SHADOW, blendSplits: false, splitEnds: [10, 10, 10, 10] },
+};
+
+function written(
+  directionalLights: readonly DirectionalLight[],
+  hasEnvironment = true,
+  fog?: EnvironmentFog
+) {
+  const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });
+  const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
+  camera.position.set(0, 1, 3);
+  const scene = {
+    camera,
+    width: 128,
+    height: 64,
+    time: 2.5,
+    ambientLight: new THREE.Color(0.1, 0.2, 0.3),
+    emissiveExposure: 1,
+    directionalLights,
+    hasEnvironment,
+    fog,
+  };
+  // The key picks the light passes, whose program declares the shadow rows the frame fills.
+  specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows: false, directionalLights });
+  writeSpatialBindings(spatial, scene);
+  const value = (name: string) => (spatial.uniforms.get(name) as UniformNode<unknown>).value;
+  const array = (name: string) => (spatial.uniforms.get(name) as { array: unknown[] }).array;
+  const specialisation = (name: string) => spatial.specialisations.get(name)!.value;
+  return { spatial, camera, value, array, specialisation };
+}
+
+describe('writeSpatialBindings in a gl_compatibility project', () => {
+  it("writes Godot's projection: y flipped, depth reversed but not remapped", () => {
+    const { camera, value } = written([]);
+    const projection = value('scene_data_block.data.projection_matrix') as THREE.Matrix4;
+    const near = new THREE.Vector4(0, 0, -camera.near, 1).applyMatrix4(projection);
+    const above = new THREE.Vector4(0, 1, -1, 1).applyMatrix4(projection);
+
+    expect(near.z / near.w).toBeCloseTo(1);
+    expect(above.y).toBeLessThan(0);
+  });
+
+  it("writes an Environment's ambient light", () => {
+    const { value } = written([]);
+
+    expect(value('scene_data_block.data.use_ambient_light')).toBe(true);
+    expect(value('scene_data_block.data.ambient_light_color_energy')).toEqual(
+      new THREE.Vector4(0.1, 0.2, 0.3, 1)
+    );
+  });
+
+  it('lights no ambient with no Environment', () => {
+    const { value } = written([], false);
+
+    expect(value('scene_data_block.data.use_ambient_light')).toBe(false);
+    expect(value('scene_data_block.data.ambient_light_color_energy')).toEqual(new THREE.Vector4(0, 0, 0, 0));
+  });
+
+  it("turns on an Environment's fog and writes its density", () => {
+    const { value } = written([], true, FOG);
+
+    expect(value('scene_data_block.data.fog_enabled')).toBe(true);
+    expect(value('scene_data_block.data.fog_density')).toBe(0.3);
+  });
+
+  it('puts a sun without a shadow in the first slot and a shadowed sun in the last', () => {
+    const { array } = written([SHADOWED_SUN, SUN]);
+    const energies = array('DirectionalLights.directional_lights.energy');
+
+    expect(energies[0]).toBeCloseTo(2 * Math.PI);
+    expect(energies[7]).toBeCloseTo(3 * Math.PI);
+    expect(energies.slice(1, 7)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it("counts only the suns without a shadow in the base pass's loop", () => {
+    const { value } = written([SHADOWED_SUN, SUN]);
+
+    expect(value('scene_data_block.data.directional_light_count')).toBe(1);
+    expect(value('scene_data_block.data.directional_shadow_count')).toBe(1);
+  });
+
+  it('writes the bake mode above the enabled bit', () => {
+    const { array } = written([SUN]);
+    expect(array('DirectionalLights.directional_lights.enabled_bake_mode')[0]).toBe(4);
+  });
+
+  it("writes a shadowed sun's opacity, split ends and fade in its slot", () => {
+    const { array } = written([SHADOWED_SUN]);
+    const row = (member: string) => array(`DirectionalShadows.directional_shadows.${member}`)[7];
+
+    expect(array('DirectionalLights.directional_lights.shadow_opacity')[7]).toBe(0.75);
+    expect(row('shadow_split_offsets')).toEqual(new THREE.Vector4(10, 25, 60, 100));
+    expect([row('fade_from'), row('fade_to')]).toEqual([-80, -100]);
+  });
+
+  it('turns on the first light pass with four blended splits for the first shadowed sun', () => {
+    const { specialisation } = written([SHADOWED_SUN]);
+    const additive = 1;
+    const pssm4 = 4;
+    const blend = 8;
+
+    expect(specialisation('directional_pass_0')).toBe(additive | pssm4 | blend);
+    expect(specialisation('directional_pass_1')).toBe(0);
+  });
+
+  it('gives a second shadowed sun a light pass of its own, with no splits for an orthogonal shadow', () => {
+    const { specialisation } = written([SHADOWED_SUN, ORTHOGONAL_SUN]);
+    expect(specialisation('directional_pass_1')).toBe(1);
+  });
+
+  it("writes a later pass's split matrix in its own uniform, from its sun's slot", () => {
+    const { value, array } = written([SHADOWED_SUN, ORTHOGONAL_SUN]);
+    const ownMatrix = value('directional_pass_1.shadow_matrix1') as THREE.Matrix4;
+    const rowMatrix = array('DirectionalShadows.directional_shadows.shadow_matrix1')[6] as THREE.Matrix4;
+
+    expect(ownMatrix.elements).toEqual(rowMatrix.elements);
+  });
+
+  it('turns every light pass off with no shadowed sun', () => {
+    const { specialisation } = written([SUN]);
+    expect(specialisation('directional_pass_0')).toBe(0);
+  });
+});
+
+describe("a gl_compatibility program's sky radiance", () => {
+  const radianceCube = new THREE.WebGLCubeRenderTarget(4).texture;
+  const SKY: SceneSky = {
+    layers: new THREE.DataArrayTexture(),
+    layerEnergies: [1],
+    pixelSize: 1 / 256,
+    borderSize: 0,
+    worldToSky: new THREE.Matrix3().makeRotation(0.5),
+    energyMultiplier: 1,
+    ambientContribution: 0.25,
+    isAmbientSource: true,
+    isReflected: true,
+    radianceCube,
+  };
+
+  function writtenUnder(sky: SceneSky | undefined) {
+    const spatial = transpileSpatial(LIT, { renderingMethod: 'gl_compatibility' });
+    const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
+    camera.position.set(0, 1, 3);
+    camera.lookAt(1, 0, 0);
+    const render = { drawsDirectionalSoftShadows: false, directionalLights: [], ...(sky && { sky }) };
+    specialiseSpatial(spatial, render);
+    writeSpatialBindings(spatial, {
+      camera,
+      width: 128,
+      height: 64,
+      time: 0,
+      ambientLight: new THREE.Color(0.1, 0.2, 0.3),
+      emissiveExposure: 1,
+      directionalLights: [],
+      hasEnvironment: true,
+      ...(sky && { sky }),
+    });
+    const value = (name: string) => (spatial.uniforms.get(name) as UniformNode<unknown>).value;
+    return { spatial, camera, value };
+  }
+
+  it("reads the sky's cube under USE_RADIANCE_MAP, as rasterizer_scene_gles3.cpp:3087-3090 binds it", () => {
+    const { spatial } = writtenUnder(SKY);
+
+    expect(spatial.specialisations.get('use_radiance_map')!.value).toBe(true);
+    expect(spatial.textures.get('radiance_map')!.value).toBe(radianceCube);
+    expect(generatedMaterialProgram(spatial.material).fragment).toMatch(/uniform samplerCube /);
+  });
+
+  it('reads no cube with no sky, as Godot binds a black one (edge case)', () => {
+    const { spatial } = writtenUnder(undefined);
+
+    expect(spatial.specialisations.get('use_radiance_map')!.value).toBe(false);
+    expect(generatedMaterialProgram(spatial.material).fragment).not.toMatch(/uniform samplerCube /);
+  });
+
+  it("writes the sky's ambient and reflection flags and its share (rasterizer_scene_gles3.cpp:1571-1603)", () => {
+    const { value } = writtenUnder(SKY);
+
+    expect([
+      value('scene_data_block.data.use_ambient_cubemap'),
+      value('scene_data_block.data.use_reflection_cubemap'),
+      value('scene_data_block.data.ambient_color_sky_mix'),
+    ]).toEqual([true, true, 0.25]);
+  });
+
+  it('turns camera space into sky space, as rasterizer_scene_gles3.cpp:1591-1593 writes it', () => {
+    const { value, camera } = writtenUnder(SKY);
+    const basis = SKY.worldToSky.clone().multiply(new THREE.Matrix3().setFromMatrix4(camera.matrixWorld));
+    // The template holds the `mat3x4` as a `mat4` padded with zeros.
+    const expected = new THREE.Matrix4().setFromMatrix3(basis);
+    expected.elements[15] = 0;
+
+    expect((value('scene_data_block.data.radiance_inverse_xform') as THREE.Matrix4).elements).toEqual(
+      expected.elements
+    );
+  });
+});

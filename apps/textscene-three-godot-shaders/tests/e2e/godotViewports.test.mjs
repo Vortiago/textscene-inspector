@@ -40,4 +40,11 @@ describe('godotRuns', () => {
       settings: '[rendering]\ndriver/depth_prepass/enable=false\n',
     });
   });
+
+  it('runs a gl_compatibility scene with an Environment apart from one with none', () => {
+    const plain = { ...scene('a'), renderingMethod: 'gl_compatibility' };
+    const fogged = { ...scene('b'), renderingMethod: 'gl_compatibility', fog: { fog_density: 0.3 } };
+    const runs = godotRuns([plain, fogged]);
+    expect(runs.map((run) => run.scenes)).toEqual([[plain], [fogged]]);
+  });
 });

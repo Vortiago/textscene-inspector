@@ -28,8 +28,10 @@ function declaring(overrides: Partial<DirectionalShadowDeclaration> = {}): Direc
   return {
     maxDistance: 80,
     pancakeSize: 20,
+    flattensNearCasters: true,
     fadeStart: 0.8,
     depthBias: -0.0003,
+    casterBias: 0,
     normalBias: 2,
     transmittanceBias: 0,
     filterRadius: 2,

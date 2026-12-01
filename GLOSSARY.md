@@ -885,6 +885,10 @@ _Avoid_: "mip" for a layer, "PMREM" for Godot's layers.
 The **Radiance layers** of the sky a scene shows, with the energy and the rotation it was baked at, which the surfaces, the depth fog's aerial perspective and the volumetric fog's ambient all read. A scene without a sky reads black.
 _Avoid_: "environment map", "fog radiance". A second filtered copy for one reader.
 
+**Radiance cube** (`resources/sky/cubeRadiance.ts`, ADR-0097):
+The cube a gl_compatibility sky bakes for its surfaces: GLES3's six faces of the sky, filtered one mip for each roughness. The sky also keeps its **Radiance layers**.
+_Avoid_: "cubemap" alone, which also names a sky shader's cubemap pass.
+
 **Fast filter**:
 Godot's tap-table filter that bakes the **Radiance layers** of a sky in Real-Time process mode, in place of GGX importance sampling.
 _Avoid_: "real-time filter", "low-quality filter".
@@ -1110,6 +1114,14 @@ One row of the instruction table: a type, a keyword, an operator signature, a st
 **Template** (ADR-0076):
 One of Godot's renderer GLSL files, such as `scene_forward_clustered.glsl` or `sky.glsl`, which the compiled **Shading language** code is linked into.
 _Avoid_: "base shader".
+
+**Compatibility template** (`shaders/spatial/compatibility/`, ADR-0096):
+The **Template** that a spatial shader in a gl_compatibility project links into: Godot's GLES3 `scene.glsl`.
+_Avoid_: "GLES3 path", "WebGL template".
+
+**Directional pass** (`shaders/spatial/compatibility/directionalPasses.ts`, ADR-0096):
+One of the draws in which the **Compatibility template** lights a surface: the base pass, then one pass for each later shadowed sun. The previewer sums the passes' colour in one draw, except for a `blend_mul` surface, which draws the later passes in a second draw that adds.
+_Avoid_: "additive pass", "light pass" (the 2D **Light pass host** is another thing).
 
 **Slot** (ADR-0076):
 A place in a **Template** where compiled **Shading language** code goes, such as `#CODE : FRAGMENT`, `#GLOBALS` or `#MATERIAL_UNIFORMS`.

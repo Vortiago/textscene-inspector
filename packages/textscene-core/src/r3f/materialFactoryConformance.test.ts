@@ -206,6 +206,8 @@ const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
     'one material per call, its shaders fixed at construction and owned by the caller that draws it; callers move only uniforms, and each `defines` change, the sky radiance layout and the volumetric fog integrate depth, sets `needsUpdate`',
   'packages/textscene-core/src/r3f/depthPrepass/depthPrepass.ts':
     'the depth prepass base, cloned per surface and never drawn itself, and never mutated',
+  'packages/textscene-core/src/resources/sky/cubemapFilterShader.ts':
+    'the two radiance cube filter passes of one sky, built once with fixed shaders and disposed with the cube; a bake moves only uniforms',
   'packages/textscene-core/src/r3f/canvasGroup/compositeMaterial.ts':
     'one material per group buffer, its shaders fixed at construction; a render moves only its colour uniform',
   'packages/textscene-core/src/shaders/pipeline/opaqueSentinel.ts':
@@ -287,6 +289,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
     'puts one of its two present materials on its own quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/fullScreenPass.ts':
     'lends the shared quad, which is not React state, the material of the pass it draws, each built with its shaders fixed at construction, so only uniforms and `needsUpdate`-flagged `defines` move',
+  'packages/textscene-core/src/resources/sky/cubeRadiance.ts':
+    'puts the copy or the filter pass on its own offscreen quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/positionalShadow/atlasDepthPass.ts':
     'lends each caster, which is not React state, the atlas depth material for one shadow draw and gives its own back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/r3f/materials/fadedMeshMaterials.ts':

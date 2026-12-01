@@ -96,6 +96,7 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
             isAmbientSource={skyAmbient?.isAmbientSource ?? false}
             reflects={reflectsSky}
             fogScattersSun={(settings.fog?.sunScatter ?? 0) > FOG_SUN_SCATTER_MIN}
+            toneMapping={settings.toneMapping}
           />
         </AtHolder>
       )}
