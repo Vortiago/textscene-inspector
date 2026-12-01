@@ -6,7 +6,8 @@ import {
   type MutableTransform2D,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
-import { ZERO_RECT } from '../../godot/math/rect2.js';
+import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
+import { storedReal as f } from '../../godot/math/real.js';
 import {
   directionalLightRow,
   pointLightRow,
@@ -112,26 +113,30 @@ class LightTermRow implements OwnedLightRow {
     if (term.kind === 'directional')
       return { kind: 'directional', onScreen: { ...onScreen, tx: 0, ty: 0 }, term };
     if (!this.meetsViewport(term, view)) return null;
-    const { a, b, c, d, tx, ty } = this.lightShape;
+    const { x, y, w, h } = parallelogramBounds(this.lightShape);
     const rect: Quad2 = [
-      { x: tx, y: ty },
-      { x: tx + a, y: ty + b },
-      { x: tx + a + c, y: ty + b + d },
-      { x: tx + c, y: ty + d },
+      { x, y },
+      { x: x + w, y },
+      { x: x + w, y: y + h },
+      { x, y: y + h },
     ];
     const { a: width, d: height } = this.textureRect;
-    return { kind: 'point', onScreen, radius: Math.hypot(width, height), rect: aabbCorners(rect), term };
+    return {
+      kind: 'point',
+      onScreen,
+      radius: f(Math.sqrt(f(f(width * width) + f(height * height)))),
+      rect,
+      term,
+    };
   }
 
   /** `rect_cache`, the light's texture rect on screen, meets the viewport's rect. */
   private meetsViewport(term: PointLightTerm, view: TargetView): boolean {
     multiplyTransform2DInto(this.lightShape, this.onScreen, textureRectInto(this.textureRect, term));
-    const { a, b, c, d, tx, ty } = this.lightShape;
-    // The parallelogram's bounds, met by `Rect2::intersects` against `clip_rect` at the origin.
-    const x = tx + Math.min(0, a) + Math.min(0, c);
-    const y = ty + Math.min(0, b) + Math.min(0, d);
+    // Met by `Rect2::intersects` against `clip_rect` at the origin.
+    const { x, y, w, h } = parallelogramBounds(this.lightShape);
     const { width, height } = view.viewport ?? view.size;
-    return x < width && 0 < x + Math.abs(a) + Math.abs(c) && y < height && 0 < y + Math.abs(b) + Math.abs(d);
+    return x < width && 0 < x + w && y < height && 0 < y + h;
   }
 
   private writeKey(origin: THREE.Object3D, term: LightTerm, view: CanvasLightView): void {
@@ -170,17 +175,11 @@ function valuesOf({ color, energy, blendMode, height, shadow }: LightTerm): Omit
   return { color, energy, blendMode, height, shadowFilter: shadow.filter };
 }
 
-/** `Transform2D::xform(Rect2)`: the axis-aligned bounds of a parallelogram, as corners. */
-function aabbCorners(corners: Quad2): Quad2 {
-  const xs = corners.map(({ x }) => x);
-  const ys = corners.map(({ y }) => y);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  return [
-    { x: minX, y: minY },
-    { x: maxX, y: minY },
-    { x: maxX, y: maxY },
-    { x: minX, y: maxY },
-  ];
+/** `Transform2D::xform(Rect2)` of the unit square: the axis-aligned bounds of the parallelogram. */
+function parallelogramBounds({ a, b, c, d, tx, ty }: Transform2DColumns): Rect2 {
+  const x = tx + Math.min(0, a) + Math.min(0, c);
+  const y = ty + Math.min(0, b) + Math.min(0, d);
+  return { x, y, w: Math.abs(a) + Math.abs(c), h: Math.abs(b) + Math.abs(d) };
 }
 
 /** `Rect2(-tsize / 2 + texture_offset, tsize)` as the transform of the unit square onto it (`:452-476`). */

@@ -62,6 +62,10 @@ const QUADRANT_ROTATIONS = [
 
 /** Rows per light: the atlas holds `MAX_LIGHTS_PER_RENDER * 2` (`:976`). */
 const ROWS_PER_LIGHT = 2;
+const ATLAS_ROWS = MAX_LIGHTS_PER_RENDER * ROWS_PER_LIGHT;
+
+/** `mat2x4` scratch for `setMat2x4`, held as the zero-padded `mat4` of `withSquareMatrices`. */
+const mat2x4Words = new Float32Array(16);
 
 /** `_update_shadow_atlas`, with Godot's row 0 at GL row 0 so a lit draw reads it as stored. */
 export class CanvasShadowAtlas {
@@ -70,16 +74,17 @@ export class CanvasShadowAtlas {
   private readonly directional: OcclusionDraw;
   private readonly mesh = new THREE.Mesh();
   private readonly camera = new THREE.Camera();
+  /** Written only by `setOccluders`; it grows to the most occluders a render has held. */
+  private transformWords = new Float32Array(8);
 
   constructor(readonly size: number) {
-    const height = MAX_LIGHTS_PER_RENDER * ROWS_PER_LIGHT;
-    this.target = new THREE.WebGLRenderTarget(size, height, {
+    this.target = new THREE.WebGLRenderTarget(size, ATLAS_ROWS, {
       type: THREE.FloatType,
       format: THREE.RedFormat,
       minFilter: THREE.NearestFilter,
       magFilter: THREE.NearestFilter,
       depthBuffer: true,
-      depthTexture: new THREE.DepthTexture(size, height, THREE.FloatType),
+      depthTexture: new THREE.DepthTexture(size, ATLAS_ROWS, THREE.FloatType),
       generateMipmaps: false,
     });
     this.target.texture.colorSpace = THREE.NoColorSpace;
@@ -114,7 +119,9 @@ export class CanvasShadowAtlas {
 
   /** Writes `occluder_transforms`: each occluder's `xform_cache`, read at its index (`:1067-1083`). */
   setOccluders(occluders: readonly ShadowOccluder[]): void {
-    const words = new Float32Array(Math.max(occluders.length, 1) * 8);
+    if (this.transformWords.length < occluders.length * 8)
+      this.transformWords = new Float32Array(occluders.length * 8);
+    const words = this.transformWords;
     occluders.forEach(({ onScreen }, index) => writeMat2x4(words, index * 8, onScreen));
     this.positional.transforms?.write(new Uint32Array(words.buffer));
   }
@@ -127,8 +134,8 @@ export class CanvasShadowAtlas {
     occluders: readonly ShadowOccluder[],
     drawn: readonly number[]
   ): LightShadow {
-    const near = radius / 1000;
-    const far = radius * 1.1;
+    const near = f(radius / 1000);
+    const far = f(radius * 1.1);
     const lightXform = transform2DAffineInverse(onScreen);
     this.beginLight(gl, index, far);
     const constants = this.positional.uniforms;
@@ -206,7 +213,7 @@ export class CanvasShadowAtlas {
 }
 
 /** The middle of light `index`'s two rows in 0 to 1. */
-const yOffsetOf = (index: number) => (index * 2 + 1) / (MAX_LIGHTS_PER_RENDER * 2);
+const yOffsetOf = (index: number) => (index * ROWS_PER_LIGHT + 1) / ATLAS_ROWS;
 
 /** The light space of a directional shadow and its depth range (`:1138-1158`). */
 function directionalShadowFrame({ onScreen, cullDistance, clip }: DirectionalShadowLight): {
@@ -261,9 +268,7 @@ function setVector(uniforms: Uniforms, name: string, lanes: readonly number[]): 
   uniformOf<THREE.Vector2 | THREE.Vector4>(uniforms, name).value.fromArray(lanes);
 }
 
-/** A `mat2x4` push constant, held as the zero-padded `mat4` of `withSquareMatrices`. */
 function setMat2x4(uniforms: Uniforms, name: string, transform: Transform2DColumns): void {
-  const elements = new Float32Array(16);
-  writeMat2x4(elements, 0, transform);
-  uniformOf<THREE.Matrix4>(uniforms, name).value.fromArray(elements);
+  writeMat2x4(mat2x4Words, 0, transform);
+  uniformOf<THREE.Matrix4>(uniforms, name).value.fromArray(mat2x4Words);
 }

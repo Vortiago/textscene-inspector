@@ -1,4 +1,5 @@
 import type { ShadowOccluder } from '../../shaders/canvas/canvasShadowAtlas.js';
+import type { Rect2 } from '../../godot/math/rect2.js';
 import type { TargetView } from '../canvasShader/targetView.js';
 import type { ShadowedLight } from './lightRows.js';
 import { convexBoundsTest, edgeNormals, lightRectTest, type Quad2 } from './shadowCasterEdges.js';
@@ -23,7 +24,7 @@ export function pointOccluders(
 }
 
 /** The viewport's rect in its own pixels, `clip_rect`. */
-export function clipRect({ viewport, size }: TargetView) {
+export function clipRect({ viewport, size }: TargetView): Rect2 {
   const { width, height } = viewport ?? size;
   return { x: 0, y: 0, w: width, h: height };
 }
@@ -31,10 +32,9 @@ export function clipRect({ viewport, size }: TargetView) {
 /** Occluders that meet the viewport swept toward the light (`renderer_viewport.cpp:567-631`). */
 export function directionalOccluders(
   light: Extract<ShadowedLight, { kind: 'directional' }>,
-  view: TargetView,
+  { w, h }: Rect2,
   occluders: readonly FrameOccluder[]
 ): ShadowOccluder[] {
-  const { w, h } = clipRect(view);
   const length = Math.hypot(light.onScreen.c, light.onScreen.d);
   const back = light.term.maxDistance / length;
   const sweep = { x: -light.onScreen.c * back, y: -light.onScreen.d * back };

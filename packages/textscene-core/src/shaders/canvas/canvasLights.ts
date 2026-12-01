@@ -13,6 +13,7 @@ import type { NodeFrame } from 'three/webgpu';
 import { RowStore } from '../template/rowStore.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { LightShadow } from './canvasShadowAtlas.js';
+import { unorm8 } from './canvasTexture.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 
 /** One `Light` of `light_array` (`canvas_uniforms_inc.glsl:146-160`), as Godot fills it. */
@@ -212,8 +213,7 @@ function writeShadow(
 
 /** Four bytes of `CLAMP(int32_t(c * 255.0), 0, 255)`, red in the lowest (`:622`). */
 function packedColor({ r, g, b, a }: Rgba): number {
-  const byte = (channel: number) => Math.min(Math.max(Math.trunc(channel * 255), 0), 255);
-  return (byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24)) >>> 0;
+  return (unorm8(r) | (unorm8(g) << 8) | (unorm8(b) << 16) | (unorm8(a) << 24)) >>> 0;
 }
 
 /** An item's `lights` and the light count of its `flags` (`renderer_canvas_render_rd.cpp:2366-2386`). */

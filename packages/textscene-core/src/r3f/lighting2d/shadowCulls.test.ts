@@ -13,7 +13,7 @@ const SHADOW: LightShadowTerm = {
   filterSmooth: 0,
 };
 const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
-const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 100 }, viewport: undefined };
+const CLIP = { x: 0, y: 0, w: 100, h: 100 };
 
 function box(minX: number, minY: number, maxX: number, maxY: number): Quad2 {
   return [
@@ -65,14 +65,14 @@ describe('directionalOccluders', () => {
   const below = occluder(box(40, 140, 60, 160));
 
   it('takes an occluder between the light and the view, within max_distance', () => {
-    expect(directionalOccluders(directional(0, 2, 100), VIEW, [above, below])).toEqual([above]);
+    expect(directionalOccluders(directional(0, 2, 100), CLIP, [above, below])).toEqual([above]);
   });
 
   it('drops an occluder past max_distance', () => {
-    expect(directionalOccluders(directional(0, 1, 30), VIEW, [above])).toEqual([]);
+    expect(directionalOccluders(directional(0, 1, 30), CLIP, [above])).toEqual([]);
   });
 
   it('drops an occluder whose mask misses the shadow mask', () => {
-    expect(directionalOccluders(directional(0, 1, 100), VIEW, [occluder(above.bounds, 0b10)])).toEqual([]);
+    expect(directionalOccluders(directional(0, 1, 100), CLIP, [occluder(above.bounds, 0b10)])).toEqual([]);
   });
 });

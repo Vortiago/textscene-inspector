@@ -28,7 +28,7 @@ import {
   triangleArrayCommand,
   writeCanvasBindings,
 } from '@textscene/three-godot-shaders';
-import { drawShadows, SHADOW_ATLAS_SIZE, SHADOW_FILTERS } from './canvasShadows.js';
+import { drawShadows, SHADOW_FILTERS } from './canvasShadows.js';
 import { framePixels, linearFramePixels } from './framePixels.js';
 import { displayRenderer, shaderTime } from './godotView.js';
 
@@ -196,6 +196,9 @@ function lightRow(light, canvasTransform, atlas, shadow) {
   });
 }
 
+/** `DirectionalLight2D::max_distance`'s default, the reach of its shadow. */
+const MAX_DISTANCE = 10000;
+
 /** The shadow inputs of a light with a shadow: its on-screen transform and the light's reach. */
 function shadowedLight(light, canvasTransform) {
   const { color, smooth } = light.shadow;
@@ -210,9 +213,6 @@ function shadowedLight(light, canvasTransform) {
   const onScreen = { ...directionalOnScreen(light, canvasTransform), tx: 0, ty: 0 };
   return { kind: 'directional', onScreen, cullDistance: MAX_DISTANCE, shadow };
 }
-
-/** `DirectionalLight2D::max_distance`'s default, the reach of its shadow. */
-const MAX_DISTANCE = 10000;
 
 /** The scene's `light_array`, directional first, and the item's bits. Its point lights share a texture. */
 class SceneLights {
@@ -239,8 +239,7 @@ class SceneLights {
     const rows = [...directionals, ...points].map((light) =>
       lightRow(light, canvasTransform, this.atlas, shadowRowOf.get(light) ?? null)
     );
-    const shadowAtlas = { texture: this.shadows.atlas?.texture ?? null, size: SHADOW_ATLAS_SIZE };
-    this.frame = this.texture.write(rows, directionals.length, shadowAtlas);
+    this.frame = this.texture.write(rows, directionals.length, this.shadows.read);
     const ordinals = points.map((_, index) => directionals.length + index);
     const shadowMasked = new Set(ordinals.filter((_, index) => points[index].shadow));
     this.bits = itemLightBitsIn(this.frame, ordinals, shadowMasked);

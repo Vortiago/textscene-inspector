@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { type mutableTransform2D, type Transform2DColumns } from '../../godot/math/transform2d';
+import type { MutableTransform2D, Transform2DColumns } from '../../godot/math/transform2d';
 import { transformInViewportInto, type TargetViewport } from '../../shaders/canvas/canvasBindings';
 import { canvasDataTransformInto, targetViewportInto } from './canvasTransforms';
 
@@ -18,7 +18,7 @@ export type TargetView = Omit<CanvasLightView, 'canvasTransform'>;
 
 /** Writes `object`'s local frame into `out` as the camera's transform into Godot's viewport pixels. */
 export function onScreenInto(
-  out: ReturnType<typeof mutableTransform2D>,
+  out: MutableTransform2D,
   view: TargetView,
   object: THREE.Object3D | null
 ): Transform2DColumns {

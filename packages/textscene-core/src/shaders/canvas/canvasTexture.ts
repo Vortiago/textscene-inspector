@@ -73,7 +73,7 @@ const DEFAULT_SPECULAR_MAP_USED = 1 << 10;
 const SPECULAR_OFF_SHININESS = 0.999;
 
 /** One channel as `uint8_t(CLAMP(x * 255.0, 0.0, 255.0))` casts it: truncated. */
-const unorm8 = (channel: number) => Math.trunc(clamp(channel * 255, 0, 255));
+export const unorm8 = (channel: number) => Math.trunc(clamp(channel * 255, 0, 255));
 
 /** `renderer_canvas_render_rd.cpp:3345-3349`, unsigned as `unpackUnorm4x8` reads it. */
 const packedSpecular = ({ r, g, b, a }: Rgba) =>
