@@ -17,6 +17,7 @@ import { declaredResources, openReferenceAt, type ResourceRefKind } from './reso
 import { seatedNodePaths } from './nodeSeating.js';
 import { SCENE_ROOT_PATH } from '../utils/nodePath.js';
 import { headingAttribute, propertyKeySpan, spanContains } from './ranges.js';
+import { stringLiteral } from '../godot/string/string.js';
 import type { CompletionItem, Position } from './types.js';
 
 /**
@@ -97,9 +98,20 @@ function resourceIdItems(
     if (declaredKind !== kind || !id.startsWith(prefix)) continue;
     const type = section.attributes.type ?? 'Resource';
     const path = section.attributes.path;
-    items.push({ label: id, kind: 'resourceId', detail: type, documentation: path, insertText: id });
+    items.push({
+      label: id,
+      kind: 'resourceId',
+      detail: type,
+      documentation: path,
+      insertText: quotedBody(id),
+    });
   }
   return items;
+}
+
+/** `text` as it sits between the quotes of a value Godot writes: every completion lands inside quotes. */
+function quotedBody(text: string): string {
+  return stringLiteral(text).slice(1, -1);
 }
 
 /** Paths under `res://` that start with the prefix already typed, in path order. */
@@ -133,6 +145,7 @@ function parentItems(document: LanguageDocument, heading: DocumentSection): read
   return [...new Set(paths)].map((path) => ({
     label: path,
     kind: 'nodeName' as const,
+    insertText: quotedBody(path),
     detail: path === ROOT_PARENT ? 'scene root' : 'node',
   }));
 }
