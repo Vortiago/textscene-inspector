@@ -6,13 +6,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useOptionalHierarchy } from './contexts/HierarchyContext.js';
 import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
-import {
-  collectLiveNodes,
-  liveTreeOf,
-  type LiveStep,
-  type LiveTreeContext,
-  type LiveTreeEntry,
-} from './liveSceneTree.js';
+import { liveTreeOf, type LiveStep, type LiveTreeContext } from './liveSceneTree.js';
 import type { SceneScope, TscnNode, TscnScene } from '../parser/types.js';
 import { liveInstancePath, type LiveNode } from '../resources/liveNode.js';
 import { glbPathOf } from '../resources/glbSceneRoot.js';
@@ -516,17 +510,4 @@ export function useLiveStepOf(node: LiveNode, scope: SceneScope): LiveStep {
     [project, watched, node, scope]
   );
   return useReadAtLoadTick(watched, readAt, Object.is);
-}
-
-/** The live nodes matching `predicate`. Pass a stable `predicate` (module-level or memoised), or the memo recomputes every render. */
-export function useLiveSceneNodes(
-  predicate: (node: TscnNode) => boolean,
-  /** Stable, like `predicate`: return false to skip a node's children. */
-  descend?: (node: TscnNode) => boolean
-): LiveTreeEntry[] {
-  const liveTree = useSharedLiveTree();
-  return useMemo(
-    () => (liveTree ? collectLiveNodes(liveTree.roots, liveTree.ctx, predicate, descend) : []),
-    [liveTree, predicate, descend]
-  );
 }

@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { collectLiveNodes } from './liveSceneTree';
+import { collectLiveNodes } from './testing/liveTreeNodes';
 import { contextOver } from './liveSceneTree.testkit';
 import { makeNode } from '../parser/testing/parserKit';
 import type { TscnNode, TscnScene } from '../parser/types';
