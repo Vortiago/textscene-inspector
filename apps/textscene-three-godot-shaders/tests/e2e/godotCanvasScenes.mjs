@@ -12,6 +12,7 @@ export const CANVAS_MAIN_SCRIPT = viewportScript({
 const FILTERS := {"nearest": CanvasItem.TEXTURE_FILTER_NEAREST, "linear": CanvasItem.TEXTURE_FILTER_LINEAR}
 const REPEATS := {"disabled": CanvasItem.TEXTURE_REPEAT_DISABLED, "enabled": CanvasItem.TEXTURE_REPEAT_ENABLED, "mirror": CanvasItem.TEXTURE_REPEAT_MIRROR}
 const PRIMITIVES := {"points": Mesh.PRIMITIVE_POINTS, "lines": Mesh.PRIMITIVE_LINES, "triangles": Mesh.PRIMITIVE_TRIANGLES, "triangle_strip": Mesh.PRIMITIVE_TRIANGLE_STRIP}
+const LIGHT_BLEND_MODES := {"add": Light2D.BLEND_MODE_ADD, "sub": Light2D.BLEND_MODE_SUB, "mix": Light2D.BLEND_MODE_MIX}
 const AXIS_MODES := {"stretch": RenderingServer.NINE_PATCH_STRETCH, "tile": RenderingServer.NINE_PATCH_TILE, "tile_fit": RenderingServer.NINE_PATCH_TILE_FIT}
 
 func color4(values: Array) -> Color:
@@ -97,6 +98,23 @@ func mesh_node(surface: Dictionary, texture: Texture2D, is_textured: bool) -> Me
 		node.texture = texture
 	return node
 
+func light_node(light: Dictionary) -> Light2D:
+	var node: Light2D
+	if light.kind == "point":
+		var point := PointLight2D.new()
+		point.texture = texture_of(light.texture)
+		point.texture_scale = light.textureScale
+		point.position = Vector2(light.position[0], light.position[1])
+		node = point
+	else:
+		node = DirectionalLight2D.new()
+		node.rotation_degrees = light.rotation
+	node.color = color4(light.color)
+	node.energy = light.energy
+	node.height = light.height
+	node.blend_mode = LIGHT_BLEND_MODES[light.blendMode]
+	return node
+
 func canvas_item_of(scene: Dictionary, texture: Texture2D) -> Node2D:
 	match scene.kind:
 		"polygon":
@@ -137,7 +155,9 @@ func canvas_item_of(scene: Dictionary, texture: Texture2D) -> Node2D:
 			var material := ShaderMaterial.new()
 			material.shader = load(scene.shader)
 			item.material = material
-		viewport.add_child(item)`,
+		viewport.add_child(item)
+		for light in scene.get("lights", []):
+			viewport.add_child(light_node(light))`,
 });
 
 /** The fields of a scene the Godot script reads, past the viewport's. */
@@ -158,6 +178,7 @@ const SCENE_FIELDS = [
   'canvasModulate',
   'snapVertices',
   'linear',
+  'lights',
 ];
 
 /** The files beside the main script, keyed by their names in the project. */

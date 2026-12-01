@@ -157,7 +157,7 @@ export interface AttributesConstants {
 
 /** The item's transform and modulate (`renderer_canvas_render_rd.cpp:2643-2654`). */
 export function polygonConstants(item: CanvasItemDraw): AttributesConstants {
-  return { world: item.transform, modulation: modulated(WHITE, item) };
+  return { world: item.transform, modulation: modulated(WHITE, item), lights: item.lights };
 }
 
 /** `Item::CommandMesh` past its mesh: `draw_mesh`'s transform and modulate. */
@@ -171,6 +171,7 @@ export function meshConstants(item: CanvasItemDraw, mesh: CanvasMeshPlacement): 
   return {
     world: multiplyTransform2D(item.transform, mesh.transform),
     modulation: modulated(mesh.modulate, item),
+    lights: item.lights,
   };
 }
 

@@ -3,11 +3,16 @@ import {
   attributesGeometry,
   attributesObject,
   attributesVariant,
+  bindCanvasLightsEachDraw,
   CANVAS_VARIANTS,
+  CanvasLightsTexture,
   CanvasTextureBinding,
   DEFAULT_CANVAS_SHADER,
+  directionalLightRow,
+  itemLightBitsIn,
   meshConstants,
   ninePatchInstanceData,
+  pointLightRow,
   polygonCommand,
   polygonConstants,
   primitiveBatchObject,
@@ -102,6 +107,110 @@ function canvasMaps({ normal, specular, specularColor: [r, g, b], shininess }) {
   };
 }
 
+/** The side of a cell of Godot's decal atlas, twice a texture's margin (`texture_storage.cpp:3055`). */
+const ATLAS_BORDER = 32;
+
+/** The columns of an atlas of one texture under a cell: one row of eight (`texture_storage.cpp:3064`). */
+const ATLAS_COLUMNS = 8;
+
+/** The texels before a cell's texture on each axis, which leaves the texture the cell's other half. */
+const ATLAS_MARGIN = ATLAS_BORDER / 2;
+
+/** Godot's decal atlas of one light texture inside a cell's margin: zeros, the texture in its first cell. */
+function lightAtlas({ width, height, texels }) {
+  if (width > ATLAS_MARGIN || height > ATLAS_MARGIN)
+    throw new Error(
+      `expected a light texture of at most ${ATLAS_MARGIN} texels a side, got ${width} by ${height}`
+    );
+  const atlasWidth = ATLAS_COLUMNS * ATLAS_BORDER;
+  const bytes = new Uint8Array(atlasWidth * ATLAS_BORDER * 4);
+  texels.forEach((texel, index) => {
+    const x = ATLAS_MARGIN + (index % width);
+    const y = ATLAS_MARGIN + Math.floor(index / width);
+    bytes.set(texel, (y * atlasWidth + x) * 4);
+  });
+  const texture = new THREE.DataTexture(bytes, atlasWidth, ATLAS_BORDER);
+  texture.needsUpdate = true;
+  const rect = {
+    x: ATLAS_MARGIN / atlasWidth,
+    y: ATLAS_MARGIN / ATLAS_BORDER,
+    w: width / atlasWidth,
+    h: height / ATLAS_BORDER,
+  };
+  return { texture, rect };
+}
+
+/** A transform of a turn of `degrees` at `position`, in float as `real_t` rounds it. */
+const placedTransform = (position, degrees = 0) =>
+  itemTransform({ position, rotation: degrees, scale: [1, 1] });
+
+/** `a * b` of two 2D transforms in columns, in float as `real_t` rounds it. */
+function multiplied(a, b) {
+  return {
+    a: f(a.a * b.a + a.c * b.b),
+    b: f(a.b * b.a + a.d * b.b),
+    c: f(a.a * b.c + a.c * b.d),
+    d: f(a.b * b.c + a.d * b.d),
+    tx: f(a.a * b.tx + a.c * b.ty + a.tx),
+    ty: f(a.b * b.tx + a.d * b.ty + a.ty),
+  };
+}
+
+/** `Light2D::BlendMode` by its scene name. */
+const BLEND_MODES = { add: 0, sub: 1, mix: 2 };
+
+/** A light's `light_array` row, as `canvas_render_items` fills it on a canvas of `canvasTransform`. */
+function lightRow(light, canvasTransform, atlas) {
+  const values = {
+    color: rgba(light.color),
+    energy: light.energy,
+    blendMode: BLEND_MODES[light.blendMode],
+    shadowFilter: 0,
+    height: light.height,
+  };
+  if (light.kind === 'directional')
+    return directionalLightRow({
+      ...values,
+      onScreen: multiplied(canvasTransform, placedTransform([0, 0], light.rotation)),
+    });
+  const global = placedTransform(light.position);
+  return pointLightRow({
+    ...values,
+    global,
+    onScreen: multiplied(canvasTransform, global),
+    canvasTransform,
+    textureSize: { width: light.texture.width, height: light.texture.height },
+    textureScale: light.textureScale,
+    textureOffset: { x: 0, y: 0 },
+    atlasRect: atlas.rect,
+  });
+}
+
+/** The scene's `light_array`, directional first, and the item's bits. Its point lights share a texture. */
+class SceneLights {
+  constructor({ lights }, canvasTransform) {
+    const points = lights.filter(({ kind }) => kind === 'point');
+    const directionals = lights.filter(({ kind }) => kind === 'directional');
+    // By text, not by reference: the scene reaches the page as JSON.
+    const textures = new Set(points.map(({ texture }) => JSON.stringify(texture)));
+    if (textures.size > 1)
+      throw new Error(`expected one texture for every point light, got ${textures.size}`);
+    this.atlas = points.length > 0 ? lightAtlas(points[0].texture) : null;
+    this.texture = new CanvasLightsTexture();
+    const rows = [...directionals, ...points].map((light) => lightRow(light, canvasTransform, this.atlas));
+    this.frame = this.texture.write(rows, directionals.length);
+    this.bits = itemLightBitsIn(
+      this.frame,
+      points.map((_, index) => directionals.length + index)
+    );
+  }
+
+  dispose() {
+    this.atlas?.texture.dispose();
+    this.texture.texture.dispose();
+  }
+}
+
 /** The draws of one scene: one per variant, each with the frame's bindings and its texture binding. */
 class SceneDraws {
   constructor(spec) {
@@ -113,6 +222,7 @@ class SceneDraws {
     this.materials = new Set();
     this.faults = [];
     const [a, b, c, d, tx, ty] = spec.canvasTransform;
+    this.lights = spec.lights ? new SceneLights(spec, { a, b, c, d, tx, ty }) : null;
     this.frame = {
       width: spec.width,
       height: spec.height,
@@ -124,7 +234,12 @@ class SceneDraws {
     };
     const { modulate, selfModulate } = spec.item;
     const finalModulate = rgba(modulate.map((channel, index) => channel * selfModulate[index]));
-    this.itemDraw = { transform: itemTransform(spec.item), finalModulate, usesLinearColors: spec.linear };
+    this.itemDraw = {
+      transform: itemTransform(spec.item),
+      finalModulate,
+      usesLinearColors: spec.linear,
+      lights: this.lights?.bits,
+    };
   }
 
   /** The draw of `variant` with the scene's texture bound, or none, and the texel size it binds. */
@@ -133,16 +248,26 @@ class SceneDraws {
     writeCanvasBindings(draw, this.frame);
     const binding = new CanvasTextureBinding(draw);
     const state = { filter: this.spec.filter, repeat: this.spec.repeat, usesLinearColors: this.spec.linear };
+    const atlas = this.lights?.atlas?.texture ?? null;
     const texelSize = isTextured
-      ? binding.bind(this.texture, state, this.maps)
-      : binding.bind(undefined, state);
+      ? binding.bind(this.texture, state, this.maps, atlas)
+      : binding.bind(undefined, state, undefined, atlas);
+    if (this.lights) this.light(draw);
     this.bindings.push(binding);
     this.materials.add(draw.material);
     draw.material.onTranslatorFault = (fault) => this.faults.push(fault);
     return { draw, texelSize };
   }
 
+  /** Specialises `draw` lit, and points its `light_array` at the scene's lights. */
+  light(draw) {
+    specialiseCanvasDraw(draw, { useLighting: true });
+    const { frame } = this.lights;
+    bindCanvasLightsEachDraw(draw, () => frame);
+  }
+
   dispose() {
+    this.lights?.dispose();
     for (const binding of this.bindings) binding.dispose();
     this.texture.dispose();
     this.maps?.normal.dispose();

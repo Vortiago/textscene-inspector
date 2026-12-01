@@ -5,7 +5,7 @@ import {
   instanceRecord,
   writeBatchRecords,
   writeBatchWorld,
-  writeItemLights,
+  writeLightsOf,
 } from './canvasInstance.js';
 import { quadBatchGeometry } from './canvasRect.js';
 
@@ -87,20 +87,32 @@ describe('writeBatchRecords', () => {
   });
 });
 
-describe('writeItemLights', () => {
+describe('writeLightsOf', () => {
   const WHITE = { r: 1, g: 1, b: 1, a: 1 };
   const LIGHTS = 28;
+  const item = (lights?: { flags: number; lights: readonly [number, number, number, number] }) => ({
+    transform: IDENTITY,
+    finalModulate: WHITE,
+    lights,
+  });
 
   it('adds the light count to the flags the command wrote', () => {
-    const record = instanceRecord({ transform: IDENTITY, finalModulate: WHITE });
+    const record = instanceRecord(item());
     record.words[FLAGS] = 1 << 4;
-    writeItemLights(record, { flags: 3, lights: [0, 0, 0, 0] });
+    writeLightsOf(record, item({ flags: 3, lights: [0, 0, 0, 0] }));
     expect(record.words[FLAGS]).toBe((1 << 4) | 3);
   });
 
   it('writes the four words of light indices after the flags', () => {
-    const record = instanceRecord({ transform: IDENTITY, finalModulate: WHITE });
-    writeItemLights(record, { flags: 2, lights: [0x0201, 0, 0, 0] });
+    const record = instanceRecord(item());
+    writeLightsOf(record, item({ flags: 2, lights: [0x0201, 0, 0, 0] }));
     expect([...record.words.slice(LIGHTS, LIGHTS + 4)]).toEqual([0x0201, 0, 0, 0]);
+  });
+
+  it('leaves the flags of an item with no lights as the command wrote them', () => {
+    const record = instanceRecord(item());
+    record.words[FLAGS] = 1 << 4;
+    writeLightsOf(record, item());
+    expect(record.words[FLAGS]).toBe(1 << 4);
   });
 });

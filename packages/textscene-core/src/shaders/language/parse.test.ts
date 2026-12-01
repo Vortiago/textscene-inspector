@@ -304,7 +304,10 @@ describe('parse: whole arrays', () => {
 
 describe('parse: what the transpiler does not read yet', () => {
   it.each([
-    ['void light() { LIGHT = vec4(1.0); }', "'canvas_item.light.LIGHT' is not transpiled yet (#686)"],
+    [
+      'shader_type particles; void start() { COLOR = vec4(1.0); }',
+      "'particles.start.COLOR' is not transpiled yet (#1726)",
+    ],
   ])('names the issue that owns %s', (source, message) => {
     expect(() => checkTranspiled(parse(tokenize(source)))).toThrow(message);
   });

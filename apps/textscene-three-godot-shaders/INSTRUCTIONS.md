@@ -12,7 +12,7 @@ GLSL or WGSL operation itself, `lowered` with the name of the operations it writ
 probes run on WebGL 2. WebGPURenderer runs the same TSL nodes, and no probe runs there until the
 canvases draw on WebGPURenderer (#1788).
 
-1768 of 1889 instructions transpiled.
+1785 of 1889 instructions transpiled.
 
 ## data type
 
@@ -1697,21 +1697,21 @@ canvases draw on WebGPURenderer (#1788).
 | `canvas_item.fragment.SCREEN_PIXEL_SIZE` | transpiled (`canvas-shader-screen-uv`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:303` |
 | `canvas_item.fragment.POINT_COORD` | transpiled (`canvas-shader-point-size-mesh`, `canvas-shader-point-size-primitive`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:304` |
 | `canvas_item.fragment.AT_LIGHT_PASS` | transpiled (`canvas-shader-at-light-pass`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:305` |
-| `canvas_item.light.FRAGCOORD` | open, #686 | | | `servers/rendering/shader_types.cpp:332` |
-| `canvas_item.light.NORMAL` | open, #686 | | | `servers/rendering/shader_types.cpp:333` |
-| `canvas_item.light.COLOR` | open, #686 | | | `servers/rendering/shader_types.cpp:334` |
-| `canvas_item.light.UV` | open, #686 | | | `servers/rendering/shader_types.cpp:335` |
-| `canvas_item.light.SPECULAR_SHININESS` | open, #686 | | | `servers/rendering/shader_types.cpp:336` |
-| `canvas_item.light.LIGHT_COLOR` | open, #686 | | | `servers/rendering/shader_types.cpp:337` |
-| `canvas_item.light.LIGHT_POSITION` | open, #686 | | | `servers/rendering/shader_types.cpp:338` |
-| `canvas_item.light.LIGHT_DIRECTION` | open, #686 | | | `servers/rendering/shader_types.cpp:339` |
-| `canvas_item.light.LIGHT_ENERGY` | open, #686 | | | `servers/rendering/shader_types.cpp:340` |
-| `canvas_item.light.LIGHT_IS_DIRECTIONAL` | open, #686 | | | `servers/rendering/shader_types.cpp:341` |
-| `canvas_item.light.LIGHT_VERTEX` | open, #686 | | | `servers/rendering/shader_types.cpp:342` |
-| `canvas_item.light.SCREEN_UV` | open, #686 | | | `servers/rendering/shader_types.cpp:345` |
-| `canvas_item.light.TEXTURE` | open, #686 | | | `servers/rendering/shader_types.cpp:346` |
-| `canvas_item.light.TEXTURE_PIXEL_SIZE` | open, #686 | | | `servers/rendering/shader_types.cpp:347` |
-| `canvas_item.light.POINT_COORD` | open, #686 | | | `servers/rendering/shader_types.cpp:348` |
+| `canvas_item.light.FRAGCOORD` | transpiled (`canvas-light-screen`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:332` |
+| `canvas_item.light.NORMAL` | transpiled (`canvas-light-normal`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:333` |
+| `canvas_item.light.COLOR` | transpiled (`canvas-light-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:334` |
+| `canvas_item.light.UV` | transpiled (`canvas-light-texture`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:335` |
+| `canvas_item.light.SPECULAR_SHININESS` | transpiled (`canvas-light-specular`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:336` |
+| `canvas_item.light.LIGHT_COLOR` | transpiled (`canvas-light-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:337` |
+| `canvas_item.light.LIGHT_POSITION` | transpiled (`canvas-light-position`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:338` |
+| `canvas_item.light.LIGHT_DIRECTION` | transpiled (`canvas-light-direction`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:339` |
+| `canvas_item.light.LIGHT_ENERGY` | transpiled (`canvas-light-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:340` |
+| `canvas_item.light.LIGHT_IS_DIRECTIONAL` | transpiled (`canvas-light-direction`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:341` |
+| `canvas_item.light.LIGHT_VERTEX` | transpiled (`canvas-light-position`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:342` |
+| `canvas_item.light.SCREEN_UV` | transpiled (`canvas-light-screen`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:345` |
+| `canvas_item.light.TEXTURE` | transpiled (`canvas-light-texture`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:346` |
+| `canvas_item.light.TEXTURE_PIXEL_SIZE` | transpiled (`canvas-light-texture`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:347` |
+| `canvas_item.light.POINT_COORD` | transpiled (`canvas-light-point-coord`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:348` |
 | `particles.global.TIME` | open, #1726 | | | `servers/rendering/shader_types.cpp:363` |
 | `particles.constants.PI` | open, #1726 | | | `servers/rendering/shader_types.cpp:364` |
 | `particles.constants.TAU` | open, #1726 | | | `servers/rendering/shader_types.cpp:365` |
@@ -1866,8 +1866,8 @@ canvases draw on WebGPURenderer (#1788).
 | `canvas_item.fragment.NORMAL_MAP` | transpiled (`canvas-shader-normal-map`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:292` |
 | `canvas_item.fragment.NORMAL_MAP_DEPTH` | transpiled (`canvas-shader-normal-map`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:293` |
 | `canvas_item.fragment.COLOR` | transpiled (`canvas-shader-fragment-uv`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:295` |
-| `canvas_item.light.LIGHT` | open, #686 | | | `servers/rendering/shader_types.cpp:343` |
-| `canvas_item.light.SHADOW_MODULATE` | open, #686 | | | `servers/rendering/shader_types.cpp:344` |
+| `canvas_item.light.LIGHT` | transpiled (`canvas-light-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:343` |
+| `canvas_item.light.SHADOW_MODULATE` | transpiled (`canvas-light-shadow-modulate`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:344` |
 | `particles.start.COLOR` | open, #1726 | | | `servers/rendering/shader_types.cpp:368` |
 | `particles.start.VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:369` |
 | `particles.start.MASS` | open, #1726 | | | `servers/rendering/shader_types.cpp:370` |

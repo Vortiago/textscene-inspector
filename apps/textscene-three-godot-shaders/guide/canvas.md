@@ -10,7 +10,9 @@ A primitive of `draw_primitive` draws as Godot's primitive batch does. `primitiv
 
 A polygon and a mesh surface draw through the attributes variant, one draw each. `polygonCommand(points, colors, uvs)` cuts an outline into triangles, as `draw_polygon` does, and `triangleArrayCommand(indices, points, colors, uvs)` takes the triangles of a Polygon2D. `attributesGeometry(arrays, draw)` writes the vertex arrays, with Godot's default white colour and zero UV for a missing array. `polygonConstants(item)` and `meshConstants(item, { transform, modulate })` give the push constants, and `attributesObject(draw, geometry, primitive, constants)` writes them before each draw of the object.
 
-A viewport with `use_hdr_2d` keeps colours linear. Set `usesLinearColors` on the frame, the item and the texture state: the template then turns the vertex colours linear, Godot's C++ turns the modulate colours linear, and the texture reads through its sRGB view. Without it, the texels and the colours reach the frame as they are stored. 2D lights do not draw yet, and their rows stay open with their issues.
+A viewport with `use_hdr_2d` keeps colours linear. Set `usesLinearColors` on the frame, the item and the texture state: the template then turns the vertex colours linear, Godot's C++ turns the modulate colours linear, and the texture reads through its sRGB view. Without it, the texels and the colours reach the frame as they are stored.
+
+A draw that a 2D light reaches is lit with `specialiseCanvasDraw(draw, { useLighting: true })`. `pointLightRow(placement)` and `directionalLightRow(placement)` give a light's row of `light_array` as Godot fills it. `CanvasLightsTexture.write(rows, directionalCount)` writes the rows of one canvas layer, directional rows first, and returns the frame. `bindCanvasLightsEachDraw(draw, framesOf)` points each lit draw at that frame. `itemLightBitsIn(frame, ordinals)` gives the light count and indices of an item. Set them as the `lights` of its `CanvasItemDraw`, and every record and push constant of the item carries them. A PointLight2D's texture is read from Godot's decal atlas, which `CanvasTextureBinding.bind(texture, state, maps, lightAtlas)` binds. A light that casts a shadow does not draw through the template yet (#1785).
 
 A user's `canvas_item` shader links into the same template: `vertex()` fills the slot after the template reads the command's vertex, UV and colour, and `fragment()` fills the slot after the template samples the texture. Each built-in reads as the template's local for it. A shader's `render_mode` blend word sets the material's blend state, and `blend_disabled` blends nothing. Give `transpileCanvasItem` the option `rows: 'godot'` for a render target whose GL row 0 is Godot's top row, as the previewer's 2D frame is: the clip y and `FRAGCOORD` then keep Godot's direction.
 
@@ -1232,6 +1234,183 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/canvas-shader-source-color-linear-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-shader-source-color-linear-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `canvas-lit-default`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-lit-default-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-lit-default-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-lit-blend-modes`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with no material, so Godot's default canvas shader draws it (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-lit-blend-modes-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-lit-blend-modes-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-write`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(LIGHT_COLOR.rgb * COLOR.rgb * LIGHT_ENERGY, LIGHT_COLOR.a);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-write-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-write-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-direction`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(LIGHT_DIRECTION * 0.5 + 0.5, 1.0) * (LIGHT_IS_DIRECTIONAL ? 0.25 : 0.75);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-direction-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-direction-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-position`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(fract(LIGHT_POSITION.xy / 32.0), LIGHT_POSITION.z / 32.0, 1.0) * 0.5 + vec4(fract(LIGHT_VERTEX.xy / 16.0), LIGHT_VERTEX.z, 0.0) * 0.25;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-position-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-position-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-normal`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void fragment() {
+	NORMAL_MAP = vec3(UV, 1.0);
+}
+
+void light() {
+	LIGHT = vec4(NORMAL * 0.5 + 0.5, 1.0) * 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-normal-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-normal-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-specular`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(SPECULAR_SHININESS.rgb, 1.0) * SPECULAR_SHININESS.a;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-specular-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-specular-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-screen`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(SCREEN_UV, FRAGCOORD.x / 64.0, 1.0) * 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-screen-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-screen-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-texture`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	LIGHT = vec4(texture(TEXTURE, UV + vec2(TEXTURE_PIXEL_SIZE.x, 0.0)).bgr, 1.0) * 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-texture-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-texture-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-shadow-modulate`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void light() {
+	SHADOW_MODULATE = vec4(0.5);
+	LIGHT = LIGHT_COLOR * 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-shadow-modulate-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-shadow-modulate-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-light-point-coord`
+
+Godot draws an ArrayMesh of 2D vertices on a MeshInstance2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+void vertex() {
+	POINT_SIZE = 5.0;
+}
+
+void light() {
+	LIGHT = vec4(POINT_COORD, 0.5, 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-light-point-coord-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-point-coord-three.png" width="256" alt="Transpilation"> |
+
 ## `COLOR` and `UV` in `fragment()`
 
 `COLOR` starts as the vertex colour times the texture's texel at `UV`, and `fragment()` writes the colour the item blends. `UV` is the texture coordinate, read only: the rect's source in 0 to 1, clamped half a texel inside a region with `clipUv` (`canvas.glsl:292-297`).
@@ -1318,6 +1497,78 @@ Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untest
 `AT_LIGHT_PASS` is always false: Godot draws an item's lights in the item's one pass (`renderer_canvas_render_rd.cpp:1784`).
 
 The transpiler emits `false`. Rows: `canvas_item.vertex.AT_LIGHT_PASS`, `canvas_item.fragment.AT_LIGHT_PASS`. Godot source: `servers/rendering/shader_types.cpp:280`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `LIGHT`, `LIGHT_COLOR`, `LIGHT_ENERGY` and `COLOR` in `light()`
+
+`light()` runs once for each light that reaches the pixel, and `LIGHT` starts at zero (`canvas.glsl:416`). The light's blend mode then adds, subtracts or mixes `LIGHT` into the colour by its alpha (`canvas.glsl:760`, `canvas.glsl:847`). `LIGHT_COLOR` is a directional light's colour with its alpha times its energy, or a PointLight2D's texel times its colour. `LIGHT_ENERGY` is that alpha times energy. `COLOR` is the colour `fragment()` wrote, before the CanvasModulate colour (`canvas.glsl:736`, `canvas.glsl:791`).
+
+The transpiler emits the parameters `light_color`, `light_energy` and `color` of the template's `light_compute`, and its local `light`. Rows: `canvas_item.light.COLOR`, `canvas_item.light.LIGHT_COLOR`, `canvas_item.light.LIGHT_ENERGY`, `canvas_item.light.LIGHT`. Godot source: `servers/rendering/shader_types.cpp:334`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `LIGHT_DIRECTION` and `LIGHT_IS_DIRECTIONAL`
+
+`LIGHT_DIRECTION` points from the pixel toward the light. For a directional light it is the light's direction lifted toward the viewer by its height (`canvas.glsl:419-424`). `LIGHT_IS_DIRECTIONAL` is true in the call for a directional light.
+
+The transpiler emits the local `light_direction` and the parameter `is_directional` of `light_compute`. Rows: `canvas_item.light.LIGHT_DIRECTION`, `canvas_item.light.LIGHT_IS_DIRECTIONAL`. Godot source: `servers/rendering/shader_types.cpp:339`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `LIGHT_POSITION` and `LIGHT_VERTEX` in `light()`
+
+`LIGHT_POSITION` is a PointLight2D's place in the render target's pixels with its height as z, or zero for a directional light (`canvas.glsl:421`). `LIGHT_VERTEX` is the `LIGHT_VERTEX` that `fragment()` left.
+
+The transpiler emits the parameters `light_position` and `light_vertex` of `light_compute`. Rows: `canvas_item.light.LIGHT_POSITION`, `canvas_item.light.LIGHT_VERTEX`. Godot source: `servers/rendering/shader_types.cpp:338`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `NORMAL` and `SPECULAR_SHININESS` in `light()`
+
+`NORMAL` is the normal after `fragment()`, turned by the item's transform and the canvas transform (`canvas.glsl:707-712`). `SPECULAR_SHININESS` is the value `fragment()` left.
+
+The transpiler emits the parameters `normal` and `specular_shininess` of `light_compute`. Rows: `canvas_item.light.NORMAL`, `canvas_item.light.SPECULAR_SHININESS`. Godot source: `servers/rendering/shader_types.cpp:333`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `SCREEN_UV` and `FRAGCOORD` in `light()`
+
+Each is the pixel's place, as in `fragment()` (`renderer_canvas_render_rd.cpp:1796-1799`).
+
+The transpiler emits the parameter `screen_uv` of `light_compute`, and the pixel's window coordinate as in `fragment()`. Rows: `canvas_item.light.FRAGCOORD`, `canvas_item.light.SCREEN_UV`. Godot source: `servers/rendering/shader_types.cpp:332`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `UV`, `TEXTURE` and `TEXTURE_PIXEL_SIZE` in `light()`
+
+Each is the value of `fragment()`: `UV` as `fragment()` left it, and the item's texture and its texel size (`renderer_canvas_render_rd.cpp:1774`, `renderer_canvas_render_rd.cpp:1791-1792`).
+
+The transpiler emits the parameter `uv` of `light_compute`, the texture `color_texture` and the record's texel size. Rows: `canvas_item.light.UV`, `canvas_item.light.TEXTURE`, `canvas_item.light.TEXTURE_PIXEL_SIZE`. Godot source: `servers/rendering/shader_types.cpp:335`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `SHADOW_MODULATE`
+
+`SHADOW_MODULATE` starts at one and tints the shadow colour of a light that casts a shadow (`canvas.glsl:541`). With no shadow it changes nothing.
+
+The transpiler emits the parameter `shadow_modulate` of `light_compute`. Rows: `canvas_item.light.SHADOW_MODULATE`. Godot source: `servers/rendering/shader_types.cpp:344`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
+## `POINT_COORD` in `light()`
+
+`POINT_COORD` is the place in the point, as in `fragment()` (`renderer_canvas_render_rd.cpp:1800`).
+
+The transpiler emits the same point coordinate as in `fragment()`. Rows: `canvas_item.light.POINT_COORD`. Godot source: `servers/rendering/shader_types.cpp:348`.
 
 Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
 
