@@ -22,7 +22,7 @@ import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
 import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
 
-/** What a caster keeps between renders: its quads, built once from its segments. */
+/** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
   readonly geometry: THREE.BufferGeometry;
   /** `aabb_cache`, in Godot's local frame. */
@@ -98,16 +98,16 @@ export class TemplateShadows {
   }
 
   /** Each caster's held occluder, built for a new polygon, with the geometry of a gone one disposed. */
-  private heldOccluders(casters: readonly ShadowCaster[]): (segments: Float32Array) => HeldOccluder {
-    const live = new Set(casters.map(({ segments }) => segments));
-    for (const [segments, { geometry }] of this.held) {
-      if (live.has(segments)) continue;
+  private heldOccluders(casters: readonly ShadowCaster[]): (edges: Float32Array) => HeldOccluder {
+    const live = new Set(casters.map(({ edges }) => edges));
+    for (const [edges, { geometry }] of this.held) {
+      if (live.has(edges)) continue;
       geometry.dispose();
-      this.held.delete(segments);
+      this.held.delete(edges);
     }
-    return (segments) => {
-      let held = this.held.get(segments);
-      if (!held) this.held.set(segments, (held = newHeldOccluder(segments)));
+    return (edges) => {
+      let held = this.held.get(edges);
+      if (!held) this.held.set(edges, (held = newHeldOccluder(edges)));
       return held;
     };
   }
@@ -221,11 +221,11 @@ function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']
 function frameOccluders(
   casters: readonly ShadowCaster[],
   view: TargetView,
-  heldOf: (segments: Float32Array) => HeldOccluder
+  heldOf: (edges: Float32Array) => HeldOccluder
 ): FrameOccluder[] {
   return casters.flatMap((caster) => {
     if (!visibleInTree(caster.object)) return [];
-    const held = heldOf(caster.segments);
+    const held = heldOf(caster.edges);
     caster.object.updateWorldMatrix(true, false);
     onScreenInto(held.onScreen, view, caster.object);
     const { x, y, w, h } = held.local;
@@ -242,15 +242,8 @@ function frameOccluders(
   });
 }
 
-/** The quads and Godot-local bounds of `segments`, three-local `[ax, ay, 0, …]` with y up. */
-function newHeldOccluder(segments: Float32Array): HeldOccluder {
-  const points = segments.length / 3;
-  const pairs = new Float32Array(points * 2);
-  for (let point = 0; point < points; point++) {
-    pairs[point * 2] = segments[point * 3]!;
-    // `onScreen` maps Godot's y-down local frame, and a flipped y would also flip the cull winding.
-    pairs[point * 2 + 1] = -segments[point * 3 + 1]!;
-  }
-  const local = pointBounds(pairs) ?? { x: 0, y: 0, w: 0, h: 0 };
-  return { geometry: occluderGeometry(pairs), local, onScreen: mutableTransform2D() };
+/** The quads and Godot-local bounds of a caster's `edges`. */
+function newHeldOccluder(edges: Float32Array): HeldOccluder {
+  const local = pointBounds(edges) ?? { x: 0, y: 0, w: 0, h: 0 };
+  return { geometry: occluderGeometry(edges), local, onScreen: mutableTransform2D() };
 }
