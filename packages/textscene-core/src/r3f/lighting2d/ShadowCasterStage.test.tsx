@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { ShadowCasterStage, useLightShadowCasters } from './ShadowCasterStage';
-import { useShadowCaster } from './shadowCasterRegistry';
+import { createShadowCasterRegistry, useShadowCaster } from './shadowCasterRegistry';
 import { type OccluderCullMode } from './shadowCasterEdges';
 import type { WorldShadowCaster } from './shadowCasterRegistry';
 import { OccluderPolygon2DCullMode } from '../../godot/scene/lightOccluder2d';
@@ -38,14 +38,15 @@ async function mountStage(
   segments: Float32Array = new Float32Array([0, 0, 0, 10, 0, 0])
 ) {
   const seen: (readonly WorldShadowCaster[])[] = [];
+  const registry = createShadowCasterRegistry();
   const renderer = await ReactThreeTestRenderer.create(
     <CanvasFrameDriver>
-      <ShadowCasterStage>
+      <ShadowCasterStage registry={registry}>
         <Probe object={object} seen={seen} segments={segments} />
       </ShadowCasterStage>
     </CanvasFrameDriver>
   );
-  return { renderer, seen };
+  return { renderer, seen, registry };
 }
 
 /**
@@ -161,12 +162,12 @@ describe('the snapshot the stage compares', () => {
   /** The snapshots before and after one change to the occluder's props, a frame apart. */
   async function aroundChange(change: Partial<Parameters<typeof Probe>[0]>) {
     const object = new THREE.Group();
-    const { renderer, seen } = await mountStage(object, SEGMENTS);
+    const { renderer, seen, registry } = await mountStage(object, SEGMENTS);
     await frames(renderer);
     const before = seen.at(-1)!;
     await renderer.update(
       <CanvasFrameDriver>
-        <ShadowCasterStage>
+        <ShadowCasterStage registry={registry}>
           <Probe object={object} seen={seen} segments={SEGMENTS} {...change} />
         </ShadowCasterStage>
       </CanvasFrameDriver>

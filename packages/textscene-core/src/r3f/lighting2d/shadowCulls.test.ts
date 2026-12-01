@@ -1,0 +1,78 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { DirectionalLightTerm, LightShadowTerm, PointLightTerm } from './CanvasLight2D';
+import type { ShadowedLight } from './lightRows';
+import type { Quad2 } from './shadowCasterEdges';
+import { directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls';
+
+const SHADOW: LightShadowTerm = {
+  enabled: true,
+  itemCullMask: 0b01,
+  color: { r: 0, g: 0, b: 0, a: 1 },
+  filter: 0,
+  filterSmooth: 0,
+};
+const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 100 }, viewport: undefined };
+
+function box(minX: number, minY: number, maxX: number, maxY: number): Quad2 {
+  return [
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: maxX, y: maxY },
+    { x: minX, y: maxY },
+  ];
+}
+
+function occluder(bounds: Quad2, lightMask = 0b01): FrameOccluder {
+  return { geometry: new THREE.BufferGeometry(), cullMode: 0, onScreen: IDENTITY, lightMask, bounds };
+}
+
+const point: Extract<ShadowedLight, { kind: 'point' }> = {
+  kind: 'point',
+  onScreen: IDENTITY,
+  radius: 10,
+  rect: box(0, 0, 10, 10),
+  term: { shadow: SHADOW } as PointLightTerm,
+};
+
+function directional(
+  c: number,
+  d: number,
+  maxDistance: number
+): Extract<ShadowedLight, { kind: 'directional' }> {
+  return {
+    kind: 'directional',
+    onScreen: { ...IDENTITY, c, d },
+    term: { shadow: SHADOW, maxDistance } as DirectionalLightTerm,
+  };
+}
+
+describe('pointOccluders', () => {
+  it("takes the occluders whose mask meets the shadow mask and whose bounds meet the light's rect", () => {
+    const occluders = [
+      occluder(box(5, 5, 6, 6)),
+      occluder(box(5, 5, 6, 6), 0b10),
+      occluder(box(20, 20, 30, 30)),
+    ];
+    expect(pointOccluders(point, occluders)).toEqual([0]);
+  });
+});
+
+describe('directionalOccluders', () => {
+  // A light down +y: the view swept back toward the light reaches above it, not below.
+  const above = occluder(box(40, -60, 60, -40));
+  const below = occluder(box(40, 140, 60, 160));
+
+  it('takes an occluder between the light and the view, within max_distance', () => {
+    expect(directionalOccluders(directional(0, 2, 100), VIEW, [above, below])).toEqual([above]);
+  });
+
+  it('drops an occluder past max_distance', () => {
+    expect(directionalOccluders(directional(0, 1, 30), VIEW, [above])).toEqual([]);
+  });
+
+  it('drops an occluder whose mask misses the shadow mask', () => {
+    expect(directionalOccluders(directional(0, 1, 100), VIEW, [occluder(above.bounds, 0b10)])).toEqual([]);
+  });
+});

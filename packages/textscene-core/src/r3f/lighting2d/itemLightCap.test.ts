@@ -26,7 +26,6 @@ function positional(sequence: number | null): CanvasLightDeclaration {
     reach: DEFAULT_LIGHT_CULL_KEY,
     sequence,
     shadowItemCullMask: null,
-    castsShadow: false,
     tintsShadow: false,
     mixes: false,
   };

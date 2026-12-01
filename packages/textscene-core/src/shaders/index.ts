@@ -62,15 +62,26 @@ export {
   CanvasLightsTexture,
   directionalLightRow,
   itemLightBitsIn,
+  lightShadowRow,
   pointLightRow,
   type CanvasLightRow,
   type CanvasLightsFrame,
   type DirectionalLightPlacement,
   type ItemLightBits,
   type Light2DValues,
+  type LightShadowRow,
+  type ShadowAtlasRead,
   type LightsFrameOf,
   type PointLightPlacement,
 } from './canvas/canvasLights.js';
+export { occluderGeometry } from './canvas/canvasOcclusion.js';
+export {
+  CanvasShadowAtlas,
+  type DirectionalShadowLight,
+  type LightShadow,
+  type PositionalShadowLight,
+  type ShadowOccluder,
+} from './canvas/canvasShadowAtlas.js';
 export {
   NINE_PATCH_AXIS_MODES,
   ninePatchInstanceData,

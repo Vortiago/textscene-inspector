@@ -15,6 +15,7 @@ import {
 import type { CanvasShaderCommand } from './canvasCommands';
 import { DEFAULT_LIGHT_CULL_KEY, directionalLightCullKey } from '../lighting2d/lightCullKey';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
+import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { RowBlock } from '../../shaders/template/rowBlock';
@@ -384,6 +385,7 @@ describe('canvasShaderDraw lighting', () => {
     height: 0,
     position: { x: 0, y: -1 },
     atlasRect: { x: 0, y: 0, w: 0, h: 0 },
+    shadow: null,
   });
 
   const lightOf = (sequence: number | null, row: CanvasLightRow): CanvasLightDeclaration => ({
@@ -394,10 +396,9 @@ describe('canvasShaderDraw lighting', () => {
     sequence,
     slot: sequence === null ? 0 : undefined,
     shadowItemCullMask: null,
-    castsShadow: false,
     tintsShadow: false,
     mixes: false,
-    rowSource: { listedRow: () => row },
+    rowSource: { listedRow: () => row, shadowedLight: () => null },
   });
 
   /** A sun at index 0 of `light_array`, then the positional ordinals 1 and 2 at indices 1 and 2. */
@@ -407,9 +408,15 @@ describe('canvasShaderDraw lighting', () => {
       [1, lightOf(0, rowOf(0.75))],
       [2, lightOf(1, rowOf(1))],
     ]),
+    shadows: new TemplateShadows(),
   });
 
-  const lightingOf = (lights: readonly number[] = [2, 1]) => ({ rows: rows(), layer: 0, lights });
+  const lightingOf = (lights: readonly number[] = [2, 1]) => ({
+    rows: rows(),
+    layer: 0,
+    lights,
+    shadowMasked: new Set<number>(),
+  });
 
   /** Runs the light hook of `draw`'s `variant` as one render draws it. */
   function render(

@@ -1,0 +1,65 @@
+// @vitest-environment happy-dom
+import * as THREE from 'three';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { CanvasShadowAtlas } from '../../shaders/canvas/canvasShadowAtlas';
+import type { PointLightTerm } from './CanvasLight2D';
+import type { CanvasLightDeclaration } from './itemLightList';
+import type { ShadowedLight } from './lightRows';
+import { TemplateShadows } from './templateShadows';
+
+const GL = {} as THREE.WebGLRenderer;
+const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 100 }, viewport: undefined };
+const SHADOW = { matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, zFar: 10, yOffset: 0 };
+const TERM = {
+  shadow: { enabled: true, itemCullMask: 1, color: { r: 0, g: 0, b: 0, a: 1 }, filter: 0, filterSmooth: 0 },
+} as PointLightTerm;
+
+function pointAt(tx: number): ShadowedLight {
+  const onScreen = { a: 1, b: 0, c: 0, d: 1, tx, ty: 0 };
+  const corner = { x: 0, y: 0 };
+  return { kind: 'point', onScreen, radius: 10, rect: [corner, corner, corner, corner], term: TERM };
+}
+
+function lightsOf(light: ShadowedLight): ReadonlyMap<number, CanvasLightDeclaration> {
+  const rowSource = { shadowedLight: () => light } as unknown as CanvasLightDeclaration['rowSource'];
+  return new Map([[0, { rowSource } as CanvasLightDeclaration]]);
+}
+
+describe('TemplateShadows', () => {
+  let drawPositional: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.spyOn(CanvasShadowAtlas.prototype, 'drawing').mockImplementation((_gl, work) => work());
+    vi.spyOn(CanvasShadowAtlas.prototype, 'setOccluders').mockImplementation(() => {});
+    drawPositional = vi.spyOn(CanvasShadowAtlas.prototype, 'drawPositional').mockReturnValue(SHADOW);
+  });
+
+  function shadowsDrawn(): TemplateShadows {
+    const shadows = new TemplateShadows();
+    shadows.litDraws.add({});
+    return shadows;
+  }
+
+  it('keeps the atlas of a still frame instead of drawing it again', () => {
+    const shadows = shadowsDrawn();
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    expect(drawPositional).toHaveBeenCalledTimes(1);
+    expect(shadows.rowOf(0)).not.toBeNull();
+  });
+
+  it('draws the atlas again when a light moves', () => {
+    const shadows = shadowsDrawn();
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    shadows.draw(GL, VIEW, lightsOf(pointAt(6)), [], 256);
+    expect(drawPositional).toHaveBeenCalledTimes(2);
+  });
+
+  it('draws nothing while no lit draw reads the pass', () => {
+    const shadows = new TemplateShadows();
+    shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
+    expect(drawPositional).not.toHaveBeenCalled();
+    expect(shadows.atlasRead.texture).toBeNull();
+  });
+});

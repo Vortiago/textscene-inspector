@@ -12,26 +12,52 @@ import {
   pointLightRow,
   type CanvasLightRow,
   type Light2DValues,
+  type LightShadowRow,
 } from '../../shaders/canvas/canvasLights.js';
+import type { TemplateShadows } from './templateShadows.js';
 import { decalAtlasRect, holdDecalTexture, releaseDecalTexture } from '../../nodes/3d/decal/decalAtlas.js';
-import { onScreenInto, type CanvasLightView } from '../canvasShader/canvasFrameLights.js';
+import { onScreenInto, type CanvasLightView, type TargetView } from '../canvasShader/targetView.js';
 import { canvasTransformInto } from '../node2dTransform.js';
 import type { DirectionalLightTerm, LightTerm, PointLightTerm } from './CanvasLight2D.js';
 import type { CanvasLightDeclaration } from './itemLightList.js';
+import type { Quad2 } from './shadowCasterEdges.js';
 
 /** What a canvas's template draws read of its lights. The pass owns it for the canvas's life. */
 export interface CanvasLightRows {
   /** The declared lights by ordinal, which the pass replaces with each new state. */
   lights: ReadonlyMap<number, CanvasLightDeclaration>;
+  /** The shadow atlas the pass draws before the items, and each shadowed light's row of it. */
+  readonly shadows: TemplateShadows;
 }
 
 /** The values a row is built from, so an equal set reuses the row: 6 + 6 + 6 + 4 words. */
 const KEY_WORDS = 22;
 
-/** What a light hands the template draws: its row of `light_array` on a view. */
+/** What a light hands the template draws: its row of `light_array` on a view, and its shadow's inputs. */
 export interface LightRowSource {
-  listedRow(view: CanvasLightView): CanvasLightRow | null;
+  listedRow(view: CanvasLightView, shadow: LightShadowRow | null): CanvasLightRow | null;
+  /** The light's shadow on `view`, or null for none there (`renderer_viewport.cpp:478`). */
+  shadowedLight(view: TargetView): ShadowedLight | null;
 }
+
+/** A shadowed light as the viewport hands it to the shadow pass (`renderer_viewport.cpp:556, 642`). */
+export type ShadowedLight =
+  | {
+      readonly kind: 'point';
+      /** `xform_cache`. */
+      readonly onScreen: Transform2DColumns;
+      /** `radius_cache`: the length of the light texture's rect diagonal. */
+      readonly radius: number;
+      /** `rect_cache`'s corners, which cull the occluders. */
+      readonly rect: Quad2;
+      readonly term: PointLightTerm;
+    }
+  | {
+      readonly kind: 'directional';
+      /** `xform_cache` with no origin. */
+      readonly onScreen: Transform2DColumns;
+      readonly term: DirectionalLightTerm;
+    };
 
 /** The row source a light's component owns: it sets the term each render, and the origin by ref. */
 export interface OwnedLightRow extends LightRowSource {
@@ -47,6 +73,7 @@ class LightTermRow implements OwnedLightRow {
   private origin: THREE.Object3D | null = null;
   private row: CanvasLightRow | null = null;
   private rowTerm: LightTerm | null = null;
+  private rowShadow: LightShadowRow | null = null;
   private readonly rowKey = new Float64Array(KEY_WORDS);
   private readonly key = new Float64Array(KEY_WORDS);
   private readonly onScreen = mutableTransform2D();
@@ -62,20 +89,42 @@ class LightTermRow implements OwnedLightRow {
     this.origin = origin;
   };
 
-  listedRow(view: CanvasLightView): CanvasLightRow | null {
+  listedRow(view: CanvasLightView, shadow: LightShadowRow | null): CanvasLightRow | null {
     const { origin, term } = this;
     if (!origin) return null;
     onScreenInto(this.onScreen, view, origin);
     if (term.kind === 'point' && !this.meetsViewport(term, view)) return null;
     this.writeKey(origin, term, view);
-    if (this.row && this.rowTerm === term && sameKey(this.key, this.rowKey)) return this.row;
+    const isSameRow = this.rowTerm === term && this.rowShadow === shadow && sameKey(this.key, this.rowKey);
+    if (this.row && isSameRow) return this.row;
     this.rowKey.set(this.key);
     this.rowTerm = term;
-    return (this.row = term.kind === 'point' ? this.pointRow(term, view) : this.directionalRow(term));
+    this.rowShadow = shadow;
+    const values = { ...valuesOf(term), shadow };
+    return (this.row =
+      term.kind === 'point' ? this.pointRow(term, values, view) : this.directionalRow(values));
+  }
+
+  shadowedLight(view: TargetView): ShadowedLight | null {
+    const { origin, term } = this;
+    if (!origin || !term.shadow.enabled) return null;
+    const onScreen = { ...onScreenInto(this.onScreen, view, origin) };
+    if (term.kind === 'directional')
+      return { kind: 'directional', onScreen: { ...onScreen, tx: 0, ty: 0 }, term };
+    if (!this.meetsViewport(term, view)) return null;
+    const { a, b, c, d, tx, ty } = this.lightShape;
+    const rect: Quad2 = [
+      { x: tx, y: ty },
+      { x: tx + a, y: ty + b },
+      { x: tx + a + c, y: ty + b + d },
+      { x: tx + c, y: ty + d },
+    ];
+    const { a: width, d: height } = this.textureRect;
+    return { kind: 'point', onScreen, radius: Math.hypot(width, height), rect: aabbCorners(rect), term };
   }
 
   /** `rect_cache`, the light's texture rect on screen, meets the viewport's rect. */
-  private meetsViewport(term: PointLightTerm, view: CanvasLightView): boolean {
+  private meetsViewport(term: PointLightTerm, view: TargetView): boolean {
     multiplyTransform2DInto(this.lightShape, this.onScreen, textureRectInto(this.textureRect, term));
     const { a, b, c, d, tx, ty } = this.lightShape;
     // The parallelogram's bounds, met by `Rect2::intersects` against `clip_rect` at the origin.
@@ -97,11 +146,11 @@ class LightTermRow implements OwnedLightRow {
     this.key[21] = atlas?.height ?? 0;
   }
 
-  private pointRow(term: PointLightTerm, view: CanvasLightView): CanvasLightRow {
+  private pointRow(term: PointLightTerm, values: Light2DValues, view: CanvasLightView): CanvasLightRow {
     const image = term.cookie.image as { width?: number; height?: number } | null | undefined;
     const rect = decalAtlasRect(term.cookie);
     return pointLightRow({
-      ...valuesOf(term),
+      ...values,
       global: { ...this.global },
       onScreen: { ...this.onScreen },
       canvasTransform: view.canvasTransform,
@@ -112,13 +161,26 @@ class LightTermRow implements OwnedLightRow {
     });
   }
 
-  private directionalRow(term: DirectionalLightTerm): CanvasLightRow {
-    return directionalLightRow({ ...valuesOf(term), onScreen: { ...this.onScreen } });
+  private directionalRow(values: Light2DValues): CanvasLightRow {
+    return directionalLightRow({ ...values, onScreen: { ...this.onScreen } });
   }
 }
 
-function valuesOf({ color, energy, blendMode, height, shadow }: LightTerm): Light2DValues {
+function valuesOf({ color, energy, blendMode, height, shadow }: LightTerm): Omit<Light2DValues, 'shadow'> {
   return { color, energy, blendMode, height, shadowFilter: shadow.filter };
+}
+
+/** `Transform2D::xform(Rect2)`: the axis-aligned bounds of a parallelogram, as corners. */
+function aabbCorners(corners: Quad2): Quad2 {
+  const xs = corners.map(({ x }) => x);
+  const ys = corners.map(({ y }) => y);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return [
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: maxX, y: maxY },
+    { x: minX, y: maxY },
+  ];
 }
 
 /** `Rect2(-tsize / 2 + texture_offset, tsize)` as the transform of the unit square onto it (`:452-476`). */

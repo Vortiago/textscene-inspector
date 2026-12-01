@@ -23,7 +23,7 @@ export function useRegisterCanvasLight2D(
   const { registerLight } = useCanvasLighting2D();
   const [ordinal, setOrdinal] = useState<number | null>(null);
   const { itemCullMask, zMin, zMax, layerMin, layerMax } = declaration.reach;
-  const { sequence, slot, shadowItemCullMask, castsShadow, tintsShadow, mixes, rowSource } = declaration;
+  const { sequence, slot, shadowItemCullMask, tintsShadow, mixes, rowSource } = declaration;
   useEffect(() => {
     if (!enabled) {
       setOrdinal(null);
@@ -34,7 +34,6 @@ export function useRegisterCanvasLight2D(
       sequence,
       slot,
       shadowItemCullMask,
-      castsShadow,
       tintsShadow,
       mixes,
       rowSource,
@@ -52,7 +51,6 @@ export function useRegisterCanvasLight2D(
     sequence,
     slot,
     shadowItemCullMask,
-    castsShadow,
     tintsShadow,
     mixes,
     rowSource,

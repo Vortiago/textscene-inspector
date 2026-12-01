@@ -13,6 +13,8 @@ const FILTERS := {"nearest": CanvasItem.TEXTURE_FILTER_NEAREST, "linear": Canvas
 const REPEATS := {"disabled": CanvasItem.TEXTURE_REPEAT_DISABLED, "enabled": CanvasItem.TEXTURE_REPEAT_ENABLED, "mirror": CanvasItem.TEXTURE_REPEAT_MIRROR}
 const PRIMITIVES := {"points": Mesh.PRIMITIVE_POINTS, "lines": Mesh.PRIMITIVE_LINES, "triangles": Mesh.PRIMITIVE_TRIANGLES, "triangle_strip": Mesh.PRIMITIVE_TRIANGLE_STRIP}
 const LIGHT_BLEND_MODES := {"add": Light2D.BLEND_MODE_ADD, "sub": Light2D.BLEND_MODE_SUB, "mix": Light2D.BLEND_MODE_MIX}
+const SHADOW_FILTERS := {"none": Light2D.SHADOW_FILTER_NONE, "pcf5": Light2D.SHADOW_FILTER_PCF5, "pcf13": Light2D.SHADOW_FILTER_PCF13}
+const CULL_MODES := {"disabled": OccluderPolygon2D.CULL_DISABLED, "clockwise": OccluderPolygon2D.CULL_CLOCKWISE, "counter_clockwise": OccluderPolygon2D.CULL_COUNTER_CLOCKWISE}
 const AXIS_MODES := {"stretch": RenderingServer.NINE_PATCH_STRETCH, "tile": RenderingServer.NINE_PATCH_TILE, "tile_fit": RenderingServer.NINE_PATCH_TILE_FIT}
 
 func color4(values: Array) -> Color:
@@ -113,6 +115,20 @@ func light_node(light: Dictionary) -> Light2D:
 	node.energy = light.energy
 	node.height = light.height
 	node.blend_mode = LIGHT_BLEND_MODES[light.blendMode]
+	if light.has("shadow"):
+		node.shadow_enabled = true
+		node.shadow_color = color4(light.shadow.color)
+		node.shadow_filter = SHADOW_FILTERS[light.shadow.filter]
+		node.shadow_filter_smooth = light.shadow.smooth
+	return node
+
+func occluder_node(occluder: Dictionary) -> LightOccluder2D:
+	var polygon := OccluderPolygon2D.new()
+	polygon.polygon = vector2s(occluder.polygon)
+	polygon.cull_mode = CULL_MODES[occluder.cullMode]
+	var node := LightOccluder2D.new()
+	node.occluder = polygon
+	node.position = Vector2(occluder.position[0], occluder.position[1])
 	return node
 
 func canvas_item_of(scene: Dictionary, texture: Texture2D) -> Node2D:
@@ -157,7 +173,9 @@ func canvas_item_of(scene: Dictionary, texture: Texture2D) -> Node2D:
 			item.material = material
 		viewport.add_child(item)
 		for light in scene.get("lights", []):
-			viewport.add_child(light_node(light))`,
+			viewport.add_child(light_node(light))
+		for occluder in scene.get("occluders", []):
+			viewport.add_child(occluder_node(occluder))`,
 });
 
 /** The fields of a scene the Godot script reads, past the viewport's. */
@@ -179,6 +197,7 @@ const SCENE_FIELDS = [
   'snapVertices',
   'linear',
   'lights',
+  'occluders',
 ];
 
 /** The files beside the main script, keyed by their names in the project. */

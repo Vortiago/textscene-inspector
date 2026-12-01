@@ -179,8 +179,7 @@ export function LitCanvasItemPixels({
     <object3D ref={item.geometryRef} userData={LIT_ITEM_USER_DATA}>
       <ItemZFinalContext.Provider value={zFinal}>
         <TemplateLightingContext.Provider value={item.template}>
-          {/* The template draws no 2D shadow yet, so a shadowed item's own pixels stay classic. */}
-          <TemplateDrawContext.Provider value={item.template.isShadowed ? null : item.claims.claim}>
+          <TemplateDrawContext.Provider value={item.claims.claim}>
             <CanvasItemPixelMaterialContext.Provider value={pixelMaterial}>
               {typeof children === 'function' ? children(pixelMaterial) : children}
             </CanvasItemPixelMaterialContext.Provider>

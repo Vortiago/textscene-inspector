@@ -12,6 +12,7 @@ import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
 import { RowStore } from '../template/rowStore.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
+import type { LightShadow } from './canvasShadowAtlas.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 
 /** One `Light` of `light_array` (`canvas_uniforms_inc.glsl:146-160`), as Godot fills it. */
@@ -27,6 +28,24 @@ export interface CanvasLightRow {
   readonly position: Vector2;
   /** The light texture's rect in the light atlas, in 0 to 1. */
   readonly atlasRect: Rect2;
+  /** The light's shadow in the atlas, or null for a light with no shadow. */
+  readonly shadow: LightShadowRow | null;
+}
+
+/** What a shadowed light's row reads of its shadow (`renderer_canvas_render_rd.cpp:629-640`). */
+export interface LightShadowRow extends LightShadow {
+  readonly color: Rgba;
+  /** `shadow_pixel_size`: one texel of the atlas times `1 + shadow_filter_smooth`. */
+  readonly pixelSize: number;
+}
+
+/** The row fields of `shadow`, drawn into an atlas `atlasSize` texels wide. */
+export function lightShadowRow(
+  shadow: LightShadow,
+  { color, smooth }: { readonly color: Rgba; readonly smooth: number },
+  atlasSize: number
+): LightShadowRow {
+  return { ...shadow, color, pixelSize: (1 / atlasSize) * (1 + smooth) };
 }
 
 /** `Light2D`'s values that every row reads. */
@@ -38,6 +57,7 @@ export interface Light2DValues {
   /** `Light2D::ShadowFilter`. */
   readonly shadowFilter: number;
   readonly height: number;
+  readonly shadow: LightShadowRow | null;
 }
 
 /** A PointLight2D as `canvas_render_items` reads it (`renderer_canvas_render_rd.cpp:586-660`). */
@@ -63,13 +83,14 @@ export interface DirectionalLightPlacement extends Light2DValues {
 
 /** `canvas_uniforms_inc.glsl:135-143`. */
 const LIGHT_FLAGS_BLEND_SHIFT = 16;
+const LIGHT_FLAGS_HAS_SHADOW = 1 << 20;
 const LIGHT_FLAGS_FILTER_SHIFT = 22;
 
 const ZERO_TRANSFORM: Transform2DColumns = Object.freeze({ a: 0, b: 0, c: 0, d: 0, tx: 0, ty: 0 });
 
-/** Shadows stay on the classic pass, so a row never sets `LIGHT_FLAGS_HAS_SHADOW`. */
-function lightFlags({ blendMode, shadowFilter }: Light2DValues): number {
-  return (blendMode << LIGHT_FLAGS_BLEND_SHIFT) | (shadowFilter << LIGHT_FLAGS_FILTER_SHIFT);
+function lightFlags({ blendMode, shadowFilter, shadow }: Light2DValues): number {
+  const flags = (blendMode << LIGHT_FLAGS_BLEND_SHIFT) | (shadowFilter << LIGHT_FLAGS_FILTER_SHIFT);
+  return shadow ? flags | LIGHT_FLAGS_HAS_SHADOW : flags;
 }
 
 function energyColor({ color, energy }: Light2DValues): Rgba {
@@ -106,6 +127,7 @@ export function pointLightRow(light: PointLightPlacement): CanvasLightRow {
     height: light.height * axisScale(canvasTransform),
     position: transform2DXform(canvasTransform, { x: global.tx, y: global.ty }),
     atlasRect: light.atlasRect,
+    shadow: light.shadow,
   };
 }
 
@@ -119,6 +141,7 @@ export function directionalLightRow(light: DirectionalLightPlacement): CanvasLig
     height: light.height,
     position: { x: -axis.x, y: -axis.y },
     atlasRect: ZERO_RECT,
+    shadow: light.shadow,
   };
 }
 
@@ -127,16 +150,23 @@ const LIGHT_ROW_WORDS = 32;
 
 /** Word offsets of the members of `Light` at std430. */
 const TEXTURE_MATRIX = 0;
+const SHADOW_MATRIX = 8;
 const COLOR = 16;
+const SHADOW_COLOR = 20;
 const FLAGS = 21;
 const SHADOW_PIXEL_SIZE = 22;
 const HEIGHT = 23;
 const POSITION = 24;
 const SHADOW_ZFAR_INV = 26;
+const SHADOW_Y_OFS = 27;
 const ATLAS_RECT = 28;
 
 /** `_update_transform_2d_to_mat2x4` (`renderer_canvas_render_rd.cpp:64`): each row with its origin. */
-function writeMat2x4(floats: Float32Array, offset: number, { a, b, c, d, tx, ty }: Transform2DColumns): void {
+export function writeMat2x4(
+  floats: Float32Array,
+  offset: number,
+  { a, b, c, d, tx, ty }: Transform2DColumns
+): void {
   floats.set([a, c, 0, tx, b, d, 0, ty], offset);
 }
 
@@ -152,9 +182,7 @@ function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
     const { r, g, b, a } = row.color;
     floats.set([r, g, b, a], base + COLOR);
     words[base + FLAGS] = row.flags;
-    // With no shadow atlas Godot writes 1 for both (`:633-635`).
-    floats[base + SHADOW_PIXEL_SIZE] = 1;
-    floats[base + SHADOW_ZFAR_INV] = 1;
+    writeShadow(floats, words, base, row.shadow);
     floats[base + HEIGHT] = row.height;
     floats.set([row.position.x, row.position.y], base + POSITION);
     const { x, y, w, h } = row.atlasRect;
@@ -163,9 +191,36 @@ function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
   return words;
 }
 
+/** A row's shadow fields, or Godot's values with no shadow atlas: 1, 1 and 0 (`:633-635`). */
+function writeShadow(
+  floats: Float32Array,
+  words: Uint32Array,
+  base: number,
+  shadow: LightShadowRow | null
+): void {
+  if (!shadow) {
+    floats[base + SHADOW_PIXEL_SIZE] = 1;
+    floats[base + SHADOW_ZFAR_INV] = 1;
+    return;
+  }
+  writeMat2x4(floats, base + SHADOW_MATRIX, shadow.matrix);
+  words[base + SHADOW_COLOR] = packedColor(shadow.color);
+  floats[base + SHADOW_PIXEL_SIZE] = shadow.pixelSize;
+  floats[base + SHADOW_ZFAR_INV] = 1 / shadow.zFar;
+  floats[base + SHADOW_Y_OFS] = shadow.yOffset;
+}
+
+/** Four bytes of `CLAMP(int32_t(c * 255.0), 0, 255)`, red in the lowest (`:622`). */
+function packedColor({ r, g, b, a }: Rgba): number {
+  const byte = (channel: number) => Math.min(Math.max(Math.trunc(channel * 255), 0), 255);
+  return (byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24)) >>> 0;
+}
+
 /** An item's `lights` and the light count of its `flags` (`renderer_canvas_render_rd.cpp:2366-2386`). */
+const INSTANCE_FLAGS_SHADOW_MASKED_SHIFT = 13;
+
 export interface ItemLightBits {
-  /** The count in bits 0 to 3 (`INSTANCE_FLAGS_LIGHT_COUNT_SHIFT`). */
+  /** The count in bits 0 to 3, and the shadow-masked lights from bit 13 (`canvas_uniforms_inc.glsl:16`). */
   readonly flags: number;
   /** Four words of four 8-bit light indices each. */
   readonly lights: readonly [number, number, number, number];
@@ -180,6 +235,12 @@ export function sameLightBits(a: ItemLightBits, b: ItemLightBits): boolean {
   return a.flags === b.flags && a.lights.every((word, index) => word === b.lights[index]);
 }
 
+/** The shadow atlas a render's lit draws read: its texture, or null with no shadowed light, and its width. */
+export interface ShadowAtlasRead {
+  readonly texture: THREE.Texture | null;
+  readonly size: number;
+}
+
 /** What a lit draw reads of its canvas layer's lights in one render. */
 export interface CanvasLightsFrame {
   /** `light_array`: the directional rows, then the positional ones. */
@@ -189,6 +250,7 @@ export interface CanvasLightsFrame {
   readonly indexOf: ReadonlyMap<number, number>;
   /** The words in the texture every lit draw of the layer reads, uploaded once. */
   readonly texture: THREE.DataTexture;
+  readonly shadowAtlas: ShadowAtlasRead;
 }
 
 /** One canvas layer's `light_array` texture, which every lit draw of the layer reads. */
@@ -204,6 +266,7 @@ export class CanvasLightsTexture {
   write(
     rows: readonly CanvasLightRow[],
     directionalCount: number,
+    shadowAtlas: ShadowAtlasRead,
     ordinals: readonly number[] = rows.map((_, index) => index)
   ): CanvasLightsFrame {
     if (ordinals.length !== rows.length)
@@ -215,6 +278,7 @@ export class CanvasLightsTexture {
       directionalCount,
       indexOf: new Map(ordinals.map((ordinal, index) => [ordinal, index])),
       texture: this.store.texture,
+      shadowAtlas,
     };
   }
 }
@@ -224,6 +288,11 @@ const LIGHT_BINDINGS: readonly Binding<CanvasLightsFrame>[] = [
     uniform: 'canvas_data.directional_light_count',
     godot: 'renderer_canvas_render_rd.cpp:707',
     value: ({ directionalCount }) => directionalCount,
+  },
+  {
+    uniform: 'canvas_data.shadow_pixel_size',
+    godot: 'renderer_canvas_render_rd.cpp:727',
+    value: ({ shadowAtlas }) => 1 / shadowAtlas.size,
   },
 ];
 
@@ -236,20 +305,30 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
     const lights = framesOf(nodeFrame);
     if (!lights) return null;
     writeBindings(LIGHT_BINDINGS, draw.uniforms, lights);
+    const atlas = draw.textures.get('shadow_atlas_texture');
+    if (atlas && lights.shadowAtlas.texture) atlas.value = lights.shadowAtlas.texture;
     return lights.texture;
   });
 }
 
 /** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */
-export function itemLightBitsIn(frame: CanvasLightsFrame, ordinals: readonly number[]): ItemLightBits {
+export function itemLightBitsIn(
+  frame: CanvasLightsFrame,
+  ordinals: readonly number[],
+  shadowMasked: ReadonlySet<number>
+): ItemLightBits {
   const lights: [number, number, number, number] = [0, 0, 0, 0];
+  let shadowMask = 0;
   let count = 0;
   for (const ordinal of ordinals) {
     const index = frame.indexOf.get(ordinal);
     if (index === undefined || index < frame.directionalCount) continue;
     lights[count >> 2] = (lights[count >> 2]! | (index << ((count & 3) * 8))) >>> 0;
+    if (shadowMasked.has(ordinal)) shadowMask |= 1 << count;
     count += 1;
     if (count === MAX_POSITIONAL_LIGHTS_PER_ITEM) break;
   }
-  return count === 0 ? NO_ITEM_LIGHTS : { flags: count, lights };
+  return count === 0
+    ? NO_ITEM_LIGHTS
+    : { flags: count | (shadowMask << INSTANCE_FLAGS_SHADOW_MASKED_SHIFT), lights };
 }

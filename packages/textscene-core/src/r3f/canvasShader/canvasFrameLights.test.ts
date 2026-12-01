@@ -4,10 +4,12 @@ import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import { DEFAULT_LIGHT_CULL_KEY } from '../lighting2d/lightCullKey';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import type { CanvasLightRows, LightRowSource } from '../lighting2d/lightRows';
+import { TemplateShadows } from '../lighting2d/templateShadows';
 import { markCanvasFrame } from '../canvasFrame';
 import { mutableTransform2D } from '../../godot/math/transform2d';
 import { transformInViewportInto } from '../../shaders/canvas/canvasBindings';
-import { canvasLightsOf, nextCanvasLightsOf, onScreenInto } from './canvasFrameLights';
+import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
+import { onScreenInto } from './targetView';
 
 const info = { render: { frame: 0 } };
 
@@ -25,7 +27,6 @@ function light(sequence: number | null, rowSource: LightRowSource): CanvasLightD
     sequence,
     slot: sequence === null ? 0 : undefined,
     shadowItemCullMask: null,
-    castsShadow: false,
     tintsShadow: false,
     mixes: false,
     rowSource,
@@ -39,16 +40,18 @@ const rowOf = (r: number): CanvasLightRow => ({
   height: 0,
   position: { x: 0, y: 0 },
   atlasRect: { x: 0, y: 0, w: 0, h: 0 },
+  shadow: null,
 });
 
 /** A source that lists `row`, or no row while it is null, counting its listings. */
 function sourceOf(row: CanvasLightRow | null) {
-  const source = { row, listedRow: vi.fn(() => source.row) };
+  const source = { row, listedRow: vi.fn(() => source.row), shadowedLight: () => null };
   return source;
 }
 
 const positionalRows = (...sources: LightRowSource[]): CanvasLightRows => ({
   lights: new Map(sources.map((source, ordinal) => [ordinal, light(ordinal, source)])),
+  shadows: new TemplateShadows(),
 });
 
 const drawn = (frameId: number) => ({ frameId, object: new THREE.Object3D(), camera });
@@ -94,6 +97,7 @@ describe('canvasLightsOf', () => {
         [0, light(0, sourceOf(rowOf(0.25)))],
         [1, light(null, sun)],
       ]),
+      shadows: new TemplateShadows(),
     };
 
     const frame = canvasLightsOf(gl, drawn(1), rows, 0);

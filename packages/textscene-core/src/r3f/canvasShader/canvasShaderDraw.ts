@@ -130,6 +130,8 @@ export interface ItemLighting {
   readonly layer: number;
   /** The positional lights in Godot's loop order, which each render maps to indices of `light_array`. */
   readonly lights: readonly number[];
+  /** The lights of `lights` whose `shadow_item_cull_mask` meets the item's `light_mask`. */
+  readonly shadowMasked: ReadonlySet<number>;
 }
 
 /** A translated item's draw: its three object, and the record writer the frame runs before the draw. */
@@ -232,7 +234,8 @@ export function canvasShaderDraw(
     if (frame === lightsFrame && ordinals === lightsOrdinals) return;
     lightsFrame = frame;
     lightsOrdinals = ordinals;
-    const bits = frame && lighting ? itemLightBitsIn(frame, lighting.lights) : NO_ITEM_LIGHTS;
+    const bits =
+      frame && lighting ? itemLightBitsIn(frame, lighting.lights, lighting.shadowMasked) : NO_ITEM_LIGHTS;
     if (sameLightBits(bits, lights)) return;
     lights = bits;
     writeColors();
@@ -255,6 +258,9 @@ export function canvasShaderDraw(
     },
     setLighting: (next) => {
       for (const { draw } of variants.values()) lightDraw(gl, draw, next);
+      // A lit draw asks its pass for the shadow atlas, which the pass draws only while one reads it.
+      lighting?.rows.shadows.litDraws.delete(object);
+      next?.rows.shadows.litDraws.add(object);
       lighting = next;
       const wasLit = isLit;
       isLit = next !== null;
@@ -271,6 +277,7 @@ export function canvasShaderDraw(
       return () => takeBacks.forEach((takeBack) => takeBack());
     },
     dispose: () => {
+      lighting?.rows.shadows.litDraws.delete(object);
       for (const release of releaseAnisotropy) release();
       for (const batch of batches) batch.dispose();
       for (const { binding } of variants.values()) binding.dispose();

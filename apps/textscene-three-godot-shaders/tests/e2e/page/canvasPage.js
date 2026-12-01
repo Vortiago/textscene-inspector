@@ -28,6 +28,7 @@ import {
   triangleArrayCommand,
   writeCanvasBindings,
 } from '@textscene/three-godot-shaders';
+import { drawShadows, SHADOW_ATLAS_SIZE, SHADOW_FILTERS } from './canvasShadows.js';
 import { framePixels, linearFramePixels } from './framePixels.js';
 import { displayRenderer, shaderTime } from './godotView.js';
 
@@ -159,25 +160,34 @@ function multiplied(a, b) {
 /** `Light2D::BlendMode` by its scene name. */
 const BLEND_MODES = { add: 0, sub: 1, mix: 2 };
 
+/** A point light's transform in viewport pixels, `xform_cache`. */
+const pointOnScreen = (light, canvasTransform) =>
+  multiplied(canvasTransform, placedTransform(light.position));
+
+/** A directional light's rotation under the canvas transform. */
+const directionalOnScreen = (light, canvasTransform) =>
+  multiplied(canvasTransform, placedTransform([0, 0], light.rotation));
+
+/** `radius_cache`: the diagonal of the light texture's rect (`renderer_viewport.cpp:556`). */
+const pointRadius = ({ texture, textureScale }) =>
+  Math.hypot(texture.width * textureScale, texture.height * textureScale);
+
 /** A light's `light_array` row, as `canvas_render_items` fills it on a canvas of `canvasTransform`. */
-function lightRow(light, canvasTransform, atlas) {
+function lightRow(light, canvasTransform, atlas, shadow) {
   const values = {
     color: rgba(light.color),
     energy: light.energy,
     blendMode: BLEND_MODES[light.blendMode],
-    shadowFilter: 0,
+    shadowFilter: SHADOW_FILTERS[light.shadow?.filter ?? 'none'],
     height: light.height,
+    shadow,
   };
   if (light.kind === 'directional')
-    return directionalLightRow({
-      ...values,
-      onScreen: multiplied(canvasTransform, placedTransform([0, 0], light.rotation)),
-    });
-  const global = placedTransform(light.position);
+    return directionalLightRow({ ...values, onScreen: directionalOnScreen(light, canvasTransform) });
   return pointLightRow({
     ...values,
-    global,
-    onScreen: multiplied(canvasTransform, global),
+    global: placedTransform(light.position),
+    onScreen: pointOnScreen(light, canvasTransform),
     canvasTransform,
     textureSize: { width: light.texture.width, height: light.texture.height },
     textureScale: light.textureScale,
@@ -186,9 +196,27 @@ function lightRow(light, canvasTransform, atlas) {
   });
 }
 
+/** The shadow inputs of a light with a shadow: its on-screen transform and the light's reach. */
+function shadowedLight(light, canvasTransform) {
+  const { color, smooth } = light.shadow;
+  const shadow = { color: rgba(color), smooth };
+  if (light.kind === 'point')
+    return {
+      kind: 'point',
+      onScreen: pointOnScreen(light, canvasTransform),
+      radius: pointRadius(light),
+      shadow,
+    };
+  const onScreen = { ...directionalOnScreen(light, canvasTransform), tx: 0, ty: 0 };
+  return { kind: 'directional', onScreen, cullDistance: MAX_DISTANCE, shadow };
+}
+
+/** `DirectionalLight2D::max_distance`'s default, the reach of its shadow. */
+const MAX_DISTANCE = 10000;
+
 /** The scene's `light_array`, directional first, and the item's bits. Its point lights share a texture. */
 class SceneLights {
-  constructor({ lights }, canvasTransform) {
+  constructor({ lights, occluders = [], width, height }, canvasTransform) {
     const points = lights.filter(({ kind }) => kind === 'point');
     const directionals = lights.filter(({ kind }) => kind === 'directional');
     // By text, not by reference: the scene reaches the page as JSON.
@@ -197,15 +225,29 @@ class SceneLights {
       throw new Error(`expected one texture for every point light, got ${textures.size}`);
     this.atlas = points.length > 0 ? lightAtlas(points[0].texture) : null;
     this.texture = new CanvasLightsTexture();
-    const rows = [...directionals, ...points].map((light) => lightRow(light, canvasTransform, this.atlas));
-    this.frame = this.texture.write(rows, directionals.length);
-    this.bits = itemLightBitsIn(
-      this.frame,
-      points.map((_, index) => directionals.length + index)
+    // The atlas orders its rows as the previewer does: point lights, then directional ones.
+    const shadowedLights = [...points, ...directionals].filter(({ shadow }) => shadow);
+    this.shadows = drawShadows(displayRenderer, {
+      lights: shadowedLights.map((light) => shadowedLight(light, canvasTransform)),
+      occluders: occluders.map((occluder) => ({
+        ...occluder,
+        onScreen: multiplied(canvasTransform, placedTransform(occluder.position)),
+      })),
+      view: { width, height },
+    });
+    const shadowRowOf = new Map(shadowedLights.map((light, index) => [light, this.shadows.rows[index]]));
+    const rows = [...directionals, ...points].map((light) =>
+      lightRow(light, canvasTransform, this.atlas, shadowRowOf.get(light) ?? null)
     );
+    const shadowAtlas = { texture: this.shadows.atlas?.texture ?? null, size: SHADOW_ATLAS_SIZE };
+    this.frame = this.texture.write(rows, directionals.length, shadowAtlas);
+    const ordinals = points.map((_, index) => directionals.length + index);
+    const shadowMasked = new Set(ordinals.filter((_, index) => points[index].shadow));
+    this.bits = itemLightBitsIn(this.frame, ordinals, shadowMasked);
   }
 
   dispose() {
+    this.shadows.dispose();
     this.atlas?.texture.dispose();
     this.texture.texture.dispose();
   }

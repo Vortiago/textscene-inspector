@@ -17,7 +17,6 @@ const SHADOWING_SUN: CanvasLightDeclaration = {
   sequence: null,
   slot: 0,
   shadowItemCullMask: null,
-  castsShadow: true,
   tintsShadow: false,
   mixes: false,
 };
@@ -66,9 +65,9 @@ describe('LitCanvasItemPixels', () => {
     expect([...reads]).toEqual([]);
   });
 
-  it('keeps the plain light read under a shadowing light, as the template draws no 2D shadow yet', async () => {
+  it('lets the plain light read go under a shadowing light, as the template draws the shadow', async () => {
     const { reads } = await itemWith(<TemplateDraw />, new Map([[0, SHADOWING_SUN]]));
-    expect([...reads]).toEqual(['plain']);
+    expect([...reads]).toEqual([]);
   });
 
   it('declares the read again once the template draw lets the pixels go', async () => {
