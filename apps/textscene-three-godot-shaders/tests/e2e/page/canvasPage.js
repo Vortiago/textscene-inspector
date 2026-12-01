@@ -3,11 +3,17 @@ import {
   attributesGeometry,
   attributesObject,
   attributesVariant,
+  bindCanvasLightsEachDraw,
   CANVAS_VARIANTS,
+  CanvasLightsTexture,
   CanvasTextureBinding,
   DEFAULT_CANVAS_SHADER,
+  directionalLightRow,
+  itemLightBitsIn,
   meshConstants,
   ninePatchInstanceData,
+  NO_ITEM_LIGHTS,
+  pointLightRow,
   polygonCommand,
   polygonConstants,
   primitiveBatchObject,
@@ -102,6 +108,102 @@ function canvasMaps({ normal, specular, specularColor: [r, g, b], shininess }) {
   };
 }
 
+/** The side of a cell of Godot's decal atlas, twice a texture's margin (`texture_storage.cpp:3055`). */
+const ATLAS_BORDER = 32;
+
+/** The columns of an atlas of one texture under a cell: one row of eight (`texture_storage.cpp:3064`). */
+const ATLAS_COLUMNS = 8;
+
+/** Godot's decal atlas of one light texture under a cell: zeros, the texture in its first cell. */
+function lightAtlas({ width, height, texels }) {
+  if (width >= ATLAS_BORDER || height >= ATLAS_BORDER)
+    throw new Error(`expected a light texture under ${ATLAS_BORDER} texels, got ${width} by ${height}`);
+  const atlasWidth = ATLAS_COLUMNS * ATLAS_BORDER;
+  const bytes = new Uint8Array(atlasWidth * ATLAS_BORDER * 4);
+  const margin = ATLAS_BORDER / 2;
+  texels.forEach((texel, index) => {
+    const x = margin + (index % width);
+    const y = margin + Math.floor(index / width);
+    bytes.set(texel, (y * atlasWidth + x) * 4);
+  });
+  const texture = new THREE.DataTexture(bytes, atlasWidth, ATLAS_BORDER);
+  texture.needsUpdate = true;
+  const rect = {
+    x: margin / atlasWidth,
+    y: margin / ATLAS_BORDER,
+    w: width / atlasWidth,
+    h: height / ATLAS_BORDER,
+  };
+  return { texture, rect };
+}
+
+/** A transform of a turn of `degrees` at `position`, in float as `real_t` rounds it. */
+const placedTransform = (position, degrees = 0) =>
+  itemTransform({ position, rotation: degrees, scale: [1, 1] });
+
+/** `a * b` of two 2D transforms in columns. */
+function multiplied(a, b) {
+  return {
+    a: a.a * b.a + a.c * b.b,
+    b: a.b * b.a + a.d * b.b,
+    c: a.a * b.c + a.c * b.d,
+    d: a.b * b.c + a.d * b.d,
+    tx: a.a * b.tx + a.c * b.ty + a.tx,
+    ty: a.b * b.tx + a.d * b.ty + a.ty,
+  };
+}
+
+/** `Light2D::BlendMode` by its scene name. */
+const BLEND_MODES = { add: 0, sub: 1, mix: 2 };
+
+/** A light's `light_array` row, as `canvas_render_items` fills it on a canvas of `canvasTransform`. */
+function lightRow(light, canvasTransform, atlas) {
+  const values = {
+    color: rgba(light.color),
+    energy: light.energy,
+    blendMode: BLEND_MODES[light.blendMode],
+    shadowFilter: 0,
+    height: light.height,
+  };
+  if (light.kind === 'directional')
+    return directionalLightRow({
+      ...values,
+      onScreen: multiplied(canvasTransform, placedTransform([0, 0], light.rotation)),
+    });
+  const global = placedTransform(light.position);
+  return pointLightRow({
+    ...values,
+    global,
+    onScreen: multiplied(canvasTransform, global),
+    canvasTransform,
+    textureSize: { width: light.texture.width, height: light.texture.height },
+    textureScale: light.textureScale,
+    textureOffset: { x: 0, y: 0 },
+    atlasRect: atlas.rect,
+  });
+}
+
+/** The scene's `light_array`, directional first, and the item's bits. Its point lights share a texture. */
+class SceneLights {
+  constructor({ lights }, canvasTransform) {
+    const points = lights.filter(({ kind }) => kind === 'point');
+    const directionals = lights.filter(({ kind }) => kind === 'directional');
+    this.atlas = points.length > 0 ? lightAtlas(points[0].texture) : null;
+    this.texture = new CanvasLightsTexture();
+    const rows = [...directionals, ...points].map((light) => lightRow(light, canvasTransform, this.atlas));
+    this.frame = this.texture.write(rows, directionals.length);
+    this.bits = itemLightBitsIn(
+      this.frame,
+      points.map((_, index) => directionals.length + index)
+    );
+  }
+
+  dispose() {
+    this.atlas?.texture.dispose();
+    this.texture.texture.dispose();
+  }
+}
+
 /** The draws of one scene: one per variant, each with the frame's bindings and its texture binding. */
 class SceneDraws {
   constructor(spec) {
@@ -113,6 +215,7 @@ class SceneDraws {
     this.materials = new Set();
     this.faults = [];
     const [a, b, c, d, tx, ty] = spec.canvasTransform;
+    this.lights = spec.lights ? new SceneLights(spec, { a, b, c, d, tx, ty }) : null;
     this.frame = {
       width: spec.width,
       height: spec.height,
@@ -133,16 +236,31 @@ class SceneDraws {
     writeCanvasBindings(draw, this.frame);
     const binding = new CanvasTextureBinding(draw);
     const state = { filter: this.spec.filter, repeat: this.spec.repeat, usesLinearColors: this.spec.linear };
+    const atlas = this.lights?.atlas?.texture ?? null;
     const texelSize = isTextured
-      ? binding.bind(this.texture, state, this.maps)
-      : binding.bind(undefined, state);
+      ? binding.bind(this.texture, state, this.maps, atlas)
+      : binding.bind(undefined, state, undefined, atlas);
+    if (this.lights) this.light(draw);
     this.bindings.push(binding);
     this.materials.add(draw.material);
     draw.material.onTranslatorFault = (fault) => this.faults.push(fault);
     return { draw, texelSize };
   }
 
+  /** The bits of the item's lights in its records. */
+  get lightBits() {
+    return this.lights?.bits ?? NO_ITEM_LIGHTS;
+  }
+
+  /** Specialises `draw` lit, and points its `light_array` at the scene's lights. */
+  light(draw) {
+    specialiseCanvasDraw(draw, { useLighting: true });
+    const { frame } = this.lights;
+    bindCanvasLightsEachDraw(draw, () => frame);
+  }
+
   dispose() {
+    this.lights?.dispose();
     for (const binding of this.bindings) binding.dispose();
     this.texture.dispose();
     this.maps?.normal.dispose();
@@ -158,7 +276,8 @@ function rectObjects(draws, { rects }) {
     rectInstanceData(
       textureRectRegion(rect2(rect), rect2(source), rgba(modulate), { transpose, clipUv }),
       draws.itemDraw,
-      texelSize
+      texelSize,
+      draws.lightBits
     )
   );
   return [primitiveObject('triangles', quadBatchGeometry(records), draw.material)];
@@ -222,7 +341,8 @@ function meshObjects(draws, { surface, isTextured }) {
     customs: surface.customs.map((lanes) => Float32Array.from(lanes)),
   };
   const { draw } = draws.draw(attributesVariant(surface.primitive), isTextured);
-  const constants = meshConstants(draws.itemDraw, { transform: IDENTITY, modulate: WHITE });
+  const placement = { transform: IDENTITY, modulate: WHITE };
+  const constants = { ...meshConstants(draws.itemDraw, placement), lights: draws.lightBits };
   return [attributesObject(draw, attributesGeometry(arrays, draw), surface.primitive, constants)];
 }
 

@@ -396,19 +396,21 @@ const LINEAR_RECT_SCENES = [
 /** A rect of the grid drawn with `source`, a user's shader, which proves `rows`. */
 const shadedRectScene = (name, source, rows, fields = {}) => rectScene(name, { source, rows, ...fields });
 
-/** The text of a canvas_item shader with `head` above its `vertex()` and `fragment()` lines. */
-const shaderText = ({ head = '', vertex, fragment }) =>
+/** The text of a canvas_item shader with `head` above its `vertex()`, `fragment()` and `light()` lines. */
+const shaderText = ({ head = '', vertex, fragment, light }) =>
   [
     'shader_type canvas_item;',
     head,
     vertex && `void vertex() {\n\t${vertex}\n}`,
     fragment && `void fragment() {\n\t${fragment}\n}`,
+    light && `void light() {\n\t${light}\n}`,
   ]
     .filter(Boolean)
     .join('\n\n') + '\n';
 
 const row = (stage) => (name) => `canvas_item.${stage}.${name}`;
 const fragmentRows = (...names) => names.map(row('fragment'));
+const lightRows = (...names) => names.map(row('light'));
 const vertexRows = (...names) => names.map(row('vertex'));
 
 /** Each blend word over the clear colour, with the alpha falling across the grid. */
@@ -618,6 +620,123 @@ const SHADER_SCENES = [
   rectScene('canvas-shader-source-color-linear', { source: TINTED, linear: true }),
 ];
 
+/** A light texture brightest at its centre and zero at its edge, warmer in red than in blue. */
+const LIGHT_TEXTURE = {
+  width: 16,
+  height: 16,
+  texels: Array.from({ length: 256 }, (_, index) => {
+    const distance = Math.hypot((index % 16) - 7.5, Math.floor(index / 16) - 7.5);
+    const level = Math.max(0, 1 - distance / 7.5);
+    return [Math.round(255 * level), Math.round(220 * level), Math.round(160 * level), 255];
+  }),
+};
+
+/** A PointLight2D left of the item's centre, whose texture covers part of the item. */
+const POINT_LIGHT = {
+  kind: 'point',
+  position: [26, 22],
+  texture: LIGHT_TEXTURE,
+  textureScale: 2,
+  color: [1, 0.9, 0.7, 1],
+  energy: 1.5,
+  height: 12,
+  blendMode: 'add',
+};
+
+/** A DirectionalLight2D turned a third of a right angle, dim and blue. */
+const DIRECTIONAL_LIGHT = {
+  kind: 'directional',
+  rotation: 30,
+  color: [0.4, 0.6, 1, 1],
+  energy: 0.5,
+  height: 0.3,
+  blendMode: 'add',
+};
+
+const LIGHTS = [POINT_LIGHT, DIRECTIONAL_LIGHT];
+
+/** A rect scene of `source` under a PointLight2D and a DirectionalLight2D. */
+const litRectScene = (name, source, rows, fields = {}) =>
+  shadedRectScene(name, source, rows, { lights: LIGHTS, ...fields });
+
+const LIT_SCENES = [
+  litRectScene('canvas-lit-default', DEFAULT_CANVAS, undefined),
+  litRectScene('canvas-lit-blend-modes', DEFAULT_CANVAS, undefined, {
+    lights: [
+      { ...POINT_LIGHT, blendMode: 'sub' },
+      { ...DIRECTIONAL_LIGHT, blendMode: 'mix' },
+    ],
+  }),
+  litRectScene(
+    'canvas-light-write',
+    shaderText({ light: 'LIGHT = vec4(LIGHT_COLOR.rgb * COLOR.rgb * LIGHT_ENERGY, LIGHT_COLOR.a);' }),
+    lightRows('LIGHT', 'LIGHT_COLOR', 'COLOR', 'LIGHT_ENERGY')
+  ),
+  litRectScene(
+    'canvas-light-direction',
+    shaderText({
+      light: 'LIGHT = vec4(LIGHT_DIRECTION * 0.5 + 0.5, 1.0) * (LIGHT_IS_DIRECTIONAL ? 0.25 : 0.75);',
+    }),
+    lightRows('LIGHT_DIRECTION', 'LIGHT_IS_DIRECTIONAL')
+  ),
+  litRectScene(
+    'canvas-light-position',
+    shaderText({
+      light:
+        'LIGHT = vec4(fract(LIGHT_POSITION.xy / 32.0), LIGHT_POSITION.z / 32.0, 1.0) * 0.5 + vec4(fract(LIGHT_VERTEX.xy / 16.0), LIGHT_VERTEX.z, 0.0) * 0.25;',
+    }),
+    lightRows('LIGHT_POSITION', 'LIGHT_VERTEX'),
+    { item: { ...CENTRE, rotation: 20 } }
+  ),
+  litRectScene(
+    'canvas-light-normal',
+    shaderText({
+      fragment: 'NORMAL_MAP = vec3(UV, 1.0);',
+      light: 'LIGHT = vec4(NORMAL * 0.5 + 0.5, 1.0) * 0.5;',
+    }),
+    lightRows('NORMAL'),
+    { item: { ...CENTRE, rotation: 30 } }
+  ),
+  litRectScene(
+    'canvas-light-specular',
+    shaderText({ light: 'LIGHT = vec4(SPECULAR_SHININESS.rgb, 1.0) * SPECULAR_SHININESS.a;' }),
+    lightRows('SPECULAR_SHININESS'),
+    { maps: GRID_MAPS }
+  ),
+  litRectScene(
+    'canvas-light-screen',
+    shaderText({ light: 'LIGHT = vec4(SCREEN_UV, FRAGCOORD.x / 64.0, 1.0) * 0.5;' }),
+    lightRows('SCREEN_UV', 'FRAGCOORD'),
+    { canvasTransform: [1.5, 0, 0, 0.75, -10, 6] }
+  ),
+  litRectScene(
+    'canvas-light-texture',
+    shaderText({
+      light: 'LIGHT = vec4(texture(TEXTURE, UV + vec2(TEXTURE_PIXEL_SIZE.x, 0.0)).bgr, 1.0) * 0.5;',
+    }),
+    lightRows('TEXTURE', 'TEXTURE_PIXEL_SIZE', 'UV')
+  ),
+  // No light here casts a shadow, so the write changes nothing, as in Godot (`canvas.glsl:541`).
+  litRectScene(
+    'canvas-light-shadow-modulate',
+    shaderText({ light: 'SHADOW_MODULATE = vec4(0.5);\n\tLIGHT = LIGHT_COLOR * 0.5;' }),
+    lightRows('SHADOW_MODULATE')
+  ),
+  meshScene(
+    'canvas-light-point-coord',
+    { primitive: 'points', vertices: STRIP.vertices.map(centre), colors: STRIP.colors },
+    {
+      source: shaderText({
+        // Odd, so the point's edges fall between pixel centres and every rasteriser covers the same pixels.
+        vertex: 'POINT_SIZE = 5.0;',
+        light: 'LIGHT = vec4(POINT_COORD, 0.5, 1.0);',
+      }),
+      rows: lightRows('POINT_COORD'),
+      lights: LIGHTS,
+    }
+  ),
+];
+
 export const CANVAS_SCENES = [
   ...RECT_SCENES,
   ...PRIMITIVE_SCENES,
@@ -626,4 +745,5 @@ export const CANVAS_SCENES = [
   ...NINE_PATCH_SCENES,
   ...LINEAR_RECT_SCENES,
   ...SHADER_SCENES,
+  ...LIT_SCENES,
 ];

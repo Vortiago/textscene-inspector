@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { transform2DXform, TRANSFORM2D_IDENTITY } from '../../godot/math/transform2d';
 import { Light2DBlendMode, Light2DShadowFilter } from '../../godot/scene/light2d';
 import {
+  CanvasLightsTexture,
   directionalLightRow,
   itemLightBitsIn,
   NO_ITEM_LIGHTS,
@@ -155,5 +156,35 @@ describe('itemLightBitsIn', () => {
         Array.from({ length: 20 }, (_, n) => 19 - n)
       ).flags
     ).toBe(15);
+  });
+});
+
+describe('CanvasLightsTexture', () => {
+  const rows = [directionalLightRow({ ...LIGHT, onScreen: TRANSFORM2D_IDENTITY }), pointLightRow(LIGHT)];
+
+  it('indexes each row by its ordinal, directional rows first', () => {
+    const frame = new CanvasLightsTexture().write(rows, 1, [9, 4]);
+
+    expect([frame.directionalCount, [...frame.indexOf]]).toEqual([
+      1,
+      [
+        [9, 0],
+        [4, 1],
+      ],
+    ]);
+  });
+
+  it('indexes each row by its place when it is given no ordinals', () => {
+    expect([...new CanvasLightsTexture().write(rows, 1).indexOf.keys()]).toEqual([0, 1]);
+  });
+
+  it('writes the rows into the texture every lit draw reads', () => {
+    const lights = new CanvasLightsTexture();
+    const frame = lights.write(rows, 1);
+
+    expect([
+      frame.texture,
+      [...(frame.texture.image.data as Uint32Array).subarray(0, frame.words.length)],
+    ]).toEqual([lights.texture, [...lightArrayWords(rows)]]);
   });
 });

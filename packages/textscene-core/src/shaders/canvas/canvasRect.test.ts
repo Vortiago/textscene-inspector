@@ -107,6 +107,12 @@ describe('rectInstanceData', () => {
     ]);
   });
 
+  it("adds the item's light count to the flags and its light indices in attrib_H", () => {
+    const record = rectInstanceData(command, ITEM, TEXEL, { flags: 2, lights: [0x0201, 0, 0, 0] });
+
+    expect([lanes(record, 6).words[2], lanes(record, 7).words]).toEqual([2, [0x0201, 0, 0, 0]]);
+  });
+
   it('writes no instance uniforms as an offset of -1 in attrib_G.w', () => {
     expect(lanes(rectInstanceData(command, ITEM, TEXEL), 6).words[3]).toBe(0xffffffff);
   });

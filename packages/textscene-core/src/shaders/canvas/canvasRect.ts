@@ -8,7 +8,9 @@ import {
   instanceRecord,
   modulated,
   type InstanceRecord,
+  writeItemLights,
 } from './canvasInstance.js';
+import { NO_ITEM_LIGHTS, type ItemLightBits } from './canvasLights.js';
 import { DEFAULT_TEXEL_SIZE, type TexelSize } from './canvasTexture.js';
 
 /** `RendererCanvasRender::CANVAS_RECT_*` (`renderer_canvas_render.h:41-49`). */
@@ -67,10 +69,12 @@ export function rectInstanceData(
   command: CanvasRectCommand,
   item: CanvasItemDraw,
   /** The texture's `texpixel_size`, or nothing for a rect with no texture. */
-  texelSize: TexelSize | undefined
+  texelSize: TexelSize | undefined,
+  lights: ItemLightBits = NO_ITEM_LIGHTS
 ): ArrayBuffer {
   const record = instanceRecord(item);
   writeRectInstance(record, command, item, texelSize);
+  writeItemLights(record, lights);
   return record.bytes;
 }
 

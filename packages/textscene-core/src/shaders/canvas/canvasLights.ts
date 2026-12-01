@@ -10,6 +10,7 @@ import { normalizedVector2, type Vector2 } from '../../godot/math/vector.js';
 import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
+import { RowStore } from '../template/rowStore.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 
@@ -188,6 +189,32 @@ export interface CanvasLightsFrame {
   readonly indexOf: ReadonlyMap<number, number>;
   /** The words in the texture every lit draw of the layer reads, uploaded once. */
   readonly texture: THREE.DataTexture;
+}
+
+/** One canvas layer's `light_array` texture, which every lit draw of the layer reads. */
+export class CanvasLightsTexture {
+  private readonly store = new RowStore();
+  private readonly region = this.store.region();
+
+  get texture(): THREE.DataTexture {
+    return this.store.texture;
+  }
+
+  /** The frame of `rows`, directional rows first, each indexed by its ordinal or by its place. */
+  write(
+    rows: readonly CanvasLightRow[],
+    directionalCount: number,
+    ordinals: readonly number[] = rows.map((_, index) => index)
+  ): CanvasLightsFrame {
+    const words = lightArrayWords(rows);
+    this.store.write(this.region, words);
+    return {
+      words,
+      directionalCount,
+      indexOf: new Map(ordinals.map((ordinal, index) => [ordinal, index])),
+      texture: this.store.texture,
+    };
+  }
 }
 
 const LIGHT_BINDINGS: readonly Binding<CanvasLightsFrame>[] = [
