@@ -105,6 +105,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'GodotShadingOptions',
   'ItemLightBits',
   'Light2DValues',
+  'LightsFrameOf',
   'NinePatchAxisMode',
   'NodeOutput',
   'Playback',

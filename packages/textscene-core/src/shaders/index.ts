@@ -68,6 +68,7 @@ export {
   type DirectionalLightPlacement,
   type ItemLightBits,
   type Light2DValues,
+  type LightsFrameOf,
   type PointLightPlacement,
 } from './canvas/canvasLights.js';
 export {

@@ -206,6 +206,8 @@ export class CanvasLightsTexture {
     directionalCount: number,
     ordinals: readonly number[] = rows.map((_, index) => index)
   ): CanvasLightsFrame {
+    if (ordinals.length !== rows.length)
+      throw new Error(`expected an ordinal for each of ${rows.length} rows, got ${ordinals.length}`);
     const words = lightArrayWords(rows);
     this.store.write(this.region, words);
     return {

@@ -53,15 +53,11 @@ export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
   return { bytes, floats, words };
 }
 
-/** Adds the item's lights to the flags its command wrote (`renderer_canvas_render_rd.cpp:2385`). */
-export function writeItemLights({ words }: InstanceRecord, { flags, lights }: ItemLightBits): void {
-  words[FLAGS] = (words[FLAGS]! | flags) >>> 0;
-  words.set(lights, LIGHTS);
-}
-
-/** Adds the lights of `item`, when it has any, to the flags its command wrote. */
-export function writeLightsOf(record: InstanceRecord, { lights }: CanvasItemDraw): void {
-  if (lights) writeItemLights(record, lights);
+/** Adds `item`'s lights, if any, to the flags its command wrote (`renderer_canvas_render_rd.cpp:2385`). */
+export function writeLightsOf({ words }: InstanceRecord, { lights }: CanvasItemDraw): void {
+  if (!lights) return;
+  words[FLAGS] = (words[FLAGS]! | lights.flags) >>> 0;
+  words.set(lights.lights, LIGHTS);
 }
 
 /** `_update_transform_2d_to_mat2x3` (`renderer_canvas_render_rd.cpp:76`): the axes, then the origin. */

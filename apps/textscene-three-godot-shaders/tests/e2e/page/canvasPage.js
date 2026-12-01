@@ -113,23 +113,27 @@ const ATLAS_BORDER = 32;
 /** The columns of an atlas of one texture under a cell: one row of eight (`texture_storage.cpp:3064`). */
 const ATLAS_COLUMNS = 8;
 
-/** Godot's decal atlas of one light texture under a cell: zeros, the texture in its first cell. */
+/** The texels before a cell's texture on each axis, which leaves the texture the cell's other half. */
+const ATLAS_MARGIN = ATLAS_BORDER / 2;
+
+/** Godot's decal atlas of one light texture inside a cell's margin: zeros, the texture in its first cell. */
 function lightAtlas({ width, height, texels }) {
-  if (width >= ATLAS_BORDER || height >= ATLAS_BORDER)
-    throw new Error(`expected a light texture under ${ATLAS_BORDER} texels, got ${width} by ${height}`);
+  if (width > ATLAS_MARGIN || height > ATLAS_MARGIN)
+    throw new Error(
+      `expected a light texture of at most ${ATLAS_MARGIN} texels a side, got ${width} by ${height}`
+    );
   const atlasWidth = ATLAS_COLUMNS * ATLAS_BORDER;
   const bytes = new Uint8Array(atlasWidth * ATLAS_BORDER * 4);
-  const margin = ATLAS_BORDER / 2;
   texels.forEach((texel, index) => {
-    const x = margin + (index % width);
-    const y = margin + Math.floor(index / width);
+    const x = ATLAS_MARGIN + (index % width);
+    const y = ATLAS_MARGIN + Math.floor(index / width);
     bytes.set(texel, (y * atlasWidth + x) * 4);
   });
   const texture = new THREE.DataTexture(bytes, atlasWidth, ATLAS_BORDER);
   texture.needsUpdate = true;
   const rect = {
-    x: margin / atlasWidth,
-    y: margin / ATLAS_BORDER,
+    x: ATLAS_MARGIN / atlasWidth,
+    y: ATLAS_MARGIN / ATLAS_BORDER,
     w: width / atlasWidth,
     h: height / ATLAS_BORDER,
   };
@@ -187,6 +191,10 @@ class SceneLights {
   constructor({ lights }, canvasTransform) {
     const points = lights.filter(({ kind }) => kind === 'point');
     const directionals = lights.filter(({ kind }) => kind === 'directional');
+    // By text, not by reference: the scene reaches the page as JSON.
+    const textures = new Set(points.map(({ texture }) => JSON.stringify(texture)));
+    if (textures.size > 1)
+      throw new Error(`expected one texture for every point light, got ${textures.size}`);
     this.atlas = points.length > 0 ? lightAtlas(points[0].texture) : null;
     this.texture = new CanvasLightsTexture();
     const rows = [...directionals, ...points].map((light) => lightRow(light, canvasTransform, this.atlas));

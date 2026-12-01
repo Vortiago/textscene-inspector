@@ -20,7 +20,7 @@ import {
   modulated,
   writeBatchRecords,
   writeBatchWorld,
-  writeItemLights,
+  writeLightsOf,
   WHITE,
   type CanvasItemDraw,
 } from '../../shaders/canvas/canvasInstance';
@@ -30,7 +30,6 @@ import {
   NO_ITEM_LIGHTS,
   sameLightBits,
   type CanvasLightsFrame,
-  type ItemLightBits,
 } from '../../shaders/canvas/canvasLights';
 import {
   quadBatchGeometry,
@@ -154,7 +153,7 @@ export interface CanvasShaderDraw {
 interface Batch {
   readonly object: THREE.Object3D;
   readonly setRun: (run: CommandRun) => void;
-  readonly writeColors: (item: CanvasItemDraw, lights: ItemLightBits) => void;
+  readonly writeColors: (item: CanvasItemDraw) => void;
   readonly writeWorld: (world: MutableTransform2D) => void;
   readonly handOver: () => () => void;
   readonly dispose: () => void;
@@ -223,8 +222,9 @@ export function canvasShaderDraw(
   let lightsOrdinals: readonly number[] | null = null;
   const writeColors = () => {
     if (!finalModulate) return;
-    const itemDraw = { transform: canvasTransformInto(world, object), finalModulate, usesLinearColors };
-    for (const batch of batches) batch.writeColors(itemDraw, lights);
+    const transform = canvasTransformInto(world, object);
+    const itemDraw = { transform, finalModulate, usesLinearColors, lights };
+    for (const batch of batches) batch.writeColors(itemDraw);
   };
   const writeLights = () => {
     const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);
@@ -317,10 +317,10 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[]): Batch
       // The batch owns its quads, so each source writes the one box: AnimatedSprite2D sets one a frame.
       boundAgain(geometry, run.commands);
     },
-    writeColors: (item, lights) =>
+    writeColors: (item) =>
       writeBatchRecords(geometry, item, regions.length, (record, index) => {
         writeRectInstance(record, regions[index]!, item, variant.texelSize);
-        writeItemLights(record, lights);
+        writeLightsOf(record, item);
       }),
     writeWorld: (world) => {
       for (let index = 0; index < count; index++) writeBatchWorld(geometry, index, world);
@@ -359,9 +359,9 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
       boundAgain(object.geometry, [run.command]);
     },
     // `canvas_item_add_mesh`'s white modulate times the item's (`renderer_canvas_render_rd.cpp:2764-2855`).
-    writeColors: (item, lights) => {
+    writeColors: (item) => {
       constants.modulation = modulated(WHITE, item);
-      constants.lights = lights;
+      constants.lights = item.lights ?? NO_ITEM_LIGHTS;
     },
     writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),
     handOver: () => {

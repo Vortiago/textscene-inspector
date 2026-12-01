@@ -90,6 +90,7 @@ export type {
   GodotShadingOptions,
   ItemLightBits,
   Light2DValues,
+  LightsFrameOf,
   NinePatchAxisMode,
   NodeOutput,
   Playback,

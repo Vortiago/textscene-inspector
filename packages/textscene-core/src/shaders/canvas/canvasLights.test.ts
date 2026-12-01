@@ -178,6 +178,12 @@ describe('CanvasLightsTexture', () => {
     expect([...new CanvasLightsTexture().write(rows, 1).indexOf.keys()]).toEqual([0, 1]);
   });
 
+  it('refuses ordinals that do not match the rows one to one', () => {
+    expect(() => new CanvasLightsTexture().write(rows, 1, [9])).toThrow(
+      'expected an ordinal for each of 2 rows, got 1'
+    );
+  });
+
   it('writes the rows into the texture every lit draw reads', () => {
     const lights = new CanvasLightsTexture();
     const frame = lights.write(rows, 1);
