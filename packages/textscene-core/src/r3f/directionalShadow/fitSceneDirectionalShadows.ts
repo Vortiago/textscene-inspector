@@ -6,10 +6,7 @@
  */
 
 import * as THREE from 'three';
-import {
-  pancakesCasters,
-  type DirectionalShadowAtlasRect,
-} from '../../godot/rendering/lights/directionalShadow.js';
+import type { DirectionalShadowAtlasRect } from '../../godot/rendering/lights/directionalShadow.js';
 import type { DirectionalShadowDeclaration } from './declaration.js';
 import { dropLight, isDropped, restoreDroppedLight } from './droppedLight.js';
 import { isViewingCamera, type DirectionalShadowBox, type ViewingCamera } from './fitDirectionalShadowBox.js';
@@ -167,7 +164,8 @@ function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: 
   const sun = attachSplitSun(light);
   followDeclaredLight(sun, light, placement.lightPosition, placement.targetPosition);
   sun.shadow.setSplits(declaration.splitCount, lightRect);
-  sun.shadow.flattensNearCasters = pancakesCasters(declaration.pancakeSize);
+  sun.shadow.flattensNearCasters = declaration.flattensNearCasters;
+  sun.shadow.casterBias = declaration.casterBias;
   applySplits(sun, placement, splits);
 }
 

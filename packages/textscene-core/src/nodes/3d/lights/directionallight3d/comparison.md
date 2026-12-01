@@ -50,14 +50,14 @@ A shadowed light with a `light_angular_distance` and a `shadow_blur` above zero 
 
 A user's lit spatial shader receives the shadow through Godot's own scene shader. It reads the same split rows, bias, taps, blend and fade from the same atlas. Its soft shadow searches the split for blockers, and the light passes through a surface that writes `SSS_TRANSMITTANCE_DEPTH`, as in Godot.
 
-In a gl_compatibility project, a user's lit spatial shader takes the light through Godot's GLES3 scene shader. The first shadowed light lights it in the base pass, and each later shadowed light in a pass of its own, with Godot's split rows and its Soft Low filter.
+In a gl_compatibility project, a user's lit spatial shader takes the light through Godot's GLES3 scene shader. The first shadowed light lights it in the base pass, and each later shadowed light in a pass of its own, with Godot's split rows and its Soft Low filter. Its shadow pass moves each caster away from the light by the shadow bias, and its receiver adds no depth bias, as Godot's GLES3 shadow pass does.
 
-A caster nearer the sun than a split's box casts into it. The depth pass flattens it onto the box when `directional_shadow_pancake_size` is above 0, as Godot's does. At a pancake size of 0 the box clips it, as in Godot.
+A caster nearer the sun than a split's box casts into it. The depth pass flattens it onto the box when `directional_shadow_pancake_size` is above 0, as Godot's does. At a pancake size of 0 the box clips it, as in Godot. A gl_compatibility project flattens no caster at any pancake size, as Godot's GLES3 shadow pass does.
 
 Godot draws the first eight visible directional lights in the scene and stops. A light past the eighth neither lights nor casts, here as in Godot. So at most eight directional lights cast a shadow.
 
 ## Known limitations
 
 - **Editor only** The light-tinted billboard icon appears only in Godot's editor, and here it draws when the Gizmos toggle is on.
-- **Approximated** In a gl_compatibility project, the shadow at a caster's base differs from Godot's. Godot biases the caster in the shadow pass, and the previewer biases at the receiver.
+- **Approximated** In a gl_compatibility project, a light with four blended splits darkens the nearer splits less than Godot's (#2246).
 - **Approximated** The editor camera's clip planes follow the framing, so the shadow's splits and fade can end nearer or further than in Godot's editor.

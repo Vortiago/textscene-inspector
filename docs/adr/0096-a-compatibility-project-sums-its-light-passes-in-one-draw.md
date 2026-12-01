@@ -25,14 +25,15 @@ The defines of a pass come from the scene: the split mode of its sun's shadow, w
 - Each scene-dependent define is a specialisation (ADR-0088): `directional_pass_<p>` holds the flags of pass `p`, `use_depth_fog` and `use_sun_scatter` hold the fog's. A frame that changes one emits the stages again.
 - A later pass reads its shadow coordinates per fragment, from the interpolated `vertex_interp` and `normal_interp`, and its sun's own uniforms `directional_pass_<p>.<member>`. Godot computes them per vertex (`scene.glsl:775`). One vertex stage cannot write the coordinates of each pass.
 - The frame decodes the summed sRGB colour to linear once (`sRGBTransferEOTF`, with no clamp), because the previewer's frame tone maps and encodes it again.
+- A sun's shadow pass moves each caster as GLES3's does (`scene.glsl:794-797`), with `shadow_bias / 100` times the split's depth range (`rasterizer_scene_gles3.cpp:2136-2137`). The receiver adds no depth bias, and no caster flattens, as `scene.glsl` reads no `pancake_shadows`.
 - The scene data follows `_setup_environment` (`rasterizer_scene_gles3.cpp:1506-1626`). With no Environment, the ambient light is zero and `use_ambient_light` is false (`:1622`). The fog members are RD's, with `fog_enabled` set from the Environment.
 
 ## Consequences
 
-- A lit shader in a gl_compatibility project draws through Godot's GLES3 light code: the lit-sun golden is at 0 px over 2/255 against Godot 4.6.3.
+- A lit shader in a gl_compatibility project draws through Godot's GLES3 light code: the lit-sun golden is at 0 px over 2/255 against Godot 4.6.3, and the two-sun shadow golden at 6 px.
+- One uniform holds a sun's caster bias, so each sun with one draws its casters into the atlas in a draw of its own.
 - Each shadowed sun adds one emit of the fragment stage to the program. A scene with more shadowed suns compiles a longer program, but it draws once.
 - A later pass's shadow coordinates are interpolated differently from Godot's. Where the shadow edge crosses a large triangle, the edge can move by a fraction of a texel.
-- Godot applies the GLES3 directional shadow's caster bias in the shadow pass (`scene.glsl:794-797`). The previewer's atlas biases at the receiver, as RD does. The contact shadow at a caster's base differs. #2243 owns this.
 - Godot's alpha blend in a gl_compatibility project mixes sRGB values. The previewer's frame blends in linear, so a transparent surface differs. #2035 owns this.
 - An omni or spot light does not light a surface yet. #2242 owns this.
 - The Godot harness of the shader package runs a gl_compatibility scene with an Environment apart from one without, because GLES3 keeps the last Environment's ambient in a viewport with none (`:1622`).

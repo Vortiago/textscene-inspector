@@ -9,8 +9,10 @@ import { userDataDeclaration } from '../userDataDeclaration.js';
 export interface DirectionalShadowDeclaration {
   /** `directional_shadow_max_distance`. Zero or less leaves the camera's far plane in charge. */
   maxDistance: number;
-  /** `directional_shadow_pancake_size`. A positive size lets casters nearer the light cast. */
+  /** `directional_shadow_pancake_size`, which moves each box's light side towards the light. */
   pancakeSize: number;
+  /** Whether the shadow pass flattens casters nearer the light than the box onto its light side. */
+  flattensNearCasters: boolean;
   /** `directional_shadow_fade_start`: the fraction of the slice where the shadow starts to fade. */
   fadeStart: number;
   /**
@@ -18,6 +20,8 @@ export interface DirectionalShadowDeclaration {
    * rescales it when three's range is longer, so its size in world units matches Godot.
    */
   depthBias: number;
+  /** The shadow pass's bias per world unit of a split's depth range: zero where the receiver biases. */
+  casterBias: number;
   /** `shadow_normal_bias`, in shadow-map texels. The fitter turns it into world units. */
   normalBias: number;
   /** The transmittance bias per world unit of a split's depth range. */
@@ -52,8 +56,10 @@ const declaration = userDataDeclaration<DirectionalShadowDeclaration>(
   (candidate) =>
     typeof candidate.maxDistance === 'number' &&
     typeof candidate.pancakeSize === 'number' &&
+    typeof candidate.flattensNearCasters === 'boolean' &&
     typeof candidate.fadeStart === 'number' &&
     typeof candidate.depthBias === 'number' &&
+    typeof candidate.casterBias === 'number' &&
     typeof candidate.normalBias === 'number' &&
     typeof candidate.transmittanceBias === 'number' &&
     typeof candidate.filterRadius === 'number' &&

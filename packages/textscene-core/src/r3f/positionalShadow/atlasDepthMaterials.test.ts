@@ -4,9 +4,12 @@ import type { ProgramShader } from '../materialProgramInputs';
 import { surfaceDepthMaterial } from '../materials/surfaceDepthMaterial';
 import {
   AtlasDepthMaterial,
+  FlattenedAtlasDepthMaterial,
   FlattenedFloatAtlasDepthMaterial,
   FloatAtlasDepthMaterial,
   ParaboloidDepthMaterial,
+  SunAtlasDepthMaterial,
+  sunCasterBias,
 } from './atlasDepthMaterials';
 
 /** The depth program as `depth`'s `onBeforeCompile` leaves it. */
@@ -57,6 +60,42 @@ describe('FloatAtlasDepthMaterial', () => {
     expect(new FloatAtlasDepthMaterial().customProgramCacheKey()).not.toBe(
       new AtlasDepthMaterial().customProgramCacheKey()
     );
+  });
+});
+
+const CASTER_BIAS =
+  /#include <project_vertex>\s*if \( godotCasterBias != 0\.0 \) \{\s*mvPosition\.xyz \+= godotCasterBiasOffset\( mvPosition\.xyz \);\s*gl_Position = projectionMatrix \* mvPosition;/;
+
+describe('SunAtlasDepthMaterial', () => {
+  it('moves each caster away from Godot’s shadow camera by the sun’s caster bias', () => {
+    const shader = compiled(new SunAtlasDepthMaterial());
+    expect(shader.vertexShader).toMatch(CASTER_BIAS);
+    expect(shader.uniforms['godotCasterBias']).toBe(sunCasterBias);
+  });
+
+  it('writes the 16-bit depth the atlas stores into its colour, for the blocker search', () => {
+    expect(compiled(new SunAtlasDepthMaterial()).fragmentShader).toMatch(PACKED_DEPTH);
+  });
+
+  it('biases the casters of every sun depth material', () => {
+    const suns = [
+      new FlattenedAtlasDepthMaterial(),
+      new FloatAtlasDepthMaterial(),
+      new FlattenedFloatAtlasDepthMaterial(),
+    ];
+    expect(suns.map((sun) => CASTER_BIAS.test(compiled(sun).vertexShader))).toEqual([true, true, true]);
+  });
+
+  it('biases a caster before it flattens it (edge case)', () => {
+    const { vertexShader } = compiled(new FlattenedAtlasDepthMaterial());
+    expect(vertexShader.indexOf('godotCasterBiasOffset( mvPosition.xyz )')).toBeLessThan(
+      vertexShader.indexOf('gl_Position.z = ')
+    );
+  });
+
+  it('keeps the bias in the copy that cuts a surface’s alpha (edge case)', () => {
+    const copy = surfaceDepthMaterial(new THREE.MeshBasicMaterial(), new SunAtlasDepthMaterial());
+    expect(compiled(copy).uniforms['godotCasterBias']).toBe(sunCasterBias);
   });
 });
 

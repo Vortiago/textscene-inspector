@@ -70,7 +70,7 @@ export const MATERIAL_SCENES = [
     name: 'material-spatial-shader-compatibility-lit-sun',
     file: 'compatibility-lit/unit-compatibility-lit-sun.tscn',
   },
-  // Two shadowed suns in GLES3's light passes. Godot 4.6.3: 538 px, max 46. Forward+ template: 229,550 px.
+  // Two shadowed suns in GLES3's light passes. Godot 4.6.3: 6 px, max 13. Forward+ template: 229,550 px.
   {
     name: 'material-spatial-shader-compatibility-lit-sun-shadows',
     file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',

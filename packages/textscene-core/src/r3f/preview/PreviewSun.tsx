@@ -10,6 +10,9 @@ import { DirectionalShadowMode } from '../../godot/rendering/lights/directionalS
 import { directionalShadowUserData } from '../directionalShadow/declaration';
 import { skyLightUserData } from '../sky/skyLight';
 import { directionalShadowDeclaration } from '../../nodes/3d/lights/directionallight3d/shadowDeclaration';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
+import { projectRenderingMethod } from '../../parser/projectSettingsParser';
+import type { RenderingMethod } from '../../shaders/preprocessor/renderingMethod';
 import {
   PREVIEW_SUN_COLOR,
   PREVIEW_SUN_ENERGY,
@@ -28,19 +31,21 @@ const PREVIEW_SUN_DISTANCE = 30;
  * The preview sun's declaration: an authored DirectionalLight3D's, with the editor's max distance
  * (`node_3d_editor_plugin.cpp:9476`), its shadow on (`:10382`) and four splits (`:10383`).
  */
-const PREVIEW_SUN_SHADOW = directionalShadowUserData(
-  directionalShadowDeclaration({
-    shadow_enabled: true,
-    directional_shadow_mode: DirectionalShadowMode.PARALLEL_4_SPLITS,
-    directional_shadow_max_distance: PREVIEW_SUN_SHADOW_MAX_DISTANCE,
-  })
-);
+function previewSunShadow(renderingMethod: RenderingMethod) {
+  return directionalShadowUserData(
+    directionalShadowDeclaration(
+      {
+        shadow_enabled: true,
+        directional_shadow_mode: DirectionalShadowMode.PARALLEL_4_SPLITS,
+        directional_shadow_max_distance: PREVIEW_SUN_SHADOW_MAX_DISTANCE,
+      },
+      renderingMethod
+    )
+  );
+}
 
 /** The sun draws a point disc in the sky at its own energy, as a DirectionalLight3D of energy 1 does. */
-const PREVIEW_SUN_USER_DATA = {
-  ...PREVIEW_SUN_SHADOW,
-  ...skyLightUserData({ drawsInSky: true, energy: PREVIEW_SUN_ENERGY, size: 0 }),
-};
+const PREVIEW_SUN_SKY = skyLightUserData({ drawsInSky: true, energy: PREVIEW_SUN_ENERGY, size: 0 });
 
 /** The preview sun's intensity, which each render scales by its exposure as it scales every light. */
 const PREVIEW_SUN_INTENSITY = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY, light_negative: false });
@@ -51,6 +56,11 @@ const PREVIEW_SUN_INTENSITY = lightIntensity({ light_energy: PREVIEW_SUN_ENERGY,
  * So a scene does not visibly change character the moment it gains its own sun.
  */
 export function PreviewSun() {
+  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const userData = useMemo(
+    () => ({ ...previewSunShadow(renderingMethod), ...PREVIEW_SUN_SKY }),
+    [renderingMethod]
+  );
   const target = useMemo(() => new THREE.Object3D(), []);
   // A tuple, not a Vector3: R3F assigns an object-valued `position` straight
   // onto the instance, and `Object3D.position` has no setter.
@@ -68,7 +78,7 @@ export function PreviewSun() {
         color={PREVIEW_SUN_COLOR}
         intensity={PREVIEW_SUN_INTENSITY}
         castShadow
-        userData={PREVIEW_SUN_USER_DATA}
+        userData={userData}
       />
     </>
   );

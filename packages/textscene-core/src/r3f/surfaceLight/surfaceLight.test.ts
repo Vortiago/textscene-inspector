@@ -43,8 +43,10 @@ function sun(
 const SHADOW: DirectionalShadowDeclaration = {
   maxDistance: 100,
   pancakeSize: 20,
+  flattensNearCasters: true,
   fadeStart: 0.8,
   depthBias: -0.001,
+  casterBias: 0,
   normalBias: 1,
   transmittanceBias: 0,
   filterRadius: 1,
