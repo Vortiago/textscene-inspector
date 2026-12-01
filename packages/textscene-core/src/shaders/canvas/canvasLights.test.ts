@@ -3,11 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { transform2DXform, TRANSFORM2D_IDENTITY } from '../../godot/math/transform2d';
 import { Light2DBlendMode, Light2DShadowFilter } from '../../godot/scene/light2d';
 import {
+  type CanvasLightRow,
   CanvasLightsTexture,
   directionalLightRow,
   itemLightBitsIn,
   NO_ITEM_LIGHTS,
-  lightArrayWords,
   pointLightRow,
   type PointLightPlacement,
 } from './canvasLights';
@@ -73,7 +73,12 @@ describe('directionalLightRow', () => {
   });
 });
 
-describe('lightArrayWords', () => {
+/** The `light_array` words a frame of `rows` writes. */
+function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
+  return new CanvasLightsTexture().write(rows, 0).words;
+}
+
+describe('the light_array words', () => {
   it("writes each row at Godot's std430 offsets, 32 words apart", () => {
     const words = lightArrayWords([pointLightRow(LIGHT), pointLightRow(LIGHT)]);
     const floats = new Float32Array(words.buffer);
@@ -191,6 +196,6 @@ describe('CanvasLightsTexture', () => {
     expect([
       frame.texture,
       [...(frame.texture.image.data as Uint32Array).subarray(0, frame.words.length)],
-    ]).toEqual([lights.texture, [...lightArrayWords(rows)]]);
+    ]).toEqual([lights.texture, [...frame.words]]);
   });
 });

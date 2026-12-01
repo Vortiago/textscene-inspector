@@ -141,7 +141,7 @@ function writeMat2x4(floats: Float32Array, offset: number, { a, b, c, d, tx, ty 
 }
 
 /** `rows` as `light_array` holds them, at most `MAX_LIGHTS_PER_RENDER`. */
-export function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
+function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
   if (rows.length > MAX_LIGHTS_PER_RENDER)
     throw new Error(`expected at most ${MAX_LIGHTS_PER_RENDER} lights in a render, got ${rows.length}`);
   const floats = new Float32Array(rows.length * LIGHT_ROW_WORDS);
