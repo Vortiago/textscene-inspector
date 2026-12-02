@@ -59,65 +59,59 @@ export function installTargetCopies(copier: TargetCopier): void {
   copyTarget = copier;
 }
 
-interface Held {
-  readonly copy: Texture;
-  readonly onDispose: () => void;
-  readonly release: () => void;
-}
-
-/** One sampler binding's copies, each given the binding's sampler state by `configure`. */
+/** One holder's copies of material textures, shared with every holder of the same `key`. */
 export class TextureCopies {
   /** Written only by `copyOf` and `free`: the copy of each material texture that a node may bind. */
   private readonly held = new Map<Texture, Held>();
+  private readonly shared: SharedCopies;
 
-  constructor(private readonly configure: (copy: Texture, source: Texture) => void) {}
+  /** `key` names what `configure` does: holders of one key share each copy. */
+  constructor(
+    private readonly key: string,
+    configure: (copy: Texture, source: Texture) => void
+  ) {
+    this.shared = sharedCopiesOf(key, configure);
+  }
 
   copyOf(source: Texture): Texture {
     const held = this.held.get(source);
     if (held) return held.copy;
-    const { copy, release } = this.made(source);
+    const copy = this.shared.hold(source);
     const onDispose = () => this.free(source);
     source.addEventListener('dispose', onDispose);
-    this.held.set(source, { copy, onDispose, release });
+    this.held.set(source, { copy, onDispose });
     return copy;
   }
 
-  private made(source: Texture): TargetCopy {
-    const configure = (copy: Texture) => this.configure(copy, source);
-    const target = source.isRenderTargetTexture ? copyTarget?.(source, configure) : null;
-    if (target) return target;
-    const copy = followingCopy(source, configure);
-    return { copy, release: () => copy.dispose() };
-  }
-
-  /** three keeps a copy on the GPU until its `dispose`. */
+  /** three keeps a copy on the GPU until its last holder lets it go. */
   release(bound: Iterable<Texture>): void {
     const kept = new Set(bound);
     for (const [source, { copy }] of this.held) if (!kept.has(copy)) this.free(source);
   }
 
   private free(source: Texture): void {
-    const { copy, onDispose, release } = this.held.get(source)!;
+    const { onDispose } = this.held.get(source)!;
     source.removeEventListener('dispose', onDispose);
     this.held.delete(source);
-    FOLLOWERS.delete(copy);
-    release();
+    releaseShared(this.key, this.shared, source);
   }
+}
+
+interface Held {
+  readonly copy: Texture;
+  readonly onDispose: () => void;
 }
 
 /** One shared copy per texture, freed with its last holder: an atlas disposes itself to resize. */
 export class SharedCopies {
-  /** Written only by `hold` and `release`: each texture's copy and its holders. */
-  private readonly held = new Map<Texture, { readonly copy: Texture; holders: number }>();
+  /** Written only by `hold` and `release`: each texture's copy, its release and its holders. */
+  private readonly held = new Map<Texture, TargetCopy & { holders: number }>();
 
   constructor(private readonly configure: (copy: Texture, source: Texture) => void) {}
 
   hold(source: Texture): Texture {
     let held = this.held.get(source);
-    if (!held) {
-      const copy = followingCopy(source, (made) => this.configure(made, source));
-      this.held.set(source, (held = { copy, holders: 0 }));
-    }
+    if (!held) this.held.set(source, (held = { ...this.made(source), holders: 0 }));
     held.holders++;
     return held.copy;
   }
@@ -129,7 +123,33 @@ export class SharedCopies {
     if (--held.holders > 0) return false;
     this.held.delete(source);
     FOLLOWERS.delete(held.copy);
-    held.copy.dispose();
+    held.release();
     return this.held.size === 0;
   }
+
+  private made(source: Texture): TargetCopy {
+    const configure = (copy: Texture) => this.configure(copy, source);
+    const target = source.isRenderTargetTexture ? copyTarget?.(source, configure) : null;
+    if (target) return target;
+    const copy = followingCopy(source, configure);
+    return { copy, release: () => copy.dispose() };
+  }
+}
+
+/** Written by `sharedCopiesOf`, and cleared of a key by the release that frees its last copy. */
+const sharedCopies = new Map<string, SharedCopies>();
+
+/** The copies every holder of `key` shares: one GL texture a source and sampler state, as Godot keeps. */
+export function sharedCopiesOf(
+  key: string,
+  configure: (copy: Texture, source: Texture) => void
+): SharedCopies {
+  let copies = sharedCopies.get(key);
+  if (!copies) sharedCopies.set(key, (copies = new SharedCopies(configure)));
+  return copies;
+}
+
+/** Lets `source`'s copy in `copies` go, and drops the key once it holds none. */
+export function releaseShared(key: string, copies: SharedCopies, source: Texture): void {
+  if (copies.release(source) && sharedCopies.get(key) === copies) sharedCopies.delete(key);
 }
