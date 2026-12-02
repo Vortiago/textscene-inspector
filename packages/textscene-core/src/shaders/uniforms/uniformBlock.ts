@@ -11,7 +11,7 @@ export class BlockWords {
   readonly ints: Int32Array;
   /** Moves at each change: a buffer uploaded at another version uploads again. */
   version = 0;
-  /** Written only by `write` and `setWord`: the words past it are zero. */
+  /** Past it, zeros: a caller that writes the arrays directly never calls `write`. */
   private writtenWords = 0;
 
   constructor(readonly slots: number) {
@@ -41,7 +41,7 @@ export class BlockWords {
 
 /** The words of a slot: a `uvec4` of a uniform block, or a texel of a row texture. */
 export const SLOT_WORDS = 4;
-export const SLOT_BYTES = SLOT_WORDS * 4;
+export const SLOT_BYTES = SLOT_WORDS * Uint32Array.BYTES_PER_ELEMENT;
 
 /** The words a draw of a block reads, or null to leave the block's buffer as it is bound. */
 export type BlockWordsOf = (frame: NodeFrame) => BlockWords | null;

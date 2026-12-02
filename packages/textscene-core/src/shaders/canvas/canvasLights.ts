@@ -151,7 +151,8 @@ export function directionalLightRow(light: DirectionalLightPlacement): CanvasLig
   };
 }
 
-const LIGHT_ROW_WORDS = LIGHT_UNIFORM_BYTES / 4;
+/** One light of `light_array` in 32-bit words. */
+const LIGHT_ROW_WORDS = LIGHT_UNIFORM_BYTES / Uint32Array.BYTES_PER_ELEMENT;
 
 /** Word offsets of the members of `Light` at std430. */
 const TEXTURE_MATRIX = 0;
