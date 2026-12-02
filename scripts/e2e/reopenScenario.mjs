@@ -1,8 +1,3 @@
-/**
- * The reopen scenario of the web-app E2E gate. It moves the 3D and the 2D editor camera, opens
- * another scene, and opens each scene again in a new page load: each must open at the pose it
- * was left at, as Godot's editor state does (`editor_node.cpp:4816`).
- */
 import { CANVAS_2D_TESTIDS, findCanvas, gotoFixture, settleCanvas } from '../visual/previewServer.mjs';
 import {
   formatMatrix,
@@ -16,13 +11,12 @@ import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D, FIXTURE_3D } from './editorViewScenarios.mjs';
 import { openFixture } from './openFixture.mjs';
 
-// Longer than the previewer's quiet after the last input before it stores a pose (`STORE_DELAY_MS`,
-// 300 ms). A fixed wait, as a press already stores the pose before the move.
+// A fixed wait past STORE_DELAY_MS (300 ms): a press already stores the pose from before the move.
 const STORE_WAIT_MS = 1000;
 const DRAG_PX = 80;
-// A restored transform rebuilds the eye from its rotation, so the float32 view matrix may differ in the last bits.
+// A restored transform rebuilds the eye from its rotation, so the last float32 bits may differ.
 const MATRIX_TOLERANCE = 1e-5;
-// A restored 2D pan is rebuilt from the view centre and zoom, so it may differ from the left one in the last bits.
+// A restored pan is rebuilt from the view centre and zoom, so its last bits may differ.
 const PAN_TOLERANCE_PX = 1e-6;
 
 async function openSettled(page, baseUrl, fixture) {
@@ -63,6 +57,7 @@ function transformsClose(a, b) {
 
 const viewMatrixOf = async (page) => (await readViewProbe(page))?.matrix ?? null;
 
+/** Each scene must reopen at the pose it was left at, as Godot's editor state does (editor_node.cpp:4816). */
 export async function runReopenScenario(browser, baseUrl) {
   const { context, page, canvas, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: FIXTURE_3D,

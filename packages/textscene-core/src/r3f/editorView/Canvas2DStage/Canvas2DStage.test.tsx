@@ -82,10 +82,7 @@ function renderStage(nodes: TscnNode[] = []) {
   return { ...utils, stage, frame };
 }
 
-/**
- * Mounts the stage before it lays out, so its fit finds no area and the view stays at zoom 1 with
- * the world origin at the stage origin. The stage then takes `width` x `height`.
- */
+/** Mounted before layout, so the fit finds no area: zoom 1, the world origin at the stage origin. */
 function renderUnfitted(width: number, height: number) {
   const rendered = renderStage();
   sizeEveryElement(width, height);

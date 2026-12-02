@@ -15,11 +15,7 @@ export const VIEWPORT_MODE_STORAGE_KEY = 'tsi.viewportMode';
  * nothing is culled.
  */
 export const FRAME_ON_OPEN_STORAGE_KEY = 'tsi.frameOnOpen';
-/**
- * Whether the 2D mode opens a scene fitted to the frame, on by default. Off opens at zoom 1
- * with the frame at the stage's top-left, one canvas pixel per screen pixel, comparable to a
- * Godot render: `scripts/visual/preview/captureContext.mjs` seeds it so.
- */
+/** Off opens 2D at zoom 1 on the frame's origin, as a Godot render: captureContext.mjs seeds it. */
 export const FIT_ON_OPEN_2D_STORAGE_KEY = 'tsi.fitOnOpen2D';
 /** The helpers a session keeps. A user who hides the fog for speed keeps it hidden on the next open. */
 export const SHOW_STORAGE_KEYS = {

@@ -3,10 +3,7 @@ import { variant, type CanvasView, type NodeHandle } from '@textscene/renderer';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { readEditorPoses, writeEditorPose, type EditorCameraType, type EditorPose } from './editorPoses.js';
 
-/**
- * Each camera's pose members in write order. A projection switches the camera a transform then
- * moves, a transform keeps the orbit distance, and a zoom keeps the centre a position then moves.
- */
+/** Write order: a transform moves the camera a projection picks at its distance, a position keeps a zoom. */
 const POSE_MEMBERS: Record<EditorCameraType, readonly string[]> = {
   Camera3D: ['projection', 'distance', 'transform'],
   Camera2D: ['zoom', 'position'],
@@ -82,10 +79,7 @@ function useOpeningPose(
   }, [rootScenePath, hasScene, view, viewArea, fitOnOpen2D, openings]);
 }
 
-/**
- * Stores the current mode's pose for the open scene after each input that may have moved it. A
- * camera whose opening has not landed shows no pose of this scene, so it stores nothing.
- */
+/** Stores the open scene's pose after each input that may move it, once the camera's opening landed. */
 function useStoredPose(
   rootScenePath: string,
   view: Pick<CanvasView, 'editorCamera'> | null,
@@ -110,7 +104,7 @@ function useStoredPose(
       clearTimeout(timer);
       timer = setTimeout(store, STORE_DELAY_MS);
     };
-    // Capture, so a handler that stops the event still leaves it to this. Passive, so a wheel never waits on it.
+    // Capture, so a handler that stops the event leaves it to this. Passive, so a wheel never waits.
     const listening = { capture: true, passive: true };
     MOVE_INPUTS.forEach((input) => window.addEventListener(input, storeAfterQuiet, listening));
     // A press and a page hide store at once: each can leave the scene within the quiet of the last move.
