@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { withMeasure } from './measures.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordMeasure, withMeasure } from './measures.mjs';
 
 describe('withMeasure', () => {
   it('starts a record with the bundle size and its budget', () => {
@@ -16,5 +19,45 @@ describe('withMeasure', () => {
       sizes: { webview: 900, webPublicFirstPaint: 500 },
       budgets: { webview: 1000, webPublicFirstPaint: 600 },
     });
+  });
+
+  it('throws on a record that is not JSON', () => {
+    expect(() => withMeasure('{', 'webview', 900, 1000)).toThrow(SyntaxError);
+  });
+});
+
+describe('recordMeasure', () => {
+  let dir;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'measures-'));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    rmSync(dir, { recursive: true });
+  });
+
+  it('writes the record in a folder it creates', () => {
+    const path = join(dir, 'new', 'sizes.json');
+    vi.stubEnv('BUNDLE_SIZES_FILE', path);
+
+    recordMeasure('webview', 900, 1000);
+
+    expect(JSON.parse(readFileSync(path, 'utf8')).sizes).toEqual({ webview: 900 });
+  });
+
+  it('adds a second measure to the record', () => {
+    const path = join(dir, 'sizes.json');
+    vi.stubEnv('BUNDLE_SIZES_FILE', path);
+
+    recordMeasure('webview', 900, 1000);
+    recordMeasure('webPublicFirstPaint', 500, 600);
+
+    expect(JSON.parse(readFileSync(path, 'utf8')).sizes).toEqual({ webview: 900, webPublicFirstPaint: 500 });
+  });
+
+  it('writes nothing when no record file is set', () => {
+    vi.stubEnv('BUNDLE_SIZES_FILE', '');
+
+    expect(() => recordMeasure('webview', 900, 1000)).not.toThrow();
   });
 });

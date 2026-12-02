@@ -51,6 +51,22 @@ describe('bundleSizeComment', () => {
     expect(bundleSizeComment(smaller, BASE, 'main')).not.toContain('says in its description');
   });
 
+  it('raises nothing for a bundle the base has no budget for', () => {
+    const base = { ...BASE, budgets: { webview: BASE.budgets.webview } };
+
+    expect(bundleSizeComment(HEAD, base, 'main')).not.toContain('changes a size budget');
+  });
+
+  it('leaves out a bundle whose budget is not a number', () => {
+    const forged = { ...HEAD, budgets: { ...HEAD.budgets, webview: '[link](https://example.com)' } };
+
+    expect(bundleSizeComment(forged, BASE, 'main')).not.toContain('VS Code webview script');
+  });
+
+  it('leaves out every bundle of a measure with no budgets', () => {
+    expect(bundleSizeComment({ sizes: HEAD.sizes }, BASE, 'main')).not.toContain('| VS Code');
+  });
+
   it('says nothing about budgets when none changed', () => {
     expect(bundleSizeComment(HEAD, BASE, 'main')).not.toContain('changes a size budget');
   });
