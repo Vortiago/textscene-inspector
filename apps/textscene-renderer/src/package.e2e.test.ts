@@ -25,6 +25,7 @@ const PUBLIC_VALUE_EXPORTS = ['TscnCanvas', 'mountScene', 'openScene', 'variant'
 const PUBLIC_TYPE_EXPORTS = [
   'CameraState',
   'CanvasView',
+  'EditorCameraNode',
   'NodeHandle',
   'ResourceProvider',
   'Scene',

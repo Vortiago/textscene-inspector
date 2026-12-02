@@ -17,7 +17,7 @@ export function PreviewSceneReset({ scene }: { scene: Scene }) {
     if (last === null || sceneGraph === null || last === sceneGraph) return;
     select?.(null);
     collapseRows();
-    // The old scene's Camera3D is gone. Ending the preview lets FrameOnOpen frame the new scene.
+    // The old scene's Camera3D is gone. Ending the preview lets the scene opening frame the new scene.
     endCameraPreview?.();
   }, [sceneGraph, select, collapseRows, endCameraPreview]);
   return null;

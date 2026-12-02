@@ -80,7 +80,7 @@ export async function captureScene(pageState, baseUrl, scene) {
       const reason = `select target not found in tree: ${scene.select}`;
       return { buffer: null, reason: withFailedRequests(reason, diagnostics) };
     }
-    // A click before FrameOnOpen's last timer lets the fit widen for the new gizmo, so wait them out.
+    // A click before useFrameOnOpen's last timer lets the fit widen for the new gizmo, so wait them out.
     await page.waitForTimeout(FIT_QUIESCENCE_MS);
     await row.click();
     // `.click()` hovers the row first and leaves its hover highlight on, so the pointer moves off

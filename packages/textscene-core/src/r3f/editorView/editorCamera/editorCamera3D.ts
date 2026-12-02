@@ -73,6 +73,7 @@ export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
     },
     pose: () => handle.pose(),
     scene: canvas.rootScene,
+    subscribe: (listener) => handle.onPoseChange(listener),
     setPose(pose) {
       handle.setPose(pose as EditorPose);
       canvas.invalidate();

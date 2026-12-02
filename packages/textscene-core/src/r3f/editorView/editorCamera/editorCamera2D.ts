@@ -28,6 +28,8 @@ export interface Camera2DStage {
   /** Fits the frame to the stage, the view a scene opens at before a host writes another. */
   reset(): void;
   scenePath(): string;
+  /** Calls `listener` after each change of the view. Returns the removal. */
+  subscribe(listener: () => void): () => void;
 }
 
 /** `position` is the canvas point at the stage's centre, as a centred Camera2D's is (camera_2d.cpp:162). */
@@ -101,6 +103,7 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
     },
     pose: () => stage.view(),
     scene: stage.scenePath,
+    subscribe: stage.subscribe,
     setPose(pose) {
       stage.restoreView(pose as StageView);
     },

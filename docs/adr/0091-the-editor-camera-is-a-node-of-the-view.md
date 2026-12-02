@@ -49,6 +49,9 @@ pose. The previewer stores each scene's pose and writes it back when the scene o
 - The 2D camera is our own node: Godot's 2D editor has none.
 - A `position` write on the 3D camera keeps it looking at its orbit point, as the editor cursor
   does, so the basis turns. `Node3D.position` keeps the basis. A `transform` write sets both.
+- The node is an `EditorCameraNode`: `treeEntered()` resolves once a stage binds, and
+  `observe(listener)` hears each change of the pose. A host that keeps a pose per scene writes it
+  after the first and stores it on the second, with no guess from input events or reads.
 - `isInsideTree()` is true while the mode's stage is mounted: Godot's editor camera is a child of
   its viewport, inside the editor's tree but outside the edited scene.
 - Godot saves the editor camera's pose per scene in the editor's own settings, not in the scene

@@ -499,6 +499,22 @@ describe('<Canvas2DStage>', () => {
     expect(screen.getByTestId('canvas-2d-frame').style.transform).toBe('translate(400px, 300px) scale(1)');
   });
 
+  it('tells an observer of the 2D camera node when a drag pans the view', async () => {
+    render(
+      <ViewCameras>
+        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+      </ViewCameras>
+    );
+    let moves = 0;
+    cameras.of('2D')!.observe(() => (moves += 1));
+    const stage = screen.getByLabelText('2D canvas');
+
+    fireEvent.pointerDown(stage, { button: 0, clientX: 10, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(stage, { clientX: 45, clientY: 80, pointerId: 1 });
+
+    expect(moves).toBe(1);
+  });
+
   it('refuses a method the 2D editor camera lacks', async () => {
     render(
       <ViewCameras>

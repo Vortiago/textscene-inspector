@@ -2,22 +2,22 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
 import type { CanvasView, SceneValue } from '@textscene/renderer';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
-import type { HeardStatusStore } from './previewViewStatus.js';
-import { usePreviewCamera } from './previewCamera.js';
-import { hasEditorPose } from '../PoseOnOpen/editorPoses.js';
+import type { HeardStatusStore } from '../TscnPreviewShell/previewViewStatus.js';
+import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 
 // The visual harness clicks for a `-selected` capture only after the last one.
 const FIT_DELAYS_MS = [150, 500, 1100];
 
 interface FrameOnOpenProps {
   rootScenePath: string;
-  hasScene: boolean;
+  /** False with no scene, or for a scene that opens at the pose it was left at. */
+  canFrame: boolean;
   view: Pick<CanvasView, 'editorCamera'> | null;
   heard: HeardStatusStore;
 }
 
 /** Opt-in: Godot opens each scene at a fixed orbit and frames only on F (node_3d_editor_plugin.h:420-426). */
-export function FrameOnOpen({ rootScenePath, hasScene, view, heard }: FrameOnOpenProps) {
+export function useFrameOnOpen({ rootScenePath, canFrame, view, heard }: FrameOnOpenProps) {
   const { mode, frameOnOpen } = useViewportMode();
   // A return to the 3D mode finds the camera where it was left, as in Godot, so it frames no scene twice.
   const framedRoot = useRef<string | null>(null);
@@ -32,11 +32,9 @@ export function FrameOnOpen({ rootScenePath, hasScene, view, heard }: FrameOnOpe
     isPreviewing.current = previewed !== null;
   }, [previewed]);
 
-  const isFraming = frameOnOpen && hasScene && mode === '3D' && view !== null;
+  const isFraming = frameOnOpen && canFrame && mode === '3D' && view !== null;
   useEffect(() => {
     if (!isFraming) return undefined;
-    // A scene left at a pose opens at it, as Godot's does: framing is for a scene first seen.
-    if (hasEditorPose(rootScenePath, 'Camera3D')) return undefined;
     // The camera of the mode this effect ran in, as the getter follows a later switch.
     const camera = view.editorCamera;
     if (!camera) return undefined;
@@ -69,7 +67,7 @@ export function FrameOnOpen({ rootScenePath, hasScene, view, heard }: FrameOnOpe
     };
     if (!isFramed) {
       if (camera.isInsideTree()) startTimers();
-      else camera.get('transform').then(startTimers, warnOfCameraFailure);
+      else camera.treeEntered().then(startTimers, warnOfCameraFailure);
     }
 
     // Each settle that ends a load fits, as one can precede an instanced `.glb` load. A write never does.
@@ -98,8 +96,6 @@ export function FrameOnOpen({ rootScenePath, hasScene, view, heard }: FrameOnOpe
       stopHearing();
     };
   }, [rootScenePath, isFraming, view, heard]);
-
-  return null;
 }
 
 function samePose(a: SceneValue | null, b: SceneValue): boolean {

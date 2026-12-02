@@ -9,6 +9,7 @@ import './nodes/index.js';
 
 export { openScene, type Scene } from '../scene/openScene.js';
 export type { NodeHandle } from '../scene/nodeHandle.js';
+export type { EditorCameraNode } from './editorView/editorCamera/editorCameras.js';
 export type { CameraState } from '../scene/viewportCameras.js';
 export type { SceneFailure, SceneFile, SceneFileFailure, SceneFileState } from '../scene/sceneFiles.js';
 export { variant, type SceneValue, type Variant } from '../scene/variant.js';

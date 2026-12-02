@@ -260,7 +260,7 @@ describe('the app ids and keys a harness copies match the app', () => {
   });
 
   it('matches the start of the key each scene’s editor pose is stored under', async () => {
-    const poses = await import('../../packages/textscene-previewer/src/PoseOnOpen/editorPoses.ts');
+    const poses = await import('../../packages/textscene-previewer/src/SceneOpening/editorPoses.ts');
     expect(poses.editorPoseStorageKey('res://level.tscn')).toBe(
       `${EDITOR_POSE_STORAGE_PREFIX}res://level.tscn`
     );

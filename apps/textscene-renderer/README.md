@@ -476,6 +476,11 @@ await view.editorCamera?.call('reset');
   camera, so this call frames any Camera2D. `call('reset')` fits the frame to the view, as each scene
   opens.
 
+`view.editorCamera` is an `EditorCameraNode`: a `NodeHandle` with two more members.
+`treeEntered()` resolves once the stage of its mode is mounted, as Godot's `tree_entered`, so a
+write after it lands on the stage's own opening view. `observe(listener)` calls `listener` after
+each change of the pose, from a gesture, a key or a write, and returns the removal.
+
 To keep a pose per scene, as Godot does in its editor settings, read `transform`, `projection` and
 `distance`, or `position` and `zoom`, and write them back when the scene opens again. Write
 `projection` and `distance` before `transform`, which keeps the orbit distance.

@@ -188,6 +188,7 @@ export function Canvas2DStage({
         cameraViewOf: (livePath) => cameraViewOf.read(livePath),
         reset: () => latestFit.current(),
         scenePath: () => openScenePath.current,
+        subscribe: viewStore.subscribe,
       }),
       [moveView, applyView, cameraViewOf, viewStore]
     )

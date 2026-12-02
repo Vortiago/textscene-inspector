@@ -55,6 +55,8 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
   private readonly perspectiveCamera: THREE.PerspectiveCamera;
   private orthographicCamera: THREE.OrthographicCamera | null = null;
   private aspect = 1;
+  /** Written only by `onPoseChange`: each hears every pose change. */
+  private readonly poseListeners = new Set<() => void>();
 
   constructor(
     camera: R3FCamera,
@@ -132,6 +134,7 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
     }
     this.applyProjection(cursor);
     this.camera.updateMatrixWorld();
+    this.poseChanged();
   }
 
   /**
@@ -146,6 +149,17 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
     }
     this.applyProjection(cursor);
     this.camera.updateMatrixWorld();
+    this.poseChanged();
+  }
+
+  /** Calls `listener` after each move of the camera, a gesture's or a write's. Returns the removal. */
+  onPoseChange(listener: () => void): () => void {
+    this.poseListeners.add(listener);
+    return () => void this.poseListeners.delete(listener);
+  }
+
+  private poseChanged(): void {
+    this.poseListeners.forEach((listener) => listener());
   }
 
   /**

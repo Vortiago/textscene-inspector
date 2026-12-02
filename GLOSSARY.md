@@ -833,7 +833,7 @@ _Avoid_: "camera state". "orbit target" for the whole cursor.
 The view's own camera node in an editor mode: a Camera3D in 3D, which the **Editor cursor** drives, and a Camera2D in 2D. It is never in the scene, so no gesture moves an authored camera. A host reaches it as `view.editorCamera` (ADR-0091).
 _Avoid_: "default camera", "orbit camera".
 
-**Editor pose** (`packages/textscene-previewer/src/PoseOnOpen/`):
+**Editor pose** (`packages/textscene-previewer/src/SceneOpening/`):
 The pose an **Editor camera** was left at in one scene: `transform`, `projection` and the orbit `distance` in 3D, `position` and `zoom` in 2D. The previewer stores it per scene and writes it back when the scene opens, as Godot's editor state does (`editor_node.cpp:4816`). A scene with none opens at Godot's fixed orbit in 3D, and fitted to the frame in 2D.
 _Avoid_: "camera state", "saved view".
 

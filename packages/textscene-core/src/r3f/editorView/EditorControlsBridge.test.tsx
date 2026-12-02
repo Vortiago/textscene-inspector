@@ -120,6 +120,17 @@ describe('<EditorControlsBridge>', () => {
     expect(handle.target.toArray().map((n) => Math.round(n * 1e6) / 1e6)).toEqual([2, 3, 9 - distance]);
   });
 
+  it('tells an observer of the camera node when a write or a reset moves the eye', async () => {
+    const { camera } = await mountBridgedControls();
+    let moves = 0;
+    camera.observe(() => (moves += 1));
+
+    await camera.set('transform', variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 9)'));
+    await camera.call('reset');
+
+    expect(moves).toBeGreaterThanOrEqual(2);
+  });
+
   // node_3d_editor_plugin.cpp:4828
   it('gives the orbit distance, as Godot keeps it in its editor state', async () => {
     const { camera, get } = await mountBridgedControls();

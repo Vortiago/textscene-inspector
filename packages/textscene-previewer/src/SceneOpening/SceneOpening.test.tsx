@@ -1,16 +1,20 @@
-import { act, fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { variant, type SceneValue, type ViewportMode } from '@textscene/renderer';
 import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportModeContext';
 import { fakeEditorCameras, type CameraBacking } from '../testing/editorCameras.testkit';
-import { readEditorPoses, writeEditorPose } from './editorPoses';
-import { PoseOnOpen, STORE_DELAY_MS } from './PoseOnOpen';
+import { useHeardStatus } from '../TscnPreviewShell/previewViewStatus';
+import { readEditorPoses, writeEditorPose, type EditorCameraType, type EditorPose } from './editorPoses';
+import { SceneOpening } from './SceneOpening';
+import { STORE_DELAY_MS } from './useStoredPose';
 
 const LEVEL = 'res://level.tscn';
 const MENU = 'res://menu.tscn';
 const LEFT_3D = { projection: 1, distance: 12, transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 2, 9)' };
 const LEFT_2D = { zoom: 'Vector2(2, 2)', position: 'Vector2(40, 30)' };
 const VIEW_AREA = { width: 800, height: 600 };
+/** Longer than the last frame-on-open timer (1100 ms). */
+const PAST_LAST_FIT_MS = 2000;
 
 /** A camera that keeps what it is told, and lists each write and call in order. */
 function recordingBacking(initial: Record<string, SceneValue>) {
@@ -31,14 +35,21 @@ function recordingBacking(initial: Record<string, SceneValue>) {
   return { backing, writes, values };
 }
 
-async function mount({ mode = '3D' as ViewportMode, fitOnOpen2D = true, is2DBound = true } = {}) {
+async function mount({
+  mode = '3D' as ViewportMode,
+  fitOnOpen2D = true,
+  is2DBound = true,
+  frameOnOpen = false,
+} = {}) {
   const cameras = fakeEditorCameras();
+  const heard = renderHook(useHeardStatus).result.current;
   const camera3D = recordingBacking({
     projection: 0,
     distance: 4,
     transform: variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)'),
   });
   const camera2D = recordingBacking({ zoom: variant('Vector2(1, 1)'), position: variant('Vector2(0, 0)') });
+  const cameraOf = { Camera3D: camera3D, Camera2D: camera2D };
   cameras.bind('Camera3D', camera3D.backing);
   const bind2D = () => cameras.bind('Camera2D', camera2D.backing);
   if (is2DBound) bind2D();
@@ -53,14 +64,15 @@ async function mount({ mode = '3D' as ViewportMode, fitOnOpen2D = true, is2DBoun
   let view = viewOf(mode);
   let openScene = LEVEL;
   const shell = () => (
-    <ViewportModeProvider initialMode={mode}>
+    <ViewportModeProvider initialMode={mode} initialFrameOnOpen={frameOnOpen}>
       <ModeProbe />
-      <PoseOnOpen
+      <SceneOpening
         rootScenePath={openScene}
         hasScene
         view={view}
         viewArea={viewArea}
         fitOnOpen2D={fitOnOpen2D}
+        heard={heard}
       />
     </ViewportModeProvider>
   );
@@ -91,12 +103,15 @@ async function mount({ mode = '3D' as ViewportMode, fitOnOpen2D = true, is2DBoun
         view = viewOf(mode);
         rerender(shell());
       }),
-    /** A release of the pointer after a drag, then the quiet that stores the pose. */
-    releasePointer: () =>
+    /** A move the user makes through the stage, which tells the camera's observers. */
+    move: (type: EditorCameraType, pose: EditorPose) =>
       act(async () => {
-        fireEvent.pointerUp(window);
-        await vi.advanceTimersByTimeAsync(STORE_DELAY_MS);
+        Object.entries(pose).forEach(([member, value]) =>
+          cameraOf[type].values.set(member, typeof value === 'string' ? variant(value) : value)
+        );
+        cameras.moved(type);
       }),
+    wait: (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms))),
   };
 }
 
@@ -109,7 +124,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-describe('PoseOnOpen', () => {
+describe('SceneOpening', () => {
   // editor_node.cpp:4816
   it('opens a scene at the 3D pose it was left at', async () => {
     writeEditorPose(LEVEL, 'Camera3D', LEFT_3D);
@@ -126,36 +141,54 @@ describe('PoseOnOpen', () => {
     expect(camera3D.writes).toEqual(['reset()']);
   });
 
-  it('stores the 3D pose once the user lets go of the camera', async () => {
-    const { camera3D, releasePointer } = await mount();
-    camera3D.values.set('transform', variant(LEFT_3D.transform));
-    camera3D.values.set('projection', 1);
-    camera3D.values.set('distance', 12);
+  it('stores the 3D pose once the camera rests after a move', async () => {
+    const { move, wait } = await mount();
+    await move('Camera3D', LEFT_3D);
 
-    await releasePointer();
+    await wait(STORE_DELAY_MS);
 
     expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
   });
 
+  it('stores nothing while the camera still moves', async () => {
+    const { move, wait } = await mount();
+    await move('Camera3D', LEFT_3D);
+
+    await wait(STORE_DELAY_MS - 1);
+
+    expect(readEditorPoses(LEVEL)).toEqual({});
+  });
+
   it('stores the pose of a move the user leaves the scene within the quiet of', async () => {
-    const { camera3D, open } = await mount();
-    camera3D.values.set('transform', variant(LEFT_3D.transform));
-    await act(async () => {
-      fireEvent.pointerUp(window);
-      fireEvent.pointerDown(window);
-    });
+    const { move, open } = await mount();
+    await move('Camera3D', LEFT_3D);
 
     await open(MENU);
 
-    expect(readEditorPoses(LEVEL).Camera3D?.transform).toBe(LEFT_3D.transform);
+    expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
+  });
+
+  it('stores the pose of a move the page is hidden within the quiet of', async () => {
+    const { move } = await mount();
+    await move('Camera3D', LEFT_3D);
+
+    fireEvent(window, new Event('pagehide'));
+
+    expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
+  });
+
+  it('stores no pose of the opening’s own writes', async () => {
+    const { wait } = await mount({ mode: '2D', fitOnOpen2D: false });
+
+    await wait(STORE_DELAY_MS);
+
+    expect(readEditorPoses(LEVEL)).toEqual({});
   });
 
   it('opens a scene again at the pose it was left at', async () => {
-    const { camera3D, releasePointer, open } = await mount();
-    camera3D.values.set('transform', variant(LEFT_3D.transform));
-    camera3D.values.set('projection', 1);
-    camera3D.values.set('distance', 12);
-    await releasePointer();
+    const { camera3D, move, wait, open } = await mount();
+    await move('Camera3D', LEFT_3D);
+    await wait(STORE_DELAY_MS);
     await open(MENU);
     camera3D.writes.length = 0;
 
@@ -242,12 +275,28 @@ describe('PoseOnOpen', () => {
 
   it('stores the 2D pose under the 2D camera, beside the 3D one', async () => {
     writeEditorPose(LEVEL, 'Camera3D', LEFT_3D);
-    const { camera2D, releasePointer } = await mount({ mode: '2D' });
-    camera2D.values.set('zoom', variant(LEFT_2D.zoom));
-    camera2D.values.set('position', variant(LEFT_2D.position));
+    const { move, wait } = await mount({ mode: '2D' });
+    await move('Camera2D', LEFT_2D);
 
-    await releasePointer();
+    await wait(STORE_DELAY_MS);
 
     expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D, Camera2D: LEFT_2D });
+  });
+
+  it('frames a scene first seen when the user asks for it', async () => {
+    const { camera3D, wait } = await mount({ frameOnOpen: true });
+
+    await wait(PAST_LAST_FIT_MS);
+
+    expect(camera3D.writes).toContain('focus()');
+  });
+
+  it('frames no scene that opens at the pose it was left at', async () => {
+    writeEditorPose(LEVEL, 'Camera3D', LEFT_3D);
+    const { camera3D, wait } = await mount({ frameOnOpen: true });
+
+    await wait(PAST_LAST_FIT_MS);
+
+    expect(camera3D.writes).not.toContain('focus()');
   });
 });
