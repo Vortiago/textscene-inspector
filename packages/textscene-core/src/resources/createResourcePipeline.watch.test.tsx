@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { act } from '@testing-library/react';
 import { createTextureFromBuffer } from './formats/image/textureProcessing';
 import { createResourcePipeline } from './createResourcePipeline';
-import { EditableProvider, expectShown, mountProbe } from './testing/hotReloadHarness';
+import { EditableProvider } from '@textscene/dev-kit';
+import { expectShown, mountProbe } from './testing/hotReloadHarness';
 
 vi.mock('./formats/image/textureProcessing', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./formats/image/textureProcessing')>();

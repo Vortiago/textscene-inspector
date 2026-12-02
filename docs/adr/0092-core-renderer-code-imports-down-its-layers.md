@@ -51,4 +51,6 @@ higher layer. A test, a testkit and a `testing/` folder mount any layer, so the 
   (`packages/textscene-previewer/`), above every layer. It imports the renderer entry
   `@textscene/renderer`, the engine facts of `@textscene/core/godot` and `@textscene/utils`. Its
   one other import of core is `@textscene/core/animationTransport`, which #1532 removes. Its ESLint
-  block refuses any other import of core, and a relative path out of the package.
+  block refuses any other import of core, and a relative path out of the package, in its tests too.
+  A test adds only `@textscene/dev-kit`, and runs in the view's test environment, the setup file
+  `@textscene/core/viewTestSetup`.

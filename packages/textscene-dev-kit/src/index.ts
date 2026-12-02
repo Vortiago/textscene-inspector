@@ -19,4 +19,5 @@ export {
 } from './languageFeatureAnswers';
 export type { CursorSpec, FileRange, LanguageFeatureAnswers, RangeTuple } from './languageFeatureAnswers';
 export { extractMediaBlock, mediaQueries, stripMediaBlocks } from './cssSource';
-export { settleLazyImports, trackedLoads } from './lazyImports';
+export { EditableProvider } from './editableProvider';
+export { fileBytes } from './fileBytes';

@@ -11,6 +11,7 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '../..'); // .../src
+const previewerSrc = resolve(src, '../../textscene-previewer/src');
 
 /**
  * Files whose comparison is about a value that is not a boolean slot, the one case a raw comparison is right. Each is a
@@ -18,6 +19,7 @@ const src = resolve(dirname(fileURLToPath(import.meta.url)), '../..'); // .../sr
  * `1` would make every scalar track a constant `true`, and a BBCode option the engine matches as text.
  */
 const NOT_A_BOOL_SLOT: Record<string, string> = {
+  '../../textscene-previewer/src/SceneTreeViewer/SceneTreeViewer.tsx': 'aria-expanded, a DOM attribute',
   'nodes/animation/animationplayer/keyframeValues.ts': 'an untyped Variant keyframe value',
   'godot/variant/variantBool.ts': 'the definition itself',
   'godot/variant/strToVar.ts':
@@ -40,12 +42,17 @@ function sourceFiles(dir: string = src, prefix = ''): string[] {
   return found;
 }
 
+/** Core's and the previewer's production files, relative to core's `src`. */
+function scannedFiles(): string[] {
+  return [...sourceFiles(), ...sourceFiles(previewerSrc, '../../textscene-previewer/src/')];
+}
+
 /** `=== 'true'` and its three siblings, the shapes that read the text directly. */
 const RAW_COMPARISON = /(?:===|!==)\s*'(?:true|false)'/;
 
 describe('boolean properties are read through the engine conversion', () => {
   it('finds no raw text comparison outside the allowlist', () => {
-    const offenders = sourceFiles()
+    const offenders = scannedFiles()
       .filter((file) => !(file in NOT_A_BOOL_SLOT))
       .filter((file) => RAW_COMPARISON.test(readFileSync(resolve(src, file), 'utf8')));
 
@@ -63,9 +70,9 @@ describe('boolean properties are read through the engine conversion', () => {
   it('sweeps a population that cannot quietly empty', () => {
     // The filter above is a path match, so a moved file would silently drop out
     // of the scan rather than failing it.
-    expect(sourceFiles().length).toBeGreaterThan(800);
+    expect(scannedFiles().length).toBeGreaterThan(800);
     for (const file of Object.keys(NOT_A_BOOL_SLOT)) {
-      expect(sourceFiles(), `allowlisted ${file} is no longer a source file`).toContain(file);
+      expect(scannedFiles(), `allowlisted ${file} is no longer a source file`).toContain(file);
     }
   });
 

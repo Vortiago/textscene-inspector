@@ -405,7 +405,7 @@ export default [
 
   // The previewer reads core only through its entries (ADR-0092), in its tests too.
   {
-    files: ['packages/textscene-previewer/src/**/*.{ts,tsx}', 'packages/textscene-previewer/test-setup.ts'],
+    files: ['packages/textscene-previewer/src/**/*.{ts,tsx}'],
     rules: {
       'no-restricted-imports': restrictedImports(
         [previewerEntriesOnly('!@textscene/dev-kit')],
@@ -571,7 +571,7 @@ export default [
       '**/*.spec.tsx',
       '**/*.testkit.ts',
       '**/*.testkit.tsx',
-      '**/test-setup.ts',
+      '**/*test-setup.ts',
     ],
     languageOptions: {
       parser: tsparser,

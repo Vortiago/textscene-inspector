@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseBinaryResource } from '../formats/binaryresource/parse';
 import { FOUR_POINTS, SH_OF_FOUR } from '../testing/probeDataFixture';
-import { fileBytes } from '../testing/fileBytes';
+import { fileBytes } from '@textscene/dev-kit';
 import { scenesDir } from '../../parser/testing/parserKit';
 import { resolve } from 'node:path';
 import { probeEdgeSegments, readCaptureProbes, type CaptureProbes } from './captureProbes';

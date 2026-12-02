@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { openScene } from '../scene/openScene';
-import { EditableProvider } from '../resources/testing/hotReloadHarness';
+import { EditableProvider } from '@textscene/dev-kit';
 import { NOISE_PIXEL_CASES } from '../resources/textures/noisetexture2d/pixelCases.testkit';
 import { FakeWorker } from '../workers/fakeWorker.testkit';
 import { resourcePipelineOf, useSceneLoader } from './sceneResourcePipeline';

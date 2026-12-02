@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { fileBytes } from '../testing/fileBytes.testkit';
+import { fileBytes } from '@textscene/dev-kit';
 import { expandAllRows, renderSceneTree, rowAt, rowPaths, type TreeFiles } from './sceneTree.testkit';
 
 /** Rig, its mesh Torso, and Arm below Torso. */

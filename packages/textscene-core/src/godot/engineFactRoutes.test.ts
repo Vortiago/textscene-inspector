@@ -13,10 +13,11 @@ import { TRIVIA } from '@textscene/dev-kit';
 import { isProductionSource, walkSources } from '../r3f/testing/sourceScan';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const previewerSrcDir = resolve(srcDir, '../../textscene-previewer/src');
 
-/** Every production `.ts` and `.tsx` file under `srcDir`, relative to it, with `/` separators. */
+/** Every production file of core and the previewer, relative to core's `src`, with `/` separators. */
 function sourceFiles(): string[] {
-  return walkSources([srcDir], isProductionSource).map(({ file }) =>
+  return walkSources([srcDir, previewerSrcDir], isProductionSource).map(({ file }) =>
     relative(srcDir, file).split(sep).join('/')
   );
 }
@@ -230,6 +231,7 @@ describe('src/godot is the one route to an engine fact', () => {
   it('finds the source files, so the sweeps cannot pass vacuously', () => {
     expect(files).toContain('godot/math/math.ts');
     expect(files).toContain('linter/validators/commonValidators.ts');
+    expect(files).toContain('../../textscene-previewer/src/NodeDetailsPanel/formatters/index.ts');
   });
 
   /** One violation per re-export in `file` that reaches a file under godot/. */

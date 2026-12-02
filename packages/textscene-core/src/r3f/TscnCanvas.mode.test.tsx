@@ -114,9 +114,9 @@ describe('<TscnCanvas> mode', () => {
     render(<TscnCanvas scene={scene} mode="2D" />);
     await screen.findByTestId('stage-2d');
 
-    act(() => scene.setSource(`${SCENE_2D}\n[node name="Added" type="Control" parent="."]\n`));
+    act(() => scene.setSource(SCENE_2D.replace('name="Menu"', 'name="Edited"')));
 
-    await waitFor(() => expect(screen.getByTestId('stage-2d').dataset.roots).toBe('Menu'));
+    await waitFor(() => expect(screen.getByTestId('stage-2d').dataset.roots).toBe('Edited'));
     expect(screen.getByTestId('stage-2d').dataset.path).toBe('res://ui/menu.tscn');
   });
 

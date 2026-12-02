@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
-import { fileBytes } from '../testing/fileBytes.testkit';
+import { fileBytes } from '@textscene/dev-kit';
 import { renderInspector } from './inspector.testkit';
 
 const LAMP = `[gd_scene format=3]

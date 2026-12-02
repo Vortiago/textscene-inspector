@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import '../r3f/sceneLiveTree.js';
-import { fileBytes } from '../resources/testing/fileBytes';
+import { fileBytes } from '@textscene/dev-kit';
 import { openScene, type Scene } from './openScene';
 import type { SceneValue } from './variant';
 

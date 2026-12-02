@@ -16,7 +16,6 @@
   "references": [],
   "include": [
     "src/**/*",
-    "test-setup.ts",
     "../textscene-core/src/fastnoise-lite.d.ts",
     "../textscene-core/src/wawoff2.d.ts",
     "../textscene-core/src/workers/textureWorkerSource.d.ts"

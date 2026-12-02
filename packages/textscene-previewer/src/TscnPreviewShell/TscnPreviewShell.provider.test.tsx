@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ComponentProps } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { TextShell } from './TscnPreviewShell.testkit';
-import { EditableProvider } from '../testing/editableProvider.testkit';
+import { EditableProvider } from '@textscene/dev-kit';
 
 const HUD_PATH = 'res://hud.tscn';
 

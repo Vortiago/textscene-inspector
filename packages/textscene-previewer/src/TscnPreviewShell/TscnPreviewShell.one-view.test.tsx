@@ -7,13 +7,13 @@ vi.mock('@textscene/renderer', async (importOriginal) => {
   const original = await importOriginal<typeof import('@textscene/renderer')>();
   return {
     ...original,
-    openScene: vi.fn(original.openScene),
     TscnCanvas: ({ mode, scene }: { mode?: string; scene?: unknown }) => (
       <div data-testid="view" data-mode={mode ?? '3D'} data-has-scene={String(scene !== undefined)} />
     ),
   };
 });
 
+import { TscnPreviewShell } from './TscnPreviewShell';
 import { TextShell } from './TscnPreviewShell.testkit';
 
 const SCENE = `[gd_scene format=3]
@@ -36,10 +36,11 @@ describe('<TextShell> one view for every mode', () => {
     expect(views()[0]?.dataset.hasScene).toBe('true');
   });
 
-  it('opens no second scene in the 2D mode', async () => {
-    vi.mocked(openScene).mockClear();
-    render(<TextShell panelId="one-open" content={SCENE} initialViewportMode="2D" />);
+  it('never sets the text in the 2D mode, so the scene parses it once', async () => {
+    const scene = openScene({ source: SCENE, provider: { loadResource: async () => null } });
+    const setSource = vi.spyOn(scene, 'setSource');
+    render(<TscnPreviewShell panelId="one-parse" scene={scene} initialViewportMode="2D" />);
     await screen.findAllByText('Root');
-    expect(openScene).toHaveBeenCalledTimes(1);
+    expect(setSource).not.toHaveBeenCalled();
   });
 });
