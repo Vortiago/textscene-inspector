@@ -1,3 +1,4 @@
+import type * as THREE from 'three';
 import { parsedShader, type ParsedShader, type ShaderOptions } from '../language/parseShader.js';
 import { computePasses } from '../template/compute/computePasses.js';
 import type { ElementTarget } from '../template/compute/elementPasses.js';
@@ -26,6 +27,8 @@ const WITHOUT_SUB_EMITTER: ReadonlyMap<string, boolean> = new Map([
 /** A process shader as the point pass of one step, drawn once for each texel of a particle. */
 export interface TranspiledParticles {
   readonly draw: ComputeDraw;
+  /** Points every draw at the row texture of the process that steps next. */
+  readonly bindRows: (rows: THREE.Texture) => void;
   /** Where each particle's element lies in the row texture the draw writes. */
   readonly element: ElementTarget;
   /** The words of one `FrameParams` of `frame_history`, as the template lays it out. */
@@ -66,12 +69,23 @@ export function transpileParsedParticles(
     throw new Error(
       `expected the particles template to write its own particle, got a ${pass?.target.kind} pass`
     );
+  const draw = emitComputePass(pass, new Map(parameterValues));
   return {
-    draw: emitComputePass(pass, new Map(parameterValues)),
+    draw,
+    bindRows: rowBinding(draw, pass.target),
     element: pass.target,
     frameWords: structWords(structLayout(stage, 'FrameParams')),
     parameters,
     particleLayout: particleLayoutOf(structLayout(stage, 'ParticleData')),
+  };
+}
+
+// One read for the draw, pointed at the next process: a read added each step would run at every later draw.
+function rowBinding(draw: ComputeDraw, element: ElementTarget): (rows: THREE.Texture) => void {
+  let bound: THREE.Texture | null = null;
+  draw.buffers.get(element.buffer)!.readEachDraw(() => bound as THREE.DataTexture | null);
+  return (rows) => {
+    bound = rows;
   };
 }
 

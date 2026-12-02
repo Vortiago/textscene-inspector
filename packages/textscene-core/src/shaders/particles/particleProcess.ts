@@ -78,9 +78,7 @@ export class ParticleProcess {
 
   // Bound each step, as two processes of one shader share its draw.
   private bindRows(draw: ComputeDraw): void {
-    draw.buffers
-      .get(this.element.buffer)!
-      .readEachDraw(() => this.current.texture as unknown as THREE.DataTexture);
+    this.particles.bindRows(this.current.texture);
     (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(
       ROW_TEXELS,
       this.current.height
