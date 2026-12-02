@@ -4,7 +4,7 @@ import type { CanvasView, SceneValue } from '@textscene/renderer';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import type { HeardStatusStore } from './previewViewStatus.js';
 import { usePreviewCamera } from './previewCamera.js';
-import { readEditorPoses } from '../PoseOnOpen/editorPoses.js';
+import { hasEditorPose } from '../PoseOnOpen/editorPoses.js';
 
 // The visual harness clicks for a `-selected` capture only after the last one.
 const FIT_DELAYS_MS = [150, 500, 1100];
@@ -36,7 +36,7 @@ export function FrameOnOpen({ rootScenePath, hasScene, view, heard }: FrameOnOpe
   useEffect(() => {
     if (!isFraming) return undefined;
     // A scene left at a pose opens at it, as Godot's does: framing is for a scene first seen.
-    if (readEditorPoses(rootScenePath).Camera3D) return undefined;
+    if (hasEditorPose(rootScenePath, 'Camera3D')) return undefined;
     // The camera of the mode this effect ran in, as the getter follows a later switch.
     const camera = view.editorCamera;
     if (!camera) return undefined;

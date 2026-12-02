@@ -8,7 +8,7 @@ import { PoseOnOpen, STORE_DELAY_MS } from './PoseOnOpen';
 
 const LEVEL = 'res://level.tscn';
 const MENU = 'res://menu.tscn';
-const LEFT_3D = { projection: 1, transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 2, 9)' };
+const LEFT_3D = { projection: 1, distance: 12, transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 2, 9)' };
 const LEFT_2D = { zoom: 'Vector2(2, 2)', position: 'Vector2(40, 30)' };
 const VIEW_AREA = { width: 800, height: 600 };
 
@@ -35,6 +35,7 @@ async function mount({ mode = '3D' as ViewportMode, fitOnOpen2D = true, is2DBoun
   const cameras = fakeEditorCameras();
   const camera3D = recordingBacking({
     projection: 0,
+    distance: 4,
     transform: variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)'),
   });
   const camera2D = recordingBacking({ zoom: variant('Vector2(1, 1)'), position: variant('Vector2(0, 0)') });
@@ -109,7 +110,7 @@ describe('PoseOnOpen', () => {
 
     const { camera3D } = await mount();
 
-    expect(camera3D.writes).toEqual([`projection=1`, `transform=${LEFT_3D.transform}`]);
+    expect(camera3D.writes).toEqual([`projection=1`, `distance=12`, `transform=${LEFT_3D.transform}`]);
   });
 
   // editor_data.cpp:332-335
@@ -123,6 +124,7 @@ describe('PoseOnOpen', () => {
     const { camera3D, releasePointer } = await mount();
     camera3D.values.set('transform', variant(LEFT_3D.transform));
     camera3D.values.set('projection', 1);
+    camera3D.values.set('distance', 12);
 
     await releasePointer();
 
@@ -133,13 +135,14 @@ describe('PoseOnOpen', () => {
     const { camera3D, releasePointer, open } = await mount();
     camera3D.values.set('transform', variant(LEFT_3D.transform));
     camera3D.values.set('projection', 1);
+    camera3D.values.set('distance', 12);
     await releasePointer();
     await open(MENU);
     camera3D.writes.length = 0;
 
     await open(LEVEL);
 
-    expect(camera3D.writes).toEqual([`projection=1`, `transform=${LEFT_3D.transform}`]);
+    expect(camera3D.writes).toEqual([`projection=1`, `distance=12`, `transform=${LEFT_3D.transform}`]);
   });
 
   it('writes nothing on a return to a mode of the open scene, as the view keeps its pose', async () => {

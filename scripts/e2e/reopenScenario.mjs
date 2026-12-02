@@ -10,7 +10,13 @@ import {
   gotoFixture,
   settleCanvas,
 } from '../visual/previewServer.mjs';
-import { formatMatrix, installViewMatrixProbe, matricesEqual, readViewProbe } from './cameraProbe.mjs';
+import {
+  formatMatrix,
+  installViewMatrixProbe,
+  matricesClose,
+  matricesEqual,
+  readViewProbe,
+} from './cameraProbe.mjs';
 import { navigate } from './cameraPreviewScenario.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D, FIXTURE_3D } from './editorViewScenarios.mjs';
@@ -24,15 +30,6 @@ const STORE_TIMEOUT_MS = 5000;
 const DRAG_PX = 80;
 // A restored transform rebuilds the eye from its rotation, so the float32 view matrix may differ in the last bits.
 const MATRIX_TOLERANCE = 1e-5;
-
-function matricesClose(a, b) {
-  return (
-    Array.isArray(a) &&
-    Array.isArray(b) &&
-    a.length === b.length &&
-    a.every((value, i) => Math.abs(value - b[i]) < MATRIX_TOLERANCE)
-  );
-}
 
 /** Waits until the previewer has stored a pose for `fixture`, keyed by a path that ends in it. */
 function poseStored(page, fixture) {
@@ -102,7 +99,7 @@ export function checkReopen(
   checkDiagnostics(gate, '[reopen]', diagnostics);
   gate.check(!matricesEqual(opened3D, left3D), '[reopen] the 3D navigation did not move the editor camera');
   gate.check(
-    matricesClose(left3D, reopened3D),
+    matricesClose(left3D, reopened3D, MATRIX_TOLERANCE),
     `[reopen] the 3D scene reopened at ${formatMatrix(reopened3D)}, expected ${formatMatrix(left3D)}`
   );
   gate.check(opened2D !== left2D, '[reopen] the 2D drag did not move the view');

@@ -488,6 +488,20 @@ describe('<Canvas2DStage>', () => {
     expect(screen.getByTestId('canvas-2d-frame').style.transform).toBe(fitted);
   });
 
+  // canvas_item_editor_plugin.cpp:5170-5172, :5211
+  it('centres the origin for a node the stage cannot place, as Godot does for no CanvasItem', async () => {
+    render(
+      <ViewCameras>
+        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+      </ViewCameras>
+    );
+    sizeEveryElement(800, 600);
+
+    await act(async () => void (await cameras.of('2D')!.call('center', '/root/Missing')));
+
+    expect(screen.getByTestId('canvas-2d-frame').style.transform).toBe('translate(400px, 300px) scale(1)');
+  });
+
   it('refuses a method the 2D editor camera lacks', async () => {
     render(
       <ViewCameras>

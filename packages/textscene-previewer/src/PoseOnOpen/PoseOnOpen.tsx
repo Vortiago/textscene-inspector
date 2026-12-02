@@ -5,10 +5,10 @@ import { readEditorPoses, writeEditorPose, type EditorCameraType, type EditorPos
 
 /**
  * Each camera's pose members in write order. A projection switches the camera a transform then
- * moves, and a zoom keeps the centre a position then moves.
+ * moves, a transform keeps the orbit distance, and a zoom keeps the centre a position then moves.
  */
 const POSE_MEMBERS: Record<EditorCameraType, readonly string[]> = {
-  Camera3D: ['projection', 'transform'],
+  Camera3D: ['projection', 'distance', 'transform'],
   Camera2D: ['zoom', 'position'],
 };
 
@@ -29,9 +29,9 @@ interface PoseOnOpenProps {
 }
 
 /** Each scene opens at the pose its editor camera was left at, as Godot's editor state does. */
-export function PoseOnOpen({ rootScenePath, hasScene, view, viewArea, fitOnOpen2D }: PoseOnOpenProps) {
-  useOpeningPose({ rootScenePath, hasScene, view, viewArea, fitOnOpen2D });
-  useStoredPose(rootScenePath, view);
+export function PoseOnOpen(props: PoseOnOpenProps) {
+  useOpeningPose(props);
+  useStoredPose(props.rootScenePath, props.view);
   return null;
 }
 
@@ -88,12 +88,13 @@ function useStoredPose(rootScenePath: string, view: Pick<CanvasView, 'editorCame
       clearTimeout(timer);
       timer = setTimeout(store, STORE_DELAY_MS);
     };
-    // Capture, so a handler that stops the event still leaves it to this.
-    MOVE_INPUTS.forEach((input) => window.addEventListener(input, storeAfterQuiet, true));
+    // Capture, so a handler that stops the event still leaves it to this. Passive, so a wheel never waits on it.
+    const listening = { capture: true, passive: true };
+    MOVE_INPUTS.forEach((input) => window.addEventListener(input, storeAfterQuiet, listening));
     return () => {
       isCancelled = true;
       clearTimeout(timer);
-      MOVE_INPUTS.forEach((input) => window.removeEventListener(input, storeAfterQuiet, true));
+      MOVE_INPUTS.forEach((input) => window.removeEventListener(input, storeAfterQuiet, listening));
     };
   }, [rootScenePath, view]);
 }

@@ -53,6 +53,6 @@ pose. The previewer stores each scene's pose and writes it back when the scene o
   its viewport, inside the editor's tree but outside the edited scene.
 - Godot saves the editor camera's pose per scene in the editor's own settings, not in the scene
   file (`node_3d_editor_plugin.cpp:4823`, `editor_node.cpp:4816`). The view keeps no pose past its
-  own life. A host keeps one with the node's `transform` and `projection`, or `position` and
-  `zoom`, with no other surface, as the previewer does. Godot also keeps the orbit distance, which
-  the node does not give: a reopened scene orbits a point at the current distance ahead of the eye.
+  own life. A host keeps one with the node's `transform`, `projection` and `distance`, or `position`
+  and `zoom`, as the previewer does. `distance` is the orbit distance Godot's editor state keeps
+  (`node_3d_editor_plugin.cpp:4828`), so a reopened scene orbits the point it orbited before.

@@ -76,6 +76,13 @@ export function matricesEqual(a, b) {
   return a.every((value, index) => Object.is(value, b[index]));
 }
 
+/** Equality within `tolerance` per element, for a matrix the app rebuilt from a stored pose. */
+export function matricesClose(a, b, tolerance) {
+  if (!Array.isArray(a) || !Array.isArray(b)) return false;
+  if (a.length !== 16 || b.length !== 16) return false;
+  return a.every((value, index) => Math.abs(value - b[index]) < tolerance);
+}
+
 /** Fixed-precision one-line rendering for a failure message. */
 export function formatMatrix(matrix) {
   if (!Array.isArray(matrix)) return String(matrix);

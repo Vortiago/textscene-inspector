@@ -48,6 +48,8 @@ export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
           return handle.camera.far;
         case 'projection':
           return handle.isOrthographic ? PROJECTION_ORTHOGONAL : PROJECTION_PERSPECTIVE;
+        case 'distance':
+          return handle.cursor().distance;
       }
       return null;
     },
@@ -105,6 +107,12 @@ function setProperty(canvas: Camera3DCanvas, property: string, value: SceneValue
     case 'projection': {
       if (value !== PROJECTION_PERSPECTIVE && value !== PROJECTION_ORTHOGONAL) return false;
       if (handle.isOrthographic !== (value === PROJECTION_ORTHOGONAL)) handle.toggleProjection();
+      return true;
+    }
+    case 'distance': {
+      // Negated to refuse NaN: a cursor with no distance has no eye.
+      if (typeof value !== 'number' || !(value > 0) || value === Infinity) return false;
+      handle.applyCursor({ ...handle.cursor(), distance: value });
       return true;
     }
     case 'freelook': {

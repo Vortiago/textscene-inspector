@@ -458,9 +458,10 @@ await view.editorCamera?.set('fov', 50);
 await view.editorCamera?.call('reset');
 ```
 
-- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far` and `projection` (`0`
-  perspective, `1` orthogonal, the two that Godot's editor viewport has). `set` takes `transform`,
-  `position`, `fov`, `projection` and `freelook`. A new `transform` puts the eye at its origin,
+- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far`, `projection` (`0`
+  perspective, `1` orthogonal, the two that Godot's editor viewport has) and `distance`, the orbit
+  distance from the eye to its focus point. `set` takes `transform`, `position`, `fov`,
+  `projection`, `distance` and `freelook`. A new `distance` keeps the focus point and moves the eye. A new `transform` puts the eye at its origin,
   looking along its basis, and keeps the orbit distance. A new `position` moves the eye, and the
   camera keeps looking at its focus point. A `fov` outside 1 to 179 keeps the old one, as Godot
   does. `call('focus', path)` frames the node at an absolute path, as F does, and `call('focus')`
@@ -475,8 +476,9 @@ await view.editorCamera?.call('reset');
   camera, so this call frames any Camera2D. `call('reset')` fits the frame to the view, as each scene
   opens.
 
-To keep a pose per scene, as Godot does in its editor settings, read `transform` and `projection`,
-or `position` and `zoom`, and write them back when the scene opens again.
+To keep a pose per scene, as Godot does in its editor settings, read `transform`, `projection` and
+`distance`, or `position` and `zoom`, and write them back when the scene opens again. Write
+`projection` and `distance` before `transform`, which keeps the orbit distance.
 
 `view.status().freelook` gives `{ isToggled, isAvailable }` in the 3D mode and `null` in the
 others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape. It is the one read

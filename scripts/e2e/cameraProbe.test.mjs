@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatMatrix, matricesEqual } from './cameraProbe.mjs';
+import { formatMatrix, matricesClose, matricesEqual } from './cameraProbe.mjs';
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const TRANSLATED = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1];
@@ -42,5 +42,33 @@ describe('formatMatrix', () => {
 
   it('falls back to String() for a non-array (a null capture)', () => {
     expect(formatMatrix(null)).toBe('null');
+  });
+});
+
+describe('matricesClose', () => {
+  const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+  it('accepts a difference inside the tolerance', () => {
+    expect(
+      matricesClose(
+        identity,
+        identity.map((value) => value + 1e-7),
+        1e-5
+      )
+    ).toBe(true);
+  });
+
+  it('refuses a difference past the tolerance', () => {
+    expect(
+      matricesClose(
+        identity,
+        identity.map((value) => value + 1e-3),
+        1e-5
+      )
+    ).toBe(false);
+  });
+
+  it('refuses an array that is not a 4x4 matrix', () => {
+    expect(matricesClose(identity.slice(0, 15), identity.slice(0, 15), 1e-5)).toBe(false);
   });
 });

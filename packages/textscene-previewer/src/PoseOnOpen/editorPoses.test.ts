@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { editorPoseStorageKey, readEditorPoses, writeEditorPose } from './editorPoses';
+import { editorPoseStorageKey, hasEditorPose, readEditorPoses, writeEditorPose } from './editorPoses';
 
 const SCENE = 'res://level.tscn';
 const POSE_3D = { projection: 0, transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)' };
@@ -41,5 +41,11 @@ describe('editorPoses', () => {
     );
 
     expect(readEditorPoses(SCENE)).toEqual({});
+  });
+
+  it('has a pose only for the camera a scene was left at', () => {
+    writeEditorPose(SCENE, 'Camera3D', POSE_3D);
+
+    expect([hasEditorPose(SCENE, 'Camera3D'), hasEditorPose(SCENE, 'Camera2D')]).toEqual([true, false]);
   });
 });

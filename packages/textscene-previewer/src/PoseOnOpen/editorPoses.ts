@@ -17,6 +17,10 @@ export function readEditorPoses(rootScenePath: string): EditorPoses {
   return readPersisted(editorPoseStorageKey(rootScenePath), {}, isEditorPoses);
 }
 
+export function hasEditorPose(rootScenePath: string, type: EditorCameraType): boolean {
+  return readEditorPoses(rootScenePath)[type] !== undefined;
+}
+
 export function writeEditorPose(rootScenePath: string, type: EditorCameraType, pose: EditorPose): void {
   writePersisted(editorPoseStorageKey(rootScenePath), { ...readEditorPoses(rootScenePath), [type]: pose });
 }
