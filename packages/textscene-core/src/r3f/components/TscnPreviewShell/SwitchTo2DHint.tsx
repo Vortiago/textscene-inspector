@@ -1,7 +1,7 @@
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import type { Scene } from '../../../scene/openScene.js';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import { holdsClassOutsideViewport, useSceneRead } from './sceneRead.js';
+import { holdsClassOutsideViewport, useSceneRead } from '../../sceneRead.js';
 import styles from './TscnPreviewShell.module.css';
 
 /** CanvasItem content renders only in the 2D workspace, so the 3D one shows a hint. */

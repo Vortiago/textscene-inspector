@@ -6,7 +6,7 @@ import { createExternalStore, type ExternalStore } from '../../../utils/external
 import { useAnimationTransport } from '../../contexts/AnimationTransportContext.js';
 import { useExpandedRowActions } from './expandedRows.js';
 import { useExternalStoreValue } from '../../hooks/createExternalStore.js';
-import { livePathOfNode, livePathsOf, nodeAtLivePath } from './rootWindow.js';
+import { livePathOfNode, livePathsOf, nodeAtLivePath } from '../../../scene/rootWindow.js';
 
 /** The selected node and the hovered tree row. The view outlines the hovered one, else the selected one. */
 export interface PreviewSelection {

@@ -4,7 +4,8 @@
  * Godot refuses such a scene, so the walk must end rather than expand it.
  */
 import { describe, expect, it } from 'vitest';
-import { collectLiveNodes, type LiveTreeContext, type SceneScope } from './liveSceneTree';
+import { type LiveTreeContext, type SceneScope } from './liveSceneTree';
+import { collectLiveNodes } from './testing/liveTreeNodes';
 import { contextOver, liveNodeAt, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import type { TscnExternalResource, TscnNode, TscnScene } from '../parser/types';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';

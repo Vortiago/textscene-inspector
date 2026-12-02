@@ -50,6 +50,7 @@ function drawFrame(work: Partial<PendingSceneWork>): void {
     revision: viewScene.revision(),
     isFullSize: true,
     awaitedCamera: null,
+    isAwaitingYield: false,
     work: { ...NO_WORK, ...work },
     facts: SETTLED,
   };

@@ -8,7 +8,7 @@ const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0,
 const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
 
 function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): DrawnFrame {
-  return { revision, isFullSize: true, awaitedCamera: null, work, facts: FACTS };
+  return { revision, isFullSize: true, awaitedCamera: null, isAwaitingYield: false, work, facts: FACTS };
 }
 
 /** A scene at `revision()` that never tells of a change. */
@@ -182,6 +182,14 @@ describe('the capture of a view', () => {
     status.frameDrawn(frameOf(1, { resources: 2, textures: 1, fonts: 0, modules: 0 }));
     await expect(status.captureImage()).rejects.toThrow(
       'expected a settled view, got 2 resources and 1 texture still loading'
+    );
+  });
+
+  it('rejects on a frame drawn before the scene answers whether it holds a sun and a sky', async () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingYield: true });
+    await expect(status.captureImage()).rejects.toThrow(
+      'expected a settled view, got the scene has not answered whether it holds a sun and a sky'
     );
   });
 

@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
-import { useSceneTreeSubscription, useTreeSnapshot } from '../../currentCamera.js';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { ParseResult } from '../../../scene/parseScene.js';
-import type { Scene } from '../../../scene/openScene.js';
-import * as logger from '../../../logger.js';
-import { sceneRootOf } from './rootWindow.js';
-import { perObject } from '../../../shaders/pipeline/perObject.js';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { useSceneTreeSubscription, useTreeSnapshot } from './currentCamera.js';
+import type { NodeHandle } from '../scene/nodeHandle.js';
+import type { ParseResult } from '../scene/parseScene.js';
+import type { Scene } from '../scene/openScene.js';
+import * as logger from '../logger.js';
+import { sceneRootOf } from '../scene/rootWindow.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 
 /** An async read of the scene from its root node, such as a count or a class walk. */
 type SceneRead<T> = (root: NodeHandle) => Promise<T>;
@@ -26,10 +26,16 @@ export async function holdsClassOutsideViewport(node: NodeHandle, className: str
 
 const shapeOfScene = (scene: Scene | undefined): string => (scene ? shapeOf(sceneRootOf(scene)) : '');
 
-/** The answer of `read` and the text it read, the last that landed for this scene. */
-export interface SceneAnswer<T> {
+/** The answer of `read` and the text and tree shape it read, the last that landed for this scene. */
+interface LandedAnswer<T> {
   readonly parse: ParseResult | null;
+  readonly shape: string;
   readonly value: T | null;
+}
+
+export interface SceneAnswer<T> extends LandedAnswer<T> {
+  /** False while a read of a newer text or tree is on its way. */
+  readonly isCurrent: boolean;
 }
 
 /** The last answer that landed, kept through an edit so a chip stays up until the new answer lands. */
@@ -41,12 +47,25 @@ export function useSceneRead<T>(scene: Scene | undefined, read: SceneRead<T>): T
 export function useSceneAnswer<T>(scene: Scene | undefined, read: SceneRead<T>): SceneAnswer<T> | null {
   const parse = useSyncExternalStore(useSceneTreeSubscription(scene), () => scene?.parse() ?? null);
   const shape = useTreeSnapshot(scene, shapeOfScene);
-  const start = useCallback((): LandingRead<SceneAnswer<T>> => {
+  const start = useCallback((): LandingRead<LandedAnswer<T>> => {
     const root = scene ? sceneRootOf(scene) : null;
     const value = root && scene ? sharedRead(scene, read, root, parse, shape) : Promise.resolve(null);
-    return { root, answer: value.then((landed) => ({ parse, value: landed })) };
+    const answer = value.then(
+      (landed) => ({ parse, shape, value: landed }),
+      (error: unknown) => {
+        // A read that fails over nodes still in the tree lands as no answer, so no reader waits forever.
+        if (!root?.isInsideTree()) throw error;
+        logger.error(`expected the scene's nodes to read, got ${String(error)}`);
+        return { parse, shape, value: null };
+      }
+    );
+    return { root, answer };
   }, [scene, read, parse, shape]);
-  return useLandedRead(scene, start);
+  const landed = useLandedRead(scene, start);
+  return useMemo(
+    () => landed && { ...landed, isCurrent: landed.parse === parse && landed.shape === shape },
+    [landed, parse, shape]
+  );
 }
 
 /** An async read over the nodes below `root`, which a new text frees. */
