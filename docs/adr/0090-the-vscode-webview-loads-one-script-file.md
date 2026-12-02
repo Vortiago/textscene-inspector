@@ -27,7 +27,7 @@ ended at its 30 s load deadline (#2075).
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
-is the measured 2,442,775 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
+is the measured 2,442,785 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
 octmap compute stages (`shaders/template/compute`, `shaders/sky/radiance/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
@@ -71,7 +71,7 @@ The merge of the 2D shadow atlas into this sync adds 357 B more: the atlas parts
 The merge of the Record run into this sync adds 18 B more.
 The merge of the sky bake into this sync takes 1,653 B off the measure.
 A CanvasGroup and a `clip_children` owner drawn through Godot's default group and clip shaders, with the screen
-texture read under the uniform's filter and repeat (`r3f/canvasGroup`, `shaders/uniforms/screenTexture.ts`), add 1,949 B.
+texture read under the uniform's filter and repeat (`r3f/canvasGroup`, `shaders/uniforms/screenTexture.ts`), add 1,959 B.
 
 The shader translator adds about 464,000 B to the script. The groups below gzip alone, so they are shares
 of that growth, not exact bytes:
@@ -134,7 +134,7 @@ does added 3,000 B.
   fails when they hold a module loaded only on demand, that is a dynamic `import()` target or a
   module no static import from the entry reaches. The web previewer job checks this for the dev
   edition, and `pnpm build:pages` checks it for the public edition. Only the public edition also
-  fails over a gzipped ceiling, 1,481,330 B, which a change raises by its measured growth as above.
+  fails over a gzipped ceiling, 1,481,337 B, which a change raises by its measured growth as above.
   The 2D pan and zoom with no scene render and the scene-render count added 62 B to it, and the
   2D light pass that keeps its buffers while its inputs hold (ADR-0095) added 502 B, and its review fixes 543 B.
   Replaying instanced BoneAttachment3D setters and retaining the bone poses they read adds 3,072 B.
@@ -152,6 +152,6 @@ does added 3,000 B.
   loads with the lazy lit draw instead (`shaders/canvas/shadowAtlasKit.ts`).
   The Performance panel's Record run and its GitHub issue link add 3,679 B, to 1,480,787 B.
   The merge of the sky bake takes 483 B off, to 1,480,304 B.
-  The CanvasGroup and `clip_children` default shaders with the screen texture read add 1,026 B, to 1,481,330 B.
+  The CanvasGroup and `clip_children` default shaders with the screen texture read add 1,033 B, to 1,481,337 B.
   The dev first paint holds the generated fixture manifest, which grows with each fixture. The three.js chunk holds only the three.js build, so
   the addons a dynamic `import()` reaches stay out of it.
