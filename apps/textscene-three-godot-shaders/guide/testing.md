@@ -67,16 +67,15 @@ The instruction count says how much of the language is transpiled, not how many 
 | docs | 37 | 37 | spatial, canvas_item, sky |
 | scenes | 2 | 2 | spatial, sky |
 
-**139 of 176 real shaders transpile.** Godot rejects the other 192. Each shader ends in one of three states: transpiled, refused as Godot refuses with the same message and line, or not transpiled yet, where the transpiler names the open row and its owner. Any other outcome fails the test. A shader never moves back from transpiled or from refused as Godot refuses, so the shaders not transpiled yet only grow fewer.
+**149 of 176 real shaders transpile.** Godot rejects the other 192. Each shader ends in one of three states: transpiled, refused as Godot refuses with the same message and line, or not transpiled yet, where the transpiler names the open row and its owner. Any other outcome fails the test. A shader never moves back from transpiled or from refused as Godot refuses, so the shaders not transpiled yet only grow fewer.
 
-The printed tree of each shader the transpiler accepts is a checked-in file under `tests/corpus/trees/`, so a review shows how a change moves a real shader's tree. It holds 139 files. `vitest -u` writes a moved tree, and a tree file whose shader the transpiler no longer accepts fails the test. The generated GLSL gets no file: three.js writes that text, and each upgrade of three.js would change every file.
+The printed tree of each shader the transpiler accepts is a checked-in file under `tests/corpus/trees/`, so a review shows how a change moves a real shader's tree. It holds 149 files. `vitest -u` writes a moved tree, and a tree file whose shader the transpiler no longer accepts fails the test. The generated GLSL gets no file: three.js writes that text, and each upgrade of three.js would change every file.
 
 | State | Shaders |
 | --- | --- |
 | refused as Godot refuses | 192 |
-| transpiled | 139 |
+| transpiled | 149 |
 | not transpiled yet (#1524) | 18 |
-| not transpiled yet (#1726) | 10 |
 | not transpiled yet (#1453) | 3 |
 | not transpiled yet (#1610) | 2 |
 | not transpiled yet (#1783) | 2 |
@@ -89,7 +88,7 @@ The mismatches below are known, each with its owner. The list only shrinks, as f
 | --- | --- | --- |
 
 
-<details><summary>The 37 shaders not transpiled yet, with their owners</summary>
+<details><summary>The 27 shaders not transpiled yet, with their owners</summary>
 
 | Shader | Owner |
 | --- | --- |
@@ -98,16 +97,6 @@ The mismatches below are known, each with its owner. The list only shrinks, as f
 | `generator/ORMMaterial3D/shadow_to_opacity=true` | #1453 |
 | `generator/ORMMaterial3D/use_particle_trails=true` | #1831 |
 | `generator/ORMMaterial3D/proximity_fade_enabled=true` | #1610 |
-| `generator/ParticleProcessMaterial/particle_flag_align_y=true` | #1726 |
-| `generator/ParticleProcessMaterial/particle_flag_rotate_y=true` | #1726 |
-| `generator/ParticleProcessMaterial/particle_flag_rotate_y=false` | #1726 |
-| `generator/ParticleProcessMaterial/particle_flag_damping_as_friction=true` | #1726 |
-| `generator/ParticleProcessMaterial/emission_shape=1` | #1726 |
-| `generator/ParticleProcessMaterial/emission_shape=4` | #1726 |
-| `generator/ParticleProcessMaterial/collision_mode=2` | #1726 |
-| `generator/ParticleProcessMaterial/collision_use_scale=true` | #1726 |
-| `generator/ParticleProcessMaterial/sub_emitter_mode=1` | #1726 |
-| `generator/ParticleProcessMaterial/sub_emitter_mode=3` | #1726 |
 | `generator/FogMaterial/defaults` | #1783 |
 | `demos/2d/screen_space_shaders/shaders/BCS.gdshader` | #1524 |
 | `demos/2d/screen_space_shaders/shaders/blur.gdshader` | #1524 |
