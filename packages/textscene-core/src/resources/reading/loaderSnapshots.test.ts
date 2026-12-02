@@ -98,6 +98,20 @@ describe('a snapshot over the loader', () => {
     expect(readSecond()).toBe(second);
   });
 
+  it('keeps each loader’s answer when a second loader reads the same parsed section', () => {
+    const text = '[sub_resource type="Environment" id="env"]';
+    const ref = () => nodeReference('SubResource("env")', sceneTables(text));
+    const common = ref();
+    const a = loaderSnapshots(loaderServing({})).current();
+    const b = loaderSnapshots(loaderServing({})).current();
+    const first = a.read(common, ENVIRONMENT);
+    const second = b.read(ref(), ENVIRONMENT);
+
+    expect(second).not.toBe(first);
+    expect(b.read(common, ENVIRONMENT)).toBe(second);
+    expect(a.read(ref(), ENVIRONMENT)).toBe(first);
+  });
+
   it('reuses the refreshed nested answer across two scopes after a reload', async () => {
     const loader = loaderServing({ [A_FILE]: resourceFile('resource_name = "part"') });
     await loaded(loader, A_FILE);

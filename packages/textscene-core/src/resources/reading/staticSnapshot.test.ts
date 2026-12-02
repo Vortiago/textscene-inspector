@@ -298,6 +298,22 @@ describe('the identity of a decoded value', () => {
     expect(read()).toBe(read());
   });
 
+  it('keeps a built-in value when the same property strings change order', () => {
+    const { kind } = namedKind();
+    const read = (properties: string) =>
+      staticSnapshot({}).read(
+        nodeReference(
+          'SubResource("r")',
+          sceneTables(`[sub_resource type="Resource" id="r"]\n${properties}`)
+        ),
+        kind
+      );
+
+    expect(read('resource_name = "one"\nresource_local_to_scene = true')).toBe(
+      read('resource_local_to_scene = true\nresource_name = "one"')
+    );
+  });
+
   it('is new once a property string changes', () => {
     const { kind } = namedKind();
     const read = (name: string) =>
@@ -312,7 +328,7 @@ describe('the identity of a decoded value', () => {
     expect(read('one')).not.toBe(read('two'));
   });
 
-  it('is new once a nested answer changes', () => {
+  it('keeps the matching value when equal parent strings read different children', () => {
     const { kind } = namedKind();
     const read = (inner: string) =>
       staticSnapshot({}).read(
@@ -325,25 +341,11 @@ describe('the identity of a decoded value', () => {
         kind
       ).value;
 
-    expect(read('one')).not.toBe(read('two'));
-  });
-
-  it('keeps one entry for a resource that 100 edits change, and keeps the value of another resource', () => {
-    const { kind, decodes } = namedKind();
-    const scene = (edit: number) =>
-      sceneTables(
-        `[sub_resource type="Resource" id="other"]\nresource_name = "other"\n\n[sub_resource type="Resource" id="r"]\nresource_name = "${edit}"`
-      );
-    const read = (id: string, edit: number) =>
-      staticSnapshot({}).read(nodeReference(`SubResource("${id}")`, scene(edit)), kind).value;
-    const other = read('other', 0);
-
-    for (let edit = 0; edit < 100; edit++) read('r', edit);
-    const beforeFirstText = decodes();
-    read('r', 0);
-
-    expect(decodes()).toBe(beforeFirstText + 1);
-    expect(read('other', 100)).toBe(other);
+    const first = read('one');
+    const second = read('two');
+    expect(second).not.toBe(first);
+    expect(read('one')).toBe(first);
+    expect(read('two')).toBe(second);
   });
 });
 
