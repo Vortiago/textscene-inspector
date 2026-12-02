@@ -25,7 +25,7 @@ export interface Camera2DStage {
   rectOf(livePath: string): Rect2 | null;
   /** What the Camera2D at a live path shows on the project's screen, or null for another node. */
   cameraViewOf(livePath: string): Promise<CameraView2D | null>;
-  /** The view the stage opens a scene at. */
+  /** Fits the frame to the stage, the view a scene opens at before a host writes another. */
   reset(): void;
   scenePath(): string;
 }

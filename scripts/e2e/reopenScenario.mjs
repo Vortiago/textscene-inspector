@@ -3,13 +3,7 @@
  * another scene, and opens each scene again in a new page load: each must open at the pose it
  * was left at, as Godot's editor state does (`editor_node.cpp:4816`).
  */
-import {
-  CANVAS_2D_TESTIDS,
-  EDITOR_POSE_STORAGE_PREFIX,
-  findCanvas,
-  gotoFixture,
-  settleCanvas,
-} from '../visual/previewServer.mjs';
+import { CANVAS_2D_TESTIDS, findCanvas, gotoFixture, settleCanvas } from '../visual/previewServer.mjs';
 import {
   formatMatrix,
   installViewMatrixProbe,
@@ -22,24 +16,14 @@ import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D, FIXTURE_3D } from './editorViewScenarios.mjs';
 import { openFixture } from './openFixture.mjs';
 
-/* global window */
-// `window` exists only in the browser that runs the `page.waitForFunction` callback.
-
-// Longer than the previewer's quiet before it stores a pose (`STORE_DELAY_MS`, 300 ms).
-const STORE_TIMEOUT_MS = 5000;
+// Longer than the previewer's quiet after the last input before it stores a pose (`STORE_DELAY_MS`,
+// 300 ms). A fixed wait, as a press already stores the pose before the move.
+const STORE_WAIT_MS = 1000;
 const DRAG_PX = 80;
 // A restored transform rebuilds the eye from its rotation, so the float32 view matrix may differ in the last bits.
 const MATRIX_TOLERANCE = 1e-5;
-
-/** Waits until the previewer has stored a pose for `fixture`, keyed by a path that ends in it. */
-function poseStored(page, fixture) {
-  return page.waitForFunction(
-    ([prefix, name]) =>
-      Object.keys(window.localStorage).some((key) => key.startsWith(prefix) && key.endsWith(name)),
-    [EDITOR_POSE_STORAGE_PREFIX, fixture],
-    { timeout: STORE_TIMEOUT_MS }
-  );
-}
+// A restored 2D pan is rebuilt from the view centre and zoom, so it may differ from the left one in the last bits.
+const PAN_TOLERANCE_PX = 1e-6;
 
 async function openSettled(page, baseUrl, fixture) {
   await gotoFixture(page, baseUrl, fixture);
@@ -54,12 +38,27 @@ const frameTransformOf = (page) =>
 
 async function dragStage(page) {
   const stage = await page.getByTestId(CANVAS_2D_TESTIDS.stage).boundingBox();
+  if (!stage) throw new Error('[reopen] expected a visible 2D stage to drag, got none');
   const x = stage.x + stage.width / 2;
   const y = stage.y + stage.height / 2;
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + DRAG_PX, y + DRAG_PX / 2, { steps: 8 });
   await page.mouse.up();
+}
+
+/** The numbers of a frame's `translate(…px, …px) scale(…)` transform, in order. */
+function transformNumbers(transform) {
+  return (transform ?? '').match(/-?\d+(?:\.\d+)?(?:e-?\d+)?/g)?.map(Number) ?? [];
+}
+
+function transformsClose(a, b) {
+  const [numbersA, numbersB] = [transformNumbers(a), transformNumbers(b)];
+  return (
+    numbersA.length > 0 &&
+    numbersA.length === numbersB.length &&
+    numbersA.every((value, index) => Math.abs(value - numbersB[index]) < PAN_TOLERANCE_PX)
+  );
 }
 
 const viewMatrixOf = async (page) => (await readViewProbe(page))?.matrix ?? null;
@@ -73,13 +72,13 @@ export async function runReopenScenario(browser, baseUrl) {
   await settleCanvas(page, canvas);
   const opened3D = await viewMatrixOf(page);
   await navigate(page, canvas);
-  await poseStored(page, FIXTURE_3D);
+  await page.waitForTimeout(STORE_WAIT_MS);
   const left3D = await viewMatrixOf(page);
 
   await openSettled(page, baseUrl, FIXTURE_2D);
   const opened2D = await frameTransformOf(page);
   await dragStage(page);
-  await poseStored(page, FIXTURE_2D);
+  await page.waitForTimeout(STORE_WAIT_MS);
   const left2D = await frameTransformOf(page);
 
   await openSettled(page, baseUrl, FIXTURE_3D);
@@ -103,5 +102,8 @@ export function checkReopen(
     `[reopen] the 3D scene reopened at ${formatMatrix(reopened3D)}, expected ${formatMatrix(left3D)}`
   );
   gate.check(opened2D !== left2D, '[reopen] the 2D drag did not move the view');
-  gate.check(left2D === reopened2D, `[reopen] the 2D scene reopened at ${reopened2D}, expected ${left2D}`);
+  gate.check(
+    transformsClose(left2D, reopened2D),
+    `[reopen] the 2D scene reopened at ${reopened2D}, expected ${left2D}`
+  );
 }

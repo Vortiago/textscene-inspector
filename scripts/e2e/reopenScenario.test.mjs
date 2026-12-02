@@ -35,6 +35,10 @@ describe('checkReopen', () => {
     ]);
   });
 
+  it('passes a 2D scene whose rebuilt pan differs from the left one in the last bits', () => {
+    expect(failuresOf({ reopened2D: 'translate(108.00000000000001px, 68px) scale(0.6)' })).toEqual([]);
+  });
+
   it('fails a navigation that moved nothing, which proves no reopen', () => {
     expect(failuresOf({ left3D: OPENED_3D, reopened3D: OPENED_3D })).toEqual([
       '[reopen] the 3D navigation did not move the editor camera',

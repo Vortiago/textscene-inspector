@@ -85,6 +85,12 @@ async function mount({ mode = '3D' as ViewportMode, fitOnOpen2D = true, is2DBoun
         rerender(shell());
       });
     },
+    /** A new view of the mode drawn, as a remount of the view gives. */
+    replaceView: () =>
+      act(async () => {
+        view = viewOf(mode);
+        rerender(shell());
+      }),
     /** A release of the pointer after a drag, then the quiet that stores the pose. */
     releasePointer: () =>
       act(async () => {
@@ -131,6 +137,19 @@ describe('PoseOnOpen', () => {
     expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
   });
 
+  it('stores the pose of a move the user leaves the scene within the quiet of', async () => {
+    const { camera3D, open } = await mount();
+    camera3D.values.set('transform', variant(LEFT_3D.transform));
+    await act(async () => {
+      fireEvent.pointerUp(window);
+      fireEvent.pointerDown(window);
+    });
+
+    await open(MENU);
+
+    expect(readEditorPoses(LEVEL).Camera3D?.transform).toBe(LEFT_3D.transform);
+  });
+
   it('opens a scene again at the pose it was left at', async () => {
     const { camera3D, releasePointer, open } = await mount();
     camera3D.values.set('transform', variant(LEFT_3D.transform));
@@ -175,6 +194,16 @@ describe('PoseOnOpen', () => {
   it('writes the 2D pose once the 2D stage mounts, as it loads on demand', async () => {
     writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
     const { camera2D, bind2D } = await mount({ mode: '2D', is2DBound: false });
+
+    await bind2D();
+
+    expect(camera2D.writes).toEqual([`zoom=${LEFT_2D.zoom}`, `position=${LEFT_2D.position}`]);
+  });
+
+  it('writes the 2D pose once the stage mounts, after the view is replaced while it waits', async () => {
+    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    const { camera2D, bind2D, replaceView } = await mount({ mode: '2D', is2DBound: false });
+    await replaceView();
 
     await bind2D();
 
