@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import type { BackBufferHint } from '../language/shaderTree.js';
-import { computePasses } from '../template/compute/computePasses.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
-import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
+import type { ComputeDraw } from '../template/compute/emitComputePass.js';
+import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
-import { ownTemplateStage } from '../template/link.js';
 import type { BackBufferTextures } from './spatialBindings.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
@@ -23,10 +22,10 @@ import {
   type StoredSampler,
 } from './storedSampler.js';
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
-import { perObject } from '../pipeline/perObject.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
+import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 
-/** The buffers a frame copies for its alpha pass, added to a scene as a sentinel three reaches last. */
+/** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
   /** Draws the normal-roughness prepass, before three's opaque list. */
   readonly first: OpaqueSentinel;
@@ -94,7 +93,12 @@ interface FrameShape {
   readonly height: number;
   readonly colorType: THREE.TextureDataType;
   readonly colorSpace: string;
-  readonly hasStencil: boolean;
+  readonly depth: DepthFormat;
+}
+
+interface DepthFormat {
+  readonly type: THREE.TextureDataType;
+  readonly format: THREE.DepthTexturePixelFormat;
 }
 
 /** A frame's shape and its copies' sampler, which three sets as it makes each copy. */
@@ -109,10 +113,29 @@ function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
   if (!target) {
     const { x, y } = renderer.getDrawingBufferSize(new THREE.Vector2());
     const hasStencil = renderer.getContext().getContextAttributes()?.stencil ?? false;
-    return { width: x, height: y, colorType: THREE.UnsignedByteType, colorSpace: '', hasStencil };
+    return {
+      width: x,
+      height: y,
+      colorType: THREE.UnsignedByteType,
+      colorSpace: '',
+      depth: depthOf(hasStencil),
+    };
   }
-  const { texture, stencilBuffer } = target;
-  return { width: target.width, height: target.height, ...textureShape(texture), hasStencil: stencilBuffer };
+  const { texture, width, height } = target;
+  return { width, height, ...textureShape(texture), depth: frameDepthFormatOf(target) };
+}
+
+/** The depth of three's depth buffer, which a target without a depth texture holds too. */
+const depthOf = (hasStencil: boolean): DepthFormat =>
+  hasStencil
+    ? { type: THREE.UnsignedInt248Type, format: THREE.DepthStencilFormat }
+    : { type: THREE.UnsignedIntType, format: THREE.DepthFormat };
+
+/** The depth format of `target`, which the copy takes, as a blit copies only between equal formats. */
+export function frameDepthFormatOf(target: THREE.WebGLRenderTarget): DepthFormat {
+  const { depthTexture } = target;
+  if (!depthTexture) return depthOf(target.stencilBuffer);
+  return { type: depthTexture.type, format: depthTexture.format as THREE.DepthTexturePixelFormat };
 }
 
 const textureShape = ({ type, colorSpace }: THREE.Texture) => ({ colorType: type, colorSpace });
@@ -124,7 +147,8 @@ const isSameShape = (a: CopyShape, b: CopyShape) =>
   a.height === b.height &&
   a.colorType === b.colorType &&
   a.colorSpace === b.colorSpace &&
-  a.hasStencil === b.hasStencil;
+  a.depth.type === b.depth.type &&
+  a.depth.format === b.depth.format;
 
 /** Godot's halvings down to 1 by 1, its blur texture's levels (`render_scene_buffers_rd.cpp:521`). */
 const halvingsOf = (width: number, height: number) =>
@@ -179,7 +203,7 @@ class FrameCopies {
     });
     this.depth.dispose();
     this.depth.depthTexture!.dispose();
-    Object.assign(this.depth.depthTexture!, depthFormatOf(shape));
+    Object.assign(this.depth.depthTexture!, shape.depth);
     this.depth.setSize(width, height);
     this.depthValues.dispose();
     const filters = shape.filtersFloats ? ANISOTROPIC_SAMPLER : STORED_NEAREST;
@@ -216,12 +240,6 @@ class FrameCopies {
     this.depthValues.dispose();
   }
 }
-
-/** The frame's own depth format, as a blit copies only between equal formats. */
-const depthFormatOf = ({ hasStencil }: FrameShape) =>
-  hasStencil
-    ? { type: THREE.UnsignedInt248Type, format: THREE.DepthStencilFormat }
-    : { type: THREE.UnsignedIntType, format: THREE.DepthFormat };
 
 /** The framebuffer three drew the opaque list into, and whether its pixels hold several samples. */
 interface FrameSource {
@@ -275,21 +293,11 @@ function blitRows(
   return drawn;
 }
 
-/** The one pass of `effects/copy.glsl` under `defines`. */
-function copyPass(defines: string): ComputeDraw {
-  const passes = computePasses(ownTemplateStage('effects/copy.glsl', 'compute', defines));
-  if (passes.length !== 1)
-    throw new Error(`expected one pass of copy.glsl under ${defines}, found ${passes.length}`);
-  return emitComputePass(passes[0]!);
-}
+/** The mipmap pass of `effects/copy.glsl`. */
+const mipmapPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_MIPMAP\n');
 
-/** The mipmap pass of `effects/copy.glsl`, one per renderer. */
-const mipmapPassOf = perObject<THREE.WebGLRenderer, ComputeDraw>(() => copyPass('#define MODE_MIPMAP\n'));
-
-/** The depth pass of `effects/copy.glsl`, one per renderer. */
-const depthCopyPassOf = perObject<THREE.WebGLRenderer, ComputeDraw>(() =>
-  copyPass('#define MODE_SIMPLE_COPY_DEPTH\n')
-);
+/** The depth pass of `effects/copy.glsl`. */
+const depthCopyPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_SIMPLE_COPY_DEPTH\n');
 
 /** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
 function drawDepthCopy(
@@ -361,6 +369,7 @@ export function createBackBuffers({
     lastRead?.scene === scene && lastRead.camera === camera ? lastRead.read : buffersRead(scene, camera);
   // Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) => {
+    if (drawsTransmissionPass(renderer)) return;
     lastRead = { scene, camera, read: buffersRead(scene, camera) };
     const { hints, sampler } = lastRead.read;
     if (!hints.has('hint_normal_roughness_texture')) return;
@@ -369,6 +378,7 @@ export function createBackBuffers({
     timed(renderer, 'normal-roughness', () => normalRoughness.draw(renderer, scene, camera));
   });
   const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) => {
+    if (drawsTransmissionPass(renderer)) return;
     const { hints, sampler } = readOf(scene, camera);
     lastRead = null;
     const readsScreen = hints.has('hint_screen_texture');

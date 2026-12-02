@@ -138,7 +138,7 @@ does added 3,000 B.
   fails when they hold a module loaded only on demand, that is a dynamic `import()` target or a
   module no static import from the entry reaches. The web previewer job checks this for the dev
   edition, and `pnpm build:pages` checks it for the public edition. Only the public edition also
-  fails over a gzipped ceiling, 1,484,760 B, which a change raises by its measured growth as above.
+  fails over a gzipped ceiling, 1,484,845 B, which a change raises by its measured growth as above.
   The 2D pan and zoom with no scene render and the scene-render count added 62 B to it, and the
   2D light pass that keeps its buffers while its inputs hold (ADR-0095) added 502 B, and its review fixes 543 B.
   Replaying instanced BoneAttachment3D setters and retaining the bone poses they read adds 3,072 B.
@@ -159,6 +159,7 @@ does added 3,000 B.
   A GPUParticles3D that picks its process material, the particles ShaderMaterial kind and Godot's default particles
   shader text add 2,430 B, to 1,482,734 B. The shader stepper loads on demand.
   The CanvasGroup and `clip_children` default shaders with the screen texture read add 1,397 B, to 1,484,131 B.
-  The mount a spatial shader's back buffers go into adds 629 B, to 1,484,760 B. Their passes load with the shader.
+  The mount a spatial shader's back buffers go into, and the best-fit normal table both fill paths share, add 714 B,
+  to 1,484,845 B. Their passes load with the shader.
   The dev first paint holds the generated fixture manifest, which grows with each fixture. The three.js chunk holds only the three.js build, so
   the addons a dynamic `import()` reaches stay out of it.

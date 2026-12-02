@@ -6,6 +6,7 @@ import {
   type FastFilterQuality,
 } from '../../../godot/rendering/environment/skyReflection.js';
 import { computePasses } from '../../template/compute/computePasses.js';
+import { onlyPassFor } from '../../template/compute/onlyPassFor.js';
 import { ownTemplateStage } from '../../template/link.js';
 import {
   COMPUTE_ATLAS_SIZE,
@@ -19,14 +20,6 @@ import type { FastFilter } from './layerFilter.js';
 
 /** `params.border_size`: the padding in UV, then 1 minus twice it (`oct_inc.glsl:35`). */
 const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) / 2, borderSize);
-
-/** One draw of a stage's only pass per renderer, as each draw holds the programs the renderer compiles. */
-const onlyPassFor = (file: string, defines = '') =>
-  perObject<THREE.WebGLRenderer, ComputeDraw>(() => {
-    const passes = computePasses(ownTemplateStage(file, 'compute', defines));
-    if (passes.length !== 1) throw new Error(`expected one pass of ${file}, found ${passes.length}`);
-    return emitComputePass(passes[0]!);
-  });
 
 const downsamplerFor = onlyPassFor('effects/octmap_downsampler.glsl');
 

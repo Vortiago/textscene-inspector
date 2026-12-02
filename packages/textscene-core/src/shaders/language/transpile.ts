@@ -1,4 +1,5 @@
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
+import { placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { bindParameters, type TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { emitShader, type TranspiledFunction } from './emitter.js';
 import { withGlslTypes } from './glslTypes.js';
@@ -44,6 +45,7 @@ export function transpileParsedShader(
       tree.headPosition!
     );
   const parameters = bindParameters(tree, { usesLinearColors, sampling });
+  placeInWholeTarget(parameters);
   const values = new Map([...parameters].map(([name, binding]) => [name, binding.value]));
   return { functions: emitShader(withGlslTypes(tree), values), parameters };
 }

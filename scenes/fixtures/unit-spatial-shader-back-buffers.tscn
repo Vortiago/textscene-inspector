@@ -1,7 +1,7 @@
-[gd_scene format=3 uid="uid://unit_spatial_shader_back_buffers"]
+; The variables: a spatial shader's screen, depth and normal-roughness reads, through one full-view quad.
+; backBufferScenes.mjs in the shader package checks each read against Godot. No other golden reads them.
 
-; A full-view quad that reads the screen, depth and normal-roughness buffers: an outline where the depth or
-; the normal steps, and the normals on the left third. The ball's own spatial shader writes its normal too.
+[gd_scene format=3 uid="uid://unit_spatial_shader_back_buffers"]
 
 [sub_resource type="Shader" id="Shader_post"]
 code = "shader_type spatial;

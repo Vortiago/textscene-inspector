@@ -302,3 +302,13 @@ describe('transpileShadingLanguage', () => {
     });
   });
 });
+
+describe("a spatial shader's back buffer read through the generic transpile", () => {
+  it('reads the buffer in the whole target, so the depth decode and the hand filter run', () => {
+    const { parameters } = transpileShadingLanguage(
+      'shader_type spatial;\nuniform sampler2D d : hint_depth_texture;\nvoid fragment() {\n\tALBEDO = texture(d, SCREEN_UV).rgb;\n}\n'
+    );
+
+    expect((parameters.get('d')!.value as unknown as { place: unknown }).place).not.toBeNull();
+  });
+});

@@ -23,7 +23,7 @@ three draws a scene in one call, with no hook between its opaque and transparent
 - The prepass's `encode24` reads Godot's best-fit normal table, which `best_fit_normal.glsl` fills once for each renderer through the compute passes (`render_forward_clustered.cpp:5050-5085`).
 - A surface's depth and normal-roughness prepass variants read Godot's defaults, not the copies. Godot's depth prepass binds no render buffers (`render_forward_clustered.cpp:2105`). A read of the last frame's copy there would feed the frame back into itself.
 - A read with an anisotropic hint takes the GPU's sampler of the stored buffer, as no hand filter matches the GPU's anisotropic footprint. Every other read fetches texels and filters them by hand, so the stored filter does not change it. The stored sampler takes the project's anisotropy (`material_storage.cpp:2454-2500`) from the readers the camera sees.
-- Each pass runs only while a surface the camera sees reads its buffer. The textures stay the same objects at every size, so a binding made before a render reads that render's copy.
+- Each pass runs only while a surface the camera sees reads its buffer, points and lines included. The textures stay the same objects at every size, so a binding made before a render reads that render's copy. In the frame that makes the buffers, a reader binds Godot's defaults, as the passes start with the next frame. Both passes skip three's transmission pass, which draws the opaque list into a target of its own first.
 - A spatial shader that reads a back buffer with `textureProj`, `textureProjLod` or `textureProjGrad` is refused in Forward+. Godot passes only `.xy` of the coordinate (`shader_compiler.cpp:1362`), so the GPU compiler refuses Godot's GLSL.
 
 ## Consequences

@@ -1,4 +1,4 @@
-import { DataTexture, FloatType, RedFormat, type Texture } from 'three';
+import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
 import { defaultTexture } from './defaultTextures.js';
 import {
   ceil,
@@ -22,6 +22,7 @@ import {
   round,
   select,
   textureSize,
+  uniform,
   vec2,
   vec4,
 } from 'three/tsl';
@@ -78,7 +79,19 @@ export interface BufferStore {
   readonly wrapCall?: (call: Vec4) => Vec4;
   /** Whether the stored texture samples with Godot's linear anisotropic sampler, as no hand filter does. */
   readonly hasAnisotropicSampler?: boolean;
+  /** Whether the texture holds floats, which filter only with `OES_texture_float_linear`. */
+  readonly holdsFloats?: boolean;
 }
+
+/** Whether an implicit read of `store` takes the GPU's anisotropic sampler, not the hand filter. */
+export const readsThroughGpuSampler = (
+  store: BufferStore,
+  sampling: ScreenSampling,
+  filtersFloats: boolean
+): boolean =>
+  store.hasAnisotropicSampler === true &&
+  (store.holdsFloats !== true || filtersFloats) &&
+  readsThroughStoredSampler(sampling);
 
 /** A float pair: TSL's types keep a join apart from other vec2 nodes. */
 type Pair = Node<'vec2'>;
@@ -113,7 +126,7 @@ class ScreenTextureNode extends TextureNode {
     const base = this.screenBase;
     if (this.isTap || !base.place || this.uvNode === null) return super.setup(builder);
     if (!this.sampler) return this.fetched() as unknown as Node;
-    if (this.isAnisotropicRead()) return this.anisotropicRead();
+    if (this.isAnisotropicRead(builder)) return this.anisotropicRead();
     const texels = (this.uvNode as unknown as Pair).mul(this.levelSize(float(0) as never));
     if (this.gatherNode !== null) return this.gathered(texels) as unknown as Node;
     if (!base.sampling.readsLevels || !base.store.readsStoredLevels)
@@ -201,11 +214,11 @@ class ScreenTextureNode extends TextureNode {
   }
 
   /** An implicit or gradient read of an anisotropic hint, which the GPU's sampler of the buffer filters. */
-  private isAnisotropicRead(): boolean {
-    const base = this.screenBase;
+  private isAnisotropicRead(builder: NodeBuilder): boolean {
+    const { store, sampling } = this.screenBase;
+    const { extensions } = builder.renderer as unknown as { extensions: { has(name: string): boolean } };
     return (
-      base.store.hasAnisotropicSampler === true &&
-      readsThroughStoredSampler(base.sampling) &&
+      readsThroughGpuSampler(store, sampling, extensions.has('OES_texture_float_linear')) &&
       this.levelNode === null &&
       this.gatherNode === null
     );
@@ -324,7 +337,13 @@ function spatialBackBuffer(hint: BackBufferHint): BackBuffer {
       };
     case 'hint_depth_texture':
       return {
-        store: { levels: 'base', readsStoredLevels: false, decode: godotDepth, hasAnisotropicSampler: true },
+        store: {
+          levels: 'base',
+          readsStoredLevels: false,
+          decode: godotDepth,
+          hasAnisotropicSampler: true,
+          holdsFloats: true,
+        },
         unbound: unboundDepth(),
       };
     case 'hint_normal_roughness_texture':
@@ -412,4 +431,12 @@ export class BackBufferBinding implements TranspiledUniform {
   dispose(): void {
     this.unbound.dispose();
   }
+}
+
+/** Places each back buffer of `parameters` in the whole target three draws into, in Godot's rows. */
+export function placeInWholeTarget(parameters: ReadonlyMap<string, TranspiledUniform>): void {
+  const wholeTarget = uniform(new Vector4(0, 0, 1, 1));
+  for (const parameter of parameters.values())
+    if (parameter instanceof BackBufferBinding)
+      parameter.place(wholeTarget, parameter.hint === 'hint_screen_texture' ? 'godot' : 'flipped');
 }

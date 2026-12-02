@@ -54,7 +54,7 @@ import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } fro
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
-import { BackBufferBinding, readsThroughStoredSampler } from '../uniforms/backBuffer.js';
+import { BackBufferBinding, placeInWholeTarget, readsThroughStoredSampler } from '../uniforms/backBuffer.js';
 import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { Specialisation } from '../template/specialisation.js';
@@ -125,14 +125,6 @@ function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): St
   return sampler;
 }
 
-/** A spatial frame's back buffers fill the target three draws into, the screen in Godot's rows. */
-function placeBackBuffers(parameters: ReadonlyMap<string, TranspiledUniform>): void {
-  const wholeTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
-  for (const parameter of parameters.values())
-    if (parameter instanceof BackBufferBinding)
-      parameter.place(wholeTarget, parameter.hint === 'hint_screen_texture' ? 'godot' : 'flipped');
-}
-
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
 export function transpileSpatial(source: string, options: SpatialOptions = {}): TranspiledSpatial {
   const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
@@ -150,7 +142,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     }
   );
   template.prepare(resources, options);
-  placeBackBuffers(parameters);
+  placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
   const emitStages = stageEmitter(linked, resources, pipeline, template);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
