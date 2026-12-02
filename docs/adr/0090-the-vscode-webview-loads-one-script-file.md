@@ -79,7 +79,7 @@ the translator read, at about 140,000 B over the 16 alone.
 
 ## Consequences
 
-- The whole script loads on each preview open: about 1.78 MB gzipped, where the canvas-paint
+- The whole script loads on each preview open: about 2.44 MB gzipped, where the canvas-paint
   closure of the split build was about 1.07 MB. A local load of the two builds took the same time,
   about 0.5 s.
 - A dynamic `import()` in core stays lazy in its evaluation, and the web previewer and the
