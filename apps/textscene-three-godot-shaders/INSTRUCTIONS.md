@@ -12,7 +12,7 @@ GLSL or WGSL operation itself, `lowered` with the name of the operations it writ
 probes run on WebGL 2. WebGPURenderer runs the same TSL nodes, and no probe runs there until the
 canvases draw on WebGPURenderer (#1788).
 
-1785 of 1889 instructions transpiled.
+1857 of 1889 instructions transpiled.
 
 ## data type
 
@@ -89,7 +89,7 @@ canvases draw on WebGPURenderer (#1788).
 | `stencil_mode` | transpiled (`head-stencil/one`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:342` |
 | `shader_type spatial` | transpiled (`head-type/spatial`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:523` |
 | `shader_type canvas_item` | transpiled (`head-type/canvas_item`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:524` |
-| `shader_type particles` | transpiled (`head-type/particles`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:525` |
+| `shader_type particles` | transpiled (`particles-start-number`, `particles-start-restart`, `particles-start-restart-colour`, `particles-start-emitter`, `particles-start-flags`, `particles-start-handed-on`, `particles-start-userdata`, `particles-process-index`, `particles-process-frame`, `particles-process-collision`, `particles-process-flags`, `particles-process-active`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`, `particles-time`, `head-type/particles`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:525` |
 | `shader_type sky` | transpiled (`sky-default`, `sky-fog`, `sky-fog-sun`, `sky-fog-energy-0`, `sky-fog-energy-3`, `sky-fog-affect-0`, `sky-fog-affect-half`, `sky-sun-coloured`, `sky-sun-below`, `sky-sun-energy-0`, `sky-camera-wide`, `head-type/sky`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:526` |
 | `shader_type fog` | transpiled (`head-type/fog`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:527` |
 
@@ -1712,48 +1712,48 @@ canvases draw on WebGPURenderer (#1788).
 | `canvas_item.light.TEXTURE` | transpiled (`canvas-light-texture`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:346` |
 | `canvas_item.light.TEXTURE_PIXEL_SIZE` | transpiled (`canvas-light-texture`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:347` |
 | `canvas_item.light.POINT_COORD` | transpiled (`canvas-light-point-coord`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:348` |
-| `particles.global.TIME` | open, #1726 | | | `servers/rendering/shader_types.cpp:363` |
-| `particles.constants.PI` | open, #1726 | | | `servers/rendering/shader_types.cpp:364` |
-| `particles.constants.TAU` | open, #1726 | | | `servers/rendering/shader_types.cpp:365` |
-| `particles.constants.E` | open, #1726 | | | `servers/rendering/shader_types.cpp:366` |
-| `particles.start.LIFETIME` | open, #1726 | | | `servers/rendering/shader_types.cpp:380` |
-| `particles.start.DELTA` | open, #1726 | | | `servers/rendering/shader_types.cpp:381` |
-| `particles.start.NUMBER` | open, #1726 | | | `servers/rendering/shader_types.cpp:382` |
-| `particles.start.INDEX` | open, #1726 | | | `servers/rendering/shader_types.cpp:383` |
-| `particles.start.EMISSION_TRANSFORM` | open, #1726 | | | `servers/rendering/shader_types.cpp:384` |
-| `particles.start.EMITTER_VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:385` |
-| `particles.start.INTERPOLATE_TO_END` | open, #1726 | | | `servers/rendering/shader_types.cpp:386` |
-| `particles.start.RANDOM_SEED` | open, #1726 | | | `servers/rendering/shader_types.cpp:387` |
-| `particles.start.FLAG_EMIT_POSITION` | open, #1726 | | | `servers/rendering/shader_types.cpp:388` |
-| `particles.start.FLAG_EMIT_ROT_SCALE` | open, #1726 | | | `servers/rendering/shader_types.cpp:389` |
-| `particles.start.FLAG_EMIT_VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:390` |
-| `particles.start.FLAG_EMIT_COLOR` | open, #1726 | | | `servers/rendering/shader_types.cpp:391` |
-| `particles.start.FLAG_EMIT_CUSTOM` | open, #1726 | | | `servers/rendering/shader_types.cpp:392` |
-| `particles.start.RESTART_POSITION` | open, #1726 | | | `servers/rendering/shader_types.cpp:393` |
-| `particles.start.RESTART_ROT_SCALE` | open, #1726 | | | `servers/rendering/shader_types.cpp:394` |
-| `particles.start.RESTART_VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:395` |
-| `particles.start.RESTART_COLOR` | open, #1726 | | | `servers/rendering/shader_types.cpp:396` |
-| `particles.start.RESTART_CUSTOM` | open, #1726 | | | `servers/rendering/shader_types.cpp:397` |
-| `particles.start.AMOUNT_RATIO` | open, #1726 | | | `servers/rendering/shader_types.cpp:398` |
-| `particles.process.RESTART` | open, #1726 | | | `servers/rendering/shader_types.cpp:405` |
-| `particles.process.LIFETIME` | open, #1726 | | | `servers/rendering/shader_types.cpp:414` |
-| `particles.process.DELTA` | open, #1726 | | | `servers/rendering/shader_types.cpp:415` |
-| `particles.process.NUMBER` | open, #1726 | | | `servers/rendering/shader_types.cpp:416` |
-| `particles.process.INDEX` | open, #1726 | | | `servers/rendering/shader_types.cpp:417` |
-| `particles.process.EMISSION_TRANSFORM` | open, #1726 | | | `servers/rendering/shader_types.cpp:418` |
-| `particles.process.EMITTER_VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:419` |
-| `particles.process.INTERPOLATE_TO_END` | open, #1726 | | | `servers/rendering/shader_types.cpp:420` |
-| `particles.process.RANDOM_SEED` | open, #1726 | | | `servers/rendering/shader_types.cpp:421` |
-| `particles.process.FLAG_EMIT_POSITION` | open, #1726 | | | `servers/rendering/shader_types.cpp:422` |
-| `particles.process.FLAG_EMIT_ROT_SCALE` | open, #1726 | | | `servers/rendering/shader_types.cpp:423` |
-| `particles.process.FLAG_EMIT_VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:424` |
-| `particles.process.FLAG_EMIT_COLOR` | open, #1726 | | | `servers/rendering/shader_types.cpp:425` |
-| `particles.process.FLAG_EMIT_CUSTOM` | open, #1726 | | | `servers/rendering/shader_types.cpp:426` |
-| `particles.process.COLLIDED` | open, #1726 | | | `servers/rendering/shader_types.cpp:427` |
-| `particles.process.COLLISION_NORMAL` | open, #1726 | | | `servers/rendering/shader_types.cpp:428` |
-| `particles.process.COLLISION_DEPTH` | open, #1726 | | | `servers/rendering/shader_types.cpp:429` |
-| `particles.process.ATTRACTOR_FORCE` | open, #1726 | | | `servers/rendering/shader_types.cpp:430` |
-| `particles.process.AMOUNT_RATIO` | open, #1726 | | | `servers/rendering/shader_types.cpp:431` |
+| `particles.global.TIME` | transpiled (`particles-time`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:363` |
+| `particles.constants.PI` | transpiled (`particles-process-active`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:364` |
+| `particles.constants.TAU` | transpiled (`particles-process-active`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:365` |
+| `particles.constants.E` | transpiled (`particles-process-active`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:366` |
+| `particles.start.LIFETIME` | transpiled (`particles-start-number`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:380` |
+| `particles.start.DELTA` | transpiled (`particles-start-number`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:381` |
+| `particles.start.NUMBER` | transpiled (`particles-start-number`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:382` |
+| `particles.start.INDEX` | transpiled (`particles-start-number`, `particles-start-restart`, `particles-start-restart-colour`, `particles-start-emitter`, `particles-start-flags`, `particles-start-handed-on`, `particles-start-userdata`, `particles-process-index`, `particles-process-frame`, `particles-process-collision`, `particles-process-flags`, `particles-process-active`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`, `particles-time`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:383` |
+| `particles.start.EMISSION_TRANSFORM` | transpiled (`particles-start-emitter`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:384` |
+| `particles.start.EMITTER_VELOCITY` | transpiled (`particles-start-emitter`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:385` |
+| `particles.start.INTERPOLATE_TO_END` | transpiled (`particles-start-emitter`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:386` |
+| `particles.start.RANDOM_SEED` | transpiled (`particles-start-emitter`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:387` |
+| `particles.start.FLAG_EMIT_POSITION` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:388` |
+| `particles.start.FLAG_EMIT_ROT_SCALE` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:389` |
+| `particles.start.FLAG_EMIT_VELOCITY` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:390` |
+| `particles.start.FLAG_EMIT_COLOR` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:391` |
+| `particles.start.FLAG_EMIT_CUSTOM` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:392` |
+| `particles.start.RESTART_POSITION` | transpiled (`particles-start-restart`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:393` |
+| `particles.start.RESTART_ROT_SCALE` | transpiled (`particles-start-restart`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:394` |
+| `particles.start.RESTART_VELOCITY` | transpiled (`particles-start-restart`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:395` |
+| `particles.start.RESTART_COLOR` | transpiled (`particles-start-restart-colour`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:396` |
+| `particles.start.RESTART_CUSTOM` | transpiled (`particles-start-restart-colour`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:397` |
+| `particles.start.AMOUNT_RATIO` | transpiled (`particles-start-emitter`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:398` |
+| `particles.process.RESTART` | transpiled (`particles-process-collision`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:405` |
+| `particles.process.LIFETIME` | transpiled (`particles-process-index`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:414` |
+| `particles.process.DELTA` | transpiled (`particles-process-frame`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:415` |
+| `particles.process.NUMBER` | transpiled (`particles-process-index`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:416` |
+| `particles.process.INDEX` | transpiled (`particles-process-index`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:417` |
+| `particles.process.EMISSION_TRANSFORM` | transpiled (`particles-process-frame`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:418` |
+| `particles.process.EMITTER_VELOCITY` | transpiled (`particles-process-frame`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:419` |
+| `particles.process.INTERPOLATE_TO_END` | transpiled (`particles-process-frame`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:420` |
+| `particles.process.RANDOM_SEED` | transpiled (`particles-process-frame`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:421` |
+| `particles.process.FLAG_EMIT_POSITION` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:422` |
+| `particles.process.FLAG_EMIT_ROT_SCALE` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:423` |
+| `particles.process.FLAG_EMIT_VELOCITY` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:424` |
+| `particles.process.FLAG_EMIT_COLOR` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:425` |
+| `particles.process.FLAG_EMIT_CUSTOM` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:426` |
+| `particles.process.COLLIDED` | transpiled (`particles-process-collision`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:427` |
+| `particles.process.COLLISION_NORMAL` | transpiled (`particles-process-collision`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:428` |
+| `particles.process.COLLISION_DEPTH` | transpiled (`particles-process-collision`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:429` |
+| `particles.process.ATTRACTOR_FORCE` | transpiled (`particles-process-collision`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:430` |
+| `particles.process.AMOUNT_RATIO` | transpiled (`particles-process-frame`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:431` |
 | `sky.global.TIME` | transpiled (`sky-time-zero`, `sky-time-fraction`, `sky-time-rolled-over`, `sky-time-cycle`, `sky-time-seek-half`, `sky-time-seek-third`, `sky-time-seek-four`, `sky-time-seek-rolled-over`, `sky-time-seek-third-rolled-over`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:456` |
 | `sky.constants.PI` | transpiled (`sky-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:457` |
 | `sky.constants.TAU` | transpiled (`sky-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:458` |
@@ -1868,30 +1868,30 @@ canvases draw on WebGPURenderer (#1788).
 | `canvas_item.fragment.COLOR` | transpiled (`canvas-shader-fragment-uv`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:295` |
 | `canvas_item.light.LIGHT` | transpiled (`canvas-light-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:343` |
 | `canvas_item.light.SHADOW_MODULATE` | transpiled (`canvas-light-shadow-modulate`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:344` |
-| `particles.start.COLOR` | open, #1726 | | | `servers/rendering/shader_types.cpp:368` |
-| `particles.start.VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:369` |
-| `particles.start.MASS` | open, #1726 | | | `servers/rendering/shader_types.cpp:370` |
-| `particles.start.ACTIVE` | open, #1726 | | | `servers/rendering/shader_types.cpp:371` |
-| `particles.start.CUSTOM` | open, #1726 | | | `servers/rendering/shader_types.cpp:372` |
-| `particles.start.USERDATA1` | open, #1726 | | | `servers/rendering/shader_types.cpp:373` |
-| `particles.start.USERDATA2` | open, #1726 | | | `servers/rendering/shader_types.cpp:374` |
-| `particles.start.USERDATA3` | open, #1726 | | | `servers/rendering/shader_types.cpp:375` |
-| `particles.start.USERDATA4` | open, #1726 | | | `servers/rendering/shader_types.cpp:376` |
-| `particles.start.USERDATA5` | open, #1726 | | | `servers/rendering/shader_types.cpp:377` |
-| `particles.start.USERDATA6` | open, #1726 | | | `servers/rendering/shader_types.cpp:378` |
-| `particles.start.TRANSFORM` | open, #1726 | | | `servers/rendering/shader_types.cpp:379` |
-| `particles.process.COLOR` | open, #1726 | | | `servers/rendering/shader_types.cpp:401` |
-| `particles.process.VELOCITY` | open, #1726 | | | `servers/rendering/shader_types.cpp:402` |
-| `particles.process.MASS` | open, #1726 | | | `servers/rendering/shader_types.cpp:403` |
-| `particles.process.ACTIVE` | open, #1726 | | | `servers/rendering/shader_types.cpp:404` |
-| `particles.process.CUSTOM` | open, #1726 | | | `servers/rendering/shader_types.cpp:406` |
-| `particles.process.USERDATA1` | open, #1726 | | | `servers/rendering/shader_types.cpp:407` |
-| `particles.process.USERDATA2` | open, #1726 | | | `servers/rendering/shader_types.cpp:408` |
-| `particles.process.USERDATA3` | open, #1726 | | | `servers/rendering/shader_types.cpp:409` |
-| `particles.process.USERDATA4` | open, #1726 | | | `servers/rendering/shader_types.cpp:410` |
-| `particles.process.USERDATA5` | open, #1726 | | | `servers/rendering/shader_types.cpp:411` |
-| `particles.process.USERDATA6` | open, #1726 | | | `servers/rendering/shader_types.cpp:412` |
-| `particles.process.TRANSFORM` | open, #1726 | | | `servers/rendering/shader_types.cpp:413` |
+| `particles.start.COLOR` | transpiled (`particles-start-number`, `particles-start-restart`, `particles-start-restart-colour`, `particles-start-emitter`, `particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:368` |
+| `particles.start.VELOCITY` | transpiled (`particles-start-flags`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:369` |
+| `particles.start.MASS` | transpiled (`particles-start-handed-on`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:370` |
+| `particles.start.ACTIVE` | transpiled (`particles-start-restart-colour`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:371` |
+| `particles.start.CUSTOM` | transpiled (`particles-start-flags`, `particles-start-handed-on`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:372` |
+| `particles.start.USERDATA1` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:373` |
+| `particles.start.USERDATA2` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:374` |
+| `particles.start.USERDATA3` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:375` |
+| `particles.start.USERDATA4` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:376` |
+| `particles.start.USERDATA5` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:377` |
+| `particles.start.USERDATA6` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:378` |
+| `particles.start.TRANSFORM` | transpiled (`particles-start-number`, `particles-start-restart`, `particles-start-restart-colour`, `particles-start-emitter`, `particles-start-flags`, `particles-start-handed-on`, `particles-start-userdata`, `particles-process-index`, `particles-process-frame`, `particles-process-collision`, `particles-process-flags`, `particles-process-active`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`, `particles-time`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:379` |
+| `particles.process.COLOR` | transpiled (`particles-start-handed-on`, `particles-start-userdata`, `particles-process-index`, `particles-process-frame`, `particles-process-collision`, `particles-process-flags`, `particles-process-active`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`, `particles-time`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:401` |
+| `particles.process.VELOCITY` | transpiled (`particles-process-flags`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:402` |
+| `particles.process.MASS` | transpiled (`particles-start-handed-on`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:403` |
+| `particles.process.ACTIVE` | transpiled (`particles-process-active`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:404` |
+| `particles.process.CUSTOM` | transpiled (`particles-start-handed-on`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:406` |
+| `particles.process.USERDATA1` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:407` |
+| `particles.process.USERDATA2` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:408` |
+| `particles.process.USERDATA3` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:409` |
+| `particles.process.USERDATA4` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:410` |
+| `particles.process.USERDATA5` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:411` |
+| `particles.process.USERDATA6` | transpiled (`particles-start-userdata`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:412` |
+| `particles.process.TRANSFORM` | transpiled (`particles-process-flags`, `particles-flying`, `particles-disable-velocity`, `particles-disable-force`, `particles-keep-data`, `particles-collision-use-scale`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:413` |
 | `sky.sky.COLOR` | transpiled (`sky-default`, `sky-fog`, `sky-fog-sun`, `sky-fog-energy-0`, `sky-fog-energy-3`, `sky-fog-affect-0`, `sky-fog-affect-half`, `sky-sun-coloured`, `sky-sun-below`, `sky-sun-energy-0`, `sky-camera-wide`, `head-writable/sky-color`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:486` |
 | `sky.sky.ALPHA` | transpiled (`sky-alpha-half-res`, `sky-alpha-quarter-res`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:487` |
 | `sky.sky.FOG` | transpiled (`sky-fog-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:494` |
@@ -1911,8 +1911,8 @@ canvases draw on WebGPURenderer (#1788).
 | `canvas_item.light.texture_sdf_normal(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:320` |
 | `canvas_item.fragment.screen_uv_to_sdf(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:328` |
 | `canvas_item.light.screen_uv_to_sdf(vec2)` | open, #1785 | | | `servers/rendering/shader_types.cpp:329` |
-| `particles.start.emit_subparticle(mat4,vec3,vec4,vec4,uint)` | open, #1726 | | | `servers/rendering/shader_types.cpp:442` |
-| `particles.process.emit_subparticle(mat4,vec3,vec4,vec4,uint)` | open, #1726 | | | `servers/rendering/shader_types.cpp:443` |
+| `particles.start.emit_subparticle(mat4,vec3,vec4,vec4,uint)` | transpiled (`particles-start-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:442` |
+| `particles.process.emit_subparticle(mat4,vec3,vec4,vec4,uint)` | transpiled (`particles-process-flags`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:443` |
 
 ## render mode
 
@@ -1966,10 +1966,10 @@ canvases draw on WebGPURenderer (#1788).
 | `canvas_item render_mode unshaded` | transpiled (`canvas-shader-unshaded`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:356` |
 | `canvas_item render_mode light_only` | transpiled (`canvas-shader-light-only`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:357` |
 | `canvas_item render_mode world_vertex_coords` | transpiled (`canvas-shader-world-vertex-coords`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:358` |
-| `particles render_mode collision_use_scale` | open, #1726 | | | `servers/rendering/shader_types.cpp:448` |
-| `particles render_mode disable_force` | open, #1726 | | | `servers/rendering/shader_types.cpp:449` |
-| `particles render_mode disable_velocity` | open, #1726 | | | `servers/rendering/shader_types.cpp:450` |
-| `particles render_mode keep_data` | open, #1726 | | | `servers/rendering/shader_types.cpp:451` |
+| `particles render_mode collision_use_scale` | transpiled (`particles-collision-use-scale`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:448` |
+| `particles render_mode disable_force` | transpiled (`particles-disable-force`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:449` |
+| `particles render_mode disable_velocity` | transpiled (`particles-disable-velocity`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:450` |
+| `particles render_mode keep_data` | transpiled (`particles-keep-data`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:451` |
 | `sky render_mode use_half_res_pass` | transpiled (`sky-half-res`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:499` |
 | `sky render_mode use_quarter_res_pass` | transpiled (`sky-quarter-res`, `sky-passes-odd-size`, `sky-passes-under-4-px`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:500` |
 | `sky render_mode disable_fog` | transpiled (`sky-disable-fog`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:501` |

@@ -9,7 +9,11 @@ import { useMemo } from 'react';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import type { GpuMaterial } from '../../../shared/gpuparticles/emitter';
 import { copyInstances, readsCamera } from '../../../shared/gpuparticles/instanceCopy';
-import { gpuSettleSeconds, settleGpuParticles } from '../../../shared/gpuparticles/settle';
+import {
+  gpuSettleSeconds,
+  settleGpuParticles,
+  type SettledGpuParticles,
+} from '../../../shared/gpuparticles/settle';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import type { GPUParticles3DProperties } from './types';
@@ -22,8 +26,7 @@ interface ParticleEmitterProps {
 }
 
 export function ParticleEmitter({ properties, material, emissionTransform }: ParticleEmitterProps) {
-  const { emitter, drawPasses, drawOrder, transformAlign, trailEnabled, trailLifetime, drawSkin } =
-    properties;
+  const { emitter, drawPasses, trailEnabled, trailLifetime, drawSkin } = properties;
   const poses = useTrailBindPoses(drawSkin, drawPasses);
   // A trail needs more than one bind pose, as `particles_storage.cpp:645-647` counts sections.
   const bindPoses = trailEnabled && poses && poses.length > 1 ? poses : undefined;
@@ -41,6 +44,26 @@ export function ParticleEmitter({ properties, material, emissionTransform }: Par
       ),
     [emitter, material, emissionTransform, sections, trailLifetime]
   );
+  return (
+    <ParticleDraws
+      properties={properties}
+      settled={settled}
+      emissionTransform={emissionTransform}
+      bindPoses={bindPoses}
+    />
+  );
+}
+
+interface ParticleDrawsProps {
+  properties: GPUParticles3DProperties;
+  settled: SettledGpuParticles;
+  emissionTransform: Transform3D;
+  bindPoses?: readonly Transform3D[];
+}
+
+/** The draw passes over the settled particles, as the copy stage orders and aligns them. */
+export function ParticleDraws({ properties, settled, emissionTransform, bindPoses }: ParticleDrawsProps) {
+  const { emitter, drawPasses, drawOrder, transformAlign } = properties;
   const view = useCameraAxes(readsCamera(drawOrder, transformAlign));
   const buffer = useMemo(
     () =>
@@ -60,7 +83,7 @@ export function ParticleEmitter({ properties, material, emissionTransform }: Par
   return (
     <>
       {drawPasses.map((mesh, pass) => (
-        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={sections} />
+        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} />
       ))}
     </>
   );

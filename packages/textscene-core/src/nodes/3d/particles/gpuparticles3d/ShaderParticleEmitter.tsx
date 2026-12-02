@@ -1,0 +1,116 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useThree } from '@react-three/fiber';
+import type { Transform3D } from '../../../../godot/math/transform3d';
+import type { ShaderText } from '../../../../resources/materials/shadermaterial/types';
+import { memoisedImport } from '../../../../resources/memoisedImport';
+import { usePendingWhile } from '../../../../resources/usePendingWhile';
+import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
+import { useShaderTextures } from '../../../../r3f/shaderTextures/shaderTextures';
+import { canvasShaderTime } from '../../../../r3f/shaderTime/canvasShaderTime';
+import {
+  useShaderRefusalWarning,
+  useShaderTranslator,
+} from '../../../../r3f/shaderTranslator/useShaderTranslator';
+import { warnOnce } from '../../../../utils/warnOnce';
+import { ParticleDraws } from './ParticleEmitter';
+import { useTrailBindPoses } from './useTrailBindPoses';
+import type { GPUParticles3DProperties } from './types';
+
+const loadParticlesShader = memoisedImport(() => import('../../../../r3f/particlesShader/particlesShader'));
+
+const LOAD_FAILURE =
+  '[material] The previewer could not load its particles shader translator, and draws no particle. Reload to try again.';
+
+const TRAIL_UNSUPPORTED =
+  '[GPUParticles3D] The previewer does not draw the trails of a particles shader yet (#1726), and draws each particle without one.';
+
+const TOO_MANY_PARTICLES =
+  "[GPUParticles3D] The particles of this shader need a texture larger than the GPU's largest, so the previewer draws none.";
+
+/** A settle's pose or its failure, for the inputs it ran on. */
+type SettledJob = { readonly job: object } & (
+  { readonly settled: SettledGpuParticles } | { readonly failure: unknown }
+);
+
+interface ShaderParticleEmitterProps {
+  properties: GPUParticles3DProperties;
+  shader: ShaderText;
+  emissionTransform: Transform3D;
+}
+
+export function ShaderParticleEmitter({ properties, shader, emissionTransform }: ShaderParticleEmitterProps) {
+  const gl = useThree((state) => state.gl);
+  const translator = useShaderTranslator(loadParticlesShader, shader.code, LOAD_FAILURE);
+  const module = translator?.module ?? null;
+  const compile = useMemo(
+    () =>
+      translator &&
+      translator.module.compileParticles(shader.code, {
+        ...translator.options,
+        file: shader.file,
+        sampling: translator.sampling,
+      }),
+    [translator, shader]
+  );
+  const compiled = compile && 'particles' in compile ? compile : null;
+  const particles = compiled?.particles ?? null;
+  useEffect(() => (particles ? () => module!.disposeParticles(particles) : undefined), [module, particles]);
+  useShaderRefusalWarning(shader, compile && !('particles' in compile) ? module!.refusalOf(compile) : null);
+
+  const samplers = compiled?.samplers ?? null;
+  const [textures, textureSlots, slotStates] = useShaderTextures(
+    useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader])
+  );
+  const { emitter, trailEnabled, drawSkin, drawPasses } = properties;
+  const poses = useTrailBindPoses(drawSkin, drawPasses);
+  // A trail needs more than one bind pose, as `particles_storage.cpp:645-647` counts sections.
+  const isTrailed = trailEnabled && poses !== null && poses.length > 1;
+  useEffect(() => {
+    if (trailEnabled) warnOnce(shader, 'trail', TRAIL_UNSUPPORTED);
+  }, [shader, trailEnabled]);
+  const isWaiting = slotStates.outcome === 'arriving';
+  const isTooLarge = particles !== null && !module!.fitsRenderer(gl, particles, emitter.amount);
+  useEffect(() => {
+    if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
+  }, [shader, isTooLarge]);
+  const job = useMemo(
+    () =>
+      particles && !isWaiting && !isTooLarge
+        ? { particles, textures, emitter, emissionTransform, isTrailed }
+        : null,
+    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform, isTrailed]
+  );
+  const [done, setDone] = useState<SettledJob | null>(null);
+  useEffect(() => {
+    if (!job) return undefined;
+    module!.setParameterValues(job.particles.parameters, {
+      ...module!.parameterVariants(shader.parameters),
+      ...job.textures,
+    });
+    const input = {
+      emitter: job.emitter,
+      emissionTransform: job.emissionTransform,
+      time: canvasShaderTime(gl).time,
+      isTrailed: job.isTrailed,
+    };
+    const controller = new AbortController();
+    module!
+      .settleShaderParticles(gl, job.particles, input, controller.signal)
+      .then((settled) => settled && setDone({ job, settled }))
+      .catch((failure: unknown) => controller.signal.aborted || setDone({ job, failure }));
+    return () => controller.abort();
+  }, [module, gl, shader, job]);
+  usePendingWhile(job !== null && done?.job !== job);
+  if (done && 'failure' in done) throw done.failure;
+  // The last pose stays while textures arrive, and goes once the inputs settle nothing.
+  const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
+
+  return (
+    <>
+      {settled && (
+        <ParticleDraws properties={properties} settled={settled} emissionTransform={emissionTransform} />
+      )}
+      {textureSlots}
+    </>
+  );
+}

@@ -88,6 +88,13 @@ describe('parseArgs', () => {
     expect(() => parseArgs(['a.tscn', '--stored-depth-read', 'other'])).toThrow();
   });
 
+  it('takes the seconds Godot advances particles before the capture', () => {
+    expect(parseArgs(['a.tscn', '--particles', '2']).particles).toBe(2);
+    expect(() => parseArgs(['a.tscn', '--particles', '-1'])).toThrow(
+      '--particles needs a non-negative number, got "-1"'
+    );
+  });
+
   it('rejects a lit surface form the previewer does not know (error path)', () => {
     expect(() => parseArgs(['a.tscn', '--lit-surface', 'node'])).toThrow(
       '--lit-surface takes one of nodes, got "node"'

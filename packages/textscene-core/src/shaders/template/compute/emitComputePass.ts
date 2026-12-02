@@ -11,12 +11,19 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
+import type { Value } from '../../language/emitValue.js';
 import { readAsStored } from '../../language/readAsStored.js';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
-import { emitTemplateStage, programResources } from '../emitTemplate.js';
+import {
+  emitTemplateStage,
+  programResources,
+  type ProgramResources,
+  type StageInputs,
+} from '../emitTemplate.js';
 import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
+import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import {
   COMPUTE_ATLAS_SIZE,
   COMPUTE_PLACE,
@@ -40,12 +47,13 @@ export interface ComputeDraw {
 }
 
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
-export function emitComputePass(pass: ComputePass): ComputeDraw {
-  if (pass.target.kind === 'scatter') return emitScatterPass(pass, pass.target.images.length);
+export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
+  if (pass.target.kind === 'scatter' || pass.target.kind === 'element')
+    return emitScatterPass(pass, pointTargetOf(pass.target), inputs);
   const resources = programResources();
   const stage = emitTemplateStage(
     pass.stage,
-    invocationIds(pass.groupSize),
+    new Map([...inputs, ...invocationIds(pass.groupSize)]),
     { name: COMPUTE_COLOR, type: 'vec4' },
     resources
   );
@@ -59,20 +67,43 @@ export function emitComputePass(pass: ComputePass): ComputeDraw {
   };
 }
 
-/** A point for each invocation of a dispatch, at the atlas texel of the store it keeps. */
-function emitScatterPass(pass: ComputePass, imageCount: number): ComputeDraw {
-  const resources = programResources();
+/** What a point target stores, the resources its program reads, and the uniforms that place its points. */
+interface PointTarget {
+  readonly valueType: 'vec4' | 'uvec4';
+  readonly resources: ProgramResources;
+  readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+}
+
+function pointTargetOf(target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget): PointTarget {
+  const vec2 = () => uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>;
+  if (target.kind === 'element')
+    return {
+      valueType: 'uvec4',
+      resources: programResources({ buffersApart: new Set([target.buffer]) }),
+      uniforms: new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]),
+    };
+  const images = target.images.flatMap((_, index) => [
+    [computeOriginName(index), vec2()] as const,
+    [computeSizeName(index), vec2()] as const,
+  ]);
+  return { valueType: 'vec4', resources: programResources(), uniforms: new Map(images) };
+}
+
+/** A point for each invocation, at the atlas texel of the store it keeps. */
+function emitScatterPass(
+  pass: ComputePass,
+  { valueType, resources, uniforms: placing }: PointTarget,
+  given: StageInputs
+): ComputeDraw {
   const dispatch = uniform(new THREE.Vector3(1, 1, 1)) as unknown as UniformNode<THREE.Vector3>;
   const scatter = new Map<string, TemplateUniform>([
+    ...placing,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
   ]);
-  for (let index = 0; index < imageCount; index += 1) {
-    scatter.set(computeOriginName(index), uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>);
-    scatter.set(computeSizeName(index), uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>);
-  }
-  const value = resources.varyings.of('vec4', COMPUTE_VALUE, true);
-  const inputs = new Map<string, Node>([
+  const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
+  const inputs = new Map<string, Value>([
+    ...given,
     ...invocationIdsOf(dispatchId(dispatch), pass.groupSize),
     ...[...scatter].map(([name, node]) => [name, node as unknown as Node] as const),
     [COMPUTE_VALUE, value],

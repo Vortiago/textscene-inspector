@@ -1718,72 +1718,72 @@ canvas_item.light.SCREEN_UV	built-in (read only)	servers/rendering/shader_types.
 canvas_item.light.TEXTURE	built-in (read only)	servers/rendering/shader_types.cpp:346	#686	canvas.glsl		sampler2D		native	native
 canvas_item.light.TEXTURE_PIXEL_SIZE	built-in (read only)	servers/rendering/shader_types.cpp:347	#686	canvas.glsl		vec2		native	native
 canvas_item.light.POINT_COORD	built-in (read only)	servers/rendering/shader_types.cpp:348	#686	canvas.glsl		vec2		native	native
-particles.global.TIME	built-in (read only)	servers/rendering/shader_types.cpp:363	#1726	particles.glsl		float			
-particles.constants.PI	built-in (read only)	servers/rendering/shader_types.cpp:364	#1726	particles.glsl		float			
-particles.constants.TAU	built-in (read only)	servers/rendering/shader_types.cpp:365	#1726	particles.glsl		float			
-particles.constants.E	built-in (read only)	servers/rendering/shader_types.cpp:366	#1726	particles.glsl		float			
-particles.start.COLOR	built-in	servers/rendering/shader_types.cpp:368	#1726	particles.glsl		vec4			
-particles.start.VELOCITY	built-in	servers/rendering/shader_types.cpp:369	#1726	particles.glsl		vec3			
-particles.start.MASS	built-in	servers/rendering/shader_types.cpp:370	#1726	particles.glsl		float			
-particles.start.ACTIVE	built-in	servers/rendering/shader_types.cpp:371	#1726	particles.glsl		bool			
-particles.start.CUSTOM	built-in	servers/rendering/shader_types.cpp:372	#1726	particles.glsl		vec4			
-particles.start.USERDATA1	built-in	servers/rendering/shader_types.cpp:373	#1726	particles.glsl		vec4			
-particles.start.USERDATA2	built-in	servers/rendering/shader_types.cpp:374	#1726	particles.glsl		vec4			
-particles.start.USERDATA3	built-in	servers/rendering/shader_types.cpp:375	#1726	particles.glsl		vec4			
-particles.start.USERDATA4	built-in	servers/rendering/shader_types.cpp:376	#1726	particles.glsl		vec4			
-particles.start.USERDATA5	built-in	servers/rendering/shader_types.cpp:377	#1726	particles.glsl		vec4			
-particles.start.USERDATA6	built-in	servers/rendering/shader_types.cpp:378	#1726	particles.glsl		vec4			
-particles.start.TRANSFORM	built-in	servers/rendering/shader_types.cpp:379	#1726	particles.glsl		mat4			
-particles.start.LIFETIME	built-in (read only)	servers/rendering/shader_types.cpp:380	#1726	particles.glsl		float			
-particles.start.DELTA	built-in (read only)	servers/rendering/shader_types.cpp:381	#1726	particles.glsl		float			
-particles.start.NUMBER	built-in (read only)	servers/rendering/shader_types.cpp:382	#1726	particles.glsl		uint			
-particles.start.INDEX	built-in (read only)	servers/rendering/shader_types.cpp:383	#1726	particles.glsl		uint			
-particles.start.EMISSION_TRANSFORM	built-in (read only)	servers/rendering/shader_types.cpp:384	#1726	particles.glsl		mat4			
-particles.start.EMITTER_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:385	#1726	particles.glsl		vec3			
-particles.start.INTERPOLATE_TO_END	built-in (read only)	servers/rendering/shader_types.cpp:386	#1726	particles.glsl		float			
-particles.start.RANDOM_SEED	built-in (read only)	servers/rendering/shader_types.cpp:387	#1726	particles.glsl		uint			
-particles.start.FLAG_EMIT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:388	#1726	particles.glsl		uint			
-particles.start.FLAG_EMIT_ROT_SCALE	built-in (read only)	servers/rendering/shader_types.cpp:389	#1726	particles.glsl		uint			
-particles.start.FLAG_EMIT_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:390	#1726	particles.glsl		uint			
-particles.start.FLAG_EMIT_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:391	#1726	particles.glsl		uint			
-particles.start.FLAG_EMIT_CUSTOM	built-in (read only)	servers/rendering/shader_types.cpp:392	#1726	particles.glsl		uint			
-particles.start.RESTART_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:393	#1726	particles.glsl		bool			
-particles.start.RESTART_ROT_SCALE	built-in (read only)	servers/rendering/shader_types.cpp:394	#1726	particles.glsl		bool			
-particles.start.RESTART_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:395	#1726	particles.glsl		bool			
-particles.start.RESTART_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:396	#1726	particles.glsl		bool			
-particles.start.RESTART_CUSTOM	built-in (read only)	servers/rendering/shader_types.cpp:397	#1726	particles.glsl		bool			
-particles.start.AMOUNT_RATIO	built-in (read only)	servers/rendering/shader_types.cpp:398	#1726	particles.glsl		float			
-particles.process.COLOR	built-in	servers/rendering/shader_types.cpp:401	#1726	particles.glsl		vec4			
-particles.process.VELOCITY	built-in	servers/rendering/shader_types.cpp:402	#1726	particles.glsl		vec3			
-particles.process.MASS	built-in	servers/rendering/shader_types.cpp:403	#1726	particles.glsl		float			
-particles.process.ACTIVE	built-in	servers/rendering/shader_types.cpp:404	#1726	particles.glsl		bool			
-particles.process.RESTART	built-in (read only)	servers/rendering/shader_types.cpp:405	#1726	particles.glsl		bool			
-particles.process.CUSTOM	built-in	servers/rendering/shader_types.cpp:406	#1726	particles.glsl		vec4			
-particles.process.USERDATA1	built-in	servers/rendering/shader_types.cpp:407	#1726	particles.glsl		vec4			
-particles.process.USERDATA2	built-in	servers/rendering/shader_types.cpp:408	#1726	particles.glsl		vec4			
-particles.process.USERDATA3	built-in	servers/rendering/shader_types.cpp:409	#1726	particles.glsl		vec4			
-particles.process.USERDATA4	built-in	servers/rendering/shader_types.cpp:410	#1726	particles.glsl		vec4			
-particles.process.USERDATA5	built-in	servers/rendering/shader_types.cpp:411	#1726	particles.glsl		vec4			
-particles.process.USERDATA6	built-in	servers/rendering/shader_types.cpp:412	#1726	particles.glsl		vec4			
-particles.process.TRANSFORM	built-in	servers/rendering/shader_types.cpp:413	#1726	particles.glsl		mat4			
-particles.process.LIFETIME	built-in (read only)	servers/rendering/shader_types.cpp:414	#1726	particles.glsl		float			
-particles.process.DELTA	built-in (read only)	servers/rendering/shader_types.cpp:415	#1726	particles.glsl		float			
-particles.process.NUMBER	built-in (read only)	servers/rendering/shader_types.cpp:416	#1726	particles.glsl		uint			
-particles.process.INDEX	built-in (read only)	servers/rendering/shader_types.cpp:417	#1726	particles.glsl		uint			
-particles.process.EMISSION_TRANSFORM	built-in (read only)	servers/rendering/shader_types.cpp:418	#1726	particles.glsl		mat4			
-particles.process.EMITTER_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:419	#1726	particles.glsl		vec3			
-particles.process.INTERPOLATE_TO_END	built-in (read only)	servers/rendering/shader_types.cpp:420	#1726	particles.glsl		float			
-particles.process.RANDOM_SEED	built-in (read only)	servers/rendering/shader_types.cpp:421	#1726	particles.glsl		uint			
-particles.process.FLAG_EMIT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:422	#1726	particles.glsl		uint			
-particles.process.FLAG_EMIT_ROT_SCALE	built-in (read only)	servers/rendering/shader_types.cpp:423	#1726	particles.glsl		uint			
-particles.process.FLAG_EMIT_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:424	#1726	particles.glsl		uint			
-particles.process.FLAG_EMIT_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:425	#1726	particles.glsl		uint			
-particles.process.FLAG_EMIT_CUSTOM	built-in (read only)	servers/rendering/shader_types.cpp:426	#1726	particles.glsl		uint			
-particles.process.COLLIDED	built-in (read only)	servers/rendering/shader_types.cpp:427	#1726	particles.glsl		bool			
-particles.process.COLLISION_NORMAL	built-in (read only)	servers/rendering/shader_types.cpp:428	#1726	particles.glsl		vec3			
-particles.process.COLLISION_DEPTH	built-in (read only)	servers/rendering/shader_types.cpp:429	#1726	particles.glsl		float			
-particles.process.ATTRACTOR_FORCE	built-in (read only)	servers/rendering/shader_types.cpp:430	#1726	particles.glsl		vec3			
-particles.process.AMOUNT_RATIO	built-in (read only)	servers/rendering/shader_types.cpp:431	#1726	particles.glsl		float			
+particles.global.TIME	built-in (read only)	servers/rendering/shader_types.cpp:363	#1726	particles.glsl		float		native	native
+particles.constants.PI	built-in (read only)	servers/rendering/shader_types.cpp:364	#1726	particles.glsl		float		native	native
+particles.constants.TAU	built-in (read only)	servers/rendering/shader_types.cpp:365	#1726	particles.glsl		float		native	native
+particles.constants.E	built-in (read only)	servers/rendering/shader_types.cpp:366	#1726	particles.glsl		float		native	native
+particles.start.COLOR	built-in	servers/rendering/shader_types.cpp:368	#1726	particles.glsl		vec4		native	native
+particles.start.VELOCITY	built-in	servers/rendering/shader_types.cpp:369	#1726	particles.glsl		vec3		native	native
+particles.start.MASS	built-in	servers/rendering/shader_types.cpp:370	#1726	particles.glsl		float		native	native
+particles.start.ACTIVE	built-in	servers/rendering/shader_types.cpp:371	#1726	particles.glsl		bool		native	native
+particles.start.CUSTOM	built-in	servers/rendering/shader_types.cpp:372	#1726	particles.glsl		vec4		native	native
+particles.start.USERDATA1	built-in	servers/rendering/shader_types.cpp:373	#1726	particles.glsl		vec4		native	native
+particles.start.USERDATA2	built-in	servers/rendering/shader_types.cpp:374	#1726	particles.glsl		vec4		native	native
+particles.start.USERDATA3	built-in	servers/rendering/shader_types.cpp:375	#1726	particles.glsl		vec4		native	native
+particles.start.USERDATA4	built-in	servers/rendering/shader_types.cpp:376	#1726	particles.glsl		vec4		native	native
+particles.start.USERDATA5	built-in	servers/rendering/shader_types.cpp:377	#1726	particles.glsl		vec4		native	native
+particles.start.USERDATA6	built-in	servers/rendering/shader_types.cpp:378	#1726	particles.glsl		vec4		native	native
+particles.start.TRANSFORM	built-in	servers/rendering/shader_types.cpp:379	#1726	particles.glsl		mat4		native	native
+particles.start.LIFETIME	built-in (read only)	servers/rendering/shader_types.cpp:380	#1726	particles.glsl		float		native	native
+particles.start.DELTA	built-in (read only)	servers/rendering/shader_types.cpp:381	#1726	particles.glsl		float		native	native
+particles.start.NUMBER	built-in (read only)	servers/rendering/shader_types.cpp:382	#1726	particles.glsl		uint		native	native
+particles.start.INDEX	built-in (read only)	servers/rendering/shader_types.cpp:383	#1726	particles.glsl		uint		native	native
+particles.start.EMISSION_TRANSFORM	built-in (read only)	servers/rendering/shader_types.cpp:384	#1726	particles.glsl		mat4		native	native
+particles.start.EMITTER_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:385	#1726	particles.glsl		vec3		native	native
+particles.start.INTERPOLATE_TO_END	built-in (read only)	servers/rendering/shader_types.cpp:386	#1726	particles.glsl		float		native	native
+particles.start.RANDOM_SEED	built-in (read only)	servers/rendering/shader_types.cpp:387	#1726	particles.glsl		uint		native	native
+particles.start.FLAG_EMIT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:388	#1726	particles.glsl		uint		native	native
+particles.start.FLAG_EMIT_ROT_SCALE	built-in (read only)	servers/rendering/shader_types.cpp:389	#1726	particles.glsl		uint		native	native
+particles.start.FLAG_EMIT_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:390	#1726	particles.glsl		uint		native	native
+particles.start.FLAG_EMIT_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:391	#1726	particles.glsl		uint		native	native
+particles.start.FLAG_EMIT_CUSTOM	built-in (read only)	servers/rendering/shader_types.cpp:392	#1726	particles.glsl		uint		native	native
+particles.start.RESTART_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:393	#1726	particles.glsl		bool		native	native
+particles.start.RESTART_ROT_SCALE	built-in (read only)	servers/rendering/shader_types.cpp:394	#1726	particles.glsl		bool		native	native
+particles.start.RESTART_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:395	#1726	particles.glsl		bool		native	native
+particles.start.RESTART_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:396	#1726	particles.glsl		bool		native	native
+particles.start.RESTART_CUSTOM	built-in (read only)	servers/rendering/shader_types.cpp:397	#1726	particles.glsl		bool		native	native
+particles.start.AMOUNT_RATIO	built-in (read only)	servers/rendering/shader_types.cpp:398	#1726	particles.glsl		float		native	native
+particles.process.COLOR	built-in	servers/rendering/shader_types.cpp:401	#1726	particles.glsl		vec4		native	native
+particles.process.VELOCITY	built-in	servers/rendering/shader_types.cpp:402	#1726	particles.glsl		vec3		native	native
+particles.process.MASS	built-in	servers/rendering/shader_types.cpp:403	#1726	particles.glsl		float		native	native
+particles.process.ACTIVE	built-in	servers/rendering/shader_types.cpp:404	#1726	particles.glsl		bool		native	native
+particles.process.RESTART	built-in (read only)	servers/rendering/shader_types.cpp:405	#1726	particles.glsl		bool		native	native
+particles.process.CUSTOM	built-in	servers/rendering/shader_types.cpp:406	#1726	particles.glsl		vec4		native	native
+particles.process.USERDATA1	built-in	servers/rendering/shader_types.cpp:407	#1726	particles.glsl		vec4		native	native
+particles.process.USERDATA2	built-in	servers/rendering/shader_types.cpp:408	#1726	particles.glsl		vec4		native	native
+particles.process.USERDATA3	built-in	servers/rendering/shader_types.cpp:409	#1726	particles.glsl		vec4		native	native
+particles.process.USERDATA4	built-in	servers/rendering/shader_types.cpp:410	#1726	particles.glsl		vec4		native	native
+particles.process.USERDATA5	built-in	servers/rendering/shader_types.cpp:411	#1726	particles.glsl		vec4		native	native
+particles.process.USERDATA6	built-in	servers/rendering/shader_types.cpp:412	#1726	particles.glsl		vec4		native	native
+particles.process.TRANSFORM	built-in	servers/rendering/shader_types.cpp:413	#1726	particles.glsl		mat4		native	native
+particles.process.LIFETIME	built-in (read only)	servers/rendering/shader_types.cpp:414	#1726	particles.glsl		float		native	native
+particles.process.DELTA	built-in (read only)	servers/rendering/shader_types.cpp:415	#1726	particles.glsl		float		native	native
+particles.process.NUMBER	built-in (read only)	servers/rendering/shader_types.cpp:416	#1726	particles.glsl		uint		native	native
+particles.process.INDEX	built-in (read only)	servers/rendering/shader_types.cpp:417	#1726	particles.glsl		uint		native	native
+particles.process.EMISSION_TRANSFORM	built-in (read only)	servers/rendering/shader_types.cpp:418	#1726	particles.glsl		mat4		native	native
+particles.process.EMITTER_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:419	#1726	particles.glsl		vec3		native	native
+particles.process.INTERPOLATE_TO_END	built-in (read only)	servers/rendering/shader_types.cpp:420	#1726	particles.glsl		float		native	native
+particles.process.RANDOM_SEED	built-in (read only)	servers/rendering/shader_types.cpp:421	#1726	particles.glsl		uint		native	native
+particles.process.FLAG_EMIT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:422	#1726	particles.glsl		uint		native	native
+particles.process.FLAG_EMIT_ROT_SCALE	built-in (read only)	servers/rendering/shader_types.cpp:423	#1726	particles.glsl		uint		native	native
+particles.process.FLAG_EMIT_VELOCITY	built-in (read only)	servers/rendering/shader_types.cpp:424	#1726	particles.glsl		uint		native	native
+particles.process.FLAG_EMIT_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:425	#1726	particles.glsl		uint		native	native
+particles.process.FLAG_EMIT_CUSTOM	built-in (read only)	servers/rendering/shader_types.cpp:426	#1726	particles.glsl		uint		native	native
+particles.process.COLLIDED	built-in (read only)	servers/rendering/shader_types.cpp:427	#1726	particles.glsl		bool		native	native
+particles.process.COLLISION_NORMAL	built-in (read only)	servers/rendering/shader_types.cpp:428	#1726	particles.glsl		vec3		native	native
+particles.process.COLLISION_DEPTH	built-in (read only)	servers/rendering/shader_types.cpp:429	#1726	particles.glsl		float		native	native
+particles.process.ATTRACTOR_FORCE	built-in (read only)	servers/rendering/shader_types.cpp:430	#1726	particles.glsl		vec3		native	native
+particles.process.AMOUNT_RATIO	built-in (read only)	servers/rendering/shader_types.cpp:431	#1726	particles.glsl		float		native	native
 sky.global.TIME	built-in (read only)	servers/rendering/shader_types.cpp:456	#1794	environment/sky.glsl		float		native	native
 sky.constants.PI	built-in (read only)	servers/rendering/shader_types.cpp:457	#1665	environment/sky.glsl		float		native	native
 sky.constants.TAU	built-in (read only)	servers/rendering/shader_types.cpp:458	#1665	environment/sky.glsl		float		native	native
@@ -1842,8 +1842,8 @@ canvas_item.fragment.texture_sdf_normal(vec2)	stage function	servers/rendering/s
 canvas_item.light.texture_sdf_normal(vec2)	stage function	servers/rendering/shader_types.cpp:320	#1785	canvas.glsl		vec2	(vec2)		
 canvas_item.fragment.screen_uv_to_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:328	#1785	canvas.glsl		vec2	(vec2)		
 canvas_item.light.screen_uv_to_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:329	#1785	canvas.glsl		vec2	(vec2)		
-particles.start.emit_subparticle(mat4,vec3,vec4,vec4,uint)	stage function	servers/rendering/shader_types.cpp:442	#1726	particles.glsl		bool	(mat4,vec3,vec4,vec4,uint)		
-particles.process.emit_subparticle(mat4,vec3,vec4,vec4,uint)	stage function	servers/rendering/shader_types.cpp:443	#1726	particles.glsl		bool	(mat4,vec3,vec4,vec4,uint)		
+particles.start.emit_subparticle(mat4,vec3,vec4,vec4,uint)	stage function	servers/rendering/shader_types.cpp:442	#1726	particles.glsl		bool	(mat4,vec3,vec4,vec4,uint)	native	native
+particles.process.emit_subparticle(mat4,vec3,vec4,vec4,uint)	stage function	servers/rendering/shader_types.cpp:443	#1726	particles.glsl		bool	(mat4,vec3,vec4,vec4,uint)	native	native
 spatial render_mode blend_mix	render mode	servers/rendering/shader_types.cpp:233	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode blend_add	render mode	servers/rendering/shader_types.cpp:233	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode blend_sub	render mode	servers/rendering/shader_types.cpp:233	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
@@ -1902,10 +1902,10 @@ canvas_item render_mode blend_disabled	render mode	servers/rendering/shader_type
 canvas_item render_mode unshaded	render mode	servers/rendering/shader_types.cpp:356	#686	canvas.glsl				native	native
 canvas_item render_mode light_only	render mode	servers/rendering/shader_types.cpp:357	#686	canvas.glsl				native	native
 canvas_item render_mode world_vertex_coords	render mode	servers/rendering/shader_types.cpp:358	#686	canvas.glsl				native	native
-particles render_mode collision_use_scale	render mode	servers/rendering/shader_types.cpp:448	#1726	particles.glsl					
-particles render_mode disable_force	render mode	servers/rendering/shader_types.cpp:449	#1726	particles.glsl					
-particles render_mode disable_velocity	render mode	servers/rendering/shader_types.cpp:450	#1726	particles.glsl					
-particles render_mode keep_data	render mode	servers/rendering/shader_types.cpp:451	#1726	particles.glsl					
+particles render_mode collision_use_scale	render mode	servers/rendering/shader_types.cpp:448	#1726	particles.glsl				native	native
+particles render_mode disable_force	render mode	servers/rendering/shader_types.cpp:449	#1726	particles.glsl				native	native
+particles render_mode disable_velocity	render mode	servers/rendering/shader_types.cpp:450	#1726	particles.glsl				native	native
+particles render_mode keep_data	render mode	servers/rendering/shader_types.cpp:451	#1726	particles.glsl				native	native
 sky render_mode use_half_res_pass	render mode	servers/rendering/shader_types.cpp:499	#1666	environment/sky.glsl				native	native
 sky render_mode use_quarter_res_pass	render mode	servers/rendering/shader_types.cpp:500	#1666	environment/sky.glsl				native	native
 sky render_mode disable_fog	render mode	servers/rendering/shader_types.cpp:501	#1665	environment/sky.glsl				native	native

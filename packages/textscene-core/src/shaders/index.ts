@@ -27,6 +27,14 @@ export {
 } from './sky/transpileSky.js';
 export { SkyResolutionPasses } from './sky/skyResolutionPasses.js';
 export {
+  disposeParticles,
+  transpileParticles,
+  type ParticleLayout,
+  type ParticlesOptions,
+  type TranspiledParticles,
+} from './particles/transpileParticles.js';
+export { ParticleProcess, type ParticleFrame, type ParticlePush } from './particles/particleProcess.js';
+export {
   bakeSkyRadiance,
   type BakedSkyRadiance,
   type RadianceLayers,

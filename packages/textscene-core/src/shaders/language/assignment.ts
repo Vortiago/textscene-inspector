@@ -44,7 +44,7 @@ export function writtenNames(block: BlockNode): Set<string> {
 }
 
 /** The variable a place is part of: `a` of `a.x[1]`. */
-function rootName(target: Expression): string {
+export function rootName(target: Expression): string {
   switch (target.kind) {
     case 'variable':
       return target.name;
