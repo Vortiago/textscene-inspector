@@ -83,18 +83,16 @@ export const COMPUTE_LAYER = 'compute_layer';
 /** A triangle over the target, its fragment the invocation of its texel, by the target's layout. */
 function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInputs): ComputeDraw {
   const resources = programResources();
-  const placing = new Map<string, TemplateUniform>([
-    [COMPUTE_DISPATCH, uniform(new THREE.Vector3(1, 1, 1), 'uvec3') as unknown as UniformNode<unknown>],
-    [COMPUTE_IMAGE_SIZE, uniform(new THREE.Vector3(1, 1, 1), 'ivec3') as unknown as UniformNode<unknown>],
-    [COMPUTE_LAYERS_ACROSS, uniform(1, 'int') as unknown as UniformNode<unknown>],
-    [COMPUTE_LAYER, uniform(0, 'int') as unknown as UniformNode<unknown>],
-  ]);
-  const node = (name: string) => placing.get(name) as unknown as Node;
+  const placing = (name: string, type: string) => resources.uniforms.plain(name, type) as Node;
+  const node = (name: string) => inputs.get(name) as Node;
   const inputs = new Map<string, Value>([
     ...given,
-    ...[...placing].map(([name, value]) => [name, value as unknown as Node] as const),
-    [COMPUTE_OWN_TEXEL, ownTexel(target, node) as unknown as Node],
+    [COMPUTE_DISPATCH, placing(COMPUTE_DISPATCH, 'uvec3')],
+    [COMPUTE_IMAGE_SIZE, placing(COMPUTE_IMAGE_SIZE, 'ivec3')],
+    [COMPUTE_LAYERS_ACROSS, placing(COMPUTE_LAYERS_ACROSS, 'int')],
+    [COMPUTE_LAYER, placing(COMPUTE_LAYER, 'int')],
   ]);
+  inputs.set(COMPUTE_OWN_TEXEL, ownTexel(target, node));
   const valueType = target.format === 'r32ui' ? 'uvec4' : 'vec4';
   const stage = emitTemplateStage(
     pass.stage,
@@ -106,7 +104,7 @@ function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInput
   return {
     mesh: passMesh(stage.result),
     target,
-    uniforms: new Map([...resources.uniforms.byName, ...placing]),
+    uniforms: resources.uniforms.byName,
     textures: resources.textures,
     buffers: resources.buffers.byName,
   };
