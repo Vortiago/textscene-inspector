@@ -21,7 +21,7 @@ const bundleKey = 'dist/index.js';
 const PUBLIC_VALUE_EXPORTS = [
   'CANVAS_BINDINGS',
   'CANVAS_VARIANTS',
-  'CanvasLightsTexture',
+  'CanvasLightsBlock',
   'CanvasShadowAtlas',
   'CanvasTextureBinding',
   'DEFAULT_CANVAS_SHADER',
@@ -172,7 +172,7 @@ const PUBLIC_TYPE_EXPORTS = [
 const CONSUMER_SCRIPT = `
 import * as entry from '@textscene/three-godot-shaders';
 let handler = null;
-entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, debug: {} });
+entry.installGodotShading({ setNodesHandler: (given) => { handler = given; }, setOpaqueSort: () => {}, renderBufferDirect: () => {}, debug: {}, getContext: () => ({ MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 16_384 }) });
 console.log(JSON.stringify({ exports: Object.keys(entry).sort(), handler: handler?.constructor.name }));
 `;
 

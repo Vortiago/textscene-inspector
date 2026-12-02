@@ -48,12 +48,12 @@ describe.each(CANVAS_VARIANTS.flatMap((variant) => [[variant, 'unlit'] as const,
 describe("the lit quad, which a user's canvas_item shader adds its textures to", () => {
   const program = PROGRAMS.lit.get('quad')!;
 
-  it('leaves a material 10 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(10);
+  it('leaves a material 11 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(11);
   });
 
-  it('leaves a material 9 of the 12 fragment uniform blocks', () => {
-    expect(MIN_UNIFORM_BLOCKS - uniformBlocksOf(program.fragment)).toBe(9);
+  it('leaves a material 8 of the 12 fragment uniform blocks: light_array takes one', () => {
+    expect(MIN_UNIFORM_BLOCKS - uniformBlocksOf(program.fragment)).toBe(8);
   });
 
   it('gathers the shadow atlas behind a constant flip, so SwiftShader compiles it in seconds, not minutes', () => {

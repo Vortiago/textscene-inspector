@@ -132,6 +132,13 @@ describe('UniformBlockNode', () => {
 });
 
 describe('BlockWords', () => {
+  it('writes words from the first slot, zeros past them, and moves its version', () => {
+    const words = new BlockWords(2);
+    words.setWord(6, 9);
+    words.write(new Uint32Array([1, 2]));
+    expect([[...words.words], words.version]).toEqual([[1, 2, 0, 0, 0, 0, 0, 0], 1]);
+  });
+
   it('answers whether a word changed', () => {
     const words = new BlockWords(1);
     expect([words.setWord(0, 7), words.setWord(0, 7)]).toEqual([true, false]);

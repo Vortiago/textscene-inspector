@@ -1,4 +1,8 @@
-import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
+import {
+  canvasLightsPerRender,
+  MAX_LIGHTS_PER_RENDER,
+  MAX_POSITIONAL_LIGHTS_PER_ITEM,
+} from '../../godot/rendering/rendering.js';
 import type { Rgba } from '../../godot/math/math.js';
 import {
   multiplyTransform2D,
@@ -10,7 +14,7 @@ import { normalizedVector2, type Vector2 } from '../../godot/math/vector.js';
 import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
-import { RowStore } from '../template/rowStore.js';
+import { BlockWords } from '../uniforms/uniformBlock.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { LightShadow } from './canvasShadowAtlas.js';
 import { unorm8 } from './canvasTexture.js';
@@ -149,6 +153,9 @@ export function directionalLightRow(light: DirectionalLightPlacement): CanvasLig
 /** `sizeof(LightUniform)` in 32-bit words (`renderer_canvas_render_rd.h:308-323`). */
 const LIGHT_ROW_WORDS = 32;
 
+/** The words of a `uvec4` slot of a uniform block. */
+const BLOCK_SLOT_WORDS = 4;
+
 /** Word offsets of the members of `Light` at std430. */
 const TEXTURE_MATRIX = 0;
 const SHADOW_MATRIX = 8;
@@ -248,18 +255,23 @@ export interface CanvasLightsFrame {
   readonly directionalCount: number;
   /** Each listed light's index of `light_array`, by ordinal. */
   readonly indexOf: ReadonlyMap<number, number>;
-  /** The words in the texture every lit draw of the layer reads, uploaded once. */
-  readonly texture: THREE.DataTexture;
+  /** The words in the uniform block every lit draw of the layer reads, uploaded once. */
+  readonly block: BlockWords;
   readonly shadowAtlas: ShadowAtlasRead;
 }
 
-/** One canvas layer's `light_array` texture, which every lit draw of the layer reads. */
-export class CanvasLightsTexture {
-  private readonly store = new RowStore();
-  private readonly region = this.store.region();
+/** WebGL 2's smallest `MAX_UNIFORM_BLOCK_SIZE`, for a caller that gives no context's limit. */
+const SMALLEST_BLOCK_BYTES = 16_384;
 
-  get texture(): THREE.DataTexture {
-    return this.store.texture;
+/** The lights a canvas draw takes when its caller names no context. */
+export const DEFAULT_CANVAS_LIGHTS = canvasLightsPerRender(SMALLEST_BLOCK_BYTES);
+
+/** One canvas layer's `light_array` block of `lights` lights, which every lit draw of the layer reads. */
+export class CanvasLightsBlock {
+  private readonly block: BlockWords;
+
+  constructor(lights = DEFAULT_CANVAS_LIGHTS) {
+    this.block = new BlockWords((lights * LIGHT_ROW_WORDS) / BLOCK_SLOT_WORDS);
   }
 
   /** The frame of `rows`, directional rows first, each indexed by its ordinal or by its place. */
@@ -272,12 +284,12 @@ export class CanvasLightsTexture {
     if (ordinals.length !== rows.length)
       throw new Error(`expected an ordinal for each of ${rows.length} rows, got ${ordinals.length}`);
     const words = lightArrayWords(rows);
-    this.store.write(this.region, words);
+    this.block.write(words);
     return {
       words,
       directionalCount,
       indexOf: new Map(ordinals.map((ordinal, index) => [ordinal, index])),
-      texture: this.store.texture,
+      block: this.block,
       shadowAtlas,
     };
   }
@@ -299,18 +311,22 @@ const LIGHT_BINDINGS: readonly Binding<CanvasLightsFrame>[] = [
 /** The light frame of a draw, or null for one that reads no light. */
 export type LightsFrameOf = (frame: NodeFrame) => CanvasLightsFrame | null;
 
-/** Points `draw`'s `light_array` at its layer's texture before each draw: one upload for every lit draw. */
+/** Binds `draw`'s `light_array` to its layer's block before each draw: one upload for every lit draw. */
 export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrameOf): void {
+  const block = draw.uniformBlocks.get('light_array');
+  if (!block) return;
   const atlas = draw.textures.get('shadow_atlas_texture');
   // The program's own default while no light casts, so a disposed atlas is never left bound.
   const noAtlas = atlas?.value;
-  draw.buffers.get('light_array')?.readEachDraw((nodeFrame) => {
-    const lights = framesOf(nodeFrame);
-    if (!lights) return null;
+  let lights: CanvasLightsFrame | null = null;
+  // A hook, not `wordsOf`: the frame writes `canvas_data`, which must hold before any block binds.
+  draw.drawHooks.add((nodeFrame) => {
+    lights = framesOf(nodeFrame);
+    if (!lights) return;
     writeBindings(LIGHT_BINDINGS, draw.uniforms, lights);
     if (atlas && noAtlas) atlas.value = lights.shadowAtlas.texture ?? noAtlas;
-    return lights.texture;
   });
+  block.readEachDraw(() => lights?.block ?? null);
 }
 
 /** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */

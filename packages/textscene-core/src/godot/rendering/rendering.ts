@@ -64,6 +64,14 @@ export const MAX_2D_DIRECTIONAL_LIGHTS = 8;
  */
 export const MAX_LIGHTS_PER_RENDER = 256;
 
+/** `sizeof(LightUniform)` (`drivers/gles3/rasterizer_canvas_gles3.h:139-154`): one light of `light_array`. */
+const LIGHT_UNIFORM_BYTES = 128;
+
+/** Godot's 256 lights, or as many as a uniform block of `maxBlockBytes` holds: the rest draw nothing. */
+export function canvasLightsPerRender(maxBlockBytes: number): number {
+  return Math.min(MAX_LIGHTS_PER_RENDER, Math.floor(maxBlockBytes / LIGHT_UNIFORM_BYTES));
+}
+
 /**
  * `RendererCanvasRenderRD::MAX_LIGHTS_PER_ITEM` (`renderer_rd/renderer_canvas_render_rd.h:107`).
  * The per-item loop (`renderer_canvas_render_rd.cpp:2380`) stops one short of it, so an item takes

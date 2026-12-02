@@ -17,6 +17,15 @@ export class BlockWords {
     this.ints = new Int32Array(this.words.buffer);
   }
 
+  /** Writes `words` from the first slot, and zeros past them. */
+  write(words: Uint32Array): void {
+    if (words.length > this.words.length)
+      throw new Error(`expected at most ${this.words.length} words in the block, got ${words.length}`);
+    this.words.set(words);
+    this.words.fill(0, words.length);
+    this.version += 1;
+  }
+
   /** Writes `bits` at word `index`, and answers whether the word changed. */
   setWord(index: number, bits: number): boolean {
     if (this.words[index] === bits) return false;

@@ -1,7 +1,8 @@
 # A template uniform block uploads only when its words change
 
 - Status: Accepted
-- Related: ADR-0093 (a program's storage buffers share one row texture), ADR-0095 (the 2D light
+- Related: ADR-0093 (a program's storage buffers share one row texture), ADR-0100 (the canvas light
+  array is a uniform block uploaded once a render), ADR-0095 (the 2D light
   pass keeps its buffers while its inputs hold), #2273, #2249, #2259.
 
 ## Context
@@ -37,17 +38,11 @@ The per-draw work a draw does before its blocks bind, such as `bindCanvasData`, 
 hook** (`DrawHooks` in `templateUniforms.ts`): it runs once a draw, in the update of the draw's
 block nodes, so every value is written before the upload.
 
-The canvas `light_array` stays in the row texture of ADR-0093. Read from a uniform block at the
-light's index, which varies across an item's fragments, it cost more GPU time on lavapipe than a
-`texelFetch` of the row texture.
+The canvas `light_array` is a uniform block node of the same kind (ADR-0100).
 
 ## Considered Options
 
 - **three's uniform groups.** Rejected: they compare and upload each group at each draw.
-- **A `uniformBufferBlock` per stage with three's own binding.** Rejected: three binds a block at
-  its own index (`WebGLState.js:1185`), and uploads it again at each draw.
-- **`light_array` in a uniform block, as Godot's GLES3 renderer reads it
-  (`rasterizer_canvas_gles3.cpp:2776-2780`).** Measured and rejected for the reason above.
 
 ## Consequences
 
