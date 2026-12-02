@@ -32,23 +32,14 @@ import {
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { constructed, glslCall, scalar } from './computeCalls.js';
 
-/**
- * A pass over the texels of one target: the fragment at a texel runs the invocation whose own
- * texel it is, and leaves the images it holds there. Integer 3D images lie in a 2D atlas of their
- * layers, as no read filters them, so one draw covers every layer. A float 3D image is drawn layer
- * by layer, as a later program samples it with a filter.
- */
+/** A pass whose fragment at a texel runs the invocation whose own texel it is (ADR-0100). */
 export interface TexelTarget {
   readonly kind: 'texel';
   /** The images the target holds, one a lane when they are `r32ui`, else the one image. */
   readonly images: readonly string[];
   readonly format: string;
   readonly layout: 'atlas' | 'layers';
-  /**
-   * Whether the pass reads its own images before it writes them, a load or an atomic: the host then
-   * binds their texture as it stands before the pass, apart from the target. A pass that only
-   * stores discards a fragment that stores nothing.
-   */
+  /** A load or atomic reads the images before the pass, so the host binds a copy apart from the target. */
   readonly readsItself: boolean;
 }
 
@@ -158,10 +149,7 @@ interface InvocationTexel {
   readonly isColumn: boolean;
 }
 
-/**
- * The local `main` declares from the invocation id that `address` reads: `ivec3(gl_GlobalInvocationID.xyz)`,
- * the same plus an offset, or `ivec3(gl_GlobalInvocationID.xy, 0)`. It must hold in its own scope.
- */
+/** The local from the invocation id that `address` reads, which must hold in its own scope. */
 function invocationTexel(main: FunctionNode, address: Expression): InvocationTexel {
   const read = namesBehind(main, address);
   for (const statement of everyStatement(main.body)) {
@@ -244,7 +232,7 @@ const declares = (statements: readonly Statement[], name: string) =>
       statement.kind === 'declaration' && statement.declarators.some((each) => each.name === name)
   );
 
-/** A written image is reached at the invocation's texel, or stored at another texel that its fragment keeps. */
+/** A written image is reached at the invocation's texel, or stored where its fragment keeps it. */
 function checkWrittenAddresses(
   calls: readonly CallNode[],
   written: readonly string[],
@@ -261,11 +249,7 @@ function checkWrittenAddresses(
   }
 }
 
-/**
- * The targets of the written images. Every `r32ui` image the stage declares shares one target as a
- * lane, in name order, so each stage that touches the maps reads the same lanes. Any other image has
- * a target of its own.
- */
+/** Each declared `r32ui` image a lane of one target in name order, any other image a target alone. */
 function targetsOf(
   written: readonly ImageDeclaration[],
   declared: readonly ImageDeclaration[]
@@ -308,10 +292,7 @@ const samplerGlobal = (type: string, name: string, position: SourcePosition): Gl
 
 const heldType = (format: string) => (format === 'r32ui' ? 'uvec4' : 'vec4');
 
-/**
- * `main` run by the texel's invocation, with each written image held in a local loaded from its
- * target before the pass. A load reads the local, a store sets it, and an atomic updates it.
- */
+/** `main` run by the texel's invocation, each written image held in a local. */
 function heldMain(
   main: FunctionNode,
   targets: readonly TexelTarget[],
@@ -387,7 +368,7 @@ function lanePick(value: Expression, lane: number | string): Expression {
   return picked;
 }
 
-/** The texel of target `index` at `texel`: in the atlas, layer `z` lies across rows of `compute_layers_across`. */
+/** The texel of target `index` at `texel`, layer `z` of an atlas across rows of `compute_layers_across`. */
 function texelOf(
   target: TexelTarget,
   index: number,
@@ -427,7 +408,7 @@ function atlasTexel(texel: Expression, position: SourcePosition): Expression {
   return operator('OP_ADD', [lane(texel, 'xy'), tile], position);
 }
 
-/** `main` with each call on a written image on its held local, and a read-only image read from its texture. */
+/** `main` with a written image's calls on its held local and a read-only image fetched from its texture. */
 function withImageCalls(
   main: FunctionNode,
   written: readonly string[],
@@ -514,10 +495,7 @@ function readOf(call: CallNode): Expression {
   return glslCall('texelFetch', [texture, call.operands[1]!, scalar('int', 0, position)], position);
 }
 
-/**
- * The held images of `target` left in `compute_texel_value`, lanes in order. A target the pass
- * does not read keeps its texel by discarding where nothing stored to it.
- */
+/** The held images of `target` in `compute_texel_value`, discarded where a store-only target has none. */
 function keepingTarget(main: FunctionNode, target: TexelTarget): FunctionNode {
   const position = main.position;
   const unstored = target.readsItself ? [] : [discardUnless(target.images, position)];
