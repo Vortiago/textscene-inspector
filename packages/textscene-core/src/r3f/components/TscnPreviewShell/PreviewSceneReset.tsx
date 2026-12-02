@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
+import type { Scene } from '../../renderer.js';
 import { usePreviewCamera } from './previewCamera.js';
 import { usePreviewSelection } from './previewSelection.js';
 import { useExpandedRowActions } from './expandedRows.js';

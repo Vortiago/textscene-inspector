@@ -2,7 +2,7 @@ import {
   ANIMATION_CALLBACK_MODE_METHOD_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_PROCESS_HINT_NAMES,
 } from '../../../../../../godot/scene/animation';
-import type { CallResult } from '../../../../../../scene/nodeMethods';
+import type { CallResult } from '../../../../sceneReads/callAnswers.js';
 import type { InspectedNode, PropertySection } from '../../inspectedNode';
 import { resourceText } from '../../valueText';
 import { arrayElementsOf, variantValueOf } from '../../callResult';

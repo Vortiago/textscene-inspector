@@ -1,6 +1,5 @@
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { Scene } from '../../../scene/openScene.js';
-import { useSceneRead } from '../../sceneRead.js';
+import type { NodeHandle, Scene } from '../../renderer.js';
+import { useSceneRead } from '@textscene/utils/sceneRead';
 import styles from './TscnPreviewShell.module.css';
 
 /** The node count is authored, an instance counting once as in Godot's scene dock. */

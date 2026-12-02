@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import { PROJECT_FILE_PATH } from '@textscene/core/godot';
 import { resourceContent } from '@textscene/core/resources/resourceProviderUtils';
-import { info, error } from '@textscene/core/logger';
+import { info, error } from '@textscene/utils/logger';
 import type { DirectoryEntry } from '@textscene/core/resources/projectListing';
 import type { ResourceProvider } from '@textscene/core/resources/ResourceProvider';
 import {

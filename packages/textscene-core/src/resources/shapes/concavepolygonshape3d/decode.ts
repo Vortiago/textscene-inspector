@@ -1,7 +1,7 @@
 /** ConcavePolygonShape3D decode: `data` in, a flat triangle soup out. */
 
 import { parsePackedVector3Array } from '../packedArray';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ConcavePolygonShape3DProperties } from './types';
 
 export function decodeConcavePolygonShape3D(

@@ -5,7 +5,7 @@
  * a sub-viewport through, since Godot shares the parent's World3D.
  */
 
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import type { TscnNode } from '../../parser/types';
 import type { WindowProperties } from '../../nodes/windows/window/types';
 

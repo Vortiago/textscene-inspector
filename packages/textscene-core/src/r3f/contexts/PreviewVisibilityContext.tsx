@@ -6,7 +6,7 @@
 import { createContext, useCallback, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import { isViewWorking, subscribeSceneWork } from '../sceneWork.js';
-import { subscribeToNothing } from '../../utils/subscribeToNothing.js';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
 import type { ViewStatusStore } from '../viewStatus/viewStatus.js';
 

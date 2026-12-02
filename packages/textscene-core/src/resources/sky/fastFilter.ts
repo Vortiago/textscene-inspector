@@ -9,7 +9,7 @@ import { LAYER_FILTER_UNIFORMS, type LayerFilter } from './layerFilter.js';
 import { FAST_FILTER_FRAGMENT_SHADER } from './skyLayerShaders.js';
 import { skyPass } from './skyPass.js';
 import type * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** Each level of Godot's table, its parts flattened as the shader's `vec4` arrays of the same names read them. */
 const tapsByLevel = FAST_FILTER_COEFFICIENTS.map(

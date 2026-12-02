@@ -9,8 +9,8 @@ const warnCalls: unknown[][] = [];
 
 // Hoisted before the barrels, and keyed by resolved path, so it intercepts every module's
 // import of `logger.js` whatever its relative specifier.
-vi.mock('../logger.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../logger.js')>();
+vi.mock('@textscene/utils/logger', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@textscene/utils/logger')>();
   return {
     ...actual,
     warn: (...args: unknown[]) => {

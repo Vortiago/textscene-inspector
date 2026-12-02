@@ -9,8 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import type * as THREE from 'three';
-import { createExternalStore, type ExternalStore } from '../../utils/externalStore.js';
-import { useExternalStoreValue } from '../hooks/createExternalStore.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 
 // Paths are slash-joined node names without a leading `./` (R3F-contracts.md).
 export interface SelectionContextValue {

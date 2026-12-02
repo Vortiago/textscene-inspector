@@ -19,7 +19,7 @@ async function registeredFaceOf(bytes: ArrayBuffer): Promise<FakeFontFace> {
   vi.stubGlobal('FontFace', recorder.FontFace);
   vi.stubGlobal('document', { fonts: { add: () => {} }, createElement: () => ({ getContext: () => null }) });
   vi.resetModules();
-  const logger = await import('../../../../logger');
+  const logger = await import('@textscene/utils/logger');
   vi.spyOn(logger, 'warn').mockImplementation(() => {});
   const { peekSceneFontMetrics } = await import('./sceneFontLoader');
   const { createSettledFonts } = await import('./settledFonts');

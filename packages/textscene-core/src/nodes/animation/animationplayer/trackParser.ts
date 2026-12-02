@@ -11,7 +11,7 @@ import { ANIMATION_UPDATE_MODE_CEILING, AnimationUpdateMode } from '../../../god
 import { parseGodotInt } from '../../../godot/variant/intReader.js';
 import { parseGodotFloat } from '../../../godot/variant/number.js';
 import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
-import { info, warn } from '../../../logger';
+import { info, warn } from '@textscene/utils/logger';
 import { literalText } from '../../../godot/string/string.js';
 import {
   packedArrayCallAnywhere,

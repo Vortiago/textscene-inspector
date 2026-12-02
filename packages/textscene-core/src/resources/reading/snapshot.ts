@@ -5,8 +5,8 @@
  * and no React.
  */
 
-import { warn } from '../../logger';
-import { perObject } from '../../utils/perObject';
+import { warn } from '@textscene/utils/logger';
+import { perObject } from '@textscene/utils/perObject';
 import { sameData } from '../../utils/sameData';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';

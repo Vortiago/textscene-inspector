@@ -1,6 +1,5 @@
-import type { CameraState } from '../../../scene/viewportCameras.js';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import * as logger from '../../../logger.js';
+import type { CameraState, NodeHandle } from '../../renderer.js';
+import * as logger from '@textscene/utils/logger';
 import type { CameraRow } from './cameraRows.js';
 import styles from './TscnPreviewShell.module.css';
 

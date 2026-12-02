@@ -615,7 +615,7 @@ _Avoid_: "game window" for the pane, "screen".
 Godot's `Engine::is_editor_hint()`: true in the editor's views, false where the game runs. It is the one intent every editor-only drawer reads. The view's **show** reads as the game draws where it is false, and a node with `editor_only` draws only where it is true.
 _Avoid_: "game flag", a per-node "in game" prop.
 
-**Show** (`ViewShow` in `r3f/viewShow/viewShow.ts`, ADR-0006):
+**Show** (`ViewShow` in `@textscene/utils/viewShow`, ADR-0006):
 The editor helpers a view draws over the scene, one boolean each: `grid`, `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and `performance`. A host gives it as the `show` option, and the toolbar writes it in the shell.
 _Avoid_: "toggles" or "display flags" for the option, a separate option for each helper.
 

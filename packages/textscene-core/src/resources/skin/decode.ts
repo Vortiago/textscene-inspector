@@ -3,7 +3,7 @@
  * (`scene/resources/3d/skin.cpp:88-110`).
  */
 
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { declaredLeafResolver, indexedElements } from '../../godot/classdb/indexedKey.js';
 import { identityTransform3D } from '../../godot/math/transform3d.js';
 import { slotCount, slotInt } from '../../godot/variant/intSlots.js';

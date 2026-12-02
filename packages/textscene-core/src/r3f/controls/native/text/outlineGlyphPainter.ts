@@ -7,7 +7,7 @@
  * where it has a texture (`text_server_adv.cpp:4042`). It makes no 2D context.
  */
 import type { Rect2 } from '../../../../godot/math/rect2';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { recentlyRead } from '../../../../utils/recentlyRead';
 import { glyphContoursReader, variedGlyphContoursReader } from './canvasVariation';
 import { faceStrikeSize, subpixelStepsPerPx, type GlyphVariation } from './fontMetrics';

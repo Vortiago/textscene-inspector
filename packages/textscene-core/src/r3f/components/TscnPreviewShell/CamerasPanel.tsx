@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { Scene } from '../../../scene/openScene.js';
+import type { NodeHandle, Scene } from '../../renderer.js';
 import { GameCameraRows } from './GameCameraRows.js';
 import { useCameraRows, type CameraRow } from './cameraRows.js';
 import { usePreviewCamera } from './previewCamera.js';
 import { usePreviewView } from './previewView.js';
-import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
+import { warnOfCameraFailure } from '@textscene/utils/logger';
 import styles from './TscnPreviewShell.module.css';
 
 /** The scene's cameras: an editor preview in the 3D and 2D views, the current cameras In-game. */

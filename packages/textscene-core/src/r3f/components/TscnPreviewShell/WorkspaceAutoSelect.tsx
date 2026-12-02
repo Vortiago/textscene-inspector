@@ -1,10 +1,7 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
-import type { ParseResult } from '../../../scene/parseScene.js';
-import type { Scene } from '../../../scene/openScene.js';
-import type { ViewportMode } from '../../viewportMode.js';
+import type { NodeHandle, Scene, ViewportMode } from '../../renderer.js';
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import { useSceneAnswer } from '../../sceneRead.js';
+import { useSceneAnswer } from '@textscene/utils/sceneRead';
 
 /** The root's class picks the workspace once per scene (ADR-0006), an instanced root its sub-scene's. */
 export function WorkspaceAutoSelect({ scene }: { scene: Scene }) {
@@ -14,7 +11,7 @@ export function WorkspaceAutoSelect({ scene }: { scene: Scene }) {
   const claimed = answer?.parse === parse ? answer.value : null;
 
   // Once per scene, so a manual toggle holds until a switch. No root claims In-game, so a switch keeps it.
-  const appliedFor = useRef<ParseResult | null>(null);
+  const appliedFor = useRef<ReturnType<Scene['parse']> | null>(null);
   useEffect(() => {
     if (claimed && appliedFor.current !== parse) {
       appliedFor.current = parse;

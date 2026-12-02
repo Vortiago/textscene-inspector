@@ -6,7 +6,7 @@
 import { lazy, Suspense, type ComponentType } from 'react';
 import { act, render } from '@testing-library/react';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
-import { ErrorBoundary } from '../r3f/components/ErrorBoundary';
+import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import { memoisedImport } from '../resources/memoisedImport';
 import { settleLazyImports, trackedLazy, trackedMemoisedImport } from './lazyImports';
 

@@ -1,4 +1,4 @@
-import { createExternalStore } from '../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { useRootScene } from '../hooks/useRootScene';
 import { World2DContents } from '../world2D/World2DContents';
 

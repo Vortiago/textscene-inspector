@@ -1,7 +1,8 @@
 /** The Source pane's persisted geometry, and the splitter drag that changes it. */
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
-import { isCompactLayout, usePersistedState } from '@textscene/core';
+import { isCompactLayout } from '@textscene/core';
+import { usePersistedState } from '@textscene/utils/usePersistedState';
 
 const SOURCE_PANE_STORAGE_KEY = 'tscn-web-source-pane';
 

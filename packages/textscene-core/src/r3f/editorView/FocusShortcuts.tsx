@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useSelectedNodePathStore } from '../contexts/SelectionContext.js';
 import { EditorControlsHandle, isDrawingPreview } from './EditorControlsHandle.js';
 import { useEditorCameras } from './editorCamera/EditorCamerasContext.js';
-import { warnOfCameraFailure } from './editorCamera/editorCameras.js';
+import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { isViewKeyEvent } from './viewFocus.js';
 import { isFocusOriginKey, isFocusSelectionKey } from './editorKeyBindings.js';
 import { absolutePathOf } from '../../scene/nodePathWalk.js';

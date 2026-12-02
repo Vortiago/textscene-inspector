@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePendingWhile } from '../../resources/usePendingWhile.js';
-import { warn } from '../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { isGodotAreaLightInstalled } from './areaLightChunk.js';
 
 /** Written only by `loadLtcTextures`, on its first call. It never clears: a failed import stays failed. */

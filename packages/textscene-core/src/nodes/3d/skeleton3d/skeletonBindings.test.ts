@@ -13,7 +13,7 @@ import { identityTransform3D, multiplyTransform3D, type Transform3D } from '../.
 import type { SkinBind } from '../../../resources/skin/types';
 import type { Quaternion } from '../../../godot/math/quaternion';
 import type { Vector3 } from '../../../godot/math/vector';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { bindMeshesToSkeletons, type AutomaticSkin } from './skeletonBindings';
 import type { AnimatedPose, BonePose } from './skeletonPose';
 import './index';

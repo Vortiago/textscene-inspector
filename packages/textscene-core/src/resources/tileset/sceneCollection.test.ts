@@ -3,7 +3,7 @@
  * `display_placeholder`, in a scene's SubResource and in an external TileSet file.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { tileSetInFile, tileSetInScene } from './testing/readTileSet';
 import { parseTresFile } from '../../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../../parser/types';

@@ -1,7 +1,7 @@
 import { headingFile, headingLine } from '../../../../parser/overridePropertyWrites.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import { getAncestorPaths, relativeTo } from '../../../../utils/nodePath.js';
-import { perObject } from '../../../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { OverridePhase } from '../../../../core/NodeRegistry.js';
 
 interface FileInstance {

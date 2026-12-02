@@ -5,7 +5,7 @@
  */
 
 import * as THREE from 'three';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { type CsgContribution, type CsgPlan } from './csgPlan';
 import { CsgOperation } from '../../godot/scene/csg';
 import type { CsgModule } from './csgModule';

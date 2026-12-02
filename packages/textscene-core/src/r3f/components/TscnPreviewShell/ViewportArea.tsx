@@ -1,10 +1,12 @@
 import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
-import type { ViewportMode } from '../../viewportMode.js';
+import {
+  TscnCanvas,
+  type CanvasView,
+  type Scene,
+  type ViewStatus,
+  type ViewportMode,
+} from '../../renderer.js';
 import { memo, type Ref } from 'react';
-import { TscnCanvas, type CanvasView } from '../../TscnCanvas.js';
-import type { ViewStatus } from '../../viewStatus/viewStatus.js';
-import type { Scene } from '../../../scene/openScene.js';
-import type { EditorControlsHelp } from '../../editorView/controlsHelp.js';
 import { GameStartNotes } from './GameStartNotes.js';
 import { SwitchTo2DHint } from './SwitchTo2DHint.js';
 import { useViewCamera } from './previewCamera.js';
@@ -16,7 +18,7 @@ interface ViewportAreaProps {
   /** Whether the host shows the view. Without it, the view draws as a shown one does. */
   visible?: boolean;
   /** The mounted view's bindings, null until a view mounts. */
-  controlsHelp: EditorControlsHelp | null;
+  controlsHelp: CanvasView['controlsHelp'] | null;
   /** Hears each view's answers as it mounts, and null as it leaves. */
   viewRef: Ref<CanvasView>;
   onStatusChange: (status: ViewStatus) => void;
@@ -55,7 +57,7 @@ export const ViewportArea = memo(function ViewportArea({
 interface ViewportChromeProps {
   mode: ViewportMode;
   scene: Scene;
-  controlsHelp: EditorControlsHelp | null;
+  controlsHelp: CanvasView['controlsHelp'] | null;
 }
 
 function ViewportChrome({ mode, scene, controlsHelp }: ViewportChromeProps) {

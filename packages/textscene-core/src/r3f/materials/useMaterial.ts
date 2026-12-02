@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo } from 'react';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { MATERIAL } from '../../resources/materials/material/kind';
 import type { Material, StandardMaterial } from '../../resources/materials/material/types';
 import { useReferencedResource, type Read, type ScopedReference } from '../../resources/reading';

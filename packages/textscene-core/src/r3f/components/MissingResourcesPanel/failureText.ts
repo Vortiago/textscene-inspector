@@ -1,4 +1,6 @@
-import type { LoadFailureCause } from './loadOutcome';
+import type { SceneFileFailure } from '../../renderer.js';
+
+type LoadFailureCause = SceneFileFailure['cause'];
 
 const CAUSE_TEXT: Record<LoadFailureCause, string> = {
   missing: 'missing',

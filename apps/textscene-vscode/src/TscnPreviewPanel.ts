@@ -5,7 +5,7 @@
  */
 
 import * as vscode from 'vscode';
-import { error as logError, warn } from '@textscene/core/logger';
+import { error as logError, warn } from '@textscene/utils/logger';
 import type { HostToWebviewMessage, LoadTscnMessage } from './protocol';
 import { VSCodeResourceProvider } from './providers/VSCodeResourceProvider';
 import { buildPanelHtml } from './panelHtml';

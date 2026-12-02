@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseCSGCylinder3D } from './parser';
 import { heading } from '../../../../parser/testing/parserKit';
 

@@ -12,7 +12,7 @@ import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import { FACELESS_FONT, fontFaceSpacing, fontHeightSpacingPx } from './sceneFontResolution';
 import type { CanvasFontMetrics } from './runtimeFontMetrics';
 import { getFontAscentPx, getFontRunGlyphAdvancePx, getFontLinePitchPx } from './fontMetrics';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 
 /**
@@ -461,7 +461,7 @@ describe('scene font in an environment with no font door', () => {
 
   async function freshLoader() {
     vi.resetModules();
-    const logger = await import('../../../../logger');
+    const logger = await import('@textscene/utils/logger');
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
     const mod = await import('./sceneFontLoader');
     const { createSettledFonts: freshFonts } = await import('./settledFonts');

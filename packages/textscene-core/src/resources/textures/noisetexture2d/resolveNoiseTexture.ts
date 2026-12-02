@@ -5,7 +5,7 @@
  */
 
 import type * as THREE from 'three';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { proceduralBuild, type ProceduralBuildPlan, type ProceduralTextureLookup } from '../proceduralBuilds';
 import type { NoiseTexture2DSource } from '../texture2d/types';
 import { baseNoiseTexture, noiseDataTexture, noiseTextureFits } from './build';

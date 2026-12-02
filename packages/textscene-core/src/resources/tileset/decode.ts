@@ -4,7 +4,7 @@
  * on malformed ones, never throws.
  */
 
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { slotInt } from '../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';

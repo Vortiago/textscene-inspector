@@ -1,8 +1,6 @@
 import type { ReactNode } from 'react';
-import type { ViewportMode } from '../../viewportMode.js';
+import type { NodeHandle, Scene, ViewportMode } from '../../renderer.js';
 import type { PreviewCaptureState } from './previewCaptureState.js';
-import type { Scene } from '../../../scene/openScene.js';
-import type { NodeHandle } from '../../../scene/nodeHandle.js';
 
 export interface TscnPreviewShellProps {
   /** A stable panel identifier for logs and context coordination. */

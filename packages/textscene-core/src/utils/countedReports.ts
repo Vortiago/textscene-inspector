@@ -1,4 +1,4 @@
-import { createExternalStore } from './externalStore.js';
+import { createExternalStore } from '@textscene/utils/externalStore';
 
 /**
  * A set of keys that several reporters can hold at once: a key stays while any of its reports is open.

@@ -4,7 +4,7 @@
  * (`sfobjs.c:1097-1101`). Every glyph of the face then loads at the strike's ppem, its bitmap where
  * the strike has one, and draws at the strike's scale.
  */
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { recentlyRead } from '../../../../../utils/recentlyRead';
 import { orOnRangeError } from '../sfntCmap';
 import { contourBoxReader } from '../sfntGlyf';

@@ -7,7 +7,7 @@
 
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../godot/string/string.js';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { Follow, HeldResource, ResourceKind, UnavailableReason } from '../reading';
 import { decodeAtlasSource, decodeTileGrid } from './decode';
 import { decodeSceneCollectionSource } from './sceneCollection';

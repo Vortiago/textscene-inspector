@@ -10,7 +10,7 @@ import { parseNode3D } from '../../base/node3d/parser';
 import { parseColor } from '../../../utils/colorParser';
 import { parseVector3 } from '../../../parser/vectors';
 import { boolOr, floatOr, intOr } from '../../../parser/valueParsers';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
 import type { DecalProperties } from './types';
 import type { Vector3 } from '../../../godot/math/vector.js';

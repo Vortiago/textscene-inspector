@@ -1,6 +1,7 @@
+import { messageOf } from '@textscene/utils/logger';
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import type { Scene } from '../../renderer.js';
+import type { ViewAnswers } from './previewCaptureState.js';
 
 /** Whether the view has settled on the scene's current revision, or why it never will. */
 export type ViewSettle =
@@ -34,7 +35,7 @@ export function useViewSettle(
     };
     view.settled.then(
       () => answered({ status: 'settled' }),
-      (error: unknown) => answered({ status: 'failed', reason: reasonOf(error) })
+      (error: unknown) => answered({ status: 'failed', reason: messageOf(error) })
     );
     return () => {
       isCurrent = false;
@@ -42,10 +43,6 @@ export function useViewSettle(
   }, [view, revision, round, isPending]);
   const isAnswerCurrent = answer?.view === view && answer.revision === revision && answer.round === round;
   return !isPending && isAnswerCurrent ? answer.settle : PENDING;
-}
-
-function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
 }
 
 /** `captureImage` rejects before `settled`, and a change may come between a report and a request. */

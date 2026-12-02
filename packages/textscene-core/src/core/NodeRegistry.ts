@@ -28,7 +28,7 @@ import { isPropertyOverrideHeading, type ParsedHeading } from '../parser/utils';
 import { headingIndexField } from '../parser/rawNode';
 import { INSTANCE_PLACEHOLDER_TYPE } from '../godot/scene/packedScene';
 import type { TscnNode } from '../parser/types';
-import { warn } from '../logger';
+import { warn } from '@textscene/utils/logger';
 import { createTypeRegistry } from './createTypeRegistry';
 
 export interface NodeTypeRegistration {

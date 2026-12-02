@@ -1,7 +1,7 @@
 /** Tests for the HeightMapShape3D decode: the setters of `height_map_shape_3d.cpp`, replayed in file order. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { decodeHeightMapShape3D } from './decode';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;

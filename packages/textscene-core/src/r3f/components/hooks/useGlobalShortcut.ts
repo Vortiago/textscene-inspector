@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { hasOpenDismissable } from './useDismissable.js';
-import { isTypingTarget } from './isTypingTarget.js';
+import { isTypingTarget } from '@textscene/utils/isTypingTarget';
 
 export function useGlobalShortcut(key: string, onTrigger: () => void): void {
   const onTriggerRef = useRef(onTrigger);

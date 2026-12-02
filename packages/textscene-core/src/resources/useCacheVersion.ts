@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useSyncExternalStore, type RefObject } from 'react';
 import type { ResourceLoader } from './ResourceLoader';
 import type { ResourceChange, ResourceType } from './ResourceEventBus';
-import { subscribeToNothing } from '../utils/subscribeToNothing';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 
 interface VersionStore {
   subscribe: (onChange: () => void) => () => void;

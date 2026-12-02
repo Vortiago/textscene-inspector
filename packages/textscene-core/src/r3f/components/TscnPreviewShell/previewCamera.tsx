@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
+import type { Scene } from '../../renderer.js';
 import { ROOT_WINDOW_PATH } from '../../../godot/scene/window.js';
-import { nodeAtLivePath } from '../../../scene/rootWindow.js';
+import { nodeAtLivePath } from '../sceneReads/livePaths.js';
 
 /** The Camera3D the shell's 3D view looks through, which the shell hands the view as `camera`. */
 export interface PreviewCamera {

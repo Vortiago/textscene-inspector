@@ -9,7 +9,7 @@
  */
 
 import { firstEndAtOrAbove } from '../../../../utils/firstEndAtOrAbove';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { drawnCharacters } from './canonicalGlyphs';
 import { readGlyphCount, type SfntFile } from './sfntTables';
 

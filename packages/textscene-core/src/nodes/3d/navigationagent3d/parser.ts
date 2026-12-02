@@ -7,7 +7,7 @@ import type { ParsedHeading } from '../../../parser/utils';
 import { parseNode } from '../../node/parser';
 import { parseOptionalBool, parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers';
 import { parseVector3 } from '../../../parser/vectors';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { NavigationAgent3DProperties } from './types';
 
 export function parseNavigationAgent3D(

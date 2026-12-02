@@ -4,7 +4,7 @@
  * out by testid, and `verify:2d` clicks the 2D button in it.
  */
 import { useCallback, useState } from 'react';
-import { useDismissable } from '../../hooks/useDismissable.js';
+import { useDismissable } from '../hooks/useDismissable.js';
 import styles from './ViewportToolbar.module.css';
 
 export interface DisplayToggle {

@@ -12,14 +12,15 @@ import { walkImportClosure, bareSpecifiers, tsxFiles, FRAMEWORK_BARE_RE } from '
 
 const here = dirname(fileURLToPath(import.meta.url)); // .../src/linter
 const srcRoot = resolve(here, '..'); // .../src
+const UTILS = { '@textscene/utils': resolve(srcRoot, '../../textscene-utils/src') };
 
 const frameworkBare = (specs: string[]): string[] =>
   specs.filter((s) => FRAMEWORK_BARE_RE.some((re) => re.test(s)));
 
 // One walk per entry point, shared across assertions: the closure spans the
 // whole linter and parser surface, a full synchronous fs sweep.
-const linterClosure = walkImportClosure(resolve(here, 'index.ts'));
-const parserClosure = walkImportClosure(resolve(srcRoot, 'parser/TscnParser.ts'));
+const linterClosure = walkImportClosure(resolve(here, 'index.ts'), { packageAliases: UTILS });
+const parserClosure = walkImportClosure(resolve(srcRoot, 'parser/TscnParser.ts'), { packageAliases: UTILS });
 
 describe('React-free boundary (ADR-0001)', () => {
   // An unresolvable specifier is not followed, so every file under it drops out

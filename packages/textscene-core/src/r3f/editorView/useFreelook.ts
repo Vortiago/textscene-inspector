@@ -9,7 +9,7 @@ import type { EditorControlsHandle } from './EditorControlsHandle.js';
 import { isFreelookToggleKey } from './editorKeyBindings.js';
 import type { Freelook, FreelookControl } from './freelook.js';
 import { freelookCursor } from './godotEditorCursor.js';
-import { isTypingTarget } from '../hooks/isTypingTarget.js';
+import { isTypingTarget } from '@textscene/utils/isTypingTarget';
 import { exitPointerLock, holdsPointerLock, requestPointerLock } from './pointerLock.js';
 
 /** A lone Alt keyup opens the menu bar on Windows and Linux, which would take the keyboard mid-flight. */

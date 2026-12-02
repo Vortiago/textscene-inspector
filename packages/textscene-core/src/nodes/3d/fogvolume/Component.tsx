@@ -9,7 +9,7 @@ import { useEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import { extend } from '@react-three/fiber';
 import { fogVolumeAabb, fogVolumeSize } from '../../../godot/rendering/environment/fogVolume';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { useAnimatedValue } from '../../../r3f/contexts/AnimatedValueContext';
 import { NodeAabb } from '../../../r3f/components/NodeAabb';
 import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';

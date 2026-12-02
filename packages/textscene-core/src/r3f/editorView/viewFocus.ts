@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { isTypingTarget } from '../hooks/isTypingTarget.js';
+import { isTypingTarget } from '@textscene/utils/isTypingTarget';
 
 /** The element that holds the keys, through open shadow roots, or null while another document holds them. */
 function focusedElement(document: Document): Element | null {

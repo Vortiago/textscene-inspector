@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   nodePathNames,
   nodePathWalkNames,
+  relPathTo,
   resolveNodePathLiteral,
   resolveRelativePath,
   simplifiedNodePath,
@@ -314,5 +315,25 @@ describe('simplifiedNodePath', () => {
 
   it('keeps an empty path empty', () => {
     expect(simplifiedNodePath('')).toBe('');
+  });
+});
+
+describe('relPathTo', () => {
+  it.each([
+    ['/root/Main', '/root/Main/Body/Arm', 'Body/Arm'],
+    ['/root/Main', '/root/Main', '.'],
+    ['/root/Main/Body', '/root/Main/Head', '../Head'],
+    ['/root/Main/Body/Arm', '/root/Main', '../..'],
+    ['/root/Main', '/root/Other/Leaf', '../Other/Leaf'],
+    ['/root/Main', '/root/Main/Body:position:x', 'Body:position:x'],
+  ])('names %s to %s as %s (node_path.cpp:261-307)', (from, to, relative) => {
+    expect(relPathTo(from, to)).toBe(relative);
+  });
+
+  it.each([
+    ['Main', '/root/Main'],
+    ['/root/Main', 'Main'],
+  ])('answers the empty path for %s to %s, a path that is not absolute', (from, to) => {
+    expect(relPathTo(from, to)).toBe('');
   });
 });

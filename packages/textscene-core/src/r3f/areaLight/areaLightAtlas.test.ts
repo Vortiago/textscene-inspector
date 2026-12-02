@@ -1,4 +1,4 @@
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {

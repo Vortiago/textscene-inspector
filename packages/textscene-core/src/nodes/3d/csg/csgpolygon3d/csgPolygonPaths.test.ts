@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { liveTreeOfText, treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import type { NodePatches } from '../../../../r3f/nodePatch';
 import { resolveCsgPolygonPaths } from './csgPolygonPaths';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { CSGPolygon3DResolvedPath } from './types';
 
 const CURVE = `[sub_resource type="Curve3D" id="Curve3D_road"]

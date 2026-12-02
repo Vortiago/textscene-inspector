@@ -8,7 +8,7 @@ import { useLayoutEffect, useMemo, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import { drawnTag } from '../meshes/meshContent';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { boxlessUserData } from '../bounds';
 import { extraDrawProps } from '../materials/extraDraw';
 import type { ScopedReference } from '../../resources/reading';

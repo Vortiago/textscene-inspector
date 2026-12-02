@@ -4,7 +4,7 @@
  * and never warns.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import {
   floatOr,
   intOr,

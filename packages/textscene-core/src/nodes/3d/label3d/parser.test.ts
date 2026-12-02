@@ -1,7 +1,7 @@
 /** Label3D parser. */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseLabel3D } from './parser';
 import { heading } from '../../../parser/testing/parserKit';
 import { ShadowCastingSetting } from '../../../godot/rendering/rendering';

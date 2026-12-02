@@ -6,23 +6,21 @@ import {
   isPersistedShowKey,
   VIEWPORT_MODE_STORAGE_KEY,
 } from '../ViewportMode/ViewportModeContext.js';
-import type { ViewportMode } from '../../viewportMode.js';
-import { RUNNING_GAME_SHOW, type ViewShow } from '../../viewShow/viewShow.js';
-import { writePersisted } from '../../hooks/usePersistedState.js';
-import type { Scene } from '../../../scene/openScene.js';
+import { RUNNING_GAME_SHOW } from '@textscene/utils/viewShow';
+import type { CanvasView, Scene, ViewShow, ViewportMode } from '../../renderer.js';
+import { writePersisted } from '@textscene/utils/usePersistedState';
 import {
   NOTHING_YIELDED,
   previewYieldOf,
   type ScenePreviewYield,
 } from '../../../godot/project/editorPreviewYield.js';
-import { useSceneRead } from '../../sceneRead.js';
+import { useSceneRead } from '@textscene/utils/sceneRead';
 import { DisplayMenu, type DisplayToggle } from './DisplayMenu.js';
-import type { CanvasView } from '../../TscnCanvas.js';
-import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
+import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { useHeardFreelook } from '../TscnPreviewShell/previewViewStatus.js';
 import { captureWhenSettled } from '../TscnPreviewShell/viewSettle.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
-import * as logger from '../../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import styles from './ViewportToolbar.module.css';
 
 const MODES: ViewportMode[] = ['3D', '2D', 'in-game'];

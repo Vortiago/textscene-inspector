@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import { isBoolean, readPersisted } from '../../hooks/usePersistedState.js';
-import { DEFAULT_SHOW, withShown, type ViewShow } from '../../viewShow/viewShow.js';
-import { isViewportMode, type ViewportMode } from '../../viewportMode.js';
+import { isBoolean, readPersisted } from '@textscene/utils/usePersistedState';
+import { DEFAULT_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
+import type { ViewportMode } from '../../renderer.js';
 
 /**
  * The localStorage keys of the persisted viewport preferences. The shell
@@ -34,6 +34,10 @@ export interface PersistedViewport {
   mode: ViewportMode;
   show: Partial<ViewShow>;
   frameOnOpen: boolean;
+}
+
+function isViewportMode(value: unknown): value is ViewportMode {
+  return value === '2D' || value === '3D' || value === 'in-game';
 }
 
 /** The preferences of a session that persisted none: 3D, the default helpers, Godot's fixed orbit. */

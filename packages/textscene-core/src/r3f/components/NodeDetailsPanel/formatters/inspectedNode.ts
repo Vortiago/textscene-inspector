@@ -1,5 +1,5 @@
-import type { NodeHandle } from '../../../../scene/nodeHandle';
-import { valueOfSceneValue, type SceneValue } from '../../../../scene/variant';
+import type { NodeHandle, SceneValue } from '../../../renderer.js';
+import { valueOfAnswer } from './answerValue.js';
 import { VARIANT_TYPE as T } from '../../../../godot/variant/variantType';
 import {
   componentsOf,
@@ -33,6 +33,9 @@ export type Formatter = (node: InspectedNode) => Promise<PropertySection[]>;
 
 /** `get`'s answers, read as the types the class declares. A read of another type throws. */
 export class NodeValues<P extends string> {
+  /** Written only by `value`: each Variant answer parsed once. */
+  private readonly values = new Map<P, VariantValue>();
+
   constructor(private readonly answers: ReadonlyMap<P, SceneValue | null>) {}
 
   /** False where `get` answers null: the class has no such property. */
@@ -85,7 +88,9 @@ export class NodeValues<P extends string> {
   }
 
   private value(property: P): VariantValue {
-    return valueOfSceneValue(this.answer(property));
+    let value = this.values.get(property);
+    if (!value) this.values.set(property, (value = valueOfAnswer(this.answer(property))));
+    return value;
   }
 
   private answer(property: P): SceneValue {

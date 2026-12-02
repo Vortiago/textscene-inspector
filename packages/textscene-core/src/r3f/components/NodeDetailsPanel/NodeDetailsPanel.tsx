@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react';
-import type { Scene } from '../../../scene/openScene.js';
+import type { Scene } from '../../renderer.js';
 import { usePreviewCamera } from '../TscnPreviewShell/previewCamera.js';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection.js';
 import { useUndrawnNode } from '../TscnPreviewShell/previewViewStatus.js';
-import { livePathOfNode, nodeAtLivePath } from '../../../scene/rootWindow.js';
-import { spelledLiveNodePath } from '../../../utils/nodePath.js';
+import { livePathOfNode, nodeAtLivePath } from '../sceneReads/livePaths.js';
+import { relPathTo } from '../../../godot/string/nodePath.js';
 import { PropertySection } from './PropertySection.js';
 import { useInspection } from './inspection.js';
 import styles from './NodeDetailsPanel.module.css';
@@ -33,6 +33,8 @@ export function NodeDetailsPanel({ scene, onCopyNodePath }: NodeDetailsPanelProp
   const parent = node.getParent();
   // The root node's parent is the root window, which the panel does not name.
   const isRootNode = !parent?.getParent();
+  // scene_tree_dock.cpp:1255
+  const copiedPath = relPathTo(scene.getNodeOrNull('.')?.path ?? '', node.path);
   const isPreviewed = preview?.camera === path;
 
   return (
@@ -63,7 +65,7 @@ export function NodeDetailsPanel({ scene, onCopyNodePath }: NodeDetailsPanelProp
             <button
               type="button"
               className={`${styles.actionButton} ${styles.copyButton}`}
-              onClick={() => onCopyNodePath(spelledLiveNodePath(path))}
+              onClick={() => onCopyNodePath(copiedPath)}
             >
               Copy node path
             </button>

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { decodeEnvironment } from './decode';
 import { BackgroundMode } from '../../godot/scene/environment';
 

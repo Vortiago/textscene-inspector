@@ -6,7 +6,7 @@ import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
 import { finishCsgParse } from '../sharedParser';
 import { boolOr } from '../../../../parser/valueParsers';
 import { parseVector3 } from '../../../../parser/vectors';
-import { warn } from '../../../../logger';
+import { warn } from '@textscene/utils/logger';
 
 /** Godot's own default (class_csgbox3d): `size = Vector3(1, 1, 1)`. */
 const DEFAULT_SIZE = { x: 1, y: 1, z: 1 } as const;

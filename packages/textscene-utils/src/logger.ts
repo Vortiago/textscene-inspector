@@ -1,5 +1,3 @@
-/** Core logging system with pluggable output adapters. */
-
 export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error';
 
 export interface LogAdapter {
@@ -34,4 +32,20 @@ export function warn(message: string, ...args: unknown[]): void {
 
 export function error(message: string, ...args: unknown[]): void {
   adapter?.error(message, ...args);
+}
+
+/**
+ * The message of a thrown value, which need not be an Error.
+ * @canonical The message of a caught value
+ */
+export function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * A write to the editor camera that the view ended under, or its stage refused, warns: no caller awaits it.
+ * @canonical A UI write to the editor camera that no caller awaits
+ */
+export function warnOfCameraFailure(error: unknown): void {
+  warn(`[EditorCamera] ${messageOf(error)}`);
 }

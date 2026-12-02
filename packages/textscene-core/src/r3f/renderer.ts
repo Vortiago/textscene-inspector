@@ -16,6 +16,6 @@ export { mountScene, type View, type ViewOptions } from './mountScene.js';
 export type { ViewFreelook, ViewStatus } from './viewStatus/viewStatus.js';
 export type { UndrawnNode } from './viewStatus/undrawnNodes.js';
 export type { ViewportMode } from './viewportMode.js';
-export type { ViewShow } from './viewShow/viewShow.js';
+export type { ViewShow } from '@textscene/utils/viewShow';
 export { TscnCanvas, type CanvasView } from './TscnCanvas.js';
 export type { ResourceProvider } from '../resources/ResourceProvider.js';

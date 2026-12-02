@@ -5,7 +5,7 @@
  */
 
 import { DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE } from '../../../../godot/scene/primitiveMesh';
-import { warn } from '../../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ParsedResource } from '../../../../parser/parsedResource';
 import type { CsgGeometryContext } from '../../../../r3f/csg/csgRegistration';
 import type { CsgMaterialAddress } from '../../../../r3f/csg/csgMaterials';
@@ -16,7 +16,7 @@ import { referencedFilePath, resolveReference } from '../../../../resources/reso
 import type { ResolvableResource } from '../../../../resources/scopedResource';
 import { meshKind, primitiveMaterialAddress } from '../../../../resources/meshes/meshSource';
 import { primitiveMeshSurface } from '../../../../resources/meshes/primitivemesh/surface';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /** The arrays of a Godot surface the brush builder reads, and the surface's material. */
 export interface CsgMeshSurface extends Pick<GodotSurface, 'positions' | 'normals' | 'uvs' | 'indices'> {

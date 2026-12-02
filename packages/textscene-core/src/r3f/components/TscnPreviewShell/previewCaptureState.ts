@@ -1,5 +1,8 @@
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import type { CanvasView } from '../../renderer.js';
 import { captureWhenSettled, type ViewSettle } from './viewSettle.js';
+
+/** What the shell asks of its view's frames. */
+export type ViewAnswers = Pick<CanvasView, 'settled' | 'captureImage' | 'status'>;
 
 /** A host holds a request while `pending`, so it never polls the view. */
 export type PreviewCaptureState =

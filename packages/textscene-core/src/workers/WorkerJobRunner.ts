@@ -5,7 +5,7 @@
  * path ran them (ADR-0042).
  */
 
-import { warn } from '../logger.js';
+import { warn } from '@textscene/utils/logger';
 import type { WORKER_JOBS, WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from './jobs';
 import { fromJobError, type WorkerJobReply, type WorkerJobRequest } from './protocol';
 

@@ -1,6 +1,6 @@
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
 import { parseProjectSettings, type ProjectSettings } from '../parser/projectSettingsParser.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { FileEventBus } from './FileEventBus.js';
 
 /** The settings of `res://project.godot`, or null where the project has none. */

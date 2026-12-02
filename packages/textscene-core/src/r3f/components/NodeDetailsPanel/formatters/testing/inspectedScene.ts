@@ -1,5 +1,4 @@
-import '../../../../sceneLiveTree.js';
-import { openScene } from '../../../../../scene/openScene';
+import { openScene } from '../../../../renderer.js';
 import { inspectedNode, type Formatter, type PropertySection } from '../inspectedNode';
 
 /** Resources the node's texts name: `ExtResource("<id>")` and `SubResource("<id>")`, each of `type`. */

@@ -1,16 +1,10 @@
-import type { NodeHandle } from './nodeHandle.js';
-import type { Scene } from './openScene.js';
+import type { NodeHandle, Scene } from '../../renderer.js';
 
 type NodeLookup = Pick<Scene, 'getNodeOrNull'>;
 
-/** Null before the host has sent a scene. */
-export function sceneRootOf(scene: NodeLookup): NodeHandle | null {
-  return scene.getNodeOrNull('.');
-}
-
 /** `get_node` from the root window, the scene root's parent, as a live path is relative to it. */
 export function nodeAtLivePath(scene: NodeLookup, livePath: string): NodeHandle | null {
-  return sceneRootOf(scene)?.getParent()?.getNodeOrNull(livePath) ?? null;
+  return scene.getNodeOrNull('.')?.getParent()?.getNodeOrNull(livePath) ?? null;
 }
 
 /** The name of the node and of each ancestor below the root window, root first, by `get_parent`. */

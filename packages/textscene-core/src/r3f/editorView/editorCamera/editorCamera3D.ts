@@ -10,7 +10,7 @@ import { basisOfTransform3D, transform3DOf } from '../../../godot/math/transform
 import type { BasisComponents } from '../../../godot/math/basis.js';
 import * as THREE from 'three';
 import type { EditorCameraBacking } from './editorCameras.js';
-import * as logger from '../../../logger.js';
+import * as logger from '@textscene/utils/logger';
 
 /** `Camera3D::ProjectionType` (camera_3d.h:44-48), the two of the editor (node_3d_editor_plugin.h:260). */
 const PROJECTION_PERSPECTIVE = 0;

@@ -26,7 +26,7 @@ import {
 } from '../../2d/ui/shared/scrollBarSolver';
 import { insetSize, panelRect, shadowInsets } from '../window/panelInsets';
 import { gutterWidth, menuItems, minimumCheckSize, type MenuItem } from './menuItems';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { popupMenuTheme, type PopupMenuTheme } from './menuTheme';
 import type { PopupMenuItem, PopupMenuProperties } from './types';
 

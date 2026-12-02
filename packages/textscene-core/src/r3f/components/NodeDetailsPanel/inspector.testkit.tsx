@@ -5,7 +5,7 @@ import type { Scene } from '../../../scene/openScene';
 import { absolutePathOf } from '../../../scene/nodePathWalk';
 import type { UndrawnNode } from '../../viewStatus/undrawnNodes';
 import { EMPTY_VIEW_STATUS } from '../../viewStatus/viewStatus';
-import { createExternalStore } from '../../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { useSelectPath } from '../TscnPreviewShell/previewSelection';
 import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';

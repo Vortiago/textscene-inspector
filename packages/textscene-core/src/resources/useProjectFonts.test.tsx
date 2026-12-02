@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { ProjectSettingsProvider } from '../r3f/contexts/ProjectSettingsContext';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
 import { NO_PROJECT_FONTS } from './fonts/font/projectFonts';

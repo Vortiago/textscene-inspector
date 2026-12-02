@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { CanvasView } from '../../TscnCanvas.js';
+import type { CanvasView } from '../../renderer.js';
 
 const PreviewViewContext = createContext<CanvasView | null>(null);
 PreviewViewContext.displayName = 'PreviewViewContext';

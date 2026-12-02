@@ -1,6 +1,6 @@
-import type { Scene } from '../../../scene/openScene.js';
-import { useSceneSnapshot } from '../../hooks/useSceneSnapshot.js';
-import { failureChainText } from '../../../resources/loadFailure/failureText.js';
+import type { Scene } from '../../renderer.js';
+import { useSceneSnapshot } from '@textscene/utils/sceneRead';
+import { failureChainText } from '../MissingResourcesPanel/failureText.js';
 import styles from './SceneLoadBanner.module.css';
 
 /** The failure through which the game refuses the scene (resource_format_text.cpp:647-650). */

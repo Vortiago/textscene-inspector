@@ -1,4 +1,4 @@
-import { createExternalStore } from '../utils/externalStore.js';
+import { createExternalStore } from '@textscene/utils/externalStore';
 
 export interface WorkCount {
   /** Counts one piece of work until the returned end runs. The end is idempotent. */

@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { TscnParser } from '../../../parser/TscnParser';
 import { fixturesDir } from '../../../parser/testing/parserKit';
 import {

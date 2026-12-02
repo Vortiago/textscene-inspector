@@ -1,4 +1,4 @@
-import { openScene, type Scene } from '../../../scene/openScene';
+import { openScene, type Scene } from '../../renderer';
 
 /** A scene of one Node3D with no light or environment of its own, as a toolbar test needs. */
 export function plainScene(): Scene {

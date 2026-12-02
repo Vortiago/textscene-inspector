@@ -1,3 +1,4 @@
+import { isNodeHandle } from '@textscene/utils/treeNode';
 import { classInTree, descendsFromClass, findInClassChain } from '../godot/classdb/classBaseTypes.js';
 import type { NodeHandle } from './nodeHandle.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
@@ -56,15 +57,6 @@ export interface PortedMethod {
   /** `args` holds `minArguments` at least, as `runPortedMethod` checks first. */
   /** `name` is `Class::method` of the node's own class, for Godot's error text. */
   run(target: MethodTarget, args: readonly CallArgument[], name: string): CallResult | Promise<CallResult>;
-}
-
-export function isNodeHandle(value: unknown): value is NodeHandle {
-  return typeof value === 'object' && value !== null && 'getChildren' in value;
-}
-
-/** `Array.isArray` does not narrow a readonly array out of a union. */
-export function isNodeArray(value: CallResult): value is readonly NodeHandle[] {
-  return Array.isArray(value);
 }
 
 function cannotConvert(name: string, from: string, to: string): Error {

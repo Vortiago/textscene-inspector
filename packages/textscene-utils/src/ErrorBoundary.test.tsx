@@ -1,7 +1,3 @@
-/**
- * ErrorBoundary under a plain react-dom render, since boundaries are a core React
- * feature. NodeDispatcher.test.tsx covers its per-node use inside R3F.
- */
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
