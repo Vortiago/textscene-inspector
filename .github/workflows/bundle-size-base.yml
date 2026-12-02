@@ -1,7 +1,6 @@
 name: Bundle size of the base
 
-# Measures the gated bundles of each push to a branch that pull requests target. The bundle size
-# comment (bundle-size-comment.yml) compares a pull request's measures with this run's.
+# Measures each push to a branch that pull requests target, for bundle-size-comment.yml (ADR-0090).
 on:
   push:
     branches: [main, feature/shader-translator]
@@ -36,7 +35,7 @@ jobs:
       image: ${{ needs.image.outputs.ref }}
     timeout-minutes: 20
     env:
-      # Relative: the checks run at the repository root, and a container job's github.workspace is the host's path.
+      # Relative: in a container job, github.workspace is the host's path.
       BUNDLE_SIZES_FILE: bundle-sizes/sizes.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

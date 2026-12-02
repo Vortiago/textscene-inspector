@@ -1,8 +1,6 @@
 name: Bundle size comment
 
-# Keeps one comment on a pull request with the gzipped bytes each gated bundle adds against its
-# base, the budget and the headroom (scripts/ci/bundleSizeComment.mjs). A workflow_run, so a pull
-# request from a fork gets the comment too: its own CI run holds only a read-only token.
+# A workflow_run, as a fork's own CI run holds only a read-only token (ADR-0090).
 on:
   workflow_run:
     workflows: [CI]
@@ -42,8 +40,7 @@ jobs:
           fi
           echo "measured=true" >> "$GITHUB_OUTPUT"
 
-      # The artifact names the pull request, and a fork writes the artifact, so the pull request
-      # must have this run's head.
+      # A fork writes the artifact, so the pull request it names must have this run's head.
       - id: pull-request
         if: steps.head.outputs.measured == 'true'
         name: Check the pull request the measures name
@@ -61,7 +58,7 @@ jobs:
             echo "base-ref=$(jq -r .base.ref <<< "$pr")"
           } >> "$GITHUB_OUTPUT"
 
-      # The run of the base commit the pull request merged with, or else the base's newest run.
+      # The base commit's run first, then the base's newest: an over-budget base fails yet still measures.
       - id: base
         if: steps.pull-request.outputs.number
         name: Download the base's measures
@@ -70,14 +67,18 @@ jobs:
           BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
         run: |
           runs="repos/$REPOSITORY/actions/workflows/bundle-size-base.yml/runs"
-          run=$(gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=success --jq '.workflow_runs[0] | "\(.id) \(.head_sha)"')
-          if [ -z "$run" ]; then
-            run=$(gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=success -F per_page=1 \
-              --jq '.workflow_runs[0] | "\(.id) \(.head_sha)"')
-          fi
-          if [ -n "$run" ] && gh run download "${run% *}" --repo "$REPOSITORY" --name bundle-sizes --dir base; then
-            echo "sha=${run#* }" >> "$GITHUB_OUTPUT"
-          fi
+          pick='.workflow_runs[] | "\(.id) \(.head_sha)"'
+          candidates=$(
+            gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=completed --jq "$pick"
+            gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed -F per_page=5 --jq "$pick"
+          )
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            if gh run download "$id" --repo "$REPOSITORY" --name bundle-sizes --dir base; then
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done <<< "$candidates"
 
       - name: Write the comment
         if: steps.pull-request.outputs.number
