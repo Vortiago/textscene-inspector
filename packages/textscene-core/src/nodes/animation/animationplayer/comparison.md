@@ -10,7 +10,7 @@ renders_as: no geometry of its own, a working driver of other nodes' properties
 # AnimationPlayer
 
 Godot's keyframe animation driver. It has no geometry of its own, but the previewer plays its clips through a `THREE.AnimationMixer` (ADR-0011). The animated pair above steps through one loop of the `spin` clip, and the box turns in both.
-In the In-game mode, it plays its `autoplay` clip on load, and a host's `play`, `pause` and `stop` calls drive it, and in the editor modes the transport plays it while it is selected (ADR-0100, ADR-0012).
+In the In-game mode, it plays its `autoplay` clip on load, and a host's `play`, `pause` and `stop` calls drive it (ADR-0100). In the editor modes, the transport plays it while it is selected (ADR-0012).
 
 ## Linting
 
