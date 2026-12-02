@@ -58,7 +58,7 @@ jobs:
             echo "base-ref=$(jq -r .base.ref <<< "$pr")"
           } >> "$GITHUB_OUTPUT"
 
-      # The base commit's run first, then the base's newest: an over-budget base fails yet still measures.
+      # The base commit's run, else the newest older one: an over-budget base fails yet still measures.
       - id: base
         if: steps.pull-request.outputs.number
         name: Download the base's measures
@@ -74,6 +74,9 @@ jobs:
           )
           while read -r id sha; do
             [ -n "$id" ] || continue
+            # A newer base commit holds changes the pull request lacks, and maybe a raised budget.
+            ahead=$(gh api "repos/$REPOSITORY/compare/$sha...$BASE_SHA" --jq .status)
+            [ "$ahead" = ahead ] || [ "$ahead" = identical ] || continue
             if gh run download "$id" --repo "$REPOSITORY" --name bundle-sizes --dir base; then
               echo "sha=$sha" >> "$GITHUB_OUTPUT"
               break
@@ -97,7 +100,7 @@ jobs:
           comments="repos/$REPOSITORY/issues/$PR_NUMBER/comments"
           # No pipe: a failed lookup then fails the step, where an empty id would post a duplicate.
           ids=$(gh api --paginate "$comments" \
-            --jq '.[] | select(.body | startswith("<!-- bundle-size -->")) | .id')
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- bundle-size -->"))) | .id')
           existing=${ids%%$'\n'*}
           if [ -n "$existing" ]; then
             gh api -X PATCH "repos/$REPOSITORY/issues/comments/$existing" -F "body=@$RUNNER_TEMP/bundle-size.md"

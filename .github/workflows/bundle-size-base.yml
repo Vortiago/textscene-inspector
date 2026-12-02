@@ -5,10 +5,7 @@ on:
   push:
     branches: [main, feature/shader-translator]
 
-# A newer push measures a newer base, so an older run has nothing left to give.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+# No concurrency group: a pull request compares with its own base commit, so each push keeps its measure.
 
 permissions:
   contents: read
