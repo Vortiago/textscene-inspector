@@ -20,7 +20,7 @@ import { everyStatement, isCall, withExpressionsMapped } from '../../language/tr
 import { constantScalar } from '../constantValue.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.js';
-import { elementMains, writtenBuffer, type ElementTarget } from './elementPasses.js';
+import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
 import {
@@ -66,12 +66,10 @@ export function computePasses(stage: TemplateStageNode): ComputePass[] {
   const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
   const groupSize = groupSizeOf(stage);
   const buffer = writtenBuffer(stage);
-  if (buffer)
-    return elementMains(stage, source, buffer).map(({ target, main }) => ({
-      target,
-      stage: withMain(stage, main),
-      groupSize,
-    }));
+  if (buffer) {
+    const { target, main } = elementMain(stage, source, buffer);
+    return [{ target, stage: withMain(stage, main), groupSize }];
+  }
   const main = lowerFunction(source);
   const arrays = sharedArraysOf(stage);
   const fills = arrays.map((array): ComputePass => ({

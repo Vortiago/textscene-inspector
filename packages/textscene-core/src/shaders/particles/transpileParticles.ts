@@ -25,9 +25,9 @@ const WITHOUT_SUB_EMITTER: ReadonlyMap<string, boolean> = new Map([
   ['params.can_emit', false],
 ]);
 
-/** A process shader as the render passes of one step: a point pass for each texel of a particle. */
+/** A process shader as the point pass of one step, drawn once for each texel of a particle. */
 export interface TranspiledParticles {
-  readonly draws: readonly ComputeDraw[];
+  readonly draw: ComputeDraw;
   /** The words of one `FrameParams` of `frame_history`, as the template lays it out. */
   readonly frameWords: (frame: MemberValues) => Uint32Array;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value in every pass. */
@@ -63,7 +63,7 @@ export function transpileParsedParticles(
   const stage = withHeldMembers(linked('compute'), WITHOUT_SUB_EMITTER);
   const inputs = new Map(parameterValues);
   return {
-    draws: computePasses(stage).map((pass) => emitComputePass(pass, inputs)),
+    draw: emitComputePass(computePasses(stage)[0]!, inputs),
     frameWords: structWords(structLayout(stage, 'FrameParams')),
     parameters,
     particleLayout: particleLayoutOf(structLayout(stage, 'ParticleData')),
@@ -76,10 +76,9 @@ function particleLayoutOf(layout: Layout): ParticleLayout {
 
 /** Frees the programs, the row textures and the parameter textures of `particles`. */
 export function disposeParticles(particles: TranspiledParticles): void {
-  for (const { mesh, buffers } of particles.draws) {
-    mesh.geometry.dispose();
-    mesh.material.dispose();
-    for (const buffer of buffers.values()) buffer.texture.dispose();
-  }
+  const { mesh, buffers } = particles.draw;
+  mesh.geometry.dispose();
+  mesh.material.dispose();
+  for (const buffer of buffers.values()) buffer.texture.dispose();
   for (const parameter of particles.parameters.values()) parameter.dispose?.();
 }

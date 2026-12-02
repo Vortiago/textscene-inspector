@@ -92,38 +92,34 @@ function elementBuffer(buffer: InterfaceBlockNode, stage: TemplateStageNode): El
   };
 }
 
-/** A point for each invocation at a texel of the element it writes, which a pass of its own keeps. */
+/** The uniform that names the texel of its element an element pass keeps on this draw. */
+export const COMPUTE_TEXEL = 'compute_texel';
+
+/** A point for each invocation at the texel of the element it writes that `COMPUTE_TEXEL` names. */
 export interface ElementTarget {
   readonly kind: 'element';
   readonly buffer: string;
-  readonly texel: number;
   readonly texels: number;
   readonly firstTexel: number;
 }
 
 /**
- * The `main` of a point pass for each texel of the element each invocation writes: the run of `main`
- * with the element held in a local, loaded where `main` first reaches it, and that texel's words kept.
+ * The `main` of the point pass of the element each invocation writes: the run of `main` with the element
+ * held in a local, loaded where `main` first reaches it, and the words of the texel `COMPUTE_TEXEL` kept.
  */
-export function elementMains(
+export function elementMain(
   stage: TemplateStageNode,
   main: FunctionNode,
   buffer: ElementBuffer
-): { readonly target: ElementTarget; readonly main: FunctionNode }[] {
+): { readonly target: ElementTarget; readonly main: FunctionNode } {
   const { held, index } = heldElement(main, buffer);
-  const lowered = lowerFunction(held);
-  const structOf = structLookup(stage);
   const element = variable(elementName(buffer), buffer.elementType, main.position);
-  return Array.from({ length: buffer.texels }, (_, texel) => ({
-    target: {
-      kind: 'element',
-      buffer: buffer.name,
-      texel,
-      texels: buffer.texels,
-      firstTexel: buffer.firstTexel,
-    },
-    main: keepingTexel(lowered, buffer, index, texelWords(element, structOf, texel), texel),
-  }));
+  const structOf = structLookup(stage);
+  const words = Array.from({ length: buffer.texels }, (_, texel) => texelWords(element, structOf, texel));
+  return {
+    target: { kind: 'element', buffer: buffer.name, texels: buffer.texels, firstTexel: buffer.firstTexel },
+    main: keepingTexel(lowerFunction(held), buffer, index, words),
+  };
 }
 
 const elementName = (buffer: ElementBuffer) => `${buffer.name}_element`;
@@ -248,23 +244,26 @@ function refuseLaterWrites(statements: readonly Statement[], index: Expression, 
   }
 }
 
-/** Lowered `main` that ends by keeping `words` at the texel of its element, or off the target if it held none. */
+/** Lowered `main` that ends by keeping the words of the named texel of its element, or off the target if it held none. */
 function keepingTexel(
   held: FunctionNode,
   buffer: ElementBuffer,
   index: Expression,
-  words: Expression,
-  texel: number
+  words: readonly Expression[]
 ): FunctionNode {
   const position = held.position;
   const place = variable(COMPUTE_PLACE, 'vec4', position);
   const value = variable(COMPUTE_VALUE, 'uvec4', position);
   const touched = variable(touchedName(buffer), 'bool', position);
-  const kept = ifStatement(
-    touched,
-    [assign(value, words), assign(place, texelPlace(index, buffer, texel))],
-    position
+  const texel = variable(COMPUTE_TEXEL, 'int', position);
+  const picks = words.map((word, at) =>
+    ifStatement(
+      operator('OP_EQUAL', [texel, scalar('int', at, position)], position),
+      [assign(value, word)],
+      position
+    )
   );
+  const kept = ifStatement(touched, [...picks, assign(place, texelPlace(index, buffer, texel))], position);
   return {
     ...held,
     body: block([assign(place, OFF_TARGET(position)), ...held.body.statements, kept], position),
@@ -272,7 +271,7 @@ function keepingTexel(
 }
 
 /** The clip position of the centre of texel `texel` of element `index`, in rows of `ROW_TEXELS` texels. */
-function texelPlace(index: Expression, buffer: ElementBuffer, texel: number): Expression {
+function texelPlace(index: Expression, buffer: ElementBuffer, texel: Expression): Expression {
   const position = index.position;
   const int = (value: number) => scalar('int', value, position);
   const float = (value: number) => scalar('float', value, position);
@@ -280,7 +279,7 @@ function texelPlace(index: Expression, buffer: ElementBuffer, texel: number): Ex
     'OP_ADD',
     [
       operator('OP_MUL', [constructed('int', [index], position), int(buffer.texels)], position),
-      int(buffer.firstTexel + texel),
+      operator('OP_ADD', [int(buffer.firstTexel), texel], position),
     ],
     position
   );

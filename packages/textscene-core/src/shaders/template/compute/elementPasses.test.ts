@@ -24,11 +24,10 @@ const mainText = (stage: ReturnType<typeof stageOf>) => printTemplateStage(stage
 const OWN_ELEMENT = 'uint i = gl_GlobalInvocationID.x;\nif (i >= 8u) {\nreturn;\n}';
 
 describe('computePasses of a stage that writes its own element of a buffer', () => {
-  it('draws a point pass for each texel of the element', () => {
+  it('draws one point pass, which a uniform points at each texel of the element in turn', () => {
     const stage = stageOf(`${OWN_ELEMENT}\nitems.data[i].colour = vec4(1.0);`);
     expect(computePasses(stage).map((pass) => pass.target)).toEqual([
-      { kind: 'element', buffer: 'items', texel: 0, texels: 2, firstTexel: 1 },
-      { kind: 'element', buffer: 'items', texel: 1, texels: 2, firstTexel: 1 },
+      { kind: 'element', buffer: 'items', texels: 2, firstTexel: 1 },
     ]);
   });
 
@@ -40,12 +39,12 @@ describe('computePasses of a stage that writes its own element of a buffer', () 
     expect(text).not.toContain('items.data[i].speed');
   });
 
-  it("keeps the words of the pass's texel from the members that lie in it", () => {
+  it('keeps the words of the texel the uniform names, from the members that lie in it', () => {
     const stage = stageOf(`${OWN_ELEMENT}\nitems.data[i].flags = 1u;`);
-    const text = mainText(computePasses(stage)[1]!.stage);
-    expect(text).toContain(
-      'uvec4(floatBitsToUint(items_element.speed.x), floatBitsToUint(items_element.speed.y), floatBitsToUint(items_element.speed.z), items_element.flags)'
-    );
+    const text = mainText(computePasses(stage)[0]!.stage);
+    const words =
+      'uvec4(floatBitsToUint(items_element.speed.x), floatBitsToUint(items_element.speed.y), floatBitsToUint(items_element.speed.z), items_element.flags)';
+    expect(text.replace(/\s+/g, ' ')).toContain(`if ((compute_texel == 1)) { (compute_value = ${words});`);
   });
 
   it('places an invocation that returns before it reaches the element off the target', () => {

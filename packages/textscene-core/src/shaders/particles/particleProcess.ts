@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
-import type { ElementTarget } from '../template/compute/elementPasses.js';
+import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
 import { drawPassMesh } from '../sky/radiance/octmapPasses.js';
 import type { MemberValues } from './structWords.js';
@@ -44,19 +44,18 @@ export class ParticleProcess {
     private readonly particles: TranspiledParticles,
     private readonly amount: number
   ) {
-    this.element = particles.draws[0]!.target as ElementTarget;
+    const { draw } = particles;
+    this.element = draw.target as ElementTarget;
     const rows = Math.max(
       1,
       Math.ceil((this.element.firstTexel + amount * this.element.texels) / ROW_TEXELS)
     );
     this.current = rowTarget(rows);
     this.next = rowTarget(rows);
-    for (const draw of particles.draws) {
-      draw.buffers
-        .get(this.element.buffer)!
-        .readEachDraw(() => this.current.texture as unknown as THREE.DataTexture);
-      (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(ROW_TEXELS, rows);
-    }
+    draw.buffers
+      .get(this.element.buffer)!
+      .readEachDraw(() => this.current.texture as unknown as THREE.DataTexture);
+    (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(ROW_TEXELS, rows);
   }
 
   /** One dispatch of the process shader over every particle, as `_particles_process` runs it. */
@@ -66,15 +65,16 @@ export class ParticleProcess {
     for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
     const { autoClear } = renderer;
-    // Each pass draws the points of one texel of every particle over the copy, so none clears it.
+    // Each draw writes one texel of every particle over the copy, so none clears it.
     renderer.autoClear = false;
+    const { draw } = this.particles;
+    draw.buffers.get('frame_history')?.write(frameWords);
+    setPush(draw, push);
+    draw.dispatch!([this.amount, 1, 1]);
+    const texel = draw.uniforms.get(COMPUTE_TEXEL) as { value: number };
     try {
-      for (const draw of this.particles.draws) {
-        draw.buffers.get('frame_history')?.write(frameWords);
-        setPush(draw, push);
-        draw.dispatch!([this.amount, 1, 1]);
+      for (texel.value = 0; texel.value < this.element.texels; texel.value += 1)
         drawPassMesh(renderer, draw.mesh, this.next);
-      }
     } finally {
       renderer.autoClear = autoClear;
     }

@@ -23,6 +23,7 @@ import {
 import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
+import { COMPUTE_TEXEL } from './elementPasses.js';
 import {
   COMPUTE_ATLAS_SIZE,
   COMPUTE_PLACE,
@@ -51,7 +52,8 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
     return emitScatterPass(pass, pass.target.images.length, 'vec4', programResources(), inputs);
   if (pass.target.kind === 'element') {
     const apart = programResources({ buffersApart: new Set([pass.target.buffer]) });
-    return emitScatterPass(pass, 0, 'uvec4', apart, inputs);
+    const texel = new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]);
+    return emitScatterPass(pass, 0, 'uvec4', apart, inputs, texel);
   }
   const resources = programResources();
   const stage = emitTemplateStage(
@@ -76,10 +78,12 @@ function emitScatterPass(
   imageCount: number,
   valueType: 'vec4' | 'uvec4',
   resources: ProgramResources,
-  given: StageInputs
+  given: StageInputs,
+  targetUniforms: ReadonlyMap<string, TemplateUniform> = new Map()
 ): ComputeDraw {
   const dispatch = uniform(new THREE.Vector3(1, 1, 1)) as unknown as UniformNode<THREE.Vector3>;
   const scatter = new Map<string, TemplateUniform>([
+    ...targetUniforms,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
   ]);
