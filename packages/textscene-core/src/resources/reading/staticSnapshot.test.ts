@@ -298,6 +298,20 @@ describe('the identity of a decoded value', () => {
     expect(read()).toBe(read());
   });
 
+  it('keeps another built-in ID across 100 edits to the same scene', () => {
+    const { kind } = namedKind();
+    const read = (edit: number) => {
+      const tables = sceneTables(
+        `${RESOURCE}\n[sub_resource type="Resource" id="edit"]\nresource_name = "${edit}"`
+      );
+      const snapshot = staticSnapshot({});
+      snapshot.read(nodeReference('SubResource("edit")', tables), kind);
+      return snapshot.read(nodeReference('SubResource("r")', tables), kind);
+    };
+    const untouched = read(0);
+    for (let edit = 1; edit <= 100; edit++) expect(read(edit)).toBe(untouched);
+  });
+
   it('is new once a property string changes', () => {
     const { kind } = namedKind();
     const read = (name: string) =>
@@ -380,6 +394,22 @@ describe('a read of the value a processor built', () => {
     expect(b.value).toBe(secondFont);
     expect(first.read(reference, kind)).toBe(a);
     expect(second.read(reference, kind)).toBe(b);
+  });
+
+  it('checks only the current whole-file value after several live reloads', () => {
+    let font = {};
+    const loaded = vi.fn(() => font);
+    const snapshot = snapshotOver({ getCached: () => null, loaded });
+    const ref = nodeReference('ExtResource("1_font")', sceneTables(EXT_FONT));
+    const kind = wholeFileKind();
+    const held = Array.from({ length: 8 }, () => {
+      font = {};
+      return snapshot.read(ref, kind);
+    });
+
+    loaded.mockClear();
+    expect(snapshot.read(ref, kind)).toBe(held.at(-1));
+    expect(loaded).toHaveBeenCalledTimes(1);
   });
 
   it('holds a file of a whole-file kind with the class its ext_resource states, and parses no file', () => {

@@ -7,7 +7,7 @@
 
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
-import { resourcePropertyKey } from '../resourceContentKey';
+import { indexProperties, samePropertyStrings } from './propertyStrings';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
@@ -93,12 +93,18 @@ function weakDecodeSlots() {
   });
   return {
     get: (slot: string) => slots.get(slot),
+    clear(slot: string) {
+      const refs = slots.get(slot);
+      if (!refs) return;
+      for (const ref of refs) expired.unregister(ref);
+      refs.clear();
+    },
     set(slot: string, entry: Decoded, ref = new WeakRef(entry)) {
       let refs = slots.get(slot);
       if (!refs) slots.set(slot, (refs = new Set()));
       if (refs.has(ref)) return ref;
       refs.add(ref);
-      expired.register(entry, { slot, ref });
+      expired.register(entry, { slot, ref }, ref);
       const { answer } = entry;
       if (answer.status === 'loaded') {
         observed.set(answer, entry);
@@ -111,9 +117,12 @@ function weakDecodeSlots() {
   };
 }
 
-function* decodeCandidates(shared: Set<WeakRef<Decoded>> | undefined, parsed: WeakRef<Decoded> | undefined) {
-  if (shared) yield* shared;
-  if (parsed && !shared?.has(parsed)) yield parsed;
+function* decodeCandidates(
+  candidates: Set<WeakRef<Decoded>> | undefined,
+  parsed: WeakRef<Decoded> | undefined
+) {
+  if (candidates) yield* candidates;
+  if (parsed && !candidates?.has(parsed)) yield parsed;
 }
 
 /** The loader's answer for each file path, undefined while it loads and null once it failed. */
@@ -287,12 +296,12 @@ function decoded<T>(
   if (owned && stillHolds(owned, located, files, stack)) return owned.answer as Read<T>;
   const section = held.address === null ? sameSectionOf(kind) : undefined;
   const parsed = section?.get(held.properties)?.get(slot);
-  const sharedSlot = () => (section ? slot + '\0' + resourcePropertyKey(held.properties) : slot);
+  let key: string | undefined;
+  const sharedSlot = () => (key ??= section ? `${slot}\0${indexProperties(held.properties).hash}` : slot);
   const candidates = shared ? cache.shared?.get(sharedSlot()) : undefined;
   for (const ref of decodeCandidates(candidates, parsed)) {
     const kept = ref.deref();
-    const matches = ref === parsed ? stillHolds : sameReads;
-    if (!kept || kept === owned || !matches(kept, located, files, stack)) continue;
+    if (!kept || kept === owned || !stillHolds(kept, located, files, stack)) continue;
     if (!isWholeFile) cache.owners.keep(located.resources, slot, kept);
     if (ref === parsed) (cache.shared ??= weakDecodeSlots()).set(sharedSlot(), kept, ref);
     else section?.keep(held.properties, slot, ref);
@@ -340,6 +349,7 @@ function decoded<T>(
   if (!isWholeFile || handsOnReference) cache.owners.keep(located.resources, slot, entry);
   else slots?.delete(slot);
   if (shared && !handsOnReference) {
+    if (isWholeFile) cache.shared?.clear(slot);
     const ref = (cache.shared ??= weakDecodeSlots()).set(sharedSlot(), entry);
     section?.keep(held.properties, slot, ref);
   }
@@ -376,12 +386,8 @@ function stillHolds(kept: Decoded, located: Located, files: FileSource, stack: r
   const { held } = located;
   const sameProperties =
     kept.properties === held.properties ||
-    (held.address === null && resourcePropertyKey(kept.properties) === resourcePropertyKey(held.properties));
-  return sameProperties && sameReads(kept, located, files, stack);
-}
-
-function sameReads(kept: Decoded, located: Located, files: FileSource, stack: readonly string[]): boolean {
-  return kept.reads.every((read) => readAgain(files, located, read, stack) === read.answer);
+    (held.address === null && samePropertyStrings(kept.properties, held.properties));
+  return sameProperties && kept.reads.every((read) => readAgain(files, located, read, stack) === read.answer);
 }
 
 /** The answer `read` gets now, for a decode kept from an earlier snapshot. */

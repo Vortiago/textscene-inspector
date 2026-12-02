@@ -10,6 +10,7 @@ import { loaderServing } from '../testing/servingResourceLoader';
 import { ENVIRONMENT } from '../environment/kind';
 import { FONT_FILES } from '../fileKinds';
 import { TILE_SET } from '../tileset/kind';
+import { IMAGE } from '../textures/image/kind';
 import { loaderSnapshots } from './loaderSnapshots';
 import type { Read } from './read';
 import { nodeReference } from './scopedReference';
@@ -111,6 +112,23 @@ describe('a snapshot over the loader', () => {
     expect(second).not.toBe(first);
     expect(b.read(common, ENVIRONMENT)).toBe(second);
     expect(a.read(ref(), ENVIRONMENT)).toBe(first);
+  });
+
+  it('keeps both Images when different pixel strings have the same lookup hash', () => {
+    const source = loaderSnapshots(loaderServing({}));
+    const read = (pixels: string) => {
+      source.restart();
+      const tables = sceneTables(`[sub_resource type="Image" id="im"]
+data = {"data": PackedByteArray("${pixels}"), "format": "RGB8", "height": 1, "mipmaps": false, "width": 1}`);
+      return source.current().read(nodeReference('SubResource("im")', tables), IMAGE);
+    };
+    const first = read('AaAA');
+    const second = read('BBAA');
+
+    expect(first.value?.dictionary).toContain('"AaAA"');
+    expect(second.value?.dictionary).toContain('"BBAA"');
+    expect(read('AaAA')).toBe(first);
+    expect(read('BBAA')).toBe(second);
   });
 
   it('applies aliased TileSet sources in their written order on each reparse', () => {

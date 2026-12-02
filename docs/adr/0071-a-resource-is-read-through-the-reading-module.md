@@ -36,7 +36,7 @@ arrived) or `unavailable` with a reason.
   reader again only when a file one of its reads touched loads, fails or reloads. Each host passes
   `describeSnapshotHost`.
 - **The decode cache compares strings.** A built-in resource keeps its value while its class, its
-  property strings in setter order, its holding and each nested answer stay the same across a new parse.
+  parsed property strings in order, its holding and each nested answer stay the same across a new parse.
   Property order matters when two names set the same slot, as `sources/1` and `sources/01` do in a TileSet
   (`tile_set.cpp:3965-3968`). A file resource keeps its value until its file reloads.
 - **A source scan holds the line** (`scripts/resourceLookups.test.mjs`). Outside the module, a
