@@ -7,7 +7,7 @@ import { NO_SHADOW_FADE } from '../directionalShadow/splitShadow.js';
 import { LIGHT_3D_DEFAULTS, DIRECTIONAL_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { userDataDeclaration } from '../userDataDeclaration.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { isDirectionalLight, type SceneLight } from '../directionalShadow/lightLists.js';
 import { isDropped } from '../directionalShadow/droppedLight.js';
 import { shineDirection } from '../fog/fogLights.js';

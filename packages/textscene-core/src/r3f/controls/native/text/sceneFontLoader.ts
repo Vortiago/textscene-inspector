@@ -19,7 +19,7 @@ import {
 } from './sceneFontResolution';
 import { createBitmapFontMetrics } from './bitmapFontMetrics';
 import { NO_FACE_METRICS } from './noFaceMetrics';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { warnOnce } from '../../../../utils/warnOnce';
 import {

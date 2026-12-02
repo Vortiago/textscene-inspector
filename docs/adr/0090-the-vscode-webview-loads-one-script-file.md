@@ -29,7 +29,7 @@ ended at its 30 s load deadline (#2075).
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
 is the measured 2,442,479 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
-octmap compute stages (`shaders/template/compute`, `resources/sky/octmapPasses.ts`) adds 5,479 B of
+octmap compute stages (`shaders/template/compute`, `shaders/sky/radiance/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
 measure recorded. Godot's coefficient table for the high-quality fast filter of a sky's radiance
 (`skyFastFilterHighQualityCoefficients.ts`) adds 44,073 B of the measure. A lit spatial shader under
@@ -63,6 +63,8 @@ The 2D shadow atlas that the lit variant reads, with Godot's occluder pass (`r3f
 `shaders/canvas/canvasShadowAtlas.ts`, `shaders/canvas/canvasOcclusion.ts`), adds 4,294 B.
 The Performance panel's Record run, with its GitHub issue link and the function times of its sampling profiler
 (`r3f/frameProfile/runIssue`, `r3f/frameProfile/functionTimes`), adds 3,842 B.
+The sky bake in the shader module, its cube and mip copies as TSL passes
+(`shaders/sky/radiance/radianceCopies.ts`) and the frame profile's sky radiance step add 3,233 B.
 The merge of main at 5cb238d08 adds 33,814 B. Main's own measure grew 24,591 B over the same commits.
 A per-view count of the code imports a view waits on adds 49 B.
 The merge of the 2D shadow atlas into this sync adds 357 B more: the atlas parts a lit draw hands its light pass.

@@ -11,7 +11,7 @@ export interface StoredDepth {
 }
 
 /** Written only by `readStoredDepth`, for a texture node and its compared twin. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- `readStoredDepth` writes it, so no read builds a value and perObject does not fit.
 const storedDepths = new WeakMap<TextureNode, StoredDepth>();
 
 /** Makes each raw read and each compare of `texture` go through `stored`. Call it before the emit. */

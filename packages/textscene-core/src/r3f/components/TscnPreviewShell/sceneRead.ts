@@ -5,7 +5,7 @@ import type { ParseResult } from '../../../scene/parseScene.js';
 import type { Scene } from '../../../scene/openScene.js';
 import * as logger from '../../../logger.js';
 import { sceneRootOf } from './rootWindow.js';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '../../../shaders/pipeline/perObject.js';
 
 /** An async read of the scene from its root node, such as a count or a class walk. */
 type SceneRead<T> = (root: NodeHandle) => Promise<T>;

@@ -1,13 +1,11 @@
 import * as THREE from 'three';
-import { drawFullScreen, releaseTextures, setUniforms } from '../../r3f/fullScreenPass.js';
-import { withMipLevels } from '../../r3f/mipLevels.js';
-import { drawOffscreen } from '../../r3f/offscreen/draw.js';
-import { perObject } from '../../utils/perObject.js';
+import { withMipLevels } from '../../pipeline/mipLevels.js';
+import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import {
   DEFAULT_FAST_FILTER_QUALITY,
   type FastFilterQuality,
   type SkyOctmapLayout,
-} from '../../godot/rendering/environment/skyReflection.js';
+} from '../../../godot/rendering/environment/skyReflection.js';
 import { FAST_FILTERS, importanceSampleFilter, type FastFilter, type LayerFilter } from './layerFilter.js';
 import {
   drawDownsample,
@@ -16,23 +14,14 @@ import {
   FAST_FILTER_IMAGES,
   type FilteredImages,
 } from './octmapPasses.js';
-import { RADIANCE_MIP_FRAGMENT_SHADER, RADIANCE_OCTMAP_FRAGMENT_SHADER } from './skyLayerShaders.js';
+import { drawCubeToOctmap, drawRadianceMip } from './radianceCopies.js';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import {
   MIPMAPPED_TARGET_OPTIONS,
   TARGET_OPTIONS,
   type ReflectionAtlas,
   type SkyLayers,
 } from './octmapArrays.js';
-import { skyPass } from './skyPass.js';
-import type { SkyBake } from './types.js';
-
-/** Made once per renderer, as each bake would otherwise compile them again. */
-const radianceOctmapPassFor = perObject<THREE.WebGLRenderer, THREE.ShaderMaterial>(() =>
-  skyPass(RADIANCE_OCTMAP_FRAGMENT_SHADER, ['radiance', 'size', 'borderSize'])
-);
-const radianceMipPassFor = perObject<THREE.WebGLRenderer, THREE.ShaderMaterial>(() =>
-  skyPass(RADIANCE_MIP_FRAGMENT_SHADER, ['layers', 'mip'])
-);
 
 /** `fast` for a real-time bake, or Godot's importance-sampling filter for `layout`. */
 function layerFilter(
@@ -41,11 +30,6 @@ function layerFilter(
   layout: SkyOctmapLayout
 ): LayerFilter {
   return radianceFilter === 'fast' ? fast : importanceSampleFilter(layout);
-}
-
-/** Lets go of the textures a bake set on `gl`'s radiance pass, as the pass outlives it. */
-function releasePasses(gl: THREE.WebGLRenderer): void {
-  releaseTextures(radianceOctmapPassFor(gl));
 }
 
 /** Bakes `layers` with targets it keeps from bake to bake, a layer at a time for an incremental sky. */
@@ -138,7 +122,6 @@ class RadianceChain {
         gl.copyTextureToTexture(mip.texture, chain.texture, null, null, 0, level)
       );
     });
-    releasePasses(gl);
   }
 
   /** Draws layer `layer`, importance sampled from the chain, into `targetLayer` and `mip` of `target`. */
@@ -182,17 +165,10 @@ export function copyRadianceMip(
   mip: number,
   target: THREE.WebGLRenderTarget
 ): void {
-  const pass = radianceMipPassFor(gl);
-  setUniforms(pass, { layers: layers.texture, mip });
-  drawOffscreen(gl, () => drawFullScreen(gl, pass, target));
-  releaseTextures(pass);
+  drawOffscreen(gl, () => drawRadianceMip(gl, layers.texture, mip, target));
 }
 
-/**
- * Draws the capture in `radiance` into layer `index` of `atlas`: the radiance into mip 0, and each
- * filtered layer into its own mip, as Godot writes a probe's layers (`sky.cpp:313-333`). Godot copies
- * a capture into its octmap with no sky shader, so it carries no debanding noise.
- */
+/** `sky.cpp:313-333`. A capture reaches the octmap through no sky shader, so it has no debanding noise. */
 export function bakeAtlasLayers(
   gl: THREE.WebGLRenderer,
   radiance: THREE.CubeTexture,
@@ -235,18 +211,10 @@ export type DrawRadiance = (octmap: THREE.WebGLRenderTarget, layout: SkyOctmapLa
 
 /** The cube `radiance`, as wide as the radiance size, drawn into Godot's octmap. */
 export function cubeRadiance(gl: THREE.WebGLRenderer, radiance: THREE.CubeTexture): DrawRadiance {
-  return (target, layout) => {
-    const pass = radianceOctmapPassFor(gl);
-    setUniforms(pass, { radiance, size: layout.size, borderSize: layout.borderSize });
-    drawFullScreen(gl, pass, target);
-  };
+  return (target, layout) => drawCubeToOctmap(gl, radiance, target, layout.borderSize);
 }
 
-/**
- * Shrinks `source` to each of `sizes` in turn, each mip from the one before
- * (`octmap_downsampler.glsl`), and hands each to `keep` with its index. Each mip draws into a
- * scratch octmap, as a pass cannot read the texture it draws into, so `keep` copies it out.
- */
+/** Each mip draws into a scratch octmap, as a pass cannot read its own target, so `keep` copies it out. */
 function downsample(
   gl: THREE.WebGLRenderer,
   source: THREE.WebGLRenderTarget,
@@ -264,10 +232,7 @@ function downsample(
   });
 }
 
-/**
- * Copies `mip0` into layer `layer` of `layers`, then shrinks it into each of the layer's other mips
- * (`sky.cpp:481-500`).
- */
+/** `sky.cpp:481-500`. */
 function storeSkyLayer(
   gl: THREE.WebGLRenderer,
   { layout, target }: SkyLayers,
@@ -282,11 +247,7 @@ function storeSkyLayer(
   );
 }
 
-/**
- * The octmaps a bake downsamples into before it copies them out, one per width, so every layer draws
- * into the same few. Each width of a run differs from the next, so a downsample never reads the octmap
- * it draws into.
- */
+/** One scratch octmap per width: each width of a run differs, so a downsample never reads its own target. */
 class ScratchOctmaps {
   private readonly targets = new Map<number, THREE.WebGLRenderTarget>();
 

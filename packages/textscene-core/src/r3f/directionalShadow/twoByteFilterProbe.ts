@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 
 /** The two texels' bytes, high then low: the depths 255 and 256. */
 const PROBE_TEXELS = new Uint8Array([0, 255, 1, 0]);

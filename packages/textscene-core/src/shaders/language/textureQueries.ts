@@ -6,6 +6,7 @@ import { cubeFaceOf, type CubeFace } from './cubeFaces.js';
 import { SizeNode } from './textureSize.js';
 import { textureKindOf } from './types.js';
 import { untyped } from './compositeParts.js';
+import { perObject } from '../pipeline/perObject.js';
 
 type TextureFact = (texture: Texture) => number;
 
@@ -22,13 +23,11 @@ class TextureFactNode extends UniformNode<'int', number> {
   }
 }
 
-/** Written only by `factNodeOf`: one uniform per texture node and fact, kept while the node lives. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const FACT_NODES = new WeakMap<TextureNode, Map<TextureFact, TextureFactNode>>();
+/** One uniform per texture node and fact, kept while the node lives. */
+const factNodesOf = perObject((_textureNode: TextureNode) => new Map<TextureFact, TextureFactNode>());
 
 function factNodeOf(textureNode: TextureNode, fact: TextureFact): TextureFactNode {
-  let facts = FACT_NODES.get(textureNode);
-  if (!facts) FACT_NODES.set(textureNode, (facts = new Map()));
+  const facts = factNodesOf(textureNode);
   let node = facts.get(fact);
   if (!node) facts.set(fact, (node = new TextureFactNode(textureNode, fact)));
   return node;

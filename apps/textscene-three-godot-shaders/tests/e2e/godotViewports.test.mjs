@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { godotRuns } from './godotViewports.mjs';
+import { godotRuns, SCENES_PER_RUN_AT_MOST } from './godotViewports.mjs';
 
 const scene = (name, clock) => ({ name, ...(clock ? { clock } : {}) });
 
@@ -46,5 +46,12 @@ describe('godotRuns', () => {
     const fogged = { ...scene('b'), renderingMethod: 'gl_compatibility', fog: { fog_density: 0.3 } };
     const runs = godotRuns([plain, fogged]);
     expect(runs.map((run) => run.scenes)).toEqual([[plain], [fogged]]);
+  });
+
+  it('splits a group into runs of at most SCENES_PER_RUN_AT_MOST scenes, in order', () => {
+    const scenes = Array.from({ length: SCENES_PER_RUN_AT_MOST + 1 }, (_, index) => scene(`s${index}`));
+    const runs = godotRuns(scenes);
+    expect(runs.map((run) => run.scenes.length)).toEqual([SCENES_PER_RUN_AT_MOST, 1]);
+    expect(runs.flatMap((run) => run.scenes)).toEqual(scenes);
   });
 });

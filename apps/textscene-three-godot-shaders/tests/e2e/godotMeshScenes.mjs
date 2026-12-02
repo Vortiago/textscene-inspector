@@ -38,12 +38,24 @@ func colors(values: Array) -> PackedColorArray:
 		packed.append(Color(value[0], value[1], value[2], value[3]))
 	return packed
 
-func fogged_world(fog: Dictionary) -> WorldEnvironment:
+func sky_of(entry: Dictionary) -> Sky:
+	var material: Material = ClassDB.instantiate(entry.material["class"])
+	for name in entry.material.properties:
+		material.set(name, str_to_var(entry.material.properties[name]))
+	var sky := Sky.new()
+	sky.sky_material = material
+	return sky
+
+func world_of(scene: Dictionary) -> WorldEnvironment:
 	var environment := Environment.new()
-	environment.fog_enabled = true
-	for property in fog:
-		var value = fog[property]
-		environment.set(property, Color(value[0], value[1], value[2]) if value is Array else value)
+	if scene.has("sky"):
+		environment.background_mode = Environment.BG_SKY
+		environment.sky = sky_of(scene.sky)
+	if scene.has("fog"):
+		environment.fog_enabled = true
+		for property in scene.fog:
+			var value = scene.fog[property]
+			environment.set(property, Color(value[0], value[1], value[2]) if value is Array else value)
 	var world := WorldEnvironment.new()
 	world.environment = environment
 	return world
@@ -115,8 +127,8 @@ func mesh_of(scene: Dictionary) -> ArrayMesh:
 			holder.add_child(drawn)
 		for entry in scene.get("lights", []):
 			viewport.add_child(light_of(entry))
-		if scene.has("fog"):
-			viewport.add_child(fogged_world(scene.fog))`,
+		if scene.has("fog") or scene.has("sky"):
+			viewport.add_child(world_of(scene))`,
 });
 
 /** The shader file of the other object `other` of scene `index`, which has a source of its own. */
@@ -131,6 +143,7 @@ export function meshProjectFiles(scenes) {
     ...(scene.compressed ? { compressed: true } : {}),
     ...(scene.primitive ? { primitive: scene.primitive } : {}),
     ...(scene.fog ? { fog: scene.fog } : {}),
+    ...(scene.sky ? { sky: scene.sky } : {}),
     ...(scene.lights ? { lights: scene.lights } : {}),
     ...(scene.others
       ? {

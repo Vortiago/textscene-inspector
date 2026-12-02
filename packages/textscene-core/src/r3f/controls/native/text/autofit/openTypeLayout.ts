@@ -8,7 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '../../../../../shaders/pipeline/perObject';
 import { readTag, type SfntFile } from '../sfntTables';
 
 /** A `LangSys` table: its required feature, or null for none, and its other features. */

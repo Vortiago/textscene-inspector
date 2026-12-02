@@ -12,7 +12,7 @@ import type { ProjectFonts } from '../../fonts/font/projectFonts';
 import { resolveFontReference } from '../../fonts/font/resolveFontReference';
 import type { FontResource } from '../../fonts/font/types';
 import type { LoadedFont } from '../../scopedResource';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import type { ThemeResource } from './types';
 
 /**

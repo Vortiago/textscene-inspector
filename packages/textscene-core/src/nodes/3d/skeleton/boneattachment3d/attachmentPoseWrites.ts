@@ -22,7 +22,7 @@ import {
   type NodePatches,
   type PatchLookup,
 } from '../../../../r3f/nodePatch.js';
-import { perObject } from '../../../../utils/perObject.js';
+import { perObject } from '../../../../shaders/pipeline/perObject.js';
 import { parentPathOf } from '../../../../utils/nodePath.js';
 import { parseOptionalInt } from '../../../../parser/valueParsers.js';
 import { ProcessMode } from '../../../../godot/scene/node.js';

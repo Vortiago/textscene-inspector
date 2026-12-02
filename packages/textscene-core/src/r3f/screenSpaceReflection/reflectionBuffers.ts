@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { ssrMipCount, ssrTraceSize } from '../../godot/rendering/environment/screenSpaceReflection.js';
 import { createPassTarget, NEAREST_TARGET } from '../environment/passTarget.js';
 import { NORMAL_ROUGHNESS } from '../screenSpaceEffects/prepassBuffers.js';
-import { withMipLevels } from '../mipLevels.js';
+import { withMipLevels } from '../../shaders/pipeline/mipLevels.js';
 import { reversedTexelRows, type TexelPlacement } from '../texelCopy.js';
 import { FILTER_RADIUS } from './ssrShaders.js';
 

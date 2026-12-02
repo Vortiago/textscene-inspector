@@ -12,7 +12,7 @@
 
 import type { Rect2 } from '../../../godot/math/rect2';
 import { type Vector2, VECTOR2_ZERO, vector2Max } from '../../../godot/math/vector';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import type { SolveNode } from '../../../r3f/controls/native/solveTree';
 import type { InternalLayoutFn } from '../../../r3f/controls/native/internalControls';
 import type { ResolvedStyleBox } from '../../../r3f/controls/native/parseStyleBox';

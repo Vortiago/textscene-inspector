@@ -4,7 +4,7 @@ import { useThree } from '@react-three/fiber';
 import { glowParamsFor } from '../../resources/environment/godotGlow';
 import { NO_ENVIRONMENT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
 import { useMultisampledTarget } from '../offscreen/multisampledTarget';
-import { drawOffscreen } from '../offscreen/draw';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { createPassTarget } from './passTarget';
 import { isAnyStencilMaterialLive } from '../../shaders/pipeline/stencilState';
 import { useGodotToneMapper } from './useGodotToneMapper';

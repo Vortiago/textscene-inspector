@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { withMipLevels } from '../../r3f/mipLevels.js';
-import { drawOffscreen } from '../../r3f/offscreen/draw.js';
+import { withMipLevels } from '../../shaders/pipeline/mipLevels.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime.js';
 import { handleOf } from '../../r3f/sharedTexture.js';
 import { disposeCubemapSky, type CubemapSky } from '../../shaders/sky/cubemapSky.js';
@@ -12,7 +12,8 @@ import {
 } from '../../godot/rendering/environment/cubemapFilter.js';
 import { VECTOR3_ZERO, type Vector3 } from '../../godot/math/vector.js';
 import { cubemapFilterMaterial } from './cubemapFilterShader.js';
-import type { RadianceInPlace, SkyEnvironment } from './build.js';
+import type { SkyEnvironment } from './build.js';
+import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance.js';
 
 const CUBE_FACES = 6;
 

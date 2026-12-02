@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import { familyNameOf } from './sfntFamilyName';
 import { tableBytes, type SfntFile } from './sfntTables';
 

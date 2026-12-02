@@ -1,20 +1,20 @@
 import * as THREE from 'three';
-import { FAST_FILTER_COEFFICIENTS } from '../../godot/rendering/environment/skyFastFilterCoefficients.js';
-import { FAST_FILTER_HIGH_QUALITY_COEFFICIENTS } from '../../godot/rendering/environment/skyFastFilterHighQualityCoefficients.js';
+import { FAST_FILTER_COEFFICIENTS } from '../../../godot/rendering/environment/skyFastFilterCoefficients.js';
+import { FAST_FILTER_HIGH_QUALITY_COEFFICIENTS } from '../../../godot/rendering/environment/skyFastFilterHighQualityCoefficients.js';
 import {
   SKY_GGX_SAMPLES_DEFAULT,
   type FastFilterQuality,
-} from '../../godot/rendering/environment/skyReflection.js';
-import { computePasses } from '../../shaders/template/compute/computePasses.js';
-import { ownTemplateStage } from '../../shaders/template/link.js';
+} from '../../../godot/rendering/environment/skyReflection.js';
+import { computePasses } from '../../template/compute/computePasses.js';
+import { ownTemplateStage } from '../../template/link.js';
 import {
   COMPUTE_ATLAS_SIZE,
   computeOriginName,
   computeSizeName,
-} from '../../shaders/template/compute/scatterPasses.js';
-import { emitComputePass, type ComputeDraw } from '../../shaders/template/compute/emitComputePass.js';
-import { hasNodesHandler } from '../../shaders/pipeline/nodeObject.js';
-import { perObject } from '../../utils/perObject.js';
+} from '../../template/compute/scatterPasses.js';
+import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
+import { hasNodesHandler } from '../../pipeline/nodeObject.js';
+import { perObject } from '../../pipeline/perObject.js';
 import type { FastFilter } from './layerFilter.js';
 
 /** A value a lowered pass reads by its template name: a uniform's, or a texture. */
@@ -29,9 +29,18 @@ function drawCompute(
   layer = 0,
   mip = 0
 ): void {
-  if (!hasNodesHandler(gl))
-    throw new Error('expected a nodes handler on the renderer before a lowered pass draws');
   const unbound = new Map<{ value: unknown }, unknown>();
+  try {
+    bindValues(draw, values, unbound);
+    drawPassMesh(gl, draw.mesh, target, layer, mip);
+  } finally {
+    // The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
+    for (const [binding, placeholder] of unbound) binding.value = placeholder;
+  }
+}
+
+/** Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`. */
+function bindValues(draw: ComputeDraw, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
   for (const [name, value] of Object.entries(values)) {
     const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
     if (!binding || !('value' in binding))
@@ -39,15 +48,22 @@ function drawCompute(
     if (draw.textures.has(name)) unbound.set(binding, binding.value);
     binding.value = value;
   }
-  try {
-    withStoredOutput(gl, () => {
-      gl.setRenderTarget(target, layer, mip);
-      gl.render(draw.mesh, CAMERA);
-    });
-  } finally {
-    // The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
-    for (const [binding, placeholder] of unbound) binding.value = placeholder;
-  }
+}
+
+/** Draws `mesh`, a node pass over the whole target, into `layer` and `mip` of `target`. */
+export function drawPassMesh(
+  gl: THREE.WebGLRenderer,
+  mesh: THREE.Mesh,
+  target: THREE.WebGLRenderTarget,
+  layer = 0,
+  mip = 0
+): void {
+  if (!hasNodesHandler(gl))
+    throw new Error('expected a nodes handler on the renderer before a node pass draws');
+  withStoredOutput(gl, () => {
+    gl.setRenderTarget(target, layer, mip);
+    gl.render(mesh, CAMERA);
+  });
 }
 
 /** Runs `draw` with no tone mapping and a linear output, as a node material's output takes both. */

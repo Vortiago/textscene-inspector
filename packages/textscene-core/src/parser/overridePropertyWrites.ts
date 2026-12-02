@@ -1,4 +1,4 @@
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { ParseObserver } from './TscnParserCore.js';
 
 type PropertyBag = Record<string, string>;

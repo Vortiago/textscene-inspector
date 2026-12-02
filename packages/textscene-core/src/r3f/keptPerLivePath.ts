@@ -3,7 +3,7 @@
  * load that changes nothing hands each reader the object it already holds and re-renders nothing.
  */
 
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import { sameData } from '../utils/sameData.js';
 
 /**

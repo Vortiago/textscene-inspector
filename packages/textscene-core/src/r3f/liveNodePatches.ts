@@ -28,7 +28,7 @@ import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { sameEntries } from '../utils/sameEntries.js';
 import { sameData } from '../utils/sameData.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { LiveLink, LiveTree } from './liveSceneTree.js';
 import {
   liveScenePassResults,

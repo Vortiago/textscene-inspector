@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { flatAmbientEnergy, isFlatAmbientLight } from '../ambientLight.js';
 import { TrackedObjects } from '../trackedObjects.js';
 import { visibleInTree } from '../visibleInTree.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 
 const trackedAmbientLightsOf = perObject(

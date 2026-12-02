@@ -53,7 +53,7 @@ import {
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
 import type { NodeFrame } from 'three/webgpu';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { warnOnce } from '../../utils/warnOnce';
 import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas';
 import type { CanvasLightRows } from '../lighting2d/lightRows';

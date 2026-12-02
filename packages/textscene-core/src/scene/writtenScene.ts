@@ -5,7 +5,7 @@ import { layerRawOverride } from '../resources/layerRawOverride.js';
 import { shareSeating } from '../parser/sceneTreeBuilder.js';
 import { nodePathNames } from '../godot/string/nodePath.js';
 import { joinPath } from '../utils/nodePath.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { PropertyTexts, SceneWrites } from './sceneWrites.js';
 import { recordGraphWrites } from './writeRevisions.js';
 

@@ -7,7 +7,7 @@ import type { Texture2DResult } from '../../resources/useTexture2D';
 import { usePendingWhile } from '../../resources/usePendingWhile';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext';
 import { vector2Equals } from '../../godot/math/vector';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { inThreadJobRunner, type WorkerJobRunner } from '../../workers/WorkerJobRunner';
 import { usePaddedAtlasStandIn } from '../paddedAtlasStandIn';
 import { holdUntilReleased, isHeld, useDisposeOnRelease } from '../useDisposeOnRelease';

@@ -1,6 +1,6 @@
 import type { ShaderText } from '../materials/shadermaterial/types';
 import type { SkyUsage } from '../../shaders/sky/skyUsage';
-import type { REAL_TIME_RADIANCE_SIZE } from '../../godot/rendering/environment/skyReflection';
+import type { SkyBake } from '../../godot/rendering/environment/skyBake';
 import type { SkyProcessMode } from '../../godot/rendering/environment/skyRadianceUpdate';
 
 /** A sky shader: a ShaderMaterial's of `shader_type sky`, or the one a sky material generates. */
@@ -18,15 +18,6 @@ export interface SkyProcessing {
   /** The radiance's size in pixels, which `radiance_size` names by index. */
   radianceSize: number;
 }
-
-/**
- * How Godot bakes a sky's radiance layers: GGX importance sampling, or the fast filter. The fast
- * filter comes only with a real-time sky, which Godot bakes at `REAL_TIME_RADIANCE_SIZE` whatever
- * its `radiance_size` (`sky.cpp:590-592`).
- */
-export type SkyBake =
-  | { radianceFilter: 'fast'; radianceSize: typeof REAL_TIME_RADIANCE_SIZE }
-  | { radianceFilter: 'importance-sample'; radianceSize: number };
 
 /** A Godot `Sky` as the renderer draws it: its material, and how its radiance layers bake. */
 export type Sky<Material extends ShaderSkyText = ShaderSkyProperties> = {

@@ -1,4 +1,4 @@
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '../../../shaders/pipeline/perObject.js';
 
 /** The fields of a version 3 source map that name a generated position. */
 export interface SourceMap {

@@ -5,9 +5,9 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { showInSlot } from '../sharedTexture.js';
 import { bestFitNormalsSlot, SCREEN_SPACE_UNIFORM } from './screenSpaceState.js';
 

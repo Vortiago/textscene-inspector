@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type * as THREE from 'three';
 import { isLiveTarget, unrenderedTexel } from './liveTargets';
 import { useDisposeOnRelease } from './useDisposeOnRelease';
-import { perObject } from '../utils/perObject';
+import { perObject } from '../shaders/pipeline/perObject';
 import type { AtlasSourceModel } from '../resources/tileset/types';
 import { imageSize } from '../resources/formats/image/imagePixels';
 import { paddedAtlasSize } from '../resources/tileset/paddedAtlas';

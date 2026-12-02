@@ -7,7 +7,7 @@ import { tileMapLayerVector } from '../../nodes/2d/tiles/shared/layerVector.js';
 import type { PlacedCell } from '../../nodes/2d/tiles/shared/tileData.js';
 import { tileMapLayerNames } from '../../nodes/2d/tiles/tilemap/layerNames.js';
 import { legacyLayerCells } from '../tileCells.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { boolValue, intValue } from '../derived/valueOf.js';
 import type { GetOutcome } from '../propertyAccess.js';
 import type { ListedReads, NodeTexts } from './listedProperties.js';

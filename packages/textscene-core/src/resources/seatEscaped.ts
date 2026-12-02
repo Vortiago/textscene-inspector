@@ -16,7 +16,7 @@ import { reRootedName } from '../godot/scene/packedScene';
 import { simplifiedLivePath } from '../parser/idTrail';
 import { addAtIndex, insertAtIndex } from '../godot/scene/siblingIndex';
 import { joinPath, SCENE_ROOT_PATH } from '../utils/nodePath';
-import { perObject } from '../utils/perObject';
+import { perObject } from '../shaders/pipeline/perObject';
 
 /** Collapses an instance node in the scope of its group, or returns the node where its scene is not cached. */
 export type CollapseInstance = (node: LiveNode, scope: SceneScope) => LiveNode;

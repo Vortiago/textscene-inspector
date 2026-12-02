@@ -3,6 +3,7 @@ import {
   halfFloatTolerance,
   negativeFailure,
   orientationFailure,
+  radianceMipFailure,
   skyLayerFailures,
   uniformSkyFailure,
 } from './skyLayerChecks.mjs';
@@ -75,17 +76,25 @@ describe('negativeFailure', () => {
   });
 });
 
+const AXIS_COLOURS = { top: [1, 1, 1], bottom: [0, 0, 0], right: [1, 0, 0], left: [0, 0, 1] };
+const UPRIGHT = { up: [1, 1, 1], down: [0, 0, 0], right: [1, 0, 0], left: [0, 0, 1] };
+
+/** A 2 by 2 mip, one RGBA texel after another, the first row stored first. */
+const TWO_ROWS = [1, 1, 1, 1, 2, 2, 2, 1, 3, 3, 3, 1, 4, 4, 4, 1];
+const TWO_ROWS_TOP_FIRST = [3, 3, 3, 1, 4, 4, 4, 1, 1, 1, 1, 1, 2, 2, 2, 1];
+
 describe('skyLayerFailures', () => {
   const passing = {
     uniformRadiance: RADIANCE,
     uniformImportance: rangeOf(RADIANCE, RADIANCE),
     uniformFast: rangeOf(RADIANCE, RADIANCE),
     highContrastFast: rangeOf([0, 0, 0], [8, 8, 8]),
-    twoColours: { top: [1, 1, 1], bottom: [0, 0, 0] },
-    twoColourImportance: [{ layer: 0, mip: 0, up: [1, 1, 1], down: [0, 0, 0] }],
-    twoColourFast: [{ layer: 0, mip: 0, up: [1, 1, 1], down: [0, 0, 0] }],
-    twoColourProbeImportance: [{ layer: 0, mip: 1, up: [1, 1, 1], down: [0, 0, 0] }],
-    twoColourProbeFast: [{ layer: 0, mip: 1, up: [1, 1, 1], down: [0, 0, 0] }],
+    axisColours: AXIS_COLOURS,
+    axisColourImportance: [{ layer: 0, mip: 0, ...UPRIGHT }],
+    axisColourFast: [{ layer: 0, mip: 0, ...UPRIGHT }],
+    axisColourProbeImportance: [{ layer: 0, mip: 1, ...UPRIGHT }],
+    axisColourProbeFast: [{ layer: 0, mip: 1, ...UPRIGHT }],
+    radianceMip: { size: 2, layer: TWO_ROWS, copy: TWO_ROWS_TOP_FIRST },
   };
 
   it('finds nothing in layers that pass every check', () => {
@@ -103,14 +112,14 @@ describe('skyLayerFailures', () => {
   it('lists every failing bake when all fail (edge case)', () => {
     const off = rangeOf([0, 0, 0], RADIANCE);
 
-    const flipped = [{ layer: 0, mip: 1, up: [0, 0, 0], down: [1, 1, 1] }];
+    const flipped = [{ layer: 0, mip: 1, ...UPRIGHT, up: [0, 0, 0], down: [1, 1, 1] }];
     const failing = {
       uniformImportance: off,
       uniformFast: off,
-      twoColourImportance: flipped,
-      twoColourFast: flipped,
-      twoColourProbeImportance: flipped,
-      twoColourProbeFast: flipped,
+      axisColourImportance: flipped,
+      axisColourFast: flipped,
+      axisColourProbeImportance: flipped,
+      axisColourProbeFast: flipped,
     };
 
     expect(skyLayerFailures({ ...passing, ...failing })).toHaveLength(6);
@@ -118,19 +127,50 @@ describe('skyLayerFailures', () => {
 });
 
 describe('orientationFailure', () => {
-  const colours = { top: [1, 0.8, 0.3], bottom: [0.1, 0.4, 0.1] };
+  const colours = {
+    top: [1, 0.8, 0.3],
+    bottom: [0.1, 0.4, 0.1],
+    right: [0.9, 0.1, 0.6],
+    left: [0.1, 0.6, 0.9],
+  };
+  const leaning = {
+    up: [0.8, 0.7, 0.4],
+    down: [0.3, 0.45, 0.3],
+    right: [0.7, 0.2, 0.5],
+    left: [0.2, 0.5, 0.7],
+  };
 
-  it('passes a mip whose +Y and -Y lean to the top and the bottom colours', () => {
-    const texels = [{ layer: 7, mip: 0, up: [0.8, 0.7, 0.4], down: [0.3, 0.45, 0.3] }];
-
-    expect(orientationFailure('sky', texels, colours)).toBeUndefined();
+  it('passes a mip whose texels on each axis lean to that axis colour', () => {
+    expect(orientationFailure('sky', [{ layer: 7, mip: 0, ...leaning }], colours)).toBeUndefined();
   });
 
   it('names a mip drawn upside down (error case)', () => {
-    const texels = [{ layer: 2, mip: 1, up: [0.1, 0.4, 0.1], down: [1, 0.8, 0.3] }];
+    const texels = [{ layer: 2, mip: 1, ...leaning, up: [0.1, 0.4, 0.1], down: [1, 0.8, 0.3] }];
 
     expect(orientationFailure('sky', texels, colours)).toBe(
       'sky, layer 2 mip 1: expected +Y nearer 1,0.8,0.3, found 0.1,0.4,0.1'
+    );
+  });
+
+  it('names a mip mirrored left to right (error case)', () => {
+    const texels = [{ layer: 0, mip: 0, ...leaning, right: [0.1, 0.6, 0.9], left: [0.9, 0.1, 0.6] }];
+
+    expect(orientationFailure('sky', texels, colours)).toBe(
+      'sky, layer 0 mip 0: expected +X nearer 0.9,0.1,0.6, found 0.1,0.6,0.9'
+    );
+  });
+});
+
+describe('radianceMipFailure', () => {
+  it('passes a copy that holds the mip top row first', () => {
+    expect(
+      radianceMipFailure('copy', { size: 2, layer: TWO_ROWS, copy: TWO_ROWS_TOP_FIRST })
+    ).toBeUndefined();
+  });
+
+  it('names the first texel a copy in the stored order holds (error case)', () => {
+    expect(radianceMipFailure('copy', { size: 2, layer: TWO_ROWS, copy: TWO_ROWS })).toBe(
+      'copy, texel 0 of row 0: expected 3,3,3,1, found 1,1,1,1'
     );
   });
 });

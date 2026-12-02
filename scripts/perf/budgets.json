@@ -141,6 +141,10 @@
     "drawCalls": 4,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 2,
         "runs": 1
@@ -163,6 +167,10 @@
     "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 2,
         "runs": 1
@@ -189,6 +197,10 @@
     "drawCalls": 10,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 1,
         "runs": 1
@@ -273,6 +285,10 @@
     "drawCalls": 414,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 194,
         "runs": 1
@@ -303,6 +319,10 @@
     "drawCalls": 412,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 194,
         "runs": 1

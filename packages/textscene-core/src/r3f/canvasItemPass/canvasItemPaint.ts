@@ -6,7 +6,7 @@
  */
 
 import { sceneHeadings } from '../../parser/sceneTreeBuilder';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { sameData } from '../../utils/sameData';
 import type { TscnNode } from '../../parser/types';
 import { isInjected, type LiveChildGroup, type LiveTree } from '../liveSceneTree';

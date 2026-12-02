@@ -23,10 +23,11 @@ const GREY = 'ALBEDO = vec3(0.8, 0.7, 0.6);\n\tROUGHNESS = 0.4;\n\tMETALLIC = 0.
 
 const LIT_ROWS = ['spatial.fragment.ALBEDO', 'spatial.fragment.ROUGHNESS', 'spatial.fragment.METALLIC'];
 
-/** One lit sphere under `lights`, drawn by `shader`. */
-const litScene = (name, { lights = [sun()], rows = [], ...shader } = {}) => ({
+/** One lit sphere under `lights`, and under `sky` when given, drawn by `shader`. */
+const litScene = (name, { lights = [sun()], rows = [], sky, ...shader } = {}) => ({
   name,
   ...SIZE,
+  ...(sky && { sky }),
   source: litShader({ fragment: GREY, ...shader }),
   camera: SPHERE_VIEW,
   mesh: SPHERE,
@@ -198,8 +199,50 @@ const FLAT_SCENES = [
   },
 ];
 
+/** A WorldEnvironment whose background is a sky of `material`, Godot's ProceduralSkyMaterial by default. */
+const skyOf = (properties = {}, className = 'ProceduralSkyMaterial') => ({
+  material: { class: className, properties },
+});
+
+const METAL = (roughness) => `ALBEDO = vec3(0.9, 0.6, 0.3);\n\tROUGHNESS = ${roughness};\n\tMETALLIC = 1.0;`;
+
+/** A sky's light on a lit surface: its ambient and its reflection, from the radiance the package bakes. */
+const SKY_SCENES = [
+  litScene('spatial-lit-sky', { sky: skyOf() }),
+  litScene('spatial-lit-sky-no-sun', { sky: skyOf(), lights: [] }),
+  litScene('spatial-lit-sky-metal-smooth', { sky: skyOf(), fragment: METAL('0.0') }),
+  litScene('spatial-lit-sky-metal-mid', { sky: skyOf(), fragment: METAL('0.45') }),
+  litScene('spatial-lit-sky-metal-rough', { sky: skyOf(), fragment: METAL('1.0') }),
+  litScene('spatial-lit-sky-energy-zero', { sky: skyOf({ energy_multiplier: '0.0' }) }),
+  litScene('spatial-lit-sky-energy-large', {
+    sky: skyOf({ energy_multiplier: '4.0' }),
+    fragment: METAL('0.3'),
+  }),
+  litScene('spatial-lit-sky-coloured', {
+    sky: skyOf({
+      sky_top_color: 'Color(0.1, 0.6, 0.2, 1)',
+      sky_horizon_color: 'Color(0.9, 0.3, 0.1, 1)',
+      ground_bottom_color: 'Color(0.1, 0.1, 0.6, 1)',
+      ground_horizon_color: 'Color(0.8, 0.8, 0.2, 1)',
+    }),
+    fragment: METAL('0.2'),
+  }),
+  litScene('spatial-lit-sky-sun-in-view', {
+    sky: skyOf({ sun_angle_max: '60.0' }),
+    lights: [sun({ light_angular_distance: 8, light_energy: 2 }, [-20, 160, 0])],
+    fragment: METAL('0.1'),
+  }),
+  litScene('spatial-lit-sky-sun-light-only', {
+    sky: skyOf(),
+    lights: [sun({ sky_mode: 1 })],
+    fragment: METAL('0.1'),
+  }),
+  litScene('spatial-lit-sky-physical', { sky: skyOf({}, 'PhysicalSkyMaterial'), fragment: METAL('0.25') }),
+];
+
 const FORWARD_SCENES = [
   ...SUN_SCENES,
+  ...SKY_SCENES,
   ...SURFACE_SCENES,
   ...MODE_SCENES,
   SHADOWS_DISABLED,

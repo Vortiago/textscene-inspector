@@ -8,7 +8,7 @@
  */
 
 import * as THREE from 'three';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,

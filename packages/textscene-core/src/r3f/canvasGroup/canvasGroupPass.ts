@@ -6,9 +6,9 @@
 
 import * as THREE from 'three';
 import { drawKeyedObjects } from '../canvasKeyWindow';
-import { drawOffscreen } from '../offscreen/draw';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { withScenePose } from '../sceneRenderCamera';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { withFrameStep } from '../frameProfile/frameProfile';
 import { clipOfCamera } from '../viewportRender/viewportLightPassHost';
 import type { CanvasClip } from '../lighting2d/lightPassHost';

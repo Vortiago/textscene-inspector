@@ -1,6 +1,6 @@
 import { nodePathLiteral } from '../../../../godot/variant/variantParser.js';
 import { parentPathOf, pathBetween } from '../../../../utils/nodePath.js';
-import { perObject } from '../../../../utils/perObject.js';
+import { perObject } from '../../../../shaders/pipeline/perObject.js';
 import type { NodePatches } from '../../../../r3f/nodePatch.js';
 import { writeAttachmentPoses } from './attachmentPoseWrites.js';
 import type { Transform3D } from '../../../../godot/math/transform3d.js';
