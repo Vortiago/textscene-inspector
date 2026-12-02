@@ -111,8 +111,7 @@ export function useSelection(): SelectionContextValue {
   const value = useContext(SelectionContext);
   if (value === null) {
     throw new Error(
-      'useSelection must be used inside a <TscnPreviewShell> (SelectionProvider). ' +
-        'See R3F-contracts.md §3.'
+      'useSelection must be used inside a <TscnCanvas> (SelectionProvider). ' + 'See R3F-contracts.md §3.'
     );
   }
   return value;
