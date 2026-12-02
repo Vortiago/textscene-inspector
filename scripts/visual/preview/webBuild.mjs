@@ -97,11 +97,15 @@ export function assertWebBuildFresh() {
 
 /** Once per run: a stale `dist/` passes every scene. VISUAL_SKIP_BUILD=1 reuses `dist/` locally. */
 export function ensureWebBuilt(ownerPath, log = console.log) {
+  if (isBuiltThisRun) {
+    assertWebBuildFresh();
+    return;
+  }
   const skip = process.env.VISUAL_SKIP_BUILD;
   if (skip !== undefined && !SKIP_BUILD_VALUES.has(skip.trim().toLowerCase())) {
     console.warn(`[preview] VISUAL_SKIP_BUILD="${skip}" not recognised — building anyway`);
-  } else if (isBuiltThisRun || (skip !== undefined && existsSync(WEB_DIST_INDEX))) {
-    log('[preview] reusing existing dist/');
+  } else if (skip !== undefined && existsSync(WEB_DIST_INDEX)) {
+    log('[preview] VISUAL_SKIP_BUILD set — reusing existing dist/');
     // Skipping the build still checks that `dist/` holds the revision under test.
     assertWebBuildFresh();
     return;

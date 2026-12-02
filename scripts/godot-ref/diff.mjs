@@ -1,10 +1,4 @@
 #!/usr/bin/env node
-/**
- * Renders a scene through real Godot and the previewer at one camera and prints
- * how far apart they are: `pnpm ref:diff unit-csg-*.tscn [--max-mean 2]`.
- * `test:visual` detects change, this detects wrongness. Not a gate: CI has no
- * Godot, and committed references would need Godot to edit a fixture.
- */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
@@ -42,9 +36,10 @@ function usage() {
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
-      '  --table <file>   also write the results as a Markdown table, one row per scene\n' +
-      '  --views          a 3D scene at several sizes and camera angles, then the frame after an\n' +
-      '                   orbit and a live resize against a fresh frame (any pixel fails)'
+      '  --table <file>   also write the results as a Markdown table, one row per view or check\n' +
+      '  --views          a 3D scene at several sizes and camera angles. Then the frame after an\n' +
+      '                   orbit (3D) or a pan, zoom and Fit (2D), and after a live resize, against\n' +
+      '                   a fresh frame (any pixel fails)'
   );
 }
 
@@ -276,10 +271,7 @@ function placeOf({ left, top, right, bottom }) {
   return `(${left},${top}) to (${right},${bottom})`;
 }
 
-/**
- * The results as a Markdown table for a report: one row per scene, with the numbers that decide
- * whether a difference is residue. A scene with no numbers says why in its second cell.
- */
+/** A Markdown table, one row per view or check: a row with no numbers says why in its second cell. */
 export function residueTable(results) {
   const header = [
     'Scene',

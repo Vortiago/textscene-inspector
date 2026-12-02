@@ -85,7 +85,7 @@ and prints exact pixels. It is a tool, not a gate.
   with several values for each feature the change touches, before and after. A refactor reports it
   too. An unmoved golden shows only that nothing regressed, so it comes second.
 - A rendering change also runs `pnpm ref:diff <scene> --views` on each golden and scene it touches.
-  A 3D scene is diffed against Godot at three canvas sizes and at four camera angles, and a 2D scene
+  It diffs a 3D scene against Godot at three canvas sizes and at four camera angles, and a 2D scene
   at its project frame. Then the editor camera moves: an orbit and Reset Camera in 3D, a pan, a zoom
   and Fit in 2D. The canvas also resizes. Each frame after must be byte-identical to a fresh view of
   the same view and size. A golden is one still frame, so it never shows a buffer that keeps an

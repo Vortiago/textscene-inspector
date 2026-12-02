@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { ensureWebBuilt } from './webBuild.mjs';
 
@@ -9,6 +9,9 @@ vi.mock('node:fs', async (importOriginal) => ({
   statSync: () => ({ mtimeMs: 1 }),
 }));
 vi.mock('../../newestMtime.mjs', () => ({ newestMtime: () => ({ at: 0, file: '', failed: false }) }));
+
+beforeEach(() => vi.stubEnv('VISUAL_SKIP_BUILD', undefined));
+afterEach(() => vi.unstubAllEnvs());
 
 it('builds the web app once per run, however many sessions start', () => {
   ensureWebBuilt('owner', () => {});

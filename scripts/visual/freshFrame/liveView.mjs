@@ -9,6 +9,7 @@ const DRAG_PATH = [
   { dx: 240, dy: 80 },
   { dx: -360, dy: -40 },
 ];
+/** Enough pointer moves that the buffer draws several poses between the ends of a leg. */
 const MOVES_PER_LEG = 8;
 /** In past the opening zoom, then out past it. */
 const WHEEL_NOTCHES = [-3, 5];
@@ -22,19 +23,28 @@ const NAVIGATIONS = {
 };
 
 /** No frame on open: a fit would leave the view the reset returns to, and fit again on a resize. */
-export async function openLiveView(
-  browser,
-  baseUrl,
-  { fixture, hostCalls = [], mode, showCollisions = false },
-  canvas
-) {
-  const navigation = NAVIGATIONS[mode];
-  if (!navigation) throw new Error(`expected a scene in 2d or 3d, got ${mode}`);
+export async function openLiveView(browser, baseUrl, scene, canvas) {
+  const navigation = NAVIGATIONS[scene.mode];
+  if (!navigation) throw new Error(`expected a scene in 2d or 3d, got ${scene.mode}`);
   const context = await createCaptureContext(browser, {
     frameOnOpen: false,
-    canvas2D: mode === '2d',
+    canvas2D: scene.mode === '2d',
     viewport: windowForCanvas(canvas),
   });
+  try {
+    return {
+      ...(await viewIn(context, baseUrl, scene, canvas)),
+      navigation: navigation.name,
+      close: () => context.close(),
+    };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+async function viewIn(context, baseUrl, { fixture, hostCalls = [], mode, showCollisions = false }, canvas) {
+  const navigation = NAVIGATIONS[mode];
   const page = await context.newPage();
   // A 2D context sizes its window for the project frame: these checks size the canvas instead.
   await page.setViewportSize(windowForCanvas(canvas));
@@ -44,30 +54,33 @@ export async function openLiveView(
   const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
   if (collisionsReason) throw new Error(collisionsReason);
   return {
-    navigation: navigation.name,
     capture: () => settled(page, target),
     navigate: () => navigation.navigate(page, target),
     resetView: () => navigation.resetView(page),
     resize: (size) => page.setViewportSize(windowForCanvas(size)),
-    close: () => context.close(),
   };
 }
 
 /** Fresh views of `scene`, each in a context of its own: at a canvas size, or after the view's reset. */
 export function freshViews(browser, baseUrl, scene, canvas) {
-  const captureFresh = async (size, reset) => {
+  const withView = async (size, use) => {
     const view = await openLiveView(browser, baseUrl, scene, size);
     try {
-      if (!reset) return await view.capture();
-      // A page still loading can hold its main thread past an event's timeout under SwiftShader.
-      await view.capture();
-      await view.resetView();
-      return await view.capture();
+      return await use(view);
     } finally {
       await view.close();
     }
   };
-  return { at: (size) => captureFresh(size, false), afterReset: () => captureFresh(canvas, true) };
+  const captureAfterReset = async (view) => {
+    // A page still loading can hold its main thread past an event's timeout under SwiftShader.
+    await view.capture();
+    await view.resetView();
+    return view.capture();
+  };
+  return {
+    at: (size) => withView(size, (view) => view.capture()),
+    afterReset: () => withView(canvas, captureAfterReset),
+  };
 }
 
 async function settled(page, target) {
@@ -120,8 +133,11 @@ async function fit(page) {
   await clickHidden(page.locator('[data-testid="canvas-2d-zoom"] button', { hasText: 'Fit' }));
 }
 
+/** As `showDisplayOverlay` waits: a page loading under SwiftShader holds its main thread for seconds. */
+const CONTROL_TIMEOUT_MS = 10000;
+
 /** `dispatchEvent`, not `click()`: the capture context hides the chrome, and Playwright refuses it. */
 async function clickHidden(button) {
-  await button.waitFor({ state: 'attached', timeout: 10000 });
+  await button.waitFor({ state: 'attached', timeout: CONTROL_TIMEOUT_MS });
   await button.dispatchEvent('click');
 }

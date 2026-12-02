@@ -10,9 +10,8 @@ export const VIEW_SIZES = [
   { width: 480, height: 640 },
 ];
 
-/** The cursor Godot's editor opens a scene at, as `godotEditorCamera.ts` holds it. */
-const OPENING = { xRot: 0.5, yRot: -0.5 };
-const ORBIT_DISTANCE = 4;
+/** `Node3DEditorViewport::Cursor()`, which opens every scene, as `godotEditorCamera.ts` holds it. */
+const OPENING = { xRot: 0.5, yRot: -0.5, distance: 4 };
 
 /** Steep, and short of the pi/2 that Godot clamps `x_rot` to. */
 const ABOVE_X_ROT = 1.2;
@@ -26,9 +25,9 @@ const VIEW_ANGLES = [
 /** node_3d_editor_plugin.cpp:664, about the origin. */
 function orbitPosition({ xRot, yRot }) {
   return [
-    -Math.cos(xRot) * Math.sin(yRot) * ORBIT_DISTANCE,
-    Math.sin(xRot) * ORBIT_DISTANCE,
-    Math.cos(xRot) * Math.cos(yRot) * ORBIT_DISTANCE,
+    -Math.cos(xRot) * Math.sin(yRot) * OPENING.distance,
+    Math.sin(xRot) * OPENING.distance,
+    Math.cos(xRot) * Math.cos(yRot) * OPENING.distance,
   ];
 }
 

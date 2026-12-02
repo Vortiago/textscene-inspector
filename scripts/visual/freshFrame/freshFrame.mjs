@@ -28,7 +28,7 @@ export async function checkResize(view, size, fresh) {
 function drawnFrame(frame) {
   if (isUniformImage(frame)) {
     throw new Error(
-      'the scene draws nothing where the checks start (the opening pose in 3D, the fitted view in 2D), ' +
+      'the scene draws nothing where the checks start in its opening view, ' +
         'so a stale frame would look the same as a fresh one'
     );
   }
