@@ -1,0 +1,40 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="Shader" id="Shader_negative"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);
+	if (c.a > 0.0001) {
+		c.rgb /= c.a;
+	}
+	COLOR *= vec4(vec3(1.0) - c.rgb, c.a);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Mat_negative"]
+shader = SubResource("Shader_negative")
+
+[node name="Root" type="Node2D"]
+
+[node name="Red" type="Polygon2D" parent="."]
+color = Color(0.8, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 576, 0, 576, 648, 0, 648)
+
+[node name="Blue" type="Polygon2D" parent="."]
+color = Color(0.2, 0.2, 0.8, 1)
+polygon = PackedVector2Array(576, 0, 1152, 0, 1152, 648, 576, 648)
+
+[node name="Group" type="CanvasGroup" parent="."]
+material = SubResource("Mat_negative")
+
+[node name="A" type="Polygon2D" parent="Group"]
+color = Color(0, 1, 0, 1)
+polygon = PackedVector2Array(400, 100, 700, 100, 700, 300, 400, 300)
+
+[node name="B" type="Polygon2D" parent="Group"]
+color = Color(1, 1, 0, 0.5)
+polygon = PackedVector2Array(600, 200, 900, 200, 900, 400, 600, 400)

@@ -10,7 +10,7 @@ import { lightUniforms } from '../lighting2d/testing/lightUniforms';
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
 import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMaterial';
 
-function compiledWith(mask = createClipMask()) {
+function compiledWith(mask = createClipMask('clipOnly', new THREE.Texture())) {
   const material = new THREE.MeshBasicMaterial(canvasItemBlendState(CanvasItemMaterialBlendMode.ADD));
   const shader = {
     vertexShader: THREE.ShaderLib.basic.vertexShader,
@@ -70,7 +70,10 @@ describe('a clip mask over a lit owner', () => {
       uniforms: {},
     };
 
-    maskedInjection(lit, createClipMask()).onBeforeCompile.call(new THREE.MeshBasicMaterial(), shader);
+    maskedInjection(lit, createClipMask('clipOnly', new THREE.Texture())).onBeforeCompile.call(
+      new THREE.MeshBasicMaterial(),
+      shader
+    );
 
     const lightWrite = shader.fragmentShader.indexOf('gl_FragColor.rgb = canvasShaded(');
     const maskWrite = shader.fragmentShader.indexOf('gl_FragColor.rgb = texelFetch(uClipBuffer');

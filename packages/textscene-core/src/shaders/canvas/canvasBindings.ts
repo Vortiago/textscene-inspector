@@ -53,6 +53,8 @@ export interface CanvasDataBlock {
   readonly screenPixelSize: THREE.Vector2;
   /** Godot's viewport in the target: its top-left, and viewport pixels per target pixel. */
   readonly viewportInTarget: THREE.Vector4;
+  /** Godot's viewport in the target's texture coordinates: its top-left and its size. */
+  readonly screenInTarget: THREE.Vector4;
   time: number;
   usesPixelSnap: boolean;
   flags: number;
@@ -66,6 +68,7 @@ export function canvasDataBlock(): CanvasDataBlock {
     canvasModulation: new THREE.Vector4(),
     screenPixelSize: new THREE.Vector2(),
     viewportInTarget: new THREE.Vector4(0, 0, 1, 1),
+    screenInTarget: new THREE.Vector4(0, 0, 1, 1),
     time: 0,
     usesPixelSnap: false,
     flags: 0,
@@ -142,10 +145,18 @@ function writeViewport(block: CanvasDataBlock, { width, height, viewport }: Canv
   if (!viewport) {
     block.screenPixelSize.set(1 / width, 1 / height);
     block.viewportInTarget.set(0, 0, 1, 1);
+    block.screenInTarget.set(0, 0, 1, 1);
     return;
   }
+  const { x, y, scale } = viewport;
   block.screenPixelSize.set(1 / viewport.width, 1 / viewport.height);
-  block.viewportInTarget.set(viewport.x, viewport.y, 1 / viewport.scale, 1 / viewport.scale);
+  block.viewportInTarget.set(x, y, 1 / scale, 1 / scale);
+  block.screenInTarget.set(
+    x / width,
+    y / height,
+    (viewport.width * scale) / width,
+    (viewport.height * scale) / height
+  );
 }
 
 /** Each member of `CanvasData` past the lights, by where Godot writes it. */
@@ -188,6 +199,7 @@ export const CANVAS_BINDINGS: readonly Binding<CanvasDataBlock>[] = [
 export function bindCanvasData(draw: CanvasDraw, block: CanvasDataBlock): void {
   writeBindings(CANVAS_BINDINGS, draw.uniforms, block);
   draw.viewportInTarget.value.copy(block.viewportInTarget);
+  draw.screenInTarget.value.copy(block.screenInTarget);
 }
 
 /** Written only by `writeCanvasBindings`: the block of each draw it writes, built on its first write. */

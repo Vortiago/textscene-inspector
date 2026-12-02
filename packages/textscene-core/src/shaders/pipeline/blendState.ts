@@ -42,9 +42,7 @@ const THREE_FACTOR: Readonly<Record<GodotBlendFactor, THREE.BlendingDstFactor>> 
 const PRESETS: Readonly<Partial<Record<EnumValue<typeof BlendMode>, THREE.Blending>>> = {
   // `blendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)`, `FUNC_ADD`.
   [BlendMode.MIX]: THREE.NormalBlending,
-  // `blendFunc(SRC_ALPHA, ONE)` sets colour and alpha, so alpha gets Godot's pair.
-  [BlendMode.ADD]: THREE.AdditiveBlending,
-  // Not SUB, MUL, PREMULT_ALPHA: their presets add, program nothing, or premultiply again (`setBlending`).
+  // Not ADD: its alpha pair is `ONE, ONE`, Godot's `SRC_ALPHA, ONE` (r187 `WebGLState.js:679`).
 };
 
 /**

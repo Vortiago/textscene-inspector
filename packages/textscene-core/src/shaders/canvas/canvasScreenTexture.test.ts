@@ -1,0 +1,54 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import type { TextureNode } from 'three/webgpu';
+import { ShadingLanguageError } from '../language/shadingLanguageError.js';
+import { CANVAS_GROUP_SHADER, CLIP_CHILDREN_SHADER } from './defaultCanvasShader.js';
+import { transpileCanvasItem, type TranspiledCanvasItem } from './transpileCanvas.js';
+
+/** The texture node the screen uniform of `item` reads. */
+const screenNodeOf = (item: TranspiledCanvasItem) =>
+  (item.parameters.get('screen_texture') as unknown as { value: TextureNode }).value;
+
+describe('a canvas_item hint_screen_texture uniform', () => {
+  it('is refused with the issue that copies the screen while nothing binds one', () => {
+    expect(() => transpileCanvasItem(CANVAS_GROUP_SHADER)).toThrow(
+      new ShadingLanguageError(
+        "'hint_screen_texture' is not transpiled yet (#1524)",
+        { file: '', line: 7, column: 1 },
+        '#1524'
+      )
+    );
+  });
+
+  it.each([
+    ['canvas group', CANVAS_GROUP_SHADER],
+    ['clip children', CLIP_CHILDREN_SHADER],
+  ])("reads the texture the draw binds in Godot's default %s shader", (_name, shader) => {
+    const item = transpileCanvasItem(shader, { bindsScreenTexture: true });
+    const buffer = new THREE.Texture();
+
+    item.bindScreenTexture(buffer);
+
+    expect(screenNodeOf(item).value).toBe(buffer);
+  });
+
+  it("reads Godot's white default while no texture is bound", () => {
+    const item = transpileCanvasItem(CANVAS_GROUP_SHADER, { bindsScreenTexture: true });
+    item.bindScreenTexture(new THREE.Texture());
+
+    item.bindScreenTexture(null);
+
+    const white = screenNodeOf(item).value as THREE.DataTexture;
+    expect([...white.image.data!.slice(0, 4)]).toEqual([255, 255, 255, 255]);
+  });
+
+  it('takes no value from the material, as Godot skips the uniform', () => {
+    const item = transpileCanvasItem(CANVAS_GROUP_SHADER, { bindsScreenTexture: true });
+    const buffer = new THREE.Texture();
+    item.bindScreenTexture(buffer);
+
+    item.parameters.get('screen_texture')!.set(new THREE.Texture());
+
+    expect(screenNodeOf(item).value).toBe(buffer);
+  });
+});

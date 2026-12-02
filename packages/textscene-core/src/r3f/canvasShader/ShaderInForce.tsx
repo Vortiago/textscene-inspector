@@ -1,20 +1,68 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import type * as THREE from 'three';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import { CLIP_CHILDREN_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { useClipMask } from '../canvasGroup/ClipMaskContext';
+import type { ClipMask } from '../canvasGroup/clipMask';
 
 interface ShaderInForceProps {
   /** The item's own canvas_item shader. */
   shader: ShaderText | null;
   /** The shader Godot gives an item with no shader of its own (`materialShaderOf`). */
   materialShader: ShaderText | null;
+  /** Whether the item has a material in force, a ShaderMaterial or a CanvasItemMaterial. */
+  hasMaterial: boolean;
   /** What the item draws through the classic materials. */
   fallback: ReactNode;
-  children: (shader: ShaderText) => ReactNode;
+  /** A draw of `shader`, which reads `screenTexture` as its screen texture where one is given. */
+  children: (shader: ShaderText, screenTexture?: THREE.Texture) => ReactNode;
 }
 
-/** The template draws no clip mask yet: there an item without a shader stays classic. */
-export function ShaderInForce({ shader, materialShader, fallback, children }: ShaderInForceProps) {
-  const isClipMask = useClipMask() !== null;
-  const inForce = shader ?? (isClipMask ? null : materialShader);
-  return <>{inForce ? children(inForce) : fallback}</>;
+const CLIP_CHILDREN: ShaderText = Object.freeze({
+  code: CLIP_CHILDREN_SHADER,
+  file: "Godot's default clip children shader",
+  parameters: Object.freeze({}),
+  textures: Object.freeze({}),
+});
+
+/** The item's draw through the shader in force, or the classic one, which takes a clip mask itself. */
+export function ShaderInForce({
+  shader,
+  materialShader,
+  hasMaterial,
+  fallback,
+  children,
+}: ShaderInForceProps) {
+  const mask = useClipMask();
+  const inForce = shader ?? materialShader;
+  if (!inForce) return <>{fallback}</>;
+  if (!mask) return <>{children(inForce)}</>;
+  return (
+    <>
+      <MaskSide mask={mask} isMask={false}>
+        {children(inForce)}
+      </MaskSide>
+      <MaskSide mask={mask} isMask>
+        {children(maskShaderOf(mask, inForce, hasMaterial), mask.buffer)}
+      </MaskSide>
+    </>
+  );
+}
+
+// A CLIP_ONLY owner's material replaces the clip children shader (`renderer_canvas_render_rd.cpp:2207`).
+function maskShaderOf(mask: ClipMask, inForce: ShaderText, hasMaterial: boolean): ShaderText {
+  return mask.mode === 'clipOnly' && hasMaterial ? inForce : CLIP_CHILDREN;
+}
+
+/** An Object3D, not a Group: three takes the group order from the nearest Group, the item's key. */
+function MaskSide({ mask, isMask, children }: { mask: ClipMask; isMask: boolean; children: ReactNode }) {
+  const side = useRef<THREE.Object3D>(null);
+  useLayoutEffect(
+    () =>
+      mask.watchMasking((isMasking) => {
+        side.current!.visible = isMasking === isMask;
+      }),
+    [mask, isMask]
+  );
+  return <object3D ref={side}>{children}</object3D>;
 }

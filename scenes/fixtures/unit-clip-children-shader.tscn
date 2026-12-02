@@ -1,0 +1,33 @@
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="Shader" id="Shader_tint"]
+code = "shader_type canvas_item;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+	vec4 c = textureLod(screen_texture, SCREEN_UV, 0.0);
+	COLOR = vec4(mix(COLOR.rgb, c.rgb, 0.5) * vec3(1.0, 0.8, 0.6), COLOR.a);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Mat_tint"]
+shader = SubResource("Shader_tint")
+
+[node name="Root" type="Node2D"]
+
+[node name="Back" type="Polygon2D" parent="."]
+color = Color(0.2, 0.3, 0.9, 1)
+polygon = PackedVector2Array(40, 40, 400, 40, 400, 300, 40, 300)
+
+[node name="Owner" type="Polygon2D" parent="."]
+material = SubResource("Mat_tint")
+position = Vector2(100, 80)
+clip_children = 1
+color = Color(0, 1, 0, 1)
+polygon = PackedVector2Array(0, 0, 160, 0, 160, 160, 0, 160)
+
+[node name="Child" type="Polygon2D" parent="Owner"]
+position = Vector2(60, 60)
+color = Color(1, 0, 0, 1)
+polygon = PackedVector2Array(0, 0, 160, 0, 160, 160, 0, 160)

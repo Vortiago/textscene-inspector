@@ -8,11 +8,13 @@ import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMateria
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
 import { composeInjections, type ProgramInjection } from '../materialProgramInputs';
 import { editedProgram } from '../shaderPatch/chunkPatch';
+import type { CanvasGroupClip } from './groupEntries';
 
 export interface ClipMask {
   readonly injection: ProgramInjection;
-  /** Points the mask at the texture of the owner's group buffer. */
-  readBuffer(texture: THREE.Texture): void;
+  readonly mode: CanvasGroupClip['mode'];
+  /** The texture of the owner's group buffer, which the mask reads. */
+  readonly buffer: THREE.Texture;
   /**
    * The owner's pixels take the buffer's colour from `startMasking` to `stopMasking`. The buffer is
    * bound to the program only then: WebGL refuses a draw into a target whose texture a sampler of
@@ -20,6 +22,8 @@ export interface ClipMask {
    */
   startMasking(): void;
   stopMasking(): void;
+  /** Calls `onMasking` at each start and stop, and answers the call that ends that. */
+  watchMasking(onMasking: (isMasking: boolean) => void): () => void;
 }
 
 /**
@@ -45,10 +49,10 @@ const BLEND_FIELDS = Object.keys(MIX_BLEND) as (keyof typeof MIX_BLEND)[];
  * A mask of one owner. Its uniforms stay the same objects for the owner's life: three keeps the ones
  * `onBeforeCompile` first assigned, and a material is never recompiled for a new object.
  */
-export function createClipMask(): ClipMask {
+export function createClipMask(mode: CanvasGroupClip['mode'], buffer: THREE.Texture): ClipMask {
   const uniforms = { uClipBuffer: { value: null as THREE.Texture | null }, uClipMasking: { value: 0 } };
-  let buffer: THREE.Texture | null = null;
   let isMasked = false;
+  const watchers = new Set<(isMasking: boolean) => void>();
   // The materials the owner compiled. While masked, each maps to the blend its `CanvasItemMaterial`
   // held when the mask took over: a prop change lands only between masked draws, so it is current.
   const materials = new Set<THREE.Material>();
@@ -67,6 +71,7 @@ export function createClipMask(): ClipMask {
     uniforms.uClipMasking.value = isMasking ? 1 : 0;
     uniforms.uClipBuffer.value = isMasking ? buffer : null;
     for (const material of materials) (isMasking ? takeMixBlend : restoreOwnBlend)(material);
+    for (const onMasking of watchers) onMasking(isMasking);
   };
 
   return {
@@ -95,11 +100,15 @@ export function createClipMask(): ClipMask {
         );
       },
     },
-    readBuffer: (texture) => {
-      buffer = texture;
-    },
+    mode,
+    buffer,
     startMasking: () => setMasking(true),
     stopMasking: () => setMasking(false),
+    watchMasking: (onMasking) => {
+      watchers.add(onMasking);
+      onMasking(isMasked);
+      return () => watchers.delete(onMasking);
+    },
   };
 }
 

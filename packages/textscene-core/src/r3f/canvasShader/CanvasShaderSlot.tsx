@@ -15,6 +15,7 @@ import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanv
 import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
+import type { CanvasShaderDraw } from './canvasShaderDraw';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
 import type { CanvasItemTexture } from '../canvasItemTexture';
@@ -42,6 +43,10 @@ interface CanvasShaderSlotProps extends CanvasItemCommands {
   finalModulate: Rgba;
   /** The `renderOrder` of the first batch, which orders it inside the canvas item's group. */
   firstOrder: number;
+  /** The texture a `hint_screen_texture` uniform reads, as a canvas group binds its buffer. */
+  screenTexture?: THREE.Texture;
+  /** Receives the draw, for a caller that sets its commands each frame. */
+  drawRef?: { current: CanvasShaderDraw | null };
   /** What the item draws while the translator loads, and for a shader it refuses. */
   fallback: ReactNode;
 }
@@ -55,6 +60,8 @@ export function CanvasShaderSlot({
   sampler,
   finalModulate,
   firstOrder,
+  screenTexture,
+  drawRef,
   fallback,
 }: CanvasShaderSlotProps) {
   const gl = useThree((state) => state.gl);
@@ -63,6 +70,7 @@ export function CanvasShaderSlot({
   const module = translator?.module ?? null;
   const sampling = translator?.sampling;
   const usesLinearColors = useCanvasColorSpace().isLinear;
+  const bindsScreenTexture = screenTexture !== undefined;
   const compiled = useMemo(
     () =>
       translator &&
@@ -70,8 +78,9 @@ export function CanvasShaderSlot({
         ...translator.options,
         sampling: translator.sampling,
         usesLinearColors,
+        bindsScreenTexture,
       }),
-    [translator, shader, usesLinearColors]
+    [translator, shader, usesLinearColors, bindsScreenTexture]
   );
   const shaded = compiled && 'item' in compiled ? compiled : null;
   const item = shaded?.item ?? null;
@@ -81,6 +90,10 @@ export function CanvasShaderSlot({
     return () => module!.disposeCanvasShader(item);
   }, [module, shader, item]);
   useShaderRefusalWarning(shader, compiled && 'refusal' in compiled ? compiled.refusal : null);
+  useLayoutEffect(() => {
+    item?.bindScreenTexture(screenTexture ?? null);
+    invalidate();
+  }, [item, screenTexture, invalidate]);
 
   const canvasModulate = useCanvasModulate();
   const textureState = useMemo(
@@ -95,6 +108,13 @@ export function CanvasShaderSlot({
     [module, gl, item, maps, textureState, sampling, layout]
   );
   useEffect(() => (draw ? draw.dispose : undefined), [draw]);
+  useLayoutEffect(() => {
+    if (!drawRef || !draw) return;
+    drawRef.current = draw;
+    return () => {
+      drawRef.current = null;
+    };
+  }, [drawRef, draw]);
   // After the commit that detaches the fallback's meshes, so a receiver ends on the draw's.
   useLayoutEffect(() => draw?.handOver(), [draw]);
   useLayoutEffect(() => {

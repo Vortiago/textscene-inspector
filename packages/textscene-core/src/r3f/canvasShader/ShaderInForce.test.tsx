@@ -1,23 +1,21 @@
 import { render } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { useClipMask } from '../canvasGroup/ClipMaskContext';
-import type { ClipMask } from '../canvasGroup/clipMask';
+import { CLIP_CHILDREN_SHADER } from '../../shaders/canvas/defaultCanvasShader';
+import { ClipMaskProvider } from '../canvasGroup/ClipMaskContext';
+import { createClipMask, type ClipMask } from '../canvasGroup/clipMask';
 import { ShaderInForce } from './ShaderInForce';
 
-vi.mock('../canvasGroup/ClipMaskContext', () => ({ useClipMask: vi.fn() }));
-
-const shaderNamed = (file: string): ShaderText => ({ code: '', file, parameters: {}, textures: {} });
+const shaderNamed = (file: string): ShaderText => ({ code: file, file, parameters: {}, textures: {} });
 const OWN = shaderNamed('own');
 const MATERIAL = shaderNamed('material');
 
-const MASK = {} as ClipMask;
-
-/** What `ShaderInForce` draws: the file of the shader it hands its children, or `classic`. */
-function drawn(shader: ShaderText | null, materialShader: ShaderText | null, isClipMask = false) {
-  vi.mocked(useClipMask).mockReturnValue(isClipMask ? MASK : null);
+/** What `ShaderInForce` draws with no mask: the file of the shader it hands its children, or `classic`. */
+function drawn(shader: ShaderText | null, materialShader: ShaderText | null) {
   const { container } = render(
-    <ShaderInForce shader={shader} materialShader={materialShader} fallback="classic">
+    <ShaderInForce shader={shader} materialShader={materialShader} hasMaterial={false} fallback="classic">
       {(inForce) => inForce.file}
     </ShaderInForce>
   );
@@ -33,11 +31,107 @@ describe('ShaderInForce', () => {
   ] as const)('with own %o and material %o draws %s', (shader, materialShader, expected) => {
     expect(drawn(shader, materialShader)).toBe(expected);
   });
+});
 
-  it.each([
-    [OWN, 'own'],
-    [null, 'classic'],
-  ] as const)("draws a clip_children owner's own pixels with own %o through %s", (shader, expected) => {
-    expect(drawn(shader, MATERIAL, true)).toBe(expected);
+const BUFFER = new THREE.Texture();
+
+/** A mesh named for the shader it draws, and `+screen` where it reads the mask's buffer. */
+function drawOf(shader: ShaderText, screenTexture?: THREE.Texture) {
+  const name = shader.code === CLIP_CHILDREN_SHADER ? 'clip' : shader.file;
+  return <mesh name={screenTexture === BUFFER ? `${name}+screen` : name} />;
+}
+
+/** The names of the meshes an owner under `mask` draws, each with whether it shows. */
+async function maskedDraws(
+  mask: ClipMask,
+  {
+    shader = OWN as ShaderText | null,
+    materialShader = MATERIAL as ShaderText | null,
+    hasMaterial = false,
+  } = {}
+) {
+  const renderer = await ReactThreeTestRenderer.create(
+    <ClipMaskProvider value={mask}>
+      <ShaderInForce
+        shader={shader}
+        materialShader={materialShader}
+        hasMaterial={hasMaterial}
+        fallback={<mesh name="classic" />}
+      >
+        {drawOf}
+      </ShaderInForce>
+    </ClipMaskProvider>
+  );
+  const scene = renderer.scene.instance;
+  return () => {
+    const shown: Record<string, boolean> = {};
+    scene.traverse((object) => {
+      if (!(object instanceof THREE.Mesh)) return;
+      let isShown = true;
+      for (let o: THREE.Object3D | null = object; o; o = o.parent) isShown &&= o.visible;
+      shown[object.name] = isShown;
+    });
+    return shown;
+  };
+}
+
+describe('ShaderInForce under a clip_children mask', () => {
+  it("draws the owner's own pixels until the pass masks, and then the clip children shader over the buffer", async () => {
+    const mask = createClipMask('clipAndDraw', BUFFER);
+    const shown = await maskedDraws(mask);
+    const unmasked = shown();
+
+    mask.startMasking();
+
+    expect([unmasked, shown()]).toEqual([
+      { own: true, 'clip+screen': false },
+      { own: false, 'clip+screen': true },
+    ]);
+  });
+
+  it('draws the own pixels again once the pass stops masking', async () => {
+    const mask = createClipMask('clipAndDraw', BUFFER);
+    const shown = await maskedDraws(mask);
+    mask.startMasking();
+
+    mask.stopMasking();
+
+    expect(shown()).toEqual({ own: true, 'clip+screen': false });
+  });
+
+  it("masks a CLIP_ONLY owner that has a material with that material's shader over the buffer", async () => {
+    const mask = createClipMask('clipOnly', BUFFER);
+    const shown = await maskedDraws(mask, { shader: null, hasMaterial: true });
+
+    mask.startMasking();
+
+    expect(shown()).toEqual({ material: false, 'material+screen': true });
+  });
+
+  it('masks a CLIP_ONLY owner with no material through the clip children shader', async () => {
+    const mask = createClipMask('clipOnly', BUFFER);
+    const shown = await maskedDraws(mask, { shader: null });
+
+    mask.startMasking();
+
+    expect(shown()).toEqual({ material: false, 'clip+screen': true });
+  });
+
+  it('masks a CLIP_AND_DRAW owner through the clip children shader over its own shader', async () => {
+    const mask = createClipMask('clipAndDraw', BUFFER);
+    const shown = await maskedDraws(mask, { hasMaterial: true });
+
+    mask.startMasking();
+
+    expect(shown()).toEqual({ own: false, 'clip+screen': true });
+  });
+
+  it('leaves an owner with no shader in force to its classic pixels, which take the mask themselves', async () => {
+    const shown = await maskedDraws(createClipMask('clipOnly', BUFFER), {
+      shader: null,
+      materialShader: null,
+    });
+
+    expect(shown()).toEqual({ classic: true });
   });
 });

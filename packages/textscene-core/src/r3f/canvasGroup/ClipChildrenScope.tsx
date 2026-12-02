@@ -87,8 +87,7 @@ function ClippingGroup({
   const scene = useThree((three) => three.scene);
   const space = useCanvasColorSpace();
   const buffer = useSharedClipBuffer(scene, space);
-  const mask = useMemo(createClipMask, []);
-  useLayoutEffect(() => mask.readBuffer(buffer.texture), [mask, buffer]);
+  const mask = useMemo(() => createClipMask(mode, buffer.texture), [mode, buffer]);
 
   const { key: own, keyAt } = state;
   const { base, size } = range;

@@ -563,6 +563,10 @@ _Avoid_: "group range", "group layer".
 The canvas group of a `clip_children` owner. The pass copies the canvas drawn so far into a buffer. It draws the owner's group window there, with the owner first in CLIP_AND_DRAW. It then draws the owner over the frame, with the pixels of the buffer under the owner's own alpha. An owner that draws nothing has no clip group.
 _Avoid_: "clip mask", "stencil".
 
+**Screen texture** (`ScreenTextureBinding`, `shaders/uniforms/screenTexture.ts`):
+The texture a `hint_screen_texture` uniform reads, Godot's `color_buffer`. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer, and a read maps `SCREEN_UV` of Godot's viewport into the target. Outside a group no draw binds one yet, and the translator refuses the uniform (#1524).
+_Avoid_: "back buffer" for the group's buffer, "screen copy".
+
 **Frame AABB** (`r3f/components/FrameAabb.tsx`):
 The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
 _Avoid_: "bounds proxy".

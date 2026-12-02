@@ -33,6 +33,12 @@ export const BUDGET_SCENES = [
     canvasItem: 'translated',
   },
   { name: 'demo-2d-lights-and-shadows', file: 'demos/2d/lights_and_shadows/light_shadows.tscn' },
+  { name: 'canvas-group-nested-translated', file: 'unit-canvas-group-nested.tscn', canvasItem: 'translated' },
+  {
+    name: 'clip-children-and-draw-translated',
+    file: 'unit-clip-children-and-draw.tscn',
+    canvasItem: 'translated',
+  },
   { name: 'dungeon', file: 'dungeon.tscn' },
   { name: 'dungeon-translated', file: 'dungeon.tscn', canvasItem: 'translated' },
   {
