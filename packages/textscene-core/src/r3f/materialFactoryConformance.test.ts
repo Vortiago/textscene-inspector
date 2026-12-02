@@ -668,7 +668,7 @@ describe('Material factory conformance', () => {
     expect(TAGS.flatMap(({ tags }) => tags).length).toBeGreaterThanOrEqual(28);
     expect(CONSTRUCTOR_SITES.flatMap(({ lines }) => lines).length).toBeGreaterThanOrEqual(10);
     expect(ASSIGNMENT_SITES.flatMap(({ lines }) => lines).length).toBeGreaterThanOrEqual(4);
-    expect(HOST_TAG_COUNT).toBeGreaterThanOrEqual(250);
+    expect(HOST_TAG_COUNT).toBeGreaterThanOrEqual(270);
     // Only a plain Mesh has a site in the tree. The unit cases above hold up the
     // other classes in the arity table.
     const liveMeshes = new Set(MESH_ARGUMENT_SITES.flatMap(({ mounts }) => mounts.map((m) => m.mesh)));

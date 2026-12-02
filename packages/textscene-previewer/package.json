@@ -20,8 +20,8 @@
     "test": "vitest run",
     "test:watch": "vitest --watch",
     "type-check": "tsc --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
-    "type-check:tests": "tsc --noEmit -p tsconfig.tests.json",
-    "clean": "rimraf dist tsconfig.tsbuildinfo tsconfig.typecheck.tsbuildinfo"
+    "type-check:tests": "tsc --noEmit --incremental -p tsconfig.tests.json --tsBuildInfoFile tsconfig.tests.tsbuildinfo",
+    "clean": "rimraf dist tsconfig.tsbuildinfo tsconfig.typecheck.tsbuildinfo tsconfig.tests.tsbuildinfo"
   },
   "author": "Vortiago",
   "license": "MIT",

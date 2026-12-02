@@ -88,6 +88,13 @@ const DISK_PROJECT_PATTERNS = [
   { group: ['@textscene/core/resources/diskProject'], message: NODE_ONLY_MESSAGE },
 ];
 
+/** Core, utils and the previewer run in the browser and in Node. */
+const BROWSER_AND_NODE_SOURCES = [
+  'packages/textscene-core/src/**/*.{ts,tsx}',
+  'packages/textscene-utils/src/**/*.{ts,tsx}',
+  'packages/textscene-previewer/src/**/*.{ts,tsx}',
+];
+
 /** One `no-restricted-imports` setting: a later block's setting replaces an earlier one, so each block lists every group it needs. */
 function restrictedImports(patterns, paths = []) {
   return ['error', { paths, patterns }];
@@ -208,13 +215,8 @@ export default [
     },
   },
 
-  // Core, utils and the previewer run in the browser and in Node.
   {
-    files: [
-      'packages/textscene-core/src/**/*.{ts,tsx}',
-      'packages/textscene-utils/src/**/*.{ts,tsx}',
-      'packages/textscene-previewer/src/**/*.{ts,tsx}',
-    ],
+    files: BROWSER_AND_NODE_SOURCES,
     languageOptions: {
       parser: tsparser,
       parserOptions: {
@@ -352,11 +354,7 @@ export default [
     },
   },
   {
-    files: [
-      'packages/textscene-core/src/**/*.{ts,tsx}',
-      'packages/textscene-utils/src/**/*.{ts,tsx}',
-      'packages/textscene-previewer/src/**/*.{ts,tsx}',
-    ],
+    files: BROWSER_AND_NODE_SOURCES,
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
       'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP],

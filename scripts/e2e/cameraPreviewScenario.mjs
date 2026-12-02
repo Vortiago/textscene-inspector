@@ -8,6 +8,7 @@ import { settleCanvas } from '../visual/previewServer.mjs';
 import { installViewMatrixProbe, matricesEqual, formatMatrix, readViewProbe } from './cameraProbe.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
+import { appearsWithin } from './waits.mjs';
 
 /* global window */
 // `window` exists only in the browser that runs the `page.waitForFunction` callback.
@@ -106,13 +107,7 @@ async function pressFreelook(page) {
 }
 
 function waitForPressed(button, pressed) {
-  return button
-    .and(button.page().locator(`[aria-pressed="${pressed}"]`))
-    .waitFor({ timeout: SWITCH_TIMEOUT_MS })
-    .then(
-      () => true,
-      () => false
-    );
+  return appearsWithin(button.and(button.page().locator(`[aria-pressed="${pressed}"]`)), SWITCH_TIMEOUT_MS);
 }
 
 /** Records the scenario's claims on `gate`. */

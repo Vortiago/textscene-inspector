@@ -1,6 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 
+// A package's `postbuild` runs this with the package as its working directory.
 const pkgRoot = process.cwd();
 const srcRoot = path.join(pkgRoot, 'src');
 const distRoot = path.join(pkgRoot, 'dist');
@@ -20,7 +21,9 @@ async function walk(dir) {
 }
 
 // tsc emits no CSS, and the compiled .js keeps its `./Foo.module.css` imports.
-const files = await walk(srcRoot);
+const files = await walk(srcRoot).catch((error) => {
+  throw new Error(`expected a package's src/ in the working directory, found none at ${srcRoot}: ${error}`);
+});
 let copied = 0;
 for (const srcFile of files) {
   const rel = path.relative(srcRoot, srcFile);

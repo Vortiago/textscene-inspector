@@ -1,13 +1,14 @@
 import { checkDiagnostics } from './diagnostics.mjs';
 import { openFixture } from './openFixture.mjs';
 import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
+import { appearsWithin } from './waits.mjs';
 
 export const PANELS_FIXTURE = 'unit-animation-player.tscn';
 const PLAYER_PATH = 'Scene/AnimationPlayer';
 /** The time the Animation tab shows before playback, which starts stopped (ADR-0012). */
 export const STOPPED_TIME = '0:00.00 /';
-// Playback ticks from the next frame, so the timecode moves well inside this wait.
-const TICK_TIMEOUT_MS = 5_000;
+// A tab or a panel shows on the next render, and playback ticks from the next frame.
+const SHOW_TIMEOUT_MS = 5_000;
 
 /** The timecode once it no longer reads `from`, else what it reads at the timeout. */
 async function timecodeAfter(page, from) {
@@ -16,7 +17,7 @@ async function timecodeAfter(page, from) {
     .waitForFunction(
       ([element, before]) => element?.textContent !== before,
       [await timecode.elementHandle(), from],
-      { timeout: TICK_TIMEOUT_MS }
+      { timeout: SHOW_TIMEOUT_MS }
     )
     .catch(() => {});
   return timecode.textContent();
@@ -27,10 +28,7 @@ async function playFromAnimationTab(page) {
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, PLAYER_PATH);
   const tab = page.getByRole('tab', { name: 'Animation', exact: true });
-  const hasTab = await tab
-    .waitFor({ timeout: TICK_TIMEOUT_MS })
-    .then(() => true)
-    .catch(() => false);
+  const hasTab = await appearsWithin(tab, SHOW_TIMEOUT_MS);
   if (!hasTab) return { hasTab, stopped: null, playing: null };
   await tab.click();
   const stopped = await page.getByTestId('timecode').textContent();
@@ -42,10 +40,7 @@ async function playFromAnimationTab(page) {
 async function openControlsHelp(page) {
   await page.getByTestId('viewport-controls-hint').click();
   const panel = page.getByTestId('viewport-controls-panel');
-  const isShown = await panel
-    .waitFor({ timeout: TICK_TIMEOUT_MS })
-    .then(() => true)
-    .catch(() => false);
+  const isShown = await appearsWithin(panel, SHOW_TIMEOUT_MS);
   return isShown ? panel.getAttribute('aria-label') : null;
 }
 
