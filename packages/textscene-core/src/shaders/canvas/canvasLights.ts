@@ -268,8 +268,8 @@ export const DEFAULT_CANVAS_LIGHTS = canvasLightsPerRender(SMALLEST_BLOCK_BYTES)
 export class CanvasLightsBlock {
   private readonly block: BlockWords;
 
-  constructor(lights = DEFAULT_CANVAS_LIGHTS) {
-    this.block = new BlockWords((lights * LIGHT_ROW_WORDS) / SLOT_WORDS);
+  constructor(readonly capacity = DEFAULT_CANVAS_LIGHTS) {
+    this.block = new BlockWords((capacity * LIGHT_ROW_WORDS) / SLOT_WORDS);
   }
 
   /** The frame of `rows`, directional rows first, each indexed by its ordinal or by its place. */

@@ -31,8 +31,6 @@ interface WrittenFrame {
   readonly ordinals: number[];
   readonly listed: CanvasLightRow[];
   readonly lights: CanvasLightsBlock;
-  /** The lights the block holds, as the context's uniform blocks allow. */
-  readonly capacity: number;
 }
 
 /** The rows of a frame no listing has written yet. */
@@ -95,13 +93,13 @@ function relist(held: WrittenFrame, canvas: THREE.Object3D | null): CanvasLights
 }
 
 /** Lists the held layer's lights on `view` into the scratch, directional first, at most its capacity. */
-function listLights({ rows, layer, capacity }: WrittenFrame, view: CanvasLightView): number {
+function listLights({ rows, layer, lights }: WrittenFrame, view: CanvasLightView): number {
   ordinals.length = 0;
   listed.length = 0;
   const candidates = layerLightCandidates(rows.lights, layer);
-  listEach(rows, candidates.directional, view, capacity);
+  listEach(rows, candidates.directional, view, lights.capacity);
   const directionalCount = ordinals.length;
-  listEach(rows, candidates.positional, view, capacity);
+  listEach(rows, candidates.positional, view, lights.capacity);
   return directionalCount;
 }
 
@@ -125,8 +123,7 @@ function newWrittenFrame(
   frames: Map<number, WrittenFrame>,
   layer: number
 ): WrittenFrame {
-  const capacity = contextCanvasLights(gl.getContext() as WebGL2RenderingContext);
-  const lights = new CanvasLightsBlock(capacity);
+  const lights = new CanvasLightsBlock(contextCanvasLights(gl.getContext() as WebGL2RenderingContext));
   const held: WrittenFrame = {
     layer,
     rows: NO_ROWS,
@@ -138,7 +135,6 @@ function newWrittenFrame(
     ordinals: [],
     listed: [],
     lights,
-    capacity,
   };
   frames.set(layer, held);
   return held;
