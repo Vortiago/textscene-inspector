@@ -256,6 +256,21 @@ export type UniformHint =
   | 'hint_normal_roughness_texture'
   | 'hint_depth_texture';
 
+/** A hint whose texture the frame binds, not the material (`shader_compiler.cpp:926-940`). */
+export type BackBufferHint = Extract<
+  UniformHint,
+  'hint_screen_texture' | 'hint_depth_texture' | 'hint_normal_roughness_texture'
+>;
+
+export const BACK_BUFFER_HINTS: ReadonlySet<BackBufferHint> = new Set<BackBufferHint>([
+  'hint_screen_texture',
+  'hint_depth_texture',
+  'hint_normal_roughness_texture',
+]);
+
+export const isBackBufferHint = (hint: UniformHint | undefined): hint is BackBufferHint =>
+  hint !== undefined && (BACK_BUFFER_HINTS as ReadonlySet<UniformHint>).has(hint);
+
 /** Where a uniform's value lives: the material, each instance, or the project's global uniforms. */
 export type UniformScope = 'local' | 'instance' | 'global';
 

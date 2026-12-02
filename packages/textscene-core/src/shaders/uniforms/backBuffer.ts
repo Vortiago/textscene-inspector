@@ -1,4 +1,5 @@
-import type { Texture } from 'three';
+import { DataTexture, FloatType, RedFormat, type Texture } from 'three';
+import { defaultTexture } from './defaultTextures.js';
 import {
   clamp,
   element,
@@ -17,11 +18,10 @@ import {
   vec4,
 } from 'three/tsl';
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
-import type { UniformNode as ShaderUniform } from '../language/shaderTree.js';
+import type { BackBufferHint, UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import { SizeNode } from '../language/textureSize.js';
 import type { TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
-import { defaultTexture } from './defaultTextures.js';
 import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
 
@@ -145,19 +145,49 @@ class ScreenTextureNode extends TextureNode {
   }
 }
 
-/** Godot reads it from `color_buffer` (`shader_compiler.cpp:928`) with the uniform's own sampler. */
-export class ScreenTextureBinding implements TranspiledUniform {
-  readonly isDrawable = true;
-  readonly sampling: ScreenSampling;
-  /** The texture an unallocated back buffer reads (`renderer_canvas_render_rd.cpp:436`). */
-  private readonly white = defaultTexture('flat', 'white');
-  private readonly node = nodeObject(new ScreenTextureNode(this.white)) as unknown as ScreenTextureNode;
+/**
+ * Godot fills its unbound depth, a D16 texture, with the half float 1.0 (`texture_storage.cpp:174-181`),
+ * so a read gives the bits 0x3C00 as a fraction of 0xFFFF.
+ */
+const UNBOUND_DEPTH = 0x3c00 / 0xffff;
 
+/** Godot's 4 by 4 depth default, as a depth read sees it: the depth in red, then 0, 0 and 1. */
+function unboundDepth(): Texture {
+  const texels = new Float32Array(16).fill(UNBOUND_DEPTH);
+  const depth = new DataTexture(texels, 4, 4, RedFormat, FloatType);
+  depth.needsUpdate = true;
+  return depth;
+}
+
+/**
+ * The texture Godot binds while the frame holds no `hint`'s buffer: a spatial shader reads
+ * `render_forward_clustered.cpp:3493-3523`'s, a canvas item white (`renderer_canvas_render_rd.cpp:436`).
+ */
+export function unboundBackBuffer(shaderType: string | undefined, hint: BackBufferHint): Texture {
+  if (shaderType !== 'spatial') return defaultTexture('flat', 'white');
+  if (hint === 'hint_depth_texture') return unboundDepth();
+  return defaultTexture('flat', hint === 'hint_normal_roughness_texture' ? 'normal' : 'black');
+}
+
+/**
+ * A uniform of a back buffer hint: Godot reads `color_buffer`, `depth_buffer` or
+ * `normal_roughness_buffer` instead (`shader_compiler.cpp:926-940`), with the uniform's own sampler.
+ */
+export class BackBufferBinding implements TranspiledUniform {
+  readonly isDrawable = true;
+  readonly hint: BackBufferHint;
+  readonly sampling: ScreenSampling;
+  private readonly node: ScreenTextureNode;
+
+  /** `unbound` is the texture Godot binds while the frame holds no such buffer; the binding owns it. */
   constructor(
     readonly declaration: ShaderUniform,
-    defaults: SamplerSettings
+    defaults: SamplerSettings,
+    private readonly unbound: Texture
   ) {
+    this.hint = declaration.hint as BackBufferHint;
     this.sampling = screenSamplingOf(samplerSettings(declaration, defaults));
+    this.node = nodeObject(new ScreenTextureNode(unbound)) as unknown as ScreenTextureNode;
     this.node.sampling = this.sampling;
   }
 
@@ -171,7 +201,7 @@ export class ScreenTextureBinding implements TranspiledUniform {
     return [this.node];
   }
 
-  /** The material never sets the screen texture (`material_storage.cpp:886`). */
+  /** The material never sets a back buffer (`material_storage.cpp:886`). */
   set(): void {}
 
   /** Reads Godot's viewport where `inTarget` places it in a target of `rows`. */
@@ -179,12 +209,12 @@ export class ScreenTextureBinding implements TranspiledUniform {
     this.node.place = { inTarget, rows };
   }
 
-  /** Binds `texture`, or the white default for null. */
+  /** Binds `texture`, or the unbound default for null. */
   bind(texture: Texture | null): void {
-    this.node.value = texture ?? this.white;
+    this.node.value = texture ?? this.unbound;
   }
 
   dispose(): void {
-    this.white.dispose();
+    this.unbound.dispose();
   }
 }

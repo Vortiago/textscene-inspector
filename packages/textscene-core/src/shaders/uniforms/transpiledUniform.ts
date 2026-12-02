@@ -1,13 +1,13 @@
 import { NIL, variant, type Variant } from '../../godot/variant/value/variant.js';
 import type { Value } from '../language/emitValue.js';
-import type { ShaderNode, UniformNode } from '../language/shaderTree.js';
+import { isBackBufferHint, type ShaderNode, type UniformNode } from '../language/shaderTree.js';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { isSamplerType } from '../language/types.js';
 import { blockLayout } from '../template/blockLayout.js';
 import { isSamplerValue, SamplerBinding, type SamplerValue } from './samplerUniform.js';
 import type { ProjectSampling } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
-import { ScreenTextureBinding } from './screenTexture.js';
+import { BackBufferBinding, unboundBackBuffer } from './backBuffer.js';
 import { materialLanes } from './uniformLanes.js';
 import { materialBits, type UniformValue } from './uniformNodes.js';
 
@@ -99,8 +99,12 @@ export function bindParameters(
   const bindingOf = (uniform: UniformNode) => {
     if (!isSamplerType(uniform.type))
       return new UniformBinding(uniform, nodeOf.get(uniform)!, context.usesLinearColors);
-    if (uniform.hint === 'hint_screen_texture')
-      return new ScreenTextureBinding(uniform, samplerContext.defaults);
+    if (isBackBufferHint(uniform.hint))
+      return new BackBufferBinding(
+        uniform,
+        samplerContext.defaults,
+        unboundBackBuffer(shader.shaderType, uniform.hint)
+      );
     return new SamplerBinding(uniform, samplerContext);
   };
   return new Map(shader.uniforms.map((uniform) => [uniform.name, bindingOf(uniform)]));

@@ -1,13 +1,16 @@
 import { instruction, keywordInstruction, notTranspiled } from './instructions.js';
 import type { InstructionRow } from './instructionTable.generated.js';
 import type { SourcePosition } from './shadingLanguageError.js';
-import type {
-  Expression,
-  FunctionNode,
-  ShaderNode,
-  Statement,
-  UniformNode,
-  VaryingNode,
+import {
+  isBackBufferHint,
+  type BackBufferHint,
+  type Expression,
+  type FunctionNode,
+  type ShaderNode,
+  type Statement,
+  type UniformHint,
+  type UniformNode,
+  type VaryingNode,
 } from './shaderTree.js';
 import { everyExpression, everyStatement, statementExpressions } from './treeWalk.js';
 import { shapeOf } from './types.js';
@@ -15,12 +18,14 @@ import { shapeOf } from './types.js';
 /** A row the emitter emits has a state on each target, which a probe against Godot backs. */
 const isTranspiled = (row: InstructionRow) => row.webgl2 !== undefined;
 
-/** What the caller binds beside the material: the screen texture where a canvas group fills one. */
+/** What the caller binds beside the material: the back buffers its frame fills. */
 export interface BoundInputs {
-  readonly bindsScreenTexture?: boolean;
+  readonly boundBuffers?: ReadonlySet<BackBufferHint>;
 }
 
-export function checkTranspiled(shader: ShaderNode, { bindsScreenTexture = false }: BoundInputs = {}): void {
+const NO_BUFFERS: ReadonlySet<BackBufferHint> = new Set();
+
+export function checkTranspiled(shader: ShaderNode, { boundBuffers = NO_BUFFERS }: BoundInputs = {}): void {
   if (shader.shaderType && shader.headPosition)
     checkRow(instruction(`shader_type ${shader.shaderType}`)!, shader.headPosition);
   checkModes(shader);
@@ -34,7 +39,7 @@ export function checkTranspiled(shader: ShaderNode, { bindsScreenTexture = false
     for (const member of struct.members) checkType(member.type, struct.position);
   }
   for (const { position } of shader.uniformGroups) checkRow(instruction('group_uniforms')!, position);
-  for (const uniform of shader.uniforms) checkUniform(uniform, bindsScreenTexture);
+  for (const uniform of shader.uniforms) checkUniform(uniform, boundBuffers);
   for (const definition of shader.functions) checkFunction(definition);
 }
 
@@ -59,9 +64,12 @@ function checkVarying(varying: VaryingNode): void {
   if (varying.arraySize) checkRow(instruction('NODE_TYPE_ARRAY')!, varying.position);
 }
 
-function checkUniform(uniform: UniformNode, bindsScreenTexture: boolean): void {
-  for (const row of uniform.rows)
-    if (!(bindsScreenTexture && row.id === 'hint_screen_texture')) checkRow(row, uniform.position);
+/** A back buffer hint is transpiled only where the caller binds its buffer, whatever its row says. */
+function checkUniform(uniform: UniformNode, boundBuffers: ReadonlySet<BackBufferHint>): void {
+  for (const row of uniform.rows) {
+    if (!isBackBufferHint(row.id as UniformHint)) checkRow(row, uniform.position);
+    else if (!boundBuffers.has(row.id as BackBufferHint)) throw notTranspiled(row, uniform.position);
+  }
   checkType(uniform.type, uniform.position);
   if (uniform.arraySize) checkRow(instruction('NODE_TYPE_ARRAY')!, uniform.position);
   if (uniform.defaultValue) checkRow(literalRow(uniform.type), uniform.position);

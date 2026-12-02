@@ -63,14 +63,14 @@ export function linkedProgram(
   { code, tree }: ParsedShader,
   file: string,
   program: ProgramTemplate,
-  { sampling = GODOT_SAMPLING, usesLinearColors = true, bindsScreenTexture }: ParameterOptions = {}
+  { sampling = GODOT_SAMPLING, usesLinearColors = true, boundBuffers }: ParameterOptions = {}
 ): LinkedProgram {
   if (tree.shaderType !== program.shaderType)
     throw new ShadingLanguageError(
       `expected a shader of 'shader_type ${program.shaderType}', found ${tree.shaderType ?? 'none'}`,
       tree.headPosition ?? { file, line: 1, column: 1 }
     );
-  checkTranspiled(tree, { bindsScreenTexture });
+  checkTranspiled(tree, { boundBuffers });
   let material: CompiledMaterial | undefined;
   const linked = (stage: StageName, defines = program.defines): TemplateStageNode =>
     program.memo.tree(

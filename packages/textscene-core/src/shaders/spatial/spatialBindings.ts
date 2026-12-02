@@ -20,6 +20,8 @@ import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rend
 import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
+import { BackBufferBinding } from '../uniforms/backBuffer.js';
+import type { BackBufferHint } from '../language/shaderTree.js';
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
@@ -45,6 +47,29 @@ export interface SpatialScene {
   readonly directionalShadowAtlas?: DirectionalShadowAtlasTextures;
   /** The project's screen-space roughness limiter, Godot's defaults when left out. */
   readonly roughnessLimiter?: RoughnessLimiter;
+  /** The buffers the frame has copied for its alpha pass, none when left out. */
+  readonly backBuffers?: BackBufferTextures;
+}
+
+/** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
+export interface BackBufferTextures {
+  readonly color: THREE.Texture | null;
+  readonly depth: THREE.Texture | null;
+  readonly normalRoughness: THREE.Texture | null;
+}
+
+const NO_BACK_BUFFERS: BackBufferTextures = { color: null, depth: null, normalRoughness: null };
+
+/** The texture each hint reads (`render_forward_clustered.cpp:3493-3523`). */
+const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BackBufferTextures>> = {
+  hint_screen_texture: 'color',
+  hint_depth_texture: 'depth',
+  hint_normal_roughness_texture: 'normalRoughness',
+};
+
+function bindBackBuffers(spatial: TranspiledSpatial, buffers: BackBufferTextures = NO_BACK_BUFFERS): void {
+  for (const parameter of spatial.parameters.values())
+    if (parameter instanceof BackBufferBinding) parameter.bind(buffers[BACK_BUFFER_OF[parameter.hint]]);
 }
 
 /** A scene with its Godot projection and the inverse, which four bindings read, and the pass of the draw. */
@@ -199,6 +224,7 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, frame);
   bindSkyLayers(spatial.textures, scene.sky);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
+  bindBackBuffers(spatial, scene.backBuffers);
 }
 
 /** Writes the specialisation constants of a Forward+ program. */

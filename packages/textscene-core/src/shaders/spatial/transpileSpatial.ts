@@ -56,8 +56,10 @@ import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } fro
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
+import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
+import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
@@ -101,6 +103,13 @@ export interface SpatialOptions extends ShaderOptions {
   readonly storedDepthRead?: StoredDepthRead;
 }
 
+/** A spatial frame's back buffers are as big as the target three draws it into, rows bottom-up. */
+function placeBackBuffers(parameters: ReadonlyMap<string, TranspiledUniform>): void {
+  const wholeTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
+  for (const parameter of parameters.values())
+    if (parameter instanceof BackBufferBinding) parameter.place(wholeTarget, 'flipped');
+}
+
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
 export function transpileSpatial(source: string, options: SpatialOptions = {}): TranspiledSpatial {
   const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
@@ -110,9 +119,14 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     parsed,
     options.file ?? '',
     template.colour,
-    { sampling: options.sampling, usesLinearColors: template.usesLinearColors }
+    {
+      sampling: options.sampling,
+      usesLinearColors: template.usesLinearColors,
+      boundBuffers: BACK_BUFFER_HINTS,
+    }
   );
   template.prepare(resources, options);
+  placeBackBuffers(parameters);
   const pipeline = spatialPipeline(parsed.tree);
   const emitStages = stageEmitter(linked, resources, parameterValues, pipeline, template);
   const shader = {
@@ -211,7 +225,8 @@ function codeKeyOf(
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())
-        if (parameter instanceof SamplerBinding) yield* parameter.textureNodes;
+        if (parameter instanceof SamplerBinding || parameter instanceof BackBufferBinding)
+          yield* parameter.textureNodes;
     },
   };
 }
