@@ -13,7 +13,7 @@ import {
 } from '../../../r3f/tiledUpload/tiledSheet.testkit';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
-import { quadUvWindow } from './testing/quadUvWindow';
+import { quadUvWindow } from '../sprites/shared/testing/quadUvWindow';
 
 const Sprite3D = registeredComponent('Sprite3D');
 

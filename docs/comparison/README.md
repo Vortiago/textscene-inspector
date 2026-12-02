@@ -84,7 +84,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 
 - [AimModifier3D](../../packages/textscene-core/src/nodes/3d/skeleton/aimmodifier3d/comparison.md): nothing yet, Godot rotates a bone toward its target, the previewer does not
 - [AnimatableBody3D](../../packages/textscene-core/src/nodes/physics/3d/animatablebody3d/comparison.md): nothing (a transform-only group)
-- [AnimatedSprite3D](../../packages/textscene-core/src/nodes/3d/animatedsprite3d/comparison.md): nothing yet, Godot draws a SpriteFrames frame on a quad, the previewer does not
+- [AnimatedSprite3D](../../packages/textscene-core/src/nodes/3d/animatedsprite3d/comparison.md): the authored SpriteFrames frame on a textured quad
 - [AnimationPlayer](../../packages/textscene-core/src/nodes/animation/animationplayer/comparison.md): no geometry of its own, a working driver of other nodes' properties
 - [AnimationTree](../../packages/textscene-core/src/nodes/animation/animationtree/comparison.md): no geometry of its own, a working blend-tree driver
 - [Area3D](../../packages/textscene-core/src/nodes/physics/3d/area3d/comparison.md): an invisible transform-only group
