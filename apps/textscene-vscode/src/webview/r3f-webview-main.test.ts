@@ -9,7 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createElement, useEffect } from 'react';
 import type { HostToWebviewMessage, WebviewToHostMessage } from '../protocol';
-import type { PreviewCaptureState } from '@textscene/core';
+import type { PreviewCaptureState } from '@textscene/previewer';
 import type { ResourceProvider } from '@textscene/renderer';
 
 /** What the app does with a scene: it sets the text, and disposes it when the panel goes. */
@@ -39,7 +39,7 @@ interface CapturedLogAdapter {
   error: (message: string, ...args: unknown[]) => void;
 }
 
-/** Written by the `@textscene/core` and `@textscene/renderer` mocks on every render and call. */
+/** Written by the `@textscene/previewer` and `@textscene/renderer` mocks on every render and call. */
 const captured: {
   shellProps?: CapturedShellProps;
   scenes: FakeScene[];
@@ -55,7 +55,7 @@ const sceneText = () => captured.scenes.at(-1)?.text;
 
 // A synthetic mock, no `importActual`: the real `<TscnPreviewShell>` pulls in
 // three.js/r3f, which happy-dom cannot run without a WebGL context.
-vi.mock('@textscene/core', () => ({
+vi.mock('@textscene/previewer', () => ({
   PENDING_CAPTURE: { status: 'pending' },
   TscnPreviewShell: function FakeShell(props: CapturedShellProps) {
     captured.shellProps = props;

@@ -215,7 +215,8 @@ apps/textscene-web/src/
 
 ```tsx
 // Parsing with @textscene/core
-import { TscnParser, TscnPreviewShell } from '@textscene/core';
+import { TscnParser } from '@textscene/core';
+import { TscnPreviewShell } from '@textscene/previewer';
 
 const parser = new TscnParser();
 const scene = parser.parse(tscnContent); // lenient: recovers from bad input

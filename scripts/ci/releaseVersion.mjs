@@ -21,7 +21,12 @@ const RELEASE_TARGETS = {
   vscode: {
     directory: 'apps/textscene-vscode',
     kind: 'extension',
-    inputs: ['packages/textscene-core', 'packages/textscene-utils', 'apps/textscene-web'],
+    inputs: [
+      'packages/textscene-core',
+      'packages/textscene-utils',
+      'packages/textscene-previewer',
+      'apps/textscene-web',
+    ],
   },
   linter: {
     directory: 'apps/textscene-linter',

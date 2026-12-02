@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { TscnPreviewShell, useMissingRowCount } from '@textscene/core';
+import { TscnPreviewShell, useMissingRowCount } from '@textscene/previewer';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
 import { fixtures } from './fixturesAll';

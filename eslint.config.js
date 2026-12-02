@@ -208,9 +208,13 @@ export default [
     },
   },
 
-  // TypeScript files - Browser + Node.js environment (core and the utils it shares - run in both)
+  // Core, utils and the previewer run in the browser and in Node.
   {
-    files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
+    files: [
+      'packages/textscene-core/src/**/*.{ts,tsx}',
+      'packages/textscene-utils/src/**/*.{ts,tsx}',
+      'packages/textscene-previewer/src/**/*.{ts,tsx}',
+    ],
     languageOptions: {
       parser: tsparser,
       parserOptions: {
@@ -348,7 +352,11 @@ export default [
     },
   },
   {
-    files: ['packages/textscene-core/src/**/*.{ts,tsx}', 'packages/textscene-utils/src/**/*.{ts,tsx}'],
+    files: [
+      'packages/textscene-core/src/**/*.{ts,tsx}',
+      'packages/textscene-utils/src/**/*.{ts,tsx}',
+      'packages/textscene-previewer/src/**/*.{ts,tsx}',
+    ],
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
       'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP],
@@ -369,6 +377,48 @@ export default [
           },
         ],
         NODE_BUILTIN_PATHS
+      ),
+    },
+  },
+
+  // The previewer reads core only through its entries (ADR-0092). A test mounts core's own modules.
+  {
+    files: ['packages/textscene-previewer/src/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      '**/*.testkit.ts',
+      '**/*.testkit.tsx',
+      'packages/textscene-previewer/src/**/testing/**',
+    ],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [
+          ...NODE_ONLY_PATTERNS,
+          {
+            group: [
+              '@textscene/*',
+              '!@textscene/renderer',
+              '!@textscene/utils',
+              '!@textscene/core',
+              '@textscene/core/*',
+              '!@textscene/core/godot',
+              '!@textscene/core/animationTransport',
+              // A leading # starts a comment in a gitignore pattern.
+              '\\#core/**',
+              '**/textscene-*/**',
+            ],
+            message:
+              'The previewer imports only @textscene/renderer, @textscene/core/godot, @textscene/utils/* and @textscene/core/animationTransport (#1532), never a path into another package (ADR-0092).',
+          },
+        ],
+        [
+          ...NODE_BUILTIN_PATHS,
+          {
+            name: '@textscene/core',
+            message: 'The previewer reads the view through @textscene/renderer (ADR-0092).',
+          },
+        ]
       ),
     },
   },

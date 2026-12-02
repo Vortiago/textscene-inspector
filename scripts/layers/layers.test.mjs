@@ -9,7 +9,6 @@ const eslint = new ESLint({ cwd: root });
 const VIEW = `${CORE_SOURCE}r3f/sample.tsx`;
 const EDITOR_VIEW = `${CORE_SOURCE}r3f/editorView/sample.tsx`;
 const RENDERER_ENTRY = `${CORE_SOURCE}r3f/mountScene.tsx`;
-const PREVIEWER = `${CORE_SOURCE}r3f/components/TscnPreviewShell/sample.tsx`;
 
 /** How many imports the layer rule refuses in `code`, linted as the file at `path`. */
 async function refusedIn(code, path) {
@@ -19,25 +18,19 @@ async function refusedIn(code, path) {
 
 describe('the layer rule', () => {
   it.each(LAYERS.flatMap((layer) => layer.paths))('names %s, which exists', (path) => {
-    expect(existsSync(`${root}/${CORE_SOURCE}${path.replace(/\*\/$/, '')}`)).toBe(true);
+    expect(existsSync(`${root}/${CORE_SOURCE}${path}`)).toBe(true);
   });
 
   it('refuses the editor view in a view module', async () => {
     expect(await refusedIn("import { a } from './editorView/freelook.js';", VIEW)).toBe(1);
   });
 
-  it('refuses the previewer in an editor view module', async () => {
-    const code = "import { a } from '../components/TscnPreviewShell/previewCamera.js';";
-    expect(await refusedIn(code, EDITOR_VIEW)).toBe(1);
-  });
-
   it('refuses the renderer entry in an editor view module', async () => {
     expect(await refusedIn("import { TscnCanvas } from '../TscnCanvas.js';", EDITOR_VIEW)).toBe(1);
   });
 
-  it('refuses the previewer in the renderer entry', async () => {
-    const code = "import { a } from './components/TscnPreviewShell/previewCamera.js';";
-    expect(await refusedIn(code, RENDERER_ENTRY)).toBe(1);
+  it('refuses the core entry in the renderer entry', async () => {
+    expect(await refusedIn("import { parseTscnContent } from './index.js';", RENDERER_ENTRY)).toBe(1);
   });
 
   it('refuses an upward re-export and an upward dynamic import', async () => {
@@ -57,14 +50,7 @@ describe('the layer rule', () => {
     expect(await refusedIn(code, VIEW)).toBe(2);
   });
 
-  it('puts a new folder of components in the previewer', async () => {
-    const code = "import { a } from './components/Splitter/Splitter.js';";
-    expect(await refusedIn(code, VIEW)).toBe(1);
-  });
-
-  it('keeps a file beside the components folders in the first layer', async () => {
-    const code = "import { a } from '../SelectionHighlight.js';";
-    expect(await refusedIn(code, EDITOR_VIEW.replace('editorView', 'components/Splitter'))).toBe(0);
+  it('keeps the components folder in the first layer', async () => {
     expect(await refusedIn("import { a } from './components/SelectionHighlight.js';", VIEW)).toBe(0);
   });
 
@@ -93,15 +79,6 @@ describe('the layer rule', () => {
       "import * as THREE from 'three';",
     ].join('\n');
     expect(await refusedIn(code, EDITOR_VIEW)).toBe(0);
-  });
-
-  it('accepts every layer in the previewer', async () => {
-    const code = [
-      "import { a } from '../../editorView/freelook.js';",
-      "import { TscnCanvas } from '../../TscnCanvas.js';",
-      "import { b } from '../ViewportToolbar/ViewportToolbar.js';",
-    ].join('\n');
-    expect(await refusedIn(code, PREVIEWER)).toBe(0);
   });
 
   it('leaves a test, which mounts any layer', async () => {

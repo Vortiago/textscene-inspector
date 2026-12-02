@@ -252,8 +252,9 @@ flowchart TD
 
 ## The preview shell
 
-`TscnPreviewShell` is the Split Dock that the web previewer and the VS Code extension use (ADR-0007). Each shell creates its own
-React contexts (`r3f/viewProviders.tsx`), so two previews share no state.
+`TscnPreviewShell` is the Split Dock that the web previewer and the VS Code extension use (ADR-0007). It lives in the
+private package `@textscene/previewer` (`packages/textscene-previewer/`), which reads the view only through the renderer
+entry (ADR-0092). Each shell mounts its own view, so two previews share no state.
 
 Animation drivers move other nodes' properties (ADR-0011). One transport plays the driver of
 the selected node (ADR-0012). Playback starts stopped.

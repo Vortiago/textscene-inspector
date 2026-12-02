@@ -40,6 +40,7 @@ import { checkModeSwitch, runModeSwitchScenario } from './modeSwitchScenario.mjs
 import { checkWorkspace, runWorkspaceScenario, WORKSPACE_FIXTURE } from './workspaceScenario.mjs';
 import { checkSceneStats, runSceneStatsScenario } from './sceneStatsScenario.mjs';
 import { checkTreeRows, runTreeRowsScenario, TREE_ROWS_FIXTURE } from './treeRowsScenario.mjs';
+import { checkPanels, PANELS_FIXTURE, runPanelsScenario } from './panelsScenario.mjs';
 import {
   CAMERA_FRAME_2D_FIXTURE,
   checkCameraFrame2D,
@@ -194,6 +195,13 @@ export const SCENARIOS = [
     seconds: 5,
     run: runTreeRowsScenario,
     check: checkTreeRows,
+  },
+  {
+    name: 'panels',
+    title: `Animation tab playback and the controls help: ${PANELS_FIXTURE}`,
+    seconds: 5,
+    run: runPanelsScenario,
+    check: checkPanels,
   },
   {
     name: 'camera frame 2D',

@@ -563,7 +563,7 @@ _Avoid_: "group range", "group layer".
 The canvas group of a `clip_children` owner. The pass copies the canvas drawn so far into a buffer. It draws the owner's group window there, with the owner first in CLIP_AND_DRAW. It then draws the owner over the frame, with the pixels of the buffer under the owner's own alpha. An owner that draws nothing has no clip group.
 _Avoid_: "clip mask", "stencil".
 
-**Frame AABB** (`r3f/components/FrameAabb.tsx`):
+**Frame AABB** (`FrameAabb`, `r3f/components/NodeAabb.tsx`):
 The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/editorView/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
 _Avoid_: "bounds proxy".
 
@@ -631,7 +631,7 @@ _Avoid_: a node path string as a handle, "node reference".
 The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
-**Inspected node** (`InspectedNode`, `r3f/components/NodeDetailsPanel/formatters/inspectedNode.ts`):
+**Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):
 What a formatter of the inspector reads: the **file properties** of one node, its `get` answers, asked once for each property in one inspection, and its `call`. A formatter spells no Godot literal grammar.
 _Avoid_: a formatter that reads the parsed scene or a node's property texts.
 

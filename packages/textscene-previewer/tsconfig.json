@@ -1,0 +1,22 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "composite": true,
+    "types": [],
+    // The entry's declarations: `@textscene/renderer` bundles core's `r3f/renderer.ts` and adds nothing.
+    "paths": { "@textscene/renderer": ["../textscene-core/dist/r3f/renderer.d.ts"] }
+  },
+  "references": [{ "path": "../textscene-utils" }, { "path": "../textscene-core" }],
+  "include": ["src/**/*"],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "**/*.testkit.ts",
+    "**/*.testkit.tsx",
+    "src/**/testing/**"
+  ]
+}

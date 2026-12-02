@@ -18,7 +18,6 @@ const src = resolve(dirname(fileURLToPath(import.meta.url)), '../..'); // .../sr
  * `1` would make every scalar track a constant `true`, and a BBCode option the engine matches as text.
  */
 const NOT_A_BOOL_SLOT: Record<string, string> = {
-  'r3f/components/SceneTreeViewer/SceneTreeViewer.tsx': 'aria-expanded, a DOM attribute',
   'nodes/animation/animationplayer/keyframeValues.ts': 'an untyped Variant keyframe value',
   'godot/variant/variantBool.ts': 'the definition itself',
   'godot/variant/strToVar.ts':

@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COMPACT_LAYOUT_QUERY } from '@textscene/core';
+import { COMPACT_LAYOUT_QUERY } from '@textscene/previewer';
 
 const css = readFileSync(join(import.meta.dirname, 'r3f-main.module.css'), 'utf8');
 

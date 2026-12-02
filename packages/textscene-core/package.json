@@ -42,6 +42,11 @@
       "types": "./dist/r3f/renderer.d.ts",
       "import": "./dist/r3f/renderer.js"
     },
+    "./animationTransport": {
+      "@textscene/source": "./src/r3f/contexts/AnimationTransportContext.tsx",
+      "types": "./dist/r3f/contexts/AnimationTransportContext.d.ts",
+      "import": "./dist/r3f/contexts/AnimationTransportContext.js"
+    },
     "./resources/ResourceProvider": {
       "@textscene/source": "./src/resources/ResourceProvider.ts",
       "types": "./dist/resources/ResourceProvider.d.ts",
@@ -78,7 +83,7 @@
   ],
   "scripts": {
     "build": "tsc --build",
-    "postbuild": "node scripts/copy-css-modules.mjs",
+    "postbuild": "node ../../scripts/copy-css-modules.mjs",
     "dev": "tsc --watch",
     "test": "vitest",
     "test:watch": "vitest --watch",

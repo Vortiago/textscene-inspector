@@ -434,6 +434,9 @@ importers:
       '@textscene/core':
         specifier: workspace:*
         version: link:../../packages/textscene-core
+      '@textscene/previewer':
+        specifier: workspace:*
+        version: link:../../packages/textscene-previewer
       '@textscene/renderer':
         specifier: workspace:*
         version: link:../textscene-renderer
@@ -510,6 +513,9 @@ importers:
       '@textscene/core':
         specifier: workspace:*
         version: link:../../packages/textscene-core
+      '@textscene/previewer':
+        specifier: workspace:*
+        version: link:../../packages/textscene-previewer
       '@textscene/renderer':
         specifier: workspace:*
         version: link:../textscene-renderer
@@ -650,6 +656,64 @@ importers:
       '@typescript/native':
         specifier: 'catalog:'
         version: typescript@7.0.2
+      rimraf:
+        specifier: 'catalog:'
+        version: 6.1.4
+      typescript:
+        specifier: 'catalog:'
+        version: '@typescript/typescript6@6.0.2'
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.6)(@vitest/coverage-v8@5.1.2)(@vitest/ui@5.1.2)(happy-dom@21.0.4)(jsdom@31.0.1)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1))
+
+  packages/textscene-previewer:
+    dependencies:
+      '@textscene/core':
+        specifier: workspace:*
+        version: link:../textscene-core
+      '@textscene/renderer':
+        specifier: workspace:*
+        version: link:../../apps/textscene-renderer
+      '@textscene/utils':
+        specifier: workspace:*
+        version: link:../textscene-utils
+    devDependencies:
+      '@react-three/fiber':
+        specifier: 'catalog:'
+        version: 9.8.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+      '@testing-library/react':
+        specifier: 'catalog:'
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@testing-library/user-event':
+        specifier: 'catalog:'
+        version: 14.6.13(@testing-library/dom@10.4.2)
+      '@textscene/dev-kit':
+        specifier: workspace:*
+        version: link:../textscene-dev-kit
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.6
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.3.0(@types/react@19.3.0)
+      '@types/three':
+        specifier: 'catalog:'
+        version: 0.187.0
+      '@typescript/native':
+        specifier: 'catalog:'
+        version: typescript@7.0.2
+      happy-dom:
+        specifier: 'catalog:'
+        version: 21.0.4
+      react:
+        specifier: 'catalog:'
+        version: 19.3.1
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.3.1(react@19.3.1)
       rimraf:
         specifier: 'catalog:'
         version: 6.1.4
