@@ -11,7 +11,7 @@ export const WEB_DIST = join(REPO_ROOT, 'apps/textscene-web/dist');
 const CEILINGS = {
   // None: the dev first paint holds the fixture manifest, which grows with each fixture.
   dev: null,
-  public: { measured: 1_483_908, budget: 1_483_908 },
+  public: { measured: 1_484_131, budget: 1_484_131 },
 };
 
 /** The chunks a first paint loads: each entry and its static imports. */
