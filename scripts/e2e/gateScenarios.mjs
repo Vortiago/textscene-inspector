@@ -5,6 +5,12 @@ import {
   runEyeAndHoverScenario,
 } from './eyeAndHoverScenario.mjs';
 import { checkViewStatus, runViewStatusScenario, VIEW_STATUS_FIXTURE } from './viewStatusScenario.mjs';
+import {
+  checkPerformanceRun,
+  measurePerformanceRun,
+  PERFORMANCE_RUN_FIXTURE,
+  runPerformanceRunScenario,
+} from './performanceRunScenario.mjs';
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
 import { inkStats } from '../vscode/pixels.mjs';
@@ -131,6 +137,14 @@ export const SCENARIOS = [
     seconds: 8,
     run: runViewStatusScenario,
     check: checkViewStatus,
+  },
+  {
+    name: 'performance run',
+    title: `performance run: Record run and Send to GitHub over ${PERFORMANCE_RUN_FIXTURE}`,
+    seconds: 33,
+    run: runPerformanceRunScenario,
+    check: checkPerformanceRun,
+    measure: measurePerformanceRun,
   },
   {
     name: '2D',

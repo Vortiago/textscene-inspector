@@ -121,9 +121,41 @@ export interface FrameProfile {
 
 /** The overlay's numbers over `options.frames` frames, per view with Performance on. Rejects with none on. */
 export async function recordFrames(options: RecordOptions = {}): Promise<FrameRecording[]> {
+  return Promise.all(timedProfiles().map((profile) => profile.record(options)));
+}
+
+/** What runs over a run's first recordings: it starts before them, then ends with them or is cancelled. */
+export interface OverFrames<T> {
+  end(views: readonly FrameRecording[]): Promise<T>;
+  cancel(): void;
+}
+
+/** Each timed view's frames, then its draws over as many: `overFrames` ends and settles before the draws. */
+export async function recordFramesThenDraws<T>(
+  frames: number,
+  startOverFrames: () => OverFrames<T>
+): Promise<{ views: FrameRecording[]; overFrames: T }> {
+  const timed = timedProfiles();
+  const overFrames = startOverFrames();
+  let views: FrameRecording[];
+  try {
+    views = await Promise.all(timed.map((profile) => profile.record({ frames })));
+  } catch (error) {
+    overFrames.cancel();
+    throw error;
+  }
+  const overFramesResult = await overFrames.end(views);
+  const drawn = await Promise.all(timed.map((profile) => profile.record({ frames, draws: true })));
+  return {
+    views: views.map((view, index) => ({ ...view, draws: drawn[index]!.draws })),
+    overFrames: overFramesResult,
+  };
+}
+
+function timedProfiles(): Profile[] {
   const timed = [...profiles.values()].filter((profile) => profile.isTimed);
   if (timed.length === 0) throw new Error('expected a view with Performance on in its View menu, got none');
-  return Promise.all(timed.map((profile) => profile.record(options)));
+  return timed;
 }
 
 class Profile implements FrameProfile {
