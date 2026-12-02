@@ -1,6 +1,7 @@
 import { mountScene, type Scene } from '@textscene/renderer';
 import { Game, type GameState } from './game';
 import { listenToKeys } from './keyboard';
+import { listenToTouchPad } from './touchPad';
 import { findLevel } from './level';
 import { openSceneFile } from './project';
 
@@ -17,7 +18,12 @@ const scene = await openSceneFile(LEVELS[0]!);
 const view = mountScene(document.getElementById('game')!, scene);
 await view.settled;
 const game = await Game.start(view, LEVELS, await findLevel(scene));
-const direction = listenToKeys(window);
+const keys = listenToKeys(window);
+const touch = listenToTouchPad(document.getElementById('pad')!);
+const direction = () => {
+  const [key, pad] = [keys(), touch()];
+  return { x: Math.sign(key.x + pad.x), y: Math.sign(key.y + pad.y) };
+};
 
 let last = performance.now();
 function frame(now: number) {
