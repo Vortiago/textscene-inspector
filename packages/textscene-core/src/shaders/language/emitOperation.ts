@@ -135,7 +135,7 @@ export function constructed(
   // A template's `sampler3D(texture, sampler)`: three keeps the sampler state on the texture.
   if (type === 'sampler2DShadow')
     return comparedTextureOf(operands[0] as unknown as TextureNode) as unknown as Node;
-  if (type.startsWith('sampler')) return operands[0]!;
+  if (/^[iu]?sampler/.test(type)) return operands[0]!;
   const columns = shapeOf(type)!.columns;
   const [only] = operandTypes;
   if (columns === undefined || operandTypes.length !== 1)
