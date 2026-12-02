@@ -1,5 +1,17 @@
 import type { Texture } from 'three';
-import { clamp, floor, ivec2, mix, mod, nodeObject, round, textureSize, vec2 } from 'three/tsl';
+import {
+  clamp,
+  element,
+  floor,
+  ivec2,
+  mix,
+  mod,
+  nodeObject,
+  round,
+  textureSize,
+  vec2,
+  vec4,
+} from 'three/tsl';
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import { SizeNode } from '../language/textureSize.js';
@@ -48,6 +60,7 @@ class ScreenTextureNode extends TextureNode {
       (base.place.inTarget as unknown as Vec4).zw
     );
     const texels = (this.uvNode as unknown as Vec2).mul(size);
+    if (this.gatherNode !== null) return this.gathered(texels as unknown as Vec2, size) as unknown as Node;
     if (base.sampling.isNearest) return this.tap(floor(texels), size) as unknown as Node;
     const corner = texels.sub(0.5);
     const first = floor(corner);
@@ -91,11 +104,21 @@ class ScreenTextureNode extends TextureNode {
     return ivec2(vec2(inTargetTexel.x, row)) as unknown as Node;
   }
 
+  /** The four texels around `texels` in Vulkan's gather order, each its gathered channel. */
+  private gathered(texels: Vec2, size: Node<'vec2'>): Vec4 {
+    const first = floor(texels.sub(0.5));
+    const channel = this.gatherNode as unknown as Node<'int'>;
+    const read = (dx: number, dy: number): never =>
+      element(this.tap(first.add(vec2(dx, dy)), size) as never, channel) as never;
+    return vec4(read(0, 1), read(1, 1), read(1, 0), read(0, 0)) as unknown as Vec4;
+  }
+
   private tap(texel: Node<'vec2'>, size: Node<'vec2'>): Vec4 {
     const base = this.getBase() as ScreenTextureNode;
     const kept = base.sampling.repeats ? mod(texel, size) : clamp(texel, vec2(0), size.sub(1));
     const tap = this.clone() as ScreenTextureNode;
     tap.isTap = true;
+    tap.gatherNode = null;
     tap.referenceNode = base;
     tap.uvNode = kept.add(0.5).div(size);
     return tap as unknown as Vec4;
