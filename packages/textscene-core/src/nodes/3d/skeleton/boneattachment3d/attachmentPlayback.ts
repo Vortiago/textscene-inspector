@@ -7,7 +7,7 @@ import { replayTransformFlushes } from '../../../../godot/scene/transformFlushes
 import { sameData } from '../../../../utils/sameData.js';
 import { sameElements } from '../../../../utils/sameElements.js';
 import { sameEntries } from '../../../../utils/sameEntries.js';
-import type { AnimatedPose, BonePoses } from '../../skeleton3d/skeletonPose.js';
+import type { BonePoses } from '../../skeleton3d/skeletonPose.js';
 import type { MixerLocal, RelayLocal } from '../../../shared/remotetransform/remoteTransforms.js';
 import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../skeleton3d/poseSample.js';
 import type { AttachmentFrame } from './attachmentPoseWrites.js';
@@ -61,6 +61,7 @@ function playAttachments(
 ) {
   let sampledAt: number | undefined;
   let returnPass = false;
+  const tracked: string[] = [];
   const active = new Map<string, NodePatch>();
   const persistent = new Map<string, BonePoses>();
   const held = new Map<string, SampledSkeleton>();
@@ -89,18 +90,22 @@ function playAttachments(
     }
     return pose;
   };
-  const update = (path: string, raw?: AnimatedPose) => {
+  type Publish = (path: string, value: BoneTransport) => void;
+  const update = (path: string, publish?: Publish) => {
     const frame = frames.get(path)!;
-    const sample = frame.sample(poseOf(path), active, raw, (target, bone, transform) => {
+    const sample = frame.sample(poseOf(path), active, poseOf, (target, bone, transform) => {
       poseOf(target).setGlobalPose(bone, transform);
       signalled.add(target);
     });
     if (sample.drawn.didWrite) {
+      for (const rider of frame.retainedRiders) {
+        held.set(rider, sample);
+        publish?.(rider, sample);
+      }
       for (const path of frame.notifications) pending.add(path);
     }
     return sample;
   };
-  type Publish = (path: string, value: BoneTransport) => void;
   const forTarget = (path: string, local: RelayLocal) => {
     const release = !local.correction && mixer?.present(path);
     return release ? { ...local, release } : local;
@@ -143,7 +148,7 @@ function playAttachments(
     let changed = false;
     for (const [path, before] of dirty) {
       const last = held.get(path);
-      const next = update(path);
+      const next = update(path, publish);
       if (
         !last ||
         !next.drawn.samePose(last.drawn) ||
@@ -189,10 +194,15 @@ function playAttachments(
         returnPass = returning;
         if (mixer) plan.relays?.sampleTargets(mixer.read, pending);
         advance();
-        for (const path of frames.keys()) {
+        // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
+        tracked.length = 0;
+        for (const [path, frame] of frames) {
           const raw = out.get(path);
-          if (raw && !('drawn' in raw) && !('correction' in raw)) held.set(path, update(path, raw));
+          if (!raw || 'drawn' in raw || 'correction' in raw) continue;
+          frame.applyTracks(raw, poseOf(path));
+          tracked.push(path);
         }
+        for (const path of tracked) held.set(path, update(path));
       }
       for (const [path, sample] of held) out.set(path, sample);
       if (plan.relays) {

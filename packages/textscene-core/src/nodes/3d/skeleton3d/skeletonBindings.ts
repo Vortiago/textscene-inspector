@@ -209,7 +209,7 @@ function makePosed(
     if (pose !== preparedFor) {
       preparedFor = pose;
       if (frame) {
-        sample = pose ? frame.sample(frame.filePose(), new Map(), pose) : undefined;
+        sample = pose ? frame.sample(frame.applyTracks(pose), new Map()) : undefined;
       } else {
         poseUnder(
           poses,

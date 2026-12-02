@@ -162,3 +162,36 @@ it.each([
   );
   scene.dispose();
 });
+
+it('resamples an inherited index after a later instance changes the rest pose', async () => {
+  const base = passiveRig.replace('6, 0, 0', '3, 0, 0').replace('bone_idx = 0\n', '') + drivenRig;
+  const middle = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://base.tscn" id="Base"]
+[node name="Root" instance=ExtResource("Base")]
+[node name="Seat" parent="Passive" index="0"]
+bone_idx = 0
+`;
+  const outer = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://middle.tscn" id="Base"]
+[node name="Root" instance=ExtResource("Base")]
+[node name="Passive" parent="." index="0"]
+bones/0/position = Vector3(17,0,0)
+`;
+  const files = new Map([
+    ['res://base.tscn', base],
+    ['res://middle.tscn', middle],
+  ]);
+  const provider: ResourceProvider = { loadResource: async (path) => files.get(path) ?? null };
+  for (const [layer, x] of [
+    ['', 3],
+    ['bones/0/rest = Transform3D(1,0,0,0,1,0,0,0,1,37,0,0)\nshow_rest_only = true\n', 37],
+  ] as const) {
+    const scene = openScene({ source: outer + layer, provider, rootScenePath: MAIN });
+    await vi.waitFor(async () =>
+      expect(await scene.getNode('Passive/Seat').get('transform')).toEqual(
+        variant(`Transform3D(1,0,0,0,1,0,0,0,1,${x},0,0)`)
+      )
+    );
+    scene.dispose();
+  }
+});

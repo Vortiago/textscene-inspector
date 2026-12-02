@@ -26,7 +26,9 @@ An unbound attachment keeps its own transform.
 An external attachment can bind before its skeleton enters the tree. Each skeleton signals after
 its children enter. A listener uses its skeleton's position when it receives the signal
 (`bone_attachment_3d.cpp:299-311`, `skeleton_3d.cpp:296-301,347`). A modifier that copies a node
-reads the position its attachment has at that update.
+reads the position its attachment has at that update. Instance setters can leave the listener on
+its earlier skeleton. On playback, that signal reads the current bone of the addressed skeleton
+(`bone_attachment_3d.cpp:242-263,294-311`).
 
 With `override_pose` on, the attachment writes its transform to the bone. An external attachment first
 converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`). The default paused

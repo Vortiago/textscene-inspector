@@ -72,7 +72,7 @@ does added 3,000 B.
   fails when they hold a module loaded only on demand, that is a dynamic `import()` target or a
   module no static import from the entry reaches. The web previewer job checks this for the dev
   edition, and `pnpm build:pages` checks it for the public edition. Only the public edition also
-  fails over a gzipped ceiling, 1,317,364 B, which a change raises by its measured growth as above.
+  fails over a gzipped ceiling, 1,318,211 B, which a change raises by its measured growth as above.
   The 2D pan and zoom with no scene render and the scene-render count added 62 B to it, and the
   2D light pass that keeps its buffers while its inputs hold (ADR-0095) added 502 B, and its review fixes 543 B.
   Replaying instanced BoneAttachment3D setters and retaining the bone poses they read adds 3,072 B.
@@ -86,5 +86,8 @@ does added 3,000 B.
   Porting `find_children` and moving the controls help onto the view added 1,677 B, from 1,314,686 B to 1,316,363 B.
   Moving the shared helpers into `@textscene/utils` splits the first paint into more chunks and added 912 B, from 1,315,784 B to 1,316,696 B.
   Opening each scene of a project at the editor pose it was left at, and the camera node's `treeEntered` and `observe`, added 1,460 B, from main's measured 1,315,904 B to 1,317,364 B.
+  Sharing the seated transform and its skeleton signal between the renderer and scene API added 847 B, from 1,317,364 B to 1,318,211 B.
+  A retargeted rider needs playback frames only for its emitter and the skeleton it reads.
+  The fixture with twenty unrelated rigs keeps two frames instead of twenty-two.
   The dev first paint holds the generated fixture manifest, which grows with each fixture. The three.js chunk holds only the three.js build, so
   the addons a dynamic `import()` reaches stay out of it.

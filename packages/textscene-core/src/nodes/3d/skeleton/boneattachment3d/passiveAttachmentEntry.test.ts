@@ -6,6 +6,8 @@ import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
 import '../copytransformmodifier3d/index.r3f';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import { attachmentBindings } from './attachmentBindings';
+import { attachmentClips, attachmentsForClip, playbackFrames } from './attachmentPlayback';
+import type { BoneTransport } from '../../skeleton3d/poseSample';
 
 const root = `[gd_scene format=3]
 [node name="Root" type="Node3D"]
@@ -97,11 +99,11 @@ remote_path = NodePath("../${target}")
   expect(seat.global.origin.x).toBe(world);
 });
 
-it('reads the addressed skeleton on the signal retained by instance setters', () => {
-  const base = `[gd_scene format=3]
+const staleBase = `[gd_scene format=3]
 [node name="Root" type="Node3D"]
 [node name="A" type="Skeleton3D" parent="."]
 bones/0/name = "b0"
+bones/0/position = Vector3(2,0,0)
 [node name="Seat" type="BoneAttachment3D" parent="A"]
 external_skeleton = NodePath("..")
 bone_idx = 0
@@ -118,14 +120,15 @@ settings/0/reference_bone_name = "b1"
 settings/0/copy = 1
 settings/0/relative = false
 `;
-  const instance = `[gd_scene format=3]
+const staleInstance = `[gd_scene format=3]
 [ext_resource type="PackedScene" path="res://stale-base.tscn" id="Base"]
 [node name="Root" instance=ExtResource("Base")]
 [node name="Seat" parent="A" index="0"]
 use_external_skeleton = true
 external_skeleton = NodePath("../../B")
 `;
-  const tree = liveTreeOfText(instance, { 'res://stale-base.tscn': base });
+it('reads the addressed skeleton on the signal retained by instance setters', () => {
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': staleBase });
   expect(runPass(seatBoneAttachments, tree).get('Root/A/Seat')!.localUnder(null).origin.x).toBe(4);
 });
 
@@ -137,4 +140,65 @@ it('lets a modifier read the identity pose of an out-of-range passive bone', () 
   const seats = runPass(seatBoneAttachments, liveTreeOfText(source));
   expect(seats.get('Root/Source/Handle')!.localUnder(null).origin.x).toBe(0);
   expect(seats.get('Root/CopyRig/Copied')!.localUnder(null).origin.x).toBe(0);
+});
+
+function riderPositions(tree: ReturnType<typeof liveTreeOfText>, tracks: readonly string[]) {
+  const seat = runPass(seatBoneAttachments, tree).get('Root/A/Seat')!;
+  const frames = attachmentsForClip(runPass(playbackFrames, tree), new Set(tracks.map((n) => 'Root/' + n)));
+  const clip = attachmentClips({
+    name: 'move',
+    sample(time, out) {
+      for (const name of tracks) {
+        const x = (name === 'A' ? 9 : 23) + 10 * time;
+        out.set('Root/' + name, new Map([['b0', { position: [{ x, y: 0, z: 0 }] }]]));
+      }
+    },
+  })(frames);
+  return [0.1, 0.3].map((time) => {
+    const out = new Map<string, BoneTransport>();
+    clip.sample(time, out, false);
+    const sample = out.get(seat.posePath);
+    if (sample && 'correction' in sample) throw new Error('Expected a bone sample');
+    return seat.localUnder(sample ?? null).origin.x;
+  });
+}
+
+it.each([
+  [['B'], [4, 4], [2, 2]],
+  [['A'], [4, 4], [2, 2]],
+  [
+    ['A', 'B'],
+    [24, 26],
+    [10, 12],
+  ],
+  [
+    ['B', 'A'],
+    [24, 26],
+    [10, 12],
+  ],
+] as const)('rides only the retained signal when the clip tracks %j', (tracks, external, parented) => {
+  const toExternal = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': staleBase });
+  expect(riderPositions(toExternal, tracks)).toEqual(external);
+
+  const toParent = liveTreeOfText(staleInstance.replace('stale-base', 'middle').replace('true', 'false'), {
+    'res://middle.tscn': staleInstance,
+    'res://stale-base.tscn': staleBase
+      .split('[node name="Copy"')[0]!
+      .replace('NodePath("..")', 'NodePath("../../B")'),
+  });
+  expect(riderPositions(toParent, tracks)).toEqual(parented);
+});
+
+it('projects only the two rigs joined by a retained signal in a driver-free scene', () => {
+  const unrelated = Array.from(
+    { length: 20 },
+    (_, i) =>
+      `[node name="Other${i}" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+[node name="Rider" type="BoneAttachment3D" parent="Other${i}"]
+bone_idx = 0
+`
+  ).join('');
+  const tree = liveTreeOfText(staleInstance + unrelated, { 'res://stale-base.tscn': staleBase });
+  expect([...runPass(playbackFrames, tree).keys()].sort()).toEqual(['Root/A', 'Root/B']);
 });

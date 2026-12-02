@@ -45,7 +45,6 @@ interface Connection {
   bone: number;
   order: number;
   otherTarget?: string;
-  addressedPose?: BonePoses;
   processMode: number;
   write?: (placed: PatchLookup) => Transform3D;
   local: (pose: Transform3D, placed: PatchLookup) => Transform3D;
@@ -57,11 +56,14 @@ export interface CarriedDriver {
   write(pose: BonePoses, seats: NodePatches): void;
 }
 
+type ReadOther = (path: string) => BonePoses;
 type WriteOther = (path: string, bone: number, transform: Transform3D) => void;
 
 export interface AttachmentFrame {
   playbackInputs(): unknown;
   otherTargets: readonly string[];
+  retainedRiders: readonly string[];
+  applyTracks(raw: AnimatedPose, persistent?: BonePoses): BonePoses;
   filePose(): BonePoses;
   carried: readonly CarriedDriver[];
   notifications: readonly string[];
@@ -71,7 +73,7 @@ export interface AttachmentFrame {
   sample(
     persistent: BonePoses,
     active: Map<string, NodePatch>,
-    raw?: AnimatedPose,
+    readOther?: ReadOther,
     writeOther?: WriteOther
   ): SampledSkeleton;
   drawn: BonePoses;
@@ -124,7 +126,7 @@ function connectionFor(
 }
 
 function ride(connection: Connection, pose: BonePoses, seats: Map<string, NodePatch>, placed: PatchLookup) {
-  const global = (connection.addressedPose ?? pose).globalPose(connection.bone);
+  const global = pose.globalPose(connection.bone);
   seats.set(connection.path, { transform: connection.local(global, placed) });
 }
 
@@ -135,6 +137,7 @@ function dispatch(
   seats: Map<string, NodePatch>,
   placed: PatchLookup,
   phase: 'entry' | 'paused' | 'playing',
+  readOther: ReadOther,
   onPausedRide?: (connection: Connection) => void,
   persist?: (bone: number, transform: Transform3D) => void,
   writeOther?: WriteOther
@@ -156,7 +159,7 @@ function dispatch(
         persist?.(connection.bone, target);
       }
     } else {
-      ride(connection, pose, seats, placed);
+      ride(connection, connection.otherTarget ? readOther(connection.otherTarget) : pose, seats, placed);
       onPausedRide?.(connection);
     }
   }
@@ -166,6 +169,7 @@ interface Rig {
   link: LiveLink;
   loaded: LoadedSkeletonPose;
   connections: Connection[];
+  retainedSignal?: boolean;
   drawn?: BonePoses;
   modifiers?: Modifiers;
 }
@@ -199,12 +203,13 @@ export function writeAttachmentPoses(
   // A modifier on a driven rig can read a follower in a different branch.
   const modifiersAt = perObject((link: LiveLink) => modifierNodesOf(link, tree));
   let externalDriver = false;
-  for (const [path, { heldLocal }] of bindings) {
-    if (heldLocal) seats.set(path, { transform: heldLocal });
+  const replays = (skeleton: LiveLink | null) => order.readsScene || (skeleton && driven.has(skeleton.path));
+  for (const [path, { heldLocal, skeleton }] of bindings) {
+    if (heldLocal && replays(skeleton)) seats.set(path, { transform: heldLocal });
   }
   for (const [path, binding] of bindings) {
     const { skeleton } = binding;
-    if (!skeleton || (!order.readsScene && !driven.has(skeleton.path))) continue;
+    if (!skeleton || !replays(skeleton)) continue;
     const loaded = rigAt(skeleton);
     const bone = typeof binding.bone === 'string' ? loaded.findBone(binding.bone) : binding.bone;
     if (bone < 0 || (binding.overridePose && loaded.nameAt(bone) === undefined)) continue;
@@ -216,12 +221,11 @@ export function writeAttachmentPoses(
     if (!binding.boundBeforeEntry || binding.emitters?.has(skeleton)) rig.connections.push(connection);
     if (binding.emitters) {
       for (const [emitter, order] of binding.emitters) {
-        if (emitter.path !== skeleton.path)
-          rigFor(emitter).connections.push(
-            write
-              ? { ...connection, order, otherTarget: skeleton.path }
-              : { ...connection, order, addressedPose: loaded.poses }
-          );
+        if (emitter === skeleton) continue;
+        const source = rigFor(emitter);
+        source.retainedSignal = true;
+        rig.retainedSignal = true;
+        source.connections.push({ ...connection, order, otherTarget: skeleton.path });
       }
     }
     if (write) {
@@ -264,6 +268,7 @@ export function writeAttachmentPoses(
   });
   const pending = new Set(relays?.entered ?? drivers.keys());
   const signalled = new Set<Rig>();
+  const filePoseOf: ReadOther = (path) => rigs.get(path)!.loaded.poses;
   const writeOther: WriteOther = (path, bone, transform) => {
     const other = rigs.get(path)!;
     other.loaded.setGlobalPose(bone, transform);
@@ -280,6 +285,7 @@ export function writeAttachmentPoses(
       seats,
       placed,
       phase,
+      filePoseOf,
       (connection) => {
         for (const path of notificationsOf(connection)) pending.add(path);
       },
@@ -362,17 +368,19 @@ export function writeAttachmentPoses(
   const sampledModifiers = new Map<string, Modifiers>();
   const affectedSeats = new Map<string, NodePatch>();
   for (const rig of rigs.values()) {
-    if (!driven.size) {
+    if (!driven.size && !rig.retainedSignal) {
       if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
       continue;
     }
     const nodes = modifiersAt(rig.link);
-    const notifications = rig.connections.filter((c) => !c.write).flatMap(notificationsOf);
+    const riders = rig.connections.filter((c) => !c.write);
+    const notifications = riders.flatMap(notificationsOf);
     const route = relays?.route(notifications);
     const carried = (route?.drivers ?? notifications).map((path) => drivers.get(path)!);
     if (driven.has(rig.link.path) || carried.length) {
-      for (const c of rig.connections) if (!c.write) affectedSeats.set(c.path, seats.get(c.path)!);
+      for (const rider of riders) affectedSeats.set(rider.path, seats.get(rider.path)!);
     }
+    const filePose = () => rig.loaded.afterModifiers([]);
     let inputs: unknown;
     frames.set(rig.link.path, {
       playbackInputs() {
@@ -412,6 +420,7 @@ export function writeAttachmentPoses(
           route?.sources.map((path) => [path, tree.at(path)!.step.node.properties]),
           this.relayTargets,
           this.relayObservers,
+          this.retainedRiders,
           reads,
           [...transforms],
         ];
@@ -420,15 +429,19 @@ export function writeAttachmentPoses(
       drawn: rig.drawn!,
       modifiers: rig.modifiers!,
       seats,
-      filePose: () => rig.loaded.afterModifiers([]),
+      filePose,
+      retainedRiders: riders.flatMap((c) => bindings.get(c.path)!.signalPath ?? []),
       otherTargets: rig.connections.flatMap((connection) => connection.otherTarget ?? []),
       notifications,
       carried,
       relayTargets: route?.targets ?? [],
       relayObservers: route?.observers ?? [],
       relays,
-      sample(persistent, active, raw, writeOther) {
-        if (raw) boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
+      applyTracks(raw, persistent = filePose()) {
+        boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
+        return persistent;
+      },
+      sample(persistent, active, readOther = filePoseOf, writeOther) {
         const poses = persistent.copy();
         const sampled = layeredPatches(placed, active);
         const modifiers = this.modifiers.reads.length
@@ -442,6 +455,7 @@ export function writeAttachmentPoses(
             active,
             sampled,
             'playing',
+            readOther,
             undefined,
             nodes.length ? undefined : (bone, target) => persistent.setGlobalPose(bone, target),
             writeOther
@@ -449,9 +463,9 @@ export function writeAttachmentPoses(
         }
         persistent.didWrite = false;
         const locals = new Map<string, Transform3D>();
-        for (const connection of rig.connections) {
-          const local = sampled.get(connection.path)?.transform;
-          if (!connection.write && local) locals.set(connection.path, local as Transform3D);
+        for (const { path } of riders) {
+          const local = sampled.get(path)?.transform;
+          if (local) locals.set(path, local as Transform3D);
         }
         return { drawn: poses, locals };
       },

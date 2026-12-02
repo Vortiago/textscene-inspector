@@ -19,6 +19,7 @@ export interface AttachmentBinding {
   external: boolean;
   heldLocal?: Transform3D;
   boundBeforeEntry: boolean;
+  signalPath?: string;
   emitters?: ReadonlyMap<LiveLink, number>;
 }
 
@@ -101,6 +102,12 @@ class Attachment {
       heldLocal: this.heldLocal,
       boundBeforeEntry: this.bound,
       emitters: this.emitters,
+      signalPath:
+        !this.state.overridePose &&
+        this.emitters &&
+        [...this.emitters.keys()].some((link) => link !== skeleton)
+          ? this.link.path
+          : undefined,
     };
   }
 
@@ -206,18 +213,18 @@ export function loadAttachments(
   for (const step of pending) step.apply();
   const bindings = new Map<string, AttachmentBinding>();
   const driven = new Set<string>();
-  let hasExternal = false;
+  let crossesRigs = false;
   for (const [path, target] of attachments) {
     const binding = target.result();
     bindings.set(path, binding);
-    hasExternal ||= binding.external && !!binding.skeleton;
+    crossesRigs ||= !!binding.signalPath || (binding.external && !!binding.skeleton);
     if (!binding.overridePose || !binding.skeleton) continue;
     const rig = rigAt(binding.skeleton);
     if (typeof binding.bone === 'string') binding.bone = rig.findBone(binding.bone);
     if (rig.nameAt(binding.bone) === undefined) continue;
     driven.add(binding.skeleton.path);
   }
-  const readsScene = hasExternal || modified.size > 0 || !!prepareRelays;
+  const readsScene = crossesRigs || modified.size > 0 || !!prepareRelays;
   const updates =
     driven.size || (bindings.size && readsScene)
       ? writeAttachmentPoses(

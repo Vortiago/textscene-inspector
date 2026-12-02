@@ -155,7 +155,7 @@ describe('the seat of a parented BoneAttachment3D', () => {
   it('rides bone_idx, which wins over bone_name', () => {
     const seat = seatAt(parentedScene('bone_idx = 1\nbone_name = "b0"\n'), 'Root/Skeleton3D/Seat')!;
 
-    expect(seat.skeletonPath).toBe('Root/Skeleton3D');
+    expect(seat.posePath).toBe('Root/Skeleton3D');
     expect(seat.bone).toBe(1);
     // b1's global pose composes under b0's identity: (0.5, 2.5, 0), turned by its own pose.
     expectGlobal(seat, 1, 1.5, 4.5, 3);
@@ -272,7 +272,7 @@ describe('the seat of an external BoneAttachment3D', () => {
   it('composes the skeleton global with the bone pose, under its own parent', () => {
     const seat = seatAt(holderScene('bone_idx = 1\n'), 'Root/Holder/Ext')!;
 
-    expect(seat.skeletonPath).toBe('Root/Skeleton3D');
+    expect(seat.posePath).toBe('Root/Skeleton3D');
     expect(seat.bone).toBe(1);
     // The skeleton's (1, 2, 3) composes with b1's (0.5, 2.5, 0): (1.5, 4.5, 3), at a quarter turn.
     expectGlobal(seat, 1, 1.5, 4.5, 3);
