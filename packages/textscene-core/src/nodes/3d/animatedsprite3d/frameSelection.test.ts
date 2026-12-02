@@ -23,13 +23,21 @@ describe('selectedFrameTexture', () => {
   });
 
   it('takes the first animation when the frames lack the default', () => {
-    const frames = new Map([animation('run', ['ExtResource("r0")'])]);
+    const frames = new Map([
+      animation('run', ['ExtResource("r0")']),
+      animation('idle', ['ExtResource("i0")']),
+    ]);
     expect(selectedFrameTexture({ sprite_frames: SPRITE_FRAMES }, frames)).toBe('ExtResource("r0")');
   });
 
   it('clamps a frame past the animation’s end to its last', () => {
     const raw = { sprite_frames: SPRITE_FRAMES, frame: '9' };
     expect(selectedFrameTexture(raw, FRAMES)).toBe('ExtResource("d1")');
+  });
+
+  it('clamps a negative frame to the first', () => {
+    const raw = { sprite_frames: SPRITE_FRAMES, frame: '-1' };
+    expect(selectedFrameTexture(raw, FRAMES)).toBe('ExtResource("d0")');
   });
 
   it('ignores a frame set before the SpriteFrames', () => {

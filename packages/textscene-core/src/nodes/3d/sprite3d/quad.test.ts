@@ -7,7 +7,7 @@ import {
   spriteQuadRect,
   writeSpriteQuadColour,
   writeSpriteQuadUvs,
-} from './quad';
+} from '../sprites/shared/quad';
 import { Vector3Axis } from '../../../godot/math/vector3Axis';
 import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
 

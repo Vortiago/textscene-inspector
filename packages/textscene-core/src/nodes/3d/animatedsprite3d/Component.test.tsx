@@ -1,0 +1,148 @@
+import * as THREE from 'three';
+import ReactThreeTestRenderer, { act } from '@react-three/test-renderer';
+import { describe, expect, it } from 'vitest';
+import { parseTresFile } from '../../../parser/parsedResource';
+import { heading } from '../../../parser/testing/parserKit';
+import { subResource } from '../../../testing/subResource';
+import type { TscnNode } from '../../../parser/types';
+import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { registeredComponent } from '../../../r3f/testing/registeredComponent';
+import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
+import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
+import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import { findMesh } from '../testing/reactThreeTestInstance';
+import { quadUvWindow } from '../sprite3d/testing/quadUvWindow';
+import { parseAnimatedSprite3D } from './parser';
+import './index.r3f';
+
+const AnimatedSprite3D = registeredComponent('AnimatedSprite3D');
+const TEXTURE_PATH = 'res://coin.png';
+const ATLAS_PATH = 'res://sheet.png';
+const FRAMES_PATH = 'res://walk.tres';
+const FRAMES = subResource('SpriteFrames', 'frames', {
+  animations: `[{"frames": [
+    {"texture": ExtResource("coin"), "duration": 1.0},
+    {"texture": SubResource("cell"), "duration": 1.0},
+    {"texture": SubResource("viewport"), "duration": 1.0}
+  ], "loop": true, "name": &"default", "speed": 5.0}]`,
+});
+const CELL = subResource('AtlasTexture', 'cell', {
+  atlas: 'ExtResource("sheet")',
+  region: 'Rect2(32, 0, 32, 64)',
+  margin: 'Rect2(8, 4, 16, 12)',
+});
+const VIEWPORT = subResource('ViewportTexture', 'viewport', {});
+const EXTERNAL = [
+  { id: 'coin', type: 'Texture2D', path: TEXTURE_PATH },
+  { id: 'sheet', type: 'Texture2D', path: ATLAS_PATH },
+  { id: 'walk', type: 'SpriteFrames', path: FRAMES_PATH },
+];
+
+async function renderSprite(rawProperties: Record<string, string>, fake = createFakeResourceLoader()) {
+  const node: TscnNode = {
+    name: 'Coin',
+    type: 'AnimatedSprite3D',
+    rawProperties,
+    children: [],
+    properties: parseAnimatedSprite3D(heading('AnimatedSprite3D', { name: 'Coin' }), rawProperties),
+  };
+  return ReactThreeTestRenderer.create(
+    <ResourceLoaderProvider loader={fake.loader}>
+      <SceneResourcesProvider internalResources={[CELL, VIEWPORT, FRAMES]} externalResources={EXTERNAL}>
+        <AnimatedSprite3D node={node}>
+          <group name="Child" />
+        </AnimatedSprite3D>
+      </SceneResourcesProvider>
+    </ResourceLoaderProvider>
+  );
+}
+
+const spriteFrames = { sprite_frames: 'SubResource("frames")' };
+
+function loadFrame() {
+  const fake = createFakeResourceLoader();
+  fake.textures.seed(TEXTURE_PATH, new THREE.Texture({ width: 32, height: 16 }));
+  return fake;
+}
+
+describe('<AnimatedSprite3D>', () => {
+  it('sizes the quad from the frame texture and pixel_size', async () => {
+    const renderer = await renderSprite({ ...spriteFrames, pixel_size: '0.1' }, loadFrame());
+    const { geometry } = findMesh(renderer.scene);
+    geometry.computeBoundingBox();
+    const size = geometry.boundingBox!.getSize(new THREE.Vector3());
+    expect(size.x).toBeCloseTo(3.2);
+    expect(size.y).toBeCloseTo(1.6);
+    expect(size.z).toBe(0);
+  });
+
+  it('mounts the children of a node whose animation is absent', async () => {
+    const renderer = await renderSprite({ ...spriteFrames, animation: '&"missing"' }, loadFrame());
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    expect(renderer.scene.findByProps({ name: 'Child' })).toBeDefined();
+  });
+
+  it('draws no quad with no SpriteFrames', async () => {
+    const renderer = await renderSprite({});
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+
+  it('draws no quad for a frame texture with zero size', async () => {
+    const renderer = await renderSprite({ ...spriteFrames, frame: '2' });
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+
+  it('draws the frame when a pending texture arrives', async () => {
+    const fake = createFakeResourceLoader();
+    const renderer = await renderSprite(spriteFrames, fake);
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+    await act(async () => {
+      fake.textures._resolve(TEXTURE_PATH, new THREE.Texture({ width: 32, height: 16 }));
+    });
+    expect(findMesh(renderer.scene).name).toBe('Coin');
+  });
+
+  it('resolves a frame against its SpriteFrames file even when the scene uses the same ID', async () => {
+    const resource = parseTresFile(`[gd_resource type="SpriteFrames" format=3]
+[ext_resource type="Texture2D" path="res://other-coin.png" id="coin"]
+[resource]
+animations = [{"frames": [{"duration": 1.0, "texture": ExtResource("coin")}], "loop": true, "name": &"default", "speed": 5.0}]
+`);
+    const fake = loadFrame();
+    const texture = new THREE.Texture({ width: 64, height: 32 });
+    fake.resources.seed(FRAMES_PATH, resource);
+    fake.textures.seed('res://other-coin.png', texture);
+    const renderer = await renderSprite({ sprite_frames: 'ExtResource("walk")' }, fake);
+    await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
+
+    const material = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
+    expect(material.map?.source).toBe(texture.source);
+  });
+
+  it('mirrors the U coordinates with flip_h', async () => {
+    const renderer = await renderSprite({ ...spriteFrames, flip_h: 'true' }, loadFrame());
+    expect(quadUvWindow(findMesh(renderer.scene).geometry)).toEqual({
+      offset: { x: 1, y: 0 },
+      repeat: { x: -1, y: 1 },
+    });
+  });
+
+  it('sets the material colour from the node modulate', async () => {
+    const renderer = await renderSprite({ ...spriteFrames, modulate: 'Color(1, 0.5, 0, 1)' }, loadFrame());
+    await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
+    const material = findMesh(renderer.scene).material as THREE.MeshBasicMaterial;
+    expect(material.color.getHexString()).toBe('ff8000');
+  });
+
+  it('draws the whole AtlasTexture region in the sheet UVs', async () => {
+    const size = 64;
+    const fake = createFakeResourceLoader();
+    const atlas = new THREE.DataTexture(new Uint8Array(size * size * 4), size, size, THREE.RGBAFormat);
+    fake.textures.seed(ATLAS_PATH, atlas);
+    const renderer = await renderSprite({ ...spriteFrames, frame: '1' }, fake);
+    expect(quadUvWindow(findMesh(renderer.scene).geometry)).toEqual({
+      offset: { x: 0.5, y: 0 },
+      repeat: { x: 0.5, y: 1 },
+    });
+  });
+});

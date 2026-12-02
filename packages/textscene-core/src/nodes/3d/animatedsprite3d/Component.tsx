@@ -1,0 +1,30 @@
+import { useMemo } from 'react';
+import { EMPTY_AABB } from '../../../godot/math/aabb';
+import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
+import { WHOLE_FRAME } from '../../../r3f/spriteFrame';
+import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
+import { SpriteBase3DQuad } from '../sprites/shared/SpriteBase3DQuad';
+import { selectedFrameTexture } from './frameSelection';
+import type { AnimatedSprite3DProperties } from './types';
+
+export function AnimatedSprite3D({ node, children }: NodeComponentProps) {
+  const { rawProperties } = node;
+  const { spriteFrames, status } = useSpriteFrames(rawProperties.sprite_frames);
+  const animations = spriteFrames?.animations ?? null;
+  const frameReference = useMemo(
+    () => selectedFrameTexture(rawProperties, animations),
+    [rawProperties, animations]
+  );
+  const textureReference = useFrameReference(spriteFrames, frameReference);
+  return (
+    <SpriteBase3DQuad
+      name={node.name}
+      properties={node.properties as AnimatedSprite3DProperties}
+      textureReference={textureReference}
+      frameProps={WHOLE_FRAME}
+      emptyFrameAabb={status === 'pending' ? null : EMPTY_AABB}
+    >
+      {children}
+    </SpriteBase3DQuad>
+  );
+}

@@ -4,6 +4,7 @@
  * that lacks the animation picks its first, and `frame` clamps to the animation it lands on.
  */
 
+import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation';
 import { holdsResource } from '../../../godot/scene/resourceLiteral';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import { unquoteLiteral } from '../../../parser/utils';
@@ -11,12 +12,9 @@ import type { SpriteFramesAnimation } from '../../../resources/textures/spritefr
 
 type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
 
-/** `AnimatedSprite3D()` starts on the animation named `default` (`sprite_3d.h:234`). */
-const DEFAULT_ANIMATION = 'default';
-
 class AnimatedSpriteState {
   frames: Animations | null = null;
-  animation = DEFAULT_ANIMATION;
+  animation = DEFAULT_ANIMATION_NAME;
   frame = 0;
 
   setSpriteFrames(frames: Animations | null): void {

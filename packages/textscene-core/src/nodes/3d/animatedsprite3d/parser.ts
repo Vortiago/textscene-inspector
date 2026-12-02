@@ -1,8 +1,6 @@
-/** AnimatedSprite3D parser: the GeometryInstance3D base and the SpriteBase3D quad placement. */
-
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseGeometryInstance3D } from '../geometryinstance3d/parser';
-import { parseSpriteQuad } from '../sprite3d/quadParser';
+import { parseSpriteBase3D } from '../sprites/shared/baseParser';
 import type { AnimatedSprite3DProperties } from './types';
 
 export function parseAnimatedSprite3D(
@@ -11,6 +9,6 @@ export function parseAnimatedSprite3D(
 ): AnimatedSprite3DProperties {
   return {
     ...parseGeometryInstance3D(heading, properties),
-    ...parseSpriteQuad(properties, 'AnimatedSprite3D'),
+    ...parseSpriteBase3D(properties, 'AnimatedSprite3D'),
   };
 }

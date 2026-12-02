@@ -8,11 +8,9 @@
 import { createContext, useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { TscnNode } from '../parser/types.js';
+import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { multiplyModulate, WHITE_MODULATE } from './canvasItemModulate.js';
 import type { Rgba } from '../godot/math/math.js';
-
-/** The `SpriteBase3D` subclasses (`sprite_3d.h:36`): `cast_to<SpriteBase3D>` in type-name terms. */
-const SPRITE_BASE_3D_TYPES: ReadonlySet<string> = new Set(['Sprite3D']);
 
 /** The immediate parent's accumulation, white unless that parent is a SpriteBase3D. */
 const ParentColorAccumContext = createContext<Rgba>(WHITE_MODULATE);
@@ -38,7 +36,9 @@ export function SpriteBase3DChildAccum({ node, children }: { node: TscnNode; chi
   const modulate = (node.properties as { modulate?: Rgba }).modulate;
   const value = useMemo(
     () =>
-      SPRITE_BASE_3D_TYPES.has(node.type) && modulate ? accumulate(parentAccum, modulate) : WHITE_MODULATE,
+      modulate && descendsFromClass(node.type, 'SpriteBase3D')
+        ? accumulate(parentAccum, modulate)
+        : WHITE_MODULATE,
     [node.type, modulate, parentAccum]
   );
   return <ParentColorAccumContext.Provider value={value}>{children}</ParentColorAccumContext.Provider>;
