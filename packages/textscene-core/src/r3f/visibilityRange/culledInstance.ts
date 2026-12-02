@@ -33,12 +33,18 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
   isVisible = true;
   links: VisibilityLinks = { path: null, parentPath: null, order: [], hasRange: false };
   range: VisibilityRange = NO_VISIBILITY_RANGE;
-  /** Whether its render instance has a geometry base (`godot/scene/geometryBase.ts`). */
+  /** The geometry base from the node properties and class rules, geometryBase.ts. */
   hasBase = false;
+  /** The base a drawing component resolves from a resource. */
+  resolvedBase: boolean | undefined;
   transparency = 0;
   customAabb: Aabb | null = null;
   placement = UNPLACED;
   private readonly surfaces = new Set<FadedSurface>();
+
+  private get hasGeometryBase(): boolean {
+    return this.resolvedBase ?? this.hasBase;
+  }
 
   /** Takes the node's data. A change of links hands the cull a new links object. */
   update(place: NodePlace, properties: GeometryInstance3DProperties): void {
@@ -54,14 +60,14 @@ export class CulledInstance implements VisibilityInstance, DrawnInstance, FadedS
    * indexes no instance without a base, so its box is never read.
    */
   get isPlaced(): boolean {
-    if (!this.hasBase) return true;
+    if (!this.hasGeometryBase) return true;
     if (!this.placement.nodeMatrixWorld(nodeMatrix)) return false;
     return this.customAabb !== null || this.placement.ownAabb(ownBox);
   }
 
   /** A base whose box has a surface (`renderer_scene_cull.cpp:1675-1681`), on a node visible in the tree. */
   get isIndexed(): boolean {
-    if (!this.hasBase || !this.placement.isVisibleInTree()) return false;
+    if (!this.hasGeometryBase || !this.placement.isVisibleInTree()) return false;
     if (this.customAabb) return hasSurface(this.customAabb.size);
     return this.placement.ownAabb(ownBox) && hasSurface(ownBox.getSize(ownSize));
   }
