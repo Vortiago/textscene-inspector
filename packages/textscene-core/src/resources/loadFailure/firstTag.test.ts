@@ -117,6 +117,13 @@ const CASES: FirstTagCase[] = [
     'A',
   ],
   [
+    'newer_and_refused_field.tscn',
+    '[node name="Root" type="Node2D" format=5 script=ExtResource(1)]\n' +
+      '[node name="Child" type="Sprite2D" parent="."]',
+    '@:1 - Parse Error: Expected string as argument for Resource().',
+    'Root[Child]',
+  ],
+  [
     'node_absent_newer_end.tscn',
     '[node name="Root" type="Node2D" format=5]',
     '@:1 - Parse Error: Saved with newer format version.',

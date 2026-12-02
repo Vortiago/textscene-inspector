@@ -7,6 +7,7 @@
 
 import { headerRefusalMessage, headingOrder } from './headingOrder.js';
 import {
+  FORMAT_VERSION,
   hasBody,
   isTextResourceHeader,
   missingField,
@@ -534,11 +535,11 @@ export class TscnParserCore {
         // Lint uses the section read for a headerless fragment, while the load failure uses the header read.
         if (headerless && sectionTag && !('error' in sectionTag)) {
           headings.refuseHeaderReading(refusal);
-          reportInvalidHeader(
-            headerRefusalMessage(sectionTag.name, 'unrecognized type'),
-            lineNumber,
-            errorColumn
-          );
+          if (observer?.onError) {
+            const format = readTagFormat(content, sectionTag.fields);
+            const reason = format !== null && format > FORMAT_VERSION ? 'newer format' : 'unrecognized type';
+            reportInvalidHeader(headerRefusalMessage(sectionTag.name, reason), lineNumber, errorColumn);
+          }
         } else {
           headings.refuse(refusal);
           if (readsHeader) {

@@ -27,6 +27,12 @@ describe('StrictTscnParser', () => {
       ],
       ['[gd_resource format=5]\n[resource]', 1, 1, 'Saved with newer format version'],
       ['[node name="A" instance=ExtResource(1)]', 1, 1, "Unrecognized file type 'node'"],
+      [
+        '[node name="Root" type="Node2D" format=5 script=ExtResource(1)]',
+        1,
+        1,
+        'Saved with newer format version',
+      ],
       ['[node name="Root"\n instance=ExtResource(1)]', 1, 1, "Unrecognized file type 'node'"],
       [
         '[node name="Root" instance=ExtResource(1) groups=[unknown]]',
