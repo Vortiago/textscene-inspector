@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clearToZero } from '../pipeline/clearToZero.js';
+import { filledBestFitNormals } from './bestFitNormals.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
@@ -45,6 +46,7 @@ export class NormalRoughnessBuffer {
   /** Draws the surfaces `camera` sees, over a clear to zero (render_forward_clustered.cpp:1916). */
   draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const surfaces = visibleSurfaces(scene, camera, (material) => this.drawOf(material) !== null);
+    filledBestFitNormals(renderer);
     drawOffscreen(renderer, () => {
       renderer.setRenderTarget(this.target);
       clearToZero(renderer);

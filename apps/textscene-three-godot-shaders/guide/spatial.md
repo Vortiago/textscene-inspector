@@ -5717,6 +5717,27 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-normal-roughness-texture-normals`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture;
+
+
+void fragment() {
+	ALBEDO = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0).xyz;
+	ALPHA = 1.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-normals-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-normals-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-normal-roughness-texture-size`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.

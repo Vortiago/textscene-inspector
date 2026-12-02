@@ -235,21 +235,21 @@ const NORMAL_ROUGHNESS_SCENES = [
       'vec4 read = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0);\n\tALBEDO = vec3(read.xy * 0.5 + 0.5, read.w);',
     rows: ['spatial.fragment.FRAGCOORD'],
   }),
+  normalRoughnessScene('spatial-normal-roughness-texture-minified', {
+    settings: ['filter_linear'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
+  }),
+  normalRoughnessScene('spatial-normal-roughness-texture-anisotropic', {
+    settings: ['filter_linear_mipmap_anisotropic'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
+  }),
   {
-    ...normalRoughnessScene('spatial-normal-roughness-texture-minified', {
-      settings: ['filter_linear'],
-      fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
+    // A see-through reader over the whole view, so every stored normal shows, the backdrop's away from the diagonal.
+    ...normalRoughnessScene('spatial-normal-roughness-texture-normals', {
+      fragment: 'ALBEDO = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0).xyz;\n\tALPHA = 1.0;',
+      backdrop: { ...ROUGH_BACKDROP, object: { ...TURNED_BACKDROP.object, rotation: [25, -65, 0] } },
     }),
-    // A normal blended with the cleared texel nears zero, where normalize turns a 1/255 filter step large.
-    knownPixels: 27,
-  },
-  {
-    ...normalRoughnessScene('spatial-normal-roughness-texture-anisotropic', {
-      settings: ['filter_linear_mipmap_anisotropic'],
-      fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
-    }),
-    // As the minified read: the cleared texel's blend nears the zero vector that the read normalizes.
-    knownPixels: 68,
+    object: { ...READER, scale: [6, 6, 1] },
   },
   normalRoughnessScene('spatial-normal-roughness-texture-size', {
     fragment: 'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
