@@ -3,6 +3,7 @@
 import { windowForCanvas } from '../preview/appContract.mjs';
 import { createCaptureContext } from '../preview/captureContext.mjs';
 import { openScene, settleCanvas } from '../preview/capture.mjs';
+import { applySceneWrites } from '../sceneWrites.mjs';
 
 /** Out past the opening pose and back past it, so the frames between draw poses on both sides. */
 const ORBIT_PATH = [
@@ -12,7 +13,7 @@ const ORBIT_PATH = [
 const ORBIT_MOVES_PER_LEG = 8;
 
 /** No frame on open: a fit would leave the pose Reset Camera returns to, and fit again on a resize. */
-export async function openLiveView(browser, baseUrl, fixture, canvas) {
+export async function openLiveView(browser, baseUrl, { fixture, hostCalls = [] }, canvas) {
   const context = await createCaptureContext(browser, {
     frameOnOpen: false,
     viewport: windowForCanvas(canvas),
@@ -20,6 +21,7 @@ export async function openLiveView(browser, baseUrl, fixture, canvas) {
   const page = await context.newPage();
   const { target, reason } = await openScene(page, baseUrl, fixture);
   if (!target) throw new Error(`open ${fixture}: ${reason}`);
+  await applySceneWrites(page, hostCalls);
   return {
     capture: () => settled(page, target),
     orbit: () => orbit(page, target),
@@ -29,8 +31,8 @@ export async function openLiveView(browser, baseUrl, fixture, canvas) {
   };
 }
 
-export async function captureFresh(browser, baseUrl, fixture, canvas) {
-  const view = await openLiveView(browser, baseUrl, fixture, canvas);
+export async function captureFresh(browser, baseUrl, scene, canvas) {
+  const view = await openLiveView(browser, baseUrl, scene, canvas);
   try {
     return await view.capture();
   } finally {

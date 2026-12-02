@@ -12,15 +12,16 @@ function blankPng({ width, height }) {
 }
 
 /** Runs `diffViews` with Godot and our capture stubbed to answer frames of the size each was asked for. */
-async function diffStubbed({ mode = '3d', checkLive = async () => [] } = {}) {
+async function diffStubbed({ mode = '3d', checkLive = async () => [], hostCalls, failingView } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'views-'));
   const asked = [];
   try {
     const rows = await diffViews(
       TARGET,
-      { frame: false, keep: false },
+      { frame: false, keep: false, hostCalls },
       {
         render: async ({ out, width, height, camera }) => {
+          if (failingView && out.includes(`@${failingView}.`)) throw new Error('Godot produced no image');
           await writeFile(out, blankPng({ width, height }));
           asked.push({ side: 'godot', width, height, camera });
           return { out, mode };
@@ -80,6 +81,28 @@ describe('diffViews', () => {
       label: 's fresh frames',
       failed: 'expected a scene that draws at the opening pose',
     });
+  });
+
+  it('keeps the other views when one view cannot render, and names the one that failed', async () => {
+    const { rows } = await diffStubbed({ failingView: 'behind' });
+    expect(rows.find(({ label }) => label === 's@behind')).toEqual({
+      label: 's@behind',
+      failed: 'Godot produced no image',
+    });
+    expect(rows.find(({ label }) => label === 's@above').changedPixels).toBe(0);
+  });
+
+  it('opens the fresh-frame checks on the scene with the same --set writes', async () => {
+    const hostCalls = [{ path: '/root/S', property: 'visible', text: 'false' }];
+    let asked = null;
+    await diffStubbed({
+      hostCalls,
+      checkLive: async (scene) => {
+        asked = scene;
+        return [];
+      },
+    });
+    expect(asked).toEqual({ fixture: 's.tscn', hostCalls });
   });
 
   it('stops after the first view of a scene that renders in 2D', async () => {

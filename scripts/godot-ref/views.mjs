@@ -15,10 +15,13 @@ export const VIEW_SIZES = [
 const OPENING = { xRot: 0.5, yRot: -0.5 };
 const ORBIT_DISTANCE = 4;
 
+/** Steep, and short of the pi/2 that Godot clamps `x_rot` to. */
+const ABOVE_X_ROT = 1.2;
+
 const VIEW_ANGLES = [
   { name: 'side', xRot: OPENING.xRot, yRot: OPENING.yRot + Math.PI / 2 },
   { name: 'behind', xRot: OPENING.xRot, yRot: OPENING.yRot + Math.PI },
-  { name: 'above', xRot: 1.2, yRot: OPENING.yRot },
+  { name: 'above', xRot: ABOVE_X_ROT, yRot: OPENING.yRot },
 ];
 
 /** node_3d_editor_plugin.cpp:664, about the origin. */
@@ -43,17 +46,16 @@ export async function diffViews(target, args, { checkLive = checkFreshFrames, ..
   if (first.mode !== '3d') {
     return [
       first,
-      { label: target.label, failed: `--views needs a 3D scene, got one that renders in ${first.mode}` },
+      {
+        label: target.label,
+        failed: `--views needs a 3D scene, got one that renders in ${first.mode ?? 'a mode Godot did not report'}`,
+      },
     ];
   }
   const rows = [first];
-  for (const { name, canvas, camera } of others) {
-    rows.push(
-      await diffOne({ ...target, label: `${target.label}@${name}` }, { ...args, canvas, camera }, deps)
-    );
-  }
+  for (const view of others) rows.push(await diffView(target, args, view, deps));
   try {
-    const checks = await checkLive(target.fixtureName);
+    const checks = await checkLive({ fixture: target.fixtureName, hostCalls: args.hostCalls });
     return [
       ...rows,
       ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
@@ -63,14 +65,24 @@ export async function diffViews(target, args, { checkLive = checkFreshFrames, ..
   }
 }
 
-function checkFreshFrames(fixture) {
+/** A view that cannot render is a `failed` row under its own label, so the other views stand. */
+async function diffView(target, args, { name, canvas, camera }, deps) {
+  const label = `${target.label}@${name}`;
+  try {
+    return await diffOne({ ...target, label }, { ...args, canvas, camera }, deps);
+  } catch (error) {
+    return { label, failed: error.message.split('\n')[0] };
+  }
+}
+
+function checkFreshFrames(scene) {
   return withPreviewBrowser(
     { ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser },
     async (browser, baseUrl) => {
-      const view = await openLiveView(browser, baseUrl, fixture, CANVAS_CAPTURE);
+      const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
       try {
         const orbit = await checkOrbit(view);
-        const fresh = (canvas) => captureFresh(browser, baseUrl, fixture, canvas);
+        const fresh = (canvas) => captureFresh(browser, baseUrl, scene, canvas);
         return [orbit, ...(await checkResize(view, VIEW_SIZES[0], fresh))];
       } finally {
         await view.close();
