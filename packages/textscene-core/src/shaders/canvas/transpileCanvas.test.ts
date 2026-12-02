@@ -46,6 +46,17 @@ describe('transpileCanvasItem', () => {
     ]);
   });
 
+  it("reads a lit rect draw's light indices from the draw, not from a varying of each instance", () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+    specialiseCanvasDraw(draw, { useLighting: true });
+
+    expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/varying_C\b(?!;)/);
+  });
+
+  it("leaves an attributes draw's light indices in its params, where Godot puts them", () => {
+    expect(transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes').itemLights).toBeNull();
+  });
+
   it('keeps the msdf and lcd bits of the packed word when it sets lighting', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     const packed = draw.specialisations.get('pso_sc_packed_0')!;

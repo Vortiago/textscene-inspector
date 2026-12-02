@@ -231,6 +231,7 @@ export function canvasShaderDraw(
     const transform = canvasTransformInto(world, object);
     const itemDraw = { transform, finalModulate, usesLinearColors, lights };
     for (const batch of batches) batch.writeColors(itemDraw);
+    for (const { draw } of variants.values()) draw.itemLights?.write(lights);
   };
   const writeLights = () => {
     const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);

@@ -17,9 +17,13 @@ Each lit fragment reads several `light_array` texels for each light on its item,
 - A render takes Godot's 256 lights (`renderer_canvas_render_rd.h:108`), or as many as one uniform block holds: 128 in WebGL 2's smallest block of 16 KiB.
 - Each slot of the block loads once a scope into a variable, as three holds a texel.
 - Every other storage buffer stays in the row texture of ADR-0093.
+- A rect or primitive draw reads its item's light indices from a one-slot uniform block of the draw, not from the instance's flat `varying_C` (`canvas.glsl:131, 339`). This departs from Godot's instanced layout, and follows Godot's own `params.lights` of a non-instanced draw (`canvas.glsl:54`). An attributes draw keeps `params.lights`.
+
+Godot's RD canvas batches the instances of several items in one draw, so each instance carries its lights. Each of our draws is one item, so every instance of a draw holds the same lights. An index that comes from a flat varying makes the compiler treat each `light_array` load as one gather for each pixel. With the index from a uniform, one full-screen Sprite2D under 15 lights on lavapipe, with one thread, takes 160 ms instead of 323 ms, against Godot's 161 ms. The translated dungeon takes 629 ms instead of 1,179 ms, against Godot's 627 ms. On llvmpipe through ANGLE's GL backend, the Sprite2D scene drops from about 250 ms to about 97 ms. On SwiftShader it saves 8%.
 
 ## Consequences
 
-- The lit canvas program reads one fragment sampler less: `canvasFit.test.ts` counts 11 of 16 samplers and 8 of 12 uniform blocks.
+- The lit canvas program reads one fragment sampler less: `canvasFit.test.ts` counts 11 of 16 samplers and 7 of 12 uniform blocks left to a material.
 - The light count follows the context, so the program key holds it.
+- A lit rect draw binds one more uniform block, which takes one of the 12 a fragment stage may read and uploads only when the item's lights change.
 - On a context whose uniform block holds less than 32 KiB, a render takes fewer lights than Godot's 256. The lights past them draw nothing.

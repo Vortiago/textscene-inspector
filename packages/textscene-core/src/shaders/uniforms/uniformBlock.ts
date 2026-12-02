@@ -128,12 +128,13 @@ export function bindBlocks(
 
 /** An element held in a variable where first read, as three holds a texel (r187 TextureNode.js:683-753). */
 class SlotRead extends Node {
-  constructor(private readonly element: Node) {
+  // Not `element`: the field would hide the `element` method a dynamic index of the slot calls.
+  constructor(private readonly loaded: Node) {
     super('uvec4');
   }
 
   override setup(): Node {
-    return heldInVariable(this.element);
+    return heldInVariable(this.loaded);
   }
 }
 
