@@ -6,20 +6,18 @@ import { perObject } from '../pipeline/perObject.js';
 /** A uniform block's words, which a GL buffer holds until they change. */
 export class BlockWords {
   readonly words: Uint32Array;
-  /** Moves at each write: a buffer uploaded at another version uploads again. */
+  /** Moves at each change: a buffer uploaded at another version uploads again. */
   version = 0;
 
   constructor(readonly slots: number) {
     this.words = new Uint32Array(slots * SLOT_WORDS);
   }
 
-  /** Writes `words` from the first slot, and zeros past them. */
-  write(words: Uint32Array): void {
-    if (words.length > this.words.length)
-      throw new Error(`expected at most ${this.words.length} words in the block, got ${words.length}`);
-    this.words.set(words);
-    this.words.fill(0, words.length);
-    this.version += 1;
+  /** Writes `bits` at word `index`, and answers whether the word changed. */
+  setWord(index: number, bits: number): boolean {
+    if (this.words[index] === bits) return false;
+    this.words[index] = bits;
+    return true;
   }
 }
 
@@ -35,7 +33,8 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   /** Written only by the nodes handler (`nodesHandler.ts`): the node's block names in each program built. */
   readonly namesIn = new WeakMap<WebGLProgram, readonly string[]>();
   /** The draw whose binding has run: the handler updates a node again when a draw changes program. */
-  private boundFor = { renderId: Number.NaN, program: null as WebGLProgram | null };
+  private boundRenderId = Number.NaN;
+  private boundProgram: WebGLProgram | null = null;
 
   /** The words each draw binds: none until a caller sets it. */
   wordsOf: BlockWordsOf = () => null;
@@ -55,19 +54,28 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   // The node's buffers hold the words: three's copy of `value` is never uploaded.
   override updateBuffer(): void {}
 
+  /** Runs at the node's update, before the handler binds the block (`nodesHandler.ts`). */
+  beforeDraw: (frame: NodeFrame) => void = () => {};
+
   override update(frame: NodeFrame): undefined {
+    this.beforeDraw(frame);
+    return undefined;
+  }
+
+  /** Binds the words of this draw, once every node of the draw has updated and written its values. */
+  bind(frame: NodeFrame): void {
     const renderer = frame.renderer as unknown as THREE.WebGLRenderer;
     const program = currentProgram(renderer, frame.material);
-    if (!program) return undefined;
-    if (frame.renderId === this.boundFor.renderId && program === this.boundFor.program) return undefined;
-    this.boundFor = { renderId: frame.renderId, program };
+    if (!program) return;
+    if (frame.renderId === this.boundRenderId && program === this.boundProgram) return;
+    this.boundRenderId = frame.renderId;
+    this.boundProgram = program;
     const words = this.wordsOf(frame);
     const names = this.namesIn.get(program);
-    if (!words || !names) return undefined;
+    if (!words || !names) return;
     if (words.slots !== this.slots)
       throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
     bindWords(renderer.getContext() as WebGL2RenderingContext, program, names, words);
-    return undefined;
   }
 }
 

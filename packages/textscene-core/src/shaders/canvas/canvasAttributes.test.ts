@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { UniformNode } from 'three/webgpu';
+import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import {
   attributesGeometry,
@@ -13,7 +13,7 @@ import {
 } from './canvasAttributes.js';
 import { canvasInstances, instancingFlags } from './canvasMultiMesh.js';
 import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
-import { transpileCanvasItem } from './transpileCanvas.js';
+import { transpileCanvasItem, type CanvasDraw } from './transpileCanvas.js';
 
 const ITEM = {
   transform: { a: 2, b: 0, c: 0, d: 2, tx: 5, ty: 7 },
@@ -184,16 +184,20 @@ describe('primitiveObject', () => {
   });
 });
 
+let renderId = 0;
+
+/** Runs the draw's hooks as a draw of `object` does. */
+function drawOnce(draw: CanvasDraw, object: THREE.Object3D): void {
+  draw.drawHooks.run({ object, renderId: ++renderId } as unknown as NodeFrame);
+}
+
 describe('attributesObject', () => {
   it('writes the push constants of the object before it draws', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes');
     const geometry = attributesGeometry(polygonCommand(SQUARE, [], []), PLAIN_DRAW);
     const object = attributesObject(draw, geometry, 'triangles', polygonConstants(ITEM));
-    const hook = draw.uniforms.get('params.world_x') as UniformNode<unknown> & {
-      update(frame: { object: THREE.Object3D }): void;
-    };
 
-    hook.update({ object });
+    drawOnce(draw, object);
 
     expect((draw.uniforms.get('params.world_ofs') as UniformNode<unknown>).value).toEqual(
       new THREE.Vector2(5, 7)
@@ -204,11 +208,8 @@ describe('attributesObject', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes');
     const geometry = attributesGeometry(polygonCommand(SQUARE, [], []), PLAIN_DRAW);
     const clone = attributesObject(draw, geometry, 'triangles', polygonConstants(ITEM)).clone();
-    const hook = draw.uniforms.get('params.world_x') as UniformNode<unknown> & {
-      update(frame: { object: THREE.Object3D }): void;
-    };
 
-    hook.update({ object: clone });
+    drawOnce(draw, clone);
 
     expect((draw.uniforms.get('params.world_ofs') as UniformNode<unknown>).value).toEqual(
       new THREE.Vector2(5, 7)
@@ -220,8 +221,6 @@ describe('attributesObject', () => {
     { transform: new Float32Array([1, 0, 0, 5, 0, 1, 0, 6]), color: null, customData: new Float32Array(4) },
   ]);
 
-  type ObjectHook = UniformNode<unknown> & { update(frame: { object: THREE.Object3D }): void };
-
   function multiMeshObject(texturesFlags: number) {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes');
     const geometry = attributesGeometry(polygonCommand(SQUARE, [], []), PLAIN_DRAW);
@@ -231,7 +230,7 @@ describe('attributesObject', () => {
     });
     const flags = draw.uniforms.get('params.batch_flags') as UniformNode<unknown>;
     flags.value = texturesFlags;
-    (draw.uniforms.get('params.world_x') as ObjectHook).update({ object });
+    drawOnce(draw, object);
     return { draw, object, flags };
   }
 
@@ -257,7 +256,7 @@ describe('attributesObject', () => {
       'triangles',
       polygonConstants(ITEM)
     );
-    (draw.uniforms.get('params.world_x') as ObjectHook).update({ object: mesh });
+    drawOnce(draw, mesh);
 
     expect(flags.value).toBe(0);
   });

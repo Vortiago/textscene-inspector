@@ -207,9 +207,6 @@ export function specialiseForward(spatial: TranspiledSpatial, render: Specialise
   writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, undefined);
 }
 
-/** The uniform every spatial template's vertex stage reads, whose object update runs before each draw. */
-const DRAW_HOOK = `${SCENE_DATA}.projection_matrix`;
-
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */
 export interface SpatialDraw {
   /** Counts the renders of the renderer's node handler, so a draw tells a new render from its own. */
@@ -222,13 +219,8 @@ export interface SpatialDraw {
 
 /** Runs `draw` before each draw of the material or its depth materials. */
 export function beforeEachDraw(spatial: TranspiledSpatial, draw: (drawn: SpatialDraw) => void): void {
-  const hook = spatial.uniforms.get(DRAW_HOOK);
-  if (!hook || !('onObjectUpdate' in hook))
-    throw new Error(
-      `expected the scene template to read the uniform ${DRAW_HOOK}, found ${hook ? 'an array' : 'none'}`
-    );
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
-  hook.onObjectUpdate(({ renderId, camera, scene, object, material }: NodeFrame) =>
+  spatial.drawHooks.add(({ renderId, camera, scene, object, material }: NodeFrame) =>
     draw({ renderId, camera: camera!, scene: scene!, object: object!, material: material! })
   );
 }

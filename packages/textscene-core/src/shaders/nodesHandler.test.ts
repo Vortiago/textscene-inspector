@@ -263,4 +263,21 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
 
     expect(node.namesIn.get(program.program)).toEqual(['NodeBuffer_object_1']);
   });
+
+  it('binds each block of a draw once every node of the draw has updated', () => {
+    const handler = handlerOf() as unknown as { updateNodes(nodes: Set<object>): void };
+    const order: string[] = [];
+    const block = new UniformBlockNode(1);
+    block.bind = () => void order.push('bind');
+    block.beforeDraw = () => void order.push('block update');
+    const writer = {
+      getUpdateType: () => 'object',
+      updateReference: () => writer,
+      update: () => void order.push('writer update'),
+    };
+
+    handler.updateNodes(new Set([block, writer]));
+
+    expect(order).toEqual(['block update', 'writer update', 'bind']);
+  });
 });

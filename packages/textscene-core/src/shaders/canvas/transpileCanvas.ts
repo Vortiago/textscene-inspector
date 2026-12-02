@@ -26,7 +26,7 @@ import { emitTemplateStage, programResources, type WrittenBuiltIn } from '../tem
 import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import type { Specialisation } from '../template/specialisation.js';
-import type { TemplateUniform } from '../template/templateUniforms.js';
+import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import {
   glClipPosition,
@@ -87,6 +87,8 @@ export interface CanvasDraw {
   readonly material: BoundNodeMaterial;
   /** The template's uniforms of both stages, by `instance.member`: `canvas_data.screen_transform`. */
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The hooks that run before each draw, ahead of the upload of the blocks they write. */
+  readonly drawHooks: DrawHooks;
   /** The template's specialisation constants, by name: `pso_sc_packed_0`. */
   readonly specialisations: ReadonlyMap<string, Specialisation>;
   /** The template's textures, by name. */
@@ -224,7 +226,7 @@ function canvasDraw(
   screenInTarget: UniformNode<'vec4', THREE.Vector4>
 ): CanvasDraw {
   const emulatesPoints = usesPointSize && writesPointSize(target.variant);
-  const resources = programResources({ buffersApart: { textures: SHARED_LIGHT_ARRAY } });
+  const resources = programResources({ buffersApart: SHARED_LIGHT_ARRAY });
   const viewportInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
@@ -260,6 +262,7 @@ function canvasDraw(
     emulatesPoints,
     customsRead,
     uniforms: resources.uniforms.byName,
+    drawHooks: resources.uniforms.drawHooks,
     specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,

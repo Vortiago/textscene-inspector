@@ -4,51 +4,31 @@ import type { BlockPacking } from './blockLayout.js';
 import { RowStore } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
 import type { InterfaceBlockNode } from './templateTree.js';
-import { UniformBufferBlock } from './uniformBufferBlock.js';
-
-/** How the previewer holds a program's buffers apart from one shared row texture. */
-export interface BuffersApart {
-  /** The buffers that each take a texture of their own, one more sampler each. */
-  readonly textures?: ReadonlySet<string>;
-  /** The buffers read from a uniform block, by name, with the elements of their array of no size. */
-  readonly uniformBlocks?: ReadonlyMap<string, number>;
-}
 
 /** The stages of one program share them, so a buffer both stages declare is one region of one texture. */
 export class TemplateBuffers {
   /** Written only by `block`, at a buffer's first block, by its instance name: `instances`. */
   readonly byName = new Map<string, RowBlock>();
-  /** Written only by `block`, at the first block of a buffer `apart.uniformBlocks` names. */
-  readonly uniformBlocksByName = new Map<string, UniformBufferBlock>();
 
   /** Written only by `block`, at the first buffer: one texture for every buffer, so one sampler for all. */
   private store: RowStore | undefined;
 
-  constructor(private readonly apart: BuffersApart = {}) {}
+  /** `apart` names the buffers that each take a texture of their own, one more sampler each. */
+  constructor(private readonly apart: ReadonlySet<string> = new Set()) {}
 
-  /** The value of a `buffer` block's instance, read from its region of the store or its uniform block. */
+  /** The value of a `buffer` block's instance, read from its region of the store. */
   block(block: InterfaceBlockNode, structOf: (type: string) => StructNode | undefined): StructValue {
     const name = block.instanceName!;
-    const members = block.members.flatMap((member) => (member.kind === 'slot' ? [] : [member]));
-    const elements = this.apart.uniformBlocks?.get(name);
-    if (elements !== undefined) {
-      let held = this.uniformBlocksByName.get(name);
-      if (!held) {
-        held = new UniformBufferBlock(members, packingOf(block), structOf, elements);
-        this.uniformBlocksByName.set(name, held);
-      }
-      return held.value;
-    }
     let rows = this.byName.get(name);
     if (!rows) {
-      rows = new RowBlock(members, packingOf(block), structOf, this.storeOf(name));
-      this.byName.set(name, rows);
+      const members = block.members.flatMap((member) => (member.kind === 'slot' ? [] : [member]));
+      this.byName.set(name, (rows = new RowBlock(members, packingOf(block), structOf, this.storeOf(name))));
     }
     return rows.value;
   }
 
   private storeOf(name: string): RowStore {
-    return this.apart.textures?.has(name) ? new RowStore() : (this.store ??= new RowStore());
+    return this.apart.has(name) ? new RowStore() : (this.store ??= new RowStore());
   }
 }
 

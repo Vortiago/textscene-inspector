@@ -5,12 +5,13 @@
 
 import type * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
-import type { Node } from 'three/webgpu';
+import type { Node, NodeFrame } from 'three/webgpu';
 import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
 import { boundMaterials } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { UniformBlockNode } from './uniforms/uniformBlock.js';
+import { perObject } from './pipeline/perObject.js';
 
 /**
  * What a node material writes. `display` is the handler's own form: the renderer's tone mapping,
@@ -80,6 +81,8 @@ interface UniformGroupsBuilder {
 interface UniformGroupsHook {
   collectUniformsGroups(builder: UniformGroupsBuilder): { name: string }[];
   onUpdateProgram(material: THREE.Material, program: { program: WebGLProgram }, properties: unknown): void;
+  updateNodes(nodes: ReadonlySet<Node>): void;
+  readonly nodeFrame: NodeFrame;
 }
 
 /** Leaves each `UniformBlockNode` out of three's blocks, and names its blocks in the program built. */
@@ -102,7 +105,18 @@ function bindUniformBlocksApart(handler: UniformGroupsHook): void {
       building = null;
     }
   };
+  const updateNodes = handler.updateNodes.bind(handler);
+  // After the update: any node of the draw may write a block's values.
+  handler.updateNodes = (nodes) => {
+    updateNodes(nodes);
+    for (const block of blockNodesOf(nodes)) block.bind(handler.nodeFrame);
+  };
 }
+
+/** The block nodes among a program's update nodes, which a build fixes. */
+const blockNodesOf = perObject((nodes: ReadonlySet<Node>) =>
+  [...nodes].filter((node): node is UniformBlockNode => node instanceof UniformBlockNode)
+);
 
 /** Each `UniformBlockNode` of `builder`, with its block's name in each stage that reads it. */
 function blocksApart(builder: UniformGroupsBuilder): Map<UniformBlockNode, string[]> {

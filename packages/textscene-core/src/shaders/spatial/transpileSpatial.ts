@@ -25,7 +25,7 @@ import {
   type StageResult,
   type WrittenBuiltIn,
 } from '../template/emitTemplate.js';
-import type { TemplateUniform } from '../template/templateUniforms.js';
+import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
@@ -72,6 +72,8 @@ export interface TranspiledSpatial {
   readonly material: BoundNodeMaterial;
   /** The template's uniforms of both stages, by `instance.member`: `scene_data_block.data.time`. */
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The hooks that run before each draw, ahead of the upload of the blocks they write. */
+  readonly drawHooks: DrawHooks;
   /** The template's specialisation constants, by name: `pso_sc_packed_0`. */
   readonly specialisations: ReadonlyMap<string, Specialisation>;
   /** The template's textures, by name. */
@@ -153,6 +155,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   return {
     material,
     uniforms: resources.uniforms.byName,
+    drawHooks: resources.uniforms.drawHooks,
     specialisations: resources.uniforms.specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,

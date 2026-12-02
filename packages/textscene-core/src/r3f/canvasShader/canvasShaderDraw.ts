@@ -390,19 +390,9 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
   };
 }
 
-/** The uniform each variant's vertex stage reads, whose object update binds the canvas's block. */
-const DRAW_HOOK = 'canvas_data.canvas_transform';
-
 /** Binds the block of the canvas each draw of `draw` lands in, written once for all its items. */
 function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: CanvasColors): void {
-  const hook = draw.uniforms.get(DRAW_HOOK);
-  if (!hook || !('onObjectUpdate' in hook))
-    throw new Error(
-      `expected a canvas draw to read the uniform ${DRAW_HOOK}, found ${hook ? 'an array' : 'none'}`
-    );
-  hook.onObjectUpdate((frame: NodeFrame) =>
-    bindCanvasData(draw, canvasDataOf(gl, itemFrameOf(frame), canvas))
-  );
+  draw.drawHooks.add((frame) => bindCanvasData(draw, canvasDataOf(gl, itemFrameOf(frame), canvas)));
 }
 
 function itemFrameOf({ frameId, object, camera }: NodeFrame): CanvasItemFrame {

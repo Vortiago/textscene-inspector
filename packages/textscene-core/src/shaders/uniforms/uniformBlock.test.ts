@@ -35,9 +35,9 @@ function rendererOf(gl: Context, material: object, program: WebGLProgram) {
 
 let renderId = 0;
 
-/** Draws `node` once, as the nodes handler updates it before a draw of `material`. */
+/** Draws `node` once, as the nodes handler binds it before a draw of `material`. */
 function draw(node: UniformBlockNode, renderer: ReturnType<typeof rendererOf>, material: object) {
-  node.update({ renderer, material, renderId: ++renderId } as never);
+  node.bind({ renderer, material, renderId: ++renderId } as never);
 }
 
 /** A node of one slot whose blocks in `program` are `names`, bound to `words`. */
@@ -58,12 +58,13 @@ describe('UniformBlockNode', () => {
 
     draw(node, renderer, material);
     draw(node, renderer, material);
-    words.write(new Uint32Array([1, 2, 3, 4]));
+    words.setWord(1, 2);
+    words.version += 1;
     draw(node, renderer, material);
 
     expect(gl.uploads).toEqual([
       [0, 0, 0, 0],
-      [1, 2, 3, 4],
+      [0, 2, 0, 0],
     ]);
   });
 
@@ -131,17 +132,22 @@ describe('UniformBlockNode', () => {
 });
 
 describe('BlockWords', () => {
-  it('writes words from the first slot and zeros the rest', () => {
-    const words = new BlockWords(2);
-    words.write(new Uint32Array(8).fill(9));
-    words.write(new Uint32Array([1, 2]));
-
-    expect([...words.words]).toEqual([1, 2, 0, 0, 0, 0, 0, 0]);
+  it('answers whether a word changed', () => {
+    const words = new BlockWords(1);
+    expect([words.setWord(0, 7), words.setWord(0, 7)]).toEqual([true, false]);
   });
+});
 
-  it('refuses more words than its slots hold', () => {
-    expect(() => new BlockWords(1).write(new Uint32Array(5))).toThrow(
-      'expected at most 4 words in the block, got 5'
-    );
+describe('UniformBlockNode update', () => {
+  it('runs its draw hook and binds nothing, so the nodes after it can still write', () => {
+    const gl = contextOf();
+    const [material, program] = [{}, {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+    const hook = vi.fn();
+    node.beforeDraw = hook;
+
+    node.update({ renderer: rendererOf(gl, material, program), material, renderId: ++renderId } as never);
+
+    expect([hook.mock.calls.length, gl.bufferData.mock.calls.length]).toEqual([1, 0]);
   });
 });

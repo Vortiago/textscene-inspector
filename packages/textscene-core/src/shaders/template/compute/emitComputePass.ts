@@ -79,7 +79,7 @@ function pointTargetOf(target: Extract<ComputeTarget, { kind: 'scatter' }> | Ele
   if (target.kind === 'element')
     return {
       valueType: 'uvec4',
-      resources: programResources({ buffersApart: { textures: new Set([target.buffer]) } }),
+      resources: programResources({ buffersApart: new Set([target.buffer]) }),
       uniforms: new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]),
     };
   const images = target.images.flatMap((_, index) => [

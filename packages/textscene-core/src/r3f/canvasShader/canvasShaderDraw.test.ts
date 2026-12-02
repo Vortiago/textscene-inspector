@@ -166,16 +166,6 @@ describe('canvasShaderDraw', () => {
     expect(drawnAt(drawOf([RECT_COMMAND, meshCommand()]).object, 1000)).toEqual([false, false]);
   });
 
-  it('throws when the draw reads no canvas transform uniform', () => {
-    const item = itemOf();
-    // The uniforms are read-only to a caller: the test removes one as a shader without it would.
-    (item.draw('quad').uniforms as Map<string, unknown>).delete('canvas_data.canvas_transform');
-
-    expect(() => drawOf([RECT_COMMAND], item)).toThrow(
-      'expected a canvas draw to read the uniform canvas_data.canvas_transform'
-    );
-  });
-
   it('draws the rects setSource gives in the batches it already has', () => {
     const draw = drawOf();
     const [batch] = draw.object.children;

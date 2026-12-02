@@ -1,38 +1,50 @@
 import * as THREE from 'three';
 import { uniform } from 'three/tsl';
-import type { Node, UniformNode } from 'three/webgpu';
-import {
-  uniformView,
-  type ArrayValue,
-  type StructOf,
-  type StructValue,
-  type Value,
-} from '../language/emitValue.js';
+import type { Node, NodeFrame, UniformNode } from 'three/webgpu';
+import { uniformView, type StructOf, type StructValue, type Value } from '../language/emitValue.js';
 import type { StructMember } from '../language/shaderTree.js';
-import { BlockArrays } from './blockArrays.js';
+import { initialValue, VECTORS } from './initialValue.js';
+import { TemplateBlock, type BlockMemberWriter } from './templateBlock.js';
 import { CONSTRUCTORS } from '../language/emitConstant.js';
 import { glslShapeOf } from './glslTypes.js';
 import { Specialisation } from './specialisation.js';
-import type { InterfaceBlockNode } from './templateTree.js';
+import type { BlockMember, InterfaceBlockNode } from './templateTree.js';
 
 /** A block array's values, which a binding table splices in: the array has no node of its own. */
 export interface WrittenArray {
   readonly array: unknown[];
 }
 
-/** A template uniform as a binding table writes it: a uniform node, an integer vector, or a block array. */
-export type TemplateUniform = UniformNode<unknown> | IntegerVectorUniform | WrittenArray;
+/** A template uniform as a binding table writes it: a uniform node, an integer vector, or a block member. */
+export type TemplateUniform = UniformNode<unknown> | IntegerVectorUniform | BlockMemberWriter;
+
+/** Runs before each draw of a program, once the frame names the object drawn. */
+export type DrawHook = (frame: NodeFrame) => void;
+
+/** The hooks a program runs once before each draw, ahead of the upload of the blocks they write. */
+export class DrawHooks {
+  private readonly hooks: DrawHook[] = [];
+  private ranFor = Number.NaN;
+
+  add(hook: DrawHook): void {
+    this.hooks.push(hook);
+  }
+
+  /** Runs each hook, once for the draw `frame.renderId` counts. */
+  run(frame: NodeFrame): void {
+    if (frame.renderId === this.ranFor) return;
+    this.ranFor = frame.renderId;
+    for (const hook of this.hooks) hook(frame);
+  }
+}
 
 /** The stages of one program share them, so a block both stages declare is one set. */
 export class TemplateUniforms {
-  /** Written only by `array` and `uniformOf`, at a member's first block. An array holds only `array`. */
+  /** Written only by `held` and `uniformOf`, at a member's first declaration. */
   readonly byName = new Map<string, TemplateUniform>();
 
-  /** Written only by `block`: the arrays of each block by instance name, which both stages share. */
-  private readonly blockArrays = new Map<string, BlockArrays>();
-
-  /** Written only by `array`: each array's value, which the second stage's declaration reads. */
-  private readonly arrayValues = new Map<string, ArrayValue>();
+  /** Written only by `held`: each block by instance name, which both stages share. */
+  private readonly blocks = new Map<string, TemplateBlock>();
 
   /** Written only by `specialisation`: the program's specialisation constants, which its materials key on. */
   readonly specialisations = new Map<string, Specialisation>();
@@ -40,87 +52,81 @@ export class TemplateUniforms {
   /** Written only by `presetSpecialisation`: the values a first emit folds in place of the declared ones. */
   private readonly presets = new Map<string, number | boolean>();
 
+  /** Each block's node runs them at its update, so they run whichever block a draw reads. */
+  readonly drawHooks = new DrawHooks();
+
   /** `specialisedMembers` names each block member that folds as a specialisation constant (ADR-0088). */
   constructor(private readonly specialisedMembers: ReadonlySet<string> = new Set()) {}
 
-  /** A block's struct of member uniforms, named by its instance, or by the block name when it has none. */
+  /** A block's struct of members, named by its instance, or by the block name when it has none. */
   block(block: InterfaceBlockNode, structOf: StructOf): StructValue {
     const name = block.instanceName ?? block.blockName;
-    const arrays = this.blockArrays.get(name) ?? new BlockArrays(name);
-    this.blockArrays.set(name, arrays);
-    const members = new Map<string, Value>();
-    for (const member of block.members) {
-      if (member.kind === 'slot') continue;
-      members.set(member.name, this.member(`${name}.${member.name}`, member, structOf, arrays));
-    }
-    arrays.seal();
-    return uniformView({ kind: 'struct', members });
+    const members = block.members.filter((member): member is BlockMember => member.kind !== 'slot');
+    const held = this.held(name, name, members, structOf);
+    return this.withSpecialisations(name, members, [...held.value.members.values()], structOf);
   }
 
-  private member(name: string, member: StructMember, structOf: StructOf, arrays: BlockArrays): Value {
-    const struct = structOf(member.type);
-    const count = member.arraySize ?? 0;
-    if (struct && count === 0) return this.struct(name, struct.members, structOf, arrays);
-    if (struct) return this.structArray(name, struct.members, count, arrays);
-    if (count > 0) return this.array(name, member.type, count, arrays);
-    if (this.specialisedMembers.has(name))
-      return this.specialisation(name, member.type, initialValue(member.type) as number | boolean);
-    return this.uniformOf(name, member.type);
-  }
-
-  /** A struct as one uniform per member: `scene_data.fog.color`. */
-  private struct(
-    name: string,
+  /** `values` by the names of `members`, a member `specialisedMembers` names folded as a constant. */
+  private withSpecialisations(
+    path: string,
     members: readonly StructMember[],
-    structOf: StructOf,
-    arrays: BlockArrays
+    values: readonly Value[],
+    structOf: StructOf
   ): StructValue {
-    return uniformView({
-      kind: 'struct',
-      members: new Map(
-        members.map((member) => [
-          member.name,
-          this.member(`${name}.${member.name}`, member, structOf, arrays),
-        ])
-      ),
-    });
-  }
-
-  /** An array of structs as one array per member: `directional_lights.data.enabled`. */
-  private structArray(
-    name: string,
-    members: readonly StructMember[],
-    count: number,
-    arrays: BlockArrays
-  ): ArrayValue {
-    const memberArrays = members.map(
-      (member) => [member.name, this.array(`${name}.${member.name}`, member.type, count, arrays)] as const
-    );
-    const element = (index: Node | number): StructValue => ({
-      kind: 'struct',
-      members: new Map(memberArrays.map(([member, array]) => [member, array.element(index)])),
-    });
-    const constantElements = new Map<number, StructValue>();
-    const constantElement = (index: number): StructValue => {
-      if (!constantElements.has(index)) constantElements.set(index, uniformView(element(index)));
-      return constantElements.get(index)!;
+    const memberValue = (member: StructMember, index: number): Value => {
+      const name = `${path}.${member.name}`;
+      if (this.specialisedMembers.has(name))
+        return this.specialisation(name, member.type, initialValue(member.type) as number | boolean);
+      const struct = member.arraySize === undefined ? structOf(member.type) : undefined;
+      if (!struct) return values[index]!;
+      const fields = [...(values[index] as StructValue).members.values()];
+      return this.withSpecialisations(name, struct.members, fields, structOf);
     };
-    // An element at a computed index reads the caller's index, so only a constant one is a uniform view.
     return uniformView({
-      kind: 'array',
-      count,
-      element: (index) => (typeof index === 'number' ? constantElement(index) : element(index)),
+      kind: 'struct',
+      members: new Map(members.map((member, index) => [member.name, memberValue(member, index)])),
     });
   }
 
-  /** An array of the block's buffer, the same one at a second stage's declaration of the block. */
-  private array(name: string, type: string, count: number, arrays: BlockArrays): ArrayValue {
-    const known = this.arrayValues.get(name);
-    if (known) return known;
-    const { value, written } = arrays.add(name, type, count);
-    this.arrayValues.set(name, value);
-    this.byName.set(name, written);
-    return value;
+  /** The block `name` of `members`, the one a first declaration made for a second stage's. */
+  private held(
+    name: string,
+    prefix: string,
+    members: readonly StructMember[],
+    structOf: StructOf
+  ): TemplateBlock {
+    const known = this.blocks.get(name);
+    if (known) {
+      this.alias(name, prefix, known.members, members);
+      return known;
+    }
+    const block = new TemplateBlock(prefix, members, structOf);
+    block.node.beforeDraw = (frame) => this.drawHooks.run(frame);
+    for (const [member, writer] of block.writers)
+      if (!this.specialisedMembers.has(member)) this.byName.set(member, writer);
+    this.blocks.set(name, block);
+    return block;
+  }
+
+  /** Names each member of a second declaration as the first: Godot's stages name one push constant apart. */
+  private alias(
+    name: string,
+    prefix: string,
+    known: readonly StructMember[],
+    members: readonly StructMember[]
+  ): void {
+    const isSameLayout =
+      known.length === members.length && known.every((member, index) => sameType(member, members[index]!));
+    if (!isSameLayout)
+      throw new Error(`expected each stage to declare the block ${name} with the same member types`);
+    members.forEach((member, index) => {
+      const knownName = `${prefix}.${known[index]!.name}`;
+      const ownName = `${prefix}.${member.name}`;
+      if (knownName === ownName) return;
+      for (const [writerName, writer] of [...this.byName])
+        if (writerName === knownName || writerName.startsWith(`${knownName}.`))
+          this.byName.set(ownName + writerName.slice(knownName.length), writer);
+    });
   }
 
   /** The literal of the specialisation constant `name`, at its declared value until a binding writes it. */
@@ -138,13 +144,11 @@ export class TemplateUniforms {
     this.presets.set(name, value);
   }
 
-  /** A uniform of the default block, `uniform uint omni_light_indices[8];`: an array packs as a block. */
+  /** A uniform of the default block, `uniform uint omni_light_indices[8];`: an array is its own block. */
   plain(name: string, type: string, arraySize?: number): Value {
     if (!arraySize) return this.uniformOf(name, type);
-    const arrays = new BlockArrays(name);
-    const value = this.array(name, type, arraySize, arrays);
-    arrays.seal();
-    return value;
+    const block = this.held(`${name}[]`, '', [{ name, type, arraySize }], () => undefined);
+    return block.value.members.get(name)!;
   }
 
   /** The uniform `name` of `type`, which a block member of that name shares once a stage declares it. */
@@ -201,29 +205,4 @@ class IntegerVectorUniform {
   }
 }
 
-/** The value a uniform of `type` holds before the caller writes one: zero, as an unwritten GPU buffer. */
-function initialValue(type: string): unknown {
-  const shape = glslShapeOf(type);
-  if (!shape || shape.scalar === 'float16')
-    throw new Error(`expected a uniform of a value type the emitter writes, got ${type}`);
-  const zero = shape.scalar === 'bool' ? false : 0;
-  if (shape.columns === 1 && shape.rows === 1) return zero;
-  if (shape.columns === 1) return VECTORS[shape.rows]!();
-  const matrix = MATRICES[shape.columns];
-  if (!matrix || shape.rows !== shape.columns)
-    throw new Error(`expected a square matrix uniform of 2 to 4 columns, got ${type}`);
-  return matrix().fromArray(new Array(shape.columns * shape.rows).fill(0));
-}
-
-/** The three.js vector of each component count, which three binds as a vector of the uniform's type. */
-const VECTORS: Readonly<Record<number, () => unknown>> = {
-  2: () => new THREE.Vector2(),
-  3: () => new THREE.Vector3(),
-  4: () => new THREE.Vector4(),
-};
-
-const MATRICES: Readonly<Record<number, () => THREE.Matrix2 | THREE.Matrix3 | THREE.Matrix4>> = {
-  2: () => new THREE.Matrix2(),
-  3: () => new THREE.Matrix3(),
-  4: () => new THREE.Matrix4(),
-};
+const sameType = (a: StructMember, b: StructMember) => a.type === b.type && a.arraySize === b.arraySize;
