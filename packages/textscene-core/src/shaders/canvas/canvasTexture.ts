@@ -144,6 +144,7 @@ export class CanvasTextureBinding {
     readonly source: THREE.Texture;
     readonly key: string;
     readonly copies: SharedCopies;
+    readonly copy: THREE.Texture;
   } | null = null;
 
   constructor(
@@ -208,10 +209,11 @@ export class CanvasTextureBinding {
   /** The new copy is held before the old one goes, so a copy bound again never drops to no holder. */
   private bindLightAtlas(source: THREE.Texture, state: CanvasTextureState): THREE.Texture {
     const key = copiesKey(this.sampling, state);
+    if (this.atlas?.source === source && this.atlas.key === key) return this.atlas.copy;
     const copies = sharedCopiesOf(key, stateConfiguration(state, this.sampling));
     const copy = copies.hold(source);
     this.releaseLightAtlas();
-    this.atlas = { source, key, copies };
+    this.atlas = { source, key, copies, copy };
     this.setTexture('atlas_texture', copy);
     return copy;
   }
