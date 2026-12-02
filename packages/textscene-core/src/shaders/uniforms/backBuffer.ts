@@ -31,7 +31,7 @@ import { SizeNode } from '../language/textureSize.js';
 import type { TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
-import type { ProjectSampling } from './samplerState.js';
+import { samplerState, type ProjectSampling } from './samplerState.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
 
 /** Where Godot's viewport lies in the target's texture, and how the target holds its rows. */
@@ -48,6 +48,8 @@ export interface ScreenSampling {
   readonly readsLevels: boolean;
   /** `use_nearest_mipmap_filter`: a mipmap filter picks one level, not a blend of two. */
   readonly picksNearestLevel: boolean;
+  /** The most samples an anisotropic filter reads, 1 for any other filter. */
+  readonly anisotropy: number;
 }
 
 function screenSamplingOf(settings: SamplerSettings, project: ProjectSampling): ScreenSampling {
@@ -56,8 +58,13 @@ function screenSamplingOf(settings: SamplerSettings, project: ProjectSampling): 
     repeats: settings.repeat === 'repeat_enable',
     readsLevels: settings.filter.includes('mipmap'),
     picksNearestLevel: project.useNearestMipmapFilter,
+    anisotropy: samplerState(settings, 2, project).anisotropy,
   };
 }
+
+/** Whether three gives a stored buffer's sampler the read's anisotropy (r187 `WebGLTextures.js:756-757`). */
+export const readsThroughStoredSampler = (sampling: ScreenSampling): boolean =>
+  sampling.anisotropy > 1 && !sampling.isNearest && !sampling.picksNearestLevel;
 
 /** What a back buffer's texture holds beside Godot's texels. */
 export interface BufferStore {
@@ -69,6 +76,8 @@ export interface BufferStore {
   readonly decode?: (texel: Vec4) => Vec4;
   /** What Godot's compiler wraps a sampling call in, past the call's own read. */
   readonly wrapCall?: (call: Vec4) => Vec4;
+  /** Whether the stored texture samples with Godot's linear anisotropic sampler, as no hand filter does. */
+  readonly hasAnisotropicSampler?: boolean;
 }
 
 /** A float pair: TSL's types keep a join apart from other vec2 nodes. */
@@ -88,6 +97,7 @@ class ScreenTextureNode extends TextureNode {
     repeats: false,
     readsLevels: false,
     picksNearestLevel: false,
+    anisotropy: 1,
   };
   store: BufferStore = AS_STORED;
   /** A tap reads one texel at its centre, so the buffer's nearest filter returns it unchanged. */
@@ -98,6 +108,7 @@ class ScreenTextureNode extends TextureNode {
     const base = this.getBase() as ScreenTextureNode;
     if (this.isTap || !base.place || this.uvNode === null) return super.setup(builder);
     if (!this.sampler) return this.fetched() as unknown as Node;
+    if (this.isAnisotropicRead(base)) return this.anisotropicRead();
     const texels = (this.uvNode as unknown as Pair).mul(this.levelSize(float(0) as never));
     if (this.gatherNode !== null) return this.gathered(texels) as unknown as Node;
     if (!base.sampling.readsLevels || !base.store.readsStoredLevels)
@@ -182,6 +193,24 @@ class ScreenTextureNode extends TextureNode {
     const lower = floor(level) as unknown as Node<'float'>;
     const upper = min(lower.add(1), this.lastReadLevel() as never) as unknown as Node<'float'>;
     return mix(at(lower), at(upper), fract(level)) as unknown as Vec4;
+  }
+
+  /** An implicit or gradient read of an anisotropic hint, which the GPU's sampler of the buffer filters. */
+  private isAnisotropicRead(base: ScreenTextureNode): boolean {
+    return (
+      base.store.hasAnisotropicSampler === true &&
+      readsThroughStoredSampler(base.sampling) &&
+      this.levelNode === null &&
+      this.gatherNode === null
+    );
+  }
+
+  /** The stored buffer's sampler's read, as Godot's sampler filters it (`material_storage.cpp:2498`). */
+  private anisotropicRead(): Node {
+    const read = this.clone() as ScreenTextureNode;
+    read.isTap = true;
+    read.referenceNode = this.getBase();
+    return this.decoded(read as unknown as Vec4) as unknown as Node;
   }
 
   /** The base filter over the texels of one level. */
@@ -282,17 +311,17 @@ function spatialBackBuffer(hint: BackBufferHint): BackBuffer {
   switch (hint) {
     case 'hint_screen_texture':
       return {
-        store: { levels: 'halvings', readsStoredLevels: true },
+        store: { levels: 'halvings', readsStoredLevels: true, hasAnisotropicSampler: true },
         unbound: defaultTexture('flat', 'black'),
       };
     case 'hint_depth_texture':
       return {
-        store: { levels: 'base', readsStoredLevels: false, decode: godotDepth },
+        store: { levels: 'base', readsStoredLevels: false, decode: godotDepth, hasAnisotropicSampler: true },
         unbound: unboundDepth(),
       };
     case 'hint_normal_roughness_texture':
       return {
-        store: { ...AS_STORED, wrapCall: normalRoughnessCompatibility },
+        store: { ...AS_STORED, wrapCall: normalRoughnessCompatibility, hasAnisotropicSampler: true },
         unbound: defaultTexture('flat', 'normal'),
       };
   }

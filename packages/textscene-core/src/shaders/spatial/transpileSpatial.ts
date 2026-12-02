@@ -54,8 +54,9 @@ import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } fro
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
-import { BackBufferBinding } from '../uniforms/backBuffer.js';
+import { BackBufferBinding, readsThroughStoredSampler } from '../uniforms/backBuffer.js';
 import { setBuffersRead } from './backBuffers.js';
+import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
@@ -113,6 +114,17 @@ function valuesWithoutRenderBuffers({
     )
   );
   return parameterValues.map(([id, value]) => [id, unbound.get(id) ?? value] as const);
+}
+
+/** The sampler the stored buffers take for the anisotropic back buffer reads of `parameters`. */
+function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): StoredSampler {
+  let sampler = PLAIN_SAMPLER;
+  for (const parameter of parameters.values())
+    if (parameter instanceof BackBufferBinding && readsThroughStoredSampler(parameter.sampling)) {
+      const { anisotropy, repeats } = parameter.sampling;
+      sampler = bothSamplers(sampler, { anisotropy, repeats });
+    }
+  return sampler;
 }
 
 /** A spatial frame's back buffers are as big as the target three draws it into, rows bottom-up. */
@@ -181,7 +193,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
-  setBuffersRead(material, pipeline.buffersRead);
+  setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
   return {

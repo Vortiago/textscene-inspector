@@ -59,18 +59,18 @@ const readingWith = (hints: string) =>
 
 describe("a hint_screen_texture uniform's filter and repeat", () => {
   it.each([
-    ['', { isNearest: false, repeats: false, readsLevels: false, picksNearestLevel: false }],
+    ['', { isNearest: false, repeats: false, readsLevels: false, picksNearestLevel: false, anisotropy: 1 }],
     [
       ', filter_nearest, repeat_enable',
-      { isNearest: true, repeats: true, readsLevels: false, picksNearestLevel: false },
+      { isNearest: true, repeats: true, readsLevels: false, picksNearestLevel: false, anisotropy: 1 },
     ],
     [
       ', filter_nearest_mipmap',
-      { isNearest: true, repeats: false, readsLevels: true, picksNearestLevel: false },
+      { isNearest: true, repeats: false, readsLevels: true, picksNearestLevel: false, anisotropy: 1 },
     ],
     [
       ', filter_linear_mipmap_anisotropic, repeat_enable',
-      { isNearest: false, repeats: true, readsLevels: true, picksNearestLevel: false },
+      { isNearest: false, repeats: true, readsLevels: true, picksNearestLevel: false, anisotropy: 4 },
     ],
   ])('reads %o as the canvas_item defaults and its hints say', (hints, sampling) => {
     const item = transpileCanvasItem(readingWith(hints), { bindsScreenTexture: true });

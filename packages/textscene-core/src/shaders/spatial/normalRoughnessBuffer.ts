@@ -3,18 +3,20 @@ import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
+import { withMipLevels } from '../pipeline/mipLevels.js';
+import { ANISOTROPIC_SAMPLER, storedSamplerState, type StoredSampler } from './storedSampler.js';
 
 /** Godot's R8G8B8A8_UNORM normal and roughness, over a depth of its own. */
 const NORMAL_ROUGHNESS = {
-  minFilter: THREE.NearestFilter,
-  magFilter: THREE.NearestFilter,
+  // One level, as three gives anisotropy only to a mipmap filter (r187 `WebGLTextures.js:757`).
+  ...ANISOTROPIC_SAMPLER,
   type: THREE.UnsignedByteType,
   depthBuffer: true,
 };
 
 /** The normal-roughness prepass over a depth of its own, as a node material draws to one target. */
 export class NormalRoughnessBuffer {
-  readonly target = new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS);
+  readonly target = withMipLevels(new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS), 1);
 
   constructor(private readonly unset: PrepassDrawOf = () => null) {}
 
@@ -22,15 +24,19 @@ export class NormalRoughnessBuffer {
     return normalRoughnessDrawOf(material) ?? this.unset(material);
   }
 
-  /** Draws the surfaces `camera` sees, over a clear to zero (render_forward_clustered.cpp:1916). */
-  draw(
-    renderer: THREE.WebGLRenderer,
-    scene: THREE.Scene,
-    camera: THREE.Camera,
-    width: number,
-    height: number
-  ): void {
+  /** Sizes the buffer, freeing its storage for a new sampler, which three sets as it makes the target. */
+  fit(width: number, height: number, sampler: StoredSampler): void {
+    const state = storedSamplerState(sampler);
+    const { texture } = this.target;
+    if (texture.anisotropy !== state.anisotropy || texture.wrapS !== state.wrapS) {
+      this.target.dispose();
+      Object.assign(texture, state);
+    }
     this.target.setSize(width, height);
+  }
+
+  /** Draws the surfaces `camera` sees, over a clear to zero (render_forward_clustered.cpp:1916). */
+  draw(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     const surfaces = visibleSurfaces(scene, camera, (material) => this.drawOf(material) !== null);
     drawOffscreen(renderer, () => {
       renderer.setRenderTarget(this.target);

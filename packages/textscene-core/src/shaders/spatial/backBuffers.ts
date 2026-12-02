@@ -14,6 +14,13 @@ import {
   type OpaqueSentinel,
 } from '../pipeline/opaqueSentinel.js';
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
+import {
+  ANISOTROPIC_SAMPLER,
+  bothSamplers,
+  PLAIN_SAMPLER,
+  storedSamplerState,
+  type StoredSampler,
+} from './storedSampler.js';
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { perObject } from '../pipeline/perObject.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
@@ -40,31 +47,41 @@ export interface BackBufferOptions {
   readonly timed?: (renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => void) => void;
 }
 
+/** The buffers a material or a frame reads, and the sampler of its anisotropic reads. */
+interface BuffersRead {
+  readonly hints: ReadonlySet<BackBufferHint>;
+  readonly sampler: StoredSampler;
+}
+
 /** Written only by `setBuffersRead`. An entry goes with its material. */
 // eslint-disable-next-line no-restricted-syntax -- `setBuffersRead` writes it, so no read builds a value and perObject does not fit.
-const buffersReadBy = new WeakMap<THREE.Material, ReadonlySet<BackBufferHint>>();
+const buffersReadBy = new WeakMap<THREE.Material, BuffersRead>();
 
 /** Written only by `setBuffersRead`, and lowered as each reader is disposed. */
 let readerCount = 0;
 
 /** Records the back buffers `material`'s shader reads: Godot's `uses_screen_texture` and its kin. */
-export function setBuffersRead(material: THREE.Material, buffers: ReadonlySet<BackBufferHint>): void {
-  if (buffers.size === 0) return;
-  buffersReadBy.set(material, buffers);
+export function setBuffersRead(material: THREE.Material, read: BuffersRead): void {
+  if (read.hints.size === 0) return;
+  buffersReadBy.set(material, read);
   readerCount++;
   material.addEventListener('dispose', () => readerCount--);
 }
 
-const NONE_READ: ReadonlySet<BackBufferHint> = new Set();
+const NONE_READ: BuffersRead = { hints: new Set(), sampler: PLAIN_SAMPLER };
 
 /** The buffers the surfaces `camera` sees read (`render_forward_clustered.cpp:1157-1165`). */
-function buffersRead(scene: THREE.Scene, camera: THREE.Camera): ReadonlySet<BackBufferHint> {
+function buffersRead(scene: THREE.Scene, camera: THREE.Camera): BuffersRead {
   // No reader alive skips the walk of the scene, so a frame with no reader pays nothing.
   if (readerCount === 0) return NONE_READ;
-  const read = new Set<BackBufferHint>();
-  for (const { material } of visibleSurfaces(scene, camera, (drawn) => buffersReadBy.has(drawn)))
-    for (const hint of buffersReadBy.get(material)!) read.add(hint);
-  return read;
+  const hints = new Set<BackBufferHint>();
+  let sampler = PLAIN_SAMPLER;
+  for (const { material } of visibleSurfaces(scene, camera, (drawn) => buffersReadBy.has(drawn))) {
+    const read = buffersReadBy.get(material)!;
+    for (const hint of read.hints) hints.add(hint);
+    sampler = bothSamplers(sampler, read.sampler);
+  }
+  return { hints, sampler };
 }
 
 /** The size, colour type and depth format of the target three draws the frame into. */
@@ -74,6 +91,13 @@ interface FrameShape {
   readonly colorType: THREE.TextureDataType;
   readonly colorSpace: string;
   readonly hasStencil: boolean;
+}
+
+/** A frame's shape and its copies' sampler, which three sets as it makes each copy. */
+interface CopyShape extends FrameShape {
+  readonly sampler: StoredSampler;
+  /** Whether the GPU filters a float texture, without which a linear filter leaves the depth copy unread. */
+  readonly filtersFloats: boolean;
 }
 
 function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
@@ -89,7 +113,10 @@ function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
 
 const textureShape = ({ type, colorSpace }: THREE.Texture) => ({ colorType: type, colorSpace });
 
-const isSameShape = (a: FrameShape, b: FrameShape) =>
+const isSameShape = (a: CopyShape, b: CopyShape) =>
+  a.sampler.anisotropy === b.sampler.anisotropy &&
+  a.sampler.repeats === b.sampler.repeats &&
+  a.filtersFloats === b.filtersFloats &&
   a.width === b.width &&
   a.height === b.height &&
   a.colorType === b.colorType &&
@@ -105,28 +132,32 @@ const levelSize = (size: number, level: number) => Math.max(size >> level, 1);
 
 const STORED_NEAREST = { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false };
 
+const DEPTH_VALUES = { ...STORED_NEAREST, type: THREE.FloatType, format: THREE.RedFormat };
+
 /** A frame's copies: the screen with its levels, each level's scratch, and the depth, fitted in place. */
 class FrameCopies {
   /** The same texture objects at every size, so a binding made before a render reads that render's copy. */
   readonly screen = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
+  /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
+  readonly depthValues = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
   /** Level `i` drawn apart from the screen, so the draw reads level `i - 1` with no feedback loop. */
   private levelScratch: THREE.WebGLRenderTarget[] = [];
-  private shape: FrameShape | null = null;
+  private shape: CopyShape | null = null;
 
   constructor() {
-    this.screen.texture.minFilter = THREE.NearestMipmapNearestFilter;
+    Object.assign(this.screen.texture, ANISOTROPIC_SAMPLER);
     this.depth.depthTexture = new THREE.DepthTexture(1, 1);
   }
 
   /** Refits the copies to `shape`, freeing their GPU storage when it changes. */
-  fit(shape: FrameShape): void {
+  fit(shape: CopyShape): void {
     if (this.shape && isSameShape(this.shape, shape)) return;
     this.shape = shape;
-    const { width, height, colorType, colorSpace } = shape;
+    const { width, height, colorType, colorSpace, sampler } = shape;
     const levels = halvingsOf(width, height);
     this.screen.dispose();
-    Object.assign(this.screen.texture, { type: colorType, colorSpace });
+    Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(sampler) });
     withMipLevels(this.screen, levels).setSize(width, height);
     for (const scratch of this.levelScratch) scratch.dispose();
     this.levelScratch = Array.from({ length: levels - 1 }, (_, index) => {
@@ -142,6 +173,10 @@ class FrameCopies {
     this.depth.depthTexture!.dispose();
     Object.assign(this.depth.depthTexture!, depthFormatOf(shape));
     this.depth.setSize(width, height);
+    this.depthValues.dispose();
+    const filters = shape.filtersFloats ? ANISOTROPIC_SAMPLER : STORED_NEAREST;
+    Object.assign(this.depthValues.texture, filters, storedSamplerState(sampler));
+    this.depthValues.setSize(width, height);
   }
 
   /** The screen, then each level from the one before (renderer_scene_render_rd.cpp:374-396). */
@@ -158,6 +193,7 @@ class FrameCopies {
   /** three's depth, which a read takes as Godot's (`renderer_scene_render_rd.cpp:415-433`). */
   copyDepth(renderer: THREE.WebGLRenderer, source: WebGLFramebuffer | null): void {
     blit(renderer, source, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
+    drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues);
   }
 
   dispose(): void {
@@ -165,6 +201,7 @@ class FrameCopies {
     for (const scratch of this.levelScratch) scratch.dispose();
     this.depth.depthTexture!.dispose();
     this.depth.dispose();
+    this.depthValues.dispose();
   }
 }
 
@@ -190,17 +227,35 @@ function blit(
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer);
 }
 
-/** The mipmap pass of `effects/copy.glsl`, one per renderer. */
-const mipmapPassOf = perObject<THREE.WebGLRenderer, ComputeDraw>(() => {
-  const passes = computePasses(ownTemplateStage('effects/copy.glsl', 'compute', '#define MODE_MIPMAP\n'));
-  if (passes.length !== 1) throw new Error(`expected one mipmap pass of copy.glsl, found ${passes.length}`);
+/** The one pass of `effects/copy.glsl` under `defines`. */
+function copyPass(defines: string): ComputeDraw {
+  const passes = computePasses(ownTemplateStage('effects/copy.glsl', 'compute', defines));
+  if (passes.length !== 1)
+    throw new Error(`expected one pass of copy.glsl under ${defines}, found ${passes.length}`);
   return emitComputePass(passes[0]!);
-});
+}
 
-/** Godot's `compute_list_dispatch_threads` rounds each side up to whole groups of the pass. */
-const MIPMAP_GROUP_SIZE = 8;
+/** The mipmap pass of `effects/copy.glsl`, one per renderer. */
+const mipmapPassOf = perObject<THREE.WebGLRenderer, ComputeDraw>(() => copyPass('#define MODE_MIPMAP\n'));
 
-const wholeGroups = (size: number) => Math.ceil(size / MIPMAP_GROUP_SIZE) * MIPMAP_GROUP_SIZE;
+/** The depth pass of `effects/copy.glsl`, one per renderer. */
+const depthCopyPassOf = perObject<THREE.WebGLRenderer, ComputeDraw>(() =>
+  copyPass('#define MODE_SIMPLE_COPY_DEPTH\n')
+);
+
+/** Copies `depth` into `target` (`copy_effects.cpp:495-530`). */
+function drawDepthCopy(
+  renderer: THREE.WebGLRenderer,
+  depth: THREE.Texture,
+  target: THREE.WebGLRenderTarget
+): void {
+  dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
+}
+
+/** Godot's `compute_list_dispatch_threads` rounds each side up to whole groups of `copy.glsl`. */
+const COPY_GROUP_SIZE = 8;
+
+const wholeGroups = (size: number) => Math.ceil(size / COPY_GROUP_SIZE) * COPY_GROUP_SIZE;
 
 /** Draws the level after `source` into `target` (`copy_effects.cpp:950-982`). */
 function drawMipmap(
@@ -208,7 +263,16 @@ function drawMipmap(
   source: THREE.Texture,
   target: THREE.WebGLRenderTarget
 ): void {
-  const draw = mipmapPassOf(renderer);
+  dispatchCopy(renderer, mipmapPassOf(renderer), source, target);
+}
+
+/** Runs `draw` over the whole of `target`, reading `source`. */
+function dispatchCopy(
+  renderer: THREE.WebGLRenderer,
+  draw: ComputeDraw,
+  source: THREE.Texture,
+  target: THREE.WebGLRenderTarget
+): void {
   const size = new THREE.Vector2(target.width, target.height);
   const values = {
     source_color: source,
@@ -234,23 +298,26 @@ export function createBackBuffers({
   const normalRoughness = new NormalRoughnessBuffer(unsetNormalRoughness);
   const textures: BackBufferTextures = {
     color: copies.screen.texture,
-    depth: copies.depth.depthTexture,
+    depth: copies.depthValues.texture,
     normalRoughness: normalRoughness.target.texture,
   };
   // Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) => {
-    if (!buffersRead(scene, camera).has('hint_normal_roughness_texture')) return;
+    const { hints, sampler } = buffersRead(scene, camera);
+    if (!hints.has('hint_normal_roughness_texture')) return;
     const { width, height } = frameShapeOf(renderer);
-    timed(renderer, 'normal-roughness', () => normalRoughness.draw(renderer, scene, camera, width, height));
+    normalRoughness.fit(width, height, sampler);
+    timed(renderer, 'normal-roughness', () => normalRoughness.draw(renderer, scene, camera));
   });
   const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) => {
-    const read = buffersRead(scene, camera);
-    const readsScreen = read.has('hint_screen_texture');
-    const readsDepth = read.has('hint_depth_texture');
+    const { hints, sampler } = buffersRead(scene, camera);
+    const readsScreen = hints.has('hint_screen_texture');
+    const readsDepth = hints.has('hint_depth_texture');
     if (!readsScreen && !readsDepth) return;
     const gl = renderer.getContext() as WebGL2RenderingContext;
     const source = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
-    copies.fit(frameShapeOf(renderer));
+    const filtersFloats = renderer.extensions.has('OES_texture_float_linear');
+    copies.fit({ ...frameShapeOf(renderer), sampler, filtersFloats });
     timed(renderer, 'copy', () =>
       drawOffscreen(renderer, () => {
         if (readsScreen) copies.copyScreen(renderer, source);

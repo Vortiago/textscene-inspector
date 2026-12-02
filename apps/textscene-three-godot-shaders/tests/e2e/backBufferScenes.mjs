@@ -100,6 +100,18 @@ const SCREEN_SCENES = [
     fragment:
       'ALBEDO = textureLod(buffer, SCREEN_UV, 20.0).rgb + textureLod(buffer, SCREEN_UV, -2.0).rgb * 0.3;',
   }),
+  screenScene('spatial-screen-texture-anisotropic', {
+    settings: ['filter_linear_mipmap_anisotropic', 'repeat_disable'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(0.15, 1.0) + vec2(0.4, 0.0)).rgb;',
+  }),
+  screenScene('spatial-screen-texture-anisotropic-repeat', {
+    settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0)).rgb;',
+  }),
+  screenScene('spatial-screen-texture-anisotropic-nearest', {
+    settings: ['filter_nearest_mipmap_anisotropic'],
+    fragment: 'ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 8.0, dFdy(SCREEN_UV)).rgb;',
+  }),
   screenScene('spatial-screen-texture-grad', {
     settings: ['filter_linear_mipmap'],
     fragment: 'ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 6.0, dFdy(SCREEN_UV) * 6.0).rgb;',
@@ -169,6 +181,10 @@ const DEPTH_SCENES = [
   depthScene('spatial-depth-texture-gather', {
     fragment: 'ALBEDO = textureGather(buffer, SCREEN_UV + vec2(0.2, 0.0)).xyz * 20.0;',
   }),
+  depthScene('spatial-depth-texture-anisotropic', {
+    settings: ['filter_linear_mipmap_anisotropic'],
+    fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV * vec2(0.4, 3.0)).r * 20.0);',
+  }),
   depthScene('spatial-depth-texture-size', {
     fragment: 'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
   }),
@@ -219,6 +235,22 @@ const NORMAL_ROUGHNESS_SCENES = [
       'vec4 read = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0);\n\tALBEDO = vec3(read.xy * 0.5 + 0.5, read.w);',
     rows: ['spatial.fragment.FRAGCOORD'],
   }),
+  {
+    ...normalRoughnessScene('spatial-normal-roughness-texture-minified', {
+      settings: ['filter_linear'],
+      fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
+    }),
+    // A normal blended with the cleared texel nears zero, where normalize turns a 1/255 filter step large.
+    knownPixels: 27,
+  },
+  {
+    ...normalRoughnessScene('spatial-normal-roughness-texture-anisotropic', {
+      settings: ['filter_linear_mipmap_anisotropic'],
+      fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
+    }),
+    // As the minified read: the cleared texel's blend nears the zero vector that the read normalizes.
+    knownPixels: 68,
+  },
   normalRoughnessScene('spatial-normal-roughness-texture-size', {
     fragment: 'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
   }),
