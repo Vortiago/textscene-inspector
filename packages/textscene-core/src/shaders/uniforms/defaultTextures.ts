@@ -35,7 +35,7 @@ export function defaultTexture(kind: TextureKind, texture: DefaultTexture): Text
   return made;
 }
 
-/** Written only by `sharedDefaultTexture`, once a kind and fill; never freed, as Godot's live with its renderer. */
+/** Written only by `sharedDefaultTexture`. Never freed: Godot's defaults live as long as its renderer. */
 const sharedDefaults = new Map<string, Texture>();
 
 /** The one default texture of `kind` holding `texture`'s texels that every binding samples. */

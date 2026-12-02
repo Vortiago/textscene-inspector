@@ -29,11 +29,7 @@ const SLOT_WORDS = 4;
 /** The words a draw of a block reads, or null to leave the block's buffer as it is bound. */
 export type BlockWordsOf = (frame: NodeFrame) => BlockWords | null;
 
-/**
- * A `uvec4` array in a uniform block of its own, bound to the buffer of the words each draw reads.
- * Godot uploads its light UBO once a render (`rasterizer_canvas_gles3.cpp:293-296`). three uploads a
- * typed array's block at every draw (r187 `WebGLUniformsGroups.js:235`), so this node owns its buffers.
- */
+/** Owns its buffers: three uploads a block each draw (r187 WebGLUniformsGroups.js:235). */
 export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   override updateType = NodeUpdateType.OBJECT;
   /** Written only by the nodes handler (`nodesHandler.ts`): the node's block names in each program built. */
@@ -75,7 +71,7 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   }
 }
 
-/** An element held in a variable where it is first read, as three holds a texel (r187 `TextureNode.js:683-753`). */
+/** An element held in a variable where first read, as three holds a texel (r187 TextureNode.js:683-753). */
 class SlotRead extends Node {
   constructor(private readonly element: Node) {
     super('uvec4');

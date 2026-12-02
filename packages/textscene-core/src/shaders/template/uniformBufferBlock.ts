@@ -8,10 +8,7 @@ import { blockValue, SLOT_WORDS, type BlockMember } from './blockReader.js';
 
 const SLOT_BYTES = SLOT_WORDS * 4;
 
-/**
- * A storage buffer block read from a uniform block, with `elements` elements in its array of no size.
- * Godot's GLES3 canvas declares `light_array` so (`canvas_uniforms_inc.glsl:84`), uploaded once a render.
- */
+/** A storage buffer block in a uniform block, as GLES3 holds light_array (canvas_uniforms_inc.glsl:84). */
 export class UniformBufferBlock {
   /** The block's instance as the stage reads it: each member by name. */
   readonly value: StructValue;

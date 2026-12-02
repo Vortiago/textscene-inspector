@@ -26,7 +26,7 @@ import { emitTemplateStage, programResources, type WrittenBuiltIn } from '../tem
 import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
-import { canvasLightsPerRender } from '../../godot/rendering/rendering.js';
+import { DEFAULT_CANVAS_LIGHTS } from './canvasLights.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import { TreeMemo } from '../template/treeMemo.js';
@@ -80,9 +80,6 @@ const CANVAS: ProgramTemplate = {
   defines: CANVAS_VARIANT_DEFINES.quad,
   memo: new TreeMemo(),
 };
-
-/** WebGL 2's smallest `MAX_UNIFORM_BLOCK_SIZE`, for a caller that gives no context's limit. */
-const SMALLEST_BLOCK_BYTES = 16_384;
 
 /** One variant of a canvas item's material. */
 export interface CanvasDraw {
@@ -147,7 +144,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     ...builtInUses(parsed.tree),
   };
   const rows = options.rows ?? 'flipped';
-  const lights = options.canvasLights ?? canvasLightsPerRender(SMALLEST_BLOCK_BYTES);
+  const lights = options.canvasLights ?? DEFAULT_CANVAS_LIGHTS;
   const draws = new Map<CanvasVariant, CanvasDraw>();
   // One for every variant: the screen textures are the item's, and each frame writes one value.
   const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));

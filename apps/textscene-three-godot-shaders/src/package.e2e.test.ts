@@ -21,7 +21,7 @@ const bundleKey = 'dist/index.js';
 const PUBLIC_VALUE_EXPORTS = [
   'CANVAS_BINDINGS',
   'CANVAS_VARIANTS',
-  'CanvasLightsTexture',
+  'CanvasLightsBlock',
   'CanvasShadowAtlas',
   'CanvasTextureBinding',
   'DEFAULT_CANVAS_SHADER',

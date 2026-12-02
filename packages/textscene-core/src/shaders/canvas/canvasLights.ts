@@ -1,4 +1,8 @@
-import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
+import {
+  canvasLightsPerRender,
+  MAX_LIGHTS_PER_RENDER,
+  MAX_POSITIONAL_LIGHTS_PER_ITEM,
+} from '../../godot/rendering/rendering.js';
 import type { Rgba } from '../../godot/math/math.js';
 import {
   multiplyTransform2D,
@@ -256,11 +260,17 @@ export interface CanvasLightsFrame {
   readonly shadowAtlas: ShadowAtlasRead;
 }
 
+/** WebGL 2's smallest `MAX_UNIFORM_BLOCK_SIZE`, for a caller that gives no context's limit. */
+const SMALLEST_BLOCK_BYTES = 16_384;
+
+/** The lights a canvas draw takes when its caller names no context. */
+export const DEFAULT_CANVAS_LIGHTS = canvasLightsPerRender(SMALLEST_BLOCK_BYTES);
+
 /** One canvas layer's `light_array` block of `lights` lights, which every lit draw of the layer reads. */
 export class CanvasLightsBlock {
   private readonly block: BlockWords;
 
-  constructor(lights: number) {
+  constructor(lights = DEFAULT_CANVAS_LIGHTS) {
     this.block = new BlockWords((lights * LIGHT_ROW_WORDS) / BLOCK_SLOT_WORDS);
   }
 
