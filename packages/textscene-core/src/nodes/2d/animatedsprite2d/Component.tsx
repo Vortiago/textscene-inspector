@@ -44,10 +44,12 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Register this sprite's clips with the transport while selected, so the
   // Animation tab lists them (the authored `animation` pre-selects).
   const { registerPlayer } = transport;
+  const { speed_scale: speedScale } = props;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    return registerPlayer({ clips: clipNames, durations, loops, autoplay: props.animation || undefined });
-  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, registerPlayer]);
+    const autoplay = props.animation || undefined;
+    return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
+  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, speedScale, registerPlayer]);
 
   // The clip to display: the transport's selected clip while active, else the
   // authored `animation` (so an unselected/static sprite shows its own clip).
@@ -93,12 +95,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         const dur = clipDuration(currentAnim);
         // Re-seed the local clock on a fresh entry into playing or a clip switch.
         const base = step.resume ? transportTime : lastPlayingTimeRef.current;
-        // The preview Speed multiplier and Loop override apply as in the mixer
-        // drivers (loopsUnderOverride mirrors applyLoopOverride). A repeating clip
-        // wraps past its end, and a non-repeating one holds its last frame.
-        const s = delta * transport.playbackSpeed;
+        // A negative speed runs back (animated_sprite_2d.cpp:201), and a loop wraps past either end.
+        const s = delta * transport.playbackSpeed * speedScale;
         const loops = loopsUnderOverride(transport.loopOverride, currentAnim.loop);
-        const t = dur > 0 && loops ? (base + s) % dur : Math.min(base + s, dur);
+        const t = dur > 0 && loops ? positiveModulo(base + s, dur) : Math.min(Math.max(base + s, 0), dur);
         reportTime(t);
         lastPlayingTimeRef.current = t;
         // frameAtTime reads the animation's own loop flag, so it gets the
@@ -153,6 +153,10 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       {children}
     </CanvasMeshBody>
   );
+}
+
+function positiveModulo(value: number, divisor: number): number {
+  return ((value % divisor) + divisor) % divisor;
 }
 
 /** Pick the named animation, falling back to the first declared one. */

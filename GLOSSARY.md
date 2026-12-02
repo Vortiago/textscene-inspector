@@ -1217,7 +1217,7 @@ It starts stopped, and a change of selection stops playback and restores the aut
 _Avoid_: "scene-level transport". "timeline" or "player controls" for the whole transport.
 
 **Scene playback** (`scene/playback/scenePlayback.ts`):
-What a host's `play`, `pause` and `stop` calls leave on an AnimationPlayer or AnimatedSprite2D: the assigned animation, whether it plays, its speed, and where the next frame sets the playhead (ADR-0100).
+What a host's playback calls leave on an AnimationPlayer or AnimatedSprite2D: the assigned animation, whether it plays, its speed, and the clip time where the next frame sets the playhead. It also keeps the clip time the view drew last, which the calls read as Godot's `pos` (ADR-0100).
 _Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
 
 **Runtime transport** (`r3f/animation/runtimeTransport.tsx`):

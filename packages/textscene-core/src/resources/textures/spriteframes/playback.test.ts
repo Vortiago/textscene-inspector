@@ -3,7 +3,7 @@
  * degenerate animations a lenient parser can produce.
  */
 import { describe, it, expect } from 'vitest';
-import { clipDuration, frameAtTime } from './playback';
+import { clipDuration, frameAndProgressAt, frameAtTime, timeOfFrame } from './playback';
 import type { SpriteFramesAnimation } from './types';
 
 const make = (frames: number, fps: number, loop: boolean, durations?: number[]): SpriteFramesAnimation => ({
@@ -72,5 +72,38 @@ describe('clipDuration', () => {
 
   it('is zero for an animation with no frames', () => {
     expect(clipDuration(make(0, 5, true))).toBe(0);
+  });
+});
+
+describe('frameAtTime at the end of a pass', () => {
+  it('shows the last frame of a looping clip, where a play from the end starts', () => {
+    expect(frameAtTime(make(3, 5, true), 0.6)).toBe(2);
+  });
+});
+
+describe('frameAndProgressAt', () => {
+  it('gives the frame and how far into it the clip time stands', () => {
+    const { frame, progress } = frameAndProgressAt(make(3, 5, false, [1, 2, 1]), 0.3);
+    expect(frame).toBe(1);
+    expect(progress).toBeCloseTo(0.25);
+  });
+
+  it('gives the last frame at full progress at the end of the clip', () => {
+    expect(frameAndProgressAt(make(3, 5, false), 0.6)).toEqual({ frame: 2, progress: 1 });
+  });
+
+  it('gives the first frame at no progress at the start and for a still clip', () => {
+    expect(frameAndProgressAt(make(3, 5, true), 0)).toEqual({ frame: 0, progress: 0 });
+    expect(frameAndProgressAt(make(3, 0, true), 1)).toEqual({ frame: 0, progress: 0 });
+  });
+});
+
+describe('timeOfFrame', () => {
+  it('gives the clip time of a frame and its progress', () => {
+    expect(timeOfFrame(make(3, 5, false, [1, 2, 1]), 1, 0.25)).toBeCloseTo(0.3);
+  });
+
+  it('gives the end of the clip for the last frame at full progress', () => {
+    expect(timeOfFrame(make(3, 5, false), 2, 1)).toBeCloseTo(0.6);
   });
 });

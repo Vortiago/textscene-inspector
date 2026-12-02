@@ -20,10 +20,16 @@ import {
   type PortedMethod,
 } from './portedMethod.js';
 import {
-  ANIMATED_SPRITE_PLAYBACK_METHODS,
   ANIMATION_PLAYER_PLAYBACK_METHODS,
-  READY_PLAYBACK,
-} from './playback/playbackMethods.js';
+  readyAnimationPlayer,
+} from './playback/animationPlayerMethods.js';
+import { ANIMATED_SPRITE_PLAYBACK_METHODS, readyAnimatedSprite } from './playback/animatedSpriteMethods.js';
+
+// animation_player.cpp:148-153, animated_sprite_2d.cpp:186-190
+const READY_PLAYBACK: Readonly<Record<string, (target: MethodTarget) => Promise<void>>> = {
+  AnimationPlayer: readyAnimationPlayer,
+  AnimatedSprite2D: readyAnimatedSprite,
+};
 
 /** A ported method is called only on a node, so its live path is never the root window's. */
 function nodePath(target: MethodTarget): string {

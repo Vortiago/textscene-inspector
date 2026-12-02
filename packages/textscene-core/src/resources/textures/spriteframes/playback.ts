@@ -20,8 +20,9 @@ export function frameAtTime(animation: SpriteFramesAnimation, elapsed: number): 
   if (!(total > 0)) return 0; // Also catches NaN from a malformed duration.
   const frameTimes = animation.durations.map((d) => d / animation.fps);
 
+  // The end of a pass shows the last frame at full progress, as a play from the end starts.
   let t = elapsed;
-  if (animation.loop) t = elapsed % total;
+  if (animation.loop && elapsed > total) t = elapsed % total;
   else if (elapsed >= total) return n - 1;
 
   let acc = 0;
@@ -36,4 +37,28 @@ export function frameAtTime(animation: SpriteFramesAnimation, elapsed: number): 
 export function clipDuration(animation: SpriteFramesAnimation): number {
   if (animation.fps <= 0) return 0;
   return animation.durations.reduce((sum, d) => sum + d, 0) / animation.fps;
+}
+
+/** Godot's `frame` and `frame_progress` at the clip time `elapsed`, within one pass of the clip. */
+export function frameAndProgressAt(
+  animation: SpriteFramesAnimation,
+  elapsed: number
+): { frame: number; progress: number } {
+  const total = clipDuration(animation);
+  if (!(total > 0) || elapsed <= 0) return { frame: 0, progress: 0 };
+  if (elapsed >= total) return { frame: animation.frames.length - 1, progress: 1 };
+  let start = 0;
+  for (const [frame, duration] of animation.durations.entries()) {
+    const length = duration / animation.fps;
+    if (elapsed < start + length) return { frame, progress: (elapsed - start) / length };
+    start += length;
+  }
+  return { frame: animation.frames.length - 1, progress: 1 };
+}
+
+/** The clip time of `frame` at `progress`, the inverse of `frameAndProgressAt`. */
+export function timeOfFrame(animation: SpriteFramesAnimation, frame: number, progress: number): number {
+  if (animation.fps <= 0) return 0;
+  const before = animation.durations.slice(0, frame).reduce((sum, d) => sum + d, 0);
+  return (before + progress * (animation.durations[frame] ?? 0)) / animation.fps;
 }

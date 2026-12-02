@@ -189,6 +189,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     autoplay: properties.autoplay || undefined,
     durations,
     loops,
+    speedScale: properties.speed_scale ?? 1,
     onMixerBuilt,
     restore,
   });

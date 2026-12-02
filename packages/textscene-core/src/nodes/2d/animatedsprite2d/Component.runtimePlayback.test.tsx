@@ -46,7 +46,7 @@ function texture(width: number): THREE.Texture {
   return made;
 }
 
-async function mountGame(scene: Scene) {
+async function mountGame(scene: Scene, texts: Record<string, string> = {}) {
   const fake = createFakeResourceLoader();
   fake.textures.seed('res://f0.png', texture(32));
   fake.textures.seed('res://f1.png', texture(64));
@@ -57,7 +57,7 @@ async function mountGame(scene: Scene) {
     children: [],
     properties: parseAnimatedSprite2D(
       { type: 'node', attributes: { type: 'AnimatedSprite2D', name: 'A' } },
-      { sprite_frames: 'SubResource("sf")', animation: '&"right"' }
+      { sprite_frames: 'SubResource("sf")', animation: '&"right"', ...texts }
     ),
   };
   return ReactThreeTestRenderer.create(
@@ -141,9 +141,37 @@ describe('AnimatedSprite2D in a running game', () => {
     const scene = openGame(SCENE.replace('animation = &"right"', 'autoplay = "right"'));
     const renderer = await mountGame(scene);
     await ReactThreeTestRenderer.act(async () => {
-      await vi.waitFor(() => expect(scene.playback('Root/A')).not.toBeNull());
+      // The ready reads the SpriteFrames, which a busy test worker can take over a second for.
+      await vi.waitFor(() => expect(scene.playback('Root/A')).not.toBeNull(), { timeout: 5000 });
     });
     await renderer.advanceFrames(1, 0.3);
+    expect(await frameWidth(renderer)).toBe(64);
+  });
+
+  it('plays backwards from the last frame for play_backwards, and stops on the first', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play_backwards', 'once');
+    await renderer.advanceFrames(1, 0.1);
+    expect(await frameWidth(renderer)).toBe(64);
+    await renderer.advanceFrames(3, 0.2);
+    expect(await frameWidth(renderer)).toBe(32);
+    expect(await scene.getNode('A').call('is_playing')).toBe(false);
+  });
+
+  it('reads the frame the view drew', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'right');
+    await renderer.advanceFrames(1, 0.3);
+    expect(await scene.getNode('A').get('frame')).toBe(1);
+  });
+
+  it('scales the frame rate by speed_scale', async () => {
+    const scene = openGame(SCENE.replace('animation = &"right"', 'animation = &"right"\nspeed_scale = 2.0'));
+    const renderer = await mountGame(scene, { speed_scale: '2.0' });
+    await call(scene, 'play', 'right');
+    await renderer.advanceFrames(1, 0.15);
     expect(await frameWidth(renderer)).toBe(64);
   });
 });

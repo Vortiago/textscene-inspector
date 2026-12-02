@@ -49,9 +49,14 @@ interface CountsPasses {
  * Whether the action runs the return pass of a `LoopPingPong`. The private count, not a count
  * kept beside it: a second count drifts on any `reset` or `stop` it does not see.
  */
-export function isOnReturnPass(action: AnimationAction): boolean {
+function isOnReturnPass(action: AnimationAction): boolean {
   const passes = (action as unknown as CountsPasses)._loopCount;
   return action.loop === LoopPingPong && passes > 0 && (passes & 1) === 1;
+}
+
+/** Whether the clip time falls as the action plays: a backwards play, or the return pass of a ping-pong. */
+export function isMovingBack(action: AnimationAction): boolean {
+  return isOnReturnPass(action) !== action.getEffectiveTimeScale() < 0;
 }
 
 /**

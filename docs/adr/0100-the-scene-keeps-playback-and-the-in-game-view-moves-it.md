@@ -15,11 +15,15 @@ only the editor's dock moves it, so a host had no way to start an animation.
 **A call writes the playback into the scene, and the In-game view draws it.**
 
 - `ScenePlayback` (`scene/playback/`) keeps, per AnimationPlayer or AnimatedSprite2D, the animation
-  a call assigned, whether it plays, its speed and where the next frame sets the playhead: the start,
-  held, or the end. Each call that moves the playhead counts one seek.
-- `play`, `pause`, `stop`, `is_playing` and the current and assigned animation port Godot's checks
-  and errors (`animation_player.cpp:422-593`, `animated_sprite_2d.cpp:477-540`). They answer from
-  the scene alone, so a host with no view gets Godot's answers.
+  a call assigned, whether it plays, its speed and the clip time where the next frame sets the
+  playhead. Each call that moves the playhead counts one seek.
+- The view tells the scene the clip time it drew. That time is Godot's `pos`, which
+  `current_animation_position`, `frame`, `frame_progress`, `pause` and a replay read. With no view,
+  the scene reads the clip time of the last seek, so a host with no view gets Godot's answers.
+- The play family ports Godot's checks and errors (`animation_player.cpp:398-560`,
+  `animated_sprite_2d.cpp:343-589`): `play` with `custom_speed` and `from_end`, `play_backwards`,
+  `pause`, `stop`, `advance`, `is_playing`, and the setters of `frame`, `frame_progress` and
+  `animation`. A negative speed plays backwards, and a clip that does not loop ends at its start.
 - The In-game view mounts `RuntimePlaybackScope`. In it, each driver reads a **Runtime transport**
   built from the scene's playback in place of the **Animation transport**, so the drivers, the mixer
   and the **Playback step** stay the ones the editor uses.
@@ -30,8 +34,14 @@ only the editor's dock moves it, so a host had no way to start an animation.
   moved the player first (`animation_player.cpp:148-153`, `animated_sprite_2d.cpp:186-190`). With no
   view, the scene answers the autoplay animation as playing, as a running game does.
 
+## Departures from Godot
+
+- A play that Godot blends (`custom_blend`, `blend_times` or `playback_default_blend_time`,
+  `animation_player.cpp:464-500`) switches at once and logs a warning. The weighted blend of
+  `animation_mixer.cpp:1572-1640` is not ported for any driver (#1225).
+
 ## Consequences
 
-- A blend and a play from the end throw, since this release ports neither.
-- An AnimationTree and an AnimatedSprite3D take no call.
+- An AnimationTree (#2303), an AnimatedSprite3D (#2302) and the AnimationPlayer of an imported GLB
+  (#2304) take no call.
 - No signal reaches the host, so a host polls `is_playing` to learn of the end.

@@ -201,20 +201,31 @@ A host's code starts and stops the animations of an AnimationPlayer or an Animat
 ```ts
 const player = scene.getNode('Door/AnimationPlayer');
 await player.call('play', 'open');
+await player.call('play_backwards', 'open');
 await player.call('pause');
 await player.call('stop', true);
 const isPlaying = await player.call('is_playing');
+const position = await player.get('current_animation_position');
 ```
 
 - **AnimationPlayer.** `play(name = "", custom_blend = -1, custom_speed = 1, from_end = false)`,
-  `pause`, `stop(keep_state = false)`, `is_playing`, `get_current_animation` and
-  `get_assigned_animation`. An empty name plays the assigned animation, else `autoplay`.
-- **AnimatedSprite2D.** `play(name = "", custom_speed = 1, from_end = false)`, `pause`, `stop` and
-  `is_playing`. `play` writes `animation`, and an empty name plays the current one.
+  `play_backwards(name = "", custom_blend = -1)`, `pause`, `stop(keep_state = false)`,
+  `advance(delta)`, `is_playing`, and the getters of `current_animation`, `assigned_animation`,
+  `current_animation_position` and `current_animation_length`. An empty name plays the assigned
+  animation, else `autoplay`.
+- **AnimatedSprite2D.** `play(name = "", custom_speed = 1, from_end = false)`,
+  `play_backwards(name = "")`, `pause`, `stop`, `is_playing` and `set_frame_and_progress`. `get` and
+  `set` of `frame`, `frame_progress` and `animation` run Godot's getters and setters. `play` writes
+  `animation`, and an empty name plays the current one.
+- **Backwards.** A negative speed plays backwards, from `custom_speed` or from the node's
+  `speed_scale`. `from_end` starts a new animation at its end.
+- **Where it stands.** `current_animation_position`, `frame` and `frame_progress` answer where the
+  In-game view drew the animation last. With no view, they answer where the last call set it.
 - **Errors.** A name no library holds throws Godot's text: `Animation not found: name.` for a
   player, and `There is no animation with name 'name'.` for a sprite.
-- **The end.** An animation that does not loop stops at its end, and `is_playing` answers `false`.
-  No signal reaches your code, so poll `is_playing` to learn of the end.
+- **The end.** An animation that does not loop stops at its end, or at its start when it plays
+  backwards, and `is_playing` answers `false`. No signal reaches your code, so poll `is_playing` to
+  learn of the end.
 
 The In-game mode draws what the calls leave. It plays each `autoplay` animation from its start when
 it loads, as a running game does on ready. The 3D and 2D modes keep the editor's playback, which
@@ -222,10 +233,10 @@ plays the animation of the selected node.
 
 The limits of this release:
 
-- A blend (`custom_blend` over 0) and a play from the end throw.
-- `get('frame')` of an AnimatedSprite2D answers the authored frame, not the frame the view draws.
-- An AnimationTree and an AnimatedSprite3D take no call, and `play` does not find the animations
-  of an imported GLB.
+- A play that Godot would blend, from `custom_blend`, `blend_times` or
+  `playback_default_blend_time`, switches at once and logs a warning (#1225).
+- An AnimatedSprite3D (#2302) and an AnimationTree (#2303) take no call, and `play` does not find
+  the animations of an imported GLB (#2304).
 
 ### Know when the scene is whole
 

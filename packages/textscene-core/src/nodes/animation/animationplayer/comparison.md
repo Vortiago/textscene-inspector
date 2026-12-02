@@ -10,7 +10,7 @@ renders_as: no geometry of its own, a working driver of other nodes' properties
 # AnimationPlayer
 
 Godot's keyframe animation driver. It has no geometry of its own, but the previewer plays its clips through a `THREE.AnimationMixer` (ADR-0011). The animated pair above steps through one loop of the `spin` clip, and the box turns in both.
-In the In-game mode, it plays its `autoplay` clip on load, and a host's `play`, `pause` and `stop` calls drive it (ADR-0100). In the editor modes, the transport plays it while it is selected (ADR-0012).
+In the In-game mode, it plays its `autoplay` clip on load (ADR-0100). A host's calls drive it there: `play`, `play_backwards`, `pause`, `stop` and `advance`. In the editor modes, the transport plays it while it is selected (ADR-0012).
 
 ## Linting
 
@@ -54,6 +54,6 @@ A track that names a node of an instanced `.glb` uses the path Godot's importer 
 - **Not drawn** Only transform and value tracks play, so `bezier`, `method`, `audio` and nested `animation` tracks are parsed and ignored (ADR-0011).
 - **Approximated** Cubic interpolation plays as a smooth spline on node transform tracks, not Godot's cubic (ADR-0017).
 - **Approximated** Per-key `transition` easing on node transform tracks plays as linear, so an eased clip reaches the same poses on a different curve (ADR-0017).
-- **Approximated** On the return pass of a ping-pong loop, a discrete node transform track shows the key before the playhead, not the key last crossed (ADR-0011).
+- **Approximated** In a backwards play or a ping-pong return, a discrete node transform track shows the key before the playhead (ADR-0011).
 - **Not drawn** A `visible` value track on a `Control` plays nothing, since a hidden `Control` also leaves the layout solve, which reads the authored value.
-- **Not drawn** A blend (`custom_blend` over 0) and a play from the end throw, since a call plays one clip at a time (ADR-0100).
+- **Approximated** A play that Godot blends (`custom_blend`, `blend_times` or `playback_default_blend_time`) switches at once and logs a warning, since no driver blends clips by weight (ADR-0100, #1225).

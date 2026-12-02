@@ -1,0 +1,203 @@
+import { describe, expect, it } from 'vitest';
+import type { Scene } from '../openScene';
+import { livePathOf } from '../nodePathWalk';
+import { draw, end, openPlayers, playbackOf, textOf } from './playbackScene.testkit';
+
+/** `run` has three frames at 4 fps, the last twice as long: 0.25 s, 0.25 s and 0.5 s. */
+const RUN_LENGTH = 1;
+
+describe('AnimatedSprite2D play', () => {
+  it('plays the named animation from its first frame and assigns it', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play', 'run');
+    expect(await sprite.call('is_playing')).toBe(true);
+    expect(textOf(await sprite.get('animation'))).toBe('&"run"');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ animation: 'run', isPlaying: true, playhead: 0 });
+  });
+
+  it('plays its own animation for an empty name', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Sprite').call('play');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ animation: 'idle', isPlaying: true });
+  });
+
+  it('plays its own animation on from the stored frame and frame_progress', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Midway').call('play', 'run');
+    expect(playbackOf(scene, 'Midway')).toMatchObject({ animation: 'run', playhead: 0.375 });
+  });
+
+  it('plays the autoplay animation its frames hold, which a running scene started on ready', async () => {
+    const scene = openPlayers();
+    expect(await scene.getNode('Runner').call('is_playing')).toBe(true);
+    expect(await scene.getNode('Sprite').call('is_playing')).toBe(false);
+    await scene.getNode('Runner').call('stop');
+    await scene.getNode('Runner').call('play');
+    expect(playbackOf(scene, 'Runner')).toMatchObject({ animation: 'run', isPlaying: true });
+  });
+
+  it("throws Godot's error for an animation the frames do not hold", async () => {
+    const sprite = openPlayers().getNode('Sprite');
+    await expect(sprite.call('play', 'fly')).rejects.toThrow("There is no animation with name 'fly'.");
+  });
+
+  it('plays nothing for an animation with no frames', async () => {
+    const sprite = openPlayers().getNode('Sprite');
+    await sprite.call('play', 'empty');
+    expect(await sprite.call('is_playing')).toBe(false);
+  });
+
+  it('starts again from the first frame after it ended on the last', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play', 'run');
+    end(scene, 'Sprite', RUN_LENGTH);
+    await sprite.call('play');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: true, playhead: 0 });
+  });
+});
+
+describe('AnimatedSprite2D play from the end and backwards', () => {
+  it('starts a new animation on its last frame for from_end', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Sprite').call('play', 'run', 1, true);
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ playhead: RUN_LENGTH, speed: 1 });
+  });
+
+  it('plays backwards from the last frame for play_backwards', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Sprite').call('play_backwards', 'run');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({
+      animation: 'run',
+      isPlaying: true,
+      playhead: RUN_LENGTH,
+      speed: -1,
+    });
+  });
+
+  it('returns to the last frame after a backwards play ended on the first', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play_backwards', 'run');
+    end(scene, 'Sprite', 0);
+    await sprite.call('play_backwards');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: true, playhead: RUN_LENGTH });
+  });
+
+  it('reads a negative speed_scale as a backwards play', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Reverse');
+    await sprite.call('play', 'run');
+    end(scene, 'Reverse', 0);
+    await sprite.call('play', 'run', 1, true);
+    expect(playbackOf(scene, 'Reverse')).toMatchObject({ playhead: RUN_LENGTH });
+  });
+});
+
+describe('AnimatedSprite2D pause and stop', () => {
+  it('holds where the view drew on pause, and returns to the first frame on stop', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play', 'run');
+    draw(scene, 'Sprite', 0.3);
+    await sprite.call('pause');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: false, playhead: 0.3 });
+    await sprite.call('stop');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: false, playhead: 0 });
+  });
+});
+
+describe('AnimatedSprite2D frame and frame_progress', () => {
+  async function running(scene: Scene) {
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play', 'run');
+    return sprite;
+  }
+
+  it('reads the frame and progress the view drew', async () => {
+    const scene = openPlayers();
+    const sprite = await running(scene);
+    draw(scene, 'Sprite', 0.375);
+    expect(await sprite.get('frame')).toBe(1);
+    expect(await sprite.get('frame_progress')).toBe(0.5);
+  });
+
+  it('reads the stored frame and progress before any call', async () => {
+    const scene = openPlayers();
+    expect(await scene.getNode('Midway').get('frame')).toBe(1);
+    expect(await scene.getNode('Midway').get('frame_progress')).toBe(0.5);
+  });
+
+  it('moves the playhead to the start of a set frame while it plays forward', async () => {
+    const scene = openPlayers();
+    const sprite = await running(scene);
+    await sprite.set('frame', 2);
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: true, playhead: 0.5 });
+  });
+
+  it('moves the playhead to the end of a set frame while it plays backwards', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play_backwards', 'run');
+    await sprite.set('frame', 1);
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ playhead: 0.5 });
+  });
+
+  it('clamps a set frame to the last of the animation', async () => {
+    const scene = openPlayers();
+    const sprite = await running(scene);
+    await sprite.set('frame', 9);
+    expect(await sprite.get('frame')).toBe(2);
+  });
+
+  it('moves the playhead within the frame for a set frame_progress', async () => {
+    const scene = openPlayers();
+    const sprite = await running(scene);
+    draw(scene, 'Sprite', 0.3);
+    await sprite.set('frame_progress', 0.5);
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ playhead: 0.375 });
+  });
+
+  it('moves the playhead for set_frame_and_progress', async () => {
+    const scene = openPlayers();
+    const sprite = await running(scene);
+    await sprite.call('set_frame_and_progress', 2, 0.5);
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ playhead: 0.75 });
+  });
+
+  it('stores a set frame on a sprite no call moved', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Midway').set('frame', 2);
+    expect(await scene.getNode('Midway').get('frame')).toBe(2);
+    expect(await scene.getNode('Midway').get('frame_progress')).toBe(0);
+  });
+});
+
+describe('AnimatedSprite2D set animation', () => {
+  it('switches a playing sprite to the first frame of the new animation, and plays on', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play', 'idle');
+    await sprite.set('animation', 'run');
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ animation: 'run', isPlaying: true, playhead: 0 });
+    expect(textOf(await sprite.get('animation'))).toBe('&"run"');
+  });
+
+  it("stops and throws Godot's error for an animation the frames do not hold", async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play', 'run');
+    await expect(sprite.set('animation', 'fly')).rejects.toThrow("There is no animation with name 'fly'.");
+    expect(await sprite.call('is_playing')).toBe(false);
+  });
+});
+
+describe('the ready of a running view', () => {
+  it("plays an AnimatedSprite2D's autoplay animation and assigns it", async () => {
+    const scene = openPlayers();
+    await scene.readyPlayback(livePathOf(scene.getNode('Runner').path));
+    expect(playbackOf(scene, 'Runner')).toMatchObject({ animation: 'run', isPlaying: true, playhead: 0 });
+    expect(textOf(await scene.getNode('Runner').get('animation'))).toBe('&"run"');
+  });
+});

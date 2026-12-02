@@ -33,11 +33,8 @@ export interface ValueTarget {
   property: string;
   /** Where the value is pushed: the key of the property of the node. */
   key: string;
-  /**
-   * The components of the value at `time`, or null where the track has none. `isReturnPass` says a
-   * ping-pong runs back, where a discrete track shows the key the playhead last crossed.
-   */
-  sample: (time: number, isReturnPass: boolean) => readonly number[] | null;
+  /** Null where the track has no value. Moving back, a discrete track shows the key last crossed. */
+  sample: (time: number, isMovingBack: boolean) => readonly number[] | null;
 }
 
 export interface DrivenClip {
@@ -115,8 +112,8 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
     path,
     property,
     key: animatedValueKey(path, property),
-    sample: (time, isReturnPass) =>
-      isDiscrete && isReturnPass
+    sample: (time, isMovingBack) =>
+      isDiscrete && isMovingBack
         ? sampleCrossedBackward(keys, time, setup.length)
         : sampleTupleTrack(keys, time, setup),
   };
@@ -130,9 +127,9 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
 export function valuesPushedBy(clip: DrivenClip): PushedClip<readonly number[]> {
   return {
     name: clip.name,
-    sample: (time, out, isReturnPass) => {
+    sample: (time, out, isMovingBack) => {
       for (const { key, sample } of clip.values) {
-        const value = sample(time, isReturnPass);
+        const value = sample(time, isMovingBack);
         if (value !== null) out.set(key, value);
       }
     },

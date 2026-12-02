@@ -20,6 +20,8 @@ export interface PlayerRegistration {
   autoplay?: string;
   /** Clip name → whether it loops, so a running game hears a clip that ran to its end. */
   loops?: Record<string, boolean>;
+  /** The node's `speed_scale`, whose sign with the call's speed says which end a clip runs to. */
+  speedScale?: number;
 }
 
 export interface AnimationTransport {

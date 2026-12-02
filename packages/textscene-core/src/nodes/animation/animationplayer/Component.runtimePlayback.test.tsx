@@ -128,7 +128,8 @@ describe('AnimationPlayer in a running game', () => {
     const scene = openGame(AUTOPLAY_SCENE);
     const renderer = await mountGame(scene);
     await ReactThreeTestRenderer.act(async () => {
-      await vi.waitFor(() => expect(scene.playback(AP_PATH)).not.toBeNull());
+      // The ready reads the libraries' texts, which a busy test worker can take over a second for.
+      await vi.waitFor(() => expect(scene.playback(AP_PATH)).not.toBeNull(), { timeout: 5000 });
     });
     await renderer.advanceFrames(1, 0.5);
     expect(targetX(renderer)).toBeCloseTo(5, 1);
@@ -225,5 +226,42 @@ describe('AnimationPlayer in a running game', () => {
     await call(scene, 'play', 'slide', -1, 2);
     await renderer.advanceFrames(1, 0.25);
     expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+
+  it('plays backwards from the end for play_backwards, and stops at the start', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play_backwards', 'slide');
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(7.5, 1);
+    await renderer.advanceFrames(3, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(0, 1);
+    expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(false);
+  });
+
+  it('runs a looping animation backwards past its start', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play_backwards', 'spin');
+    await renderer.advanceFrames(3, 0.4);
+    expect(targetX(renderer)).toBeCloseTo(8, 1);
+    expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(true);
+  });
+
+  it('ends at once a forward play from the end of a clip that does not loop', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide', -1, 1, true);
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(10, 1);
+    expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(false);
+  });
+
+  it('reads the position the view drew', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(2, 0.25);
+    expect(await scene.getNode('AnimationPlayer').get('current_animation_position')).toBeCloseTo(0.5);
   });
 });

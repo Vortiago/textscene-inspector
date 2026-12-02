@@ -47,6 +47,8 @@ interface UseAnimationDriverMountParams {
   durations: Record<string, number>;
   /** Clip name → whether it loops. */
   loops?: Record<string, boolean>;
+  /** The node's `speed_scale`, for a running game to tell which end a clip runs to. */
+  speedScale?: number;
   /**
    * Called once when the mixer is built, with the objects the bound clips move:
    * the driver takes its pose snapshot here, after all mixer state is ready.
@@ -69,8 +71,8 @@ export interface UseAnimationDriverMountResult {
 export function useAnimationDriverMount(
   params: UseAnimationDriverMountParams
 ): UseAnimationDriverMountResult {
-  const { object, clips, bind, nodePath, isActive, autoplay, durations, loops, onMixerBuilt, restore } =
-    params;
+  const { object, clips, bind, nodePath, isActive, autoplay, durations, loops, speedScale } = params;
+  const { onMixerBuilt, restore } = params;
   const buildMixer = params.buildMixer ?? isActive;
 
   const transport = usePlayerTransport(nodePath);
@@ -87,8 +89,8 @@ export function useAnimationDriverMount(
   const { registerPlayer } = transport;
   useEffect(() => {
     if (!isActive) return;
-    return registerPlayer({ clips: clips.map((c) => c.name), durations, autoplay, loops });
-  }, [isActive, clips, durations, autoplay, loops, registerPlayer]);
+    return registerPlayer({ clips: clips.map((c) => c.name), durations, autoplay, loops, speedScale });
+  }, [isActive, clips, durations, autoplay, loops, speedScale, registerPlayer]);
 
   // Published whenever clips are loaded, selected or not, so an AnimationTree
   // whose `anim_player` resolves here can root its blended mixer.

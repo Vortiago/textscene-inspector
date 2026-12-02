@@ -10,6 +10,7 @@ import {
 import type { Scene } from '../../scene/openScene.js';
 import type { PlaybackState } from '../../scene/playback/scenePlayback.js';
 import { absolutePathOf } from '../../scene/nodePathWalk.js';
+import { isBackward } from '../../scene/playback/playbackTarget.js';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import type {
   AnimationTransport,
@@ -23,7 +24,7 @@ const IGNORED = () => {};
 class RuntimePlayers {
   /** Written only by each player's `registerPlayer` and its cleanup. */
   readonly registrations = new Map<string, PlayerRegistration>();
-  /** Written only by each player's `reportTime`: the clip time the view drew last, where a pause holds. */
+  /** Written only by each player's `reportTime`: the clip time drawn last, where a kept pose holds. */
   readonly drawnTimes = new Map<string, number>();
 }
 
@@ -73,16 +74,15 @@ export function useRuntimeTransport(
     (time: number) => {
       if (!scene || !players || path === null) return;
       players.drawnTimes.set(path, time);
+      // A held playback stands where its call set it: a stop that keeps the pose is at the start.
       if (!playback?.isPlaying) return;
-      const registration = players.registrations.get(path);
-      const duration = registration?.durations[playback.animation];
-      if (duration !== undefined && !registration?.loops?.[playback.animation] && time >= duration)
-        scene.endPlayback(path, playback.seeks);
+      scene.drawPlayback(path, playback.seeks, time);
+      if (isAtEnd(playback, players.registrations.get(path), time)) scene.endPlayback(path, playback.seeks);
     },
     [scene, players, path, playback]
   );
 
-  // Read once per playback, so a held pause or a resume starts where the view drew.
+  // Read once per playback, so a kept pose holds where the view drew.
   const startTime = useMemo(
     () => (playback && path !== null ? startTimeOf(playback, players?.drawnTimes.get(path) ?? 0) : 0),
     [playback, players, path]
@@ -116,8 +116,18 @@ export function useRuntimeTransport(
   }, [playback, path, startTime, registerPlayer, reportTime]);
 }
 
-/** A start or a stop sets the start, and a pause, a resume or a kept pose holds where the view drew. */
+/** A call sets the playhead, and a stop that keeps the pose holds where the view drew. */
 function startTimeOf({ playhead, isPoseKept, isPlaying }: PlaybackState, drawn: number): number {
-  if (playhead === 'start' && (isPlaying || !isPoseKept)) return 0;
-  return drawn;
+  return isPoseKept && !isPlaying ? drawn : playhead;
+}
+
+/** A clip that does not loop ends at its end going forward, and at its start going backwards. */
+function isAtEnd(
+  playback: PlaybackState,
+  registration: PlayerRegistration | undefined,
+  time: number
+): boolean {
+  const duration = registration?.durations[playback.animation];
+  if (duration === undefined || registration?.loops?.[playback.animation]) return false;
+  return isBackward(playback.speed * (registration?.speedScale ?? 1)) ? time <= 0 : time >= duration;
 }

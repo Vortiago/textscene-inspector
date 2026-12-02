@@ -10,6 +10,7 @@ import type { AnimationAction, AnimationMixer } from 'three';
 import type { PlayState } from '../contexts/AnimationTransportContext';
 import { useWriteMixerPose } from './useWriteMixerPose';
 import { stepPlayback } from './stepPlayback';
+import { isBackward } from '../../scene/playback/playbackTarget.js';
 import { clipTimeOf, seekAction, startAction, startForwardPass, switchLoopForward } from './actionHelpers';
 
 export interface PlaybackLoopParams {
@@ -53,6 +54,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   useFrame((_, delta) => {
     const { playState, selectedClip, transportTime, mixerRef, actionsRef } = params;
     const speedScale = params.speedScale ?? 1;
+    // The sign rides on the action, so a pushed discrete track reads which way the clip runs.
+    const timeScale = isBackward(speedScale) ? -1 : 1;
     const mixer = mixerRef.current;
     if (!mixer) return;
     // A rebuilt mixer, such as one that bound a late target, holds fresh actions at time 0 with
@@ -103,20 +106,21 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       case 'ensure-playing': {
         // A call that sets the playhead starts the play from the transport's time.
         if (action && step.resume) {
-          if (isPlayheadSet) seekAction(action, transportTime);
+          if (isPlayheadSet) seekAction(action, transportTime, { timeScale });
           else startForwardPass(action);
         }
         if (action && !action.isRunning()) {
-          startAction(action);
+          startAction(action, { timeScale });
           if (mixerRebuilt) action.time = transportTime;
         }
-        update(delta * speedScale);
+        if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
+        update(delta * Math.abs(speedScale));
         if (action) params.reportTime(clipTimeOf(action));
         break;
       }
       case 'seek': {
         if (action) {
-          seekAction(action, transportTime);
+          seekAction(action, transportTime, { timeScale });
           update(0);
         }
         break;
