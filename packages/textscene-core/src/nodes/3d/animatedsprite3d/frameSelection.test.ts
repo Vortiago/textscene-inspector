@@ -47,7 +47,7 @@ describe('selectedFrameTexture', () => {
 
   it('draws nothing for an animation the frames lack', () => {
     const raw = { sprite_frames: SPRITE_FRAMES, animation: '&"jump"' };
-    expect(selectedFrameTexture(raw, FRAMES)).toBeNull();
+    expect(selectedFrameTexture(raw, FRAMES)).toBeUndefined();
   });
 
   it('draws nothing for an empty frame slot', () => {
@@ -56,6 +56,6 @@ describe('selectedFrameTexture', () => {
   });
 
   it('draws nothing with no SpriteFrames', () => {
-    expect(selectedFrameTexture({ animation: '&"walk"' }, FRAMES)).toBeNull();
+    expect(selectedFrameTexture({ animation: '&"walk"' }, FRAMES)).toBeUndefined();
   });
 });

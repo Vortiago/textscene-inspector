@@ -47,20 +47,17 @@ class AnimatedSpriteState {
     else this.frame = frame;
   }
 
-  /** `_draw`'s frame texture (`sprite_3d.cpp:1036-1044`), or null where it draws none. */
-  frameTexture(): string | null {
-    return this.frames?.get(this.animation)?.frames[this.frame] ?? null;
+  frameTexture(): string | null | undefined {
+    const animation = this.frames?.get(this.animation);
+    return animation ? (animation.frames[this.frame] ?? null) : undefined;
   }
 }
 
-/**
- * The texture reference of the frame the node draws, from its raw properties and the animations of
- * the SpriteFrames `sprite_frames` names, or null where it draws none.
- */
+/** Null clears the geometry base. Undefined means the animation is absent, sprite_3d.cpp:1036-1043. */
 export function selectedFrameTexture(
   raw: Readonly<Record<string, string>>,
   animations: Animations | null
-): string | null {
+): string | null | undefined {
   const state = new AnimatedSpriteState();
   for (const [key, value] of Object.entries(raw)) {
     if (key === 'sprite_frames') state.setSpriteFrames(holdsResource(value) ? animations : null);

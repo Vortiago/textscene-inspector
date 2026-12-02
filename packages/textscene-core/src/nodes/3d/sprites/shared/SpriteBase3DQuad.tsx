@@ -30,10 +30,10 @@ import type { SpriteBase3DProperties } from './types';
 import type { GeometryInstance3DProperties } from '../../geometryinstance3d/types';
 import { MissingResourcePlaceholder } from '../../../../r3f/components/MissingResourcePlaceholder';
 import { useOwnMaterialPose } from '../../../../r3f/hooks/useOwnMaterialPose';
-import { FramePoint } from '../../../../r3f/components/NodeAabb';
+import { FrameAabb, FramePoint } from '../../../../r3f/components/NodeAabb';
 import { useGeometryInstance, useInstanceDraw } from '../../../../r3f/visibilityRange/geometryInstance';
 import { InstancePasses } from '../../../../r3f/materials/InstancePasses';
-import { authoredPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
+import { authoredPlacement, boxPlacement, UNPLACED } from '../../../../r3f/visibilityRange/placements';
 import {
   spriteQuadAabb,
   spriteQuadGeometry,
@@ -54,6 +54,7 @@ interface SpriteBase3DQuadProps {
   frameProps: SpriteFrameProps;
   /** Null while SpriteFrames loads. Omitted for Sprite3D, which poses its framing group. */
   emptyFrameAabb?: Aabb | null;
+  resolvedBase?: boolean;
   children?: ReactNode;
 }
 
@@ -64,9 +65,11 @@ export function SpriteBase3DQuad({
   textureReference,
   frameProps,
   emptyFrameAabb,
+  resolvedBase,
   children,
 }: SpriteBase3DQuadProps) {
   const spriteRef = useRef<THREE.Object3D | null>(null);
+  const usesAuthoredFrameBounds = emptyFrameAabb !== undefined;
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
   const groupProps = node3dGroupSpread(transform);
 
@@ -129,15 +132,27 @@ export function SpriteBase3DQuad({
     const size = { width: frame.w * properties.pixel_size, height: frame.h * properties.pixel_size };
     return spriteQuadPart(spriteQuadRect(size, properties), frame, drawn, properties.pixel_size);
   }, [frame, drawn, properties]);
+  const { transform: authoredTransform, axis, billboard } = properties;
+  const aabb = useMemo(() => {
+    if (texturePending) return null;
+    return sourceTexture && (!drawsNothing || !usesAuthoredFrameBounds)
+      ? spriteQuadAabb(rect, axis, billboard)
+      : (emptyFrameAabb ?? null);
+  }, [
+    texturePending,
+    sourceTexture,
+    drawsNothing,
+    usesAuthoredFrameBounds,
+    emptyFrameAabb,
+    rect,
+    axis,
+    billboard,
+  ]);
   const placement = useMemo(() => {
-    if (texturePending) return UNPLACED;
-    const aabb =
-      sourceTexture && (!drawsNothing || !emptyFrameAabb)
-        ? spriteQuadAabb(rect, properties.axis, properties.billboard)
-        : emptyFrameAabb;
-    return aabb ? authoredPlacement(spriteRef, properties.transform, aabb) : UNPLACED;
-  }, [texturePending, sourceTexture, drawsNothing, emptyFrameAabb, rect, properties]);
-  useGeometryInstance(placement);
+    if (aabb) return authoredPlacement(spriteRef, authoredTransform, aabb);
+    return usesAuthoredFrameBounds ? boxPlacement(spriteRef, null) : UNPLACED;
+  }, [aabb, authoredTransform, usesAuthoredFrameBounds]);
+  useGeometryInstance(placement, resolvedBase);
 
   // Convert to linear after the sRGB multiplication, sprite_3d.cpp:36-52.
   const accum = useSpriteBase3DColorAccum(properties.modulate);
@@ -163,11 +178,24 @@ export function SpriteBase3DQuad({
   }, [geometry, accum]);
 
   // Billboard, fixed size and the quad's cull apply only to the sprite's own draws.
-  const subtree = children === undefined ? null : <group {...groupProps}>{children}</group>;
+  const frameBounds = usesAuthoredFrameBounds && aabb ? <FrameAabb aabb={aabb} /> : null;
+  const drawnFrameBounds = geometry && !textureMissing ? frameBounds : null;
+  const subtree =
+    children === undefined && !drawnFrameBounds ? null : (
+      <group {...groupProps}>
+        {drawnFrameBounds}
+        {children}
+      </group>
+    );
 
   if (textureMissing) {
     return (
       <>
+        {usesAuthoredFrameBounds && (
+          <group ref={spriteRef} {...groupProps}>
+            {frameBounds}
+          </group>
+        )}
         <MissingResourcePlaceholder
           shape="plane"
           name={name}
@@ -181,18 +209,17 @@ export function SpriteBase3DQuad({
   }
 
   if (!displayedTexture || !geometry) {
-    const posesFramingGroup = emptyFrameAabb === undefined;
     return (
       <>
         <group ref={spriteRef} name={name} {...groupProps}>
-          {posesFramingGroup && (
+          {!usesAuthoredFrameBounds && (
             <SpriteMaterialPose
               objectRef={spriteRef}
               properties={properties}
               authoredScale={transform.scale}
             />
           )}
-          {(posesFramingGroup || (emptyFrameAabb !== null && !texturePending)) && <FramePoint />}
+          {usesAuthoredFrameBounds ? frameBounds : <FramePoint />}
         </group>
         {subtree}
       </>
@@ -236,7 +263,10 @@ export function SpriteBase3DQuad({
         onAfterRender={shadow.onAfterRender}
         onBeforeShadow={shadow.onBeforeShadow}
         onAfterShadow={shadow.onAfterShadow}
-        userData={visualLayersUserData(properties.layers)}
+        userData={{
+          ...visualLayersUserData(properties.layers),
+          ...(usesAuthoredFrameBounds && { tscnFrameExcluded: true }),
+        }}
       >
         <primitive object={geometry} attach="geometry" />
         <SpriteMaterialPose

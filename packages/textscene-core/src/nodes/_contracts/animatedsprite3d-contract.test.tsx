@@ -6,11 +6,47 @@ import { TscnParser } from '../../parser/TscnParser';
 import { NodeDispatcher } from '../../r3f/NodeDispatcher';
 import { SceneStack } from '../../r3f/testing/SceneStack';
 import { manualCameraAt, renderScene } from '../../r3f/testing/renderScene';
+import { drawsColour } from '../../r3f/testing/threePasses';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
-import { drawnMeshes } from '../3d/testing/reactThreeTestInstance';
+import { drawnMeshes, instanceAs } from '../3d/testing/reactThreeTestInstance';
 import '../../r3f/nodes/index';
 
 const FRAMES_FIXTURE = 'unit-animated-sprite-3d-frames.tscn';
+
+async function dependantDraws(
+  frameTexture: string,
+  properties: string,
+  fake = createFakeResourceLoader()
+): Promise<boolean> {
+  const source = `[gd_scene format=3]
+[ext_resource type="Texture2D" path="res://coin.png" id="coin"]
+[sub_resource type="SpriteFrames" id="frames"]
+animations = [{"frames": [{"texture": ${frameTexture}, "duration": 1.0}], "loop": true, "name": &"default", "speed": 5.0}]
+[sub_resource type="BoxMesh" id="box"]
+[node name="Root" type="Node3D"]
+[node name="Sprite" type="AnimatedSprite3D" parent="."]
+sprite_frames = SubResource("frames")
+${properties}
+[node name="Dependant" type="MeshInstance3D" parent="."]
+visibility_parent = NodePath("../Sprite")
+mesh = SubResource("box")
+`;
+  const scene = new TscnParser().parse(source);
+  const renderer = await ReactThreeTestRenderer.create(
+    <SceneStack scene={scene} loader={fake.loader} showGizmos={false}>
+      <NodeDispatcher nodes={scene.nodes} />
+    </SceneStack>
+  );
+  await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
+  const dependant = instanceAs<THREE.Mesh>(renderer.scene.findByProps({ name: 'Dependant' }));
+  const draws = drawsColour(dependant);
+  await renderer.unmount();
+  return draws;
+}
+
+const CUSTOM_AABB = 'custom_aabb = AABB(-1, -1, -1, 2, 2, 2)';
+const DISTANT_PARENT = 'visibility_range_begin = 10.0';
+const FAR_RANGE = 'visibility_range_end = 10.0';
 
 describe('AnimatedSprite3D scene contract', () => {
   it('draws the first, second and clamped frames from two shared texture sources', async () => {
@@ -65,5 +101,23 @@ modulate = Color(0.5, 1, 1, 0.5)`;
     expect(material.color.getHexString()).toBe('40ffff');
     expect(material.opacity).toBe(0.25);
     await renderer.unmount();
+  });
+
+  it('keeps a visibility dependant drawable when the selected texture file is unavailable', async () => {
+    const fake = createFakeResourceLoader();
+    fake.textures.seed('res://coin.png', null);
+    expect(await dependantDraws('ExtResource("coin")', FAR_RANGE, fake)).toBe(true);
+  });
+
+  it('uses custom bounds for visibility dependants while a frame texture loads', async () => {
+    expect(await dependantDraws('ExtResource("coin")', `${CUSTOM_AABB}\n${DISTANT_PARENT}`)).toBe(true);
+  });
+
+  it('drops the geometry base of an empty frame even with custom bounds', async () => {
+    expect(await dependantDraws('null', `${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(true);
+  });
+
+  it('keeps the geometry base of an absent animation with custom bounds', async () => {
+    expect(await dependantDraws('null', `animation = &"missing"\n${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(false);
   });
 });

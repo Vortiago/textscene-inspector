@@ -15,7 +15,7 @@ export function AnimatedSprite3D({ node, children }: NodeComponentProps) {
     () => selectedFrameTexture(rawProperties, animations),
     [rawProperties, animations]
   );
-  const textureReference = useFrameReference(spriteFrames, frameReference);
+  const textureReference = useFrameReference(spriteFrames, frameReference ?? null);
   return (
     <SpriteBase3DQuad
       name={node.name}
@@ -23,6 +23,7 @@ export function AnimatedSprite3D({ node, children }: NodeComponentProps) {
       textureReference={textureReference}
       frameProps={WHOLE_FRAME}
       emptyFrameAabb={status === 'pending' ? null : EMPTY_AABB}
+      resolvedBase={frameReference !== null}
     >
       {children}
     </SpriteBase3DQuad>

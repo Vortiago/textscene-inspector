@@ -6,6 +6,7 @@ import { heading } from '../../../parser/testing/parserKit';
 import { subResource } from '../../../testing/subResource';
 import type { TscnNode } from '../../../parser/types';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { frameSceneBounds } from '../../../r3f/editorView/frameSceneBounds';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
@@ -74,6 +75,41 @@ describe('<AnimatedSprite3D>', () => {
     expect(size.x).toBeCloseTo(3.2);
     expect(size.y).toBeCloseTo(1.6);
     expect(size.z).toBe(0);
+  });
+
+  it('frames an uncentred billboard on the cube around its authored origin', async () => {
+    const renderer = await renderSprite(
+      { ...spriteFrames, pixel_size: '1', centered: 'false', billboard: '1' },
+      loadFrame()
+    );
+    const scene = renderer.scene.instance as THREE.Scene;
+    const camera = manualCameraAt({ x: 0, y: 0, z: 5 });
+    const controls = { target: new THREE.Vector3() };
+    scene.updateMatrixWorld();
+    frameSceneBounds(scene, camera, controls);
+
+    const cubeRadius = 32;
+    const frameMargin = 1.6;
+    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    expect(controls.target.toArray()).toEqual([0, 0, 0]);
+    expect(camera.position.length()).toBeCloseTo((cubeRadius * frameMargin) / Math.tan(halfFov));
+  });
+
+  it('frames a fixed-size sprite on its authored size', async () => {
+    const renderer = await renderSprite(
+      { ...spriteFrames, pixel_size: '1', fixed_size: 'true' },
+      loadFrame()
+    );
+    await renderer.advanceFrames(2, 16);
+    const scene = renderer.scene.instance as THREE.Scene;
+    const camera = manualCameraAt({ x: 0, y: 0, z: 5 });
+    scene.updateMatrixWorld();
+    frameSceneBounds(scene, camera, null);
+
+    const quadHalfWidth = 16;
+    const frameMargin = 1.6;
+    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    expect(camera.position.length()).toBeCloseTo((quadHalfWidth * frameMargin) / Math.tan(halfFov));
   });
 
   it('mounts the children of a node whose animation is absent', async () => {

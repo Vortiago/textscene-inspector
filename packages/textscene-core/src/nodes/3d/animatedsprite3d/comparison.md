@@ -48,6 +48,6 @@ frame slot is empty, the previewer draws no quad.
 
 ## Known limitations
 
-- **Approximated** With `msaa_3d` disabled, the previewer cuts the edge at alpha 0.5. Godot's driver picks the one-sample mask.
+- **Approximated** The previewer cuts alpha-to-coverage edges at alpha 0.5 with `msaa_3d` disabled, where Godot's driver sets the one-sample mask.
 - **Approximated** With `msaa_3d` enabled, `ALPHA_TO_COVERAGE_AND_TO_ONE` stores the ramped alpha where Godot stores 1, so a transparent background shows the edge fainter.
-- **Approximated** `ALPHA_HASH` keeps about the same share of pixels as Godot. The pattern varies by GPU (`scene_forward_aa_inc.glsl:3-39`).
+- **Approximated** `ALPHA_HASH` keeps about the same share of pixels as Godot with a pattern that varies by GPU (`scene_forward_aa_inc.glsl:3-39`).
