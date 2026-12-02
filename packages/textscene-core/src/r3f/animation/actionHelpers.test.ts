@@ -1,7 +1,14 @@
 /** startAction and seekAction re-apply weight and timeScale on every play(), and clipTimeOf reads the time a loop samples. */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { clipTimeOf, startAction, seekAction, startForwardPass, switchLoopForward } from './actionHelpers';
+import {
+  clipTimeOf,
+  isMovingBack,
+  startAction,
+  seekAction,
+  startForwardPass,
+  switchLoopForward,
+} from './actionHelpers';
 
 function makeAction(weight = 1, timeScale = 1): THREE.AnimationAction {
   const target = new THREE.Object3D();
@@ -187,5 +194,15 @@ describe('switchLoopForward', () => {
     action.time = 0.4;
     switchLoopForward(action, asLoop(THREE.LoopPingPong));
     expect(action.time).toBe(0.4);
+  });
+});
+
+describe('isMovingBack', () => {
+  it('keeps the direction of a backwards play while the action is paused', () => {
+    const action = makeAction();
+    startAction(action, { timeScale: -1 });
+    action.paused = true;
+    action.getMixer().update(0);
+    expect(isMovingBack(action)).toBe(true);
   });
 });

@@ -56,7 +56,8 @@ function isOnReturnPass(action: AnimationAction): boolean {
 
 /** Whether the clip time falls as the action plays: a backwards play, or the return pass of a ping-pong. */
 export function isMovingBack(action: AnimationAction): boolean {
-  return isOnReturnPass(action) !== action.getEffectiveTimeScale() < 0;
+  // The set `timeScale`, not the effective one: a pause zeroes that, and Godot's pause resamples nothing.
+  return isOnReturnPass(action) !== action.timeScale < 0;
 }
 
 /**
