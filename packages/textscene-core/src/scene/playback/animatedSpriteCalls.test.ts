@@ -55,6 +55,13 @@ describe('AnimatedSprite2D play', () => {
     expect(await sprite.call('is_playing')).toBe(false);
   });
 
+  it('holds the playhead where an ended play stopped', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Sprite').call('play', 'run');
+    end(scene, 'Sprite', RUN_LENGTH);
+    expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: false, playhead: RUN_LENGTH });
+  });
+
   it('starts again from the first frame after it ended on the last', async () => {
     const scene = openPlayers();
     const sprite = scene.getNode('Sprite');
@@ -149,6 +156,15 @@ describe('AnimatedSprite2D frame and frame_progress', () => {
     await sprite.call('play_backwards', 'run');
     await sprite.set('frame', 1);
     expect(playbackOf(scene, 'Sprite')).toMatchObject({ playhead: 0.5 });
+  });
+
+  it('reads the frame a backwards set_frame names, at full progress', async () => {
+    const scene = openPlayers();
+    const sprite = scene.getNode('Sprite');
+    await sprite.call('play_backwards', 'run');
+    await sprite.set('frame', 0);
+    expect(await sprite.get('frame')).toBe(0);
+    expect(await sprite.get('frame_progress')).toBe(1);
   });
 
   it('clamps a set frame to the last of the animation', async () => {

@@ -45,7 +45,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevClipRef = useRef<string | null>(null);
   const prevTimeRef = useRef<number>(0);
   const prevReconfigureKeyRef = useRef<unknown>(undefined);
-  const prevSeeksRef = useRef(params.seeks ?? 0);
+  // From 0, so a playhead set before the mount counts as set on the first frame.
+  const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
 

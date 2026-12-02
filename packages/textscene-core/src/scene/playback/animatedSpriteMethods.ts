@@ -80,7 +80,8 @@ async function frameAndProgress(target: MethodTarget): Promise<{ frame: number; 
   const clip = (await framesOf(target))?.get(state.animation);
   const isMoved = target.playback().of(playerPath(target)) !== null || state.isPlaying;
   if (!clip || !isMoved) return storedPlayback(target);
-  return frameAndProgressAt(clip, positionOf(target, state));
+  const isMovingBack = isBackward(await playingSpeed(target, state));
+  return frameAndProgressAt(clip, positionOf(target, state), isMovingBack);
 }
 
 interface PlayCall {

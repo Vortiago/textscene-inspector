@@ -83,11 +83,11 @@ export class ScenePlayback {
     });
   }
 
-  /** A view drew the end of a clip that does not loop, which stops the playback `seeks` names. */
+  /** A view drew the end of a clip that does not loop, which stops the playback `seeks` names there. */
   ended(livePath: string, seeks: number): void {
     const before = this.players.get(livePath);
     if (!before?.isPlaying || before.seeks !== seeks) return;
-    this.set(livePath, { ...before, isPlaying: false });
+    this.set(livePath, { ...before, isPlaying: false, playhead: this.position(livePath) ?? before.playhead });
   }
 
   private set(livePath: string, state: PlaybackState): void {

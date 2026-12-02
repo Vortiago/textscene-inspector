@@ -239,6 +239,14 @@ describe('AnimationPlayer in a running game', () => {
     expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(false);
   });
 
+  it('starts at the playhead a call set before the view mounted', async () => {
+    const scene = openGame();
+    await scene.getNode('AnimationPlayer').call('play_backwards', 'slide');
+    const renderer = await mountGame(scene);
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(7.5, 1);
+  });
+
   it('runs a looping animation backwards past its start', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);

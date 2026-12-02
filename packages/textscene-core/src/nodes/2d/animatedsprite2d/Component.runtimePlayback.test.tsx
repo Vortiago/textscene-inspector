@@ -175,6 +175,25 @@ describe('AnimatedSprite2D in a running game', () => {
     expect(await frameWidth(renderer)).toBe(64);
   });
 
+  it('starts at the playhead a call set before the view mounted', async () => {
+    const scene = openGame();
+    await scene.getNode('A').call('play_backwards', 'once');
+    const renderer = await mountGame(scene);
+    await renderer.advanceFrames(1, 0.05);
+    expect(await frameWidth(renderer)).toBe(64);
+  });
+
+  it('draws the frame a backwards set_frame names', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play_backwards', 'right');
+    await ReactThreeTestRenderer.act(async () => {
+      await scene.getNode('A').set('frame', 0);
+    });
+    await renderer.advanceFrames(1, 0);
+    expect(await frameWidth(renderer)).toBe(32);
+  });
+
   it('reads the frame the view drew', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);
