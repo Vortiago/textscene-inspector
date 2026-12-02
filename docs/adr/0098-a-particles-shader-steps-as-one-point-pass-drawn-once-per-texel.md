@@ -21,3 +21,4 @@ Godot steps the particles of a GPUParticles3D with its particles template, `part
 
 - The whole process runs once for each texel of a step: 7 runs of `start()` or `process()` for each particle, where Godot runs one.
 - The previewer settles the pose once on load and draws it as instances, so a step costs nothing for each frame.
+- The settle runs its steps in an 8 ms share of each frame, which every emitter's settle shares, and reads the particles back without a stall. A load or reload holds the main thread for at most one step at a time.

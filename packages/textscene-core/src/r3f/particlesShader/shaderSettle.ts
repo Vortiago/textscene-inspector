@@ -8,6 +8,7 @@ import { gpuSettleSeconds, pose, type SettledGpuParticles } from '../../nodes/sh
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
 import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
+import { inFrameTurn } from './frameBudget';
 import { particleFrame, particlesOfWords } from './particleWords';
 
 export interface ShaderSettleInput {
@@ -18,13 +19,22 @@ export interface ShaderSettleInput {
   readonly time: number;
 }
 
-/** The particles after the first frame (`particles_storage.cpp:1542`), null past the largest texture. */
-export function settleShaderParticles(
+/** Whether the row texture of the emitter's particles fits the largest texture of `renderer`. */
+export function fitsRenderer(
   renderer: THREE.WebGLRenderer,
   particles: TranspiledParticles,
-  { emitter, emissionTransform, time }: ShaderSettleInput
-): SettledGpuParticles | null {
-  if (particleRows(particles.element, emitter.amount) > renderer.capabilities.maxTextureSize) return null;
+  amount: number
+): boolean {
+  return particleRows(particles.element, amount) <= renderer.capabilities.maxTextureSize;
+}
+
+/** The particles after the first frame (`particles_storage.cpp:1542`), stepped across frames, or null. */
+export async function settleShaderParticles(
+  renderer: THREE.WebGLRenderer,
+  particles: TranspiledParticles,
+  { emitter, emissionTransform, time }: ShaderSettleInput,
+  signal: AbortSignal
+): Promise<SettledGpuParticles | null> {
   const process = new ParticleProcess(particles, emitter.amount);
   try {
     const frameTime = settleFrameTime(emitter);
@@ -36,11 +46,17 @@ export function settleShaderParticles(
       use_fractional_delta: emitter.fractDelta,
     };
     for (let frame = 0; frame < steps; frame++) {
-      const params = advanceClock(clock, emitter, frameTime);
-      const step = particleFrame(params, emitter, { frame, time, emissionTransform });
-      process.step(renderer, step, { ...push, clear: frame === 0 });
+      await inFrameTurn(() => {
+        if (signal.aborted) return;
+        const params = advanceClock(clock, emitter, frameTime);
+        const step = particleFrame(params, emitter, { frame, time, emissionTransform });
+        process.step(renderer, step, { ...push, clear: frame === 0 });
+      });
+      if (signal.aborted) return null;
     }
-    return pose(particlesOfWords(process.read(renderer), particles.particleLayout), {
+    const words = await process.readAsync(renderer);
+    if (signal.aborted) return null;
+    return pose(particlesOfWords(words, particles.particleLayout), {
       stride: 1,
       phase: clock.phase,
       simulationTransform: emitter.localCoords ? identityTransform3D() : emissionTransform,

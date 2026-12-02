@@ -82,9 +82,24 @@ export class ParticleProcess {
 
   /** The words of every particle, as the buffer `particles.data` holds them. */
   read(renderer: THREE.WebGLRenderer): Uint32Array {
+    const texels = this.texels();
+    renderer.readRenderTargetPixels(this.current, 0, 0, this.current.width, this.current.height, texels);
+    return this.particleWords(texels);
+  }
+
+  /** `read` once the GPU has run every step, without holding the main thread while it does. */
+  async readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
+    const texels = this.texels();
     const { width, height } = this.current;
-    const texels = new Uint32Array(width * height * TEXEL_WORDS);
-    renderer.readRenderTargetPixels(this.current, 0, 0, width, height, texels);
+    await renderer.readRenderTargetPixelsAsync(this.current, 0, 0, width, height, texels);
+    return this.particleWords(texels);
+  }
+
+  private texels(): Uint32Array {
+    return new Uint32Array(this.current.width * this.current.height * TEXEL_WORDS);
+  }
+
+  private particleWords(texels: Uint32Array): Uint32Array {
     const first = this.element.firstTexel * TEXEL_WORDS;
     return texels.subarray(first, first + this.amount * this.element.texels * TEXEL_WORDS);
   }

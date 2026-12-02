@@ -1,8 +1,10 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import type { ShaderText } from '../../../../resources/materials/shadermaterial/types';
 import { memoisedImport } from '../../../../resources/memoisedImport';
+import { usePendingWhile } from '../../../../resources/usePendingWhile';
+import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
 import { useShaderTextures } from '../../../../r3f/shaderTextures/shaderTextures';
 import { canvasShaderTime } from '../../../../r3f/shaderTime/canvasShaderTime';
 import {
@@ -23,6 +25,11 @@ const TRAIL_UNSUPPORTED =
 
 const TOO_MANY_PARTICLES =
   "[GPUParticles3D] The particles of this shader need a texture larger than the GPU's largest, so the previewer draws none.";
+
+/** A settle's pose or its failure, for the inputs it ran on. */
+type SettledJob = { readonly job: object } & (
+  { readonly settled: SettledGpuParticles } | { readonly failure: unknown }
+);
 
 interface ShaderParticleEmitterProps {
   properties: GPUParticles3DProperties;
@@ -58,19 +65,37 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
     if (trailEnabled) warnOnce(shader, 'trail', TRAIL_UNSUPPORTED);
   }, [shader, trailEnabled]);
   const isWaiting = slotStates.outcome === 'arriving';
-  const settled = useMemo(() => {
-    if (!particles || isWaiting) return null;
-    module!.setParameterValues(particles.parameters, {
-      ...module!.parameterVariants(shader.parameters),
-      ...textures,
-    });
-    const time = canvasShaderTime(gl).time;
-    return module!.settleShaderParticles(gl, particles, { emitter, emissionTransform, time });
-  }, [module, gl, particles, isWaiting, shader, textures, emitter, emissionTransform]);
-  const isTooLarge = particles !== null && !isWaiting && settled === null;
+  const isTooLarge = particles !== null && !module!.fitsRenderer(gl, particles, emitter.amount);
   useEffect(() => {
     if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
   }, [shader, isTooLarge]);
+  const job = useMemo(
+    () =>
+      particles && !isWaiting && !isTooLarge ? { particles, textures, emitter, emissionTransform } : null,
+    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform]
+  );
+  const [done, setDone] = useState<SettledJob | null>(null);
+  useEffect(() => {
+    if (!job) return undefined;
+    module!.setParameterValues(job.particles.parameters, {
+      ...module!.parameterVariants(shader.parameters),
+      ...job.textures,
+    });
+    const input = {
+      emitter: job.emitter,
+      emissionTransform: job.emissionTransform,
+      time: canvasShaderTime(gl).time,
+    };
+    const controller = new AbortController();
+    module!
+      .settleShaderParticles(gl, job.particles, input, controller.signal)
+      .then((settled) => settled && setDone({ job, settled }))
+      .catch((failure: unknown) => controller.signal.aborted || setDone({ job, failure }));
+    return () => controller.abort();
+  }, [module, gl, shader, job]);
+  usePendingWhile(job !== null && done?.job !== job);
+  if (done && 'failure' in done) throw done.failure;
+  const settled = done?.settled ?? null;
 
   return (
     <>

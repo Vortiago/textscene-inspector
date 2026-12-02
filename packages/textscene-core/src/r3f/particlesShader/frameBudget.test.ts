@@ -1,0 +1,51 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+let now = 0;
+let frameCallbacks: FrameRequestCallback[] = [];
+
+function runFrame(): void {
+  const callbacks = frameCallbacks;
+  frameCallbacks = [];
+  for (const callback of callbacks) callback(now);
+}
+
+/** Lets every resolved turn run its work. */
+const settleMicrotasks = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+beforeEach(() => {
+  vi.resetModules();
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frameCallbacks.push(callback));
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('inFrameTurn', () => {
+  it('runs no work before a frame starts', async () => {
+    const { inFrameTurn } = await import('./frameBudget');
+    const ran = vi.fn();
+    void inFrameTurn(ran);
+    await settleMicrotasks();
+    expect(ran).not.toHaveBeenCalled();
+  });
+
+  it('moves the work of a second settle to the next frame once the first spends the budget', async () => {
+    const { inFrameTurn } = await import('./frameBudget');
+    const order: string[] = [];
+    void inFrameTurn(() => {
+      order.push('first');
+      now += 20;
+    });
+    void inFrameTurn(() => order.push('second'));
+    await settleMicrotasks();
+    runFrame();
+    await settleMicrotasks();
+    expect(order).toEqual(['first']);
+    runFrame();
+    await settleMicrotasks();
+    expect(order).toEqual(['first', 'second']);
+  });
+});
