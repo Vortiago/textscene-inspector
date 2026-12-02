@@ -298,22 +298,6 @@ describe('the identity of a decoded value', () => {
     expect(read()).toBe(read());
   });
 
-  it('keeps a built-in value when the same property strings change order', () => {
-    const { kind } = namedKind();
-    const read = (properties: string) =>
-      staticSnapshot({}).read(
-        nodeReference(
-          'SubResource("r")',
-          sceneTables(`[sub_resource type="Resource" id="r"]\n${properties}`)
-        ),
-        kind
-      );
-
-    expect(read('resource_name = "one"\nresource_local_to_scene = true')).toBe(
-      read('resource_local_to_scene = true\nresource_name = "one"')
-    );
-  });
-
   it('is new once a property string changes', () => {
     const { kind } = namedKind();
     const read = (name: string) =>

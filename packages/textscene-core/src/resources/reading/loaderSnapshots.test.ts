@@ -9,6 +9,7 @@ import { busServing } from '../testing/servingFileBus';
 import { loaderServing } from '../testing/servingResourceLoader';
 import { ENVIRONMENT } from '../environment/kind';
 import { FONT_FILES } from '../fileKinds';
+import { TILE_SET } from '../tileset/kind';
 import { loaderSnapshots } from './loaderSnapshots';
 import type { Read } from './read';
 import { nodeReference } from './scopedReference';
@@ -110,6 +111,35 @@ describe('a snapshot over the loader', () => {
     expect(second).not.toBe(first);
     expect(b.read(common, ENVIRONMENT)).toBe(second);
     expect(a.read(ref(), ENVIRONMENT)).toBe(first);
+  });
+
+  it('applies aliased TileSet sources in their written order on each reparse', () => {
+    const source = loaderSnapshots(loaderServing({}));
+    const read = (...properties: string[]) => {
+      source.restart();
+      const tables = sceneTables(
+        [
+          '[sub_resource type="TileSetAtlasSource" id="large"]',
+          'texture_region_size = Vector2i(16, 16)',
+          '[sub_resource type="TileSetAtlasSource" id="small"]',
+          'texture_region_size = Vector2i(4, 4)',
+          '[sub_resource type="TileSet" id="ts"]',
+          ...properties,
+        ].join('\n')
+      );
+      return source.current().read(nodeReference('SubResource("ts")', tables), TILE_SET);
+    };
+    const large = 'sources/1 = SubResource("large")';
+    const small = 'sources/01 = SubResource("small")';
+    const first = read(large, small);
+    const edited = read(large, small, 'resource_name = "intermediate"');
+    const reversed = read(small, large);
+
+    expect(
+      [first, edited, reversed].map((answer) => answer.value?.sources.get(1)?.textureRegionSize.x)
+    ).toEqual([4, 4, 16]);
+    expect(read(large, small)).toBe(first);
+    expect(read(small, large)).toBe(reversed);
   });
 
   it('reuses the refreshed nested answer across two scopes after a reload', async () => {

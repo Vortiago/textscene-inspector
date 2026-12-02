@@ -7,7 +7,7 @@
 
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
-import { sameData } from '../../utils/sameData';
+import { resourcePropertyKey } from '../resourceContentKey';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
@@ -287,11 +287,7 @@ function decoded<T>(
   if (owned && stillHolds(owned, located, files, stack)) return owned.answer as Read<T>;
   const section = held.address === null ? sameSectionOf(kind) : undefined;
   const parsed = section?.get(held.properties)?.get(slot);
-  let key: string | undefined;
-  const sharedSlot = () =>
-    (key ??= section
-      ? slot + '\0' + JSON.stringify(held.properties, Object.keys(held.properties).sort())
-      : slot);
+  const sharedSlot = () => (section ? slot + '\0' + resourcePropertyKey(held.properties) : slot);
   const candidates = shared ? cache.shared?.get(sharedSlot()) : undefined;
   for (const ref of decodeCandidates(candidates, parsed)) {
     const kept = ref.deref();
@@ -379,7 +375,8 @@ function decodeOnce<T>(kind: ResourceKind<T>, held: HeldResource, follow: Follow
 function stillHolds(kept: Decoded, located: Located, files: FileSource, stack: readonly string[]): boolean {
   const { held } = located;
   const sameProperties =
-    held.address === null ? sameData(kept.properties, held.properties) : kept.properties === held.properties;
+    kept.properties === held.properties ||
+    (held.address === null && resourcePropertyKey(kept.properties) === resourcePropertyKey(held.properties));
   return sameProperties && sameReads(kept, located, files, stack);
 }
 
