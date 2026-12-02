@@ -71,7 +71,6 @@ export function SpriteBase3DQuad({
   const spriteRef = useRef<THREE.Object3D | null>(null);
   const usesAuthoredFrameBounds = emptyFrameAabb !== undefined;
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
-  const groupProps = node3dGroupSpread(transform);
 
   const { override, shadow } = useInstanceDraw();
 
@@ -182,7 +181,7 @@ export function SpriteBase3DQuad({
   const drawnFrameBounds = geometry && !textureMissing ? frameBounds : null;
   const subtree =
     children === undefined && !drawnFrameBounds ? null : (
-      <group {...groupProps}>
+      <group {...node3dGroupSpread(transform)}>
         {drawnFrameBounds}
         {children}
       </group>
@@ -192,7 +191,7 @@ export function SpriteBase3DQuad({
     return (
       <>
         {usesAuthoredFrameBounds && (
-          <group ref={spriteRef} {...groupProps}>
+          <group ref={spriteRef} {...node3dGroupSpread(transform)}>
             {frameBounds}
           </group>
         )}
@@ -211,7 +210,7 @@ export function SpriteBase3DQuad({
   if (!displayedTexture || !geometry) {
     return (
       <>
-        <group ref={spriteRef} name={name} {...groupProps}>
+        <group ref={spriteRef} name={name} {...node3dGroupSpread(transform)}>
           {!usesAuthoredFrameBounds && (
             <SpriteMaterialPose
               objectRef={spriteRef}
@@ -254,7 +253,7 @@ export function SpriteBase3DQuad({
       <mesh
         ref={spriteRef}
         name={name}
-        {...groupProps}
+        {...node3dGroupSpread(transform)}
         // The priority belongs to the sprite's material, sprite_3d.cpp:311.
         renderOrder={override ? 0 : properties.render_priority}
         castShadow={castsShadow}
