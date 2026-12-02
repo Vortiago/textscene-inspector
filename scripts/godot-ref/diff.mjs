@@ -16,6 +16,7 @@ import { compareImages } from '../visual/imageDelta.mjs';
 import { IN_GAME_MODE, oneOf, parseCall, parseSet, renderReference } from './run.mjs';
 import { captureOurs } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
+import { diffViews } from './views.mjs';
 
 const FIXTURE_DIR = join(REPO_ROOT, 'scenes', 'fixtures');
 const OUT_DIR = join(import.meta.dirname, 'output');
@@ -29,7 +30,7 @@ const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `$
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--mode in-game] [--set path:property=text] [--table <file.md>]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--mode in-game] [--set path:property=text] [--table <file.md>] [--views]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -40,7 +41,9 @@ function usage() {
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
-      '  --table <file>   also write the results as a Markdown table, one row per scene'
+      '  --table <file>   also write the results as a Markdown table, one row per scene\n' +
+      '  --views          a 3D scene at several sizes and camera angles, then the frame after an\n' +
+      '                   orbit and a live resize against a fresh frame (any pixel fails)'
   );
 }
 
@@ -54,6 +57,7 @@ export function parseArgs(argv) {
     mode: null,
     table: null,
     hostCalls: [],
+    views: false,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -76,11 +80,18 @@ export function parseArgs(argv) {
     } else if (arg === '--frame') args.frame = true;
     else if (arg === '--keep') args.keep = true;
     else if (arg === '--collisions') args.collisions = true;
+    else if (arg === '--views') args.views = true;
     else if (arg.startsWith('--')) throw new Error(`unknown flag: ${arg}`);
     else args.fixtures.push(arg);
   }
   if (args.collisions && args.mode === IN_GAME_MODE) {
     throw new Error(`--collisions cannot take --mode ${IN_GAME_MODE}: our In-game mode draws no debug hint`);
+  }
+  // Each view places its own camera, and the fresh-frame checks orbit the editor camera.
+  if (args.views && (args.frame || args.mode === IN_GAME_MODE)) {
+    throw new Error(
+      `--views cannot take ${args.frame ? '--frame' : `--mode ${IN_GAME_MODE}`}: each view places its own camera`
+    );
   }
   return args;
 }
@@ -150,13 +161,15 @@ export function comparePngs(godotBuffer, oursBuffer) {
  */
 export async function diffOne(
   { scenePath, fixtureName, label },
-  { frame, keep, collisions = false, mode: pickedMode = null, hostCalls = [] },
+  { frame, keep, collisions = false, mode: pickedMode = null, hostCalls = [], canvas = null, camera = null },
   { render = renderReference, capture = captureOurs, outDir = OUT_DIR } = {}
 ) {
   const renderAs = async (renderMode) =>
     render({
       scene: scenePath,
       out: join(outDir, `${label}.godot.png`),
+      ...canvas,
+      camera,
       frame,
       mode: renderMode,
       debugCollisions: collisions,
@@ -177,6 +190,8 @@ export async function diffOne(
   const oursBuffer = await capture({
     fixture: fixtureName,
     frame,
+    canvas,
+    camera,
     canvas2D,
     canvas2DFrame: canvas2D ? referenceFrame : null,
     inGameFrame: pickedMode === IN_GAME_MODE ? referenceFrame : null,
@@ -186,14 +201,14 @@ export async function diffOne(
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
   const result = comparePngs(godotBuffer, oursBuffer);
-  if (result.sizeMismatch) return { label, ...result };
+  if (result.sizeMismatch) return { label, mode, ...result };
 
   if (result.changedPixels > 0) {
     const diffPath = join(outDir, `${label}.diff.png`);
     await writeFile(diffPath, PNG.sync.write(result.diff));
     result.diffPath = diffPath;
   }
-  return { label, ...result };
+  return { label, mode, ...result };
 }
 
 /**
@@ -203,19 +218,24 @@ export async function diffOne(
 export async function diffAll(targets, args, deps = {}) {
   const results = [];
   for (const target of targets) {
-    let result;
+    let rows;
     try {
-      result = await diffOne(target, args, deps);
+      rows = args.views ? await diffViews(target, args, deps) : [await diffOne(target, args, deps)];
     } catch (error) {
-      result = { label: target.label, failed: error.message.split('\n')[0] };
+      rows = [{ label: target.label, failed: error.message.split('\n')[0] }];
     }
-    results.push(result);
+    results.push(...rows);
     // captureOurs() rebuilds the web app on every call, but only the first build
     // can see new source, so later scenes in the run reuse it.
     process.env.VISUAL_SKIP_BUILD = '1';
-    console.log(formatResult(result));
+    for (const row of rows) console.log(formatResult(row));
   }
   return results;
+}
+
+/** Whether a fresh-frame row found a pixel the fresh frame does not have. */
+export function isStale({ freshFrame }) {
+  return freshFrame !== undefined && (freshFrame.sizeMismatch !== undefined || freshFrame.changedPixels > 0);
 }
 
 /**
@@ -226,6 +246,7 @@ export async function diffAll(targets, args, deps = {}) {
 function formatResult(result) {
   const label = result.label.padEnd(28);
   if (result.failed) return `${label} FAILED         ${result.failed}`;
+  if (result.freshFrame) return `${label} ${freshFrameText(result.freshFrame)}`;
   if (result.sizeMismatch) return `${label} SIZE MISMATCH  ${result.sizeMismatch}`;
   const changed = `${result.changedPct.toFixed(3)}%`;
   return (
@@ -236,6 +257,12 @@ function formatResult(result) {
     `over ${RESIDUE_MAX_DELTA}/255 ${result.over.pixels} px${result.over.bounds ? ` at ${placeOf(result.over.bounds)}` : ''}` +
     (result.diffPath ? `  ${result.diffPath}` : '')
   );
+}
+
+function freshFrameText({ changedPixels, sizeMismatch }) {
+  if (sizeMismatch) return `STALE: ${sizeMismatch}`;
+  if (changedPixels > 0) return `STALE: ${changedPixels} px differ from a fresh frame`;
+  return 'identical to a fresh frame';
 }
 
 /** The inclusive pixel rectangle `bounds`, as its top-left and bottom-right corners. */
@@ -263,6 +290,7 @@ export function residueTable(results) {
 function residueCells(result) {
   if (result.failed) return [`failed: ${result.failed}`, '', '', '', ''];
   if (result.sizeMismatch) return [`size mismatch: ${result.sizeMismatch}`, '', '', '', ''];
+  if (result.freshFrame) return [freshFrameText(result.freshFrame), '', '', '', ''];
   const { changedPixels, maxChannelDelta, meanChannelError, over } = result;
   const place = over.bounds ? placeOf(over.bounds) : '';
   return [changedPixels, maxChannelDelta, meanChannelError.toFixed(3), over.pixels, place];
@@ -281,15 +309,15 @@ async function main() {
   const results = await diffAll(args.fixtures.map(resolveFixture), args);
   if (args.table) await writeFile(args.table, residueTable(results));
 
-  // A scene that never rendered is over any bound: no number is worse than a
-  // large one. Without `--max-mean`, only such a scene exits 1.
+  // No number is worse than a large one, and a stale frame is a defect: only those exit 1 with no bound.
   const over = results.filter(
-    (r) => r.failed || r.sizeMismatch || (args.maxMean !== null && r.meanChannelError > args.maxMean)
+    (r) =>
+      r.failed || r.sizeMismatch || isStale(r) || (args.maxMean !== null && r.meanChannelError > args.maxMean)
   );
   if (over.length === 0) return;
-  if (args.maxMean === null && !over.some((r) => r.failed)) return;
+  if (args.maxMean === null && !over.some((r) => r.failed || isStale(r))) return;
   const bound = args.maxMean === null ? '' : ` or over --max-mean ${args.maxMean}/255`;
-  console.error(`\n${over.length} scene(s) unmeasured${bound}: ` + over.map((r) => r.label).join(', '));
+  console.error(`\n${over.length} row(s) unmeasured, stale${bound}: ` + over.map((r) => r.label).join(', '));
   process.exit(1);
 }
 

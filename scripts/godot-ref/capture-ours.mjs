@@ -14,6 +14,7 @@ import { parseCall, parseSet, probePixels, vec3 } from './run.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
+import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
 import {
   createCaptureContext,
   openScene,
@@ -100,6 +101,7 @@ export function parseArgs(argv) {
 export function captureOurs({
   fixture,
   frame = false,
+  canvas = CANVAS_CAPTURE,
   canvas2D = false,
   canvas2DFrame = null,
   camera = null,
@@ -117,6 +119,7 @@ export function captureOurs({
       // a scene too large to read at distance 4.
       const context = await createCaptureContext(browser, {
         frameOnOpen: frame,
+        viewport: windowForCanvas(canvas),
         canvas2D,
         canvas2DFrame,
         inGameFrame,
