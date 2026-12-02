@@ -25,9 +25,11 @@ export interface Camera2DStage {
   rectOf(livePath: string): Rect2 | null;
   /** What the Camera2D at a live path shows on the project's screen, or null for another node. */
   cameraViewOf(livePath: string): Promise<CameraView2D | null>;
-  /** The view the stage opens a scene at. */
+  /** Fits the frame to the stage, the view a scene opens at before a host writes another. */
   reset(): void;
   scenePath(): string;
+  /** Calls `listener` after each change of the view. Returns the removal. */
+  subscribe(listener: () => void): () => void;
 }
 
 /** `position` is the canvas point at the stage's centre, as a centred Camera2D's is (camera_2d.cpp:162). */
@@ -101,6 +103,7 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
     },
     pose: () => stage.view(),
     scene: stage.scenePath,
+    observe: stage.subscribe,
     setPose(pose) {
       stage.restoreView(pose as StageView);
     },

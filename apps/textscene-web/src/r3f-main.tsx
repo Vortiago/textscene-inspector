@@ -294,6 +294,8 @@ export function R3FApp() {
           <TscnPreviewShell
             panelId={`web-${fixtureFile || uploadedTscnName || 'empty'}`}
             scene={scene}
+            // An upload belongs to no project, so it stores no editor pose.
+            project={renderedFixtureFile ? `fixtures:${resourceRoot}` : undefined}
             onResourceUpload={handleResourceUpload}
             onResourceRemove={handleResourceRemove}
             onCopyNodePath={copyToClipboard}

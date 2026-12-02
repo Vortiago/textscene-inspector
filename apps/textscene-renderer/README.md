@@ -458,9 +458,10 @@ await view.editorCamera?.set('fov', 50);
 await view.editorCamera?.call('reset');
 ```
 
-- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far` and `projection` (`0`
-  perspective, `1` orthogonal, the two that Godot's editor viewport has). `set` takes `transform`,
-  `position`, `fov`, `projection` and `freelook`. A new `transform` puts the eye at its origin,
+- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far`, `projection` (`0`
+  perspective, `1` orthogonal, the two that Godot's editor viewport has) and `distance`, the orbit
+  distance from the eye to its focus point. `set` takes `transform`, `position`, `fov`,
+  `near`, `far`, `projection`, `distance` and `freelook`. A new `distance` keeps the focus point and moves the eye. A new `transform` puts the eye at its origin,
   looking along its basis, and keeps the orbit distance. A new `position` moves the eye, and the
   camera keeps looking at its focus point. A `fov` outside 1 to 179 keeps the old one, as Godot
   does. `call('focus', path)` frames the node at an absolute path, as F does, and `call('focus')`
@@ -472,11 +473,18 @@ await view.editorCamera?.call('reset');
   path, both go to the origin, as Godot does with nothing selected. `call('frame_camera_view',
   path)` shows what the Camera2D at that path shows on the project's screen: its centre after the
   anchor, the limits and the offset, at its zoom. Godot answers that centre only for the current
-  camera, so this call frames any Camera2D. `call('reset')` returns the view to the one the scene
-  opened at.
+  camera, so this call frames any Camera2D. `call('reset')` fits the frame to the view, as each scene
+  opens.
 
-To keep a pose per scene, as Godot does in its editor settings, read `transform` and `projection`,
-or `position` and `zoom`, and write them back when the scene opens again.
+`view.editorCamera` is an `EditorCameraNode`: a `NodeHandle` with two more members.
+`treeEntered()` resolves once the stage of its mode is mounted, as Godot's `tree_entered`, so a
+write after it lands on the stage's own opening view. `observe(listener)` calls `listener` after
+each change of the pose, from a gesture, a key or a write, and returns the removal.
+
+To keep a pose per scene, as Godot does in its editor settings, read `transform`, `projection`,
+`distance`, `near` and `far`, or `position` and `zoom`, and write them back when the scene opens
+again. In 3D, call `reset` first, so a pose with no clip planes gets Godot's, as a framing narrows
+them. Write `projection` and `distance` before `transform`, which keeps the orbit distance.
 
 `view.status().freelook` gives `{ isToggled, isAvailable }` in the 3D mode and `null` in the
 others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape. It is the one read

@@ -15,6 +15,13 @@ import type { WorkspaceResRoot, WorkspaceResRoots } from '../resRoots/workspaceR
 import { HOST_PATH_CASE } from '../hostPathCase';
 import { readWorkspaceFile } from '../readWorkspaceFile';
 
+/** Where the document sits: its `res://` path, and the root that holds it. */
+export interface DocumentAddress {
+  scenePath: string | null;
+  hasProjectFile: boolean;
+  project: string | null;
+}
+
 export class VSCodeResourceProvider implements ResourceProvider {
   private servedRoot: WorkspaceResRoot | null = null;
 
@@ -82,9 +89,13 @@ export class VSCodeResourceProvider implements ResourceProvider {
   }
 
   /** The graph path remains available when the document lives under a synthetic loose root. */
-  async documentAddress(): Promise<{ scenePath: string | null; hasProjectFile: boolean }> {
+  async documentAddress(): Promise<DocumentAddress> {
     const root = await this.roots.rootOf(this.documentUri).catch(() => null);
-    return { scenePath: resPathIn(root, this.documentUri), hasProjectFile: await isProjectRoot(root) };
+    return {
+      scenePath: resPathIn(root, this.documentUri),
+      hasProjectFile: await isProjectRoot(root),
+      project: root?.uri.toString() ?? null,
+    };
   }
 
   /** Every `res://` path `loadResource` served, for a caller that must re-fetch them all. */

@@ -48,6 +48,8 @@ export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
           return handle.camera.far;
         case 'projection':
           return handle.isOrthographic ? PROJECTION_ORTHOGONAL : PROJECTION_PERSPECTIVE;
+        case 'distance':
+          return handle.cursor().distance;
       }
       return null;
     },
@@ -71,6 +73,7 @@ export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
     },
     pose: () => handle.pose(),
     scene: canvas.rootScene,
+    observe: (listener) => handle.onPoseChange(listener),
     setPose(pose) {
       handle.setPose(pose as EditorPose);
       canvas.invalidate();
@@ -105,6 +108,19 @@ function setProperty(canvas: Camera3DCanvas, property: string, value: SceneValue
     case 'projection': {
       if (value !== PROJECTION_PERSPECTIVE && value !== PROJECTION_ORTHOGONAL) return false;
       if (handle.isOrthographic !== (value === PROJECTION_ORTHOGONAL)) handle.toggleProjection();
+      return true;
+    }
+    case 'near':
+    case 'far': {
+      // Negated to refuse NaN. A plane at or behind the eye leaves three.js no frustum.
+      if (typeof value !== 'number' || !(value > 0) || value === Infinity) return false;
+      handle.setClipPlane(property, value);
+      return true;
+    }
+    case 'distance': {
+      // Negated to refuse NaN: a cursor with no distance has no eye.
+      if (typeof value !== 'number' || !(value > 0) || value === Infinity) return false;
+      handle.applyCursor({ ...handle.cursor(), distance: value });
       return true;
     }
     case 'freelook': {
