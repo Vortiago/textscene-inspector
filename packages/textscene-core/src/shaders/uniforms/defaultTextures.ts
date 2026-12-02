@@ -38,6 +38,9 @@ export function defaultTexture(kind: TextureKind, texture: DefaultTexture): Text
 /** Written only by `sharedDefaultTexture`. Never freed: Godot's defaults live as long as its renderer. */
 const sharedDefaults = new Map<string, Texture>();
 
+/** Each shared default made so far, which the host frees from its renderers when a canvas unmounts. */
+export const sharedDefaultTextures = (): Iterable<Texture> => sharedDefaults.values();
+
 /** The one default texture of `kind` holding `texture`'s texels that every binding samples. */
 export function sharedDefaultTexture(kind: TextureKind, texture: DefaultTexture): Texture {
   const key = `${kind} ${texture}`;
