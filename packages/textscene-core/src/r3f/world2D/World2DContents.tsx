@@ -1,9 +1,3 @@
-/**
- * What the 2D-world canvas draws: the CanvasItem world and the native Control canvas in one
- * orthographic view, with a camera that tracks the stage's pan and zoom. `World2DCanvas` mounts
- * it inside its `<Canvas>`.
- */
-
 import { lazy, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../../parser/types.js';
