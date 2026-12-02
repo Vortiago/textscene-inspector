@@ -13,13 +13,18 @@ import '../../r3f/nodes/index';
 
 const FRAMES_FIXTURE = 'unit-animated-sprite-3d-frames.tscn';
 
-async function dependantDraws(
+async function mountVisibilityScene(
   animationsProperty: string,
   properties: string,
   fake = createFakeResourceLoader()
-): Promise<boolean> {
+) {
   const source = `[gd_scene format=3]
 [ext_resource type="Texture2D" path="res://coin.png" id="coin"]
+[ext_resource type="Texture2D" path="res://frame.tres" id="saved"]
+[sub_resource type="AtlasTexture" id="atlas"]
+[sub_resource type="AtlasTexture" id="atlas_with_sheet"]
+atlas = ExtResource("coin")
+[sub_resource type="ImageTexture" id="image"]
 [sub_resource type="SpriteFrames" id="frames"]
 ${animationsProperty}
 [sub_resource type="BoxMesh" id="box"]
@@ -32,20 +37,33 @@ visibility_parent = NodePath("../Sprite")
 mesh = SubResource("box")
 `;
   const scene = new TscnParser().parse(source);
-  const renderer = await ReactThreeTestRenderer.create(
+  return ReactThreeTestRenderer.create(
     <SceneStack scene={scene} loader={fake.loader} showGizmos={false}>
       <NodeDispatcher nodes={scene.nodes} />
     </SceneStack>
   );
+}
+
+async function drawDependant(renderer: Awaited<ReturnType<typeof mountVisibilityScene>>): Promise<boolean> {
   await renderScene(renderer, manualCameraAt({ x: 0, y: 0, z: 5 }));
   const dependant = instanceAs<THREE.Mesh>(renderer.scene.findByProps({ name: 'Dependant' }));
-  const draws = drawsColour(dependant);
-  await renderer.unmount();
-  return draws;
+  return drawsColour(dependant);
+}
+
+async function dependantDraws(
+  animationsProperty: string,
+  properties: string,
+  fake?: ReturnType<typeof createFakeResourceLoader>
+): Promise<boolean> {
+  const renderer = await mountVisibilityScene(animationsProperty, properties, fake);
+  try {
+    return await drawDependant(renderer);
+  } finally {
+    await renderer.unmount();
+  }
 }
 
 const CUSTOM_AABB = 'custom_aabb = AABB(-1, -1, -1, 2, 2, 2)';
-const DISTANT_PARENT = 'visibility_range_begin = 10.0';
 const FAR_RANGE = 'visibility_range_end = 10.0';
 
 function frameWithTexture(texture: string): string {
@@ -107,17 +125,52 @@ modulate = Color(0.5, 1, 1, 0.5)`;
     await renderer.unmount();
   });
 
-  it('keeps a visibility dependant drawable when the selected texture file is unavailable', async () => {
+  it.each(['ExtResource("coin")', 'ExtResource("saved")', 'SubResource("missing")'])(
+    'keeps a visibility dependant drawable when the selected texture %s is unavailable',
+    async (reference) => {
+      const fake = createFakeResourceLoader();
+      fake.textures.seed('res://coin.png', null);
+      fake.resources.seed('res://frame.tres', null);
+      expect(await dependantDraws(frameWithTexture(reference), `${CUSTOM_AABB}\n${FAR_RANGE}`, fake)).toBe(
+        true
+      );
+    }
+  );
+
+  it('updates visibility dependants when a pending frame texture fails and then loads', async () => {
     const fake = createFakeResourceLoader();
-    fake.textures.seed('res://coin.png', null);
-    expect(await dependantDraws(frameWithTexture('ExtResource("coin")'), FAR_RANGE, fake)).toBe(true);
+    const renderer = await mountVisibilityScene(
+      frameWithTexture('ExtResource("coin")'),
+      `${CUSTOM_AABB}\n${FAR_RANGE}`,
+      fake
+    );
+    try {
+      expect(await drawDependant(renderer)).toBe(false);
+
+      await ReactThreeTestRenderer.act(async () => {
+        fake.textures._fail('res://coin.png', 'Texture file unavailable');
+      });
+      expect(await drawDependant(renderer)).toBe(true);
+
+      await ReactThreeTestRenderer.act(async () => {
+        fake.textures._resolve('res://coin.png', new THREE.Texture({ width: 32, height: 16 }));
+      });
+      expect(await drawDependant(renderer)).toBe(false);
+    } finally {
+      await renderer.unmount();
+    }
   });
 
-  it('uses custom bounds for visibility dependants while a frame texture loads', async () => {
-    expect(
-      await dependantDraws(frameWithTexture('ExtResource("coin")'), `${CUSTOM_AABB}\n${DISTANT_PARENT}`)
-    ).toBe(true);
-  });
+  it.each(['atlas', 'atlas_with_sheet', 'image'])(
+    'keeps the base of an existing empty %s texture with custom bounds',
+    async (id) => {
+      const fake = createFakeResourceLoader();
+      fake.textures.seed('res://coin.png', null);
+      expect(
+        await dependantDraws(frameWithTexture(`SubResource("${id}")`), `${CUSTOM_AABB}\n${FAR_RANGE}`, fake)
+      ).toBe(false);
+    }
+  );
 
   it('drops the geometry base of an empty frame even with custom bounds', async () => {
     expect(await dependantDraws(frameWithTexture('null'), `${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(true);

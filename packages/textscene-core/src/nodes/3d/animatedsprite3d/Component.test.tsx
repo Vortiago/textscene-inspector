@@ -13,7 +13,7 @@ import { manualCameraAt, renderScene } from '../../../r3f/testing/renderScene';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { findMesh } from '../testing/reactThreeTestInstance';
-import { quadUvWindow } from '../sprite3d/testing/quadUvWindow';
+import { quadUvWindow } from '../sprites/shared/testing/quadUvWindow';
 import { parseAnimatedSprite3D } from './parser';
 import './index.r3f';
 

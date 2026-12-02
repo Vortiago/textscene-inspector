@@ -52,9 +52,10 @@ interface SpriteBase3DQuadProps {
   properties: GeometryInstance3DProperties & SpriteBase3DProperties;
   textureReference: ScopedReference | null;
   frameProps: SpriteFrameProps;
-  /** Null while SpriteFrames loads. Omitted for Sprite3D, which poses its framing group. */
+  framing: 'authored' | 'posed';
+  /** Null while SpriteFrames loads. */
   emptyFrameAabb?: Aabb | null;
-  resolvedBase?: boolean;
+  retainsGeometryBase?: boolean;
   children?: ReactNode;
 }
 
@@ -64,12 +65,13 @@ export function SpriteBase3DQuad({
   properties,
   textureReference,
   frameProps,
+  framing,
   emptyFrameAabb,
-  resolvedBase,
+  retainsGeometryBase,
   children,
 }: SpriteBase3DQuadProps) {
   const spriteRef = useRef<THREE.Object3D | null>(null);
-  const usesAuthoredFrameBounds = emptyFrameAabb !== undefined;
+  const usesAuthoredFrameBounds = framing === 'authored';
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
   const { override, shadow } = useInstanceDraw();
@@ -79,6 +81,7 @@ export function SpriteBase3DQuad({
     texture: sourceTexture,
     size: reportedSize,
     missing: textureMissing,
+    referenceMissing,
     atlasCell,
   } = useTexture2D(textureReference, 'decoding');
   const texturePending = textureReference !== null && !sourceTexture && !textureMissing;
@@ -151,7 +154,8 @@ export function SpriteBase3DQuad({
     if (aabb) return authoredPlacement(spriteRef, authoredTransform, aabb);
     return usesAuthoredFrameBounds ? boxPlacement(spriteRef, null) : UNPLACED;
   }, [aabb, authoredTransform, usesAuthoredFrameBounds]);
-  useGeometryInstance(placement, resolvedBase);
+  // A missing frame texture clears the geometry base, sprite_3d.cpp:1040-1043.
+  useGeometryInstance(placement, retainsGeometryBase && !referenceMissing);
 
   // Convert to linear after the sRGB multiplication, sprite_3d.cpp:36-52.
   const accum = useSpriteBase3DColorAccum(properties.modulate);

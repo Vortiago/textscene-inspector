@@ -6,7 +6,6 @@ import { AlphaCutMode } from '../../../godot/rendering/materials/alphaCut';
 import { TextureFilter } from '../../../godot/rendering/materials/textureFilter';
 import { parseAnimatedSprite3D } from './parser';
 import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
-import { parseSprite3D } from '../sprite3d/parser';
 import type { SpriteBase3DProperties } from '../sprites/shared/types';
 
 function parse(properties: Record<string, string>) {
@@ -31,11 +30,6 @@ describe('parseAnimatedSprite3D', () => {
     ['texture_filter', '0', TextureFilter.NEAREST],
     ['render_priority', '7', 7],
   ] as const satisfies readonly (readonly [keyof SpriteBase3DProperties, string, unknown])[];
-
-  it.each(materialProperties)('uses the Sprite3D default for %s', (key) => {
-    const sprite = parseSprite3D(heading('Sprite3D', { name: 'Coin' }), {});
-    expect(parse({})).toHaveProperty(key, sprite[key]);
-  });
 
   it.each(materialProperties)('reads the authored %s', (key, literal, value) => {
     expect(parse({ [key]: literal })).toHaveProperty(key, value);

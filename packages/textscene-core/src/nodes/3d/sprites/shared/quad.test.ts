@@ -7,9 +7,9 @@ import {
   spriteQuadRect,
   writeSpriteQuadColour,
   writeSpriteQuadUvs,
-} from '../sprites/shared/quad';
-import { Vector3Axis } from '../../../godot/math/vector3Axis';
-import { BillboardMode } from '../../../godot/rendering/materials/billboardMode';
+} from './quad';
+import { Vector3Axis } from '../../../../godot/math/vector3Axis';
+import { BillboardMode } from '../../../../godot/rendering/materials/billboardMode';
 
 const SIZE = { width: 2, height: 1 };
 

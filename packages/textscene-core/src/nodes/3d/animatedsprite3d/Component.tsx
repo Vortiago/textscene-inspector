@@ -22,8 +22,9 @@ export function AnimatedSprite3D({ node, children }: NodeComponentProps) {
       properties={node.properties as AnimatedSprite3DProperties}
       textureReference={textureReference}
       frameProps={WHOLE_FRAME}
+      framing="authored"
       emptyFrameAabb={status === 'pending' ? null : EMPTY_AABB}
-      resolvedBase={frameReference !== null}
+      retainsGeometryBase={frameReference !== null}
     >
       {children}
     </SpriteBase3DQuad>

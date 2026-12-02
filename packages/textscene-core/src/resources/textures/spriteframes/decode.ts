@@ -46,10 +46,11 @@ const ANIMATION_KEYS_RE = ['name', 'speed', 'loop', 'frames'].map((key) => dictK
 /** The `"name"` value: one string literal, escapes and all, with an optional `&` or `@` sigil. */
 const NAME_RE = dictStringField('name');
 
-/** SpriteFrames starts with an empty default animation, sprite_frames.cpp:286-288. */
+/** Null for an empty or unreadable authored animation list. */
 export function decodeSpriteFrames(properties: Record<string, string>): SpriteFramesData | null {
   const value = properties.animations;
   if (value === undefined) {
+    // The constructor adds an empty default animation, sprite_frames.cpp:286-288.
     const animation = {
       name: DEFAULT_ANIMATION_NAME,
       frames: [],

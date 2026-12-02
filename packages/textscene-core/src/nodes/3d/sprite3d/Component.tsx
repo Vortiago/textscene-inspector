@@ -13,6 +13,7 @@ export function Sprite3D({ node, children }: NodeComponentProps) {
       properties={properties}
       textureReference={textureReference}
       frameProps={properties}
+      framing="posed"
     >
       {children}
     </SpriteBase3DQuad>
