@@ -5216,6 +5216,66 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-lod-large-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-large-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-screen-texture-anisotropic`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV * vec2(0.15, 1.0) + vec2(0.4, 0.0)).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-anisotropic-repeat`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_enable;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0)).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-anisotropic-repeat-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-repeat-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-anisotropic-nearest`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_nearest_mipmap_anisotropic;
+
+
+void fragment() {
+	ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 8.0, dFdy(SCREEN_UV)).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-anisotropic-nearest-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-nearest-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-screen-texture-grad`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -5472,6 +5532,26 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-gather-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-gather-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-depth-texture-anisotropic`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture, filter_linear_mipmap_anisotropic;
+
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV * vec2(0.4, 3.0)).r * 20.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-depth-texture-size`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -5596,6 +5676,46 @@ void fragment() {
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texel-fetch-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texel-fetch-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texture-minified`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_linear;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-minified-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-minified-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texture-anisotropic`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_linear_mipmap_anisotropic;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
 
 ## Showcase `spatial-normal-roughness-texture-size`
 
