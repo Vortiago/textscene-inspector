@@ -2,6 +2,7 @@ import type { Texture } from 'three';
 import { clamp, floor, ivec2, mix, mod, nodeObject, round, textureSize, vec2 } from 'three/tsl';
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { UniformNode as ShaderUniform } from '../language/shaderTree.js';
+import { SizeNode } from '../language/textureSize.js';
 import type { TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { defaultTexture } from './defaultTextures.js';
@@ -71,6 +72,15 @@ class ScreenTextureNode extends TextureNode {
     if (!this.sampler) return this.texelInTarget(uvNode, inTarget, place.rows);
     const uv = inTarget.xy.add((uvNode as unknown as Vec4).xy.mul(inTarget.zw));
     return (place.rows === 'godot' ? uv : vec2(uv.x, uv.y.oneMinus())) as unknown as Node;
+  }
+
+  /** The size of Godot's viewport, which `SCREEN_PIXEL_SIZE` inverts, not of the target. */
+  windowSize(level: Node): Node {
+    const base = this.getBase() as ScreenTextureNode;
+    const size = new SizeNode(base, level, 'ivec2') as unknown as Node;
+    if (!base.place) return size;
+    const inTarget = base.place.inTarget as unknown as Vec4;
+    return ivec2(round(vec2(size as unknown as Vec2).mul(inTarget.zw))) as unknown as Node;
   }
 
   /** A `texelFetch` coordinate, in the viewport's texels, as the target's texel. */

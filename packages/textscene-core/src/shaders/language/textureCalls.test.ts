@@ -157,6 +157,14 @@ describe('builtInCall of a texture function', () => {
     );
   });
 
+  it('measures the window of a windowed texture, not the texture it binds', () => {
+    const windowed = Object.assign(flat(), { windowSize: () => ivec2(7, 5) });
+
+    expect(glslOf('textureSize(sampler2D,int)', [windowed, int(0) as unknown as Node])).toContain(
+      'ivec2( 7, 5 )'
+    );
+  });
+
   // Godot's Vulkan driver reads an RGBA8 texel through a usampler2D as the bits of its floats.
   it('reads the float bits of a normalised texture through an integer sampler', () => {
     expect(glslOf('texture(usampler2D,vec2)', [flat(), uv()])).toContain('floatBitsToUint(');

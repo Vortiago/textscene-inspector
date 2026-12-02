@@ -6,7 +6,7 @@ import { CubeArrayReadNode, type CubeArrayLevel } from './cubeArray.js';
 import type { InstructionRow } from './instructionTable.generated.js';
 import { gathered } from './textureGather.js';
 import { levelCountOf, levelOfDetail } from './textureQueries.js';
-import { arrayLayerSize, cubeArraySize, isArrayLayerRead, SizeNode } from './textureSize.js';
+import { arrayLayerSize, cubeArraySize, isArrayLayerRead, isWindowed, SizeNode } from './textureSize.js';
 import { TextureBuiltNode } from './textureBuiltNode.js';
 import { roundedLayer } from './textureLayer.js';
 import { layerScaledRead } from './layerScaledReads.js';
@@ -101,6 +101,7 @@ const CALLS: Readonly<Record<string, TextureCall>> = {
 const QUERIES: Readonly<Record<string, (texture: TextureNode, operand: Node, row: InstructionRow) => Node>> =
   {
     textureSize: (texture, level, row) => {
+      if (isWindowed(texture)) return texture.windowSize(level);
       if (textureKindOf(row.args![0]!) === 'cubes') return cubeArraySize(texture, level);
       if (isArrayLayerRead(texture, row.returns!)) return arrayLayerSize(texture, level);
       return new SizeNode(texture, level, row.returns!) as unknown as Node;
