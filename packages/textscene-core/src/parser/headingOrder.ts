@@ -1,4 +1,6 @@
+import { FORMAT_VERSION, isTextResourceHeader } from '../godot/scene/textResourceTags.js';
 import type { ParseErrorCode } from '../godot/variant/parseError.js';
+import type { FileValue } from './types.js';
 
 /** Why the loader refuses a heading, each with the error Godot prints for it. */
 export type MisplacedReason = 'unknown tag' | 'extra tag' | 'resource in scene' | 'node in resource';
@@ -27,8 +29,25 @@ export interface IncompleteHeading {
   readonly missing: string;
 }
 
-/** Where the loader stops at a heading: refused for its place, for a missing field, or unparsed. */
-export type HeadingStop = MisplacedHeading | IncompleteHeading | UnparsedHeading;
+export interface InvalidHeader {
+  readonly type: string;
+  readonly line: number;
+  readonly headerReason: 'unrecognized type' | 'newer format';
+}
+
+export type HeadingStop = (MisplacedHeading | IncompleteHeading | UnparsedHeading | InvalidHeader) & {
+  readonly openingValues?: readonly FileValue[];
+};
+
+/**
+ * resource_format_text.cpp:1142, :1169
+ * @canonical Godot's error message for a refused first tag name or format
+ */
+export function headerRefusalMessage(type: string, headerReason: InvalidHeader['headerReason']): string {
+  return headerReason === 'newer format'
+    ? 'Saved with newer format version'
+    : `Unrecognized file type '${type}'`;
+}
 
 /** The headings the loader takes next: `[ext_resource]`, then `[sub_resource]`, then the main tag. */
 type Phase = 'ext_resource' | 'sub_resource' | 'node' | 'resource';
@@ -52,18 +71,18 @@ function phaseAfter(phase: Phase, type: string): Phase {
 
 function readerAfter(previous: string | null): TagReader {
   if (previous === null) return 'header';
-  if (previous === 'gd_scene' || previous === 'gd_resource') return 'opening tag';
+  if (isTextResourceHeader(previous)) return 'opening tag';
   return previous === 'node' ? 'node body' : 'section';
 }
 
-/** A tracker to feed each heading in file order. A first heading other than a header is never misplaced. */
+/** A first-tag format or name refusal stops Godot's load while the lenient scan records values. */
 export function headingOrder(): {
-  /** Records a heading with the first required field it lacks, if any. */
-  read(type: string, line: number, missing?: string): void;
+  read(type: string, line: number, missing?: string, format?: number | null): HeadingStop | null;
   /** The type of the last heading read, null before the first. */
   previous(): string | null;
   /** Records a heading `parse_tag` refuses, where the loader reads no further, the first heading included. */
   refuse(unparsed: Omit<UnparsedHeading, 'readBy'>): void;
+  refuseHeaderReading(unparsed: Omit<UnparsedHeading, 'readBy'>): void;
   /** The first heading the loader stops at. */
   stop(): HeadingStop | null;
   /** True past a heading that stops the parse, so Godot reads no value after it. */
@@ -73,22 +92,32 @@ export function headingOrder(): {
   let isScene: boolean | null = null;
   let phase: Phase = 'ext_resource';
   let stop: HeadingStop | null = null;
+  let headerStop: InvalidHeader | UnparsedHeading | null = null;
   let isUnparsed = false;
   // The loader checks a heading's place before its fields, and the header's fields as it opens the file.
-  const judge = (type: string, line: number, missing?: string) => {
-    if (isScene === null || stop) return;
+  const judge = (type: string, line: number, missing?: string): HeadingStop | null => {
+    if (isScene === null || stop) return null;
     const reason = refusalOf(phase, type, isScene);
     if (reason) stop = { type, line, reason };
     else if (missing) stop = { type, line, missing };
     else phase = phaseAfter(phase, type);
+    return stop;
   };
   return {
-    read(type, line, missing) {
+    read(type, line, missing, format) {
       if (previous === null) {
-        if (type === 'gd_scene' || type === 'gd_resource') isScene = type === 'gd_scene';
-        if (isScene !== null && !stop && missing) stop = { type, line, missing };
-      } else judge(type, line, missing);
+        previous = type;
+        const isHeader = isTextResourceHeader(type);
+        if (isHeader) isScene = type === 'gd_scene';
+        if (stop || headerStop) return null;
+        if (format != null && format > FORMAT_VERSION)
+          return (headerStop = { type, line, headerReason: 'newer format' });
+        if (!isHeader) return (headerStop = { type, line, headerReason: 'unrecognized type' });
+        if (missing) return (stop = { type, line, missing });
+        return null;
+      }
       previous = type;
+      return judge(type, line, missing);
     },
     previous: () => previous,
     refuse(unparsed) {
@@ -97,7 +126,10 @@ export function headingOrder(): {
       if (!stop && (previous === null || isScene !== null))
         stop = { ...unparsed, readBy: readerAfter(previous) };
     },
-    stop: () => stop,
+    refuseHeaderReading(unparsed) {
+      headerStop ??= { ...unparsed, readBy: 'header' };
+    },
+    stop: () => headerStop ?? stop,
     isStopped: () => isUnparsed || stop !== null,
   };
 }

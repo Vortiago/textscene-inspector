@@ -108,6 +108,21 @@ afterEach(() => {
 });
 
 describe('fixture fetch failure — pane clears, render holds, banner shows', () => {
+  it('shows only the fetch failure when the first scene never arrived', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      statusText: 'Not Found',
+    } as Response);
+    render(<R3FApp />);
+
+    await screen.findByText('Failed to load fixture: Not Found');
+    fireEvent.click(screen.getByRole('tab', { name: 'Resources' }));
+    await settlePastDebounce();
+
+    expect(screen.queryByTestId('scene-load-banner')).toBeNull();
+    expect(screen.queryByTestId('problem-badge')).toBeNull();
+  });
+
   it('shows the load-error banner and holds the previous render when a switch fetch fails', async () => {
     mockFetch('fail');
     render(<R3FApp />);

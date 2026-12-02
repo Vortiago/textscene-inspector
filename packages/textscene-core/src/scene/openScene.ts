@@ -8,7 +8,7 @@ import { parseSubResourcePath } from '../resources/subResourcePath.js';
 import { loadedResourceType } from './loadedResourceType.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import type { NodeHandle } from './nodeHandle.js';
-import { DEFAULT_ROOT_SCENE_PATH, parseTscnContent, type ParseResult } from './parseScene.js';
+import { DEFAULT_ROOT_SCENE_PATH, parseSceneSource, type ParseResult } from './parseScene.js';
 import type { SceneFailure, SceneFile } from './sceneFiles.js';
 import { SceneListeners } from './sceneListeners.js';
 import { SceneNodes } from './sceneNodes.js';
@@ -22,8 +22,8 @@ export { DEFAULT_ROOT_SCENE_PATH };
 const NO_FILES: readonly SceneFile[] = [];
 
 export interface OpenSceneOptions {
-  /** The text of the `.tscn` scene. */
-  source: string;
+  /** The text of the `.tscn` scene. Use null when the source is absent. */
+  source: string | null;
   /** How the scene's `res://` files load. */
   provider: ResourceProvider;
   /** The path the scene opens under, which its relative paths resolve from. */
@@ -37,8 +37,8 @@ export interface Scene {
   parse(): ParseResult;
   /** The parse with the host's writes laid on as instance overrides: what every view draws. */
   written(): SceneGraph | null;
-  /** Replaces the text and frees every node, as a scene change does in Godot. The writes are dropped. */
-  setSource(source: string): void;
+  /** Replaces the text or clears it with null. A change frees the nodes and drops the writes. */
+  setSource(source: string | null): void;
   /** Calls `listener` after a new parse, and a frame after writes or a tree change. Returns the removal. */
   subscribe(listener: () => void): () => void;
   /** Changes at once with each change a view draws: a new text, a write, or a load that changes the tree. */
@@ -74,13 +74,15 @@ function sectionOf(section: TscnInternalResource | null): LoadedResource | null 
 export function openScene({ source, provider, rootScenePath: file }: OpenSceneOptions): Scene {
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   let currentSource = source;
-  let parsed: ParseResult | null = null;
+  let parsed: ReturnType<typeof parseSceneSource> | null = null;
   /** Written only by `runtime`: made at the first lookup, so a scene no host asks of loads no tree. */
   let sceneRuntime: SceneRuntime | null = null;
   /** Written only by `dispose`: a read of the files after it would build a runtime that nothing disposes. */
   let isDisposed = false;
 
-  const parse = (): ParseResult => (parsed ??= parseTscnContent(currentSource, file, provider));
+  const parseSource = () => (parsed ??= parseSceneSource(currentSource, file, provider));
+  const parse = (): ParseResult => parseSource().result;
+  const filesGraph = (): SceneGraph | null => scene.written() ?? parseSource().fileGraph ?? null;
   const graph = (): SceneGraph | null => parse().sceneGraph;
   const properties: ScenePropertyState = {
     current: null,
@@ -146,8 +148,8 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     },
     subscribe: (listener) => listeners.subscribe(listener),
     revision: () => listeners.revision(),
-    files: () => (isDisposed ? NO_FILES : runtime().files(scene.written()).files),
-    sceneFailure: () => (isDisposed ? null : runtime().files(scene.written()).failure),
+    files: () => (isDisposed ? NO_FILES : runtime().files(filesGraph()).files),
+    sceneFailure: () => (isDisposed ? null : runtime().files(filesGraph()).failure),
     dispose() {
       isDisposed = true;
       listeners.clear();

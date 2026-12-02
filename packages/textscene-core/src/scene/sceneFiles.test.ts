@@ -367,6 +367,86 @@ async function sceneFailureOf(source: string, files: Record<string, string>) {
 }
 
 describe('the failure through which the game refuses the scene', () => {
+  it('gives a failure only when an absent source becomes a zero-byte file', () => {
+    const scene = openScene({ source: null, provider: filesOf({}), rootScenePath: MAIN });
+    try {
+      expect(scene.parse().error).toBeNull();
+      expect(scene.sceneFailure()).toBeNull();
+      scene.setSource('');
+      expect(scene.sceneFailure()).toEqual({
+        line: `${MAIN}:1 - Parse Error: .`,
+        chain: [],
+        cause: 'unparsed',
+      });
+      scene.setSource(null);
+      expect(scene.sceneFailure()).toBeNull();
+    } finally {
+      scene.dispose();
+    }
+  });
+
+  it.each([
+    ['[node name="Root" type="Node2D"]', "1 - Parse Error: Unrecognized file type 'node'."],
+    ['[gd_scene format=5]', '1 - Parse Error: Saved with newer format version.'],
+    ['', '1 - Parse Error: .'],
+    ['; a\n; b\n', '3 - Parse Error: .'],
+  ])('opens %j with the measured failure', async (source, line) => {
+    expect(await sceneFailureOf(source, {})).toEqual({
+      line: `${MAIN}:${line}`,
+      chain: [],
+      cause: 'unparsed',
+    });
+  });
+
+  it.each([
+    [{ 'res://real.gd': 'extends Node2D\n' }, "Unrecognized file type 'node'."],
+    [{}, "Can't load resource at path: real.gd with uid: ."],
+  ] as const)(
+    'judges a header-only read with the available files %j without listing it',
+    async (files, message) => {
+      const source = '[node name="Root" type="Node2D" script=ExtResource("real.gd")]';
+      const scene = openScene({ source, provider: filesOf(files), rootScenePath: MAIN });
+      try {
+        await vi.waitFor(() =>
+          expect(scene.sceneFailure()?.line).toBe(`${MAIN}:1 - Parse Error: ${message}`)
+        );
+        expect(await whenFilesLoaded(scene)).toEqual([]);
+      } finally {
+        scene.dispose();
+      }
+    }
+  );
+
+  it('does not judge a headerless body read on the same line as the first heading', async () => {
+    const source = '[node name="Root" type="Node2D"] script = Resource("res://missing.gd")';
+    expect(await sceneFailureOf(source, {})).toEqual({
+      line: `${MAIN}:1 - Parse Error: Unrecognized file type 'node'.`,
+      chain: [],
+      cause: 'unparsed',
+    });
+  });
+
+  it('reports a headerless instance as unparsed without failing its parent scene', async () => {
+    const child = 'res://child.tscn';
+    const source = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="${child}" id="1"]
+[node name="Root" type="Node2D"]
+[node name="Instance" parent="." instance=ExtResource("1")]
+`;
+    const provider = filesOf({
+      [child]: '[node name="Child" type="Node2D"]\n[node name="Nested" type="Node2D" parent="."]',
+    });
+    const scene = openScene({ source, provider, rootScenePath: MAIN });
+    try {
+      const files = await whenFileMissing(scene, child);
+      expect(files.find(({ path }) => path === child)?.reason?.cause).toBe('unparsed');
+      expect(scene.sceneFailure()).toBeNull();
+      expect(scene.getNodeOrNull('Instance/Nested')).toBeNull();
+    } finally {
+      scene.dispose();
+    }
+  });
+
   it('sits on the file a section reads, with Godot error line and the chain from that file', async () => {
     expect(await sceneFailureOf(READS_ATLAS, { 'res://atlas.tres': ATLAS_READS_GONE })).toEqual({
       line: 'res://main.tscn:6 - Parse Error: [ext_resource] referenced non-existent resource at: res://atlas.tres.',

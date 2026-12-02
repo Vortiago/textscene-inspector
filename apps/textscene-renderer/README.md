@@ -622,10 +622,11 @@ wheel zooms it, and the buttons in the corner zoom it and fit the frame. It draw
 The package exports these names.
 
 - `openScene({ source, provider, rootScenePath? })`: opens the text of a scene and returns a
-  `Scene`. It parses the text once, the first time a view reads it.
+  `Scene`. It parses the text once, the first time a view reads it. Use `source: null` while
+  the host waits for text.
 - `Scene` (a type): an open scene. `setSource(text)` replaces its text, and every view of it draws
-  the new text. `revision()` gives a number that changes with each change a view draws: a new text,
-  a write or a load that changes the tree. `files()` gives the files it loads and the state of
+  the new text. `setSource(null)` clears the source. `revision()` changes when new text, a write
+  or a load changes what a view draws. `files()` gives the files it loads and the state of
   each, see "Know which files are missing". `getNode`, `getNodeOrNull`, `load` and `observe`
   are in "Change the scene from your code". `dispose()` closes it.
 - `NodeHandle` (a type): a node of a scene, which `getNode` gives. Its `call` is in "Set the

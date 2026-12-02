@@ -5,8 +5,13 @@
  * the lenient skip-and-continue recovery.
  */
 
-import { headingOrder } from './headingOrder.js';
-import { hasBody, missingField } from '../godot/scene/textResourceTags.js';
+import { headerRefusalMessage, headingOrder } from './headingOrder.js';
+import {
+  hasBody,
+  isTextResourceHeader,
+  missingField,
+  readTagFormat,
+} from '../godot/scene/textResourceTags.js';
 import { resolveDeprecatedProperty, type ResolvedProperty } from '../godot/classdb/deprecated.js';
 import type {
   TscnScene,
@@ -181,6 +186,7 @@ export class TscnParserCore {
     const editableInstances: string[] = [];
     const headings = headingOrder();
     const fileValues: FileValue[] = [];
+    let openingValues: FileValue[] | undefined;
 
     let currentSection: SectionType = 'none';
     let currentHeading: ParsedHeading | null = null;
@@ -258,11 +264,12 @@ export class TscnParserCore {
     // The value as written, not as stored: the loader parses the text the file holds.
     const addFileValue = (
       value: Omit<FileValue, 'subResourcesNamed' | 'extResourcesBefore'>,
-      subResourcesNamed: number
+      subResourcesNamed: number,
+      destination = fileValues
     ) => {
       // Every read names `Resource`, so a value without it holds no read and costs no object.
       if (headings.isStopped() || !value.text.includes('Resource')) return;
-      fileValues.push({ ...value, subResourcesNamed, extResourcesBefore: externalResources.length });
+      destination.push({ ...value, subResourcesNamed, extResourcesBefore: externalResources.length });
     };
     // A body is read after the file opens, so no body value sits in the opening tag.
     const addBodyValue = (text: string, line: number, skippedNewlines: readonly number[] = []) => {
@@ -301,17 +308,12 @@ export class TscnParserCore {
       pendingMultiline = null;
     };
 
-    // Every field the loader parses in a heading, read before the heading opens its section.
-    const addFieldValues = (fields: readonly TagField[], type: string, previous: string | null) => {
-      const isOpeningTag = previous === 'gd_scene' || previous === 'gd_resource';
-      const place =
-        previous === null
-          ? 'header'
-          : type === 'connection'
-            ? 'binds'
-            : previous === 'node'
-              ? 'node'
-              : 'section';
+    const addFieldValues = (
+      fields: readonly TagField[],
+      place: FileValue['place'],
+      isOpeningTag: boolean,
+      destination = fileValues
+    ) => {
       for (const { start, end, line } of fields) {
         // A field is one value, so one that opens with a quote is a string and holds no read.
         if (content[start] !== '"') {
@@ -319,18 +321,34 @@ export class TscnParserCore {
           const skippedNewlines = escapedNewlinesIn(text);
           addFileValue(
             { text, line, place, isOpeningTag, isHeadingField: true, skippedNewlines },
-            internalResources.length
+            internalResources.length,
+            destination
           );
         }
       }
     };
+
+    const addSectionFields = (fields: readonly TagField[], type: string) => {
+      const previous = headings.previous();
+      const place = type === 'connection' ? 'binds' : previous === 'node' ? 'node' : 'section';
+      addFieldValues(fields, place, previous === null || isTextResourceHeader(previous));
+    };
+
+    const reportInvalidHeader = (message: string, line: number, column: number) =>
+      observer?.onError?.({
+        message: `Invalid file header: ${message || 'the file ends before it'}`,
+        line,
+        column,
+        code: 'INVALID_HEADING_FORMAT',
+      });
 
     const openSection = (
       heading: ParsedHeading,
       line: number,
       columns: HeadingColumns,
       endLine: number,
-      fields: readonly TagField[]
+      fields: readonly TagField[],
+      opening?: { name: string; format: number | null }
     ) => {
       currentHeading = heading;
       currentSection = this.identifySection(heading);
@@ -339,16 +357,20 @@ export class TscnParserCore {
       if (heading.type === 'gd_resource') headerResourceType = heading.attributes.type;
       const editablePath = heading.type === 'editable' ? heading.attributes.path : undefined;
       if (editablePath !== undefined) editableInstances.push(simplifiedNodePath(editablePath));
-      addFieldValues(fields, heading.type, headings.previous());
+      if (opening && isTextResourceHeader(opening.name)) addFieldValues(fields, 'header', false);
+      else addSectionFields(fields, heading.type);
       // Godot judges a tag once it has read the `]`, so a refusal names the line it ends on.
       const missing = missingField(
         heading.type,
         fields.map(({ key }) => key)
       );
-      const stopBefore = headings.stop();
-      headings.read(heading.type, endLine, missing);
-      if (missing && headings.stop() !== stopBefore && !RULE_REPORTED.has(heading.type))
-        reportMissingField(heading.type, missing, line, columns);
+      const stop = headings.read(opening?.name ?? heading.type, endLine, missing, opening?.format);
+      if (stop && 'headerReason' in stop) {
+        openingValues ??= fileValues.slice();
+        reportInvalidHeader(headerRefusalMessage(stop.type, stop.headerReason), line, columns.start + 1);
+      }
+      if (stop && 'missing' in stop && !RULE_REPORTED.has(heading.type))
+        reportMissingField(heading.type, stop.missing, line, columns);
       observer?.onSectionStart?.(heading, currentSection, line, columns);
     };
 
@@ -473,8 +495,16 @@ export class TscnParserCore {
       indent: number,
       readsHeader: boolean
     ) => {
-      const reading = headings.previous() === null ? HEADER_READING : SECTION_READING;
-      const tag = readTag(content, lineStarts[i]! + column + indent, godotLine, reading);
+      const start = lineStarts[i]! + column + indent;
+      const readsAsHeader = headings.previous() === null && (readsHeader || headings.isStopped());
+      const reading = readsAsHeader ? HEADER_READING : SECTION_READING;
+      const tag = readTag(content, start, godotLine, reading);
+      const headerless = readsHeader && tag?.name !== undefined && !isTextResourceHeader(tag.name);
+      const sectionTag = headerless ? readTag(content, start, godotLine, SECTION_READING) : tag;
+      if (headerless) {
+        openingValues = [];
+        addFieldValues(tag.fields, 'header', false, openingValues);
+      }
       if (tag && !('error' in tag)) {
         const end = lineAndColumnOf(lineStarts, tag.end, i);
         finalizeSection();
@@ -485,7 +515,8 @@ export class TscnParserCore {
           lineNumber,
           columns,
           tag.endLine,
-          tag.fields
+          sectionTag?.fields ?? [],
+          readsHeader ? { name: tag.name, format: readTagFormat(content, tag.fields) } : undefined
         );
         // Text after the `]` is the section's body, so the next pass reads the rest of that line.
         const hasRest = !isGodotBlank(lines[end.line]!.slice(end.column));
@@ -495,22 +526,36 @@ export class TscnParserCore {
       }
       // The section before closes as the tag opens, so a field reads what it declared.
       finalizeSection();
+      const errorColumn = column + indent + 1;
       if (tag) {
-        addFieldValues(tag.fields, tag.name ?? '', headings.previous());
-        headings.refuse({ error: tag.error, code: tag.code, line: tag.line });
+        const refusal = { error: tag.error, code: tag.code, line: tag.line };
+        if (readsHeader && !headerless) addFieldValues(tag.fields, 'header', false);
+        else addSectionFields(sectionTag?.fields ?? [], sectionTag?.name ?? '');
+        if (headerless && sectionTag && !('error' in sectionTag)) {
+          headings.refuseHeaderReading(refusal);
+          reportInvalidHeader(
+            headerRefusalMessage(sectionTag.name, 'unrecognized type'),
+            lineNumber,
+            errorColumn
+          );
+        } else {
+          headings.refuse(refusal);
+          if (readsHeader) {
+            const message = sectionTag && 'error' in sectionTag ? sectionTag.error : tag.error;
+            reportInvalidHeader(message, lineNumber, errorColumn);
+          }
+        }
       } else if (readsHeader) {
-        // `open` prints the empty message of a header that meets the end (resource_format_text.cpp:1131).
         headings.refuse({ error: '', code: GodotError.FileEof, line: godotLine });
+        reportInvalidHeader('', lineNumber, errorColumn);
       }
-      observer?.onError?.({
-        // Godot reads the header from the file's first token, so its error names the cause, not the line.
-        message: readsHeader
-          ? `Invalid file header: ${tag?.error || 'the file ends before it'}`
-          : `Invalid heading format: "${line.trim()}"`,
-        line: lineNumber,
-        column: column + indent + 1,
-        code: 'INVALID_HEADING_FORMAT',
-      });
+      if (!readsHeader)
+        observer?.onError?.({
+          message: `Invalid heading format: "${line.trim()}"`,
+          line: lineNumber,
+          column: errorColumn,
+          code: 'INVALID_HEADING_FORMAT',
+        });
       // A header refused past its line still names its type, so the file reads as a resource.
       if (tag?.name === 'gd_resource' && !isHeading(line))
         headerResourceType = typeField(content, tag.fields);
@@ -625,7 +670,7 @@ export class TscnParserCore {
       if (appendPendingLine(at)) continue;
 
       // Godot reads the header from the first token, so any text before it, a BOM too, is a refused tag.
-      const readsHeader = headings.previous() === null && !headings.isStopped();
+      const readsHeader = headings.previous() === null && headings.stop() === null;
       const indent = readsHeader ? headerIndent(line) : godotIndent(line);
       // A comment-only line is already blank: `stripLineComment` above is the one place a `;` is read.
       if (indent === line.length) continue;
@@ -646,6 +691,10 @@ export class TscnParserCore {
     if (pendingMultiline?.lines.length === 0 && !headings.isStopped()) refuseValueAtEnd(pendingMultiline);
     storePending(); // flush a string that ran to EOF unclosed
     finalizeSection();
+    if (headings.previous() === null && !headings.isStopped()) {
+      headings.refuse({ error: '', code: GodotError.FileEof, line: lines.length });
+      reportInvalidHeader('', 1, 1);
+    }
 
     // Each lookup by id indexes a table once (`utils/keyedLookup.ts`), so a table never changes after the scan.
     Object.freeze(origins);
@@ -667,7 +716,9 @@ export class TscnParserCore {
         ...(headerResourceType !== undefined ? { resourceType: headerResourceType } : {}),
         ...(editableInstances.length > 0 ? { editableInstances } : {}),
         ...(fileValues.length > 0 ? { fileValues } : {}),
-        ...(headingStop ? { headingStop } : {}),
+        ...(headingStop
+          ? { headingStop: openingValues ? { ...headingStop, openingValues } : headingStop }
+          : {}),
         ...(mainResource ? { mainResource } : {}),
       },
       origins,

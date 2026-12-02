@@ -43,7 +43,7 @@ export interface SourceDiagnostics {
  *   so the unchanged buffer is linted again against it.
  */
 export function useSourceDiagnostics(
-  buffer: string,
+  buffer: string | null,
   provider: ResourceProvider,
   filesRevision: number
 ): SourceDiagnostics {
@@ -54,6 +54,7 @@ export function useSourceDiagnostics(
   const [session] = useState(() => linter.session());
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>(NO_DIAGNOSTICS);
   useEffect(() => {
+    if (buffer === null) return;
     let isCurrent = true;
     const timer = setTimeout(() => {
       const { now, later } = session.lint(buffer, provider);
@@ -72,12 +73,13 @@ export function useSourceDiagnostics(
 
   // Counts newlines rather than `buffer.split('\n').length`, which builds an array of every
   // line on each keystroke.
-  const lineCount = useMemo(() => countLines(buffer), [buffer]);
+  const lineCount = useMemo(() => countLines(buffer ?? ''), [buffer]);
   // The badge and the two groups read one `diagnostics`, so the badge counts what they show.
   // The live `lineCount`, not the linted one: until the debounced lint catches up, a line
   // deleted since has no gutter row, so its finding shows in the file-level section.
-  const grouped = useMemo(() => groupDiagnostics(diagnostics, lineCount), [diagnostics, lineCount]);
-  const problemBadge = useMemo(() => formatProblemBadge(summarizeDiagnostics(diagnostics)), [diagnostics]);
+  const shown = buffer === null ? NO_DIAGNOSTICS : diagnostics;
+  const grouped = useMemo(() => groupDiagnostics(shown, lineCount), [shown, lineCount]);
+  const problemBadge = useMemo(() => formatProblemBadge(summarizeDiagnostics(shown)), [shown]);
 
   return {
     diagnosticsByLine: grouped.byLine,

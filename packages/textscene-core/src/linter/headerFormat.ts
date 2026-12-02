@@ -5,11 +5,9 @@
  * grammar, so a low ceiling states this linter's scope, not engine behaviour.
  */
 
-import { parseGodotFloat } from '../godot/variant/number.js';
+import { isTextResourceHeader, readTagFormat } from '../godot/scene/textResourceTags.js';
 import { headerIndent } from '../parser/utils.js';
-import { strToVar } from '../godot/variant/strToVar.js';
-import { HEADER_READING, keptField, readTag } from '../godot/variant/tagReader.js';
-import { VARIANT_TYPE } from '../godot/variant/variantType.js';
+import { HEADER_READING, readTag } from '../godot/variant/tagReader.js';
 
 /**
  * The newest format this linter does not lint. Version 3 introduced string ids:
@@ -65,23 +63,8 @@ export function readHeaderFormat(content: string): HeaderFormat | null {
     // The tag reader, not the line: a header may carry a comment, run over lines or have text after its `]`.
     const heading = readTag(content, lineStart, line, HEADER_READING);
     if (!heading || !('end' in heading)) return null;
-    if (heading.name !== 'gd_scene' && heading.name !== 'gd_resource') return null;
-
-    const field = keptField(heading.fields, 'format');
-    // `parseGodotFloat`, not `Number`: `Number` reads `2e` and `1e-`, which Godot loads, as NaN.
-    const parsed =
-      field === undefined ? null : parseGodotFloat(formatText(content.slice(field.start, field.end)));
-    // `format_version = tag.fields["format"]` (`resource_format_text.cpp:1140`) is an
-    // `int` (`resource_format_text.h:68`), so `format=2.0` truncates to format 2.
-    // `1e999`, `inf` and `nan` read as non-finite, and this check folds them to `null`.
-    const format = parsed !== null && Number.isFinite(parsed) ? Math.trunc(parsed) : null;
-    return { format, line, column: written.indexOf('[') + 1 };
+    if (!isTextResourceHeader(heading.name)) return null;
+    return { format: readTagFormat(content, heading.fields), line, column: written.indexOf('[') + 1 };
   }
   return null;
-}
-
-/** The number text of a `format=` field: a string's content, as an `int` reads a String's digits. */
-function formatText(field: string): string {
-  const value = strToVar(field);
-  return value?.type === VARIANT_TYPE.STRING ? value.value : field;
 }

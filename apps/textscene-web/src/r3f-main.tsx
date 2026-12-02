@@ -103,11 +103,13 @@ export function R3FApp() {
   // Two corpora may name one res:// path, so each gets a provider object and so a loader of its own.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new root is what asks for a new object
   const corpusFiles = useMemo(() => filesOf(provider), [provider, resourceRoot]);
+  const sceneFile = renderedFixtureFile || uploadedTscnName;
+  const hasSceneSource = Boolean(sceneFile || forwardedContent);
   const scene = useScene(
-    forwardedContent,
+    hasSceneSource ? forwardedContent : null,
     corpusFiles,
     // Relative to `resourceRoot`, so it names the rendered fixture. An upload is named by its file.
-    fixtureFileToRes(renderedFixtureFile || uploadedTscnName || 'empty.tscn', resourceRoot)
+    fixtureFileToRes(sceneFile || 'empty.tscn', resourceRoot)
   );
   const [selected, select] = useNodeSelection(scene);
   const missingCount = useMissingRowCount(scene ?? undefined);
@@ -141,8 +143,9 @@ export function R3FApp() {
   // Counts uploads and removals, so the Source pane lints the unchanged buffer again: a
   // cross-file rule may read the file that changed.
   const [uploadRevision, bumpUploadRevision] = useReducer((count: number) => count + 1, 0);
+  const lintBuffer = buffer.length > 0 || (hasSceneSource && !loadError) ? buffer : null;
   const { diagnosticsByLine, fileDiagnostics, problemBadge, lineCount } = useSourceDiagnostics(
-    buffer,
+    lintBuffer,
     provider,
     uploadRevision
   );

@@ -14,11 +14,11 @@ import type { ResourceProvider } from '@textscene/renderer';
 
 /** What the app does with a scene: it sets the text, and disposes it when the panel goes. */
 interface FakeScene {
-  text: string;
+  text: string | null;
   readonly provider: ResourceProvider;
   readonly rootScenePath: string;
   isDisposed: boolean;
-  setSource(text: string): void;
+  setSource(text: string | null): void;
   dispose(): void;
 }
 
@@ -85,7 +85,7 @@ vi.mock('@textscene/renderer', () => ({
     provider,
     rootScenePath = 'res://__inline__.tscn',
   }: {
-    source: string;
+    source: string | null;
     provider: ResourceProvider;
     rootScenePath?: string;
   }): FakeScene => {
@@ -237,16 +237,25 @@ describe('mountR3FWebview', () => {
     expect(listenersAtReady).toEqual([messageListeners.length, messageListeners.length]);
   });
 
-  it('hands <TscnPreviewShell> the scene it opened, empty, and a stable vscode- panelId', async () => {
+  it('hands <TscnPreviewShell> a scene without text and a stable vscode- panelId', async () => {
     await mountFresh();
 
     expect(captured.shellProps?.scene).toBe(captured.scenes[0]);
-    expect(sceneText()).toBe('');
+    expect(sceneText()).toBeNull();
     expect(captured.shellProps?.panelId).toMatch(/^vscode-/);
   });
 });
 
 describe('loadTscn handling', () => {
+  it('sets the source when the first load carries zero bytes', async () => {
+    await mountFresh();
+    expect(sceneText()).toBeNull();
+
+    dispatch({ type: 'loadTscn', content: '', scenePath: null });
+
+    await waitFor(() => sceneText() === '');
+  });
+
   it('sets the full scene text on the scene it opened', async () => {
     await mountFresh();
     const expected = '[gd_scene format=3]\n[node name="Root" type="Node3D"]';
