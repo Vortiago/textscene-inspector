@@ -82,7 +82,7 @@ export function parseViewportOutput(stdout, linePrefix) {
   return { godot: printedField(stdout, 'GODOT '), images: printedImages(stdout, linePrefix) };
 }
 
-/** One Godot run per clock and rendering method, plain scenes first: Godot holds one of each per run. */
+/** Godot runs per clock and rendering method, plain scenes first: Godot holds one of each per run. */
 export function godotRuns(scenes) {
   const runs = new Map();
   for (const scene of scenes) {
@@ -94,7 +94,20 @@ export function godotRuns(scenes) {
     if (!runs.has(key)) runs.set(key, { scenes: [], options: runOptions(scene) });
     runs.get(key).scenes.push(scene);
   }
-  return [...runs.entries()].sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0)).map(([, run]) => run);
+  return [...runs.entries()]
+    .sort(([a], [b]) => (a === '' ? -1 : b === '' ? 1 : 0))
+    .flatMap(([, run]) => runsOfAtMost(run, SCENES_PER_RUN_AT_MOST));
+}
+
+/** A run of 44 sky scenes passed Godot's 300 s limit on CI, so a group runs in parts far under it. */
+export const SCENES_PER_RUN_AT_MOST = 16;
+
+/** `run` as runs of at most `size` scenes each, in order, with its options. */
+function runsOfAtMost({ scenes, options }, size) {
+  return Array.from({ length: Math.ceil(scenes.length / size) }, (_, index) => ({
+    scenes: scenes.slice(index * size, (index + 1) * size),
+    options,
+  }));
 }
 
 /** GLES3 keeps the last Environment's ambient in a viewport with none (rasterizer_scene_gles3.cpp:1622). */
