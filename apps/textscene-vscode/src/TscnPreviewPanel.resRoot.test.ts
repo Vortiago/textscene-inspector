@@ -95,7 +95,8 @@ describe('TscnPreviewPanel res:// root', () => {
 
     const load = webview.postMessage.mock.calls
       .map(([msg]) => msg)
-      .findLast((msg) => msg.type === 'loadTscn');
+      .filter((msg) => msg.type === 'loadTscn')
+      .at(-1);
 
     expect(load.project).toMatch(/\/workspace\/game$/);
   });
