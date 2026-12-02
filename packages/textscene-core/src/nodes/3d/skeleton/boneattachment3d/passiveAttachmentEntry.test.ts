@@ -1,0 +1,130 @@
+import { expect, it, vi } from 'vitest';
+import { readFixture } from '../../../../linter/testing/fixtureCheck';
+import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { NO_PATCHES } from '../../../../r3f/nodePatch';
+import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
+import '../copytransformmodifier3d/index.r3f';
+import { seatBoneAttachments } from './boneAttachmentSeats';
+import { attachmentBindings } from './attachmentBindings';
+
+const root = `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+`;
+
+function branch(name: string, other: string, file: number, bone: number): string {
+  return `[node name="${name}" type="BoneAttachment3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,${file},0,0)
+use_external_skeleton = true
+external_skeleton = NodePath("../${other}/Rig")
+bone_idx = 0
+[node name="Rig" type="Skeleton3D" parent="${name}"]
+bones/0/name = "b0"
+bones/0/position = Vector3(${bone},0,0)
+`;
+}
+
+const a = branch('A', 'B', 11, 2);
+const b = branch('B', 'A', 31, 5);
+const externalDriver = `[node name="Other" type="Skeleton3D" parent="."]
+bones/0/name = "other"
+[node name="Driver" type="BoneAttachment3D" parent="."]
+use_external_skeleton = true
+external_skeleton = NodePath("../Other")
+bone_idx = 0
+override_pose = true
+`;
+
+it.each([
+  ['A before B', a + b, [18, 13]],
+  ['B before A', b + a, [36, 38]],
+  ['beside an external driver', a + b + externalDriver, [18, 13]],
+] as const)('keeps the last signal in a pair of mutually carried skeletons: %s', (_, branches, origins) => {
+  const seats = runPass(seatBoneAttachments, liveTreeOfText(root + branches));
+  expect(['A', 'B'].map((name) => seats.get('Root/' + name)!.localUnder(null).origin.x)).toEqual(origins);
+});
+
+it('samples two listeners against the rig position at each callback', () => {
+  const self = branch('A', 'A', 11, 2);
+  const other = branch('B', 'A', 31, 5);
+  for (const [branches, expected] of [
+    [self + other, 15],
+    [other + self, 13],
+  ] as const) {
+    const seats = runPass(seatBoneAttachments, liveTreeOfText(root + branches));
+    expect(seats.get('Root/B')!.localUnder(null).origin.x).toBe(expected);
+  }
+});
+
+it('shares the pose from the modifier with the skin and its rider', () => {
+  const source =
+    readFixture('unit-bone-attachment-3d-entry-order.tscn') +
+    '\n[node name="Skin" type="MeshInstance3D" parent="."]\nskeleton = NodePath("../CopyRig")\n';
+  const tree = liveTreeOfText(source);
+  expect(runPass(bindMeshesToSkeletons, tree).get('Root/Skin')!.matrices[0]!.origin.x).toBe(0.5);
+  expect(runPass(seatBoneAttachments, tree).get('Root/CopyRig/Copied')!.localUnder(null).origin.x).toBe(0.5);
+});
+
+it('reuses the passive entry order across twenty placement changes', () => {
+  const tree = liveTreeOfText(readFixture('unit-bone-attachment-3d-entry-order.tscn'));
+  const fold = vi.spyOn(tree, 'fold');
+  const initial = attachmentBindings(tree, NO_PATCHES);
+  fold.mockClear();
+  for (let i = 0; i < 20; i++) expect(attachmentBindings(tree, new Map())).toBe(initial);
+  expect(fold).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['Rig', 6, 6],
+  ['Holder', 6, 15],
+  ['Holder/Seat', 9, 9],
+])('applies a later relay write to %s in its own space', (target, local, world) => {
+  const source =
+    root +
+    `[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+bones/0/position = Vector3(6,0,0)
+[node name="Holder" type="Node3D" parent="."]
+[node name="Seat" type="BoneAttachment3D" parent="Holder"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../Rig")
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,9,0,0)
+remote_path = NodePath("../${target}")
+`;
+  const seat = runPass(seatBoneAttachments, liveTreeOfText(source)).get('Root/Holder/Seat')!;
+  expect(seat.localUnder(null).origin.x).toBe(local);
+  expect(seat.global.origin.x).toBe(world);
+});
+
+it('reads the addressed skeleton on the signal retained by instance setters', () => {
+  const base = `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="A" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+[node name="Seat" type="BoneAttachment3D" parent="A"]
+external_skeleton = NodePath("..")
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,82,0,0)
+[node name="B" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+bones/0/position = Vector3(4,0,0)
+bones/1/name = "b1"
+bones/1/position = Vector3(20,0,0)
+[node name="Copy" type="CopyTransformModifier3D" parent="B"]
+setting_count = 1
+settings/0/apply_bone_name = "b0"
+settings/0/reference_bone_name = "b1"
+settings/0/copy = 1
+settings/0/relative = false
+`;
+  const instance = `[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://stale-base.tscn" id="Base"]
+[node name="Root" instance=ExtResource("Base")]
+[node name="Seat" parent="A" index="0"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../B")
+`;
+  const tree = liveTreeOfText(instance, { 'res://stale-base.tscn': base });
+  expect(runPass(seatBoneAttachments, tree).get('Root/A/Seat')!.localUnder(null).origin.x).toBe(4);
+});

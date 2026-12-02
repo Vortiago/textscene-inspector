@@ -23,6 +23,11 @@ The previewer seats the node on the bone pose over the live scene tree, after th
 the bone poses a clip writes. The scene API reads the seated local transform unless a relay writes it.
 An unbound attachment keeps its own transform.
 
+An external attachment can bind before its skeleton enters the tree. Each skeleton signals after
+its children enter. A listener uses its skeleton's position when it receives the signal
+(`bone_attachment_3d.cpp:299-311`, `skeleton_3d.cpp:296-301,347`). A modifier that copies a node
+reads the position its attachment has at that update.
+
 With `override_pose` on, the attachment writes its transform to the bone. An external attachment first
 converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`). The default paused
 preview runs the queued transform changes and the skeleton updates they cause. A rider can carry another

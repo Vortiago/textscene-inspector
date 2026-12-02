@@ -169,7 +169,10 @@ export function posedSkeletonOf(
   const previous = kept.get(skeleton.path);
   if (frame && previous) return previous.posed;
   const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;
-  const modifiers = frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers);
+  const modifiers =
+    frame?.modifiers ??
+    bindings.updates?.sampledModifiers.get(skeleton.path) ??
+    modifiersOf(skeleton, tree, beforeModifiers);
   if (
     previous &&
     sameLoadedPose(previous.loaded, loaded) &&

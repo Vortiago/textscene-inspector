@@ -45,6 +45,7 @@ interface Connection {
   bone: number;
   order: number;
   otherTarget?: string;
+  addressedPose?: BonePoses;
   processMode: number;
   write?: (placed: PatchLookup) => Transform3D;
   local: (pose: Transform3D, placed: PatchLookup) => Transform3D;
@@ -123,7 +124,8 @@ function connectionFor(
 }
 
 function ride(connection: Connection, pose: BonePoses, seats: Map<string, NodePatch>, placed: PatchLookup) {
-  seats.set(connection.path, { transform: connection.local(pose.globalPose(connection.bone), placed) });
+  const global = (connection.addressedPose ?? pose).globalPose(connection.bone);
+  seats.set(connection.path, { transform: connection.local(global, placed) });
 }
 
 /** The internal process rearms drivers before their next ordered `skeleton_updated` callback. */
@@ -174,7 +176,12 @@ export function writeAttachmentPoses(
   bindings: ReadonlyMap<string, AttachmentBinding>,
   rigAt: (skeleton: LiveLink) => LoadedSkeletonPose,
   driven: ReadonlySet<string>,
-  externalDriver: boolean,
+  order: {
+    entered: ReadonlyMap<string, number>;
+    ready: readonly LiveLink[];
+    modified: ReadonlySet<string>;
+    readsScene: boolean;
+  },
   prepareRelays?: (listeners: AttachmentListeners) => ReturnType<typeof relayRun>
 ) {
   const seats = new Map<string, NodePatch>();
@@ -191,13 +198,13 @@ export function writeAttachmentPoses(
   const drivers = new Map<string, CarriedDriver & { notify(): Rig }>();
   // A modifier on a driven rig can read a follower in a different branch.
   const modifiersAt = perObject((link: LiveLink) => modifierNodesOf(link, tree));
-  const readsScene =
-    !!prepareRelays || externalDriver || [...driven].some((path) => modifiersAt(tree.at(path)!).length > 0);
-  for (const [path, binding] of bindings) {
-    const { skeleton, heldLocal } = binding;
-    if (!readsScene && (!skeleton || !driven.has(skeleton.path))) continue;
+  let externalDriver = false;
+  for (const [path, { heldLocal }] of bindings) {
     if (heldLocal) seats.set(path, { transform: heldLocal });
-    if (!skeleton) continue;
+  }
+  for (const [path, binding] of bindings) {
+    const { skeleton } = binding;
+    if (!skeleton || (!order.readsScene && !driven.has(skeleton.path))) continue;
     const loaded = rigAt(skeleton);
     const bone = typeof binding.bone === 'string' ? loaded.findBone(binding.bone) : binding.bone;
     if (loaded.nameAt(bone) === undefined) continue;
@@ -205,12 +212,16 @@ export function writeAttachmentPoses(
     const properties = patchedNode(tree.at(path)!.step.node, placed.get(path)).properties as Node3DProperties;
     const connection = connectionFor(tree, path, skeleton.path, binding, bone, properties);
     const { write } = connection;
-    if (!write || !binding.boundBeforeEntry || binding.emitters?.has(skeleton))
-      rig.connections.push(connection);
-    if (write && binding.emitters) {
+    externalDriver ||= !!write && binding.external;
+    if (!binding.boundBeforeEntry || binding.emitters?.has(skeleton)) rig.connections.push(connection);
+    if (binding.emitters) {
       for (const [emitter, order] of binding.emitters) {
         if (emitter.path !== skeleton.path)
-          rigFor(emitter).connections.push({ ...connection, order, otherTarget: skeleton.path });
+          rigFor(emitter).connections.push(
+            write
+              ? { ...connection, order, otherTarget: skeleton.path }
+              : { ...connection, order, addressedPose: loaded.poses }
+          );
       }
     }
     if (write) {
@@ -227,7 +238,10 @@ export function writeAttachmentPoses(
           poses.setGlobalPose(bone, write(layeredPatches(placed, active)));
         },
       });
-    } else {
+    } else if (
+      !binding.boundBeforeEntry &&
+      (!binding.external || order.entered.get(skeleton.path)! < order.entered.get(path)!)
+    ) {
       ride(connection, loaded.poses, seats, placed);
     }
   }
@@ -275,7 +289,10 @@ export function writeAttachmentPoses(
     rig.drawn = drawn;
     rig.modifiers = modifiers;
   };
-  for (const rig of rigs.values()) {
+  // node.cpp:317-326, skeleton_3d.cpp:296-301,347
+  for (const link of order.ready) {
+    const rig = rigs.get(link.path) ?? (order.modified.has(link.path) ? rigFor(link) : undefined);
+    if (!rig) continue;
     rig.connections.sort((a, b) => a.order - b.order);
     update(rig, 'entry');
   }
@@ -342,8 +359,13 @@ export function writeAttachmentPoses(
   }
   // Clip routes use the final paused draw, including the last frame of a moving cycle.
   const frames = new Map<string, AttachmentFrame>();
+  const sampledModifiers = new Map<string, Modifiers>();
   const affectedSeats = new Map<string, NodePatch>();
   for (const rig of rigs.values()) {
+    if (!driven.size) {
+      if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
+      continue;
+    }
     const nodes = modifiersAt(rig.link);
     const notifications = rig.connections.filter((c) => !c.write).flatMap(notificationsOf);
     const route = relays?.route(notifications);
@@ -435,5 +457,5 @@ export function writeAttachmentPoses(
       },
     });
   }
-  return { seats, affectedSeats, frames, relays: relays?.finish() };
+  return { seats, affectedSeats, frames, sampledModifiers, relays: relays?.finish() };
 }

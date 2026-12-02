@@ -58,13 +58,10 @@ interface PlacedSeat extends BoneAttachmentSeat {
  */
 export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, snapshot) => {
   const seats = new Map<string, PlacedSeat>();
-  // What each ancestor stands on, held as the property patches the transform walk reads: where a
-  // RemoteTransform has moved a node, then each seat of this pass, parents first as the fold runs.
   const patches = liveScenePassResults(liveNodePatches, tree, snapshot);
-  const attachments = () => sceneAttachments(tree, snapshot);
-  const placed = new Map(patches);
-  // The global transform of each asked path, and the inverse of each asked parent: the fold visits
-  // a parent before its children, so a path's global is final once first asked.
+  const attachments = sceneAttachments(tree, snapshot);
+  const placed = new Map(attachments.updates?.seats);
+  for (const [path, patch] of patches) placed.set(path, patch);
   const globals = new Map<string, Transform3D>();
   const globalAt = (path: string): Transform3D => {
     const known = globals.get(path);
@@ -83,10 +80,10 @@ export const seatBoneAttachments: LiveScenePass<BoneAttachmentSeat> = (tree, sna
   };
   tree.fold<void, void>(undefined, (link, _, descend) => {
     if (link.step.node.type === 'BoneAttachment3D')
-      seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats, attachments());
+      seatOf(link, tree, patches, placed, globalAt, parentInverseAt, seats, attachments);
     descend();
   });
-  return seats.size ? keptSeats(tree, seats, attachments()) : seats;
+  return seats.size ? keptSeats(tree, seats, attachments) : seats;
 };
 
 const keepSeat = keptPerLivePath<PlacedSeat>(
@@ -137,6 +134,7 @@ function seatOf(
   const parent = seatParent(link.path, (node.properties as Node3DProperties).top_level);
   const binding = attachments.bindings.get(link.path)!;
   const { bone: selection, skeleton } = binding;
+  const captured = placed.get(link.path)?.transform as Transform3D | undefined;
   const posed =
     !binding.overridePose && skeleton && (typeof selection === 'string' || selection >= 0)
       ? posedSkeletonOf(skeleton, tree, patches, attachments)
@@ -144,7 +142,7 @@ function seatOf(
   const bone = typeof selection === 'string' ? (posed?.findBone(selection) ?? -1) : selection;
   if (!skeleton || !posed || bone < 0) {
     if (binding.heldLocal) {
-      const local = binding.heldLocal;
+      const local = captured ?? binding.heldLocal;
       placed.set(link.path, { transform: local });
       seats.set(link.path, {
         skeletonPath: skeleton?.path ?? '',
@@ -155,13 +153,11 @@ function seatOf(
     }
     return;
   }
-  const captured = posed.attachmentLocal(link.path, null);
-  const pose = posed.globalPose(bone);
   if (!binding.external) {
     // `set_transform(bone_global_pose)` (:311): the pose is the local transform, and the parent
     // that carries it is the skeleton the seat came off.
     const parentGlobal = parent ? globalAt(parent) : identityTransform3D();
-    const local = captured ?? pose;
+    const local = captured ?? posed.globalPose(bone);
     placed.set(link.path, { transform: local });
     seats.set(link.path, {
       skeletonPath: skeleton.path,
@@ -179,9 +175,9 @@ function seatOf(
   // parent the scene puts the node in, seated ancestors in place.
   const skeletonGlobal = globalAt(skeleton.path);
   const parentInverse = parent ? parentInverseAt(parent) : null;
-  const seat = externalBoneSeat(pose, skeletonGlobal, parentInverse);
-  const local = captured ?? seat.local;
-  const global = captured ? (parent ? multiplyTransform3D(globalAt(parent), local) : local) : seat.global;
+  const { local, global } = captured
+    ? { local: captured, global: parent ? multiplyTransform3D(globalAt(parent), captured) : captured }
+    : externalBoneSeat(posed.globalPose(bone), skeletonGlobal, parentInverse);
   placed.set(link.path, { transform: local });
   seats.set(link.path, {
     skeletonPath: skeleton.path,

@@ -270,12 +270,14 @@ export const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink>
 /** Every relay of `tree` that can move its target, in tree order. */
 export const relayInventory = perObject((tree: LiveTree) => {
   let hasDriver = false;
+  let hasAttachment = false;
   const view = liveRelayView(tree);
   const relays: Relay[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
-    hasDriver ||=
-      link.step.node.type === 'BoneAttachment3D' &&
-      (link.step.node.properties as BoneAttachment3DProperties).overridePose;
+    if (link.step.node.type === 'BoneAttachment3D') {
+      hasAttachment = true;
+      hasDriver ||= (link.step.node.properties as BoneAttachment3DProperties).overridePose;
+    }
     const relay = relayOf(view, link);
     if (relay) {
       const { target, relayClass, flags } = relay;
@@ -290,7 +292,7 @@ export const relayInventory = perObject((tree: LiveTree) => {
     }
     descend();
   });
-  return { relays, hasDriver };
+  return { relays, hasDriver, hasAttachment };
 });
 
 /**

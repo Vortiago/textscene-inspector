@@ -42,6 +42,10 @@ skin as it was hands back the same array.
 A BoneAttachment3D resolves its instance setters on the live tree while the loader can reach their targets.
 The attachment and each bound mesh share the resulting local bone poses and any global poses already read.
 On tree entry, a bound driver writes its transform into its bone (`bone_attachment_3d.cpp:155-176,313-317`).
+A passive external attachment waits for its target skeleton to enter the tree. After all nodes enter,
+each skeleton updates after its children, in sibling order. Each listener reads the current transforms
+when its signal arrives. The seat and skin share the modifier inputs from that update
+(`node.cpp:317-326`, `skeleton_3d.cpp:296-301,347`, `bone_attachment_3d.cpp:299-311`).
 Queued transforms can write another pose when a rider carries a driver. The paused preview keeps the
 skin and local seats sampled at the final skeleton update. The selected clip owns the live poses
 and queued driver transforms during playback. Each draw flushes the queued transforms, including

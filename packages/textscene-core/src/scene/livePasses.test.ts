@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
+import '../nodes/3d/skeleton/copytransformmodifier3d/index.r3f';
+import { readFixture } from '../linter/testing/fixtureCheck';
 import { openScene } from './openScene';
 import { valueOfSceneValue, variant, type SceneValue } from './variant';
 import type { ResourceProvider } from '../resources/ResourceProvider';
@@ -145,6 +147,18 @@ remote_path = NodePath("../Passive/Seat")
   const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
   expect(await scene.getNode('Passive/Seat').get('transform')).toEqual(
     variant('Transform3D(1,0,0,0,1,0,0,0,1,9,0,0)')
+  );
+  scene.dispose();
+});
+
+it.each([
+  ['Forward', '0.75,0.5,0'],
+  ['CopyRig/Copied', '0.5,0,0'],
+])('reads the transform of %s after skeleton updates on tree entry', async (path, origin) => {
+  const source = readFixture('unit-bone-attachment-3d-entry-order.tscn');
+  const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+  expect(await scene.getNode(path).get('transform')).toEqual(
+    variant(`Transform3D(1,0,0,0,1,0,0,0,1,${origin})`)
   );
   scene.dispose();
 });

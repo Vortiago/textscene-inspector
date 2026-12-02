@@ -1,0 +1,76 @@
+[gd_scene format=3]
+
+; The variables: a forward external seat and a modifier that reads another seat.
+; livePasses.test.ts checks the local transform of each marker. Other attachment
+; goldens do not carry the target skeleton of an earlier external attachment.
+; The fixed rail marks the root so framing cannot hide a shift in both boxes.
+
+[sub_resource type="StandardMaterial3D" id="Green"]
+shading_mode = 0
+albedo_color = Color(0, 1, 0, 1)
+
+[sub_resource type="BoxMesh" id="Upper"]
+material = SubResource("Green")
+size = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="Blue"]
+shading_mode = 0
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="BoxMesh" id="Lower"]
+material = SubResource("Blue")
+size = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="White"]
+shading_mode = 0
+albedo_color = Color(1, 1, 1, 1)
+
+[sub_resource type="BoxMesh" id="Rail"]
+material = SubResource("White")
+size = Vector3(1.5, 0.05, 0.15)
+
+[node name="Root" type="Node3D"]
+
+[node name="Reference" type="MeshInstance3D" parent="."]
+mesh = SubResource("Rail")
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,-0.25,0)
+
+[node name="Forward" type="BoneAttachment3D" parent="."]
+use_external_skeleton = true
+external_skeleton = NodePath("../Source/Handle/Inner")
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-2,0,0)
+
+[node name="Upper" type="MeshInstance3D" parent="Forward"]
+mesh = SubResource("Upper")
+
+[node name="Source" type="Skeleton3D" parent="."]
+bones/0/name = "carrier"
+bones/0/position = Vector3(0.5,0,0)
+
+[node name="Handle" type="BoneAttachment3D" parent="Source"]
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-1,0,0)
+
+[node name="Inner" type="Skeleton3D" parent="Source/Handle"]
+bones/0/name = "tip"
+bones/0/position = Vector3(0.25,0.5,0)
+
+[node name="CopyRig" type="Skeleton3D" parent="."]
+bones/0/name = "tip"
+bones/0/position = Vector3(-0.5,0,0)
+
+[node name="Copy" type="CopyTransformModifier3D" parent="CopyRig"]
+setting_count = 1
+settings/0/apply_bone_name = "tip"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../Source/Handle")
+settings/0/copy = 1
+settings/0/relative = false
+
+[node name="Copied" type="BoneAttachment3D" parent="CopyRig"]
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-3,0,0)
+
+[node name="Lower" type="MeshInstance3D" parent="CopyRig/Copied"]
+mesh = SubResource("Lower")

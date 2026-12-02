@@ -88,7 +88,7 @@ function mergedPatches(first: NodePatches, second: NodePatches): Map<string, Nod
 
 function sharesAttachmentTransforms(tree: LiveTree): boolean {
   const inventory = relayInventory(tree);
-  if (!inventory.hasDriver) return false;
+  if (!inventory.hasAttachment) return false;
   const relays = inventory.relays.filter((relay) => relay.space === 'Node3D');
   if (!relays.length) return false;
   const ends = new Set(relays.flatMap(({ link, target }) => [link.path, target.path]));
