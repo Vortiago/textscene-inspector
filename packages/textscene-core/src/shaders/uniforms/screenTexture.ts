@@ -1,10 +1,11 @@
 import type { Texture } from 'three';
-import { nodeObject, vec2 } from 'three/tsl';
+import { clamp, floor, mix, mod, nodeObject, textureSize, vec2 } from 'three/tsl';
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import type { TargetRows } from '../template/vulkanStage.js';
-import type { Vec4 } from '../tslTypes.js';
+import type { Vec2, Vec4 } from '../tslTypes.js';
 import { defaultTexture } from './defaultTextures.js';
+import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
 
 /** Where Godot's viewport lies in the target's texture, and how the target holds its rows. */
@@ -13,10 +14,56 @@ interface ScreenPlace {
   readonly rows: TargetRows;
 }
 
-/** Rows as stored: three's flip of a render target read (r187 `TextureNode.js:412`) is left out. */
+/** The uniform's filter and repeat, which the read applies itself over a buffer stored nearest. */
+export interface ScreenSampling {
+  readonly isNearest: boolean;
+  readonly repeats: boolean;
+}
+
+/** A buffer has no mip levels, so a mipmap filter reads level 0 with its base filter. */
+function screenSamplingOf(settings: SamplerSettings): ScreenSampling {
+  return {
+    isNearest: settings.filter.startsWith('filter_nearest'),
+    repeats: settings.repeat === 'repeat_enable',
+  };
+}
+
+/** `NodeBuilder.getNodeProperties`, which three's types leave out. */
+interface PropertyReader {
+  getNodeProperties(node: Node): { outputNode?: Node | null };
+}
+
 class ScreenTextureNode extends TextureNode {
   place: ScreenPlace | null = null;
+  sampling: ScreenSampling = { isNearest: true, repeats: false };
+  /** A tap reads one texel at its centre, so the buffer's nearest filter returns it unchanged. */
+  isTap = false;
 
+  /** Filters in the viewport's texels, as Godot's sampler does over a buffer of the viewport's size. */
+  override setup(builder: NodeBuilder): Node | null | undefined {
+    const base = this.getBase() as ScreenTextureNode;
+    if (this.isTap || !base.place || !this.sampler || this.uvNode === null) return super.setup(builder);
+    const size = vec2(textureSize(base as unknown as Node) as unknown as Vec2).mul(
+      (base.place.inTarget as unknown as Vec4).zw
+    );
+    const texels = (this.uvNode as unknown as Vec2).mul(size);
+    if (base.sampling.isNearest) return this.tap(floor(texels), size) as unknown as Node;
+    const corner = texels.sub(0.5);
+    const first = floor(corner);
+    const weight = corner.sub(first);
+    const row = (dy: number) =>
+      mix(this.tap(first.add(vec2(0, dy)), size), this.tap(first.add(vec2(1, dy)), size), weight.x);
+    return mix(row(0), row(1), weight.y) as unknown as Node;
+  }
+
+  /** TextureNode's own generate skips the output node that `setup` returns. */
+  override generate(builder: NodeBuilder, output?: string | null): string {
+    const properties = (builder as unknown as PropertyReader).getNodeProperties(this);
+    if (properties.outputNode) return properties.outputNode.build(builder, output) as string;
+    return super.generate(builder, output) as string;
+  }
+
+  /** Rows as stored: three's flip of a render target read (r187 `TextureNode.js:412`) is left out. */
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
     const place = (this.getBase() as ScreenTextureNode).place;
     if (!place) return uvNode;
@@ -24,16 +71,33 @@ class ScreenTextureNode extends TextureNode {
     const uv = inTarget.xy.add((uvNode as unknown as Vec4).xy.mul(inTarget.zw));
     return (place.rows === 'godot' ? uv : vec2(uv.x, uv.y.oneMinus())) as unknown as Node;
   }
+
+  private tap(texel: Node<'vec2'>, size: Node<'vec2'>): Vec4 {
+    const base = this.getBase() as ScreenTextureNode;
+    const kept = base.sampling.repeats ? mod(texel, size) : clamp(texel, vec2(0), size.sub(1));
+    const tap = this.clone() as ScreenTextureNode;
+    tap.isTap = true;
+    tap.referenceNode = base;
+    tap.uvNode = kept.add(0.5).div(size);
+    return tap as unknown as Vec4;
+  }
 }
 
-/** Its own filter and repeat stand in for the uniform's (`shader_compiler.cpp:928`). */
+/** Godot reads it from `color_buffer` (`shader_compiler.cpp:928`) with the uniform's own sampler. */
 export class ScreenTextureBinding implements TranspiledUniform {
   readonly isDrawable = true;
+  readonly sampling: ScreenSampling;
   /** The texture an unallocated back buffer reads (`renderer_canvas_render_rd.cpp:436`). */
   private readonly white = defaultTexture('flat', 'white');
   private readonly node = nodeObject(new ScreenTextureNode(this.white)) as unknown as ScreenTextureNode;
 
-  constructor(readonly declaration: ShaderUniform) {}
+  constructor(
+    readonly declaration: ShaderUniform,
+    defaults: SamplerSettings
+  ) {
+    this.sampling = screenSamplingOf(samplerSettings(declaration, defaults));
+    this.node.sampling = this.sampling;
+  }
 
   /** What a function of the shader reads. */
   get value(): TextureNode {

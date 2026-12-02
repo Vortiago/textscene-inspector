@@ -564,7 +564,7 @@ The canvas group of a `clip_children` owner. The pass copies the canvas drawn so
 _Avoid_: "clip mask", "stencil".
 
 **Screen texture** (`ScreenTextureBinding`, `shaders/uniforms/screenTexture.ts`):
-The texture a `hint_screen_texture` uniform reads, Godot's `color_buffer`. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer, and a read maps `SCREEN_UV` of Godot's viewport into the target. Outside a group no draw binds one yet, and the translator refuses the uniform (#1524).
+The texture a `hint_screen_texture` uniform reads, Godot's `color_buffer`. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer, and a read maps `SCREEN_UV` of Godot's viewport into the target. The read filters and repeats in the viewport's texels as the uniform's hints say, over a buffer stored nearest. Outside a group no draw binds one yet, and the translator refuses the uniform (#1524).
 _Avoid_: "back buffer" for the group's buffer, "screen copy".
 
 **Frame AABB** (`r3f/components/FrameAabb.tsx`):

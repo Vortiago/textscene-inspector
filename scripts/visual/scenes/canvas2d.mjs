@@ -574,6 +574,9 @@ export const CANVAS_2D_SCENES = [
   // A ShaderMaterial on the group reads the group buffer. Godot 4.6.3 `--mode 2d`: (500,150) rgb(255,0,255),
   // (650,250) rgb(128,0,255), (800,350) rgb(26,26,229), and (395,95) in the fit margin rgb(204,51,51).
   { name: 'canvas-group-shader', file: 'unit-canvas-group-shader.tscn', mode: '2d' },
+  // The group shader reads its buffer shifted, with `repeat_enable` and `filter_linear`: the stripes wrap
+  // to the right and blend across texels. Godot 4.6.3 `--mode 2d` against it: 0 px over 2/255.
+  { name: 'canvas-group-shader-hints', file: 'unit-canvas-group-shader-hints.tscn', mode: '2d' },
   // A group in a group. Godot 4.6.3 `--mode 2d`: (125,125) rgb(166,102,102), (175,175) rgb(102,102,166),
   // and (240,110) rgb(121,121,121) inside the inner rect.
   { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn', mode: '2d' },

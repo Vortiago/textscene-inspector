@@ -52,3 +52,22 @@ describe('a canvas_item hint_screen_texture uniform', () => {
     expect(screenNodeOf(item).value).toBe(buffer);
   });
 });
+
+/** A shader whose screen uniform carries `hints`. */
+const readingWith = (hints: string) =>
+  `shader_type canvas_item;\nuniform sampler2D screen_texture : hint_screen_texture${hints};\nvoid fragment() {\n\tCOLOR = texture(screen_texture, SCREEN_UV);\n}\n`;
+
+describe("a hint_screen_texture uniform's filter and repeat", () => {
+  it.each([
+    ['', { isNearest: false, repeats: false }],
+    [', filter_nearest, repeat_enable', { isNearest: true, repeats: true }],
+    [', filter_nearest_mipmap', { isNearest: true, repeats: false }],
+    [', filter_linear_mipmap_anisotropic, repeat_enable', { isNearest: false, repeats: true }],
+  ])('reads %o as the canvas_item defaults and its hints say', (hints, sampling) => {
+    const item = transpileCanvasItem(readingWith(hints), { bindsScreenTexture: true });
+
+    expect((item.parameters.get('screen_texture') as unknown as { sampling: object }).sampling).toEqual(
+      sampling
+    );
+  });
+});

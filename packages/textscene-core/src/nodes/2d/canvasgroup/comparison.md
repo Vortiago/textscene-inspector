@@ -63,7 +63,7 @@ colour with the material's blend mode, and the children stay in the buffer, unse
 
 A ShaderMaterial on the group replaces the group shader. Its `hint_screen_texture` uniform reads
 the group buffer, so the shader sees the children over transparent black and draws over the whole
-fitted rect.
+fitted rect. The read takes the uniform's filter and repeat hints, as the `canvas-group-shader-hints` golden shows.
 
 ## Nested group
 

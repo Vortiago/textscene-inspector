@@ -99,7 +99,8 @@ export function bindParameters(
   const bindingOf = (uniform: UniformNode) => {
     if (!isSamplerType(uniform.type))
       return new UniformBinding(uniform, nodeOf.get(uniform)!, context.usesLinearColors);
-    if (uniform.hint === 'hint_screen_texture') return new ScreenTextureBinding(uniform);
+    if (uniform.hint === 'hint_screen_texture')
+      return new ScreenTextureBinding(uniform, samplerContext.defaults);
     return new SamplerBinding(uniform, samplerContext);
   };
   return new Map(shader.uniforms.map((uniform) => [uniform.name, bindingOf(uniform)]));
