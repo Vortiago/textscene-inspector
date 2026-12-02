@@ -2,6 +2,7 @@ import { GODOT_DEFAULT_VISUAL_LAYERS } from '../../godot/scene/visualLayers.js';
 import type * as THREE from 'three';
 import { glClipPosition, vulkanFragCoord, vulkanPointCoord } from '../template/vulkanStage.js';
 import { TreeMemo } from '../template/treeMemo.js';
+import { bestFitNormalsNode } from './bestFitNormals.js';
 import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
@@ -24,6 +25,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   },
   // `SHADER_VERSION_DEPTH_PASS` (`scene_shader_forward_clustered.cpp:644`).
   depthDefines: '\n#define MODE_RENDER_DEPTH\n',
+  // `SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS` (`scene_shader_forward_clustered.cpp:646`).
+  normalRoughnessDefines: '\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_NORMAL_ROUGHNESS\n',
   clip: {
     position: (vertex, clip, step) => glClipPosition(vertex, clip, { step }),
     fragCoord: (clip) => vulkanFragCoord(clip),
@@ -34,6 +37,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   prepassThreshold: `${SCENE_DATA}.opaque_prepass_threshold`,
   prepare(resources, options) {
     resources.textures.set('dfg', dfgTextureNode());
+    resources.textures.set('best_fit_normal_texture', bestFitNormalsNode());
     resources.textures.set('radiance_octmap', radianceOctmapNode());
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).

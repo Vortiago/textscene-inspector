@@ -3,7 +3,7 @@ import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
-import { drawPassMesh } from '../sky/radiance/octmapPasses.js';
+import { drawPassMesh } from '../template/compute/drawCompute.js';
 import type { TranspiledParticles } from './transpileParticles.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */

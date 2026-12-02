@@ -195,7 +195,7 @@ export function createDepthPrepass({
   return { first, last, dispose };
 }
 
-function drawPrepass(
+export function drawPrepass(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,

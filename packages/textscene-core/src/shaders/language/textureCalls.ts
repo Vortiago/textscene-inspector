@@ -106,7 +106,7 @@ const QUERIES: Readonly<Record<string, (texture: TextureNode, operand: Node, row
       if (isArrayLayerRead(texture, row.returns!)) return arrayLayerSize(texture, level);
       return new SizeNode(texture, level, row.returns!) as unknown as Node;
     },
-    textureQueryLevels: (texture) => levelCountOf(texture) as unknown as Node,
+    textureQueryLevels: (texture) => levelCountOf(texture),
     textureQueryLod: (texture, coordinate, row) => levelOfDetail(row.args![0]!, texture, coordinate),
   };
 
@@ -154,7 +154,10 @@ function readerOf(name: string, row: InstructionRow, rest: readonly Node[]): (te
   const query = QUERIES[name];
   if (query) return (texture) => query(texture, rest[0]!, row);
   if (textureKindOf(row.args![0]!) === 'cubes') return cubeArrayReader(name, rest);
-  return (texture) => asSamplerReads(sampledCall(name, row, [texture, ...rest]), row.returns!, texture);
+  return (texture) => {
+    const call = asSamplerReads(sampledCall(name, row, [texture, ...rest]), row.returns!, texture);
+    return isWindowed(texture) ? texture.wrappedCall(call) : call;
+  };
 }
 
 // A derivative inside a branch of the composite is undefined, so the call takes its gradients first.

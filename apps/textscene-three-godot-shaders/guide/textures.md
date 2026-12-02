@@ -548,6 +548,15 @@ vec4 probe() { return texture(s, vec4(1.0, 0.0, 0.0, 0.0)); }
 | `0.0` | `0.0` | `00000000` |
 | `0.0` | `0.0` | `00000000` |
 
+## Back buffers
+
+A spatial sampler with `hint_screen_texture`, `hint_depth_texture` or `hint_normal_roughness_texture` reads a buffer of the frame, not a texture the material sets. The screen and the depth are copies the frame makes after its opaque surfaces and the sky, when a surface the camera sees reads them. The screen copy has Godot's mip levels, each a 2 by 2 box of the level before. A depth read gives Godot's depth, 1 at the near plane. The normal and roughness come from a prepass of the opaque surfaces, and a read decodes them as `normal_roughness_compatibility` does. Each buffer filters and repeats as the uniform's hints say. Before the frame has a copy, a read gives Godot's default: black, the depth of the half float 1.0, or the flat normal. Forward+ refuses `textureProj` of a back buffer, as Godot's GLSL does. A canvas_item reads the screen of its CanvasGroup only, and the translator refuses it elsewhere (#1524).
+
+The transpiler emits `a texture node over the frame copy, with filtered taps of its levels`. Rows: `hint_screen_texture`, `hint_normal_roughness_texture`, `hint_depth_texture`. Godot source: `servers/rendering/shader_language.cpp:391`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
 ## Filter and repeat
 
 A filter word and a repeat word set the sampler. A sampler without one takes its shader type's default: `filter_linear_mipmap` and `repeat_enable` for spatial, sky and particles, `filter_linear_mipmap` and `repeat_disable` for fog, and `filter_linear` and `repeat_disable` for canvas_item. A filter without `_mipmap` reads level 0 only, at any level `textureLod` asks for. An anisotropic filter sets an anisotropy of 4, from the project's `anisotropic_filtering_level`. Vulkan and WebGL leave the anisotropic filter to the driver, so its texels can differ from Godot's.

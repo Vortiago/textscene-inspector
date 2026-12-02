@@ -1,16 +1,13 @@
-/**
- * The surfaces a pass of Godot's that runs before its opaque pass draws, and the draw of one of them
- * between its mesh's own hooks. The depth prepass and the normal-roughness prepass each pick their
- * surfaces and the material they draw with.
- */
-
 import * as THREE from 'three';
 import { cameraFrustum } from './cameraFrustum.js';
 import { setNodeObject } from './nodeObject.js';
 
-/** One draw of a mesh: its material, and its draw group, null for a mesh of one material. */
+/** An object three draws through a material: a mesh, points or lines. */
+export type DrawnObject = THREE.Mesh | THREE.Points | THREE.Line;
+
+/** One draw of an object: its material, and its draw group, null for an object of one material. */
 export interface Surface {
-  readonly mesh: THREE.Mesh;
+  readonly object: DrawnObject;
   readonly material: THREE.Material;
   readonly group: THREE.GeometryGroup | null;
 }
@@ -19,8 +16,7 @@ export interface Surface {
 const frustum = new THREE.Frustum();
 
 /**
- * Every surface of `scene` that `camera` sees and `isDrawn` keeps, in scene order: visible, in the
- * camera's layers, and inside its frustum unless the mesh opts out of culling.
+ * Every visible surface of `scene` in `camera`'s layers and frustum that `isDrawn` keeps, in scene order.
  *
  * @canonical The surfaces of a scene that a camera sees
  */
@@ -31,21 +27,25 @@ export function visibleSurfaces(
 ): Surface[] {
   cameraFrustum(camera, frustum);
   const surfaces: Surface[] = [];
-  scene.traverseVisible((object) => {
-    const mesh = object as THREE.Mesh;
-    if (!mesh.isMesh || !mesh.layers.test(camera.layers)) return;
-    if (mesh.frustumCulled && !frustum.intersectsObject(mesh)) return;
-    surfaces.push(...meshSurfaces(mesh, isDrawn));
+  scene.traverseVisible((child) => {
+    if (!isDrawnObject(child) || !child.layers.test(camera.layers)) return;
+    if (child.frustumCulled && !frustum.intersectsObject(child)) return;
+    surfaces.push(...objectSurfaces(child, (material) => material.visible && isDrawn(material)));
   });
   return surfaces;
 }
 
-function meshSurfaces(mesh: THREE.Mesh, isDrawn: (material: THREE.Material) => boolean): Surface[] {
-  const { geometry, material } = mesh;
-  if (!Array.isArray(material)) return isDrawn(material) ? [{ mesh, material, group: null }] : [];
+const isDrawnObject = (object: THREE.Object3D): object is DrawnObject => {
+  const { isMesh, isPoints, isLine } = object as Partial<THREE.Mesh & THREE.Points & THREE.Line>;
+  return isMesh === true || isPoints === true || isLine === true;
+};
+
+function objectSurfaces(object: DrawnObject, isDrawn: (material: THREE.Material) => boolean): Surface[] {
+  const { geometry, material } = object;
+  if (!Array.isArray(material)) return isDrawn(material) ? [{ object, material, group: null }] : [];
   return geometry.groups.flatMap((group) => {
     const surface = material[group.materialIndex ?? 0];
-    return surface && isDrawn(surface) ? [{ mesh, material: surface, group }] : [];
+    return surface && isDrawn(surface) ? [{ object, material: surface, group }] : [];
   });
 }
 
@@ -61,14 +61,14 @@ export function drawSurface(
   surface: Surface,
   drawn: THREE.Material
 ): void {
-  const { mesh, material, group } = surface;
-  // three's hooks and draw take a null group for a mesh of one material, typed as a group.
+  const { object, material, group } = surface;
+  // three's hooks and draw take a null group for an object of one material, typed as a group.
   const hookGroup = group as unknown as THREE.Group;
-  setNodeObject(renderer, mesh, drawn);
-  mesh.onBeforeRender(renderer, scene, camera, mesh.geometry, material, hookGroup);
-  mesh.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
-  mesh.normalMatrix.getNormalMatrix(mesh.modelViewMatrix);
-  drawn.onBeforeRender(renderer, scene, camera, mesh.geometry, mesh, hookGroup);
-  renderer.renderBufferDirect(camera, scene, mesh.geometry, drawn, mesh, group as THREE.GeometryGroup);
-  mesh.onAfterRender(renderer, scene, camera, mesh.geometry, material, hookGroup);
+  setNodeObject(renderer, object, drawn);
+  object.onBeforeRender(renderer, scene, camera, object.geometry, material, hookGroup);
+  object.modelViewMatrix.multiplyMatrices(camera.matrixWorldInverse, object.matrixWorld);
+  object.normalMatrix.getNormalMatrix(object.modelViewMatrix);
+  drawn.onBeforeRender(renderer, scene, camera, object.geometry, object, hookGroup);
+  renderer.renderBufferDirect(camera, scene, object.geometry, drawn, object, group as THREE.GeometryGroup);
+  object.onAfterRender(renderer, scene, camera, object.geometry, material, hookGroup);
 }

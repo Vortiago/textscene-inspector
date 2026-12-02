@@ -23,6 +23,7 @@ import { CanvasOverWorldScopeProvider } from './canvasOverWorldScope';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useSceneDepthPrepass } from '../depthPrepass/SceneDepthPrepass';
+import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas';
 import { useViewportShadowAtlas } from '../positionalShadow/useViewportShadowAtlas';
 import { World2DLightingBoundary } from '../lighting2d/World2DLightingBoundary';
@@ -181,6 +182,7 @@ export function OffscreenViewportPass({
   const portalLightScene = portals3D && !drawnCanvasWorld ? passScene : null;
   useSceneShadowFit(portalLightScene, viewport.positionalShadowAtlas);
   useSceneDepthPrepass(portalLightScene);
+  useSceneBackBuffers(portalLightScene);
   const shadowAtlas = useViewportShadowAtlas(viewport.positionalShadowAtlas);
   const { worldRender, canvasRender } = useWorldRenders(viewport, shadowAtlas, viewSize);
 

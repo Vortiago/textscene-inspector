@@ -16,7 +16,7 @@ import {
   StencilCompare,
   StencilFlag,
 } from '../../godot/rendering/materials/stencil.js';
-import type { ShaderNode, UniformHint } from '../language/shaderTree.js';
+import { isBackBufferHint, type BackBufferHint, type ShaderNode } from '../language/shaderTree.js';
 import { writtenNames } from '../language/assignment.js';
 import { everyStatement, variablesRead } from '../language/treeWalk.js';
 import {
@@ -56,6 +56,8 @@ export interface SpatialPipeline {
   readonly usesDepthPrepassAlpha: boolean;
   /** A function reads a uniform of the screen, depth or normal roughness texture. */
   readonly readsScreen: boolean;
+  /** The back buffer hints of the uniforms a function reads: `uses_screen_texture` and its kin. */
+  readonly buffersRead: ReadonlySet<BackBufferHint>;
   /** A function names DEPTH, renamed `gl_FragDepth` (`scene_shader_forward_clustered.cpp:770`). */
   readonly writesDepth: boolean;
   /** Each flag that is set of those that keep a surface off the shared depth material. */
@@ -87,13 +89,6 @@ const BLEND_MODE_OF = byWord(BLEND_MODES);
 const DEPTH_DRAW_MODE_OF = byWord(DEPTH_DRAW_MODES);
 const CULL_MODE_OF = byWord(CULL_MODES);
 const ALPHA_ANTIALIASING_OF = byWord(ALPHA_TO_COVERAGE_MODES);
-
-/** The hints whose texture Godot reads from the frame (`shader_compiler.cpp:926-940`). */
-const SCREEN_HINTS: ReadonlySet<UniformHint> = new Set<UniformHint>([
-  'hint_screen_texture',
-  'hint_depth_texture',
-  'hint_normal_roughness_texture',
-]);
 
 /** Each flag that keeps a surface off the shared depth material (`scene_shader_forward_clustered.h:295`). */
 export const DEPTH_FLAGS = [
@@ -161,6 +156,12 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     (variable) => variable.builtIn !== undefined || variable.isUniform === true
   );
   const reads = (...wanted: string[]) => wanted.some((name) => names.has(name));
+  const buffersRead = new Set(
+    tree.uniforms
+      .filter((uniform) => names.has(uniform.name))
+      .map(({ hint }) => hint)
+      .filter(isBackBufferHint)
+  );
   const pipeline = {
     blendMode: pick(BLEND_MODE_OF, BlendMode.MIX),
     depthDrawMode: pick(DEPTH_DRAW_MODE_OF, DepthDrawMode.OPAQUE_ONLY),
@@ -172,7 +173,8 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     usesAlphaClip: reads('ALPHA_SCISSOR_THRESHOLD', 'ALPHA_HASH_SCALE'),
     usesAlphaAntialiasing: reads('ALPHA_ANTIALIASING_EDGE', 'ALPHA_TEXTURE_COORDINATE'),
     writesDepth: reads('DEPTH'),
-    readsScreen: tree.uniforms.some((uniform) => SCREEN_HINTS.has(uniform.hint) && names.has(uniform.name)),
+    readsScreen: buffersRead.size > 0,
+    buffersRead,
   };
   const usesPointSize = reads('POINT_SIZE', 'POINT_COORD');
   const stencil = stencilTest(tree);

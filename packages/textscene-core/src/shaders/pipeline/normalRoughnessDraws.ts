@@ -1,0 +1,16 @@
+import type * as THREE from 'three';
+import type { PrepassDraw } from './depthPrepass.js';
+
+/** Written only by `setNormalRoughnessDraw`. An entry goes with its material. */
+// eslint-disable-next-line no-restricted-syntax -- `setNormalRoughnessDraw` writes it, so no read builds a value and perObject does not fit.
+const normalRoughnessDraws = new WeakMap<THREE.Material, PrepassDraw>();
+
+/** Sets how the normal-roughness prepass draws `material`'s surfaces: null keeps them out of it. */
+export function setNormalRoughnessDraw(material: THREE.Material, draw: PrepassDraw | null): void {
+  if (draw) normalRoughnessDraws.set(material, draw);
+  else normalRoughnessDraws.delete(material);
+}
+
+/** The draw its maker set, null for a material no maker set one for. */
+export const normalRoughnessDrawOf = (material: THREE.Material): PrepassDraw | null =>
+  normalRoughnessDraws.get(material) ?? null;

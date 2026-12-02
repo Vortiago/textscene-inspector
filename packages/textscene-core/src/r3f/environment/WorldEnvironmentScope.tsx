@@ -32,6 +32,7 @@ import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useRootViewportDescription } from '../viewportRender/useRootViewportDescription.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { useSceneDepthPrepass } from '../depthPrepass/SceneDepthPrepass';
+import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 import { CanvasWorldContext, type CanvasWorld } from './canvasWorldScene';
 import { identityKey } from '../../utils/identityKey';
 import { useOwnEnvironment } from './sceneEnvironment';
@@ -99,6 +100,7 @@ export function CanvasWorldScope({ children }: { children: ReactNode }) {
   const drawnScene = holders > 0 ? scene : null;
   useSceneShadowFit(drawnScene, useRootViewportDescription().positionalShadowAtlas);
   useSceneDepthPrepass(drawnScene);
+  useSceneBackBuffers(drawnScene);
   return (
     <environments.Provider>
       <WorldCamerasScope>
