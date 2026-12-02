@@ -109,7 +109,7 @@ function contextViewport({ canvas2D, canvas2DFrame, inGameFrame, viewport }) {
 /** The "switch to 2D" hint carries no testid, so a capture finds it by its title. */
 const SWITCH_TO_2D_HINT = 'button[title*="switch to the 2D view"]';
 
-/** A capture holds the DOM over the canvas, so this hides the chrome, and the 2D stage's for `canvas2D`. */
+/** A capture holds the DOM over the canvas: this hides the chrome, the 2D stage's too, and focus rings. */
 export function paintedOutChromeCss({ canvas2D }) {
   const hidden = [
     'viewport-toolbar-overlay',
@@ -127,7 +127,7 @@ export function paintedOutChromeCss({ canvas2D }) {
     );
   }
   const selectors = [...hidden.map((id) => `[data-testid="${id}"]`), SWITCH_TO_2D_HINT];
-  return `${selectors.join(',')}{display:none !important}`;
+  return `${selectors.join(',')}{display:none !important}*:focus{outline:none !important}`;
 }
 
 /**
