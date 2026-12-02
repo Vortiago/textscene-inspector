@@ -168,6 +168,63 @@ const DEPTH_SCENES = [
   }),
 ];
 
+const normalRoughnessScene = (name, shader) =>
+  readerScene(name, 'hint_normal_roughness_texture', { backdrop: ROUGH_BACKDROP, ...shader });
+
+/** The backdrop turned, its roughness running across it, so both halves of the buffer show. */
+const ROUGH_BACKDROP = {
+  object: TURNED_BACKDROP.object,
+  source: `shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.5);
+	ROUGHNESS = UV.x;
+}
+`,
+};
+
+/** The prepass's normal and roughness, decoded as Godot reads them. */
+const NORMAL_ROUGHNESS_SCENES = [
+  normalRoughnessScene('spatial-normal-roughness-texture', {
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV).xyz * 0.5 + 0.5;',
+  }),
+  normalRoughnessScene('spatial-normal-roughness-texture-roughness', {
+    fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).w);',
+  }),
+  normalRoughnessScene('spatial-normal-roughness-texel-fetch', {
+    fragment:
+      'vec4 read = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0);\n\tALBEDO = vec3(read.xy * 0.5 + 0.5, read.w);',
+    rows: ['spatial.fragment.FRAGCOORD'],
+  }),
+  normalRoughnessScene('spatial-normal-roughness-texture-size', {
+    fragment: 'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
+  }),
+];
+
+/** A lit reader that adds the blurred screen behind it in `light()`, under one sun. */
+const LIT_SCREEN_SCENE = {
+  ...screenScene('spatial-screen-texture-light', { fragment: '' }),
+  source: `shader_type spatial;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+void fragment() {
+	ALBEDO = vec3(0.3);
+}
+
+void light() {
+	DIFFUSE_LIGHT += textureLod(buffer, SCREEN_UV, 2.0).rgb * ATTENUATION * LIGHT_COLOR / PI;
+}
+`,
+  lights: [{ type: 'DirectionalLight3D', rotation: [-40, 20, 0], properties: {} }],
+  rows: [
+    'hint_screen_texture',
+    'filter_linear_mipmap',
+    'spatial.light.SCREEN_UV',
+    'spatial.light.DIFFUSE_LIGHT',
+  ],
+};
+
 /** The copies of a multisampled frame, which resolve as they copy. */
 const MULTISAMPLED_SCENES = [
   {
@@ -189,4 +246,10 @@ const MULTISAMPLED_SCENES = [
   },
 ];
 
-export const BACK_BUFFER_SCENES = [...SCREEN_SCENES, ...DEPTH_SCENES, ...MULTISAMPLED_SCENES];
+export const BACK_BUFFER_SCENES = [
+  ...SCREEN_SCENES,
+  ...DEPTH_SCENES,
+  ...NORMAL_ROUGHNESS_SCENES,
+  LIT_SCREEN_SCENE,
+  ...MULTISAMPLED_SCENES,
+];

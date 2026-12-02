@@ -19,12 +19,7 @@ import {
   type ParsedShader,
   type ShaderOptions,
 } from '../language/parseShader.js';
-import {
-  emitTemplateStage,
-  type ProgramResources,
-  type StageResult,
-  type WrittenBuiltIn,
-} from '../template/emitTemplate.js';
+import { emitTemplateStage, type ProgramResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
@@ -47,8 +42,9 @@ import { declaresInvariantPosition, setPosition, type EmittedStages } from './em
 import type { Stacked, Vec4 } from '../tslTypes.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
+import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
-import { spatialPrepassDraw } from './spatialPrepass.js';
+import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
 import type { StoredDepthRead } from './directionalShadowDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
@@ -58,7 +54,7 @@ import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMateria
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
-import { setBuffersRead } from '../pipeline/backBuffers.js';
+import { setBuffersRead } from './backBuffers.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
@@ -158,13 +154,16 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
       })
     : undefined;
   if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
+  const { normalRoughnessDefines } = template;
   const program = {
     depthStages: () => emitStages(template.depthDefines),
+    normalRoughnessStages: normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines),
     shader,
     uniforms: resources.uniforms.byName,
     threshold: template.prepassThreshold,
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
+  setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
   setBuffersRead(material, pipeline.buffersRead);
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
@@ -280,21 +279,19 @@ function stageEmitter(
       ['gl_FrontFacing', pipeline.pointDraw ? (bool(true) as unknown as Node) : godotFrontFacing()],
       ['gl_PointCoord', points?.coord ?? clip.pointCoord()],
     ]);
-    const fragmentResult: StageResult = {
-      name: 'frag_color',
-      type: 'vec4',
-      beside: pipeline.writesDepth ? [fragDepth(fragCoord)] : [],
-    };
+    const beside = pipeline.writesDepth ? [fragDepth(fragCoord)] : [];
+    const fragmentOf = (passDefines: string, inputs: ReadonlyMap<string, Node>, name: string) =>
+      emitTemplateStage(
+        linked('fragment', passDefines),
+        new Map([...fragmentInputs, ...inputs]),
+        { name, type: 'vec4', beside },
+        resources
+      ).result;
     return {
       position: clip.position(vertex.result, godotClip, points && pointExpansion(points, resources)),
       isPositionInvariant: declaresInvariantPosition(vertexStage),
-      fragment: (passDefines = defines, inputs = new Map()) =>
-        emitTemplateStage(
-          linked('fragment', passDefines),
-          new Map([...fragmentInputs, ...inputs]),
-          fragmentResult,
-          resources
-        ).result,
+      fragment: (passDefines = defines, inputs = new Map()) => fragmentOf(passDefines, inputs, 'frag_color'),
+      normalRoughness: () => fragmentOf(defines, new Map(), 'normal_roughness_output_buffer'),
     };
   };
 }

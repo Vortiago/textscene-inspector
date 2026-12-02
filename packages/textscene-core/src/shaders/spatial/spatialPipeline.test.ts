@@ -182,6 +182,7 @@ describe('spatialPipeline', () => {
       usesAlpha: false,
       usesAlphaClip: false,
       usesAlphaAntialiasing: false,
+      buffersRead: new Set(),
       readsScreen: false,
       writesDepth: false,
       depthFlags: new Set(),

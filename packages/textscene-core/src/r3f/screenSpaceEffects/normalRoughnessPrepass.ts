@@ -16,7 +16,7 @@ import {
 } from '../../godot/rendering/msaaSampleLocations.js';
 import { perObject } from '../../shaders/pipeline/perObject.js';
 import { drawSurface, visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
-import { drawWithOwnDepth } from '../../shaders/pipeline/depthPrepass';
+import { drawWithOwnDepth, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
 import { showBestFitNormals } from './bestFitNormals.js';
@@ -134,14 +134,39 @@ function writesNormalRoughness(material: THREE.Material): boolean {
   return isMeshBasicMaterial === true || isMeshStandardMaterial === true;
 }
 
-/** One surface's prepass through its own program. A surface of the alpha pass writes unblended and cut. */
+/** A basic or standard material's prepass through its own program, for a pass that draws any surface. */
+export const handPathNormalRoughnessDraws =
+  (renderer: THREE.WebGLRenderer) =>
+  (material: THREE.Material): PrepassDraw | null => {
+    if (!isInOpaqueList(material)) return null;
+    showBestFitNormals(renderer);
+    return handPathDrawOf(material);
+  };
+
+const handPathDrawOf = perObject((material: THREE.Material): PrepassDraw => ({
+  material,
+  around: (draw) => {
+    screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 1;
+    try {
+      withPrepassState(material, draw);
+    } finally {
+      screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 0;
+    }
+  },
+}));
+
+/** One surface's prepass through its own program. */
 function drawPrepassSurface(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
   camera: THREE.Camera,
   surface: Surface
 ): void {
-  const { material } = surface;
+  withPrepassState(surface.material, () => drawSurface(renderer, scene, camera, surface, surface.material));
+}
+
+/** Runs `draw` with `material`'s prepass state: a surface of the alpha pass writes unblended and cut. */
+function withPrepassState(material: THREE.Material, draw: () => void): void {
   const { blending, depthWrite } = material;
   if (material.transparent) {
     material.blending = THREE.NoBlending;
@@ -152,7 +177,7 @@ function drawPrepassSurface(
     );
   }
   try {
-    drawWithOwnDepth(material, () => drawSurface(renderer, scene, camera, surface, material));
+    drawWithOwnDepth(material, draw);
   } finally {
     material.blending = blending;
     material.depthWrite = depthWrite;

@@ -89,6 +89,7 @@ const PUBLIC_VALUE_EXPORTS = [
 ];
 const PUBLIC_TYPE_EXPORTS = [
   'AttributesConstants',
+  'BackBufferOptions',
   'BackBuffers',
   'BackBufferTextures',
   'BakedSkyRadiance',

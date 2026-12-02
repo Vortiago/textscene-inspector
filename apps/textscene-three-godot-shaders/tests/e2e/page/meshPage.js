@@ -259,6 +259,7 @@ function drawMesh(spec) {
     spec.parent ? placed(new THREE.Group(), spec.parent).add(...meshes) : new THREE.Group().add(...meshes),
     prepass.first,
     prepass.last,
+    backBuffers.first,
     backBuffers.last,
     ...(sky ? [sky.background] : [])
   );

@@ -48,6 +48,8 @@ export interface SpatialTemplate {
   readonly colour: ProgramTemplate;
   /** The defines of the depth variant, which the prepass and a shadow draw. */
   readonly depthDefines: string;
+  /** The defines of the depth variant that also writes the normal-roughness buffer, null for none. */
+  readonly normalRoughnessDefines: string | null;
   readonly clip: ClipConvention;
   /** The uniform the depth variant cuts alpha at. */
   readonly prepassThreshold: string;

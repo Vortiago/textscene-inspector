@@ -253,9 +253,9 @@ class ScreenTextureNode extends TextureNode {
 // Godot fills its D16 depth default with the half float 1.0 (texture_storage.cpp:174-181).
 const UNBOUND_DEPTH = 0x3c00 / 0xffff;
 
-/** Godot's 4 by 4 depth default, as a depth read sees it: the depth in red, then 0, 0 and 1. */
+/** Godot's 4 by 4 depth default in three's depth, which the read turns back: the depth in red. */
 function unboundDepth(): Texture {
-  const texels = new Float32Array(16).fill(UNBOUND_DEPTH);
+  const texels = new Float32Array(16).fill(1 - UNBOUND_DEPTH);
   const depth = new DataTexture(texels, 4, 4, RedFormat, FloatType);
   depth.needsUpdate = true;
   return depth;

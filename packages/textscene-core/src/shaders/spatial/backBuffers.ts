@@ -5,32 +5,62 @@ import { drawCompute } from '../template/compute/drawCompute.js';
 import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { ownTemplateStage } from '../template/link.js';
-import type { BackBufferTextures } from '../spatial/spatialBindings.js';
-import { drawOffscreen } from './drawOffscreen.js';
-import { withMipLevels } from './mipLevels.js';
-import { createLastOpaqueSentinel, type OpaqueSentinel } from './opaqueSentinel.js';
-import { perObject } from './perObject.js';
-import { visibleSurfaces } from './opaqueSurfaces.js';
+import type { BackBufferTextures } from './spatialBindings.js';
+import { drawOffscreen } from '../pipeline/drawOffscreen.js';
+import { withMipLevels } from '../pipeline/mipLevels.js';
+import {
+  createFirstOpaqueSentinel,
+  createLastOpaqueSentinel,
+  type OpaqueSentinel,
+} from '../pipeline/opaqueSentinel.js';
+import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
+import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
+import { perObject } from '../pipeline/perObject.js';
+import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 
 /** The buffers a frame copies for its alpha pass, added to a scene as a sentinel three reaches last. */
 export interface BackBuffers {
+  /** Draws the normal-roughness prepass, before three's opaque list. */
+  readonly first: OpaqueSentinel;
+  /** Copies the screen and depth, at the end of three's opaque list. */
   readonly last: OpaqueSentinel;
   /** What the spatial bindings read: the same textures at every render, filled by the latest copy. */
   readonly textures: BackBufferTextures;
   dispose(): void;
 }
 
+/** The two passes of the buffers, which a caller can time apart. */
+export type BackBufferPass = 'normal-roughness' | 'copy';
+
+/** How the normal-roughness prepass draws a surface whose maker set no draw, and how a caller times it. */
+export interface BackBufferOptions {
+  /** The draw of a material no maker set one for, which draws none when left out. */
+  readonly unsetNormalRoughness?: PrepassDrawOf;
+  /** Runs each pass's draws, so a caller can time them. */
+  readonly timed?: (renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => void) => void;
+}
+
 /** Written only by `setBuffersRead`. An entry goes with its material. */
 // eslint-disable-next-line no-restricted-syntax -- `setBuffersRead` writes it, so no read builds a value and perObject does not fit.
 const buffersReadBy = new WeakMap<THREE.Material, ReadonlySet<BackBufferHint>>();
 
+/** Written only by `setBuffersRead`, and lowered as each reader is disposed. */
+let readerCount = 0;
+
 /** Records the back buffers `material`'s shader reads: Godot's `uses_screen_texture` and its kin. */
 export function setBuffersRead(material: THREE.Material, buffers: ReadonlySet<BackBufferHint>): void {
-  if (buffers.size > 0) buffersReadBy.set(material, buffers);
+  if (buffers.size === 0) return;
+  buffersReadBy.set(material, buffers);
+  readerCount++;
+  material.addEventListener('dispose', () => readerCount--);
 }
+
+const NONE_READ: ReadonlySet<BackBufferHint> = new Set();
 
 /** The buffers the surfaces `camera` sees read (`render_forward_clustered.cpp:1157-1165`). */
 function buffersRead(scene: THREE.Scene, camera: THREE.Camera): ReadonlySet<BackBufferHint> {
+  // No reader alive skips the walk of the scene, so a frame with no reader pays nothing.
+  if (readerCount === 0) return NONE_READ;
   const read = new Set<BackBufferHint>();
   for (const { material } of visibleSurfaces(scene, camera, (drawn) => buffersReadBy.has(drawn)))
     for (const hint of buffersReadBy.get(material)!) read.add(hint);
@@ -196,13 +226,23 @@ function drawMipmap(
  *
  * @canonical The screen and depth copies a spatial frame's alpha pass reads
  */
-export function createBackBuffers(): BackBuffers {
+export function createBackBuffers({
+  unsetNormalRoughness,
+  timed = (_renderer, _pass, draw) => draw(),
+}: BackBufferOptions = {}): BackBuffers {
   const copies = new FrameCopies();
+  const normalRoughness = new NormalRoughnessBuffer(unsetNormalRoughness);
   const textures: BackBufferTextures = {
     color: copies.screen.texture,
     depth: copies.depth.depthTexture,
-    normalRoughness: null,
+    normalRoughness: normalRoughness.target.texture,
   };
+  // Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
+  const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) => {
+    if (!buffersRead(scene, camera).has('hint_normal_roughness_texture')) return;
+    const { width, height } = frameShapeOf(renderer);
+    timed(renderer, 'normal-roughness', () => normalRoughness.draw(renderer, scene, camera, width, height));
+  });
   const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) => {
     const read = buffersRead(scene, camera);
     const readsScreen = read.has('hint_screen_texture');
@@ -211,16 +251,21 @@ export function createBackBuffers(): BackBuffers {
     const gl = renderer.getContext() as WebGL2RenderingContext;
     const source = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
     copies.fit(frameShapeOf(renderer));
-    drawOffscreen(renderer, () => {
-      if (readsScreen) copies.copyScreen(renderer, source);
-      if (readsDepth) copies.copyDepth(renderer, source);
-    });
+    timed(renderer, 'copy', () =>
+      drawOffscreen(renderer, () => {
+        if (readsScreen) copies.copyScreen(renderer, source);
+        if (readsDepth) copies.copyDepth(renderer, source);
+      })
+    );
   });
   return {
+    first,
     last,
     textures,
     dispose() {
       copies.dispose();
+      normalRoughness.dispose();
+      first.dispose();
       last.dispose();
     },
   };

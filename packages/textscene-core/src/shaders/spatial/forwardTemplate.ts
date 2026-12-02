@@ -24,6 +24,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   },
   // `SHADER_VERSION_DEPTH_PASS` (`scene_shader_forward_clustered.cpp:644`).
   depthDefines: '\n#define MODE_RENDER_DEPTH\n',
+  // `SHADER_VERSION_DEPTH_PASS_WITH_NORMAL_AND_ROUGHNESS` (`scene_shader_forward_clustered.cpp:646`).
+  normalRoughnessDefines: '\n#define MODE_RENDER_DEPTH\n#define MODE_RENDER_NORMAL_ROUGHNESS\n',
   clip: {
     position: (vertex, clip, step) => glClipPosition(vertex, clip, { step }),
     fragCoord: (clip) => vulkanFragCoord(clip),

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { sceneBackBuffers } from '../backBuffers/SceneBackBuffers.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -137,6 +138,7 @@ function sceneOf(
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
   const directionalLights = sceneSuns(scene);
+  const backBuffers = sceneBackBuffers(scene);
   return {
     camera: camera as SpatialScene['camera'],
     width,
@@ -156,6 +158,7 @@ function sceneOf(
       },
     }),
     roughnessLimiter,
+    ...(backBuffers && { backBuffers }),
   };
 }
 

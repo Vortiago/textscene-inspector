@@ -567,9 +567,13 @@ _Avoid_: "group range", "group layer".
 The canvas group of a `clip_children` owner. The pass copies the canvas drawn so far into a buffer. It draws the owner's group window there, with the owner first in CLIP_AND_DRAW. It then draws the owner over the frame, with the pixels of the buffer under the owner's own alpha. An owner that draws nothing has no clip group.
 _Avoid_: "clip mask", "stencil".
 
-**Screen texture** (`ScreenTextureBinding`, `shaders/uniforms/screenTexture.ts`):
-The texture a `hint_screen_texture` uniform reads, Godot's `color_buffer`. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer, and a read maps `SCREEN_UV` of Godot's viewport into the target. The read filters and repeats in the viewport's texels as the uniform's hints say, over a buffer stored nearest. Outside a group no draw binds one yet, and the translator refuses the uniform (#1524).
-_Avoid_: "back buffer" for the group's buffer, "screen copy".
+**Back buffer** (`BackBufferBinding`, `shaders/uniforms/backBuffer.ts`):
+The texture a uniform of `hint_screen_texture`, `hint_depth_texture` or `hint_normal_roughness_texture` reads: Godot's `color_buffer`, `depth_buffer` or `normal_roughness_buffer`. A spatial shader reads the **frame copies**. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer as the screen texture, and a read maps `SCREEN_UV` of Godot's viewport into the target. The read filters and repeats in the viewport's texels as the uniform's hints say, over a buffer stored nearest. Outside a group a canvas draw binds none yet, and the translator refuses the uniform (#1524).
+_Avoid_: "screen copy", "grab pass".
+
+**Frame copies** (`createBackBuffers`, `shaders/spatial/backBuffers.ts`):
+The **back buffers** of a spatial render. At the end of three's opaque list, after the sky, the render copies the screen with its mip levels and the depth. Before the list, the **normal-roughness prepass** draws the normal and roughness. Each runs only while a surface the camera sees reads its buffer.
+_Avoid_: "screen grab", "G-buffer".
 
 **Frame AABB** (`r3f/components/FrameAabb.tsx`):
 The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/editorView/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
@@ -944,8 +948,8 @@ _Avoid_: "SSR pass", "mirror reflection", which a planar mirror or a **Reflectio
 The finished colour of a world buffer's last render, which the next **screen-space reflection** reads, so a still scene shows its reflection from the second frame on.
 _Avoid_: "previous frame", "frame before", "history buffer".
 
-**Normal-roughness prepass** (`r3f/screenSpaceEffects/normalRoughnessPrepass.ts`):
-The draw of each opaque surface's depth, view normal and roughness before the colour pass, which every **screen-space effect** of a render reads, as Godot's depth prepass writes them.
+**Normal-roughness prepass** (`r3f/screenSpaceEffects/normalRoughnessPrepass.ts`, `shaders/spatial/normalRoughnessBuffer.ts`):
+The draw of each opaque surface's depth, view normal and roughness before the colour pass, which every **screen-space effect** and every `hint_normal_roughness_texture` read of a render reads, as Godot's depth prepass writes them. A translated surface draws the depth variant of its template that writes the buffer.
 _Avoid_: "G-buffer", "normal pass".
 
 **Screen-space effect**:

@@ -43,6 +43,19 @@ describe('a spatial uniform of a back buffer hint', () => {
   });
 });
 
+describe('a spatial back buffer the frame holds none of', () => {
+  /** The red texel of the texture `buffer` reads with no frame buffer bound. */
+  const unboundTexelOf = (hint: string) => {
+    const spatial = transpileSpatial(readingWith(hint));
+    bind(spatial);
+    return (bufferNodeOf(spatial).value.image as { data: ArrayLike<number> }).data[0];
+  };
+
+  it("reads Godot's depth default, the half float 1.0 of its D16 texture, through the depth decode", () => {
+    expect(1 - unboundTexelOf('hint_depth_texture')!).toBeCloseTo(0x3c00 / 0xffff, 6);
+  });
+});
+
 describe('a projected read of a back buffer', () => {
   const projecting = (
     declaration: string,

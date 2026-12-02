@@ -8,6 +8,7 @@ import {
   projectRenderingMethod,
 } from '../../parser/projectSettingsParser';
 import { createSceneDepthPrepass } from './depthPrepass';
+import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 
 /** Mounts `scene`'s prepass, also when off, as an opaque stencil turns it on. Null mounts none. */
 export function useSceneDepthPrepass(scene: THREE.Scene | null): void {
@@ -28,6 +29,8 @@ export function useSceneDepthPrepass(scene: THREE.Scene | null): void {
 
 /** Mounted once per canvas, for the canvas's own scene. */
 export function SceneDepthPrepass() {
-  useSceneDepthPrepass(useThree((state) => state.scene));
+  const scene = useThree((state) => state.scene);
+  useSceneDepthPrepass(scene);
+  useSceneBackBuffers(scene);
   return null;
 }

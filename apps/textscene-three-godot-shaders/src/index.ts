@@ -74,6 +74,7 @@ export {
 } from '@textscene/core/shaders';
 export type {
   AttributesConstants,
+  BackBufferOptions,
   BackBuffers,
   BackBufferTextures,
   BakedSkyRadiance,
