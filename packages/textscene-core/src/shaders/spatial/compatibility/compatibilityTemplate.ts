@@ -46,6 +46,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
   },
   // `mode_depth` (`scene.glsl:6`).
   depthDefines: '#define MODE_RENDER_DEPTH\n',
+  normalRoughnessDefines: null,
   clip: {
     position: (vertex, clip, step) => glClipFromCompatibility(vertex, clip, step),
     fragCoord: compatibilityFragCoord,

@@ -69,8 +69,6 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'shaders/sky/radiance/octmapPasses.ts#roughnessValues',
   // The template check prints each parsed template stage back to text, which no draw needs.
   'shaders/template/printTemplate.ts#printTemplateStage',
-  // The sampler test checks the state of each hint without a texture copy.
-  'shaders/uniforms/samplerState.ts#samplerState',
   // Vitest resolves `virtual:texture-worker-source` here (`vitest.shared.ts`), which no import names.
   'workers/textureWorkerSource.stub.ts#default',
 ];

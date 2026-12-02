@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { mat2, uniform, vec2, vec4 } from 'three/tsl';
 import { Vector2 } from 'three';
 import type { Node } from 'three/webgpu';
 import { generatedFragmentShader } from '../generatedShader.testkit.js';
 import { ShadingLanguageError } from './shadingLanguageError.js';
 import { transpileShadingLanguage } from './transpile.js';
+import { BackBufferBinding } from '../uniforms/backBuffer.js';
 
 /** `vec4` of a node of any float type, which three's overloads do not list for an untyped node. */
 const colourOf = vec4 as unknown as (node: Node) => Node;
@@ -300,5 +301,18 @@ describe('transpileShadingLanguage', () => {
         'glslang refuses a value that is no variable as an out or inout argument'
       );
     });
+  });
+});
+
+describe("a spatial shader's back buffer read through the generic transpile", () => {
+  it('reads the buffer in the whole target, so the depth decode and the hand filter run', () => {
+    const placed = vi.spyOn(BackBufferBinding.prototype, 'place');
+
+    transpileShadingLanguage(
+      'shader_type spatial;\nuniform sampler2D d : hint_depth_texture;\nvoid fragment() {\n\tALBEDO = texture(d, SCREEN_UV).rgb;\n}\n'
+    );
+
+    expect(placed).toHaveBeenCalledWith(expect.anything(), 'flipped');
+    placed.mockRestore();
   });
 });

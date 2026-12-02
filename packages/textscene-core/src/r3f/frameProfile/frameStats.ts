@@ -12,6 +12,7 @@ export const RENDER_STEPS = [
   'Scene draw',
   'Depth prepass',
   'Normal-roughness prepass',
+  'Back buffer copy',
   'Screen-space ambient occlusion',
   'Screen-space reflection',
   'Shadows',

@@ -151,9 +151,16 @@ export { withGodotAttributes, withSurfaceStarts, type GodotPrimitive } from './s
 export { emulatedPointGeometry } from './template/emulatedPoints.js';
 export { createDepthPrepass, type DepthPrepass, type DepthPrepassOptions } from './pipeline/depthPrepass.js';
 export {
+  createBackBuffers,
+  type BackBufferOptions,
+  type BackBufferPass,
+  type BackBuffers,
+} from './spatial/backBuffers.js';
+export {
   SCENE_BINDINGS,
   specialiseSpatial,
   writeSpatialBindings,
+  type BackBufferTextures,
   type SpatialScene,
 } from './spatial/spatialBindings.js';
 export type { EnvironmentFog } from './pipeline/environmentFog.js';

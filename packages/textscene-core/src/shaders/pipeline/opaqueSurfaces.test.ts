@@ -9,9 +9,9 @@ function camera(): THREE.PerspectiveCamera {
   return view;
 }
 
-function scene(...meshes: THREE.Mesh[]): THREE.Scene {
+function scene(...objects: THREE.Object3D[]): THREE.Scene {
   const root = new THREE.Scene();
-  root.add(...meshes);
+  root.add(...objects);
   root.updateMatrixWorld();
   return root;
 }
@@ -25,7 +25,7 @@ describe('visibleSurfaces', () => {
     const mesh = new THREE.Mesh(box(), kept);
 
     expect(visibleSurfaces(scene(mesh), camera(), (material) => material === kept)).toEqual([
-      { mesh, material: kept, group: null },
+      { object: mesh, material: kept, group: null },
     ]);
   });
 
@@ -36,6 +36,23 @@ describe('visibleSurfaces', () => {
     expect(visibleSurfaces(scene(mesh), camera(), isAny).map((s) => s.group)).toEqual(
       geometry.groups.slice(0, 2)
     );
+  });
+
+  it('keeps the surfaces of points and lines, which Godot draws in its prepass too', () => {
+    const points = new THREE.Points(box(), new THREE.PointsMaterial());
+    const lines = new THREE.LineSegments(box(), new THREE.LineBasicMaterial());
+
+    expect(visibleSurfaces(scene(points, lines), camera(), isAny).map((s) => s.object)).toEqual([
+      points,
+      lines,
+    ]);
+  });
+
+  it('skips a surface whose material three hides (edge case)', () => {
+    const hidden = new THREE.MeshBasicMaterial({ visible: false });
+    const mesh = new THREE.Mesh(box(), hidden);
+
+    expect(visibleSurfaces(scene(mesh), camera(), isAny)).toEqual([]);
   });
 
   it('skips a mesh outside the frustum', () => {

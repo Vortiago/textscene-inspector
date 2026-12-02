@@ -37,6 +37,8 @@ const PREPASS_RULES: Readonly<Record<Renderer, PrepassRule | null>> = {
 export interface PrepassProgram {
   /** A new emit of both stages of the depth variant. */
   readonly depthStages: () => EmittedStages;
+  /** A new emit of both stages of the variant that writes normal and roughness, null for none. */
+  readonly normalRoughnessStages: (() => EmittedStages) | null;
   readonly shader: MaterialShader;
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
   /** The uniform the depth variant cuts alpha at. */
@@ -56,6 +58,19 @@ export function spatialPrepassDraw(
   return builtAtFirstDraw(() =>
     drawsOwnDepth ? ownDepthMaterial(material, program) : defaultDepthMaterial(material, program)
   );
+}
+
+/** What the normal-roughness prepass draws of a transpiled surface: those the depth prepass draws. */
+export function spatialNormalRoughnessDraw(
+  material: BoundNodeMaterial,
+  pipeline: SpatialPipeline,
+  renderer: Renderer,
+  program: PrepassProgram
+): PrepassDraw | null {
+  const rule = PREPASS_RULES[renderer];
+  const stages = program.normalRoughnessStages;
+  if (!stages || !rule || (material.transparent && !rule.drawsAlphaSurface(pipeline))) return null;
+  return builtAtFirstDraw(() => normalRoughnessMaterial(material, program, stages));
 }
 
 function builtAtFirstDraw(build: () => THREE.Material): PrepassDraw {
@@ -86,18 +101,49 @@ function ownDepthMaterial(material: BoundNodeMaterial, program: PrepassProgram):
     depth.fragmentNode = stages.fragment();
   });
   depth.side = material.side;
-  // Only the depth variant reads it.
+  cutAtPrepassThreshold(program);
+  return depth;
+}
+
+/** The surface's normal-roughness variant, drawn unblended (`scene_forward_clustered.glsl:2912`). */
+function normalRoughnessMaterial(
+  material: BoundNodeMaterial,
+  program: PrepassProgram,
+  normalRoughnessStages: () => EmittedStages
+): BoundNodeMaterial {
+  const drawn = prepassMaterial(material, program.shader, 'normal-roughness');
+  drawn.stageWith(() => {
+    const stages = normalRoughnessStages();
+    setPosition(drawn, stages);
+    drawn.fragmentNode = stages.normalRoughness();
+  });
+  drawn.side = material.side;
+  cutAtPrepassThreshold(program);
+  return drawn;
+}
+
+/** Only the depth variants read the threshold, so setting it leaves the colour pass's cut. */
+function cutAtPrepassThreshold(program: PrepassProgram): void {
   const threshold = program.uniforms.get(program.threshold) as UniformNode<number> | undefined;
   if (threshold) threshold.value = DEPTH_PREPASS_OPAQUE_THRESHOLD;
-  return depth;
 }
 
 /** A material of `pass` that writes depth and no colour, with `material`'s depth test, gone with it. */
 function depthMaterial(material: BoundNodeMaterial, shader: MaterialShader, pass: string): BoundNodeMaterial {
+  const depth = prepassMaterial(material, shader, pass);
+  depth.colorWrite = false;
+  return depth;
+}
+
+/** An opaque material of `pass` that writes depth, with `material`'s depth test, gone with it. */
+function prepassMaterial(
+  material: BoundNodeMaterial,
+  shader: MaterialShader,
+  pass: string
+): BoundNodeMaterial {
   const depth = new BoundNodeMaterial(shader);
   depth.codeKey = material.codeKey && inPass(material.codeKey, pass);
   Object.assign(depth, {
-    colorWrite: false,
     depthWrite: true,
     depthTest: material.depthTest,
     // Built at the first draw, which can be in a render nested inside another's prepass.

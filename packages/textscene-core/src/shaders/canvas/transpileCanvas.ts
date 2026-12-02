@@ -17,7 +17,7 @@ import {
   type ParsedShader,
   type ShaderOptions,
 } from '../language/parseShader.js';
-import type { ShaderNode } from '../language/shaderTree.js';
+import type { BackBufferHint, ShaderNode } from '../language/shaderTree.js';
 import { builtInsNamed } from '../language/treeWalk.js';
 import { CANVAS_CUSTOM_ARRAYS } from '../../godot/rendering/meshArrayFormat.js';
 import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
@@ -40,7 +40,7 @@ import type { Vec4 } from '../tslTypes.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
-import { ScreenTextureBinding } from '../uniforms/screenTexture.js';
+import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { readAsStored } from '../language/readAsStored.js';
@@ -123,6 +123,8 @@ export interface CanvasItemOptions extends ShaderOptions {
   readonly bindsScreenTexture?: boolean;
 }
 
+const SCREEN_TEXTURE_BOUND: ReadonlySet<BackBufferHint> = new Set(['hint_screen_texture']);
+
 /** The material of `source`, a shader of `shader_type canvas_item`, preprocessed with `options`. */
 export function transpileCanvasItem(source: string, options: CanvasItemOptions = {}): TranspiledCanvasItem {
   const parsed = parsedShader(source, options);
@@ -131,7 +133,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   const program = linkedProgram(parsed, file, CANVAS, {
     sampling: options.sampling,
     usesLinearColors: options.usesLinearColors ?? false,
-    bindsScreenTexture: options.bindsScreenTexture,
+    ...(options.bindsScreenTexture && { boundBuffers: SCREEN_TEXTURE_BOUND }),
   });
   const item: ItemProgram = {
     program,
@@ -145,7 +147,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   // One for every variant: the screen textures are the item's, and each frame writes one value.
   const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
   const screenTextures = [...program.parameters.values()].filter(
-    (parameter) => parameter instanceof ScreenTextureBinding
+    (parameter) => parameter instanceof BackBufferBinding
   );
   for (const binding of screenTextures) binding.place(screenInTarget, rows);
   return {
@@ -293,7 +295,7 @@ function codeKeyOf(
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())
-        if (parameter instanceof SamplerBinding || parameter instanceof ScreenTextureBinding)
+        if (parameter instanceof SamplerBinding || parameter instanceof BackBufferBinding)
           yield* parameter.textureNodes;
     },
   };
