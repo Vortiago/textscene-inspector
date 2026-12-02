@@ -8,14 +8,6 @@ export { TscnParser } from './parser/TscnParser';
 
 export { isBinaryResourceType } from './resources/resourceProviderUtils';
 
-export {
-  useMissingRowCount,
-  TscnPreviewShell,
-  PENDING_CAPTURE,
-  type PreviewCaptureState,
-  COMPACT_LAYOUT_QUERY,
-  isCompactLayout,
-  parseTscnContent,
-} from './r3f/index';
+export { parseTscnContent } from './r3f/index';
 
 export { ResourceLoader } from './resources/ResourceLoader';

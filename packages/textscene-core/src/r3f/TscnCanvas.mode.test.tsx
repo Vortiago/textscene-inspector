@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { TscnCanvas } from './TscnCanvas';
 import { openScene } from '../scene/openScene';
 import { TscnParser } from '../parser/TscnParser';
@@ -107,5 +107,26 @@ describe('<TscnCanvas> mode', () => {
     const scene = openScene({ source: SCENE_2D, provider, rootScenePath: 'res://ui/menu.tscn' });
     render(<TscnCanvas scene={scene} mode="2D" />);
     expect((await screen.findByTestId('stage-2d')).dataset.path).toBe('res://ui/menu.tscn');
+  });
+
+  it('keeps the 2D stage’s path across an edit of the open scene', async () => {
+    const scene = openScene({ source: SCENE_2D, provider, rootScenePath: 'res://ui/menu.tscn' });
+    render(<TscnCanvas scene={scene} mode="2D" />);
+    await screen.findByTestId('stage-2d');
+
+    act(() => scene.setSource(SCENE_2D.replace('name="Menu"', 'name="Edited"')));
+
+    await waitFor(() => expect(screen.getByTestId('stage-2d').dataset.roots).toBe('Edited'));
+    expect(screen.getByTestId('stage-2d').dataset.path).toBe('res://ui/menu.tscn');
+  });
+
+  it('hands the 2D stage the new path when the host opens another scene', async () => {
+    const open = (rootScenePath: string) => openScene({ source: SCENE_2D, provider, rootScenePath });
+    const { rerender } = render(<TscnCanvas scene={open('res://ui/menu.tscn')} mode="2D" />);
+    await screen.findByTestId('stage-2d');
+
+    rerender(<TscnCanvas scene={open('res://ui/other.tscn')} mode="2D" />);
+
+    expect(screen.getByTestId('stage-2d').dataset.path).toBe('res://ui/other.tscn');
   });
 });

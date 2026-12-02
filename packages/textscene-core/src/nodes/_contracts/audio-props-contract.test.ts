@@ -1,5 +1,3 @@
-import { formatterOf } from '../../r3f/components/NodeDetailsPanel/formatters/index';
-import { sectionsAt } from '../../r3f/components/NodeDetailsPanel/formatters/testing/inspectedScene';
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -117,40 +115,6 @@ describe('#147 AudioStreamPlayer / AudioStreamPlayer2D audio properties — beha
       errorsMatching(BAD_PLAYING, /playing/i).length,
       'plain AudioStreamPlayer must reject a non-boolean playing (missing playing validator)'
     ).toBeGreaterThan(0);
-  });
-
-  // Criterion 1: both slices surface their audio data in the Inspector through a formatter.
-  it('has an inspector formatter that surfaces the audio properties for both players', async () => {
-    const format = formatterOf('AudioStreamPlayer');
-    const format2 = formatterOf('AudioStreamPlayer2D');
-    expect(format, 'AudioStreamPlayer must have a formatter').toBeDefined();
-    expect(format2, 'AudioStreamPlayer2D must have a formatter').toBeDefined();
-    const sections = await sectionsAt(PLAIN_WITNESS, 'Music', format!);
-    expect(sections.length, 'the formatter should emit at least one inspector section').toBeGreaterThan(0);
-    expect(
-      /volume|bus|autoplay|stream/.test(JSON.stringify(sections).toLowerCase()),
-      'the formatter should surface the audio properties'
-    ).toBe(true);
-
-    // The 2D formatter's OUTPUT (not just its presence) must surface the audio
-    // surface and render the 2D-specific spatial semantics correctly.
-    const sections2 = await sectionsAt(TWO_D_WITNESS, 'Jump', format2!);
-    const json2 = JSON.stringify(sections2).toLowerCase();
-    expect(sections2.length, 'the 2D formatter should emit at least one inspector section').toBeGreaterThan(
-      0
-    );
-    expect(
-      /volume|bus|autoplay|stream/.test(json2),
-      'the 2D formatter should surface the audio properties'
-    ).toBe(true);
-    expect(
-      json2.includes('unlimited'),
-      'AudioStreamPlayer2D max_distance is a finite pixel distance, never the 3D-only "Unlimited"'
-    ).toBe(false);
-    expect(
-      json2.includes('2000.00'),
-      'the witnessed AudioStreamPlayer2D (max_distance omitted) should render its 2000 default'
-    ).toBe(true);
   });
 
   // Criterion 2: a unit fixture reproduces the witnessed form and is wired into the generated manifest.

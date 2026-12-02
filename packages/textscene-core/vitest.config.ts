@@ -14,7 +14,7 @@ export default mergeConfig(
       // vmThreads builds happy-dom once per worker and keeps each file in its own VM context.
       // The default forks pool builds it once per file, which took 42% of the core run.
       pool: 'vmThreads',
-      setupFiles: ['./test-setup.ts'],
+      setupFiles: ['./view-test-setup.ts', './test-setup.ts'],
     },
   })
 );

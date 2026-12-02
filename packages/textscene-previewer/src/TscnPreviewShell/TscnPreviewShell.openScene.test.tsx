@@ -1,0 +1,52 @@
+import { describe, expect, it, vi } from 'vitest';
+import { act, render, screen } from '@testing-library/react';
+import { openScene, type ResourceProvider } from '@textscene/renderer';
+
+vi.mock('@textscene/renderer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@textscene/renderer')>();
+  return {
+    ...original,
+    TscnCanvas: () => <div data-testid="canvas-stub" />,
+  };
+});
+
+import { TscnPreviewShell } from './TscnPreviewShell';
+
+const NO_FILES: ResourceProvider = { loadResource: async () => null };
+
+const LEVEL = `[gd_scene load_steps=1 format=3]
+
+[node name="Root" type="Node3D"]
+
+[node name="Player" type="Node3D" parent="."]
+`;
+
+describe('<TscnPreviewShell> with the host’s scene', () => {
+  it('never sets the text, so the scene parses it once', async () => {
+    const scene = openScene({ source: LEVEL, provider: NO_FILES, rootScenePath: 'res://level.tscn' });
+    const setSource = vi.spyOn(scene, 'setSource');
+    render(<TscnPreviewShell panelId="host-scene" scene={scene} />);
+    await screen.findAllByText('Root');
+    expect(setSource).not.toHaveBeenCalled();
+  });
+
+  it('draws the scene the host opened, and the text the host sets on it', async () => {
+    const scene = openScene({ source: LEVEL, provider: NO_FILES, rootScenePath: 'res://level.tscn' });
+    render(<TscnPreviewShell panelId="host-scene" scene={scene} />);
+    await screen.findAllByText('Root');
+    act(() => scene.setSource(LEVEL.replace('"Root"', '"Level"')));
+    expect(await screen.findAllByText('Level')).not.toHaveLength(0);
+  });
+
+  it('leaves the scene open when it unmounts, since the host owns it', async () => {
+    const scene = openScene({ source: LEVEL, provider: NO_FILES });
+    const heard = vi.fn();
+    scene.subscribe(heard);
+    const { unmount } = render(<TscnPreviewShell panelId="host-scene" scene={scene} />);
+    await screen.findAllByText('Root');
+    unmount();
+    heard.mockClear();
+    scene.setSource(LEVEL.replace('"Root"', '"Level"'));
+    expect(heard).toHaveBeenCalled();
+  });
+});

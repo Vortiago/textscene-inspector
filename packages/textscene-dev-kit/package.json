@@ -12,7 +12,12 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./skippedDirectories.json": "./skippedDirectories.json"
+    "./skippedDirectories.json": "./skippedDirectories.json",
+    "./useOpened": {
+      "@textscene/source": "./src/useOpened.ts",
+      "types": "./dist/useOpened.d.ts",
+      "import": "./dist/useOpened.js"
+    }
   },
   "files": [
     "dist",
@@ -29,9 +34,17 @@
   },
   "author": "Vortiago",
   "license": "MIT",
+  "peerDependencies": {
+    "react": "catalog:"
+  },
   "devDependencies": {
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
+    "@types/react": "catalog:",
     "@typescript/native": "catalog:",
+    "happy-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "rimraf": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"

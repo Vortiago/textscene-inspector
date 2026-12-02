@@ -1,9 +1,3 @@
-/**
- * Recursive walker that turns a parsed scene into a React tree, one registered
- * component per node, loading instanced sub-scenes as it goes. It mounts no
- * `<Canvas>` and no context provider: `<TscnCanvas>` and `<TscnPreviewShell>` own those.
- */
-
 import { useNoComponentReport } from './viewStatus/useNoComponentReport.js';
 import { ControlCanvasSpace } from './ControlCanvasSpace.js';
 import { Fragment, memo, useCallback, useEffect, useMemo } from 'react';
@@ -127,6 +121,7 @@ function LiveRoot({ index }: { index: number }) {
   return node && <DispatchedNode node={node} path={node.name} />;
 }
 
+/** One registered component per node, with no `<Canvas>` and no provider: `<TscnCanvas>` owns those. */
 export const NodeDispatcher = memo(function NodeDispatcher({ nodes }: NodeDispatcherProps) {
   useSceneRenderCount();
   const { handlers } = useViewportSelection();

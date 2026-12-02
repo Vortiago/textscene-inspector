@@ -1,0 +1,24 @@
+{
+  // The package tsconfig minus its test exclusion: vitest transpiles without checking, so the
+  // suites need a project of their own. A test reads core's source as vitest does, so the whole
+  // program resolves core through the source condition.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "noEmit": true,
+    "rootDir": "..",
+    "customConditions": ["@textscene/source"],
+    "types": ["node", "react", "react-dom", "three"],
+    "paths": {
+      "@textscene/renderer": ["../textscene-core/src/r3f/renderer.ts"]
+    }
+  },
+  "references": [],
+  "include": [
+    "src/**/*",
+    "../textscene-core/src/fastnoise-lite.d.ts",
+    "../textscene-core/src/wawoff2.d.ts",
+    "../textscene-core/src/workers/textureWorkerSource.d.ts"
+  ],
+  "exclude": ["node_modules", "dist"]
+}

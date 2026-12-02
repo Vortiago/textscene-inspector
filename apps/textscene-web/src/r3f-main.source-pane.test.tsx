@@ -7,7 +7,7 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
-import { COMPACT_LAYOUT_QUERY } from '@textscene/core';
+import { COMPACT_LAYOUT_QUERY } from '@textscene/previewer';
 import { R3FApp } from './r3f-main';
 
 const FIXTURE_KEY = 'tscn-web-r3f-fixture';

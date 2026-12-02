@@ -1,0 +1,53 @@
+{
+  "name": "@textscene/previewer",
+  "version": "0.9.0",
+  "private": true,
+  "description": "The previewer shell and its panels around the renderer's view, which the VS Code extension and the web previewer mount (never published)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@textscene/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc --build",
+    "postbuild": "node ../../scripts/copy-css-modules.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest --watch",
+    "type-check": "tsc --noEmit --tsBuildInfoFile tsconfig.typecheck.tsbuildinfo",
+    "type-check:tests": "tsc --noEmit --incremental -p tsconfig.tests.json --tsBuildInfoFile tsconfig.tests.tsbuildinfo",
+    "clean": "rimraf dist tsconfig.tsbuildinfo tsconfig.typecheck.tsbuildinfo tsconfig.tests.tsbuildinfo"
+  },
+  "author": "Vortiago",
+  "license": "MIT",
+  "dependencies": {
+    "@textscene/core": "workspace:*",
+    "@textscene/renderer": "workspace:*",
+    "@textscene/utils": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "catalog:"
+  },
+  "devDependencies": {
+    "@react-three/fiber": "catalog:",
+    "@testing-library/react": "catalog:",
+    "@testing-library/user-event": "catalog:",
+    "@textscene/dev-kit": "workspace:*",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@types/three": "catalog:",
+    "@typescript/native": "catalog:",
+    "happy-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "rimraf": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

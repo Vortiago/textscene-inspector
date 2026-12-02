@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { fileBytes } from './fileBytes';
+import { fileBytes } from '@textscene/dev-kit';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repoPath, walkSources } from '../../r3f/testing/sourceScan';

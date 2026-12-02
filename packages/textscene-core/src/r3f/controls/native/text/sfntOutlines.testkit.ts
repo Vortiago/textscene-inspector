@@ -8,7 +8,7 @@
  */
 
 import { join } from 'node:path';
-import { fileBytes } from '../../../../resources/testing/fileBytes';
+import { fileBytes } from '@textscene/dev-kit';
 import type { FontFileResource, FontResource } from '../../../../resources/fonts/font/types';
 import type { LookupGlyph } from './autofit/openTypeGdef';
 import type { GlyphContours } from './glyphContours';

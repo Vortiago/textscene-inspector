@@ -24,7 +24,6 @@ lowest first:
 | Scene and View | The parse, the scene, the loader, and the code that draws a frame | Every path not below |
 | Editor view | The editor camera and its navigation, Godot's view keys, the 3D and 2D editor stages | `r3f/editorView/` |
 | Renderer entry | `TscnCanvas`, `mountScene` and the entry `@textscene/renderer` bundles | `r3f/TscnCanvas.tsx`, `r3f/mountScene.tsx`, `r3f/renderer.ts` |
-| Previewer | The shell and its panels | Each subfolder of `r3f/components/` |
 | Core entry | The entries of `@textscene/core` | `index.ts`, `r3f/index.ts` |
 
 The ESLint rule `layers/import-down` (`scripts/layers/layers.mjs`) holds the table. It checks
@@ -33,7 +32,7 @@ higher layer. A test, a testkit and a `testing/` folder mount any layer, so the 
 
 - The editor view reaches the drawing code through what that code takes: the 2D world takes the
   2D editor's parts as children, and the renderer entry gives the view's answers the editor camera.
-- The view's provider stack is `r3f/viewProviders.tsx`. The shell mounts the same stack.
+- The view's provider stack is `r3f/viewProviders.tsx`. The renderer entry mounts it.
 - A node's edit rect stays in its slice, as `_edit_get_rect` is a member of Godot's `CanvasItem`
   (`canvas_item.h:258`).
 - A node's gizmo stays in its slice too, and the `show` keys turn it off. Godot's node holds its
@@ -48,5 +47,10 @@ higher layer. A test, a testkit and a `testing/` folder mount any layer, so the 
 - An import from the drawing code into the editor fails `pnpm lint`, with the two layers named.
 - The Scene shares the lowest layer with the View, since `resources/` imports `r3f/`. The two
   become layers of their own when the loader moves to `@textscene/tscn`.
-- The previewer folders move into their own package with the shell. The table then loses the
-  Previewer row.
+- The shell and its panels are the private package `@textscene/previewer`
+  (`packages/textscene-previewer/`), above every layer. It imports the renderer entry
+  `@textscene/renderer`, the engine facts of `@textscene/core/godot` and `@textscene/utils`. Its
+  one other import of core is `@textscene/core/animationTransport`, which #1532 removes. Its ESLint
+  block refuses any other import of core, and a relative path out of the package, in its tests too.
+  A test adds only `@textscene/dev-kit`, and runs under core's `view-test-setup.ts`, the setup
+  for a test that mounts the view.

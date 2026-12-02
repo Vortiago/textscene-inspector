@@ -73,7 +73,9 @@ function barrelNames(barrel: string): string[] {
  * test there goes through the package.
  */
 const outsideCore = walkSources(
-  ['apps', 'packages/textscene-dev-kit', 'scripts'].map((dir) => resolve(repoRoot, dir)),
+  ['apps', 'packages/textscene-dev-kit', 'packages/textscene-previewer', 'scripts'].map((dir) =>
+    resolve(repoRoot, dir)
+  ),
   (name) => /\.(tsx?|m?js)$/.test(name)
 ).map(({ source }) => stripComments(source));
 
