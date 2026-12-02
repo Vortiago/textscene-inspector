@@ -67,6 +67,10 @@ describe('bundleSizeComment', () => {
     expect(bundleSizeComment({ sizes: HEAD.sizes }, BASE, 'main')).not.toContain('| VS Code');
   });
 
+  it('leaves out every bundle of a measure with no sizes', () => {
+    expect(bundleSizeComment({ budgets: HEAD.budgets }, BASE, 'main')).not.toContain('| VS Code');
+  });
+
   it('says nothing about budgets when none changed', () => {
     expect(bundleSizeComment(HEAD, BASE, 'main')).not.toContain('changes a size budget');
   });

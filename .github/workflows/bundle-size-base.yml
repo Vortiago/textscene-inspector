@@ -45,9 +45,10 @@ jobs:
       - run: pnpm build:shaders
       - run: pnpm build:lsp
       - run: pnpm vsc:package
-      - run: pnpm check:bundle-size
+      - id: bundle-size
+        run: pnpm check:bundle-size
       - run: pnpm build:pages
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (success() || steps.bundle-size.outcome == 'failure') }}
 
       # Over a budget still measures the base, so the comment shows how far.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

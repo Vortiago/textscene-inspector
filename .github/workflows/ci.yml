@@ -208,7 +208,8 @@ jobs:
       - run: pnpm vsc:package
 
       # Reads the webview and extension host bundles from the packaging step.
-      - run: pnpm check:bundle-size
+      - id: bundle-size
+        run: pnpm check:bundle-size
         env:
           BUNDLE_SIZES_FILE: ${{ runner.temp }}/bundle-sizes/sizes.json
       - run: pnpm check:package
@@ -226,7 +227,7 @@ jobs:
       # Builds the public edition and checks it for dev-edition content.
       # After an over-budget webview too, so the size comment shows both bundles.
       - run: pnpm build:pages
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && (success() || steps.bundle-size.outcome == 'failure') }}
         env:
           BUNDLE_SIZES_FILE: ${{ runner.temp }}/bundle-sizes/sizes.json
 

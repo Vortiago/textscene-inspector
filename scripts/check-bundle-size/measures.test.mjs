@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,9 +55,11 @@ describe('recordMeasure', () => {
     expect(JSON.parse(readFileSync(path, 'utf8')).sizes).toEqual({ webview: 900, webPublicFirstPaint: 500 });
   });
 
-  it('writes nothing when no record file is set', () => {
+  it('writes nothing when no record file is set, as in a local run', () => {
     vi.stubEnv('BUNDLE_SIZES_FILE', '');
 
-    expect(() => recordMeasure('webview', 900, 1000)).not.toThrow();
+    recordMeasure('webview', 900, 1000);
+
+    expect(readdirSync(dir)).toEqual([]);
   });
 });
