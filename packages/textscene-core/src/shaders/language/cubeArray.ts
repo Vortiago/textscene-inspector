@@ -112,7 +112,7 @@ function levelRead(
   const texels = swizzles(arraySizeOf(textureNode, level).xy);
   const faceSize: FaceSize = { texels, size: TSL.vec2(untyped(texels)) as unknown as Node };
   if (!isLinear) return fetched(textureNode, face, cube, level, texelOf(face, faceSize));
-  const { corner, weight, centre } = footprintOf(face, faceSize.size);
+  const { corner, weight, centre } = footprintOf(face.st, faceSize.size);
   const tap = (s: number, t: number): Tap => {
     const index = swizzles(TSL.ivec2(TSL.add(untyped(corner), TSL.vec2(s, t))));
     const folded = cubeFaceOf(directionOf(face, centre(s, t)));

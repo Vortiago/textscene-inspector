@@ -56,10 +56,13 @@ describe("the lit quad, which a user's canvas_item shader adds its textures to",
     expect(MIN_UNIFORM_BLOCKS - uniformBlocksOf(program.fragment)).toBe(9);
   });
 
-  it('gathers the shadow atlas with a constant flip, so SwiftShader compiles it in seconds, not minutes', () => {
-    const gathers = program.fragment.match(/= tsl_textureGather\([^;]*;/g) ?? [];
-    expect(gathers.length).toBeGreaterThan(0);
-    expect(gathers.every((gather) => gather.endsWith(', false );'))).toBe(true);
+  it('gathers the shadow atlas behind a constant flip, so SwiftShader compiles it in seconds, not minutes', () => {
+    const atlas = /vec2\( textureSize\( (nodeUniform\d+), 0 \) \)/.exec(program.fragment)![1];
+    const flipsOfLevelReads = program.fragment.matchAll(
+      /if \( (\S+) \) \{[^}]*1\.0 - [^}]*\}\s*else\s*\{[^}]*\}\s*\w+ = textureLod\( (\w+),/g
+    );
+    const atlasFlips = [...flipsOfLevelReads].filter(([, , texture]) => texture === atlas);
+    expect(new Set(atlasFlips.map(([, condition]) => condition))).toEqual(new Set(['false']));
   });
 });
 
