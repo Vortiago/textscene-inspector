@@ -7,6 +7,7 @@
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { PACKED_SCENE, type SceneFile } from '../formats/packedscene/kind';
 import type { Follow } from '../reading';
 import type { SceneCollectionSourceModel, SceneTileModel } from './types';
@@ -42,7 +43,7 @@ export function decodeSceneCollectionSource(
     while (scenes.has(nextSceneId)) nextSceneId = (nextSceneId % MAX_SCENE_ID) + 1;
     return tile;
   };
-  for (const [key, value] of Object.entries(properties)) {
+  for (const [key, value] of propertyWrites(properties)) {
     const match = SCENE_KEY_RE.exec(key);
     if (!match) continue;
     const sceneId = stringToInt(match[1]!);

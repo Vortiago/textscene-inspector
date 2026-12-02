@@ -65,7 +65,11 @@ export function observeOverrideWrites(): ParseObserver {
   const observer: ParseObserver = {
     onSectionStart(heading, section) {
       writes =
-        section === 'node' && (!heading.attributes.type || heading.attributes.instance) ? [] : undefined;
+        (section === 'node' && (!heading.attributes.type || heading.attributes.instance)) ||
+        section === 'sub_resource' ||
+        section === 'resource'
+          ? []
+          : undefined;
       if (writes) {
         const current = writes;
         observer.onProperty = ({ stored }) => current.push([stored.key, stored.value]);
@@ -74,12 +78,13 @@ export function observeOverrideWrites(): ParseObserver {
       }
     },
     onSectionBuilt(section, line) {
-      if (!('rawProperties' in section)) return;
-      const { rawProperties } = section;
-      const source = sourceOf(rawProperties);
+      const bag =
+        'rawProperties' in section ? section.rawProperties : 'data' in section ? section.data : undefined;
+      if (!bag) return;
+      const source = sourceOf(bag);
       source.line = line;
       source.file = file;
-      if (writes && writes.length > Object.keys(rawProperties).length) source.writes = writes;
+      if (writes && writes.length > Object.keys(bag).length) source.writes = writes;
     },
   };
   return observer;

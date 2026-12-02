@@ -6,6 +6,7 @@
  */
 
 import { parseNonEmptyAabb, parseOptionalInt } from '../../../parser/valueParsers.js';
+import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { holdsResource } from '../../../godot/scene/resourceLiteral.js';
 import { MultiMeshTransformFormat } from '../../../godot/scene/multiMesh.js';
@@ -240,7 +241,7 @@ function setPerInstanceVec4(state: MultiMeshState, value: string, offset: number
  */
 export function decodeMultiMesh(properties: Readonly<Record<string, string>>): MultiMeshData {
   const state = new MultiMeshState();
-  for (const [key, value] of Object.entries(properties)) {
+  for (const [key, value] of propertyWrites(properties)) {
     if (Object.hasOwn(SETTERS, key)) SETTERS[key]!(state, value);
   }
   state.settle();

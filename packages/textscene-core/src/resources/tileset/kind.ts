@@ -8,6 +8,7 @@
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { warn } from '@textscene/utils/logger';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import type { Follow, HeldResource, ResourceKind, UnavailableReason } from '../reading';
 import { decodeAtlasSource, decodeTileGrid } from './decode';
 import { decodeSceneCollectionSource } from './sceneCollection';
@@ -102,7 +103,7 @@ interface WrittenSource {
 /** Each `sources/<n>` of a TileSet with the id it adds, in the order `_set` adds them. */
 function writtenSources(properties: Readonly<Record<string, string>>): WrittenSource[] {
   const sources: WrittenSource[] = [];
-  for (const [key, ref] of Object.entries(properties)) {
+  for (const [key, ref] of propertyWrites(properties)) {
     const match = SOURCE_KEY_RE.exec(key);
     if (!match) continue;
     const id = stringToInt(match[1]!);

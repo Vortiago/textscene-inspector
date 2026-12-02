@@ -10,6 +10,7 @@ import { slotInt } from '../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { intOr, vec2iOr } from '../../parser/valueParsers';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { parseColorOrUndefined } from '../../utils/colorParser';
 import { CANVAS_ITEM_MATERIAL } from '../materials/canvasitemmaterial/kind';
 import { optionalReference, type Follow, type Read } from '../reading';
@@ -179,7 +180,7 @@ function writtenTiles(properties: Readonly<Record<string, string>>): Map<string,
     return tile;
   };
 
-  for (const [key, value] of Object.entries(properties)) {
+  for (const [key, value] of propertyWrites(properties)) {
     const m = TILE_KEY_RE.exec(key);
     if (!m) continue;
     const tile = tileAt(m[1]!, m[2]!);
