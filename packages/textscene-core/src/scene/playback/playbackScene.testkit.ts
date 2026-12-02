@@ -108,9 +108,9 @@ animation = &"idle"
 speed_scale = -1.0
 `;
 
-export function openPlayers(): Scene {
+export function openPlayers(source = PLAYERS): Scene {
   return openScene({
-    source: PLAYERS,
+    source,
     rootScenePath: 'res://players.tscn',
     provider: { loadResource: async () => null },
   });

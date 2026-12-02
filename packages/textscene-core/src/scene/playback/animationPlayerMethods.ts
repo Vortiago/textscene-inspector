@@ -1,27 +1,23 @@
 import { VARIANT_TYPE as T } from '../../godot/variant/variantType.js';
 import type { VariantValue } from '../../godot/variant/variantValue.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
+import { isEqualApprox } from '../../godot/math/math.js';
 import { animationLibrariesOf, animationSetOf } from '../animationLibraries.js';
 import { sceneValueOf } from '../variant.js';
 import {
   boolArgument,
   floatArgument,
+  nodePath,
   stringArgument,
   type MethodTarget,
   type PortedMethod,
 } from '../portedMethod.js';
-import type { PlaybackState } from './scenePlayback.js';
-import { AnimationLoopMode } from '../../godot/scene/animation.js';
+import * as logger from '@textscene/utils/logger';
+import { perObject } from '@textscene/utils/perObject';
+import type { PlaybackState, ScenePlayback } from './scenePlayback.js';
+import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../godot/scene/animation.js';
 import { processPlayback, type ClipTiming } from './processPlayback.js';
-import {
-  isAfter,
-  isAtOrAfter,
-  isAtOrBefore,
-  isEqualApprox,
-  nameOf,
-  numberOf,
-  playerPath,
-} from './playbackTarget.js';
+import { isAfter, isAtOrAfter, isAtOrBefore, nameOf, nameOfVariant, numberOf } from './playbackTarget.js';
 
 /** `animation_set`: each animation the libraries hold, by name. */
 async function animationSet(target: MethodTarget): Promise<Map<string, VariantValue>> {
@@ -34,7 +30,7 @@ async function timingOf(target: MethodTarget, animation: VariantValue | undefine
   const path = animation?.type === T.OBJECT ? animation.resource?.path : undefined;
   const texts = path ? (await target.resource(path))?.properties : undefined;
   return {
-    length: storedNumber(texts?.length, 1),
+    length: Math.max(storedNumber(texts?.length, 1), ANIM_MIN_LENGTH),
     loopMode: storedNumber(texts?.loop_mode, AnimationLoopMode.NONE),
   };
 }
@@ -52,7 +48,7 @@ async function startedAnimation(target: MethodTarget): Promise<string> {
 
 /** The playback the calls left, else the one the ready of a running scene starts. */
 async function stateOf(target: MethodTarget): Promise<PlaybackState> {
-  const state = target.playback().of(playerPath(target));
+  const state = target.playback().of(nodePath(target));
   if (state) return state;
   const animation = await startedAnimation(target);
   const isPlaying = animation !== '';
@@ -61,7 +57,7 @@ async function stateOf(target: MethodTarget): Promise<PlaybackState> {
 
 /** `playback.current.pos`. */
 function positionOf(target: MethodTarget): number {
-  return target.playback().position(playerPath(target)) ?? 0;
+  return target.playback().position(nodePath(target)) ?? 0;
 }
 
 /** `blend_times` as `_set` applies each text (animation_player.cpp:43-55, :830-842). */
@@ -73,17 +69,13 @@ async function blendTimes(target: MethodTarget): Promise<Map<string, number>> {
     for (let at = 0; at < value.elements.length; at += 3) {
       const [from, to, time] = value.elements.slice(at, at + 3) as [VariantValue, VariantValue, VariantValue];
       const seconds = time.type === T.FLOAT || time.type === T.INT ? time.value : 0;
-      if (!held.has(nameValue(from)) || !held.has(nameValue(to)) || seconds < 0) continue;
-      const key = `${nameValue(from)}\n${nameValue(to)}`;
+      if (!held.has(nameOfVariant(from)) || !held.has(nameOfVariant(to)) || seconds < 0) continue;
+      const key = `${nameOfVariant(from)}\n${nameOfVariant(to)}`;
       if (isEqualApprox(seconds, 0)) times.delete(key);
       else times.set(key, seconds);
     }
   }
   return times;
-}
-
-function nameValue(value: VariantValue): string {
-  return value.type === T.STRING_NAME || value.type === T.STRING ? value.value : '';
 }
 
 /** The blend time `play_section` finds for a switch from `from` to `to` (animation_player.cpp:466-492). */
@@ -92,6 +84,26 @@ async function blendTimeOf(target: MethodTarget, from: string, to: string, custo
   const time = (await blendTimes(target)).get(`${from}\n${to}`);
   if (time !== undefined) return time;
   return numberOf(await target.readStored('playback_default_blend_time'), 0);
+}
+
+/** The pairs each scene's players have warned of, written only by warnOfUnportedBlend. */
+const warnedBlendsOf = perObject((_playback: ScenePlayback) => new Set<string>());
+
+function warnOfUnportedBlend(
+  target: MethodTarget,
+  from: string,
+  to: string,
+  blendTime: number,
+  methodName: string
+) {
+  const warned = warnedBlendsOf(target.playback());
+  const pair = JSON.stringify([nodePath(target), from, to]);
+  if (warned.has(pair)) return;
+  warned.add(pair);
+  logger.warn(
+    `[Animation] ${methodName}: a blend of ${blendTime} s from "${from}" to "${to}" switches at once, ` +
+      'since blending is not in this release (#1225).'
+  );
 }
 
 // animation_player.cpp:410-560. A blend is not ported, so the play switches at once.
@@ -114,14 +126,11 @@ async function play(
   if (before.hasCurrent) {
     const blendTime = await blendTimeOf(target, before.animation, animation, customBlend);
     if (isAfter(blendTime, 0))
-      console.warn(
-        `${methodName}: a blend of ${blendTime} s from "${before.animation}" to "${animation}" switches at once, ` +
-          'since blending is not in this release (#1225).'
-      );
+      warnOfUnportedBlend(target, before.animation, animation, blendTime, methodName);
   }
   const { length: end } = await timingOf(target, animations.get(animation));
   const playing = { animation, isPlaying: true, isPoseKept: false, speed, hasCurrent: true };
-  const path = playerPath(target);
+  const path = nodePath(target);
   if (before.animation !== animation) {
     target.playback().seek(path, { ...playing, playhead: fromEnd ? end : 0 });
     return;
@@ -136,7 +145,7 @@ async function play(
 /** A ping-pong runs the way the view drew it last, since each end turns it (animation_player.cpp:189-198). */
 function playingSpeed(target: MethodTarget, speed: number, { loopMode }: ClipTiming): number {
   const isMovingBack =
-    loopMode === AnimationLoopMode.PINGPONG ? target.playback().isDrawnMovingBack(playerPath(target)) : null;
+    loopMode === AnimationLoopMode.PINGPONG ? target.playback().isDrawnMovingBack(nodePath(target)) : null;
   return isMovingBack === null ? speed : isMovingBack ? -Math.abs(speed) : Math.abs(speed);
 }
 
@@ -187,7 +196,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     run: async (target) => {
       const before = await stateOf(target);
       const playhead = positionOf(target);
-      target.playback().seek(playerPath(target), { ...before, isPlaying: false, playhead });
+      target.playback().seek(nodePath(target), { ...before, isPlaying: false, playhead });
       return null;
     },
   },
@@ -198,7 +207,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     run: async (target, [keepState = false], methodName) => {
       const isPoseKept = boolArgument(keepState, methodName, 1);
       const { animation } = await stateOf(target);
-      target.playback().seek(playerPath(target), {
+      target.playback().seek(nodePath(target), {
         animation,
         isPlaying: false,
         playhead: 0,
@@ -241,7 +250,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
         timing,
         floatArgument(delta!, methodName, 1)
       );
-      target.playback().seek(playerPath(target), {
+      target.playback().seek(nodePath(target), {
         ...before,
         playhead: step.position,
         speed: Math.sign(step.speed) === Math.sign(speedScale * before.speed) ? before.speed : -before.speed,
@@ -272,7 +281,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
 
 // animation_player.cpp:148-153
 export async function readyAnimationPlayer(target: MethodTarget): Promise<void> {
-  const path = playerPath(target);
+  const path = nodePath(target);
   if (target.playback().of(path)) return;
   const animation = await startedAnimation(target);
   if (animation === '' || target.playback().of(path)) return;

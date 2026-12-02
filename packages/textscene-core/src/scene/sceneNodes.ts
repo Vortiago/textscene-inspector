@@ -10,6 +10,7 @@ import {
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
 import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
 import type { SceneWrites } from './sceneWrites.js';
+import { FreedNodeError } from './freedNodeError.js';
 import type { SceneTree, SceneTreeNode } from './sceneRuntime.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import { sceneValueOf, valueOfSceneValue, variantOf, type SceneValue } from './variant.js';
@@ -351,15 +352,13 @@ export class SceneNodes implements HandleHost {
 
   /** A call that awaited still acts on the text it began in, never on a node of a newer text. */
   private assertSameText(generation: number, path: string): void {
-    if (generation !== this.generation)
-      throw new Error(`expected a node inside the tree at ${path}, found it freed by a new text`);
+    if (generation !== this.generation) throw new FreedNodeError(path, 'a new text');
   }
 
   /** The class of the node at `path`, which a handle reached inside the tree. */
   private typeOfNode(path: string): string {
     const type = this.typeOf(path);
-    if (type === null)
-      throw new Error(`expected a node inside the tree at ${path}, found it freed by a new text`);
+    if (type === null) throw new FreedNodeError(path, 'a new text');
     return type;
   }
 

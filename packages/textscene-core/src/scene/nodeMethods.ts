@@ -13,6 +13,7 @@ import {
   boolArgument,
   intArgument,
   nodeArgument,
+  nodePath,
   stringArgument,
   type CallArgument,
   type CallResult,
@@ -30,11 +31,6 @@ const READY_PLAYBACK: Readonly<Record<string, (target: MethodTarget) => Promise<
   AnimationPlayer: readyAnimationPlayer,
   AnimatedSprite2D: readyAnimatedSprite,
 };
-
-/** A ported method is called only on a node, so its live path is never the root window's. */
-function nodePath(target: MethodTarget): string {
-  return target.livePath!;
-}
 
 function cameraHandle(target: MethodTarget, livePath: string | null): NodeHandle | null {
   return livePath === null ? null : target.handleAt(livePath);

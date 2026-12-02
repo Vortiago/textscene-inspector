@@ -57,6 +57,14 @@ describe('resolveAnimations — animation scalars (B2)', () => {
     const anim = resolveAnimations(DEFAULT_LIB, internal)[0]!;
     expect(anim).toMatchObject({ length: 1.0, loopMode: 0, step: 0.1 });
   });
+
+  it('reads a length below the least an animation holds as that least', () => {
+    const internal = [
+      subResource('AnimationLibrary', 'Lib', { _data: '{\n"idle": SubResource("A")\n}' }),
+      subResource('Animation', 'A', { length: '0.0' }),
+    ];
+    expect(resolveAnimations(DEFAULT_LIB, internal)[0]!.length).toBe(0.001);
+  });
 });
 
 describe('resolveAnimations — value track parsing (B3)', () => {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../openScene';
 import { livePathOf } from '../nodePathWalk';
 import { PLAYERS, draw, end, openPlayers, playbackOf, textOf } from './playbackScene.testkit';
@@ -120,7 +121,7 @@ describe('AnimationPlayer play from the end and backwards', () => {
 
 describe('AnimationPlayer blend', () => {
   function warnings() {
-    return vi.spyOn(console, 'warn').mockImplementation(() => {});
+    return vi.spyOn(logger, 'warn').mockImplementation(() => {});
   }
 
   it('switches at once and warns for a custom_blend', async () => {
@@ -136,6 +137,16 @@ describe('AnimationPlayer blend', () => {
   it('warns for a blend the blend_times of the pair set', async () => {
     const warn = warnings();
     const player = openPlayers().getNode('Blending');
+    await player.call('play', 'walk');
+    await player.call('play', 'jump');
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it('warns once for a pair the player blends again', async () => {
+    const warn = warnings();
+    const player = openPlayers().getNode('Blending');
+    await player.call('play', 'walk');
+    await player.call('play', 'jump');
     await player.call('play', 'walk');
     await player.call('play', 'jump');
     expect(warn).toHaveBeenCalledOnce();
@@ -269,6 +280,12 @@ describe('AnimationPlayer position', () => {
     const scene = openPlayers();
     const player = await playing(scene);
     expect(await player.get('current_animation_length')).toBe(1);
+  });
+
+  it('reads a length below the least an animation holds as that least', async () => {
+    const player = openPlayers(PLAYERS.replace('length = 0.5', 'length = 0.0')).getNode('Player');
+    await player.call('play', 'jump');
+    expect(await player.get('current_animation_length')).toBe(0.001);
   });
 
   it("throws Godot's error with no current animation", async () => {

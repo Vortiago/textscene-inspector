@@ -10,6 +10,9 @@ import { enumNamesByValue, labelEnumNames } from '../classdb/enumNames.js';
  */
 export const DEFAULT_ANIMATION_NAME = 'default';
 
+/** The least length `Animation::set_length` keeps (animation.h:36, animation.cpp:3856). */
+export const ANIM_MIN_LENGTH = 0.001;
+
 /** `AnimationMixer::AnimationCallbackModeProcess` (`scene/animation/animation_mixer.h:54-58`). */
 export const AnimationCallbackModeProcess = {
   PHYSICS: 0,

@@ -458,8 +458,9 @@ view.update({ visible: true });
 ```
 
 `update({ scene })` shows another open scene in the same canvas, as Godot's `change_scene_to_file`
-does. The view keeps its mode, its WebGL context and its options, and `camera` must name a camera of
-the new scene. The old scene stays open: dispose it when no view shows it.
+does. The view keeps its mode, its WebGL context and its other options. It drops `camera` and
+`selected`, which name nodes of the old scene, unless the same call gives them again. The old scene
+stays open: dispose it when no view shows it.
 
 ```ts
 const next = openScene({ source: level2Text, provider, rootScenePath: 'res://level_2.tscn' });

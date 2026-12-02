@@ -10,6 +10,7 @@ import { sceneValueOf, valueOfSceneValue } from '../variant.js';
 import {
   boolArgument,
   floatArgument,
+  nodePath,
   intArgument,
   stringArgument,
   valueArguments,
@@ -17,7 +18,7 @@ import {
   type PortedMethod,
 } from '../portedMethod.js';
 import type { PlaybackMove, PlaybackState } from './scenePlayback.js';
-import { isBackward, nameOf, numberOf, playerPath } from './playbackTarget.js';
+import { isBackward, nameOf, numberOf } from './playbackTarget.js';
 
 /** The animations of the node's SpriteFrames by name, null where it has none (`frames.is_null()`). */
 async function framesOf(target: MethodTarget): Promise<ReadonlyMap<string, SpriteFramesAnimation> | null> {
@@ -44,7 +45,7 @@ async function storedPlayback(target: MethodTarget) {
 
 /** The node's playback: the calls', else the one a running scene's ready starts on the stored frame. */
 async function stateOf(target: MethodTarget): Promise<PlaybackState> {
-  const state = target.playback().of(playerPath(target));
+  const state = target.playback().of(nodePath(target));
   if (state) return state;
   const frames = await framesOf(target);
   const stored = await storedPlayback(target);
@@ -66,7 +67,7 @@ async function stateOf(target: MethodTarget): Promise<PlaybackState> {
 }
 
 function positionOf(target: MethodTarget, state: PlaybackState): number {
-  return target.playback().position(playerPath(target)) ?? state.playhead;
+  return target.playback().position(nodePath(target)) ?? state.playhead;
 }
 
 /** `get_playing_speed` (:394-399). */
@@ -78,7 +79,7 @@ async function playingSpeed(target: MethodTarget, state: PlaybackState): Promise
 async function frameAndProgress(target: MethodTarget): Promise<{ frame: number; progress: number }> {
   const state = await stateOf(target);
   const clip = (await framesOf(target))?.get(state.animation);
-  const isMoved = target.playback().of(playerPath(target)) !== null || state.isPlaying;
+  const isMoved = target.playback().of(nodePath(target)) !== null || state.isPlaying;
   if (!clip || !isMoved) return storedPlayback(target);
   const isMovingBack = isBackward(await playingSpeed(target, state));
   return frameAndProgressAt(clip, positionOf(target, state), isMovingBack);
@@ -99,7 +100,7 @@ async function play(target: MethodTarget, { name, speed, fromEnd }: PlayCall, me
   if (clip.frames.length === 0) return;
   const end = clipDuration(clip);
   const playing = { ...before, animation, isPlaying: true, isPoseKept: false, speed };
-  const path = playerPath(target);
+  const path = nodePath(target);
   if (animation !== before.animation) {
     await target.writeStored('animation', sceneValueOf({ type: T.STRING_NAME, value: animation }));
     target.playback().seek(path, { ...playing, playhead: fromEnd ? end : 0 });
@@ -128,8 +129,8 @@ async function setFrameAndProgress(target: MethodTarget, frame: number, progress
   const clip = frames.get(state.animation);
   const end = clip ? Math.max(0, clip.frames.length - 1) : Infinity;
   const clamped = Math.min(Math.max(frame, 0), end);
-  if (clip && (target.playback().of(playerPath(target)) || state.isPlaying)) {
-    target.playback().seek(playerPath(target), { ...state, playhead: timeOfFrame(clip, clamped, progress) });
+  if (clip && (target.playback().of(nodePath(target)) || state.isPlaying)) {
+    target.playback().seek(nodePath(target), { ...state, playhead: timeOfFrame(clip, clamped, progress) });
     return;
   }
   await target.writeStored('frame', clamped);
@@ -140,15 +141,16 @@ async function setFrameAndProgress(target: MethodTarget, frame: number, progress
 async function setAnimation(target: MethodTarget, name: string, methodName: string): Promise<void> {
   const before = await stateOf(target);
   if (name === before.animation) return;
-  const path = playerPath(target);
+  const path = nodePath(target);
   const frames = await framesOf(target);
   const clip = frames?.get(name);
-  const isMissing = !frames || (name !== '' && !clip);
-  const animation = isMissing ? '' : name;
+  const animation = frames ? name : '';
   await target.writeStored('animation', sceneValueOf({ type: T.STRING_NAME, value: animation }));
   if (!clip || clip.frames.length === 0) {
     target.playback().seek(path, stopped({ ...before, animation }));
-    if (isMissing) throw new Error(`${methodName}: There is no animation with name '${name}'.`);
+    if (!frames) throw new Error(`${methodName}: There is no animation with name '${name}'.`);
+    // `get_frame_count` refuses a name the frames lack, and the sprite keeps it (sprite_frames.cpp:71).
+    if (name !== '' && !clip) throw new Error(`${methodName}: Animation '${name}' doesn't exist.`);
     return;
   }
   const backward = isBackward(await playingSpeed(target, before));
@@ -187,7 +189,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     run: async (target) => {
       const before = await stateOf(target);
       const playhead = positionOf(target, before);
-      target.playback().seek(playerPath(target), { ...before, isPlaying: false, playhead });
+      target.playback().seek(nodePath(target), { ...before, isPlaying: false, playhead });
       return null;
     },
   },
@@ -195,7 +197,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     minArguments: 0,
     maxArguments: 0,
     run: async (target) => {
-      target.playback().seek(playerPath(target), stopped(await stateOf(target)));
+      target.playback().seek(nodePath(target), stopped(await stateOf(target)));
       return null;
     },
   },
@@ -250,6 +252,12 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
       return null;
     },
   },
+  get_animation: {
+    accessor: { role: 'getter', property: 'animation' },
+    minArguments: 0,
+    maxArguments: 0,
+    run: async (target) => sceneValueOf({ type: T.STRING_NAME, value: (await stateOf(target)).animation }),
+  },
   set_animation: {
     accessor: { role: 'setter', property: 'animation' },
     minArguments: 1,
@@ -264,11 +272,11 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
 
 // animated_sprite_2d.cpp:186-190
 export async function readyAnimatedSprite(target: MethodTarget): Promise<void> {
-  const path = playerPath(target);
+  const path = nodePath(target);
   if (target.playback().of(path)) return;
   const state = await stateOf(target);
   if (!state.isPlaying || target.playback().of(path)) return;
+  // The game's ready leaves the scene's texts as they are, so the playback alone assigns the animation.
   const { seeks: _unmoved, ...started } = state;
-  await target.writeStored('animation', sceneValueOf({ type: T.STRING_NAME, value: started.animation }));
   target.playback().seek(path, started);
 }

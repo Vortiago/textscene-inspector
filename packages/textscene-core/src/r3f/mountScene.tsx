@@ -91,7 +91,7 @@ export function mountScene(element: HTMLElement, mounted: Scene, options: ViewOp
   const lifecycle: Pick<View, 'update' | 'dispose'> = {
     update({ scene: nextScene, ...next }) {
       if (isDisposed) throw new Error('expected a mounted view to update, got a disposed one');
-      current = withGiven(current, checked(nextScene ?? scene, next));
+      current = withGiven(nextScene ? withoutNodesOf(current) : current, checked(nextScene ?? scene, next));
       scene = nextScene ?? scene;
       const canvases = [...element.querySelectorAll('canvas')];
       const loseReplaced = () => canvases.filter((canvas) => !canvas.isConnected).forEach(loseContext);
@@ -124,6 +124,11 @@ function withGiven(options: MountedOptions, given: ViewOptions): MountedOptions 
     onStatusChange: given.onStatusChange === undefined ? options.onStatusChange : given.onStatusChange,
     show: withShown(options.show, given.show),
   };
+}
+
+// A camera and a selection name nodes of the old scene, so a scene switch drops them.
+function withoutNodesOf(options: MountedOptions): MountedOptions {
+  return { ...options, camera: null, selected: options.selected === undefined ? undefined : null };
 }
 
 // Before the render, so the caller gets the throw, and only for a camera or a show the caller gives now.

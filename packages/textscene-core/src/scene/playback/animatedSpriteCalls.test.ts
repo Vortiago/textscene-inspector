@@ -207,12 +207,13 @@ describe('AnimatedSprite2D set animation', () => {
     expect(textOf(await sprite.get('animation'))).toBe('&"run"');
   });
 
-  it("stops and throws Godot's error for an animation the frames do not hold", async () => {
+  it("stops, keeps the name and throws Godot's error for an animation the frames do not hold", async () => {
     const scene = openPlayers();
     const sprite = scene.getNode('Sprite');
     await sprite.call('play', 'run');
-    await expect(sprite.set('animation', 'fly')).rejects.toThrow("There is no animation with name 'fly'.");
+    await expect(sprite.set('animation', 'fly')).rejects.toThrow("Animation 'fly' doesn't exist.");
     expect(await sprite.call('is_playing')).toBe(false);
+    expect(textOf(await sprite.get('animation'))).toBe('&"fly"');
   });
 });
 
@@ -222,5 +223,19 @@ describe('the ready of a running view', () => {
     await scene.readyPlayback(livePathOf(scene.getNode('Runner').path));
     expect(playbackOf(scene, 'Runner')).toMatchObject({ animation: 'run', isPlaying: true, playhead: 0 });
     expect(textOf(await scene.getNode('Runner').get('animation'))).toBe('&"run"');
+  });
+
+  it('leaves the texts of the scene as they are', async () => {
+    const scene = openPlayers();
+    const before = scene.written();
+    await scene.readyPlayback(livePathOf(scene.getNode('Runner').path));
+    expect(scene.written()).toEqual(before);
+  });
+
+  it('starts the playback once for two readies of one sprite', async () => {
+    const scene = openPlayers();
+    const path = livePathOf(scene.getNode('Runner').path);
+    await Promise.all([scene.readyPlayback(path), scene.readyPlayback(path)]);
+    expect(playbackOf(scene, 'Runner')!.seeks).toBe(1);
   });
 });

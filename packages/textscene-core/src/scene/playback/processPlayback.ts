@@ -1,5 +1,6 @@
 import { AnimationLoopMode } from '../../godot/scene/animation.js';
-import { isAtOrAfter, isAtOrBefore, isBackward, isEqualApprox } from './playbackTarget.js';
+import { fposmodp, isEqualApprox, pingpong } from '../../godot/math/math.js';
+import { isAtOrAfter, isAtOrBefore, isBackward } from './playbackTarget.js';
 
 export interface ClipTiming {
   readonly length: number;
@@ -24,7 +25,7 @@ export function processPlayback(
   let next = position + delta * speed;
   switch (loopMode) {
     case AnimationLoopMode.LINEAR:
-      return { position: fposmod(next, length), speed, isEnded: false };
+      return { position: fposmodp(next, length), speed, isEnded: false };
     case AnimationLoopMode.PINGPONG: {
       const isTurning = next < 0 || next > length;
       return { position: pingpong(next, length), speed: isTurning ? -speed : speed, isEnded: false };
@@ -35,17 +36,4 @@ export function processPlayback(
   const isEnded =
     isEqualApprox(next, end) && (backwards ? isAtOrAfter(position, 0) : isAtOrBefore(position, length));
   return { position: isEnded ? end : next, speed, isEnded };
-}
-
-/** `Math::fposmod` (math_funcs.h:279). */
-function fposmod(value: number, length: number): number {
-  const remainder = value % length;
-  return remainder < 0 ? remainder + length : remainder;
-}
-
-/** `Math::pingpong` (math_funcs.h:667). */
-function pingpong(value: number, length: number): number {
-  if (length === 0) return 0;
-  const cycle = (value - length) / (length * 2);
-  return Math.abs((cycle - Math.floor(cycle)) * length * 2 - length);
 }

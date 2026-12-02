@@ -12,6 +12,9 @@ import type { PlaybackState } from '../../scene/playback/scenePlayback.js';
 import { absolutePathOf } from '../../scene/nodePathWalk.js';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
+import * as logger from '@textscene/utils/logger';
+
+import { FreedNodeError } from '../../scene/freedNodeError.js';
 import type {
   AnimationTransport,
   PlayState,
@@ -55,8 +58,11 @@ export function useRuntimeTransport(
 
   useEffect(() => {
     if (!scene || path === null) return;
-    // A new text frees the node before its ready ends, and the next mount runs the ready again.
-    scene.readyPlayback(path).catch(() => {});
+    scene.readyPlayback(path).catch((error: unknown) => {
+      // A new text frees the node before its ready ends, and the next mount runs the ready again.
+      if (!(error instanceof FreedNodeError))
+        logger.error(`[Animation] ready of ${path}: ${logger.messageOf(error)}`);
+    });
   }, [scene, path]);
 
   const registerPlayer = useCallback(

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import '../../../r3f/sceneLiveTree.js';
 import { AnimationPlayer } from './Component';
@@ -66,6 +67,7 @@ const AP_PATH = 'Root/AnimationPlayer';
 const mounted: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>[] = [];
 afterEach(async () => {
   for (const renderer of mounted.splice(0)) await renderer.unmount();
+  vi.restoreAllMocks();
 });
 
 function openGame(source = SCENE): Scene {
@@ -133,6 +135,16 @@ describe('AnimationPlayer in a running game', () => {
     });
     await renderer.advanceFrames(1, 0.5);
     expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+
+  it('logs a ready that fails for a reason other than a freed node', async () => {
+    const scene = openGame();
+    vi.spyOn(scene, 'readyPlayback').mockRejectedValue(new Error('unreadable library'));
+    const logged = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    await mountGame(scene);
+    await vi.waitFor(() =>
+      expect(logged).toHaveBeenCalledWith(expect.stringContaining('unreadable library'))
+    );
   });
 
   it('plays the animation a call names, with no node selected', async () => {

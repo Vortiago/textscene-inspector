@@ -80,6 +80,11 @@ function numberArgument(
 }
 
 // A bound String takes a StringName and a NodePath, and refuses any other type (measured in Godot 4.6.3).
+/** A ported method is called only on a node, so its live path is never the root window's. */
+export function nodePath(target: MethodTarget): string {
+  return target.livePath!;
+}
+
 export function stringArgument(value: CallArgument, name: string, position: number): string {
   const cast = valueArgument(value, name, position, 'String');
   if (cast.type === T.STRING || cast.type === T.STRING_NAME || cast.type === T.NODE_PATH) return cast.value;

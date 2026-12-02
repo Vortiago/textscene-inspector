@@ -7,7 +7,7 @@ import type { TscnInternalResource } from '../../../parser/types';
 import { EXT_RESOURCE_CALL_ANYWHERE_RE, dictSubResourceEntries } from '../../../godot/variant/resourceRef.js';
 import { literalText } from '../../../godot/string/string.js';
 import { findSubResource } from '../../../resources/SubResourceResolver.js';
-import { AnimationLoopMode } from '../../../godot/scene/animation.js';
+import { ANIM_MIN_LENGTH, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import type { AnimationLibraryRef } from './types';
 import { extractNodePathInner, numberOr, parseTracks, trackEnabled, type GodotTrack } from './trackParser';
 
@@ -112,7 +112,7 @@ function parseAnimation(name: string, resource: TscnInternalResource): GodotAnim
   const data = resource.data;
   return {
     name,
-    length: numberOr(data['length'], 1.0),
+    length: Math.max(numberOr(data['length'], 1.0), ANIM_MIN_LENGTH),
     loopMode: numberOr(data['loop_mode'], AnimationLoopMode.NONE),
     step: numberOr(data['step'], 0.1),
     tracks: parseTracks(data),
