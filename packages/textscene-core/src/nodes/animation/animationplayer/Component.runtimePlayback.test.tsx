@@ -1,0 +1,217 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import ReactThreeTestRenderer from '@react-three/test-renderer';
+import '../../../r3f/sceneLiveTree.js';
+import { AnimationPlayer } from './Component';
+import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { AnimationTransportProvider } from '../../../r3f/contexts/AnimationTransportContext';
+import { SelectionProvider } from '../../../r3f/contexts/SelectionContext';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
+import { HierarchyProvider } from '../../../r3f/contexts/HierarchyContext';
+import { RuntimePlaybackScope } from '../../../r3f/animation/runtimeTransport';
+import { RegisteredNode } from '../../../r3f/testing/RegisteredNode';
+import { AnimationDriverProvider } from '../../../r3f/contexts/AnimationDriverContext';
+import type { TscnInternalResource } from '../../../parser/types';
+import { openScene, type Scene } from '../../../scene/openScene';
+import { animationPlayerNode, LIB_LIBRARY } from './animationPlayerNode.testkit';
+
+// "slide" moves Target from x=0 to x=10 over one second, once. "spin" loops.
+const SCENE = `[gd_scene format=3]
+
+[sub_resource type="Animation" id="A"]
+length = 1.0
+
+[sub_resource type="Animation" id="B"]
+length = 1.0
+loop_mode = 1
+
+[sub_resource type="AnimationLibrary" id="Lib"]
+_data = {
+&"slide": SubResource("A"),
+&"spin": SubResource("B")
+}
+
+[node name="Root" type="Node3D"]
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+libraries = {
+&"": SubResource("Lib")
+}
+
+[node name="Target" type="Node3D" parent="."]
+`;
+
+const SLIDE_KEYS =
+  '{\n"times": PackedFloat32Array(0, 1),\n"values": [Vector3(0, 0, 0), Vector3(10, 0, 0)]\n}';
+const INTERNAL: TscnInternalResource[] = [
+  {
+    id: 'Lib',
+    type: 'AnimationLibrary',
+    data: { _data: '{\n"slide": SubResource("A"),\n"spin": SubResource("B")\n}' },
+  },
+  ...(['A', 'B'] as const).map((id) => ({
+    id,
+    type: 'Animation',
+    data: {
+      length: '1.0',
+      ...(id === 'B' ? { loop_mode: '1' } : {}),
+      'tracks/0/type': '"value"',
+      'tracks/0/path': 'NodePath("Target:position")',
+      'tracks/0/keys': SLIDE_KEYS,
+    },
+  })),
+];
+
+const AP_PATH = 'Root/AnimationPlayer';
+
+const mounted: Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>[] = [];
+afterEach(async () => {
+  for (const renderer of mounted.splice(0)) await renderer.unmount();
+});
+
+function openGame(): Scene {
+  return openScene({
+    source: SCENE,
+    rootScenePath: 'res://game.tscn',
+    provider: { loadResource: async () => null },
+  });
+}
+
+async function mountGame(scene: Scene) {
+  const renderer = await ReactThreeTestRenderer.create(
+    <HierarchyProvider value={{ sceneGraph: null, panelId: 'p', scene }}>
+      <RuntimePlaybackScope>
+        <SceneResourcesProvider internalResources={INTERNAL}>
+          <SelectionProvider>
+            <AnimationTransportProvider>
+              <AnimationDriverProvider>
+                <group name="Root">
+                  <NodePathProvider path={AP_PATH}>
+                    <AnimationPlayer node={animationPlayerNode({ libraries: LIB_LIBRARY })} />
+                  </NodePathProvider>
+                  <RegisteredNode path="Root/Target">
+                    <mesh name="Target" />
+                  </RegisteredNode>
+                </group>
+              </AnimationDriverProvider>
+            </AnimationTransportProvider>
+          </SelectionProvider>
+        </SceneResourcesProvider>
+      </RuntimePlaybackScope>
+    </HierarchyProvider>
+  );
+  mounted.push(renderer);
+  return renderer;
+}
+
+type Mounted = Awaited<ReturnType<typeof mountGame>>;
+
+function targetX(renderer: Mounted): number {
+  return renderer.scene.findByProps({ name: 'Target' }).instance.position.x;
+}
+
+async function call(scene: Scene, method: string, ...args: (string | number | boolean)[]) {
+  await ReactThreeTestRenderer.act(async () => {
+    await scene.getNode('AnimationPlayer').call(method, ...args);
+  });
+}
+
+describe('AnimationPlayer in a running game', () => {
+  it('draws the authored pose until a call plays an animation', async () => {
+    const renderer = await mountGame(openGame());
+    await renderer.advanceFrames(2, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(0);
+  });
+
+  it('plays the animation a call names, with no node selected', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(1, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+
+  it('holds the pose on pause and resumes from it', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(1, 0.25);
+    await call(scene, 'pause');
+    await renderer.advanceFrames(2, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(2.5, 1);
+    await call(scene, 'play');
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+
+  it('draws the start of the animation on stop, as its seek to the start does', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(1, 0.5);
+    await call(scene, 'stop');
+    await renderer.advanceFrames(1, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(0, 1);
+  });
+
+  it('keeps the pose on stop with keep_state, and plays again from the start', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(1, 0.5);
+    await call(scene, 'stop', true);
+    await renderer.advanceFrames(1, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
+    await call(scene, 'play');
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(2.5, 1);
+  });
+
+  it('stops at the end of an animation that does not loop', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(3, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(10, 1);
+    expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(false);
+  });
+
+  it('plays an ended animation again from its start', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(3, 0.5);
+    await call(scene, 'play');
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(2.5, 1);
+  });
+
+  it('keeps playing a looping animation past its end', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'spin');
+    await renderer.advanceFrames(3, 0.5);
+    expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(true);
+  });
+
+  it('starts a stopped animation again from its start when play follows stop in one task', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(1, 0.5);
+    await ReactThreeTestRenderer.act(async () => {
+      const player = scene.getNode('AnimationPlayer');
+      await player.call('stop');
+      await player.call('play');
+    });
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(2.5, 1);
+  });
+
+  it('takes the custom speed of play', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide', -1, 2);
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+});

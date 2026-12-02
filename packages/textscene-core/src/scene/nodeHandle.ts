@@ -1,5 +1,5 @@
 import type { SceneValue } from './variant.js';
-import type { CallArgument, CallResult } from './nodeMethods.js';
+import type { CallArgument, CallResult } from './portedMethod.js';
 
 /** A node of the open scene, as a script holds it: by identity, for the life of the text. */
 export interface NodeHandle {

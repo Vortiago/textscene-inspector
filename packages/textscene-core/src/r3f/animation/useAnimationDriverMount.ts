@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { AnimationMixer, type AnimationAction, type AnimationClip, type Object3D } from 'three';
-import { useAnimationTransport } from '../contexts/AnimationTransportContext';
+import { usePlayerTransport } from '../contexts/AnimationTransportContext';
 import { useRegisterDriver, type BoundClips } from '../contexts/AnimationDriverContext';
 import { useRebindKey } from './useRebindKey';
 
@@ -45,6 +45,8 @@ interface UseAnimationDriverMountParams {
   autoplay?: string;
   /** Clip name → duration in seconds, for the transport's scrubber. */
   durations: Record<string, number>;
+  /** Clip name → whether it loops. */
+  loops?: Record<string, boolean>;
   /**
    * Called once when the mixer is built, with the objects the bound clips move:
    * the driver takes its pose snapshot here, after all mixer state is ready.
@@ -67,10 +69,11 @@ export interface UseAnimationDriverMountResult {
 export function useAnimationDriverMount(
   params: UseAnimationDriverMountParams
 ): UseAnimationDriverMountResult {
-  const { object, clips, bind, nodePath, isActive, autoplay, durations, onMixerBuilt, restore } = params;
+  const { object, clips, bind, nodePath, isActive, autoplay, durations, loops, onMixerBuilt, restore } =
+    params;
   const buildMixer = params.buildMixer ?? isActive;
 
-  const transport = useAnimationTransport();
+  const transport = usePlayerTransport(nodePath);
   const registerDriver = useRegisterDriver();
 
   const mixerRef = useRef<AnimationMixer | null>(null);
@@ -84,8 +87,8 @@ export function useAnimationDriverMount(
   const { registerPlayer } = transport;
   useEffect(() => {
     if (!isActive) return;
-    return registerPlayer({ clips: clips.map((c) => c.name), durations, autoplay });
-  }, [isActive, clips, durations, autoplay, registerPlayer]);
+    return registerPlayer({ clips: clips.map((c) => c.name), durations, autoplay, loops });
+  }, [isActive, clips, durations, autoplay, loops, registerPlayer]);
 
   // Published whenever clips are loaded, selected or not, so an AnimationTree
   // whose `anim_player` resolves here can root its blended mixer.

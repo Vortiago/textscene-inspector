@@ -1216,6 +1216,14 @@ The play, pause and scrub state (`AnimationTransportContext`) and its dock-tab U
 It starts stopped, and a change of selection stops playback and restores the authored pose.
 _Avoid_: "scene-level transport". "timeline" or "player controls" for the whole transport.
 
+**Scene playback** (`scene/playback/scenePlayback.ts`):
+What a host's `play`, `pause` and `stop` calls leave on an AnimationPlayer or AnimatedSprite2D: the assigned animation, whether it plays, its speed, and where the next frame sets the playhead (ADR-0100).
+_Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
+
+**Runtime transport** (`r3f/animation/runtimeTransport.tsx`):
+The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100).
+_Avoid_: a second set of drivers for the running game.
+
 **RESET animation**:
 Godot's rest-pose animation named exactly `RESET`, which the **Animation transport** picks by default only when it is the sole clip.
 _Avoid_: `RESET` as an ordinary playable clip.

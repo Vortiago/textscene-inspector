@@ -70,6 +70,7 @@
     "test:vscode:web-preview": "node scripts/vscode/web-preview-gate.mjs",
     "test:e2e:web": "node scripts/e2e/webAppGate.mjs",
     "test:renderer-consumer": "node scripts/renderer-consumer/run.mjs",
+    "test:example-game": "pnpm build:renderer && pnpm --filter @textscene/example-glow-garden test:e2e",
     "test:gpu": "node scripts/sky-layers-gpu/skyLayersGate.mjs && node scripts/sky-coords-gpu/skyCoordsGate.mjs && node scripts/decal-gpu/decalGate.mjs && node scripts/showcase/rasteriserGate.mjs",
     "clean": "pnpm -r clean && rimraf node_modules",
     "vsc:package": "pnpm --filter textscene-inspector package",

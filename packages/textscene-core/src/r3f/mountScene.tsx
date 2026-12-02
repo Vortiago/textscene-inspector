@@ -39,17 +39,24 @@ export interface ViewOptions {
 type MountedOptions = Omit<ViewOptions, 'show'> &
   Required<Pick<ViewOptions, 'mode' | 'visible' | 'camera'>> & { show: ViewShow };
 
+/** What `update` takes: the options, and `scene`, which the view draws in its stage instead. */
+export interface ViewUpdate extends ViewOptions {
+  scene?: Scene;
+}
+
 /** `settled` rejects for a failed mount and after a dispose. */
 export interface View extends ViewAnswers, EditorViewAnswers {
   /** Changes only the keys given a value, in `show` too. A `settled` from before a switch waits for it. */
-  update(options: ViewOptions): void;
+  update(options: ViewUpdate): void;
   /** The scene stays open for another view. */
   dispose(): void;
 }
 
 const DEFAULT_OPTIONS: MountedOptions = { mode: 'in-game', visible: true, camera: null, show: DEFAULT_SHOW };
 
-export function mountScene(element: HTMLElement, scene: Scene, options: ViewOptions = {}): View {
+export function mountScene(element: HTMLElement, mounted: Scene, options: ViewOptions = {}): View {
+  /** Written only by `update`: the scene the stage draws. */
+  let scene = mounted;
   let current = withGiven(DEFAULT_OPTIONS, checked(scene, options));
   const store = createViewStatusStore();
   const cameras = createEditorCameras();
@@ -73,7 +80,7 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
   render();
   const answers = withEditorView(
     viewAnswers({
-      scene,
+      scene: () => scene,
       store,
       ending: ending.signal,
       lookedThrough: () => (current.mode === '3D' ? current.camera : null),
@@ -82,9 +89,10 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
     () => current.mode
   );
   const lifecycle: Pick<View, 'update' | 'dispose'> = {
-    update(next) {
+    update({ scene: nextScene, ...next }) {
       if (isDisposed) throw new Error('expected a mounted view to update, got a disposed one');
-      current = withGiven(current, checked(scene, next));
+      current = withGiven(current, checked(nextScene ?? scene, next));
+      scene = nextScene ?? scene;
       const canvases = [...element.querySelectorAll('canvas')];
       const loseReplaced = () => canvases.filter((canvas) => !canvas.isConnected).forEach(loseContext);
       // Synchronous, so the replaced stage has left the element before its contexts are lost.

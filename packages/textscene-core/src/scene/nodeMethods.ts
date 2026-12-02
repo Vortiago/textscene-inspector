@@ -1,113 +1,28 @@
-import { isNodeHandle } from '@textscene/utils/treeNode';
 import { classInTree, descendsFromClass, findInClassChain } from '../godot/classdb/classBaseTypes.js';
 import type { NodeHandle } from './nodeHandle.js';
-import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
-import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
+import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
+import { sceneValueOf, valueOfSceneValue } from './variant.js';
 import { absolutePathOf } from './nodePathWalk.js';
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
-import type { ViewportCameras } from './viewportCameras.js';
-import { animationLibrariesOf, animationNamesOf, type LibraryTexts } from './animationLibraries.js';
-import type { LoadedResource } from './listed/listedProperties.js';
+import { animationLibrariesOf } from './animationLibraries.js';
 import { boneCountOf } from './listed/skeletonBones.js';
 import { tileMapLayerCount, tileMapUsedCells } from './listed/tileMapLayers.js';
 import { tileMapLayerCells, usedCellsValue } from './tileCells.js';
 import { wildcardMatch } from '../godot/string/wildcard.js';
-
-/** What `call` answers: a value, a node, an array of nodes, or null for a method that returns nothing. */
-export type CallResult = SceneValue | NodeHandle | readonly NodeHandle[] | null;
-
-/** What `call` takes: a value, or a node for a method whose binding takes an Object. */
-export type CallArgument = SceneValue | NodeHandle;
-
-/** What a ported method reads and moves of its node and its scene. */
-export interface MethodTarget {
-  /** The node's class, as `get_class` answers it. */
-  readonly className: string;
-  /** The node's live path, null for the root window. */
-  readonly livePath: string | null;
-  /** The scene's cameras, while the node is still of the text the call began in. */
-  cameras(): ViewportCameras;
-  /** A stored property as `get` reads it, with no ported getter run. */
-  readStored(property: string): Promise<SceneValue | null>;
-  /** A stored property as `set` writes it, with no ported setter run. */
-  writeStored(property: string, value: SceneValue): Promise<boolean>;
-  /** The handle of the node the call runs on. */
-  node(): NodeHandle;
-  /** The handle of the node at a live path. */
-  handleAt(livePath: string): NodeHandle;
-  /** As the node's tree entry gives them: empty and null for the root window. */
-  sceneFilePath(): string;
-  ownerPath(): string | null;
-  /** The flag an `[editable]` of any enclosing file sets on `node`, false for a node of another scene. */
-  isEditableInstance(node: NodeHandle): boolean;
-  /** Each text the node's files set, in the order `_set` applies them, and the class of a resource. */
-  ownTexts(): Promise<LibraryTexts>;
-  /** The same texts as the files spell them, by property name. */
-  fileTexts(): Promise<Readonly<Record<string, string>>>;
-  /** The resource a path names, loaded as `load` would. Null where none loads. */
-  resource(path: string): Promise<LoadedResource | null>;
-}
-
-/** A method of Godot's class this release ports, with the count of arguments its binding takes. */
-export interface PortedMethod {
-  /** The property ClassDB names this method the setter or the getter of, if any. */
-  readonly accessor?: { readonly role: 'setter' | 'getter'; readonly property: string };
-  readonly minArguments: number;
-  readonly maxArguments: number;
-  /** `args` holds `minArguments` at least, as `runPortedMethod` checks first. */
-  /** `name` is `Class::method` of the node's own class, for Godot's error text. */
-  run(target: MethodTarget, args: readonly CallArgument[], name: string): CallResult | Promise<CallResult>;
-}
-
-function cannotConvert(name: string, from: string, to: string): Error {
-  return new Error(`${name}: Cannot convert argument 1 from ${from} to ${to}.`);
-}
-
-/** The value of a bound value argument: a node is an Object, which a value binding refuses. */
-function valueArgument(value: CallArgument, name: string, to: string) {
-  if (isNodeHandle(value)) throw cannotConvert(name, 'Object', to);
-  return valueOfSceneValue(value);
-}
-
-/** A bound call casts between bool, int and float, and refuses any other type (measured in Godot 4.6.3). */
-function numberArgument(value: CallArgument, name: string, to: 'bool' | 'int'): number | boolean {
-  const cast = valueArgument(value, name, to);
-  if (cast.type === T.BOOL || cast.type === T.INT || cast.type === T.FLOAT)
-    return cast.value as number | boolean;
-  throw cannotConvert(name, variantTypeName(cast.type) ?? 'Nil', to);
-}
-
-// A bound String takes a StringName and a NodePath, and refuses any other type (measured in Godot 4.6.3).
-function stringArgument(value: CallArgument, name: string): string {
-  const cast = valueArgument(value, name, 'String');
-  if (cast.type === T.STRING || cast.type === T.STRING_NAME || cast.type === T.NODE_PATH) return cast.value;
-  throw cannotConvert(name, variantTypeName(cast.type) ?? 'Nil', 'String');
-}
-
-/** A property's setter or getter takes values only, so a node argument is refused before the call. */
-export function valueArguments(args: readonly CallArgument[], name: string): SceneValue[] {
-  return args.map((arg, index) => {
-    if (!isNodeHandle(arg)) return arg;
-    throw new Error(`${name}: expected a value for argument ${index + 1}, got the node at ${arg.path}`);
-  });
-}
-
-// A bound Object takes a node or null, and refuses a value of any other type (measured in Godot 4.6.3).
-function nodeArgument(value: CallArgument, name: string): NodeHandle | null {
-  if (isNodeHandle(value)) return value;
-  const { type } = valueOfSceneValue(value);
-  if (type === T.NIL) return null;
-  throw cannotConvert(name, variantTypeName(type) ?? 'Nil', 'Object');
-}
-
-function boolArgument(value: CallArgument, name: string): boolean {
-  return Number(numberArgument(value, name, 'bool')) !== 0;
-}
-
-/** A float truncates, as Godot's cast to `int64_t` does. */
-export function intArgument(value: CallArgument, name: string): number {
-  return Math.trunc(Number(numberArgument(value, name, 'int')));
-}
+import {
+  boolArgument,
+  intArgument,
+  nodeArgument,
+  stringArgument,
+  type CallArgument,
+  type CallResult,
+  type MethodTarget,
+  type PortedMethod,
+} from './portedMethod.js';
+import {
+  ANIMATED_SPRITE_PLAYBACK_METHODS,
+  ANIMATION_PLAYER_PLAYBACK_METHODS,
+} from './playback/playbackMethods.js';
 
 /** A ported method is called only on a node, so its live path is never the root window's. */
 function nodePath(target: MethodTarget): string {
@@ -286,25 +201,6 @@ const ANIMATION_MIXER_METHODS: Readonly<Record<string, PortedMethod>> = {
   },
 };
 
-// animation_player.cpp:150-153: a running scene plays `autoplay` on ready where a library holds it.
-const ANIMATION_PLAYER_METHODS: Readonly<Record<string, PortedMethod>> = {
-  get_current_animation: {
-    accessor: { role: 'getter', property: 'current_animation' },
-    minArguments: 0,
-    maxArguments: 0,
-    run: async (target) => {
-      const autoplay = await target.readStored('autoplay');
-      const asked = typeof autoplay === 'object' && autoplay !== null ? valueOfSceneValue(autoplay) : null;
-      const name = asked?.type === T.STRING_NAME || asked?.type === T.STRING ? asked.value : '';
-      const { texts, resourceClass } = await target.ownTexts();
-      const libraries = await animationLibrariesOf({ texts, resourceClass });
-      const isHeld =
-        name !== '' && (await animationNamesOf(libraries, texts, target.resource)).includes(name);
-      return sceneValueOf({ type: T.STRING_NAME, value: isHeld ? name : '' });
-    },
-  },
-};
-
 // audio_stream_player_internal.cpp:93-96: a running scene plays an autoplay stream as it enters the tree.
 const AUDIO_STREAM_PLAYER_METHODS: Readonly<Record<string, PortedMethod>> = {
   is_playing: {
@@ -372,7 +268,8 @@ const PORTED_METHODS: Readonly<Record<string, Readonly<Record<string, PortedMeth
   Camera2D: CAMERA_2D_METHODS,
   Viewport: VIEWPORT_METHODS,
   AnimationMixer: ANIMATION_MIXER_METHODS,
-  AnimationPlayer: ANIMATION_PLAYER_METHODS,
+  AnimationPlayer: ANIMATION_PLAYER_PLAYBACK_METHODS,
+  AnimatedSprite2D: ANIMATED_SPRITE_PLAYBACK_METHODS,
   AudioStreamPlayer: AUDIO_STREAM_PLAYER_METHODS,
   AudioStreamPlayer2D: AUDIO_STREAM_PLAYER_METHODS,
   AudioStreamPlayer3D: AUDIO_STREAM_PLAYER_METHODS,

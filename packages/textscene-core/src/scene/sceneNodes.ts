@@ -21,15 +21,18 @@ import {
   findPortedMethod,
   PORTED_METHOD_NAMES,
   findPortedAccessor,
-  intArgument,
   runPortedMethod,
+} from './nodeMethods.js';
+import {
+  intArgument,
   valueArguments,
   type CallArgument,
   type CallResult,
   type MethodTarget,
-} from './nodeMethods.js';
+} from './portedMethod.js';
 import { memoisedImport } from '../resources/memoisedImport.js';
 import { ViewportCameras } from './viewportCameras.js';
+import { ScenePlayback } from './playback/scenePlayback.js';
 import type { PropertyMethod } from '../godot/classdb/propertyMethod.js';
 
 /** The setter and getter names of every class are tens of kB, so they load on the first use. */
@@ -61,6 +64,7 @@ export class SceneNodes implements HandleHost {
   /** Written only by `inWriteOrder`: the class read of the latest `set`, which the next one waits on. */
   private latestClassRead: Promise<unknown> = Promise.resolve();
   readonly cameras: ViewportCameras;
+  readonly playback: ScenePlayback;
 
   constructor(
     private readonly source: SceneNodesSource,
@@ -75,6 +79,7 @@ export class SceneNodes implements HandleHost {
       },
       (livePaths) => livePaths.forEach((livePath) => this.onWritten(absolutePathOf(livePath)))
     );
+    this.playback = new ScenePlayback((livePath) => this.onWritten(absolutePathOf(livePath)));
   }
 
   /** A new text frees every node. */
@@ -82,6 +87,7 @@ export class SceneNodes implements HandleHost {
     this.handles.clear();
     this.properties.current?.clear();
     this.cameras.reset();
+    this.playback.reset();
     this.generation++;
   }
 
@@ -286,6 +292,10 @@ export class SceneNodes implements HandleHost {
       cameras: () => {
         this.assertSameText(generation, path);
         return this.cameras;
+      },
+      playback: () => {
+        this.assertSameText(generation, path);
+        return this.playback;
       },
       readStored: (property) => {
         this.assertSameText(generation, path);

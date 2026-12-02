@@ -13,6 +13,7 @@ import type { SceneFailure, SceneFile } from './sceneFiles.js';
 import { SceneListeners } from './sceneListeners.js';
 import { SceneNodes } from './sceneNodes.js';
 import type { CameraState } from './viewportCameras.js';
+import type { PlaybackState } from './playback/scenePlayback.js';
 import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
@@ -64,6 +65,10 @@ export interface Scene {
   currentCamera2D(viewport: string | null): string | null;
   /** Each camera inside the tree by live path: its viewport, whether it is current and whether it can be. */
   cameras(): ReadonlyMap<string, CameraState>;
+  /** What the calls left on the AnimationPlayer or AnimatedSprite2D at `livePath`, null before any call. */
+  playback(livePath: string): PlaybackState | null;
+  /** A view drew the end of a clip that does not loop, in the playback `seeks` names: it stops. */
+  endPlayback(livePath: string, seeks: number): void;
 }
 
 /** A section's class and texts, as a class's `_get` reads a resource. */
@@ -165,6 +170,8 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     currentCamera3D: (viewport) => nodes.cameras.camera3D(viewport),
     currentCamera2D: (viewport) => nodes.cameras.camera2D(viewport),
     cameras: () => nodes.cameras.states(),
+    playback: (livePath) => nodes.playback.of(livePath),
+    endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
   };
 
   function runtime(): SceneRuntime {

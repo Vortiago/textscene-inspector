@@ -1,10 +1,3 @@
-/**
- * <AnimatedSprite2D> draws a SpriteFrames animation as a textured quad, like a
- * Sprite2D. It is a selection-driven transport driver (ADR-0012), not an autonomous
- * loop: it shows the authored `frame` until the node is selected and the transport
- * plays. The pure `stepPlayback` reducer decides each frame's transport action.
- */
-
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -12,7 +5,7 @@ import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import { useSpriteQuad } from '../../../r3f/canvasMesh/spriteQuad';
 import { frameSizePx, WHOLE_FRAME } from '../../../r3f/spriteFrame';
-import { useAnimationTransport, useIsActivePath } from '../../../r3f/contexts/AnimationTransportContext';
+import { useIsActivePath, usePlayerTransport } from '../../../r3f/contexts/AnimationTransportContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
@@ -38,18 +31,23 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         : {},
     [spriteFrames]
   );
+  const loops = useMemo(
+    () => (spriteFrames ? Object.fromEntries([...spriteFrames.values()].map((a) => [a.name, a.loop])) : {}),
+    [spriteFrames]
+  );
 
-  // This sprite owns the transport only while it is the node selected in the tree.
-  const transport = useAnimationTransport();
-  const isActive = useIsActivePath(useNodePath());
+  // In the editor, this sprite owns the transport only while it is the node selected in the tree.
+  const nodePath = useNodePath();
+  const transport = usePlayerTransport(nodePath);
+  const isActive = useIsActivePath(nodePath);
 
   // Register this sprite's clips with the transport while selected, so the
   // Animation tab lists them (the authored `animation` pre-selects).
   const { registerPlayer } = transport;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    return registerPlayer({ clips: clipNames, durations, autoplay: props.animation || undefined });
-  }, [isActive, spriteFrames, clipNames, durations, props.animation, registerPlayer]);
+    return registerPlayer({ clips: clipNames, durations, loops, autoplay: props.animation || undefined });
+  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, registerPlayer]);
 
   // The clip to display: the transport's selected clip while active, else the
   // authored `animation` (so an unselected/static sprite shows its own clip).
@@ -66,6 +64,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const prevStateRef = useRef(effectiveState);
   const prevAnimRef = useRef<string | null>(null);
   const prevTimeRef = useRef(0);
+  const prevSeeksRef = useRef(transport.seeks);
   const lastPlayingTimeRef = useRef(0);
 
   useFrame((_, delta) => {
@@ -79,7 +78,9 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       liveTime: lastPlayingTimeRef.current,
       // Treat an animation change as a "clip changed" so resume fires.
       clipChanged: currentAnim.name !== prevAnimRef.current,
+      isPlayheadSet: transport.seeks !== prevSeeksRef.current,
     });
+    prevSeeksRef.current = transport.seeks;
 
     // Pause-edge flush. `liveTime` is always a number here, though
     // `stepPlayback` also accepts null.

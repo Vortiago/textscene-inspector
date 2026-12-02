@@ -126,3 +126,6 @@ scripts/godot-ref/output/
 scripts/vscode/output/
 scripts/showcase/output/
 scripts/e2e-screenshots/
+
+# Godot writes its import cache here when an example project opens in the editor.
+examples/*/public/game/.godot/

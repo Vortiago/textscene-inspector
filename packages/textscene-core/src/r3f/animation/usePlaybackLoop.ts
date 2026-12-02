@@ -16,6 +16,8 @@ export interface PlaybackLoopParams {
   playState: PlayState;
   selectedClip: string | null;
   transportTime: number;
+  /** The transport's `seeks`: a change sets the playhead to `transportTime`. */
+  seeks?: number;
   speedScale?: number;
   mixerRef: MutableRefObject<AnimationMixer | null>;
   actionsRef: MutableRefObject<Map<string, AnimationAction>>;
@@ -42,6 +44,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevClipRef = useRef<string | null>(null);
   const prevTimeRef = useRef<number>(0);
   const prevReconfigureKeyRef = useRef<unknown>(undefined);
+  const prevSeeksRef = useRef(params.seeks ?? 0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
 
@@ -73,6 +76,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     }
     prevReconfigureKeyRef.current = params.reconfigureKey;
 
+    const isPlayheadSet = (params.seeks ?? 0) !== prevSeeksRef.current;
+    prevSeeksRef.current = params.seeks ?? 0;
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: playState,
@@ -81,6 +86,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       transportTime,
       liveTime: action ? clipTimeOf(action) : null,
       clipChanged,
+      isPlayheadSet,
     });
 
     if (step.flushTime && action !== null) {
@@ -95,7 +101,9 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
 
     switch (step.command) {
       case 'ensure-playing': {
-        if (action && step.resume) startForwardPass(action);
+        // A call that sets the playhead starts the play from the transport's time.
+        if (action && step.resume && isPlayheadSet) seekAction(action, transportTime);
+        else if (action && step.resume) startForwardPass(action);
         if (action && !action.isRunning()) {
           startAction(action);
           if (mixerRebuilt) action.time = transportTime;

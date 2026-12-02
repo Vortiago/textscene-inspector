@@ -183,13 +183,48 @@ The limits of this release:
   is not possible: swap the whole resource.
 - A property that Godot computes from the layout, such as the `size` and `position` of a `Control`,
   throws with the name of the property. So do a running property, such as `playing`, and the global
-  transform of a `Node2D` under a `Control` (#2003).
+  transform of a `Node2D` under a `Control` (#2003). See "Play an animation" for `play`.
 - Most setters store the value as Godot casts it, and run none of their own checks. The global
   transforms, the anchors of a `Control`, `frame_coords` and `volume_linear` run Godot's setter
   (#2002).
 - `get` of a property that a scene pass drives, such as the target of a `RemoteTransform3D`, answers
   the value under the pass.
 - Scripts do not run, no signal reaches your code, and no input reaches the scene.
+
+### Play an animation
+
+A host's code starts and stops the animations of an AnimationPlayer or an AnimatedSprite2D with
+`call`, as a script does:
+
+```ts
+const player = scene.getNode('Door/AnimationPlayer');
+await player.call('play', 'open');
+await player.call('pause');
+await player.call('stop', true);
+const isPlaying = await player.call('is_playing');
+```
+
+- **AnimationPlayer.** `play(name = "", custom_blend = -1, custom_speed = 1, from_end = false)`,
+  `pause`, `stop(keep_state = false)`, `is_playing`, `get_current_animation` and
+  `get_assigned_animation`. An empty name plays the assigned animation, else `autoplay`.
+- **AnimatedSprite2D.** `play(name = "", custom_speed = 1, from_end = false)`, `pause`, `stop` and
+  `is_playing`. `play` writes `animation`, and an empty name plays the current one.
+- **Errors.** A name no library holds throws Godot's text: `Animation not found: name.` for a
+  player, and `There is no animation with name 'name'.` for a sprite.
+- **The end.** An animation that does not loop stops at its end, and `is_playing` answers `false`.
+  No signal reaches your code, so poll `is_playing` to learn of the end.
+
+The In-game mode draws what the calls leave. The 3D and 2D modes keep the editor's playback, which
+plays the animation of the selected node.
+
+The limits of this release:
+
+- A blend (`custom_blend` over 0) and a play from the end throw.
+- The view does not play an `autoplay` animation until a call plays it (#1532). The scene answers
+  that animation as playing, as a running game does.
+- `get('frame')` of an AnimatedSprite2D answers the authored frame, not the frame the view draws.
+- An AnimationTree and an AnimatedSprite3D take no call, and `play` does not find the animations
+  of an imported GLB.
 
 ### Know when the scene is whole
 
@@ -409,6 +444,20 @@ view.update({ mode: '3D' });
 view.update({ visible: false });
 view.update({ visible: true });
 ```
+
+`update({ scene })` shows another open scene in the same canvas, as Godot's `change_scene_to_file`
+does. The view keeps its mode, its WebGL context and its options, and `camera` must name a camera of
+the new scene. The old scene stays open: dispose it when no view shows it.
+
+```ts
+const next = openScene({ source: level2Text, provider, rootScenePath: 'res://level_2.tscn' });
+view.update({ scene: next });
+current.dispose();
+await view.settled;
+```
+
+[examples/glow-garden](../../examples/glow-garden) is a small game that moves nodes, plays
+animations and switches scene files with this API.
 
 A change of mode replaces the canvas and loses the WebGL context of the old one. A `settled`
 promise read before a switch resolves once the new mode settles. `update` throws once the view is disposed. A
@@ -657,6 +706,8 @@ The package exports these names.
   `update`: `mode` (default `'in-game'`), `visible` (default `true`), `camera` (default `null`),
   `selected`, `onSelect`, `show` and `onStatusChange`. See "Learn which node a click picked", "Turn
   the editor helpers on and off" and "Read the view's status".
+- `ViewUpdate` (a type): what `update` takes, the `ViewOptions` and `scene`. See "Change a mounted
+  view".
 
 Version 0.6.0 exported `TscnSceneProvider`, `useSelection` and `useGameViewSettled`, and later
 versions do not. Pass `scene` to `TscnCanvas`, use `selected` and `onSelect`, and read `settled`

@@ -10,6 +10,7 @@ renders_as: no geometry of its own, a working driver of other nodes' properties
 # AnimationPlayer
 
 Godot's keyframe animation driver. It has no geometry of its own, but the previewer plays its clips through a `THREE.AnimationMixer` (ADR-0011). The animated pair above steps through one loop of the `spin` clip, and the box turns in both.
+In the In-game mode, a host's `play`, `pause` and `stop` calls drive it, and in the editor modes the transport plays it while it is selected (ADR-0100, ADR-0012).
 
 ## Linting
 
@@ -55,3 +56,5 @@ A track that names a node of an instanced `.glb` uses the path Godot's importer 
 - **Approximated** Per-key `transition` easing on node transform tracks plays as linear, so an eased clip reaches the same poses on a different curve (ADR-0017).
 - **Approximated** On the return pass of a ping-pong loop, a discrete node transform track shows the key before the playhead, not the key last crossed (ADR-0011).
 - **Not drawn** A `visible` value track on a `Control` plays nothing, since a hidden `Control` also leaves the layout solve, which reads the authored value.
+- **Needs runtime** An `autoplay` clip does not run on its own: the In-game mode plays it from the first `play` call (#1527, #1532).
+- **Not drawn** A blend (`custom_blend` over 0) and a play from the end throw, since a call plays one clip at a time (ADR-0100).

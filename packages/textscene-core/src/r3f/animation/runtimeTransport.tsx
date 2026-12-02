@@ -1,0 +1,109 @@
+import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import type { Scene } from '../../scene/openScene.js';
+import type { PlaybackState } from '../../scene/playback/scenePlayback.js';
+import { absolutePathOf } from '../../scene/nodePathWalk.js';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
+import type {
+  AnimationTransport,
+  PlayState,
+  PlayerRegistration,
+} from '../contexts/AnimationTransportContext.js';
+
+const IGNORED = () => {};
+
+/** Per live path, what a running game's view keeps of each player: one player mounts several hooks. */
+class RuntimePlayers {
+  /** Written only by each player's `registerPlayer` and its cleanup. */
+  readonly registrations = new Map<string, PlayerRegistration>();
+  /** Written only by each player's `reportTime`: the clip time the view drew last, where a pause holds. */
+  readonly drawnTimes = new Map<string, number>();
+}
+
+const RuntimePlayersContext = createContext<RuntimePlayers | null>(null);
+RuntimePlayersContext.displayName = 'RuntimePlayersContext';
+
+/** The subtree's players play as the scene's calls say, as in a running game. */
+export function RuntimePlaybackScope({ children }: { children: ReactNode }) {
+  const players = useMemo(() => new RuntimePlayers(), []);
+  return <RuntimePlayersContext.Provider value={players}>{children}</RuntimePlayersContext.Provider>;
+}
+
+/** Null before any call or outside a running game, so the view's transport drives the player. */
+export function useRuntimeTransport(
+  scene: Scene | null,
+  playerPath: string | null
+): AnimationTransport | null {
+  const players = useContext(RuntimePlayersContext);
+  const path = scene && players ? playerPath : null;
+  const subscribe = useCallback(
+    (onChange: () => void) =>
+      scene && path !== null ? scene.observe(absolutePathOf(path), onChange) : subscribeToNothing(),
+    [scene, path]
+  );
+  const playback = useSyncExternalStore(subscribe, () =>
+    scene && path !== null ? scene.playback(path) : null
+  );
+
+  const registerPlayer = useCallback(
+    (registration: PlayerRegistration) => {
+      if (!players || path === null) return IGNORED;
+      players.registrations.set(path, registration);
+      return () => {
+        if (players.registrations.get(path) === registration) players.registrations.delete(path);
+      };
+    },
+    [players, path]
+  );
+
+  const reportTime = useCallback(
+    (time: number) => {
+      if (!scene || !players || path === null) return;
+      players.drawnTimes.set(path, time);
+      if (!playback?.isPlaying) return;
+      const registration = players.registrations.get(path);
+      const duration = registration?.durations[playback.animation];
+      if (duration !== undefined && !registration?.loops?.[playback.animation] && time >= duration)
+        scene.endPlayback(path, playback.seeks);
+    },
+    [scene, players, path, playback]
+  );
+
+  // Read once per playback, so a held pause or a resume starts where the view drew.
+  const startTime = useMemo(
+    () => (playback && path !== null ? startTimeOf(playback, players?.drawnTimes.get(path) ?? 0) : 0),
+    [playback, players, path]
+  );
+
+  return useMemo(() => {
+    if (!playback || playback.animation === '' || path === null) return null;
+    return {
+      activePath: path,
+      setActivePath: IGNORED,
+      clips: [],
+      selectedClip: playback.animation,
+      autoplayClip: null,
+      hasPlayer: true,
+      playState: (playback.isPlaying ? 'playing' : 'paused') satisfies PlayState,
+      time: startTime,
+      seeks: playback.seeks,
+      duration: 0,
+      playbackSpeed: playback.speed,
+      setPlaybackSpeed: IGNORED,
+      loopOverride: 'auto',
+      setLoopOverride: IGNORED,
+      registerPlayer,
+      play: IGNORED,
+      pause: IGNORED,
+      stop: IGNORED,
+      seek: IGNORED,
+      selectClip: IGNORED,
+      reportTime,
+    };
+  }, [playback, path, startTime, registerPlayer, reportTime]);
+}
+
+/** A start or a stop sets the start, and a pause, a resume or a kept pose holds where the view drew. */
+function startTimeOf({ playhead, isPoseKept, isPlaying }: PlaybackState, drawn: number): number {
+  if (playhead === 'start' && (isPlaying || !isPoseKept)) return 0;
+  return drawn;
+}
