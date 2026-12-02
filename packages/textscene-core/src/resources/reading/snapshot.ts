@@ -7,7 +7,7 @@
 
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
-import { sameData } from '../../utils/sameData';
+import { indexProperties, samePropertyStrings } from './propertyStrings';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
@@ -84,19 +84,27 @@ const sameSectionOf = perObject((_kind: ResourceKind<unknown>) => new SlotsByOwn
 
 // A new parse has new tables, so it can find the previous plain decode only by its strings.
 function weakDecodeSlots() {
-  const slots = new Map<string, WeakRef<Decoded>>();
+  const slots = new Map<string, Set<WeakRef<Decoded>>>();
   // A consumer can keep the Read or its value across a reparse.
   const observed = new WeakMap<object, Decoded>();
-  const expired = new FinalizationRegistry<string>((slot) => {
-    if (!slots.get(slot)?.deref()) slots.delete(slot);
+  const expired = new FinalizationRegistry<{ slot: string; ref: WeakRef<Decoded> }>(({ slot, ref }) => {
+    const refs = slots.get(slot);
+    if (refs?.delete(ref) && refs.size === 0) slots.delete(slot);
   });
   return {
     get: (slot: string) => slots.get(slot),
+    clear(slot: string) {
+      const refs = slots.get(slot);
+      if (!refs) return;
+      for (const ref of refs) expired.unregister(ref);
+      refs.clear();
+    },
     set(slot: string, entry: Decoded, ref = new WeakRef(entry)) {
-      const previous = slots.get(slot);
-      if (previous) expired.unregister(previous);
-      slots.set(slot, ref);
-      expired.register(entry, slot, ref);
+      let refs = slots.get(slot);
+      if (!refs) slots.set(slot, (refs = new Set()));
+      if (refs.has(ref)) return ref;
+      refs.add(ref);
+      expired.register(entry, { slot, ref }, ref);
       const { answer } = entry;
       if (answer.status === 'loaded') {
         observed.set(answer, entry);
@@ -107,6 +115,14 @@ function weakDecodeSlots() {
       return ref;
     },
   };
+}
+
+function* decodeCandidates(
+  candidates: Set<WeakRef<Decoded>> | undefined,
+  parsed: WeakRef<Decoded> | undefined
+) {
+  if (candidates) yield* candidates;
+  if (parsed && !candidates?.has(parsed)) yield parsed;
 }
 
 /** The loader's answer for each file path, undefined while it loads and null once it failed. */
@@ -278,15 +294,17 @@ function decoded<T>(
   const slot = `${held.type}|${located.key}|${held.isHeldLocally ? 'local' : 'shared'}`;
   const owned = slots?.get(slot);
   if (owned && stillHolds(owned, located, files, stack)) return owned.answer as Read<T>;
-  const prior = shared ? cache.shared?.get(slot) : undefined;
   const section = held.address === null ? sameSectionOf(kind) : undefined;
   const parsed = section?.get(held.properties)?.get(slot);
-  for (const ref of [prior, parsed === prior ? undefined : parsed]) {
-    const kept = ref?.deref();
-    if (!ref || !kept || kept === owned || !stillHolds(kept, located, files, stack)) continue;
+  let key: string | undefined;
+  const sharedSlot = () => (key ??= section ? `${slot}\0${indexProperties(held.properties).hash}` : slot);
+  const candidates = shared ? cache.shared?.get(sharedSlot()) : undefined;
+  for (const ref of decodeCandidates(candidates, parsed)) {
+    const kept = ref.deref();
+    if (!kept || kept === owned || !stillHolds(kept, located, files, stack)) continue;
     if (!isWholeFile) cache.owners.keep(located.resources, slot, kept);
-    if (ref !== prior) (cache.shared ??= weakDecodeSlots()).set(slot, kept, ref);
-    if (section && ref !== parsed) section.keep(held.properties, slot, ref);
+    if (ref === parsed) (cache.shared ??= weakDecodeSlots()).set(sharedSlot(), kept, ref);
+    else section?.keep(held.properties, slot, ref);
     return kept.answer as Read<T>;
   }
 
@@ -331,7 +349,8 @@ function decoded<T>(
   if (!isWholeFile || handsOnReference) cache.owners.keep(located.resources, slot, entry);
   else slots?.delete(slot);
   if (shared && !handsOnReference) {
-    const ref = (cache.shared ??= weakDecodeSlots()).set(slot, entry);
+    if (isWholeFile) cache.shared?.clear(slot);
+    const ref = (cache.shared ??= weakDecodeSlots()).set(sharedSlot(), entry);
     section?.keep(held.properties, slot, ref);
   }
   return answer;
@@ -366,7 +385,8 @@ function decodeOnce<T>(kind: ResourceKind<T>, held: HeldResource, follow: Follow
 function stillHolds(kept: Decoded, located: Located, files: FileSource, stack: readonly string[]): boolean {
   const { held } = located;
   const sameProperties =
-    held.address === null ? sameData(kept.properties, held.properties) : kept.properties === held.properties;
+    kept.properties === held.properties ||
+    (held.address === null && samePropertyStrings(kept.properties, held.properties));
   return sameProperties && kept.reads.every((read) => readAgain(files, located, read, stack) === read.answer);
 }
 
