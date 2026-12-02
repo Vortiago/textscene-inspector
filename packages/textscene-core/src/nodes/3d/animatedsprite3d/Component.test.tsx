@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import ReactThreeTestRenderer, { act } from '@react-three/test-renderer';
 import { describe, expect, it } from 'vitest';
+import { degToRad } from '../../../godot/math/math';
 import { parseTresFile } from '../../../parser/parsedResource';
 import { heading } from '../../../parser/testing/parserKit';
 import { subResource } from '../../../testing/subResource';
@@ -90,7 +91,7 @@ describe('<AnimatedSprite3D>', () => {
 
     const cubeRadius = 32;
     const frameMargin = 1.6;
-    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const halfFov = degToRad(camera.fov) / 2;
     expect(controls.target.toArray()).toEqual([0, 0, 0]);
     expect(camera.position.length()).toBeCloseTo((cubeRadius * frameMargin) / Math.tan(halfFov));
   });
@@ -108,7 +109,7 @@ describe('<AnimatedSprite3D>', () => {
 
     const quadHalfWidth = 16;
     const frameMargin = 1.6;
-    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2);
+    const halfFov = degToRad(camera.fov) / 2;
     expect(camera.position.length()).toBeCloseTo((quadHalfWidth * frameMargin) / Math.tan(halfFov));
   });
 
