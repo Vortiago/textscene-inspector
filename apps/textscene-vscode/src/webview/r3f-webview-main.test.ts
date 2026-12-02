@@ -25,6 +25,7 @@ interface FakeScene {
 interface CapturedShellProps {
   panelId?: string;
   scene?: FakeScene;
+  project?: string;
   initialViewportMode?: '2D' | '3D' | undefined;
   onNodeReveal?: (path: string, name: string) => void;
   onCaptureStateChange?: (state: PreviewCaptureState) => void;
@@ -254,6 +255,18 @@ describe('loadTscn handling', () => {
     dispatch({ type: 'loadTscn', content: '', scenePath: null });
 
     await waitFor(() => sceneText() === '');
+  });
+
+  it('passes the project when a named scene first loads with zero bytes', async () => {
+    await mountFresh();
+    expect(sceneText()).toBeNull();
+    expect(captured.shellProps?.project).toBeUndefined();
+
+    const project = 'file:///workspace/example';
+    dispatch({ type: 'loadTscn', content: '', scenePath: 'res://empty.tscn', project });
+    await waitFor(() => sceneText() === '' && captured.shellProps?.project === project);
+
+    expect(captured.shellProps?.scene?.rootScenePath).toBe('res://empty.tscn');
   });
 
   it('sets the full scene text on the scene it opened', async () => {
