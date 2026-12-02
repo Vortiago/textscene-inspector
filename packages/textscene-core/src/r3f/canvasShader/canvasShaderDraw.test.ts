@@ -561,6 +561,24 @@ describe('canvasShaderDraw lighting', () => {
     expect(item.draw('quad').textures.get('atlas_texture')!.value).not.toBe(placeholder);
   });
 
+  it('binds the shadow atlas as the light block binds, once every texture node of the draw has updated', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    const shadowAtlas = item.draw('quad').textures.get('shadow_atlas_texture')!;
+    const placeholder = shadowAtlas.value;
+    const lighting = lightingOf();
+    const texture = new THREE.Texture();
+    vi.spyOn(lighting.rows.shadows, 'atlasRead', 'get').mockImplementation(() => ({ texture, size: 2048 }));
+    draw.setLighting(lighting);
+    const frame = nodeFrameOf(draw.object);
+
+    item.draw('quad').drawHooks.run(frame);
+    const inHooks = shadowAtlas.value;
+    item.draw('quad').uniformBlocks.get('light_array')!.node.wordsOf(frame);
+
+    expect([inHooks, shadowAtlas.value]).toEqual([placeholder, texture]);
+  });
+
   it('binds no shadow atlas once no light casts, as the last one may be disposed', () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);

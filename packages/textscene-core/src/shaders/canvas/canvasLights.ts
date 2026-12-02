@@ -320,11 +320,13 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   // A hook, not `wordsOf`: the frame writes `canvas_data`, which must hold before any block binds.
   draw.drawHooks.add((nodeFrame) => {
     lights = framesOf(nodeFrame);
-    if (!lights) return;
-    writeBindings(LIGHT_BINDINGS, draw.uniforms, lights);
-    if (atlas && noAtlas) atlas.value = lights.shadowAtlas.texture ?? noAtlas;
+    if (lights) writeBindings(LIGHT_BINDINGS, draw.uniforms, lights);
   });
-  block.readEachDraw(() => lights?.block ?? null);
+  // At the bind, not in the hook: a texture node that updated before the hook keeps the old atlas.
+  block.readEachDraw(() => {
+    if (lights && atlas && noAtlas) atlas.value = lights.shadowAtlas.texture ?? noAtlas;
+    return lights?.block ?? null;
+  });
 }
 
 /** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */
