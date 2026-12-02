@@ -92,10 +92,13 @@ describe('checkWebFirstPaint', () => {
     dist = mkdtempSync(join(tmpdir(), 'first-paint-'));
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
+    // A shell that exports the record path would otherwise take these fake sizes.
+    vi.stubEnv('BUNDLE_SIZES_FILE', '');
   });
   afterEach(() => {
     rmSync(dist, { recursive: true, force: true });
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   function writeBuild(graph, scriptBytes) {

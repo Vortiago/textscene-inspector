@@ -27,7 +27,7 @@ const signed = (n) => (n > 0 ? `+${bytes(n)}` : bytes(n));
 export function bundleSizeComment(head, base, baseRef) {
   // Known names only: a fork's run writes the measures, and a name becomes comment text.
   const names = Object.keys(TITLES).filter(
-    (name) => Number.isInteger(head.sizes[name]) && Number.isInteger(head.budgets?.[name])
+    (name) => Number.isInteger(head?.sizes?.[name]) && Number.isInteger(head?.budgets?.[name])
   );
   const grows = base !== null && names.some((name) => head.sizes[name] > (base.sizes[name] ?? Infinity));
   const raised = base !== null && names.some((name) => isRaised(head.budgets[name], base.budgets[name]));
