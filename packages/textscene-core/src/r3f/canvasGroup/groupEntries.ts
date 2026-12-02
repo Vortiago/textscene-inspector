@@ -52,6 +52,8 @@ export interface ClippingEntry extends GroupBase {
   readonly buffer: THREE.WebGLRenderTarget;
   /** Whether the owner's shader reads `buffer`. A CanvasItemMaterial on a CLIP_ONLY owner replaces it. */
   readonly readsBuffer: boolean;
+  /** Whether Godot gives the owner draw commands that the previewer does not draw, which keep its group. */
+  readonly hasUndrawnCommands: boolean;
 }
 
 /** What a mounted group hands the pass of its canvas. */

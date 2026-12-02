@@ -11,7 +11,7 @@ import { copyTexels, wholeTexels } from '../texelCopy';
 import { collects, drawOrderOf, isOwnKey, type DrawStep, type InertOwner } from './groupWindow';
 import type { TexelRegion } from './groupRegion';
 import type { CanvasFrameTarget, ClippingEntry, CompositeEntry } from './groupEntries';
-import type { KeyedScene } from './keyedScene';
+import { windowRootOf, type KeyedScene } from './keyedScene';
 
 /** Runs `draw` with the scene's matrices as they are: only layers change between the buffer draws. */
 export function withFrozenMatrices(scene: THREE.Object3D, draw: () => void): void {
@@ -47,26 +47,22 @@ export function fillBuffer(
     draw: () =>
       drawOffscreen(gl, () => {
         gl.clear(true, true, true);
+        const rootAt = windowRootOf(keyed, window);
         for (const step of drawOrderOf((key) => collects(window, key), window.from, window.to, inertOwners))
-          drawGroupKeys(gl, { keyed, scene, camera }, window.own, step);
+          drawGroupKeys(gl, { keyed, scene, camera }, rootAt, step);
       }),
   });
 }
 
-/**
- * Draws the keys `inKeys` admits among the items of the group at `own`. They are the descendants of
- * its canvas item, so the render walks that subtree and not the whole scene. A group with no object
- * of its own draws through the whole scene.
- */
+/** Draws the keys `step` admits under the object at `rootAt`, or across the whole scene for undefined. */
 function drawGroupKeys(
   gl: THREE.WebGLRenderer,
   { keyed, scene, camera }: { keyed: KeyedScene; scene: THREE.Object3D; camera: THREE.Camera },
-  own: number,
+  rootAt: number | undefined,
   step: DrawStep
 ): void {
-  const at = keyed.groupAt.get(own);
-  const root = at === undefined ? scene : keyed.objects[at]!;
-  const range = at === undefined ? undefined : { start: at, end: keyed.ends[at]! };
+  const root = rootAt === undefined ? scene : keyed.objects[rootAt]!;
+  const range = rootAt === undefined ? undefined : { start: rootAt, end: keyed.ends[rootAt]! };
   // three updates the matrices of the root it renders unless that root's own flag is off.
   withFrozenMatrices(root, () => drawKeyedObjects(keyed, step, () => gl.render(root, camera), range));
 }
@@ -97,8 +93,9 @@ export function fillClipBuffer(
   drawOffscreen(gl, () => copyTexels(gl, frame.texture, buffer, wholeTexels(frame.width, frame.height)));
   // The owner draws before every child, behind-parent children included
   // (`renderer_canvas_render_rd.cpp:822-828` queues it ahead of the group's items).
+  const rootAt = windowRootOf(keyed, window);
   const drawKeys = (step: DrawStep) =>
-    drawOffscreen(gl, () => drawGroupKeys(gl, { keyed, scene, camera }, window.own, step));
+    drawOffscreen(gl, () => drawGroupKeys(gl, { keyed, scene, camera }, rootAt, step));
   renderToOffscreenTarget(gl, {
     target: buffer,
     clearColor: BLACK,

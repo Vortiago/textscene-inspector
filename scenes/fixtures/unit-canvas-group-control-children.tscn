@@ -1,0 +1,25 @@
+; The one variable: Control children of a CanvasGroup. Their objects mount outside the group's, and
+; Godot still composites them with the group's `self_modulate`. No other golden groups Controls.
+
+[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+
+[node name="Group" type="CanvasGroup" parent="."]
+position = Vector2(40, 40)
+self_modulate = Color(1, 0.6, 0.4, 0.8)
+fit_margin = 3.0
+
+[node name="A" type="ColorRect" parent="Group"]
+offset_left = 4.0
+offset_top = 4.0
+offset_right = 136.0
+offset_bottom = 110.0
+color = Color(0.9, 0.2, 0.1, 1)
+
+[node name="B" type="ColorRect" parent="Group"]
+offset_left = 80.0
+offset_top = 56.0
+offset_right = 208.0
+offset_bottom = 168.0
+color = Color(0.1, 0.4, 0.9, 0.7)

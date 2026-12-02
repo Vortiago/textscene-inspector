@@ -38,10 +38,7 @@ export interface InertClips {
   holdingChildItems: ReadonlySet<ClippingEntry>;
 }
 
-/**
- * The clipping groups whose owner draws no pixel. Godot attaches no group to an item with no
- * commands (`renderer_canvas_cull.cpp:476`), so its children draw as they would without it.
- */
+/** The clipping groups whose owner has no commands, drawn or undrawn (`renderer_canvas_cull.cpp:462`). */
 export function clipGroupsDrawingNothing(
   entries: ReadonlySet<CanvasGroupEntry>,
   { keys, boxes, isChildItem }: KeyedScene
@@ -58,7 +55,8 @@ export function clipGroupsDrawingNothing(
     const owner = ownerOfKey(byOwn, keys[i]!);
     if (owner) (isChildItem[i] ? holdingChildItems : draws).add(owner);
   }
-  return { inert: clipping.filter((group) => !draws.has(group)), holdingChildItems };
+  const isInert = (group: ClippingEntry) => !draws.has(group) && !group.hasUndrawnCommands;
+  return { inert: clipping.filter(isInert), holdingChildItems };
 }
 
 /** The group whose own slot holds `key`, among `byOwn`, which are sorted by `window.own`. */

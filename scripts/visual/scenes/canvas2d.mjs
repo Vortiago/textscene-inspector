@@ -479,6 +479,14 @@ export const CANVAS_2D_SCENES = [
   { name: 'clip-children-no-commands', file: 'unit-clip-children-no-commands.tscn', mode: '2d' },
   // The one variable: a TileMapLayer clip owner, which has no group. 0 px over 2/255 from Godot 4.6.3.
   { name: 'clip-children-tile-map-layer', file: 'unit-clip-children-tile-map-layer.tscn', mode: '2d' },
+  // The one variable: a GPUParticles2D clip owner with no particle keeps its group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-gpu-particles-2d', file: 'unit-clip-children-gpu-particles-2d.tscn', mode: '2d' },
+  // The one variable: a Node2D child of a Control clip owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-control-node2d-child', file: 'unit-clip-children-control-node2d-child.tscn', mode: '2d' },
+  // The one variable: a Control child of a Node2D clip owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-node2d-control-child', file: 'unit-clip-children-node2d-control-child.tscn', mode: '2d' },
+  // The one variable: Control children of a CanvasGroup. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-control-children', file: 'unit-canvas-group-control-children.tscn', mode: '2d' },
   // Nested inert owners draw the behind child once: the red square blends once, so (110,110) is (165,38,38), not doubled.
   { name: 'clip-children-nested-inert', file: 'unit-clip-children-nested-inert.tscn', mode: '2d' },
   // A nested inert owner's behind child draws before its regular child: (150,150) is green over red, (110,110) red.

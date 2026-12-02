@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { canvasKeyOf, type KeyedObjects } from '../canvasKeyWindow';
 import { isNodeIcon } from '../editorHelpers';
 import { isDrawable } from '../drawable';
-import { collects } from './groupWindow';
+import { collects, type CanvasGroupWindow } from './groupWindow';
 import { worldBox } from './groupRegion';
 import type { CanvasGroupEntry } from './groupEntries';
 
@@ -127,4 +127,22 @@ export function drawnBoxes(
     for (const group of groups) if (collects(group.window, keys[i]!)) drawn.get(group)!.push(box);
   }
   return drawn;
+}
+
+/** The object whose subtree holds every drawable of `window`, or undefined for the whole scene. */
+export function windowRootOf(
+  { objects, keys, ends, minKeys, maxKeys, groupAt }: KeyedScene,
+  window: CanvasGroupWindow
+): number | undefined {
+  const at = groupAt.get(window.own);
+  if (at === undefined) return undefined;
+  for (let i = 0; i < objects.length;) {
+    if (i === at || maxKeys[i]! < window.from || minKeys[i]! >= window.to) {
+      i = ends[i]!;
+      continue;
+    }
+    if (isDrawable(objects[i]!) && keys[i]! < window.to && keys[i]! >= window.from) return undefined;
+    i++;
+  }
+  return at;
 }

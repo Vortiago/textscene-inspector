@@ -79,6 +79,13 @@ and the outer group composites both.
 A y-sorted CanvasGroup groups nothing, so its children draw as a Node2D's would. A group under a
 y-sorted parent composites as usual.
 
+## Control children
+
+<!-- compare: image=unit-canvas-group-control-children status=done fixture=unit-canvas-group-control-children.tscn -->
+
+Control children draw into the group's buffer as Node2D children do, and composite with the group's
+`self_modulate`.
+
 ## Known limitations
 
 - **Mipmaps missing** With `use_mipmaps`, a group shader reads level 0 at every LOD: the buffer has
