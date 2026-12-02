@@ -19,7 +19,7 @@ import type { CachedFile } from '../useLoadedFiles';
 import type { ResourceLoader } from '../ResourceLoader';
 import type { ResourceSnapshot } from './read';
 import { snapshotOver } from './snapshot';
-import { subscribeToNothing } from '../../utils/subscribeToNothing';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 
 export interface SnapshotSource {
   /** The same snapshot until a read it recorded would answer differently. */

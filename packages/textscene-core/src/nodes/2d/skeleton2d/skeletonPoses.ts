@@ -4,7 +4,7 @@
  */
 
 import type * as THREE from 'three';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { Skeleton2DPose } from './skeletonPose.js';
 
 /** One table for each node-object registry, which is one preview. Written only by {@link mountSkeleton2DPose}. */

@@ -11,7 +11,7 @@ import { enumOr, floatOr, intOr, vec2Or, parseHeadingIndex } from '../../../pars
 import { TRANSFORM2D_SLOT_RE, matchedFloat, allFinite } from '../../../godot/variant/number.js';
 import { degToRad } from '../../../godot/math/math.js';
 import { transform2DDecompose, type Transform2DColumns } from '../../../godot/math/transform2d.js';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { Node2DProperties } from './types';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import type { Vector2 } from '../../../godot/math/vector.js';

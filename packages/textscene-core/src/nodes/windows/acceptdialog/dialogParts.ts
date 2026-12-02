@@ -26,7 +26,7 @@ import {
   type InternalControlsFn,
 } from '../../../r3f/controls/native/internalControls';
 import { requiredThemeItem } from '../../../r3f/controls/native/themeItems';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import type { ResolvedStyleBox } from '../../../r3f/controls/native/parseStyleBox';
 import type { ButtonProperties } from '../../2d/ui/button/types';
 import type { LabelProperties } from '../../2d/ui/label/types';

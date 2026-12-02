@@ -17,7 +17,7 @@ import {
   skyUpdateMode,
   type SkyUpdatePlan,
 } from '../../godot/rendering/environment/skyRadianceUpdate';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import { SkyRadiance } from './skyRadiance';
 import type { SkyBackground } from './skyBackground';

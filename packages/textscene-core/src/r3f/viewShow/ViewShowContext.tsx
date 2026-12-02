@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useIsEditorHint } from '../contexts/EditorHintContext.js';
 import { useByValue } from '../hooks/useByValue.js';
 import { sameData } from '../../utils/sameData.js';
-import { DEFAULT_SHOW, RUNNING_GAME_SHOW, withShown, type ViewShow } from './viewShow.js';
+import { DEFAULT_SHOW, RUNNING_GAME_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
 
 const ViewShowContext = createContext<ViewShow>(DEFAULT_SHOW);
 ViewShowContext.displayName = 'ViewShowContext';

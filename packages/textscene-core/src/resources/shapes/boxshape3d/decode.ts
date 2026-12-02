@@ -6,7 +6,7 @@
  * default rather than a per-component clamp Godot never stores.
  */
 
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { nonNegativeSizeOr } from '../../../parser/valueParsers';
 import { parseVector3 } from '../../../parser/vectors';
 import type { BoxShape3DProperties } from './types';

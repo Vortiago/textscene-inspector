@@ -7,14 +7,14 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import type * as THREE from 'three';
 
-import * as logger from '../../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext.js';
 import { useViewportPassCycle } from '../../../r3f/contexts/ViewportPassRegistryContext.js';
 import { useViewportTexture } from '../../../r3f/contexts/ViewportTextureContext.js';
 import { useLocalScene } from '../../../r3f/useUniqueNames.js';
 import { viewportTextureRegistryKey } from '../../../r3f/viewportTexturePath.js';
 import { unclaimedUniqueNames } from '../../../godot/string/nodePath.js';
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 
 /**
  * Which of a target's two views a consumer samples, as Godot's consumer picks it: a canvas item

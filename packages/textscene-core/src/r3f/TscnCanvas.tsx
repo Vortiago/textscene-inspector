@@ -14,14 +14,14 @@ import { TscnSceneProvider } from './TscnSceneProvider.js';
 import type { Scene } from '../scene/openScene.js';
 import type { ViewportMode } from './viewportMode.js';
 import { ViewShowProvider } from './viewShow/ViewShowContext.js';
-import type { ViewShow } from './viewShow/viewShow.js';
+import type { ViewShow } from '@textscene/utils/viewShow';
 import { ViewportActionsProvider } from './contexts/ViewportActionsContext.js';
 import { HostSelection, type HostSelectionProps } from './hostSelection/HostSelection.js';
 import { useViewStatusStore, ViewStatusScope } from './viewStatus/ViewStatusContext.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import { StatusChangeReporter } from './viewStatus/StatusChangeReporter.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { withEditorCamera, type EditorViewAnswers } from './editorView/editorCamera/editorCameras.js';
+import { withEditorView, type EditorViewAnswers } from './editorView/editorCamera/editorCameras.js';
 import { EditorCamerasScope, useEditorCameras } from './editorView/editorCamera/EditorCamerasContext.js';
 import { Editor2DStage, EditorCanvas } from './editorView/EditorStages.js';
 
@@ -31,8 +31,8 @@ export type CanvasView = ViewAnswers & EditorViewAnswers;
 const GameView = lazy(() => import('./gameView/GameView.js').then((m) => ({ default: m.GameView })));
 
 export interface TscnCanvasProps extends Omit<HostSelectionProps, 'children'> {
-  /** The scene `openScene` gave. The entry requires it. Without it, the shell's view reads its provider. */
-  scene?: Scene;
+  /** The scene `openScene` gave. Every view of it shares its parse and its resource loader. */
+  scene: Scene;
   /** `3D` by default. A change replaces the stage, so one canvas is live. */
   mode?: ViewportMode;
   /** `false` draws only the frames a load, a settle or a capture needs. Without it, the host decides. */
@@ -78,7 +78,7 @@ export function TscnCanvas({
       {view}
     </HostSelection>
   );
-  return scene ? <TscnSceneProvider scene={scene}>{stage}</TscnSceneProvider> : stage;
+  return <TscnSceneProvider scene={scene}>{stage}</TscnSceneProvider>;
 }
 
 type ViewProps = Pick<
@@ -132,7 +132,7 @@ function ViewRef({ viewRef, mode, camera }: { viewRef: Ref<CanvasView> } & ViewR
     if (!ending.current) throw new Error('expected the view to mount before its ref, got no mount');
     // A new handle per mode, so a holder renders again with the camera the mode draws through.
     const drawn = () => mode;
-    return withEditorCamera(
+    return withEditorView(
       viewAnswers({ scene, store, ending: ending.current.signal, lookedThrough }),
       cameras,
       drawn

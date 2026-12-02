@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
-import { fileBytes } from '../resources/testing/fileBytes';
+import { fileBytes } from '@textscene/dev-kit';
 import { openScene, type Scene } from './openScene';
 
 const MESHES = join(import.meta.dirname, '../../../../scenes/fixtures/meshes');

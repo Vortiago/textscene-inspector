@@ -16,7 +16,7 @@ import { defaultThemeAt, type DefaultTheme } from '../../../godot/scene/defaultT
 import type { CacheSource } from '../../../r3f/cacheSources';
 import type { ThemeResource } from '../../styles/theme/types';
 import type { FontResource } from './types';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { FONT_FILES } from '../../fileKinds';
 import type { Read, ResourceSnapshot } from '../../reading/read';
 

@@ -1,9 +1,52 @@
-/**
- * The `@textscene/core/godot` package export: the engine facts an app reads. Core imports each fact
- * from its file under a group, so this barrel re-exports only what an app imports through it
- * (`packageExports.test.ts`).
- */
-
 export { PROJECT_FILE_NAME, PROJECT_FILE_PATH } from './project/project.js';
 export { SCAN_STOP_FILES, isScannedPath } from './project/editorScan.js';
 export { importSidecarPath, isGodotTextResourcePath } from './project/resourceFormats.js';
+export { PlaybackType } from './audio/audioServer.js';
+export { indexedKeyRegex, visitIndexedKeys } from './classdb/indexedKey.js';
+export { HORIZONTAL_ALIGNMENT_NAMES, VERTICAL_ALIGNMENT_NAMES } from './math/alignment.js';
+export { radToDeg } from './math/math.js';
+export { VECTOR3_AXIS_NAMES } from './math/vector3Axis.js';
+export { NOTHING_YIELDED, previewYieldOf, type ScenePreviewYield } from './project/editorPreviewYield.js';
+export { DIRECTIONAL_SHADOW_MODE_NAMES } from './rendering/lights/directionalShadow.js';
+export { AlphaCutMode } from './rendering/materials/alphaCut.js';
+export { BillboardMode } from './rendering/materials/billboardMode.js';
+export { SHADOW_CASTING_SETTING_NAMES } from './rendering/rendering.js';
+export {
+  ANIMATION_CALLBACK_MODE_DISCRETE_HINT_NAMES,
+  ANIMATION_CALLBACK_MODE_METHOD_HINT_NAMES,
+  ANIMATION_CALLBACK_MODE_PROCESS_HINT_NAMES,
+} from './scene/animation.js';
+export { AttenuationModel, DopplerTracking } from './scene/audio.js';
+export { Camera2DAnchorMode } from './scene/camera2d.js';
+export {
+  CAMERA_3D_KEEP_ASPECT_HINT_NAMES,
+  CAMERA_3D_PROJECTION_HINT_NAMES,
+  Camera3DKeepAspect,
+  Camera3DProjectionType,
+} from './scene/camera3d.js';
+export { CANVAS_ITEM_CLIP_CHILDREN_MODE_NAMES, CanvasItemClipChildrenMode } from './scene/canvasItem.js';
+export { PARAM_SLOTS } from './scene/cpuParticles.js';
+export {
+  LIGHT_3D_BAKE_MODE_NAMES,
+  LIGHT_3D_DEFAULTS,
+  OMNI_LIGHT_3D_SHADOW_MODE_NAMES,
+} from './scene/light.js';
+export { LIGHT_2D_BLEND_MODE_NAMES, LIGHT_2D_SHADOW_FILTER_HINT_NAMES } from './scene/light2d.js';
+export {
+  CPU_PARTICLES_2D_DRAW_ORDER_HINT_NAMES,
+  CPU_PARTICLES_2D_EMISSION_SHAPE_HINT_NAMES,
+  CPUParticles2DEmissionShape,
+} from './scene/particles2d.js';
+export { ROOT_WINDOW_PATH } from './scene/window.js';
+export { relPathTo } from './string/nodePath.js';
+export { stringToInt } from './string/string.js';
+export { AUTOWRAP_MODE_NAMES } from './text/textServerEnums.js';
+export { variantValueOfPrimitive } from './variant/primitiveValue.js';
+export { strToVar } from './variant/strToVar.js';
+export { VARIANT_TYPE } from './variant/variantType.js';
+export {
+  componentsOf,
+  isPackedNumberType,
+  type PackedNumberType,
+  type VariantValue,
+} from './variant/variantValue.js';

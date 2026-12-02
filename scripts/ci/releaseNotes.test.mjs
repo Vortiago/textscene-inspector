@@ -17,26 +17,43 @@ const fix = { type: 'fix', description: 'stop at a scene that instances itself (
 
 describe('releaseSources', () => {
   it('lists the package directory first, then the packages it bundles', () => {
-    expect(releaseSources('linter')).toEqual(['apps/textscene-linter', 'packages/textscene-core']);
+    expect(releaseSources('linter')).toEqual([
+      'apps/textscene-linter',
+      'packages/textscene-core',
+      'packages/textscene-utils',
+    ]);
   });
 
-  it('lists core for the parser package, which bundles it', () => {
-    expect(releaseSources('tscn')).toEqual(['apps/textscene-tscn', 'packages/textscene-core']);
+  it('lists core and utils for the parser package, which bundles them', () => {
+    expect(releaseSources('tscn')).toEqual([
+      'apps/textscene-tscn',
+      'packages/textscene-core',
+      'packages/textscene-utils',
+    ]);
   });
 
-  it('lists core for the renderer package, which bundles it', () => {
-    expect(releaseSources('renderer')).toEqual(['apps/textscene-renderer', 'packages/textscene-core']);
+  it('lists core and utils for the renderer package, which bundles them', () => {
+    expect(releaseSources('renderer')).toEqual([
+      'apps/textscene-renderer',
+      'packages/textscene-core',
+      'packages/textscene-utils',
+    ]);
   });
 
-  it('lists core for the shader package, which bundles it', () => {
+  it('lists core and utils for the shader package, which bundles them', () => {
     expect(releaseSources('shaders')).toEqual([
       'apps/textscene-three-godot-shaders',
       'packages/textscene-core',
+      'packages/textscene-utils',
     ]);
   });
 
   it('includes the web previewer in the extension release, which ships its build', () => {
     expect(releaseSources('vscode')).toContain('apps/textscene-web');
+  });
+
+  it('includes the previewer package in the extension release, which bundles the shell', () => {
+    expect(releaseSources('vscode')).toContain('packages/textscene-previewer');
   });
 });
 

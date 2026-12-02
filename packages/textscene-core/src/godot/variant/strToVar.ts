@@ -8,188 +8,18 @@ import {
   type ResourceReference,
   type VariantValue,
 } from './variantValue.js';
-import { DEFAULT_COLOR, htmlColor } from '../math/color.js';
+import { GodotError, ParseError, refusalOf } from './parseError.js';
+import {
+  EXPECTED_TAG_OPEN,
+  expectedValue,
+  Tokens,
+  UNTERMINATED_STRING,
+  VALUE_STARTS,
+  type GodotStream,
+  type Token,
+} from './tokens.js';
 
 const T = VARIANT_TYPE;
-
-type Token =
-  | { kind: 'curlyOpen' | 'curlyClose' | 'bracketOpen' | 'bracketClose' | 'parenOpen' | 'parenClose' }
-  | { kind: 'colon' | 'comma' | 'period' | 'equal' | 'eof' }
-  | { kind: 'identifier'; text: string }
-  | { kind: 'string' | 'stringName'; text: string }
-  | { kind: 'number'; value: number; isFloat: boolean }
-  | { kind: 'color'; value: readonly number[] };
-
-/** A parse error, with Godot's own message. */
-class ParseError extends Error {}
-
-const PUNCTUATION: Readonly<Record<string, Token['kind']>> = {
-  '{': 'curlyOpen',
-  '}': 'curlyClose',
-  '[': 'bracketOpen',
-  ']': 'bracketClose',
-  '(': 'parenOpen',
-  ')': 'parenClose',
-  ':': 'colon',
-  ',': 'comma',
-  '.': 'period',
-  '=': 'equal',
-};
-
-const ESCAPES: Readonly<Record<string, number>> = { b: 8, t: 9, n: 10, f: 12, r: 13 };
-
-const isDigit = (c: string) => c >= '0' && c <= '9';
-const isHexDigit = (c: string) => /^[0-9a-fA-F]$/.test(c);
-const isIdentifierStart = (c: string) => /^[A-Za-z_]$/.test(c);
-
-/** The int64 a `String::to_int` reads, clamped at the ends as Godot's overflow check returns them. */
-function int64Of(text: string): number {
-  const value = BigInt(text);
-  const max = 2n ** 63n - 1n;
-  const min = -(2n ** 63n);
-  return Number(value > max ? max : value < min ? min : value);
-}
-
-/** One token at a time over `text`, as `get_token` reads a stream. */
-class Tokens {
-  private at = 0;
-
-  constructor(private readonly text: string) {}
-
-  private char(): string {
-    return this.text[this.at++] ?? '';
-  }
-
-  next(): Token {
-    for (;;) {
-      const c = this.char();
-      if (c === '') return { kind: 'eof' };
-      const punctuation = PUNCTUATION[c];
-      if (punctuation) return { kind: punctuation } as Token;
-      if (c === ';') {
-        this.skipComment();
-        continue;
-      }
-      if (c === '#') return this.color();
-      if (c === '&' || c === '@') {
-        if (this.char() !== '"') throw new ParseError(`Expected '"' after '&'`);
-        return { kind: 'stringName', text: this.quoted() };
-      }
-      if (c === '"') return { kind: 'string', text: this.quoted() };
-      if (c.charCodeAt(0) <= 32) continue;
-      return this.word(c);
-    }
-  }
-
-  private skipComment(): void {
-    while (this.at < this.text.length && this.char() !== '\n');
-  }
-
-  private color(): Token {
-    let html = '';
-    while (this.at < this.text.length && isHexDigit(this.text[this.at]!)) html += this.char();
-    // A colour that runs to the end of the text reads as the end: `variant_parser.cpp:246-248`.
-    if (this.at >= this.text.length) return { kind: 'eof' };
-    const { r, g, b, a } = htmlColor(`#${html}`) ?? DEFAULT_COLOR;
-    return { kind: 'color', value: [r, g, b, a].map(Math.fround) };
-  }
-
-  /** The body of a string after its opening quote, escapes read (`variant_parser.cpp:276-385`). */
-  private quoted(): string {
-    let text = '';
-    let lead = 0;
-    for (;;) {
-      const c = this.char();
-      if (c === '') throw new ParseError('Unterminated string');
-      if (c === '"') break;
-      if (c !== '\\') {
-        if (lead) throw new ParseError('Invalid UTF-16 sequence in string, unpaired lead surrogate');
-        text += c;
-        continue;
-      }
-      const code = this.escaped();
-      if ((code & 0xfffffc00) === 0xd800) {
-        if (lead) throw new ParseError('Invalid UTF-16 sequence in string, unpaired lead surrogate');
-        lead = code;
-        continue;
-      }
-      if ((code & 0xfffffc00) === 0xdc00) {
-        if (!lead) throw new ParseError('Invalid UTF-16 sequence in string, unpaired trail surrogate');
-        text += String.fromCodePoint((lead << 10) + code - ((0xd800 << 10) + 0xdc00 - 0x10000));
-        lead = 0;
-        continue;
-      }
-      if (lead) throw new ParseError('Invalid UTF-16 sequence in string, unpaired lead surrogate');
-      text += String.fromCodePoint(code);
-    }
-    if (lead) throw new ParseError('Invalid UTF-16 sequence in string, unpaired lead surrogate');
-    return text;
-  }
-
-  private escaped(): number {
-    const next = this.char();
-    if (next === '') throw new ParseError('Unterminated string');
-    if (next !== 'u' && next !== 'U') return ESCAPES[next] ?? next.codePointAt(0)!;
-    let code = 0;
-    for (let i = 0; i < (next === 'U' ? 6 : 4); i++) {
-      const digit = this.char();
-      if (digit === '') throw new ParseError('Unterminated string');
-      if (!isHexDigit(digit)) throw new ParseError('Malformed hex constant in string');
-      code = code * 16 + Number.parseInt(digit, 16);
-    }
-    return code;
-  }
-
-  private word(first: string): Token {
-    let text = '';
-    let c = first;
-    if (c === '-') {
-      text = '-';
-      c = this.char();
-    }
-    if (isDigit(c)) return this.number(text, c);
-    if (!isIdentifierStart(c)) throw new ParseError('Unexpected character');
-    while (isIdentifierStart(c) || (text.length > 0 && text !== '-' && isDigit(c))) {
-      text += c;
-      c = this.char();
-    }
-    this.unread(c);
-    return { kind: 'identifier', text };
-  }
-
-  /** `variant_parser.cpp:412-482`. */
-  private number(sign: string, first: string): Token {
-    let text = sign;
-    let c = first;
-    let reading: 'int' | 'dec' | 'exp' = 'int';
-    let isFloat = false;
-    let hasExpSign = false;
-    let hasExpDigit = false;
-    for (;;) {
-      if (reading === 'int' && !isDigit(c)) {
-        if (c === '.') reading = 'dec';
-        else if (c === 'e' || c === 'E') reading = 'exp';
-        else break;
-        isFloat = true;
-      } else if (reading === 'dec' && !isDigit(c)) {
-        if (c === 'e' || c === 'E') reading = 'exp';
-        else break;
-      } else if (reading === 'exp') {
-        if (isDigit(c)) hasExpDigit = true;
-        else if ((c === '-' || c === '+') && !hasExpSign && !hasExpDigit) hasExpSign = true;
-        else break;
-      }
-      text += c;
-      c = this.char();
-    }
-    this.unread(c);
-    return { kind: 'number', value: isFloat ? Number.parseFloat(text) : int64Of(text), isFloat };
-  }
-
-  private unread(c: string): void {
-    if (c !== '') this.at--;
-  }
-}
 
 /** `stor_fix`: the identifiers a number slot reads as a number, or undefined. */
 function namedNumber(text: string): number | undefined {
@@ -307,9 +137,14 @@ export interface VariantReading {
   readonly classExists?: (className: string) => boolean;
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
+  /** The stream the text comes from. Absent reads it as a file's. */
+  readonly stream?: GodotStream;
 }
 
-class ValueReader {
+/** The calls a type argument may be, naming a script. A bare `Resource` before `]` or `,` is the class. */
+const SCRIPT_TYPE_CALLS = new Set(['Resource', 'SubResource', 'ExtResource']);
+
+export class ValueReader {
   private readonly classExists: (className: string) => boolean;
 
   constructor(
@@ -342,7 +177,7 @@ class ValueReader {
       case 'color':
         return { type: T.COLOR, value: token.value };
       default:
-        throw new ParseError(`Expected value, got '${token.kind}'`);
+        throw new ParseError(expectedValue(token.kind));
     }
   }
 
@@ -480,8 +315,7 @@ class ValueReader {
     this.expect('comma', "Expected ',' after object type");
     const properties: [string, VariantValue][] = [];
     for (let needsComma = false; ;) {
-      const token = this.tokens.next();
-      if (token.kind === 'eof') throw new ParseError('Unexpected EOF while parsing Object()');
+      const token = this.containerToken('Object()');
       if (token.kind === 'parenClose') return { type: T.OBJECT, className: type.text, properties };
       if (needsComma) {
         if (token.kind !== 'comma') throw new ParseError("Expected '}' or ','");
@@ -489,8 +323,8 @@ class ValueReader {
         continue;
       }
       if (token.kind !== 'string') throw new ParseError('Expected property name as string');
-      this.expect('colon', "Expected ':'");
-      properties.push([token.text, this.value(this.tokens.next())]);
+      this.expectChecked('colon', "Expected ':'");
+      properties.push([token.text, this.value(this.checkedToken())]);
       needsComma = true;
     }
   }
@@ -541,22 +375,29 @@ class ValueReader {
     if (token.kind !== 'identifier') throw new ParseError('Expected type identifier');
     const builtin = BUILTIN_TYPES.get(token.text);
     if (builtin !== undefined) return { builtin };
+    if (SCRIPT_TYPE_CALLS.has(token.text) && this.tokens.opensParen()) return this.scriptType(token);
     return this.classExists(token.text) ? { className: token.text } : undefined;
   }
 
+  /** A script type argument read as its value (:1216-1240), untyped: no script names its class here. */
+  private scriptType(call: Token): undefined {
+    this.value(call);
+    return undefined;
+  }
+
   private typedArray(): VariantValue {
-    this.expect('bracketOpen', "Expected '['");
+    this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const elementType = this.containerType();
     this.expect('bracketClose', "Expected ']'");
     this.expect('parenOpen', "Expected '('");
-    this.expect('bracketOpen', "Expected '['");
+    this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const elements = this.arrayBody();
     this.expect('parenClose', "Expected ')'");
     return elementType ? { type: T.ARRAY, elements, elementType } : { type: T.ARRAY, elements };
   }
 
   private typedDictionary(): VariantValue {
-    this.expect('bracketOpen', "Expected '['");
+    this.expect('bracketOpen', EXPECTED_TAG_OPEN);
     const keyType = this.containerType();
     this.expect('comma', "Expected ',' after key type");
     const valueType = this.containerType();
@@ -576,8 +417,7 @@ class ValueReader {
   private arrayBody(): VariantValue[] {
     const elements: VariantValue[] = [];
     for (let needsComma = false; ;) {
-      const token = this.tokens.next();
-      if (token.kind === 'eof') throw new ParseError('Unexpected EOF while parsing array');
+      const token = this.containerToken('array');
       if (token.kind === 'bracketClose') return elements;
       if (needsComma) {
         if (token.kind !== 'comma') throw new ParseError("Expected ','");
@@ -593,8 +433,7 @@ class ValueReader {
   private dictionaryBody(): [VariantValue, VariantValue][] {
     const entries: [VariantValue, VariantValue][] = [];
     for (let needsComma = false; ;) {
-      const token = this.tokens.next();
-      if (token.kind === 'eof') throw new ParseError('Unexpected EOF while parsing dictionary');
+      const token = this.containerToken('dictionary');
       if (token.kind === 'curlyClose') return entries;
       if (needsComma) {
         if (token.kind !== 'comma') throw new ParseError("Expected '}' or ','");
@@ -602,10 +441,28 @@ class ValueReader {
         continue;
       }
       const key = this.value(token);
-      this.expect('colon', "Expected ':'");
-      entries.push([key, this.value(this.tokens.next())]);
+      this.expectChecked('colon', "Expected ':'");
+      entries.push([key, this.value(this.checkedToken())]);
       needsComma = true;
     }
+  }
+
+  /** `is_eof` before the read (variant_parser.cpp:1647): `[1, "a"` ends on a missing `,`, `[1, 2` on EOF. */
+  private containerToken(container: string): Token {
+    if (this.tokens.isEof)
+      throw new ParseError(`Unexpected EOF while parsing ${container}`, GodotError.FileCorrupt);
+    return this.checkedToken();
+  }
+
+  /** For a caller that returns `get_token`'s `Error`: a refused token stops with its own message. */
+  private checkedToken(): Token {
+    const token = this.tokens.next();
+    if (token.kind === 'error') throw new ParseError(token.message);
+    return token;
+  }
+
+  private expectChecked(kind: Token['kind'], message: string): void {
+    if (this.checkedToken().kind !== kind) throw new ParseError(message);
   }
 }
 
@@ -622,16 +479,41 @@ export type VariantRead = { readonly value: VariantValue } | { readonly error: s
 
 /** `VariantParser::parse`: the first value, the rest unread. */
 export function readVariant(text: string, reading: VariantReading = {}): VariantRead {
-  const tokens = new Tokens(text);
+  const tokens = new Tokens(text, 0, 1, reading.stream);
+  const first = tokens.next();
+  // `parse` returns `get_token`'s own error, so `"abc` stops with `Unterminated string`.
+  if (first.kind === 'error') return { error: first.message };
   try {
-    return { value: new ValueReader(tokens, reading).value(tokens.next()) };
+    return { value: new ValueReader(tokens, reading).value(first) };
   } catch (error) {
-    if (error instanceof ParseError) return { error: error.message };
-    throw error;
+    return { error: refusalOf(error).message };
   }
 }
 
-/** `str_to_var`: the value, or null (Nil) where the text does not parse. */
+/** `parse_value`'s refusal of the token after `=` at `at`, or null: the end and an open string are not. */
+export function firstTokenRefusal(text: string, at: number): { message: string; offset: number } | null {
+  const tokens = new Tokens(text, at);
+  const first = tokens.next();
+  if (VALUE_STARTS.has(first.kind) || first.kind === 'eof') return null;
+  if (first.kind === 'error' && first.message === UNTERMINATED_STRING) return null;
+  return { message: expectedValue(first.kind), offset: tokens.tokenStart.offset };
+}
+
+/** The offset past the first value in `text`, where `parse_tag_assign_eof` returns, or null. */
+export function variantEnd(text: string, reading: VariantReading): number | null {
+  const tokens = new Tokens(text, 0, 1, reading.stream);
+  const first = tokens.next();
+  if (first.kind === 'error') return null;
+  try {
+    new ValueReader(tokens, reading).value(first);
+    return tokens.offset;
+  } catch (error) {
+    refusalOf(error);
+    return null;
+  }
+}
+
+/** A value as Godot's parser reads it, from a file unless `reading` names a stream, or Nil if refused. */
 export function strToVar(text: string, reading?: VariantReading): VariantValue {
   const read = readVariant(text, reading);
   return 'value' in read ? read.value : NIL_VALUE;

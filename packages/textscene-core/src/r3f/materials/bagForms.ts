@@ -1,7 +1,7 @@
 /** A material bag's draw-specific forms, kept per bag so that a render that changes nothing hands R3F the same props. */
 
 import type { StandardMaterialBag } from '../../resources/materials/standardmaterial3d/materialBag';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /** Builds a bag's form for one draw. Called once per bag and key. */
 type BuildForm = () => StandardMaterialBag;

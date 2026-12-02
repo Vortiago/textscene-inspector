@@ -7,7 +7,7 @@
  * WOFF2 into the same `SfntFile`.
  */
 
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { FIXED_16_16_ONE } from './fontMetrics';
 
 /** `head.unitsPerEm` and the magnitudes of `hhea.ascender` and `hhea.descender`, in design units. */

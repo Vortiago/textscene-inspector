@@ -5,7 +5,7 @@ import type { Transform3D } from '../../godot/math/transform3d.js';
 import { boneKeyOf } from '../../nodes/3d/skeleton3d/boneTable.js';
 import { readBones } from '../../nodes/3d/skeleton3d/readBones.js';
 import type { Bone } from '../../nodes/3d/skeleton3d/skeletonPose.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { boolValue, intValue } from '../derived/valueOf.js';
 import type { GetOutcome } from '../propertyAccess.js';
 import type { ListedReads, NodeTexts } from './listedProperties.js';

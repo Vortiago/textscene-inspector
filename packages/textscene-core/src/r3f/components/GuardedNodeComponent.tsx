@@ -8,7 +8,7 @@ import type { TscnNode } from '../../parser/types.js';
 import { nodeComponentRegistry } from '../NodeComponentRegistry.js';
 import { fallbackTransform } from '../nodeFallbackTransform.js';
 import { GenericNodeFallback } from '../internal/generic-node-fallback/index';
-import { ErrorBoundary } from './ErrorBoundary.js';
+import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import { MissingResourcePlaceholder } from './MissingResourcePlaceholder.js';
 
 export function GuardedNodeComponent({

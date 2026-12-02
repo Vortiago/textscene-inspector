@@ -5,7 +5,7 @@ import { LAYER_FILTER_UNIFORMS, type LayerFilter } from './layerFilter.js';
 import { IMPORTANCE_SAMPLE_FRAGMENT_SHADER } from './skyLayerShaders.js';
 import { skyPass } from './skyPass.js';
 import type * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** One pass per renderer for every layout, as each filter would otherwise compile it again. */
 const importanceSamplePassFor = perObject<THREE.WebGLRenderer, THREE.ShaderMaterial>(() =>

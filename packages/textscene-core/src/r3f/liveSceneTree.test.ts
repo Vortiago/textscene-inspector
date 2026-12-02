@@ -5,13 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  collectLiveNodes,
   liveNodeChain,
   resolveLiveEntry,
   type LiveChildGroup,
   type CachedGlbSource,
   type SceneScope,
 } from './liveSceneTree';
+import { collectLiveNodes } from './testing/liveTreeNodes';
 import { liveNodeAt, contextOver, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import { NOTHING_CACHED } from './cacheSources';
 import type { TscnNode, TscnScene, TscnExternalResource, TscnInternalResource } from '../parser/types';

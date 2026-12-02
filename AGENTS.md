@@ -2,7 +2,11 @@
 
 TextScene Inspector parses, lints and renders Godot `.tscn` files with react-three-fiber. The
 pnpm monorepo holds `packages/textscene-core` (parser, linter, r3f components),
-`packages/textscene-dev-kit` (shared test helpers, never published), `apps/textscene-web` (web
+`packages/textscene-utils` (the helpers core and the preview shell share, never published),
+`packages/textscene-dev-kit` (shared test helpers, never published), `packages/textscene-previewer`
+(`@textscene/previewer`, the preview shell and its panels, never published, which reads core only
+through `@textscene/renderer`, `@textscene/core/godot` and `@textscene/core/animationTransport`),
+`apps/textscene-web` (web
 previewer), `apps/textscene-vscode` (VS Code extension), `apps/textscene-lsp` (`tscn-lsp`
 language server), `apps/textscene-linter` (CLI linter), `apps/textscene-tscn` (`@textscene/tscn`,
 the parser as an npm package), `apps/textscene-renderer` (`@textscene/renderer`, the renderer as
@@ -65,8 +69,10 @@ CI job fails, fix the cause.
 - `pnpm test:visual:update` rewrites baselines. Inspect them, then commit.
 - The Goldens touched workflow comments on each pull request that changes a baseline. It links the
   image diff and the scene on the branch's and main's Cloudflare Pages previews.
-- A new golden moves one variable. Its `.tscn` header names that variable and says why no
-  other scene shows a regression in it.
+- A new golden moves one variable, or several when a unit test or a package's e2e test also checks
+  each variable. The golden's `.tscn` header names its variables, the test for each, and why no
+  other golden shows a regression in them. Its chapter entry opens with `// The one variable: …`
+  or `// The variables: …`.
 - A 2D chapter's scenes capture in `mode: '2d'` by default. `scripts/visual/scenes.mjs` sets it.
 - Add a golden's entry to the chapter file under `scripts/visual/scenes/` that its name prefix
   names. Two pull requests then rarely edit one file.

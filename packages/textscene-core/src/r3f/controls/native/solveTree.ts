@@ -5,7 +5,7 @@
  */
 
 import type { SceneScope, TscnNode } from '../../../parser/types';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { parentPathOf } from '../../../utils/nodePath';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import type { styleBoxesOn } from './themeItems';

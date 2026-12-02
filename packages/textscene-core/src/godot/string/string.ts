@@ -11,12 +11,11 @@ import { toInt32, toUint32 } from '../variant/intWidth.js';
 export const IS_VALID_INT_SOURCE = String.raw`[+-]?\d+`;
 export const IS_VALID_INT_RE = new RegExp(`^${IS_VALID_INT_SOURCE}$`);
 
-/**
- * One `"…"` string literal as the tokenizer scans it: `\` takes the next character, whatever it is,
- * and the next unescaped `"` ends the string (`variant_parser.cpp:276-290`). A source with no
- * capture group, so a caller embeds it in its own pattern.
- */
-export const STRING_LITERAL_SOURCE = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
+/** A string body as the tokenizer scans it, `\` taking any next character (`variant_parser.cpp:276`). */
+export const STRING_BODY_SOURCE = String.raw`(?:[^"\\]|\\[\s\S])*`;
+
+/** One `"…"` string literal as the tokenizer scans it. */
+export const STRING_LITERAL_SOURCE = `"${STRING_BODY_SOURCE}"`;
 
 /**
  * The text inside a serialised `String`, `StringName` or `NodePath` literal. Godot 4 writes a bare StringName with `&` and

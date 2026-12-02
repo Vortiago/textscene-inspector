@@ -1,6 +1,6 @@
 /** The states of a font read through the settled fonts of one preview (`readSettledFont`), with a face loader the test settles by hand. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { TEST_SCENE_FONT_METRICS } from '../testing/sceneFontMetrics';
 import { OPEN_SANS_FONT_METRICS } from './openSansFontMetrics';
 import type { RegisteredCanvasFontMetrics } from './runtimeFontMetrics';

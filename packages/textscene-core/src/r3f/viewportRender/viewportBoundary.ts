@@ -5,7 +5,7 @@
  * a sub-viewport through, since Godot shares the parent's World3D.
  */
 
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import type { TscnNode } from '../../parser/types';
 import type { WindowProperties } from '../../nodes/windows/window/types';
 
@@ -73,14 +73,6 @@ export const mayHoldWindow: (node: TscnNode) => boolean = perObject(
   (node: TscnNode): boolean =>
     isEmbeddedWindow(node.type) || node.instance !== undefined || node.children.some(mayHoldWindow)
 );
-
-/**
- * A live-tree walk's descend predicate: true when a node's children share its viewport. A module
- * function, so a memo keyed on the predicate holds.
- */
-export function keepsChildrenInViewport(node: { type: string }): boolean {
-  return !isViewportBoundary(node.type);
-}
 
 /**
  * Controls that display a sub-viewport's target: the viewport surfaces. The 3D

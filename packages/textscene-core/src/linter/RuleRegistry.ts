@@ -1,7 +1,7 @@
 /** The registry lint rules add themselves to on import. */
 
 import type { LintRule } from './types';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 class RuleRegistry {
   private rules: Map<string, LintRule> = new Map();

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { readImagePixels, type ImagePixels } from '../../resources/formats/image/imagePixels.js';
 import { isLiveTarget, liveTargetPixels } from '../liveTargets.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { isBottomUp, reverseRowsInPlace, reversedRows } from '../../utils/reversedRows.js';
 
 export interface GodotImage {

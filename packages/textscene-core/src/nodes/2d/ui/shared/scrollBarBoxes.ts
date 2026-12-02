@@ -5,7 +5,7 @@
  */
 import { themeItemsOfType, requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import type { ShareNode, SolveNode } from '../../../../r3f/controls/native/solveTree';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import type { ScrollBarBoxes, ScrollBarPairBoxes } from './scrollBarSolver';
 
 /**

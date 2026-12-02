@@ -458,9 +458,10 @@ await view.editorCamera?.set('fov', 50);
 await view.editorCamera?.call('reset');
 ```
 
-- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far` and `projection` (`0`
-  perspective, `1` orthogonal, the two that Godot's editor viewport has). `set` takes `transform`,
-  `position`, `fov`, `projection` and `freelook`. A new `transform` puts the eye at its origin,
+- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far`, `projection` (`0`
+  perspective, `1` orthogonal, the two that Godot's editor viewport has) and `distance`, the orbit
+  distance from the eye to its focus point. `set` takes `transform`, `position`, `fov`,
+  `near`, `far`, `projection`, `distance` and `freelook`. A new `distance` keeps the focus point and moves the eye. A new `transform` puts the eye at its origin,
   looking along its basis, and keeps the orbit distance. A new `position` moves the eye, and the
   camera keeps looking at its focus point. A `fov` outside 1 to 179 keeps the old one, as Godot
   does. `call('focus', path)` frames the node at an absolute path, as F does, and `call('focus')`
@@ -472,16 +473,27 @@ await view.editorCamera?.call('reset');
   path, both go to the origin, as Godot does with nothing selected. `call('frame_camera_view',
   path)` shows what the Camera2D at that path shows on the project's screen: its centre after the
   anchor, the limits and the offset, at its zoom. Godot answers that centre only for the current
-  camera, so this call frames any Camera2D. `call('reset')` returns the view to the one the scene
-  opened at.
+  camera, so this call frames any Camera2D. `call('reset')` fits the frame to the view, as each scene
+  opens.
 
-To keep a pose per scene, as Godot does in its editor settings, read `transform` and `projection`,
-or `position` and `zoom`, and write them back when the scene opens again.
+`view.editorCamera` is an `EditorCameraNode`: a `NodeHandle` with two more members.
+`treeEntered()` resolves once the stage of its mode is mounted, as Godot's `tree_entered`, so a
+write after it lands on the stage's own opening view. `observe(listener)` calls `listener` after
+each change of the pose, from a gesture, a key or a write, and returns the removal.
+
+To keep a pose per scene, as Godot does in its editor settings, read `transform`, `projection`,
+`distance`, `near` and `far`, or `position` and `zoom`, and write them back when the scene opens
+again. In 3D, call `reset` first, so a pose with no clip planes gets Godot's, as a framing narrows
+them. Write `projection` and `distance` before `transform`, which keeps the orbit distance.
 
 `view.status().freelook` gives `{ isToggled, isAvailable }` in the 3D mode and `null` in the
 others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape. It is the one read
 of freelook: the camera node takes the write. `isAvailable` is `false` in the orthogonal
 projection, which has no freelook. The `TscnCanvas` ref gives `editorCamera` too.
+
+`view.controlsHelp` lists the input bindings of the 3D and 2D modes, for a help panel of your own:
+`view.controlsHelp['3D'].summary` is a one-line summary, `touchSummary` its touch form, and
+`groups` each device's bindings, each an `input` and the `action` it takes.
 
 ### Learn which node a click picked
 
@@ -628,12 +640,18 @@ The package exports these names.
 - `TscnCanvas`: the view in React. Its props are `scene` (a `Scene`), the options of `mountScene`
   (`mode`, default `'3D'`, `visible`, `camera`, `selected`, `onSelect`, `show` and
   `onStatusChange`), and `className`. `scene` is required. Its `ref` gives the view's `settled`,
-  `captureImage`, `status` and `editorCamera`. Its unmount ends the view.
+  `captureImage`, `status`, `editorCamera` and `controlsHelp`. Its unmount ends the view. A view
+  throws on a first text that does not parse. A later such text draws nothing, and the view keeps
+  its editor camera until a text parses again.
+- `CanvasView` (a type): what the `ref` of `TscnCanvas` gives.
+- `ViewportMode`, `ViewShow` and `ViewFreelook` (types): the `mode` and `show` options, and the
+  `freelook` of `ViewStatus`.
+- `UndrawnNode` (a type): an entry of the `undrawn` list of `ViewStatus`.
 - `ResourceProvider` (a type): `loadResource(path, type?)` returns the file as a string or an
   `ArrayBuffer`, or `null` when the file is missing. The optional `watch(listener)` is in "Load a
   file again when it changes".
 - `mountScene(element, scene, options?)`: mounts the view with no React code of the page's own,
-  and returns a `View`: `settled`, `captureImage`, `status`, `editorCamera`, `update` and
+  and returns a `View`: `settled`, `captureImage`, `status`, `editorCamera`, `controlsHelp`, `update` and
   `dispose`. See "Mount the view with no React code" and "Move the editor camera".
 - `View` and `ViewOptions` (types): what `mountScene` returns, and the options of `mountScene` and
   `update`: `mode` (default `'in-game'`), `visible` (default `true`), `camera` (default `null`),

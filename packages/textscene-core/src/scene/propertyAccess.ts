@@ -2,7 +2,7 @@ import { findClassProperty, valueTypeOf, type ClassProperty } from '../godot/cla
 import { findDerivedProperty, nodeDefaultText } from '../godot/classdb/nodeDefault.js';
 import { classInheritanceChain, classInTree, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { canonicalisePropertyBag } from '../godot/classdb/deprecated.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { withLoadedParamRanges } from '../nodes/shared/cpuparticles/params.js';
 import { PROPERTY_HINT } from '../godot/classdb/propertyHint.js';
 import { resourceTypeHint } from '../godot/classdb/resourceTypeHint.js';

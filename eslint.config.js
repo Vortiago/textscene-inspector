@@ -51,6 +51,8 @@ const CORE_DIRECTORIES_OUTSIDE_SHADERS = [
 /** An app that mounts the view imports these from `@textscene/renderer`, as an npm user does. */
 export const RENDERER_ENTRY_NAMES = [
   'CameraState',
+  'CanvasView',
+  'EditorCameraNode',
   'NodeHandle',
   'ResourceProvider',
   'Scene',
@@ -60,10 +62,14 @@ export const RENDERER_ENTRY_NAMES = [
   'SceneFileState',
   'SceneValue',
   'TscnCanvas',
+  'UndrawnNode',
   'Variant',
   'View',
+  'ViewFreelook',
   'ViewOptions',
+  'ViewShow',
   'ViewStatus',
+  'ViewportMode',
   'mountScene',
   'openScene',
   'variant',
@@ -83,10 +89,41 @@ const DISK_PROJECT_PATTERNS = [
   { group: ['@textscene/core/resources/diskProject'], message: NODE_ONLY_MESSAGE },
 ];
 
+/** Core, utils and the previewer run in the browser and in Node. */
+const BROWSER_AND_NODE_SOURCES = [
+  'packages/textscene-core/src/**/*.{ts,tsx}',
+  'packages/textscene-utils/src/**/*.{ts,tsx}',
+  'packages/textscene-previewer/src/**/*.{ts,tsx}',
+];
+
 /** One `no-restricted-imports` setting: a later block's setting replaces an earlier one, so each block lists every group it needs. */
 function restrictedImports(patterns, paths = []) {
   return ['error', { paths, patterns }];
 }
+
+/** The previewer's imports of a workspace package: the entries it may read, and `allowed` beside them. */
+function previewerEntriesOnly(...allowed) {
+  return {
+    group: [
+      '@textscene/*',
+      '!@textscene/renderer',
+      '!@textscene/utils',
+      '!@textscene/core',
+      '@textscene/core/*',
+      '!@textscene/core/godot',
+      '!@textscene/core/animationTransport',
+      ...allowed,
+      '**/textscene-*/**',
+    ],
+    message:
+      'The previewer imports only @textscene/renderer, @textscene/core/godot, @textscene/utils/* and @textscene/core/animationTransport (#1532), never a path into another package (ADR-0092).',
+  };
+}
+
+const PREVIEWER_NOT_CORE_ROOT = {
+  name: '@textscene/core',
+  message: 'The previewer reads the view through @textscene/renderer (ADR-0092).',
+};
 
 /**
  * `registerAll` takes a validator table's parts as separate arguments and throws on a key two of
@@ -109,7 +146,7 @@ const MODULE_WEAKMAP = {
     "Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > NewExpression.init[callee.name='WeakMap']",
   ].join(', '),
   message:
-    'Build a cache keyed by an object with perObject (utils/perObject.ts, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
+    'Build a cache keyed by an object with perObject (@textscene/utils/perObject, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
 };
 
 /**
@@ -203,9 +240,8 @@ export default [
     },
   },
 
-  // TypeScript files - Browser + Node.js environment (core package - runs in both)
   {
-    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    files: BROWSER_AND_NODE_SOURCES,
     languageOptions: {
       parser: tsparser,
       parserOptions: {
@@ -343,10 +379,55 @@ export default [
     },
   },
   {
-    files: ['packages/textscene-core/src/**/*.{ts,tsx}'],
+    files: BROWSER_AND_NODE_SOURCES,
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
       'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP],
+    },
+  },
+
+  // The utils package sits below core and the previewer, so it imports neither, and ships to the browser.
+  {
+    files: ['packages/textscene-utils/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [
+          ...NODE_ONLY_PATTERNS,
+          {
+            group: ['@textscene/*', '!@textscene/utils'],
+            message:
+              'The utils package imports no other workspace package: core and the previewer import it.',
+          },
+        ],
+        NODE_BUILTIN_PATHS
+      ),
+    },
+  },
+
+  // The previewer reads core only through its entries (ADR-0092), in its tests too.
+  {
+    files: ['packages/textscene-previewer/src/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [previewerEntriesOnly('!@textscene/dev-kit')],
+        [PREVIEWER_NOT_CORE_ROOT]
+      ),
+    },
+  },
+  {
+    files: ['packages/textscene-previewer/src/**/*.{ts,tsx}'],
+    ignores: [
+      '**/*.test.ts',
+      '**/*.test.tsx',
+      '**/*.testkit.ts',
+      '**/*.testkit.tsx',
+      'packages/textscene-previewer/src/**/testing/**',
+    ],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [...NODE_ONLY_PATTERNS, previewerEntriesOnly()],
+        [...NODE_BUILTIN_PATHS, PREVIEWER_NOT_CORE_ROOT]
+      ),
     },
   },
 
@@ -491,7 +572,7 @@ export default [
       '**/*.spec.tsx',
       '**/*.testkit.ts',
       '**/*.testkit.tsx',
-      '**/test-setup.ts',
+      '**/*test-setup.ts',
     ],
     languageOptions: {
       parser: tsparser,

@@ -5,7 +5,7 @@
  * so the answer is never there on the first peek. It never throws.
  */
 import type { FontResource } from '../../../../resources/fonts/font/types';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { bitmapFontOutlines } from './bitmapFontOutlines';
 import {
   BUNDLED_FACE,
@@ -19,7 +19,7 @@ import {
   type FileWithBytes,
 } from './sceneFontResolution';
 import type { SettledFonts } from './settledFonts';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { CONTOUR_LOAD, openFontOutlines, type GlyphLoad, type SfntOutlines } from './sfntOutlines';
 
 /** Undefined while the load runs. Null is a font that holds no outlines this reader opens. */

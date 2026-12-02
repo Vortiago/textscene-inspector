@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseLight2D } from './parser';
 import { LIGHT_2D_RANGE_DEFAULTS } from './types';
 import { heading } from '../../../../parser/testing/parserKit';

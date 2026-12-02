@@ -5,7 +5,7 @@
  * the region builder applies its two rules per polygon.
  */
 
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 
 /**
  * Godot skips a polygon with fewer indices

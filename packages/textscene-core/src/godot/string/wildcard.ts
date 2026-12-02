@@ -1,7 +1,4 @@
 /**
- * `String::matchn`: a wildcard match without case (`core/string/ustring.cpp:3524-3551`). `*` takes any run,
- * `?` takes one character that is not a dot, and an empty text or pattern matches nothing.
- *
  * Portions ported from Godot Engine (MIT).
  * Copyright (c) 2014-present Godot Engine contributors.
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
@@ -10,23 +7,46 @@
 
 import { simpleUpper } from './simpleUpper';
 
+type SameCharacter = (text: string, wildcard: string) => boolean;
+
+const sameWithCase: SameCharacter = (text, wildcard) => text === wildcard;
+
 const upper = (character: string): number => simpleUpper(character.codePointAt(0)!);
 
-function matchesFrom(pattern: string[], at: number, text: string[], from: number): boolean {
+const sameWithoutCase: SameCharacter = (text, wildcard) => upper(text) === upper(wildcard);
+
+// ustring.cpp:3524: `*` takes any run, and `?` takes one character that is not a dot.
+function matchesFrom(
+  pattern: string[],
+  at: number,
+  text: string[],
+  from: number,
+  isSame: SameCharacter
+): boolean {
   if (at === pattern.length) return from === text.length;
   const wildcard = pattern[at]!;
   if (wildcard === '*') {
     return (
-      matchesFrom(pattern, at + 1, text, from) ||
-      (from < text.length && matchesFrom(pattern, at, text, from + 1))
+      matchesFrom(pattern, at + 1, text, from, isSame) ||
+      (from < text.length && matchesFrom(pattern, at, text, from + 1, isSame))
     );
   }
   if (from === text.length) return false;
-  if (wildcard === '?') return text[from] !== '.' && matchesFrom(pattern, at + 1, text, from + 1);
-  return upper(text[from]!) === upper(wildcard) && matchesFrom(pattern, at + 1, text, from + 1);
+  if (wildcard === '?') return text[from] !== '.' && matchesFrom(pattern, at + 1, text, from + 1, isSame);
+  return isSame(text[from]!, wildcard) && matchesFrom(pattern, at + 1, text, from + 1, isSame);
 }
 
-export function wildcardMatchNoCase(text: string, wildcard: string): boolean {
+function wildcardMatches(text: string, wildcard: string, isSame: SameCharacter): boolean {
   if (text === '' || wildcard === '') return false;
-  return matchesFrom([...wildcard], 0, [...text], 0);
+  return matchesFrom([...wildcard], 0, [...text], 0, isSame);
+}
+
+/** `String::match`. */
+export function wildcardMatch(text: string, wildcard: string): boolean {
+  return wildcardMatches(text, wildcard, sameWithCase);
+}
+
+/** `String::matchn`. */
+export function wildcardMatchNoCase(text: string, wildcard: string): boolean {
+  return wildcardMatches(text, wildcard, sameWithoutCase);
 }

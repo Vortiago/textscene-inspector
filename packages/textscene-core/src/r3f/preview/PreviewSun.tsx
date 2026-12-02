@@ -63,6 +63,7 @@ export function PreviewSun() {
     <>
       <primitive object={target} />
       <directionalLight
+        name="PreviewSun"
         position={position}
         target={target}
         color={PREVIEW_SUN_COLOR}

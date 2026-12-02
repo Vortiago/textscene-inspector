@@ -6,7 +6,7 @@
  */
 
 import type * as THREE from 'three';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * The step between two draws of one instance in three's order. An instance holds far fewer than

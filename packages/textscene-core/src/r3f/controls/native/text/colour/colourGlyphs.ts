@@ -9,7 +9,7 @@ import { opentypeKey, type OpentypeCoordinates } from '../fontMetrics';
 import type { GlyphContours } from '../glyphContours';
 import type { GlyphBitmap } from '../glyphCoverage';
 import type { SfntOutlines } from '../sfntOutlines';
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { recentlyRead } from '../../../../../utils/recentlyRead';
 import { blendColrLayers, type ColourBitmap } from './colourBitmap';
 

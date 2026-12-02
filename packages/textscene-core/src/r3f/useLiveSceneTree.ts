@@ -6,25 +6,19 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useOptionalHierarchy } from './contexts/HierarchyContext.js';
 import { useResourceLoader } from '../resources/ResourceLoaderContext.js';
-import {
-  collectLiveNodes,
-  liveTreeOf,
-  type LiveStep,
-  type LiveTreeContext,
-  type LiveTreeEntry,
-} from './liveSceneTree.js';
+import { liveTreeOf, type LiveStep, type LiveTreeContext } from './liveSceneTree.js';
 import type { SceneScope, TscnNode, TscnScene } from '../parser/types.js';
 import { liveInstancePath, type LiveNode } from '../resources/liveNode.js';
 import { glbPathOf } from '../resources/glbSceneRoot.js';
 import { hasSceneTileCells } from './liveSceneTiles.js';
-import type { ExternalStore } from '../utils/externalStore.js';
+import type { ExternalStore } from '@textscene/utils/externalStore';
 import type { Scene } from '../scene/openScene.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
 import type { ResourceType } from '../resources/ResourceEventBus.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../utils/sameElements.js';
-import { subscribeToNothing } from '../utils/subscribeToNothing.js';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { cacheOwner, NOTHING_CACHED, type CacheSource } from './cacheSources.js';
 import type { ParsedResource } from '../parser/parsedResource.js';
 import { liveFilesOf, NO_LIVE_FILES, type LiveFiles } from './liveFiles.js';
@@ -516,17 +510,4 @@ export function useLiveStepOf(node: LiveNode, scope: SceneScope): LiveStep {
     [project, watched, node, scope]
   );
   return useReadAtLoadTick(watched, readAt, Object.is);
-}
-
-/** The live nodes matching `predicate`. Pass a stable `predicate` (module-level or memoised), or the memo recomputes every render. */
-export function useLiveSceneNodes(
-  predicate: (node: TscnNode) => boolean,
-  /** Stable, like `predicate`: return false to skip a node's children. */
-  descend?: (node: TscnNode) => boolean
-): LiveTreeEntry[] {
-  const liveTree = useSharedLiveTree();
-  return useMemo(
-    () => (liveTree ? collectLiveNodes(liveTree.roots, liveTree.ctx, predicate, descend) : []),
-    [liveTree, predicate, descend]
-  );
 }

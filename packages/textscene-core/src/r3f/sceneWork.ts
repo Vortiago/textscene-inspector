@@ -1,5 +1,5 @@
 import type { ViewWork } from '../resources/viewWork.js';
-import { subscribeToNothing } from '../utils/subscribeToNothing.js';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 
 export interface PendingSceneWork {
   resources: number;

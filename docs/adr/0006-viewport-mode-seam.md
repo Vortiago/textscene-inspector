@@ -25,7 +25,7 @@ The workspaces follow the Godot editor (the `handles()` rules of CanvasItemEdito
 - **The 3D workspace renders Node3D content only.** The workspace-aware `NodeDispatcher` (`CanvasWorkspaceContext`, default `'3d'`) draws no CanvasItem. Below a CanvasItem it still draws each Node3D, clear of the CanvasItem's transform and visibility, as Godot's world does (`node_3d.cpp:150`). The 2D workspace does the same for a CanvasItem below a Node3D (`canvas_item.cpp:246-267`). `UndrawnNodeChildren` walks the undrawn node. `drawsInWorkspace` classifies from the `canvasItem`/`container` flags of the slice registrations plus `is2DUIType`. The front-on framing stays for flat 3D scenes.
 - **The 2D workspace composites the whole CanvasItem world.** `Canvas2DStage` layers, in the order of Godot's 2D editor, the project-viewport frame and a transparent **orthographic** `World2DCanvas` (sprites, tilemaps and Node2D trees). The world camera follows the stage pan/zoom through `world2DCameraPose`. "Never composite" is retired.
 - **The workspace selects itself from the type of the scene root** (`WorkspaceAutoSelect` plus `workspaceForRootType`). A CanvasItem root selects 2D, a Node3D root selects 3D, and a plain `Node` root keeps the current workspace (in Godot no plugin claims it). A manual toggle holds until the next scene switch. This replaces the "no automatic switch" choice: a uniform 3D default surprised users on every 2D scene.
-- The hint predicate is the live-tree `useLiveSceneNodes` over `isClaimedByCanvasItemEditor`: UI **or** 2D world nodes, instanced sub-scenes included. It shows the `Has 2D content — switch to 2D` hint only in the 3D workspace and only for mixed scenes. Godot has no such affordance. It is a previewer convenience.
+- The hint predicate asks the scene's nodes for `is_class('CanvasItem')` and stops at a viewport (`holdsClassOutsideViewport`): UI **or** 2D world nodes, instanced sub-scenes included. It shows the `Has 2D content — switch to 2D` hint only in the 3D workspace and only for mixed scenes. Godot has no such affordance. It is a previewer convenience.
 
 Out of scope: viewport picking inside the 2D world canvas (#1819). The drag-to-pan of the stage owns pointer input, with `pointer-events: none` on the world layer.
 
@@ -86,7 +86,7 @@ no window. The status belongs to a view, not to the scene.
 
 ## Amendment: the helpers a view draws are one `show` option
 
-The view reads its editor helpers from one option, `show` (`viewShow/viewShow.ts`): `grid`,
+The view reads its editor helpers from one option, `show` (`@textscene/utils/viewShow`): `grid`,
 `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and
 `performance`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
 every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
@@ -100,5 +100,5 @@ every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 - `performance` draws its panel inside the view, over the canvas, so a host gets the panel with
   the key. The frame profile and the panel share one store per view.
 - Frame on open is not a key of `show`: it changes where the editor camera starts, not what the
-  view draws, and Godot has no such option. It stays the shell's: `FrameOnOpen` calls `focus` on
+  view draws, and Godot has no such option. It stays the shell's: `useFrameOnOpen` calls `focus` on
   the view's `editorCamera` (ADR-0091).

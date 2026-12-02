@@ -1,9 +1,3 @@
-/**
- * `<GodotEditorControls>`: Godot's 3D editor navigation, first-party so it matches exactly.
- * `components/ViewportControlsHelp/bindings.ts` lists every binding. A plain left-drag belongs to
- * viewport selection (`useViewportSelection`), as in Godot.
- */
-
 import { useThree } from '@react-three/fiber';
 import { useEffect, useMemo } from 'react';
 // Event translation is in `useEditorNavigation.ts` and `useFreelook.ts`. Its maths:

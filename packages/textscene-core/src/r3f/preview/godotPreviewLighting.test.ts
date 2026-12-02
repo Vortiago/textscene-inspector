@@ -8,63 +8,32 @@ import { previewEnvironment, previewSunDirection, previewYield } from './godotPr
 import type { ProceduralSkyProperties } from '../../resources/sky/types';
 import { radToDeg } from '../../godot/math/math.js';
 
-/**
- * `Node3DEditor::_node_added` keeps two independent counters, by node type only:
- *
- *   if (Object::cast_to<WorldEnvironment>(p_node))        world_env_count++;
- *   else if (Object::cast_to<DirectionalLight3D>(p_node)) directional_light_count++;
- */
+// node_3d_editor_plugin.cpp:9529, :9559
 describe('previewYield', () => {
   const on = { sun: true, environment: true };
+  const neither = { sceneHasSun: false, sceneHasEnvironment: false };
 
-  it('gives an empty scene both previews', () => {
-    expect(previewYield([], on)).toEqual({ sun: true, environment: true });
+  it('gives a scene with neither both previews', () => {
+    expect(previewYield(neither, on)).toEqual({ sun: true, environment: true });
   });
 
-  it('drops only the sun when the scene has a DirectionalLight3D', () => {
-    expect(previewYield(['Node3D', 'DirectionalLight3D'], on)).toEqual({
-      sun: false,
-      environment: true,
-    });
+  it('drops only the sun for a scene with its own', () => {
+    expect(previewYield({ ...neither, sceneHasSun: true }, on)).toEqual({ sun: false, environment: true });
   });
 
-  it('drops only the environment when the scene has a WorldEnvironment', () => {
-    expect(previewYield(['WorldEnvironment', 'MeshInstance3D'], on)).toEqual({
+  it('drops only the environment for a scene with its own', () => {
+    expect(previewYield({ ...neither, sceneHasEnvironment: true }, on)).toEqual({
       sun: true,
       environment: false,
     });
   });
 
-  it('drops both when the scene has both', () => {
-    expect(previewYield(['DirectionalLight3D', 'WorldEnvironment'], on)).toEqual({
-      sun: false,
-      environment: false,
-    });
-  });
-
-  it('keeps the preview sun for lights that are not directional', () => {
-    // Godot's cast_to<DirectionalLight3D> matches neither; a scene lit only by
-    // an OmniLight still gets the preview sun, and looks it.
-    expect(previewYield(['OmniLight3D', 'SpotLight3D'], on).sun).toBe(true);
-  });
-
-  it('counts a node however deep it sits', () => {
-    // The counter walks the whole edited scene, instanced sub-scenes included.
-    expect(previewYield(['Node3D', 'Node3D', 'DirectionalLight3D'], on).sun).toBe(false);
-  });
-
-  it('honours the manual toggles independently of the scene', () => {
-    // bool disable_light = directional_light_count > 0 || !sun_button->is_pressed();
-    // bool disable_env   = world_env_count > 0        || !environ_button->is_pressed();
-    expect(previewYield([], { sun: false, environment: true })).toEqual({
-      sun: false,
-      environment: true,
-    });
-    expect(previewYield([], { sun: true, environment: false })).toEqual({
-      sun: true,
-      environment: false,
-    });
-  });
+  it.each([[{ sun: false, environment: true }], [{ sun: true, environment: false }]])(
+    'keeps a toggle that is off off: %o',
+    (toggles) => {
+      expect(previewYield(neither, toggles)).toEqual(toggles);
+    }
+  );
 });
 
 describe('previewSunDirection', () => {

@@ -5,7 +5,7 @@
  * `surfaceFormat.ts`, `surfaceVersion.ts`, `vertexBuffers.ts` and `surfaceFields.ts`.
  */
 
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import type { TscnInternalResource } from '../../../parser/types.js';
 import { materialPathInFile } from '../../materials/materialPathInFile.js';
 import { fileResources, type LoadedSection } from '../../resourceSection.js';

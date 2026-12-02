@@ -6,7 +6,7 @@
  */
 
 import { intOr } from '../../../parser/valueParsers';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { parsePackedFloat32Array } from '../packedArray';
 import type { HeightMapShape3DProperties } from './types';
 

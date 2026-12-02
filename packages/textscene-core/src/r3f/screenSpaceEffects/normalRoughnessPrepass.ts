@@ -14,7 +14,7 @@ import {
   standardSampleLocations,
   type SampleLocation,
 } from '../../godot/rendering/msaaSampleLocations.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { drawSurface, visibleSurfaces, type Surface } from '../opaqueSurfaces.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';

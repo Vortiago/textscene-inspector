@@ -120,6 +120,79 @@ describe('<EditorControlsBridge>', () => {
     expect(handle.target.toArray().map((n) => Math.round(n * 1e6) / 1e6)).toEqual([2, 3, 9 - distance]);
   });
 
+  it('tells an observer of the camera node when a write or a reset moves the eye', async () => {
+    const { camera } = await mountBridgedControls();
+    let moves = 0;
+    camera.observe(() => (moves += 1));
+
+    await camera.set('transform', variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 9)'));
+    await camera.call('reset');
+
+    expect(moves).toBeGreaterThanOrEqual(2);
+  });
+
+  it('tells an observer of the camera node when a write changes the fov', async () => {
+    const { camera } = await mountBridgedControls();
+    let moves = 0;
+    camera.observe(() => (moves += 1));
+
+    await camera.set('fov', 50);
+
+    expect(moves).toBe(1);
+  });
+
+  // camera_3d.cpp:736-749
+  it('takes the clip planes a framing narrowed, so a stored pose can restore them', async () => {
+    const { camera } = await mountBridgedControls();
+
+    await camera.set('near', 0.001);
+    await camera.set('far', 2);
+
+    expect([await camera.get('near'), await camera.get('far')]).toEqual([0.001, 2]);
+  });
+
+  it('refuses a clip plane at or behind the eye', async () => {
+    const { camera } = await mountBridgedControls();
+
+    expect(await camera.set('near', 0)).toBe(false);
+  });
+
+  // node_3d_editor_plugin.cpp:4828
+  it('gives the orbit distance, as Godot keeps it in its editor state', async () => {
+    const { camera, get } = await mountBridgedControls();
+    const handle = get().controls as EditorControlsHandle;
+
+    expect(await camera.get('distance')).toBeCloseTo(handle.cursor().distance);
+  });
+
+  it('keeps the focus point on a write of distance, and moves the eye', async () => {
+    const { camera, get } = await mountBridgedControls();
+    const handle = get().controls as EditorControlsHandle;
+    const focus = handle.target.clone();
+
+    expect(await camera.set('distance', 12)).toBe(true);
+
+    expect(handle.cursor().distance).toBeCloseTo(12);
+    expect(handle.target.distanceTo(focus)).toBeCloseTo(0);
+    expect(get().camera.position.distanceTo(focus)).toBeCloseTo(12);
+  });
+
+  it('opens at a stored transform with the stored orbit distance', async () => {
+    const { camera, get } = await mountBridgedControls();
+    const handle = get().controls as EditorControlsHandle;
+
+    await camera.set('distance', 20);
+    await camera.set('transform', variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 3, 9)'));
+
+    expect(handle.target.toArray().map((n) => Math.round(n * 1e6) / 1e6)).toEqual([2, 3, -11]);
+  });
+
+  it.each([0, -4, Number.NaN])('refuses an orbit distance of %s, which has no eye', async (distance) => {
+    const { camera } = await mountBridgedControls();
+
+    expect(await camera.set('distance', distance)).toBe(false);
+  });
+
   it.each([
     [1, 1],
     [35, 35],

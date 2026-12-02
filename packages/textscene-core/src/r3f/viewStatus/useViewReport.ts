@@ -2,12 +2,13 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import type { Scene } from '../../scene/openScene.js';
-import * as logger from '../../logger.js';
-import { subscribeToNothing } from '../../utils/subscribeToNothing.js';
+import * as logger from '@textscene/utils/logger';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { hasPendingWork, pendingSceneWork, subscribeSceneWork } from '../sceneWork.js';
 import type { ViewWork } from '../../resources/viewWork.js';
 import { useGameStartFacts } from '../gameView/gameStartFacts.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
+import { useAwaitedYield } from '../preview/usePreviewYield.js';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
 
 /** The revision the views last heard of, so a frame names what its components rendered. */
@@ -60,11 +61,13 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
   );
   const revision = useNoticedRevision(scene);
   const isAttached = useAttachedView(scene);
+  const awaitedYield = useAwaitedYield();
   // One record per view, filled in place each frame: the status reads only the last one.
   const [frame] = useState<DrawnFrame>(() => ({
     revision: 0,
     isFullSize: false,
     awaitedCamera: null,
+    isAwaitingYield: false,
     work: { resources: 0, textures: 0, fonts: 0 },
     facts,
   }));
@@ -74,6 +77,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     frame.revision = revision;
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
+    frame.isAwaitingYield = awaitedYield?.current ?? false;
     pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);

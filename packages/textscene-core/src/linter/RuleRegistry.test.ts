@@ -11,12 +11,12 @@ import type { LintRule } from './types.js';
 describe('RuleRegistry', () => {
   let registry: typeof ruleRegistry;
   /** The logger the fresh registry warns through. */
-  let logger: typeof import('../logger.js');
+  let logger: typeof import('@textscene/utils/logger');
 
   beforeEach(async () => {
     vi.resetModules();
     registry = (await import('./RuleRegistry.js')).ruleRegistry;
-    logger = await import('../logger.js');
+    logger = await import('@textscene/utils/logger');
   });
 
   const createMockRule = (name: string, applicableNodeTypes?: string[]): LintRule => ({

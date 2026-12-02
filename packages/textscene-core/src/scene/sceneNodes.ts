@@ -4,10 +4,10 @@ import {
   absolutePathOf,
   getNodeOrNull,
   livePathOf,
-  ROOT_WINDOW_PATH,
   ROOT_WINDOW_PREFIX,
   type WalkedTree,
 } from './nodePathWalk.js';
+import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
 import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
 import type { SceneWrites } from './sceneWrites.js';
 import type { SceneTree, SceneTreeNode } from './sceneRuntime.js';
@@ -294,6 +294,10 @@ export class SceneNodes implements HandleHost {
       writeStored: (property, value) => {
         this.assertSameText(generation, path);
         return this.setStored(path, property, value);
+      },
+      node: () => {
+        this.assertSameText(generation, path);
+        return this.handleAt(path);
       },
       handleAt: (livePath) => this.handleAt(absolutePathOf(livePath)),
       sceneFilePath: () => this.treeNodeOf(path, generation)?.sceneFilePath ?? '',

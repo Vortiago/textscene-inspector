@@ -4,7 +4,7 @@
  * but unparseable, so a malformed scene still renders. `context` labels the warning.
  */
 
-import { warn } from '../logger';
+import { warn } from '@textscene/utils/logger';
 // These wrap the canonical leaf scanners. One-off structured literals (StyleBox shapes)
 // stay in their slice.
 import { parseVector2, parseVector3 } from './vectors';

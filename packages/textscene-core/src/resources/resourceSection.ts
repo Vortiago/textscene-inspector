@@ -6,7 +6,7 @@
 
 import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnInternalResource } from '../parser/types.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { findSubResource } from './SubResourceResolver.js';
 import { parseSubResourcePath, resourceFilePath } from './subResourcePath.js';
 import type { ScopedResource } from './scopedResource.js';

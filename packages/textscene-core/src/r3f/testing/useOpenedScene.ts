@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo } from 'react';
+import { useOpened } from '@textscene/dev-kit/useOpened';
 import { openScene, type Scene } from '../../scene/openScene.js';
 import type { ResourceProvider } from '../../resources/ResourceProvider.js';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext.js';
@@ -10,15 +10,11 @@ const NO_FILES: ResourceProvider = { loadResource: async () => null };
 /** A test's scene: a new text keeps its loads, and a loader above serves it. */
 export function useOpenedScene(source: string, rootScenePath: string, provider?: ResourceProvider): Scene {
   const testLoader = useResourceLoader();
-  // `source` is left out: a new text replaces the parse of the same scene, below.
-  const scene = useMemo(() => {
+  const open = () => {
     const files = provider ?? testLoader?.fileEventBus?.getProvider() ?? NO_FILES;
     const opened = openScene({ source, provider: files, rootScenePath });
     if (testLoader) adoptLoader(opened, testLoader);
     return opened;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [testLoader, provider, rootScenePath]);
-  useLayoutEffect(() => scene.setSource(source), [scene, source]);
-  useLayoutEffect(() => () => scene.dispose(), [scene]);
-  return scene;
+  };
+  return useOpened(open, source, [testLoader, provider, rootScenePath]);
 }

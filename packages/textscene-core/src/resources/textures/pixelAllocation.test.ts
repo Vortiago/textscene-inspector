@@ -1,6 +1,6 @@
 /** The shared allocation guard: a `RangeError` draws no texture, and says why. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { unlessAllocationFails } from './pixelAllocation';
 
 afterEach(() => {

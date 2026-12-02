@@ -1,20 +1,19 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../scene/openScene.js';
 import type { NodeHandle } from '../scene/nodeHandle.js';
 import { TscnCanvas } from './TscnCanvas.js';
 import type { ViewportMode } from './viewportMode.js';
-import { TscnSceneProvider } from './TscnSceneProvider.js';
 import { assertCameraPath } from './viewCamera.js';
 import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from './viewShow/viewShow.js';
+import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
 import {
   createEditorCameras,
-  withEditorCamera,
+  withEditorView,
   type EditorViewAnswers,
 } from './editorView/editorCamera/editorCameras.js';
 import { EditorCamerasProvider } from './editorView/editorCamera/EditorCamerasContext.js';
@@ -65,16 +64,14 @@ export function mountScene(element: HTMLElement, scene: Scene, options: ViewOpti
   });
   const render = () =>
     root.render(
-      <TscnSceneProvider scene={scene}>
-        <ViewStatusProvider store={store}>
-          <EditorCamerasProvider cameras={cameras}>
-            <TscnCanvas {...current} />
-          </EditorCamerasProvider>
-        </ViewStatusProvider>
-      </TscnSceneProvider>
+      <ViewStatusProvider store={store}>
+        <EditorCamerasProvider cameras={cameras}>
+          <TscnCanvas scene={scene} {...current} />
+        </EditorCamerasProvider>
+      </ViewStatusProvider>
     );
   render();
-  const answers = withEditorCamera(
+  const answers = withEditorView(
     viewAnswers({
       scene,
       store,

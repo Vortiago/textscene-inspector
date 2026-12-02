@@ -40,7 +40,7 @@ import { DependencyGraph, type Dependent } from './dependencyGraph';
 import { sectionLoader, type SectionLoaderFn } from './resourceSection';
 import { resourceFilePath } from './subResourcePath';
 import { fileExtension } from './fileExtension';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { WorkerJobRunner, type CreateJobWorker } from '../workers/WorkerJobRunner';
 import type { FaceLoader } from '../r3f/controls/native/text/settledFonts';
 

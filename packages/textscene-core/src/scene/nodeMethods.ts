@@ -1,17 +1,20 @@
+import { isNodeHandle } from '@textscene/utils/treeNode';
 import { classInTree, descendsFromClass, findInClassChain } from '../godot/classdb/classBaseTypes.js';
 import type { NodeHandle } from './nodeHandle.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
 import { sceneValueOf, valueOfSceneValue, type SceneValue } from './variant.js';
-import { absolutePathOf, ROOT_WINDOW_PATH } from './nodePathWalk.js';
+import { absolutePathOf } from './nodePathWalk.js';
+import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
 import type { ViewportCameras } from './viewportCameras.js';
 import { animationLibrariesOf, animationNamesOf, type LibraryTexts } from './animationLibraries.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import { boneCountOf } from './listed/skeletonBones.js';
 import { tileMapLayerCount, tileMapUsedCells } from './listed/tileMapLayers.js';
 import { tileMapLayerCells, usedCellsValue } from './tileCells.js';
+import { wildcardMatch } from '../godot/string/wildcard.js';
 
-/** What `call` answers: a value, a node, or null for a method that returns nothing. */
-export type CallResult = SceneValue | NodeHandle | null;
+/** What `call` answers: a value, a node, an array of nodes, or null for a method that returns nothing. */
+export type CallResult = SceneValue | NodeHandle | readonly NodeHandle[] | null;
 
 /** What `call` takes: a value, or a node for a method whose binding takes an Object. */
 export type CallArgument = SceneValue | NodeHandle;
@@ -28,6 +31,8 @@ export interface MethodTarget {
   readStored(property: string): Promise<SceneValue | null>;
   /** A stored property as `set` writes it, with no ported setter run. */
   writeStored(property: string, value: SceneValue): Promise<boolean>;
+  /** The handle of the node the call runs on. */
+  node(): NodeHandle;
   /** The handle of the node at a live path. */
   handleAt(livePath: string): NodeHandle;
   /** As the node's tree entry gives them: empty and null for the root window. */
@@ -52,10 +57,6 @@ export interface PortedMethod {
   /** `args` holds `minArguments` at least, as `runPortedMethod` checks first. */
   /** `name` is `Class::method` of the node's own class, for Godot's error text. */
   run(target: MethodTarget, args: readonly CallArgument[], name: string): CallResult | Promise<CallResult>;
-}
-
-export function isNodeHandle(value: unknown): value is NodeHandle {
-  return typeof value === 'object' && value !== null && 'getChildren' in value;
 }
 
 function cannotConvert(name: string, from: string, to: string): Error {
@@ -190,7 +191,50 @@ const VIEWPORT_METHODS: Readonly<Record<string, PortedMethod>> = {
   },
 };
 
+interface ChildQuery {
+  readonly pattern: string;
+  readonly type: string;
+  readonly isRecursive: boolean;
+  readonly isOwnedOnly: boolean;
+}
+
+// No node runs a script here, so Godot's match on a script class finds nothing more.
+async function matchesQuery(child: NodeHandle, { pattern, type }: ChildQuery): Promise<boolean> {
+  if (pattern !== '' && !wildcardMatch(child.name, pattern)) return false;
+  return type === '' || (await child.call('is_class', type)) === true;
+}
+
+/** node.cpp:2006-2040: an unowned child is skipped with all below it when only owned nodes count. */
+async function findChildren(node: NodeHandle, query: ChildQuery): Promise<NodeHandle[]> {
+  const found = await Promise.all(node.getChildren().map((child) => findFromChild(child, query)));
+  return found.flat();
+}
+
+async function findFromChild(child: NodeHandle, query: ChildQuery): Promise<NodeHandle[]> {
+  if (query.isOwnedOnly && (await child.call('get_owner')) === null) return [];
+  const [isMatch, below] = await Promise.all([
+    matchesQuery(child, query),
+    query.isRecursive ? findChildren(child, query) : [],
+  ]);
+  return isMatch ? [child, ...below] : below;
+}
+
 const NODE_METHODS: Readonly<Record<string, PortedMethod>> = {
+  find_children: {
+    minArguments: 1,
+    maxArguments: 4,
+    run: (target, [pattern, type = '', recursive = true, owned = true], name) => {
+      const query = {
+        pattern: stringArgument(pattern!, name),
+        type: stringArgument(type, name),
+        isRecursive: boolArgument(recursive, name),
+        isOwnedOnly: boolArgument(owned, name),
+      };
+      // Godot prints an error and answers an empty array (node.cpp:2009).
+      if (query.pattern === '' && query.type === '') return [];
+      return findChildren(target.node(), query);
+    },
+  },
   get_owner: {
     minArguments: 0,
     maxArguments: 0,

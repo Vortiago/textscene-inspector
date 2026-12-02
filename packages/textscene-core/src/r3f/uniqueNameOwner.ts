@@ -15,7 +15,7 @@ import {
   cachedUniqueNameOwnership,
   cachedUniqueNamesBelowRoot,
 } from '../utils/uniqueNames.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { passesContentTrail, simplifiedLivePath } from '../parser/idTrail.js';
 import { placedBelow, type UniqueNamePaths, type UniqueNameTable } from '../resources/instanceNameTable.js';
 import {

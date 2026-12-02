@@ -15,7 +15,10 @@ const coreSrc = resolve(repoRoot, 'packages/textscene-core/src');
 
 describe('languageFeatures React-free boundary', () => {
   const closure = walkImportClosure(resolve(here, 'index.ts'), {
-    packageAliases: { '@textscene/core': coreSrc },
+    packageAliases: {
+      '@textscene/core': coreSrc,
+      '@textscene/utils': resolve(repoRoot, 'packages/textscene-utils/src'),
+    },
     exclude: (file) => file.endsWith('.test.ts') || file.endsWith('.testkit.ts'),
     relativeTo: repoRoot,
   });

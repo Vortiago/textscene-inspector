@@ -2,8 +2,10 @@
 export const SOURCE_PANE_STORAGE_KEY = 'tscn-web-source-pane';
 /** `FRAME_ON_OPEN_STORAGE_KEY` in ViewportModeContext.tsx. */
 export const FRAME_ON_OPEN_STORAGE_KEY = 'tsi.frameOnOpen';
-/** `FIT_ON_OPEN_2D_STORAGE_KEY` in r3f/world2D/viewport2d.ts. A test pins it: a stale key refits. */
+/** `FIT_ON_OPEN_2D_STORAGE_KEY` in ViewportModeContext.tsx. A test pins it: a stale key refits. */
 export const FIT_ON_OPEN_2D_STORAGE_KEY = 'tsi.fitOnOpen2D';
+/** The start of `editorPoseStorageKey` in SceneOpening/editorPoses.ts: one key per scene of a project. */
+export const EDITOR_POSE_STORAGE_PREFIX = 'tsi.editorPose:';
 /** `VIEWPORT_MODE_STORAGE_KEY` in ViewportModeContext.tsx: a `Node`-rooted 2D scene claims no mode. */
 export const VIEWPORT_MODE_STORAGE_KEY = 'tsi.viewportMode';
 /** `SHOW_STORAGE_KEYS.gizmos` in ViewportModeContext.tsx, pinned by `previewServer.test.mjs`. */
@@ -76,7 +78,7 @@ export const CANVAS_CAPTURE = {
   height: VIEWPORT.height - SHELL_CHROME.height,
 };
 export const NETWORK_IDLE_MS = 20000; // Ceiling for the app's own resource chain to go quiet.
-// Past FrameOnOpen's last timer (1100 ms). The convergence loop below waits out a later fit on settle.
+// Past useFrameOnOpen's last timer (1100 ms). The convergence loop below waits out a later fit on settle.
 export const SETTLE_INITIAL_MS = 1200;
 // Convergence, the frames until the picture stops changing, may differ per side: Godot steps a
 // fixed count of process frames, and ours captures until two are byte-identical.

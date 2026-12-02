@@ -16,7 +16,6 @@ import {
   createFakeResourceLoader,
   type FakeResourceLoader,
 } from '../../../../resources/testing/createFakeResourceLoader';
-import { MissingResourcesProvider } from '../../../contexts/MissingResourcesContext';
 import { useCsgGeometryContext } from '../../../csg/useCsgGeometryContext';
 import { NO_RESOURCES, SceneResourcesProvider } from '../../../SceneResourcesContext';
 import { useBuildSolveTree } from '../buildSolveTree';
@@ -55,13 +54,11 @@ const CSG_TEXT = node('CSGBox3D', {}, [node('CSGMesh3D', { mesh: 'SubResource("T
 function previewOf(fake: FakeResourceLoader) {
   return function Preview({ children }: { children: ReactNode }) {
     return (
-      <MissingResourcesProvider>
-        <ResourceLoaderProvider loader={fake.loader}>
-          <SceneResourcesProvider internalResources={[TEXT]} externalResources={[FONT_REFERENCE]}>
-            {children}
-          </SceneResourcesProvider>
-        </ResourceLoaderProvider>
-      </MissingResourcesProvider>
+      <ResourceLoaderProvider loader={fake.loader}>
+        <SceneResourcesProvider internalResources={[TEXT]} externalResources={[FONT_REFERENCE]}>
+          {children}
+        </SceneResourcesProvider>
+      </ResourceLoaderProvider>
     );
   };
 }

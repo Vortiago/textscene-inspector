@@ -15,7 +15,7 @@ import {
 } from '../../../resources/formats/glb/godotNodes.js';
 import { addAtIndex, insertAtIndex } from '../../../godot/scene/siblingIndex.js';
 import { joinPath, parentPathOf } from '../../../utils/nodePath.js';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** Map a THREE.Object3D.type onto a Godot-ish display type. */
 function glbDisplayType(threeType: string): string {

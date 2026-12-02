@@ -30,7 +30,7 @@ vi.mock('./CanvasFrameRender.js', () => ({
 }));
 
 import { World2DContents } from './World2DContents';
-import { createExternalStore } from '../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { withProject } from '../testing/ProjectFixture';
 import { TiledUploadQueue } from '../tiledUpload/TiledUploadQueue';
 import { r3fStateProbe } from '../testing/R3FStateProbe';

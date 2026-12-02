@@ -8,8 +8,7 @@
 import { isTestFile } from './sourceTree.mjs';
 
 /** A way to take a node out of the live tree: a link's step, or a hook or lookup that returns one. */
-const LIVE_NODE_READ =
-  /\bstep\.node\b|\buseLiveNode\(|\buseLiveStepOf\(|\buseLiveSceneNodes\(|\bresolveLiveEntry\(/;
+const LIVE_NODE_READ = /\bstep\.node\b|\buseLiveNode\(|\buseLiveStepOf\(|\bresolveLiveEntry\(/;
 
 /** A way to lay the patches over a node, or to read the passes that make them. */
 const PATCH_OVERLAY =

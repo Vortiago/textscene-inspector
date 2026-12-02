@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { scenesDir } from '../../../parser/testing/parserKit';
 import { parseBinaryResource } from '../../formats/binaryresource/parse';
-import { fileBytes } from '../../testing/fileBytes';
+import { fileBytes } from '@textscene/dev-kit';
 import { decodeArrayMeshTres } from '../../testing/decodeArrayMeshTres';
 import { decodeArrayMesh } from './decode';
 import type { ArrayMeshData } from './types';

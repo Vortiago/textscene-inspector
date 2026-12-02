@@ -6,20 +6,8 @@
 
 export { TscnParser } from './parser/TscnParser';
 
-export { setLogAdapter, info, warn } from './logger';
-export type { LogAdapter } from './logger';
-
 export { isBinaryResourceType } from './resources/resourceProviderUtils';
 
-export {
-  useMissingResources,
-  TscnPreviewShell,
-  PENDING_CAPTURE,
-  type PreviewCaptureState,
-  COMPACT_LAYOUT_QUERY,
-  isCompactLayout,
-  parseTscnContent,
-  usePersistedState,
-} from './r3f/index';
+export { parseTscnContent } from './r3f/index';
 
 export { ResourceLoader } from './resources/ResourceLoader';

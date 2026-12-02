@@ -8,6 +8,7 @@ import { checkViewStatus, runViewStatusScenario, VIEW_STATUS_FIXTURE } from './v
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
 import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
+import { checkParseError, measureParseError, runParseErrorScenario } from './parseErrorScenario.mjs';
 import { checkDragPan2D, measureDragPan2D, runDragPan2DScenario } from './dragPan2DScenario.mjs';
 import { inkStats } from '../vscode/pixels.mjs';
 import { shardOf } from '../shards/shards.mjs';
@@ -39,6 +40,8 @@ import { checkModeSwitch, runModeSwitchScenario } from './modeSwitchScenario.mjs
 import { checkWorkspace, runWorkspaceScenario, WORKSPACE_FIXTURE } from './workspaceScenario.mjs';
 import { checkSceneStats, runSceneStatsScenario } from './sceneStatsScenario.mjs';
 import { checkTreeRows, runTreeRowsScenario, TREE_ROWS_FIXTURE } from './treeRowsScenario.mjs';
+import { checkPanels, PANELS_FIXTURE, runPanelsScenario } from './panelsScenario.mjs';
+import { checkReopen, runReopenScenario } from './reopenScenario.mjs';
 import {
   CAMERA_FRAME_2D_FIXTURE,
   checkCameraFrame2D,
@@ -158,6 +161,14 @@ export const SCENARIOS = [
     measure: measureZoomButtons,
   },
   {
+    name: 'parse error',
+    title: 'parse error: a broken source text and its fix keep the 2D zoom',
+    seconds: 8,
+    run: runParseErrorScenario,
+    check: checkParseError,
+    measure: measureParseError,
+  },
+  {
     name: 'drag pan 2D',
     title: 'drag pan 2D: each mouse drag pans the full travel, with a text selection on the page too',
     seconds: 8,
@@ -185,6 +196,20 @@ export const SCENARIOS = [
     seconds: 5,
     run: runTreeRowsScenario,
     check: checkTreeRows,
+  },
+  {
+    name: 'panels',
+    title: `Animation tab playback and the controls help: ${PANELS_FIXTURE}`,
+    seconds: 5,
+    run: runPanelsScenario,
+    check: checkPanels,
+  },
+  {
+    name: 'reopen',
+    title: `each scene reopens at the pose it was left at: ${FIXTURE_3D} and ${FIXTURE_2D}`,
+    seconds: 8,
+    run: runReopenScenario,
+    check: checkReopen,
   },
   {
     name: 'camera frame 2D',

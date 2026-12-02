@@ -41,7 +41,7 @@ import type { LookupGlyph } from './autofit/openTypeGdef';
 import type { instanceGlyphIndex, InstanceGlyphIndex, instanceRunShaping } from './variation/instanceGlyph';
 import type { instanceKerningReader, PairKerningReader } from './variation/instanceKerning';
 import { keptPairs } from './keptPairs';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { recentlyRead } from '../../../../utils/recentlyRead';
 import { readCpal } from './colour/cpal';
 import { colrLayersReader, type ColrLayersReader } from './colour/colr';

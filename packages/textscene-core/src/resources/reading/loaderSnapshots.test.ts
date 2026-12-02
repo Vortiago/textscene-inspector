@@ -9,6 +9,8 @@ import { busServing } from '../testing/servingFileBus';
 import { loaderServing } from '../testing/servingResourceLoader';
 import { ENVIRONMENT } from '../environment/kind';
 import { FONT_FILES } from '../fileKinds';
+import { TILE_SET } from '../tileset/kind';
+import { IMAGE } from '../textures/image/kind';
 import { loaderSnapshots } from './loaderSnapshots';
 import type { Read } from './read';
 import { nodeReference } from './scopedReference';
@@ -96,6 +98,66 @@ describe('a snapshot over the loader', () => {
 
     expect(readFirst()).toBe(first);
     expect(readSecond()).toBe(second);
+  });
+
+  it('keeps each loader’s answer when a second loader reads the same parsed section', () => {
+    const text = '[sub_resource type="Environment" id="env"]';
+    const ref = () => nodeReference('SubResource("env")', sceneTables(text));
+    const common = ref();
+    const a = loaderSnapshots(loaderServing({})).current();
+    const b = loaderSnapshots(loaderServing({})).current();
+    const first = a.read(common, ENVIRONMENT);
+    const second = b.read(ref(), ENVIRONMENT);
+
+    expect(second).not.toBe(first);
+    expect(b.read(common, ENVIRONMENT)).toBe(second);
+    expect(a.read(ref(), ENVIRONMENT)).toBe(first);
+  });
+
+  it('keeps both Images when different pixel strings have the same lookup hash', () => {
+    const source = loaderSnapshots(loaderServing({}));
+    const read = (pixels: string) => {
+      source.restart();
+      const tables = sceneTables(`[sub_resource type="Image" id="im"]
+data = {"data": PackedByteArray("${pixels}"), "format": "RGB8", "height": 1, "mipmaps": false, "width": 1}`);
+      return source.current().read(nodeReference('SubResource("im")', tables), IMAGE);
+    };
+    const first = read('AaAA');
+    const second = read('BBAA');
+
+    expect(first.value?.dictionary).toContain('"AaAA"');
+    expect(second.value?.dictionary).toContain('"BBAA"');
+    expect(read('AaAA')).toBe(first);
+    expect(read('BBAA')).toBe(second);
+  });
+
+  it('applies aliased TileSet sources in their written order on each reparse', () => {
+    const source = loaderSnapshots(loaderServing({}));
+    const read = (...properties: string[]) => {
+      source.restart();
+      const tables = sceneTables(
+        [
+          '[sub_resource type="TileSetAtlasSource" id="large"]',
+          'texture_region_size = Vector2i(16, 16)',
+          '[sub_resource type="TileSetAtlasSource" id="small"]',
+          'texture_region_size = Vector2i(4, 4)',
+          '[sub_resource type="TileSet" id="ts"]',
+          ...properties,
+        ].join('\n')
+      );
+      return source.current().read(nodeReference('SubResource("ts")', tables), TILE_SET);
+    };
+    const large = 'sources/1 = SubResource("large")';
+    const small = 'sources/01 = SubResource("small")';
+    const first = read(large, small);
+    const edited = read(large, small, 'resource_name = "intermediate"');
+    const reversed = read(small, large);
+
+    expect(
+      [first, edited, reversed].map((answer) => answer.value?.sources.get(1)?.textureRegionSize.x)
+    ).toEqual([4, 4, 16]);
+    expect(read(large, small)).toBe(first);
+    expect(read(small, large)).toBe(reversed);
   });
 
   it('reuses the refreshed nested answer across two scopes after a reload', async () => {

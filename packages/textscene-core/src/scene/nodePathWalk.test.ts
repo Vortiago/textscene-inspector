@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { liveNodePathOf, ROOT_WINDOW_PATH } from './nodePathWalk';
+import { liveNodePathOf } from './nodePathWalk';
+import { ROOT_WINDOW_PATH } from '../godot/scene/window';
 
 describe('liveNodePathOf', () => {
   it('drops the root window from the absolute path of a scene node', () => {

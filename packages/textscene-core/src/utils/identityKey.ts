@@ -1,4 +1,4 @@
-import { perObject } from './perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /** Written only by `identityKey`, once per new object. It never resets. */
 let nextKey = 0;

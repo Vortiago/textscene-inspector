@@ -10,6 +10,10 @@ This glossary names the project's own concepts for parsing Godot text-scene (`.t
 Godot's text scene file format: a sequence of `[heading key=value]` sections of the kinds `node`, `ext_resource` and `sub_resource`.
 _Avoid_: "scene file", "godot file".
 
+**Heading** (`godot/variant/tagReader.ts`):
+A `[name field=value …]` tag that opens a section, read as `VariantParser::parse_tag` reads it. The tag runs across lines up to its `]`, with comments skipped, and any text after the `]` is the section's body. The core scan reads each one this way, and draws what it can of one Godot refuses.
+_Avoid_: reading a heading as one line.
+
 **Node**:
 One entry in a scene tree, with a `type`, `name`, parent path, `properties`, optional `instance` reference and `children`, which the parser emits as `TscnNode`.
 _Avoid_: "element", "entity".
@@ -559,7 +563,7 @@ _Avoid_: "group range", "group layer".
 The canvas group of a `clip_children` owner. The pass copies the canvas drawn so far into a buffer. It draws the owner's group window there, with the owner first in CLIP_AND_DRAW. It then draws the owner over the frame, with the pixels of the buffer under the owner's own alpha. An owner that draws nothing has no clip group.
 _Avoid_: "clip mask", "stencil".
 
-**Frame AABB** (`r3f/components/FrameAabb.tsx`):
+**Frame AABB** (`FrameAabb`, `r3f/components/NodeAabb.tsx`):
 The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/editorView/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
 _Avoid_: "bounds proxy".
 
@@ -611,7 +615,7 @@ _Avoid_: "game window" for the pane, "screen".
 Godot's `Engine::is_editor_hint()`: true in the editor's views, false where the game runs. It is the one intent every editor-only drawer reads. The view's **show** reads as the game draws where it is false, and a node with `editor_only` draws only where it is true.
 _Avoid_: "game flag", a per-node "in game" prop.
 
-**Show** (`ViewShow` in `r3f/viewShow/viewShow.ts`, ADR-0006):
+**Show** (`ViewShow` in `@textscene/utils/viewShow`, ADR-0006):
 The editor helpers a view draws over the scene, one boolean each: `grid`, `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and `performance`. A host gives it as the `show` option, and the toolbar writes it in the shell.
 _Avoid_: "toggles" or "display flags" for the option, a separate option for each helper.
 
@@ -627,7 +631,7 @@ _Avoid_: a node path string as a handle, "node reference".
 The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
-**Inspected node** (`InspectedNode`, `r3f/components/NodeDetailsPanel/formatters/inspectedNode.ts`):
+**Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):
 What a formatter of the inspector reads: the **file properties** of one node, its `get` answers, asked once for each property in one inspection, and its `call`. A formatter spells no Godot literal grammar.
 _Avoid_: a formatter that reads the parsed scene or a node's property texts.
 
@@ -828,6 +832,10 @@ _Avoid_: "camera state". "orbit target" for the whole cursor.
 **Editor camera** (`r3f/editorView/editorCamera/`, `r3f/editorView/EditorControlsHandle.ts`):
 The view's own camera node in an editor mode: a Camera3D in 3D, which the **Editor cursor** drives, and a Camera2D in 2D. It is never in the scene, so no gesture moves an authored camera. A host reaches it as `view.editorCamera` (ADR-0091).
 _Avoid_: "default camera", "orbit camera".
+
+**Editor pose** (`packages/textscene-previewer/src/SceneOpening/`):
+The pose an **Editor camera** was left at in one scene: `transform`, `projection`, the orbit `distance` and the clip planes a framing narrowed in 3D, `position` and `zoom` in 2D. The previewer stores it per scene of each project and writes it back when the scene opens, as Godot's editor state does (`editor_paths.cpp:87`, `editor_node.cpp:4816`). A scene with none, or an upload, which has no project, opens at Godot's fixed orbit in 3D, and fitted to the frame in 2D.
+_Avoid_: "camera state", "saved view".
 
 **Freelook** (`r3f/editorView/freelook.ts`):
 Godot's flight navigation of the 3D viewport: the mouse turns the **Editor camera** in place and keys move it, at a speed the wheel changes. It is on while the right button is held, or from the Shift+F toggle until the pointer lock ends.
@@ -1176,7 +1184,7 @@ One `res://` file a scene loads, as a row of Godot's Load Errors dialog: its pat
 The walk starts at the values of the scene after the host's writes, and follows each text file to the files its values read. A file that a heading declares and no value reads is in no list, as in Godot. `res://project.godot` and the files its settings name for every scene are rows too.
 
 **Scene failure** (`resources/loadFailure/sceneFailure.ts`):
-The failure through which the game refuses to load the whole scene: Godot's error line with its number, the chain from the file the scene reads, and the cause. `scene.sceneFailure()` gives it for the scene, not for a **Scene file**: it is the first failure in the scene's read order. A `[sub_resource]` read, a `Resource("…")` literal, a `[connection]` `binds=` and the base scene of an inherited scene fail the scene. An `ExtResource` read of any other `[node]` does not (resource_format_text.cpp:647-650). A value at which the parse fails, such as an id no heading before it declares, fails it with an empty chain. So does a heading out of the loader's order: `[ext_resource]`, then `[sub_resource]`, then the `[node]` or `[resource]` tags. The failure is judged on the file's text, so a host write does not change it. The load banner shows it.
+The failure through which the game refuses to load the whole scene: Godot's error line with its number, the chain from the file the scene reads, and the cause. `scene.sceneFailure()` gives it for the scene, not for a **Scene file**: it is the first failure in the scene's read order. A `[sub_resource]` read, a `Resource("…")` literal, a `[connection]` `binds=` and the base scene of an inherited scene fail the scene. An `ExtResource` read of any other `[node]` does not (resource_format_text.cpp:647-650). A value at which the parse fails, such as an id no heading before it declares, fails it with an empty chain. So does a heading out of the loader's order: `[ext_resource]`, then `[sub_resource]`, then the `[node]` or `[resource]` tags, and a **Heading** the tag parser refuses, at the line where it stops. The failure is judged on the file's text, so a host write does not change it. The load banner shows it.
 _Avoid_: "load error" for the whole scene.
 
 ### Animation

@@ -1,6 +1,6 @@
 import type { TscnScene } from '../../parser/types';
 import type { CacheSource } from '../../r3f/cacheSources';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import type { ResourceLoader } from '../ResourceLoader';
 
 // A microtask requests an outcome, as a tree builds in `getSnapshot`, where a request is forbidden.

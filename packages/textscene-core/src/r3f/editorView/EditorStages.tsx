@@ -8,6 +8,7 @@ import { StageRoot } from '../StageRoot.js';
 import { SceneCamerasProvider } from '../sceneCameras.js';
 import { LookThroughProvider, ViewCamera } from '../viewCamera.js';
 import { CanvasViewReport } from '../viewStatus/CanvasViewReport.js';
+import { AwaitedYieldProvider } from '../preview/usePreviewYield.js';
 import { TscnSceneContents } from '../SceneContents.js';
 import { useRootScene } from '../hooks/useRootScene.js';
 import { ActiveCameraSwitcher } from './ActiveCameraSwitcher.js';
@@ -60,17 +61,19 @@ export function EditorCanvas({ className, camera }: { className?: string; camera
           frameloop={frameloop}
         >
           <LookThroughProvider>
-            <SceneCamerasProvider>
-              <TscnSceneContents>
-                <EditorGround />
-              </TscnSceneContents>
-              <ActiveCameraSwitcher />
-              {camera !== undefined && <ViewCamera camera={camera} />}
-            </SceneCamerasProvider>
-            <FocusShortcuts />
-            <GodotEditorControls />
-            <EditorControlsBridge />
-            <CanvasViewReport />
+            <AwaitedYieldProvider>
+              <SceneCamerasProvider>
+                <TscnSceneContents>
+                  <EditorGround />
+                </TscnSceneContents>
+                <ActiveCameraSwitcher />
+                {camera !== undefined && <ViewCamera camera={camera} />}
+              </SceneCamerasProvider>
+              <FocusShortcuts />
+              <GodotEditorControls />
+              <EditorControlsBridge />
+              <CanvasViewReport />
+            </AwaitedYieldProvider>
           </LookThroughProvider>
         </Canvas>
         <FreelookSpeedReadout />

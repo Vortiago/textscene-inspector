@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import { TscnCanvas } from './TscnCanvas';
 import { openScene } from '../scene/openScene';
 import { TscnParser } from '../parser/TscnParser';
@@ -37,42 +37,44 @@ const SCENE_2D = `[gd_scene format=3]
 
 const provider: ResourceProvider = { loadResource: async () => null };
 
+const openRoot = () => openScene({ source: SCENE, provider });
+
 const stages = () => screen.queryAllByTestId('canvas').map((canvas) => canvas.dataset.stage);
 
 describe('<TscnCanvas> mode', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('mounts the editor’s 3D stage with no mode, as before the mode existed', () => {
-    render(<TscnCanvas />);
+    render(<TscnCanvas scene={openRoot()} />);
     expect(stages()).toEqual(['editor']);
   });
 
   it('mounts the game’s stage in the In-game mode', async () => {
-    render(<TscnCanvas mode="in-game" />);
+    render(<TscnCanvas scene={openRoot()} mode="in-game" />);
     await screen.findByTestId('canvas');
     expect(stages()).toEqual(['game']);
   });
 
   it('replaces the stage on a change of mode, and leaves one canvas', async () => {
-    const { rerender } = render(<TscnCanvas mode="3D" />);
-    rerender(<TscnCanvas mode="in-game" />);
+    const { rerender } = render(<TscnCanvas scene={openRoot()} mode="3D" />);
+    rerender(<TscnCanvas scene={openRoot()} mode="in-game" />);
     await screen.findByTestId('canvas');
     expect(stages()).toEqual(['game']);
   });
 
   it('draws the freelook speed readout over the 3D stage, as Godot draws it on its viewport', () => {
-    render(<TscnCanvas mode="3D" />);
+    render(<TscnCanvas scene={openRoot()} mode="3D" />);
     expect(screen.queryByTestId('speed-readout')).not.toBeNull();
   });
 
   it('draws no freelook speed readout in the In-game mode', async () => {
-    render(<TscnCanvas mode="in-game" />);
+    render(<TscnCanvas scene={openRoot()} mode="in-game" />);
     await screen.findByTestId('canvas');
     expect(screen.queryByTestId('speed-readout')).toBeNull();
   });
 
   it('puts the host’s class on the element it fills', () => {
-    const { container } = render(<TscnCanvas className="game-panel" />);
+    const { container } = render(<TscnCanvas scene={openRoot()} className="game-panel" />);
     expect(container.querySelector('.game-panel')).not.toBeNull();
   });
 
@@ -105,5 +107,26 @@ describe('<TscnCanvas> mode', () => {
     const scene = openScene({ source: SCENE_2D, provider, rootScenePath: 'res://ui/menu.tscn' });
     render(<TscnCanvas scene={scene} mode="2D" />);
     expect((await screen.findByTestId('stage-2d')).dataset.path).toBe('res://ui/menu.tscn');
+  });
+
+  it('keeps the 2D stage’s path across an edit of the open scene', async () => {
+    const scene = openScene({ source: SCENE_2D, provider, rootScenePath: 'res://ui/menu.tscn' });
+    render(<TscnCanvas scene={scene} mode="2D" />);
+    await screen.findByTestId('stage-2d');
+
+    act(() => scene.setSource(SCENE_2D.replace('name="Menu"', 'name="Edited"')));
+
+    await waitFor(() => expect(screen.getByTestId('stage-2d').dataset.roots).toBe('Edited'));
+    expect(screen.getByTestId('stage-2d').dataset.path).toBe('res://ui/menu.tscn');
+  });
+
+  it('hands the 2D stage the new path when the host opens another scene', async () => {
+    const open = (rootScenePath: string) => openScene({ source: SCENE_2D, provider, rootScenePath });
+    const { rerender } = render(<TscnCanvas scene={open('res://ui/menu.tscn')} mode="2D" />);
+    await screen.findByTestId('stage-2d');
+
+    rerender(<TscnCanvas scene={open('res://ui/other.tscn')} mode="2D" />);
+
+    expect(screen.getByTestId('stage-2d').dataset.path).toBe('res://ui/other.tscn');
   });
 });

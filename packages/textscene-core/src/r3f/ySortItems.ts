@@ -17,7 +17,7 @@ import {
 import { canvasItemFieldsOf, type CanvasItemNodeFields } from './canvasItemPass/canvasItemFields.js';
 import { NO_PATCHES, patchedNode, type NodePatches } from './nodePatch.js';
 import { joinPath } from '../utils/nodePath.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { isControlType } from './canvasItemClass.js';
 import type { ControlTransforms } from './contexts/YSortContext.js';
 

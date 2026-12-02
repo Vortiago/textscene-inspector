@@ -46,8 +46,11 @@ previewer.
 
 **The previewer is an editor, so it takes the editor's semantics.** It reproduces Godot's
 preview sun and preview environment with Godot's own values, and yields them by Godot's
-own rule: two independent presence checks over the **live scene tree** (so instanced
-sub-scenes count, as in the editor), keyed on node type, with `visible` ignored.
+own rule: two independent presence checks, each a `find_children` by class on the scene's root
+window (so instanced sub-scenes count, as in the editor), with `visible` ignored. The canvas
+and the toolbar ask the same call (`godot/project/editorPreviewYield.ts`). The canvas draws neither
+preview until the answer lands, and the view settles only on a frame drawn after the answer
+for the scene as it stands.
 
 This has three consequences:
 
@@ -123,8 +126,8 @@ the sky IBL must land together.
   Otherwise it shows a Godot that never lit the scene, and the comparison calibrates to
   the wrong target.
 - **The sky depends on the scene's directional lights** (Godot's shader takes
-  `LIGHT0..3`), so sky generation reads the same live-tree query as the yield rule. One
-  query has two consumers.
+  `LIGHT0..3`), so the sky reads the directional lights the scene draws, the preview sun
+  among them (`SkyLayer.tsx`).
 - A compositor pass reproduces the glow that the preview environment enables. It ports
   Godot's own bright pass, weighted mip pyramid and blend modes. The pass mounts whenever
   the environment enables glow, as Godot runs its glow chain on that flag alone

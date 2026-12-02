@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wildcardMatchNoCase } from './wildcard';
+import { wildcardMatch, wildcardMatchNoCase } from './wildcard';
 
 describe('wildcardMatchNoCase', () => {
   it('matches `*` against any run, a dot included', () => {
@@ -26,5 +26,22 @@ describe('wildcardMatchNoCase', () => {
   it('matches nothing for an empty text or an empty pattern', () => {
     expect(wildcardMatchNoCase('', '*')).toBe(false);
     expect(wildcardMatchNoCase('a', '')).toBe(false);
+  });
+});
+
+describe('wildcardMatch', () => {
+  // Measured in Godot 4.6.3 through `find_children`.
+  it('keeps case', () => {
+    expect(wildcardMatch('Sun2', 'S*')).toBe(true);
+    expect(wildcardMatch('sun_lower', 'S*')).toBe(false);
+  });
+
+  it('takes one character that is not a dot for ?', () => {
+    expect(wildcardMatch('Env', '?nv')).toBe(true);
+    expect(wildcardMatch('.nv', '?nv')).toBe(false);
+  });
+
+  it('matches nothing for an empty pattern', () => {
+    expect(wildcardMatch('Env', '')).toBe(false);
   });
 });

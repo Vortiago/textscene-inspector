@@ -6,7 +6,7 @@
 
 import { ByteReader } from '../../../../resources/formats/binaryresource/byteReader';
 import { exactly } from '../../../../resources/formats/binaryresource/compressedStream';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { loadBrotliDecoder } from './brotliDecoder';
 import { sfntFileOfTables, type SfntFile } from './sfntTables';
 import { rebuildGlyfTables } from './woff2Glyf';

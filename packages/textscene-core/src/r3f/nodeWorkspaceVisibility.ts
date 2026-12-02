@@ -28,7 +28,7 @@ function drawsAsCanvasItem(type: string): boolean {
  * A type Godot's Node3DEditor would claim: registered 3D content. A plain Node, an
  * unknown type and a viewport are claimed by neither editor (ADR-0033).
  */
-export function isClaimedByNode3DEditor(type: string): boolean {
+function isClaimedByNode3DEditor(type: string): boolean {
   return (
     !isClaimedByCanvasItemEditor(type) &&
     !isViewportBoundary(type) &&

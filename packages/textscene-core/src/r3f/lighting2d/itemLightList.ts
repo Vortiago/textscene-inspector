@@ -12,7 +12,7 @@
 import { MAX_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 import { lightReachesItem, type LightCullKey } from './lightCullKey.js';
 import { rect2Intersects, type Rect2 } from '../../godot/math/rect2.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** What a light tells the pass about itself. */
 export interface CanvasLightDeclaration {

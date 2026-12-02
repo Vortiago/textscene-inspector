@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import * as logger from '../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { ImageSize } from '../../resources/formats/image/imagePixels.js';
 import type { MipLevel } from '../../resources/processing/mipChain.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';

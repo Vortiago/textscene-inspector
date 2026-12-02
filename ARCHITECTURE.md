@@ -15,6 +15,7 @@ completion. A host supplies files and a place to draw or edit.
 | Package | Does | Built with |
 | --- | --- | --- |
 | `packages/textscene-core` | Parser, linter, renderer, preview shell | tsc |
+| `packages/textscene-utils` | The helpers core and the preview shell share: the logger, the external store, the scene read hooks. Private | tsc |
 | `apps/textscene-web` | Web previewer and the Source pane (ADR-0020) | Vite |
 | `apps/textscene-vscode` | VS Code extension: preview webview and language features | esbuild |
 | `apps/textscene-lsp` | `tscn-lsp` language server for any LSP client | esbuild |
@@ -61,7 +62,7 @@ labels for one enum ends in `_NAMES` and starts with its Godot class.
 | `string/` | `core/string`: strings, `StringName`, `NodePath` |
 | `classdb/` | `core/object`: ClassDB captures, base types, property hints, deprecated aliases |
 | `scene/` | `scene/`: `PackedScene`, nodes and resources with their class defaults and setters, animation, particles, CSG, the default theme |
-| `project/` | `core/config`, `core/io` and `editor/`: `project.godot`, the editor scan, resource formats, `Image` |
+| `project/` | `core/config`, `core/io` and `editor/`: `project.godot`, the editor scan, the preview yield, resource formats, `Image` |
 | `import/` | `modules/gltf` and `editor/import`: glTF and scene import |
 | `text/` | `servers/text`, `modules/text_server_adv` and `text_server_fb`: the text server |
 | `audio/` | `servers/audio`: the audio server |
@@ -251,8 +252,9 @@ flowchart TD
 
 ## The preview shell
 
-`TscnPreviewShell` is the Split Dock that the web previewer and the VS Code extension use (ADR-0007). Each shell creates its own
-React contexts (`r3f/viewProviders.tsx`), so two previews share no state.
+`TscnPreviewShell` is the Split Dock that the web previewer and the VS Code extension use (ADR-0007). It lives in the
+private package `@textscene/previewer` (`packages/textscene-previewer/`), which reads the view only through the renderer
+entry (ADR-0092). Each shell mounts its own view, so two previews share no state.
 
 Animation drivers move other nodes' properties (ADR-0011). One transport plays the driver of
 the selected node (ADR-0012). Playback starts stopped.
@@ -281,6 +283,7 @@ A test or a script fails when one of these rules breaks.
 | The linter and the lenient parser import no React or three.js | `linter/reactFree.test.ts`, an ESLint `no-restricted-imports` rule |
 | The language-feature engine and the `tscn-lsp` server import no React or three.js | `languageFeatures/reactFree.test.ts`, an ESLint `no-restricted-imports` rule, `apps/textscene-lsp/src/reactFree.test.ts` |
 | `godot/` imports nothing | `noDependencies.test.ts` |
+| `packages/textscene-utils` imports no other workspace package | an ESLint `no-restricted-imports` rule |
 | `shaders/` imports only three.js, `godot/` and its own files | `shaders/importRule.test.ts`, an ESLint `no-restricted-imports` rule |
 | No module outside `godot/` re-exports a `godot/` name, no group has a barrel, and no enum outside `godot/` copies a `godot/` enum | `engineFactRoutes.test.ts` |
 | Every slice is wired into its barrels | `barrelCompleteness`, `parserBarrelCompleteness` |

@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import type * as THREE from 'three';
 import type { CanvasColorSpace } from '../canvasColorSpace';
 import { createCanvasFrame } from '../world2D/canvasFrame';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 
 type CanvasFrame = ReturnType<typeof createCanvasFrame>;

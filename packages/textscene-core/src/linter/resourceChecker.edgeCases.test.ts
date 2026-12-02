@@ -29,13 +29,15 @@ describe('resolveResourceSlot', () => {
     // `ExtResource` identifiers into the resource arm, so none of these asks
     // for a resource. In the dangling arm they report a missing resource that
     // nobody named.
-    for (const value of ['mesh_1', 'SubResource(mesh_1)', 'InvalidResource("mesh_1")', 'SubResource("")']) {
+    for (const value of ['mesh_1', 'SubResource(mesh_1)', 'InvalidResource("mesh_1")']) {
       expect(resolveResourceSlot(emptyScene, value)).toEqual({ kind: 'not-a-reference' });
     }
     // Well-formed, and the id is declared nowhere: `resource_format_text.cpp:113`
     // fails the load on the sub-resource half, `:138` on the ext-resource one.
     expect(resolveResourceSlot(emptyScene, 'SubResource("mesh_1")')).toEqual({ kind: 'dangling' });
     expect(resolveResourceSlot(emptyScene, 'ExtResource("mesh_1")')).toEqual({ kind: 'dangling' });
+    // An empty id is an id: Godot 4.6.3 resolves `id=""` and stops at an empty one declared nowhere.
+    expect(resolveResourceSlot(emptyScene, 'SubResource("")')).toEqual({ kind: 'dangling' });
   });
 
   it('carries the declared type of a reference that resolves', () => {
@@ -152,9 +154,8 @@ describe('checkResourceExists', () => {
 
       expect(checkResourceExists(scene, 'SubResource(')).toBe(true);
       expect(checkResourceExists(scene, 'SubResource()')).toBe(true);
-      // An empty id is not a well-formed reference: `resourceRef`'s id class
-      // needs at least one character.
-      expect(checkResourceExists(scene, 'SubResource("")')).toBe(true);
+      // An empty id names a resource, so one declared nowhere is dangling, as Godot 4.6.3 stops there.
+      expect(checkResourceExists(scene, 'SubResource("")')).toBe(false);
     });
   });
 

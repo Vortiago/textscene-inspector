@@ -63,11 +63,11 @@ material property, or a recent node (`git log`). Broad monorepo orientation live
   rules: `linter.ts` registers with `ruleRegistry`, plus `linter.test.ts`. Not scaffolded.
   Gotcha: the generated `index.linter.ts` imports only `./linterParser.js`. Adding a `linter.ts`
   also needs `import './linter.js'`, or the rule never registers.
-- Inspector formatter (optional): inspector display for non-obvious props, in the Previewer layer at
-  `r3f/components/NodeDetailsPanel/formatters/<category>/<type>/propertyFormatter.ts`. Add it to
+- Inspector formatter (optional): inspector display for non-obvious props, in the previewer package at
+  `packages/textscene-previewer/src/NodeDetailsPanel/formatters/<category>/<type>/propertyFormatter.ts`. Add it to
   `formatters/index.ts`.
 - Scene-tree badge (optional polish): `TYPE_BADGE_CLASS` and `TYPE_SHORTHAND` in
-  `r3f/components/SceneTreeViewer/TreeNode.tsx` (there is a default).
+  `packages/textscene-previewer/src/SceneTreeViewer/TreeNode.tsx` (there is a default).
 
 ## Material / mesh / resource layers (self-registering)
 

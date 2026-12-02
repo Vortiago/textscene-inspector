@@ -11,7 +11,7 @@ import {
   resourceRefSpansByLine,
   type ResourceRef,
 } from '../godot/variant/resourceRef.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { LanguageDocument, DocumentSection } from './document.js';
 import { headingAttribute, lineRange, lineRangeContains, spanContains } from './ranges.js';
 import type { Position, Range } from './types.js';
@@ -52,10 +52,12 @@ export function referenceInValue(literal: string): ResourceReference | undefined
   return reference ? toReference(reference) : undefined;
 }
 
-/** The reference a line ends inside, with the id typed so far, for id completion. */
-export function openReferenceAt(textBeforeCursor: string): ResourceReference | undefined {
+/** The reference a line ends inside, with the id typed so far and its length as typed, for id completion. */
+export function openReferenceAt(
+  textBeforeCursor: string
+): (ResourceReference & { typedLength: number }) | undefined {
   const reference = openResourceRef(textBeforeCursor);
-  return reference ? toReference(reference) : undefined;
+  return reference ? { ...toReference(reference), typedLength: reference.typedLength } : undefined;
 }
 
 /** The reference occurrences on each zero-based line, read once per document. */
@@ -119,10 +121,9 @@ function declarationIdAt(
 
 /** The reference or declaration a zero-based position touches, or undefined. */
 export function referenceAt(document: LanguageDocument, position: Position): ResourceReference | undefined {
-  const lineText = document.lines[position.line] ?? '';
-  const section = document.sectionAt(position.line + 1);
-  if (section && section.headingLine === position.line + 1) {
-    const declared = declarationIdAt(section, lineText, position.character);
+  const section = document.sectionAt(position.line + 1, position.character);
+  if (section && document.isInHeading(position.line + 1, position.character)) {
+    const declared = declarationIdAt(section, document.headingText(section), position.character);
     if (declared) return declared;
   }
   const span = (referencesByLine(document)[position.line] ?? []).find(({ range }) =>

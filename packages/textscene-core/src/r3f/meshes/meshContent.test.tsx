@@ -4,7 +4,6 @@ import { act, renderHook } from '@testing-library/react';
 import type { TscnInternalResource } from '../../parser/types';
 import type { SceneResources } from '../SceneResourcesContext';
 import type { FontFileResource } from '../../resources/fonts/font/types';
-import { MissingResourcesProvider } from '../contexts/MissingResourcesContext';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import {
   createFakeResourceLoader,
@@ -156,13 +155,11 @@ describe('useMeshContent for a TextMesh', () => {
       }),
       {
         wrapper: ({ children }: { children: ReactNode }) => (
-          <MissingResourcesProvider>
-            <ResourceLoaderProvider loader={fake.loader}>
-              <ViewStatusProvider>
-                <NodePathProvider path="Root/Sign">{children}</NodePathProvider>
-              </ViewStatusProvider>
-            </ResourceLoaderProvider>
-          </MissingResourcesProvider>
+          <ResourceLoaderProvider loader={fake.loader}>
+            <ViewStatusProvider>
+              <NodePathProvider path="Root/Sign">{children}</NodePathProvider>
+            </ViewStatusProvider>
+          </ResourceLoaderProvider>
         ),
       }
     );

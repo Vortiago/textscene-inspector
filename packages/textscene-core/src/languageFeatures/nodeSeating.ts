@@ -9,7 +9,7 @@ import { createRawNode, nodeOrigin } from '../parser/rawNode.js';
 import { seatedParents, seatScene, type SceneSeating } from '../parser/sceneTreeBuilder.js';
 import type { NodePathResolution, RawNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { DocumentSection, LanguageDocument } from './document.js';
 
 /** A `[node]` heading with the headings Godot seats under it. */
@@ -46,7 +46,8 @@ function seat(document: LanguageDocument): DocumentSeating {
     .map((section) => {
       const heading = headingOf(section);
       const node = createRawNode(heading, rawPropertiesOf(section));
-      return { section, ...nodeOrigin(heading, node, section.headingLine) };
+      const place = { line: section.headingLine, column: section.headingColumns.start + 1 };
+      return { section, ...nodeOrigin(heading, node, place) };
     });
   const seating = seatScene(headings);
   const sectionByNode = new Map<RawNode, DocumentSection>();

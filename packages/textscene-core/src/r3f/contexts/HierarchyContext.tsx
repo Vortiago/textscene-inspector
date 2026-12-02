@@ -6,7 +6,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { TscnNode } from '../../parser/types.js';
 import type { SceneGraph } from '../../core/SceneGraph.js';
-import { useSceneSnapshot } from '../hooks/useSceneSnapshot.js';
+import { useSceneSnapshot } from '@textscene/utils/sceneRead';
 import type { Scene } from '../../scene/openScene.js';
 
 export interface HierarchyContextValue {
@@ -26,17 +26,6 @@ export interface HierarchyProviderProps {
 
 export function HierarchyProvider({ value, children }: HierarchyProviderProps) {
   return <HierarchyContext.Provider value={value}>{children}</HierarchyContext.Provider>;
-}
-
-export function useHierarchy(): HierarchyContextValue {
-  const value = useContext(HierarchyContext);
-  if (value === null) {
-    throw new Error(
-      'useHierarchy must be used inside a <TscnPreviewShell> (HierarchyProvider). ' +
-        'See R3F-contracts.md §4.'
-    );
-  }
-  return value;
 }
 
 /**

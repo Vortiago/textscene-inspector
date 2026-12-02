@@ -116,14 +116,14 @@ describe('editor-camera constants mirror the previewer', () => {
    * previewer's stage at zoom 1 have the same size. A Control's anchors resolve against the
    * frame, so a one-sided edit moves the content and the two images cannot be compared.
    */
-  it('matches the default project viewport and viewport2d.ts’s fit preference', async () => {
+  it('matches the default project viewport and the previewer’s fit preference', async () => {
     const { DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT } =
       await import('../../packages/textscene-core/src/parser/projectSettingsParser.ts');
-    const { FIT_ON_OPEN_2D_STORAGE_KEY: coreKey } =
-      await import('../../packages/textscene-core/src/r3f/world2D/viewport2d.ts');
+    const { FIT_ON_OPEN_2D_STORAGE_KEY: previewerKey } =
+      await import('../../packages/textscene-previewer/src/ViewportMode/ViewportModeContext.tsx');
     expect(CANVAS_2D_CAPTURE.width).toBe(DEFAULT_VIEWPORT_WIDTH);
     expect(CANVAS_2D_CAPTURE.height).toBe(DEFAULT_VIEWPORT_HEIGHT);
-    expect(FIT_ON_OPEN_2D_STORAGE_KEY).toBe(coreKey);
+    expect(FIT_ON_OPEN_2D_STORAGE_KEY).toBe(previewerKey);
   });
 
   it('gives a 2D capture room for the frame at zoom 1', () => {

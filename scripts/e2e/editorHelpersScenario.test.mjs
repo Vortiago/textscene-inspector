@@ -18,9 +18,15 @@ function passingRun() {
         'Preview Sky': 439064,
       },
       performance: PANEL_ON_THEN_OFF,
+      yielded: [],
       diagnostics: CLEAN_LOAD,
     },
-    fog: { pixels: { Fog: 463392 }, performance: PANEL_ON_THEN_OFF, diagnostics: CLEAN_LOAD },
+    fog: {
+      pixels: { Fog: 463392 },
+      performance: PANEL_ON_THEN_OFF,
+      yielded: ['Preview Sky'],
+      diagnostics: CLEAN_LOAD,
+    },
   };
 }
 
@@ -64,6 +70,22 @@ describe('checkEditorHelpers', () => {
     run.fog.performance = { shownOn: true, shownOff: true };
     expect(failuresOf(run)).toEqual([
       `[Editor helpers] Performance off on ${FOG_FIXTURE} still shows the panel`,
+    ]);
+  });
+
+  it('fails a Preview Sky that stays on for a scene with a WorldEnvironment', () => {
+    const run = passingRun();
+    run.fog.yielded = [];
+    expect(failuresOf(run)).toEqual([
+      `[Editor helpers] ${FOG_FIXTURE} disables the previews [], expected ["Preview Sky"]`,
+    ]);
+  });
+
+  it('fails a preview disabled for a scene that supplies no light of its own', () => {
+    const run = passingRun();
+    run.helpers.yielded = ['Preview Sun'];
+    expect(failuresOf(run)).toEqual([
+      `[Editor helpers] ${HELPERS_FIXTURE} disables the previews ["Preview Sun"], expected []`,
     ]);
   });
 });

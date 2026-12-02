@@ -1,7 +1,7 @@
 /** Tests for the SeparationRayShape3D decode: defaults and setters from `separation_ray_shape_3d.cpp`. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { decodeSeparationRayShape3D } from './decode';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
