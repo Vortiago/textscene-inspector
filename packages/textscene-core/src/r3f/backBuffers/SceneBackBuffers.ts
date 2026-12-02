@@ -6,6 +6,8 @@ import type { BackBufferTextures } from '../../shaders/spatial/spatialBindings.j
 /** A scene's back buffers, which the first spatial shader drawn in it makes. */
 export interface MadeBackBuffers {
   readonly textures: BackBufferTextures;
+  /** Whether a render has reached the buffers' passes, so a reader finds filled copies. */
+  readonly hasStarted: boolean;
   readonly dispose: () => void;
 }
 

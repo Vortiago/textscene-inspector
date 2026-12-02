@@ -15,15 +15,16 @@ function timed(renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => 
   withFrameStep(renderer, STEP_OF[pass], draw);
 }
 
-/** The buffers a spatial shader in `scene` reads, or nothing while no pass of this frame fills them. */
+/** The buffers a spatial shader in `scene` reads, or nothing until a render has reached their passes. */
 export function sceneBackBuffers(scene: THREE.Scene): BackBufferTextures | undefined {
   const mount = backBufferMountOf(scene);
   if (!mount) return undefined;
-  if (mount.made) return mount.made.textures;
-  // Made inside a render, so the passes start with the next frame, which the mount asks for.
-  mount.made = madeBackBuffers(scene, mount.gl);
-  mount.invalidate();
-  return undefined;
+  if (!mount.made) {
+    // Made inside a render, so the passes start with the next frame, which the mount asks for.
+    mount.made = madeBackBuffers(scene, mount.gl);
+    mount.invalidate();
+  }
+  return mount.made.hasStarted ? mount.made.textures : undefined;
 }
 
 function madeBackBuffers(scene: THREE.Scene, gl: THREE.WebGLRenderer): MadeBackBuffers {
@@ -31,6 +32,9 @@ function madeBackBuffers(scene: THREE.Scene, gl: THREE.WebGLRenderer): MadeBackB
   scene.add(buffers.first, buffers.last);
   return {
     textures: buffers.textures,
+    get hasStarted() {
+      return buffers.hasStarted;
+    },
     dispose: () => {
       scene.remove(buffers.first, buffers.last);
       buffers.dispose();

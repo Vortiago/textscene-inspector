@@ -34,6 +34,8 @@ export interface BackBuffers {
   readonly last: OpaqueSentinel;
   /** What the spatial bindings read: the same textures at every render, filled by the latest copy. */
   readonly textures: BackBufferTextures;
+  /** Whether a render has reached the first sentinel, so a later reader in it finds filled copies. */
+  readonly hasStarted: boolean;
   dispose(): void;
 }
 
@@ -346,6 +348,8 @@ export function createBackBuffers({
     depth: copies.depthValues.texture,
     normalRoughness: normalRoughness.target.texture,
   };
+  // Written only by the first sentinel, once a main pass reaches it.
+  let hasStarted = false;
   // Written by the first sentinel, so the last one of the same render reuses its walk of the scene.
   let lastRead: { scene: THREE.Scene; camera: THREE.Camera; read: BuffersRead } | null = null;
   const readOf = (scene: THREE.Scene, camera: THREE.Camera): BuffersRead =>
@@ -353,6 +357,7 @@ export function createBackBuffers({
   // Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) => {
     if (drawsTransmissionPass(renderer)) return;
+    hasStarted = true;
     lastRead = { scene, camera, read: buffersRead(scene, camera) };
     const { hints, sampler } = lastRead.read;
     if (!hints.has('hint_normal_roughness_texture')) return;
@@ -382,6 +387,9 @@ export function createBackBuffers({
     first,
     last,
     textures,
+    get hasStarted() {
+      return hasStarted;
+    },
     dispose() {
       copies.dispose();
       normalRoughness.dispose();
