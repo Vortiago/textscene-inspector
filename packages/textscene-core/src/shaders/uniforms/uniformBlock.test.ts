@@ -15,7 +15,10 @@ function contextOf(dropped: readonly string[] = []) {
     getParameter: () => 24,
     createBuffer: vi.fn(() => ({})),
     bindBuffer: vi.fn(),
-    bufferData: vi.fn((_target: number, data: Uint32Array) => uploads.push([...data])),
+    bufferData: vi.fn(),
+    bufferSubData: vi.fn((_target: number, _at: number, data: Uint32Array, from: number, length: number) =>
+      uploads.push([...data.subarray(from, from + length)])
+    ),
     bindBufferBase: vi.fn(),
     getUniformBlockIndex: vi.fn((_program: object, name: string) =>
       dropped.includes(name) ? INVALID_INDEX : name.length
@@ -40,9 +43,9 @@ function draw(node: UniformBlockNode, renderer: ReturnType<typeof rendererOf>, m
   bindBlocks(renderer as never, { material, renderId: ++renderId } as never, [node]);
 }
 
-/** A node of one slot whose blocks in `program` are `names`, bound to `words`. */
-function nodeIn(program: WebGLProgram, names: readonly string[], words: BlockWords | null) {
-  const node = new UniformBlockNode(1);
+/** A node of `slots` whose blocks in `program` are `names`, bound to `words`. */
+function nodeIn(program: WebGLProgram, names: readonly string[], words: BlockWords | null, slots = 1) {
+  const node = new UniformBlockNode(slots);
   node.namesIn.set(program, names);
   node.wordsOf = () => words;
   return node;
@@ -65,6 +68,24 @@ describe('UniformBlockNode', () => {
     expect(gl.uploads).toEqual([
       [0, 0, 0, 0],
       [0, 2, 0, 0],
+    ]);
+  });
+
+  it('allocates its buffer once, and uploads only the words a write filled', () => {
+    const gl = contextOf();
+    const [material, program] = [{}, {} as WebGLProgram];
+    const words = new BlockWords(2);
+    const node = nodeIn(program, ['NodeBuffer_object_0'], words, 2);
+    const renderer = rendererOf(gl, material, program);
+
+    words.write(new Uint32Array([1, 2, 3, 4, 5]));
+    draw(node, renderer, material);
+    words.write(new Uint32Array([6]));
+    draw(node, renderer, material);
+
+    expect([gl.uploads, gl.bufferData.mock.calls]).toEqual([
+      [[1, 2, 3, 4, 5], [6]],
+      [[gl.UNIFORM_BUFFER, 32, gl.DYNAMIC_DRAW]],
     ]);
   });
 
@@ -132,18 +153,10 @@ describe('UniformBlockNode', () => {
 });
 
 describe('BlockWords', () => {
-  it('writes words from the first slot, zeros past them, and moves its version', () => {
+  it('writes words from the first slot, fills only them, and moves its version', () => {
     const words = new BlockWords(2);
-    words.setWord(6, 9);
     words.write(new Uint32Array([1, 2]));
-    expect([[...words.words], words.version]).toEqual([[1, 2, 0, 0, 0, 0, 0, 0], 1]);
-  });
-
-  it('zeros the words a longer write left when a shorter one follows', () => {
-    const words = new BlockWords(2);
-    words.write(new Uint32Array([1, 2, 3, 4, 5]));
-    words.write(new Uint32Array([6]));
-    expect([...words.words]).toEqual([6, 0, 0, 0, 0, 0, 0, 0]);
+    expect([[...words.words.subarray(0, words.filledWords)], words.version]).toEqual([[1, 2], 1]);
   });
 
   it('answers whether a word changed', () => {

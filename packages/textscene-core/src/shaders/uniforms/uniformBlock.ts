@@ -11,22 +11,22 @@ export class BlockWords {
   readonly ints: Int32Array;
   /** Moves at each change: a buffer uploaded at another version uploads again. */
   version = 0;
-  /** Past it, zeros: a caller that writes the arrays directly never calls `write`. */
-  private writtenWords = 0;
+  /** The leading words a draw reads, all of them until a `write` fills fewer. */
+  filledWords: number;
 
   constructor(readonly slots: number) {
     this.words = new Uint32Array(slots * SLOT_WORDS);
+    this.filledWords = this.words.length;
     this.floats = new Float32Array(this.words.buffer);
     this.ints = new Int32Array(this.words.buffer);
   }
 
-  /** Writes `words` from the first slot, and zeros past them. */
+  /** Writes `words` from the first slot: a draw reads none past them (rasterizer_canvas_gles3.cpp:296). */
   write(words: Uint32Array): void {
     if (words.length > this.words.length)
       throw new Error(`expected at most ${this.words.length} words in the block, got ${words.length}`);
     this.words.set(words);
-    this.words.fill(0, words.length, this.writtenWords);
-    this.writtenWords = words.length;
+    this.filledWords = words.length;
     this.version += 1;
   }
 
@@ -34,7 +34,6 @@ export class BlockWords {
   setWord(index: number, bits: number): boolean {
     if (this.words[index] === bits) return false;
     this.words[index] = bits;
-    this.writtenWords = Math.max(this.writtenWords, index + 1);
     return true;
   }
 }
@@ -163,19 +162,31 @@ const contextBlocksOf = perObject((gl: WebGL2RenderingContext): ContextBlocks =>
 /** Each block name of a program at its binding point, given at its first draw. */
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());
 
-/** The buffer of `words` on `gl`, uploaded again when their version moved. */
+/** The buffer of `words` on `gl`, its filled words uploaded again when their version moved. */
 function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): WebGLBuffer {
   let held = blocks.buffers.get(words);
   if (!held) {
-    held = { buffer: gl.createBuffer(), version: Number.NaN };
+    held = { buffer: allocated(gl, words.words.byteLength), version: Number.NaN };
     blocks.buffers.set(words, held);
   }
   if (held.version === words.version) return held.buffer;
-  gl.bindBuffer(gl.UNIFORM_BUFFER, held.buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, words.words, gl.DYNAMIC_DRAW);
-  gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+  // A length of 0 would upload the whole array (WebGL 2 `bufferSubData`), and no draw reads an empty fill.
+  if (words.filledWords > 0) {
+    gl.bindBuffer(gl.UNIFORM_BUFFER, held.buffer);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, words.words, 0, words.filledWords);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+  }
   held.version = words.version;
   return held.buffer;
+}
+
+/** A uniform buffer of `bytes`, allocated once so an upload never reallocates the store a draw may read. */
+function allocated(gl: WebGL2RenderingContext, bytes: number): WebGLBuffer {
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+  gl.bufferData(gl.UNIFORM_BUFFER, bytes, gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+  return buffer;
 }
 
 /** The binding point of block `name` of `program`: from the top down, one for each block of the program. */
