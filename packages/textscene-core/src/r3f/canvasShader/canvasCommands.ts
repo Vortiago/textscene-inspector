@@ -73,7 +73,7 @@ interface CanvasMeshCommand {
   /** `CommandMesh::transform` (`renderer_canvas_render_rd.cpp:2767`), the identity when absent. */
   readonly transform?: Transform2DColumns;
   /** Receives the object that draws the arrays, which a skin deforms before each render. */
-  readonly meshRef?: (drawn: THREE.Object3D | null) => void;
+  readonly meshRef?: CanvasSurface['meshRef'];
 }
 
 /** An item's command that a canvas_item shader draws through Godot's canvas template. */
