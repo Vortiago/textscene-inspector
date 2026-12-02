@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { disposeParticles, ParticleProcess, transpileParticles } from '@textscene/three-godot-shaders';
 import { framePixels } from './framePixels.js';
-import { displayRenderer, godotCamera, shaderTime } from './godotView.js';
+import { displayRenderer, godotCamera, linear, shaderTime } from './godotView.js';
+
+const GODOT_CLEAR_COLOR = linear([0.3, 0.3, 0.3]);
 
 /** The steps of the first frame: `while (todo >= 0)` runs one past the preprocess (`particles_storage.cpp:1559`). */
 function settleSteps(seconds, frameTime) {
@@ -94,6 +96,7 @@ function drawParticles(spec) {
   const scene = new THREE.Scene();
   scene.add(particleQuads(words, particles.particleLayout, spec.emitter));
   const { width, height } = spec;
+  displayRenderer.setClearColor(GODOT_CLEAR_COLOR, 1);
   const pixels = framePixels(displayRenderer, scene, godotCamera(spec), {
     width,
     height,
