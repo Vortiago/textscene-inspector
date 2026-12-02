@@ -86,6 +86,8 @@ type ClaimTemplateDraw = TemplateDrawClaims['claim'];
 const TemplateDrawContext = createContext<ClaimTemplateDraw | null>(null);
 TemplateDrawContext.displayName = 'TemplateDrawContext';
 
+export const TemplateDrawClaimProvider = TemplateDrawContext.Provider;
+
 /** The claim a template draw of the enclosing item's pixels makes while it draws them. */
 export function useTemplateDrawClaim(): ClaimTemplateDraw | null {
   return useContext(TemplateDrawContext);
