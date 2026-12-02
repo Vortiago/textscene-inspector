@@ -207,6 +207,8 @@ export async function diffOne(
     showCollisions: collisions,
     hostCalls,
   });
+  // Only the first build of a run can see new source, so every later capture reuses it.
+  process.env.VISUAL_SKIP_BUILD = '1';
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
   const result = comparePngs(godotBuffer, oursBuffer);
@@ -234,9 +236,6 @@ export async function diffAll(targets, args, deps = {}) {
       rows = [{ label: target.label, failed: error.message.split('\n')[0] }];
     }
     results.push(...rows);
-    // captureOurs() rebuilds the web app on every call, but only the first build
-    // can see new source, so later scenes in the run reuse it.
-    process.env.VISUAL_SKIP_BUILD = '1';
     for (const row of rows) console.log(formatResult(row));
   }
   return results;
