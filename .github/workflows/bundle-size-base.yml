@@ -1,0 +1,62 @@
+name: Bundle size of the base
+
+# Measures the gated bundles of each push to a branch that pull requests target. The bundle size
+# comment (bundle-size-comment.yml) compares a pull request's measures with this run's.
+on:
+  push:
+    branches: [main, feature/shader-translator]
+
+# A newer push measures a newer base, so an older run has nothing left to give.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: CI image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ref: ${{ steps.image.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The CI run of the pull request that made this push published the image.
+      - id: image
+        run: node scripts/ci/ciImage.mjs >> "$GITHUB_OUTPUT"
+
+  # In the image, as the shader port's core build reads Godot's template files from its source.
+  measure:
+    name: Measure the bundles
+    runs-on: ubuntu-latest
+    needs: image
+    container:
+      image: ${{ needs.image.outputs.ref }}
+    timeout-minutes: 20
+    env:
+      # Relative: the checks run at the repository root, and a container job's github.workspace is the host's path.
+      BUNDLE_SIZES_FILE: bundle-sizes/sizes.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+
+      # The same builds as CI's build job, so both measure the same bundles.
+      - run: pnpm build:linter
+      - run: pnpm build:tscn
+      - run: pnpm build:renderer
+      - run: pnpm build:shaders
+      - run: pnpm build:lsp
+      - run: pnpm vsc:package
+      - run: pnpm check:bundle-size
+      - run: pnpm build:pages
+        if: ${{ !cancelled() }}
+
+      # Over a budget still measures the base, so the comment shows how far.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: bundle-sizes
+          path: bundle-sizes/
+          if-no-files-found: error

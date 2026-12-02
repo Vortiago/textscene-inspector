@@ -3,11 +3,8 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENTRY, WEBVIEW_DIR } from './paths.mjs';
 import { reportGzipBudget } from './gzipBudget.mjs';
-
-// Growth inside the ceiling is invisible in a PASS line, so the report reads it against the last measure.
-const MEASURED_GZ = 2_458_514;
-// The measure itself (ADR-0090): any growth is raised here with its reason.
-const BUDGET_GZ = 2_458_514;
+import { BUDGETS } from './budgets.mjs';
+import { recordMeasure } from './measures.mjs';
 
 /** The scripts of `files` beside the entry, each one more request a closed load holds (ADR-0090). */
 export function findExtraScripts(files) {
@@ -39,7 +36,7 @@ export function checkWebviewBudget(enforce) {
   const script = readFileSync(entryPath);
 
   const size = { gz: gzipSync(script).length, raw: script.length };
-  const ceiling = { measured: MEASURED_GZ, budget: BUDGET_GZ };
-  if (reportGzipBudget('VS Code webview script', size, ceiling, enforce)) return 'over-budget';
+  recordMeasure('webview', size.gz, BUDGETS.webview);
+  if (reportGzipBudget('VS Code webview script', size, BUDGETS.webview, enforce)) return 'over-budget';
   return 'ok';
 }

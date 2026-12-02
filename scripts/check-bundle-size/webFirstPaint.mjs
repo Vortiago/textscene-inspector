@@ -3,15 +3,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './paths.mjs';
 import { reportGzipBudget } from './gzipBudget.mjs';
+import { BUDGETS } from './budgets.mjs';
+import { recordMeasure } from './measures.mjs';
 import { CHUNK_GRAPH_FILE } from '../../apps/textscene-web/scripts/chunkGraph.mjs';
 
 export const WEB_DIST = join(REPO_ROOT, 'apps/textscene-web/dist');
 
-// A change that outgrows a ceiling, with no shrink found, raises it by its growth (ADR-0090).
-const CEILINGS = {
+/** The budget of each site edition's first paint, by its name in budgets.mjs. */
+const BUDGET_NAMES = {
   // None: the dev first paint holds the fixture manifest, which grows with each fixture.
   dev: null,
-  public: { measured: 1_484_845, budget: 1_484_845 },
+  public: 'webPublicFirstPaint',
 };
 
 /** The chunks a first paint loads: each entry and its static imports. */
@@ -52,9 +54,9 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
     return 'missing-build';
   }
   const graph = JSON.parse(readFileSync(graphPath, 'utf8'));
-  if (!Object.hasOwn(CEILINGS, graph.edition)) {
+  if (!Object.hasOwn(BUDGET_NAMES, graph.edition)) {
     console.error(
-      `[bundle-size] FAIL: expected a site edition of ${Object.keys(CEILINGS)}, got ${graph.edition}`
+      `[bundle-size] FAIL: expected a site edition of ${Object.keys(BUDGET_NAMES)}, got ${graph.edition}`
     );
     return 'unknown-edition';
   }
@@ -69,8 +71,8 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
     return 'eager-lazy-only';
   }
 
-  const ceiling = CEILINGS[graph.edition];
-  if (!ceiling) {
+  const budgetName = BUDGET_NAMES[graph.edition];
+  if (!budgetName) {
     console.log(`[bundle-size] PASS: the ${graph.edition} first paint loads nothing only on demand.`);
     return 'ok';
   }
@@ -78,6 +80,8 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
     (sum, { fileName }) => sum + gzipSync(readFileSync(join(dist, fileName))).length,
     0
   );
+  const budget = BUDGETS[budgetName];
+  recordMeasure(budgetName, gz, budget);
   const title = `Web previewer first paint, ${graph.edition} edition (${paintChunks.length} scripts)`;
-  return reportGzipBudget(title, { gz }, ceiling, true) ? 'over-budget' : 'ok';
+  return reportGzipBudget(title, { gz }, budget, true) ? 'over-budget' : 'ok';
 }
