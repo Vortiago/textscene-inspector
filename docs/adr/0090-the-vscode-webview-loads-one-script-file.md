@@ -27,7 +27,7 @@ ended at its 30 s load deadline (#2075).
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
-is the measured 2,451,151 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
+is the measured 2,458,160 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
 octmap compute stages (`shaders/template/compute`, `shaders/sky/radiance/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
@@ -73,7 +73,9 @@ The merge of the sky bake into this sync takes 1,653 B off the measure.
 A GPUParticles3D stepped by a particles shader, with Godot's default particles shader and the element pass of a
 compute stage (`r3f/particlesShader`, `shaders/particles`, `shaders/template/compute/elementPasses.ts`), adds 7,128 B, with the settle spread over frames.
 A CanvasGroup and a `clip_children` owner drawn through Godot's default group and clip shaders, with the screen
-texture read under the uniform's filter and repeat (`r3f/canvasGroup`, `shaders/uniforms/screenTexture.ts`), add 3,197 B.
+texture read under the uniform's filter and repeat (`r3f/canvasGroup`, `shaders/uniforms/backBuffer.ts`), add 3,197 B.
+A spatial shader's screen, depth and normal-roughness reads, with the frame's back buffer passes and Godot's
+best-fit normal table (`shaders/spatial/backBuffers.ts`, `shaders/spatial/bestFitNormals.ts`), add 7,009 B.
 
 The shader translator adds about 464,000 B to the script. The groups below gzip alone, so they are shares
 of that growth, not exact bytes:
