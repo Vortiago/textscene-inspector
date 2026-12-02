@@ -659,6 +659,10 @@ _Avoid_: "profiler" for the overlay. "stats" for the timing itself.
 The **frame profile**'s numbers on each view with Performance on, averaged over a count of frames the caller names, with the GPU time of each draw call and each clear when asked. A recording can draw its frames without one part, such as `without: 'shadows'` for the 2D shadow atlas and its sampling, so the difference in frame time is that part's cost. A page opened with `?without=shadows` draws every frame without it, for a device with no console. The web previewer's console calls it as `await textscene.profile({ frames: 120, draws: true })`.
 _Avoid_: "benchmark" (it measures the frames the view draws anyway).
 
+**Performance run**:
+A **frame recording** of each view with Performance on, then a second one that times each draw, sent as a GitHub issue. Over the first recording the browser's sampling profiler also times each JavaScript function, named through the build's source maps. The Performance panel's Record run button records it, and its Send to GitHub link opens the filled-in issue, so a phone sends one without a console.
+_Avoid_: "telemetry" (nothing leaves the page until the person submits the issue).
+
 **Render step**:
 A named part of a frame that a **frame profile** times, such as Shadows or Fog. Its time and draw calls are its own: a step nested in it keeps its own.
 _Avoid_: "pass" (a pass is one render, and a step can hold many). "phase".

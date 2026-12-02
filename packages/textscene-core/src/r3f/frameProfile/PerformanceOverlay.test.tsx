@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
@@ -38,6 +38,13 @@ describe('PerformanceOverlay', () => {
   it('shows that it is measuring before the first window arrives', () => {
     renderOverlay(true);
     expect(screen.getByTestId('performance-overlay').textContent).toBe('Measuring…');
+  });
+
+  it("records a run of the page's timed views, and says why none was recorded (error case)", async () => {
+    const store = renderOverlay(true);
+    act(() => store.frameMeasured(STATS));
+    fireEvent.click(screen.getByRole('button', { name: 'Record run' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('expected a view with Performance on');
   });
 
   it('shows nothing while the toggle is off, whatever the store holds (edge case)', () => {

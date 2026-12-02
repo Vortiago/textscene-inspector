@@ -27,7 +27,7 @@ ended at its 30 s load deadline (#2075).
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
 script is over its gzipped ceiling (`scripts/check-bundle-size/webviewBudget.mjs`). The ceiling
-is the measured 2,438,619 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
+is the measured 2,442,479 B, so any growth raises it here with its reason. It replaces ADR-0055's 1,150,000 B, which
 held only the canvas-paint closure of the split build. The bake of a sky's layers through Godot's
 octmap compute stages (`shaders/template/compute`, `resources/sky/octmapPasses.ts`) adds 5,479 B of
 the measure. The other 4,818 B over the measure before it are the shader branch's growth that no
@@ -61,9 +61,12 @@ The radiance cube of a sky in a gl_compatibility project, its GLES3 sky pass, fi
 (`resources/sky/cubeRadiance.ts`, `shaders/sky/cubemapSky.ts`), a MUL surface's second light draw and the light check of a specialised render add 4,194 B.
 The 2D shadow atlas that the lit variant reads, with Godot's occluder pass (`r3f/lighting2d/templateShadows.ts`,
 `shaders/canvas/canvasShadowAtlas.ts`, `shaders/canvas/canvasOcclusion.ts`), adds 4,294 B.
+The Performance panel's Record run, with its GitHub issue link and the function times of its sampling profiler
+(`r3f/frameProfile/runIssue`, `r3f/frameProfile/functionTimes`), adds 3,842 B.
 The merge of main at 5cb238d08 adds 33,814 B. Main's own measure grew 24,591 B over the same commits.
 A per-view count of the code imports a view waits on adds 49 B.
 The merge of the 2D shadow atlas into this sync adds 357 B more: the atlas parts a lit draw hands its light pass.
+The merge of the Record run into this sync adds 18 B more.
 
 The shader translator adds about 464,000 B to the script. The groups below gzip alone, so they are shares
 of that growth, not exact bytes:
@@ -126,7 +129,7 @@ does added 3,000 B.
   fails when they hold a module loaded only on demand, that is a dynamic `import()` target or a
   module no static import from the entry reaches. The web previewer job checks this for the dev
   edition, and `pnpm build:pages` checks it for the public edition. Only the public edition also
-  fails over a gzipped ceiling, 1,477,108 B, which a change raises by its measured growth as above.
+  fails over a gzipped ceiling, 1,480,787 B, which a change raises by its measured growth as above.
   The 2D pan and zoom with no scene render and the scene-render count added 62 B to it, and the
   2D light pass that keeps its buffers while its inputs hold (ADR-0095) added 502 B, and its review fixes 543 B.
   Replaying instanced BoneAttachment3D setters and retaining the bone poses they read adds 3,072 B.
@@ -142,5 +145,6 @@ does added 3,000 B.
   branch's code in the first paint, which main does not hold.
   The 2D shadow rows a light pass keeps add 2,121 B, to 1,477,108 B. The occluder pass, which links Godot's template,
   loads with the lazy lit draw instead (`shaders/canvas/shadowAtlasKit.ts`).
+  The Performance panel's Record run and its GitHub issue link add 3,679 B, to 1,480,787 B.
   The dev first paint holds the generated fixture manifest, which grows with each fixture. The three.js chunk holds only the three.js build, so
   the addons a dynamic `import()` reaches stay out of it.

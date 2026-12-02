@@ -5,9 +5,9 @@ import { ENTRY, WEBVIEW_DIR } from './paths.mjs';
 import { reportGzipBudget } from './gzipBudget.mjs';
 
 // Growth inside the ceiling is invisible in a PASS line, so the report reads it against the last measure.
-const MEASURED_GZ = 2_438_619;
+const MEASURED_GZ = 2_442_479;
 // The measure itself (ADR-0090): any growth is raised here with its reason.
-const BUDGET_GZ = 2_438_619;
+const BUDGET_GZ = 2_442_479;
 
 /** The scripts of `files` beside the entry, each one more request a closed load holds (ADR-0090). */
 export function findExtraScripts(files) {
