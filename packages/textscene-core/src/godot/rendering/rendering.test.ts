@@ -8,11 +8,11 @@ describe('SHADOW_CASTING_SETTING_NAMES', () => {
 });
 
 describe('canvasLightsPerRender', () => {
-  it('takes 256 lights when a uniform block holds 64 KiB or more', () => {
-    expect([canvasLightsPerRender(65_536), canvasLightsPerRender(131_072)]).toEqual([256, 256]);
+  it("takes Godot's 256 lights when the uniform block holds them, 32 KiB or more", () => {
+    expect([canvasLightsPerRender(32_768), canvasLightsPerRender(65_536)]).toEqual([256, 256]);
   });
 
-  it('takes 64 lights when a uniform block holds less than 64 KiB', () => {
-    expect([canvasLightsPerRender(16_384), canvasLightsPerRender(65_535)]).toEqual([64, 64]);
+  it("takes the lights of 128 bytes each that a smaller block holds, 128 in WebGL 2's smallest 16 KiB", () => {
+    expect(canvasLightsPerRender(16_384)).toBe(128);
   });
 });

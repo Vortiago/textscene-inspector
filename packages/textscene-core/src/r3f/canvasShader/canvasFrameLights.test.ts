@@ -119,12 +119,12 @@ describe('canvasLightsOf', () => {
     expect([frame.indexOf.size, frame.indexOf.get(100), frame.indexOf.has(356)]).toEqual([256, 0, false]);
   });
 
-  it('caps a render at 64 lights on a context whose uniform blocks hold less than 64 KiB', () => {
+  it("caps a render at the lights the context's uniform blocks hold, 128 in 16 KiB", () => {
     const rows = positionalRows(...Array.from({ length: 300 }, () => sourceOf(rowOf(0.5))));
 
     const frame = canvasLightsOf(rendererOf(16_384), drawn(1), rows, 0);
 
-    expect([frame.indexOf.size, frame.block.words.length]).toEqual([64, 64 * 32]);
+    expect([frame.indexOf.size, frame.block.words.length]).toEqual([128, 128 * 32]);
   });
 
   it('lists the lights once for the draws of one render', () => {
