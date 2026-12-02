@@ -4,11 +4,10 @@ import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
 import { drawPassMesh } from '../sky/radiance/octmapPasses.js';
-import type { MemberValues } from './structWords.js';
 import type { TranspiledParticles } from './transpileParticles.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
-export interface ParticleFrame {
+export type ParticleFrame = {
   readonly emitting: boolean;
   readonly system_phase: number;
   readonly prev_system_phase: number;
@@ -24,7 +23,7 @@ export interface ParticleFrame {
   readonly emission_transform: readonly number[];
   readonly emitter_velocity: readonly [number, number, number];
   readonly interp_to_end: number;
-}
+};
 
 /** The push constants of one dispatch, apart from the sub-emitter's (`particles_storage.cpp:1125`). */
 export interface ParticlePush {
@@ -45,7 +44,7 @@ export class ParticleProcess {
     private readonly amount: number
   ) {
     const { draw } = particles;
-    this.element = draw.target as ElementTarget;
+    this.element = particles.element;
     const rows = Math.max(
       1,
       Math.ceil((this.element.firstTexel + amount * this.element.texels) / ROW_TEXELS)
@@ -60,7 +59,7 @@ export class ParticleProcess {
 
   /** One dispatch of the process shader over every particle, as `_particles_process` runs it. */
   step(renderer: THREE.WebGLRenderer, frame: ParticleFrame, push: ParticlePush): void {
-    const frameWords = this.particles.frameWords(frame as unknown as MemberValues);
+    const frameWords = this.particles.frameWords(frame);
     // A target three has not drawn into has no storage yet, and three would bind it as a plain texture.
     for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
@@ -87,7 +86,7 @@ export class ParticleProcess {
     const texels = new Uint32Array(width * height * TEXEL_WORDS);
     renderer.readRenderTargetPixels(this.current, 0, 0, width, height, texels);
     const first = this.element.firstTexel * TEXEL_WORDS;
-    return texels.slice(first, first + this.amount * this.element.texels * TEXEL_WORDS);
+    return texels.subarray(first, first + this.amount * this.element.texels * TEXEL_WORDS);
   }
 
   dispose(): void {
@@ -110,8 +109,10 @@ function rowTarget(rows: number): THREE.WebGLRenderTarget {
 }
 
 function setPush(draw: ComputeDraw, push: ParticlePush): void {
+  // No trail: one section and no trail pass (`particles_storage.cpp:1128`, `:1131`).
   const values: Record<string, number | boolean> = { ...push, trail_size: 1, trail_pass: false };
   for (const [name, value] of Object.entries(values)) {
+    // A member that no reachable statement reads has no uniform.
     const uniform = draw.uniforms.get(`params.${name}`) as { value: unknown } | undefined;
     if (uniform) uniform.value = value;
   }

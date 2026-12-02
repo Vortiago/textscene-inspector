@@ -1,5 +1,5 @@
-import type { StructNode } from '../language/shaderTree.js';
 import { blockLayout, type Layout } from '../template/blockLayout.js';
+import { structLookup } from '../template/compute/elementPasses.js';
 import { glslShapeOf } from '../template/glslTypes.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
 
@@ -8,12 +8,9 @@ export type MemberValues = Readonly<Record<string, number | boolean | readonly n
 
 /** A host lays out Godot's struct as the shader reads it. */
 export function structLayout(stage: TemplateStageNode, name: string): Layout {
-  const structs = new Map(
-    stage.declarations.flatMap((part) => (part.kind === 'struct' ? [[part.name, part] as const] : []))
-  );
-  const struct = structs.get(name);
+  const structOf = structLookup(stage);
+  const struct = structOf(name);
   if (!struct) throw new Error(`expected the struct ${name} in the template stage, found none`);
-  const structOf = (type: string): StructNode | undefined => structs.get(type);
   return blockLayout(struct.members, 'std430', structOf);
 }
 

@@ -1,5 +1,6 @@
 import { parsedShader, type ParsedShader, type ShaderOptions } from '../language/parseShader.js';
 import { computePasses } from '../template/compute/computePasses.js';
+import type { ElementTarget } from '../template/compute/elementPasses.js';
 import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { withHeldMembers } from '../template/compute/heldMembers.js';
 import { linkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
@@ -25,6 +26,8 @@ const WITHOUT_SUB_EMITTER: ReadonlyMap<string, boolean> = new Map([
 /** A process shader as the point pass of one step, drawn once for each texel of a particle. */
 export interface TranspiledParticles {
   readonly draw: ComputeDraw;
+  /** Where each particle's element lies in the row texture the draw writes. */
+  readonly element: ElementTarget;
   /** The words of one `FrameParams` of `frame_history`, as the template lays it out. */
   readonly frameWords: (frame: MemberValues) => Uint32Array;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value in every pass. */
@@ -58,9 +61,14 @@ export function transpileParsedParticles(
     sampling,
   });
   const stage = withHeldMembers(linked('compute'), WITHOUT_SUB_EMITTER);
-  const inputs = new Map(parameterValues);
+  const [pass] = computePasses(stage);
+  if (pass?.target.kind !== 'element')
+    throw new Error(
+      `expected the particles template to write its own particle, got a ${pass?.target.kind} pass`
+    );
   return {
-    draw: emitComputePass(computePasses(stage)[0]!, inputs),
+    draw: emitComputePass(pass, new Map(parameterValues)),
+    element: pass.target,
     frameWords: structWords(structLayout(stage, 'FrameParams')),
     parameters,
     particleLayout: particleLayoutOf(structLayout(stage, 'ParticleData')),

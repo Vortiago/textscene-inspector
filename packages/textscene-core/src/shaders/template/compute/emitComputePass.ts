@@ -23,7 +23,7 @@ import {
 import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
-import { COMPUTE_TEXEL } from './elementPasses.js';
+import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import {
   COMPUTE_ATLAS_SIZE,
   COMPUTE_PLACE,
@@ -48,13 +48,8 @@ export interface ComputeDraw {
 
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
 export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
-  if (pass.target.kind === 'scatter')
-    return emitScatterPass(pass, pass.target.images.length, 'vec4', programResources(), inputs);
-  if (pass.target.kind === 'element') {
-    const apart = programResources({ buffersApart: new Set([pass.target.buffer]) });
-    const texel = new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]);
-    return emitScatterPass(pass, 0, 'uvec4', apart, inputs, texel);
-  }
+  if (pass.target.kind === 'scatter' || pass.target.kind === 'element')
+    return emitScatterPass(pass, pointTargetOf(pass.target), inputs);
   const resources = programResources();
   const stage = emitTemplateStage(
     pass.stage,
@@ -72,25 +67,40 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   };
 }
 
+/** What a point target stores, the resources its program reads, and the uniforms that place its points. */
+interface PointTarget {
+  readonly valueType: 'vec4' | 'uvec4';
+  readonly resources: ProgramResources;
+  readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+}
+
+function pointTargetOf(target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget): PointTarget {
+  const vec2 = () => uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>;
+  if (target.kind === 'element')
+    return {
+      valueType: 'uvec4',
+      resources: programResources({ buffersApart: new Set([target.buffer]) }),
+      uniforms: new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]),
+    };
+  const images = target.images.flatMap((_, index) => [
+    [computeOriginName(index), vec2()] as const,
+    [computeSizeName(index), vec2()] as const,
+  ]);
+  return { valueType: 'vec4', resources: programResources(), uniforms: new Map(images) };
+}
+
 /** A point for each invocation, at the atlas texel of the store it keeps. */
 function emitScatterPass(
   pass: ComputePass,
-  imageCount: number,
-  valueType: 'vec4' | 'uvec4',
-  resources: ProgramResources,
-  given: StageInputs,
-  targetUniforms: ReadonlyMap<string, TemplateUniform> = new Map()
+  { valueType, resources, uniforms: placing }: PointTarget,
+  given: StageInputs
 ): ComputeDraw {
   const dispatch = uniform(new THREE.Vector3(1, 1, 1)) as unknown as UniformNode<THREE.Vector3>;
   const scatter = new Map<string, TemplateUniform>([
-    ...targetUniforms,
+    ...placing,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
   ]);
-  for (let index = 0; index < imageCount; index += 1) {
-    scatter.set(computeOriginName(index), uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>);
-    scatter.set(computeSizeName(index), uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>);
-  }
   const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
   const inputs = new Map<string, Value>([
     ...given,

@@ -4,12 +4,7 @@ import { identityTransform3D, type Transform3D } from '../../godot/math/transfor
 import { settleFrameTime } from '../../nodes/shared/cpuparticles/process';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import { advanceClock, startClock } from '../../nodes/shared/gpuparticles/frames';
-import {
-  gpuSettleSeconds,
-  MAX_SETTLE_SECONDS,
-  pose,
-  type SettledGpuParticles,
-} from '../../nodes/shared/gpuparticles/settle';
+import { gpuSettleSeconds, pose, type SettledGpuParticles } from '../../nodes/shared/gpuparticles/settle';
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
 import { ParticleProcess } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
@@ -32,7 +27,7 @@ export function settleShaderParticles(
   const process = new ParticleProcess(particles, emitter.amount);
   try {
     const frameTime = settleFrameTime(emitter);
-    const steps = settleStepCount(Math.min(gpuSettleSeconds(emitter), MAX_SETTLE_SECONDS), frameTime);
+    const steps = settleStepCount(gpuSettleSeconds(emitter), frameTime);
     const clock = startClock(emitter);
     const push = {
       lifetime: f(emitter.lifetime),

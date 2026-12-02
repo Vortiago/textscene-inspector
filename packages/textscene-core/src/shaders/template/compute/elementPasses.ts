@@ -1,5 +1,5 @@
 import { printExpression } from '../../language/printer.js';
-import { writtenNames, writtenTargets } from '../../language/assignment.js';
+import { rootName, writtenNames, writtenTargets } from '../../language/assignment.js';
 import { lowerFunction } from '../../language/lowering/lower.js';
 import {
   assign,
@@ -54,19 +54,16 @@ export function writtenBuffer(stage: TemplateStageNode): ElementBuffer | undefin
     (part): part is InterfaceBlockNode =>
       part.kind === 'interface block' && part.qualifiers.words.includes('buffer') && !!part.instanceName
   );
-  const written = new Set<string>();
-  for (const part of stage.declarations) {
-    if (part.kind !== 'function') continue;
-    for (const target of [...everyExpressionIn(part.body)].flatMap(writtenTargets))
-      if (blocks.some((candidate) => candidate.instanceName === rootOf(target))) written.add(rootOf(target));
-  }
-  if (written.size === 0) return undefined;
-  if (written.size > 1)
-    throw new Error(`expected a stage to write one buffer, found ${[...written].join(', ')}`);
-  return elementBuffer(
-    blocks.find((candidate) => candidate.instanceName === [...written][0])!,
-    stage
+  const roots = new Set(
+    stage.declarations.flatMap((part) => (part.kind === 'function' ? [...writtenNames(part.body)] : []))
   );
+  const written = blocks.filter((block) => roots.has(block.instanceName!));
+  if (written.length === 0) return undefined;
+  if (written.length > 1)
+    throw new Error(
+      `expected a stage to write one buffer, found ${written.map((block) => block.instanceName).join(', ')}`
+    );
+  return elementBuffer(written[0]!, stage);
 }
 
 function elementBuffer(buffer: InterfaceBlockNode, stage: TemplateStageNode): ElementBuffer {
@@ -162,7 +159,7 @@ function heldElement(main: FunctionNode, buffer: ElementBuffer): { held: Functio
 function ownIndex(main: FunctionNode, buffer: ElementBuffer): Expression {
   const elements = [...everyExpressionIn(main.body)]
     .flatMap(writtenTargets)
-    .filter((target) => rootOf(target) === buffer.name)
+    .filter((target) => rootName(target) === buffer.name)
     .map((target) => writtenElement(target, buffer));
   const [first, ...rest] = elements;
   if (!first) throw new Error(`expected a write into the array of the buffer ${buffer.name}`);
@@ -188,12 +185,6 @@ function ownerOf(part: Expression): Expression | undefined {
   if (part.kind === 'array element') return part.array;
   if (part.kind === 'operator' && part.op === 'OP_INDEX') return part.operands[0];
   return undefined;
-}
-
-function rootOf(target: Expression): string {
-  const owner = ownerOf(target);
-  if (owner) return rootOf(owner);
-  return target.kind === 'variable' ? target.name : '';
 }
 
 const isArrayOf = (array: Expression, buffer: ElementBuffer): boolean =>
@@ -376,7 +367,7 @@ function asWord(value: Expression): Expression {
   return constructed('uint', [value], value.position);
 }
 
-function structLookup(stage: TemplateStageNode): (type: string) => StructNode | undefined {
+export function structLookup(stage: TemplateStageNode): (type: string) => StructNode | undefined {
   const structs = new Map(
     stage.declarations.flatMap((part) => (part.kind === 'struct' ? [[part.name, part] as const] : []))
   );
