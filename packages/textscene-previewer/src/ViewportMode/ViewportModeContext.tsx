@@ -15,6 +15,8 @@ export const VIEWPORT_MODE_STORAGE_KEY = 'tsi.viewportMode';
  * nothing is culled.
  */
 export const FRAME_ON_OPEN_STORAGE_KEY = 'tsi.frameOnOpen';
+/** Off opens 2D at zoom 1 on the frame's origin, as a Godot render: captureContext.mjs seeds it. */
+export const FIT_ON_OPEN_2D_STORAGE_KEY = 'tsi.fitOnOpen2D';
 /** The helpers a session keeps. A user who hides the fog for speed keeps it hidden on the next open. */
 export const SHOW_STORAGE_KEYS = {
   gizmos: 'tsi.showGizmos',
@@ -34,6 +36,7 @@ export interface PersistedViewport {
   mode: ViewportMode;
   show: Partial<ViewShow>;
   frameOnOpen: boolean;
+  fitOnOpen2D: boolean;
 }
 
 function isViewportMode(value: unknown): value is ViewportMode {
@@ -45,6 +48,7 @@ const DEFAULT_VIEWPORT: PersistedViewport = {
   mode: '3D',
   show: DEFAULT_SHOW,
   frameOnOpen: false,
+  fitOnOpen2D: true,
 };
 
 /** The preferences of the last session. A persisted value of an unexpected shape takes its default. */
@@ -58,6 +62,7 @@ export function readPersistedViewport(): PersistedViewport {
       ])
     ),
     frameOnOpen: readPersisted(FRAME_ON_OPEN_STORAGE_KEY, DEFAULT_VIEWPORT.frameOnOpen, isBoolean),
+    fitOnOpen2D: readPersisted(FIT_ON_OPEN_2D_STORAGE_KEY, DEFAULT_VIEWPORT.fitOnOpen2D, isBoolean),
   };
 }
 
@@ -74,8 +79,9 @@ interface ViewportModeValue {
 }
 
 const DEFAULT_VALUE: ViewportModeValue = {
-  ...DEFAULT_VIEWPORT,
+  mode: DEFAULT_VIEWPORT.mode,
   show: DEFAULT_SHOW,
+  frameOnOpen: DEFAULT_VIEWPORT.frameOnOpen,
   setMode: () => {},
   setShow: () => {},
   setFrameOnOpen: () => {},

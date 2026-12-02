@@ -17,6 +17,8 @@ export type LoadTscnMessage = {
   scenePath: string | null;
   /** False when the host uses the scene directory as a synthetic project root. */
   hasProjectFile?: boolean;
+  /** The `res://` root's URI, which keeps each project's editor poses apart. Null with no root. */
+  project?: string | null;
 };
 
 /** Successful response to a webview `loadResource` request. */

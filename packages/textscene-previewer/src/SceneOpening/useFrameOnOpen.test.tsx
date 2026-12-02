@@ -4,9 +4,13 @@ import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportM
 import { type ViewportMode, variant, type SceneValue, type ViewStatus } from '@textscene/renderer';
 import { fakeEditorCameras } from '../testing/editorCameras.testkit';
 import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
-import { FrameOnOpen } from './FrameOnOpen';
-import { useHeardStatus, type HeardStatusStore } from './previewViewStatus';
-import { PreviewCameraProvider, usePreviewCamera, type PreviewCamera } from './previewCamera';
+import { useHeardStatus, type HeardStatusStore } from '../TscnPreviewShell/previewViewStatus';
+import {
+  PreviewCameraProvider,
+  usePreviewCamera,
+  type PreviewCamera,
+} from '../TscnPreviewShell/previewCamera';
+import { useFrameOnOpen } from './useFrameOnOpen';
 
 /** Longer than the last load-time timer (1100 ms), so only a settle can fit after it. */
 const PAST_LAST_TIMER_MS = 2000;
@@ -58,7 +62,13 @@ function fakeCamera({ isBound, isFocusDeferred }: { isBound: boolean; isFocusDef
 
 const NO_SCENE_WATCH = { getNodeOrNull: () => null, observe: () => () => {} };
 
+function FrameOnOpen(props: Parameters<typeof useFrameOnOpen>[0]) {
+  useFrameOnOpen(props);
+  return null;
+}
+
 async function mount({
+  canFrame = true,
   frameOnOpen = true,
   mode = '3D' as ViewportMode,
   isStageBound = true,
@@ -77,7 +87,7 @@ async function mount({
     <ViewportModeProvider initialFrameOnOpen={frameOnOpen} initialMode={mode}>
       <PreviewCameraProvider scene={NO_SCENE_WATCH}>
         <PreviewProbe />
-        <FrameOnOpen rootScenePath={rootScenePath} hasScene view={camera.view} heard={heard} />
+        <FrameOnOpen rootScenePath={rootScenePath} canFrame={canFrame} view={camera.view} heard={heard} />
       </PreviewCameraProvider>
     </ViewportModeProvider>
   );
@@ -115,9 +125,10 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  window.localStorage.clear();
 });
 
-describe('FrameOnOpen', () => {
+describe('useFrameOnOpen', () => {
   it('leaves the camera where Godot would leave it by default', async () => {
     const { focus, runTimers } = await mount({ frameOnOpen: false });
 
@@ -132,6 +143,15 @@ describe('FrameOnOpen', () => {
     await runTimers();
 
     expect(focus).toHaveBeenCalledWith('focus', []);
+  });
+
+  it('leaves a scene the owner opens at its stored pose', async () => {
+    const { focus, heard, runTimers } = await mount({ canFrame: false });
+
+    await runTimers();
+    await act(async () => heardSettle(heard));
+
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it('frames nothing in the 2D mode, whose camera opens fitted to the frame', async () => {

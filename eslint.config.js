@@ -52,6 +52,7 @@ const CORE_DIRECTORIES_OUTSIDE_SHADERS = [
 export const RENDERER_ENTRY_NAMES = [
   'CameraState',
   'CanvasView',
+  'EditorCameraNode',
   'NodeHandle',
   'ResourceProvider',
   'Scene',

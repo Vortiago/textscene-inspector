@@ -17,6 +17,8 @@ export interface FakeEditorCameras {
   of(mode: ViewportMode): EditorCamera | null;
   /** Returns the removal. */
   bind(type: CameraType, backing: CameraBacking): () => void;
+  /** Tells the camera's observers of a move the user made through the stage. */
+  moved(type: CameraType): void;
 }
 
 /** The two editor cameras of a view: a node waits for a backing, as the real one waits for its stage. */
@@ -25,6 +27,7 @@ export function fakeEditorCameras(): FakeEditorCameras {
   return {
     of: (mode) => (mode === 'in-game' ? null : cameras[mode === '3D' ? 'Camera3D' : 'Camera2D'].node),
     bind: (type, backing) => cameras[type].bind(backing),
+    moved: (type) => cameras[type].notify(),
   };
 }
 
@@ -37,8 +40,10 @@ function fakeCamera(type: CameraType) {
       : new Promise<CameraBacking>((resolve) => {
           waiters.push(resolve);
         });
+  const observers = new Set<() => void>();
+  const notify = () => observers.forEach((observer) => observer());
   const name = `@Editor${type}`;
-  const node: NodeHandle = {
+  const node: EditorCamera = {
     path: `/root/${name}`,
     name,
     type,
@@ -50,13 +55,24 @@ function fakeCamera(type: CameraType) {
     getChildren: () => [],
     isInsideTree: () => bound !== null,
     get: async (property) => (await mounted()).get(property),
-    set: async (property, value) => (await mounted()).set(property, value),
+    set: async (property, value) => {
+      const isSet = (await mounted()).set(property, value);
+      notify();
+      return isSet;
+    },
     call: async (method, ...args) => (await mounted()).call(method, args),
+    treeEntered: async () => void (await mounted()),
+    observe(observer) {
+      observers.add(observer);
+      return () => void observers.delete(observer);
+    },
   };
   return {
     node,
+    notify,
     bind(backing: CameraBacking) {
       bound = backing;
+      notify();
       const woken = waiters;
       waiters = [];
       woken.forEach((resolve) => resolve(backing));

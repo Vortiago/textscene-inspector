@@ -4,6 +4,7 @@ import { openFixture } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { INSTANCE_CLICK_FIXTURE, redBoxCentres, redPixels } from './instanceClickScenario.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
+import { frameViewOf } from './stage2D.mjs';
 
 const FOCUSED_3D = 'Root/Open';
 const FOCUSED_2D = 'World/Right';
@@ -53,12 +54,6 @@ async function run3D(browser, baseUrl) {
   return { opened, fromPage, framed, framedMiddle, origin, whileHovered, afterHover, width, diagnostics };
 }
 
-const panOf = (frame) =>
-  frame.evaluate((el) => {
-    const match = /translate\(([-\d.]+)px, ([-\d.]+)px\) scale\(([-\d.]+)\)/.exec(el.style.transform);
-    return match ? { x: Number(match[1]), y: Number(match[2]), zoom: Number(match[3]) } : null;
-  });
-
 async function run2D(browser, baseUrl) {
   const { context, page, canvas, diagnostics } = await openFixture(browser, baseUrl, {
     fixture: FIXTURE_2D,
@@ -68,14 +63,13 @@ async function run2D(browser, baseUrl) {
   await expandAllTreeRows(page);
   await selectOutlinerNode(page, FOCUSED_2D);
   const stage = page.getByTestId('canvas-2d-stage');
-  const frame = page.getByTestId('canvas-2d-frame');
   await pointAtCentre(page, stage);
   const panAfterKey = async (key) => {
     await page.keyboard.press(key);
     await page.waitForTimeout(SELECT_SETTLE_MS);
-    return panOf(frame);
+    return frameViewOf(page);
   };
-  const before = await panOf(frame);
+  const before = await frameViewOf(page);
   const centred = await panAfterKey('f');
   const framed = await panAfterKey('Shift+F');
   const box = await stage.boundingBox();
