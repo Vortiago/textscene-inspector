@@ -8,10 +8,7 @@ import {
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 
-/**
- * Installs each `[script, argument]` pair before the first navigation, so a probe sees the
- * first paint. Throws, tagged with `label`, when the fixture draws no canvas.
- */
+/** Installs each init script before the first navigation, so a probe sees the first paint. */
 export async function openFixture(
   browser,
   baseUrl,
