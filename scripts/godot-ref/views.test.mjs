@@ -31,6 +31,7 @@ async function diffStubbed({ mode = '3d', checkLive = async () => [], hostCalls,
           return blankPng(canvas);
         },
         checkLive,
+        session: (work) => work(null, null),
         outDir: dir,
       }
     );
@@ -102,12 +103,23 @@ describe('diffViews', () => {
         return [];
       },
     });
-    expect(asked).toEqual({ fixture: 's.tscn', hostCalls });
+    expect(asked).toEqual({ fixture: 's.tscn', hostCalls, mode: '3d' });
   });
 
-  it('stops after the first view of a scene that renders in 2D', async () => {
-    const { rows, asked } = await diffStubbed({ mode: '2d' });
-    expect(asked.filter(({ side }) => side === 'godot')).toHaveLength(1);
-    expect(rows.at(-1).failed).toMatch(/--views needs a 3D scene, got one that renders in 2d/);
+  it('diffs a 2D scene at its project frame alone, then runs the 2D fresh-frame checks', async () => {
+    let asked = null;
+    const checkLive = async (scene) => {
+      asked = scene;
+      return [{ check: 'pan and zoom', changedPixels: 0 }];
+    };
+    const { rows, asked: views } = await diffStubbed({ mode: '2d', checkLive });
+    expect(views.filter(({ side }) => side === 'godot')).toHaveLength(1);
+    expect(asked.mode).toBe('2d');
+    expect(rows.map(({ label }) => label)).toEqual(['s', 's pan and zoom']);
+  });
+
+  it('refuses a scene whose mode Godot did not report', async () => {
+    const { rows } = await diffStubbed({ mode: null });
+    expect(rows.at(-1).failed).toMatch(/--views needs a 2D or 3D scene/);
   });
 });

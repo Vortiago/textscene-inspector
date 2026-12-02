@@ -84,12 +84,13 @@ and prints exact pixels. It is a tool, not a gate.
 - A report on a rendering change leads with the measurement against Godot: `pnpm ref:diff` on scenes
   with several values for each feature the change touches, before and after. A refactor reports it
   too. An unmoved golden shows only that nothing regressed, so it comes second.
-- A rendering change also runs `pnpm ref:diff <scene> --views` on each 3D golden and scene it
-  touches. It diffs the scene against Godot at three canvas sizes and at four camera angles. Then it
-  orbits the editor camera and resizes the canvas. Each frame after must be byte-identical to a
-  fresh frame of the same pose and size. A golden is one still frame, so it never shows a buffer
-  that keeps an earlier pose or size. A stale frame exits 1, with or without `--max-mean`. The
-  orbit starts at Godot's opening pose, so a scene that draws nothing there fails the check.
+- A rendering change also runs `pnpm ref:diff <scene> --views` on each golden and scene it touches.
+  A 3D scene is diffed against Godot at three canvas sizes and at four camera angles, and a 2D scene
+  at its project frame. Then the editor camera moves: an orbit and Reset Camera in 3D, a pan, a zoom
+  and Fit in 2D. The canvas also resizes. Each frame after must be byte-identical to a fresh view of
+  the same view and size. A golden is one still frame, so it never shows a buffer that keeps an
+  earlier view or size. A stale frame exits 1, with or without `--max-mean`. A scene that draws
+  nothing where the checks start fails them.
 - `pnpm test:godot-ref` runs the tests that render through real Godot
   (`scripts/godot-ref/*.engine.test.mjs`). It takes about 6 minutes, and `pnpm test:unit` never
   runs it. Run it after a change to a file the tests read: a module they import, a file of

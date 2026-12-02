@@ -1,8 +1,7 @@
 import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
-import { previewPort, withPreviewBrowser } from '../visual/previewServer.mjs';
-import { checkOrbit, checkResize, sizeText } from '../visual/freshFrame/freshFrame.mjs';
-import { captureFresh, openLiveView } from '../visual/freshFrame/liveView.mjs';
-import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
+import { checkNavigation, checkResize, sizeText } from '../visual/freshFrame/freshFrame.mjs';
+import { freshViews, openLiveView } from '../visual/freshFrame/liveView.mjs';
+import { captureOursIn, withParitySession } from './capture-ours.mjs';
 import { diffOne } from './diff.mjs';
 
 /** Each a different aspect from the default canvas. */
@@ -40,22 +39,34 @@ export const VIEWS = [
   ...VIEW_ANGLES.map((angle) => ({ name: angle.name, canvas: CANVAS_CAPTURE, camera: orbitPosition(angle) })),
 ];
 
-export async function diffViews(target, args, { checkLive = checkFreshFrames, ...deps } = {}) {
+/** A 2D scene diffs its project frame alone, as Godot sizes that frame itself. One browser serves all. */
+export function diffViews(target, args, { session = withParitySession, ...deps } = {}) {
+  return session((browser, baseUrl) =>
+    diffViewsIn(target, args, {
+      capture: (capture) => captureOursIn(browser, baseUrl, capture),
+      checkLive: (scene) => checkFreshFrames(browser, baseUrl, scene),
+      ...deps,
+    })
+  );
+}
+
+async function diffViewsIn(target, args, { checkLive, ...deps }) {
   const [opening, ...others] = VIEWS;
   const first = await diffOne(target, { ...args, ...opening }, deps);
-  if (first.mode !== '3d') {
-    return [
-      first,
-      {
-        label: target.label,
-        failed: `--views needs a 3D scene, got one that renders in ${first.mode ?? 'a mode Godot did not report'}`,
-      },
-    ];
+  if (first.mode !== '3d' && first.mode !== '2d') {
+    const mode = first.mode ?? 'a mode Godot did not report';
+    return [first, { label: target.label, failed: `--views needs a 2D or 3D scene, got ${mode}` }];
   }
   const rows = [first];
-  for (const view of others) rows.push(await diffView(target, args, view, deps));
+  if (first.mode === '3d') {
+    for (const view of others) rows.push(await diffView(target, args, view, deps));
+  }
   try {
-    const checks = await checkLive({ fixture: target.fixtureName, hostCalls: args.hostCalls });
+    const checks = await checkLive({
+      fixture: target.fixtureName,
+      hostCalls: args.hostCalls,
+      mode: first.mode,
+    });
     return [
       ...rows,
       ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
@@ -75,18 +86,14 @@ async function diffView(target, args, { name, canvas, camera }, deps) {
   }
 }
 
-function checkFreshFrames(scene) {
-  return withPreviewBrowser(
-    { ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser },
-    async (browser, baseUrl) => {
-      const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
-      try {
-        const orbit = await checkOrbit(view);
-        const fresh = (canvas) => captureFresh(browser, baseUrl, scene, canvas);
-        return [orbit, ...(await checkResize(view, VIEW_SIZES[0], fresh))];
-      } finally {
-        await view.close();
-      }
-    }
-  );
+async function checkFreshFrames(browser, baseUrl, scene) {
+  const view = await openLiveView(browser, baseUrl, scene, CANVAS_CAPTURE);
+  try {
+    const fresh = freshViews(browser, baseUrl, scene, CANVAS_CAPTURE);
+    // Resize first: a 2D Fit leaves the view off the one a fresh view opens at.
+    const resizes = await checkResize(view, VIEW_SIZES[0], fresh);
+    return [await checkNavigation(view, fresh), ...resizes];
+  } finally {
+    await view.close();
+  }
 }

@@ -1,43 +1,62 @@
-/* global document */
-
 import { windowForCanvas } from '../preview/appContract.mjs';
 import { createCaptureContext } from '../preview/captureContext.mjs';
 import { openScene, settleCanvas } from '../preview/capture.mjs';
 import { applySceneWrites } from '../sceneWrites.mjs';
 
-/** Out past the opening pose and back past it, so the frames between draw poses on both sides. */
-const ORBIT_PATH = [
+/** Out past the opening view and back past it, so the frames between draw views on both sides. */
+const DRAG_PATH = [
   { dx: 240, dy: 80 },
   { dx: -360, dy: -40 },
 ];
-const ORBIT_MOVES_PER_LEG = 8;
+const MOVES_PER_LEG = 8;
+/** In past the opening zoom, then out past it. */
+const WHEEL_NOTCHES = [-3, 5];
+/** `WHEEL_NOTCH_PIXELS` in pointerGesture.ts. */
+const WHEEL_NOTCH_PIXELS = 100;
 
-/** No frame on open: a fit would leave the pose Reset Camera returns to, and fit again on a resize. */
-export async function openLiveView(browser, baseUrl, { fixture, hostCalls = [] }, canvas) {
+/** How each editor moves its view, and the control that puts it back where a fresh view puts it. */
+const NAVIGATIONS = {
+  '3d': { name: 'orbit', navigate: orbit, resetView: resetCamera },
+  '2d': { name: 'pan and zoom', navigate: panAndZoom, resetView: fit },
+};
+
+/** No frame on open: a fit would leave the view the reset returns to, and fit again on a resize. */
+export async function openLiveView(browser, baseUrl, { fixture, hostCalls = [], mode }, canvas) {
+  const navigation = NAVIGATIONS[mode];
+  if (!navigation) throw new Error(`expected a scene in 2d or 3d, got ${mode}`);
   const context = await createCaptureContext(browser, {
     frameOnOpen: false,
+    canvas2D: mode === '2d',
     viewport: windowForCanvas(canvas),
   });
   const page = await context.newPage();
+  // A 2D context sizes its window for the project frame: these checks size the canvas instead.
+  await page.setViewportSize(windowForCanvas(canvas));
   const { target, reason } = await openScene(page, baseUrl, fixture);
   if (!target) throw new Error(`open ${fixture}: ${reason}`);
   await applySceneWrites(page, hostCalls);
   return {
+    navigation: navigation.name,
     capture: () => settled(page, target),
-    orbit: () => orbit(page, target),
-    resetCamera: () => resetCamera(page),
+    navigate: () => navigation.navigate(page, target),
+    resetView: () => navigation.resetView(page),
     resize: (size) => page.setViewportSize(windowForCanvas(size)),
     close: () => context.close(),
   };
 }
 
-export async function captureFresh(browser, baseUrl, scene, canvas) {
-  const view = await openLiveView(browser, baseUrl, scene, canvas);
-  try {
-    return await view.capture();
-  } finally {
-    await view.close();
-  }
+/** Fresh views of `scene`, each in a context of its own: at a canvas size, or after the view's reset. */
+export function freshViews(browser, baseUrl, scene, canvas) {
+  const captureFresh = async (size, reset) => {
+    const view = await openLiveView(browser, baseUrl, scene, size);
+    try {
+      if (reset) await view.resetView();
+      return await view.capture();
+    } finally {
+      await view.close();
+    }
+  };
+  return { at: (size) => captureFresh(size, false), afterReset: () => captureFresh(canvas, true) };
 }
 
 async function settled(page, target) {
@@ -47,26 +66,51 @@ async function settled(page, target) {
 }
 
 async function orbit(page, target) {
-  const box = await target.boundingBox();
-  if (!box) throw new Error('expected the canvas on the page to orbit over, found it detached');
-  let x = box.x + box.width / 2;
-  let y = box.y + box.height / 2;
-  await page.mouse.move(x, y);
-  await page.mouse.down({ button: 'middle' });
-  for (const { dx, dy } of ORBIT_PATH) {
-    x += dx;
-    y += dy;
-    await page.mouse.move(x, y, { steps: ORBIT_MOVES_PER_LEG });
-  }
-  await page.mouse.up({ button: 'middle' });
-  await page.mouse.move(0, 0);
-  // The press focuses the canvas, and its focus ring would be in the compared frame.
-  await page.evaluate(() => document.activeElement?.blur());
+  await drag(page, target, 'middle');
 }
 
-/** `dispatchEvent`, not `click()`: the capture context hides the toolbar, and Playwright refuses it. */
+/** The 2D stage pans on a left drag and zooms on the wheel about the cursor. */
+async function panAndZoom(page, target) {
+  await drag(page, target, 'left');
+  const centre = await centreOf(target);
+  await page.mouse.move(centre.x, centre.y);
+  for (const notches of WHEEL_NOTCHES) {
+    for (let i = 0; i < Math.abs(notches); i++)
+      await page.mouse.wheel(0, Math.sign(notches) * WHEEL_NOTCH_PIXELS);
+  }
+  await drag(page, target, 'left');
+  await page.mouse.move(0, 0);
+}
+
+async function drag(page, target, button) {
+  let { x, y } = await centreOf(target);
+  await page.mouse.move(x, y);
+  await page.mouse.down({ button });
+  for (const { dx, dy } of DRAG_PATH) {
+    x += dx;
+    y += dy;
+    await page.mouse.move(x, y, { steps: MOVES_PER_LEG });
+  }
+  await page.mouse.up({ button });
+  await page.mouse.move(0, 0);
+}
+
+async function centreOf(target) {
+  const box = await target.boundingBox();
+  if (!box) throw new Error('expected the canvas on the page to move the view over, found it detached');
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
 async function resetCamera(page) {
-  const button = page.locator('[data-testid="reset-camera-button"]');
+  await clickHidden(page.locator('[data-testid="reset-camera-button"]'));
+}
+
+async function fit(page) {
+  await clickHidden(page.locator('[data-testid="canvas-2d-zoom"] button', { hasText: 'Fit' }));
+}
+
+/** `dispatchEvent`, not `click()`: the capture context hides the chrome, and Playwright refuses it. */
+async function clickHidden(button) {
   await button.waitFor({ state: 'attached', timeout: 10000 });
   await button.dispatchEvent('click');
 }

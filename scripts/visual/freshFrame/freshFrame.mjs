@@ -2,20 +2,20 @@ import { PNG } from 'pngjs';
 import { compareImages } from '../imageDelta.mjs';
 import { isUniformImage } from '../preview/capture.mjs';
 
-/** Orbits, then puts the camera back with Reset Camera: a reverse drag lands a rounding off the pose. */
-export async function checkOrbit(view) {
-  const first = await firstFrame(view);
-  await view.orbit();
-  await view.resetCamera();
-  return { check: 'orbit', ...difference(first, await view.capture()) };
+/** A reset, not the reverse move: a move back lands a rounding off the view. */
+export async function checkNavigation(view, fresh) {
+  const expected = drawnFrame(await fresh.afterReset());
+  await view.navigate();
+  await view.resetView();
+  return { check: view.navigation, ...difference(expected, await view.capture()) };
 }
 
 /** Compares the live view at `size` with a fresh view of that size, then back at its first size. */
-export async function checkResize(view, size, freshCapture) {
-  const first = await firstFrame(view);
+export async function checkResize(view, size, fresh) {
+  const first = drawnFrame(await view.capture());
   const start = sizeOf(first);
   await view.resize(size);
-  const resized = difference(await freshCapture(size), await view.capture());
+  const resized = difference(await fresh.at(size), await view.capture());
   await view.resize(start);
   const back = difference(first, await view.capture());
   return [
@@ -25,10 +25,12 @@ export async function checkResize(view, size, freshCapture) {
 }
 
 /** Two frames of one colour match whatever a buffer kept, so they would pass a stale view. */
-async function firstFrame(view) {
-  const frame = await view.capture();
+function drawnFrame(frame) {
   if (isUniformImage(frame)) {
-    throw new Error('expected a scene that draws at the opening pose, got a frame of one colour');
+    throw new Error(
+      'the scene draws nothing where the checks start (the opening pose in 3D, the fitted view in 2D), ' +
+        'so a stale frame would look the same as a fresh one'
+    );
   }
   return frame;
 }
