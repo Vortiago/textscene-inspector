@@ -75,7 +75,7 @@ The frozen pose sits at Godot's own `preprocess` moment, else at one `lifetime`,
 
 With `trail_enabled` a particle draws one section for each bind pose of its `draw_skin`, else of the first draw pass that has any (a RibbonTrailMesh or a TubeTrailMesh). A surface whose material sets `use_particle_trails` bends along the path of the particle, in one skinned geometry. Any other surface draws whole at every section. `trail_lifetime` and `fixed_fps` set how far back each section reaches, and `fixed_fps` 0 steps a trail at 60 per second.
 
-A ShaderMaterial of `shader_type particles` as the `process_material` steps the particles on the GPU, through Godot's particles template with the shader's `start()` and `process()` (ADR-0098). An emitter with no `process_material`, or with a material of another kind, steps Godot's default particles shader, so every particle draws white at the emitter's origin (`particles_storage.cpp:1180-1183`). Both settle to the same moment as a ParticleProcessMaterial.
+A `process_material` that is a ShaderMaterial of `shader_type particles` steps the particles on the GPU. It runs Godot's particles template with the shader's `start()` and `process()` (ADR-0098). With no `process_material`, or a material of another kind, the emitter steps Godot's default particles shader (`particles_storage.cpp:1180-1183`). Every particle then draws white at the emitter's origin. Both settle to the same moment as a ParticleProcessMaterial.
 
 With `local_coords` false the particles sit in world space, so gravity acts along the world axes. With `local_coords` true they follow the node.
 

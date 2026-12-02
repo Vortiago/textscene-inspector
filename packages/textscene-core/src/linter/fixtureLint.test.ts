@@ -72,6 +72,11 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'three current cameras are the point: each claims the viewport as it enters and the last claim wins (camera_3d.cpp:189-191)',
   },
+  'unit-gpuparticles3d-shader.tscn': {
+    rules: ['gpuparticles3d-missing-process-material'],
+    reason:
+      "the Default emitter has no process material so that Godot's default particles shader runs, and the editor warns about it (gpu_particles_3d.cpp:366-367)",
+  },
   'unit-collision-shapes-2d.tscn': {
     rules: ['collisionshape2d-polygon-shape-limited-editing'],
     reason:
