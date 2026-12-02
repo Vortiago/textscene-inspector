@@ -10,6 +10,7 @@ import {
   comparePngs,
   diffAll,
   diffOne,
+  isStale,
   parseArgs,
   residueTable,
   resolveFixture,
@@ -17,6 +18,7 @@ import {
 import { join, resolve } from 'node:path';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
 
@@ -32,6 +34,18 @@ function solidPng(width, height, [r, g, b] = [0, 0, 0]) {
 }
 
 describe('parseArgs', () => {
+  it('reads --views, off by default', () => {
+    expect(parseArgs(['a.tscn', '--views']).views).toBe(true);
+    expect(parseArgs(['a.tscn']).views).toBe(false);
+  });
+
+  it('refuses --views with a camera choice of its own', () => {
+    expect(() => parseArgs(['a.tscn', '--views', '--frame'])).toThrow(/--views cannot take --frame/);
+    expect(() => parseArgs(['a.tscn', '--views', '--mode', 'in-game'])).toThrow(
+      /--views cannot take --mode in-game/
+    );
+  });
+
   it('takes --mode in-game, the one mode a caller picks by hand', () => {
     expect(parseArgs(['a.tscn', '--mode', 'in-game']).mode).toBe('in-game');
     expect(parseArgs(['a.tscn']).mode).toBeNull();
@@ -212,6 +226,30 @@ describe('diffOne', () => {
     }
     return asked.canvas2D;
   }
+
+  it('captures our default canvas with no view given', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+    const godotOut = join(dir, 'g.png');
+    await writeFile(godotOut, solidPng(4, 4));
+    let asked = null;
+    try {
+      await diffOne(
+        { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
+        { frame: false, keep: false },
+        {
+          render: async () => ({ out: godotOut, mode: '3d' }),
+          capture: async (args) => {
+            asked = args;
+            return solidPng(4, 4);
+          },
+          outDir: dir,
+        }
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+    expect(asked.canvas).toEqual(CANVAS_CAPTURE);
+  });
 
   it('captures our 2D canvas when the engine rendered the scene in 2D', async () => {
     expect(await askedCanvas2D('2d')).toBe(true);
@@ -445,6 +483,15 @@ describe('residueTable', () => {
     expect(residueTable([clean])).toContain('| `unit-shadow` | 134 | 1 | 0.012 | 0 |  |');
   });
 
+  it('says whether a fresh-frame check found a stale frame', () => {
+    const table = residueTable([
+      { label: 's orbit', freshFrame: { changedPixels: 0 } },
+      { label: 's resize', freshFrame: { changedPixels: 12 } },
+    ]);
+    expect(table).toContain('| `s orbit` | identical to a fresh frame |  |  |  |  |');
+    expect(table).toContain('| `s resize` | STALE: 12 px differ from a fresh frame |  |  |  |  |');
+  });
+
   it('says why a scene has no numbers (error path)', () => {
     const table = residueTable([
       { label: 'a', failed: 'Godot produced no image' },
@@ -452,5 +499,14 @@ describe('residueTable', () => {
     ]);
     expect(table).toContain('| `a` | failed: Godot produced no image |  |  |  |  |');
     expect(table).toContain('| `b` | size mismatch: godot 4x4 vs ours 8x4 |  |  |  |  |');
+  });
+});
+
+describe('isStale', () => {
+  it('fails a fresh-frame row with any pixel or size that differs, and no other row', () => {
+    expect(isStale({ label: 's', freshFrame: { changedPixels: 1 } })).toBe(true);
+    expect(isStale({ label: 's', freshFrame: { sizeMismatch: 'fresh 4x4 versus live 8x4' } })).toBe(true);
+    expect(isStale({ label: 's', freshFrame: { changedPixels: 0 } })).toBe(false);
+    expect(isStale({ label: 's', changedPixels: 900 })).toBe(false);
   });
 });
