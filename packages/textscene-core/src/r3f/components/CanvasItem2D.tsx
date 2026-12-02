@@ -26,6 +26,8 @@ import { useNodePath } from '../contexts/NodePathContext';
 import { useSceneResources } from '../SceneResourcesContext';
 import { node2dZStep, useCanvasItemState, type CanvasItemState } from '../canvasItemState';
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
+import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import type { CanvasItemSurface } from '../lighting2d/normalMappedLighting';
 import { ClipChildrenScope } from '../canvasGroup/ClipChildrenScope';
 import type { PaintRange } from '../canvasPaintOrder';
@@ -41,6 +43,11 @@ export interface CanvasItemBody {
   readonly tint: CanvasItemTint;
   /** The CanvasItemMaterial in force, or null. */
   readonly material: CanvasItemMaterialProperties | null;
+  /** The item's own canvas_item shader. */
+  readonly shader: ShaderText | null;
+  /** The translated form's shader for an item with no shader of its own (`materialShaderOf`). */
+  readonly materialShader: ShaderText | null;
+  readonly sampler: CanvasItemTextureSampler;
   /** What each mesh merges: the CanvasItemMaterial's blend state and the light list. */
   readonly pixelMaterial: CanvasItemPixelMaterial;
 }
@@ -150,16 +157,29 @@ export function CanvasItem2D({
                 isDrawn={isDrawn}
               >
                 {(pixelMaterial) => {
-                  const pixels = body({ tint, material, pixelMaterial });
+                  const pixels = body({
+                    tint,
+                    material,
+                    shader,
+                    materialShader,
+                    sampler: state.sampler,
+                    pixelMaterial,
+                  });
                   if (!shaded) return pixels;
                   return (
-                    <ShaderInForce shader={shader} materialShader={materialShader} fallback={pixels}>
-                      {(inForce) => (
+                    <ShaderInForce
+                      shader={shader}
+                      materialShader={materialShader}
+                      hasMaterial={shader !== null || material !== null}
+                      fallback={pixels}
+                    >
+                      {(inForce, screenTexture) => (
                         <CanvasShaderSlot
                           shader={inForce}
                           {...shaded}
                           finalModulate={tint.self}
                           firstOrder={0}
+                          screenTexture={screenTexture}
                           fallback={pixels}
                         />
                       )}
@@ -168,8 +188,9 @@ export function CanvasItem2D({
                 }}
               </LitCanvasItemPixels>
             )}
-            {ownItems?.(state)}
           </ClipChildrenScope>
+          {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
+          {ownItems?.(state)}
         </OwnCanvasModulateProvider>
         {canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource

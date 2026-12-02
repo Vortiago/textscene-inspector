@@ -81,6 +81,20 @@ describe('writeCanvasBindings', () => {
     expect(draw.viewportInTarget.value.toArray()).toEqual([8, 4, 0.5, 0.5]);
   });
 
+  it("places Godot's viewport in the target's texture, where a screen texture read lands", () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+    writeCanvasBindings(draw, { ...FRAME, viewport: { x: 8, y: 4, width: 50, height: 25, scale: 2 } });
+
+    expect(draw.screenInTarget.value.toArray()).toEqual([8 / 128, 4 / 64, 100 / 128, 50 / 64]);
+  });
+
+  it("reads the whole target's texture as the screen with no viewport inside it", () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+    writeCanvasBindings(draw, FRAME);
+
+    expect(draw.screenInTarget.value.toArray()).toEqual([0, 0, 1, 1]);
+  });
+
   it("ends the canvas transform in Godot's viewport pixels, where SCREEN_PIXEL_SIZE counts", () => {
     const viewport = { x: 8, y: 4, width: 50, height: 25, scale: 2 };
 

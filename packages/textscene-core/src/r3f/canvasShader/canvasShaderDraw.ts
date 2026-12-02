@@ -140,6 +140,8 @@ export interface CanvasShaderDraw {
   readonly object: THREE.Object3D;
   /** Binds `texture` (Godot's white default for null) and draws `commands` with the last colours. */
   readonly setSource: (texture: THREE.Texture | null, commands: readonly CanvasShaderCommand[]) => void;
+  /** Draws `commands`, of the layout's shape, over the texture bound last. */
+  readonly setCommands: (commands: readonly CanvasShaderCommand[]) => void;
   /** Orders the batches from `renderOrder` `firstOrder` on, inside the canvas item's group. */
   readonly setFirstOrder: (firstOrder: number) => void;
   /** Writes the records and the colours the next frames read, with no new geometry. */
@@ -241,14 +243,18 @@ export function canvasShaderDraw(
     lights = bits;
     writeColors();
   };
+  const setCommands = (commands: readonly CanvasShaderCommand[]) => {
+    commandRuns(commands).forEach((run, index) => batches[index]!.setRun(run));
+    writeColors();
+  };
   return {
     object,
     setSource: (texture, commands) => {
       source = texture ?? undefined;
       bindSource();
-      commandRuns(commands).forEach((run, index) => batches[index]!.setRun(run));
-      writeColors();
+      setCommands(commands);
     },
+    setCommands,
     setFirstOrder: (firstOrder) =>
       // Godot draws an item's batches in command order: three compares this order inside the item's group.
       batches.forEach((batch, order) => (batch.object.renderOrder = firstOrder + order)),

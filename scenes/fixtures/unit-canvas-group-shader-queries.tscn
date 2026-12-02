@@ -1,0 +1,186 @@
+; The variables: the size, the level count and the level of detail of a group shader's screen texture.
+; textureCalls.test.ts checks each for a windowed texture. No other golden queries the screen texture.
+
+[gd_scene load_steps=3 format=3]
+
+[sub_resource type="Shader" id="Shader_shift"]
+code = "shader_type canvas_item;
+
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+
+void fragment() {
+	vec2 shifted = SCREEN_UV + SCREEN_PIXEL_SIZE * vec2(1.3, 0.25);
+	vec2 lod = textureQueryLod(screen_texture, shifted * 3.0);
+	vec2 ratio = vec2(textureSize(screen_texture, 0)) * SCREEN_PIXEL_SIZE;
+	float levels = float(textureQueryLevels(screen_texture)) / 16.0;
+	COLOR = vec4(lod.x * 0.25, (lod.y + 4.0) / 8.0, levels * ratio.x * ratio.y, 1.0);
+}"
+
+[sub_resource type="ShaderMaterial" id="Mat_shift"]
+shader = SubResource("Shader_shift")
+
+[node name="Root" type="Node2D"]
+
+[node name="Group" type="CanvasGroup" parent="."]
+material = SubResource("Mat_shift")
+fit_margin = 700.0
+
+[node name="S0" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(300, 100, 303, 100, 303, 400, 300, 400)
+
+[node name="S1" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(303, 100, 306, 100, 306, 400, 303, 400)
+
+[node name="S2" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(306, 100, 309, 100, 309, 400, 306, 400)
+
+[node name="S3" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(309, 100, 312, 100, 312, 400, 309, 400)
+
+[node name="S4" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(312, 100, 315, 100, 315, 400, 312, 400)
+
+[node name="S5" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(315, 100, 318, 100, 318, 400, 315, 400)
+
+[node name="S6" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(318, 100, 321, 100, 321, 400, 318, 400)
+
+[node name="S7" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(321, 100, 324, 100, 324, 400, 321, 400)
+
+[node name="S8" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(324, 100, 327, 100, 327, 400, 324, 400)
+
+[node name="S9" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(327, 100, 330, 100, 330, 400, 327, 400)
+
+[node name="S10" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(330, 100, 333, 100, 333, 400, 330, 400)
+
+[node name="S11" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(333, 100, 336, 100, 336, 400, 333, 400)
+
+[node name="S12" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(336, 100, 339, 100, 339, 400, 336, 400)
+
+[node name="S13" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(339, 100, 342, 100, 342, 400, 339, 400)
+
+[node name="S14" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(342, 100, 345, 100, 345, 400, 342, 400)
+
+[node name="S15" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(345, 100, 348, 100, 348, 400, 345, 400)
+
+[node name="S16" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(348, 100, 351, 100, 351, 400, 348, 400)
+
+[node name="S17" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(351, 100, 354, 100, 354, 400, 351, 400)
+
+[node name="S18" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(354, 100, 357, 100, 357, 400, 354, 400)
+
+[node name="S19" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(357, 100, 360, 100, 360, 400, 357, 400)
+
+[node name="S20" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(360, 100, 363, 100, 363, 400, 360, 400)
+
+[node name="S21" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(363, 100, 366, 100, 366, 400, 363, 400)
+
+[node name="S22" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(366, 100, 369, 100, 369, 400, 366, 400)
+
+[node name="S23" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(369, 100, 372, 100, 372, 400, 369, 400)
+
+[node name="S24" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(372, 100, 375, 100, 375, 400, 372, 400)
+
+[node name="S25" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(375, 100, 378, 100, 378, 400, 375, 400)
+
+[node name="S26" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(378, 100, 381, 100, 381, 400, 378, 400)
+
+[node name="S27" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(381, 100, 384, 100, 384, 400, 381, 400)
+
+[node name="S28" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(384, 100, 387, 100, 387, 400, 384, 400)
+
+[node name="S29" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(387, 100, 390, 100, 390, 400, 387, 400)
+
+[node name="S30" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(390, 100, 393, 100, 393, 400, 390, 400)
+
+[node name="S31" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(393, 100, 396, 100, 396, 400, 393, 400)
+
+[node name="S32" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(396, 100, 399, 100, 399, 400, 396, 400)
+
+[node name="S33" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(399, 100, 402, 100, 402, 400, 399, 400)
+
+[node name="S34" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(402, 100, 405, 100, 405, 400, 402, 400)
+
+[node name="S35" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(405, 100, 408, 100, 408, 400, 405, 400)
+
+[node name="S36" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(408, 100, 411, 100, 411, 400, 408, 400)
+
+[node name="S37" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(411, 100, 414, 100, 414, 400, 411, 400)
+
+[node name="S38" type="Polygon2D" parent="Group"]
+color = Color(1, 0.2, 0.1, 1)
+polygon = PackedVector2Array(414, 100, 417, 100, 417, 400, 414, 400)
+
+[node name="S39" type="Polygon2D" parent="Group"]
+color = Color(0.1, 0.4, 1, 1)
+polygon = PackedVector2Array(417, 100, 420, 100, 420, 400, 417, 400)

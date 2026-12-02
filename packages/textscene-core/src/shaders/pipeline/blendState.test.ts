@@ -27,12 +27,7 @@ describe('godotBlendState over every mode', () => {
   });
 });
 
-/**
- * What three's `WebGLState.setBlending` programs for each preset, in the
- * non-premultiplied branch (`material.premultipliedAlpha === false`, which every
- * StandardMaterial3D keeps). `gl.blendFunc` / `gl.blendEquation` set both
- * channels, which is why the alpha pair repeats the colour pair for two of them.
- */
+/** Each preset's factors when `premultipliedAlpha` is false (r187 `WebGLState.js:674-680`). */
 const PRESET_FACTORS: Readonly<Record<number, GodotBlendAttachment>> = {
   [THREE.NormalBlending]: {
     colorOp: 'add',
@@ -47,7 +42,7 @@ const PRESET_FACTORS: Readonly<Record<number, GodotBlendAttachment>> = {
     srcColor: 'src-alpha',
     dstColor: 'one',
     alphaOp: 'add',
-    srcAlpha: 'src-alpha',
+    srcAlpha: 'one',
     dstAlpha: 'one',
   },
 };
@@ -67,22 +62,18 @@ const THREE_FACTOR: Readonly<Record<string, THREE.BlendingDstFactor>> = {
 };
 
 describe('godotBlendState', () => {
-  it('resolves MIX and ADD to the presets that match the ported factors', () => {
+  it('resolves MIX to the preset that programs the factors Godot programs', () => {
     expect(godotBlendState(BlendMode.MIX)).toEqual({ blending: THREE.NormalBlending });
-    expect(godotBlendState(BlendMode.ADD)).toEqual({ blending: THREE.AdditiveBlending });
+    expect(PRESET_FACTORS[THREE.NormalBlending]).toEqual(GODOT_BLEND_ATTACHMENTS[BlendMode.MIX]);
   });
 
-  it('each preset it uses programs the factors Godot programs', () => {
-    for (const mode of [BlendMode.MIX, BlendMode.ADD]) {
-      const { blending } = godotBlendState(mode);
-      expect(PRESET_FACTORS[blending as number], `preset for mode ${mode}`).toEqual(
-        GODOT_BLEND_ATTACHMENTS[mode]
-      );
-    }
+  it("does not use three's AdditiveBlending, whose alpha pair is not Godot's", () => {
+    expect(PRESET_FACTORS[THREE.AdditiveBlending]).not.toEqual(GODOT_BLEND_ATTACHMENTS[BlendMode.ADD]);
+    expect(godotBlendState(BlendMode.ADD).blending).not.toBe(THREE.AdditiveBlending);
   });
 
-  it('spells SUB, MUL and PREMULT_ALPHA out, because no preset matches', () => {
-    for (const mode of [BlendMode.SUB, BlendMode.MUL, BlendMode.PREMULT_ALPHA]) {
+  it('spells ADD, SUB, MUL and PREMULT_ALPHA out, because no preset matches', () => {
+    for (const mode of [BlendMode.ADD, BlendMode.SUB, BlendMode.MUL, BlendMode.PREMULT_ALPHA]) {
       const attachment = GODOT_BLEND_ATTACHMENTS[mode];
       expect(godotBlendState(mode)).toEqual({
         blending: THREE.CustomBlending,
@@ -109,7 +100,7 @@ describe('godotBlendState', () => {
   it('omits the factor fields entirely for a preset', () => {
     // `undefined` would make `Material.setValues` warn and would let R3F assign
     // over three's own state; the keys must simply be absent.
-    expect(Object.keys(godotBlendState(BlendMode.ADD))).toEqual(['blending']);
+    expect(Object.keys(godotBlendState(BlendMode.MIX))).toEqual(['blending']);
   });
 });
 

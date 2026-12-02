@@ -28,12 +28,10 @@ function CompositingGroup({ node, children }: { node: TscnNode; children?: React
     <CanvasItem2D
       node={node}
       props={props}
-      body={({ tint, material, pixelMaterial }) => (
+      body={(drawn) => (
         <CompositeGroupRect
           window={window}
-          tint={tint}
-          material={material}
-          pixelMaterial={pixelMaterial}
+          {...drawn}
           fitMargin={props.fit_margin}
           clearMargin={props.clear_margin}
         />

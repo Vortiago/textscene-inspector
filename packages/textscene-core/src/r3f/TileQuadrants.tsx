@@ -124,7 +124,13 @@ function TileItem({ item, layer }: { item: DrawnItem; layer: TileLayerItem }) {
             />
           );
           return (
-            <ShaderInForce key={runIndex} shader={shader} materialShader={materialShader} fallback={mesh}>
+            <ShaderInForce
+              key={runIndex}
+              shader={shader}
+              materialShader={materialShader}
+              hasMaterial={shader !== null || material !== null}
+              fallback={mesh}
+            >
               {(inForce) => (
                 <TileShaderRun
                   shader={inForce}

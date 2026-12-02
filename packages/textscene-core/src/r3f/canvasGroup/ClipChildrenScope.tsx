@@ -10,7 +10,7 @@ import { useSharedClipBuffer } from './sharedClipBuffer';
 import { useCanvasColorSpace } from '../canvasColorSpace';
 import { keySpanOf, runKeysOf, type CanvasItemState } from '../canvasItemState';
 import type { PaintRange } from '../canvasPaintOrder';
-import { createClipMask } from './clipMask';
+import { createClipMasking } from './clipMask';
 import { ClipMaskProvider } from './ClipMaskContext';
 import { registerCanvasGroup } from './canvasGroupPass';
 import type { CanvasGroupClip, CanvasGroupEntry } from './groupEntries';
@@ -87,8 +87,8 @@ function ClippingGroup({
   const scene = useThree((three) => three.scene);
   const space = useCanvasColorSpace();
   const buffer = useSharedClipBuffer(scene, space);
-  const mask = useMemo(createClipMask, []);
-  useLayoutEffect(() => mask.readBuffer(buffer.texture), [mask, buffer]);
+  const masking = useMemo(createClipMasking, []);
+  const mask = useMemo(() => masking.maskOf(mode, buffer.texture), [masking, mode, buffer]);
 
   const { key: own, keyAt } = state;
   const { base, size } = range;

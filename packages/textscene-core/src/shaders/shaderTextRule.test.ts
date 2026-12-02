@@ -30,6 +30,7 @@ const NODE_SUBCLASSES_ALLOWED: Readonly<Record<string, string>> = {
   FragmentOnlyNode: 'generate() returns the build of one of two TSL nodes, picked by the stage',
   FlatVarying:
     "generate() asks three's builder for the varying with flat interpolation, then builds as PropertyNode",
+  ScreenTextureNode: 'generate() returns the build of the TSL node its setup() returns',
 };
 
 /** A `gl_` name is left out: the template stages read `gl_FragCoord` and the rest as input names. */

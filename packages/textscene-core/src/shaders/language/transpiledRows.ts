@@ -15,7 +15,12 @@ import { shapeOf } from './types.js';
 /** A row the emitter emits has a state on each target, which a probe against Godot backs. */
 const isTranspiled = (row: InstructionRow) => row.webgl2 !== undefined;
 
-export function checkTranspiled(shader: ShaderNode): void {
+/** What the caller binds beside the material: the screen texture where a canvas group fills one. */
+export interface BoundInputs {
+  readonly bindsScreenTexture?: boolean;
+}
+
+export function checkTranspiled(shader: ShaderNode, { bindsScreenTexture = false }: BoundInputs = {}): void {
   if (shader.shaderType && shader.headPosition)
     checkRow(instruction(`shader_type ${shader.shaderType}`)!, shader.headPosition);
   checkModes(shader);
@@ -29,7 +34,7 @@ export function checkTranspiled(shader: ShaderNode): void {
     for (const member of struct.members) checkType(member.type, struct.position);
   }
   for (const { position } of shader.uniformGroups) checkRow(instruction('group_uniforms')!, position);
-  for (const uniform of shader.uniforms) checkUniform(uniform);
+  for (const uniform of shader.uniforms) checkUniform(uniform, bindsScreenTexture);
   for (const definition of shader.functions) checkFunction(definition);
 }
 
@@ -54,8 +59,9 @@ function checkVarying(varying: VaryingNode): void {
   if (varying.arraySize) checkRow(instruction('NODE_TYPE_ARRAY')!, varying.position);
 }
 
-function checkUniform(uniform: UniformNode): void {
-  for (const row of uniform.rows) checkRow(row, uniform.position);
+function checkUniform(uniform: UniformNode, bindsScreenTexture: boolean): void {
+  for (const row of uniform.rows)
+    if (!(bindsScreenTexture && row.id === 'hint_screen_texture')) checkRow(row, uniform.position);
   checkType(uniform.type, uniform.position);
   if (uniform.arraySize) checkRow(instruction('NODE_TYPE_ARRAY')!, uniform.position);
   if (uniform.defaultValue) checkRow(literalRow(uniform.type), uniform.position);
