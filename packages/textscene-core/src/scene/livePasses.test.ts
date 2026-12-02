@@ -79,3 +79,72 @@ describe('a node a RemoteTransform moves', () => {
     );
   });
 });
+
+const passiveRig = `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Passive" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+bones/0/position = Vector3(6, 0, 0)
+[node name="Seat" type="BoneAttachment3D" parent="Passive"]
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)
+`;
+
+const drivenRig = `[node name="Other" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+[node name="Driver" type="BoneAttachment3D" parent="Other"]
+bone_idx = 0
+override_pose = true
+transform = Transform3D(1,0,0,0,1,0,0,0,1,3,0,0)
+`;
+
+it.each([
+  ['alone', ''],
+  ['beside a driven rig', drivenRig],
+])('reads the seated local transform of a passive bone attachment %s', async (_, other) => {
+  const scene = openScene({ source: passiveRig + other, provider: noFiles, rootScenePath: MAIN });
+  expect(await scene.getNode('Passive/Seat').get('transform')).toEqual(
+    variant('Transform3D(1,0,0,0,1,0,0,0,1,6,0,0)')
+  );
+  scene.dispose();
+});
+
+it('reads an external bone attachment in its parent’s space', async () => {
+  const source =
+    passiveRig +
+    `[node name="Holder" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,4,0,0)
+[node name="External" type="BoneAttachment3D" parent="Holder"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../Passive")
+bone_idx = 0
+`;
+  const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+  expect(await scene.getNode('Holder/External').get('transform')).toEqual(
+    variant('Transform3D(1,0,0,0,1,0,0,0,1,2,0,0)')
+  );
+  scene.dispose();
+});
+
+it('reads the authored transform of an attachment without a bone', async () => {
+  const source = passiveRig.replace('bone_idx = 0', 'bone_name = "missing"');
+  const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+  expect(await scene.getNode('Passive/Seat').get('transform')).toEqual(
+    variant('Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)')
+  );
+  scene.dispose();
+});
+
+it('reads the transform a relay writes to a seated attachment', async () => {
+  const source =
+    passiveRig +
+    `[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,9,0,0)
+remote_path = NodePath("../Passive/Seat")
+`;
+  const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+  expect(await scene.getNode('Passive/Seat').get('transform')).toEqual(
+    variant('Transform3D(1,0,0,0,1,0,0,0,1,9,0,0)')
+  );
+  scene.dispose();
+});

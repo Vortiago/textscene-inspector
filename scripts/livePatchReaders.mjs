@@ -12,7 +12,7 @@ const LIVE_NODE_READ = /\bstep\.node\b|\buseLiveNode\(|\buseLiveStepOf\(|\bresol
 
 /** A way to lay the patches over a node, or to read the passes that make them. */
 const PATCH_OVERLAY =
-  /\b(patchedNode|useLivePatchedNode|useLiveDrawnNode|useLiveDrawnChain|useLivePatchesBelow|liveNodePatches|liveDrawnPatches|liveScenePassResults|livePlacements)\b/;
+  /\b(patchedNode|useLivePatchedNode|useLiveDrawnNode|useLiveDrawnChain|useLivePatchesBelow|liveNodePatches|liveDrawnPatches|liveScenePassResults|placedPropertiesOf|livePlacements)\b/;
 
 /**
  * The files in `files`, path to text, that read a live node and neither overlay the patches nor

@@ -46,10 +46,8 @@ import { liveTreeOf, type LiveLink, type LiveTree } from './liveSceneTree.js';
 import { nodePathUniquePaths } from './nodePathUniqueNames.js';
 import { resourcePipelineOf } from './sceneResourcePipeline.js';
 import { currentSharedTree, subscribeToLoadTicks } from './useLiveSceneTree.js';
-import { solvedNodePatchesOf } from './liveNodePatches.js';
 import { liveFilesOf } from './liveFiles.js';
-import type { PatchLookup } from './nodePatch.js';
-import { placedPropertyOf } from './placedProperty.js';
+import { placedPropertiesOf } from './placedProperty.js';
 
 /** An instance ref, the files it resolves in, and the scene it names. */
 interface InstanceRef {
@@ -175,7 +173,7 @@ function treeNodeOf(
   link: LiveLink,
   ancestors: readonly LiveLink[],
   root: RootScene,
-  placed: () => PatchLookup
+  placed: ReturnType<typeof placedPropertiesOf>
 ): SceneTreeNode {
   const { node, groups, scope } = link.step;
   const parent = ancestors.at(-1) ?? null;
@@ -188,7 +186,7 @@ function treeNodeOf(
     containerVisibility: parent && containerVisibilityOf(tree, link, parent),
     sortedProperty: (property) =>
       nodeRegistry.sortedProperties(node.type)?.(node, sortableChildCount(tree, link.step))[property],
-    placedProperty: (property) => placedPropertyOf(placed().get(link.path), property),
+    placedProperty: (property) => placed(link, property),
     sceneFilePath: ancestors.length === 0 ? root.scenePath : (link.step.instancePath ?? ''),
     ownerPath: () => ownerOf(link, ancestors)?.path ?? null,
     isEditableInstance: () => isEditableInstanceAt(link.path, tree.roots, tree.ctx, root.editablePaths),
@@ -244,8 +242,11 @@ function sceneTreeOf(
   root: RootScene,
   contentScaleSize: ProjectViewportSize
 ): SceneTree {
-  let patches: PatchLookup | undefined;
-  const placed = () => (patches ??= solvedNodePatchesOf(tree, liveFilesOf(loader).current()));
+  let read: ReturnType<typeof placedPropertiesOf> | undefined;
+  const placed = (link: LiveLink, property: string) => {
+    read ??= placedPropertiesOf(tree, liveFilesOf(loader).current());
+    return read(link, property);
+  };
   return {
     contentScaleSize,
     node(livePath) {

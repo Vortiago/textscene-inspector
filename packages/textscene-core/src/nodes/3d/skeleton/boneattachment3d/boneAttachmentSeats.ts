@@ -169,7 +169,9 @@ function seatOf(
       bone,
       global: multiplyTransform3D(parentGlobal, local),
       localUnder: (animated) =>
-        posed.attachmentLocal(link.path, animated) ?? posed.globalPoseUnder(bone, animated),
+        animated
+          ? (posed.attachmentLocal(link.path, animated) ?? posed.globalPoseUnder(bone, animated))
+          : local,
     });
     return;
   }
@@ -187,7 +189,9 @@ function seatOf(
     bone,
     global,
     localUnder: (animated) =>
-      posed.attachmentLocal(link.path, animated) ??
-      externalBoneSeat(posed.globalPoseUnder(bone, animated), skeletonGlobal, parentInverse).local,
+      animated
+        ? (posed.attachmentLocal(link.path, animated) ??
+          externalBoneSeat(posed.globalPoseUnder(bone, animated), skeletonGlobal, parentInverse).local)
+        : local,
   });
 }
