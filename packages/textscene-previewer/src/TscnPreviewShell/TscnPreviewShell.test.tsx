@@ -3,7 +3,8 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // <TscnCanvas> needs a WebGL context, which happy-dom lacks, so a placeholder stands in.
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: () => <div data-testid="canvas-stub" />,
 }));
 

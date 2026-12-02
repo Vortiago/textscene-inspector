@@ -1,9 +1,7 @@
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { openScene, type Scene } from '#core/scene/openScene';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
-import '#core/r3f/sceneLiveTree.js';
+import { openScene, type Scene, type ResourceProvider } from '@textscene/renderer';
 import { PreviewCameraProvider, usePreviewCamera, useViewCamera } from './previewCamera';
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };

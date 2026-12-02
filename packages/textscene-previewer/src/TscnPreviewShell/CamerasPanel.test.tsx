@@ -3,12 +3,10 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { CamerasPanel } from './CamerasPanel';
 import { TestPreviewCamera } from './previewCamera.testkit';
-import { createEditorCameras } from '#core/r3f/editorView/editorCamera/editorCameras';
+import { fakeEditorCameras } from '../testing/editorCameras.testkit';
 import { PreviewViewProvider } from './previewView';
-import type { SceneValue } from '#core/scene/variant';
+import { type CanvasView, openScene } from '@textscene/renderer';
 import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportModeContext';
-import { openScene } from '#core/scene/openScene';
-import '#core/r3f/sceneLiveTree.js';
 
 const SCENE = `[gd_scene format=3]
 
@@ -34,22 +32,17 @@ function FakeView({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     currentMode.current = mode;
   }, [mode]);
-  const view = useRef<{ editorCamera: ReturnType<ReturnType<typeof createEditorCameras>['of']> } | null>(
-    null
-  );
+  const view = useRef<Pick<CanvasView, 'editorCamera'> | null>(null);
   if (!view.current) {
-    const cameras = createEditorCameras();
+    const cameras = fakeEditorCameras();
     called2D = [];
-    cameras.slot('Camera2D').bind({
+    cameras.bind('Camera2D', {
       get: () => null,
       set: () => false,
-      call: (method: string, args: readonly SceneValue[]) => {
+      call: (method, args) => {
         called2D.push(`${method}(${args.join(', ')})`);
         return null;
       },
-      pose: () => null,
-      setPose: () => {},
-      scene: () => '',
     });
     view.current = {
       get editorCamera() {

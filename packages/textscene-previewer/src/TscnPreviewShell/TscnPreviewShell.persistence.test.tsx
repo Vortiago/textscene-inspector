@@ -5,7 +5,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ show }: { show?: { performance?: boolean } }) => (
     <div data-testid="canvas-stub" data-performance={String(show?.performance)} />
   ),

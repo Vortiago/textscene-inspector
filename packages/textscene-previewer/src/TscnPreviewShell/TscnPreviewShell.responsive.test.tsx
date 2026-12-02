@@ -9,11 +9,12 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: () => <div data-testid="canvas-stub" />,
 }));
 
-import { extractMediaBlock, mediaQueries, stripMediaBlocks } from '#core/r3f/testing/cssSource';
+import { extractMediaBlock, mediaQueries, stripMediaBlocks } from '@textscene/dev-kit';
 import { TextShell } from './TscnPreviewShell.testkit';
 import { COMPACT_LAYOUT_QUERY } from './narrowLayout';
 import styles from './TscnPreviewShell.module.css';

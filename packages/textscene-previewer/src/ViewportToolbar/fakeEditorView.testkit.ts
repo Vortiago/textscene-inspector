@@ -1,15 +1,15 @@
-import { createEditorCameras } from '#core/r3f/editorView/editorCamera/editorCameras';
-import { EMPTY_VIEW_STATUS } from '#core/r3f/viewStatus/viewStatus';
+import { fakeEditorCameras } from '../testing/editorCameras.testkit';
+import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
 import { renderHook } from '@testing-library/react';
 import { useHeardStatus } from '../TscnPreviewShell/previewViewStatus';
 
 export function fakeEditorView() {
-  const cameras = createEditorCameras();
+  const cameras = fakeEditorCameras();
   const heard = renderHook(useHeardStatus).result.current;
   const freelook = { isToggled: false, isAvailable: true };
   const calls: string[] = [];
   const report = () => heard.onStatusChange({ ...EMPTY_VIEW_STATUS, freelook: { ...freelook } });
-  cameras.slot('Camera3D').bind({
+  cameras.bind('Camera3D', {
     get: () => null,
     set(property, value) {
       if (property !== 'freelook' || typeof value !== 'boolean') return false;
@@ -21,9 +21,6 @@ export function fakeEditorView() {
       calls.push(method);
       return null;
     },
-    pose: () => null,
-    setPose: () => {},
-    scene: () => '',
   });
   report();
   return {

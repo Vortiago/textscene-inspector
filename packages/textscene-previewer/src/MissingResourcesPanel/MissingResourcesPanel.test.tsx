@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
-import { resourcePipelineOf } from '#core/r3f/sceneResourcePipeline';
 import { filesOf, mountPanel, sceneReading } from './MissingResourcesPanel.testkit';
 
 const ICON = 'res://icon.png';
@@ -77,10 +76,11 @@ describe('<MissingResourcesPanel>', () => {
 
   it('turns a missing row uploaded once its file loads, and forwards a Remove to the host', async () => {
     const files: Record<string, ArrayBuffer> = {};
-    const { scene, panel, onRemove } = await mountPanel(sceneReading([ICON]), filesOf(files));
+    const provider = filesOf(files);
+    const { panel, onRemove } = await mountPanel(sceneReading([ICON]), provider);
     await waitFor(() => expect(missingRows(panel)).toEqual([ICON]));
     files[ICON] = PNG;
-    act(() => resourcePipelineOf(scene).loader.provideFile(ICON));
+    act(() => provider.changed(ICON));
     const remove = await screen.findByRole('button', { name: `Remove uploaded file for ${ICON}` });
     expect(missingRows(screen.getByTestId('missing-resources-panel'))).toEqual([]);
     fireEvent.click(remove);
@@ -90,10 +90,11 @@ describe('<MissingResourcesPanel>', () => {
 
   it('keeps an uploaded row after a new text stops naming its file, so the host can still remove it', async () => {
     const files: Record<string, ArrayBuffer> = {};
-    const { scene, panel } = await mountPanel(sceneReading([ICON]), filesOf(files));
+    const provider = filesOf(files);
+    const { scene, panel } = await mountPanel(sceneReading([ICON]), provider);
     await waitFor(() => expect(missingRows(panel)).toEqual([ICON]));
     files[ICON] = PNG;
-    act(() => resourcePipelineOf(scene).loader.provideFile(ICON));
+    act(() => provider.changed(ICON));
     await screen.findByRole('button', { name: `Remove uploaded file for ${ICON}` });
     act(() => scene.setSource(sceneReading([])));
     await waitFor(() => expect(scene.files().some((file) => file.path === ICON)).toBe(false));
@@ -102,10 +103,11 @@ describe('<MissingResourcesPanel>', () => {
 
   it('marks uploaded only the file that failed first, not the file that failed through it', async () => {
     const files: Record<string, string | ArrayBuffer> = { 'res://atlas.tres': ATLAS };
-    const { scene } = await mountPanel(WITH_ATLAS, filesOf(files));
+    const provider = filesOf(files);
+    const { scene } = await mountPanel(WITH_ATLAS, provider);
     await waitFor(() => expect(scene.files().map((file) => file.state)).toEqual(['missing', 'missing']));
     files['res://gone.png'] = PNG;
-    act(() => resourcePipelineOf(scene).loader.provideFile('res://gone.png'));
+    act(() => provider.changed('res://gone.png'));
     await screen.findByRole('button', { name: 'Remove uploaded file for res://gone.png' });
     await waitFor(() => expect(scene.files().every((file) => file.state === 'loaded')).toBe(true));
     expect(screen.queryByRole('button', { name: 'Remove uploaded file for res://atlas.tres' })).toBeNull();
@@ -113,7 +115,8 @@ describe('<MissingResourcesPanel>', () => {
 
   it('keeps the panel on the page while an uploaded file loads again', async () => {
     const files: Record<string, ArrayBuffer> = {};
-    const { scene, panel } = await mountPanel(sceneReading([ICON]), filesOf(files));
+    const provider = filesOf(files);
+    const { panel } = await mountPanel(sceneReading([ICON]), provider);
     await waitFor(() => expect(missingRows(panel)).toEqual([ICON]));
     let wasHidden = false;
     const observer = new MutationObserver(() => {
@@ -121,7 +124,7 @@ describe('<MissingResourcesPanel>', () => {
     });
     observer.observe(document.body, { childList: true, subtree: true });
     files[ICON] = PNG;
-    act(() => resourcePipelineOf(scene).loader.provideFile(ICON));
+    act(() => provider.changed(ICON));
     await screen.findByRole('button', { name: `Remove uploaded file for ${ICON}` });
     observer.disconnect();
     expect(wasHidden).toBe(false);

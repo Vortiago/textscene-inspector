@@ -3,10 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { CamerasPanel } from './CamerasPanel';
 import { PreviewCameraProvider, usePreviewCamera } from './previewCamera';
 import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportModeContext';
-import type { ViewportMode } from '#core/r3f/viewportMode';
-import { openScene, type Scene } from '#core/scene/openScene';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
-import '#core/r3f/sceneLiveTree.js';
+import { type ViewportMode, openScene, type Scene, type ResourceProvider } from '@textscene/renderer';
 
 const provider: ResourceProvider = { loadResource: async () => null };
 

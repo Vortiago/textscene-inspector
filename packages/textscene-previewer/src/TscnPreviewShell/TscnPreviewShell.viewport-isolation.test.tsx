@@ -3,7 +3,8 @@ import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 // happy-dom has no WebGL, so the R3F canvas is a stub.
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ mode }: { mode?: string }) => (
     <div data-testid={mode === '2D' ? 'stage-2d-stub' : 'canvas-stub'} />
   ),

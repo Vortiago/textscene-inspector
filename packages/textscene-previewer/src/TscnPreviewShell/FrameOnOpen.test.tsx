@@ -1,11 +1,9 @@
 import { act, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportModeContext';
-import type { ViewportMode } from '#core/r3f/viewportMode';
-import { createEditorCameras } from '#core/r3f/editorView/editorCamera/editorCameras';
-import { variant, type SceneValue } from '#core/scene/variant';
-import type { ViewStatus } from '#core/r3f/viewStatus/viewStatus';
-import { EMPTY_VIEW_STATUS } from '#core/r3f/viewStatus/viewStatus';
+import { type ViewportMode, variant, type SceneValue, type ViewStatus } from '@textscene/renderer';
+import { fakeEditorCameras } from '../testing/editorCameras.testkit';
+import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
 import { FrameOnOpen } from './FrameOnOpen';
 import { useHeardStatus, type HeardStatusStore } from './previewViewStatus';
 import { PreviewCameraProvider, usePreviewCamera, type PreviewCamera } from './previewCamera';
@@ -25,7 +23,7 @@ const LOADING_A_RESOURCE: ViewStatus = {
 
 /** A 3D editor camera whose pose a focus moves to `FRAMED`, and the user's moves to anything else. */
 function fakeCamera({ isBound, isFocusDeferred }: { isBound: boolean; isFocusDeferred: boolean }) {
-  const cameras = createEditorCameras();
+  const cameras = fakeEditorCameras();
   let pose: SceneValue = variant('Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 4)');
   // A deferred focus answers only on `answerFocus`, so a second run can start while a fit waits.
   let answerFocus = () => {};
@@ -42,13 +40,10 @@ function fakeCamera({ isBound, isFocusDeferred }: { isBound: boolean; isFocusDef
     });
   });
   const bind = () =>
-    cameras.slot('Camera3D').bind({
+    cameras.bind('Camera3D', {
       get: (property) => (property === 'transform' ? pose : null),
       set: () => false,
       call: focus,
-      pose: () => null,
-      setPose: () => {},
-      scene: () => '',
     });
   let unbind = isBound ? bind() : () => {};
   return {

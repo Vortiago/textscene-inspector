@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
-import type { UndrawnNode } from '#core/r3f/viewStatus/undrawnNodes';
-import { SceneNodeHandle } from '#core/scene/nodeHandle';
+import type { UndrawnNode } from '@textscene/renderer';
+import { ROOT_WINDOW_PATH } from '@textscene/core/godot';
 import { renderInspector } from './inspector.testkit';
 
 /** `Main`, and below it a node of `type` named `name` that sets `properties`. */
@@ -37,8 +37,12 @@ describe('<NodeDetailsPanel>', () => {
   });
 
   it('shows the name and the class of the selected node before its inspection lands', async () => {
-    vi.spyOn(SceneNodeHandle.prototype, 'call').mockReturnValue(new Promise(() => undefined));
-    await renderInspector(sceneWith('Lamp', 'OmniLight3D'), 'Main/Lamp');
+    await renderInspector(sceneWith('Lamp', 'OmniLight3D'), 'Main/Lamp', {
+      beforeRender: (scene) =>
+        vi
+          .spyOn(scene.getNode(`${ROOT_WINDOW_PATH}/Main/Lamp`), 'call')
+          .mockReturnValue(new Promise(() => undefined)),
+    });
 
     expect(screen.getByText('OmniLight3D')).toBeTruthy();
   });

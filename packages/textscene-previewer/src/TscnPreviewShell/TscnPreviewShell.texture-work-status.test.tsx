@@ -5,12 +5,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 
-import type { ViewStatus } from '#core/r3f/viewStatus/viewStatus';
+import type { ViewStatus } from '@textscene/renderer';
 
 /** The shell's `onStatusChange`, which the stub view hands the test. Written as the stub renders. */
 let reportStatus: ((status: ViewStatus) => void) | undefined;
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ onStatusChange }: { onStatusChange?: (status: ViewStatus) => void }) => {
     reportStatus = onStatusChange;
     return <div data-testid="canvas-stub" />;

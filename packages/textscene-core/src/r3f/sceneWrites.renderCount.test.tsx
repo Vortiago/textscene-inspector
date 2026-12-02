@@ -13,7 +13,7 @@ import { useNodePath } from './contexts/NodePathContext';
 import { settleLoads } from './testing/settleLoads';
 import './nodes/index';
 import './controls/index';
-import { settleLazyImports } from '../testing/lazyImports';
+import { settleLazyImports } from '@textscene/dev-kit';
 
 const { sceneRender, walk } = vi.hoisted(() => ({ sceneRender: vi.fn(), walk: vi.fn() }));
 vi.mock('./frameProfile/FrameProfiler', async (original) => ({

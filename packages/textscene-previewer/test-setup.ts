@@ -1,16 +1,15 @@
 /// <reference types="vitest/globals" />
 
-import { vi } from 'vitest';
-import { trackedLazy, trackedMemoisedImport } from '#core/testing/lazyImports.js';
-import { installViewTestHooks } from '#core/testing/viewTestHooks.js';
+import { configure } from '@testing-library/react';
+import { afterAll, vi } from 'vitest';
+import { settleLazyImports, trackedLoads } from '@textscene/dev-kit';
 
 vi.mock('react', async (importOriginal) => {
   const react = await importOriginal<typeof import('react')>();
-  const mocked = { ...react, lazy: trackedLazy(react.lazy) };
+  const mocked = { ...react, lazy: trackedLoads(react.lazy) };
   return { ...mocked, default: mocked };
 });
-vi.mock('#core/resources/memoisedImport.js', async (importOriginal) => {
-  const module = await importOriginal<typeof import('#core/resources/memoisedImport.js')>();
-  return { ...module, memoisedImport: trackedMemoisedImport(module.memoisedImport) };
-});
-installViewTestHooks();
+afterAll(settleLazyImports);
+
+// A full-shell mount can outlast 1 s on a contended CI runner.
+configure({ asyncUtilTimeout: process.env.CI ? 5000 : 1000 });

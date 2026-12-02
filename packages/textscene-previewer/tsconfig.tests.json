@@ -10,8 +10,7 @@
     "customConditions": ["@textscene/source"],
     "types": ["node", "react", "react-dom", "three"],
     "paths": {
-      "@textscene/renderer": ["../textscene-core/src/r3f/renderer.ts"],
-      "#core/*": ["../textscene-core/src/*"]
+      "@textscene/renderer": ["../textscene-core/src/r3f/renderer.ts"]
     }
   },
   "references": [],

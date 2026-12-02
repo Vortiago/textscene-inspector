@@ -1,28 +1,24 @@
-import { useEffect, useImperativeHandle, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useMemo, type Ref } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ViewAnswers } from '#core/r3f/viewStatus/viewAnswers';
-import type {
-  DrawnFrame,
-  LiveScene,
-  ViewSettled,
-  ViewStatus,
-  ViewStatusStore,
-} from '#core/r3f/viewStatus/viewStatus';
-import type { Scene } from '#core/scene/openScene';
-import { ViewStatusProvider, useViewStatusStore } from '#core/r3f/viewStatus/ViewStatusContext';
-import { StatusChangeReporter } from '#core/r3f/viewStatus/StatusChangeReporter';
-import type { PendingSceneWork } from '#core/r3f/sceneWork';
+import type { CanvasView, Scene, ViewStatus } from '@textscene/renderer';
+import { CONTROLS_HELP } from '../ViewportControlsHelp/controlsHelp.testkit';
+import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
 import type { PreviewCaptureState } from './previewCaptureState';
 import { SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID } from './statusTestIds';
 
-const SETTLED: ViewSettled = { scriptedNodeCount: 0, hasCurrentCamera: false };
+type PendingWork = ViewStatus['pending'];
+
+const SETTLED: NonNullable<ViewStatus['settled']> = { scriptedNodeCount: 0, hasCurrentCamera: false };
+const NO_WORK: PendingWork = { resources: 0, textures: 0, fonts: 0 };
 
 /** One mounted view, as a test drives it: it settles only when the test says so. */
 interface StubView {
   readonly mode: string;
   readonly image: Blob;
+  /** Reports the status of a frame that waits on `work`, and settles where `work` is none. */
+  draw(work: Partial<PendingWork>): void;
   settle(): void;
   fail(error: Error): void;
 }
@@ -37,92 +33,86 @@ function arrangeViews(error: Error | null = null): void {
   renderError = error;
 }
 
-/** The status store of the stub view, and the scene it shows. Written by the stub as it renders. */
-let viewStore: ViewStatusStore | null = null;
-let viewScene: LiveScene | null = null;
-
-const NO_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0 };
-
-/** Draws one frame of a view that waits on `work`, as a canvas reports a file it still loads. */
-function drawFrame(work: Partial<PendingSceneWork>): void {
-  if (!viewStore || !viewScene) throw new Error('expected a mounted view with a status, got none');
-  const frame: DrawnFrame = {
-    revision: viewScene.revision(),
-    isFullSize: true,
-    awaitedCamera: null,
-    isAwaitingYield: false,
-    work: { ...NO_WORK, ...work },
-    facts: SETTLED,
-  };
-  viewStore.frameDrawn(frame);
-}
-
 function latestView(): StubView {
   const view = views[views.length - 1];
   if (!view) throw new Error('expected a mounted view, got none');
   return view;
 }
 
-// happy-dom has no WebGL, so the view is a stub whose ref answers as the test drives it.
-vi.mock('#core/r3f/TscnCanvas', () => ({
-  TscnCanvas: (props: StubProps) => (
-    <ViewStatusProvider>
-      <StubCanvas {...props} />
-    </ViewStatusProvider>
-  ),
+/** Draws one frame of the latest view, which waits on `work`, as a canvas reports a file it still loads. */
+function drawFrame(work: Partial<PendingWork>): void {
+  latestView().draw(work);
+}
+
+// happy-dom has no WebGL, so the view is a stub that reports status and answers as the test drives it.
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
+  TscnCanvas: (props: StubProps) => <StubCanvas {...props} />,
 }));
 
 interface StubProps {
   scene: Scene;
   mode?: string;
   onStatusChange?: (status: ViewStatus) => void;
-  ref?: Ref<ViewAnswers>;
+  ref?: Ref<CanvasView>;
 }
 
 function StubCanvas({ scene, mode = '3D', onStatusChange, ref }: StubProps) {
-  const store = useViewStatusStore()!;
-  viewStore = store;
-  viewScene = scene;
-  // A switch replaces the stage, which leaves the status and attaches again.
-  useEffect(() => store.attach(scene) ?? undefined, [store, scene, mode]);
-  useImperativeHandle(ref, () => stubAnswers(mode, store), [mode, store]);
+  const stub = useMemo(() => createStubView(mode), [mode]);
+  stub.onStatusChange = onStatusChange;
+  // A scene change leaves the view unsettled until its next frame, as the real view reports.
+  useEffect(() => scene.subscribe(stub.leaveSettled), [scene, stub]);
+  useImperativeHandle(ref, () => stub.answers, [stub]);
   if (renderError) throw renderError;
-  return (
-    <>
-      <div data-testid="canvas-stub" />
-      {onStatusChange && <StatusChangeReporter onStatusChange={onStatusChange} />}
-    </>
-  );
+  return <div data-testid="canvas-stub" />;
 }
 
-/** A read of `settled` answers once the status settles, as a real view's does, or rejects once failed. */
-function stubAnswers(mode: string, store: ViewStatusStore): ViewAnswers {
-  const waits: { resolve: (settled: ViewSettled) => void; reject: (error: Error) => void }[] = [];
+/** A read of `settled` answers once a frame settles, as a real view's does, or rejects once failed. */
+function createStubView(mode: string) {
+  const waits: { resolve: (settled: typeof SETTLED) => void; reject: (error: Error) => void }[] = [];
+  let status: ViewStatus = EMPTY_VIEW_STATUS;
   let failure: Error | null = null;
+  const report = (next: ViewStatus) => {
+    status = next;
+    stub.onStatusChange?.(status);
+  };
+  const stub = {
+    onStatusChange: undefined as ((status: ViewStatus) => void) | undefined,
+    leaveSettled() {
+      if (status.settled) report({ ...status, settled: null });
+    },
+    answers: {
+      get settled() {
+        if (failure) return Promise.reject(failure);
+        if (status.settled) return Promise.resolve(status.settled);
+        return new Promise<typeof SETTLED>((resolve, reject) => waits.push({ resolve, reject }));
+      },
+      captureImage: () => Promise.resolve(view.image),
+      status: () => status,
+      editorCamera: null,
+      controlsHelp: CONTROLS_HELP,
+    } as CanvasView,
+  };
   const view: StubView = {
     mode,
     image: new Blob([mode]),
-    settle: () => {
-      drawFrame(NO_WORK);
+    draw(work) {
+      const pending = { ...NO_WORK, ...work };
+      const hasWork = Object.values(pending).some((count) => count > 0);
+      report({ ...EMPTY_VIEW_STATUS, pending, settled: hasWork ? null : SETTLED });
+    },
+    settle() {
+      view.draw(NO_WORK);
       waits.splice(0).forEach((wait) => wait.resolve(SETTLED));
     },
-    fail: (error) => {
+    fail(error) {
       failure = error;
-      drawFrame(NO_WORK);
+      view.draw(NO_WORK);
       waits.splice(0).forEach((wait) => wait.reject(error));
     },
   };
   views.push(view);
-  return {
-    get settled() {
-      if (failure) return Promise.reject(failure);
-      const settled = store.settled();
-      if (settled) return Promise.resolve(settled);
-      return new Promise<ViewSettled>((resolve, reject) => waits.push({ resolve, reject }));
-    },
-    captureImage: () => Promise.resolve(view.image),
-    status: store.status,
-  };
+  return stub;
 }
 
 import { TextShell } from './TscnPreviewShell.testkit';

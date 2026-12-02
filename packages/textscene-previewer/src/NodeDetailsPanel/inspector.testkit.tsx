@@ -1,10 +1,9 @@
 import { act, render, screen, type RenderResult } from '@testing-library/react';
 import { expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import type { Scene } from '#core/scene/openScene';
-import { absolutePathOf } from '#core/scene/nodePathWalk';
-import type { UndrawnNode } from '#core/r3f/viewStatus/undrawnNodes';
-import { EMPTY_VIEW_STATUS } from '#core/r3f/viewStatus/viewStatus';
+import type { Scene, UndrawnNode } from '@textscene/renderer';
+import { ROOT_WINDOW_PATH } from '@textscene/core/godot';
+import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { useSelectPath } from '../TscnPreviewShell/previewSelection';
 import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
@@ -21,6 +20,8 @@ export interface InspectorOptions {
   readonly onCopyNodePath?: (nodePath: string) => void;
   /** Mounts the shell's camera preview, which the Camera3D Preview checkbox drives. */
   readonly hasPreviewCamera?: boolean;
+  /** Called with the scene before the panel renders, so a test can spy on a node's handle. */
+  readonly beforeRender?: (scene: Scene) => void;
 }
 
 function Selector({ path }: { path: string | null }) {
@@ -34,8 +35,16 @@ export async function renderInspector(
   selected: string | null,
   options: InspectorOptions = {}
 ): Promise<RenderResult & { readonly scene: Scene }> {
-  const { files, rootScenePath, undrawn = [], onCopyNodePath, hasPreviewCamera = false } = options;
+  const {
+    files,
+    rootScenePath,
+    undrawn = [],
+    onCopyNodePath,
+    hasPreviewCamera = false,
+    beforeRender,
+  } = options;
   const scene = openTreeScene(source, files, rootScenePath);
+  beforeRender?.(scene);
   const status = createExternalStore({ status: { ...EMPTY_VIEW_STATUS, undrawn }, round: 0 });
   const panel: ReactNode = (
     <>
@@ -51,9 +60,9 @@ export async function renderInspector(
     </PreviewViewStatusProvider>
   );
   if (selected !== null) {
-    await vi.waitFor(() => expect(scene.getNodeOrNull(absolutePathOf(selected))).not.toBeNull());
+    await vi.waitFor(() => expect(scene.getNodeOrNull(`${ROOT_WINDOW_PATH}/${selected}`)).not.toBeNull());
     await act(async () => screen.getByTestId('select-node').click());
-    await screen.findByRole('heading', { name: scene.getNode(absolutePathOf(selected)).name });
+    await screen.findByRole('heading', { name: scene.getNode(`${ROOT_WINDOW_PATH}/${selected}`).name });
   }
   return { scene, ...rendered };
 }

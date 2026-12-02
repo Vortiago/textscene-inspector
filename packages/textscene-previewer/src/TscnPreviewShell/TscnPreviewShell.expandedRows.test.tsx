@@ -1,21 +1,19 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Scene } from '#core/scene/openScene';
-import type { NodeHandle } from '#core/scene/nodeHandle';
+import type { Scene, NodeHandle } from '@textscene/renderer';
+import { ROOT_WINDOW_PATH } from '@textscene/core/godot';
 
 /** Picks the node at a live path as a click in the view does. Written by the canvas stub on each render. */
 let pickInView: (path: string) => void = () => {};
 
-vi.mock('#core/r3f/TscnCanvas', async () => {
-  const { absolutePathOf } = await import('#core/scene/nodePathWalk');
-  return {
-    TscnCanvas: ({ scene, onSelect }: { scene: Scene; onSelect?: (node: NodeHandle | null) => void }) => {
-      pickInView = (path) => onSelect?.(scene.getNodeOrNull(absolutePathOf(path)));
-      return <div data-testid="canvas-stub" />;
-    },
-  };
-});
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
+  TscnCanvas: ({ scene, onSelect }: { scene: Scene; onSelect?: (node: NodeHandle | null) => void }) => {
+    pickInView = (path) => onSelect?.(scene.getNodeOrNull(`${ROOT_WINDOW_PATH}/${path}`));
+    return <div data-testid="canvas-stub" />;
+  },
+}));
 
 import { TextShell } from './TscnPreviewShell.testkit';
 

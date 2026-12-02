@@ -1,19 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { TscnParser } from '#core/parser/TscnParser';
-import { openScene } from '#core/scene/openScene';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
+import { openScene, type ResourceProvider } from '@textscene/renderer';
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
-  TscnCanvas: () => <div data-testid="canvas-stub" />,
-}));
+vi.mock('@textscene/renderer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@textscene/renderer')>();
+  return {
+    ...original,
+    openScene: vi.fn(original.openScene),
+    TscnCanvas: () => <div data-testid="canvas-stub" />,
+  };
+});
 
-import {
-  useOptionalHierarchy,
-  useWrittenGraph,
-  type HierarchyContextValue,
-} from '#core/r3f/contexts/HierarchyContext';
-import { TscnSceneProvider } from '#core/r3f/TscnSceneProvider';
 import { TscnPreviewShell } from './TscnPreviewShell';
 import { TextShell } from './TscnPreviewShell.testkit';
 
@@ -27,37 +24,15 @@ const LEVEL = `[gd_scene load_steps=1 format=3]
 `;
 
 describe('<TscnPreviewShell> scene', () => {
-  it('parses its text once for every view', async () => {
-    const parse = vi.spyOn(TscnParser.prototype, 'parse');
+  it('opens no second scene beside the one its text opens', async () => {
+    vi.mocked(openScene).mockClear();
     render(<TextShell panelId="open-scene" content={LEVEL} rootScenePath="res://level.tscn" />);
     await screen.findAllByText('Root');
-    expect(parse).toHaveBeenCalledTimes(1);
-    parse.mockRestore();
+    expect(openScene).toHaveBeenCalledTimes(1);
   });
 });
 
 describe('<TscnPreviewShell> with the host’s scene', () => {
-  it('keeps the view’s hierarchy stable across a write', async () => {
-    const scene = openScene({ source: LEVEL, provider: NO_FILES });
-    const values = new Set<HierarchyContextValue | null>();
-    const written = new Set<unknown>();
-    function Probe() {
-      values.add(useOptionalHierarchy());
-      written.add(useWrittenGraph());
-      return null;
-    }
-    render(
-      <TscnSceneProvider scene={scene}>
-        <Probe />
-      </TscnSceneProvider>
-    );
-    await act(async () => {
-      await scene.getNode('Player').set('visible', false);
-    });
-    expect(written.size).toBe(2);
-    expect(values.size).toBe(1);
-  });
-
   it('draws the scene the host opened, and the text the host sets on it', async () => {
     const scene = openScene({ source: LEVEL, provider: NO_FILES, rootScenePath: 'res://level.tscn' });
     render(<TscnPreviewShell panelId="host-scene" scene={scene} />);

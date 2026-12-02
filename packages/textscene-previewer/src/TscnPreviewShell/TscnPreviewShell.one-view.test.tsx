@@ -1,22 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { TscnParser } from '#core/parser/TscnParser';
-import { useOptionalHierarchy } from '#core/r3f/contexts/HierarchyContext';
+import { openScene } from '@textscene/renderer';
 
-// happy-dom has no WebGL. The stub shows which view mounts, in which mode, and on whose scene.
-vi.mock('#core/r3f/TscnCanvas', () => ({
-  TscnCanvas: ({ mode, scene }: { mode?: string; scene?: unknown }) => {
-    const shellScene = useOptionalHierarchy()?.scene;
-    return (
-      <div
-        data-testid="view"
-        data-mode={mode ?? '3D'}
-        data-own-scene={String(scene !== undefined)}
-        data-shell-scene={String(shellScene !== undefined)}
-      />
-    );
-  },
-}));
+// happy-dom has no WebGL. The stub shows which view mounts, in which mode, and whether it got a scene.
+vi.mock('@textscene/renderer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@textscene/renderer')>();
+  return {
+    ...original,
+    openScene: vi.fn(original.openScene),
+    TscnCanvas: ({ mode, scene }: { mode?: string; scene?: unknown }) => (
+      <div data-testid="view" data-mode={mode ?? '3D'} data-has-scene={String(scene !== undefined)} />
+    ),
+  };
+});
 
 import { TextShell } from './TscnPreviewShell.testkit';
 
@@ -34,17 +30,16 @@ describe('<TextShell> one view for every mode', () => {
     expect(views().map((view) => view.dataset.mode)).toEqual([mode]);
   });
 
-  it('hands the view the shell’s scene, so the view mounts its own providers', async () => {
+  it('hands the view the shell’s scene', async () => {
     render(<TextShell panelId="one-scene" content={SCENE} initialViewportMode="2D" />);
     await screen.findAllByText('Root');
-    const [view] = views();
-    expect([view?.dataset.ownScene, view?.dataset.shellScene]).toEqual(['true', 'false']);
+    expect(views()[0]?.dataset.hasScene).toBe('true');
   });
 
-  it('parses the text once in the 2D mode', async () => {
-    const parse = vi.spyOn(TscnParser.prototype, 'parse');
-    render(<TextShell panelId="one-parse" content={SCENE} initialViewportMode="2D" />);
+  it('opens no second scene in the 2D mode', async () => {
+    vi.mocked(openScene).mockClear();
+    render(<TextShell panelId="one-open" content={SCENE} initialViewportMode="2D" />);
     await screen.findAllByText('Root');
-    expect(parse).toHaveBeenCalledTimes(1);
+    expect(openScene).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useSelectedPath } from '../TscnPreviewShell/previewSelection';
-import { fixturesDir } from '#core/parser/testing/parserKit';
 import { expandAllRows, renderSceneTree } from './sceneTree.testkit';
 
-const MISSING_PARENT = readFileSync(join(fixturesDir(), 'edge-missing-parent.tscn'), 'utf8');
+const MISSING_PARENT = readFileSync(
+  join(import.meta.dirname, '../../../../scenes/fixtures/edge-missing-parent.tscn'),
+  'utf8'
+);
 
 describe('<SceneTreeViewer> over edge-missing-parent.tscn', () => {
   it('lists each orphan under Root by Godot’s rename', async () => {

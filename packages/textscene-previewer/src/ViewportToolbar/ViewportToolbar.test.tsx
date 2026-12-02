@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { SHOW_STORAGE_KEYS, ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
-import type { CanvasView } from '#core/r3f/TscnCanvas';
+import type { CanvasView } from '@textscene/renderer';
 import { fakeEditorView } from './fakeEditorView.testkit';
 import { TestPreviewCamera } from '../TscnPreviewShell/previewCamera.testkit';
 

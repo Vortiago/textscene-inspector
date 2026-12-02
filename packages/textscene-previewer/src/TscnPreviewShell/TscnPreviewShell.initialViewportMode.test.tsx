@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ mode }: { mode?: string }) => (
     <div data-testid={mode === '2D' ? 'stage-2d-stub' : 'canvas-stub'} data-mode={mode ?? '3D'} />
   ),

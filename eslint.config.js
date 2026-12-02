@@ -100,6 +100,30 @@ function restrictedImports(patterns, paths = []) {
   return ['error', { paths, patterns }];
 }
 
+/** The previewer's imports of a workspace package: the entries it may read, and `allowed` beside them. */
+function previewerEntriesOnly(...allowed) {
+  return {
+    group: [
+      '@textscene/*',
+      '!@textscene/renderer',
+      '!@textscene/utils',
+      '!@textscene/core',
+      '@textscene/core/*',
+      '!@textscene/core/godot',
+      '!@textscene/core/animationTransport',
+      ...allowed,
+      '**/textscene-*/**',
+    ],
+    message:
+      'The previewer imports only @textscene/renderer, @textscene/core/godot, @textscene/utils/* and @textscene/core/animationTransport (#1532), never a path into another package (ADR-0092).',
+  };
+}
+
+const PREVIEWER_NOT_CORE_ROOT = {
+  name: '@textscene/core',
+  message: 'The previewer reads the view through @textscene/renderer (ADR-0092).',
+};
+
 /**
  * `registerAll` takes a validator table's parts as separate arguments and throws on a key two of
  * them share. A spread merges the parts first, last-wins, so the earlier validator is gone before
@@ -379,7 +403,16 @@ export default [
     },
   },
 
-  // The previewer reads core only through its entries (ADR-0092). A test mounts core's own modules.
+  // The previewer reads core only through its entries (ADR-0092), in its tests too.
+  {
+    files: ['packages/textscene-previewer/src/**/*.{ts,tsx}', 'packages/textscene-previewer/test-setup.ts'],
+    rules: {
+      'no-restricted-imports': restrictedImports(
+        [previewerEntriesOnly('!@textscene/dev-kit')],
+        [PREVIEWER_NOT_CORE_ROOT]
+      ),
+    },
+  },
   {
     files: ['packages/textscene-previewer/src/**/*.{ts,tsx}'],
     ignores: [
@@ -391,32 +424,8 @@ export default [
     ],
     rules: {
       'no-restricted-imports': restrictedImports(
-        [
-          ...NODE_ONLY_PATTERNS,
-          {
-            group: [
-              '@textscene/*',
-              '!@textscene/renderer',
-              '!@textscene/utils',
-              '!@textscene/core',
-              '@textscene/core/*',
-              '!@textscene/core/godot',
-              '!@textscene/core/animationTransport',
-              // A leading # starts a comment in a gitignore pattern.
-              '\\#core/**',
-              '**/textscene-*/**',
-            ],
-            message:
-              'The previewer imports only @textscene/renderer, @textscene/core/godot, @textscene/utils/* and @textscene/core/animationTransport (#1532), never a path into another package (ADR-0092).',
-          },
-        ],
-        [
-          ...NODE_BUILTIN_PATHS,
-          {
-            name: '@textscene/core',
-            message: 'The previewer reads the view through @textscene/renderer (ADR-0092).',
-          },
-        ]
+        [...NODE_ONLY_PATTERNS, previewerEntriesOnly()],
+        [...NODE_BUILTIN_PATHS, PREVIEWER_NOT_CORE_ROOT]
       ),
     },
   },

@@ -5,11 +5,11 @@
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
-import { openScene } from '#core/scene/openScene';
+import { openScene } from '@textscene/renderer';
 import { useSelectPath, useSelectedPath } from './previewSelection';
 import { PanelProviders } from './previewPanels.testkit';
 import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHelp';
-import { EDITOR_CONTROLS_HELP } from '#core/r3f/editorView/controlsHelp';
+import { CONTROLS_HELP } from '../ViewportControlsHelp/controlsHelp.testkit';
 import { EscapeDeselect } from './EscapeDeselect';
 
 function Harness() {
@@ -86,7 +86,7 @@ describe('<EscapeDeselect> (#224)', () => {
     const { getByText, getByTestId } = render(
       <Shell>
         <Harness />
-        <ViewportControlsHelp mode="3D" help={EDITOR_CONTROLS_HELP['3D']} />
+        <ViewportControlsHelp mode="3D" help={CONTROLS_HELP['3D']} />
       </Shell>
     );
     act(() => fireEvent.click(getByText('select')));

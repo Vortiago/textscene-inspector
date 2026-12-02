@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 // happy-dom has no WebGL. The stub shows what the shell hands its view.
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ camera }: { camera?: string | null }) => (
     <div data-testid="view" data-camera={camera === undefined ? 'undefined' : String(camera)} />
   ),

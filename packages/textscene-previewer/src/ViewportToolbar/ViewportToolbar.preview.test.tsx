@@ -6,10 +6,8 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import '#core/r3f/sceneLiveTree';
 import { ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
-import { openScene, type Scene } from '#core/scene/openScene';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
+import { openScene, type Scene, type ResourceProvider } from '@textscene/renderer';
 import { ViewportToolbar } from './ViewportToolbar';
 import { plainScene } from './ViewportToolbar.testkit';
 import { openDisplayMenu } from './DisplayMenu.testkit';

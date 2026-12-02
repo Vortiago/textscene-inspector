@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import '#core/r3f/sceneLiveTree';
-import { openScene } from '#core/scene/openScene';
+import { openScene } from '@textscene/renderer';
 import { SceneLoadBanner } from './SceneLoadBanner';
 
 const MAIN = `[gd_scene format=3]

@@ -1,19 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
 import { act, render, screen } from '@testing-library/react';
 import { TextShell } from './TscnPreviewShell.testkit';
-import type { Scene } from '#core/scene/openScene';
-import { EditableProvider } from '#core/resources/testing/hotReloadHarness';
+import { EditableProvider } from '../testing/editableProvider.testkit';
 
 const HUD_PATH = 'res://hud.tscn';
 
-// The stub follows the provider through the scene's loader, as the view does.
-vi.mock('#core/r3f/TscnCanvas', async () => {
-  const { useSceneLoader } = await import('#core/r3f/sceneResourcePipeline');
+// The real view follows the provider, and happy-dom measures it no size, so it draws nothing.
+vi.mock('@textscene/renderer', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@textscene/renderer')>();
   return {
-    TscnCanvas: ({ scene }: { scene: Scene }) => {
-      useSceneLoader(scene);
-      return <div data-testid="canvas-stub" />;
-    },
+    ...original,
+    TscnCanvas: (props: ComponentProps<typeof original.TscnCanvas>) => (
+      <div data-testid="canvas-stub">
+        <original.TscnCanvas {...props} />
+      </div>
+    ),
   };
 });
 

@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import '#core/r3f/sceneLiveTree.js';
-import { openScene, type Scene } from '#core/scene/openScene';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
+import { openScene, type Scene, type ResourceProvider } from '@textscene/renderer';
 import { treeReadOf, type TreeRow } from './treeRows';
 import { treeRowsOf } from './sceneTree.testkit';
 

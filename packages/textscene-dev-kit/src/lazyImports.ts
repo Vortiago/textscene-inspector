@@ -1,12 +1,3 @@
-/**
- * Test-only: the imports a lazy chunk starts, through `React.lazy` or `memoisedImport`, so a test
- * file waits for them before its module runner closes. An import still loading then asks the closed runner for its next module, and the
- * error React logs for it outlives the file and fails the run.
- */
-
-import type { lazy } from 'react';
-import type { memoisedImport } from '../resources/memoisedImport';
-
 /** Below Vitest's 10 s hook timeout, so a stuck import fails with this module's message. */
 const SETTLE_TIMEOUT_MS = 8000;
 
@@ -22,18 +13,14 @@ function tracked<T>(load: () => Promise<T>): Promise<T> {
   return loading;
 }
 
-/** `reactLazy`, with each import it starts tracked until it lands or fails. */
-export function trackedLazy(reactLazy: typeof lazy): typeof lazy {
-  return (load) => reactLazy(() => tracked(load));
-}
-
-/** `memoise`, with each import it starts tracked until it lands or fails. */
-export function trackedMemoisedImport(memoise: typeof memoisedImport): typeof memoisedImport {
-  return (load) => memoise(() => tracked(load));
+/** `loadWith`, such as `React.lazy`, with each import it starts tracked until it lands or fails. */
+export function trackedLoads<L extends (load: () => Promise<never>) => unknown>(loadWith: L): L {
+  const wrapped = (load: () => Promise<never>) => loadWith(() => tracked(load));
+  return wrapped as L;
 }
 
 /**
- * Waits until each tracked import lands or fails. Throws if one still loads after {@link SETTLE_TIMEOUT_MS}.
+ * Waits for each tracked import: one still loading at a file's end asks a closed module runner for code.
  *
  * @canonical In tests, every lazy chunk import a test file started
  */

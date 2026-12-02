@@ -11,7 +11,7 @@ import {
   AnimationTransportProvider,
   useAnimationTransport,
   type PlayerRegistration,
-} from '#core/r3f/contexts/AnimationTransportContext';
+} from '@textscene/core/animationTransport';
 
 const REG: PlayerRegistration = {
   clips: ['idle', 'walk'],

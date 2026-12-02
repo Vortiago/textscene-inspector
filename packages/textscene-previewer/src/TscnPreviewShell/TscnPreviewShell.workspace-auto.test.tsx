@@ -3,22 +3,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const TESTID_OF_MODE: Record<string, string> = { '2D': 'canvas-2d', '3D': 'canvas-3d', 'in-game': 'in-game' };
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ mode = '3D' }: { mode?: string }) => <div data-testid={TESTID_OF_MODE[mode]} />,
 }));
 
 import { TextShell } from './TscnPreviewShell.testkit';
-import { ResourceLoaderProvider } from '#core/resources/ResourceLoaderContext';
-import { createFakeResourceLoader } from '#core/resources/testing/createFakeResourceLoader';
-import { TscnParser } from '#core/parser/TscnParser';
-import type { ResourceLoader } from '#core/resources/ResourceLoader';
-import type { TscnScene } from '#core/parser/types';
-
-function makeLoader(scenes: Record<string, TscnScene>): ResourceLoader {
-  const fake = createFakeResourceLoader();
-  for (const [path, scene] of Object.entries(scenes)) fake.scenes.seed(path, scene);
-  return fake.loader;
-}
 
 const SPRITE_SCENE = `[gd_scene format=3]\n\n[node name="World" type="Sprite2D"]\n`;
 const CONTROL_SCENE = `[gd_scene format=3]\n\n[node name="UI" type="Control"]\n`;
@@ -77,14 +67,10 @@ describe('<TextShell> workspace auto-select (Godot parity)', () => {
   it('opens a scene whose ROOT is itself an instance in the sub-scene workspace', async () => {
     // The root is an instance with no own type. Only the merged sub-scene root,
     // a Control, claims the 2D workspace.
-    const menu = new TscnParser().parse(`[gd_scene format=3]\n\n[node name="Menu" type="Control"]\n`);
-    const loader = makeLoader({ 'res://menu.tscn': menu as TscnScene });
+    const menu = `[gd_scene format=3]\n\n[node name="Menu" type="Control"]\n`;
+    const provider = { loadResource: async (path: string) => (path === 'res://menu.tscn' ? menu : null) };
     const content = `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://menu.tscn" id="m"]\n\n[node name="Menu" instance=ExtResource("m")]\n`;
-    render(
-      <ResourceLoaderProvider loader={loader}>
-        <TextShell panelId="auto-rootinst" content={content} />
-      </ResourceLoaderProvider>
-    );
+    render(<TextShell panelId="auto-rootinst" content={content} provider={provider} />);
     expect(await screen.findByTestId('canvas-2d')).toBeTruthy();
   });
 

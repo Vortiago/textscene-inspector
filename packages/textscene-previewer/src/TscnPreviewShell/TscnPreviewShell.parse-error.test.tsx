@@ -4,10 +4,11 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
-import { openScene } from '#core/scene/openScene';
+import { openScene } from '@textscene/renderer';
 import { TscnPreviewShell } from './TscnPreviewShell';
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: () => <div data-testid="canvas-stub" />,
 }));
 

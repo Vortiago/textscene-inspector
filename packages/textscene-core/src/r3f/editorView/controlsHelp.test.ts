@@ -82,3 +82,32 @@ describe('the advertised bindings match the resolvers', () => {
     expect([...advertised].sort()).toEqual(flying.sort());
   });
 });
+
+describe('the advertised summaries and devices', () => {
+  it('gives a touch summary that names no mouse-only input', () => {
+    for (const mode of ['2D', '3D'] as const) {
+      const { touchSummary } = EDITOR_CONTROLS_HELP[mode];
+      expect(touchSummary).toMatch(/pinch = zoom/);
+      expect(touchSummary).not.toMatch(/wheel|middle|shift/);
+    }
+  });
+
+  it('gives every binding a unique input within its device, so panel keys cannot collide', () => {
+    // A label may repeat across devices, since each group's list scopes its React keys.
+    for (const mode of ['2D', '3D'] as const) {
+      for (const group of EDITOR_CONTROLS_HELP[mode].groups) {
+        const inputs = group.bindings.map((b) => b.input);
+        expect(new Set(inputs).size).toBe(inputs.length);
+      }
+    }
+  });
+
+  it('covers mouse, trackpad and touch in both modes', () => {
+    for (const mode of ['2D', '3D'] as const) {
+      const devices = EDITOR_CONTROLS_HELP[mode].groups.map((g) => g.device);
+      expect(devices).toContain('Mouse');
+      expect(devices).toContain('Trackpad');
+      expect(devices).toContain('Touch');
+    }
+  });
+});

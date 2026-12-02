@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 // happy-dom has no WebGL, and the eye writes the scene, not the view.
-vi.mock('#core/r3f/TscnCanvas', () => ({ TscnCanvas: () => null }));
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
+  TscnCanvas: () => null,
+}));
 
-import { openScene, type Scene } from '#core/scene/openScene';
+import { openScene, type Scene } from '@textscene/renderer';
 import { TscnPreviewShell } from './TscnPreviewShell';
 
 const SCENE = `[gd_scene format=3]

@@ -1,18 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { NodeHandle } from '#core/scene/nodeHandle';
+import { type NodeHandle, openScene } from '@textscene/renderer';
 
 const view = vi.hoisted(() => ({ selected: undefined as NodeHandle | null | undefined }));
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: (props: { selected?: NodeHandle | null }) => {
     view.selected = props.selected;
     return <canvas data-testid="view" tabIndex={-1} />;
   },
 }));
 
-import { openScene } from '#core/scene/openScene';
-import { useAnimationTransport } from '#core/r3f/contexts/AnimationTransportContext';
+import { useAnimationTransport } from '@textscene/core/animationTransport';
 import { TscnPreviewShell } from './TscnPreviewShell';
 
 const SCENE = `[gd_scene format=3]

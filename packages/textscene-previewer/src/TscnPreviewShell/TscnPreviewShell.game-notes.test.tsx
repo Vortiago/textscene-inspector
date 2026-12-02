@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
-import type { ViewportMode } from '#core/r3f/viewportMode';
-import { EMPTY_VIEW_STATUS, type ViewStatus } from '#core/r3f/viewStatus/viewStatus';
-import '#core/r3f/sceneLiveTree';
+import type { ViewportMode, ViewStatus } from '@textscene/renderer';
+import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
 
 /** Written by each test before it renders: the status the stub view reports as it mounts. */
 let reported: ViewStatus = EMPTY_VIEW_STATUS;
@@ -11,7 +10,8 @@ let reported: ViewStatus = EMPTY_VIEW_STATUS;
 let report: (status: ViewStatus) => void = () => {};
 
 // happy-dom has no WebGL. The notes sit beside the view, so the view is a stub that reports a status.
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ onStatusChange }: { onStatusChange?: (status: ViewStatus) => void }) => {
     useEffect(() => {
       report = (status) => onStatusChange?.(status);

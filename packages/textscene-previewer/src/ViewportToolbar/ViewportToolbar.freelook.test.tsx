@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
-import type { ViewportMode } from '#core/r3f/viewportMode';
+import type { ViewportMode } from '@textscene/renderer';
 import { fakeEditorView } from './fakeEditorView.testkit';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';
 import { ViewportToolbar } from './ViewportToolbar';

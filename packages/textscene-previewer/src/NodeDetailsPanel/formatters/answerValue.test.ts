@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { variant } from '@textscene/renderer';
-import { VARIANT_TYPE as T } from '#core/godot/variant/variantType.js';
+import { VARIANT_TYPE as T } from '@textscene/core/godot';
 import { valueOfAnswer } from './answerValue.js';
 
 describe('valueOfAnswer', () => {

@@ -7,39 +7,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: ({ mode }: { mode?: string }) => (
     <div data-testid={mode === '2D' ? 'canvas-2d' : 'canvas-stub'} />
   ),
 }));
 
 import { TextShell } from './TscnPreviewShell.testkit';
-import { ResourceLoaderProvider } from '#core/resources/ResourceLoaderContext';
-import { ResourceEventBus } from '#core/resources/ResourceEventBus';
-import { TscnParser } from '#core/parser/TscnParser';
-import type { ResourceLoader } from '#core/resources/ResourceLoader';
-import type { TscnScene } from '#core/parser/types';
-
-function makeLoader(scenes: Record<string, TscnScene>): ResourceLoader {
-  const proc = <T,>(cache: Record<string, T>) => ({
-    getCached: (p: string) => cache[p],
-    isCached: (p: string) => p in cache,
-    isLoading: () => false,
-    request: () => {},
-    pin: () => {},
-    unpin: () => {},
-    clearCache: () => {},
-    getCacheSize: () => Object.keys(cache).length,
-  });
-  return {
-    eventBus: new ResourceEventBus(),
-    scenes: proc<TscnScene>(scenes),
-    glbMeshes: proc<never>({}),
-    resources: proc<never>({}),
-    loadOutcomes: proc<never>({}),
-    register: () => {},
-  } as unknown as ResourceLoader;
-}
 
 const MIXED_HUD_SCENE = `[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n\n[node name="HUD" type="Control" parent="."]\n`;
 const MIXED_WORLD_SCENE = `[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n\n[node name="Decal" type="Sprite2D" parent="."]\n`;
@@ -75,14 +50,10 @@ describe('<TextShell> 2D discoverability hint (ADR-0006)', () => {
   it('shows the hint when the 2D content lives inside an instanced sub-scene', async () => {
     // The Control lives inside an instanced HUD sub-scene, which only the live
     // tree descends into.
-    const hud = new TscnParser().parse(`[gd_scene format=3]\n\n[node name="Hud" type="Control"]\n`);
-    const loader = makeLoader({ 'res://hud.tscn': hud as TscnScene });
+    const hud = `[gd_scene format=3]\n\n[node name="Hud" type="Control"]\n`;
+    const provider = { loadResource: async (path: string) => (path === 'res://hud.tscn' ? hud : null) };
     const content = `[gd_scene format=3]\n\n[ext_resource type="PackedScene" path="res://hud.tscn" id="h"]\n\n[node name="Root" type="Node3D"]\n\n[node name="Hud" parent="." instance=ExtResource("h")]\n`;
-    render(
-      <ResourceLoaderProvider loader={loader}>
-        <TextShell panelId="hint-sub" content={content} />
-      </ResourceLoaderProvider>
-    );
+    render(<TextShell panelId="hint-sub" content={content} provider={provider} />);
     const hint = await screen.findByRole('button', { name: /switch to 2D/i });
     expect(hint).toBeTruthy();
   });

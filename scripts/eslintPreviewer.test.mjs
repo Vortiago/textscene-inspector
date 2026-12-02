@@ -34,14 +34,26 @@ describe('the previewer guard', () => {
     `${CORE}/renderer`,
     `${CORE}/linter`,
     '@textscene/tscn',
-    '#core/scene/openScene.js',
     '../../../textscene-core/src/scene/openScene.js',
     'node:fs',
   ])('refuses %s', async (specifier) => {
     expect(await refusedIn(importOf(specifier))).toBe(1);
   });
 
-  it("leaves a test, which mounts core's own modules", async () => {
-    expect(await refusedIn(importOf('#core/scene/openScene.js'), SHELL_TEST)).toBe(0);
+  it('refuses a path into core in a test', async () => {
+    expect(await refusedIn(importOf('../../../textscene-core/src/scene/openScene.js'), SHELL_TEST)).toBe(1);
+  });
+
+  it('accepts the dev kit and node:fs in a test', async () => {
+    expect(
+      await refusedIn(
+        `import { a } from '@textscene/dev-kit';\nimport { b } from 'node:fs';\nexport { a, b };\n`,
+        SHELL_TEST
+      )
+    ).toBe(0);
+  });
+
+  it('refuses the dev kit in production code', async () => {
+    expect(await refusedIn(importOf('@textscene/dev-kit'))).toBe(1);
   });
 });

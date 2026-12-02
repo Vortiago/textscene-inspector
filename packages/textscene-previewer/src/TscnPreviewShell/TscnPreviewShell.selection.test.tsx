@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { NodeHandle } from '#core/scene/nodeHandle';
+import { type NodeHandle, openScene } from '@textscene/renderer';
 
 /** What the stub view last received, and the `onSelect` it would call on a click. */
 const view = vi.hoisted(() => ({
@@ -9,7 +9,8 @@ const view = vi.hoisted(() => ({
 }));
 
 // happy-dom has no WebGL. The stub keeps what the shell hands its view.
-vi.mock('#core/r3f/TscnCanvas', () => ({
+vi.mock('@textscene/renderer', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@textscene/renderer')>()),
   TscnCanvas: (props: { selected?: NodeHandle | null; onSelect?: (node: NodeHandle | null) => void }) => {
     view.selected = props.selected;
     view.onSelect = props.onSelect;
@@ -17,7 +18,6 @@ vi.mock('#core/r3f/TscnCanvas', () => ({
   },
 }));
 
-import { openScene } from '#core/scene/openScene';
 import type { TscnPreviewShellProps } from './previewShellProps';
 import { TscnPreviewShell } from './TscnPreviewShell';
 

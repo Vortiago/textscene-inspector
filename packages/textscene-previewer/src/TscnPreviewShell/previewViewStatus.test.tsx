@@ -7,8 +7,7 @@ import {
   useHeardStatus,
   type HeardStatusStore,
 } from './previewViewStatus';
-import { openScene, type Scene } from '#core/scene/openScene';
-import type { ViewStatus } from '#core/r3f/viewStatus/viewStatus';
+import { openScene, type Scene, type ViewStatus } from '@textscene/renderer';
 
 const PENDING: ViewStatus = {
   settled: null,

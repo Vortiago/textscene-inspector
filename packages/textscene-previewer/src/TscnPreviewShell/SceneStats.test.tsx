@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import { SceneStats } from './SceneStats';
-import { openScene } from '#core/scene/openScene';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
-import '#core/r3f/sceneLiveTree.js';
+import { openScene, type ResourceProvider } from '@textscene/renderer';
 
 const PLAYER = `[gd_scene format=3]
 

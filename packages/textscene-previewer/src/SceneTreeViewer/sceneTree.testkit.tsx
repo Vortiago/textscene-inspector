@@ -1,13 +1,15 @@
 import { fireEvent, render, screen, waitFor, type RenderResult } from '@testing-library/react';
 import { expect, vi } from 'vitest';
 import type { ReactNode } from 'react';
-import '#core/r3f/sceneLiveTree.js';
-import { openScene, type Scene } from '#core/scene/openScene';
-import { ROOT_WINDOW_PATH } from '#core/godot/scene/window';
-import type { NodeHandle } from '#core/scene/nodeHandle';
-import type { ResourceProvider } from '#core/resources/ResourceProvider';
-import type { UndrawnNode } from '#core/r3f/viewStatus/undrawnNodes';
-import { EMPTY_VIEW_STATUS } from '#core/r3f/viewStatus/viewStatus';
+import {
+  openScene,
+  type Scene,
+  type NodeHandle,
+  type ResourceProvider,
+  type UndrawnNode,
+} from '@textscene/renderer';
+import { ROOT_WINDOW_PATH } from '@textscene/core/godot';
+import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
 import { createExternalStore } from '@textscene/utils/externalStore';
 import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
 import { PreviewViewStatusProvider } from '../TscnPreviewShell/previewViewStatus';

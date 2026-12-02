@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { fileBytes } from '#core/resources/testing/fileBytes';
+import { fileBytes } from '../testing/fileBytes.testkit';
 import { expandAllRows, renderSceneTree, rowAt, type TreeFiles } from './sceneTree.testkit';
 
 const PLAYER = `[gd_scene format=3]

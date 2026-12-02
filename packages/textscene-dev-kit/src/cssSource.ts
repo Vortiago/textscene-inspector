@@ -1,11 +1,6 @@
-/**
- * A CSS module read as text, for the tests that pin a responsive or pointer rule. happy-dom
- * evaluates no `@media` and `matchMedia` answers `false`, so the source is the only place
- * such a rule can be checked. Test-only: the `testing/` directories under `src` are excluded
- * from the build.
- */
+import { escapeRegExp } from './regExp';
 
-import { escapeRegExp } from '@textscene/dev-kit';
+// happy-dom evaluates no `@media`, so a test reads a responsive rule from the CSS source.
 
 /** The query text of every `@media` rule in `source`, in order. */
 export function mediaQueries(source: string): string[] {
