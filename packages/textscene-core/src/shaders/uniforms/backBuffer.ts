@@ -319,6 +319,7 @@ export class BackBufferBinding implements TranspiledUniform {
   readonly hint: BackBufferHint;
   readonly sampling: ScreenSampling;
   private readonly node: ScreenTextureNode;
+  private readonly unboundNode: ScreenTextureNode;
 
   private readonly unbound: Texture;
 
@@ -331,9 +332,15 @@ export class BackBufferBinding implements TranspiledUniform {
     this.hint = declaration.hint as BackBufferHint;
     this.unbound = unbound;
     this.sampling = screenSamplingOf(samplerSettings(declaration, defaults), sampling);
-    this.node = nodeObject(new ScreenTextureNode(unbound)) as unknown as ScreenTextureNode;
-    this.node.sampling = this.sampling;
-    this.node.store = store;
+    this.node = this.screenNode(store);
+    this.unboundNode = this.screenNode(store);
+  }
+
+  private screenNode(store: BufferStore): ScreenTextureNode {
+    const node = nodeObject(new ScreenTextureNode(this.unbound)) as unknown as ScreenTextureNode;
+    node.sampling = this.sampling;
+    node.store = store;
+    return node;
   }
 
   /** What a function of the shader reads. */
@@ -341,9 +348,14 @@ export class BackBufferBinding implements TranspiledUniform {
     return this.node;
   }
 
-  /** The texture node, which the program key reads. */
+  /** What a function reads in a pass that binds no render buffers: the unbound default. */
+  get unboundValue(): TextureNode {
+    return this.unboundNode;
+  }
+
+  /** The texture nodes, which the program key reads. */
   get textureNodes(): readonly TextureNode[] {
-    return [this.node];
+    return [this.node, this.unboundNode];
   }
 
   /** The material never sets a back buffer (`material_storage.cpp:886`). */
@@ -352,6 +364,7 @@ export class BackBufferBinding implements TranspiledUniform {
   /** Reads Godot's viewport where `inTarget` places it in a target of `rows`. */
   place(inTarget: ScreenPlace['inTarget'], rows: TargetRows): void {
     this.node.place = { inTarget, rows };
+    this.unboundNode.place = { inTarget, rows };
   }
 
   /** Binds `texture`, or the unbound default for null. */

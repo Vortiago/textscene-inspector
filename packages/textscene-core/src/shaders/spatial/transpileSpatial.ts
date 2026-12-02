@@ -22,6 +22,7 @@ import {
 import { emitTemplateStage, type ProgramResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.js';
+import { godotId } from '../template/godotIds.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
@@ -101,6 +102,19 @@ export interface SpatialOptions extends ShaderOptions {
   readonly storedDepthRead?: StoredDepthRead;
 }
 
+/** The parameters as a pass with no render buffers reads them (render_forward_clustered.cpp:2105). */
+function valuesWithoutRenderBuffers({
+  parameters,
+  parameterValues,
+}: Pick<LinkedProgram, 'parameters' | 'parameterValues'>): LinkedProgram['parameterValues'] {
+  const unbound = new Map(
+    [...parameters].flatMap(([name, binding]) =>
+      binding instanceof BackBufferBinding ? [[godotId(name), binding.unboundValue] as const] : []
+    )
+  );
+  return parameterValues.map(([id, value]) => [id, unbound.get(id) ?? value] as const);
+}
+
 /** A spatial frame's back buffers are as big as the target three draws it into, rows bottom-up. */
 function placeBackBuffers(parameters: ReadonlyMap<string, TranspiledUniform>): void {
   const wholeTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
@@ -127,7 +141,9 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   template.prepare(resources, options);
   placeBackBuffers(parameters);
   const pipeline = spatialPipeline(parsed.tree);
-  const emitStages = stageEmitter(linked, resources, parameterValues, pipeline, template);
+  const emitStages = stageEmitter(linked, resources, pipeline, template);
+  const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
+  const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
   const shader = {
     parameters: [...parameters.values()],
     source: shaderSource(parsed, options.file ?? ''),
@@ -138,7 +154,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   material.stageWith(() =>
     setColourStages(
       material,
-      emitStages(colourDefinesOf(template, resources, pipeline)),
+      emitColourStages(colourDefinesOf(template, resources, pipeline)),
       resources,
       pipeline,
       template
@@ -149,15 +165,16 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   const unfolded = template.unfoldedPasses;
   const addedPassMaterial = unfolded?.isUnfolded(pipeline)
     ? unfoldedPassMaterial(material, shader, unfolded, () => {
-        const stages = emitStages(colourDefinesOf(template, resources, pipeline));
+        const stages = emitColourStages(colourDefinesOf(template, resources, pipeline));
         return { stages, resources, pipeline };
       })
     : undefined;
   if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
   const { normalRoughnessDefines } = template;
   const program = {
-    depthStages: () => emitStages(template.depthDefines),
-    normalRoughnessStages: normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines),
+    depthStages: () => emitStages(template.depthDefines, prepassValues),
+    normalRoughnessStages:
+      normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines, prepassValues),
     shader,
     uniforms: resources.uniforms.byName,
     threshold: template.prepassThreshold,
@@ -242,11 +259,10 @@ function instanceIndexOf(pointDraw: SpatialPipeline['pointDraw']): Node {
 function stageEmitter(
   linked: LinkedProgram['linked'],
   resources: ProgramResources,
-  parameterValues: LinkedProgram['parameterValues'],
   pipeline: SpatialPipeline,
   { clip }: SpatialTemplate
-): (defines: string) => EmittedStages {
-  return (defines) => {
+): (defines: string, parameterValues: LinkedProgram['parameterValues']) => EmittedStages {
+  return (defines, parameterValues) => {
     const vertexStage = linked('vertex', defines);
     const points = pipeline.pointDraw === 'emulated' ? devicePoints() : null;
     // Godot's vertex index counts in the surface, where a merged mesh's index counts across surfaces.

@@ -22,9 +22,15 @@ const TURNED_BACKDROP = {
 /** The reader: a quad in front of the backdrop, smaller than the view, so the backdrop shows around it. */
 const READER = { position: [0.1, -0.05, 0.5], rotation: [0, 0, 0], scale: [1.1, 1.1, 1] };
 
-/** An unshaded reader whose `buffer` uniform is `declaration`, with `functions` and `fragment()` as given. */
-const readerShader = ({ declaration, functions = '', vertex = '', fragment }) => `shader_type spatial;
-render_mode unshaded;
+/** An unshaded reader whose `buffer` uniform is `declaration`, with its other parts as given. */
+const readerShader = ({
+  declaration,
+  renderModes = [],
+  functions = '',
+  vertex = '',
+  fragment,
+}) => `shader_type spatial;
+render_mode ${['unshaded', ...renderModes].join(', ')};
 
 ${declaration}
 ${functions}
@@ -168,6 +174,23 @@ const DEPTH_SCENES = [
   }),
 ];
 
+const PREPASS_ROWS = ['spatial render_mode depth_prepass_alpha', 'spatial.fragment.ALPHA'];
+
+/** Readers in the depth prepass, which find Godot's defaults there, not the last frame's copies. */
+const PREPASS_SCENES = [
+  depthScene('spatial-depth-texture-prepass', {
+    renderModes: ['depth_prepass_alpha'],
+    fragment: 'float raw = texture(buffer, SCREEN_UV).r;\n\tALBEDO = vec3(raw * 20.0);\n\tALPHA = raw * 4.0;',
+    rows: PREPASS_ROWS,
+  }),
+  screenScene('spatial-screen-texture-prepass', {
+    renderModes: ['depth_prepass_alpha'],
+    fragment:
+      'vec3 behind = texture(buffer, SCREEN_UV).rgb;\n\tALBEDO = behind.gbr;\n\tALPHA = 1.0 - behind.r;',
+    rows: PREPASS_ROWS,
+  }),
+];
+
 const normalRoughnessScene = (name, shader) =>
   readerScene(name, 'hint_normal_roughness_texture', { backdrop: ROUGH_BACKDROP, ...shader });
 
@@ -249,6 +272,7 @@ const MULTISAMPLED_SCENES = [
 export const BACK_BUFFER_SCENES = [
   ...SCREEN_SCENES,
   ...DEPTH_SCENES,
+  ...PREPASS_SCENES,
   ...NORMAL_ROUGHNESS_SCENES,
   LIT_SCREEN_SCENE,
   ...MULTISAMPLED_SCENES,

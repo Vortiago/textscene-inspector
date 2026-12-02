@@ -20,6 +20,7 @@ three draws a scene in one call, with no hook between its opaque and transparent
 - The last sentinel blits the frame's colour into level 0 of the screen copy. Each later level is Godot's `copy.glsl` mipmap pass, lowered, drawn into a scratch target and copied into the level, as WebGL cannot read one level of a texture while it draws another.
 - The same sentinel blits three's depth into a depth texture of the frame's format. A read turns three's depth into Godot's, `1 - d`.
 - The first sentinel draws the normal-roughness prepass into a target of its own. A translated surface draws its template's depth variant with `MODE_RENDER_NORMAL_ROUGHNESS`. The previewer gives a basic or standard material its own program with the prepass chunk.
+- A surface's depth and normal-roughness prepass variants read Godot's defaults, not the copies. Godot's depth prepass binds no render buffers (`render_forward_clustered.cpp:2105`). A read of the last frame's copy there would feed the frame back into itself.
 - Each pass runs only while a surface the camera sees reads its buffer. The textures stay the same objects at every size, so a binding made before a render reads that render's copy.
 - A spatial shader that reads a back buffer with `textureProj`, `textureProjLod` or `textureProjGrad` is refused in Forward+. Godot passes only `.xy` of the coordinate (`shader_compiler.cpp:1362`), so the GPU compiler refuses Godot's GLSL.
 
