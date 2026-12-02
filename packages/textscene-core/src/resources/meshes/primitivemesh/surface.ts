@@ -8,7 +8,7 @@
 import type { TscnInternalResource } from '../../../parser/types';
 import { vec2iOr } from '../../../parser/valueParsers';
 import { storedReal } from '../../../godot/math/real';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import { parseLanguage } from '../../../parser/textDirectionParser';
 import { shapingLanguage } from '../../../r3f/controls/native/text/textBidiOptions';
 import type { Vector2 } from '../../../godot/math/vector';

@@ -9,7 +9,7 @@ import {
 } from '../../shaders/canvas/canvasBindings';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
 import { canvasFrameOf } from '../canvasFrame';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { renderTargetSize } from '../renderTargetSize';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { canvasDataTransformInto, targetViewportInto } from './canvasTransforms';

@@ -4,7 +4,7 @@ import type { ShaderText } from '../../resources/materials/shadermaterial/types'
 import { canvasItemMaterialShader } from '../../shaders/canvas/canvasItemMaterialShader';
 import { DEFAULT_CANVAS_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { canvasItemForm } from './canvasItemForm';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 
 const DEFAULT_SHADER: ShaderText = Object.freeze({
   code: DEFAULT_CANVAS_SHADER,

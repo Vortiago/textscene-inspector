@@ -5,7 +5,7 @@
 import type { TscnNode } from '../../../parser/types';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
 import type { Rgba } from '../../../godot/math/math.js';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import { isThemeLocalToScene } from '../../../resources/styles/theme/isThemeLocalToScene';
 import type { ThemeResource } from '../../../resources/styles/theme/types';
 import {

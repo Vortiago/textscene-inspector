@@ -15,7 +15,7 @@ import {
 } from '../../godot/scene/lightmapGi';
 import { resolveRelativePath } from '../../godot/string/nodePath';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 import { compareReadyOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { observeSceneCamera } from '../sceneRenderCamera';

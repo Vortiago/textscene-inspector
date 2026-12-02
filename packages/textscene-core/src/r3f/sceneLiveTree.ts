@@ -27,7 +27,7 @@ import {
 } from '../scene/sceneRuntime.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { isCamera2DType, isCamera3DType } from './cameraNodeTypes.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { ContainerWrite } from '../core/childVisibility.js';
 import { nodeRegistry } from '../core/NodeRegistry.js';
 import { sortableChildCount, writtenSlotOf } from './canvasItemPass/writtenVisibility.js';

@@ -901,7 +901,7 @@ _Avoid_: "real-time filter", "low-quality filter".
 The six 90-degree renders of the scene from a ReflectionProbe's `origin_offset`, with its `cull_mask` and its `interior` rule, that the previewer bakes into **Radiance layers** as Godot does.
 _Avoid_: "probe cubemap", "probe bake".
 
-**Reflection atlas** (`resources/sky/skyLayers.ts`):
+**Reflection atlas** (`shaders/sky/radiance/skyLayers.ts`):
 The array texture that holds every **Reflection probe capture**, one layer per probe, each with its **Radiance layers** as mips.
 _Avoid_: "probe texture", "cube array".
 

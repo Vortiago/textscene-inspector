@@ -6,7 +6,7 @@
 
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../../parser/types';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 
 interface ParsedResourceTexture {
   /** A `SubResource` ref to the file's `[resource]`. */

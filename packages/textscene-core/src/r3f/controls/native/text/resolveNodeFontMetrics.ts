@@ -16,7 +16,7 @@ import {
 import { peekSceneFontMetrics } from './sceneFontLoader';
 import type { FontMetrics } from './fontMetrics';
 import type { FontResource } from '../../../../resources/fonts/font/types';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 
 /**
  * The type-dependency chain and theme search order depend on the node alone, so one build serves

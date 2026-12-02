@@ -11,7 +11,7 @@ import { liveTreeOf, type LiveTreeContext } from './liveSceneTree.js';
 import { useProjectTreeSettings, useSharedLiveTree } from './useLiveSceneTree.js';
 import { canvasScopesOf } from './canvasScopes.js';
 import { NOTHING_CACHED } from './cacheSources.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { ProjectTreeSettings } from '../parser/projectSettingsParser.js';
 import { WHITE_MODULATE } from './canvasItemModulate.js';
 import { CANVAS_MODULATE_FLOOR } from './lighting2d/canvasItemLighting.js';

@@ -22,7 +22,7 @@ import { hasSceneTileCells } from './liveSceneTiles.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
 import type { ResourceType } from '../resources/ResourceEventBus.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import { nodeRegistry } from '../core/NodeRegistry.js';
 import { NOTHING_WRITTEN, writtenChildVisibility } from './canvasItemPass/writtenVisibility.js';
 import { sameElements } from '../utils/sameElements.js';

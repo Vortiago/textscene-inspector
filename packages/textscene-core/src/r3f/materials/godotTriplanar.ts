@@ -9,7 +9,7 @@ import type { IUniform, Material } from 'three';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { editedProgram, rewrittenShader, rewrittenThroughChunks } from '../shaderPatch/chunkPatch';
 import { recordedOn } from './recordedOnMaterial';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { DRAWN_INSTANCE, DRAWN_MODEL, NODE_POSE_PARS, nodePoseUniforms } from './nodePose';
 import type { Triplanar, TriplanarProjection } from '../../resources/materials/standardmaterial3d/types';
 

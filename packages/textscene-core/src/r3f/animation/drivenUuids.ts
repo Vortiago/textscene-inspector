@@ -4,7 +4,7 @@
  */
 
 import type { AnimationAction, AnimationClip } from 'three';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { splitTrackName } from './trackTargets';
 
 const uuidsDrivenBy = perObject((clip: AnimationClip): readonly string[] => [

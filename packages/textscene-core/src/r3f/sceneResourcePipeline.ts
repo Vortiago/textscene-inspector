@@ -4,7 +4,7 @@ import { createResourcePipeline, type ResourcePipeline } from '../resources/crea
 import type { ResourceLoader } from '../resources/ResourceLoader.js';
 import type { ResourceProvider } from '../resources/ResourceProvider.js';
 import { startBundledWorker } from '../workers/bundledWorker.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 
 /** Written only by {@link adoptLoader}: the scenes a test's own loader serves, read before any is built. */
 // eslint-disable-next-line no-restricted-syntax -- a seed the test sets, which no build from the scene makes

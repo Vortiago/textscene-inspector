@@ -17,7 +17,6 @@ const PRIMITIVES = [
   'storeSrgbBytes',
   'renderToOffscreenTarget',
   'clearTarget',
-  'drawOffscreen',
   'BLACK',
   'useMultisampledTarget',
 ];

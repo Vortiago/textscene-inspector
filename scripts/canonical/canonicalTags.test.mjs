@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { canonicalEntries, renderCanonicalList } from './canonicalTags.mjs';
 
-const FILE = 'utils/perObject.ts';
+const FILE = 'shaders/pipeline/perObject.ts';
 
 function source(doc, declaration) {
   return `/**\n${doc.map((line) => ` * ${line}`.trimEnd()).join('\n')}\n */\n${declaration}\n`;
@@ -54,13 +54,13 @@ describe('canonicalEntries', () => {
 
   it('refuses a tag on a declaration that is not exported, so a tag cannot name a private helper', () => {
     expect(() => canonicalEntries(source(['@canonical A job'], 'function hidden() {}'), FILE)).toThrow(
-      'utils/perObject.ts:4: expected an export after the @canonical doc comment, got "function hidden() {}"'
+      'shaders/pipeline/perObject.ts:4: expected an export after the @canonical doc comment, got "function hidden() {}"'
     );
   });
 
   it('refuses a tag with no job', () => {
     expect(() => canonicalEntries(source(['@canonical'], 'export function perObject() {}'), FILE)).toThrow(
-      'utils/perObject.ts: expected a job after @canonical on perObject, got none'
+      'shaders/pipeline/perObject.ts: expected a job after @canonical on perObject, got none'
     );
   });
 });

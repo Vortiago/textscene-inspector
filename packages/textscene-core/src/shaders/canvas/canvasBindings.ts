@@ -9,6 +9,7 @@ import {
 import { normalizedVector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasDraw } from './transpileCanvas.js';
+import { perObject } from '../pipeline/perObject.js';
 
 /** Where Godot's viewport lies in a target: its top-left in target pixels, and its size in its own pixels. */
 export interface TargetViewport {
@@ -190,14 +191,12 @@ export function bindCanvasData(draw: CanvasDraw, block: CanvasDataBlock): void {
   draw.viewportInTarget.value.copy(block.viewportInTarget);
 }
 
-/** Written only by `writeCanvasBindings`: the block of each draw it writes, built on its first write. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const blocksOfDraws = new WeakMap<CanvasDraw, CanvasDataBlock>();
+/** The block of each draw, built on its first write. */
+const blockOf = perObject((_draw: CanvasDraw) => canvasDataBlock());
 
 /** Writes each uniform of `draw` the binding table names, from `frame`. */
 export function writeCanvasBindings(draw: CanvasDraw, frame: CanvasFrame): void {
-  let block = blocksOfDraws.get(draw);
-  if (!block) blocksOfDraws.set(draw, (block = canvasDataBlock()));
+  const block = blockOf(draw);
   writeCanvasData(block, frame);
   bindCanvasData(draw, block);
 }

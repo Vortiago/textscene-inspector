@@ -27,6 +27,7 @@ import { TemplateBuffers } from './templateBuffers.js';
 import { TemplateUniforms } from './templateUniforms.js';
 import { samplerNodeOf } from '../uniforms/samplerNodes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
+import { perObject } from '../pipeline/perObject.js';
 
 /** Each `in` global, built-in and material uniform a stage reads, and each varying the next stage reads. */
 export type StageInputs = ReadonlyMap<string, Value>;
@@ -237,13 +238,11 @@ function stageVaryings(
   }
 }
 
-/** Filled by `passedOnce`, an entry cleared with its stage, so `loweredOnce` finds the same functions. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const PASSED = new WeakMap<TemplateStageNode, Map<string, TemplateStageNode>>();
+/** Each stage's passed functions, so `loweredOnce` finds the same functions. */
+const passedOf = perObject((_stage: TemplateStageNode) => new Map<string, TemplateStageNode>());
 
 function passedOnce(stage: TemplateStageNode, result: StageResult): TemplateStageNode {
-  let byResult = PASSED.get(stage);
-  if (!byResult) PASSED.set(stage, (byResult = new Map()));
+  const byResult = passedOf(stage);
   const beside = (result.beside ?? []).map(({ name, type }) => ({ name, type }));
   const key = [result.name, ...beside.map(({ name }) => name)].join(' ');
   let passed = byResult.get(key);
@@ -251,15 +250,8 @@ function passedOnce(stage: TemplateStageNode, result: StageResult): TemplateStag
   return passed;
 }
 
-/** Filled by `loweredOnce`, an entry cleared with its function: a stage lowers once. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const LOWERED = new WeakMap<FunctionNode, EmittedTree>();
-
-function loweredOnce(definition: FunctionNode): EmittedTree {
-  let tree = LOWERED.get(definition);
-  if (!tree) LOWERED.set(definition, (tree = emittedGlslTree(definition)));
-  return tree;
-}
+/** A stage lowers once. */
+const loweredOnce = perObject((definition: FunctionNode): EmittedTree => emittedGlslTree(definition));
 
 /** Three keeps a sampler's state on the texture, so `sampler3D(t, s)` reads `t` alone. */
 function uniformGlobals(

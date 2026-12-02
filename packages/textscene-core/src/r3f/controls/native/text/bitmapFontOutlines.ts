@@ -5,7 +5,7 @@
  */
 
 import type { BitmapFont } from '../../../../resources/fonts/font/types';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import type { SfntOutlines } from './sfntOutlines';
 
 /** One adapter per font, so the glyph mesh cache and the build key keep their hits. */

@@ -3,7 +3,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as logger from '../../logger';
 import { useSceneProbes } from './useSceneProbes';
 
-vi.mock('../../resources/sky/skyLayers.js', () => {
+vi.mock('../../shaders/sky/radiance/skyLayers.js', () => {
   throw new Error('the chunk did not load');
 });
 

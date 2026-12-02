@@ -6,7 +6,7 @@
 
 import * as THREE from 'three';
 import { drawableLocalBox, type Drawable } from '../drawable';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import type { CanvasFrameTarget } from './groupEntries';
 import type { KeyedScene } from './keyedScene';
 import { windowIndexAt, type CanvasGroupWindow } from './groupWindow';

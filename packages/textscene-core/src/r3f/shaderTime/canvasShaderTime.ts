@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { PlaybackShaderTime, ShaderClock, type Playback } from '../../shaders/time/shaderClock.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { useAnimationTransport } from '../contexts/AnimationTransportContext.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectTimeRolloverSeconds } from '../../parser/projectSettingsParser.js';

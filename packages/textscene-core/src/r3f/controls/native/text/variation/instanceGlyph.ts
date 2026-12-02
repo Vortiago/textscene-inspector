@@ -5,7 +5,7 @@
  * (`text_server_adv.cpp:1915-1950` sets them).
  */
 
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '../../../../../shaders/pipeline/perObject';
 import { featureSubstitutionAt, type FeatureSubstitution, sfntGsub } from '../autofit/openTypeLayout';
 import { keptRunShaping, type RunShaping, sfntRunShapingFace } from '../glyphRun';
 import { featureLookups, FIRST_STAGE_FEATURES } from '../autofit/openTypeFeatures';

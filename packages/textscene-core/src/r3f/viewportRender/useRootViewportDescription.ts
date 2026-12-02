@@ -1,5 +1,5 @@
 import type { ProjectSettings } from '../../parser/projectSettingsParser.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { rootViewportDescription, type ViewportDescription } from './viewportDescription.js';
 

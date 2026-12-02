@@ -1,9 +1,10 @@
 import type * as THREE from 'three';
-import type { RadianceInPlace, SkyEnvironmentInput, SkyLight } from '../../resources/sky/build';
+import type { SkyEnvironmentInput, SkyLight } from '../../resources/sky/build';
+import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance';
 import type { buildShaderSkyEnvironment } from '../../resources/sky/shaderSky';
 import type { Sky } from '../../resources/sky/types';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
-import { roughnessLayersOf } from '../../resources/sky/octmapArrays';
+import { layerEnergiesOf, roughnessLayersOf } from '../../godot/rendering/environment/skyBake';
 import {
   newSkyRadianceUpdate,
   type SkyRadianceStep,
@@ -13,7 +14,7 @@ import {
 import type { Vector3 } from '../../godot/math/vector';
 import { compatibilitySkyUpdateMode, skyUpdateMode } from '../../resources/sky/decode';
 import { DEFAULT_FAST_FILTER_QUALITY } from '../../godot/rendering/environment/skyReflection';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import { SkyRadiance } from './skyRadiance';
 import type { SkyBackdrop } from './skyBackground';
@@ -201,7 +202,7 @@ function bakeSky(
   const built = buildEnvironment(gl, { ...sky, lights: exposed(lights.lights, exposure), energy });
   if (!built) return null;
   const { layers, radianceCube, ...baked } = built;
-  const energies = new Array<number>(roughnessLayersOf(sky.sky.radianceFilter)).fill(energy);
+  const energies = layerEnergiesOf(sky.sky.radianceFilter, energy);
   const drawn = { lightData, isStepped: false, isFiltering: false, energies };
   return { ...baked, radiance: new SkyRadiance(gl, layers, rotation, radianceCube), drawn };
 }

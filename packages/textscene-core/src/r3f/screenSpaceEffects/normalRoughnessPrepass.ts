@@ -14,7 +14,7 @@ import {
   standardSampleLocations,
   type SampleLocation,
 } from '../../godot/rendering/msaaSampleLocations.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { drawSurface, visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
 import { drawWithOwnDepth } from '../../shaders/pipeline/depthPrepass';
 import { beginStep, endStep } from '../frameProfile/frameProfile.js';

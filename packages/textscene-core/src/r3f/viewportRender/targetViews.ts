@@ -9,7 +9,7 @@ import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { TargetView } from '../contexts/ViewportTextureContext.js';
 import { holdsSrgbBytes } from '../srgbByteTextures.js';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { copyTexels, wholeTexels, type TexelPlacement, type TexelTransfer } from '../texelCopy.js';
 import {
   hasHeldCopies,

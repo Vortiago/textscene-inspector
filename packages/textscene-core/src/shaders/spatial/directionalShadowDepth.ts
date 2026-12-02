@@ -22,7 +22,7 @@ export function unboundDirectionalShadowColour(): THREE.Texture {
 }
 
 /** Written only by `directionalShadowAtlasNode`: the colour each program's atlas node reads raw. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- `directionalShadowAtlasNode` writes it, so no read builds a value and perObject does not fit.
 const colourReads = new WeakMap<TextureNode, TextureNode>();
 
 function storedDepthAt(colour: TextureNode, texel: Node): Float {

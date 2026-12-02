@@ -5,7 +5,8 @@
 
 import * as THREE from 'three';
 import { drawKeyedObjects } from '../canvasKeyWindow';
-import { BLACK, drawOffscreen, renderToOffscreenTarget } from '../offscreen/draw';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
+import { BLACK, renderToOffscreenTarget } from '../offscreen/draw';
 import { copyTexels, wholeTexels } from '../texelCopy';
 import { collects, drawOrderOf, isOwnKey, type DrawStep } from './groupWindow';
 import type { TexelRegion } from './groupRegion';

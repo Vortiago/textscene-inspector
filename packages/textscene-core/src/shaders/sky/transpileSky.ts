@@ -19,6 +19,7 @@ import { radianceTextureNode } from './radianceTextureNode.js';
 import { fogVolumeTextureNode } from './fogVolumeTextureNode.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
+import { skyUsage, type SkyUsage } from './skyUsage.js';
 
 /** Where a sky draws: behind the scene, or into the radiance octmap a bake filters. */
 export type SkyPass = 'background' | 'octmap';
@@ -55,6 +56,7 @@ export interface SkyDraw {
 }
 
 export interface TranspiledSky extends SkyDraw {
+  readonly pass: SkyPass;
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value in every pass. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** The half resolution pass, for `use_half_res_pass` (`sky.cpp:76`). */
@@ -65,6 +67,8 @@ export interface TranspiledSky extends SkyDraw {
   readonly unsetPassTexture: THREE.Texture;
   /** Godot's black `radiance` until the sky has one, and always in the octmap (`sky.cpp:533`). */
   readonly unsetRadianceTexture: THREE.DataArrayTexture;
+  /** What the shader reads that decides how Godot draws and bakes it. */
+  readonly usage: SkyUsage;
 }
 
 export interface SkyOptions extends ShaderOptions {
@@ -105,11 +109,13 @@ export function transpileParsedSky(
   const modes = new Set(parsed.tree.renderModes.map((mode) => mode.name));
   const sky: TranspiledSky = {
     ...draw('full', full),
+    pass,
     parameters,
     ...(modes.has('use_half_res_pass') && { half: draw('half') }),
     ...(modes.has('use_quarter_res_pass') && { quarter: draw('quarter') }),
     unsetPassTexture: unsetPassTexture(pass),
     unsetRadianceTexture,
+    usage: skyUsage(parsed.tree),
   };
   bindUnsetPassTexture(sky);
   return sky;

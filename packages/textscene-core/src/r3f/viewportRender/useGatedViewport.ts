@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { TargetRenderState } from './renderGate.js';
 import type { SubViewportProperties } from '../../nodes/viewport/subviewport/types.js';
 import { useViewportGate } from './useViewportGate.js';

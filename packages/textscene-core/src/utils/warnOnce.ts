@@ -1,7 +1,7 @@
 /** Logs a warning once for each owner and key, for a path that runs on every pass or rebuild. */
 
 import { warn } from '../logger';
-import { perObject } from './perObject';
+import { perObject } from '../shaders/pipeline/perObject';
 
 const warnedKeys = perObject((): Set<string> => new Set());
 

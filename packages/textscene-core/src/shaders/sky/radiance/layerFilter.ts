@@ -2,7 +2,7 @@ import {
   FAST_FILTER_CHAIN_SIZES,
   type FastFilterQuality,
   type SkyOctmapLayout,
-} from '../../godot/rendering/environment/skyReflection.js';
+} from '../../../godot/rendering/environment/skyReflection.js';
 
 /** GGX importance sampling (`octmap_roughness.glsl`), drawn a layer at a time (`sky.cpp:424-478`). */
 export interface ImportanceSampleFilter {

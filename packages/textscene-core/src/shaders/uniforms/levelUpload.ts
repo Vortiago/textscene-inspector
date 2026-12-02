@@ -8,7 +8,7 @@ interface Level {
 }
 
 /** Written only by `uploadLevels`: the texture version whose levels each GL texture holds. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- Written for the uploaded texture and read for the one before, so perObject's one key does not fit.
 const UPLOADED_VERSIONS = new WeakMap<object, number>();
 
 // The GL texture, not the texture: each renderer, and each restored context, has a GL texture of its own.
