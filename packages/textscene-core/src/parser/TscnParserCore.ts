@@ -531,6 +531,7 @@ export class TscnParserCore {
         const refusal = { error: tag.error, code: tag.code, line: tag.line };
         if (readsHeader && !headerless) addFieldValues(tag.fields, 'header', false);
         else addSectionFields(sectionTag?.fields ?? [], sectionTag?.name ?? '');
+        // Lint uses the section read for a headerless fragment, while the load failure uses the header read.
         if (headerless && sectionTag && !('error' in sectionTag)) {
           headings.refuseHeaderReading(refusal);
           reportInvalidHeader(
@@ -691,7 +692,7 @@ export class TscnParserCore {
     if (pendingMultiline?.lines.length === 0 && !headings.isStopped()) refuseValueAtEnd(pendingMultiline);
     storePending(); // flush a string that ran to EOF unclosed
     finalizeSection();
-    if (headings.previous() === null && !headings.isStopped()) {
+    if (headings.previous() === null && headings.stop() === null) {
       headings.refuse({ error: '', code: GodotError.FileEof, line: lines.length });
       reportInvalidHeader('', 1, 1);
     }

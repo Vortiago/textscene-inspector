@@ -26,7 +26,14 @@ describe('StrictTscnParser', () => {
         'Saved with newer format version',
       ],
       ['[gd_resource format=5]\n[resource]', 1, 1, 'Saved with newer format version'],
-      ['[node name="Root" instance=ExtResource(1)]', 1, 1, "Unrecognized file type 'node'"],
+      ['[node name="A" instance=ExtResource(1)]', 1, 1, "Unrecognized file type 'node'"],
+      ['[node name="Root"\n instance=ExtResource(1)]', 1, 1, "Unrecognized file type 'node'"],
+      [
+        '[node name="Root" instance=ExtResource(1) groups=[unknown]]',
+        1,
+        1,
+        "Unexpected identifier 'unknown'",
+      ],
     ])('reports the failure at the first heading of %j', (text, line, column, reason) => {
       const { errors } = parser.parse(text);
 

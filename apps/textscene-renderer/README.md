@@ -292,6 +292,9 @@ while an earlier read still loads. `subscribe` tells a change.
 - A read whose file fails: `chain` holds the file the scene reads and each file through which it
   fails, or the sub-resource address the file does not declare. `cause` is the `cause` of the
   file's `reason`.
+- A first-tag refusal: the file has no tag, the loader cannot read the first tag, the tag name is
+  unrecognised, or the format version is newer than Godot supports. `chain` is empty and `cause`
+  is `unparsed`.
 - A value at which the parse fails with no file: an `ExtResource` id that no earlier heading
   declares, a `SubResource` id that no earlier section declares, or a `Resource()` literal with two
   paths or two uids. `chain` is empty and `cause` is `unparsed`.
@@ -623,7 +626,7 @@ The package exports these names.
 
 - `openScene({ source, provider, rootScenePath? })`: opens the text of a scene and returns a
   `Scene`. It parses the text once, the first time a view reads it. Use `source: null` while
-  the host waits for text.
+  the host waits for text. An empty string represents a zero-byte file and reports a load failure.
 - `Scene` (a type): an open scene. `setSource(text)` replaces its text, and every view of it draws
   the new text. `setSource(null)` clears the source. `revision()` changes when new text, a write
   or a load changes what a view draws. `files()` gives the files it loads and the state of
