@@ -61,6 +61,7 @@ import { canvasTransformInto } from '../node2dTransform';
 import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasCommands';
 import { canvasDataOf, type CanvasColors, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
+import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 
@@ -265,8 +266,8 @@ export function canvasShaderDraw(
     setLighting: (next) => {
       for (const { draw } of variants.values()) lightDraw(gl, draw, next);
       // A lit draw asks its pass for the shadow atlas, which the pass draws only while one reads it.
-      lighting?.rows.shadows.litDraws.delete(object);
-      next?.rows.shadows.litDraws.add(object);
+      lighting?.rows.shadows.removeLitDraw(object);
+      next?.rows.shadows.addLitDraw(object, SHADOW_ATLAS_KIT);
       lighting = next;
       const wasLit = isLit;
       isLit = next !== null;
@@ -283,7 +284,7 @@ export function canvasShaderDraw(
       return () => takeBacks.forEach((takeBack) => takeBack());
     },
     dispose: () => {
-      lighting?.rows.shadows.litDraws.delete(object);
+      lighting?.rows.shadows.removeLitDraw(object);
       for (const release of releaseAnisotropy) release();
       for (const batch of batches) batch.dispose();
       for (const { binding } of variants.values()) binding.dispose();

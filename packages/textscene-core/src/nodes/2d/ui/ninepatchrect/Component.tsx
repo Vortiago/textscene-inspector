@@ -17,9 +17,9 @@ import { materialProgramInputs } from '../../../../r3f/materialProgramInputs';
 import { useTexture2D } from '../../../../resources/useTexture2D';
 import {
   ninePatchGeometry,
-  axisStretchModeOf,
   type NinePatchGeometryBuffers,
 } from '../../../../r3f/controls/native/ninePatchGeometry';
+import { axisStretchModeOf } from '../../../../godot/scene/gui';
 import type { NinePatchRectProperties } from './types';
 import { useOwnedTextureView } from '../../../../r3f/useTextureView';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';

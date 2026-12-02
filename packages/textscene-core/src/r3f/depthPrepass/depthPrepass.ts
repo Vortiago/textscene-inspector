@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass';
 import { opaquePrepassOf } from '../materials/opaquePrepass';
 import { surfaceDepthMaterial, syncSurfaceDepth } from '../materials/surfaceDepthMaterial';
-import { beginStep, endStep } from '../frameProfile/frameProfile';
+import { withFrameStep } from '../frameProfile/frameProfile';
 import {
   createDepthPrepass,
   ownProgramDraw,
@@ -22,9 +22,7 @@ export function createSceneDepthPrepass(
 }
 
 function timed(renderer: THREE.WebGLRenderer, draw: () => void): void {
-  beginStep(renderer, 'Depth prepass');
-  draw();
-  endStep(renderer, 'Depth prepass');
+  withFrameStep(renderer, 'Depth prepass', draw);
 }
 
 /** A cut surface draws its depth copy, as Godot draws its own program cut at the threshold. */

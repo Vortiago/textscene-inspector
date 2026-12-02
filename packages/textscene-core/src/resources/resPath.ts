@@ -6,9 +6,21 @@
  */
 
 import { PROJECT_FILE_NAME } from '../godot/project/project.js';
-import { pathJoin } from '../godot/string/string.js';
+import {
+  getBaseDir,
+  isAbsolutePath,
+  pathJoin,
+  simplifyPath,
+  simplifyResPath,
+} from '../godot/string/string.js';
 
 export const RES_SCHEME = 'res://';
+
+/** @canonical An ext_resource path relative to the file that writes it (resource_format_text.cpp:508-510). */
+export function extResourcePathIn(file: string | undefined, path: string): string {
+  if (file === undefined || isAbsolutePath(path)) return simplifyResPath(path);
+  return simplifyPath(pathJoin(getBaseDir(file), path));
+}
 
 /**
  * `path` without its trailing slashes. A loop, not `/\/+$/`: that regex backtracks quadratically on a
@@ -107,6 +119,15 @@ export function inPathOrder(paths: Iterable<string>): string[] {
  */
 export function resRelativePath(resPath: string): string | null {
   return resPath.startsWith(RES_SCHEME) ? normalizeRelativePath(resPath.slice(RES_SCHEME.length)) : null;
+}
+
+/** In a loose workspace, only a relative declaration above the synthetic root needs a host-relative key. */
+export function looseDeclaredPath(file: string, relative: string): string {
+  const from = isAbsolutePath(file) ? file : RES_SCHEME + file;
+  const path = extResourcePathIn(from, relative);
+  return !isAbsolutePath(relative) && path.startsWith(RES_SCHEME) && resRelativePath(path) === null
+    ? path.slice(RES_SCHEME.length)
+    : path;
 }
 
 /** The host path of `resPath` under `projectRoot`, or null for a path that is not `res://` or that escapes the root. */

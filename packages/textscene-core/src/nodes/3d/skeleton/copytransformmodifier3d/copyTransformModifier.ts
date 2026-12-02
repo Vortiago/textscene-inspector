@@ -14,7 +14,7 @@ import {
   type Quaternion,
 } from '../../../../godot/math/quaternion.js';
 import {
-  affineInverseTransform3D,
+  relativeTransform3D,
   decomposeTransform3D,
   interpolateTransform3D,
   multiplyTransform3D,
@@ -65,6 +65,15 @@ export const readCopyTransformModifier: PoseModifierReader = (node, world) => {
       for (const setting of settings) editWithSetting(poses, world, setting);
     },
   };
+};
+
+readCopyTransformModifier.nodeTargets = (node) => {
+  const { active, settings } = node.properties as CopyTransformModifier3DProperties;
+  return active
+    ? settings
+        .filter((setting) => setting.referenceType === REFERENCE_NODE && setting.referenceNode)
+        .map((setting) => setting.referenceNode)
+    : [];
 };
 
 /** `BoneConstraint3D::_process_modification` for one setting: a skip for each missing part. */
@@ -118,7 +127,7 @@ function referenceNodeTransform(
   const parent = poses.parentOf(applyBone);
   const skeleton =
     parent >= 0 ? multiplyTransform3D(world.skeletonGlobal, poses.globalPose(parent)) : world.skeletonGlobal;
-  return multiplyTransform3D(affineInverseTransform3D(skeleton), node);
+  return relativeTransform3D(node, skeleton);
 }
 
 /** `_process_copy` (`:398-488`): mask, invert, place and blend `reference`, then write the flagged parts. */

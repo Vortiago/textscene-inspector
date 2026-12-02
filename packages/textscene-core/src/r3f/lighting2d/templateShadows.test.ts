@@ -7,8 +7,10 @@ import type { CanvasLightDeclaration } from './itemLightList';
 import type { ShadowedLight } from './lightRows';
 import type { ShadowCaster } from './shadowCasterRegistry';
 import { TemplateShadows } from './templateShadows';
+import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 import * as frameProfile from '../frameProfile/frameProfile';
 
+const LIT_DRAW = {};
 const GL = { extensions: { has: () => true } } as unknown as THREE.WebGLRenderer;
 const VIEW = { camera: new THREE.Camera(), size: { width: 100, height: 100 }, viewport: undefined };
 const SHADOW = { matrix: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }, zFar: 10, yOffset: 0 };
@@ -44,7 +46,7 @@ describe('TemplateShadows', () => {
 
   function shadowsDrawn(): TemplateShadows {
     const shadows = new TemplateShadows();
-    shadows.litDraws.add({});
+    shadows.addLitDraw(LIT_DRAW, SHADOW_ATLAS_KIT);
     return shadows;
   }
 
@@ -83,8 +85,11 @@ describe('TemplateShadows', () => {
 
   it('times the atlas draw as its own step', () => {
     const steps: string[] = [];
-    vi.spyOn(frameProfile, 'beginStep').mockImplementation((_gl, step) => void steps.push(`+${step}`));
-    vi.spyOn(frameProfile, 'endStep').mockImplementation((_gl, step) => void steps.push(`-${step}`));
+    vi.spyOn(frameProfile, 'withFrameStep').mockImplementation((_gl, step, draw) => {
+      steps.push(`+${step}`);
+      draw();
+      steps.push(`-${step}`);
+    });
     shadowsDrawn().draw(GL, VIEW, lightsOf(pointAt(5)), [], 256);
     expect(steps).toEqual(['+2D shadow atlas', '-2D shadow atlas']);
   });
@@ -101,7 +106,7 @@ describe('TemplateShadows', () => {
     const disposeAtlas = vi.spyOn(CanvasShadowAtlas.prototype, 'dispose');
     const disposeQuads = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
     shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [casterOf()], 256);
-    shadows.litDraws.clear();
+    shadows.removeLitDraw(LIT_DRAW);
     shadows.draw(GL, VIEW, lightsOf(pointAt(5)), [casterOf()], 256);
     expect([disposeAtlas.mock.calls.length, disposeQuads.mock.calls.length]).toEqual([1, 1]);
   });

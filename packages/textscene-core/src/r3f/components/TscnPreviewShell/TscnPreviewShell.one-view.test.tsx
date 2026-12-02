@@ -16,7 +16,6 @@ vi.mock('../../TscnCanvas', () => ({
       />
     );
   },
-  TscnSceneContents: () => null,
 }));
 
 import { TextShell } from './TscnPreviewShell.testkit';
@@ -35,11 +34,11 @@ describe('<TextShell> one view for every mode', () => {
     expect(views().map((view) => view.dataset.mode)).toEqual([mode]);
   });
 
-  it('draws the shell’s own scene, with no scene of its own', async () => {
+  it('hands the view the shell’s scene, so the view mounts its own providers', async () => {
     render(<TextShell panelId="one-scene" content={SCENE} initialViewportMode="2D" />);
     await screen.findAllByText('Root');
     const [view] = views();
-    expect([view?.dataset.ownScene, view?.dataset.shellScene]).toEqual(['false', 'true']);
+    expect([view?.dataset.ownScene, view?.dataset.shellScene]).toEqual(['true', 'false']);
   });
 
   it('parses the text once in the 2D mode', async () => {

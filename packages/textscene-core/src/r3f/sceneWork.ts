@@ -1,7 +1,5 @@
-import type { ResourceLoader } from '../resources/ResourceLoader.js';
-import { textureWork } from '../resources/textures/textureWork.js';
-import { fontWork } from './controls/native/text/settledChannel.js';
-import { moduleWork } from '../resources/memoisedImport.js';
+import type { ViewWork } from '../resources/viewWork.js';
+import { subscribeToNothing } from '../utils/subscribeToNothing.js';
 
 export interface PendingSceneWork {
   resources: number;
@@ -12,29 +10,49 @@ export interface PendingSceneWork {
 
 /** Fills `into` when given, so a per-frame caller allocates nothing. */
 export function pendingSceneWork(
-  loader: ResourceLoader | null,
+  work: ViewWork | null,
   into: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 }
 ): PendingSceneWork {
-  into.resources = loader?.pendingResourceCount ?? 0;
-  into.textures = textureWork.pending();
-  into.fonts = fontWork.pending();
-  into.modules = moduleWork.pending();
+  into.resources = work?.resources.pending() ?? 0;
+  into.textures = work?.textures.pending() ?? 0;
+  into.fonts = work?.fonts.pending() ?? 0;
+  into.modules = work?.modules.pending() ?? 0;
   return into;
 }
 
-/** Calls `onChange` after each change to any pending work. Returns the unsubscribe. */
-export function subscribeSceneWork(loader: ResourceLoader | null, onChange: () => void): () => void {
-  const stops = [
-    loader?.subscribePending(onChange),
-    textureWork.subscribe(onChange),
-    fontWork.subscribe(onChange),
-    moduleWork.subscribe(onChange),
-  ];
-  return () => stops.forEach((stop) => stop?.());
+/**
+ * Reads the counts in place, so a snapshot that runs on every render allocates nothing.
+ *
+ * @canonical Whether a view has work in flight
+ */
+export function isViewWorking(work: ViewWork | null): boolean {
+  return (
+    work !== null &&
+    work.resources.pending() + work.textures.pending() + work.fonts.pending() + work.modules.pending() > 0
+  );
+}
+
+/**
+ * A null view subscribes to nothing.
+ *
+ * @canonical Subscribing to every work count of a view
+ */
+export function subscribeSceneWork(work: ViewWork | null, onChange: () => void): () => void {
+  if (!work) return subscribeToNothing();
+  const stops = [work.resources, work.textures, work.fonts, work.modules].map((count) =>
+    count.subscribe(onChange)
+  );
+  return () => stops.forEach((stop) => stop());
 }
 
 export function totalPendingWork({ resources, textures, fonts, modules }: PendingSceneWork): number {
   return resources + textures + fonts + modules;
+}
+
+export function isSamePendingWork(a: PendingSceneWork, b: PendingSceneWork): boolean {
+  return (
+    a.resources === b.resources && a.textures === b.textures && a.fonts === b.fonts && a.modules === b.modules
+  );
 }
 
 export function hasPendingWork(work: PendingSceneWork): boolean {

@@ -12,7 +12,10 @@ import {
   runPerformanceRunScenario,
 } from './performanceRunScenario.mjs';
 import { checkViewKeys, measureViewKeys, runViewKeysScenario } from './viewKeysScenario.mjs';
+import { checkFrameFit, measureFrameFit, runFrameFitScenario } from './frameFitScenario.mjs';
 import { checkZoomButtons, measureZoomButtons, runZoomButtonsScenario } from './zoomButtonsScenario.mjs';
+import { checkParseError, measureParseError, runParseErrorScenario } from './parseErrorScenario.mjs';
+import { checkDragPan2D, measureDragPan2D, runDragPan2DScenario } from './dragPan2DScenario.mjs';
 import { inkStats } from '../vscode/pixels.mjs';
 import { shardOf } from '../shards/shards.mjs';
 import { longTasksAfterFirstReply, longTasksDuringTextureWork } from './textureWorkProbe.mjs';
@@ -40,6 +43,14 @@ import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from '.
 import { checkCameraButtons, runCameraButtonsScenario } from './cameraButtonsScenario.mjs';
 import { checkInGameToolbar, runInGameToolbarScenario } from './inGameToolbarScenario.mjs';
 import { checkModeSwitch, runModeSwitchScenario } from './modeSwitchScenario.mjs';
+import { checkWorkspace, runWorkspaceScenario, WORKSPACE_FIXTURE } from './workspaceScenario.mjs';
+import { checkSceneStats, runSceneStatsScenario } from './sceneStatsScenario.mjs';
+import { checkTreeRows, runTreeRowsScenario, TREE_ROWS_FIXTURE } from './treeRowsScenario.mjs';
+import {
+  CAMERA_FRAME_2D_FIXTURE,
+  checkCameraFrame2D,
+  runCameraFrame2DScenario,
+} from './cameraFrame2DScenario.mjs';
 import {
   checkEditorHelpers,
   measureEditorHelpers,
@@ -63,6 +74,12 @@ import {
   measureInstanceClick,
   runInstanceClickScenario,
 } from './instanceClickScenario.mjs';
+import {
+  checkClickTravel,
+  CLICK_TRAVEL_FIXTURE,
+  measureClickTravel,
+  runClickTravelScenario,
+} from './clickTravelScenario.mjs';
 
 // The 4096x4096 noise field, drawn at 1/8 scale, fills a 512x512 square: most of it is ink.
 const INK_FLOOR_LARGE_TEXTURE = 20000;
@@ -108,6 +125,14 @@ export const SCENARIOS = [
     measure: measureInstanceClick,
   },
   {
+    name: 'click travel',
+    title: `click travel: ${CLICK_TRAVEL_FIXTURE}`,
+    seconds: 6,
+    run: runClickTravelScenario,
+    check: checkClickTravel,
+    measure: measureClickTravel,
+  },
+  {
     name: 'eye and hover',
     title: `tree eye and row hover: ${EYE_AND_HOVER_FIXTURE}`,
     seconds: 6,
@@ -124,12 +149,64 @@ export const SCENARIOS = [
     measure: measureViewKeys,
   },
   {
+    name: 'frame fit',
+    title: 'frame fit: F in a tall orthographic view, and frame on open',
+    seconds: 9,
+    run: runFrameFitScenario,
+    check: checkFrameFit,
+    measure: measureFrameFit,
+  },
+  {
     name: 'zoom buttons',
     title: `zoom buttons: clicks on the 2D zoom HUD reach both ends of the range`,
     seconds: 8,
     run: runZoomButtonsScenario,
     check: checkZoomButtons,
     measure: measureZoomButtons,
+  },
+  {
+    name: 'parse error',
+    title: 'parse error: a broken source text and its fix keep the 2D zoom',
+    seconds: 8,
+    run: runParseErrorScenario,
+    check: checkParseError,
+    measure: measureParseError,
+  },
+  {
+    name: 'drag pan 2D',
+    title: 'drag pan 2D: each mouse drag pans the full travel, with a text selection on the page too',
+    seconds: 8,
+    run: runDragPan2DScenario,
+    check: checkDragPan2D,
+    measure: measureDragPan2D,
+  },
+  {
+    name: 'workspace',
+    title: `workspace by the root's class: ${WORKSPACE_FIXTURE} and its .glb`,
+    seconds: 8,
+    run: runWorkspaceScenario,
+    check: checkWorkspace,
+  },
+  {
+    name: 'scene stats',
+    title: 'scene stats node count by owner: a .glb instance and an inherited root',
+    seconds: 6,
+    run: runSceneStatsScenario,
+    check: checkSceneStats,
+  },
+  {
+    name: 'tree rows',
+    title: `Scene tree rows as Godot's dock lists them: ${TREE_ROWS_FIXTURE}`,
+    seconds: 5,
+    run: runTreeRowsScenario,
+    check: checkTreeRows,
+  },
+  {
+    name: 'camera frame 2D',
+    title: `Cameras panel frame of a Camera2D: ${CAMERA_FRAME_2D_FIXTURE}`,
+    seconds: 6,
+    run: runCameraFrame2DScenario,
+    check: checkCameraFrame2D,
   },
   {
     name: 'view status',
@@ -198,7 +275,7 @@ export const SCENARIOS = [
   {
     name: 'camera preview',
     title: `camera preview: ${CAMERA_PREVIEW_FIXTURE}`,
-    seconds: 33,
+    seconds: 36,
     run: runCameraPreviewScenario,
     check: checkCameraPreview,
   },

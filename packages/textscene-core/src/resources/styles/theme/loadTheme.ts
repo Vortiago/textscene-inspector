@@ -4,7 +4,7 @@
  */
 
 import type { FontLoaderFn, FontResource } from '../../fonts/font/types';
-import type { LoadedSection } from '../../resourceSection';
+import { fileResources, type LoadedSection } from '../../resourceSection';
 import { resourceFilePath } from '../../subResourcePath';
 import { decodeThemeAddresses } from './decode';
 import type { ThemeAddresses, ThemeResource } from './types';
@@ -58,11 +58,6 @@ export async function buildThemeResource(
   { file, properties }: LoadedSection,
   loadFont: FontLoaderFn
 ): Promise<ThemeResource> {
-  const addresses = decodeThemeAddresses(
-    resourceFilePath(path),
-    properties,
-    file.extResources,
-    file.subResources
-  );
+  const addresses = decodeThemeAddresses(properties, fileResources(file, resourceFilePath(path)));
   return resolveThemeResource(addresses, loadFont);
 }

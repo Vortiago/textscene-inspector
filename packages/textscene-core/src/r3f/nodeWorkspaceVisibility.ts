@@ -11,7 +11,7 @@ import type { CanvasWorkspace } from './contexts/CanvasWorkspaceContext.js';
 import type { TscnNode } from '../parser/types.js';
 
 /** A type Godot's CanvasItemEditor would claim: 2D world content or Control and CanvasLayer UI. */
-export function isClaimedByCanvasItemEditor(type: string): boolean {
+function isClaimedByCanvasItemEditor(type: string): boolean {
   return is2DUIType(type) || nodeComponentRegistry.isCanvasItem(type);
 }
 
@@ -28,7 +28,7 @@ function drawsAsCanvasItem(type: string): boolean {
  * A type Godot's Node3DEditor would claim: registered 3D content. A plain Node, an
  * unknown type and a viewport are claimed by neither editor (ADR-0033).
  */
-export function isClaimedByNode3DEditor(type: string): boolean {
+function isClaimedByNode3DEditor(type: string): boolean {
   return (
     !isClaimedByCanvasItemEditor(type) &&
     !isViewportBoundary(type) &&

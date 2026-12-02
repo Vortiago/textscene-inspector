@@ -10,7 +10,7 @@ import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Transform3D } from '../../godot/math/transform3d.js';
 import type { BoundSkin } from '../../nodes/3d/skeleton3d/skeletonBindings.js';
-import type { AnimatedPose } from '../../nodes/3d/skeleton3d/skeletonPose.js';
+import type { BoneSample } from '../../nodes/3d/skeleton3d/poseSample.js';
 import { useAnimatedBonePoses } from '../contexts/AnimatedBonePosesContext.js';
 import { setMatrixFromTransform3D } from '../nodeTreeTransforms.js';
 import { sameData } from '../../utils/sameData.js';
@@ -113,8 +113,7 @@ function useAnimatedPose(skeleton: SkinSkeleton | null, skin: BoundSkin | undefi
   const poses = useAnimatedBonePoses();
   useEffect(() => {
     if (!skeleton || !skin) return;
-    const follow = (pose: AnimatedPose | null) =>
-      skeleton.writeSkin(pose ? skin.matricesUnder(pose) : skin.matrices);
+    const follow = (pose: BoneSample | null) => skeleton.writeSkin(skin.matricesUnder(pose));
     return poses.subscribe(skin.skeletonPath, follow);
   }, [skeleton, skin, poses]);
 }

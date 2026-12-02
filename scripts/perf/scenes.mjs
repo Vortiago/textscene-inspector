@@ -1,6 +1,10 @@
+/** Close enough that a few lights fill the view, where the 2D light pass costs most per frame. */
+const DUNGEON_ZOOM_NOTCHES = 12;
+
 /**
  * @type {Array<{ name: string, file: string, inGameFrame?: { width: number, height: number },
- *   writesEachFrame?: { parent: string, count: number }, canvasItem?: 'translated' }>}
+ *   writesEachFrame?: { parent: string, count: number, dimension?: 2 | 3 }, zoomNotches?: number,
+ *   gesture?: keyof typeof import('./cameraGestures.mjs').CAMERA_GESTURES, canvasItem?: 'translated' }>}
  */
 export const BUDGET_SCENES = [
   { name: 'depth-fog', file: 'unit-depth-fog.tscn' },
@@ -41,6 +45,24 @@ export const BUDGET_SCENES = [
   },
   { name: 'dungeon', file: 'dungeon.tscn' },
   { name: 'dungeon-translated', file: 'dungeon.tscn', canvasItem: 'translated' },
+  {
+    name: 'dungeon-write-each-frame',
+    file: 'dungeon.tscn',
+    writesEachFrame: { parent: 'Floor', count: 1, dimension: 2 },
+  },
+  { name: 'dungeon-pan', file: 'dungeon.tscn', gesture: 'pan-2d' },
+  { name: 'dungeon-zoom', file: 'dungeon.tscn', gesture: 'zoom-2d' },
+  { name: 'dungeon-zoomed-in', file: 'dungeon.tscn', zoomNotches: DUNGEON_ZOOM_NOTCHES },
+  {
+    name: 'dungeon-zoomed-in-pan',
+    file: 'dungeon.tscn',
+    zoomNotches: DUNGEON_ZOOM_NOTCHES,
+    gesture: 'pan-2d',
+  },
+  { name: 'depth-fog-orbit', file: 'unit-depth-fog.tscn', gesture: 'orbit-3d' },
+  { name: 'depth-fog-pan', file: 'unit-depth-fog.tscn', gesture: 'pan-3d' },
+  { name: 'depth-fog-zoom', file: 'unit-depth-fog.tscn', gesture: 'zoom-3d' },
+  { name: 'depth-fog-freelook', file: 'unit-depth-fog.tscn', gesture: 'freelook-3d' },
   {
     name: 'in-game-camera3d',
     file: 'in-game/unit-in-game-camera3d.tscn',

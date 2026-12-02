@@ -7,6 +7,12 @@ import { openFixture, shootCanvas } from './openFixture.mjs';
 export const HELPERS_FIXTURE = 'unit-editor-helpers.tscn';
 export const FOG_FIXTURE = 'unit-editor-helpers-fog.tscn';
 
+/** The previews each fixture supplies its own of, so Godot disables them. */
+const YIELDED_PREVIEWS = {
+  [HELPERS_FIXTURE]: [],
+  [FOG_FIXTURE]: ['Preview Sky'],
+};
+
 /** The Display toggles that change what the 3D view of each fixture draws, by label. */
 const DRAWN_TOGGLES = {
   [HELPERS_FIXTURE]: ['Gizmos', 'Collisions', 'Labels', 'Navigation', 'Grid', 'Preview Sun', 'Preview Sky'],
@@ -36,6 +42,15 @@ async function toggleMenu(page) {
   await page.getByTestId('display-menu-button').click();
 }
 
+/** The labels of the preview toggles that are disabled, read while the menu is open. */
+async function readYielded(page) {
+  const yielded = [];
+  for (const label of ['Preview Sun', 'Preview Sky']) {
+    if (await page.getByTestId(`display-toggle-${label}`).isDisabled()) yielded.push(label);
+  }
+  return yielded;
+}
+
 const hasPerformancePanel = (page) => page.getByTestId(PERFORMANCE_TESTIDS.overlay).isVisible();
 
 /** Whether the panel shows after the Performance toggle turns on, and after it turns off. */
@@ -54,6 +69,7 @@ async function runDrawnToggles(browser, baseUrl, fixture) {
   });
   // Once, so the first frame shows what the menu's first opening changes, before any flip.
   await toggleMenu(page);
+  const yielded = await readYielded(page);
   await toggleMenu(page);
   let previous = await shoot(page);
   const pixels = {};
@@ -66,7 +82,7 @@ async function runDrawnToggles(browser, baseUrl, fixture) {
   // After the last shot, so the panel over the canvas is in no frame.
   const performance = await performancePanels(page);
   await context.close();
-  return { pixels, performance, diagnostics };
+  return { pixels, performance, yielded, diagnostics };
 }
 
 export async function runEditorHelpersScenario(browser, baseUrl) {
@@ -74,6 +90,14 @@ export async function runEditorHelpersScenario(browser, baseUrl) {
     helpers: await runDrawnToggles(browser, baseUrl, HELPERS_FIXTURE),
     fog: await runDrawnToggles(browser, baseUrl, FOG_FIXTURE),
   };
+}
+
+function checkYielded(gate, fixture, { yielded }) {
+  const expected = YIELDED_PREVIEWS[fixture];
+  gate.check(
+    JSON.stringify(yielded) === JSON.stringify(expected),
+    `[Editor helpers] ${fixture} disables the previews ${JSON.stringify(yielded)}, expected ${JSON.stringify(expected)}`
+  );
 }
 
 function checkDrawn(gate, fixture, { pixels, performance }) {
@@ -91,6 +115,8 @@ function checkDrawn(gate, fixture, { pixels, performance }) {
 export function checkEditorHelpers(gate, { helpers, fog }) {
   checkDrawn(gate, HELPERS_FIXTURE, helpers);
   checkDrawn(gate, FOG_FIXTURE, fog);
+  checkYielded(gate, HELPERS_FIXTURE, helpers);
+  checkYielded(gate, FOG_FIXTURE, fog);
   for (const [label, run] of Object.entries({ helpers, fog })) {
     checkDiagnostics(gate, `[Editor helpers ${label}]`, run.diagnostics);
   }

@@ -1,15 +1,16 @@
 /** `styleBoxDrawRect` is each StyleBox kind's `get_draw_rect`. */
 import { describe, expect, it } from 'vitest';
-import type { TscnInternalResource } from '../../../parser/types';
 import type { Rect2 } from '../../../godot/math/rect2';
-import { parseStyleBox, type ResolvedStyleBox } from './parseStyleBox';
+import type { ResolvedStyleBox } from './parseStyleBox';
+import { decodedResource } from '../../../resources/reading/decodedResource.testkit';
+import { STYLE_BOX } from '../../../resources/styles/stylebox/kind';
+
 import { styleBoxDrawRect } from './styleBoxDrawRect';
 
 const RECT: Rect2 = { x: 10, y: 20, w: 40, h: 30 };
 
 function box(type: string, data: Record<string, string>): ResolvedStyleBox {
-  const resource: TscnInternalResource = { id: 'Box_1', type, data };
-  return parseStyleBox('SubResource("Box_1")', [], [resource], true)!;
+  return decodedResource(STYLE_BOX, data, type)!;
 }
 
 describe('styleBoxDrawRect', () => {

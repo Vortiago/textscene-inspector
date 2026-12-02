@@ -1,8 +1,11 @@
 import type { ContainerWrite } from '../core/childVisibility.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
+import type { ProjectViewportSize } from '../parser/projectSettingsParser.js';
+import type { ParsedResource } from '../parser/parsedResource.js';
+import type { TscnScene } from '../parser/types.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
 import type { Scene } from './openScene.js';
-import type { SceneFile } from './sceneFiles.js';
+import type { WalkedFiles } from '../resources/sceneFiles/sceneFileWalk.js';
 
 /** A node of the Live scene tree as the scene reads it: its own instance overrides and writes laid on. */
 export interface SceneTreeNode {
@@ -17,6 +20,14 @@ export interface SceneTreeNode {
   readonly containerVisibility: ContainerVisibility | null;
   /** The value the node's getter resolves from its sortable children, else undefined. */
   sortedProperty(property: string): VariantValue | undefined;
+  /** The value a live pass lays over the stored one, a RemoteTransform target's pose, else undefined. */
+  placedProperty(property: string): VariantValue | undefined;
+  /** The scene the node instances, or the root scene's own path for the root node, else empty. */
+  readonly sceneFilePath: string;
+  /** The live path of the root of the scene that declares the node, null for the root node. */
+  ownerPath(): string | null;
+  /** Whether an `[editable]` of any file that encloses the node lists it (`packed_scene.cpp:691-695`). */
+  isEditableInstance(): boolean;
 }
 
 /** A container's hold on one sortable child's `visible`, as its sort writes it. */
@@ -45,6 +56,8 @@ export interface SceneTree {
   uniquePaths(livePath: string): ReadonlyMap<string, string>;
   /** The cameras of the loaded nodes in the order they enter the tree. The same array while no load moves. */
   cameras(): readonly TreeCamera[];
+  /** The root window's `content_scale_size`, the project's viewport size: its default until the read ends. */
+  readonly contentScaleSize: ProjectViewportSize;
 }
 
 /** What the scene reads of the renderer: the Live scene tree and its loads. */
@@ -52,10 +65,14 @@ export interface SceneRuntime {
   tree(graph: SceneGraph): SceneTree;
   /** Calls `listener` when a load changes the tree. Returns the removal. */
   subscribe(listener: () => void): () => void;
-  /** The files the root scene and the project settings name. The same array while none moves. */
-  files(graph: SceneGraph | null): readonly SceneFile[];
+  /** The files the root scene and the project name, and the failure. The same object while none moves. */
+  files(graph: SceneGraph | null): WalkedFiles;
   /** Calls `listener` when a load answers for one of those files. Returns the removal. */
   subscribeFiles(listener: () => void): () => void;
+  /** The parse of the scene at `scenePath`, null before it loads. */
+  loadedScene(scenePath: string): TscnScene | null;
+  /** The parse of the `.tres` or `.res` file at `path`, null where it does not load. */
+  loadedResource(path: string): Promise<ParsedResource | null>;
   dispose(): void;
 }
 

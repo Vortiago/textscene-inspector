@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useRef, useSyncExternalStore } from 'react';
 import type { Scene } from '../scene/openScene.js';
 import type { CameraState } from '../scene/viewportCameras.js';
 import { useOptionalHierarchy } from './contexts/HierarchyContext.js';
@@ -9,7 +9,7 @@ import './sceneLiveTree.js';
 type CurrentCamera = (scene: Scene, viewport: string | null) => string | null;
 
 /** A load can enter a node and a call can move a camera, so a reader of the tree hears both. */
-export function subscribeToSceneTree(scene: Scene | undefined, listener: () => void): () => void {
+function subscribeToSceneTree(scene: Scene | undefined, listener: () => void): () => void {
   if (!scene) return () => {};
   const stopViews = scene.subscribe(listener);
   const stopTree = scene.observe(null, listener);
@@ -24,13 +24,41 @@ function sceneViewportOf(viewportPath: string | null): string | null {
   return viewportPath === ROOT_VIEWPORT_PATH ? null : viewportPath;
 }
 
+/** A `useSyncExternalStore` subscription to `subscribeToSceneTree`, stable while the scene is. */
+export function useSceneTreeSubscription(scene: Scene | undefined): (listener: () => void) => () => void {
+  return useCallback((listener: () => void) => subscribeToSceneTree(scene, listener), [scene]);
+}
+
+/** `read` of the scene, kept until its tree changes. A stable `read`, as its identity keys the answer. */
+export function useTreeSnapshot<S extends Scene | undefined, T>(scene: S, read: (scene: S) => T): T {
+  const observeTree = useSceneTreeSubscription(scene);
+  const kept = useRef<{ scene: S; read: (scene: S) => T; value: T } | null>(null);
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      // The tree may change between the render and the subscription, which React reads again after.
+      kept.current = null;
+      return observeTree(() => {
+        kept.current = null;
+        onChange();
+      });
+    },
+    [observeTree]
+  );
+  return useSyncExternalStore(subscribe, () => {
+    const hit = kept.current;
+    if (hit && hit.scene === scene && hit.read === read) return hit.value;
+    const value = read(scene);
+    kept.current = { scene, read, value };
+    return value;
+  });
+}
+
 function useCameraSubscription(): {
   scene: Scene | undefined;
   subscribe: (listener: () => void) => () => void;
 } {
   const scene = useOptionalHierarchy()?.scene;
-  const subscribe = useCallback((listener: () => void) => subscribeToSceneTree(scene, listener), [scene]);
-  return { scene, subscribe };
+  return { scene, subscribe: useSceneTreeSubscription(scene) };
 }
 
 function useCurrentCamera(read: CurrentCamera, viewportPath: string | null): string | null {
@@ -59,13 +87,12 @@ export function useCurrentCameras3D(viewportPaths: readonly string[]): readonly 
   );
 }
 
+const camerasText = (scene: Scene): string => JSON.stringify([...scene.cameras().values()]);
+
 /** Each camera of the scene by live path: its viewport, whether it is current, and whether it can be. */
-export function useSceneCameras(): ReadonlyMap<string, CameraState> {
-  const { scene, subscribe } = useCameraSubscription();
+export function useSceneCameras(scene: Scene): ReadonlyMap<string, CameraState> {
   // A string snapshot, since the scene builds a new map on each read.
-  const snapshot = useSyncExternalStore(subscribe, () =>
-    scene ? JSON.stringify([...scene.cameras().values()]) : '[]'
-  );
+  const snapshot = useTreeSnapshot(scene, camerasText);
   return useMemo(
     () => new Map((JSON.parse(snapshot) as CameraState[]).map((camera) => [camera.path, camera])),
     [snapshot]

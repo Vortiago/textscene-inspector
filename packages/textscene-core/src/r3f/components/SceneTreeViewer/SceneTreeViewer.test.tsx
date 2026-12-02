@@ -1,83 +1,107 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ReactNode } from 'react';
 import { SceneTreeViewer } from './SceneTreeViewer';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
-import { SelectionProvider, useSelection, useSelectedNodePath } from '../../contexts/SelectionContext';
-import { createSceneGraphFromTscnScene } from '../../../core/SceneGraph.testkit';
-import type { TscnNode } from '../../../parser/types';
+import { useExpandedPaths } from '../TscnPreviewShell/expandedRows';
+import { useSelectedPath } from '../TscnPreviewShell/previewSelection';
+import { PanelProviders } from '../TscnPreviewShell/previewPanels.testkit';
+import { openTreeScene, renderSceneTree, rowAt } from './sceneTree.testkit';
 
-function makeNode(name: string, type: string, children: TscnNode[] = []): TscnNode {
-  return { rawProperties: {}, name, type, children, properties: {} };
-}
+const ROOT_WITH_MESH = `[gd_scene format=3]
 
-function withPanel(graph = createSceneGraphFromTscnScene({ nodes: [] })) {
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return (
-      <HierarchyProvider value={{ sceneGraph: graph, panelId: 'p' }}>
-        <SelectionProvider>{children}</SelectionProvider>
-      </HierarchyProvider>
-    );
-  };
-}
+[node name="Root" type="Node3D"]
+
+[node name="ChildMesh" type="MeshInstance3D" parent="."]
+`;
+
+const NESTED = `[gd_scene format=3]
+
+[node name="A" type="Node3D"]
+
+[node name="B" type="Node3D" parent="."]
+
+[node name="C" type="MeshInstance3D" parent="B"]
+`;
+
+const SIBLINGS = `[gd_scene format=3]
+
+[node name="Root" type="Node3D"]
+
+[node name="Alpha" type="Node3D" parent="."]
+
+[node name="Bravo" type="Node3D" parent="."]
+`;
+
+const MYSTERY = `[gd_scene format=3]
+
+[node name="Root" type="Node3D"]
+
+[node name="Mystery" type="TotallyUnknownType" parent="."]
+`;
 
 describe('<SceneTreeViewer>', () => {
-  it('renders empty-state copy when there are no nodes', () => {
-    render(<SceneTreeViewer />, { wrapper: withPanel() });
-    expect(screen.getByText('No nodes to display')).toBeTruthy();
+  it('renders empty-state copy for a scene with no node', async () => {
+    const scene = openTreeScene('[gd_scene format=3]\n');
+    render(
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} />
+      </PanelProviders>
+    );
+    expect(await screen.findByText('No nodes to display')).toBeTruthy();
   });
 
-  it('renders a passive loading state when sceneGraph is null', () => {
-    function NullPanel({ children }: { children: ReactNode }) {
-      return (
-        <HierarchyProvider value={{ sceneGraph: null, panelId: 'p' }}>
-          <SelectionProvider>{children}</SelectionProvider>
-        </HierarchyProvider>
-      );
-    }
-    render(<SceneTreeViewer />, { wrapper: NullPanel });
+  it('renders a passive loading state until the tree read lands', async () => {
+    const scene = openTreeScene(ROOT_WITH_MESH);
+    render(
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} />
+      </PanelProviders>
+    );
     expect(screen.getByText(/Loading scene/i)).toBeTruthy();
+    expect(await screen.findByText('Root')).toBeTruthy();
   });
 
-  it('renders the root node names', () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Root', 'Node3D', [makeNode('Mesh', 'MeshInstance3D')])],
-    });
-    render(<SceneTreeViewer />, { wrapper: withPanel(graph) });
+  it('renders the loading state while an instanced root waits on its sub-scene', () => {
+    const source = `[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://pending.tscn" id="1"]
+
+[node name="Root" instance=ExtResource("1")]
+`;
+    const scene = openTreeScene(source, { 'res://pending.tscn': new Promise<string>(() => {}) });
+    render(
+      <PanelProviders scene={scene}>
+        <SceneTreeViewer scene={scene} />
+      </PanelProviders>
+    );
+    expect(screen.getByText(/Loading scene/i)).toBeTruthy();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+  });
+
+  it('renders the root node name', async () => {
+    await renderSceneTree(ROOT_WITH_MESH);
     expect(screen.getByText('Root')).toBeTruthy();
   });
 
-  it('clicking a row sets selectedNodePath in SelectionContext', async () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Root', 'Node3D')],
-    });
+  it("badges a row with the node's class", async () => {
+    await renderSceneTree(ROOT_WITH_MESH);
+    expect(within(rowAt('Root')!).getByTitle('Node3D').textContent).toBe('N3D');
+  });
 
+  it('clicking a row selects its node in the shell', async () => {
     let observed: string | null = 'sentinel';
     function Observer() {
-      observed = useSelectedNodePath();
+      observed = useSelectedPath();
       return null;
     }
-
-    render(
-      <>
-        <SceneTreeViewer />
-        <Observer />
-      </>,
-      { wrapper: withPanel(graph) }
-    );
+    await renderSceneTree(ROOT_WITH_MESH, { beside: <Observer /> });
 
     await userEvent.click(screen.getByText('Root'));
     expect(observed).toBe('Root');
   });
 
   it('expand button reveals children', async () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Root', 'Node3D', [makeNode('ChildMesh', 'MeshInstance3D')])],
-    });
-    render(<SceneTreeViewer />, { wrapper: withPanel(graph) });
-
-    // Child not visible until expanded.
+    await renderSceneTree(ROOT_WITH_MESH);
     expect(screen.queryByText('ChildMesh')).toBeNull();
 
     // The row's toggle is labelled "Expand", not "Expand all".
@@ -85,35 +109,21 @@ describe('<SceneTreeViewer>', () => {
     expect(screen.getByText('ChildMesh')).toBeTruthy();
   });
 
-  it('fires onNodeReveal on double click with the path and node', async () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Root', 'Node3D')],
-    });
+  it('fires onNodeReveal on double click with the live path and the name', async () => {
     const onNodeReveal = vi.fn();
-    render(<SceneTreeViewer onNodeReveal={onNodeReveal} />, { wrapper: withPanel(graph) });
+    await renderSceneTree(ROOT_WITH_MESH, { onNodeReveal });
 
     await userEvent.dblClick(screen.getByText('Root'));
-    expect(onNodeReveal).toHaveBeenCalledWith('Root', expect.objectContaining({ name: 'Root' }));
+    expect(onNodeReveal).toHaveBeenCalledWith('Root', 'Root');
   });
 
-  it('expand-all / collapse-all toolbar buttons drive SelectionContext.expandedNodePaths', async () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('A', 'Node3D', [makeNode('B', 'Node3D', [makeNode('C', 'MeshInstance3D')])])],
-    });
-
+  it('expand-all / collapse-all toolbar buttons drive the expanded rows', async () => {
     let captured: ReadonlySet<string> | null = null;
     function Observer() {
-      captured = useSelection().expandedNodePaths;
+      captured = useExpandedPaths();
       return null;
     }
-
-    render(
-      <>
-        <SceneTreeViewer />
-        <Observer />
-      </>,
-      { wrapper: withPanel(graph) }
-    );
+    await renderSceneTree(NESTED, { beside: <Observer /> });
 
     await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
     expect(captured!.has('A')).toBe(true);
@@ -123,14 +133,9 @@ describe('<SceneTreeViewer>', () => {
     expect(captured!.size).toBe(0);
   });
 
-  it('search filter hides non-matching root nodes and reports no-match copy', async () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Alpha', 'Node3D'), makeNode('Bravo', 'Node3D')],
-    });
-    render(<SceneTreeViewer />, { wrapper: withPanel(graph) });
-
-    expect(screen.getByText('Alpha')).toBeTruthy();
-    expect(screen.getByText('Bravo')).toBeTruthy();
+  it('search filter hides non-matching rows and reports no-match copy', async () => {
+    await renderSceneTree(SIBLINGS);
+    await userEvent.click(screen.getByRole('button', { name: 'Expand all' }));
 
     await userEvent.type(screen.getByRole('searchbox'), 'alph');
     expect(screen.getByText('Alpha')).toBeTruthy();
@@ -141,26 +146,43 @@ describe('<SceneTreeViewer>', () => {
     expect(screen.getByText(/No nodes match/)).toBeTruthy();
   });
 
-  it('flags unregistered node types as "Not Implemented"', () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Mystery', 'TotallyUnknownType')],
-    });
-    render(<SceneTreeViewer />, { wrapper: withPanel(graph) });
+  it('flags a node the view reports with no component as "Not Implemented"', async () => {
+    const undrawn = [
+      {
+        path: '/root/Root/Mystery',
+        meshTypes: [],
+        isEmptyShape: false,
+        shaderErrors: [],
+        hasNoComponent: true,
+      },
+    ];
+    await renderSceneTree(MYSTERY, { undrawn });
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
 
-    // Both the row and the badge should be present.
-    const row = screen.getByText('Mystery').closest('[data-node-path]') as HTMLElement;
-    expect(row).toBeTruthy();
-    expect(within(row).getByText('Not Implemented')).toBeTruthy();
+    expect(within(rowAt('Root/Mystery')!).getByText('Not Implemented')).toBeTruthy();
   });
 
-  it('words the "Not Implemented" badge tooltip as not yet supported', () => {
-    const graph = createSceneGraphFromTscnScene({
-      nodes: [makeNode('Mystery', 'TotallyUnknownType')],
-    });
-    render(<SceneTreeViewer />, { wrapper: withPanel(graph) });
+  it('flags nothing while the view reports no missing component', async () => {
+    await renderSceneTree(MYSTERY);
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
 
-    const row = screen.getByText('Mystery').closest('[data-node-path]') as HTMLElement;
-    expect(within(row).getByText('Not Implemented').getAttribute('title')).toBe(
+    expect(within(rowAt('Root/Mystery')!).queryByText('Not Implemented')).toBeNull();
+  });
+
+  it('words the "Not Implemented" badge tooltip as not yet supported', async () => {
+    const undrawn = [
+      {
+        path: '/root/Root/Mystery',
+        meshTypes: [],
+        isEmptyShape: false,
+        shaderErrors: [],
+        hasNoComponent: true,
+      },
+    ];
+    await renderSceneTree(MYSTERY, { undrawn });
+    await userEvent.click(screen.getByRole('button', { name: 'Expand' }));
+
+    expect(within(rowAt('Root/Mystery')!).getByText('Not Implemented').getAttribute('title')).toBe(
       'TotallyUnknownType is not yet supported by the renderer'
     );
   });

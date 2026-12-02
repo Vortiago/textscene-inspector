@@ -1,11 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import { vi, type Mock } from 'vitest';
 import '../../sceneLiveTree';
-import { HierarchyProvider } from '../../contexts/HierarchyContext';
-import { MissingResourcesProvider } from '../../contexts/MissingResourcesContext';
 import { openScene, type Scene } from '../../../scene/openScene';
 import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import { MissingResourcesPanel, type MissingResourcesPanelProps } from './MissingResourcesPanel';
+import { useResourceRows } from './resourceRows';
 
 export const MAIN = 'res://main.tscn';
 
@@ -35,13 +34,12 @@ export async function mountPanel(source: string, provider: ResourceProvider): Pr
   const scene = openScene({ source, provider, rootScenePath: MAIN });
   const onUpload = vi.fn<MissingResourcesPanelProps['onUpload']>();
   const onRemove = vi.fn<MissingResourcesPanelProps['onRemove']>();
-  render(
-    <HierarchyProvider value={{ sceneGraph: null, panelId: 'p', scene }}>
-      <MissingResourcesProvider>
-        <MissingResourcesPanel onUpload={onUpload} onRemove={onRemove} />
-      </MissingResourcesProvider>
-    </HierarchyProvider>
-  );
+  render(<PanelWithRows scene={scene} onUpload={onUpload} onRemove={onRemove} />);
   const panel = await screen.findByTestId('missing-resources-panel');
   return { scene, panel, onUpload, onRemove };
+}
+
+/** The panel over the rows the shell keeps of `scene`. */
+function PanelWithRows({ scene, ...props }: Omit<MissingResourcesPanelProps, 'rows'> & { scene: Scene }) {
+  return <MissingResourcesPanel rows={useResourceRows(scene)} {...props} />;
 }

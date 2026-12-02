@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
-import { useResourceLoader } from '../../resources/useResource.js';
+import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import type { Scene } from '../../scene/openScene.js';
 import * as logger from '../../logger.js';
 import { subscribeToNothing } from '../../utils/subscribeToNothing.js';
 import { hasPendingWork, pendingSceneWork, subscribeSceneWork } from '../sceneWork.js';
-import type { ResourceLoader } from '../../resources/ResourceLoader.js';
+import type { ViewWork } from '../../resources/viewWork.js';
 import { useGameStartFacts } from '../gameView/gameStartFacts.js';
 import { useViewStatusStore } from './ViewStatusContext.js';
+import { useAwaitedYield } from '../preview/usePreviewYield.js';
 import type { DrawnFrame, ViewSettled, ViewStatusStore } from './viewStatus.js';
 
 /** The revision the views last heard of, so a frame names what its components rendered. */
@@ -52,7 +53,7 @@ function useAttachedView(scene: Scene | undefined): { readonly current: boolean 
 export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | null) => void {
   const store = useViewStatusStore();
   const scene = useOptionalHierarchy()?.scene;
-  const loader = useResourceLoader();
+  const work = useViewWork();
   const { scriptedNodeCount, hasCurrentCamera } = useGameStartFacts();
   const facts = useMemo<ViewSettled>(
     () => ({ scriptedNodeCount, hasCurrentCamera }),
@@ -60,21 +61,24 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
   );
   const revision = useNoticedRevision(scene);
   const isAttached = useAttachedView(scene);
+  const awaitedYield = useAwaitedYield();
   // One record per view, filled in place each frame: the status reads only the last one.
   const [frame] = useState<DrawnFrame>(() => ({
     revision: 0,
     isFullSize: false,
     awaitedCamera: null,
+    isAwaitingYield: false,
     work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
-  useReportStartedWork(store, isAttached, loader, frame);
+  useReportStartedWork(store, isAttached, work, frame);
   return (isFullSize, awaitedCamera = null) => {
     if (!store || !isAttached.current) return;
     frame.revision = revision;
     frame.isFullSize = isFullSize;
     frame.awaitedCamera = awaitedCamera;
-    pendingSceneWork(loader, frame.work);
+    frame.isAwaitingYield = awaitedYield?.current ?? false;
+    pendingSceneWork(work, frame.work);
     frame.facts = facts;
     store.frameDrawn(frame);
   };
@@ -84,19 +88,19 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
 function useReportStartedWork(
   store: ViewStatusStore | null,
   isAttached: { readonly current: boolean },
-  loader: ResourceLoader | null,
+  work: ViewWork | null,
   frame: DrawnFrame
 ): void {
   useEffect(() => {
     if (!store) return undefined;
     const onWorkChange = () => {
       if (!isAttached.current) return;
-      const work = pendingSceneWork(loader);
+      const pending = pendingSceneWork(work);
       // The status reads the last frame in place, so the record changes only to report started work.
-      if (!hasPendingWork(work)) return store.workChanged(work);
-      frame.work = work;
+      if (!hasPendingWork(pending)) return store.workChanged(pending);
+      frame.work = pending;
       store.frameDrawn(frame);
     };
-    return subscribeSceneWork(loader, onWorkChange);
-  }, [store, isAttached, loader, frame]);
+    return subscribeSceneWork(work, onWorkChange);
+  }, [store, isAttached, work, frame]);
 }

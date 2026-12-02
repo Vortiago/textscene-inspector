@@ -6,7 +6,9 @@
 
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { resourceRef } from '../godot/variant/resourceRef.js';
-import { simplifyResPath } from '../godot/string/string.js';
+import { isAbsolutePath, simplifyResPath } from '../godot/string/string.js';
+import type { ResourceProvider } from './ResourceProvider.js';
+import { extResourcePathIn, RES_SCHEME } from './resPath.js';
 import {
   GODOT_SHADER_EXTENSION,
   GODOT_TEXT_RESOURCE_FILE_EXTENSION,
@@ -42,6 +44,28 @@ export function parseResourceReference(
   return parsed ? { type: parsed.kind, id: parsed.id } : null;
 }
 
+/** A declaration with a provider key already names its target. */
+export function pathOfDeclaration(entry: TscnExternalResource, file?: string): string {
+  return entry.isProviderKey ? entry.path : extResourcePathIn(file, entry.path);
+}
+
+/** Resolve before moving declarations between files, retaining authorized host-relative spellings. */
+export function resolveDeclarations(
+  resources: readonly TscnExternalResource[],
+  file: string,
+  provider?: ResourceProvider
+): TscnExternalResource[] {
+  return resources.map((entry) => {
+    if (entry.isProviderKey) return entry;
+    const mapped = isAbsolutePath(entry.path) ? undefined : provider?.resolveDeclaredPath?.(file, entry.path);
+    const path = mapped ?? extResourcePathIn(file, entry.path);
+    if (!path.startsWith(RES_SCHEME) && (mapped !== undefined || !isAbsolutePath(path))) {
+      return { ...entry, path, isProviderKey: true };
+    }
+    return path === entry.path ? entry : { ...entry, path };
+  });
+}
+
 /**
  * Resolve an `ExtResource("id")` reference, or a raw `res://` path that passes
  * through, to a `res://` path. Null when the reference matches neither form or
@@ -49,7 +73,8 @@ export function parseResourceReference(
  */
 export function resolveExtResourcePath(
   ref: string | null | undefined,
-  externalResources: readonly TscnExternalResource[]
+  externalResources: readonly TscnExternalResource[],
+  origin?: string
 ): string | null {
   if (!ref) return null;
   // Simplified on the way out, both arms: Godot runs every resource address
@@ -58,8 +83,8 @@ export function resolveExtResourcePath(
   if (ref.startsWith('res://')) return simplifyResPath(ref);
   const parsed = parseResourceReference(ref);
   if (!parsed || parsed.type !== 'ExtResource') return null;
-  const path = findExtResource(externalResources, parsed.id)?.path;
-  return path === undefined ? null : simplifyResPath(path);
+  const entry = findExtResource(externalResources, parsed.id);
+  return entry ? pathOfDeclaration(entry, origin) : null;
 }
 
 /**

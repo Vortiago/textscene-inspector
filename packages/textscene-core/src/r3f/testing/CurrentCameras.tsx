@@ -1,16 +1,22 @@
 import { useMemo, type ReactNode } from 'react';
 import { HierarchyProvider } from '../contexts/HierarchyContext';
 import type { Scene } from '../../scene/openScene';
+import type { ParseResult } from '../../scene/parseScene';
 
 /** Each viewport's current camera by the viewport's live path, null for the root window. */
 export type CurrentCameraPaths = ReadonlyMap<string | null, string>;
 
 const NONE: CurrentCameraPaths = new Map();
 
+const NO_PARSE: ParseResult = { sceneGraph: null, error: null };
+
 function sceneWithCurrentCameras(cameras3D: CurrentCameraPaths, cameras2D: CurrentCameraPaths): Scene {
   const subscribe = () => () => {};
   return {
     subscribe,
+    written: () => null,
+    parse: () => NO_PARSE,
+    getNodeOrNull: () => null,
     observe: subscribe,
     currentCamera3D: (viewport: string | null) => cameras3D.get(viewport) ?? null,
     currentCamera2D: (viewport: string | null) => cameras2D.get(viewport) ?? null,

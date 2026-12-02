@@ -5,25 +5,15 @@
  * A narrow panel turns the dock into a bottom sheet that shows one half at a time
  * (ADR-0048).
  */
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import {
-  DEFAULT_VIEWPORT,
-  FRAME_ON_OPEN_STORAGE_KEY,
-  SHOW_STORAGE_KEYS,
-  VIEWPORT_MODE_STORAGE_KEY,
-  type PersistedShowKey,
-  type PersistedViewport,
-  type ViewportMode,
-} from '../../contexts/ViewportModeContext.js';
-import { readPersisted, usePersistedState } from '../../hooks/usePersistedState.js';
-import { DEFAULT_SHOW } from '../../viewShow/viewShow.js';
-import { useSceneGraphs } from '../../hooks/useSceneGraphs.js';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { readPersistedViewport, ViewportModeProvider } from '../ViewportMode/ViewportModeContext.js';
+import { isBoolean, usePersistedState } from '../../hooks/usePersistedState.js';
 import { ViewportToolbar } from '../ViewportToolbar/ViewportToolbar.js';
 import { Splitter } from '../Splitter/Splitter.js';
 import { ViewportArea } from './ViewportArea.js';
 import { PreviewErrorBoundary } from './PreviewErrorBoundary.js';
 import { EscapeDeselect } from './EscapeDeselect.js';
-import { SceneChangeResetter } from './SceneChangeResetter.js';
+import { PreviewSceneReset } from './PreviewSceneReset.js';
 import { WorkspaceAutoSelect } from './WorkspaceAutoSelect.js';
 import { SceneStats } from './SceneStats.js';
 import { SceneLoadStatus } from './SceneLoadStatus.js';
@@ -41,12 +31,14 @@ import { HelpLink } from './HelpLink.js';
 import { AnimationTabWatcher } from './AnimationTabWatcher.js';
 import { DetailTabs, type DetailTab } from './DetailTabs.js';
 import { SceneTreePane } from './SceneTreePane.js';
-import { previewShellProviders } from './previewShellProviders.js';
-import { useSceneLoader } from '../../sceneResourcePipeline.js';
+import { AnimationTransportProvider } from '../../contexts/AnimationTransportContext.js';
 import { CaptureStateReporter } from './CaptureStateReporter.js';
 import { PreviewCameraProvider } from './previewCamera.js';
 import { HoverReleasesViewFocus, PreviewSelectionProvider } from './previewSelection.js';
+import { ExpandedRowsProvider } from './expandedRows.js';
 import { useViewSettle } from './viewSettle.js';
+import { FrameOnOpen } from './FrameOnOpen.js';
+import { PreviewViewProvider } from './previewView.js';
 import {
   PreviewViewStatusProvider,
   useHeardSelection,
@@ -55,8 +47,10 @@ import {
   type HeardStatusStore,
 } from './previewViewStatus.js';
 import type { ViewSettle } from './viewSettle.js';
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import type { CanvasView } from '../../TscnCanvas.js';
 import type { TscnPreviewShellProps } from './previewShellProps.js';
+import type { Scene } from '../../../scene/openScene.js';
+import { useResourceRows } from '../MissingResourcesPanel/resourceRows.js';
 import styles from './TscnPreviewShell.module.css';
 
 export type { TscnPreviewShellProps } from './previewShellProps.js';
@@ -64,12 +58,6 @@ export type { TscnPreviewShellProps } from './previewShellProps.js';
 // A persisted value of an unexpected shape falls back to the hook's default.
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
-}
-function isBoolean(value: unknown): value is boolean {
-  return typeof value === 'boolean';
-}
-function isViewportMode(value: unknown): value is ViewportMode {
-  return value === '2D' || value === '3D' || value === 'in-game';
 }
 
 export function TscnPreviewShell({
@@ -88,12 +76,12 @@ export function TscnPreviewShell({
   selected,
   onSelect,
 }: TscnPreviewShellProps) {
-  const { parsed, sceneGraph } = useSceneGraphs(scene);
-  const { sceneGraph: parsedGraph, error } = parsed;
-
-  const hierarchyValue = useMemo(() => ({ sceneGraph, panelId, scene }), [sceneGraph, panelId, scene]);
+  const { sceneGraph, error } = useSyncExternalStore(scene.subscribe, scene.parse);
+  const hasScene = sceneGraph !== null;
+  const canMountView = useCanMountView(scene, error === null);
+  const resourceRows = useResourceRows(scene);
   const [viewportError, setViewportError] = useState<Error | null>(null);
-  const [view, setView] = useState<ViewAnswers | null>(null);
+  const [view, setView] = useState<CanvasView | null>(null);
   const viewArea = useRef<HTMLElement>(null);
   const heard = useHeardStatus();
   const settle = useViewSettle(scene, view, useHeardSettle(heard));
@@ -101,7 +89,6 @@ export function TscnPreviewShell({
   useEffect(() => {
     if (viewportError) heard.forget();
   }, [heard, viewportError]);
-  const hasScene = parsedGraph !== null;
 
   // `treeShare` is the tree's fraction of the dock height (0..1). The dock
   // layout persists across sessions, a VS Code webview being a browser too.
@@ -125,124 +112,151 @@ export function TscnPreviewShell({
   // Read once to seed the provider, which holds the live value. Only the
   // toolbar's click handlers write back, so a programmatic mode change never
   // persists.
-  const [initialViewport] = useState<PersistedViewport>(() => ({
-    mode: readPersisted<ViewportMode>(VIEWPORT_MODE_STORAGE_KEY, DEFAULT_VIEWPORT.mode, isViewportMode),
-    show: Object.fromEntries(
-      Object.entries(SHOW_STORAGE_KEYS).map(([key, storageKey]) => [
-        key,
-        readPersisted(storageKey, DEFAULT_SHOW[key as PersistedShowKey], isBoolean),
-      ])
-    ),
-    frameOnOpen: readPersisted(FRAME_ON_OPEN_STORAGE_KEY, DEFAULT_VIEWPORT.frameOnOpen, isBoolean),
-  }));
+  const [initialViewport] = useState(readPersistedViewport);
 
-  const withProviders = previewShellProviders({
-    hierarchyValue,
-    loader: useSceneLoader(scene),
-    initialViewportMode,
-    initialViewport,
-    isVisible,
-    panelId,
-    rootScenePath: scene.rootScenePath,
-  });
-
-  return withProviders(
-    <PreviewCameraProvider scene={scene} initialCamera={initialPreviewedCameraPath}>
-      <PreviewSelectionProvider scene={scene} selected={selected} onSelect={onSelect}>
-        <HoverReleasesViewFocus viewArea={viewArea} />
-        {/* A host-forced mode turns auto-select off, or the root's claim overrides it. */}
-        {initialViewportMode === undefined && <WorkspaceAutoSelect scene={scene} />}
-        <SceneChangeResetter sceneGraph={parsedGraph} />
-        <AnimationTabWatcher onVisibleChange={setAnimationTabVisible} />
-        <CaptureStateReporter
-          onCaptureStateChange={onCaptureStateChange}
-          view={view}
-          settle={settle}
-          hasScene={hasScene}
-          viewportError={viewportError}
-        />
-        <EscapeDeselect />
-        <div className={styles.shell} data-panel-id={panelId}>
-          <header className={styles.topBar}>
-            <span className={styles.brand}>TextScene Inspector</span>
-            {toolbar && <div className={styles.topToolbar}>{toolbar}</div>}
-            <div className={styles.topSpacer} />
-            <StatusChips heard={heard} settle={settle} hasScene={hasScene} viewportError={viewportError} />
-            <SceneStats scene={scene} />
-            <HelpLink />
-          </header>
-          {error && (
-            <div className={styles.errorBanner} role="alert">
-              <strong>Parse error:</strong> {error}
-            </div>
-          )}
-          <div className={styles.columns}>
-            {/* The view takes all width left of the dock, in every mode. */}
-            <main className={styles.center} aria-label="Viewport" ref={viewArea}>
-              {/* Over the viewport, not the header: .viewportToolbarOverlay says why. */}
-              <div className={styles.viewportToolbarOverlay} data-testid="viewport-toolbar-overlay">
-                <ViewportToolbar view={view} />
-              </div>
-              <PreviewErrorBoundary sceneGraph={sceneGraph} onViewportErrorChange={setViewportError}>
-                <ViewportArea viewRef={setView} onStatusChange={heard.onStatusChange} />
-              </PreviewErrorBoundary>
-            </main>
-
-            {dockCollapsed ? (
-              <CollapsedDock onExpand={() => setDockCollapsed(false)} />
-            ) : (
-              <>
-                <Splitter
-                  width={dockWidth}
-                  setWidth={setDockWidth}
-                  invert
-                  label="Resize the side panel"
-                  className={styles.wideOnly}
-                />
-                <section
-                  className={styles.dock}
-                  style={
-                    {
-                      '--tsi-dock-basis': `${dockWidth}px`,
-                      '--tsi-sheet-basis': `${sheetShare * 100}%`,
-                    } as CSSProperties
-                  }
-                  aria-label="Scene and Inspector"
-                  data-narrow-pane={narrowPane}
-                >
-                  <SheetHandle value={sheetShare} setValue={setSheetShare} />
-                  <NarrowPaneSwitcher pane={narrowPane} setPane={setNarrowPane} onCollapse={collapseDock} />
-                  <SceneTreePane
-                    scene={scene}
-                    sceneGraph={sceneGraph}
-                    error={error}
-                    treeShare={treeShare}
-                    onCollapse={collapseDock}
-                    onNodeReveal={onNodeReveal}
-                    onOpenSubScene={onOpenSubScene}
+  return (
+    // The Animation tab drives the view's players through this transport, past the entry.
+    <AnimationTransportProvider>
+      {/* A host-forced `initialViewportMode` wins over the persisted mode. */}
+      <ViewportModeProvider
+        initialMode={initialViewportMode ?? initialViewport.mode}
+        initialShow={initialViewport.show}
+        initialFrameOnOpen={initialViewport.frameOnOpen}
+      >
+        <PreviewCameraProvider scene={scene} initialCamera={initialPreviewedCameraPath}>
+          <PreviewViewProvider value={view}>
+            <PreviewViewStatusProvider value={heard}>
+              <ExpandedRowsProvider>
+                <PreviewSelectionProvider scene={scene} selected={selected} onSelect={onSelect}>
+                  <HoverReleasesViewFocus viewArea={viewArea} />
+                  <FrameOnOpen
+                    rootScenePath={scene.rootScenePath}
+                    hasScene={hasScene}
+                    view={view}
+                    heard={heard}
                   />
+                  {/* A host-forced mode turns auto-select off, or the root's claim overrides it. */}
+                  {initialViewportMode === undefined && <WorkspaceAutoSelect scene={scene} />}
+                  <PreviewSceneReset scene={scene} />
+                  <AnimationTabWatcher onVisibleChange={setAnimationTabVisible} />
+                  <CaptureStateReporter
+                    onCaptureStateChange={onCaptureStateChange}
+                    view={view}
+                    settle={settle}
+                    hasScene={hasScene}
+                    viewportError={viewportError}
+                  />
+                  <EscapeDeselect />
+                  <div className={styles.shell} data-panel-id={panelId}>
+                    <header className={styles.topBar}>
+                      <span className={styles.brand}>TextScene Inspector</span>
+                      {toolbar && <div className={styles.topToolbar}>{toolbar}</div>}
+                      <div className={styles.topSpacer} />
+                      <StatusChips
+                        heard={heard}
+                        settle={settle}
+                        hasScene={hasScene}
+                        viewportError={viewportError}
+                      />
+                      <SceneStats scene={scene} />
+                      <HelpLink />
+                    </header>
+                    {error && (
+                      <div className={styles.errorBanner} role="alert">
+                        <strong>Parse error:</strong> {error}
+                      </div>
+                    )}
+                    <div className={styles.columns}>
+                      {/* The view takes all width left of the dock, in every mode. */}
+                      <main className={styles.center} aria-label="Viewport" ref={viewArea}>
+                        {/* Over the viewport, not the header: .viewportToolbarOverlay says why. */}
+                        <div className={styles.viewportToolbarOverlay} data-testid="viewport-toolbar-overlay">
+                          <ViewportToolbar view={view} scene={scene} hasScene={hasScene} />
+                        </div>
+                        <PreviewErrorBoundary scene={scene} onViewportErrorChange={setViewportError}>
+                          {canMountView && (
+                            <ViewportArea
+                              scene={scene}
+                              visible={isVisible}
+                              controlsHelp={view?.controlsHelp ?? null}
+                              viewRef={setView}
+                              onStatusChange={heard.onStatusChange}
+                            />
+                          )}
+                        </PreviewErrorBoundary>
+                      </main>
 
-                  <MasterDetailHandle value={treeShare} setValue={setTreeShare} />
+                      {dockCollapsed ? (
+                        <CollapsedDock onExpand={() => setDockCollapsed(false)} />
+                      ) : (
+                        <>
+                          <Splitter
+                            width={dockWidth}
+                            setWidth={setDockWidth}
+                            invert
+                            label="Resize the side panel"
+                            className={styles.wideOnly}
+                          />
+                          <section
+                            className={styles.dock}
+                            style={
+                              {
+                                '--tsi-dock-basis': `${dockWidth}px`,
+                                '--tsi-sheet-basis': `${sheetShare * 100}%`,
+                              } as CSSProperties
+                            }
+                            aria-label="Scene and Inspector"
+                            data-narrow-pane={narrowPane}
+                          >
+                            <SheetHandle value={sheetShare} setValue={setSheetShare} />
+                            <NarrowPaneSwitcher
+                              pane={narrowPane}
+                              setPane={setNarrowPane}
+                              onCollapse={collapseDock}
+                            />
+                            <SceneTreePane
+                              scene={scene}
+                              hasScene={hasScene}
+                              error={error}
+                              treeShare={treeShare}
+                              onCollapse={collapseDock}
+                              onNodeReveal={onNodeReveal}
+                              onOpenSubScene={onOpenSubScene}
+                            />
 
-                  <PreviewViewStatusProvider value={heard}>
-                    <DetailTabs
-                      activeTab={activeTab}
-                      setActiveTab={setActiveTab}
-                      animationTabVisible={animationTabVisible}
-                      treeShare={treeShare}
-                      onResourceUpload={onResourceUpload}
-                      onResourceRemove={onResourceRemove}
-                      onCopyNodePath={onCopyNodePath}
-                    />
-                  </PreviewViewStatusProvider>
-                </section>
-              </>
-            )}
-          </div>
-        </div>
-      </PreviewSelectionProvider>
-    </PreviewCameraProvider>
+                            <MasterDetailHandle value={treeShare} setValue={setTreeShare} />
+
+                            <DetailTabs
+                              scene={scene}
+                              activeTab={activeTab}
+                              setActiveTab={setActiveTab}
+                              animationTabVisible={animationTabVisible}
+                              treeShare={treeShare}
+                              resourceRows={resourceRows}
+                              onResourceUpload={onResourceUpload}
+                              onResourceRemove={onResourceRemove}
+                              onCopyNodePath={onCopyNodePath}
+                            />
+                          </section>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </PreviewSelectionProvider>
+              </ExpandedRowsProvider>
+            </PreviewViewStatusProvider>
+          </PreviewViewProvider>
+        </PreviewCameraProvider>
+      </ViewportModeProvider>
+    </AnimationTransportProvider>
   );
+}
+
+// The view throws on a first text that fails to parse, and keeps its camera through a later one.
+function useCanMountView(scene: Scene, isParsed: boolean): boolean {
+  const [mountedScene, setMountedScene] = useState<Scene | null>(null);
+  if (isParsed && mountedScene !== scene) setMountedScene(scene);
+  return isParsed || mountedScene === scene;
 }
 
 /** Its own component, so a change of the heard counts renders the chips alone. */

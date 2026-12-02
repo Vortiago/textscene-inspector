@@ -19,8 +19,9 @@ import {
 import { useSpriteQuad } from '../../../r3f/canvasMesh/spriteQuad';
 import type { Sprite2DProperties } from './types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
-import { sprite2DEditRect } from './editRect';
+import { pixelSnappedRect, sprite2DEditRect } from './editRect';
 import { sprite2DRectRegion } from './rectRegion';
+import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 
 export function Sprite2D({ node, children }: NodeComponentProps) {
   const props = node.properties as Sprite2DProperties;
@@ -45,7 +46,8 @@ export function Sprite2D({ node, children }: NodeComponentProps) {
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
   const surfaces = useSpriteQuad(props, frameSize);
-  usePublishEditRect(sprite2DEditRect(props.texture ? texture.size : undefined, props));
+  const editRect = sprite2DEditRect(props.texture ? texture.size : undefined, props);
+  usePublishEditRect(useSnaps2DTransformsToPixel() ? pixelSnappedRect(editRect) : editRect);
   const shaderRegion = useMemo(
     () => (texture.size ? sprite2DRectRegion(framedProps(props, animatedFrame), texture.size) : undefined),
     [props, animatedFrame, texture.size]

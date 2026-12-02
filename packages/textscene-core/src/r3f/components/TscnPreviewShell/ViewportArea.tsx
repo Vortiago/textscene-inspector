@@ -1,40 +1,44 @@
-import { useViewportMode, type ViewportMode } from '../../contexts/ViewportModeContext.js';
-// The claim reads the slice registrations, loaded here so the hint works
-// whichever canvas, if any, imported them first.
-import '../../nodes/index.js';
-import { isClaimedByCanvasItemEditor } from '../../nodeWorkspaceVisibility.js';
-import { useLiveSceneNodes } from '../../useLiveSceneTree.js';
-import { keepsChildrenInViewport } from '../../viewportRender/viewportBoundary.js';
-import type { TscnNode } from '../../../parser/types.js';
+import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
+import type { ViewportMode } from '../../viewportMode.js';
 import { memo, type Ref } from 'react';
-import { TscnCanvas } from '../../TscnCanvas.js';
-import type { ViewAnswers } from '../../viewStatus/viewAnswers.js';
+import { TscnCanvas, type CanvasView } from '../../TscnCanvas.js';
 import type { ViewStatus } from '../../viewStatus/viewStatus.js';
+import type { Scene } from '../../../scene/openScene.js';
+import type { EditorControlsHelp } from '../../editorView/controlsHelp.js';
 import { GameStartNotes } from './GameStartNotes.js';
-import { usePreviewCamera, viewCameraOf } from './previewCamera.js';
+import { SwitchTo2DHint } from './SwitchTo2DHint.js';
+import { useViewCamera } from './previewCamera.js';
 import { useOutlinedNode, usePreviewSelection } from './previewSelection.js';
 import { ViewportControlsHelp } from '../ViewportControlsHelp/ViewportControlsHelp.js';
-import styles from './TscnPreviewShell.module.css';
-
-// Module-level, so the memo of `useLiveSceneNodes` does not recompute each render.
-const IS_2D_CONTENT = (node: TscnNode): boolean => isClaimedByCanvasItemEditor(node.type);
 
 interface ViewportAreaProps {
+  scene: Scene;
+  /** Whether the host shows the view. Without it, the view draws as a shown one does. */
+  visible?: boolean;
+  /** The mounted view's bindings, null until a view mounts. */
+  controlsHelp: EditorControlsHelp | null;
   /** Hears each view's answers as it mounts, and null as it leaves. */
-  viewRef: Ref<ViewAnswers>;
+  viewRef: Ref<CanvasView>;
   onStatusChange: (status: ViewStatus) => void;
 }
 
 // A memo: the shell re-renders on each status its view reports, and the canvas would rebuild its tree.
-export const ViewportArea = memo(function ViewportArea({ viewRef, onStatusChange }: ViewportAreaProps) {
+export const ViewportArea = memo(function ViewportArea({
+  scene,
+  visible,
+  controlsHelp,
+  viewRef,
+  onStatusChange,
+}: ViewportAreaProps) {
   const { mode, show } = useViewportMode();
-  const camera = viewCameraOf(usePreviewCamera()?.camera ?? null);
+  const camera = useViewCamera();
   const selection = usePreviewSelection();
   const outlined = useOutlinedNode();
-  // The view reads the shell's providers: a `scene` prop would mount a second selection and pass.
   return (
     <>
       <TscnCanvas
+        scene={scene}
+        visible={visible}
         mode={mode}
         show={show}
         camera={camera}
@@ -43,36 +47,25 @@ export const ViewportArea = memo(function ViewportArea({ viewRef, onStatusChange
         onStatusChange={onStatusChange}
         ref={viewRef}
       />
-      <ViewportChrome mode={mode} />
+      <ViewportChrome mode={mode} scene={scene} controlsHelp={controlsHelp} />
     </>
   );
 });
 
-function ViewportChrome({ mode }: { mode: ViewportMode }) {
-  if (mode === 'in-game') return <GameStartNotes />;
-  if (mode === '2D') return <ViewportControlsHelp mode="2D" />;
-  return (
-    <>
-      <ViewportControlsHelp mode="3D" />
-      <SwitchTo2DHint />
-    </>
-  );
+interface ViewportChromeProps {
+  mode: ViewportMode;
+  scene: Scene;
+  controlsHelp: EditorControlsHelp | null;
 }
 
-/** CanvasItem content renders only in the 2D workspace, so the 3D one shows a hint. */
-function SwitchTo2DHint() {
-  const { setMode } = useViewportMode();
-  // The walk stops at a sub-viewport, whose Controls show only on a surface (ADR-0033).
-  const has2DContent = useLiveSceneNodes(IS_2D_CONTENT, keepsChildrenInViewport).length > 0;
-  if (!has2DContent) return null;
+function ViewportChrome({ mode, scene, controlsHelp }: ViewportChromeProps) {
+  if (mode === 'in-game') return <GameStartNotes scene={scene} />;
+  const help = controlsHelp && <ViewportControlsHelp mode={mode} help={controlsHelp[mode]} />;
+  if (mode === '2D') return help;
   return (
-    <button
-      type="button"
-      className={styles.viewportHint}
-      onClick={() => setMode('2D')}
-      title="This scene contains 2D content — switch to the 2D view"
-    >
-      Has 2D&nbsp;content — switch to 2D
-    </button>
+    <>
+      {help}
+      <SwitchTo2DHint scene={scene} />
+    </>
   );
 }

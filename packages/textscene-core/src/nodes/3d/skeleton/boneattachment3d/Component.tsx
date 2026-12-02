@@ -13,7 +13,7 @@ import { useAnimatedBonePoses } from '../../../../r3f/contexts/AnimatedBonePoses
 import { useLiveScenePass } from '../../../../r3f/liveScenePass';
 import { applyNodeTransform, decomposeForR3F, node3dGroupSpread } from '../../../../r3f/nodeTransform';
 import { seatBoneAttachments } from './boneAttachmentSeats';
-import type { AnimatedPose } from '../../skeleton3d/skeletonPose';
+import type { BoneSample } from '../../skeleton3d/poseSample';
 import type { BoneAttachment3DProperties } from './types';
 
 /** The seat draws nothing of its own: the group holds its children's transform space. */
@@ -35,9 +35,9 @@ export const BoneAttachment3D = invisibleBase(function SeatedBoneAttachment({
   const group = useRef<THREE.Group>(null);
   // The pose the seat follows, held for a re-render: React applies the file-pose props again, and
   // a clip that stands still (a paused seek) pushes nothing after that to bring the seat back.
-  const held = useRef<AnimatedPose | null>(null);
+  const held = useRef<BoneSample | null>(null);
   const applyPose = useCallback(
-    (pose: AnimatedPose | null) => {
+    (pose: BoneSample | null) => {
       if (!seat || !group.current) return;
       applyNodeTransform(group.current, decomposeForR3F(seat.localUnder(pose)));
     },

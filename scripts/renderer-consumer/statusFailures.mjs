@@ -1,7 +1,13 @@
 import { equalityFailure } from './mountFailures.mjs';
 
 const UNDRAWN = [
-  { path: '/root/Root/Sign', meshTypes: ['FutureMesh'], isEmptyShape: false, shaderErrors: [] },
+  {
+    path: '/root/Root/Sign',
+    meshTypes: ['FutureMesh'],
+    isEmptyShape: false,
+    shaderErrors: [],
+    hasNoComponent: false,
+  },
 ];
 
 /** Godot 4.6.3's editor monitor on the counted scene, from `Viewport.get_render_info` in Compatibility. */

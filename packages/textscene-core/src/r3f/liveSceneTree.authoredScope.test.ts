@@ -5,7 +5,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { LTR_LAYOUT_ENV } from '../testing/ltrLayoutEnv';
-import { collectLiveNodes, resolveLiveEntry } from './liveSceneTree';
+import { resolveLiveEntry } from './liveSceneTree';
+import { collectLiveNodes } from './testing/liveTreeNodes';
 import { collectControlRasterViewports } from '../nodes/viewport/subviewport/controlRasterViewports';
 import { resolveInstancePath } from '../resources/SubResourceResolver';
 import {

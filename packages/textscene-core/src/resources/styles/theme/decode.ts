@@ -5,10 +5,10 @@
  * read by its caller, through the Font slice's own decode: one decoder per type.
  */
 
-import type { TscnExternalResource, TscnInternalResource } from '../../../parser/types';
 import { unquoteStringName } from '../../../parser/utils';
 import { parseOptionalFloat } from '../../../parser/valueParsers';
 import { parseColorOrUndefined } from '../../../utils/colorParser';
+import type { FileResources } from '../../resourceSection';
 import type { SceneResources } from '../../../r3f/SceneResourcesContext';
 import { FONT_SUB_RESOURCE_TYPES } from '../../fonts/font/decode';
 import type { FontResource } from '../../fonts/font/types';
@@ -151,21 +151,17 @@ function scanTheme<T>(
   };
 }
 
-/**
- * One file-backed Theme resource body into `ThemeAddresses`, with no I/O.
- * `selfPath` is what a `SubResource` font ref resolves against
- * (`res://file.tres::SubId`): always the owning `.tres`, never the Theme's address.
- */
+/** Decodes a Theme body in its file's shared scope, which names its built-in fonts and style slots. */
 export function decodeThemeAddresses(
-  selfPath: string,
   properties: Record<string, string>,
-  extResources: readonly TscnExternalResource[],
-  subResources: readonly TscnInternalResource[]
+  resources: FileResources
 ): ThemeAddresses {
-  const extPathById = extResourcePathsById(extResources);
-  const gate = subResourceTypeGate(subResources, FONT_SUB_RESOURCE_TYPES);
-  const scanned = scanTheme(properties, (ref) => resolveRefToResourcePath(ref, extPathById, selfPath, gate));
-  return { ...scanned, resources: { externalResources: extResources, internalResources: subResources } };
+  const extPathById = extResourcePathsById(resources.externalResources);
+  const gate = subResourceTypeGate(resources.internalResources, FONT_SUB_RESOURCE_TYPES);
+  const scanned = scanTheme(properties, (ref) =>
+    resolveRefToResourcePath(ref, extPathById, resources.origin, gate)
+  );
+  return { ...scanned, resources };
 }
 
 /**
