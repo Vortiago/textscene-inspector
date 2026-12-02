@@ -154,7 +154,10 @@ function readerOf(name: string, row: InstructionRow, rest: readonly Node[]): (te
   const query = QUERIES[name];
   if (query) return (texture) => query(texture, rest[0]!, row);
   if (textureKindOf(row.args![0]!) === 'cubes') return cubeArrayReader(name, rest);
-  return (texture) => asSamplerReads(sampledCall(name, row, [texture, ...rest]), row.returns!, texture);
+  return (texture) => {
+    const call = asSamplerReads(sampledCall(name, row, [texture, ...rest]), row.returns!, texture);
+    return isWindowed(texture) ? texture.wrappedCall(call) : call;
+  };
 }
 
 // A derivative inside a branch of the composite is undefined, so the call takes its gradients first.

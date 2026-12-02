@@ -26,6 +26,7 @@ import {
   type WrittenBuiltIn,
 } from '../template/emitTemplate.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
+import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.js';
 import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
@@ -57,6 +58,7 @@ import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMateria
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
+import { setBuffersRead } from '../pipeline/backBuffers.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
@@ -115,6 +117,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
   const template = TEMPLATES[renderer];
   const parsed = parsedShader(source, options);
+  if (renderer !== 'gl_compatibility') refuseProjectedBackBufferReads(parsed.tree);
   const { linked, resources, parameters, parameterValues } = linkedProgram(
     parsed,
     options.file ?? '',
@@ -162,6 +165,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     threshold: template.prepassThreshold,
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
+  setBuffersRead(material, pipeline.buffersRead);
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
   return {

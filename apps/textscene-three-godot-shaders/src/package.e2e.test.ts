@@ -43,6 +43,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'bakeSkyRadiance',
   'bindCanvasLightsEachDraw',
   'bindRadiance',
+  'createBackBuffers',
   'createDepthPrepass',
   'directionalLightRow',
   'disposeParticles',
@@ -88,6 +89,8 @@ const PUBLIC_VALUE_EXPORTS = [
 ];
 const PUBLIC_TYPE_EXPORTS = [
   'AttributesConstants',
+  'BackBuffers',
+  'BackBufferTextures',
   'BakedSkyRadiance',
   'CanvasDraw',
   'CanvasFrame',

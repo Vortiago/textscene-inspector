@@ -13,74 +13,9 @@ import {
   computeSizeName,
 } from '../../template/compute/scatterPasses.js';
 import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
-import { hasNodesHandler } from '../../pipeline/nodeObject.js';
+import { drawCompute, type PassValues } from '../../template/compute/drawCompute.js';
 import { perObject } from '../../pipeline/perObject.js';
 import type { FastFilter } from './layerFilter.js';
-
-/** A value a lowered pass reads by its template name: a uniform's, or a texture. */
-type PassValues = Readonly<Record<string, unknown>>;
-
-/** Draws `draw` into `layer` and `mip` of `target`, its inputs set by name from `values`, without a clear. */
-function drawCompute(
-  gl: THREE.WebGLRenderer,
-  draw: ComputeDraw,
-  values: PassValues,
-  target: THREE.WebGLRenderTarget,
-  layer = 0,
-  mip = 0
-): void {
-  const unbound = new Map<{ value: unknown }, unknown>();
-  try {
-    bindValues(draw, values, unbound);
-    drawPassMesh(gl, draw.mesh, target, layer, mip);
-  } finally {
-    // The pass outlives the bake, so it goes back to its own placeholders and holds no bake's textures.
-    for (const [binding, placeholder] of unbound) binding.value = placeholder;
-  }
-}
-
-/** Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`. */
-function bindValues(draw: ComputeDraw, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
-  for (const [name, value] of Object.entries(values)) {
-    const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
-    if (!binding || !('value' in binding))
-      throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
-    if (draw.textures.has(name)) unbound.set(binding, binding.value);
-    binding.value = value;
-  }
-}
-
-/** Draws `mesh`, a node pass over the whole target, into `layer` and `mip` of `target`. */
-export function drawPassMesh(
-  gl: THREE.WebGLRenderer,
-  mesh: THREE.Mesh,
-  target: THREE.WebGLRenderTarget,
-  layer = 0,
-  mip = 0
-): void {
-  if (!hasNodesHandler(gl))
-    throw new Error('expected a nodes handler on the renderer before a node pass draws');
-  withStoredOutput(gl, () => {
-    gl.setRenderTarget(target, layer, mip);
-    gl.render(mesh, CAMERA);
-  });
-}
-
-/** Runs `draw` with no tone mapping and a linear output, as a node material's output takes both. */
-function withStoredOutput(gl: THREE.WebGLRenderer, draw: () => void): void {
-  const { toneMapping, outputColorSpace } = gl;
-  gl.toneMapping = THREE.NoToneMapping;
-  gl.outputColorSpace = THREE.LinearSRGBColorSpace;
-  try {
-    draw();
-  } finally {
-    gl.toneMapping = toneMapping;
-    gl.outputColorSpace = outputColorSpace;
-  }
-}
-
-/** Lowered passes read no matrix, so any camera draws them. */
-const CAMERA = new THREE.Camera();
 
 /** `params.border_size`: the padding in UV, then 1 minus twice it (`oct_inc.glsl:35`). */
 const borderSizes = (borderSize: number) => new THREE.Vector2((1 - borderSize) / 2, borderSize);

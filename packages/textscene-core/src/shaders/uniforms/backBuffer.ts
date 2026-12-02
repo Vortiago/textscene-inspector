@@ -1,18 +1,26 @@
 import { DataTexture, FloatType, RedFormat, type Texture } from 'three';
 import { defaultTexture } from './defaultTextures.js';
 import {
+  ceil,
   clamp,
+  dFdx,
+  dFdy,
+  dot,
   element,
   float,
   floor,
+  fract,
   int,
   ivec2,
   log2,
   max,
+  min,
   mix,
   mod,
   nodeObject,
+  normalize,
   round,
+  select,
   textureSize,
   vec2,
   vec4,
@@ -23,6 +31,7 @@ import { SizeNode } from '../language/textureSize.js';
 import type { TargetRows } from '../template/vulkanStage.js';
 import type { Vec2, Vec4 } from '../tslTypes.js';
 import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
+import type { ProjectSampling } from './samplerState.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
 
 /** Where Godot's viewport lies in the target's texture, and how the target holds its rows. */
@@ -37,44 +46,63 @@ export interface ScreenSampling {
   readonly repeats: boolean;
   /** A mipmap filter: Godot's sampler then reads past level 0 (`material_storage.cpp:2475`). */
   readonly readsLevels: boolean;
+  /** `use_nearest_mipmap_filter`: a mipmap filter picks one level, not a blend of two. */
+  readonly picksNearestLevel: boolean;
 }
 
-/** A buffer has no mip levels, so a mipmap filter reads level 0 with its base filter. */
-function screenSamplingOf(settings: SamplerSettings): ScreenSampling {
+function screenSamplingOf(settings: SamplerSettings, project: ProjectSampling): ScreenSampling {
   return {
     isNearest: settings.filter.startsWith('filter_nearest'),
     repeats: settings.repeat === 'repeat_enable',
     readsLevels: settings.filter.includes('mipmap'),
+    picksNearestLevel: project.useNearestMipmapFilter,
   };
 }
+
+/** What a back buffer's texture holds beside Godot's texels. */
+export interface BufferStore {
+  /** The levels the texture holds: Godot's halvings down to 1 by 1, or its base alone. */
+  readonly levels: 'halvings' | 'base';
+  /** Whether a read past level 0 finds the level, or only Godot counts it. */
+  readonly readsStoredLevels: boolean;
+  /** Each texel as Godot stores it, from the texel the texture holds. */
+  readonly decode?: (texel: Vec4) => Vec4;
+  /** What Godot's compiler wraps a sampling call in, past the call's own read. */
+  readonly wrapCall?: (call: Vec4) => Vec4;
+}
+
+/** A float pair: TSL's types keep a join apart from other vec2 nodes. */
+type Pair = Node<'vec2'>;
 
 /** `NodeBuilder.getNodeProperties`, which three's types leave out. */
 interface PropertyReader {
   getNodeProperties(node: Node): { outputNode?: Node | null };
 }
 
+const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
+
 class ScreenTextureNode extends TextureNode {
   place: ScreenPlace | null = null;
-  sampling: ScreenSampling = { isNearest: true, repeats: false, readsLevels: false };
+  sampling: ScreenSampling = {
+    isNearest: true,
+    repeats: false,
+    readsLevels: false,
+    picksNearestLevel: false,
+  };
+  store: BufferStore = AS_STORED;
   /** A tap reads one texel at its centre, so the buffer's nearest filter returns it unchanged. */
   isTap = false;
 
   /** Filters in the viewport's texels, as Godot's sampler does over a buffer of the viewport's size. */
   override setup(builder: NodeBuilder): Node | null | undefined {
     const base = this.getBase() as ScreenTextureNode;
-    if (this.isTap || !base.place || !this.sampler || this.uvNode === null) return super.setup(builder);
-    const size = vec2(textureSize(base as unknown as Node) as unknown as Vec2).mul(
-      (base.place.inTarget as unknown as Vec4).zw
-    );
-    const texels = (this.uvNode as unknown as Vec2).mul(size);
-    if (this.gatherNode !== null) return this.gathered(texels as unknown as Vec2, size) as unknown as Node;
-    if (base.sampling.isNearest) return this.tap(floor(texels), size) as unknown as Node;
-    const corner = texels.sub(0.5);
-    const first = floor(corner);
-    const weight = corner.sub(first);
-    const row = (dy: number) =>
-      mix(this.tap(first.add(vec2(0, dy)), size), this.tap(first.add(vec2(1, dy)), size), weight.x);
-    return mix(row(0), row(1), weight.y) as unknown as Node;
+    if (this.isTap || !base.place || this.uvNode === null) return super.setup(builder);
+    if (!this.sampler) return this.fetched() as unknown as Node;
+    const texels = (this.uvNode as unknown as Pair).mul(this.levelSize(float(0) as never));
+    if (this.gatherNode !== null) return this.gathered(texels) as unknown as Node;
+    if (!base.sampling.readsLevels || !base.store.readsStoredLevels)
+      return this.filtered(texels, float(0) as never) as unknown as Node;
+    return this.throughLevels(texels) as unknown as Node;
   }
 
   /** TextureNode's own generate skips the output node that `setup` returns. */
@@ -103,8 +131,15 @@ class ScreenTextureNode extends TextureNode {
     return ivec2(round(vec2(size as unknown as Vec2).mul(inTarget.zw))) as unknown as Node;
   }
 
+  /** The call as Godot's compiler writes it (`shader_compiler.cpp:1388`). */
+  wrappedCall(call: Node): Node {
+    const { wrapCall } = (this.getBase() as ScreenTextureNode).store;
+    return wrapCall ? (wrapCall(call as unknown as Vec4) as unknown as Node) : call;
+  }
+
   /** The levels of Godot's back buffer (`texture_storage.cpp:3669`). */
   windowLevelCount(): Node {
+    if ((this.getBase() as ScreenTextureNode).store.levels === 'base') return int(1) as unknown as Node;
     const size = vec2(this.windowSize(int(0) as unknown as Node) as unknown as Vec2);
     // Godot counts the halvings down to 1x1, not the levels with the base (`image.cpp:2863`).
     return int(max(floor(log2(max(size.x, size.y))), 1)) as unknown as Node;
@@ -116,39 +151,106 @@ class ScreenTextureNode extends TextureNode {
     return float(this.windowLevelCount() as never).sub(1) as unknown as Node;
   }
 
+  /** The viewport's size in texels at `level`, as a float pair. */
+  private levelSize(level: Node<'float'>): Pair {
+    return vec2(this.windowSize(int(level) as unknown as Node) as unknown as Vec2) as unknown as Pair;
+  }
+
+  /** Vulkan's level: the call's own, or log2 of the longer texel derivative, then the bias and the clamp. */
+  private levelOf(texels: Pair): Node<'float'> {
+    const [dx, dy] = this.gradNode
+      ? (this.gradNode as unknown as Pair[]).map((gradient) =>
+          gradient.mul(this.levelSize(float(0) as never))
+        )
+      : [dFdx(texels), dFdy(texels)];
+    // Half the log2 of the squared length (`lp_bld_sample.c:948`): `length(vec2(0))` is NaN on some drivers.
+    const implicit = log2(max(dot(dx!, dx!), dot(dy!, dy!))).mul(0.5);
+    const level = this.levelNode
+      ? float(this.levelNode as never)
+      : implicit.add((this.biasNode ?? 0) as never);
+    return clamp(level, 0, this.lastReadLevel() as never) as unknown as Node<'float'>;
+  }
+
+  /** A mipmap filter's read: the nearest level, or a blend of the two around the level. */
+  private throughLevels(texels: Pair): Vec4 {
+    const level = this.levelOf(texels);
+    const uv = this.uvNode as unknown as Pair;
+    const at = (picked: Node<'float'>) => this.filtered(uv.mul(this.levelSize(picked)), picked);
+    // Vulkan's nearest level is `ceil(level + 0.5) - 1`.
+    if ((this.getBase() as ScreenTextureNode).sampling.picksNearestLevel)
+      return at(ceil(level.add(0.5)).sub(1) as unknown as Node<'float'>);
+    const lower = floor(level) as unknown as Node<'float'>;
+    const upper = min(lower.add(1), this.lastReadLevel() as never) as unknown as Node<'float'>;
+    return mix(at(lower), at(upper), fract(level)) as unknown as Vec4;
+  }
+
+  /** The base filter over the texels of one level. */
+  private filtered(texels: Pair, level: Node<'float'>): Vec4 {
+    const size = this.levelSize(level);
+    if ((this.getBase() as ScreenTextureNode).sampling.isNearest) return this.tap(floor(texels), size, level);
+    const corner = texels.sub(0.5);
+    const first = floor(corner);
+    const weight = corner.sub(first);
+    const row = (dy: number) =>
+      mix(
+        this.tap(first.add(vec2(0, dy)), size, level),
+        this.tap(first.add(vec2(1, dy)), size, level),
+        weight.x
+      );
+    return mix(row(0), row(1), weight.y) as unknown as Vec4;
+  }
+
   /** A `texelFetch` coordinate, in the viewport's texels, as the target's texel. */
   private texelInTarget(texel: Node, inTarget: Vec4, rows: TargetRows): Node {
-    const targetSize = vec2(textureSize(this.getBase() as unknown as Node) as unknown as Vec2);
+    const level = this.levelNode ? int(this.levelNode as never) : int(0);
+    const targetSize = vec2(
+      textureSize(this.getBase() as unknown as Node, level as never) as unknown as Vec2
+    );
     const inTargetTexel = round(inTarget.xy.mul(targetSize)).add(vec2(texel as unknown as Vec2));
     const row = rows === 'godot' ? inTargetTexel.y : targetSize.y.sub(1).sub(inTargetTexel.y);
     return ivec2(vec2(inTargetTexel.x, row)) as unknown as Node;
   }
 
+  /** A `texelFetch`, its texel decoded. */
+  private fetched(): Vec4 {
+    const fetch = this.clone() as ScreenTextureNode;
+    fetch.isTap = true;
+    fetch.referenceNode = this.getBase();
+    return this.decoded(fetch as unknown as Vec4);
+  }
+
   /** The four texels around `texels` in Vulkan's gather order, each its gathered channel. */
-  private gathered(texels: Vec2, size: Node<'vec2'>): Vec4 {
+  private gathered(texels: Pair): Vec4 {
+    const level = float(0) as unknown as Node<'float'>;
+    const size = this.levelSize(level);
     const first = floor(texels.sub(0.5));
     const channel = this.gatherNode as unknown as Node<'int'>;
     const read = (dx: number, dy: number): never =>
-      element(this.tap(first.add(vec2(dx, dy)), size) as never, channel) as never;
+      element(this.tap(first.add(vec2(dx, dy)), size, level) as never, channel) as never;
     return vec4(read(0, 1), read(1, 1), read(1, 0), read(0, 0)) as unknown as Vec4;
   }
 
-  private tap(texel: Node<'vec2'>, size: Node<'vec2'>): Vec4 {
+  private tap(texel: Pair, size: Pair, level: Node<'float'>): Vec4 {
     const base = this.getBase() as ScreenTextureNode;
     const kept = base.sampling.repeats ? mod(texel, size) : clamp(texel, vec2(0), size.sub(1));
     const tap = this.clone() as ScreenTextureNode;
     tap.isTap = true;
     tap.gatherNode = null;
+    tap.gradNode = null;
+    tap.biasNode = null;
+    tap.levelNode = level as unknown as Node;
     tap.referenceNode = base;
     tap.uvNode = kept.add(0.5).div(size);
-    return tap as unknown as Vec4;
+    return this.decoded(tap as unknown as Vec4);
+  }
+
+  private decoded(texel: Vec4): Vec4 {
+    const { decode } = (this.getBase() as ScreenTextureNode).store;
+    return decode ? decode(texel) : texel;
   }
 }
 
-/**
- * Godot fills its unbound depth, a D16 texture, with the half float 1.0 (`texture_storage.cpp:174-181`),
- * so a read gives the bits 0x3C00 as a fraction of 0xFFFF.
- */
+// Godot fills its D16 depth default with the half float 1.0 (texture_storage.cpp:174-181).
 const UNBOUND_DEPTH = 0x3c00 / 0xffff;
 
 /** Godot's 4 by 4 depth default, as a depth read sees it: the depth in red, then 0, 0 and 1. */
@@ -159,36 +261,79 @@ function unboundDepth(): Texture {
   return depth;
 }
 
-/**
- * The texture Godot binds while the frame holds no `hint`'s buffer: a spatial shader reads
- * `render_forward_clustered.cpp:3493-3523`'s, a canvas item white (`renderer_canvas_render_rd.cpp:436`).
- */
-export function unboundBackBuffer(shaderType: string | undefined, hint: BackBufferHint): Texture {
-  if (shaderType !== 'spatial') return defaultTexture('flat', 'white');
-  if (hint === 'hint_depth_texture') return unboundDepth();
-  return defaultTexture('flat', hint === 'hint_normal_roughness_texture' ? 'normal' : 'black');
+/** A back buffer as the frame fills it, and the texture Godot binds while the frame holds none. */
+export interface BackBuffer {
+  readonly store: BufferStore;
+  readonly unbound: Texture;
 }
 
-/**
- * A uniform of a back buffer hint: Godot reads `color_buffer`, `depth_buffer` or
- * `normal_roughness_buffer` instead (`shader_compiler.cpp:926-940`), with the uniform's own sampler.
- */
+// three's depth runs from 0 at the near plane, Godot's from 1 (`Projection::set_depth_correction`).
+const godotDepth = (texel: Vec4): Vec4 => vec4(texel.x.oneMinus(), texel.yzw) as unknown as Vec4;
+
+/** `normal_roughness_compatibility` (`scene_forward_clustered_inc.glsl:471`). */
+function normalRoughnessCompatibility(read: Vec4): Vec4 {
+  const stored = read.w;
+  const roughness = select(stored.greaterThan(0.5), stored.oneMinus(), stored).div(127.0 / 255.0);
+  return vec4(normalize(read.xyz.mul(2).sub(1)).mul(0.5).add(0.5), roughness) as unknown as Vec4;
+}
+
+/** A spatial frame's buffers: the screen with its levels, the depth, the prepass's normal-roughness. */
+function spatialBackBuffer(hint: BackBufferHint): BackBuffer {
+  switch (hint) {
+    case 'hint_screen_texture':
+      return {
+        store: { levels: 'halvings', readsStoredLevels: true },
+        unbound: defaultTexture('flat', 'black'),
+      };
+    case 'hint_depth_texture':
+      return {
+        store: { levels: 'base', readsStoredLevels: false, decode: godotDepth },
+        unbound: unboundDepth(),
+      };
+    case 'hint_normal_roughness_texture':
+      return {
+        store: { ...AS_STORED, wrapCall: normalRoughnessCompatibility },
+        unbound: defaultTexture('flat', 'normal'),
+      };
+  }
+}
+
+/** A spatial frame's buffer (render_forward_clustered.cpp:3493-3523), else a canvas group's. */
+export function backBufferOf(shaderType: string | undefined, hint: BackBufferHint): BackBuffer {
+  if (shaderType === 'spatial') return spatialBackBuffer(hint);
+  return {
+    store: { levels: 'halvings', readsStoredLevels: false },
+    unbound: defaultTexture('flat', 'white'),
+  };
+}
+
+/** The filter defaults of the shader type and the project's, which a uniform's hints override. */
+export interface BackBufferSampling {
+  readonly defaults: SamplerSettings;
+  readonly sampling: ProjectSampling;
+}
+
+/** A back buffer hint's uniform, read with its own sampler (shader_compiler.cpp:926-940). */
 export class BackBufferBinding implements TranspiledUniform {
   readonly isDrawable = true;
   readonly hint: BackBufferHint;
   readonly sampling: ScreenSampling;
   private readonly node: ScreenTextureNode;
 
-  /** `unbound` is the texture Godot binds while the frame holds no such buffer; the binding owns it. */
+  private readonly unbound: Texture;
+
+  /** The binding owns the buffer's unbound texture. */
   constructor(
     readonly declaration: ShaderUniform,
-    defaults: SamplerSettings,
-    private readonly unbound: Texture
+    { defaults, sampling }: BackBufferSampling,
+    { store, unbound }: BackBuffer
   ) {
     this.hint = declaration.hint as BackBufferHint;
-    this.sampling = screenSamplingOf(samplerSettings(declaration, defaults));
+    this.unbound = unbound;
+    this.sampling = screenSamplingOf(samplerSettings(declaration, defaults), sampling);
     this.node = nodeObject(new ScreenTextureNode(unbound)) as unknown as ScreenTextureNode;
     this.node.sampling = this.sampling;
+    this.node.store = store;
   }
 
   /** What a function of the shader reads. */

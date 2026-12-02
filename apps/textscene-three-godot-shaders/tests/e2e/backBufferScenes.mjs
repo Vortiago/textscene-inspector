@@ -1,0 +1,192 @@
+import { BACK, QUAD, SIZE } from './meshShapes.mjs';
+
+/** A checker of eight squares a side, wide enough to fill the view, so each mip level blurs it apart. */
+const BACKDROP = {
+  object: { position: [0, 0, -0.5], rotation: [0, 0, 0], scale: [3, 3, 1] },
+  source: `shader_type spatial;
+render_mode unshaded;
+
+void fragment() {
+	vec2 square = step(0.5, fract(UV * 8.0));
+	ALBEDO = vec3(abs(square.x - square.y), UV.x, UV.y * 0.6);
+}
+`,
+};
+
+/** The backdrop turned away on two axes, so the depth behind the reader runs across it. */
+const TURNED_BACKDROP = {
+  ...BACKDROP,
+  object: { position: [0, 0, -0.8], rotation: [-35, 40, 0], scale: [4, 4, 1] },
+};
+
+/** The reader: a quad in front of the backdrop, smaller than the view, so the backdrop shows around it. */
+const READER = { position: [0.1, -0.05, 0.5], rotation: [0, 0, 0], scale: [1.1, 1.1, 1] };
+
+/** An unshaded reader whose `buffer` uniform is `declaration`, with `functions` and `fragment()` as given. */
+const readerShader = ({ declaration, functions = '', vertex = '', fragment }) => `shader_type spatial;
+render_mode unshaded;
+
+${declaration}
+${functions}
+${vertex ? `void vertex() {\n\t${vertex}\n}\n` : ''}
+void fragment() {
+	${fragment}
+}
+`;
+
+/** A scene of the reader over the backdrop, its shader reading `hint` with `settings`. */
+const readerScene = (name, hint, { settings = [], rows = [], backdrop = BACKDROP, ...shader }) => ({
+  name,
+  ...SIZE,
+  source: readerShader({
+    declaration: `uniform sampler2D buffer : ${[hint, ...settings].join(', ')};`,
+    ...shader,
+  }),
+  camera: BACK,
+  mesh: QUAD,
+  object: READER,
+  others: [backdrop],
+  rows: ['spatial render_mode unshaded', 'spatial.fragment.ALBEDO', hint, ...settings, ...rows],
+});
+
+const screenScene = (name, shader) => readerScene(name, 'hint_screen_texture', shader);
+
+/** The screen read through each texture function, filter, repeat and mip level. */
+const SCREEN_SCENES = [
+  screenScene('spatial-screen-texture', {
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV).rgb;',
+    rows: ['spatial.fragment.SCREEN_UV'],
+  }),
+  screenScene('spatial-screen-texture-shifted', {
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV + vec2(0.3, -0.2)).rgb * vec3(0.5, 1.0, 1.0);',
+    rows: ['spatial.fragment.SCREEN_UV'],
+  }),
+  screenScene('spatial-screen-texture-repeat', {
+    settings: ['repeat_enable'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV * 1.5 + vec2(0.3)).rgb;',
+  }),
+  screenScene('spatial-screen-texture-clamped', {
+    settings: ['repeat_disable'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV * 1.5 + vec2(0.3)).rgb;',
+  }),
+  screenScene('spatial-screen-texture-bias', {
+    settings: ['filter_linear_mipmap'],
+    fragment: 'ALBEDO = texture(buffer, SCREEN_UV, 2.5).rgb;',
+  }),
+  screenScene('spatial-screen-texture-lod', {
+    settings: ['filter_linear_mipmap'],
+    fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV, 1.5 + SCREEN_UV.x * 3.0).rgb;',
+  }),
+  screenScene('spatial-screen-texture-lod-nearest-mipmap', {
+    settings: ['filter_nearest_mipmap'],
+    fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV, 1.5 + SCREEN_UV.x * 3.0).rgb;',
+  }),
+  screenScene('spatial-screen-texture-lod-nearest', {
+    settings: ['filter_nearest'],
+    fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV + vec2(0.003), 3.0).rgb;',
+  }),
+  screenScene('spatial-screen-texture-lod-linear', {
+    settings: ['filter_linear'],
+    fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV * 0.25 + vec2(0.3), 3.0).rgb;',
+  }),
+  screenScene('spatial-screen-texture-lod-large', {
+    settings: ['filter_linear_mipmap'],
+    fragment:
+      'ALBEDO = textureLod(buffer, SCREEN_UV, 20.0).rgb + textureLod(buffer, SCREEN_UV, -2.0).rgb * 0.3;',
+  }),
+  screenScene('spatial-screen-texture-grad', {
+    settings: ['filter_linear_mipmap'],
+    fragment: 'ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 6.0, dFdy(SCREEN_UV) * 6.0).rgb;',
+  }),
+  screenScene('spatial-screen-texture-query-lod', {
+    settings: ['filter_linear_mipmap'],
+    fragment: 'ALBEDO = vec3(textureQueryLod(buffer, SCREEN_UV * 6.0) / 4.0, 0.2);',
+  }),
+  screenScene('spatial-screen-texture-size', {
+    fragment:
+      'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 8.0) + ' +
+      'vec3(vec2(textureSize(buffer, 3)) / 16.0, 0.0) * 0.5;',
+  }),
+  screenScene('spatial-screen-texel-fetch', {
+    fragment: 'ALBEDO = texelFetch(buffer, ivec2(FRAGCOORD.xy * 0.25), 2).rgb;',
+    rows: ['spatial.fragment.FRAGCOORD'],
+  }),
+  screenScene('spatial-screen-texture-gather', {
+    fragment: 'ALBEDO = vec3(textureGather(buffer, SCREEN_UV, 0).xz, textureGather(buffer, SCREEN_UV, 2).w);',
+  }),
+  screenScene('spatial-screen-texture-in-function', {
+    settings: ['filter_linear_mipmap'],
+    functions: 'vec3 blurred(sampler2D source, vec2 uv) {\n\treturn textureLod(source, uv, 2.0).rgb;\n}\n',
+    fragment: 'ALBEDO = blurred(buffer, SCREEN_UV);',
+  }),
+  screenScene('spatial-screen-texture-vertex', {
+    settings: ['filter_linear_mipmap'],
+    functions: 'varying vec3 tint;\n',
+    vertex: 'tint = textureLod(buffer, UV, 4.0).rgb;',
+    fragment: 'ALBEDO = tint;',
+    rows: ['spatial.vertex.UV'],
+  }),
+];
+
+const depthScene = (name, shader) =>
+  readerScene(name, 'hint_depth_texture', { backdrop: TURNED_BACKDROP, ...shader });
+
+/** The view depth from a raw depth read, as Godot's documentation linearises it. */
+const LINEAR_DEPTH = `float linearDepth(float raw, vec2 uv, mat4 inverseProjection) {
+	vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, raw, 1.0);
+	return -view.z / view.w;
+}
+`;
+
+/** The depth read raw, linearised, fetched, gathered and sized. */
+const DEPTH_SCENES = [
+  depthScene('spatial-depth-texture', {
+    fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).r * 20.0);',
+  }),
+  depthScene('spatial-depth-texture-linear', {
+    functions: LINEAR_DEPTH,
+    fragment:
+      'ALBEDO = vec3(linearDepth(texture(buffer, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX) / 4.0);',
+    rows: ['spatial.fragment.INV_PROJECTION_MATRIX'],
+  }),
+  depthScene('spatial-depth-texture-behind', {
+    functions: LINEAR_DEPTH,
+    fragment:
+      'float behind = linearDepth(texture(buffer, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);\n\t' +
+      'ALBEDO = vec3(clamp(behind - (-VERTEX.z), 0.0, 1.0), 0.3, 0.5);',
+    rows: ['spatial.fragment.INV_PROJECTION_MATRIX', 'spatial.fragment.VERTEX'],
+  }),
+  depthScene('spatial-depth-texel-fetch', {
+    fragment: 'ALBEDO = vec3(texelFetch(buffer, ivec2(FRAGCOORD.xy), 0).r * 20.0);',
+    rows: ['spatial.fragment.FRAGCOORD'],
+  }),
+  depthScene('spatial-depth-texture-gather', {
+    fragment: 'ALBEDO = textureGather(buffer, SCREEN_UV + vec2(0.2, 0.0)).xyz * 20.0;',
+  }),
+  depthScene('spatial-depth-texture-size', {
+    fragment: 'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
+  }),
+];
+
+/** The copies of a multisampled frame, which resolve as they copy. */
+const MULTISAMPLED_SCENES = [
+  {
+    ...screenScene('spatial-screen-texture-msaa', {
+      settings: ['filter_linear_mipmap'],
+      fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV, 1.0).rgb;',
+    }),
+    msaa: 4,
+    // The reader's silhouette resolves apart from Godot's under msaa, as in a scene with no copy.
+    knownPixels: 1,
+  },
+  {
+    ...depthScene('spatial-depth-texture-msaa', {
+      fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV).r * 20.0);',
+    }),
+    msaa: 4,
+    // The silhouettes resolve apart from Godot's, and the copy takes one depth sample where Godot averages.
+    knownPixels: 53,
+  },
+];
+
+export const BACK_BUFFER_SCENES = [...SCREEN_SCENES, ...DEPTH_SCENES, ...MULTISAMPLED_SCENES];

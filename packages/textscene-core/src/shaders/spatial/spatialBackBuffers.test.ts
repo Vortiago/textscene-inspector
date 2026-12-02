@@ -42,3 +42,39 @@ describe('a spatial uniform of a back buffer hint', () => {
     expect(bufferNodeOf(spatial).value).toBe(texture);
   });
 });
+
+describe('a projected read of a back buffer', () => {
+  const projecting = (
+    declaration: string,
+    functions = '',
+    call = 'textureProj(buffer, vec3(SCREEN_UV, 1.0))'
+  ) => `shader_type spatial;\n${declaration}\n${functions}void fragment() {\n\tALBEDO = ${call}.rgb;\n}\n`;
+
+  it('is refused in Forward+, as Godot cuts its coordinate to two lanes', () => {
+    expect(() => transpileSpatial(projecting('uniform sampler2D buffer : hint_depth_texture;'))).toThrow(
+      /textureProj/
+    );
+  });
+
+  it('is refused through a function parameter that is passed the buffer', () => {
+    const functions =
+      'vec4 read(sampler2D source, vec2 uv) {\n\treturn textureProjLod(source, vec3(uv, 1.0), 0.0);\n}\n';
+    const source = projecting(
+      'uniform sampler2D buffer : hint_screen_texture;',
+      functions,
+      'read(buffer, SCREEN_UV)'
+    );
+
+    expect(() => transpileSpatial(source)).toThrow(/textureProjLod/);
+  });
+
+  it('transpiles on a plain sampler', () => {
+    expect(() => transpileSpatial(projecting('uniform sampler2D buffer;'))).not.toThrow();
+  });
+
+  it('transpiles in Compatibility, which keeps the whole coordinate', () => {
+    const source = projecting('uniform sampler2D buffer : hint_screen_texture;');
+
+    expect(() => transpileSpatial(source, { renderingMethod: 'gl_compatibility' })).not.toThrow();
+  });
+});

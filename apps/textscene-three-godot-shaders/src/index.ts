@@ -16,6 +16,7 @@ export {
   CanvasLightsTexture,
   CanvasShadowAtlas,
   CanvasTextureBinding,
+  createBackBuffers,
   createDepthPrepass,
   DEFAULT_CANVAS_SHADER,
   DEFAULT_TIME_ROLLOVER_SECONDS,
@@ -73,6 +74,8 @@ export {
 } from '@textscene/core/shaders';
 export type {
   AttributesConstants,
+  BackBuffers,
+  BackBufferTextures,
   BakedSkyRadiance,
   CanvasDraw,
   CanvasFrame,

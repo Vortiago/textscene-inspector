@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { glslFn } from 'three/tsl';
 import {
   bakeSkyRadiance,
+  createBackBuffers,
   createDepthPrepass,
   disposeSky,
   emulatedPointGeometry,
@@ -218,6 +219,7 @@ function drawMesh(spec) {
   const lights = directionalLights(spec.lights);
   const sky = spec.sky ? environmentSky(spec, skyLights(spec.lights), camera) : undefined;
   const drawsDirectionalSoftShadows = hasDirectionalSoftShadowAngle(lights);
+  const backBuffers = createBackBuffers();
   for (const spatial of transpiled.values()) {
     writeSpatialBindings(spatial, {
       camera,
@@ -231,6 +233,7 @@ function drawMesh(spec) {
       emissiveExposure: 1,
       fog,
       directionalLights: lights,
+      backBuffers: backBuffers.textures,
     });
     specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows, directionalLights: lights });
   }
@@ -256,6 +259,7 @@ function drawMesh(spec) {
     spec.parent ? placed(new THREE.Group(), spec.parent).add(...meshes) : new THREE.Group().add(...meshes),
     prepass.first,
     prepass.last,
+    backBuffers.last,
     ...(sky ? [sky.background] : [])
   );
   displayRenderer.setClearColor(GODOT_CLEAR_COLOR, 1);
@@ -273,6 +277,7 @@ function drawMesh(spec) {
   for (const spatial of transpiled.values()) spatial.material.dispose();
   sky?.dispose();
   prepass.dispose();
+  backBuffers.dispose();
   for (const drawn of new Set([geometry, ...meshes.map((mesh) => mesh.geometry)])) drawn.dispose();
   if (faults.length > 0) return { faults: faults.map(({ name, message, log }) => ({ name, message, log })) };
   return { pixels: Array.from(pixels) };

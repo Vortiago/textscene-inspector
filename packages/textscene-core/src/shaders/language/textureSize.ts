@@ -14,6 +14,7 @@ export class SizeNode extends TextureSizeNode {
 /** A texture whose shader size is a window of the texture it binds, such as Godot's viewport in a target. */
 export interface WindowedTexture {
   windowSize(level: Node): Node;
+  wrappedCall(call: Node): Node;
   windowLevelCount(): Node;
   lastReadLevel(): Node;
 }

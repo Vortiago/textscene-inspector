@@ -150,10 +150,12 @@ export type { SceneSky } from './spatial/sceneSky.js';
 export { withGodotAttributes, withSurfaceStarts, type GodotPrimitive } from './spatial/meshAttributes.js';
 export { emulatedPointGeometry } from './template/emulatedPoints.js';
 export { createDepthPrepass, type DepthPrepass, type DepthPrepassOptions } from './pipeline/depthPrepass.js';
+export { createBackBuffers, type BackBuffers } from './pipeline/backBuffers.js';
 export {
   SCENE_BINDINGS,
   specialiseSpatial,
   writeSpatialBindings,
+  type BackBufferTextures,
   type SpatialScene,
 } from './spatial/spatialBindings.js';
 export type { EnvironmentFog } from './pipeline/environmentFog.js';
