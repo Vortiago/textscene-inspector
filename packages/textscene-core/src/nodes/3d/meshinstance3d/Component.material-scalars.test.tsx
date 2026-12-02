@@ -136,12 +136,18 @@ describe('StandardMaterial3D scalars (assertions 18–31)', () => {
     expect(mat.transparent).toBe(true);
   });
 
-  it('#30 blend_mode=ADD → material.blending === THREE.AdditiveBlending', async () => {
+  it("#30 blend_mode=ADD → Godot's ADD factors", async () => {
     const mat = await renderWithMaterial({
       albedo_color: 'Color(1, 1, 1, 1)',
       blend_mode: '1', // Godot: 1 = ADD
     });
-    expect(mat.blending).toBe(THREE.AdditiveBlending);
+    expect(mat).toMatchObject({
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.SrcAlphaFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
   });
 
   it('#31 cull_mode=DISABLED → material.side === THREE.DoubleSide', async () => {

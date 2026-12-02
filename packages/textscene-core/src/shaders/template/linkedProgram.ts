@@ -3,7 +3,7 @@ import { withGlslTypes } from '../language/glslTypes.js';
 import { GODOT_VERSION } from '../language/instructionTable.generated.js';
 import type { ParsedShader } from '../language/parseShader.js';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
-import { checkTranspiled } from '../language/transpiledRows.js';
+import { checkTranspiled, type BoundInputs } from '../language/transpiledRows.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { bindParameters, type TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { programResources, type ProgramResources } from './emitTemplate.js';
@@ -48,7 +48,7 @@ function modeTableOf({ shaderType, template }: ProgramTemplate): ModeTable {
 }
 
 /** How a material's uniforms take their values. */
-export interface ParameterOptions {
+export interface ParameterOptions extends BoundInputs {
   /** The project's texture filter settings, Godot's defaults when left out. */
   readonly sampling?: ProjectSampling;
   /** Whether a source colour converts to linear, true when left out. */
@@ -63,14 +63,14 @@ export function linkedProgram(
   { code, tree }: ParsedShader,
   file: string,
   program: ProgramTemplate,
-  { sampling = GODOT_SAMPLING, usesLinearColors = true }: ParameterOptions = {}
+  { sampling = GODOT_SAMPLING, usesLinearColors = true, bindsScreenTexture }: ParameterOptions = {}
 ): LinkedProgram {
   if (tree.shaderType !== program.shaderType)
     throw new ShadingLanguageError(
       `expected a shader of 'shader_type ${program.shaderType}', found ${tree.shaderType ?? 'none'}`,
       tree.headPosition ?? { file, line: 1, column: 1 }
     );
-  checkTranspiled(tree);
+  checkTranspiled(tree, { bindsScreenTexture });
   let material: CompiledMaterial | undefined;
   const linked = (stage: StageName, defines = program.defines): TemplateStageNode =>
     program.memo.tree(

@@ -69,9 +69,10 @@ Canvas items have a switch of their own, `canvasItemForm()` in `r3f/canvasShader
 golden rule. `?canvasItem=translated` draws each item without a shader of its own through the canvas
 template, with the text Godot writes for its CanvasItemMaterial or the default canvas shader. A
 CPUParticles2D and a MultiMeshInstance2D draw as one instanced multimesh, and a skinned Polygon2D draws
-the points its skeleton deforms. Until
-the template draws 2D lights and clip masks (#1785), an item a light reaches and a `clip_children` owner keep
-the classic materials. `pnpm test:visual:canvas-item` captures the 2D and in-game goldens with the switch on.
+the points its skeleton deforms. A CanvasGroup's rect and a `clip_children` owner's mask draw with
+Godot's default canvas group and clip children shaders. Their `hint_screen_texture` uniform reads the
+group's buffer, mapped from Godot's viewport into the target. `pnpm test:visual:canvas-item` captures the
+2D and in-game goldens with the switch on.
 
 ## Considered options
 

@@ -11,8 +11,14 @@ describe('canvasBlendState', () => {
     expect(blendOf('')).toBe(THREE.NormalBlending);
   });
 
-  it('adds for blend_add', () => {
-    expect(blendOf('render_mode blend_add;')).toBe(THREE.AdditiveBlending);
+  it('adds colour and alpha by source alpha for blend_add', () => {
+    const state = canvasBlendState(parsedShader('shader_type canvas_item;\nrender_mode blend_add;\n').tree);
+
+    expect([state.blending, state.blendSrcAlpha, state.blendDstAlpha]).toEqual([
+      THREE.CustomBlending,
+      THREE.SrcAlphaFactor,
+      THREE.OneFactor,
+    ]);
   });
 
   it('programs Godot factors for blend_mul', () => {

@@ -34,8 +34,8 @@ Strict parsing format-checks these `CanvasGroup` properties, plus 12 inherited f
 <!-- lint:end -->
 
 The lenient parser keeps the default 10 for a negative `fit_margin` or `clear_margin`, which each
-setter refuses. `clear_margin` and `use_mipmaps` change no pixel: only a group shader that reads
-the buffer's mipmaps would show them.
+setter refuses. `clear_margin` changes no pixel, and `use_mipmaps` changes only a group shader that
+reads a lower level of the buffer.
 
 ## Modulate
 
@@ -57,6 +57,14 @@ A child whose `z_final` differs from the group's draws on its own, outside the b
 A CanvasItemMaterial on the group replaces the group shader. The rect draws white times the group
 colour with the material's blend mode, and the children stay in the buffer, unseen.
 
+## Shader
+
+<!-- compare: image=unit-canvas-group-shader status=done fixture=unit-canvas-group-shader.tscn -->
+
+A ShaderMaterial on the group replaces the group shader. Its `hint_screen_texture` uniform reads
+the group buffer, so the shader sees the children over transparent black and draws over the whole
+fitted rect. The read takes the uniform's filter and repeat hints, as the `canvas-group-shader-hints` golden shows.
+
 ## Nested group
 
 <!-- compare: image=unit-canvas-group-nested status=done fixture=unit-canvas-group-nested.tscn -->
@@ -71,6 +79,16 @@ and the outer group composites both.
 A y-sorted CanvasGroup groups nothing, so its children draw as a Node2D's would. A group under a
 y-sorted parent composites as usual.
 
+## Control children
+
+<!-- compare: image=unit-canvas-group-control-children status=done fixture=unit-canvas-group-control-children.tscn -->
+
+Control children draw into the group's buffer as Node2D children do, and composite with the group's
+`self_modulate`.
+
 ## Known limitations
 
-- **Shader missing** A ShaderMaterial on the group draws the default group shader in its place.
+- **Mipmaps missing** With `use_mipmaps`, a group shader reads level 0 at every LOD: the buffer has
+  no blurred levels (#1530).
+- **Screen read inside a group** A child whose shader reads `hint_screen_texture` draws without
+  its shader, where Godot binds it the canvas as drawn before the group (#1534).

@@ -1,10 +1,14 @@
 /** The draw order of a window that holds an inert clipping owner. */
 import { describe, expect, it } from 'vitest';
-import { collects, drawOrderOf, isOwnKey, windowIndexAt } from './groupWindow';
+import { collects, drawOrderOf, isIn, isOwnKey, windowIndexAt, type DrawStep } from './groupWindow';
 
 describe('drawOrderOf', () => {
   it('adds no empty step when an inert owner starts at the span start', () => {
-    const owner = { window: { own: 10, from: 10, to: 20 }, behind: [{ from: 12, to: 13 }] };
+    const owner = {
+      window: { own: 10, from: 10, to: 20 },
+      behind: [{ from: 12, to: 13 }],
+      holdsChildItems: false,
+    };
 
     const steps = drawOrderOf(() => true, 10, 30, [owner]);
 
@@ -14,9 +18,37 @@ describe('drawOrderOf', () => {
     ]);
   });
 
+  it('draws the child canvas items at an inert owner key after its behind children and before the others', () => {
+    const owner = {
+      window: { own: 19, from: 10, to: 20 },
+      behind: [{ from: 10, to: 12 }],
+      holdsChildItems: true,
+    };
+
+    const steps = drawOrderOf(() => true, 10, 20, [owner]);
+
+    const keysOf = (step: DrawStep) =>
+      [10, 11, 12, 15, 19].filter((key) => isIn(step, key) && step.admits(key));
+    expect(steps.map(keysOf)).toEqual([[10, 11], [19], [12, 15]]);
+  });
+
+  it('draws an inert owner with no behind child and no child canvas items in one step', () => {
+    const owner = { window: { own: 19, from: 10, to: 20 }, behind: [], holdsChildItems: false };
+
+    expect(drawOrderOf(() => true, 10, 20, [owner])).toHaveLength(1);
+  });
+
   it('draws the behind span of a nested owner before the span around it, each key once', () => {
-    const outer = { window: { own: 10, from: 10, to: 30 }, behind: [{ from: 12, to: 20 }] };
-    const inner = { window: { own: 12, from: 12, to: 20 }, behind: [{ from: 14, to: 16 }] };
+    const outer = {
+      window: { own: 10, from: 10, to: 30 },
+      behind: [{ from: 12, to: 20 }],
+      holdsChildItems: false,
+    };
+    const inner = {
+      window: { own: 12, from: 12, to: 20 },
+      behind: [{ from: 14, to: 16 }],
+      holdsChildItems: false,
+    };
 
     const steps = drawOrderOf(() => true, 10, 30, [inner, outer]);
 

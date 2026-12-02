@@ -477,6 +477,16 @@ export const CANVAS_2D_SCENES = [
   // An owner with no commands has no group: the behind-parent blue draws first and the red shows over it.
   // Godot probe: (175,175) is (185,7,61).
   { name: 'clip-children-no-commands', file: 'unit-clip-children-no-commands.tscn', mode: '2d' },
+  // The one variable: a TileMapLayer clip owner, which has no group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-tile-map-layer', file: 'unit-clip-children-tile-map-layer.tscn', mode: '2d' },
+  // The one variable: a GPUParticles2D clip owner with no particle keeps its group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-gpu-particles-2d', file: 'unit-clip-children-gpu-particles-2d.tscn', mode: '2d' },
+  // The one variable: a Node2D child of a Control clip owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-control-node2d-child', file: 'unit-clip-children-control-node2d-child.tscn', mode: '2d' },
+  // The one variable: a Control child of a Node2D clip owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-node2d-control-child', file: 'unit-clip-children-node2d-control-child.tscn', mode: '2d' },
+  // The one variable: Control children of a CanvasGroup. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-control-children', file: 'unit-canvas-group-control-children.tscn', mode: '2d' },
   // Nested inert owners draw the behind child once: the red square blends once, so (110,110) is (165,38,38), not doubled.
   { name: 'clip-children-nested-inert', file: 'unit-clip-children-nested-inert.tscn', mode: '2d' },
   // A nested inert owner's behind child draws before its regular child: (150,150) is green over red, (110,110) red.
@@ -491,6 +501,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'clip-children-ysort', file: 'unit-clip-children-ysort.tscn', mode: '2d' },
   // The owner's ADD material does not reach the masked draw: (125,125) is (76,139,76), (175,175) (165,38,38).
   { name: 'clip-children-material', file: 'unit-clip-children-material.tscn', mode: '2d' },
+  // The one variable: a CLIP_ONLY owner's shader as the mask. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-shader', file: 'unit-clip-children-shader.tscn', mode: '2d' },
   // A Button clips a ColorRect: (160,130) is (183,30,30) and (300,130) background.
   { name: 'clip-children-control', file: 'unit-clip-children-control.tscn', mode: '2d' },
   // Line2D as Godot's LineBuilder builds it. Caps: NONE is background at (45,50), BOX white at (45,100)
@@ -570,6 +582,16 @@ export const CANVAS_2D_SCENES = [
   // A CanvasItemMaterial ADD on the group. Godot 4.6.3 `--mode 2d`: rgb(204,204,204) at (95,95) and
   // (240,110), over x 90..259 and y 90..259.
   { name: 'canvas-group-material', file: 'unit-canvas-group-material.tscn', mode: '2d' },
+  // The one variable: a group shader that reads the group buffer. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader', file: 'unit-canvas-group-shader.tscn', mode: '2d' },
+  // The one variable: the screen texture's filter and repeat hints. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-hints', file: 'unit-canvas-group-shader-hints.tscn', mode: '2d' },
+  // The one variable: a `texelFetch` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-texel-fetch', file: 'unit-canvas-group-shader-texel-fetch.tscn', mode: '2d' },
+  // The one variable: a `textureGather` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-gather', file: 'unit-canvas-group-shader-gather.tscn', mode: '2d' },
+  // The variables: textureSize, textureQueryLevels and textureQueryLod. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-queries', file: 'unit-canvas-group-shader-queries.tscn', mode: '2d' },
   // A group in a group. Godot 4.6.3 `--mode 2d`: (125,125) rgb(166,102,102), (175,175) rgb(102,102,166),
   // and (240,110) rgb(121,121,121) inside the inner rect.
   { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn', mode: '2d' },

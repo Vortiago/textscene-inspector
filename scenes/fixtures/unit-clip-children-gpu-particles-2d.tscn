@@ -1,0 +1,20 @@
+; The one variable: a GPUParticles2D with `clip_children` that shows no particle. Godot's particles
+; command keeps its group (`gpu_particles_2d.cpp:728`), so the green child shows nowhere, not even
+; over the red backdrop. No other golden clips with an owner whose command draws nothing.
+
+[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+
+[node name="Backdrop" type="Polygon2D" parent="."]
+color = Color(0.9, 0.2, 0.1, 1)
+polygon = PackedVector2Array(50, 50, 250, 50, 250, 250, 50, 250)
+
+[node name="Owner" type="GPUParticles2D" parent="."]
+position = Vector2(200, 200)
+clip_children = 2
+emitting = false
+
+[node name="Child" type="Polygon2D" parent="Owner"]
+color = Color(0.1, 0.9, 0.2, 0.8)
+polygon = PackedVector2Array(-100, -100, 100, -100, 100, 100, -100, 100)

@@ -7,6 +7,7 @@ import { blockLayout } from '../template/blockLayout.js';
 import { isSamplerValue, SamplerBinding, type SamplerValue } from './samplerUniform.js';
 import type { ProjectSampling } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
+import { ScreenTextureBinding } from './screenTexture.js';
 import { materialLanes } from './uniformLanes.js';
 import { materialBits, type UniformValue } from './uniformNodes.js';
 
@@ -95,9 +96,12 @@ export function bindParameters(
 ): ReadonlyMap<string, TranspiledUniform & { readonly value: Value }> {
   const samplerContext = { ...context, defaults: samplerDefaultsOf(shader.shaderType) };
   const nodeOf = valueNodes(shader.uniforms.filter((uniform) => !isSamplerType(uniform.type)));
-  const bindingOf = (uniform: UniformNode) =>
-    isSamplerType(uniform.type)
-      ? new SamplerBinding(uniform, samplerContext)
-      : new UniformBinding(uniform, nodeOf.get(uniform)!, context.usesLinearColors);
+  const bindingOf = (uniform: UniformNode) => {
+    if (!isSamplerType(uniform.type))
+      return new UniformBinding(uniform, nodeOf.get(uniform)!, context.usesLinearColors);
+    if (uniform.hint === 'hint_screen_texture')
+      return new ScreenTextureBinding(uniform, samplerContext.defaults);
+    return new SamplerBinding(uniform, samplerContext);
+  };
   return new Map(shader.uniforms.map((uniform) => [uniform.name, bindingOf(uniform)]));
 }

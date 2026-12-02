@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { offscreenRendererState } from '../../nodes/viewport/subviewport/offscreenRenderer.testkit';
 import { drawCanvasGroups, registerCanvasGroup } from './canvasGroupPass';
 import { observeScenePose } from '../sceneRenderCamera';
-import { canvasGroupRectTag } from './keyedScene';
+import { canvasGroupRectTag, childCanvasItemsTag } from './keyedScene';
 import type { CanvasGroupEntry, CompositeEntry } from './groupEntries';
 import type { KeySpan } from './groupWindow';
 
@@ -290,6 +290,7 @@ describe('drawCanvasGroups', () => {
         kind: 'clip' as const,
         buffer: buffer!,
         readsBuffer: true,
+        hasUndrawnCommands: false,
         clip: { mode, startMasking, stopMasking, behind: [] },
       };
     }
@@ -332,6 +333,18 @@ describe('drawCanvasGroups', () => {
         { target: null, seen: ['owner', 'after'] },
       ]);
       expect(clears).toEqual([]);
+    });
+
+    it("draws into the buffer a child mounted outside the owner's object, as a Node2D child of a Control", () => {
+      const scene = new THREE.Scene();
+      const meshes = { owner: item(scene, 10, 0), child: item(scene, 11, 0) };
+      const buffer = new THREE.WebGLRenderTarget(1, 1);
+      register(scene, clipEntry('clipOnly', buffer, { masking: false }));
+      const { gl, draws } = recordingRenderer(meshes);
+
+      drawCanvasGroups(gl, scene, camera, FRAME, () => gl.render(scene, camera));
+
+      expect(draws).toContainEqual({ target: buffer, seen: ['child'] });
     });
 
     it('sizes the buffer region over the rect of a group nested in the clipping window, margins included', () => {
@@ -660,6 +673,32 @@ describe('drawCanvasGroups', () => {
       drawCanvasGroups(gl, scene, camera, FRAME, () => gl.render(scene, camera));
 
       expect(draws).toEqual([{ target: null, seen: ['before', 'child'] }]);
+    });
+
+    it('keeps the group of an owner whose commands the previewer does not draw, as a GPUParticles2D', () => {
+      const scene = new THREE.Scene();
+      const meshes = { child: item(scene, 11, 0) };
+      const buffer = new THREE.WebGLRenderTarget(1, 1);
+      register(scene, { ...clipEntry('clipAndDraw', buffer, { masking: false }), hasUndrawnCommands: true });
+      const { gl, draws } = recordingRenderer(meshes);
+
+      drawCanvasGroups(gl, scene, camera, FRAME, () => gl.render(scene, camera));
+
+      expect(draws).toContainEqual({ target: buffer, seen: ['child'] });
+    });
+
+    it('draws no group for an owner whose key holds only child canvas items, and draws them before its children', () => {
+      const scene = new THREE.Scene();
+      const quadrant = item(scene, 19, 0);
+      Object.assign(quadrant.parent!.userData, childCanvasItemsTag());
+      const meshes = { child: item(scene, 11, 0), quadrant };
+      register(scene, inertOwnerEntry({ own: 19, from: 10, to: 20 }, []));
+      const { gl, draws } = recordingRenderer(meshes);
+
+      drawCanvasGroups(gl, scene, camera, FRAME, () => gl.render(scene, camera));
+
+      // The first draw is the frame's own, which clears it before any key.
+      expect(draws.map(({ seen }) => seen)).toEqual([[], ['quadrant'], ['child']]);
     });
 
     it('leaves a group inside a clipping owner that draws nothing outermost', () => {

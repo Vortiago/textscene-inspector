@@ -2,16 +2,9 @@ import type { CanvasItemMaterialSlot } from '../../resources/materials/canvasite
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { canvasItemMaterialShader } from '../../shaders/canvas/canvasItemMaterialShader';
-import { DEFAULT_CANVAS_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { canvasItemForm } from './canvasItemForm';
+import { DEFAULT_SHADER } from './defaultShaders';
 import { perObject } from '../../shaders/pipeline/perObject';
-
-const DEFAULT_SHADER: ShaderText = Object.freeze({
-  code: DEFAULT_CANVAS_SHADER,
-  file: "Godot's default canvas shader",
-  parameters: Object.freeze({}),
-  textures: Object.freeze({}),
-});
 
 /** Written only by `generatedShader`, one shader per text. Unlike Godot's `shader_map`, it never clears. */
 const generatedByKey = new Map<string, ShaderText>();

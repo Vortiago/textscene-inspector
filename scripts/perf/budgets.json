@@ -407,6 +407,48 @@
       }
     }
   },
+  "canvas-group-nested-translated": {
+    "drawCalls": 5,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Canvas groups": {
+        "drawCalls": 3,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "clip-children-and-draw-translated": {
+    "drawCalls": 5,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 1,
+        "runs": 2
+      },
+      "Canvas groups": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 3,
+        "runs": 1
+      }
+    }
+  },
   "dungeon": {
     "drawCalls": 309,
     "sceneRenders": 0,

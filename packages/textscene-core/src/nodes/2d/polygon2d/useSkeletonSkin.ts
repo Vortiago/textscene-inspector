@@ -24,23 +24,23 @@ import { skinnedPointsInto } from './polygonSkin.js';
 import type { PolygonSkeletonBinding } from './skeletonBinding.js';
 import { writeSkinnedPoints } from './skinnedPointsWrite.js';
 
-/** Skins `mesh`, classic or the template's, while `binding` and the node registry with the pose exist. */
+/** Skins each of `meshes` while `binding` and the node registry with the pose exist. */
 export function useSkeletonSkin(
-  mesh: THREE.Mesh | null,
+  meshes: readonly THREE.Mesh[],
   geometry: THREE.BufferGeometry | null,
   binding: PolygonSkeletonBinding | undefined
 ): void {
   const scene = useThree((state) => state.scene);
   const nodeObjects = useOptionalSelection()?.nodeObjectMap ?? null;
   useEffect(() => {
-    if (!mesh || !geometry || !binding || !nodeObjects) return;
-    const skin = new MeshSkin(mesh, geometry, binding, nodeObjects);
-    const stop = observeSceneCamera(scene, () => skin.update());
+    if (meshes.length === 0 || !geometry || !binding || !nodeObjects) return;
+    const skins = meshes.map((mesh) => new MeshSkin(mesh, geometry, binding, nodeObjects));
+    const stop = observeSceneCamera(scene, () => skins.forEach((skin) => skin.update()));
     return () => {
       stop();
-      skin.release();
+      skins.forEach((skin) => skin.release());
     };
-  }, [scene, mesh, geometry, binding, nodeObjects]);
+  }, [scene, meshes, geometry, binding, nodeObjects]);
 }
 
 class MeshSkin {

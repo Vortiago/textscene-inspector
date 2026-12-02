@@ -40,6 +40,7 @@ import type { Vec4 } from '../tslTypes.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
+import { ScreenTextureBinding } from '../uniforms/screenTexture.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { readAsStored } from '../language/readAsStored.js';
@@ -98,11 +99,15 @@ export interface CanvasDraw {
   readonly customsRead: readonly number[];
   /** Godot's viewport in the target: its top-left, and viewport pixels per target pixel. */
   readonly viewportInTarget: UniformNode<'vec4', THREE.Vector4>;
+  /** Godot's viewport in the target's texture coordinates, which a screen texture read maps through. */
+  readonly screenInTarget: UniformNode<'vec4', THREE.Vector4>;
 }
 
 export interface TranspiledCanvasItem {
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value in every variant. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
+  /** Binds the texture every `hint_screen_texture` uniform reads, or Godot's white default for null. */
+  bindScreenTexture(texture: THREE.Texture | null): void;
   /** The material of `variant`, built on the first ask and the same one after. */
   draw(variant: CanvasVariant): CanvasDraw;
 }
@@ -114,6 +119,8 @@ export interface CanvasItemOptions extends ShaderOptions {
   readonly usesLinearColors?: boolean;
   /** How the target holds Godot's rows: `flipped`, three's drawing buffer, when left out. */
   readonly rows?: TargetRows;
+  /** Whether the draw binds a screen texture, as a canvas group binds its buffer. */
+  readonly bindsScreenTexture?: boolean;
 }
 
 /** The material of `source`, a shader of `shader_type canvas_item`, preprocessed with `options`. */
@@ -124,6 +131,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   const program = linkedProgram(parsed, file, CANVAS, {
     sampling: options.sampling,
     usesLinearColors: options.usesLinearColors ?? false,
+    bindsScreenTexture: options.bindsScreenTexture,
   });
   const item: ItemProgram = {
     program,
@@ -134,11 +142,18 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   };
   const rows = options.rows ?? 'flipped';
   const draws = new Map<CanvasVariant, CanvasDraw>();
+  // One for every variant: the screen textures are the item's, and each frame writes one value.
+  const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
+  const screenTextures = [...program.parameters.values()].filter(
+    (parameter) => parameter instanceof ScreenTextureBinding
+  );
+  for (const binding of screenTextures) binding.place(screenInTarget, rows);
   return {
     parameters: program.parameters,
+    bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bind(texture)),
     draw(variant) {
       let draw = draws.get(variant);
-      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows })));
+      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows }, screenInTarget)));
       return draw;
     },
   };
@@ -205,7 +220,8 @@ interface PointSizeUse {
 /** The material of `variant`, with resources of its own and the program's parameters. */
 function canvasDraw(
   { program, codeHash, shader, blend, usesPointSize, customsRead }: ItemProgram,
-  target: DrawTarget
+  target: DrawTarget,
+  screenInTarget: UniformNode<'vec4', THREE.Vector4>
 ): CanvasDraw {
   const emulatesPoints = usesPointSize && writesPointSize(target.variant);
   const resources = programResources({ buffersApart: SHARED_LIGHT_ARRAY });
@@ -248,6 +264,7 @@ function canvasDraw(
     textures: resources.textures,
     buffers: resources.buffers.byName,
     viewportInTarget,
+    screenInTarget,
   };
 }
 
@@ -276,7 +293,8 @@ function codeKeyOf(
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())
-        if (parameter instanceof SamplerBinding) yield* parameter.textureNodes;
+        if (parameter instanceof SamplerBinding || parameter instanceof ScreenTextureBinding)
+          yield* parameter.textureNodes;
     },
   };
 }

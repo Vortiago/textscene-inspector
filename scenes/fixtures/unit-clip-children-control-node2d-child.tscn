@@ -1,0 +1,22 @@
+; The one variable: a Node2D child of a Control with `clip_children`. Its object mounts outside the
+; Control's, and Godot still draws it into the owner's group, so the green shows only over the red rect.
+; No other golden clips a Node2D under a Control.
+
+[gd_scene format=3]
+
+[node name="Root" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Owner" type="ColorRect" parent="."]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 300.0
+offset_bottom = 300.0
+clip_children = 2
+color = Color(0.9, 0.2, 0.1, 1)
+
+[node name="Child" type="Polygon2D" parent="Owner"]
+color = Color(0.1, 0.9, 0.2, 0.8)
+polygon = PackedVector2Array(100, 100, 400, 100, 400, 400, 100, 400)

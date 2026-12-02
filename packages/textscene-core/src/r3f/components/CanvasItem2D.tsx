@@ -26,8 +26,11 @@ import { useNodePath } from '../contexts/NodePathContext';
 import { useSceneResources } from '../SceneResourcesContext';
 import { node2dZStep, useCanvasItemState, type CanvasItemState } from '../canvasItemState';
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
+import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import type { CanvasItemSurface } from '../lighting2d/normalMappedLighting';
 import { ClipChildrenScope } from '../canvasGroup/ClipChildrenScope';
+import { childCanvasItemsTag } from '../canvasGroup/keyedScene';
 import type { PaintRange } from '../canvasPaintOrder';
 import { CanvasShaderSlot, type CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import { useUndrawnShaderWarning } from '../canvasShader/undrawnShaderWarning';
@@ -41,11 +44,16 @@ export interface CanvasItemBody {
   readonly tint: CanvasItemTint;
   /** The CanvasItemMaterial in force, or null. */
   readonly material: CanvasItemMaterialProperties | null;
+  /** The item's own canvas_item shader. */
+  readonly shader: ShaderText | null;
+  /** The translated form's shader for an item with no shader of its own (`materialShaderOf`). */
+  readonly materialShader: ShaderText | null;
+  readonly sampler: CanvasItemTextureSampler;
   /** What each mesh merges: the CanvasItemMaterial's blend state and the light list. */
   readonly pixelMaterial: CanvasItemPixelMaterial;
 }
 
-interface CanvasItem2DProps {
+export interface CanvasItem2DProps {
   node: TscnNode;
   props: Node2DProperties;
   /** Renders this node's own pixels, or `null`. */
@@ -66,6 +74,8 @@ interface CanvasItem2DProps {
    * material in force, sampler, `z_final` and keys.
    */
   ownItems?: (state: CanvasItemState) => ReactNode;
+  /** Whether Godot gives the item draw commands that the previewer does not draw, false when omitted. */
+  hasUndrawnCommands?: boolean;
   children?: ReactNode;
 }
 
@@ -77,9 +87,11 @@ export function CanvasItem2D({
   shadedCommands,
   isDrawn,
   ownItems,
+  hasUndrawnCommands = false,
   children,
 }: CanvasItem2DProps) {
   const local = useMemo(() => node2dGroupProps(props), [props]);
+  const childItemsTag = useMemo(childCanvasItemsTag, []);
   const transform = useMemo(() => node2dGroupSpread(local), [local]);
   // What a canvas root nested below this item cancels: the transform every
   // `<CanvasItem2D>` group between it and the canvas contributes.
@@ -140,6 +152,7 @@ export function CanvasItem2D({
             state={state}
             behindRanges={behindRanges}
             range={paint.range}
+            hasUndrawnCommands={hasUndrawnCommands}
           >
             {body && (
               <LitCanvasItemPixels
@@ -150,16 +163,29 @@ export function CanvasItem2D({
                 isDrawn={isDrawn}
               >
                 {(pixelMaterial) => {
-                  const pixels = body({ tint, material, pixelMaterial });
+                  const pixels = body({
+                    tint,
+                    material,
+                    shader,
+                    materialShader,
+                    sampler: state.sampler,
+                    pixelMaterial,
+                  });
                   if (!shaded) return pixels;
                   return (
-                    <ShaderInForce shader={shader} materialShader={materialShader} fallback={pixels}>
-                      {(inForce) => (
+                    <ShaderInForce
+                      shader={shader}
+                      materialShader={materialShader}
+                      hasMaterial={shader !== null || material !== null}
+                      fallback={pixels}
+                    >
+                      {(inForce, screenTexture) => (
                         <CanvasShaderSlot
                           shader={inForce}
                           {...shaded}
                           finalModulate={tint.self}
                           firstOrder={0}
+                          screenTexture={screenTexture}
                           fallback={pixels}
                         />
                       )}
@@ -168,8 +194,13 @@ export function CanvasItem2D({
                 }}
               </LitCanvasItemPixels>
             )}
-            {ownItems?.(state)}
           </ClipChildrenScope>
+          {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
+          {ownItems && (
+            <group renderOrder={key} userData={childItemsTag}>
+              {ownItems(state)}
+            </group>
+          )}
         </OwnCanvasModulateProvider>
         {canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource

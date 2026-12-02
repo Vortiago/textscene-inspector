@@ -181,7 +181,7 @@ describe('the imperative adapter — alpha pass and depth state', () => {
     const material = build({ blend_mode: '1' });
     expect(material.transparent).toBe(true);
     expect(material.depthWrite).toBe(false);
-    expect(material.blending).toBe(THREE.AdditiveBlending);
+    expect(material.blending).toBe(THREE.CustomBlending);
   });
 
   it('keeps a refractive surface opaque and depth-writing', () => {
@@ -302,8 +302,14 @@ describe('the imperative adapter — blend modes', () => {
     expect(build({}).blending).toBe(THREE.NormalBlending);
   });
 
-  it('uses the ADD preset', () => {
-    expect(build({ blend_mode: '1' }).blending).toBe(THREE.AdditiveBlending);
+  it("blends ADD with Godot's factors", () => {
+    expect(build({ blend_mode: '1' })).toMatchObject({
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneFactor,
+      blendSrcAlpha: THREE.SrcAlphaFactor,
+      blendDstAlpha: THREE.OneFactor,
+    });
   });
 
   it('spells MUL out, as three has no non-premultiplied preset for it', () => {
