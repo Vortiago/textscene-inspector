@@ -349,7 +349,7 @@ function positiveInteger(flag, raw) {
 }
 
 /** Like `positiveNumber`, but 0 is a meaningful value rather than a mistake. */
-function nonNegativeNumber(flag, raw) {
+export function nonNegativeNumber(flag, raw) {
   const value = Number(raw);
   if (!Number.isFinite(value) || value < 0) {
     throw new Error(`${flag} needs a non-negative number, got "${raw}"`);

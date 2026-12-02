@@ -1,0 +1,78 @@
+; The one variable is the process material of a GPUParticles3D: a particles shader on the left, the
+; same shader in local coordinates under a turned node in the middle, and no process material on the
+; right, which steps Godot's default particles shader. The shader places each particle on a spiral by
+; its INDEX, flies it by VELOCITY, and colours it by a parameter and its age. `use_fixed_seed` makes
+; the pose the same on each run. Each dot is unshaded, so the colour is the particle's own.
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="Shader" id="Spiral_shader"]
+code = "shader_type particles;
+
+uniform vec4 tint : source_color = vec4(1.0, 0.5, 0.2, 1.0);
+uniform float rise = 0.4;
+
+void start() {
+	float angle = float(INDEX) * 0.7;
+	TRANSFORM[3].xyz = EMISSION_TRANSFORM[3].xyz + vec3(cos(angle), 0.0, sin(angle)) * (0.15 + float(INDEX) * 0.02);
+	VELOCITY = vec3(0.0, rise, 0.0);
+	CUSTOM = vec4(0.0);
+}
+
+void process() {
+	CUSTOM.y += DELTA / LIFETIME;
+	COLOR = mix(tint, vec4(0.2, 0.6, 1.0, 1.0), CUSTOM.y);
+	TRANSFORM[0].xyz = vec3(1.0 - CUSTOM.y * 0.5, 0.0, 0.0);
+	TRANSFORM[1].xyz = vec3(0.0, 1.0 - CUSTOM.y * 0.5, 0.0);
+	TRANSFORM[2].xyz = vec3(0.0, 0.0, 1.0 - CUSTOM.y * 0.5);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Spiral"]
+shader = SubResource("Spiral_shader")
+shader_parameter/tint = Color(1, 0.3, 0.1, 1)
+shader_parameter/rise = 0.6
+
+[sub_resource type="StandardMaterial3D" id="Dot"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[sub_resource type="SphereMesh" id="Sphere"]
+material = SubResource("Dot")
+radius = 0.06
+height = 0.12
+radial_segments = 8
+rings = 4
+
+[node name="Root" type="Node3D"]
+
+[node name="Spiral" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.4, -0.6, 0)
+amount = 32
+lifetime = 2.0
+preprocess = 1.5
+explosiveness = 0.25
+use_fixed_seed = true
+seed = 3
+visibility_aabb = AABB(-4, -4, -4, 8, 8, 8)
+process_material = SubResource("Spiral")
+draw_pass_1 = SubResource("Sphere")
+
+[node name="LocalSpiral" type="GPUParticles3D" parent="."]
+transform = Transform3D(0.866025, -0.5, 0, 0.5, 0.866025, 0, 0, 0, 1, 0, -0.6, 0)
+amount = 32
+lifetime = 2.0
+preprocess = 1.5
+local_coords = true
+use_fixed_seed = true
+seed = 3
+visibility_aabb = AABB(-4, -4, -4, 8, 8, 8)
+process_material = SubResource("Spiral")
+draw_pass_1 = SubResource("Sphere")
+
+[node name="Default" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.4, 0, 0)
+amount = 8
+lifetime = 1.0
+use_fixed_seed = true
+visibility_aabb = AABB(-4, -4, -4, 8, 8, 8)
+draw_pass_1 = SubResource("Sphere")

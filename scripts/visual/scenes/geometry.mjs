@@ -40,6 +40,8 @@ export const GEOMETRY_SCENES = [
   // GPUParticles3D trails over a curved flight: a RibbonTrailMesh and a TubeTrailMesh whose materials set
   // `use_particle_trails` bend along the path, and a ribbon whose material does not draws whole at each section.
   { name: 'gpuparticles3d-trails', file: 'unit-gpuparticles3d-trails.tscn' },
+  // GPUParticles3D stepped by particles shaders: world and local spirals, and Godot's default shader.
+  { name: 'gpuparticles3d-shader', file: 'unit-gpuparticles3d-shader.tscn' },
   // A MultiMeshInstance3D with a buffer: four boxes in a row, each coloured by its instance colour.
   { name: 'multimeshinstance3d-instances', file: 'unit-multi-mesh-instance-3d-instances.tscn' },
   // A DIRECTED_POINTS CPUParticles3D: a column of boxes above its one point, turned into the point's

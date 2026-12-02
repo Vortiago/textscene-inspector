@@ -13,7 +13,15 @@ import { PNG } from 'pngjs';
 import { tableLines } from '../compare-docs/markdownTable.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
-import { IN_GAME_MODE, oneOf, parseCall, parseSet, renderReference } from './run.mjs';
+import {
+  IN_GAME_MODE,
+  nonNegativeNumber,
+  oneOf,
+  PARTICLES_PROCESS_DEFAULT,
+  parseCall,
+  parseSet,
+  renderReference,
+} from './run.mjs';
 import { captureOurs } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 
@@ -35,7 +43,7 @@ const FLATTENED_ROOTS = ['fixtures', ...FLATTENED_CORPUS_ROOTS].map((root) => `$
 
 function usage() {
   console.error(
-    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--mode in-game] [--set path:property=text] [--lit-surface nodes] [--canvas-item translated] [--stored-depth-read sampled|float|fetched] [--table <file.md>]\n' +
+    'Usage: pnpm ref:diff <fixture.tscn> [more.tscn ...] [--max-mean <n>] [--frame] [--keep] [--collisions] [--particles <seconds>] [--mode in-game] [--set path:property=text] [--lit-surface nodes] [--canvas-item translated] [--stored-depth-read sampled|float|fetched] [--table <file.md>]\n' +
       '\n' +
       '  <fixture.tscn>   fixture filename as listed in apps/textscene-web/src/fixtures.ts,\n' +
       '                   or a path to a .tscn under scenes/\n' +
@@ -44,6 +52,7 @@ function usage() {
       '  --frame          fit-the-bounds camera on BOTH sides instead of the editor orbit\n' +
       '  --keep           keep the per-side PNGs, not just the diff\n' +
       '  --collisions     show collision shapes on both sides (Visible Collision Shapes), not in-game\n' +
+      '  --particles <s>  Godot advances each emitter this many seconds before the capture (default 0)\n' +
       '  --mode in-game   measure the scene as the game starts it, against our In-game mode\n' +
       '  --set p:prop=v   on both sides, get_node(p).set(prop, str_to_var(v)) before the capture\n' +
       '  --lit-surface nodes  open our side with the node lit surface (?litSurface=nodes)\n' +
@@ -60,6 +69,7 @@ export function parseArgs(argv) {
     frame: false,
     keep: false,
     collisions: false,
+    particles: PARTICLES_PROCESS_DEFAULT,
     litSurface: null,
     canvasItem: null,
     storedDepthRead: null,
@@ -89,6 +99,8 @@ export function parseArgs(argv) {
       args.hostCalls.push(parseSet(argv[++i]));
     } else if (arg === '--call') {
       args.hostCalls.push(parseCall(argv[++i]));
+    } else if (arg === '--particles') {
+      args.particles = nonNegativeNumber('--particles', argv[++i]);
     } else if (arg === '--mode') {
       args.mode = oneOf('--mode', [IN_GAME_MODE], argv[++i]);
     } else if (arg === '--frame') args.frame = true;
@@ -172,6 +184,7 @@ export async function diffOne(
     frame,
     keep,
     collisions = false,
+    particles = PARTICLES_PROCESS_DEFAULT,
     mode: pickedMode = null,
     hostCalls = [],
     litSurface = null,
@@ -187,6 +200,7 @@ export async function diffOne(
       frame,
       mode: renderMode,
       debugCollisions: collisions,
+      particles,
       hostCalls,
     });
   // `run.mjs` refuses a root-window-only viewport setting in the nested arm and
