@@ -1,8 +1,9 @@
-import { parsedShader, type ParsedShader, type ShaderOptions } from '../language/parseShader.js';
+import { parsedShader, type ShaderOptions } from '../language/parseShader.js';
 import { computePasses } from '../template/compute/computePasses.js';
 import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { linkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import { TreeMemo } from '../template/treeMemo.js';
+import { builtInsNamed } from '../language/treeWalk.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
@@ -20,6 +21,8 @@ export interface TranspiledFog {
   readonly lanes: readonly string[];
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
+  /** Whether the shader reads `TIME`, which redraws the fog every frame (`fog.cpp:788`). */
+  readonly usesTime: boolean;
 }
 
 export interface FogOptions extends ShaderOptions {
@@ -29,17 +32,10 @@ export interface FogOptions extends ShaderOptions {
 
 /** The density pass of `source`, a shader of `shader_type fog`, preprocessed with `options`. */
 export function transpileFog(source: string, options: FogOptions = {}): TranspiledFog {
-  return transpileParsedFog(parsedShader(source, options), options.file ?? '', options.sampling);
-}
-
-/** The density pass of a parsed shader from `file`, for a caller that has read its tree already. */
-export function transpileParsedFog(
-  parsed: ParsedShader,
-  file: string,
-  sampling: ProjectSampling = GODOT_SAMPLING
-): TranspiledFog {
-  // A fog material's colours are linear (`fog.cpp:171`).
-  const { linked, parameters, parameterValues } = linkedProgram(parsed, file, FOG_TEMPLATE, { sampling });
+  const parsed = parsedShader(source, options);
+  const { linked, parameters, parameterValues } = linkedProgram(parsed, options.file ?? '', FOG_TEMPLATE, {
+    sampling: options.sampling ?? GODOT_SAMPLING,
+  });
   const [pass, ...rest] = computePasses(linked('compute'));
   if (pass?.target.kind !== 'texel' || rest.length > 0)
     throw new Error(
@@ -49,6 +45,7 @@ export function transpileParsedFog(
     draw: emitComputePass(pass, new Map(parameterValues)),
     lanes: pass.target.images,
     parameters,
+    usesTime: builtInsNamed(parsed.tree).has('TIME'),
   };
 }
 

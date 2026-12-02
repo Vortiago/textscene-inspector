@@ -1,4 +1,5 @@
-import { referenceAddress, type Follow } from '../../reading';
+import type { Follow } from '../../reading';
+import { referenceAddress } from '../../reading/scopedReference';
 import { resourceRef } from '../../../godot/variant/resourceRef';
 import { arrayLiteralBody } from '../../../godot/variant/variantParser';
 import { dropTrailingComma, splitTopLevel } from '../../../godot/string/string';

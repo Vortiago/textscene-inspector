@@ -23,7 +23,8 @@ import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
-import { hasTexelImages, texelPasses, type TexelTarget } from './texelPasses.js';
+import { type TexelTarget } from './texelNames.js';
+import { hasTexelImages, texelPasses } from './texelPasses.js';
 import {
   beforeBarrier,
   dependsOnGroup,

@@ -15,7 +15,7 @@ import { createFakeResourceLoader, withJobRunner } from './testing/createFakeRes
 import { resetProceduralTextures } from './textures/proceduralBuilds';
 import { useTexture2D } from './useTexture2D';
 import { referenceIn } from './reading/scopedReference.testkit';
-import { useTexture3D } from './useTexture3D';
+import { useTexture3DState } from './useTexture3D';
 
 const GRADIENT_COLORS = 'PackedColorArray(1, 0, 0, 1, 0, 0, 1, 1)';
 const GRADIENT_TRES = `[gd_resource type="Gradient" format=3]
@@ -201,17 +201,17 @@ describe('a noise texture whose saved sources are still loading', () => {
 describe('a Texture3D slot with a saved Gradient or FastNoiseLite', () => {
   it('starts no build until every source is in', () => {
     const { wrapper, jobs } = setUp({ isRampLoaded: false });
-    const { result } = renderHook(() => useTexture3D(referenceIn(NOISE_VOLUME, EXTERNAL, SAVED)), {
+    const { result } = renderHook(() => useTexture3DState(referenceIn(NOISE_VOLUME, EXTERNAL, SAVED)), {
       wrapper,
     });
 
     expect(jobs).toEqual([]);
-    expect(result.current).toBeNull();
+    expect(result.current.texture).toBeNull();
   });
 
   it('builds a NoiseTexture3D whose noise and color_ramp are ExtResources from the content of the SubResource form', () => {
-    const inline = jobStartedBy(() => useTexture3D(referenceIn(NOISE_VOLUME, [], INLINE)));
-    const saved = jobStartedBy(() => useTexture3D(referenceIn(NOISE_VOLUME, EXTERNAL, SAVED)));
+    const inline = jobStartedBy(() => useTexture3DState(referenceIn(NOISE_VOLUME, [], INLINE)));
+    const saved = jobStartedBy(() => useTexture3DState(referenceIn(NOISE_VOLUME, EXTERNAL, SAVED)));
 
     expect(saved).toEqual(inline);
     expect(saved).toMatchObject({

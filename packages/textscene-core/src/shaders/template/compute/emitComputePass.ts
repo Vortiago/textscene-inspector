@@ -32,7 +32,7 @@ import {
   COMPUTE_OWN_TEXEL,
   COMPUTE_TEXEL_VALUE,
   type TexelTarget,
-} from './texelPasses.js';
+} from './texelNames.js';
 import {
   COMPUTE_ATLAS_SIZE,
   COMPUTE_PLACE,
@@ -78,7 +78,7 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
 }
 
 /** The layer of a 3D target a texel pass draws, which `drawCompute` sets for each layer. */
-export const COMPUTE_LAYER = 'compute_layer';
+const COMPUTE_LAYER = 'compute_layer';
 
 /** A triangle over the target, its fragment the invocation of its texel, by the target's layout. */
 function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInputs): ComputeDraw {

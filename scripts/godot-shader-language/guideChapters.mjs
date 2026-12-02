@@ -1015,6 +1015,35 @@ const PARTICLES_CHAPTER = {
   ],
 };
 
+const FOG_CHAPTER = {
+  file: 'fog.md',
+  title: 'Fog shaders',
+  intro:
+    "A shader of `shader_type fog` fills a FogVolume. Godot links its `fog()` into its volume template, `volumetric_fog.glsl`, a compute shader that runs once for each froxel of the box the volume covers and adds the volume's density, scattering and emission into three `r32ui` maps with image atomics (`fog.cpp:696-786`). The transpiler links the shader the same way. WebGL 2 has no compute shader and no image atomic, so the pass is a fragment pass over a 2D atlas of the grid's layers: the three maps are the lanes of one `RGBA32UI` texel, and the fragment at a texel runs the invocation whose own texel it is, reading the maps as they stand before the volume. `transpileFog` gives the pass, and `FogDensityMaps` runs one draw per FogVolume. A FogVolume with no FogMaterial and no valid fog shader runs Godot's default fog shader, and a FogMaterial runs the shader `FogMaterial` generates (`fog_material.cpp:146`).",
+  sections: [
+    {
+      heading: 'What a volume adds',
+      rows: (row) => /^fog\.fog\.(DENSITY|ALBEDO|EMISSION)$/.test(row.id),
+      what: 'The template adds `DENSITY` in 1024ths, and `ALBEDO` and `EMISSION` times the density clamped to 0..1, each packed 11-11-10 into its map. A channel the add overflows saturates (`volumetric_fog.glsl:240-300`). A density at or under 0.001 adds nothing.',
+      tsl: "the held lanes of the froxel's texel, updated as the template's atomics update the maps",
+    },
+    {
+      heading: 'Where the froxel lies',
+      rows: (row) =>
+        /^fog\.fog\.(WORLD_POSITION|OBJECT_POSITION|UVW|SIZE|SDF)$/.test(row.id) ||
+        /^fog\.global\.TIME$/.test(row.id),
+      what: "These read the froxel's centre in world space, jittered as the frame's temporal reprojection jitters it, and the volume's push constants: its position, size and shape. `UVW` is the froxel's place in the volume's box, or in the view's grid for a WORLD volume. `SDF` is the signed distance to the shape. `TIME` is the shader time of the frame.",
+      tsl: "the template's `scene_params` and `params` uniforms",
+    },
+    {
+      heading: '`PI`, `TAU` and `E`',
+      rows: (row) => /^fog\.constants\./.test(row.id),
+      what: 'Godot writes each constant into the shader as the text of `String::num` of its C++ value. The transpiler reads the same text as a float.',
+      tsl: 'a float constant',
+    },
+  ],
+};
+
 const SPATIAL_CHAPTER = {
   file: 'spatial.md',
   title: 'Spatial shaders',
@@ -1454,6 +1483,7 @@ export const GUIDE_CHAPTERS = [
   HEAD_CHAPTER,
   SKY_CHAPTER,
   PARTICLES_CHAPTER,
+  FOG_CHAPTER,
   SPATIAL_CHAPTER,
   CANVAS_CHAPTER,
 ];
