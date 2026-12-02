@@ -1,5 +1,3 @@
-/** Godot's best-fit normal table, which `encode24` scales a normal by before the 8-bit store. */
-
 import * as THREE from 'three';
 import { texture } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
@@ -35,7 +33,7 @@ export function bestFitNormalsNode(): TextureNode {
   return node;
 }
 
-/** `renderer`'s table, which the first call fills with `best_fit_normal.glsl` (`render_forward_clustered.cpp:5050-5085`). */
+/** `renderer`'s table, which its first call fills (`render_forward_clustered.cpp:5050-5085`). */
 export function filledBestFitNormals(renderer: THREE.WebGLRenderer): THREE.Texture {
   if (!filledBy.has(renderer)) fill(renderer);
   return table.texture;

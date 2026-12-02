@@ -141,6 +141,8 @@ const DEPTH_VALUES = { ...STORED_NEAREST, type: THREE.FloatType, format: THREE.R
 class FrameCopies {
   /** The same texture objects at every size, so a binding made before a render reads that render's copy. */
   readonly screen = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
+  /** A multisampled frame's resolve, which the screen copy flips from. Unused in a frame of one sample. */
+  private readonly resolved = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
   /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
   readonly depthValues = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
@@ -162,6 +164,9 @@ class FrameCopies {
     this.screen.dispose();
     Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(sampler) });
     withMipLevels(this.screen, levels).setSize(width, height);
+    this.resolved.dispose();
+    Object.assign(this.resolved.texture, { type: colorType, colorSpace });
+    this.resolved.setSize(width, height);
     for (const scratch of this.levelScratch) scratch.dispose();
     this.levelScratch = Array.from({ length: levels - 1 }, (_, index) => {
       const level = index + 1;
@@ -182,9 +187,12 @@ class FrameCopies {
     this.depthValues.setSize(width, height);
   }
 
-  /** The screen, then each level from the one before (renderer_scene_render_rd.cpp:374-396). */
-  copyScreen(renderer: THREE.WebGLRenderer, source: WebGLFramebuffer | null): void {
-    blit(renderer, source, this.screen, renderer.getContext().COLOR_BUFFER_BIT);
+  /** The screen in Godot's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */
+  copyScreen(renderer: THREE.WebGLRenderer, source: FrameSource): void {
+    const colour = renderer.getContext().COLOR_BUFFER_BIT;
+    // WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a second blit.
+    const resolved = source.isMultisampled ? blit(renderer, source.framebuffer, this.resolved, colour) : null;
+    blitFlipped(renderer, resolved ?? source.framebuffer, this.screen, colour);
     let previous = this.screen;
     this.levelScratch.forEach((scratch, index) => {
       drawMipmap(renderer, previous.texture, scratch);
@@ -194,13 +202,14 @@ class FrameCopies {
   }
 
   /** three's depth, which a read takes as Godot's (`renderer_scene_render_rd.cpp:415-433`). */
-  copyDepth(renderer: THREE.WebGLRenderer, source: WebGLFramebuffer | null): void {
-    blit(renderer, source, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
+  copyDepth(renderer: THREE.WebGLRenderer, source: FrameSource): void {
+    blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
     drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues);
   }
 
   dispose(): void {
     this.screen.dispose();
+    this.resolved.dispose();
     for (const scratch of this.levelScratch) scratch.dispose();
     this.depth.depthTexture!.dispose();
     this.depth.dispose();
@@ -214,20 +223,56 @@ const depthFormatOf = ({ hasStencil }: FrameShape) =>
     ? { type: THREE.UnsignedInt248Type, format: THREE.DepthStencilFormat }
     : { type: THREE.UnsignedIntType, format: THREE.DepthFormat };
 
-/** Copies `mask` of the framebuffer `source` into `target`. A multisampled source resolves in the copy. */
+/** The framebuffer three drew the opaque list into, and whether its pixels hold several samples. */
+interface FrameSource {
+  readonly framebuffer: WebGLFramebuffer | null;
+  readonly isMultisampled: boolean;
+}
+
+/** The framebuffer bound for drawing, read while three's opaque list still draws into it. */
+function frameSourceOf(gl: WebGL2RenderingContext): FrameSource {
+  return {
+    framebuffer: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
+    isMultisampled: (gl.getParameter(gl.SAMPLES) as number) > 0,
+  };
+}
+
+/** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
 function blit(
   renderer: THREE.WebGLRenderer,
   source: WebGLFramebuffer | null,
   target: THREE.WebGLRenderTarget,
   mask: number
+): WebGLFramebuffer {
+  return blitRows(renderer, source, target, mask, [0, target.height]);
+}
+
+/** Copies `mask` of the single-sampled `source` into `target`, its first row last. */
+function blitFlipped(
+  renderer: THREE.WebGLRenderer,
+  source: WebGLFramebuffer | null,
+  target: THREE.WebGLRenderTarget,
+  mask: number
 ): void {
+  blitRows(renderer, source, target, mask, [target.height, 0]);
+}
+
+function blitRows(
+  renderer: THREE.WebGLRenderer,
+  source: WebGLFramebuffer | null,
+  target: THREE.WebGLRenderTarget,
+  mask: number,
+  [targetY0, targetY1]: readonly [number, number]
+): WebGLFramebuffer {
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const { width, height } = target;
   renderer.setRenderTarget(target);
+  const drawn = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer;
   gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
-  gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, mask, gl.NEAREST);
+  gl.blitFramebuffer(0, 0, width, height, 0, targetY0, width, targetY1, mask, gl.NEAREST);
   // three tracks only the draw binding, so the read binding goes back to the target it bound.
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer);
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn);
+  return drawn;
 }
 
 /** The one pass of `effects/copy.glsl` under `defines`. */
@@ -330,7 +375,7 @@ export function createBackBuffers({
     const readsDepth = hints.has('hint_depth_texture');
     if (!readsScreen && !readsDepth) return;
     const gl = renderer.getContext() as WebGL2RenderingContext;
-    const source = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null;
+    const source = frameSourceOf(gl);
     const filtersFloats = renderer.extensions.has('OES_texture_float_linear');
     copies.fit({ ...frameShapeOf(renderer), sampler, filtersFloats });
     timed(renderer, 'copy', () =>

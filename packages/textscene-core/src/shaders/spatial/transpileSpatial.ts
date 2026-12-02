@@ -125,11 +125,12 @@ function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): St
   return sampler;
 }
 
-/** A spatial frame's back buffers are as big as the target three draws it into, rows bottom-up. */
+/** A spatial frame's back buffers fill the target three draws into, the screen in Godot's rows. */
 function placeBackBuffers(parameters: ReadonlyMap<string, TranspiledUniform>): void {
   const wholeTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
   for (const parameter of parameters.values())
-    if (parameter instanceof BackBufferBinding) parameter.place(wholeTarget, 'flipped');
+    if (parameter instanceof BackBufferBinding)
+      parameter.place(wholeTarget, parameter.hint === 'hint_screen_texture' ? 'godot' : 'flipped');
 }
 
 /** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */

@@ -83,6 +83,15 @@ const SCREEN_SCENES = [
     settings: ['filter_linear_mipmap'],
     fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV, 1.5 + SCREEN_UV.x * 3.0).rgb;',
   }),
+  {
+    // An odd height: a level's boxes pair rows from Godot's first row. The backdrop leaves the middle row.
+    ...screenScene('spatial-screen-texture-lod-odd-height', {
+      settings: ['filter_linear_mipmap'],
+      fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV, 1.0 + SCREEN_UV.x * 2.0).rgb;',
+      backdrop: { ...BACKDROP, object: { ...BACKDROP.object, position: [0.01, 0.02, -0.5] } },
+    }),
+    height: 45,
+  },
   screenScene('spatial-screen-texture-lod-nearest-mipmap', {
     settings: ['filter_nearest_mipmap'],
     fragment: 'ALBEDO = textureLod(buffer, SCREEN_UV, 1.5 + SCREEN_UV.x * 3.0).rgb;',
@@ -244,7 +253,7 @@ const NORMAL_ROUGHNESS_SCENES = [
     fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
   }),
   {
-    // A see-through reader over the whole view, so every stored normal shows, the backdrop's away from the diagonal.
+    // A see-through reader over the view shows every stored normal, the backdrop's off the diagonal.
     ...normalRoughnessScene('spatial-normal-roughness-texture-normals', {
       fragment: 'ALBEDO = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0).xyz;\n\tALPHA = 1.0;',
       backdrop: { ...ROUGH_BACKDROP, object: { ...TURNED_BACKDROP.object, rotation: [25, -65, 0] } },

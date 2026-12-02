@@ -17,7 +17,7 @@ three draws a scene in one call, with no hook between its opaque and transparent
 
 **Sentinels at the two ends of three's opaque list draw the back buffers (`createBackBuffers`).**
 
-- The last sentinel blits the frame's colour into level 0 of the screen copy. Each later level is Godot's `copy.glsl` mipmap pass, lowered, drawn into a scratch target and copied into the level, as WebGL cannot read one level of a texture while it draws another.
+- The last sentinel blits the frame's colour into level 0 of the screen copy, in Godot's row order, so a level of an odd height boxes the rows Godot's boxes. A multisampled frame resolves into a target of its own first, as WebGL 2 resolves only into an equal rectangle. Each later level is Godot's `copy.glsl` mipmap pass, lowered, drawn into a scratch target and copied into the level, as WebGL cannot read one level of a texture while it draws another.
 - The same sentinel blits three's depth into a depth texture of the frame's format, then copies it into Godot's R32F with `copy.glsl`'s `MODE_SIMPLE_COPY_DEPTH` pass (`copy_effects.cpp:495-530`). A read turns three's depth into Godot's, `1 - d`.
 - The first sentinel draws the normal-roughness prepass into a target of its own. A translated surface draws its template's depth variant with `MODE_RENDER_NORMAL_ROUGHNESS`. The previewer gives a basic or standard material its own program with the prepass chunk.
 - The prepass's `encode24` reads Godot's best-fit normal table, which `best_fit_normal.glsl` fills once for each renderer through the compute passes (`render_forward_clustered.cpp:5050-5085`).

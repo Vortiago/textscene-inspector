@@ -5136,6 +5136,26 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-lod-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-screen-texture-lod-odd-height`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV, 1.0 + SCREEN_UV.x * 2.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-lod-odd-height-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-odd-height-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-screen-texture-lod-nearest-mipmap`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
