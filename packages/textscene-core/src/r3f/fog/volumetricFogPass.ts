@@ -203,6 +203,8 @@ class ViewVolume {
   grid: VolumetricFogGrid = { width: 0, height: 0, depth: 0 };
   /** Whether `history` holds a draw of the current grid. */
   hasHistory = false;
+  /** `TIME` at the last draw, which a fog shader that reads it redraws past (`environment/fog.cpp:788`). */
+  drawnTime = 0;
   /** Each step's jitter is the next of Godot's 16 (`environment/fog.cpp:1113`). */
   frame = 0;
   /** The jitters a still view has yet to add to its mean: all 16 after a moving camera's step. */
@@ -217,6 +219,14 @@ class ViewVolume {
     this.integrated.dispose();
     this.history.dispose();
   }
+}
+
+/** Whether `TIME` moved since `state` drew a fog shader that reads it. */
+function hasTimeMoved(renderer: THREE.WebGLRenderer, state: ViewVolume): boolean {
+  const { time } = canvasShaderTime(renderer);
+  const hasMoved = state.volumes.usesTime && time !== state.drawnTime;
+  state.drawnTime = time;
+  return hasMoved;
 }
 
 /** How a draw samples each froxel. */
@@ -342,7 +352,8 @@ export class VolumetricFogPass {
     const hasLightsChanged = state.lights.pack(inputs.lights, camera);
     if (hasLightsChanged) this.lights.invalidate(state.lights);
     const view = fogVolumeView(camera, inputs.fog, grid);
-    const haveVolumesChanged = state.volumes.pack(inputs.volumes, camera, view) || state.volumes.usesTime;
+    const haveVolumesChanged =
+      state.volumes.pack(inputs.volumes, camera, view) || hasTimeMoved(renderer, state);
     const haveShadowsMoved = state.lights.readsShadowAtlas && state.casters.update(inputs.casters);
     const hasViewChanged = state.key.update(camera, this.viewport, inputs, shownLayers(renderer));
     const hasChanged = hasViewChanged || hasLightsChanged || haveVolumesChanged || haveShadowsMoved;
@@ -356,7 +367,7 @@ export class VolumetricFogPass {
     }
     this.copied = state;
     this.writeLookup(inputs);
-    // A shader that reads TIME redraws the fog each frame (`environment/fog.cpp:788`).
+    // A shader that reads TIME asks for the next frame, which redraws if TIME moves.
     return state.isSettling || state.volumes.usesTime;
   }
 

@@ -14,6 +14,7 @@ import { FogVolumeObject } from './fogVolumeObject';
 import { FogDensityMaps } from '../../shaders/fog/fogDensityMaps';
 import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { VolumetricFogPass } from './volumetricFogPass';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { areaLightAtlasTexture } from '../areaLight/areaLightAtlas';
 import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch';
 import { skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
@@ -127,6 +128,13 @@ function fogVolume(): FogVolumeObject {
   volume.position.z = -5;
   volume.fog = fogShader();
   volume.updateMatrixWorld();
+  return volume;
+}
+
+/** A FogVolume whose fog shader reads TIME. */
+function timedFogVolume(): FogVolumeObject {
+  const volume = fogVolume();
+  volume.fog = { usesTime: true } as TranspiledFog;
   return volume;
 }
 
@@ -482,6 +490,33 @@ describe('VolumetricFogPass.prepare', () => {
     volume.fog = fogShader();
     pass.prepare(renderer.asWebGL, scene, view, fog);
     expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
+  });
+
+  it('draws a still view again when TIME moves under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+    renderer.take();
+
+    canvasShaderTime(renderer.asWebGL).time += 0.5;
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
+  });
+
+  it('holds a still view while TIME stands still under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+    renderer.take();
+
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    expect(renderer.take().lightDraws).toEqual([]);
   });
 
   it("runs each FogVolume's fog shader into the maps before the light pass reads them", () => {
