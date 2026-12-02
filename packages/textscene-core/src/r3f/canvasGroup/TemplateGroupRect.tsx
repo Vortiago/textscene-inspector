@@ -58,7 +58,6 @@ export function TemplateGroupRect({
       shader={shader}
       commands={UNFITTED}
       texture={null}
-      canvasTexture={undefined}
       sampler={sampler}
       finalModulate={finalModulate}
       firstOrder={0}

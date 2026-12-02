@@ -33,7 +33,7 @@ export interface CanvasItemCommands {
   /** The texture the commands draw, or null for Godot's white default texture. */
   readonly texture: THREE.Texture | null;
   /** The item's CanvasTexture, whose maps the shader reads, or undefined for a plain texture. */
-  readonly canvasTexture: CanvasItemTexture | undefined;
+  readonly canvasTexture?: CanvasItemTexture;
   readonly sampler: CanvasItemTextureSampler;
 }
 
