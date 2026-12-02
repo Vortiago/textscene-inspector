@@ -8,8 +8,8 @@ export default mergeConfig(
       name: 'textscene-previewer',
       environment: 'happy-dom',
       pool: 'vmThreads',
-      // The view's test environment, which every suite that mounts the view needs.
-      setupFiles: ['@textscene/core/viewTestSetup'],
+      // Core's setup for a test that mounts the view, which the shell's tests do.
+      setupFiles: ['../textscene-core/view-test-setup.ts'],
     },
   })
 );

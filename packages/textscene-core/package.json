@@ -42,10 +42,6 @@
       "types": "./dist/r3f/renderer.d.ts",
       "import": "./dist/r3f/renderer.js"
     },
-    "./viewTestSetup": {
-      "@textscene/source": "./view-test-setup.ts",
-      "default": "./view-test-setup.ts"
-    },
     "./animationTransport": {
       "@textscene/source": "./src/r3f/contexts/AnimationTransportContext.tsx",
       "types": "./dist/r3f/contexts/AnimationTransportContext.d.ts",
