@@ -7,7 +7,7 @@ import {
 import { ARRAY_CUSTOM_COUNT } from '../../godot/rendering/meshArrayFormat.js';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
 import { geometryPrimitive } from '../../resources/meshes/godotSurface.js';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 
 /** Godot's attributes, written again when a held one changes, as a sprite's frame does. True when written. */
 export function withGodotSurface(geometry: THREE.BufferGeometry): boolean {

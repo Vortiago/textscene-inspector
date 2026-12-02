@@ -20,6 +20,7 @@ import {
 } from './emitValue.js';
 import type { Argument } from './shaderTree.js';
 import { SamplerChoice } from './textureCalls.js';
+import { perObject } from '../pipeline/perObject.js';
 
 /** The value of a function's body, run with the values of its arguments by name. */
 export type BodyEmitter = (tree: EmittedTree, names: ReadonlyMap<string, Value>) => Value | undefined;
@@ -31,9 +32,8 @@ export interface CallResult {
   readonly written: readonly Value[];
 }
 
-/** Written only by `CalledFunctions.buildingFor`: the next function number of each build. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const functionCounts = new WeakMap<object, { next: number }>();
+/** The next function number of each build. */
+const functionCountOf = perObject((_builder: object) => ({ next: 0 }));
 
 /** The GLSL functions of one shader, each built at its first call. */
 export class CalledFunctions {
@@ -84,9 +84,7 @@ export class CalledFunctions {
       this.builtBy.set(builder, built);
     }
     this.built = built;
-    let count = functionCounts.get(builder);
-    if (!count) functionCounts.set(builder, (count = { next: 0 }));
-    this.count = count;
+    this.count = functionCountOf(builder);
   }
 
   /** With a value for each argument but an `out` one. */

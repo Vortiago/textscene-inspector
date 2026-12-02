@@ -1,14 +1,12 @@
 import * as THREE from 'three';
-import { withMipLevels } from '../../r3f/mipLevels.js';
+import { withMipLevels } from '../../pipeline/mipLevels.js';
+import { roughnessLayersOf, type SkyBake } from '../../../godot/rendering/environment/skyBake.js';
 import {
-  REAL_TIME_ROUGHNESS_LAYERS,
-  SKY_ROUGHNESS_LAYERS_DEFAULT,
   skyOctmapLayout,
   type SkyOctmapLayout,
   type SkyRadianceLayout,
-} from '../../godot/rendering/environment/skyReflection.js';
-import { GODOT_SAMPLING, type ProjectSampling } from '../../shaders/uniforms/samplerState.js';
-import type { SkyBake } from './types.js';
+} from '../../../godot/rendering/environment/skyReflection.js';
+import { GODOT_SAMPLING, type ProjectSampling } from '../../uniforms/samplerState.js';
 
 /** An octmap array holding only the mips `layout` names, so a read's lod stops at the last as in Godot. */
 interface OctmapArray<Layout extends SkyOctmapLayout> {
@@ -22,11 +20,6 @@ export type SkyLayers = OctmapArray<SkyRadianceLayout>;
 
 /** Godot's reflection atlas: a layer per probe, a mip per roughness layer (`light_storage.cpp:1487`). */
 export type ReflectionAtlas = OctmapArray<SkyOctmapLayout>;
-
-/** The roughness layers of a sky baked with `radianceFilter`, seven when real-time (`sky.cpp:1547-1550`). */
-export function roughnessLayersOf(radianceFilter: SkyBake['radianceFilter']): number {
-  return radianceFilter === 'fast' ? REAL_TIME_ROUGHNESS_LAYERS : SKY_ROUGHNESS_LAYERS_DEFAULT;
-}
 
 /** The array of a sky baked as `bake`. */
 function skyLayersLayout({ radianceFilter, radianceSize }: SkyBake): SkyRadianceLayout {

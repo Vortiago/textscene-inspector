@@ -13,7 +13,7 @@ import {
   frameGroupPath,
   type GodotFrameKind,
 } from '../../../resources/formats/glb/godotNodes.js';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '../../../shaders/pipeline/perObject.js';
 import { warnOnce } from '../../../utils/warnOnce.js';
 
 /** A Skeleton3D or BoneAttachment3D, which three has no object of its own for. */

@@ -1,6 +1,7 @@
 import { isAssignOperator } from './operators.js';
 import type { BlockNode, Expression } from './shaderTree.js';
 import { everyExpressionIn, isCall, subExpressions } from './treeWalk.js';
+import { perObject } from '../pipeline/perObject.js';
 
 /** The `++` and `--` operators: whether each adds or takes one, and whether it gives the new value. */
 export const STEPS: Readonly<Record<string, { readonly operator: string; readonly givesNew: boolean }>> = {
@@ -24,18 +25,14 @@ export function writtenTargets(expression: Expression): readonly Expression[] {
 
 const NO_TARGETS: readonly Expression[] = [];
 
-/** Written only by `writes`. An entry goes when its node is collected. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const writing = new WeakMap<Expression, boolean>();
+const isWriting = perObject(
+  (expression: Expression): boolean =>
+    writtenTargets(expression).length > 0 || subExpressions(expression).some(writes)
+);
 
 /** Found once per node. */
 export function writes(expression: Expression): boolean {
-  let isWriting = writing.get(expression);
-  if (isWriting === undefined) {
-    isWriting = writtenTargets(expression).length > 0 || subExpressions(expression).some(writes);
-    writing.set(expression, isWriting);
-  }
-  return isWriting;
+  return isWriting(expression);
 }
 
 /** The variables a block writes: the name at the root of each target it assigns or steps. */

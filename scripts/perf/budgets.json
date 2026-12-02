@@ -135,6 +135,10 @@
   "compatibility-sky": {
     "drawCalls": 4,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 2,
         "runs": 1
@@ -156,6 +160,10 @@
   "glow": {
     "drawCalls": 16,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 2,
         "runs": 1
@@ -181,6 +189,10 @@
   "reflection-probe": {
     "drawCalls": 10,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 1,
         "runs": 1
@@ -261,6 +273,10 @@
   "demo-3d-platformer": {
     "drawCalls": 414,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 194,
         "runs": 1
@@ -290,6 +306,10 @@
   "demo-3d-platformer-write-each-frame": {
     "drawCalls": 412,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 194,
         "runs": 1

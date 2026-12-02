@@ -8,7 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import { storedReal } from '../../../../godot/math/real';
 import { codePointCount, utf16OffsetOf, utf16WidthAt } from '../../../../godot/string/codePoints';
 import { VisibleCharactersBehavior } from '../../../../godot/text/textServerEnums';

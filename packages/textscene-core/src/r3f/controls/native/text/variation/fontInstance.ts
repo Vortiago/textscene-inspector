@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '../../../../../shaders/pipeline/perObject';
 import { recentlyRead } from '../../../../../utils/recentlyRead';
 import { opentypeKey, type OpentypeCoordinates } from '../fontMetrics';
 import { tableFits, type SfntFile } from '../sfntTables';

@@ -23,7 +23,7 @@ import {
   type QueueTransformChange,
 } from '../../../godot/scene/transformFlushes.js';
 import type { PhysicsClock } from '../../../godot/scene/physicsTicks.js';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '../../../shaders/pipeline/perObject.js';
 import { localFromGlobal3D, moveTarget, type Push } from './relayPush.js';
 import type { RelayClass } from './relayRules.js';
 import { childrenAMoveCarries, nodesAMoveReaches, relayOf, type RelayTreeView } from './relayTree.js';

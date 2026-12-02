@@ -9,16 +9,17 @@ import {
 } from '../../shaders/sky/transpileSky';
 import { compileSky, type SkyCompile } from '../../shaders/sky/compileSky';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
+import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime';
 import { LRUCache } from '../LRUCache';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';
 import { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 import type { BoundNodeMaterial } from '../../shaders/uniforms/boundMaterial';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
 import { ShaderSkyBackground } from '../../r3f/sky/shaderSkyBackground';
-import { ShaderSkyOctmap } from '../../r3f/sky/shaderSkyOctmap';
-import { cappedBake } from './radianceBake';
-import { OctmapRadiance, octmapSkyEnvironment } from './octmapRadiance';
+import { octmapRadianceOf, type SkyOctmapRadiance } from '../../shaders/sky/radiance/bakeSkyRadiance';
+import { cappedBake } from '../../shaders/sky/radiance/radianceBake';
+import { octmapSkyEnvironment } from './octmapSkyEnvironment';
 import { CubeRadiance, withRadianceCube } from './cubeRadiance';
 import { transpileCubemapSky, type CubemapSky } from '../../shaders/sky/cubemapSky';
 import { rendererOf } from '../../shaders/preprocessor/renderingMethod';
@@ -53,15 +54,19 @@ export function buildShaderSkyEnvironment(
   const transpiled = (pass: SkyPass) =>
     transpiledShaderSky(material, { textures, shaderOptions, sampling }, pass);
   let background: ShaderSkyBackground | null = null;
-  let octmapSky: ShaderSkyOctmap;
-  let radiance: OctmapRadiance;
+  let octmap: SkyOctmapRadiance;
   let cube: CubeRadiance | null = null;
   const bake = cappedBake(sky);
   try {
     background = asBackground ? new ShaderSkyBackground(transpiled('background'), lights) : null;
-    octmapSky = new ShaderSkyOctmap(transpiled('octmap'), lights, material.usage.passColors);
-    radiance = new OctmapRadiance(gl, bake, octmapSky, energy, { sampling, fastFilterQuality });
-    background?.readRadiance(radiance.layers);
+    octmap = octmapRadianceOf(gl, transpiled('octmap'), bake, {
+      lights,
+      clock: canvasShaderTime(gl),
+      energy,
+      sampling,
+      fastFilterQuality,
+    });
+    background?.readRadiance(octmap.radiance.layers);
   } catch (error) {
     return refused(error, background);
   }
@@ -71,16 +76,16 @@ export function buildShaderSkyEnvironment(
       cube = new CubeRadiance(gl, cubemapSky, bake.radianceSize, toneMapping, lights, energy);
     }
   } catch (error) {
-    radiance.dispose();
+    octmap.radiance.dispose();
     return refused(error, background);
   }
   const { usage } = material;
-  const environment = octmapSkyEnvironment(radiance, usage.time || usage.position || usage.light, {
+  const environment = octmapSkyEnvironment(octmap.radiance, usage.time || usage.position || usage.light, {
     background,
     disposeBackground: () => background?.dispose(),
     setLights: (next) => {
       background?.setLights(next);
-      octmapSky.setLights(next);
+      octmap.setLights(next);
     },
   });
   return cube ? withRadianceCube(environment, cube) : environment;

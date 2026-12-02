@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { reflectionAtlasLayout } from '../../godot/rendering/environment/reflectionProbe';
+import { reflectionAtlasLayout } from '../../../godot/rendering/environment/reflectionProbe';
 import { createReflectionAtlas, createSkyLayers, disposeSkyLayers } from './octmapArrays';
 
 describe('disposeSkyLayers', () => {

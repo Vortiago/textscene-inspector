@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
-import type { SkyLayers } from '../../resources/sky/octmapArrays';
+import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays';
 import { hideShownSky, renderedSky, SkyRadiance, skyEnergies, skyRotation } from './skyRadiance';
 import { REFLECTION_SLOT, shownValues, skyLayersSlot } from './skyRadiance.testkit';
 import { boundHandle, testRenderer } from '../../testing/recordingWebGL';

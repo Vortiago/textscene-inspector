@@ -6,7 +6,7 @@ import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 import { parameterVariants } from '../../shaders/uniforms/materialParameters';
 import { variant } from '../../godot/variant/value/variant';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import type { SlotState } from '../shaderTextures/shaderTextures';
 
 /** What a spatial surface draws through a shader: a ShaderMaterial, a BaseMaterial3D or Godot's default. */

@@ -12,18 +12,11 @@ import {
   SKY_ROUGHNESS_LAYERS_DEFAULT,
 } from '../../godot/rendering/environment/skyReflection.js';
 import type { SpatialFrame, SpatialScene } from './spatialBindings.js';
+import type { RadianceLayers } from '../sky/radiance/bakeSkyRadiance.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 
 /** The sky an Environment lights surfaces with: Godot's radiance octmap array and its settings. */
-export interface SceneSky {
-  /** The roughness layers, layer 0 the radiance, each holding its texels at energy 1. */
-  readonly layers: THREE.DataArrayTexture;
-  /** The energy each layer was baked at, which its reads take. A layer past the last reads the last. */
-  readonly layerEnergies: ArrayLike<number>;
-  /** One over the radiance size (`renderer_scene_render_rd.cpp:1396`). */
-  readonly pixelSize: number;
-  /** The padding of each side, in UV: Godot's `uv_border_size` (`sky.cpp:1559`). */
-  readonly borderSize: number;
+export interface SceneSky extends RadianceLayers {
   /** World to sky space: the inverse of `sky_rotation`'s basis. */
   readonly worldToSky: THREE.Matrix3;
   /** `background_energy_multiplier`. */
@@ -45,7 +38,7 @@ const RADIANCE_OCTMAP = 'radiance_octmap';
 const NO_LAYERS = defaultTexture('layers', 'black') as THREE.DataArrayTexture;
 
 /** Each program's energies of its layers, by its texture node. Written only by `radianceOctmapNode`. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- `radianceOctmapNode` writes it, so no read builds a value and perObject does not fit.
 const energiesOf = new WeakMap<TextureNode, { array: number[] }>();
 
 /** The node of the sky's layers, whose reads scale by their layer's energy, as Godot bakes it into each. */

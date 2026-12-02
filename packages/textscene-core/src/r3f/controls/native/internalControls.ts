@@ -28,7 +28,7 @@ import {
   type TextureSlotRequest,
 } from './solverRegistry';
 import { themeItemsOfType, type InternalThemeItems } from './themeItems';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 
 /**
  * `INTERNAL_MODE_FRONT` draws under the authored children, from a piece of the parent's own slot.

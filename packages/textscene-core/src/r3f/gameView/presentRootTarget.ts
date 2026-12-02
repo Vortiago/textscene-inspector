@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { BLACK } from '../offscreen/draw.js';
 import type { RootWindow } from './rootWindow.js';
 import { blitShift, targetRectInPane } from './windowFit.js';

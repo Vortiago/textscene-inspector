@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { isBottomUp, reversedRows } from '../../utils/reversedRows';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 
 interface Pixels {
   data: Uint8Array | Uint16Array | Float32Array;

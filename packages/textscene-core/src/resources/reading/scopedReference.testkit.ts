@@ -5,7 +5,7 @@
 
 import type { TscnExternalResource, TscnInternalResource } from '../../parser/types';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { referenceHeldBy, type ScopedReference } from './scopedReference';
 
 const NO_EXTERNAL: readonly TscnExternalResource[] = [];

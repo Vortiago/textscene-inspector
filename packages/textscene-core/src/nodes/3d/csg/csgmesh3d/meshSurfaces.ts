@@ -16,7 +16,7 @@ import { referencedFilePath, resolveReference } from '../../../../resources/reso
 import type { ResolvableResource } from '../../../../resources/scopedResource';
 import { meshKind, primitiveMaterialAddress } from '../../../../resources/meshes/meshSource';
 import { primitiveMeshSurface } from '../../../../resources/meshes/primitivemesh/surface';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 
 /** The arrays of a Godot surface the brush builder reads, and the surface's material. */
 export interface CsgMeshSurface extends Pick<GodotSurface, 'positions' | 'normals' | 'uvs' | 'indices'> {

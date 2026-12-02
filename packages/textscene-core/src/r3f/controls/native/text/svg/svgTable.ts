@@ -3,7 +3,7 @@
  * a glyph, inflated where it is gzip-compressed.
  */
 import { bytesView } from '../../../../../utils/bytesView';
-import { perObject } from '../../../../../utils/perObject';
+import { perObject } from '../../../../../shaders/pipeline/perObject';
 import { tableBytes, type SfntFile } from '../sfntTables';
 
 /** `SVG_TABLE_HEADER_SIZE`, `SVG_DOCUMENT_RECORD_SIZE` and `SVG_DOCUMENT_LIST_MINIMUM_SIZE` (`ttsvg.c:42-48`). */

@@ -107,7 +107,7 @@ const MODULE_WEAKMAP = {
     "Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > NewExpression.init[callee.name='WeakMap']",
   ].join(', '),
   message:
-    'Build a cache keyed by an object with perObject (utils/perObject.ts, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
+    'Build a cache keyed by an object with perObject (shaders/pipeline/perObject.ts, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
 };
 
 /**

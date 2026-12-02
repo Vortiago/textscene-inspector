@@ -4,7 +4,7 @@ import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContex
 import { heading } from '../../parser/testing/parserKit';
 import { parseReflectionProbe } from '../../nodes/3d/reflectionprobe/parser';
 import { nodeTestRenderer } from '../../testing/nodeTestRenderer';
-import { bakeAtlasLayers } from '../../resources/sky/skyLayers';
+import { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers';
 import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
 import { drawAsProbeCapture } from '../testing/worldRenders';
 import { renderUnderWay } from '../viewportRender/worldRender';

@@ -8,7 +8,7 @@ import type { SceneScope } from '../parser/types.js';
 import type { LiveNode } from '../resources/liveNode.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { isControlType } from './canvasItemClass.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import { sceneTileCells, type SceneTileCell } from '../resources/tileset/sceneTileCells.js';
 import {
   sceneTilePlacement,

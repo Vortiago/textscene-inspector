@@ -11,6 +11,7 @@ import {
 } from '../../godot/rendering/depthPrepassVendors.js';
 import { rendererOf, type Renderer, type RenderingMethod } from '../preprocessor/renderingMethod.js';
 import { glRendererName } from './glRendererName.js';
+import { perObject } from './perObject.js';
 
 /** How the prepass draws one surface material. */
 export interface PrepassDraw {
@@ -24,7 +25,7 @@ export interface PrepassDraw {
 export type PrepassDrawOf = (material: THREE.Material) => PrepassDraw | null;
 
 /** Written only by `setPrepassDraw`. An entry goes with its material. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- `setPrepassDraw` writes it, so no read builds a value and perObject does not fit.
 const prepassDraws = new WeakMap<THREE.Material, PrepassDraw | null>();
 
 /** Sets how the prepass draws `material`'s surfaces: null keeps them out of the prepass. */
@@ -37,19 +38,15 @@ function prepassDrawOf(material: THREE.Material, unset: PrepassDrawOf = ownProgr
   return prepassDraws.has(material) ? prepassDraws.get(material)! : unset(material);
 }
 
-/** Written only by `ownProgramDraw`, once for each material. An entry goes with its material. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const ownProgramDraws = new WeakMap<THREE.Material, PrepassDraw>();
+const ownProgramDrawOf = perObject((material: THREE.Material): PrepassDraw => ({
+  material,
+  around: asDepthOnly(material),
+}));
 
 /** Its own program with no colour. Godot draws a sky, an overlay and a refraction in no prepass. */
 export function ownProgramDraw(material: THREE.Material): PrepassDraw | null {
   if (!drawsOwnProgram(material)) return null;
-  let draw = ownProgramDraws.get(material);
-  if (!draw) {
-    draw = { material, around: asDepthOnly(material) };
-    ownProgramDraws.set(material, draw);
-  }
-  return draw;
+  return ownProgramDrawOf(material);
 }
 
 function drawsOwnProgram(material: THREE.Material): boolean {
@@ -119,17 +116,15 @@ function projectDrawsPrepass(
 const forcesPrepass = (material: THREE.Material, drawOf: PrepassDrawOf): boolean =>
   material.stencilWrite && material.visible && (!material.transparent || drawOf(material) !== null);
 
-/** Written only by `glRendererOf`. An entry goes with its renderer. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
-const glRenderers = new WeakMap<THREE.WebGLRenderer, string>();
+/** Null, kept for no later read, for a lost context, so a restored one reads its name. */
+const glRendererNameOf = perObject(
+  (webgl: THREE.WebGLRenderer) => glRendererName(webgl.getContext() as WebGL2RenderingContext),
+  { keeps: (name) => name !== null }
+);
 
-/** An empty name, uncached, for a lost context, so a restored one reads its name. */
+/** An empty name for a lost context. */
 function glRendererOf(webgl: THREE.WebGLRenderer): string {
-  const cached = glRenderers.get(webgl);
-  if (cached !== undefined) return cached;
-  const name = glRendererName(webgl.getContext() as WebGL2RenderingContext);
-  if (name !== null) glRenderers.set(webgl, name);
-  return name ?? '';
+  return glRendererNameOf(webgl) ?? '';
 }
 
 /** The two sentinels of a scene's prepass: the first draws it, the last ends the colour pass's state. */
@@ -147,7 +142,7 @@ interface ColourDepth {
 }
 
 /** Written only by `testAgainstPrepass`, and emptied by the prepass that wrote an entry, at its end. */
-// eslint-disable-next-line no-restricted-syntax -- perObject is outside the shader module, which imports only its own files (ADR-0072).
+// eslint-disable-next-line no-restricted-syntax -- A prepass writes and deletes its entries, which perObject does not do.
 const depthBeforePrepass = new WeakMap<THREE.Material, ColourDepth>();
 
 const colourDepthNow = ({ depthFunc, depthWrite }: THREE.Material): ColourDepth => ({

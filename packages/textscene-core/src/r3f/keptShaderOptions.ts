@@ -1,6 +1,6 @@
 import type { ShaderDecoders } from '../shaders/preprocessor/decoders.js';
 import type { ProjectShaderOptions, RendererShaderOptions } from '../shaders/rendererShaderOptions.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 
 /** Written only by `projectShaderOptionsOf`: one object for each decoders and renderer options. */
 const optionsOf = perObject((_decoders: ShaderDecoders) => new Map<string, ProjectShaderOptions>());

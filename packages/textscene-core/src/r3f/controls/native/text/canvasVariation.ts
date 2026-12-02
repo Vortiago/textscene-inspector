@@ -8,7 +8,7 @@ import type { GlyphContours } from './glyphContours';
 import type { SfntOutlines } from './sfntOutlines';
 import type { TextLayoutResult } from './textLayout';
 import { recentlyRead } from '../../../../utils/recentlyRead';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import { getFontBaselineShiftPx } from './fontSpacing';
 
 /** The largest outline growth over the glyphs of `layout`, px. 0 for a layout with no embolden. */

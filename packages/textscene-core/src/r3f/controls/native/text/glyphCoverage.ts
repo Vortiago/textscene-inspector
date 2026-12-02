@@ -7,7 +7,7 @@ import { glyphBitmapGrid, rasteriseGlyph, type BitmapGrid } from './ftGrays';
 import { strokeGlyphContours } from './ftStroker';
 import { FIXED_26_6_ONE } from './fontMetrics';
 import { toOutlineUnits, type GlyphContours } from './glyphContours';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import { recentlyRead } from '../../../../utils/recentlyRead';
 
 /** A coverage bitmap and the grid it covers, in px from the glyph origin or, once placed, in raster px. */

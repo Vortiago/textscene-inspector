@@ -9,7 +9,7 @@ import { createRawNode, nodeOrigin } from '../parser/rawNode.js';
 import { seatedParents, seatScene, type SceneSeating } from '../parser/sceneTreeBuilder.js';
 import type { NodePathResolution, RawNode } from '../parser/types.js';
 import type { ParsedHeading } from '../parser/utils.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 import type { DocumentSection, LanguageDocument } from './document.js';
 
 /** A `[node]` heading with the headings Godot seats under it. */

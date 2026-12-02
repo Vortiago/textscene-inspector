@@ -7,7 +7,7 @@
  * defaults arrive as an argument.
  */
 import type { FontResource } from './types';
-import { perObject } from '../../../utils/perObject';
+import { perObject } from '../../../shaders/pipeline/perObject';
 import {
   FACELESS_FONT,
   MAX_FALLBACK_DEPTH,

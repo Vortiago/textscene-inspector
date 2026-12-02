@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '../../utils/perObject.js';
+import { perObject } from '../../shaders/pipeline/perObject.js';
 import { drawPass, multipleTargetPass, namedUniformPass } from '../fullScreenPass.js';
 import { copyTexels } from '../texelCopy.js';
 import type { ScreenSpaceReflection } from '../../resources/environment/types.js';

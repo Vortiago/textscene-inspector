@@ -1,5 +1,5 @@
 import { getFontAscentPx, getFontDescentPx, type FontMetrics, type FontSpacing } from './fontMetrics';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 
 export const NO_SPACING: FontSpacing = Object.freeze({ top: 0, bottom: 0, space: 0, glyph: 0 });
 

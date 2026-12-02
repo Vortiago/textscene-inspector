@@ -14,12 +14,12 @@ import {
   reflectionProbeOrder,
   ReflectionProbeUpdateMode,
 } from '../../godot/rendering/environment/reflectionProbe.js';
-import { createReflectionAtlas, type ReflectionAtlas } from '../../resources/sky/octmapArrays.js';
-import type { bakeAtlasLayers } from '../../resources/sky/skyLayers.js';
+import { createReflectionAtlas, type ReflectionAtlas } from '../../shaders/sky/radiance/octmapArrays.js';
+import type { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers.js';
 import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection.js';
 import { COMMIT_FRAMES_AFTER_SETTLE } from '../../resources/ResourceLoaderContext.js';
 import { compareTreeOrder } from '../contexts/TreeOrderContext.js';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { beginStep, endStep } from '../frameProfile/frameProfile.js';
 import { observeSceneCamera, observeSceneCull, observeSceneRenderEnd } from '../sceneRenderCamera.js';
 import { holdSceneRows, type SceneRows } from '../sceneRows/sceneRows.js';

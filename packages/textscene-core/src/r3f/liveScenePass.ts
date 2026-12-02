@@ -10,7 +10,7 @@ import type { ResourceSnapshot } from '../resources/reading';
 import { answersTheSame, recording, type RecordedRead } from './recordedReads.js';
 import { liveTreeOf, type LiveTree } from './liveSceneTree.js';
 import { useLiveTreeSelection, type SharedLiveTree } from './useLiveSceneTree.js';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 
 /** A pass over one live tree, with a result for each live node path it binds. */
 export type LiveScenePass<Result> = (

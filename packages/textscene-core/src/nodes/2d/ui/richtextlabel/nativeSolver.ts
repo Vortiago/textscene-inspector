@@ -10,7 +10,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import type { TscnNode } from '../../../../parser/types';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 import type {
   MinimumSizeFn,
   TextureSlotRequest,

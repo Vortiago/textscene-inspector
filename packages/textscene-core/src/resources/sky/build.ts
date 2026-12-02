@@ -5,9 +5,9 @@ import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
 import type { SkyLight } from '../../shaders/sky/skyBindings';
 import type { CubemapToneMapping } from '../../shaders/sky/cubemapSkyBindings';
 import type { Sky } from './types';
-import type { Vector3 } from '../../godot/math/vector';
 import type { FastFilterQuality } from '../../godot/rendering/environment/skyReflection';
-import type { SkyLayers } from './octmapArrays';
+import type { SkyLayers } from '../../shaders/sky/radiance/octmapArrays';
+import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance';
 import type { SkyBackdrop } from '../../r3f/sky/skyBackground';
 
 export type { SkyLight } from '../../shaders/sky/skyBindings';
@@ -26,16 +26,6 @@ export interface SkyEnvironment {
   setLights?: (lights: readonly SkyLight[]) => void;
   /** Frees the background and the layers. */
   dispose: () => void;
-}
-
-/** Bakes the layers again into the array the readers sample, as for a dirty sky (`sky.cpp:1273`). */
-export interface RadianceInPlace {
-  /** Bakes every layer at `energy`. A `key` names the texels, and the bake before keeps its layers. */
-  bakeAgain(position: Readonly<Vector3>, energy: number, key?: string): void;
-  /** Bakes layer 0 alone to be read at `energy`, as an incremental sky does. `filterLayer` does the rest. */
-  bakeFirstLayerAgain(position: Readonly<Vector3>, energy: number): void;
-  /** Filters `layer` from the last bake of layer 0. */
-  filterLayer(layer: number): void;
 }
 
 export interface SkyEnvironmentInput {

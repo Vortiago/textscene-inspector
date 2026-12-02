@@ -4,7 +4,7 @@ import type { ShaderText } from '../../resources/materials/shadermaterial/types'
 import { canvasItemMaterialShader } from '../../shaders/canvas/canvasItemMaterialShader';
 import { canvasItemForm } from './canvasItemForm';
 import { DEFAULT_SHADER } from './defaultShaders';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 
 /** Written only by `generatedShader`, one shader per text. Unlike Godot's `shader_map`, it never clears. */
 const generatedByKey = new Map<string, ShaderText>();

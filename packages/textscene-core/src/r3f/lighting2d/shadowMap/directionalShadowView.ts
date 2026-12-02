@@ -19,7 +19,7 @@ import { useShadowAtlasSize } from './useShadowAtlasSize';
 import { createShadowMapTexture, writeShadowMap } from './shadowMapTexture';
 import { DIRECTIONAL_LOOKUP } from './shadowShader';
 import { useDisposeOnRelease } from '../../useDisposeOnRelease';
-import { perObject } from '../../../utils/perObject.js';
+import { perObject } from '../../../shaders/pipeline/perObject.js';
 import type { Quad2, ShadowCasterEdges } from '../shadowCasterEdges';
 import { useCanvasLighting2D, type LightPassStep } from '../lightPassContext';
 import type { CanvasClip } from '../lightPassHost';

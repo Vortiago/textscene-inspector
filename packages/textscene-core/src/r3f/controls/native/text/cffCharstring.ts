@@ -23,7 +23,7 @@ import { FLEX_OPERANDS, PathOperators } from './cffPathOperators';
 import { ContourBuilder, type CharstringContour } from './cffPen';
 import type { PrivateBlues } from './cffPrivateDict';
 import { twoByteInteger, type CffFont, type CffPrivate } from './cffTables';
-import { perObject } from '../../../../utils/perObject';
+import { perObject } from '../../../../shaders/pipeline/perObject';
 
 /** `CF2_OPERAND_STACK_SIZE`, and `CFF2_DEFAULT_STACK` for a CFF2 table. */
 const OPERAND_STACK_CFF1 = 48;

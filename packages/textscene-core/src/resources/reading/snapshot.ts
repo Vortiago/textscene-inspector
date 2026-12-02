@@ -6,7 +6,7 @@
  */
 
 import { warn } from '../../logger';
-import { perObject } from '../../utils/perObject';
+import { perObject } from '../../shaders/pipeline/perObject';
 import { sameData } from '../../utils/sameData';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';

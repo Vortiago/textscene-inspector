@@ -1,12 +1,10 @@
 import type * as THREE from 'three';
-import type { FastFilterQuality, SkyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
-import { VECTOR3_ZERO, type Vector3 } from '../../godot/math/vector';
-import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
+import type { FastFilterQuality, SkyOctmapLayout } from '../../../godot/rendering/environment/skyReflection';
+import { VECTOR3_ZERO, type Vector3 } from '../../../godot/math/vector';
+import type { ProjectSampling } from '../../uniforms/samplerState';
+import type { SkyBake } from '../../../godot/rendering/environment/skyBake';
 import { createSkyLayers, disposeSkyLayers, swapSkyLayerTargets, type SkyLayers } from './octmapArrays';
 import { SkyLayerBaker } from './skyLayers';
-import type { RadianceInPlace, SkyEnvironment, SkyLight } from './build';
-import type { SkyBackdrop } from '../../r3f/sky/skyBackground';
-import type { SkyBake } from './types';
 
 /** A sky drawn into Godot's octmap for each bake of its radiance (`sky.cpp:1322`). */
 export interface OctmapSky {
@@ -29,6 +27,21 @@ export interface RadianceFilterSettings {
   fastFilterQuality?: FastFilterQuality;
 }
 
+/** Bakes the layers again into the array the readers sample, as for a dirty sky (`sky.cpp:1273`). */
+export interface RadianceInPlace {
+  /** Bakes every layer at `energy`. A `key` names the texels, and the bake before keeps its layers. */
+  bakeAgain(position: Readonly<Vector3>, energy: number, key?: string): void;
+  /** Bakes layer 0 alone to be read at `energy`, as an incremental sky does. `filterLayer` does the rest. */
+  bakeFirstLayerAgain(position: Readonly<Vector3>, energy: number): void;
+  /** Filters `layer` from the last bake of layer 0. */
+  filterLayer(layer: number): void;
+}
+
+/** How the first bake filters its layers, and where the sky's `POSITION` is, the origin when left out. */
+interface FirstBakeSettings extends RadianceFilterSettings {
+  readonly position?: Readonly<Vector3>;
+}
+
 /** A sky's radiance layers from its octmap pass, kept for a dirty render to bake again in place. */
 export class OctmapRadiance implements RadianceInPlace {
   readonly layers: SkyLayers;
@@ -40,13 +53,13 @@ export class OctmapRadiance implements RadianceInPlace {
   /** The full bake before, by key: a software WebGL bake takes 0.9 s. Freed with the radiance. */
   private kept: { layers: SkyLayers; key: string | null } | null = null;
 
-  /** Bakes the first radiance at `energy`, `POSITION` at the origin. Disposes `octmapSky` if that fails. */
+  /** Bakes the first radiance at `energy`, `POSITION` at `position`. Disposes `octmapSky` if that fails. */
   constructor(
     private readonly gl: THREE.WebGLRenderer,
     bake: SkyBake,
     private readonly octmapSky: OctmapSky,
     energy: number,
-    { sampling, fastFilterQuality }: RadianceFilterSettings = {}
+    { sampling, fastFilterQuality, position = VECTOR3_ZERO }: FirstBakeSettings = {}
   ) {
     this.bake = bake;
     this.sampling = sampling;
@@ -61,7 +74,7 @@ export class OctmapRadiance implements RadianceInPlace {
     }
     this.layers = layers;
     try {
-      this.bakeAgain(VECTOR3_ZERO, energy);
+      this.bakeAgain(position, energy);
     } catch (error) {
       this.dispose();
       throw error;
@@ -127,38 +140,4 @@ export class OctmapRadiance implements RadianceInPlace {
     return (octmap: THREE.WebGLRenderTarget, layout: SkyOctmapLayout) =>
       this.octmapSky.draw(this.gl, octmap, layout, position, energy);
   }
-}
-
-/** What a sky's environment holds beside its radiance. */
-interface SkyEnvironmentParts {
-  background: SkyBackdrop | null;
-  disposeBackground: () => void;
-  setLights: (lights: readonly SkyLight[]) => void;
-}
-
-/** The environment of `radiance`. A sky no render dirties after its build keeps only its layers. */
-export function octmapSkyEnvironment(
-  radiance: OctmapRadiance,
-  isDirtiable: boolean,
-  { background, disposeBackground, setLights }: SkyEnvironmentParts
-): SkyEnvironment {
-  if (!isDirtiable) {
-    const layers = radiance.releaseLayers();
-    const dispose = () => {
-      disposeBackground();
-      disposeSkyLayers(layers);
-    };
-    return { background, layers, dispose };
-  }
-  const dispose = () => {
-    disposeBackground();
-    radiance.dispose();
-  };
-  return {
-    background,
-    layers: radiance.layers,
-    radianceInPlace: radiance,
-    setLights,
-    dispose,
-  };
 }

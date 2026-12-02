@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import { perObject } from '../utils/perObject.js';
+import { perObject } from '../shaders/pipeline/perObject.js';
 
 /**
  * Maps the unit plane onto NDC, and hands the fragment shader the target's uv, 0 to 1, as `vUv`.
@@ -83,7 +83,7 @@ export function multipleTargetPass(pass: THREE.ShaderMaterial): THREE.ShaderMate
 }
 
 /** Sets each uniform `values` names on `pass`, and throws for a name the pass does not declare. */
-export function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
+function setUniforms(pass: THREE.ShaderMaterial, values: Record<string, unknown>): void {
   for (const [name, value] of Object.entries(values)) {
     const uniform = pass.uniforms[name];
     if (!uniform) throw new Error(`expected a uniform of the pass, got ${name}`);
@@ -98,13 +98,16 @@ export function drawPass(
   values: Record<string, unknown>,
   target: THREE.WebGLRenderTarget
 ): void {
-  setUniforms(pass, values);
-  drawFullScreen(renderer, pass, target);
-  releaseTextures(pass);
+  try {
+    setUniforms(pass, values);
+    drawFullScreen(renderer, pass, target);
+  } finally {
+    releaseTextures(pass);
+  }
 }
 
 /** Lets go of the textures `pass` reads, as a pass outlives the targets a draw set. */
-export function releaseTextures(pass: THREE.ShaderMaterial): void {
+function releaseTextures(pass: THREE.ShaderMaterial): void {
   for (const uniform of Object.values(pass.uniforms)) {
     if (uniform.value instanceof THREE.Texture) uniform.value = null;
   }

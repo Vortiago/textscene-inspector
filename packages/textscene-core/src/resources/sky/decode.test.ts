@@ -9,7 +9,8 @@ import {
 import { skyMaterialText } from './skyMaterialText';
 import { readShaderSky } from './shaderSky';
 import { warningsOf } from '../../r3f/testing/logWarnings';
-import type { Sky, SkyBake } from './types';
+import type { SkyBake } from '../../godot/rendering/environment/skyBake';
+import type { Sky } from './types';
 import type { SkyUsage } from '../../shaders/sky/skyUsage';
 
 describe('decodeSkyProcessing — how a Sky bakes its radiance', () => {

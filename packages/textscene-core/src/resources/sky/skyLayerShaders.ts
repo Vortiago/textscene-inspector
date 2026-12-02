@@ -1,8 +1,4 @@
 /**
- * The hand passes of a sky bake that no Godot compute stage draws, ported to GLSL ES from Godot
- * 4.6.3's `servers/rendering/renderer_rd/shaders/oct_inc.glsl`: the radiance cube into the octmap,
- * and a mip of layer 0 back out. The chain and the filters draw Godot's own stages, lowered.
- *
  * Portions ported from Godot Engine, used under the MIT licence:
  *
  *   Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md).
@@ -11,10 +7,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-/**
- * `oct_inc.glsl:2-41`. `borderSize` is 1 minus twice the padding in UV. The guard lets the sky's and
- * the probes' chunks both hold it in one program.
- */
+// `oct_inc.glsl:2-41`, guarded so the sky's and the probes' chunks can share a program.
 export const OCTMAP_GLSL = /* glsl */ `
 #ifndef GODOT_OCTMAP
 #define GODOT_OCTMAP
@@ -44,27 +37,4 @@ vec2 vec3ToOctWithBorder(vec3 n, float borderSize) {
   return (n.xy * 0.5 + 0.5) * borderSize + (1.0 - borderSize) * 0.5;
 }
 #endif
-`;
-
-/** Godot's and WebGL's octmap texels share `gl_FragCoord`, as both count rows from the first. */
-export const RADIANCE_OCTMAP_FRAGMENT_SHADER = /* glsl */ `
-uniform samplerCube radiance;
-uniform float size;
-uniform float borderSize;
-${OCTMAP_GLSL}
-void main() {
-  vec3 direction = octToVec3WithBorder(gl_FragCoord.xy / size, borderSize);
-  gl_FragColor = vec4(textureLod(radiance, direction, 0.0).rgb, 1.0);
-}
-`;
-
-/** One mip of radiance layer 0, texel for texel, top row first as the half and quarter passes draw. */
-export const RADIANCE_MIP_FRAGMENT_SHADER = /* glsl */ `
-uniform highp sampler2DArray layers;
-uniform int mip;
-
-void main() {
-  int rows = textureSize(layers, mip).y;
-  gl_FragColor = texelFetch(layers, ivec3(int(gl_FragCoord.x), rows - 1 - int(gl_FragCoord.y), 0), mip);
-}
 `;
