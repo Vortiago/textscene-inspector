@@ -18,6 +18,7 @@ import {
 import { join, resolve } from 'node:path';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..', '..');
 
@@ -225,6 +226,30 @@ describe('diffOne', () => {
     }
     return asked.canvas2D;
   }
+
+  it('captures our default canvas with no view given', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'refdiff-'));
+    const godotOut = join(dir, 'g.png');
+    await writeFile(godotOut, solidPng(4, 4));
+    let asked = null;
+    try {
+      await diffOne(
+        { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' },
+        { frame: false, keep: false },
+        {
+          render: async () => ({ out: godotOut, mode: '3d' }),
+          capture: async (args) => {
+            asked = args;
+            return solidPng(4, 4);
+          },
+          outDir: dir,
+        }
+      );
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+    expect(asked.canvas).toEqual(CANVAS_CAPTURE);
+  });
 
   it('captures our 2D canvas when the engine rendered the scene in 2D', async () => {
     expect(await askedCanvas2D('2d')).toBe(true);

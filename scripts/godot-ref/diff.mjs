@@ -13,6 +13,7 @@ import { PNG } from 'pngjs';
 import { tableLines } from '../compare-docs/markdownTable.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { compareImages } from '../visual/imageDelta.mjs';
+import { CANVAS_CAPTURE } from '../visual/preview/appContract.mjs';
 import { IN_GAME_MODE, oneOf, parseCall, parseSet, renderReference } from './run.mjs';
 import { captureOurs } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
@@ -161,7 +162,15 @@ export function comparePngs(godotBuffer, oursBuffer) {
  */
 export async function diffOne(
   { scenePath, fixtureName, label },
-  { frame, keep, collisions = false, mode: pickedMode = null, hostCalls = [], canvas = null, camera = null },
+  {
+    frame,
+    keep,
+    collisions = false,
+    mode: pickedMode = null,
+    hostCalls = [],
+    canvas = CANVAS_CAPTURE,
+    camera = null,
+  },
   { render = renderReference, capture = captureOurs, outDir = OUT_DIR } = {}
 ) {
   const renderAs = async (renderMode) =>
@@ -309,13 +318,13 @@ async function main() {
   const results = await diffAll(args.fixtures.map(resolveFixture), args);
   if (args.table) await writeFile(args.table, residueTable(results));
 
-  // No number is worse than a large one, and a stale frame is a defect: only those exit 1 with no bound.
+  // No number is worse than a large one, and a stale frame is a defect: without --max-mean only those exit 1.
+  const isDefect = (r) => r.failed || isStale(r);
   const over = results.filter(
-    (r) =>
-      r.failed || r.sizeMismatch || isStale(r) || (args.maxMean !== null && r.meanChannelError > args.maxMean)
+    (r) => isDefect(r) || r.sizeMismatch || (args.maxMean !== null && r.meanChannelError > args.maxMean)
   );
   if (over.length === 0) return;
-  if (args.maxMean === null && !over.some((r) => r.failed || isStale(r))) return;
+  if (args.maxMean === null && !over.some(isDefect)) return;
   const bound = args.maxMean === null ? '' : ` or over --max-mean ${args.maxMean}/255`;
   console.error(`\n${over.length} row(s) unmeasured, stale${bound}: ` + over.map((r) => r.label).join(', '));
   process.exit(1);

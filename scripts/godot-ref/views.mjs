@@ -32,23 +32,25 @@ function orbitPosition({ xRot, yRot }) {
 
 /** A view with no camera draws through the editor camera, as a plain `ref:diff` does. */
 export const VIEWS = [
-  { name: null, canvas: CANVAS_CAPTURE, camera: null },
+  { canvas: CANVAS_CAPTURE, camera: null },
   ...VIEW_SIZES.map((canvas) => ({ name: sizeText(canvas), canvas, camera: null })),
   ...VIEW_ANGLES.map((angle) => ({ name: angle.name, canvas: CANVAS_CAPTURE, camera: orbitPosition(angle) })),
 ];
 
 export async function diffViews(target, args, { checkLive = checkFreshFrames, ...deps } = {}) {
-  const rows = [];
-  for (const { name, canvas, camera } of VIEWS) {
-    const label = name ? `${target.label}@${name}` : target.label;
-    const row = await diffOne({ ...target, label }, { ...args, canvas, camera }, deps);
-    rows.push(row);
-    if (row.mode !== '3d') {
-      return [
-        ...rows,
-        { label: target.label, failed: `--views needs a 3D scene, got one that renders in ${row.mode}` },
-      ];
-    }
+  const [opening, ...others] = VIEWS;
+  const first = await diffOne(target, { ...args, ...opening }, deps);
+  if (first.mode !== '3d') {
+    return [
+      first,
+      { label: target.label, failed: `--views needs a 3D scene, got one that renders in ${first.mode}` },
+    ];
+  }
+  const rows = [first];
+  for (const { name, canvas, camera } of others) {
+    rows.push(
+      await diffOne({ ...target, label: `${target.label}@${name}` }, { ...args, canvas, camera }, deps)
+    );
   }
   try {
     const checks = await checkLive(target.fixtureName);
