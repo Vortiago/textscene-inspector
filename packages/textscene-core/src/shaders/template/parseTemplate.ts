@@ -16,10 +16,11 @@ import type {
   StructNode,
   VariableNode,
 } from '../language/shaderTree.js';
-import { arraySizeOf, withExpressionsMapped } from '../language/treeWalk.js';
+import { arraySizeOf, isCall, withExpressionsMapped } from '../language/treeWalk.js';
 import { isRadianceCall, radianceCall } from './radianceCalls.js';
 import { STAGE_VARIABLES } from './glslBuiltIns.js';
 import {
+  convertsImplicitly,
   arrayOf,
   canonicalType,
   elementOf,
@@ -554,9 +555,20 @@ class TemplateParser implements TemplateScope {
     const radianceRead = withExpressionsMapped(block, (expression) =>
       isOctmapRadiance && isRadianceCall(expression) ? this.radianceText(expression, macros) : expression
     );
-    return withExpressionsMapped(radianceRead, (expression) =>
-      expression.kind === 'variable' && expression.builtIn ? this.builtInText(expression, macros) : expression
-    );
+    return withExpressionsMapped(radianceRead, (expression) => {
+      if (expression.kind === 'variable' && expression.builtIn) return this.builtInText(expression, macros);
+      return isCall(expression) && expression.row.family === 'stage function'
+        ? this.stageFunctionCall(expression)
+        : expression;
+    });
+  }
+
+  /** A stage function is the template's own function its rename names (`shader_compiler.cpp:1046`). */
+  private stageFunctionCall(call: CallNode): CallNode {
+    const name = this.material!.renames[call.rname];
+    if (name === undefined || this.functionsNamed(name).length === 0)
+      this.tokens.fail(`'${call.rname}' names no function of the template`, call.position);
+    return { ...call, row: namedRow('OP_CALL'), function: name, rname: name };
   }
 
   private radianceText(call: CallNode, macros: SlotMacros): Expression {
@@ -597,14 +609,16 @@ class TemplateParser implements TemplateScope {
     const sampler = this.material!.customSamplers[variable.name];
     const text = sampler ? `${variable.type}(${rename}, ${sampler})` : rename;
     const tokens = this.textTokens(text, variable.position, macros);
-    const expression = new GlslExpressionParser(tokens, this).expression();
+    const parser = new GlslExpressionParser(tokens, this);
+    const expression = parser.expression();
     if (!tokens.isAtEnd()) tokens.fail(`expected the end of the text of '${variable.name}'`);
-    if (expression.type !== variable.type)
+    // Godot pastes the text, so GLSL converts it as it converts any value: `int` to `uint` (4.1.10).
+    if (expression.type !== variable.type && !convertsImplicitly(expression.type, variable.type))
       tokens.fail(
         `'${variable.name}' reads ${expression.type} in the template, not ${variable.type}`,
         variable.position
       );
-    return expression;
+    return parser.converted(expression, variable.type);
   }
 
   private within<T>(read: () => T): T {

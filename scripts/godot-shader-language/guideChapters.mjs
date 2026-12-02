@@ -970,6 +970,51 @@ const SKY_CHAPTER = {
   ],
 };
 
+const PARTICLES_CHAPTER = {
+  file: 'particles.md',
+  title: 'Particles shaders',
+  intro:
+    "A shader of `shader_type particles` steps the particles of a GPUParticles3D. Godot links its `start()` and `process()` into its particles template, `particles.glsl`, a compute shader that runs once for each particle in each step (`particles_storage.cpp:822-1180`). The transpiler links the shader the same way. WebGL 2 has no compute shader, so each step draws one point pass into a row texture once for each texel of a particle's data, and each draw writes that texel of every particle. One program serves every draw, as one compute shader serves Godot's dispatch. `transpileParticles` gives the pass, and `ParticleProcess` holds the particles in two row textures in turn: `step(renderer, frame, push)` runs one step with Godot's `FrameParams` and push constants, and `read(renderer)` gives the words of every particle as Godot's `particles.data` holds them. A GPUParticles3D whose process material steps no particle steps Godot's default particles shader (`particles_storage.cpp:1180-1183`).\n\nThe transpiler steps a particle system with no sub-emitter, so `emit_subparticle` returns false, as Godot's does with none. It steps no attractor and no collider: `COLLIDED` is false and `ATTRACTOR_FORCE` is zero. Trails are not stepped.",
+  sections: [
+    {
+      heading: '`start()` and `process()`',
+      rows: (row) =>
+        /^particles\.(start|process)\.(COLOR|VELOCITY|MASS|ACTIVE|CUSTOM|TRANSFORM|USERDATA\d)$/.test(row.id),
+      what: "Each of these reads and writes the particle's own data in Godot's `ParticleData` (`particles.glsl:98-117`). `start()` runs in the step a particle restarts in, and `process()` in each step it is active, after the template moves it by its velocity. A `USERDATAn` the shader reads adds a vec4 to each particle, as Godot's `USERDATAn_USED` define does.",
+      tsl: "the particle's element of the template's `particles` buffer, held in a local from the step's first read, then written as the texel of the draw",
+    },
+    {
+      heading: 'The step and the emitter',
+      rows: (row) =>
+        /^particles\.(start|process)\.(LIFETIME|DELTA|NUMBER|INDEX|EMISSION_TRANSFORM|EMITTER_VELOCITY|INTERPOLATE_TO_END|RANDOM_SEED|AMOUNT_RATIO|RESTART|RESTART_\w+)$/.test(
+          row.id
+        ) || /^particles\.global\.TIME$/.test(row.id),
+      what: "These read the step's `FrameParams` and push constants, which the host writes before each step as Godot's `_particles_process` writes them. `TIME` is the shader time of the frame that runs the step: every step of one frame's preprocess reads the same `TIME` (`particles_storage.cpp:847`).",
+      tsl: "the template's `frame_history` buffer and `params` uniforms",
+    },
+    {
+      heading: '`PI`, `TAU` and `E`',
+      rows: (row) => /^particles\.constants\./.test(row.id),
+      what: 'Godot writes each constant into the shader as the text of `String::num` of its C++ value. The transpiler reads the same text as a float.',
+      tsl: 'a float constant',
+    },
+    {
+      heading: 'Sub-emitters, attractors and colliders',
+      rows: (row) =>
+        /^particles\.(start|process)\.(emit_subparticle|FLAG_EMIT_\w+)/.test(row.id) ||
+        /^particles\.process\.(COLLIDED|COLLISION_NORMAL|COLLISION_DEPTH|ATTRACTOR_FORCE)$/.test(row.id),
+      what: "`emit_subparticle` returns false when the system has no sub-emitter, because Godot's push constant `can_emit` is false (`particles_storage.cpp:1130-1155`). The transpiler holds `can_emit` and `sub_emitter_mode` false, and drops the branches they guard, which hold the template's atomics. The `FLAG_EMIT_*` constants are the flags Godot defines. With no collider and no attractor, `COLLIDED` is false, `COLLISION_NORMAL` and `ATTRACTOR_FORCE` are zero, and `COLLISION_DEPTH` is 0.",
+      tsl: 'the template code with the sub-emitter push constants held false',
+    },
+    {
+      heading: 'Render modes',
+      rows: (row) => /^particles render_mode /.test(row.id),
+      what: "`disable_velocity` defines `DISABLE_VELOCITY`, which stops the template from moving a particle by its velocity (`particles.glsl:335-340`). `collision_use_scale` defines `USE_COLLISION_SCALE`, which scales a particle's collision size, so it changes nothing with no collider. `disable_force` and `keep_data` define `DISABLE_FORCE` and `ENABLE_KEEP_DATA`, which Godot 4.6.3's template does not read (`particles_storage.cpp:111-114`).",
+      tsl: 'the defines of the template',
+    },
+  ],
+};
+
 const SPATIAL_CHAPTER = {
   file: 'spatial.md',
   title: 'Spatial shaders',
@@ -1402,6 +1447,7 @@ export const GUIDE_CHAPTERS = [
   TEXTURES_CHAPTER,
   HEAD_CHAPTER,
   SKY_CHAPTER,
+  PARTICLES_CHAPTER,
   SPATIAL_CHAPTER,
   CANVAS_CHAPTER,
 ];

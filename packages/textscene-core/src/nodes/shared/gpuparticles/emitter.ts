@@ -22,6 +22,8 @@ export interface GpuEmitter {
   localCoords: boolean;
   useFixedSeed: boolean;
   seed: number;
+  /** `interp_to_end`, which a shader reads as `INTERPOLATE_TO_END`. */
+  interpToEnd: number;
 }
 
 export type GpuMaterial = ProcessMaterial;

@@ -18,15 +18,11 @@ import './index.r3f';
 const GPUParticles3D = registeredComponent('GPUParticles3D');
 
 const OVERLAY: TscnInternalResource = { id: 'Overlay', type: 'StandardMaterial3D', data: {} };
-const SHADER: TscnInternalResource = { id: 'Shader', type: 'ShaderMaterial', data: {} };
 
 function emitter(properties: Record<string, string>) {
   return (
     <ResourceLoaderProvider loader={createFakeResourceLoader().loader}>
-      <SceneResourcesProvider
-        internalResources={[ALONG_X, BOX, SPHERE, OVERLAY, SHADER]}
-        externalResources={[]}
-      >
+      <SceneResourcesProvider internalResources={[ALONG_X, BOX, SPHERE, OVERLAY]} externalResources={[]}>
         <GPUParticles3D node={emitterNode(properties)} />
       </SceneResourcesProvider>
     </ResourceLoaderProvider>
@@ -77,15 +73,6 @@ describe('<GPUParticles3D> draw', () => {
 
   it('draws nothing while the emitter is off', async () => {
     expect(await meshesOf({ ...ROW_OF_FOUR, emitting: 'false' })).toHaveLength(0);
-  });
-
-  it('draws nothing for an emitter with no process material (edge case)', async () => {
-    const { process_material: _material, ...bare } = ROW_OF_FOUR;
-    expect(await meshesOf(bare)).toHaveLength(0);
-  });
-
-  it('draws nothing for a ShaderMaterial, which this previewer does not run (edge case)', async () => {
-    expect(await meshesOf({ ...ROW_OF_FOUR, process_material: 'SubResource("Shader")' })).toHaveLength(0);
   });
 
   it('draws the overlay over every pass', async () => {
