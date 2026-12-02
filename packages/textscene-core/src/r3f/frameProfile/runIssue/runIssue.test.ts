@@ -26,6 +26,7 @@ const RECORDING: FrameRecording = {
     gpuMs: 120.5,
     hasGpuTimer: true,
     uploadsPerFrame: 0,
+    sceneRendersPerFrame: 0,
     steps: [
       { step: '2D lights', cpuMs: 0.5, gpuMs: 100.25, runsPerFrame: 1, drawCallsPerFrame: 146 },
       { step: 'Other', cpuMs: 2.956, gpuMs: null, runsPerFrame: 1, drawCallsPerFrame: 66 },
