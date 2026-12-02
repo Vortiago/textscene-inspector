@@ -1,10 +1,14 @@
 import type * as THREE from 'three';
 import { storedReal as f } from '../../godot/math/real';
 import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d';
-import { settleFrameTime } from '../../nodes/shared/cpuparticles/process';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import { advanceClock, startClock } from '../../nodes/shared/gpuparticles/frames';
-import { gpuSettleSeconds, pose, type SettledGpuParticles } from '../../nodes/shared/gpuparticles/settle';
+import {
+  gpuFrameTime,
+  gpuSettleSeconds,
+  pose,
+  type SettledGpuParticles,
+} from '../../nodes/shared/gpuparticles/settle';
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
 import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
@@ -17,6 +21,8 @@ export interface ShaderSettleInput {
   readonly emissionTransform: Transform3D;
   /** `TIME`, which the server holds still through one frame's steps. */
   readonly time: number;
+  /** A trail steps at its own rate, though the previewer draws no trail of a particles shader. */
+  readonly isTrailed: boolean;
 }
 
 /** Whether the row texture of the emitter's particles fits the largest texture of `renderer`. */
@@ -32,12 +38,13 @@ export function fitsRenderer(
 export async function settleShaderParticles(
   renderer: THREE.WebGLRenderer,
   particles: TranspiledParticles,
-  { emitter, emissionTransform, time }: ShaderSettleInput,
+  { emitter, emissionTransform, time, isTrailed }: ShaderSettleInput,
   signal: AbortSignal
 ): Promise<SettledGpuParticles | null> {
   const process = new ParticleProcess(particles, emitter.amount);
   try {
-    const frameTime = settleFrameTime(emitter);
+    const frameTime = gpuFrameTime(emitter, isTrailed);
+    const invocations = emitter.amount * particles.element.texels;
     const steps = settleStepCount(gpuSettleSeconds(emitter), frameTime);
     const clock = startClock(emitter);
     const push = {
@@ -51,7 +58,7 @@ export async function settleShaderParticles(
         const params = advanceClock(clock, emitter, frameTime);
         const step = particleFrame(params, emitter, { frame, time, emissionTransform });
         process.step(renderer, step, { ...push, clear: frame === 0 });
-      });
+      }, invocations);
       if (signal.aborted) return null;
     }
     const words = await process.readAsync(renderer);

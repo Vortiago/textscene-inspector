@@ -13,6 +13,7 @@ import {
 } from '../../../../r3f/shaderTranslator/useShaderTranslator';
 import { warnOnce } from '../../../../utils/warnOnce';
 import { ParticleDraws } from './ParticleEmitter';
+import { useTrailBindPoses } from './useTrailBindPoses';
 import type { GPUParticles3DProperties } from './types';
 
 const loadParticlesShader = memoisedImport(() => import('../../../../r3f/particlesShader/particlesShader'));
@@ -60,7 +61,10 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
   const [textures, textureSlots, slotStates] = useShaderTextures(
     useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader])
   );
-  const { emitter, trailEnabled } = properties;
+  const { emitter, trailEnabled, drawSkin, drawPasses } = properties;
+  const poses = useTrailBindPoses(drawSkin, drawPasses);
+  // A trail needs more than one bind pose, as `particles_storage.cpp:645-647` counts sections.
+  const isTrailed = trailEnabled && poses !== null && poses.length > 1;
   useEffect(() => {
     if (trailEnabled) warnOnce(shader, 'trail', TRAIL_UNSUPPORTED);
   }, [shader, trailEnabled]);
@@ -71,8 +75,10 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
   }, [shader, isTooLarge]);
   const job = useMemo(
     () =>
-      particles && !isWaiting && !isTooLarge ? { particles, textures, emitter, emissionTransform } : null,
-    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform]
+      particles && !isWaiting && !isTooLarge
+        ? { particles, textures, emitter, emissionTransform, isTrailed }
+        : null,
+    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform, isTrailed]
   );
   const [done, setDone] = useState<SettledJob | null>(null);
   useEffect(() => {
@@ -85,6 +91,7 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
       emitter: job.emitter,
       emissionTransform: job.emissionTransform,
       time: canvasShaderTime(gl).time,
+      isTrailed: job.isTrailed,
     };
     const controller = new AbortController();
     module!
@@ -95,7 +102,8 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
   }, [module, gl, shader, job]);
   usePendingWhile(job !== null && done?.job !== job);
   if (done && 'failure' in done) throw done.failure;
-  const settled = done?.settled ?? null;
+  // The last pose stays while textures arrive, and goes once the inputs settle nothing.
+  const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
 
   return (
     <>

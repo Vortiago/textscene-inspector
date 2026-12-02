@@ -108,6 +108,14 @@ export function gpuSettleSeconds(emitter: GpuEmitter): number {
   return emitter.preprocess > 0 ? seconds : f(seconds);
 }
 
+/** One settle step of an emitter that steps on the GPU, with or without a trail. */
+export function gpuFrameTime(emitter: GpuEmitter, isTrailed: boolean): number {
+  return isTrailed ? 1.0 / trailFps(emitter) : settleFrameTime(emitter);
+}
+
+// Trails step at 60 fps for `fixed_fps` 0 (`particles_storage.cpp:1471-1478`).
+const trailFps = (emitter: GpuEmitter) => (emitter.fixedFps > 0 ? emitter.fixedFps : TRAIL_FPS);
+
 /** The pose after `seconds` of settle: {@link gpuSettleSeconds} for an emitter, or the seconds a request names. */
 export function settleGpuParticles(input: GpuSettleInput, seconds: number): SettledGpuParticles {
   const { emitter, material, emissionTransform, trail } = input;
@@ -116,12 +124,10 @@ export function settleGpuParticles(input: GpuSettleInput, seconds: number): Sett
   const randomSeed = emitter.useFixedSeed ? emitter.seed : DEFAULT_PREVIEW_SEED;
   const clock = startClock(emitter);
   if (drawsNothing(material)) return emptyPose(clock.phase);
-  // Trails step at 60 fps for `fixed_fps` 0 (`particles_storage.cpp:1471-1478`).
-  const trailFps = emitter.fixedFps > 0 ? emitter.fixedFps : TRAIL_FPS;
-  const frameTime = trail ? 1.0 / trailFps : settleFrameTime(emitter);
+  const frameTime = gpuFrameTime(emitter, trail !== undefined);
   const steps = settleStepCount(seconds, frameTime);
   // `H = max(1, int(trail_lifetime * fps))` (`particles_storage.cpp:1484`).
-  const depth = trail ? Math.max(1, Math.trunc(trail.lifetime * trailFps)) : 1;
+  const depth = trail ? Math.max(1, Math.trunc(trail.lifetime * trailFps(emitter))) : 1;
   const keptStates = Math.min(depth, steps + 1);
   const stride = particleStride(emitter.amount, steps, keptStates);
   const particles = Array.from({ length: Math.ceil(emitter.amount / stride) }, inactiveParticle);

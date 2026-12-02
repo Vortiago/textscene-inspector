@@ -12,13 +12,21 @@ const DEFAULT_SHADER: ShaderText = {
   textures: {},
 };
 
-/** Without a stepping shader, the default one steps (`particles_storage.cpp:1180`). Null while loading. */
+/** No stepping shader steps the default one (`particles_storage.cpp:1180`). Null if loading or unread. */
 export function processMaterialOf(
   builtIn: Read<ProcessMaterial>,
   shader: Read<ShaderText>
 ): ProcessMaterialSource | null {
   if (builtIn.status === 'loaded') return { builtIn: builtIn.value };
   if (shader.status === 'loaded') return { shader: shader.value };
-  if (builtIn.status === 'pending' || shader.status === 'pending') return null;
-  return { shader: DEFAULT_SHADER };
+  if (builtIn.status === 'none' || isAnotherMaterial(builtIn, shader)) return { shader: DEFAULT_SHADER };
+  return null;
+}
+
+/** A material that is neither a ParticleProcessMaterial nor a ShaderMaterial of `shader_type particles`. */
+function isAnotherMaterial(builtIn: Read<ProcessMaterial>, shader: Read<ShaderText>): boolean {
+  const isWrongType = (read: Read<unknown>) => read.status === 'unavailable' && read.reason === 'wrong-type';
+  // A ShaderMaterial of another shader type decodes to no particles shader.
+  const isOtherShader = shader.status === 'unavailable' && shader.reason === 'undecodable';
+  return isWrongType(builtIn) && (isWrongType(shader) || isOtherShader);
 }

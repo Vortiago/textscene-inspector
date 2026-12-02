@@ -43,15 +43,10 @@ export class ParticleProcess {
     private readonly particles: TranspiledParticles,
     private readonly amount: number
   ) {
-    const { draw } = particles;
     this.element = particles.element;
     const rows = particleRows(this.element, amount);
     this.current = rowTarget(rows);
     this.next = rowTarget(rows);
-    draw.buffers
-      .get(this.element.buffer)!
-      .readEachDraw(() => this.current.texture as unknown as THREE.DataTexture);
-    (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(ROW_TEXELS, rows);
   }
 
   /** One dispatch of the process shader over every particle, as `_particles_process` runs it. */
@@ -66,6 +61,7 @@ export class ParticleProcess {
     // Each draw writes one texel of every particle over the copy, so none clears it.
     renderer.autoClear = false;
     const { draw } = this.particles;
+    this.bindRows(draw);
     draw.buffers.get('frame_history')?.write(frameWords);
     setPush(draw, push);
     draw.dispatch!([this.amount, 1, 1]);
@@ -78,6 +74,17 @@ export class ParticleProcess {
       renderer.setRenderTarget(previousTarget);
     }
     [this.current, this.next] = [this.next, this.current];
+  }
+
+  // Bound each step, as two processes of one shader share its draw.
+  private bindRows(draw: ComputeDraw): void {
+    draw.buffers
+      .get(this.element.buffer)!
+      .readEachDraw(() => this.current.texture as unknown as THREE.DataTexture);
+    (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(
+      ROW_TEXELS,
+      this.current.height
+    );
   }
 
   /** The words of every particle, as the buffer `particles.data` holds them. */

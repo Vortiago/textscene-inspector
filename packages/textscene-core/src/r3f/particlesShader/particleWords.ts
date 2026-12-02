@@ -1,4 +1,5 @@
 import type { Transform3D } from '../../godot/math/transform3d';
+import { PARTICLE_FLAG_ACTIVE, PARTICLE_FRAME_SHIFT } from '../../godot/rendering/particleFlags';
 import { DEFAULT_PREVIEW_SEED } from '../../nodes/shared/cpuparticles/process';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import type { FrameParams } from '../../nodes/shared/gpuparticles/frames';
@@ -40,11 +41,6 @@ const IDENTITY_COLUMNS = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 function storedTransform({ basis_x: x, basis_y: y, basis_z: z, origin }: Transform3D): number[] {
   return [x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, origin.x, origin.y, origin.z, 1];
 }
-
-/** `particles.glsl:92`. */
-const PARTICLE_FLAG_ACTIVE = 1;
-/** `particles.glsl:96`: the cycle a particle restarted in sits above it. */
-const PARTICLE_FRAME_SHIFT = 16;
 
 /** Each particle of `words`, the buffer `particles.data` holds. */
 export function particlesOfWords(words: Uint32Array, { stride, offsets }: ParticleLayout): GpuParticle[] {

@@ -18,6 +18,7 @@ const NONE: Read<never> = { status: 'none', value: null };
 const PENDING: Read<never> = { status: 'pending', value: null };
 const WRONG_TYPE: Read<never> = { status: 'unavailable', value: null, reason: 'wrong-type' };
 const UNDECODABLE: Read<never> = { status: 'unavailable', value: null, reason: 'undecodable' };
+const MISSING_FILE: Read<never> = { status: 'unavailable', value: null, reason: 'missing-file' };
 
 describe('processMaterialOf', () => {
   it('steps a ParticleProcessMaterial on the CPU', () => {
@@ -36,6 +37,14 @@ describe('processMaterialOf', () => {
     expect(processMaterialOf(WRONG_TYPE, UNDECODABLE)).toMatchObject({
       shader: { code: DEFAULT_PARTICLES_SHADER },
     });
+  });
+
+  it('steps nothing for a material file that cannot be read (error case)', () => {
+    expect(processMaterialOf(MISSING_FILE, MISSING_FILE)).toBeNull();
+  });
+
+  it('steps nothing for a ParticleProcessMaterial the previewer cannot decode (error case)', () => {
+    expect(processMaterialOf(UNDECODABLE, WRONG_TYPE)).toBeNull();
   });
 
   it('waits while the material loads', () => {

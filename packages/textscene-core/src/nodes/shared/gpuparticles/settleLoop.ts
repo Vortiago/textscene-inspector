@@ -1,6 +1,6 @@
 /** The steps of the first frame's settle (`particles_storage.cpp:1542-1563`). No THREE and no React. */
 
-/** The top of the range hint of `preprocess` (`gpu_particles_3d.cpp`), where a settle stops. */
+/** The longest settle the previewer runs: the top of the `lifetime` range (`gpu_particles_3d.cpp:825`). */
 const MAX_SETTLE_SECONDS = 600;
 
 /** `while (todo >= 0)` overshoots the last step, and `todo` is a double (`particles_storage.cpp:1559`). */

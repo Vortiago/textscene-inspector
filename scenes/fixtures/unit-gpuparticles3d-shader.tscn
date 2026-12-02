@@ -1,8 +1,10 @@
-; The one variable is the process material of a GPUParticles3D: a particles shader on the left, the
-; same shader in local coordinates under a turned node in the middle, and no process material on the
-; right, which steps Godot's default particles shader. The shader places each particle on a spiral by
-; its INDEX, flies it by VELOCITY, and colours it by a parameter and its age. `use_fixed_seed` makes
-; the pose the same on each run. Each dot is unshaded, so the colour is the particle's own.
+; The variables are the process material of a GPUParticles3D and the space it steps in: a particles
+; shader on the left, the same shader with local_coords under a turned node in the middle, and no process
+; material on the right, which steps Godot's default particles shader. processMaterial.test.ts tests the
+; pick of the material, and particleWords.test.ts the words a settle reads back. No other golden steps a
+; particles shader, so no other shows a regression in them. The shader places each particle on a spiral by
+; its INDEX, flies it by VELOCITY, and colours it by a parameter and its age. `use_fixed_seed` makes the
+; pose the same on each run. Each dot is unshaded, so the colour is the particle's own.
 [gd_scene load_steps=6 format=3]
 
 [sub_resource type="Shader" id="Spiral_shader"]

@@ -27,7 +27,7 @@ describe('inFrameTurn', () => {
   it('runs no work before a frame starts', async () => {
     const { inFrameTurn } = await import('./frameBudget');
     const ran = vi.fn();
-    void inFrameTurn(ran);
+    void inFrameTurn(ran, 1);
     await settleMicrotasks();
     expect(ran).not.toHaveBeenCalled();
   });
@@ -38,8 +38,8 @@ describe('inFrameTurn', () => {
     void inFrameTurn(() => {
       order.push('first');
       now += 20;
-    });
-    void inFrameTurn(() => order.push('second'));
+    }, 1);
+    void inFrameTurn(() => order.push('second'), 1);
     await settleMicrotasks();
     runFrame();
     await settleMicrotasks();
@@ -47,5 +47,29 @@ describe('inFrameTurn', () => {
     runFrame();
     await settleMicrotasks();
     expect(order).toEqual(['first', 'second']);
+  });
+
+  it('moves a step to the next frame once the frame holds a screen of GPU invocations', async () => {
+    const { inFrameTurn } = await import('./frameBudget');
+    const order: string[] = [];
+    void inFrameTurn(() => order.push('first'), 2_000_000);
+    void inFrameTurn(() => order.push('second'), 2_000_000);
+    await settleMicrotasks();
+    runFrame();
+    await settleMicrotasks();
+    expect(order).toEqual(['first']);
+    runFrame();
+    await settleMicrotasks();
+    expect(order).toEqual(['first', 'second']);
+  });
+
+  it('runs a step larger than a screen of invocations alone in its frame (edge case)', async () => {
+    const { inFrameTurn } = await import('./frameBudget');
+    const ran = vi.fn();
+    void inFrameTurn(ran, 50_000_000);
+    await settleMicrotasks();
+    runFrame();
+    await settleMicrotasks();
+    expect(ran).toHaveBeenCalledOnce();
   });
 });
