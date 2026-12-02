@@ -5,8 +5,8 @@
  * them, and every drawn item reads its run by live path. Without a provider nothing sorts here.
  */
 import { createContext, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createExternalStore } from '../../utils/externalStore.js';
-import { useExternalStoreSelection, useExternalStoreValue } from '../hooks/createExternalStore.js';
+import { createExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreSelection, useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import { equalTransform2D, type Transform2DColumns } from '../../godot/math/transform2d.js';
 import type { PaintRange } from '../canvasPaintOrder.js';
 import { canvasItemPass } from '../canvasItemPass/canvasItemPass.js';

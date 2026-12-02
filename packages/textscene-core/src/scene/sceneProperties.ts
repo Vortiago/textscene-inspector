@@ -3,7 +3,7 @@ import type { TscnExternalResource } from '../parser/types.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { writtenSceneGraph } from './writtenScene.js';
 import type { PropertyAccess } from './loadPropertyAccess.js';
 import { parseSubResourcePath, subResourcePath } from '../resources/subResourcePath.js';

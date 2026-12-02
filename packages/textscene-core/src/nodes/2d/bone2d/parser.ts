@@ -8,7 +8,7 @@ import type { ParsedHeading } from '../../../parser/utils';
 import { parseNode2D, parseTransform2DColumns } from '../../base/node2d/parser';
 import type { Transform2DColumns } from '../../../godot/math/transform2d.js';
 import { degToRad } from '../../../godot/math/math.js';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { boolOr, floatOr } from '../../../parser/valueParsers';
 import type { Bone2DProperties } from './types';
 

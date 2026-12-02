@@ -2,7 +2,7 @@ import { INT32_MIN } from '../../godot/variant/intWidth.js';
 import { binaryLane } from './glslangArithmetic.js';
 import type { Expression, OperatorNode, Scalar } from './shaderTree.js';
 import { shapeOf } from './types.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** The binary operators Godot evaluates (`shader_language.cpp:2069`). */
 const EVALUATED = new Set([

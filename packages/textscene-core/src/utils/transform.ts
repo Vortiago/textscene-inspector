@@ -3,7 +3,7 @@
  */
 
 import type { DecomposedTransform } from '../nodes/base/node3d/types';
-import { warn } from '../logger';
+import { warn } from '@textscene/utils/logger';
 import { slotTupleRegex, matchedFloat, allFinite } from '../godot/variant/number.js';
 import { identityTransform3D, type Transform3D } from '../godot/math/transform3d.js';
 

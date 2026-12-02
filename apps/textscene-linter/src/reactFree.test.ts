@@ -22,7 +22,10 @@ const ENTRIES = {
 
 const walk = (entry: string) =>
   walkImportClosure(entry, {
-    packageAliases: { '@textscene/core': coreSrc },
+    packageAliases: {
+      '@textscene/core': coreSrc,
+      '@textscene/utils': resolve(repoRoot, 'packages/textscene-utils/src'),
+    },
     exclude: (file) => file.endsWith('.test.ts'),
     relativeTo: repoRoot,
   });

@@ -13,7 +13,7 @@ import {
   type LintSession,
 } from '@textscene/core/linter';
 import { isGodotTextResourcePath } from '@textscene/core/godot';
-import { error as logError } from '@textscene/core/logger';
+import { error as logError } from '@textscene/utils/logger';
 import { isSamePath, isWithinRoot } from '@textscene/core/resources/resPath';
 import { HOST_PATH_CASE } from './hostPathCase';
 import { toVscodeRange } from './languageFeatureRanges';

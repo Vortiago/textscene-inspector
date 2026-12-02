@@ -43,7 +43,7 @@ import { readImportSidecar } from './readImportSidecar';
 import type { LightmapUvImport } from '../formats/glb/lightmapUv/lightmapUv';
 import { fileBaseName } from '../../godot/string/string.js';
 import type { Dependent, DependencyGraph } from '../dependencyGraph';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 
 /**
  * Dispose of a GLB mesh and all its resources. Unlike a per-consumer clone

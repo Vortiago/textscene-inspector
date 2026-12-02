@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mountScene } from './mountScene';
 import { openScene } from '../scene/openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };
 const SCENE = '[gd_scene format=3]\n\n[node name="Main" type="Node2D"]\n';

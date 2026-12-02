@@ -1,16 +1,14 @@
 import { createHash } from 'node:crypto';
-import { statSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { REPO_ROOT } from '../repoRoot.mjs';
 
 export const CORE_SOURCE = 'packages/textscene-core/src/';
 
-// Lowest first (ADR-0092). `/` ends a folder, `*/` names each subfolder. A module on no path is in layer 0.
+// Lowest first (ADR-0092). `/` ends a folder. A module on no path is in layer 0.
 export const LAYERS = [
   { name: 'Scene and View', paths: [] },
   { name: 'Editor view', paths: ['r3f/editorView/'] },
   { name: 'Renderer entry', paths: ['r3f/TscnCanvas.tsx', 'r3f/mountScene.tsx', 'r3f/renderer.ts'] },
-  { name: 'Previewer', paths: ['r3f/components/*/'] },
   { name: 'Core entry', paths: ['index.ts', 'r3f/index.ts'] },
 ];
 
@@ -25,18 +23,6 @@ const FILES = new Map(
   )
 );
 
-const isDirectory = (corePath) =>
-  statSync(`${REPO_ROOT}/${CORE_SOURCE}${corePath}`, { throwIfNoEntry: false })?.isDirectory();
-
-// Whether `asFolder` is in `folder`. A `*/` folder holds only what sits in one of its subfolders.
-function isInFolder(asFolder, folder) {
-  if (!folder.endsWith('*/')) return asFolder.startsWith(folder);
-  const parent = folder.slice(0, -2);
-  if (!asFolder.startsWith(parent)) return false;
-  const subfolder = asFolder.slice(parent.length).split('/')[0];
-  return subfolder !== '' && isDirectory(`${parent}${subfolder}`) === true;
-}
-
 /** The layer of `corePath`, a path from core's `src/`, as a file or as a folder's index. */
 function layerIndexOf(corePath) {
   const path = withoutExtension(corePath);
@@ -44,7 +30,7 @@ function layerIndexOf(corePath) {
   return (
     FILES.get(path) ??
     FILES.get(`${asFolder}index`) ??
-    FOLDERS.find(({ folder }) => isInFolder(asFolder, folder))?.index ??
+    FOLDERS.find(({ folder }) => asFolder.startsWith(folder))?.index ??
     0
   );
 }

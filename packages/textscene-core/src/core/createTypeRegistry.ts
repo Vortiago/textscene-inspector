@@ -6,7 +6,7 @@
  * fallback and its warning (`NodeRegistry.ts:109-115`), where a chain lookup would draw it as its
  * base without a word.
  */
-import { warn } from '../logger.js';
+import { warn } from '@textscene/utils/logger';
 
 interface TypeRegistry<T> {
   register(typeName: string, value: T): void;

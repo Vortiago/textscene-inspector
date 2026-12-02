@@ -58,7 +58,7 @@ export function useResource<T>(path: string, type: ResourceBusType): ResourceRes
         status: 'unavailable',
         error:
           'useResource called outside <ResourceLoaderProvider>. ' +
-          'Mount a ResourceLoader via <TscnPreviewShell> or wrap the tree manually.',
+          'Mount a ResourceLoader via <TscnCanvas> or wrap the tree manually.',
       });
       return;
     }

@@ -30,9 +30,9 @@ const notTesting = (name) => name !== 'testing';
 
 /** Every tree whose edits must reach `dist/`, with what counts as an input. */
 const BUNDLED_TREES = [
-  // The app bundles core from its built `dist/`, so a core edit needs two builds, and either can be
-  // skipped without an error.
+  // The app bundles core and the previewer from `dist/`, so an edit needs their build and the app's.
   { dir: 'packages/textscene-core/src', keep: isBundled, enterDir: notTesting },
+  { dir: 'packages/textscene-previewer/src', keep: isBundled, enterDir: notTesting },
   { dir: 'apps/textscene-web/src', keep: isBundled, enterDir: notTesting },
   // `copy-fixtures` stages `scenes/` into `public/fixtures/` at `prebuild`. After an unbuilt edit
   // the deep link still resolves, so the old scene passes and `--update` commits it. `public/` is
@@ -56,7 +56,7 @@ function refuseStale(file) {
     `[preview] dist/ predates ${relative(REPO_ROOT, file)} — this capture would ` +
       `reflect the PREVIOUS revision, not your change.\n` +
       `[preview] rebuild: pnpm --filter @textscene/core build && ` +
-      `pnpm --filter @textscene/web-previewer build`
+      `pnpm --filter @textscene/previewer build && pnpm --filter @textscene/web-previewer build`
   );
   process.exit(1);
 }

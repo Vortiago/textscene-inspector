@@ -575,7 +575,7 @@ _Avoid_: "screen copy", "grab pass".
 The **back buffers** of a spatial render. At the end of three's opaque list, after the sky, the render copies the screen with its mip levels and the depth. Before the list, the **normal-roughness prepass** draws the normal and roughness. Each runs only while a surface the camera sees reads its buffer.
 _Avoid_: "screen grab", "G-buffer".
 
-**Frame AABB** (`r3f/components/FrameAabb.tsx`):
+**Frame AABB** (`FrameAabb`, `r3f/components/NodeAabb.tsx`):
 The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/editorView/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
 _Avoid_: "bounds proxy".
 
@@ -631,7 +631,7 @@ _Avoid_: "game window" for the pane, "screen".
 Godot's `Engine::is_editor_hint()`: true in the editor's views, false where the game runs. It is the one intent every editor-only drawer reads. The view's **show** reads as the game draws where it is false, and a node with `editor_only` draws only where it is true.
 _Avoid_: "game flag", a per-node "in game" prop.
 
-**Show** (`ViewShow` in `r3f/viewShow/viewShow.ts`, ADR-0006):
+**Show** (`ViewShow` in `@textscene/utils/viewShow`, ADR-0006):
 The editor helpers a view draws over the scene, one boolean each: `grid`, `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and `performance`. A host gives it as the `show` option, and the toolbar writes it in the shell.
 _Avoid_: "toggles" or "display flags" for the option, a separate option for each helper.
 
@@ -647,7 +647,7 @@ _Avoid_: a node path string as a handle, "node reference".
 The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
 _Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
 
-**Inspected node** (`InspectedNode`, `r3f/components/NodeDetailsPanel/formatters/inspectedNode.ts`):
+**Inspected node** (`InspectedNode`, `packages/textscene-previewer/src/NodeDetailsPanel/formatters/inspectedNode.ts`):
 What a formatter of the inspector reads: the **file properties** of one node, its `get` answers, asked once for each property in one inspection, and its `call`. A formatter spells no Godot literal grammar.
 _Avoid_: a formatter that reads the parsed scene or a node's property texts.
 
@@ -859,6 +859,10 @@ _Avoid_: "camera state". "orbit target" for the whole cursor.
 **Editor camera** (`r3f/editorView/editorCamera/`, `r3f/editorView/EditorControlsHandle.ts`):
 The view's own camera node in an editor mode: a Camera3D in 3D, which the **Editor cursor** drives, and a Camera2D in 2D. It is never in the scene, so no gesture moves an authored camera. A host reaches it as `view.editorCamera` (ADR-0091).
 _Avoid_: "default camera", "orbit camera".
+
+**Editor pose** (`packages/textscene-previewer/src/SceneOpening/`):
+The pose an **Editor camera** was left at in one scene: `transform`, `projection`, the orbit `distance` and the clip planes a framing narrowed in 3D, `position` and `zoom` in 2D. The previewer stores it per scene of each project and writes it back when the scene opens, as Godot's editor state does (`editor_paths.cpp:87`, `editor_node.cpp:4816`). A scene with none, or an upload, which has no project, opens at Godot's fixed orbit in 3D, and fitted to the frame in 2D.
+_Avoid_: "camera state", "saved view".
 
 **Freelook** (`r3f/editorView/freelook.ts`):
 Godot's flight navigation of the 3D viewport: the mouse turns the **Editor camera** in place and keys move it, at a speed the wheel changes. It is on while the right button is held, or from the Shift+F toggle until the pointer lock ends.

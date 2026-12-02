@@ -2,7 +2,7 @@ import { act } from 'react';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { TscnExternalResource, TscnInternalResource } from '../../parser/types';
 import type { ScopedReference } from '../../resources/reading';
 import { referenceIn } from '../../resources/reading/scopedReference.testkit';

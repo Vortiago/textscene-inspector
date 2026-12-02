@@ -14,7 +14,7 @@ import { TscnSceneProvider } from './TscnSceneProvider.js';
 import type { Scene } from '../scene/openScene.js';
 import type { ViewportMode } from './viewportMode.js';
 import { ViewShowProvider } from './viewShow/ViewShowContext.js';
-import type { ViewShow } from './viewShow/viewShow.js';
+import type { ViewShow } from '@textscene/utils/viewShow';
 import { ViewportActionsProvider } from './contexts/ViewportActionsContext.js';
 import { HostSelection, type HostSelectionProps } from './hostSelection/HostSelection.js';
 import { useViewStatusStore, ViewStatusScope } from './viewStatus/ViewStatusContext.js';

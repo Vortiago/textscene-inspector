@@ -60,7 +60,7 @@ import {
 import { closesBeforeBracket, headingAfterValue, headingInLastChunk } from './headingAfterValue.js';
 import { seatScene, type SceneSeating } from './sceneTreeBuilder.js';
 import { refusesToInstantiate } from './instantiateRefusal.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { nodeOrigin } from './rawNode.js';
 import { simplifiedNodePath } from '../godot/string/nodePath.js';
 import { GodotError } from '../godot/variant/parseError.js';

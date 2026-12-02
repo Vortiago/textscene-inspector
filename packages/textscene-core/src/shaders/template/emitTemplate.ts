@@ -27,7 +27,7 @@ import { TemplateBuffers } from './templateBuffers.js';
 import { TemplateUniforms } from './templateUniforms.js';
 import { samplerNodeOf } from '../uniforms/samplerNodes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** Each `in` global, built-in and material uniform a stage reads, and each varying the next stage reads. */
 export type StageInputs = ReadonlyMap<string, Value>;

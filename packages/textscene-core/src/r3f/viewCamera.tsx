@@ -10,14 +10,14 @@ import {
 } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { Camera } from 'three';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { NodeHandle } from '../scene/nodeHandle.js';
 import { livePathOf } from '../scene/nodePathWalk.js';
 import type { Scene } from '../scene/openScene.js';
 import { isCamera3DType } from './cameraNodeTypes.js';
 import { useOptionalHierarchy } from './contexts/HierarchyContext.js';
 import { useOptionalViewportActions } from './contexts/ViewportActionsContext.js';
-import { useSceneTreeSubscription } from './currentCamera.js';
+import { useSceneTreeSubscription } from '@textscene/utils/sceneRead';
 import { useSceneCamera } from './sceneCameras.js';
 
 /** Throws for a node of another type at `path`. No node there yet passes, since a load may bring it in. */

@@ -86,7 +86,7 @@ no window. The status belongs to a view, not to the scene.
 
 ## Amendment: the helpers a view draws are one `show` option
 
-The view reads its editor helpers from one option, `show` (`viewShow/viewShow.ts`): `grid`,
+The view reads its editor helpers from one option, `show` (`@textscene/utils/viewShow`): `grid`,
 `gizmos`, `collisions`, `labels`, `navigation`, `previewSun`, `previewEnvironment`, `fog` and
 `performance`. `mountScene`, `view.update` and `<TscnCanvas>` take it, and the view provides it to
 every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
@@ -100,5 +100,5 @@ every drawer through `ViewShowContext`. No drawer reads `ViewportModeContext`.
 - `performance` draws its panel inside the view, over the canvas, so a host gets the panel with
   the key. The frame profile and the panel share one store per view.
 - Frame on open is not a key of `show`: it changes where the editor camera starts, not what the
-  view draws, and Godot has no such option. It stays the shell's: `FrameOnOpen` calls `focus` on
+  view draws, and Godot has no such option. It stays the shell's: `useFrameOnOpen` calls `focus` on
   the view's `editorCamera` (ADR-0091).

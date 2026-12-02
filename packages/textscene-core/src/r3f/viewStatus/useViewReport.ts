@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import { useViewWork } from '../../resources/ResourceLoaderContext.js';
 import type { Scene } from '../../scene/openScene.js';
-import * as logger from '../../logger.js';
-import { subscribeToNothing } from '../../utils/subscribeToNothing.js';
+import * as logger from '@textscene/utils/logger';
+import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import { hasPendingWork, pendingSceneWork, subscribeSceneWork } from '../sceneWork.js';
 import type { ViewWork } from '../../resources/viewWork.js';
 import { useGameStartFacts } from '../gameView/gameStartFacts.js';

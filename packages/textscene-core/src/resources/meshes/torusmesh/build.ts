@@ -30,7 +30,7 @@
 
 import { TAU } from '../../../godot/math/math.js';
 import { storedReal } from '../../../godot/math/real.js';
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import type { GodotSurface } from '../godotSurface.js';
 import { SurfaceWriter } from '../primitivemesh/surfaceWriter.js';
 import type { TorusMeshProperties } from './types.js';

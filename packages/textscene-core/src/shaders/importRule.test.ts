@@ -1,10 +1,3 @@
-/**
- * The shader module's import rule (ADR-0072): a file of `shaders/` imports `three`, `three/tsl`,
- * `three/webgpu`, `three/addons/*`, a file of `godot/` or a file of its own, and nothing else. It
- * walks the value-import closure of each file of the module, so a file the entry does not reach yet
- * keeps the rule too. Type-only imports are skipped: the bundler erases them.
- */
-
 import { readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +8,13 @@ const shadersDir = dirname(fileURLToPath(import.meta.url));
 const srcRoot = resolve(shadersDir, '..');
 
 /** The bare specifiers a file of the module may import. */
-const ALLOWED_BARE = [/^three$/, /^three\/tsl$/, /^three\/webgpu$/, /^three\/addons\/.+/];
+const ALLOWED_BARE = [
+  /^three$/,
+  /^three\/tsl$/,
+  /^three\/webgpu$/,
+  /^three\/addons\/.+/,
+  /^@textscene\/utils\/perObject$/,
+];
 
 /** The directories of core a file of the module may import, besides its own. */
 const ALLOWED_DIRECTORIES = ['shaders', 'godot'].map((name) => join(srcRoot, name) + sep);
@@ -42,7 +41,7 @@ describe('shader module import rule (ADR-0072)', () => {
     expect([...new Set(outside)]).toEqual([]);
   });
 
-  it('imports no package but three', () => {
+  it('imports no package but three and perObject', () => {
     const imported = closures.flatMap((closure) => bareSpecifiers(closure));
     const outside = imported.filter((specifier) => !ALLOWED_BARE.some((pattern) => pattern.test(specifier)));
 

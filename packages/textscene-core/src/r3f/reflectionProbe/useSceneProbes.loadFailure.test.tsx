@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { useSceneProbes } from './useSceneProbes';
 
 vi.mock('../../shaders/sky/radiance/skyLayers.js', () => {

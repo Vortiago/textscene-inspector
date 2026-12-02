@@ -47,7 +47,7 @@ import {
 } from '../../../../r3f/controls/native/testing/solveNode';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import { resolveLabelSettings } from '../../../../resources/styles/labelsettings/decode';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import * as sceneFontLoader from '../../../../r3f/controls/native/text/sceneFontLoader';
 import { OPEN_SANS_FONT_METRICS } from '../../../../r3f/controls/native/text/openSansFontMetrics';
 import type { FontMetrics } from '../../../../r3f/controls/native/text/fontMetrics';

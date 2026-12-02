@@ -1,9 +1,3 @@
-/**
- * Recursive walker that turns a parsed scene into a React tree, one registered
- * component per node, loading instanced sub-scenes as it goes. It mounts no
- * `<Canvas>` and no context provider: `<TscnCanvas>` and `<TscnPreviewShell>` own those.
- */
-
 import { useNoComponentReport } from './viewStatus/useNoComponentReport.js';
 import { ControlCanvasSpace } from './ControlCanvasSpace.js';
 import { Fragment, memo, useCallback, useEffect, useMemo } from 'react';
@@ -79,7 +73,7 @@ import { useGlb } from '../resources/useGlb.js';
 import { GlbRootNode } from './internal/glb-scene-root/GlbRootNode.js';
 import { loneGlbRootPath } from '../resources/glbSceneRoot.js';
 import { prefetchCsgModule } from './csg/csgModule.js';
-import { warn } from '../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { usePlaceViewport } from './contexts/ViewportPassRegistryContext.js';
 import { UndrawnNodeChildren } from './UndrawnNodeChildren.js';
 import { isViewportBoundary } from './viewportRender/viewportBoundary.js';
@@ -127,6 +121,7 @@ function LiveRoot({ index }: { index: number }) {
   return node && <DispatchedNode node={node} path={node.name} />;
 }
 
+/** One registered component per node, with no `<Canvas>` and no provider: `<TscnCanvas>` owns those. */
 export const NodeDispatcher = memo(function NodeDispatcher({ nodes }: NodeDispatcherProps) {
   useSceneRenderCount();
   const { handlers } = useViewportSelection();

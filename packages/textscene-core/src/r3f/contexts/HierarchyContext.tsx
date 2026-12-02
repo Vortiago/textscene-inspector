@@ -6,7 +6,7 @@
 import { createContext, useContext, type ReactNode } from 'react';
 import type { TscnNode } from '../../parser/types.js';
 import type { SceneGraph } from '../../core/SceneGraph.js';
-import { useSceneSnapshot } from '../hooks/useSceneSnapshot.js';
+import { useSceneSnapshot } from '@textscene/utils/sceneRead';
 import type { Scene } from '../../scene/openScene.js';
 
 export interface HierarchyContextValue {

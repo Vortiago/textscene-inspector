@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { TscnParser } from './TscnParser';
 import { transformOf } from './testing/parserKit';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 
 describe('TscnParser', () => {
   it('should create a parser instance', () => {

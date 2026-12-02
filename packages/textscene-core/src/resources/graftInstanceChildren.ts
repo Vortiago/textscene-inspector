@@ -10,7 +10,7 @@ import type { HandOffDecision } from '../parser/nodeOwner';
 import { hostChildOf, scopeOf, withFallbackScope, type EscapedChild, type LiveNode } from './liveNode';
 import { layerRawOverride } from './layerRawOverride';
 import { rehomeOverride } from './rehomeOverride';
-import { warn } from '../logger';
+import { warn } from '@textscene/utils/logger';
 import {
   endAboveRoot,
   InstanceNameTable,

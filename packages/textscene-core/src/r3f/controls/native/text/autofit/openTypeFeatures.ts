@@ -7,7 +7,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import {
   DEFAULT_FEATURES,
   featureSubstitutionAt,

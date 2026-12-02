@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { AnimationClip, NumberKeyframeTrack, VectorKeyframeTrack } from 'three';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { bindClip, splitTrackName, trackTargetFinder, trackTargetPaths } from './trackTargets';
 import { tagAsLoadedGlb } from '../../resources/formats/glb/testing/loadedGlbTags';
 import { godotBoneRest } from '../../resources/formats/glb/godotNodes';

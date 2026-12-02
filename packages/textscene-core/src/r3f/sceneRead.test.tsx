@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { useSceneAnswer, useSceneRead } from './sceneRead';
+import { useSceneAnswer, useSceneRead } from '@textscene/utils/sceneRead';
 import { openScene } from '../scene/openScene';
 import type { NodeHandle } from '../scene/nodeHandle';
 import './sceneLiveTree.js';
@@ -47,6 +47,25 @@ describe('useSceneRead', () => {
     renderHook(() => [useSceneRead(scene, read), useSceneRead(scene, read)]);
     await waitFor(() => expect(read).toHaveBeenCalled());
     expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('walks the tree once for two readers of one revision', async () => {
+    const scene = open();
+    const getRoot = scene.getNodeOrNull.bind(scene);
+    const walks = vi.fn<(revision: number) => void>();
+    vi.spyOn(scene, 'getNodeOrNull').mockImplementation((path) => {
+      const node = getRoot(path);
+      return (
+        node &&
+        Object.assign(Object.create(node) as NodeHandle, { getChildren: () => (walks(scene.revision()), []) })
+      );
+    });
+    const byName = async (root: NodeHandle) => root.name;
+    const byPath = async (root: NodeHandle) => root.path;
+    renderHook(() => [useSceneRead(scene, byName), useSceneRead(scene, byPath)]);
+    await waitFor(() => expect(walks).toHaveBeenCalled());
+    const revisions = walks.mock.calls.map(([revision]) => revision);
+    expect(revisions).toEqual([...new Set(revisions)]);
   });
 });
 

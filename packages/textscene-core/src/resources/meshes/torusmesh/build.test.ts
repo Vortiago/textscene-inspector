@@ -4,7 +4,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { buildTorusMeshSurface } from './build';
 import { decodeTorusMesh } from './decode';
 import { expectClockwiseFronts, expectClose, vertexOf } from '../primitivemesh/surface.testkit';

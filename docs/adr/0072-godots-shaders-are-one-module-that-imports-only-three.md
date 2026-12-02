@@ -27,7 +27,9 @@ app: react, react-dom and react-three-fiber are its peers.
 publishes it.**
 
 - **The module imports three and `godot/`, and nothing else.** That is `three`, `three/tsl`,
-  `three/webgpu`, `three/addons/*`, a file of `godot/` and a file of its own. A test walks the
+  `three/webgpu`, `three/addons/*`, a file of `godot/` and a file of its own. The one exception is
+  `@textscene/utils/perObject`, the object-keyed cache core shares: it imports nothing, and the
+  bundle inlines it. A test walks the
   import closure of its entry, as `linter/reactFree.test.ts` does, and an ESLint
   `no-restricted-imports` block reports a leak in the editor.
 - **A directory of core, not a workspace package.** The nodes read engine facts of `godot/`, such as

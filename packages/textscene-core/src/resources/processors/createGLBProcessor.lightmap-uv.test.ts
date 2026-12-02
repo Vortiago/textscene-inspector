@@ -14,7 +14,7 @@ import { orderedCornerDigest } from '../formats/glb/lightmapUv/testing/godotCorn
 import { isMesh } from '../../r3f/testing/threeNarrow';
 import { triangleGlb } from '../formats/glb/testing/triangleGlb';
 import { LIT_UV2, litCache, litGlb, type LitGlb } from '../formats/glb/lightmapUv/testing/litGlb';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { UV2_ATTRIBUTE } from '../meshes/uv2';
 import { readsNoLightmap } from '../formats/glb/meshInstances';
 

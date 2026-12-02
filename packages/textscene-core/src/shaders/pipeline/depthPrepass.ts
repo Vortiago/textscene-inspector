@@ -11,7 +11,7 @@ import {
 } from '../../godot/rendering/depthPrepassVendors.js';
 import { rendererOf, type Renderer, type RenderingMethod } from '../preprocessor/renderingMethod.js';
 import { glRendererName } from './glRendererName.js';
-import { perObject } from './perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** How the prepass draws one surface material. */
 export interface PrepassDraw {

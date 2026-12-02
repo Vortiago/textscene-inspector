@@ -18,3 +18,6 @@ export {
   sortedRanges,
 } from './languageFeatureAnswers';
 export type { CursorSpec, FileRange, LanguageFeatureAnswers, RangeTuple } from './languageFeatureAnswers';
+export { extractMediaBlock, mediaQueries, stripMediaBlocks } from './cssSource';
+export { EditableProvider } from './editableProvider';
+export { fileBytes } from './fileBytes';

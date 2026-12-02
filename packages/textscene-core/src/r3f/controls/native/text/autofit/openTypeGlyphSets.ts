@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { perObject } from '../../../../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import {
   classCoverage,
   type ContextReader,

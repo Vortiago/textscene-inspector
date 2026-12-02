@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { msaaSampleCount, supportedSampleCount } from '../../godot/rendering/msaa';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
-import { perObject } from '../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 
 /** The GL internal format of a target's colour attachment. */
 type ColourStorage = THREE.PixelFormatGPU;

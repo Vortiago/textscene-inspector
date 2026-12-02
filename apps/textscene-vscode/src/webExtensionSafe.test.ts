@@ -19,6 +19,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url)); // .../apps/textscene-vscode/src
 const repoRoot = resolve(here, '../../..');
 const coreSrc = resolve(repoRoot, 'packages/textscene-core/src');
+const utilsSrc = resolve(repoRoot, 'packages/textscene-utils/src');
 const webviewDir = resolve(here, 'webview') + sep;
 
 // The host runtime injects `vscode`. Everything else is bundled workspace source,
@@ -26,10 +27,9 @@ const webviewDir = resolve(here, 'webview') + sep;
 const ALLOWED_EXTERNALS = new Set(['vscode']);
 
 describe('web extension host boundary (vscode.dev web worker)', () => {
-  // The webview subtree is a browser DOM bundle, and its one host-side file,
-  // `webviewHtml.ts`, imports nothing. `@textscene/core/*` resolves into core's src.
+  // The webview subtree is a browser bundle, and its host-side `webviewHtml.ts` imports nothing.
   const closure = walkImportClosure(resolve(here, 'extension.ts'), {
-    packageAliases: { '@textscene/core': coreSrc },
+    packageAliases: { '@textscene/core': coreSrc, '@textscene/utils': utilsSrc },
     exclude: (file) => file.endsWith('.test.ts') || file.startsWith(webviewDir),
     relativeTo: repoRoot,
   });
