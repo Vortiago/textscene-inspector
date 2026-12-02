@@ -491,8 +491,7 @@ export const CANVAS_2D_SCENES = [
   { name: 'clip-children-ysort', file: 'unit-clip-children-ysort.tscn', mode: '2d' },
   // The owner's ADD material does not reach the masked draw: (125,125) is (76,139,76), (175,175) (165,38,38).
   { name: 'clip-children-material', file: 'unit-clip-children-material.tscn', mode: '2d' },
-  // A CLIP_ONLY owner's shader masks the children and reads the copy of the canvas. Godot 4.6.3 `--mode 2d`:
-  // (110,90) rgb(26,132,69) over the blue copy, (200,200) rgb(128,102,0) over the red child, (300,300) background.
+  // The one variable: a CLIP_ONLY owner's shader as the mask. 0 px over 2/255 from Godot 4.6.3.
   { name: 'clip-children-shader', file: 'unit-clip-children-shader.tscn', mode: '2d' },
   // A Button clips a ColorRect: (160,130) is (183,30,30) and (300,130) background.
   { name: 'clip-children-control', file: 'unit-clip-children-control.tscn', mode: '2d' },
@@ -573,12 +572,12 @@ export const CANVAS_2D_SCENES = [
   // A CanvasItemMaterial ADD on the group. Godot 4.6.3 `--mode 2d`: rgb(204,204,204) at (95,95) and
   // (240,110), over x 90..259 and y 90..259.
   { name: 'canvas-group-material', file: 'unit-canvas-group-material.tscn', mode: '2d' },
-  // A ShaderMaterial on the group reads the group buffer. Godot 4.6.3 `--mode 2d`: (500,150) rgb(255,0,255),
-  // (650,250) rgb(128,0,255), (800,350) rgb(26,26,229), and (395,95) in the fit margin rgb(204,51,51).
+  // The one variable: a group shader that reads the group buffer. 0 px over 2/255 from Godot 4.6.3.
   { name: 'canvas-group-shader', file: 'unit-canvas-group-shader.tscn', mode: '2d' },
-  // The group shader reads its buffer shifted, with `repeat_enable` and `filter_linear`: the stripes wrap
-  // to the right and blend across texels. Godot 4.6.3 `--mode 2d` against it: 0 px over 2/255.
+  // The one variable: the screen texture's filter and repeat hints. 0 px over 2/255 from Godot 4.6.3.
   { name: 'canvas-group-shader-hints', file: 'unit-canvas-group-shader-hints.tscn', mode: '2d' },
+  // The one variable: a `texelFetch` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-texel-fetch', file: 'unit-canvas-group-shader-texel-fetch.tscn', mode: '2d' },
   // A group in a group. Godot 4.6.3 `--mode 2d`: (125,125) rgb(166,102,102), (175,175) rgb(102,102,166),
   // and (240,110) rgb(121,121,121) inside the inner rect.
   { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn', mode: '2d' },

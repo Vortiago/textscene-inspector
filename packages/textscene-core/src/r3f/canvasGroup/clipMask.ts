@@ -45,18 +45,21 @@ void main() {`;
 const MIX_BLEND = canvasItemBlendState(CanvasItemMaterialBlendMode.MIX);
 const BLEND_FIELDS = Object.keys(MIX_BLEND) as (keyof typeof MIX_BLEND)[];
 
-/**
- * A mask of one owner. Its uniforms stay the same objects for the owner's life: three keeps the ones
- * `onBeforeCompile` first assigned, and a material is never recompiled for a new object.
- */
-export function createClipMask(mode: CanvasGroupClip['mode'], buffer: THREE.Texture): ClipMask {
+/** The masking state of one owner, kept for its life while its mode and buffer change. */
+export interface ClipMasking {
+  readonly injection: ProgramInjection;
+  maskOf(mode: CanvasGroupClip['mode'], buffer: THREE.Texture): ClipMask;
+}
+
+/** One uniforms object for the owner's life: three keeps those `onBeforeCompile` first assigned. */
+export function createClipMasking(): ClipMasking {
   const uniforms = { uClipBuffer: { value: null as THREE.Texture | null }, uClipMasking: { value: 0 } };
-  let isMasked = false;
   const watchers = new Set<(isMasking: boolean) => void>();
   // The materials the owner compiled. While masked, each maps to the blend its `CanvasItemMaterial`
   // held when the mask took over: a prop change lands only between masked draws, so it is current.
   const materials = new Set<THREE.Material>();
   const ownBlends = new Map<THREE.Material, Partial<THREE.Material>>();
+  const isMasked = () => uniforms.uClipBuffer.value !== null;
   const takeMixBlend = (material: THREE.Material) => {
     ownBlends.set(material, Object.fromEntries(BLEND_FIELDS.map((field) => [field, material[field]])));
     Object.assign(material, MIX_BLEND);
@@ -65,50 +68,54 @@ export function createClipMask(mode: CanvasGroupClip['mode'], buffer: THREE.Text
     Object.assign(material, ownBlends.get(material));
     ownBlends.delete(material);
   };
-  const setMasking = (isMasking: boolean) => {
-    if (isMasked === isMasking) return;
-    isMasked = isMasking;
-    uniforms.uClipMasking.value = isMasking ? 1 : 0;
-    uniforms.uClipBuffer.value = isMasking ? buffer : null;
-    for (const material of materials) (isMasking ? takeMixBlend : restoreOwnBlend)(material);
-    for (const onMasking of watchers) onMasking(isMasking);
+  /** Masks with `buffer`, or stops masking for null. */
+  const maskWith = (buffer: THREE.Texture | null) => {
+    if (isMasked() === (buffer !== null)) return;
+    uniforms.uClipMasking.value = buffer ? 1 : 0;
+    uniforms.uClipBuffer.value = buffer;
+    for (const material of materials) (buffer ? takeMixBlend : restoreOwnBlend)(material);
+    for (const onMasking of watchers) onMasking(buffer !== null);
+  };
+  const injection: ProgramInjection = {
+    cacheKey: 'godot-clip-children',
+    onBeforeCompile: function (shader) {
+      // Once per material: a recompile while masked would read the MIX blend as the owner's own.
+      if (!materials.has(this)) {
+        materials.add(this);
+        this.addEventListener('dispose', () => {
+          materials.delete(this);
+          ownBlends.delete(this);
+        });
+        if (isMasked()) takeMixBlend(this);
+      }
+      Object.assign(shader.uniforms, uniforms);
+      editedProgram(
+        shader,
+        {
+          fragment: [
+            { three: 'void main() {', godot: UNIFORMS_GLSL },
+            { three: '#include <premultiplied_alpha_fragment>', godot: MASK_GLSL },
+          ],
+        },
+        'clip children mask'
+      );
+    },
   };
 
   return {
-    injection: {
-      cacheKey: 'godot-clip-children',
-      onBeforeCompile: function (shader) {
-        // Once per material: a recompile while masked would read the MIX blend as the owner's own.
-        if (!materials.has(this)) {
-          materials.add(this);
-          this.addEventListener('dispose', () => {
-            materials.delete(this);
-            ownBlends.delete(this);
-          });
-          if (isMasked) takeMixBlend(this);
-        }
-        Object.assign(shader.uniforms, uniforms);
-        editedProgram(
-          shader,
-          {
-            fragment: [
-              { three: 'void main() {', godot: UNIFORMS_GLSL },
-              { three: '#include <premultiplied_alpha_fragment>', godot: MASK_GLSL },
-            ],
-          },
-          'clip children mask'
-        );
+    injection,
+    maskOf: (mode, buffer) => ({
+      injection,
+      mode,
+      buffer,
+      startMasking: () => maskWith(buffer),
+      stopMasking: () => maskWith(null),
+      watchMasking: (onMasking) => {
+        watchers.add(onMasking);
+        onMasking(isMasked());
+        return () => watchers.delete(onMasking);
       },
-    },
-    mode,
-    buffer,
-    startMasking: () => setMasking(true),
-    stopMasking: () => setMasking(false),
-    watchMasking: (onMasking) => {
-      watchers.add(onMasking);
-      onMasking(isMasked);
-      return () => watchers.delete(onMasking);
-    },
+    }),
   };
 }
 

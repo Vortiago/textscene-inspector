@@ -1,3 +1,6 @@
+; The one variable: a CanvasGroup's ShaderMaterial that reads the group buffer as its screen texture.
+; canvasScreenTexture.test.ts checks the binding. No other golden draws a user shader over a group buffer.
+
 [gd_scene load_steps=3 format=3]
 
 [sub_resource type="Shader" id="Shader_negative"]

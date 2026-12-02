@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CLIP_CHILDREN_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { ClipMaskProvider } from '../canvasGroup/ClipMaskContext';
-import { createClipMask, type ClipMask } from '../canvasGroup/clipMask';
+import { createClipMasking, type ClipMask } from '../canvasGroup/clipMask';
 import { ShaderInForce } from './ShaderInForce';
 
 const shaderNamed = (file: string): ShaderText => ({ code: file, file, parameters: {}, textures: {} });
@@ -77,7 +77,7 @@ async function maskedDraws(
 
 describe('ShaderInForce under a clip_children mask', () => {
   it("draws the owner's own pixels until the pass masks, and then the clip children shader over the buffer", async () => {
-    const mask = createClipMask('clipAndDraw', BUFFER);
+    const mask = createClipMasking().maskOf('clipAndDraw', BUFFER);
     const shown = await maskedDraws(mask);
     const unmasked = shown();
 
@@ -90,7 +90,7 @@ describe('ShaderInForce under a clip_children mask', () => {
   });
 
   it('draws the own pixels again once the pass stops masking', async () => {
-    const mask = createClipMask('clipAndDraw', BUFFER);
+    const mask = createClipMasking().maskOf('clipAndDraw', BUFFER);
     const shown = await maskedDraws(mask);
     mask.startMasking();
 
@@ -100,7 +100,7 @@ describe('ShaderInForce under a clip_children mask', () => {
   });
 
   it("masks a CLIP_ONLY owner that has a material with that material's shader over the buffer", async () => {
-    const mask = createClipMask('clipOnly', BUFFER);
+    const mask = createClipMasking().maskOf('clipOnly', BUFFER);
     const shown = await maskedDraws(mask, { shader: null, hasMaterial: true });
 
     mask.startMasking();
@@ -109,7 +109,7 @@ describe('ShaderInForce under a clip_children mask', () => {
   });
 
   it('masks a CLIP_ONLY owner with no material through the clip children shader', async () => {
-    const mask = createClipMask('clipOnly', BUFFER);
+    const mask = createClipMasking().maskOf('clipOnly', BUFFER);
     const shown = await maskedDraws(mask, { shader: null });
 
     mask.startMasking();
@@ -118,7 +118,7 @@ describe('ShaderInForce under a clip_children mask', () => {
   });
 
   it('masks a CLIP_AND_DRAW owner through the clip children shader over its own shader', async () => {
-    const mask = createClipMask('clipAndDraw', BUFFER);
+    const mask = createClipMasking().maskOf('clipAndDraw', BUFFER);
     const shown = await maskedDraws(mask, { hasMaterial: true });
 
     mask.startMasking();
@@ -127,7 +127,7 @@ describe('ShaderInForce under a clip_children mask', () => {
   });
 
   it('leaves an owner with no shader in force to its classic pixels, which take the mask themselves', async () => {
-    const shown = await maskedDraws(createClipMask('clipOnly', BUFFER), {
+    const shown = await maskedDraws(createClipMasking().maskOf('clipOnly', BUFFER), {
       shader: null,
       materialShader: null,
     });

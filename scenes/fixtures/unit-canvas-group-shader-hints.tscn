@@ -1,3 +1,6 @@
+; The one variable: the filter and repeat hints of a group shader's screen texture.
+; canvasScreenTexture.test.ts checks the hints. Every other group golden reads with nearest and clamp.
+
 [gd_scene load_steps=3 format=3]
 
 [sub_resource type="Shader" id="Shader_shift"]

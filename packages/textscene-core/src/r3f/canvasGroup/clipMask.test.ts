@@ -4,13 +4,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { createClipMask, maskedInjection } from './clipMask';
+import { createClipMasking, maskedInjection } from './clipMask';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import { lightUniforms } from '../lighting2d/testing/lightUniforms';
 import { canvasItemBlendState } from '../../resources/materials/canvasitemmaterial/build';
 import { CanvasItemMaterialBlendMode } from '../../godot/scene/canvasItemMaterial';
 
-function compiledWith(mask = createClipMask('clipOnly', new THREE.Texture())) {
+function compiledWith(mask = createClipMasking().maskOf('clipOnly', new THREE.Texture())) {
   const material = new THREE.MeshBasicMaterial(canvasItemBlendState(CanvasItemMaterialBlendMode.ADD));
   const shader = {
     vertexShader: THREE.ShaderLib.basic.vertexShader,
@@ -70,7 +70,7 @@ describe('a clip mask over a lit owner', () => {
       uniforms: {},
     };
 
-    maskedInjection(lit, createClipMask('clipOnly', new THREE.Texture())).onBeforeCompile.call(
+    maskedInjection(lit, createClipMasking().maskOf('clipOnly', new THREE.Texture())).onBeforeCompile.call(
       new THREE.MeshBasicMaterial(),
       shader
     );
@@ -79,5 +79,23 @@ describe('a clip mask over a lit owner', () => {
     const maskWrite = shader.fragmentShader.indexOf('gl_FragColor.rgb = texelFetch(uClipBuffer');
     expect(lightWrite).toBeGreaterThan(-1);
     expect(maskWrite).toBeGreaterThan(lightWrite);
+  });
+});
+
+describe('a clip mask after its owner changes mode or buffer', () => {
+  it('masks a material compiled under the mask before the change', () => {
+    const masking = createClipMasking();
+    const { material } = compiledWith(masking.maskOf('clipOnly', new THREE.Texture()));
+    const shader = {
+      vertexShader: THREE.ShaderLib.basic.vertexShader,
+      fragmentShader: THREE.ShaderLib.basic.fragmentShader,
+      uniforms: {} as Record<string, THREE.IUniform>,
+    };
+    masking.injection.onBeforeCompile.call(material, shader);
+    const buffer = new THREE.Texture();
+
+    masking.maskOf('clipAndDraw', buffer).startMasking();
+
+    expect([shader.uniforms.uClipMasking!.value, shader.uniforms.uClipBuffer!.value]).toEqual([1, buffer]);
   });
 });

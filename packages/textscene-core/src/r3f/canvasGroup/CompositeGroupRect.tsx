@@ -46,20 +46,30 @@ export function CompositeGroupRect(props: CompositeGroupRectProps) {
   const place = useRef<PlaceGroupRect>(() => {});
   useGroupRectEntry(props, buffer, place);
   const inForce = props.shader ?? props.materialShader;
+  const classicPlace = useRef<PlaceGroupRect>(() => {});
   if (!inForce)
     return (
       <ClassicGroupRect tint={props.tint} pixelMaterial={props.pixelMaterial} buffer={buffer} place={place} />
     );
   return (
-    <TemplateGroupRect
-      finalModulate={props.tint.self}
-      sampler={props.sampler}
-      // A material in force draws the rect in place of the default canvas group shader (`:2213`).
-      composite={props.shader ?? (props.material ? inForce : null)}
-      plain={inForce}
-      buffer={buffer.texture}
-      place={place}
-    />
+    <>
+      <ClassicGroupRect
+        tint={props.tint}
+        pixelMaterial={props.pixelMaterial}
+        buffer={buffer}
+        place={classicPlace}
+      />
+      <TemplateGroupRect
+        finalModulate={props.tint.self}
+        sampler={props.sampler}
+        // A material in force draws the rect in place of the default canvas group shader (`:2213`).
+        composite={props.shader ?? (props.material ? inForce : null)}
+        plain={inForce}
+        buffer={buffer.texture}
+        place={place}
+        fallback={classicPlace}
+      />
+    </>
   );
 }
 

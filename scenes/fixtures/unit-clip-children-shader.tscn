@@ -1,3 +1,6 @@
+; The one variable: a CLIP_ONLY owner's ShaderMaterial, which replaces Godot's clip children shader.
+; ShaderInForce.test.tsx checks the mask side. No other golden draws a user shader as the clip mask.
+
 [gd_scene load_steps=3 format=3]
 
 [sub_resource type="Shader" id="Shader_tint"]

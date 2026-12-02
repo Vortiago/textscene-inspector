@@ -1,5 +1,5 @@
 import type { Texture } from 'three';
-import { clamp, floor, mix, mod, nodeObject, textureSize, vec2 } from 'three/tsl';
+import { clamp, floor, ivec2, mix, mod, nodeObject, round, textureSize, vec2 } from 'three/tsl';
 import { TextureNode, type Node, type NodeBuilder, type UniformNode } from 'three/webgpu';
 import type { UniformNode as ShaderUniform } from '../language/shaderTree.js';
 import type { TargetRows } from '../template/vulkanStage.js';
@@ -68,8 +68,17 @@ class ScreenTextureNode extends TextureNode {
     const place = (this.getBase() as ScreenTextureNode).place;
     if (!place) return uvNode;
     const inTarget = place.inTarget as unknown as Vec4;
+    if (!this.sampler) return this.texelInTarget(uvNode, inTarget, place.rows);
     const uv = inTarget.xy.add((uvNode as unknown as Vec4).xy.mul(inTarget.zw));
     return (place.rows === 'godot' ? uv : vec2(uv.x, uv.y.oneMinus())) as unknown as Node;
+  }
+
+  /** A `texelFetch` coordinate, in the viewport's texels, as the target's texel. */
+  private texelInTarget(texel: Node, inTarget: Vec4, rows: TargetRows): Node {
+    const targetSize = vec2(textureSize(this.getBase() as unknown as Node) as unknown as Vec2);
+    const inTargetTexel = round(inTarget.xy.mul(targetSize)).add(vec2(texel as unknown as Vec2));
+    const row = rows === 'godot' ? inTargetTexel.y : targetSize.y.sub(1).sub(inTargetTexel.y);
+    return ivec2(vec2(inTargetTexel.x, row)) as unknown as Node;
   }
 
   private tap(texel: Node<'vec2'>, size: Node<'vec2'>): Vec4 {

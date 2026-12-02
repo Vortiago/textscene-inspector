@@ -44,7 +44,7 @@ import {
   ParaboloidDepthMaterial,
   SunAtlasDepthMaterial,
 } from '../positionalShadow/atlasDepthMaterials';
-import { createClipMask } from '../canvasGroup/clipMask';
+import { createClipMasking } from '../canvasGroup/clipMask';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import { LIGHTMAP_PROGRAM } from '../lightmap/lightmapProgram';
 import { TILE_TEXTURE_PADDING } from '../tileTexturePadding';
@@ -266,7 +266,7 @@ const INJECTIONS: readonly InjectionCase[] = [
     'canvasGroup/clipMask.ts',
     'clip children mask',
     ['basic'],
-    () => createClipMask('clipOnly', new THREE.Texture()).injection
+    () => createClipMasking().maskOf('clipOnly', new THREE.Texture()).injection
   ),
   injected('lightmap/lightmapProgram.ts', 'lightmap read', LIT, () => LIGHTMAP_PROGRAM),
   injected('tileTexturePadding.ts', 'tile texture padding', COLOUR, () => TILE_TEXTURE_PADDING),
