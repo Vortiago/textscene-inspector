@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { offscreenRendererState } from '../../nodes/viewport/subviewport/offscreenRenderer.testkit';
 import { drawCanvasGroups, registerCanvasGroup } from './canvasGroupPass';
 import { observeScenePose } from '../sceneRenderCamera';
-import { canvasGroupRectTag } from './keyedScene';
+import { canvasGroupRectTag, childCanvasItemsTag } from './keyedScene';
 import type { CanvasGroupEntry, CompositeEntry } from './groupEntries';
 import type { KeySpan } from './groupWindow';
 
@@ -660,6 +660,20 @@ describe('drawCanvasGroups', () => {
       drawCanvasGroups(gl, scene, camera, FRAME, () => gl.render(scene, camera));
 
       expect(draws).toEqual([{ target: null, seen: ['before', 'child'] }]);
+    });
+
+    it('draws no group for an owner whose key holds only child canvas items, and draws them before its children', () => {
+      const scene = new THREE.Scene();
+      const quadrant = item(scene, 19, 0);
+      Object.assign(quadrant.parent!.userData, childCanvasItemsTag());
+      const meshes = { child: item(scene, 11, 0), quadrant };
+      register(scene, inertOwnerEntry({ own: 19, from: 10, to: 20 }, []));
+      const { gl, draws } = recordingRenderer(meshes);
+
+      drawCanvasGroups(gl, scene, camera, FRAME, () => gl.render(scene, camera));
+
+      // The first draw is the frame's own, which clears it before any key.
+      expect(draws.map(({ seen }) => seen)).toEqual([[], ['quadrant'], ['child']]);
     });
 
     it('leaves a group inside a clipping owner that draws nothing outermost', () => {

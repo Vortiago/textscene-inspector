@@ -20,11 +20,12 @@ import {
   sortedByWindow,
   windowIndexAt,
   type DrawStep,
+  type InertOwner,
   type KeySpan,
 } from './groupWindow';
 import { fillBuffer, fillClipBuffer, withFrozenMatrices } from './groupBuffers';
 import { clipRegions } from './groupRegion';
-import type { CanvasFrameTarget, CanvasGroupEntry, ClippingEntry, InertOwner } from './groupEntries';
+import type { CanvasFrameTarget, CanvasGroupEntry, ClippingEntry } from './groupEntries';
 import { drawnBoxes, keyedScene, keyIsInWindowSpan, type KeyedScene } from './keyedScene';
 import { clipGroupsDrawingNothing, fitGroups, nestingOf, type SceneGroups } from './groupNesting';
 
@@ -75,13 +76,16 @@ function drawFittedGroups(
   groups: SceneGroups
 ): void {
   const keyed = keyedScene(scene, camera, keyIsInWindowSpan(groups.entries));
-  const nesting = nestingOf(groups, clipGroupsDrawingNothing(groups.entries, keyed));
+  const { inert, holdingChildItems } = clipGroupsDrawingNothing(groups.entries, keyed);
+  const nesting = nestingOf(groups, inert);
   const drawn = drawnBoxes(keyed, nesting.innermostFirst);
   const drawing = fitGroups(nesting, drawn, frameClipOf(camera, frame));
   const { outermost } = nesting;
-  const inertOwners = nesting.inert.flatMap((group) =>
-    group.kind === 'clip' ? [{ window: group.window, behind: group.clip.behind }] : []
-  );
+  const inertOwners: InertOwner[] = nesting.inert.map((group) => ({
+    window: group.window,
+    behind: group.clip.behind,
+    holdsChildItems: holdingChildItems.has(group),
+  }));
   for (const group of groups.entries) if (group.kind === 'clip') group.clip.stopMasking();
   const clipping = outermost
     .filter(

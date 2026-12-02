@@ -32,26 +32,33 @@ export interface GroupNesting {
   outermost: CanvasGroupEntry[];
 }
 
+/** The clipping groups whose owner draws no pixel, and those of them with child canvas items at its key. */
+export interface InertClips {
+  inert: ClippingEntry[];
+  holdingChildItems: ReadonlySet<ClippingEntry>;
+}
+
 /**
  * The clipping groups whose owner draws no pixel. Godot attaches no group to an item with no
  * commands (`renderer_canvas_cull.cpp:476`), so its children draw as they would without it.
  */
 export function clipGroupsDrawingNothing(
   entries: ReadonlySet<CanvasGroupEntry>,
-  { keys, boxes }: KeyedScene
-): ClippingEntry[] {
+  { keys, boxes, isChildItem }: KeyedScene
+): InertClips {
   const clipping: ClippingEntry[] = [];
   for (const group of entries) if (group.kind === 'clip') clipping.push(group);
-  if (clipping.length === 0) return clipping;
+  const holdingChildItems = new Set<ClippingEntry>();
+  if (clipping.length === 0) return { inert: clipping, holdingChildItems };
   // The own slots `[own, own + 1)` do not overlap, so a search finds the owner of a key.
   const byOwn = [...clipping].sort((a, b) => a.window.own - b.window.own);
   const draws = new Set<ClippingEntry>();
   for (let i = 0; i < boxes.length && draws.size < byOwn.length; i++) {
     if (!boxes[i]) continue;
     const owner = ownerOfKey(byOwn, keys[i]!);
-    if (owner) draws.add(owner);
+    if (owner) (isChildItem[i] ? holdingChildItems : draws).add(owner);
   }
-  return clipping.filter((group) => !draws.has(group));
+  return { inert: clipping.filter((group) => !draws.has(group)), holdingChildItems };
 }
 
 /** The group whose own slot holds `key`, among `byOwn`, which are sorted by `window.own`. */

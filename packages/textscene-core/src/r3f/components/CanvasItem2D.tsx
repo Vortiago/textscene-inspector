@@ -30,6 +30,7 @@ import type { ShaderText } from '../../resources/materials/shadermaterial/types'
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import type { CanvasItemSurface } from '../lighting2d/normalMappedLighting';
 import { ClipChildrenScope } from '../canvasGroup/ClipChildrenScope';
+import { childCanvasItemsTag } from '../canvasGroup/keyedScene';
 import type { PaintRange } from '../canvasPaintOrder';
 import { CanvasShaderSlot, type CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import { useUndrawnShaderWarning } from '../canvasShader/undrawnShaderWarning';
@@ -87,6 +88,7 @@ export function CanvasItem2D({
   children,
 }: CanvasItem2DProps) {
   const local = useMemo(() => node2dGroupProps(props), [props]);
+  const childItemsTag = useMemo(childCanvasItemsTag, []);
   const transform = useMemo(() => node2dGroupSpread(local), [local]);
   // What a canvas root nested below this item cancels: the transform every
   // `<CanvasItem2D>` group between it and the canvas contributes.
@@ -190,7 +192,11 @@ export function CanvasItem2D({
             )}
           </ClipChildrenScope>
           {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
-          {ownItems?.(state)}
+          {ownItems && (
+            <group renderOrder={key} userData={childItemsTag}>
+              {ownItems(state)}
+            </group>
+          )}
         </OwnCanvasModulateProvider>
         {canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource

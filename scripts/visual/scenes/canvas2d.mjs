@@ -477,6 +477,8 @@ export const CANVAS_2D_SCENES = [
   // An owner with no commands has no group: the behind-parent blue draws first and the red shows over it.
   // Godot probe: (175,175) is (185,7,61).
   { name: 'clip-children-no-commands', file: 'unit-clip-children-no-commands.tscn', mode: '2d' },
+  // The one variable: a TileMapLayer clip owner, which has no group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-tile-map-layer', file: 'unit-clip-children-tile-map-layer.tscn', mode: '2d' },
   // Nested inert owners draw the behind child once: the red square blends once, so (110,110) is (165,38,38), not doubled.
   { name: 'clip-children-nested-inert', file: 'unit-clip-children-nested-inert.tscn', mode: '2d' },
   // A nested inert owner's behind child draws before its regular child: (150,150) is green over red, (110,110) red.

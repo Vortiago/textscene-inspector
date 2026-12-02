@@ -59,9 +59,3 @@ export type CanvasGroupEntry = CompositeEntry | ClippingEntry;
 
 /** The target `draw` fills: its size is the buffers' size, and its texture is what a clip copies. */
 export type CanvasFrameTarget = Pick<THREE.WebGLRenderTarget, 'width' | 'height' | 'texture'>;
-
-/** A clipping owner that draws nothing, with the keys of its behind-parent children. */
-export interface InertOwner {
-  readonly window: CanvasGroupWindow;
-  readonly behind: readonly KeySpan[];
-}

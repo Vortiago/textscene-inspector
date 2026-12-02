@@ -8,9 +8,9 @@ import { drawKeyedObjects } from '../canvasKeyWindow';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { BLACK, renderToOffscreenTarget } from '../offscreen/draw';
 import { copyTexels, wholeTexels } from '../texelCopy';
-import { collects, drawOrderOf, isOwnKey, type DrawStep } from './groupWindow';
+import { collects, drawOrderOf, isOwnKey, type DrawStep, type InertOwner } from './groupWindow';
 import type { TexelRegion } from './groupRegion';
-import type { CanvasFrameTarget, ClippingEntry, CompositeEntry, InertOwner } from './groupEntries';
+import type { CanvasFrameTarget, ClippingEntry, CompositeEntry } from './groupEntries';
 import type { KeyedScene } from './keyedScene';
 
 /** Runs `draw` with the scene's matrices as they are: only layers change between the buffer draws. */
