@@ -370,9 +370,14 @@ describe('the failure through which the game refuses the scene', () => {
   it('gives a failure only when an absent source becomes a zero-byte file', () => {
     const scene = openScene({ source: null, provider: filesOf({}), rootScenePath: MAIN });
     try {
-      expect(scene.parse().error).toBeNull();
+      const absent = scene.parse();
+      expect(absent).toEqual({ sceneGraph: null, error: null });
       expect(scene.sceneFailure()).toBeNull();
       scene.setSource('');
+      const empty = scene.parse();
+      expect(empty).toEqual({ sceneGraph: null, error: null });
+      expect(empty).not.toBe(absent);
+      expect(scene.parse()).toBe(empty);
       expect(scene.sceneFailure()).toEqual({
         line: `${MAIN}:1 - Parse Error: .`,
         chain: [],

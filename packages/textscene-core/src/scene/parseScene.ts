@@ -18,36 +18,23 @@ export interface ParseResult {
 }
 
 export function parseTscnContent(content: string, file?: string, provider?: ResourceProvider): ParseResult {
-  return parseSource(content, file, provider, false).result;
+  return parseSceneSource(content, file, provider);
 }
 
-interface ParsedSceneSource {
-  readonly result: ParseResult;
-  readonly fileGraph?: SceneGraph;
-}
-
+/** Keeps a file graph for a refused source that has no graph to draw. */
 export function parseSceneSource(
   content: string | null,
   file?: string,
-  provider?: ResourceProvider
-): ParsedSceneSource {
-  if (content === null) return { result: { sceneGraph: null, error: null } };
-  return parseSource(content, file, provider, true);
-}
-
-function parseSource(
-  content: string,
-  file: string | undefined,
-  provider: ResourceProvider | undefined,
-  keepsStoppedText: boolean
-): ParsedSceneSource {
+  provider?: ResourceProvider,
+  keepFileGraph?: (graph: SceneGraph) => void
+): ParseResult {
+  if (content === null) return { sceneGraph: null, error: null };
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
   if (isGltfPath(rootScenePath)) {
-    const sceneGraph = graphOf(rootScenePath, synthesiseGLBScene(rootScenePath));
-    return { result: { sceneGraph, error: null } };
+    return { sceneGraph: graphOf(rootScenePath, synthesiseGLBScene(rootScenePath)), error: null };
   }
-  if (!content && !keepsStoppedText) return { result: { sceneGraph: null, error: null } };
+  if (!content && !keepFileGraph) return { sceneGraph: null, error: null };
   try {
     const parser = new TscnParser();
     const tscnScene = parser.parse(content);
@@ -57,20 +44,17 @@ function parseSource(
         ? 'Parser could not extract any nodes from the content. The file may be malformed.'
         : null;
     const draws = content.length > 0 && error === null;
-    if (!draws && !(keepsStoppedText && tscnScene.headingStop))
-      return { result: { sceneGraph: null, error } };
+    if (!draws && !(keepFileGraph && tscnScene.headingStop)) return { sceneGraph: null, error };
 
     const scene =
       file !== undefined && (provider?.resolveDeclaredPath || file.startsWith(RES_SCHEME))
         ? resolveSceneResourcePaths(tscnScene, file, provider)
         : tscnScene;
     const sceneGraph = graphOf(rootScenePath, scene);
-    if (draws) return { result: { sceneGraph, error } };
-    return { result: { sceneGraph: null, error }, fileGraph: sceneGraph };
+    if (!draws) keepFileGraph?.(sceneGraph);
+    return { sceneGraph: draws ? sceneGraph : null, error };
   } catch (err) {
-    return {
-      result: { sceneGraph: null, error: err instanceof Error ? err.message : String(err) },
-    };
+    return { sceneGraph: null, error: err instanceof Error ? err.message : String(err) };
   }
 }
 

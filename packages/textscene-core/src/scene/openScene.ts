@@ -74,15 +74,18 @@ function sectionOf(section: TscnInternalResource | null): LoadedResource | null 
 export function openScene({ source, provider, rootScenePath: file }: OpenSceneOptions): Scene {
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   let currentSource = source;
-  let parsed: ReturnType<typeof parseSceneSource> | null = null;
+  let parsed: ParseResult | null = null;
+  let fileGraph: SceneGraph | null = null;
   /** Written only by `runtime`: made at the first lookup, so a scene no host asks of loads no tree. */
   let sceneRuntime: SceneRuntime | null = null;
   /** Written only by `dispose`: a read of the files after it would build a runtime that nothing disposes. */
   let isDisposed = false;
 
-  const parseSource = () => (parsed ??= parseSceneSource(currentSource, file, provider));
-  const parse = (): ParseResult => parseSource().result;
-  const filesGraph = (): SceneGraph | null => scene.written() ?? parseSource().fileGraph ?? null;
+  const keepFileGraph = (graph: SceneGraph) => {
+    fileGraph = graph;
+  };
+  const parse = () => (parsed ??= parseSceneSource(currentSource, file, provider, keepFileGraph));
+  const filesGraph = (): SceneGraph | null => scene.written() ?? fileGraph;
   const graph = (): SceneGraph | null => parse().sceneGraph;
   const properties: ScenePropertyState = {
     current: null,
@@ -143,6 +146,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
       if (next === currentSource) return;
       currentSource = next;
       parsed = null;
+      fileGraph = null;
       nodes.clear();
       listeners.textChanged();
     },
