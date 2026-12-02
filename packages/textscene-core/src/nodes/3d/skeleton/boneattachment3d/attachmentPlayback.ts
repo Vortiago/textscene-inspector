@@ -78,7 +78,9 @@ function playAttachments(
       targets.size || observers.size
         ? all[0]?.relays?.playback(active, seen, writtenTargets, targets, observers)
         : undefined;
-    return { drivers, relays };
+    // Carried drivers already have queued updates. A retained signal and its readers follow mixer order.
+    const treeOrder = [...next.keys()].filter((path) => !next.get(path)!.followsMixerOrder);
+    return { drivers, relays, treeOrder };
   };
   let plan = planFor(frames);
   const signalled = new Set<string>();
@@ -89,6 +91,11 @@ function playAttachments(
       persistent.set(path, pose);
     }
     return pose;
+  };
+  const track = (path: string, raw?: BoneTransport) => {
+    if (!raw || 'drawn' in raw || 'correction' in raw) return;
+    frames.get(path)!.applyTracks(raw, poseOf(path));
+    tracked.push(path);
   };
   type Publish = (path: string, value: BoneTransport) => void;
   const update = (path: string, publish?: Publish) => {
@@ -196,11 +203,9 @@ function playAttachments(
         advance();
         // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
         tracked.length = 0;
-        for (const [path, frame] of frames) {
-          const raw = out.get(path);
-          if (!raw || 'drawn' in raw || 'correction' in raw) continue;
-          frame.applyTracks(raw, poseOf(path));
-          tracked.push(path);
+        for (const path of plan.treeOrder) track(path, out.get(path));
+        if (plan.treeOrder.length !== frames.size) {
+          for (const [path, raw] of out) if (frames.get(path)?.followsMixerOrder) track(path, raw);
         }
         for (const path of tracked) held.set(path, update(path));
       }

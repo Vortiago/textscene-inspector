@@ -142,8 +142,12 @@ it('lets a modifier read the identity pose of an out-of-range passive bone', () 
   expect(seats.get('Root/CopyRig/Copied')!.localUnder(null).origin.x).toBe(0);
 });
 
-function riderPositions(tree: ReturnType<typeof liveTreeOfText>, tracks: readonly string[]) {
-  const seat = runPass(seatBoneAttachments, tree).get('Root/A/Seat')!;
+function riderPositions(
+  tree: ReturnType<typeof liveTreeOfText>,
+  tracks: readonly string[],
+  path = 'Root/A/Seat'
+) {
+  const seat = runPass(seatBoneAttachments, tree).get(path)!;
   const frames = attachmentsForClip(runPass(playbackFrames, tree), new Set(tracks.map((n) => 'Root/' + n)));
   const clip = attachmentClips({
     name: 'move',
@@ -159,7 +163,9 @@ function riderPositions(tree: ReturnType<typeof liveTreeOfText>, tracks: readonl
     clip.sample(time, out, false);
     const sample = out.get(seat.posePath);
     if (sample && 'correction' in sample) throw new Error('Expected a bone sample');
-    return seat.localUnder(sample ?? null).origin.x;
+    const x = seat.localUnder(sample ?? null).origin.x;
+    for (let i = 0; i < 3; i++) clip.advanceHeld?.(() => {});
+    return x;
   });
 }
 
@@ -201,4 +207,88 @@ bone_idx = 0
   ).join('');
   const tree = liveTreeOfText(staleInstance + unrelated, { 'res://stale-base.tscn': staleBase });
   expect([...runPass(playbackFrames, tree).keys()].sort()).toEqual(['Root/A', 'Root/B']);
+});
+
+const observer = (
+  rig: string,
+  reference: string
+) => `[node name="CopyRider" type="CopyTransformModifier3D" parent="${rig}"]
+setting_count = 1
+settings/0/apply_bone_name = "b1"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../${reference}")
+settings/0/copy = 1
+settings/0/relative = false
+[node name="Tip" type="BoneAttachment3D" parent="${rig}"]
+bone_idx = 1
+`;
+const observedRig = (name: string, reference: string) =>
+  `[node name="${name}" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+bones/1/name = "b1"
+` + observer(name, reference);
+
+it('dispatches simultaneous tracks in mixer order when a modifier reads a retained rider', () => {
+  const base = staleBase.split('[node name="Copy"')[0]! + observer('B', 'A/Seat');
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
+  expect(riderPositions(tree, ['A', 'B'], 'Root/B/Tip')).toEqual([24, 26]);
+  expect(riderPositions(tree, ['B', 'A'], 'Root/B/Tip')).toEqual([4, 24]);
+});
+
+it('keeps each tracked rig that reads a rider through the modifier chain', () => {
+  const base =
+    staleBase +
+    observedRig('C', 'A/Seat') +
+    `[node name="Mark" type="Node3D" parent="C/Tip"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
+` +
+    observedRig('D', 'C/Tip/Mark');
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
+  expect(riderPositions(tree, ['A', 'B', 'C', 'D'], 'Root/D/Tip')).toEqual([25, 27]);
+  expect(riderPositions(tree, ['D', 'C', 'B', 'A'], 'Root/D/Tip')).toEqual([5, 5]);
+});
+
+it('samples an external seat against the transform of its carried parent', () => {
+  const base =
+    staleBase +
+    `[node name="C" type="Skeleton3D" parent="."]
+bones/0/name = "b0"
+bones/0/position = Vector3(30,0,0)
+[node name="E" type="BoneAttachment3D" parent="A/Seat"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../../C")
+bone_idx = 0
+`;
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
+  expect(riderPositions(tree, ['A', 'B', 'C'], 'Root/A/Seat/E')).toEqual([0, 0]);
+  expect(riderPositions(tree, ['C', 'B', 'A'], 'Root/A/Seat/E')).toEqual([20, 2]);
+});
+
+it('reads a carried skeleton in the world space of the current signal', () => {
+  const rig = observedRig('C', '../../Fixed')
+    .replace('name="C" type="Skeleton3D" parent="."', 'name="C" type="Skeleton3D" parent="A/Seat"')
+    .replaceAll('parent="C"', 'parent="A/Seat/C"');
+  const base =
+    staleBase +
+    `[node name="Fixed" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,100,0,0)
+` +
+    rig;
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
+  expect(riderPositions(tree, ['A', 'B', 'A/Seat/C'], 'Root/A/Seat/C/Tip')).toEqual([76, 74]);
+  expect(riderPositions(tree, ['A/Seat/C', 'B', 'A'], 'Root/A/Seat/C/Tip')).toEqual([96, 76]);
+});
+
+it('projects a modifier reading the target of a relay carried by the retained rider', () => {
+  const base =
+    staleBase +
+    observedRig('C', 'Mark') +
+    `[node name="Mark" type="Node3D" parent="."]
+[node name="Relay" type="RemoteTransform3D" parent="A/Seat"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
+remote_path = NodePath("../../../Mark")
+`;
+  const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
+  expect(riderPositions(tree, ['A', 'B', 'C'], 'Root/C/Tip')).toEqual([5, 25]);
+  expect(riderPositions(tree, ['C', 'B', 'A'], 'Root/C/Tip')).toEqual([5, 25]);
 });

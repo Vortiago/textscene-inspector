@@ -11,7 +11,7 @@ import {
   type relayRun,
   type AttachmentListeners,
 } from '../../../shared/remotetransform/remoteTransforms.js';
-import { nodesAMoveReaches } from '../../../shared/remotetransform/relayTree.js';
+import { nodesAMoveReaches, parentMoveCarries } from '../../../shared/remotetransform/relayTree.js';
 import { resolveLiteralOnLiveTree } from '../../../../r3f/nodePathUniqueNames.js';
 import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../../r3f/liveGlobalTransform.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
@@ -45,6 +45,7 @@ interface Connection {
   bone: number;
   order: number;
   otherTarget?: string;
+  spatialReads?: readonly (string | null)[];
   processMode: number;
   write?: (placed: PatchLookup) => Transform3D;
   local: (pose: Transform3D, placed: PatchLookup) => Transform3D;
@@ -63,6 +64,7 @@ export interface AttachmentFrame {
   playbackInputs(): unknown;
   otherTargets: readonly string[];
   retainedRiders: readonly string[];
+  followsMixerOrder: boolean;
   applyTracks(raw: AnimatedPose, persistent?: BonePoses): BonePoses;
   filePose(): BonePoses;
   carried: readonly CarriedDriver[];
@@ -106,6 +108,7 @@ function connectionFor(
   return {
     path,
     bone,
+    spatialReads: binding.external ? [skeleton, parent] : undefined,
     order: binding.emitters?.get(binding.skeleton!) ?? Infinity,
     processMode: binding.overridePose ? processModeOf(tree, path) : ProcessMode.PROCESS_MODE_INHERIT,
     write: binding.overridePose
@@ -169,9 +172,45 @@ interface Rig {
   link: LiveLink;
   loaded: LoadedSkeletonPose;
   connections: Connection[];
-  retainedSignal?: boolean;
   drawn?: BonePoses;
   modifiers?: Modifiers;
+}
+
+/** Include rigs whose modifier or external seat reads a transform moved by a retained signal. */
+function includePlacementReaders(
+  tree: LiveTree,
+  rigs: Iterable<Rig>,
+  reached: Set<Rig>,
+  movedBy: (rig: Rig) => Iterable<string>
+): void {
+  const readers = new Map<string, Set<Rig>>();
+  const view = liveRelayView(tree);
+  const reads = (rig: Rig, path: string | null) => {
+    for (let at = path; at; at = parentPathOf(at)) {
+      const node = tree.at(at);
+      if (!node) break;
+      const observing = readers.get(at);
+      if (observing) observing.add(rig);
+      else readers.set(at, new Set([rig]));
+      if (!parentMoveCarries(view, node, 'Node3D')) break;
+    }
+  };
+  for (const rig of rigs) {
+    const modifiers = rig.modifiers!;
+    if (modifiers.skeletonGlobal) reads(rig, rig.link.path);
+    for (const { modifierPath, target } of modifiers.reads) {
+      reads(rig, resolveLiteralOnLiveTree(modifierPath, target, tree));
+    }
+    for (const rider of rig.connections) {
+      for (const path of rider.spatialReads ?? []) reads(rig, path);
+    }
+  }
+  // Set iteration includes the rigs added by earlier readers.
+  for (const rig of reached) {
+    for (const path of movedBy(rig)) {
+      for (const observer of readers.get(path) ?? []) reached.add(observer);
+    }
+  }
 }
 
 export function writeAttachmentPoses(
@@ -191,6 +230,7 @@ export function writeAttachmentPoses(
   const seats = new Map<string, NodePatch>();
   const placed = layeredPatches(patches, seats);
   const rigs = new Map<string, Rig>();
+  const retained = new Set<Rig>();
   const rigFor = (link: LiveLink): Rig => {
     let rig = rigs.get(link.path);
     if (!rig) {
@@ -223,8 +263,7 @@ export function writeAttachmentPoses(
       for (const [emitter, order] of binding.emitters) {
         if (emitter === skeleton) continue;
         const source = rigFor(emitter);
-        source.retainedSignal = true;
-        rig.retainedSignal = true;
+        retained.add(source).add(rig);
         source.connections.push({ ...connection, order, otherTarget: skeleton.path });
       }
     }
@@ -367,15 +406,24 @@ export function writeAttachmentPoses(
   const frames = new Map<string, AttachmentFrame>();
   const sampledModifiers = new Map<string, Modifiers>();
   const affectedSeats = new Map<string, NodePatch>();
+  const effectsOf = perObject((rig: Rig) => {
+    const riders = rig.connections.filter((connection) => !connection.write);
+    const notifications = riders.flatMap(notificationsOf);
+    return { riders, notifications, route: relays?.route(notifications) };
+  });
+  if (retained.size) {
+    includePlacementReaders(tree, rigs.values(), retained, (rig) => {
+      const { riders, route } = effectsOf(rig);
+      return riders.map((rider) => rider.path).concat(route?.targets ?? []);
+    });
+  }
   for (const rig of rigs.values()) {
-    if (!driven.size && !rig.retainedSignal) {
+    if (!driven.size && !retained.has(rig)) {
       if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
       continue;
     }
     const nodes = modifiersAt(rig.link);
-    const riders = rig.connections.filter((c) => !c.write);
-    const notifications = riders.flatMap(notificationsOf);
-    const route = relays?.route(notifications);
+    const { riders, notifications, route } = effectsOf(rig);
     const carried = (route?.drivers ?? notifications).map((path) => drivers.get(path)!);
     if (driven.has(rig.link.path) || carried.length) {
       for (const rider of riders) affectedSeats.set(rider.path, seats.get(rider.path)!);
@@ -421,6 +469,7 @@ export function writeAttachmentPoses(
           this.relayTargets,
           this.relayObservers,
           this.retainedRiders,
+          this.followsMixerOrder,
           reads,
           [...transforms],
         ];
@@ -430,6 +479,7 @@ export function writeAttachmentPoses(
       modifiers: rig.modifiers!,
       seats,
       filePose,
+      followsMixerOrder: retained.has(rig),
       retainedRiders: riders.flatMap((c) => bindings.get(c.path)!.signalPath ?? []),
       otherTargets: rig.connections.flatMap((connection) => connection.otherTarget ?? []),
       notifications,
@@ -444,9 +494,10 @@ export function writeAttachmentPoses(
       sample(persistent, active, readOther = filePoseOf, writeOther) {
         const poses = persistent.copy();
         const sampled = layeredPatches(placed, active);
-        const modifiers = this.modifiers.reads.length
-          ? modifiersOf(rig.link, tree, sampled, nodes)
-          : this.modifiers;
+        const modifiers =
+          this.modifiers.reads.length || (this.followsMixerOrder && this.modifiers.skeletonGlobal)
+            ? modifiersOf(rig.link, tree, sampled, nodes)
+            : this.modifiers;
         applyModifiers(poses, modifiers.edits);
         if (poses.didWrite) {
           dispatch(
