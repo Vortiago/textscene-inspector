@@ -31,10 +31,11 @@ export function resolveAnimations(
     const dataStr = libResource.data['_data'];
     if (!dataStr) continue;
 
+    const prefix = lib.name === '' ? '' : `${lib.name}/`;
     for (const [name, animId] of parseLibraryData(dataStr)) {
       const animResource = findSubResource(internalResources, animId);
       if (!animResource || animResource.type !== 'Animation') continue;
-      animations.push(parseAnimation(name, animResource));
+      animations.push(parseAnimation(prefix + name, animResource));
     }
   }
   return animations;

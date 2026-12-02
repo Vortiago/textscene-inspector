@@ -245,16 +245,16 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     return mixerBox.mixer.getRoot() as THREE.Object3D;
   }
 
-  it('starts the new action at the transport time while playing', async () => {
+  it('starts the new action where the old one drew while playing, past the transport time', async () => {
     const first = makeMixer();
     const renderer = await ReactThreeTestRenderer.create(
-      <Rebuilt playState="playing" transportTime={0.4} mixerBox={first} />
+      <Rebuilt playState="playing" transportTime={0} mixerBox={first} />
     );
-    await renderer.advanceFrames(1, 0.1);
+    await renderer.advanceFrames(3, 0.1);
     const rebuilt = makeMixer();
-    await renderer.update(<Rebuilt playState="playing" transportTime={0.4} mixerBox={rebuilt} />);
+    await renderer.update(<Rebuilt playState="playing" transportTime={0} mixerBox={rebuilt} />);
     await renderer.advanceFrames(1, 0.1);
-    expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.5);
+    expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.4);
   });
 
   it('samples the new action at the transport time while paused', async () => {

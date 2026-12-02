@@ -48,7 +48,7 @@ import { resolveLiveEntry } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
-import { AnimationLoopMode } from '../../../godot/scene/animation.js';
+import { AnimationCallbackModeProcess, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import { buildClip } from './clipBuilder';
 import {
   boneCandidatePaths,
@@ -76,7 +76,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // and builds no mixer.
   const isDriving = isDriven && properties.active;
 
-  const transport = usePlayerTransport(nodePath);
+  const transport = usePlayerTransport(
+    nodePath,
+    properties.callback_mode_process === AnimationCallbackModeProcess.MANUAL
+  );
 
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 

@@ -108,10 +108,10 @@ export function useAnimationTransport(): AnimationTransport {
 }
 
 /** In a running game, the playback the scene's calls leave on the player, else the view's transport. */
-export function usePlayerTransport(playerPath: string | null): AnimationTransport {
+export function usePlayerTransport(playerPath: string | null, isManual = false): AnimationTransport {
   const view = useAnimationTransport();
   const scene = useOptionalHierarchy()?.scene ?? null;
-  const runtime = useRuntimeTransport(scene, playerPath);
+  const runtime = useRuntimeTransport(scene, playerPath, isManual);
   return runtime ?? view;
 }
 

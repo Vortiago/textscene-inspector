@@ -14,6 +14,8 @@ import { AnimationDriverProvider } from '../../../r3f/contexts/AnimationDriverCo
 import type { TscnInternalResource } from '../../../parser/types';
 import { openScene, type Scene } from '../../../scene/openScene';
 import { animationPlayerNode, LIB_LIBRARY } from './animationPlayerNode.testkit';
+import type { AnimationPlayerProperties } from './types';
+import { AnimationCallbackModeProcess } from '../../../godot/scene/animation';
 
 // "slide" moves Target from x=0 to x=10 over one second, once. "spin" loops.
 const SCENE = `[gd_scene format=3]
@@ -80,7 +82,7 @@ function openGame(source = SCENE): Scene {
 
 const AUTOPLAY_SCENE = SCENE.replace('libraries = {', 'autoplay = "slide"\nlibraries = {');
 
-async function mountGame(scene: Scene) {
+async function mountGame(scene: Scene, player: Partial<AnimationPlayerProperties> = {}) {
   const renderer = await ReactThreeTestRenderer.create(
     <HierarchyProvider value={{ sceneGraph: null, panelId: 'p', scene }}>
       <RuntimePlaybackScope>
@@ -90,7 +92,7 @@ async function mountGame(scene: Scene) {
               <AnimationDriverProvider>
                 <group name="Root">
                   <NodePathProvider path={AP_PATH}>
-                    <AnimationPlayer node={animationPlayerNode({ libraries: LIB_LIBRARY })} />
+                    <AnimationPlayer node={animationPlayerNode({ libraries: LIB_LIBRARY, ...player })} />
                   </NodePathProvider>
                   <RegisteredNode path="Root/Target">
                     <mesh name="Target" />
@@ -275,6 +277,17 @@ describe('AnimationPlayer in a running game', () => {
     await renderer.advanceFrames(1, 0.25);
     expect(targetX(renderer)).toBeCloseTo(10, 1);
     expect(await scene.getNode('AnimationPlayer').call('is_playing')).toBe(false);
+  });
+
+  it('moves a manual player only by advance', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene, { callback_mode_process: AnimationCallbackModeProcess.MANUAL });
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(2, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(0, 1);
+    await call(scene, 'advance', 0.5);
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
   });
 
   it('reads the position the view drew', async () => {

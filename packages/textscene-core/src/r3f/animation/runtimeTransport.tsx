@@ -43,7 +43,8 @@ export function RuntimePlaybackScope({ children }: { children: ReactNode }) {
 /** Null before any call or outside a running game, so the view's transport drives the player. */
 export function useRuntimeTransport(
   scene: Scene | null,
-  playerPath: string | null
+  playerPath: string | null,
+  isManual: boolean
 ): AnimationTransport | null {
   const players = useContext(RuntimePlayersContext);
   const path = scene && players ? playerPath : null;
@@ -103,7 +104,8 @@ export function useRuntimeTransport(
       selectedClip: playback.animation,
       autoplayClip: null,
       hasPlayer: true,
-      playState: (playback.isPlaying ? 'playing' : 'paused') satisfies PlayState,
+      // A manual player has no process of its own, so only a call moves it (animation_mixer.cpp:458).
+      playState: (playback.isPlaying && !isManual ? 'playing' : 'paused') satisfies PlayState,
       time: startTime,
       seeks: playback.seeks,
       duration: 0,
@@ -119,7 +121,7 @@ export function useRuntimeTransport(
       selectClip: IGNORED,
       reportTime,
     };
-  }, [playback, path, startTime, registerPlayer, reportTime]);
+  }, [playback, path, startTime, registerPlayer, reportTime, isManual]);
 }
 
 /** A call sets the playhead, and a stop that keeps the pose holds where the view drew. */

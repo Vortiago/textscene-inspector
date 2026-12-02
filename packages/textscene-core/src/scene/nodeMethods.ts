@@ -10,6 +10,7 @@ import { tileMapLayerCount, tileMapUsedCells } from './listed/tileMapLayers.js';
 import { tileMapLayerCells, usedCellsValue } from './tileCells.js';
 import { wildcardMatch } from '../godot/string/wildcard.js';
 import {
+  argumentCountError,
   boolArgument,
   intArgument,
   nodeArgument,
@@ -314,11 +315,6 @@ export function findPortedMethod(className: string, method: string): PortedMetho
 /** What the ready of a running scene does to a node of `className`, or undefined for nothing. */
 export function findReadyPlayback(className: string): ((target: MethodTarget) => Promise<void>) | undefined {
   return findInClassChain(classInTree(className), (type) => READY_PLAYBACK[type]);
-}
-
-/** Godot's error for a bound call with the wrong count, `name` as `Class::method` (`object.cpp:888`). */
-export function argumentCountError(name: string, expected: number, given: number): Error {
-  return new Error(`${name}: Method expected ${expected} argument(s), but called with ${given}.`);
 }
 
 /** Runs a ported method after Godot's count check of a bound call, `name` as `Class::method`. */

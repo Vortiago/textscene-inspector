@@ -49,6 +49,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
+  /** Written only by the frame below: the clip time it last drew. */
+  const drawnTimeRef = useRef(0);
 
   const writePose = useWriteMixerPose();
 
@@ -112,17 +114,22 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         }
         if (action && !action.isRunning()) {
           startAction(action, { timeScale });
-          if (mixerRebuilt) action.time = transportTime;
+          // The drawn time, not the transport's: a running game's transport holds its last seek.
+          if (mixerRebuilt) action.time = drawnTimeRef.current;
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
         update(delta * Math.abs(speedScale));
-        if (action) params.reportTime(clipTimeOf(action));
+        if (action) {
+          drawnTimeRef.current = clipTimeOf(action);
+          params.reportTime(drawnTimeRef.current);
+        }
         break;
       }
       case 'seek': {
         if (action) {
           seekAction(action, transportTime, { timeScale });
           update(0);
+          drawnTimeRef.current = transportTime;
         }
         break;
       }

@@ -19,13 +19,6 @@ import { strToVar } from '../godot/variant/strToVar.js';
 import { projectViewportSize } from '../parser/projectSettingsParser.js';
 import {
   argumentCountError,
-  findPortedMethod,
-  findReadyPlayback,
-  PORTED_METHOD_NAMES,
-  findPortedAccessor,
-  runPortedMethod,
-} from './nodeMethods.js';
-import {
   intArgument,
   valueArguments,
   type CallArgument,
@@ -39,6 +32,7 @@ import type { PropertyMethod } from '../godot/classdb/propertyMethod.js';
 
 /** The setter and getter names of every class are tens of kB, so they load on the first use. */
 const loadPropertyMethods = memoisedImport(() => import('../godot/classdb/propertyMethod.js'));
+const loadPortedMethods = memoisedImport(() => import('./nodeMethods.js'));
 
 /** `get_class` of the root viewport, the window above the scene's root node. */
 const ROOT_WINDOW_TYPE = 'Window';
@@ -158,6 +152,8 @@ export class SceneNodes implements HandleHost {
   /** `Object::get`: a getter this release ports as a method runs it. */
   async get(path: string, property: string): Promise<SceneValue | null> {
     const generation = this.generation;
+    const { findPortedAccessor, runPortedMethod } = await loadPortedMethods();
+    this.assertSameText(generation, path);
     const accessor = findPortedAccessor(this.typeOfNode(path), 'getter', property);
     if (!accessor && path === ROOT_WINDOW_PATH) return this.rootWindowProperty(property);
     if (!accessor) return this.getStored(path, property);
@@ -186,6 +182,7 @@ export class SceneNodes implements HandleHost {
   async set(path: string, property: string, written: SceneValue): Promise<boolean> {
     const generation = this.generation;
     const value = await this.inWriteOrder(this.withResourceClass(written));
+    const { findPortedAccessor, runPortedMethod } = await loadPortedMethods();
     this.assertSameText(generation, path);
     const accessor = findPortedAccessor(this.typeOfNode(path), 'setter', property);
     if (!accessor) return this.setStored(path, property, value);
@@ -218,6 +215,8 @@ export class SceneNodes implements HandleHost {
   /** `Object::callv`: a ported method, else the property a setter or a getter reaches. */
   async call(path: string, method: string, args: readonly CallArgument[]): Promise<CallResult> {
     const generation = this.generation;
+    const { findPortedMethod, runPortedMethod, PORTED_METHOD_NAMES } = await loadPortedMethods();
+    this.assertSameText(generation, path);
     const type = this.typeOfNode(path);
     const ported = findPortedMethod(type, method);
     const name = `${type}::${method}`;
@@ -235,8 +234,11 @@ export class SceneNodes implements HandleHost {
 
   /** The ready of a running scene for the player at `path`, which starts its autoplay animation. */
   async readyPlayback(path: string): Promise<void> {
+    const generation = this.generation;
+    const { findReadyPlayback } = await loadPortedMethods();
+    this.assertSameText(generation, path);
     const ready = findReadyPlayback(this.typeOfNode(path));
-    if (ready) await ready(this.methodTarget(path, this.generation));
+    if (ready) await ready(this.methodTarget(path, generation));
   }
 
   /** A setter or a getter: an indexed one takes the index first (`class_db.cpp:1667-1673`). */

@@ -79,12 +79,17 @@ function numberArgument(
   throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', to);
 }
 
-// A bound String takes a StringName and a NodePath, and refuses any other type (measured in Godot 4.6.3).
 /** A ported method is called only on a node, so its live path is never the root window's. */
 export function nodePath(target: MethodTarget): string {
   return target.livePath!;
 }
 
+/** Godot's error for a bound call with the wrong count, `name` as `Class::method` (`object.cpp:888`). */
+export function argumentCountError(name: string, expected: number, given: number): Error {
+  return new Error(`${name}: Method expected ${expected} argument(s), but called with ${given}.`);
+}
+
+// A bound String takes a StringName and a NodePath, and refuses any other type (measured in Godot 4.6.3).
 export function stringArgument(value: CallArgument, name: string, position: number): string {
   const cast = valueArgument(value, name, position, 'String');
   if (cast.type === T.STRING || cast.type === T.STRING_NAME || cast.type === T.NODE_PATH) return cast.value;
