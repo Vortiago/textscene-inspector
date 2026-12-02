@@ -26,12 +26,11 @@ app: react, react-dom and react-three-fiber are its peers.
 **The node materials live in one directory of core, `shaders/`, and `@textscene/three-godot-shaders`
 publishes it.**
 
-- **The module imports three and `godot/`, and nothing else.** That is `three`, `three/tsl`,
-  `three/webgpu`, `three/addons/*`, a file of `godot/` and a file of its own. The one exception is
-  `@textscene/utils/perObject`, the object-keyed cache core shares: it imports nothing, and the
-  bundle inlines it. A test walks the
-  import closure of its entry, as `linter/reactFree.test.ts` does, and an ESLint
-  `no-restricted-imports` block reports a leak in the editor.
+- **The module imports three, `godot/` and `@textscene/utils/perObject`, and nothing else.** That is
+  `three`, `three/tsl`, `three/webgpu`, `three/addons/*`, a file of `godot/`, a file of its own and
+  the object-keyed cache core shares, which imports nothing and which the bundle inlines. A test
+  walks the import closure of its entry into that cache, as `linter/reactFree.test.ts` does, and an
+  ESLint `no-restricted-imports` block reports a leak in the editor.
 - **A directory of core, not a workspace package.** The nodes read engine facts of `godot/`, such as
   the roughness limiter and the soft shadow kernel. A workspace package cannot import the private
   core, and core would import the package, which is a cycle. A directory bundles those facts as

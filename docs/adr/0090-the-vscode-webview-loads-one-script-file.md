@@ -162,8 +162,8 @@ does added 3,000 B.
   The CanvasGroup and `clip_children` default shaders with the screen texture read add 1,397 B, to 1,484,131 B.
   The mount a spatial shader's back buffers go into, and the best-fit normal table both fill paths share, add 714 B,
   to 1,484,845 B. Their passes load with the shader.
-  Moving the shared helpers into `@textscene/utils` splits the first paint into more chunks and added 912 B, from 1,315,784 B to 1,316,696 B.
-  Opening each scene of a project at the editor pose it was left at, and the camera node's `treeEntered` and `observe`, added 1,460 B, from main's measured 1,315,904 B to 1,317,364 B.
+  On main, moving the shared helpers into `@textscene/utils` split the first paint into more chunks and added 912 B, from 1,315,784 B to 1,316,696 B.
+  On main, opening each scene of a project at the editor pose it was left at, and the camera node's `treeEntered` and `observe`, added 1,460 B, from main's measured 1,315,904 B to 1,317,364 B.
   The merge of main into the shader branch at b7255640b measures 1,485,138 B, 293 B over the branch's 1,484,845 B.
   The dev first paint holds the generated fixture manifest, which grows with each fixture. The three.js chunk holds only the three.js build, so
   the addons a dynamic `import()` reaches stay out of it.

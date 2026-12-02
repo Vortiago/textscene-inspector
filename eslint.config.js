@@ -334,9 +334,7 @@ export default [
     },
   },
 
-  // The shader module imports only three.js, `godot/` and its own files (ADR-0072), so a three.js
-  // app with no React can draw with it. This is the fast editor-time guard against the obvious
-  // leak. `shaders/importRule.test.ts` checks the whole module graph.
+  // A three.js app with no React draws with the shader module (ADR-0072); importRule.test.ts walks its graph.
   {
     files: ['packages/textscene-core/src/shaders/**/*.ts'],
     ignores: ['**/*.test.ts'],
@@ -363,7 +361,7 @@ export default [
               '!@textscene/utils/perObject',
             ],
             message:
-              'The shader module imports only three.js, godot/ and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+              'The shader module imports only three.js, godot/, @textscene/utils/perObject and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
           },
           ...NODE_ONLY_PATTERNS,
         ],
