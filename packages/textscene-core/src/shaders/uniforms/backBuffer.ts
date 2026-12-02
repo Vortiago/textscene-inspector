@@ -103,12 +103,17 @@ class ScreenTextureNode extends TextureNode {
   /** A tap reads one texel at its centre, so the buffer's nearest filter returns it unchanged. */
   isTap = false;
 
+  /** The node a clone reads through, which holds the buffer's place, sampling and store. */
+  private get screenBase(): ScreenTextureNode {
+    return this.getBase() as ScreenTextureNode;
+  }
+
   /** Filters in the viewport's texels, as Godot's sampler does over a buffer of the viewport's size. */
   override setup(builder: NodeBuilder): Node | null | undefined {
-    const base = this.getBase() as ScreenTextureNode;
+    const base = this.screenBase;
     if (this.isTap || !base.place || this.uvNode === null) return super.setup(builder);
     if (!this.sampler) return this.fetched() as unknown as Node;
-    if (this.isAnisotropicRead(base)) return this.anisotropicRead();
+    if (this.isAnisotropicRead()) return this.anisotropicRead();
     const texels = (this.uvNode as unknown as Pair).mul(this.levelSize(float(0) as never));
     if (this.gatherNode !== null) return this.gathered(texels) as unknown as Node;
     if (!base.sampling.readsLevels || !base.store.readsStoredLevels)
@@ -125,7 +130,7 @@ class ScreenTextureNode extends TextureNode {
 
   /** Rows as stored: three's flip of a render target read (r187 `TextureNode.js:412`) is left out. */
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
-    const place = (this.getBase() as ScreenTextureNode).place;
+    const place = this.screenBase.place;
     if (!place) return uvNode;
     const inTarget = place.inTarget as unknown as Vec4;
     if (!this.sampler) return this.texelInTarget(uvNode, inTarget, place.rows);
@@ -135,7 +140,7 @@ class ScreenTextureNode extends TextureNode {
 
   /** The size of Godot's viewport, which `SCREEN_PIXEL_SIZE` inverts, not of the target. */
   windowSize(level: Node): Node {
-    const base = this.getBase() as ScreenTextureNode;
+    const base = this.screenBase;
     const size = new SizeNode(base, level, 'ivec2') as unknown as Node;
     if (!base.place) return size;
     const inTarget = base.place.inTarget as unknown as Vec4;
@@ -144,13 +149,13 @@ class ScreenTextureNode extends TextureNode {
 
   /** The call as Godot's compiler writes it (`shader_compiler.cpp:1388`). */
   wrappedCall(call: Node): Node {
-    const { wrapCall } = (this.getBase() as ScreenTextureNode).store;
+    const { wrapCall } = this.screenBase.store;
     return wrapCall ? (wrapCall(call as unknown as Vec4) as unknown as Node) : call;
   }
 
   /** The levels of Godot's back buffer (`texture_storage.cpp:3669`). */
   windowLevelCount(): Node {
-    if ((this.getBase() as ScreenTextureNode).store.levels === 'base') return int(1) as unknown as Node;
+    if (this.screenBase.store.levels === 'base') return int(1) as unknown as Node;
     const size = vec2(this.windowSize(int(0) as unknown as Node) as unknown as Vec2);
     // Godot counts the halvings down to 1x1, not the levels with the base (`image.cpp:2863`).
     return int(max(floor(log2(max(size.x, size.y))), 1)) as unknown as Node;
@@ -158,7 +163,7 @@ class ScreenTextureNode extends TextureNode {
 
   /** The last level the uniform's sampler reads. */
   lastReadLevel(): Node {
-    if (!(this.getBase() as ScreenTextureNode).sampling.readsLevels) return float(0) as unknown as Node;
+    if (!this.screenBase.sampling.readsLevels) return float(0) as unknown as Node;
     return float(this.windowLevelCount() as never).sub(1) as unknown as Node;
   }
 
@@ -188,7 +193,7 @@ class ScreenTextureNode extends TextureNode {
     const uv = this.uvNode as unknown as Pair;
     const at = (picked: Node<'float'>) => this.filtered(uv.mul(this.levelSize(picked)), picked);
     // Vulkan's nearest level is `ceil(level + 0.5) - 1`.
-    if ((this.getBase() as ScreenTextureNode).sampling.picksNearestLevel)
+    if (this.screenBase.sampling.picksNearestLevel)
       return at(ceil(level.add(0.5)).sub(1) as unknown as Node<'float'>);
     const lower = floor(level) as unknown as Node<'float'>;
     const upper = min(lower.add(1), this.lastReadLevel() as never) as unknown as Node<'float'>;
@@ -196,7 +201,8 @@ class ScreenTextureNode extends TextureNode {
   }
 
   /** An implicit or gradient read of an anisotropic hint, which the GPU's sampler of the buffer filters. */
-  private isAnisotropicRead(base: ScreenTextureNode): boolean {
+  private isAnisotropicRead(): boolean {
+    const base = this.screenBase;
     return (
       base.store.hasAnisotropicSampler === true &&
       readsThroughStoredSampler(base.sampling) &&
@@ -216,7 +222,7 @@ class ScreenTextureNode extends TextureNode {
   /** The base filter over the texels of one level. */
   private filtered(texels: Pair, level: Node<'float'>): Vec4 {
     const size = this.levelSize(level);
-    if ((this.getBase() as ScreenTextureNode).sampling.isNearest) return this.tap(floor(texels), size, level);
+    if (this.screenBase.sampling.isNearest) return this.tap(floor(texels), size, level);
     const corner = texels.sub(0.5);
     const first = floor(corner);
     const weight = corner.sub(first);
@@ -260,7 +266,7 @@ class ScreenTextureNode extends TextureNode {
   }
 
   private tap(texel: Pair, size: Pair, level: Node<'float'>): Vec4 {
-    const base = this.getBase() as ScreenTextureNode;
+    const base = this.screenBase;
     const kept = base.sampling.repeats ? mod(texel, size) : clamp(texel, vec2(0), size.sub(1));
     const tap = this.clone() as ScreenTextureNode;
     tap.isTap = true;
@@ -274,7 +280,7 @@ class ScreenTextureNode extends TextureNode {
   }
 
   private decoded(texel: Vec4): Vec4 {
-    const { decode } = (this.getBase() as ScreenTextureNode).store;
+    const { decode } = this.screenBase.store;
     return decode ? decode(texel) : texel;
   }
 }

@@ -120,10 +120,8 @@ function valuesWithoutRenderBuffers({
 function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): StoredSampler {
   let sampler = PLAIN_SAMPLER;
   for (const parameter of parameters.values())
-    if (parameter instanceof BackBufferBinding && readsThroughStoredSampler(parameter.sampling)) {
-      const { anisotropy, repeats } = parameter.sampling;
-      sampler = bothSamplers(sampler, { anisotropy, repeats });
-    }
+    if (parameter instanceof BackBufferBinding && readsThroughStoredSampler(parameter.sampling))
+      sampler = bothSamplers(sampler, parameter.sampling);
   return sampler;
 }
 

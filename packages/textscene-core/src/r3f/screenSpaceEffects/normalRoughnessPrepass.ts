@@ -17,13 +17,13 @@ import {
 import { perObject } from '../../shaders/pipeline/perObject.js';
 import { drawSurface, visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
 import { drawWithOwnDepth, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
+import { clearToZero } from '../../shaders/pipeline/clearToZero.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
 import { showBestFitNormals } from './bestFitNormals.js';
 import { resolveSamples, type PrepassBuffers } from './prepassBuffers.js';
 
 /** Scratch for one prepass: three renders one scene at a time. */
-const clearColor = new THREE.Color();
 const ndcOffset = new THREE.Matrix4();
 
 /**
@@ -108,14 +108,6 @@ function drawNormalRoughness(
   } finally {
     screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 0;
   }
-}
-
-function clearToZero(renderer: THREE.WebGLRenderer): void {
-  renderer.getClearColor(clearColor);
-  const clearAlpha = renderer.getClearAlpha();
-  renderer.setClearColor(0x000000, 0);
-  renderer.clear(true, true, false);
-  renderer.setClearColor(clearColor, clearAlpha);
 }
 
 /**

@@ -1,10 +1,17 @@
 import * as THREE from 'three';
+import { clearToZero } from '../pipeline/clearToZero.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
-import { ANISOTROPIC_SAMPLER, storedSamplerState, type StoredSampler } from './storedSampler.js';
+import {
+  ANISOTROPIC_SAMPLER,
+  isSameSampler,
+  PLAIN_SAMPLER,
+  storedSamplerState,
+  type StoredSampler,
+} from './storedSampler.js';
 
 /** Godot's R8G8B8A8_UNORM normal and roughness, over a depth of its own. */
 const NORMAL_ROUGHNESS = {
@@ -17,6 +24,7 @@ const NORMAL_ROUGHNESS = {
 /** The normal-roughness prepass over a depth of its own, as a node material draws to one target. */
 export class NormalRoughnessBuffer {
   readonly target = withMipLevels(new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS), 1);
+  private sampler = PLAIN_SAMPLER;
 
   constructor(private readonly unset: PrepassDrawOf = () => null) {}
 
@@ -26,11 +34,10 @@ export class NormalRoughnessBuffer {
 
   /** Sizes the buffer, freeing its storage for a new sampler, which three sets as it makes the target. */
   fit(width: number, height: number, sampler: StoredSampler): void {
-    const state = storedSamplerState(sampler);
-    const { texture } = this.target;
-    if (texture.anisotropy !== state.anisotropy || texture.wrapS !== state.wrapS) {
+    if (!isSameSampler(this.sampler, sampler)) {
+      this.sampler = sampler;
       this.target.dispose();
-      Object.assign(texture, state);
+      Object.assign(this.target.texture, storedSamplerState(sampler));
     }
     this.target.setSize(width, height);
   }
@@ -49,12 +56,4 @@ export class NormalRoughnessBuffer {
   dispose(): void {
     this.target.dispose();
   }
-}
-
-function clearToZero(renderer: THREE.WebGLRenderer): void {
-  const colour = renderer.getClearColor(new THREE.Color());
-  const alpha = renderer.getClearAlpha();
-  renderer.setClearColor(0x000000, 0);
-  renderer.clear(true, true, false);
-  renderer.setClearColor(colour, alpha);
 }

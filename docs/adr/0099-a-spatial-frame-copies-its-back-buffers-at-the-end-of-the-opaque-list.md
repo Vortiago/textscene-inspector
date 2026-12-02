@@ -29,7 +29,7 @@ three draws a scene in one call, with no hook between its opaque and transparent
 
 - WebGL 2 reads no multisampled texture. So a multisampled depth copy takes one sample of each pixel, where Godot averages the samples (`resolve.glsl:44-49`).
 - The normal-roughness prepass draws the opaque surfaces a second time, after the depth prepass. Godot writes both in one pass, through multiple render targets, which three's node materials do not draw.
-- three keeps one sampler on a texture. So when anisotropic reads of one buffer in a frame both repeat and clamp, they all repeat.
+- three keeps one sampler on a texture, and WebGL 2 has no texture view. So when anisotropic reads of one buffer in a frame both repeat and clamp, they all repeat. A clamped twin would cost a second copy of the buffer, every screen level included, in each such frame, and a binding that picks the twin by wrap.
 - A GPU with no linear filter of float textures (`OES_texture_float_linear`) reads the depth copy's anisotropic hint as nearest.
 - An explicit-gradient read (`textureGrad`) with an anisotropic hint reads as trilinear in Chromium's ANGLE over lavapipe, where Godot's lavapipe filters it anisotropically.
 - A multisampled frame draws the normal-roughness prepass with one sample, where Godot resolves its samples.

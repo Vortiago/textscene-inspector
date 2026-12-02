@@ -17,6 +17,7 @@ import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
   bothSamplers,
+  isSameSampler,
   PLAIN_SAMPLER,
   storedSamplerState,
   type StoredSampler,
@@ -62,7 +63,7 @@ let readerCount = 0;
 
 /** Records the back buffers `material`'s shader reads: Godot's `uses_screen_texture` and its kin. */
 export function setBuffersRead(material: THREE.Material, read: BuffersRead): void {
-  if (read.hints.size === 0) return;
+  if (read.hints.size === 0 || buffersReadBy.has(material)) return;
   buffersReadBy.set(material, read);
   readerCount++;
   material.addEventListener('dispose', () => readerCount--);
@@ -114,8 +115,7 @@ function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
 const textureShape = ({ type, colorSpace }: THREE.Texture) => ({ colorType: type, colorSpace });
 
 const isSameShape = (a: CopyShape, b: CopyShape) =>
-  a.sampler.anisotropy === b.sampler.anisotropy &&
-  a.sampler.repeats === b.sampler.repeats &&
+  isSameSampler(a.sampler, b.sampler) &&
   a.filtersFloats === b.filtersFloats &&
   a.width === b.width &&
   a.height === b.height &&
@@ -266,6 +266,11 @@ function drawMipmap(
   dispatchCopy(renderer, mipmapPassOf(renderer), source, target);
 }
 
+/** Scratch for one copy's size and section, overwritten by the next. */
+const copySize = new THREE.Vector2();
+const copySection = new THREE.Vector4();
+const COPY_ORIGIN = new THREE.Vector2(0, 0);
+
 /** Runs `draw` over the whole of `target`, reading `source`. */
 function dispatchCopy(
   renderer: THREE.WebGLRenderer,
@@ -273,13 +278,14 @@ function dispatchCopy(
   source: THREE.Texture,
   target: THREE.WebGLRenderTarget
 ): void {
-  const size = new THREE.Vector2(target.width, target.height);
+  copySize.set(target.width, target.height);
+  copySection.set(0, 0, target.width, target.height);
   const values = {
     source_color: source,
-    'params.section': new THREE.Vector4(0, 0, target.width, target.height),
-    [computeOriginName(0)]: new THREE.Vector2(0, 0),
-    [computeSizeName(0)]: size,
-    [COMPUTE_ATLAS_SIZE]: size,
+    'params.section': copySection,
+    [computeOriginName(0)]: COPY_ORIGIN,
+    [computeSizeName(0)]: copySize,
+    [COMPUTE_ATLAS_SIZE]: copySize,
   };
   draw.dispatch!([wholeGroups(target.width), wholeGroups(target.height), 1]);
   drawCompute(renderer, draw, values, target);
@@ -301,16 +307,22 @@ export function createBackBuffers({
     depth: copies.depthValues.texture,
     normalRoughness: normalRoughness.target.texture,
   };
+  // Written by the first sentinel, so the last one of the same render reuses its walk of the scene.
+  let lastRead: { scene: THREE.Scene; camera: THREE.Camera; read: BuffersRead } | null = null;
+  const readOf = (scene: THREE.Scene, camera: THREE.Camera): BuffersRead =>
+    lastRead?.scene === scene && lastRead.camera === camera ? lastRead.read : buffersRead(scene, camera);
   // Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) => {
-    const { hints, sampler } = buffersRead(scene, camera);
+    lastRead = { scene, camera, read: buffersRead(scene, camera) };
+    const { hints, sampler } = lastRead.read;
     if (!hints.has('hint_normal_roughness_texture')) return;
     const { width, height } = frameShapeOf(renderer);
     normalRoughness.fit(width, height, sampler);
     timed(renderer, 'normal-roughness', () => normalRoughness.draw(renderer, scene, camera));
   });
   const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) => {
-    const { hints, sampler } = buffersRead(scene, camera);
+    const { hints, sampler } = readOf(scene, camera);
+    lastRead = null;
     const readsScreen = hints.has('hint_screen_texture');
     const readsDepth = hints.has('hint_depth_texture');
     if (!readsScreen && !readsDepth) return;

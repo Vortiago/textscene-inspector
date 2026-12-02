@@ -16,6 +16,9 @@ export const bothSamplers = (a: StoredSampler, b: StoredSampler): StoredSampler 
   repeats: a.repeats || b.repeats,
 });
 
+export const isSameSampler = (a: StoredSampler, b: StoredSampler) =>
+  a.anisotropy === b.anisotropy && a.repeats === b.repeats;
+
 /** Godot's linear anisotropic sampler, which only an anisotropic hint's reads take: the rest fetch texels. */
 export const ANISOTROPIC_SAMPLER = {
   minFilter: THREE.LinearMipmapLinearFilter,
