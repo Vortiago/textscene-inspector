@@ -209,6 +209,8 @@ jobs:
 
       # Reads the webview and extension host bundles from the packaging step.
       - run: pnpm check:bundle-size
+        env:
+          BUNDLE_SIZES_FILE: ${{ runner.temp }}/bundle-sizes/sizes.json
       - run: pnpm check:package
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -223,6 +225,24 @@ jobs:
 
       # Builds the public edition and checks it for dev-edition content.
       - run: pnpm build:pages
+        env:
+          BUNDLE_SIZES_FILE: ${{ runner.temp }}/bundle-sizes/sizes.json
+
+      # The bundle size comment (bundle-size-comment.yml) compares these measures with the base's.
+      # Over a budget still comments, so the pull request shows by how much.
+      - name: Name the pull request the measures belong to
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bundle-sizes"
+          echo "{\"number\":$PR_NUMBER,\"baseSha\":\"$BASE_SHA\"}" > "$RUNNER_TEMP/bundle-sizes/pull-request.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        with:
+          name: bundle-sizes
+          path: ${{ runner.temp }}/bundle-sizes/
 
   # Only the dev edition of the web previewer, which the golden and E2E runs serve. A job of its
   # own, so they start as soon as it is built rather than after the whole build job.

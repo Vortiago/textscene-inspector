@@ -105,7 +105,7 @@ describe('checkWebFirstPaint', () => {
     for (const { fileName } of graph.chunks) writeFileSync(join(dist, fileName), scriptBytes);
   }
 
-  it('passes a first paint under its edition ceiling', () => {
+  it('passes a first paint under its edition budget', () => {
     writeBuild(GRAPH, 'export {};');
 
     expect(checkWebFirstPaint(dist)).toBe('ok');
@@ -115,7 +115,7 @@ describe('checkWebFirstPaint', () => {
     expect(checkWebFirstPaint(dist)).toBe('missing-build');
   });
 
-  it('fails a graph of an edition with no ceiling', () => {
+  it('fails a graph of an unknown edition', () => {
     writeBuild({ ...GRAPH, edition: 'staging' }, 'export {};');
 
     expect(checkWebFirstPaint(dist)).toBe('unknown-edition');
@@ -130,7 +130,7 @@ describe('checkWebFirstPaint', () => {
     expect(checkWebFirstPaint(dist)).toBe('eager-lazy-only');
   });
 
-  it('fails a public first paint over its ceiling', () => {
+  it('fails a public first paint over its budget', () => {
     writeBuild({ ...GRAPH, edition: 'public' }, randomBytes(1_000_000));
 
     expect(checkWebFirstPaint(dist)).toBe('over-budget');
@@ -143,7 +143,7 @@ describe('checkWebFirstPaint', () => {
   });
 });
 
-/** Bytes gzip cannot shrink, so three chunks of them pass the ceiling. */
+/** Bytes gzip cannot shrink, so three chunks of them pass the budget. */
 function randomBytes(length) {
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
