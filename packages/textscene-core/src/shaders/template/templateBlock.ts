@@ -1,5 +1,3 @@
-import { int } from 'three/tsl';
-import type { Node } from 'three/webgpu';
 import {
   isArrayValue,
   isStructValue,
@@ -9,16 +7,14 @@ import {
   type Value,
 } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
-import { BlockWords, UniformBlockNode } from '../uniforms/uniformBlock.js';
+import { BlockWords, SLOT_BYTES, UniformBlockNode } from '../uniforms/uniformBlock.js';
 import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
-import { blockValue, SLOT_WORDS } from './blockReader.js';
+import { blockValue } from './blockReader.js';
 import { elementOf, glslShapeOf } from './glslTypes.js';
 import { initialValue } from './initialValue.js';
 
 /** A uniform block's packing: WebGL 2 reads a uniform block at std140. */
 const PACKING = 'std140';
-
-const SLOT_BYTES = SLOT_WORDS * 4;
 
 /** A member a binding writes: one value, or the values of an array that a binding splices in. */
 export type BlockMemberWriter = { value: unknown } | { readonly array: unknown[] };
@@ -47,9 +43,7 @@ export class TemplateBlock {
     this.node = new UniformBlockNode(slots);
     this.words = new BlockWords(slots);
     this.node.wordsOf = () => this.written();
-    const read = blockValue(members, PACKING, structOf, (index) =>
-      this.node.slot(typeof index === 'number' ? (int(index) as unknown as Node) : index)
-    );
+    const read = blockValue(members, PACKING, structOf, (index) => this.node.slot(index));
     this.value = asUniformView(read) as StructValue;
     this.place(prefix, layout.members, 0);
   }

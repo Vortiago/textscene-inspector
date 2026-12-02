@@ -1,5 +1,6 @@
 import {
   canvasLightsPerRender,
+  LIGHT_UNIFORM_BYTES,
   MAX_LIGHTS_PER_RENDER,
   MAX_POSITIONAL_LIGHTS_PER_ITEM,
 } from '../../godot/rendering/rendering.js';
@@ -14,7 +15,7 @@ import { normalizedVector2, type Vector2 } from '../../godot/math/vector.js';
 import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import type * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
-import { BlockWords } from '../uniforms/uniformBlock.js';
+import { BlockWords, SLOT_WORDS } from '../uniforms/uniformBlock.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { LightShadow } from './canvasShadowAtlas.js';
 import { unorm8 } from './canvasTexture.js';
@@ -150,11 +151,7 @@ export function directionalLightRow(light: DirectionalLightPlacement): CanvasLig
   };
 }
 
-/** `sizeof(LightUniform)` in 32-bit words (`renderer_canvas_render_rd.h:308-323`). */
-const LIGHT_ROW_WORDS = 32;
-
-/** The words of a `uvec4` slot of a uniform block. */
-const BLOCK_SLOT_WORDS = 4;
+const LIGHT_ROW_WORDS = LIGHT_UNIFORM_BYTES / 4;
 
 /** Word offsets of the members of `Light` at std430. */
 const TEXTURE_MATRIX = 0;
@@ -271,7 +268,7 @@ export class CanvasLightsBlock {
   private readonly block: BlockWords;
 
   constructor(lights = DEFAULT_CANVAS_LIGHTS) {
-    this.block = new BlockWords((lights * LIGHT_ROW_WORDS) / BLOCK_SLOT_WORDS);
+    this.block = new BlockWords((lights * LIGHT_ROW_WORDS) / SLOT_WORDS);
   }
 
   /** The frame of `rows`, directional rows first, each indexed by its ordinal or by its place. */

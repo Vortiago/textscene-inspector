@@ -36,11 +36,11 @@ interface Coordinate {
   readonly reference?: Node;
 }
 
-const isShadowSampler = (sampler: string) => sampler === 'sampler2DShadow';
+const isShadow2D = (sampler: string) => sampler === 'sampler2DShadow';
 
 /** The last lane holds a 2D array's layer, or the depth a 2D shadow sampler compares. */
 function coordinateOf(sampler: string, coordinate: Node): Coordinate {
-  if (isShadowSampler(sampler)) return { uv: swizzles(coordinate).xy, reference: swizzles(coordinate).z };
+  if (isShadow2D(sampler)) return { uv: swizzles(coordinate).xy, reference: swizzles(coordinate).z };
   if (textureKindOf(sampler) !== 'layers') return { uv: coordinate };
   return { uv: swizzles(coordinate).xy, layer: swizzles(coordinate).z };
 }
@@ -51,7 +51,7 @@ const divided = (lanes: Node, divisor: Node) => TSL.div(lanes as never, divisor 
 function projected(sampler: string, coordinate: Node, type: string): Coordinate {
   const lane = swizzles(coordinate);
   const divisor = type === 'vec3' ? lane.z : lane.w;
-  if (isShadowSampler(sampler)) return { uv: divided(lane.xy, divisor), reference: divided(lane.z, divisor) };
+  if (isShadow2D(sampler)) return { uv: divided(lane.xy, divisor), reference: divided(lane.z, divisor) };
   const isVolume = textureKindOf(sampler) === 'volume';
   return { uv: divided(isVolume ? lane.xyz : lane.xy, divisor) };
 }

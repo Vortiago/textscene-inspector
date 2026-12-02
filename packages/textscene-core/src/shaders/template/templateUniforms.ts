@@ -10,11 +10,6 @@ import { glslShapeOf } from './glslTypes.js';
 import { Specialisation } from './specialisation.js';
 import type { BlockMember, InterfaceBlockNode } from './templateTree.js';
 
-/** A block array's values, which a binding table splices in: the array has no node of its own. */
-export interface WrittenArray {
-  readonly array: unknown[];
-}
-
 /** A template uniform as a binding table writes it: a uniform node, an integer vector, or a block member. */
 export type TemplateUniform = UniformNode<unknown> | IntegerVectorUniform | BlockMemberWriter;
 

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { int } from 'three/tsl';
 import { Node, NodeUpdateType, UniformArrayNode, type NodeFrame } from 'three/webgpu';
 import { heldInVariable } from '../language/heldInVariable.js';
 import { perObject } from '../pipeline/perObject.js';
@@ -10,6 +11,8 @@ export class BlockWords {
   readonly ints: Int32Array;
   /** Moves at each change: a buffer uploaded at another version uploads again. */
   version = 0;
+  /** Written only by `write` and `setWord`: the words past it are zero. */
+  private writtenWords = 0;
 
   constructor(readonly slots: number) {
     this.words = new Uint32Array(slots * SLOT_WORDS);
@@ -22,7 +25,8 @@ export class BlockWords {
     if (words.length > this.words.length)
       throw new Error(`expected at most ${this.words.length} words in the block, got ${words.length}`);
     this.words.set(words);
-    this.words.fill(0, words.length);
+    this.words.fill(0, words.length, this.writtenWords);
+    this.writtenWords = words.length;
     this.version += 1;
   }
 
@@ -30,12 +34,14 @@ export class BlockWords {
   setWord(index: number, bits: number): boolean {
     if (this.words[index] === bits) return false;
     this.words[index] = bits;
+    this.writtenWords = Math.max(this.writtenWords, index + 1);
     return true;
   }
 }
 
-/** A slot of a uniform block: one `uvec4`, 16 bytes. */
-const SLOT_WORDS = 4;
+/** The words of a slot: a `uvec4` of a uniform block, or a texel of a row texture. */
+export const SLOT_WORDS = 4;
+export const SLOT_BYTES = SLOT_WORDS * 4;
 
 /** The words a draw of a block reads, or null to leave the block's buffer as it is bound. */
 export type BlockWordsOf = (frame: NodeFrame) => BlockWords | null;
@@ -62,8 +68,9 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   }
 
   /** The slot at `index`, loaded once a scope however many lanes the stage reads. */
-  slot(index: Node): Node {
-    return new SlotRead(this.element(index as never) as unknown as Node);
+  slot(index: Node | number): Node {
+    const at = typeof index === 'number' ? int(index) : index;
+    return new SlotRead(this.element(at as never) as unknown as Node);
   }
 
   // The node's buffers hold the words: three's copy of `value` is never uploaded.

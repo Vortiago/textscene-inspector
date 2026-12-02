@@ -6,7 +6,6 @@ import { generatedFragmentShader } from '../generatedShader.testkit';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { TemplateBlock } from './templateBlock.js';
-import type { WrittenArray } from './templateUniforms.js';
 
 const POSITION = { file: 't.glsl', line: 1, column: 1 };
 
@@ -27,7 +26,7 @@ function blockOf(members: readonly StructMember[]) {
   const set = (name: string, value: unknown) => {
     (block.writers.get(name) as { value: unknown }).value = value;
   };
-  const array = (name: string) => (block.writers.get(name) as WrittenArray).array;
+  const array = (name: string) => (block.writers.get(name) as { array: unknown[] }).array;
   const words = () => [...block.node.wordsOf({} as never)!.words];
   const version = () => block.node.wordsOf({} as never)!.version;
   return { block, set, array, words, version };

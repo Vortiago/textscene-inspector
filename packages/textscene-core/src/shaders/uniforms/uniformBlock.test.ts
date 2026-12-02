@@ -139,6 +139,13 @@ describe('BlockWords', () => {
     expect([[...words.words], words.version]).toEqual([[1, 2, 0, 0, 0, 0, 0, 0], 1]);
   });
 
+  it('zeros the words a longer write left when a shorter one follows', () => {
+    const words = new BlockWords(2);
+    words.write(new Uint32Array([1, 2, 3, 4, 5]));
+    words.write(new Uint32Array([6]));
+    expect([...words.words]).toEqual([6, 0, 0, 0, 0, 0, 0, 0]);
+  });
+
   it('answers whether a word changed', () => {
     const words = new BlockWords(1);
     expect([words.setWord(0, 7), words.setWord(0, 7)]).toEqual([true, false]);

@@ -7,7 +7,7 @@ import type { StructMember } from '../language/shaderTree.js';
 import { shapeOf, type ScalarKind, type ValueType } from '../language/types.js';
 import { blockLayout } from '../template/blockLayout.js';
 import type { Lanes } from './uniformLanes.js';
-import { BlockWords, UniformBlockNode } from './uniformBlock.js';
+import { BlockWords, SLOT_BYTES, UniformBlockNode } from './uniformBlock.js';
 
 /** A uniform node of the emitted shader, which takes the lanes of `uniformLanes`. */
 export interface UniformValue {
@@ -44,8 +44,6 @@ function slotOf(element: Node | number, columns: number, column: number, base: n
   return offset === 0 ? start : chained(start).add(int(offset) as unknown as Node);
 }
 
-/** The bytes of one `uvec4` slot of a `BitsArrayNode`. */
-const SLOT_BYTES = 16;
 const LANE_BYTES = 4;
 
 /** A node per uniform in one block at Godot's offsets (`shader_compiler.cpp:656`), uploaded on change. */

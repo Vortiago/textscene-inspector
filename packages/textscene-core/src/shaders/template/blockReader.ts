@@ -6,6 +6,7 @@ import { element } from '../language/emitOperation.js';
 import type { ArrayValue, StructValue, Value } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { vectorType, type ScalarKind } from '../language/types.js';
+import { SLOT_WORDS } from '../uniforms/uniformBlock.js';
 import { LANE_OF_BITS } from '../uniforms/uniformNodes.js';
 import {
   blockLayout,
@@ -15,9 +16,6 @@ import {
   type PlacedMember,
 } from './blockLayout.js';
 import { elementOf, glslShapeOf } from './glslTypes.js';
-
-/** The words of a slot: a texel of a row texture, or a `uvec4` of a uniform block. */
-export const SLOT_WORDS = 4;
 
 /** A word: `4 * slots + words` while each step is whole slots, so one slot takes one read. */
 type Index = { readonly slots?: Node; readonly words: number } | { readonly dynamicWords: Node };
