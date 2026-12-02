@@ -13,5 +13,7 @@ export function sourceServer() {
     logLevel: 'error',
     server: { middlewareMode: true, hmr: false },
     optimizeDeps: { noDiscovery: true, include: [] },
+    // The source condition reads a workspace package's TypeScript, so a job with no `dist/` loads it.
+    ssr: { resolve: { conditions: ['@textscene/source', 'module', 'node', 'development|production'] } },
   });
 }
