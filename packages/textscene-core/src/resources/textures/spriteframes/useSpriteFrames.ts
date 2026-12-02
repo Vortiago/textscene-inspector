@@ -11,14 +11,12 @@ import { useSceneResources, type SceneResources } from '../../../r3f/SceneResour
 import { referenceHeldBy, type ScopedReference } from '../../reading';
 import { useResourceResolution } from '../../useSubOrExtResource';
 import { decodeSpriteFrames } from './decode';
-import type { SpriteFramesAnimation } from './types';
+import type { SpriteFramesData } from './types';
 import { isLocalToScene } from '../viewporttexture/localToScene';
 
-interface ResolvedSpriteFrames {
+interface ResolvedSpriteFrames extends SpriteFramesData {
   /** The SpriteFrames itself, which holds every frame texture. */
   resource: TscnInternalResource;
-  /** animation name → its parsed frames + timing. */
-  animations: Map<string, SpriteFramesAnimation>;
   /** The tables the frame refs resolve in: the scene's, or the .tres's own. */
   resources: SceneResources;
 }
@@ -36,12 +34,13 @@ export function useSpriteFrames(spriteFramesRef: string | undefined): SpriteFram
 
   return useMemo((): SpriteFramesResult => {
     if (status === 'pending') return PENDING;
-    const decoded = scoped ? decodeSpriteFrames(scoped.resource.data) : null;
-    if (!scoped || !decoded) return EMPTY;
+    if (!scoped || scoped.resource.type !== 'SpriteFrames') return EMPTY;
+    const decoded = decodeSpriteFrames(scoped.resource.data);
+    if (!decoded) return EMPTY;
     return {
       spriteFrames: {
+        ...decoded,
         resource: scoped.resource,
-        animations: decoded.animations,
         resources: scoped.resources,
       },
       status: 'loaded',

@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import { PNG } from 'pngjs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { diffViews } from './views.mjs';
+
+const TARGET = { scenePath: '/x/s.tscn', fixtureName: 's.tscn', label: 's' };
+
+function blankPng({ width, height }) {
+  return PNG.sync.write(new PNG({ width, height }));
+}
+
+/** Runs `diffViews` with Godot and our capture stubbed to answer frames of the size each was asked for. */
+async function diffStubbed({
+  mode = '3d',
+  checkLive = async () => [],
+  hostCalls,
+  collisions = false,
+  failingView,
+} = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'views-'));
+  const asked = [];
+  try {
+    const rows = await diffViews(
+      TARGET,
+      { frame: false, keep: false, hostCalls, collisions },
+      {
+        render: async ({ out, width, height, camera }) => {
+          if (failingView && out.includes(`@${failingView}.`)) throw new Error('Godot produced no image');
+          await writeFile(out, blankPng({ width, height }));
+          asked.push({ side: 'godot', width, height, camera });
+          return { out, mode };
+        },
+        capture: async ({ canvas, camera }) => {
+          asked.push({ side: 'ours', ...canvas, camera });
+          return blankPng(canvas);
+        },
+        checkLive,
+        session: (work) => work(null, null),
+        outDir: dir,
+      }
+    );
+    return { rows, asked };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+describe('diffViews', () => {
+  it('asks both sides for the same size and camera in each view', async () => {
+    const { asked } = await diffStubbed();
+    const viewsOf = (side) =>
+      asked
+        .filter((view) => view.side === side)
+        .map(({ width, height, camera }) => ({ width, height, camera }));
+    const godot = viewsOf('godot');
+    const ours = viewsOf('ours');
+    expect(ours).toEqual(godot);
+  });
+
+  it('covers several sizes at the opening pose and several angles at the default size', async () => {
+    const { asked } = await diffStubbed();
+    const godot = asked.filter(({ side }) => side === 'godot');
+    expect(new Set(godot.map(({ width, height }) => `${width}x${height}`)).size).toBeGreaterThanOrEqual(3);
+    expect(new Set(godot.map(({ camera }) => String(camera))).size).toBeGreaterThanOrEqual(4);
+  });
+
+  it('labels each view, so its PNGs and its row name the view', async () => {
+    const { rows } = await diffStubbed();
+    const labels = rows.map(({ label }) => label);
+    expect(labels[0]).toBe('s');
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+
+  it('adds a row per fresh-frame check after the views', async () => {
+    const { rows } = await diffStubbed({ checkLive: async () => [{ check: 'orbit', changedPixels: 7 }] });
+    expect(rows.at(-1)).toEqual({ label: 's orbit', freshFrame: { changedPixels: 7 } });
+  });
+
+  it('keeps the views it measured when the fresh-frame checks cannot run', async () => {
+    const checkLive = async () => {
+      throw new Error('expected a scene that draws at the opening pose');
+    };
+    const { rows } = await diffStubbed({ checkLive });
+    expect(rows.at(-2).changedPixels).toBe(0);
+    expect(rows.at(-1)).toEqual({
+      label: 's fresh frames',
+      failed: 'expected a scene that draws at the opening pose',
+    });
+  });
+
+  it('keeps the other views when one view cannot render, and names the one that failed', async () => {
+    const { rows } = await diffStubbed({ failingView: 'behind' });
+    expect(rows.find(({ label }) => label === 's@behind')).toEqual({
+      label: 's@behind',
+      failed: 'Godot produced no image',
+    });
+    expect(rows.find(({ label }) => label === 's@above').changedPixels).toBe(0);
+  });
+
+  it('opens the fresh-frame checks on the scene with the same --set writes', async () => {
+    const hostCalls = [{ path: '/root/S', property: 'visible', text: 'false' }];
+    let asked = null;
+    await diffStubbed({
+      hostCalls,
+      checkLive: async (scene) => {
+        asked = scene;
+        return [];
+      },
+    });
+    expect(asked).toEqual({ fixture: 's.tscn', hostCalls, mode: '3d', showCollisions: false });
+  });
+
+  it('shows collision shapes in the fresh-frame checks when the still views show them', async () => {
+    let asked = null;
+    await diffStubbed({
+      collisions: true,
+      checkLive: async (scene) => {
+        asked = scene;
+        return [];
+      },
+    });
+    expect(asked.showCollisions).toBe(true);
+  });
+
+  it('diffs a 2D scene at its project frame alone, then runs the 2D fresh-frame checks', async () => {
+    let asked = null;
+    const checkLive = async (scene) => {
+      asked = scene;
+      return [{ check: 'pan and zoom', changedPixels: 0 }];
+    };
+    const { rows, asked: views } = await diffStubbed({ mode: '2d', checkLive });
+    expect(views.filter(({ side }) => side === 'godot')).toHaveLength(1);
+    expect(asked.mode).toBe('2d');
+    expect(rows.map(({ label }) => label)).toEqual(['s', 's pan and zoom']);
+  });
+
+  it('refuses a scene whose mode Godot did not report', async () => {
+    const { rows } = await diffStubbed({ mode: null });
+    expect(rows.at(-1).failed).toMatch(/--views needs a 2D or 3D scene/);
+  });
+});

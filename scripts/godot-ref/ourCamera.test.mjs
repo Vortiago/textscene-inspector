@@ -34,6 +34,14 @@ describe('withFreeCamera', () => {
     expect(text).toContain('fov = 70');
     expect(text).toContain('current = true');
   });
+
+  it('places the camera in world space, as Godot sets its global_position, whatever the root transform', () => {
+    const text = withFreeCamera('[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n', {
+      camera: [0, 0, 2],
+    });
+
+    expect(text).toContain('top_level = true');
+  });
 });
 
 describe('freeCameraPath', () => {
