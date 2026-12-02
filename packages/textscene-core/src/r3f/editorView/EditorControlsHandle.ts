@@ -108,6 +108,16 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
     this.poseChanged();
   }
 
+  /** Sets both projections' plane, so a toggle keeps it (camera_3d.cpp:736-749). */
+  setClipPlane(plane: 'near' | 'far', distance: number): void {
+    for (const camera of [this.perspectiveCamera, this.orthographicCamera]) {
+      if (!camera) continue;
+      camera[plane] = distance;
+      camera.updateProjectionMatrix();
+    }
+    this.poseChanged();
+  }
+
   pose(): EditorPose {
     const { fov, near, far } = this.perspectiveCamera;
     return { cursor: this.cursor(), isOrthographic: this.isOrthographic, fov, near, far };

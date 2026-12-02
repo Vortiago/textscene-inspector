@@ -45,6 +45,14 @@ describe('writePose', () => {
 
     expect(writes).toEqual(['projection', 'distance', 'transform']);
   });
+
+  it('writes the clip planes a framing narrowed', async () => {
+    const { camera, writes } = bound3D({});
+
+    await writePose(camera, { near: 0.001, far: 2 });
+
+    expect(writes).toEqual(['near', 'far']);
+  });
 });
 
 describe('fixedPose2D', () => {

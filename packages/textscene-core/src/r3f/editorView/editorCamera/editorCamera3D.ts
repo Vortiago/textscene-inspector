@@ -110,6 +110,13 @@ function setProperty(canvas: Camera3DCanvas, property: string, value: SceneValue
       if (handle.isOrthographic !== (value === PROJECTION_ORTHOGONAL)) handle.toggleProjection();
       return true;
     }
+    case 'near':
+    case 'far': {
+      // Negated to refuse NaN. A plane at or behind the eye leaves three.js no frustum.
+      if (typeof value !== 'number' || !(value > 0) || value === Infinity) return false;
+      handle.setClipPlane(property, value);
+      return true;
+    }
     case 'distance': {
       // Negated to refuse NaN: a cursor with no distance has no eye.
       if (typeof value !== 'number' || !(value > 0) || value === Infinity) return false;

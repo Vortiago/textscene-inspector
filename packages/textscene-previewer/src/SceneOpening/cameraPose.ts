@@ -3,7 +3,8 @@ import type { EditorCameraType, EditorPose } from './editorPoses.js';
 
 /** Write order: a transform moves the camera a projection picks at its distance, a position keeps a zoom. */
 const POSE_MEMBERS: Record<EditorCameraType, readonly string[]> = {
-  Camera3D: ['projection', 'distance', 'transform'],
+  // The clip planes too: a framing narrows them, and the reset before a stored pose restores Godot's.
+  Camera3D: ['projection', 'distance', 'near', 'far', 'transform'],
   Camera2D: ['zoom', 'position'],
 };
 

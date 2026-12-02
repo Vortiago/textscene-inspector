@@ -141,6 +141,22 @@ describe('<EditorControlsBridge>', () => {
     expect(moves).toBe(1);
   });
 
+  // camera_3d.cpp:736-749
+  it('takes the clip planes a framing narrowed, so a stored pose can restore them', async () => {
+    const { camera } = await mountBridgedControls();
+
+    await camera.set('near', 0.001);
+    await camera.set('far', 2);
+
+    expect([await camera.get('near'), await camera.get('far')]).toEqual([0.001, 2]);
+  });
+
+  it('refuses a clip plane at or behind the eye', async () => {
+    const { camera } = await mountBridgedControls();
+
+    expect(await camera.set('near', 0)).toBe(false);
+  });
+
   // node_3d_editor_plugin.cpp:4828
   it('gives the orbit distance, as Godot keeps it in its editor state', async () => {
     const { camera, get } = await mountBridgedControls();
