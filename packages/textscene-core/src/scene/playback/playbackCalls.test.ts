@@ -249,3 +249,43 @@ describe('AnimatedSprite2D playback calls', () => {
     expect(playbackOf(scene, 'Sprite')).toMatchObject({ isPlaying: false, playhead: 'start' });
   });
 });
+
+describe('the ready of a running view', () => {
+  async function ready(scene: Scene, path: string) {
+    await scene.readyPlayback(livePathOf(scene.getNode(path).path));
+  }
+
+  it("plays an AnimationPlayer's autoplay animation from its start", async () => {
+    const scene = openPlayers();
+    await ready(scene, 'Auto');
+    expect(playbackOf(scene, 'Auto')).toMatchObject({
+      animation: 'walk',
+      isPlaying: true,
+      playhead: 'start',
+    });
+  });
+
+  it('plays nothing on a player with no autoplay', async () => {
+    const scene = openPlayers();
+    await ready(scene, 'Player');
+    expect(playbackOf(scene, 'Player')).toBeNull();
+  });
+
+  it('keeps the playback a call left before the view mounted', async () => {
+    const scene = openPlayers();
+    await scene.getNode('Auto').call('stop');
+    await ready(scene, 'Auto');
+    expect(playbackOf(scene, 'Auto')).toMatchObject({ isPlaying: false });
+  });
+
+  it("plays an AnimatedSprite2D's autoplay animation and assigns it", async () => {
+    const scene = openPlayers();
+    await ready(scene, 'Runner');
+    expect(playbackOf(scene, 'Runner')).toMatchObject({
+      animation: 'run',
+      isPlaying: true,
+      playhead: 'start',
+    });
+    expect(textOf(await scene.getNode('Runner').get('animation'))).toBe('&"run"');
+  });
+});

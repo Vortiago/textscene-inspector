@@ -61,3 +61,4 @@ polygon = PackedVector2Array(-2, -5, 2, -5, 5, -2, 5, 2, 2, 5, -2, 5, -5, 2, -5,
 libraries = {
 &"": SubResource("AnimationLibrary_firefly")
 }
+autoplay = "pulse"

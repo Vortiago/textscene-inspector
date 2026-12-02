@@ -131,7 +131,9 @@ const visible = await scene.getNode('Enemy').get('visible');
   Godot reports the write valid. A name the class does not have answers `false` and warns once.
 - **Values.** A boolean, a number and a string pass as they are, and convert to the type of the
   property as Godot converts them. A whole number is an `int`. Any other type is `variant(text)`,
-  with the text as a `.tscn` file spells it. `get` answers in the same forms.
+  with the text as a `.tscn` file spells it. `get` answers in the same forms. A Variant of a vector,
+  a colour or a transform also has `components`, its numbers in the order its constructor takes
+  them: `variant('Vector2(1, 2)').components` is `[1, 2]`.
 - **Resources.** `await scene.load('res://icon.png')` gives a value that a property of a resource
   type takes, so you can swap a texture, a mesh, a material or a theme. A missing file draws as a
   missing resource.
@@ -214,14 +216,13 @@ const isPlaying = await player.call('is_playing');
 - **The end.** An animation that does not loop stops at its end, and `is_playing` answers `false`.
   No signal reaches your code, so poll `is_playing` to learn of the end.
 
-The In-game mode draws what the calls leave. The 3D and 2D modes keep the editor's playback, which
+The In-game mode draws what the calls leave. It plays each `autoplay` animation from its start when
+it loads, as a running game does on ready. The 3D and 2D modes keep the editor's playback, which
 plays the animation of the selected node.
 
 The limits of this release:
 
 - A blend (`custom_blend` over 0) and a play from the end throw.
-- The view does not play an `autoplay` animation until a call plays it (#1532). The scene answers
-  that animation as playing, as a running game does.
 - `get('frame')` of an AnimatedSprite2D answers the authored frame, not the frame the view draws.
 - An AnimationTree and an AnimatedSprite3D take no call, and `play` does not find the animations
   of an imported GLB.

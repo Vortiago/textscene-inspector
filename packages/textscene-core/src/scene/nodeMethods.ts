@@ -22,6 +22,7 @@ import {
 import {
   ANIMATED_SPRITE_PLAYBACK_METHODS,
   ANIMATION_PLAYER_PLAYBACK_METHODS,
+  READY_PLAYBACK,
 } from './playback/playbackMethods.js';
 
 /** A ported method is called only on a node, so its live path is never the root window's. */
@@ -306,6 +307,11 @@ export function findPortedMethod(className: string, method: string): PortedMetho
       : undefined
   );
   return own ?? (Object.hasOwn(OBJECT_METHODS, method) ? OBJECT_METHODS[method] : undefined);
+}
+
+/** What the ready of a running scene does to a node of `className`, or undefined for nothing. */
+export function findReadyPlayback(className: string): ((target: MethodTarget) => Promise<void>) | undefined {
+  return findInClassChain(classInTree(className), (type) => READY_PLAYBACK[type]);
 }
 
 /** Godot's error for a bound call with the wrong count, `name` as `Class::method` (`object.cpp:888`). */

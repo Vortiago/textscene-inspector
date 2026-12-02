@@ -19,6 +19,7 @@ import { projectViewportSize } from '../parser/projectSettingsParser.js';
 import {
   argumentCountError,
   findPortedMethod,
+  findReadyPlayback,
   PORTED_METHOD_NAMES,
   findPortedAccessor,
   runPortedMethod,
@@ -229,6 +230,12 @@ export class SceneNodes implements HandleHost {
       );
     }
     return this.callPropertyMethod(path, name, reached, args);
+  }
+
+  /** The ready of a running scene for the player at `path`, which starts its autoplay animation. */
+  async readyPlayback(path: string): Promise<void> {
+    const ready = findReadyPlayback(this.typeOfNode(path));
+    if (ready) await ready(this.methodTarget(path, this.generation));
   }
 
   /** A setter or a getter: an indexed one takes the index first (`class_db.cpp:1667-1673`). */

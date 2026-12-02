@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import '../../../r3f/sceneLiveTree.js';
@@ -32,9 +32,9 @@ sprite_frames = SubResource("sf")
 animation = &"right"
 `;
 
-function openGame(): Scene {
+function openGame(source = SCENE): Scene {
   return openScene({
-    source: SCENE,
+    source,
     rootScenePath: 'res://game.tscn',
     provider: { loadResource: async () => null },
   });
@@ -135,5 +135,15 @@ describe('AnimatedSprite2D in a running game', () => {
     await renderer.advanceFrames(4, 0.2);
     expect(await frameWidth(renderer)).toBe(64);
     expect(await scene.getNode('A').call('is_playing')).toBe(false);
+  });
+
+  it('plays its autoplay animation on load, with no call', async () => {
+    const scene = openGame(SCENE.replace('animation = &"right"', 'autoplay = "right"'));
+    const renderer = await mountGame(scene);
+    await ReactThreeTestRenderer.act(async () => {
+      await vi.waitFor(() => expect(scene.playback('Root/A')).not.toBeNull());
+    });
+    await renderer.advanceFrames(1, 0.3);
+    expect(await frameWidth(renderer)).toBe(64);
   });
 });

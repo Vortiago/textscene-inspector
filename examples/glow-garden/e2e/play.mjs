@@ -9,7 +9,7 @@ import { countPixels, gameState, holdKeys, isGate, isGlow, isPlaying, walkTo } f
 
 /** SwiftShader draws in software, so the first frames of the game take seconds. */
 const START_TIMEOUT_MS = 90_000;
-/** The `pulse` animation is 1.2 s long, so samples over it see the glow grow and shrink. */
+/** The `pulse` autoplay animation is 1.2 s long, so samples over it see the glow grow and shrink. */
 const PULSE_SAMPLES = 8;
 const PULSE_SAMPLE_MS = 150;
 /** `collect` runs 0.4 s, and the game hides the firefly at its end. */

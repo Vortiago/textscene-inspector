@@ -5,12 +5,10 @@ export interface Vector2 {
   readonly y: number;
 }
 
-/** `get` answers a Vector2 as the `.tscn` text spells it, such as `Vector2(110, 45)`. */
-export function parseVector2(value: SceneValue | null): Vector2 {
-  const match =
-    typeof value === 'object' && value?.type === 'Vector2' && /\(([^,]+),([^)]+)\)/.exec(value.text);
-  if (!match) throw new Error(`expected a Vector2, got ${JSON.stringify(value)}`);
-  return { x: Number(match[1]), y: Number(match[2]) };
+export function readVector2(value: SceneValue | null): Vector2 {
+  const [x, y] = (typeof value === 'object' && value?.type === 'Vector2' && value.components) || [];
+  if (x === undefined || y === undefined) throw new Error(`expected a Vector2, got ${JSON.stringify(value)}`);
+  return { x, y };
 }
 
 export function vector2({ x, y }: Vector2): Variant {

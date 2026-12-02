@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react';
 import type { Scene } from '../../scene/openScene.js';
 import type { PlaybackState } from '../../scene/playback/scenePlayback.js';
 import { absolutePathOf } from '../../scene/nodePathWalk.js';
@@ -43,6 +51,12 @@ export function useRuntimeTransport(
   const playback = useSyncExternalStore(subscribe, () =>
     scene && path !== null ? scene.playback(path) : null
   );
+
+  useEffect(() => {
+    if (!scene || path === null) return;
+    // A new text frees the node before its ready ends, and the next mount runs the ready again.
+    scene.readyPlayback(path).catch(() => {});
+  }, [scene, path]);
 
   const registerPlayer = useCallback(
     (registration: PlayerRegistration) => {

@@ -174,3 +174,25 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
       target.playback().of(playerPath(target))?.isPlaying ?? (await startedSpriteAnimation(target)) !== '',
   },
 };
+
+/** `play(autoplay)` on ready, unless a call moved the player first: the animation it started, else ''. */
+async function readyPlayer(target: MethodTarget, started: (target: MethodTarget) => Promise<string>) {
+  const path = playerPath(target);
+  if (target.playback().of(path)) return '';
+  const animation = await started(target);
+  if (animation === '' || target.playback().of(path)) return '';
+  target.playback().play(path, animation, 1);
+  return animation;
+}
+
+// animation_player.cpp:148-153, animated_sprite_2d.cpp:186-190
+export const READY_PLAYBACK: Readonly<Record<string, (target: MethodTarget) => Promise<void>>> = {
+  AnimationPlayer: async (target) => {
+    await readyPlayer(target, startedAnimation);
+  },
+  AnimatedSprite2D: async (target) => {
+    const animation = await readyPlayer(target, startedSpriteAnimation);
+    if (animation)
+      await target.writeStored('animation', sceneValueOf({ type: T.STRING_NAME, value: animation }));
+  },
+};

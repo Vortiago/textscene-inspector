@@ -2,7 +2,7 @@
 
 - Status: Accepted.
 - Related: ADR-0012 (the transport drives the selected player), ADR-0086 (the scene is the seam a
-  host writes through), #1532 (scene time in the In-game view).
+  host writes through).
 
 ## Context
 
@@ -26,9 +26,9 @@ only the editor's dock moves it, so a host had no way to start an animation.
 - The view reports the end of an animation that does not loop. The scene then stops it, unless a
   later call made a new seek.
 - The 3D and 2D modes keep the **Animation transport** and its selection rule (ADR-0012).
-
-The scene answers an `autoplay` animation as playing, as a running game does. The view plays it
-from the first call, until #1532 runs scene time in the In-game view.
+- When the In-game view mounts a player, it runs the player's ready: `play(autoplay)` unless a call
+  moved the player first (`animation_player.cpp:148-153`, `animated_sprite_2d.cpp:186-190`). With no
+  view, the scene answers the autoplay animation as playing, as a running game does.
 
 ## Consequences
 

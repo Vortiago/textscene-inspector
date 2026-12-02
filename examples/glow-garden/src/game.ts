@@ -2,7 +2,7 @@ import type { Scene, View } from '@textscene/renderer';
 import type { Direction } from './keyboard';
 import { findLevel, type Level } from './level';
 import { openSceneFile } from './project';
-import { distance, parseVector2, vector2, type Vector2 } from './vector2';
+import { distance, readVector2, vector2, type Vector2 } from './vector2';
 
 /** The window of `project.godot`, which the keeper stays inside. */
 const WINDOW = { width: 320, height: 180 };
@@ -69,8 +69,7 @@ export class Game {
   }
 
   private async enterLevel(level: Level): Promise<void> {
-    await Promise.all(level.fireflies.map(({ player }) => player.call('play', 'pulse')));
-    this.keeperAt = parseVector2(await level.keeper.get('position'));
+    this.keeperAt = readVector2(await level.keeper.get('position'));
     this.isWalking = false;
     this.isGateOpen = false;
     this.level = level;

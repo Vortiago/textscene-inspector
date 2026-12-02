@@ -1,5 +1,5 @@
 import type { NodeHandle, Scene } from '@textscene/renderer';
-import { parseVector2, type Vector2 } from './vector2';
+import { readVector2, type Vector2 } from './vector2';
 
 export interface Firefly {
   readonly node: NodeHandle;
@@ -29,7 +29,7 @@ export async function findLevel(scene: Scene): Promise<Level> {
       .map(async (node) => ({
         node,
         player: node.getNode('AnimationPlayer'),
-        at: parseVector2(await node.get('position')),
+        at: readVector2(await node.get('position')),
         isCollected: false,
         isHidden: false,
       }))
@@ -40,7 +40,7 @@ export async function findLevel(scene: Scene): Promise<Level> {
     name: root.name,
     keeper: scene.getNode('Keeper'),
     sprite: scene.getNode('Keeper/Sprite'),
-    gate: parseVector2(await scene.getNode('Gate').get('position')),
+    gate: readVector2(await scene.getNode('Gate').get('position')),
     gateAnimation: scene.getNode('GateAnimation'),
     count: scene.getNode('HUD/Count'),
     fireflies,

@@ -1,3 +1,4 @@
+import { absolutePathOf } from './nodePathWalk.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { TscnInternalResource } from '../parser/types.js';
@@ -69,6 +70,8 @@ export interface Scene {
   playback(livePath: string): PlaybackState | null;
   /** A view drew the end of a clip that does not loop, in the playback `seeks` names: it stops. */
   endPlayback(livePath: string, seeks: number): void;
+  /** A running view mounted the player at `livePath`: it plays its `autoplay`, as Godot's ready does. */
+  readyPlayback(livePath: string): Promise<void>;
 }
 
 /** A section's class and texts, as a class's `_get` reads a resource. */
@@ -172,6 +175,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     cameras: () => nodes.cameras.states(),
     playback: (livePath) => nodes.playback.of(livePath),
     endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
+    readyPlayback: (livePath) => nodes.readyPlayback(absolutePathOf(livePath)),
   };
 
   function runtime(): SceneRuntime {

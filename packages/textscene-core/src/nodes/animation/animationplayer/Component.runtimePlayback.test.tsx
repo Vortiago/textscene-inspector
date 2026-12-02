@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import '../../../r3f/sceneLiveTree.js';
 import { AnimationPlayer } from './Component';
@@ -68,13 +68,15 @@ afterEach(async () => {
   for (const renderer of mounted.splice(0)) await renderer.unmount();
 });
 
-function openGame(): Scene {
+function openGame(source = SCENE): Scene {
   return openScene({
-    source: SCENE,
+    source,
     rootScenePath: 'res://game.tscn',
     provider: { loadResource: async () => null },
   });
 }
+
+const AUTOPLAY_SCENE = SCENE.replace('libraries = {', 'autoplay = "slide"\nlibraries = {');
 
 async function mountGame(scene: Scene) {
   const renderer = await ReactThreeTestRenderer.create(
@@ -120,6 +122,16 @@ describe('AnimationPlayer in a running game', () => {
     const renderer = await mountGame(openGame());
     await renderer.advanceFrames(2, 0.5);
     expect(targetX(renderer)).toBeCloseTo(0);
+  });
+
+  it('plays its autoplay animation from the start on load, with no call', async () => {
+    const scene = openGame(AUTOPLAY_SCENE);
+    const renderer = await mountGame(scene);
+    await ReactThreeTestRenderer.act(async () => {
+      await vi.waitFor(() => expect(scene.playback(AP_PATH)).not.toBeNull());
+    });
+    await renderer.advanceFrames(1, 0.5);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
   });
 
   it('plays the animation a call names, with no node selected', async () => {
