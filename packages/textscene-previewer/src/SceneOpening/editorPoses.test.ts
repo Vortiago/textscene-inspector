@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { editorPoseStorageKey, hasEditorPose, readEditorPoses, writeEditorPose } from './editorPoses';
 
-const SCENE = 'res://level.tscn';
+const SCENE = { project: 'game', rootScenePath: 'res://level.tscn' };
 const POSE_3D = { projection: 0, transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 9)' };
 
 afterEach(() => {
@@ -31,7 +31,13 @@ describe('editorPoses', () => {
   it('keeps each scene apart', () => {
     writeEditorPose(SCENE, 'Camera3D', POSE_3D);
 
-    expect(readEditorPoses('res://other.tscn')).toEqual({});
+    expect(readEditorPoses({ ...SCENE, rootScenePath: 'res://other.tscn' })).toEqual({});
+  });
+
+  it('keeps each project apart, as two may name one scene path', () => {
+    writeEditorPose(SCENE, 'Camera3D', POSE_3D);
+
+    expect(readEditorPoses({ ...SCENE, project: 'other game' })).toEqual({});
   });
 
   it('reads a stored value of another shape as no pose', () => {

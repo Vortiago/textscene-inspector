@@ -2,7 +2,7 @@ import { useEffect, type RefObject } from 'react';
 import type { CanvasView } from '@textscene/renderer';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { readPose } from './cameraPose.js';
-import { writeEditorPose, type EditorCameraType, type EditorPose } from './editorPoses.js';
+import { writeEditorPose, type EditorCameraType, type EditorPose, type ProjectScene } from './editorPoses.js';
 import { hasLanded, type Openings } from './openings.js';
 
 /** The quiet after the last move that stores the pose: a drag, a wheel or a flight sends a stream. */
@@ -10,26 +10,26 @@ export const STORE_DELAY_MS = 300;
 
 /** Stores the open scene's pose after each move of its camera, once the camera's opening landed. */
 export function useStoredPose(
-  rootScenePath: string,
+  storedScene: ProjectScene | null,
   view: Pick<CanvasView, 'editorCamera'> | null,
   openings: RefObject<Openings>
 ) {
   useEffect(() => {
     // The camera of the mode this effect ran in, as the getter follows a later switch.
     const camera = view?.editorCamera;
-    if (!camera) return undefined;
+    if (!storedScene || !camera) return undefined;
     const type = camera.type as EditorCameraType;
     let isCancelled = false;
     let unstored: EditorPose | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const store = () => {
       clearTimeout(timer);
-      if (unstored) writeEditorPose(rootScenePath, type, unstored);
+      if (unstored) writeEditorPose(storedScene, type, unstored);
       unstored = null;
     };
     // Read at each move, not after the quiet: a new scene's opening may move the camera before then.
     const hearMove = () => {
-      if (!hasLanded(openings.current, rootScenePath, type)) return;
+      if (!hasLanded(openings.current, storedScene.rootScenePath, type)) return;
       readPose(camera)
         .then((pose) => {
           unstored = pose;
@@ -47,5 +47,5 @@ export function useStoredPose(
       window.removeEventListener('pagehide', store);
       store();
     };
-  }, [rootScenePath, view, openings]);
+  }, [storedScene, view, openings]);
 }

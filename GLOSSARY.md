@@ -834,7 +834,7 @@ The view's own camera node in an editor mode: a Camera3D in 3D, which the **Edit
 _Avoid_: "default camera", "orbit camera".
 
 **Editor pose** (`packages/textscene-previewer/src/SceneOpening/`):
-The pose an **Editor camera** was left at in one scene: `transform`, `projection` and the orbit `distance` in 3D, `position` and `zoom` in 2D. The previewer stores it per scene and writes it back when the scene opens, as Godot's editor state does (`editor_node.cpp:4816`). A scene with none opens at Godot's fixed orbit in 3D, and fitted to the frame in 2D.
+The pose an **Editor camera** was left at in one scene: `transform`, `projection` and the orbit `distance` in 3D, `position` and `zoom` in 2D. The previewer stores it per scene of each project and writes it back when the scene opens, as Godot's editor state does (`editor_paths.cpp:87`, `editor_node.cpp:4816`). A scene with none, or an upload, which has no project, opens at Godot's fixed orbit in 3D, and fitted to the frame in 2D.
 _Avoid_: "camera state", "saved view".
 
 **Freelook** (`r3f/editorView/freelook.ts`):

@@ -10,6 +10,8 @@ import { STORE_DELAY_MS } from './useStoredPose';
 
 const LEVEL = 'res://level.tscn';
 const MENU = 'res://menu.tscn';
+const PROJECT = 'game';
+const STORED_LEVEL = { project: PROJECT, rootScenePath: LEVEL };
 const LEFT_3D = { projection: 1, distance: 12, transform: 'Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 2, 9)' };
 const LEFT_2D = { zoom: 'Vector2(2, 2)', position: 'Vector2(40, 30)' };
 const VIEW_AREA = { width: 800, height: 600 };
@@ -40,6 +42,7 @@ async function mount({
   fitOnOpen2D = true,
   is2DBound = true,
   frameOnOpen = false,
+  project = PROJECT as string | null,
 } = {}) {
   const cameras = fakeEditorCameras();
   const heard = renderHook(useHeardStatus).result.current;
@@ -68,6 +71,7 @@ async function mount({
       <ModeProbe />
       <SceneOpening
         rootScenePath={openScene}
+        project={project}
         hasScene
         view={view}
         viewArea={viewArea}
@@ -127,7 +131,7 @@ afterEach(() => {
 describe('SceneOpening', () => {
   // editor_node.cpp:4816
   it('opens a scene at the 3D pose it was left at', async () => {
-    writeEditorPose(LEVEL, 'Camera3D', LEFT_3D);
+    writeEditorPose(STORED_LEVEL, 'Camera3D', LEFT_3D);
 
     const { camera3D } = await mount();
 
@@ -147,7 +151,7 @@ describe('SceneOpening', () => {
 
     await wait(STORE_DELAY_MS);
 
-    expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
+    expect(readEditorPoses(STORED_LEVEL)).toEqual({ Camera3D: LEFT_3D });
   });
 
   it('stores nothing while the camera still moves', async () => {
@@ -156,7 +160,7 @@ describe('SceneOpening', () => {
 
     await wait(STORE_DELAY_MS - 1);
 
-    expect(readEditorPoses(LEVEL)).toEqual({});
+    expect(readEditorPoses(STORED_LEVEL)).toEqual({});
   });
 
   it('stores the pose of a move the user leaves the scene within the quiet of', async () => {
@@ -165,7 +169,7 @@ describe('SceneOpening', () => {
 
     await open(MENU);
 
-    expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
+    expect(readEditorPoses(STORED_LEVEL)).toEqual({ Camera3D: LEFT_3D });
   });
 
   it('stores the pose of a move the page is hidden within the quiet of', async () => {
@@ -174,7 +178,7 @@ describe('SceneOpening', () => {
 
     fireEvent(window, new Event('pagehide'));
 
-    expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D });
+    expect(readEditorPoses(STORED_LEVEL)).toEqual({ Camera3D: LEFT_3D });
   });
 
   it('stores no pose of the opening’s own writes', async () => {
@@ -182,7 +186,7 @@ describe('SceneOpening', () => {
 
     await wait(STORE_DELAY_MS);
 
-    expect(readEditorPoses(LEVEL)).toEqual({});
+    expect(readEditorPoses(STORED_LEVEL)).toEqual({});
   });
 
   it('opens a scene again at the pose it was left at', async () => {
@@ -208,7 +212,7 @@ describe('SceneOpening', () => {
   });
 
   it('opens a scene at the 2D pose it was left at', async () => {
-    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    writeEditorPose(STORED_LEVEL, 'Camera2D', LEFT_2D);
 
     const { camera2D } = await mount({ mode: '2D' });
 
@@ -216,7 +220,7 @@ describe('SceneOpening', () => {
   });
 
   it('opens the 2D pose on a switch to 2D, whose view comes a render after the mode', async () => {
-    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    writeEditorPose(STORED_LEVEL, 'Camera2D', LEFT_2D);
     const { camera2D, switchTo } = await mount();
 
     await switchTo('2D');
@@ -225,7 +229,7 @@ describe('SceneOpening', () => {
   });
 
   it('writes the 2D pose once the 2D stage mounts, as it loads on demand', async () => {
-    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    writeEditorPose(STORED_LEVEL, 'Camera2D', LEFT_2D);
     const { camera2D, bind2D } = await mount({ mode: '2D', is2DBound: false });
 
     await bind2D();
@@ -234,7 +238,7 @@ describe('SceneOpening', () => {
   });
 
   it('writes the 2D pose once the stage mounts, after the view is replaced while it waits', async () => {
-    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    writeEditorPose(STORED_LEVEL, 'Camera2D', LEFT_2D);
     const { camera2D, bind2D, replaceView } = await mount({ mode: '2D', is2DBound: false });
     await replaceView();
 
@@ -244,7 +248,7 @@ describe('SceneOpening', () => {
   });
 
   it('writes no pose of a scene left before its 2D stage mounts', async () => {
-    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    writeEditorPose(STORED_LEVEL, 'Camera2D', LEFT_2D);
     const { camera2D, bind2D, open } = await mount({ mode: '2D', is2DBound: false });
     await open(MENU);
 
@@ -266,7 +270,7 @@ describe('SceneOpening', () => {
   });
 
   it('opens a scene at its stored 2D pose over the fixed one', async () => {
-    writeEditorPose(LEVEL, 'Camera2D', LEFT_2D);
+    writeEditorPose(STORED_LEVEL, 'Camera2D', LEFT_2D);
 
     const { camera2D } = await mount({ mode: '2D', fitOnOpen2D: false });
 
@@ -274,13 +278,13 @@ describe('SceneOpening', () => {
   });
 
   it('stores the 2D pose under the 2D camera, beside the 3D one', async () => {
-    writeEditorPose(LEVEL, 'Camera3D', LEFT_3D);
+    writeEditorPose(STORED_LEVEL, 'Camera3D', LEFT_3D);
     const { move, wait } = await mount({ mode: '2D' });
     await move('Camera2D', LEFT_2D);
 
     await wait(STORE_DELAY_MS);
 
-    expect(readEditorPoses(LEVEL)).toEqual({ Camera3D: LEFT_3D, Camera2D: LEFT_2D });
+    expect(readEditorPoses(STORED_LEVEL)).toEqual({ Camera3D: LEFT_3D, Camera2D: LEFT_2D });
   });
 
   it('frames a scene first seen when the user asks for it', async () => {
@@ -292,11 +296,28 @@ describe('SceneOpening', () => {
   });
 
   it('frames no scene that opens at the pose it was left at', async () => {
-    writeEditorPose(LEVEL, 'Camera3D', LEFT_3D);
+    writeEditorPose(STORED_LEVEL, 'Camera3D', LEFT_3D);
     const { camera3D, wait } = await mount({ frameOnOpen: true });
 
     await wait(PAST_LAST_FIT_MS);
 
     expect(camera3D.writes).not.toContain('focus()');
+  });
+
+  it('opens a scene at no pose another project stored under its path', async () => {
+    writeEditorPose({ project: 'other game', rootScenePath: LEVEL }, 'Camera3D', LEFT_3D);
+
+    const { camera3D } = await mount();
+
+    expect(camera3D.writes).toEqual(['reset()']);
+  });
+
+  it('stores no pose of a scene with no project, as an upload has', async () => {
+    const { move, wait } = await mount({ project: null });
+    await move('Camera3D', LEFT_3D);
+
+    await wait(STORE_DELAY_MS);
+
+    expect(window.localStorage.length).toBe(0);
   });
 });

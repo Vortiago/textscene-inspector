@@ -8,21 +8,27 @@ export type EditorCameraType = 'Camera3D' | 'Camera2D';
 /** The pose each editor camera was left at in one scene. */
 export type EditorPoses = Partial<Record<EditorCameraType, EditorPose>>;
 
-/** One key per scene, as Godot keeps one `-editstate-` file per scene (editor_node.cpp:4816). */
-export function editorPoseStorageKey(rootScenePath: string): string {
-  return `tsi.editorPose:${rootScenePath}`;
+/** A scene in its project: two projects may name one `res://` path. */
+export interface ProjectScene {
+  project: string;
+  rootScenePath: string;
 }
 
-export function readEditorPoses(rootScenePath: string): EditorPoses {
-  return readPersisted(editorPoseStorageKey(rootScenePath), {}, isEditorPoses);
+/** One key per scene of a project, as Godot keeps one `-editstate-` file per scene (editor_node.cpp:4816). */
+export function editorPoseStorageKey({ project, rootScenePath }: ProjectScene): string {
+  return `tsi.editorPose:${project}:${rootScenePath}`;
 }
 
-export function hasEditorPose(rootScenePath: string, type: EditorCameraType): boolean {
-  return readEditorPoses(rootScenePath)[type] !== undefined;
+export function readEditorPoses(scene: ProjectScene): EditorPoses {
+  return readPersisted(editorPoseStorageKey(scene), {}, isEditorPoses);
 }
 
-export function writeEditorPose(rootScenePath: string, type: EditorCameraType, pose: EditorPose): void {
-  writePersisted(editorPoseStorageKey(rootScenePath), { ...readEditorPoses(rootScenePath), [type]: pose });
+export function hasEditorPose(scene: ProjectScene, type: EditorCameraType): boolean {
+  return readEditorPoses(scene)[type] !== undefined;
+}
+
+export function writeEditorPose(scene: ProjectScene, type: EditorCameraType, pose: EditorPose): void {
+  writePersisted(editorPoseStorageKey(scene), { ...readEditorPoses(scene), [type]: pose });
 }
 
 function isEditorPoses(value: unknown): value is EditorPoses {

@@ -62,6 +62,7 @@ function isFiniteNumber(value: unknown): value is number {
 export function TscnPreviewShell({
   panelId,
   scene,
+  project,
   onNodeReveal,
   onOpenSubScene,
   toolbar,
@@ -130,6 +131,7 @@ export function TscnPreviewShell({
                   <HoverReleasesViewFocus viewArea={viewArea} />
                   <SceneOpening
                     rootScenePath={scene.rootScenePath}
+                    project={project ?? null}
                     hasScene={hasScene}
                     view={view}
                     viewArea={viewArea}

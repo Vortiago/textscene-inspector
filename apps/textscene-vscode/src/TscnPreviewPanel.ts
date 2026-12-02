@@ -341,23 +341,26 @@ export class TscnPreviewPanel {
       if (load !== this._latestLoad) {
         return;
       }
-      const { scenePath, hasProjectFile } = (await this._getResourceProvider()?.documentAddress()) ?? {
-        scenePath: null,
-        hasProjectFile: false,
-      };
+      const { scenePath, hasProjectFile, project } =
+        (await this._getResourceProvider()?.documentAddress()) ?? {
+          scenePath: null,
+          hasProjectFile: false,
+          project: null,
+        };
       if (load !== this._latestLoad) {
         return;
       }
       if (
         this._previousLoad?.content === textContent &&
         this._previousLoad.scenePath === scenePath &&
-        this._previousLoad.hasProjectFile === hasProjectFile
+        this._previousLoad.hasProjectFile === hasProjectFile &&
+        this._previousLoad.project === project
       ) {
         return;
       }
 
       // The host sends the full text: the webview re-parses and React reconciles.
-      this._previousLoad = { type: 'loadTscn', content: textContent, scenePath, hasProjectFile };
+      this._previousLoad = { type: 'loadTscn', content: textContent, scenePath, hasProjectFile, project };
 
       // A tree without its `message` listener yet gets this text from the
       // `webviewReady` replay.

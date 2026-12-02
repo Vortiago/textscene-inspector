@@ -2,11 +2,13 @@ import { useEffect, type RefObject } from 'react';
 import type { CanvasView } from '@textscene/renderer';
 import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { fixedPose2D, writePose } from './cameraPose.js';
-import { readEditorPoses, type EditorCameraType } from './editorPoses.js';
+import { readEditorPoses, type EditorCameraType, type ProjectScene } from './editorPoses.js';
 import type { Openings } from './openings.js';
 
 export interface OpeningPoseProps {
   rootScenePath: string;
+  /** The scene the stored poses are kept under, or null for a scene with no project, which stores none. */
+  storedScene: ProjectScene | null;
   hasScene: boolean;
   view: Pick<CanvasView, 'editorCamera'> | null;
   /** The element the view fills, which a 2D stage fills too. */
@@ -17,7 +19,7 @@ export interface OpeningPoseProps {
 
 /** Writes each camera's opening pose once per scene. A return to a mode keeps the pose the view kept. */
 export function useOpeningPose(
-  { rootScenePath, hasScene, view, viewArea, fitOnOpen2D }: OpeningPoseProps,
+  { rootScenePath, storedScene, hasScene, view, viewArea, fitOnOpen2D }: OpeningPoseProps,
   openings: RefObject<Openings>
 ) {
   useEffect(() => {
@@ -31,7 +33,7 @@ export function useOpeningPose(
     let isCancelled = false;
     const open = async () => {
       if (isCancelled) return;
-      const stored = readEditorPoses(rootScenePath)[camera.type as EditorCameraType];
+      const stored = storedScene && readEditorPoses(storedScene)[camera.type as EditorCameraType];
       if (stored) await writePose(camera, stored);
       // An empty editor state clears each editor to its fixed opening (editor_data.cpp:332-335).
       else if (camera.type === 'Camera3D') await camera.call('reset');
@@ -51,5 +53,5 @@ export function useOpeningPose(
       // Cleared now, not when the opening settles, so the next run of this effect opens the camera itself.
       if (cameras.get(camera.type) === 'opening') cameras.delete(camera.type);
     };
-  }, [rootScenePath, hasScene, view, viewArea, fitOnOpen2D, openings]);
+  }, [rootScenePath, storedScene, hasScene, view, viewArea, fitOnOpen2D, openings]);
 }
