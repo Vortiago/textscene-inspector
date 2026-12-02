@@ -339,7 +339,7 @@ function PlainNode({
   const drawn = (
     <GuardedNodeComponent node={node}>
       {children.length > 0 ? (
-        /* Only the immediate Sprite3D parent supplies the accumulated tint (sprite_3d.cpp:75). */
+        /* Only the immediate SpriteBase3D parent supplies the accumulated tint (sprite_3d.cpp:75). */
         <SpriteBase3DChildAccum node={node}>
           {startsCanvas ? (
             <CanvasLayerScope node={node}>

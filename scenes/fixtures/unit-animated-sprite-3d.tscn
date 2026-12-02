@@ -1,5 +1,9 @@
 [gd_scene load_steps=4 format=3]
 
+; The one variable: the authored frame in a SpriteFrames with no default animation.
+; frameSelection.test.ts checks selection from the first named animation.
+; animated-sprite-3d-frames starts with a default animation. Sprite3D uses a texture without SpriteFrames.
+
 [ext_resource type="Texture2D" path="res://textures/dodge-walk1.png" id="1_walk1"]
 [ext_resource type="Texture2D" path="res://textures/dodge-walk2.png" id="2_walk2"]
 

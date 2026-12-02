@@ -97,6 +97,13 @@ describe('CulledInstance.isIndexed', () => {
     expect(instance.isIndexed).toBe(false);
   });
 
+  it.each([false, true])('uses the resolved geometry base (%s) with custom_aabb', (resolvedBase) => {
+    const instance = instanceWith(placedAt(new THREE.Vector3(), null), { customAabb: UNIT_BOX });
+    instance.hasBase = !resolvedBase;
+    instance.resolvedBase = resolvedBase;
+    expect(instance.isIndexed).toBe(resolvedBase);
+  });
+
   it('does not index an instance hidden in the tree, which Godot unpairs (error case)', () => {
     const instance = instanceWith({
       ...placedAt(new THREE.Vector3(), UNIT_BOX),

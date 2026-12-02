@@ -29,7 +29,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Every animation the SpriteFrames declares, not only the authored one: the
   // transport lets the user pick any clip.
   const { spriteFrames: resolved } = useSpriteFrames(props.sprite_frames);
-  const spriteFrames = resolved?.animations ?? null;
+  const spriteFrames = resolved?.hasAuthoredAnimations ? resolved.animations : null;
   const clipNames = useMemo(() => (spriteFrames ? [...spriteFrames.keys()] : []), [spriteFrames]);
   const durations = useMemo(
     () =>
