@@ -16,7 +16,7 @@ export interface EditorCameraBacking {
   /** The scene the stage draws now: a pose returns to its own scene alone (editor_node.cpp:4816). */
   scene(): string;
   /** Calls `listener` after each change of the pose. Returns the removal. */
-  subscribe(listener: () => void): () => void;
+  observe(listener: () => void): () => void;
 }
 
 /** The editor camera node: a scene node's members, and when its stage binds and moves it. */
@@ -74,7 +74,7 @@ function createSlot(
   let waiters: { resolve(backing: EditorCameraBacking): void; reject(reason: Error): void }[] = [];
   const observers = new Set<() => void>();
   const notify = () => observers.forEach((observer) => observer());
-  let stopHearingBacking = () => {};
+  let stopObservingBacking = () => {};
 
   function mounted(): Promise<EditorCameraBacking> {
     const reason = ended();
@@ -112,8 +112,8 @@ function createSlot(
     bind(backing) {
       if (kept?.scene === backing.scene()) backing.setPose(kept.pose);
       bound = backing;
-      stopHearingBacking();
-      stopHearingBacking = backing.subscribe(notify);
+      stopObservingBacking();
+      stopObservingBacking = backing.observe(notify);
       notify();
       const woken = waiters;
       waiters = [];
@@ -122,13 +122,13 @@ function createSlot(
         if (bound !== backing) return;
         kept = { scene: backing.scene(), pose: backing.pose() };
         bound = null;
-        stopHearingBacking();
-        stopHearingBacking = () => {};
+        stopObservingBacking();
+        stopObservingBacking = () => {};
       };
     },
     end(reason) {
       bound = null;
-      stopHearingBacking();
+      stopObservingBacking();
       observers.clear();
       const left = waiters;
       waiters = [];

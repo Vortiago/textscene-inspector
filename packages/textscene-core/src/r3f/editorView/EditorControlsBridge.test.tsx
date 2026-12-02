@@ -131,6 +131,16 @@ describe('<EditorControlsBridge>', () => {
     expect(moves).toBeGreaterThanOrEqual(2);
   });
 
+  it('tells an observer of the camera node when a write changes the fov', async () => {
+    const { camera } = await mountBridgedControls();
+    let moves = 0;
+    camera.observe(() => (moves += 1));
+
+    await camera.set('fov', 50);
+
+    expect(moves).toBe(1);
+  });
+
   // node_3d_editor_plugin.cpp:4828
   it('gives the orbit distance, as Godot keeps it in its editor state', async () => {
     const { camera, get } = await mountBridgedControls();

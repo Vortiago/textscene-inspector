@@ -129,13 +129,18 @@ afterEach(() => {
 });
 
 describe('SceneOpening', () => {
-  // editor_node.cpp:4816
+  // editor_node.cpp:4816. A reset first puts back the clip planes a framing of the last scene narrowed.
   it('opens a scene at the 3D pose it was left at', async () => {
     writeEditorPose(STORED_LEVEL, 'Camera3D', LEFT_3D);
 
     const { camera3D } = await mount();
 
-    expect(camera3D.writes).toEqual([`projection=1`, `distance=12`, `transform=${LEFT_3D.transform}`]);
+    expect(camera3D.writes).toEqual([
+      'reset()',
+      `projection=1`,
+      `distance=12`,
+      `transform=${LEFT_3D.transform}`,
+    ]);
   });
 
   // editor_data.cpp:332-335
@@ -198,7 +203,12 @@ describe('SceneOpening', () => {
 
     await open(LEVEL);
 
-    expect(camera3D.writes).toEqual([`projection=1`, `distance=12`, `transform=${LEFT_3D.transform}`]);
+    expect(camera3D.writes).toEqual([
+      'reset()',
+      `projection=1`,
+      `distance=12`,
+      `transform=${LEFT_3D.transform}`,
+    ]);
   });
 
   it('writes nothing on a return to a mode of the open scene, as the view keeps its pose', async () => {

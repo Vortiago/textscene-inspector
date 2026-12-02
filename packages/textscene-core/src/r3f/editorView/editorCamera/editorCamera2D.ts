@@ -103,7 +103,7 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
     },
     pose: () => stage.view(),
     scene: stage.scenePath,
-    subscribe: stage.subscribe,
+    observe: stage.subscribe,
     setPose(pose) {
       stage.restoreView(pose as StageView);
     },

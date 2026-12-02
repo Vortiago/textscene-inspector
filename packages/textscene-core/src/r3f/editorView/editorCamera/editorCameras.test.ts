@@ -10,7 +10,7 @@ function stage(
   return {
     given,
     move: () => listeners.forEach((listener) => listener()),
-    subscribe(listener) {
+    observe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },

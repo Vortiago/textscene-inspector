@@ -34,10 +34,11 @@ export function useOpeningPose(
     const open = async () => {
       if (isCancelled) return;
       const stored = storedScene && readEditorPoses(storedScene)[camera.type as EditorCameraType];
+      // An empty state clears each editor (editor_data.cpp:332-335). A stored pose keeps no clip planes.
+      if (camera.type === 'Camera3D') await camera.call('reset');
       if (stored) await writePose(camera, stored);
-      // An empty editor state clears each editor to its fixed opening (editor_data.cpp:332-335).
-      else if (camera.type === 'Camera3D') await camera.call('reset');
-      else if (!fitOnOpen2D) await writePose(camera, fixedPose2D(viewArea.current));
+      else if (camera.type === 'Camera2D' && !fitOnOpen2D)
+        await writePose(camera, fixedPose2D(viewArea.current));
     };
     // The stage loads on demand, so the opening lands after the stage's own.
     camera

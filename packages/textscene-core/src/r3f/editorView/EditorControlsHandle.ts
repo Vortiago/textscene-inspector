@@ -105,6 +105,7 @@ export class EditorControlsHandle extends THREE.EventDispatcher {
     this.perspectiveCamera.fov = degrees;
     this.perspectiveCamera.updateProjectionMatrix();
     this.applyProjection(this.cursor());
+    this.poseChanged();
   }
 
   pose(): EditorPose {

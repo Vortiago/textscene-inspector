@@ -482,8 +482,9 @@ write after it lands on the stage's own opening view. `observe(listener)` calls 
 each change of the pose, from a gesture, a key or a write, and returns the removal.
 
 To keep a pose per scene, as Godot does in its editor settings, read `transform`, `projection` and
-`distance`, or `position` and `zoom`, and write them back when the scene opens again. Write
-`projection` and `distance` before `transform`, which keeps the orbit distance.
+`distance`, or `position` and `zoom`, and write them back when the scene opens again. In 3D, call
+`reset` first, as a framing narrows the clip planes and a pose keeps none. Write `projection` and
+`distance` before `transform`, which keeps the orbit distance.
 
 `view.status().freelook` gives `{ isToggled, isAvailable }` in the 3D mode and `null` in the
 others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape. It is the one read
