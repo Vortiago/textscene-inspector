@@ -14,14 +14,14 @@ import '../../r3f/nodes/index';
 const FRAMES_FIXTURE = 'unit-animated-sprite-3d-frames.tscn';
 
 async function dependantDraws(
-  frameTexture: string,
+  animationsProperty: string,
   properties: string,
   fake = createFakeResourceLoader()
 ): Promise<boolean> {
   const source = `[gd_scene format=3]
 [ext_resource type="Texture2D" path="res://coin.png" id="coin"]
 [sub_resource type="SpriteFrames" id="frames"]
-animations = [{"frames": [{"texture": ${frameTexture}, "duration": 1.0}], "loop": true, "name": &"default", "speed": 5.0}]
+${animationsProperty}
 [sub_resource type="BoxMesh" id="box"]
 [node name="Root" type="Node3D"]
 [node name="Sprite" type="AnimatedSprite3D" parent="."]
@@ -47,6 +47,10 @@ mesh = SubResource("box")
 const CUSTOM_AABB = 'custom_aabb = AABB(-1, -1, -1, 2, 2, 2)';
 const DISTANT_PARENT = 'visibility_range_begin = 10.0';
 const FAR_RANGE = 'visibility_range_end = 10.0';
+
+function frameWithTexture(texture: string): string {
+  return `animations = [{"frames": [{"texture": ${texture}, "duration": 1.0}], "loop": true, "name": &"default", "speed": 5.0}]`;
+}
 
 describe('AnimatedSprite3D scene contract', () => {
   it('draws the first, second and clamped frames from two shared texture sources', async () => {
@@ -106,18 +110,30 @@ modulate = Color(0.5, 1, 1, 0.5)`;
   it('keeps a visibility dependant drawable when the selected texture file is unavailable', async () => {
     const fake = createFakeResourceLoader();
     fake.textures.seed('res://coin.png', null);
-    expect(await dependantDraws('ExtResource("coin")', FAR_RANGE, fake)).toBe(true);
+    expect(await dependantDraws(frameWithTexture('ExtResource("coin")'), FAR_RANGE, fake)).toBe(true);
   });
 
   it('uses custom bounds for visibility dependants while a frame texture loads', async () => {
-    expect(await dependantDraws('ExtResource("coin")', `${CUSTOM_AABB}\n${DISTANT_PARENT}`)).toBe(true);
+    expect(
+      await dependantDraws(frameWithTexture('ExtResource("coin")'), `${CUSTOM_AABB}\n${DISTANT_PARENT}`)
+    ).toBe(true);
   });
 
   it('drops the geometry base of an empty frame even with custom bounds', async () => {
-    expect(await dependantDraws('null', `${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(true);
+    expect(await dependantDraws(frameWithTexture('null'), `${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(true);
   });
 
   it('keeps the geometry base of an absent animation with custom bounds', async () => {
-    expect(await dependantDraws('null', `animation = &"missing"\n${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(false);
+    expect(
+      await dependantDraws(frameWithTexture('null'), `animation = &"missing"\n${CUSTOM_AABB}\n${FAR_RANGE}`)
+    ).toBe(false);
+  });
+
+  it('drops the base for the empty default animation when the animations property is omitted', async () => {
+    expect(await dependantDraws('', `${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(true);
+  });
+
+  it('keeps the base when an explicit empty array clears the default animation', async () => {
+    expect(await dependantDraws('animations = []', `${CUSTOM_AABB}\n${FAR_RANGE}`)).toBe(false);
   });
 });

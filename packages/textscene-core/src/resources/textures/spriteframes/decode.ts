@@ -13,7 +13,11 @@ import {
   dictStringField,
 } from '../../../godot/variant/variantParser.js';
 import { matchedFloat } from '../../../godot/variant/number.js';
-import { SPRITE_FRAME_MINIMUM_DURATION } from '../../../godot/scene/spriteFramesResource.js';
+import {
+  SPRITE_FRAME_MINIMUM_DURATION,
+  SPRITE_FRAMES_ANIMATION_DEFAULTS,
+} from '../../../godot/scene/spriteFramesResource.js';
+import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { keyedResourceRefReader, resourceRef } from '../../../godot/variant/resourceRef.js';
 import { ANIMATION_DICT_DEPTH, splitFramesArray, splitTopLevelDicts } from './frameSplit.js';
@@ -42,15 +46,20 @@ const ANIMATION_KEYS_RE = ['name', 'speed', 'loop', 'frames'].map((key) => dictK
 /** The `"name"` value: one string literal, escapes and all, with an optional `&` or `@` sigil. */
 const NAME_RE = dictStringField('name');
 
-/**
- * A `SpriteFrames` section's animations, or null when it declares none: to every
- * consumer, no animations and not a SpriteFrames both mean nothing to display.
- */
+/** SpriteFrames starts with an empty default animation, sprite_frames.cpp:286-288. */
 export function decodeSpriteFrames(properties: Record<string, string>): SpriteFramesData | null {
   const value = properties.animations;
-  if (value === undefined) return null;
+  if (value === undefined) {
+    const animation = {
+      name: DEFAULT_ANIMATION_NAME,
+      frames: [],
+      durations: [],
+      ...SPRITE_FRAMES_ANIMATION_DEFAULTS,
+    };
+    return { animations: new Map([[animation.name, animation]]), hasAuthoredAnimations: false };
+  }
   const animations = parseSpriteFramesAnimations(value);
-  return animations.size > 0 ? { animations } : null;
+  return animations.size > 0 ? { animations, hasAuthoredAnimations: true } : null;
 }
 
 /** Animation name to its parsed frames and timing. */
@@ -73,7 +82,7 @@ function parseSpriteFramesAnimations(animationsValue: string): Map<string, Sprit
       frames: frames.map((f) => f.texture),
       durations: frames.map((f) => f.duration),
       fps: finiteFps(speedMatch),
-      loop: loop ?? true,
+      loop: loop ?? SPRITE_FRAMES_ANIMATION_DEFAULTS.loop,
     });
   }
   return result;
@@ -126,7 +135,7 @@ function frameDuration(frameDict: string): number {
  * make the frame index NaN.
  */
 function finiteFps(speedMatch: RegExpExecArray | null): number {
-  if (!speedMatch) return 5;
+  if (!speedMatch) return SPRITE_FRAMES_ANIMATION_DEFAULTS.fps;
   const speed = matchedFloat(speedMatch[1]!);
-  return Number.isFinite(speed) ? speed : 5;
+  return Number.isFinite(speed) ? speed : SPRITE_FRAMES_ANIMATION_DEFAULTS.fps;
 }
