@@ -6,6 +6,7 @@ import {
   boolArgument,
   floatArgument,
   stringArgument,
+  type CallArgument,
   type MethodTarget,
   type PortedMethod,
 } from '../portedMethod.js';
@@ -44,6 +45,13 @@ async function isPlayerPlaying(target: MethodTarget): Promise<boolean> {
   return state ? state.isPlaying : (await startedAnimation(target)) !== '';
 }
 
+function refuseFromEnd(fromEnd: CallArgument, methodName: string): void {
+  if (boolArgument(fromEnd, methodName))
+    throw new Error(
+      `${methodName}: expected from_end false, got true: a play from the end is not in this release`
+    );
+}
+
 // animation_player.cpp:422-593. A blend and a play from the end are not ported.
 const play: PortedMethod = {
   minArguments: 0,
@@ -53,10 +61,7 @@ const play: PortedMethod = {
       throw new Error(
         `${methodName}: expected no custom_blend, got ${String(blend)}: a blend is not in this release`
       );
-    if (boolArgument(fromEnd, methodName))
-      throw new Error(
-        `${methodName}: expected from_end false, got true: a play from the end is not in this release`
-      );
+    refuseFromEnd(fromEnd, methodName);
     const asked = stringArgument(name, methodName);
     const animation = asked === '' ? await assignedAnimation(target) : asked;
     if (!(await heldAnimations(target)).includes(animation))
@@ -134,10 +139,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     minArguments: 0,
     maxArguments: 3,
     run: async (target, [name = '', speed = 1, fromEnd = false], methodName) => {
-      if (boolArgument(fromEnd, methodName))
-        throw new Error(
-          `${methodName}: expected from_end false, got true: a play from the end is not in this release`
-        );
+      refuseFromEnd(fromEnd, methodName);
       const asked = stringArgument(name, methodName);
       const animation = asked === '' ? await spriteAnimation(target) : asked;
       const frameCount = (await spriteFrameCounts(target)).get(animation);

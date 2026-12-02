@@ -102,8 +102,10 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     switch (step.command) {
       case 'ensure-playing': {
         // A call that sets the playhead starts the play from the transport's time.
-        if (action && step.resume && isPlayheadSet) seekAction(action, transportTime);
-        else if (action && step.resume) startForwardPass(action);
+        if (action && step.resume) {
+          if (isPlayheadSet) seekAction(action, transportTime);
+          else startForwardPass(action);
+        }
         if (action && !action.isRunning()) {
           startAction(action);
           if (mixerRebuilt) action.time = transportTime;
