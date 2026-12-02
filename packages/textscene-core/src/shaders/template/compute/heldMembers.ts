@@ -3,10 +3,7 @@ import type { BlockNode, Expression, Statement } from '../../language/shaderTree
 import { withExpressionsMapped } from '../../language/treeWalk.js';
 import type { TemplateStageNode } from '../templateTree.js';
 
-/**
- * `stage` with each `bool` block member of `held` read as its value, and the branches that value
- * rules out dropped: a pass then holds no statement a run with those values never reaches.
- */
+/** A pass holds no statement that a run with the held values never reaches. */
 export function withHeldMembers(
   stage: TemplateStageNode,
   held: ReadonlyMap<string, boolean>

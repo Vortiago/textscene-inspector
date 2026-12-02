@@ -3,11 +3,7 @@ import { parseViewportOutput, viewportProjectFiles, viewportScript } from './god
 const LINE_PREFIX = 'PARTICLES ';
 const FILES = { dataFile: 'particles.json', shaderPrefix: 'particles' };
 
-/**
- * A GPUParticles3D of the scene's process shader in each viewport. A speed scale of 0 holds it at the
- * first frame's steps: the preprocess runs at speed 1 (`particles_storage.cpp:1550-1552`), and a
- * fixed frame rate takes no step of no time after it (`:1576-1578`).
- */
+/** Speed scale 0 holds the first frame: the preprocess runs at speed 1 (`particles_storage.cpp:1550`). */
 export const PARTICLES_MAIN_SCRIPT = viewportScript({
   dataFile: FILES.dataFile,
   linePrefix: LINE_PREFIX,

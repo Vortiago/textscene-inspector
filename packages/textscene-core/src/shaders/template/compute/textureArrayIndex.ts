@@ -10,10 +10,7 @@ import { isSamplerType, isTextureType } from '../../language/types.js';
 import type { TemplateStageNode } from '../templateTree.js';
 import { scalar } from './computeCalls.js';
 
-/**
- * `main` with each call that reads an element of a texture array at a computed index as a choice
- * between the calls on each element: GLSL ES 3.00 indexes a sampler array by a constant only (4.1.7.1).
- */
+/** GLSL ES 3.00 indexes a sampler array by a constant only (4.1.7.1). */
 export function withConstantTextureIndices(stage: TemplateStageNode, main: FunctionNode): FunctionNode {
   const sizes = textureArraySizes(stage);
   if (sizes.size === 0) return main;

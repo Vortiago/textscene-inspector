@@ -5,7 +5,7 @@ import { SKY_SCENES } from './e2e/skyScenes.mjs';
 import { HEAD_CASES } from './heads/headCases.mjs';
 import { PROBES } from './probes/probes.mjs';
 
-/** A sky, mesh, canvas or particles scene and a head case prove the rows no probe reaches: a template's and a head's. */
+/** A scene or a head case proves a row that no probe reaches. */
 export const ROW_PROOFS = [
   ...PROBES,
   ...SKY_SCENES,

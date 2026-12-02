@@ -5,7 +5,7 @@ import { displayRenderer, godotCamera, linear, shaderTime } from './godotView.js
 
 const GODOT_CLEAR_COLOR = linear([0.3, 0.3, 0.3]);
 
-/** The steps of the first frame: `while (todo >= 0)` runs one past the preprocess (`particles_storage.cpp:1559`). */
+/** `while (todo >= 0)` runs one step past the preprocess (`particles_storage.cpp:1559`). */
 function settleSteps(seconds, frameTime) {
   let steps = 0;
   for (let todo = seconds; todo >= 0; todo -= frameTime) steps++;
@@ -84,7 +84,7 @@ function particleQuads(words, { stride, offsets }, emitter) {
   return mesh;
 }
 
-/** The pixels of a GPUParticles3D of `spec`'s process shader, or `{ error }` when the transpilation refuses it. */
+/** The pixels of `spec`'s particles, or `{ error }` when the transpilation refuses the shader. */
 function drawParticles(spec) {
   let particles;
   try {

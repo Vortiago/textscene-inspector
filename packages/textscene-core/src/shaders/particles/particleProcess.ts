@@ -26,7 +26,7 @@ export interface ParticleFrame {
   readonly interp_to_end: number;
 }
 
-/** Godot's push constants of one dispatch (`particles_storage.cpp:1125-1131`), apart from the sub-emitter's. */
+/** The push constants of one dispatch, apart from the sub-emitter's (`particles_storage.cpp:1125`). */
 export interface ParticlePush {
   readonly lifetime: number;
   readonly clear: boolean;

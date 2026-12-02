@@ -75,6 +75,8 @@ The frozen pose sits at Godot's own `preprocess` moment, else at one `lifetime`,
 
 With `trail_enabled` a particle draws one section for each bind pose of its `draw_skin`, else of the first draw pass that has any (a RibbonTrailMesh or a TubeTrailMesh). A surface whose material sets `use_particle_trails` bends along the path of the particle, in one skinned geometry. Any other surface draws whole at every section. `trail_lifetime` and `fixed_fps` set how far back each section reaches, and `fixed_fps` 0 steps a trail at 60 per second.
 
+A ShaderMaterial of `shader_type particles` as the `process_material` steps the particles on the GPU, through Godot's particles template with the shader's `start()` and `process()` (ADR-0098). An emitter with no `process_material`, or with a material of another kind, steps Godot's default particles shader, so every particle draws white at the emitter's origin (`particles_storage.cpp:1180-1183`). Both settle to the same moment as a ParticleProcessMaterial.
+
 With `local_coords` false the particles sit in world space, so gravity acts along the world axes. With `local_coords` true they follow the node.
 
 The scene cull measures an emitter by `visibility_aabb`. The selection box and the editor framing leave the particles out, as Godot's `get_aabb` does.
@@ -102,7 +104,7 @@ Godot's billboard icon marks the origin of every emitter, faint while it is not 
 - **Approximated** A trail emitter whose `amount` times its history steps pass 250,000 draws every nth particle, so the history stays within memory.
 - **Needs runtime** `interpolate` moves each particle by the frame remainder of a running game, which no still frame holds.
 - **Missing** Attractors and collision nodes do not move the particles.
-- **Shader missing** A ShaderMaterial as the `process_material` is not translated, so the emitter draws no particle.
+- **Missing** A particles shader with `trail_enabled` draws each particle once, with no trail, because the copy stage of a particles shader is not ported.
 - **Approximated** An `amount` times settle steps above 2,000,000 draws every nth particle, each where Godot puts it, so the main thread stays free.
 - **Approximated** A `preprocess` above 600 seconds, the top of its range, settles for 600 seconds.
 - **Approximated** An `amount` above `1000000`, the most Godot's own editor allows, draws `1000000` particles, where Godot draws them all.

@@ -3,7 +3,7 @@ import type { ResourceKind } from '../../reading';
 import { decodeShaderText } from './decode';
 import type { ShaderText } from './types';
 
-/** The process material of a GPUParticles3D as a ShaderMaterial: its text. Any other shader steps no particle. */
+/** Any shader other than a particles shader steps no particle. */
 export const PARTICLES_SHADER_MATERIAL: ResourceKind<ShaderText> = {
   name: 'ShaderMaterial',
   accepts: (type) => type === 'ShaderMaterial',

@@ -230,7 +230,7 @@ const RENDER_MODE_SCENES = [
   ...scene,
 }));
 
-/** `TIME` of the first frame, which runs the preprocess (`particles_storage.cpp:847`): the steps never run again. */
+/** `TIME` of the first frame, which runs the preprocess (`particles_storage.cpp:847`). */
 const TIME_SCENES = [
   {
     name: 'particles-time',

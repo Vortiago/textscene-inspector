@@ -6,7 +6,7 @@ import type { TemplateStageNode } from '../template/templateTree.js';
 /** A member's value by its name in Godot's struct: a scalar, or the lanes of a vector or a matrix. */
 export type MemberValues = Readonly<Record<string, number | boolean | readonly number[]>>;
 
-/** The std430 layout of the struct `name` of `stage`: a host lays out Godot's struct as the shader reads it. */
+/** A host lays out Godot's struct as the shader reads it. */
 export function structLayout(stage: TemplateStageNode, name: string): Layout {
   const structs = new Map(
     stage.declarations.flatMap((part) => (part.kind === 'struct' ? [[part.name, part] as const] : []))

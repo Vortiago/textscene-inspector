@@ -16,10 +16,7 @@ const PARTICLES_TEMPLATE: ProgramTemplate = {
   memo: new TreeMemo(),
 };
 
-/**
- * The push constants a particle system without a sub-emitter holds false (`particles_storage.cpp:1130-1155`):
- * the passes then hold no atomic, which WebGL 2 has no form of.
- */
+/** Without a sub-emitter these push constants are false, so no pass holds an atomic, which WebGL 2 lacks. */
 const WITHOUT_SUB_EMITTER: ReadonlyMap<string, boolean> = new Map([
   ['params.sub_emitter_mode', false],
   ['params.can_emit', false],

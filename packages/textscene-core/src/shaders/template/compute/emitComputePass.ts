@@ -72,7 +72,7 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   };
 }
 
-/** A point for each invocation of a dispatch, at the atlas texel of the store it keeps: a colour, or a buffer's words. */
+/** A point for each invocation, at the atlas texel of the store it keeps. */
 function emitScatterPass(
   pass: ComputePass,
   imageCount: number,

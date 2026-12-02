@@ -1,10 +1,3 @@
-/**
- * <GPUParticles3D> draws Godot's GPU particle emitter as a frozen pose, stepped by its
- * ParticleProcessMaterial (`ParticleEmitter.tsx`) or by a particles shader (`ShaderParticleEmitter.tsx`),
- * with its editor gizmos for the selected node only (`gpu_particles_3d_gizmo_plugin.cpp:64`): the
- * `visibility_aabb` box and the emission shape of its ParticleProcessMaterial.
- */
-
 import { useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';

@@ -103,10 +103,7 @@ export interface ElementTarget {
   readonly firstTexel: number;
 }
 
-/**
- * The `main` of the point pass of the element each invocation writes: the run of `main` with the element
- * held in a local, loaded where `main` first reaches it, and the words of the texel `COMPUTE_TEXEL` kept.
- */
+/** The element loads into a local where `main` first reaches it, and the words of `COMPUTE_TEXEL` stay. */
 export function elementMain(
   stage: TemplateStageNode,
   main: FunctionNode,
@@ -244,7 +241,7 @@ function refuseLaterWrites(statements: readonly Statement[], index: Expression, 
   }
 }
 
-/** Lowered `main` that ends by keeping the words of the named texel of its element, or off the target if it held none. */
+/** An invocation that never reaches its element draws off the target. */
 function keepingTexel(
   held: FunctionNode,
   buffer: ElementBuffer,

@@ -12,7 +12,7 @@ const DEFAULT_SHADER: ShaderText = {
   textures: {},
 };
 
-/** A material that steps no particle steps Godot's default shader (`particles_storage.cpp:1180-1183`). Null while it loads. */
+/** Without a stepping shader, the default one steps (`particles_storage.cpp:1180`). Null while loading. */
 export function processMaterialOf(
   builtIn: Read<ProcessMaterial>,
   shader: Read<ShaderText>
