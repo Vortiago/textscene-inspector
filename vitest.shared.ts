@@ -34,23 +34,24 @@ export const sourceResolve = {
 };
 
 /**
- * Vitest recycles a VM worker once its heap passes `vmMemoryLimit`. The default, 1 / maxWorkers of
- * machine memory, is above V8's worker heap limit (4.8 GB against 2.2 GB on 16 GB and 4 CPUs), so
- * the worker dies first. 70% leaves room for the next file. A multi-project run reads the limit
- * from the root config only.
- */
-const WORKER_HEAP_SHARE_BEFORE_RECYCLE = 0.7;
-export const vmMemoryLimit = `${Math.floor(
-  (getHeapStatistics().heap_size_limit * WORKER_HEAP_SHARE_BEFORE_RECYCLE) / 1024 ** 2
-)}MB`;
-
-/**
  * Per-worker memory budget used to cap concurrency. Measured on a 12-core / 31 GB dev box: a full
  * textscene-core run with 11 workers peaked at ~22.5 GB of node RSS (~2 GB per worker average),
  * which tripped the kernel OOM killer while other desktop apps were running. CI runners are small
  * and idle, so the CPU cap below still dominates there.
  */
 const WORKER_MEMORY_BUDGET_BYTES = 2 * 1024 ** 3;
+
+/** A VM worker recycles before the heap limit kills it, with room left for the next file. */
+const WORKER_HEAP_SHARE_BEFORE_RECYCLE = 0.7;
+
+export function vmMemoryLimitFor(heapSizeLimit: number): string {
+  // Within the budget: an 8 GB NODE_OPTIONS heap let the hook's workers grow until the kernel killed one.
+  const ceiling = Math.min(heapSizeLimit, WORKER_MEMORY_BUDGET_BYTES);
+  return `${Math.floor((ceiling * WORKER_HEAP_SHARE_BEFORE_RECYCLE) / 1024 ** 2)}MB`;
+}
+
+export const vmMemoryLimit = vmMemoryLimitFor(getHeapStatistics().heap_size_limit);
+
 /** Keep this much memory free for the OS and other apps (browser, editor, a parallel tsc). */
 const MEMORY_RESERVE_BYTES = 4 * 1024 ** 3;
 
