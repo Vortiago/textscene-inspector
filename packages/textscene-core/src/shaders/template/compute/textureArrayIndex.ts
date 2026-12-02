@@ -14,21 +14,28 @@ import { scalar } from './computeCalls.js';
 export function withConstantTextureIndices(stage: TemplateStageNode, main: FunctionNode): FunctionNode {
   const sizes = textureArraySizes(stage);
   if (sizes.size === 0) return main;
-  const body = withExpressionsMapped(main.body, (expression) => {
-    if (!isCall(expression)) return expression;
-    const read = computedElement(expression, sizes);
-    if (!read) return expression;
-    const position = expression.position;
-    const asElement = (index: number) =>
-      replaced(expression, read, { ...read, index: scalar(read.index.type, index, position) });
-    let chosen: Expression = asElement(read.size - 1);
-    for (let index = read.size - 2; index >= 0; index -= 1) {
-      const isIndex = operator('OP_EQUAL', [read.index, scalar(read.index.type, index, position)], position);
-      chosen = operator('OP_SELECT_IF', [isIndex, asElement(index), chosen], position);
-    }
-    return chosen;
-  });
+  const body = withExpressionsMapped(main.body, (expression) =>
+    isCall(expression) ? withConstantIndices(expression, sizes) : expression
+  );
   return { ...main, body };
+}
+
+/** `call` chosen among its constant elements, for each texture array it reads at a computed index. */
+function withConstantIndices(call: Expression, sizes: ReadonlyMap<string, number>): Expression {
+  const read = computedElement(call, sizes);
+  if (!read) return call;
+  const position = call.position;
+  const asElement = (index: number) =>
+    withConstantIndices(
+      replaced(call, read, { ...read, index: scalar(read.index.type, index, position) }),
+      sizes
+    );
+  let chosen: Expression = asElement(read.size - 1);
+  for (let index = read.size - 2; index >= 0; index -= 1) {
+    const isIndex = operator('OP_EQUAL', [read.index, scalar(read.index.type, index, position)], position);
+    chosen = operator('OP_SELECT_IF', [isIndex, asElement(index), chosen], position);
+  }
+  return chosen;
 }
 
 type ArrayRead = Expression & { kind: 'array element' } & { readonly size: number };

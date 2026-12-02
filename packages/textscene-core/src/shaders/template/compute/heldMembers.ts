@@ -1,6 +1,7 @@
 import { boolean } from '../../language/lowering/nodes.js';
 import type { BlockNode, Expression, Statement } from '../../language/shaderTree.js';
-import { withExpressionsMapped } from '../../language/treeWalk.js';
+import { writes } from '../../language/assignment.js';
+import { everyExpression, withExpressionsMapped } from '../../language/treeWalk.js';
 import type { TemplateStageNode } from '../templateTree.js';
 
 /** A pass holds no statement that a run with the held values never reaches. */
@@ -32,12 +33,16 @@ function folded(expression: Expression, held: ReadonlyMap<string, boolean>): Exp
     [second!, first],
   ] as const) {
     if (!isConstant(side)) continue;
-    // `a && false` is false and `a || true` is true; the other constant leaves the other side.
-    if (side.values[0] === decides) return boolean(decides, expression.position);
-    return other;
+    if (side.values[0] !== decides) return other;
+    // GLSL runs the left operand before a deciding right one, so an effect there stays.
+    return other === first && hasEffect(first) ? expression : boolean(decides, expression.position);
   }
   return expression;
 }
+
+const hasEffect = (expression: Expression): boolean =>
+  writes(expression) ||
+  [...everyExpression(expression)].some((part) => part.kind === 'operator' && part.op === 'OP_CALL');
 
 const isConstant = (expression: Expression): expression is Expression & { kind: 'constant' } =>
   expression.kind === 'constant' && expression.type === 'bool';

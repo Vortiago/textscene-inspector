@@ -45,10 +45,7 @@ export class ParticleProcess {
   ) {
     const { draw } = particles;
     this.element = particles.element;
-    const rows = Math.max(
-      1,
-      Math.ceil((this.element.firstTexel + amount * this.element.texels) / ROW_TEXELS)
-    );
+    const rows = particleRows(this.element, amount);
     this.current = rowTarget(rows);
     this.next = rowTarget(rows);
     draw.buffers
@@ -64,6 +61,8 @@ export class ParticleProcess {
     for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
     const { autoClear } = renderer;
+    // The caller's target comes back: `dispose` frees these targets, and the canvas draws next.
+    const previousTarget = renderer.getRenderTarget();
     // Each draw writes one texel of every particle over the copy, so none clears it.
     renderer.autoClear = false;
     const { draw } = this.particles;
@@ -76,6 +75,7 @@ export class ParticleProcess {
         drawPassMesh(renderer, draw.mesh, this.next);
     } finally {
       renderer.autoClear = autoClear;
+      renderer.setRenderTarget(previousTarget);
     }
     [this.current, this.next] = [this.next, this.current];
   }
@@ -93,6 +93,11 @@ export class ParticleProcess {
     this.current.dispose();
     this.next.dispose();
   }
+}
+
+/** The rows of the row texture that holds `amount` particles. */
+export function particleRows(element: ElementTarget, amount: number): number {
+  return Math.max(1, Math.ceil((element.firstTexel + amount * element.texels) / ROW_TEXELS));
 }
 
 /** A row texture of `rows` rows of four 32-bit words a texel, which a point pass draws into. */

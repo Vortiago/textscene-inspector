@@ -6,7 +6,7 @@ import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import { advanceClock, startClock } from '../../nodes/shared/gpuparticles/frames';
 import { gpuSettleSeconds, pose, type SettledGpuParticles } from '../../nodes/shared/gpuparticles/settle';
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
-import { ParticleProcess } from '../../shaders/particles/particleProcess';
+import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import { particleFrame, particlesOfWords } from './particleWords';
 
@@ -18,12 +18,13 @@ export interface ShaderSettleInput {
   readonly time: number;
 }
 
-/** The particles after the steps of the first frame (`particles_storage.cpp:1542-1563`). */
+/** The particles after the first frame (`particles_storage.cpp:1542`), null past the largest texture. */
 export function settleShaderParticles(
   renderer: THREE.WebGLRenderer,
   particles: TranspiledParticles,
   { emitter, emissionTransform, time }: ShaderSettleInput
-): SettledGpuParticles {
+): SettledGpuParticles | null {
+  if (particleRows(particles.element, emitter.amount) > renderer.capabilities.maxTextureSize) return null;
   const process = new ParticleProcess(particles, emitter.amount);
   try {
     const frameTime = settleFrameTime(emitter);

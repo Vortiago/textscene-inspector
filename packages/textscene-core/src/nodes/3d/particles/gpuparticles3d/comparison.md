@@ -105,6 +105,7 @@ Godot's billboard icon marks the origin of every emitter, faint while it is not 
 - **Needs runtime** `interpolate` moves each particle by the frame remainder of a running game, which no still frame holds.
 - **Missing** Attractors and collision nodes do not move the particles.
 - **Missing** A particles shader with `trail_enabled` draws each particle once, with no trail, because the copy stage of a particles shader is not ported.
-- **Approximated** An `amount` times settle steps above 2,000,000 draws every nth particle, each where Godot puts it, so the main thread stays free.
+- **Approximated** A ParticleProcessMaterial emitter whose `amount` times settle steps pass 2,000,000 draws every nth particle, each where Godot puts it, so the main thread stays free.
+- **Not drawn** A particles shader whose particles need a texture past the GPU's largest draws no particle and warns.
 - **Approximated** A `preprocess` above 600 seconds, the top of its range, settles for 600 seconds.
 - **Approximated** An `amount` above `1000000`, the most Godot's own editor allows, draws `1000000` particles, where Godot draws them all.

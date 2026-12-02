@@ -21,6 +21,9 @@ const LOAD_FAILURE =
 const TRAIL_UNSUPPORTED =
   '[GPUParticles3D] The previewer does not draw the trails of a particles shader yet (#1726), and draws each particle without one.';
 
+const TOO_MANY_PARTICLES =
+  "[GPUParticles3D] The particles of this shader need a texture larger than the GPU's largest, so the previewer draws none.";
+
 interface ShaderParticleEmitterProps {
   properties: GPUParticles3DProperties;
   shader: ShaderText;
@@ -64,6 +67,10 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
     const time = canvasShaderTime(gl).time;
     return module!.settleShaderParticles(gl, particles, { emitter, emissionTransform, time });
   }, [module, gl, particles, isWaiting, shader, textures, emitter, emissionTransform]);
+  const isTooLarge = particles !== null && !isWaiting && settled === null;
+  useEffect(() => {
+    if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
+  }, [shader, isTooLarge]);
 
   return (
     <>
