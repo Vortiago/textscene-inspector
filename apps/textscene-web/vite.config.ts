@@ -23,6 +23,8 @@ export default defineConfig({
     open: true,
     // Tailscale MagicDNS hosts: Vite 6 blocks unknown Host headers by default.
     allowedHosts: ['.ts.net'],
+    // As `public/_headers` sends it, so Record run on the dev server samples functions too.
+    headers: { 'Document-Policy': 'js-profiling' },
   },
   build: {
     outDir: 'dist',

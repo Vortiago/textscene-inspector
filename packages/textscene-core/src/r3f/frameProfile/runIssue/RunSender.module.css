@@ -1,0 +1,34 @@
+.sender {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tsi-space-2, 0.5rem);
+  margin-top: var(--tsi-space-1, 0.25rem);
+  /* The panel takes no pointer events, so its controls take them back. */
+  pointer-events: auto;
+}
+
+.sender button,
+.send {
+  padding: var(--tsi-space-1, 0.25rem) var(--tsi-space-2, 0.5rem);
+  border: 1px solid var(--tsi-border, #2a2d2e);
+  border-radius: var(--tsi-radius-sm, 4px);
+  background: var(--tsi-bg-elevated, #252526);
+  color: var(--tsi-fg-default, #ddd);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sender button:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.sender p {
+  flex-basis: 100%;
+  max-width: 40ch;
+  margin: 0;
+  color: var(--tsi-danger-fg, #f48771);
+  white-space: normal;
+}

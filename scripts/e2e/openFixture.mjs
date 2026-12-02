@@ -8,13 +8,11 @@ import {
 } from '../visual/previewServer.mjs';
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 
-/**
- * Installs each `[script, argument]` pair before the first navigation, so a probe sees the
- * first paint. Throws, tagged with `label`, when the fixture draws no canvas.
- */
-export async function openFixture(browser, baseUrl, { fixture, label, initScripts = [] }) {
+/** Installs each init script before the first navigation, so a probe sees the first paint. */
+export async function openFixture(browser, baseUrl, { fixture, label, initScripts = [], documentHeaders }) {
   const context = await browser.newContext({ viewport: VIEWPORT });
   await recordLoadTimingWhenOn(context, process.env);
+  if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);
   const page = await context.newPage();
   const diagnostics = attachDiagnostics(page);
@@ -31,4 +29,12 @@ export async function shootCanvas(page, label) {
   const { buffer, reason: settleReason } = await settleCanvas(page, canvas);
   if (!buffer) throw new Error(`[${label}] the canvas never settled: ${settleReason}`);
   return buffer;
+}
+
+async function addDocumentHeaders(context, headers) {
+  await context.route('**/*', async (route) => {
+    if (route.request().resourceType() !== 'document') return route.fallback();
+    const response = await route.fetch();
+    return route.fulfill({ response, headers: { ...response.headers(), ...headers } });
+  });
 }

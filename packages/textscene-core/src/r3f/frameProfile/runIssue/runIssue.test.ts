@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import type { DrawStats, FrameRecording } from '../frameStats';
+import type { FunctionProfile } from '../functionTimes/sampleFunctions';
+import { runIssueUrl } from './runIssue';
+
+/** The longest new-issue link GitHub opens. */
+const MAX_ISSUE_URL_LENGTH = 8000;
+
+const RECORDING: FrameRecording = {
+  fps: 8.04,
+  frameMs: 124.375,
+  cpuMs: 3.456,
+  drawCallsPerFrame: 212,
+  objectsPerFrame: 0,
+  primitivesPerFrame: 1500,
+  frames: 120,
+  gpuSpread: { medianMs: 118.5, lowMs: 110.25, highMs: 131 },
+  device: {
+    gpu: 'Adreno (TM) 830',
+    url: 'https://preview.example/?fixture=dungeon.tscn',
+    canvas: { width: 1440, height: 2856, pixelRatio: 3 },
+    storedDepthRead: 'sampled',
+    features: { floatLinear: true, floatRender: true, norm16: false, probeByte: 128 },
+  },
+  timings: {
+    gpuMs: 120.5,
+    hasGpuTimer: true,
+    uploadsPerFrame: 0,
+    steps: [
+      { step: '2D lights', cpuMs: 0.5, gpuMs: 100.25, runsPerFrame: 1, drawCallsPerFrame: 146 },
+      { step: 'Other', cpuMs: 2.956, gpuMs: null, runsPerFrame: 1, drawCallsPerFrame: 66 },
+    ],
+  },
+};
+
+function draw(object: string, gpuMs: number): DrawStats {
+  return {
+    step: '2D lights',
+    object,
+    material: 'ShaderMaterial',
+    gpuMs,
+    gpuSpread: { medianMs: gpuMs, lowMs: gpuMs, highMs: gpuMs },
+    callsPerFrame: 2,
+  };
+}
+
+const NO_SAMPLER: FunctionProfile = { unavailableReason: 'this browser has no JS Self-Profiling API' };
+
+function urlOf(views: FrameRecording[], functions: FunctionProfile = NO_SAMPLER): string {
+  return runIssueUrl({ views, functions });
+}
+
+/** The new issue's title and body that `url` fills in. */
+function issueOf(url: string): { title: string; body: string } {
+  const params = new URL(url).searchParams;
+  return { title: params.get('title') ?? '', body: params.get('body') ?? '' };
+}
+
+describe('runIssueUrl', () => {
+  it("opens a new issue of the project's repository", () => {
+    const url = new URL(urlOf([RECORDING]));
+    expect(`${url.origin}${url.pathname}`).toBe('https://github.com/Vortiago/textscene-inspector/issues/new');
+  });
+
+  it('titles the run with its GPU and frame rate', () => {
+    expect(issueOf(urlOf([RECORDING])).title).toBe('Performance run: Adreno (TM) 830, 8.0 FPS');
+  });
+
+  it('names the page, the canvas and the frame and GPU times of the run', () => {
+    const { body } = issueOf(urlOf([RECORDING]));
+    expect(body).toContain('https://preview.example/?fixture=dungeon.tscn');
+    expect(body).toContain('1440×2856 at pixel ratio 3');
+    expect(body).toContain('124.38 ms a frame over 120 frames, CPU 3.46 ms');
+    expect(body).toContain('GPU 120.50 ms (median 118.50, 10th 110.25, 90th 131.00)');
+  });
+
+  it('says the browser offers no GPU timer, as the Performance panel does (edge case)', () => {
+    const timings = { ...RECORDING.timings, gpuMs: null, hasGpuTimer: false };
+    const { body } = issueOf(urlOf([{ ...RECORDING, timings, gpuSpread: null }]));
+    expect(body).toContain('- GPU n/a: this browser offers no GPU timer');
+  });
+
+  it("names the page's read of the sun's stored depth and the GPU features it rests on", () => {
+    const { body } = issueOf(urlOf([RECORDING]));
+    expect(body).toContain(
+      '- Stored depth read: sampled, probe byte 128, float linear yes, float render yes, norm16 no'
+    );
+  });
+
+  it("lists each step's CPU time, GPU time, draws and runs in a table", () => {
+    const { body } = issueOf(urlOf([RECORDING]));
+    expect(body).toContain('| 2D lights | 0.50 | 100.25 | 146 | 1 |');
+    expect(body).toContain('| Other | 2.96 | – | 66 | 1 |');
+  });
+
+  it('lists each draw with its step, object, material, GPU spread and calls', () => {
+    const { body } = issueOf(urlOf([{ ...RECORDING, draws: [draw('Floor', 4.5)] }]));
+    expect(body).toContain('| 2D lights | Floor | ShaderMaterial | 4.50 | 4.50 | 4.50 | 2 |');
+  });
+
+  it('says the draws were timed over frames of their own', () => {
+    const { body } = issueOf(urlOf([{ ...RECORDING, draws: [draw('Floor', 4.5)] }]));
+    expect(body).toContain('A second recording of 120 frames timed each draw');
+  });
+
+  it('leaves out the fastest draws that do not fit a URL, and counts them (edge case)', () => {
+    const draws = Array.from({ length: 400 }, (_, index) => draw(`Tile${index}`, 400 - index));
+    const url = urlOf([{ ...RECORDING, draws }]);
+    const { body } = issueOf(url);
+    expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL_LENGTH);
+    expect(body).toContain('| Tile0 |');
+    expect(body).not.toContain('| Tile399 |');
+    expect(body).toMatch(/\n\d+ more draws left out\./);
+  });
+
+  it('lists the draws by calls alone, most first, when the browser offers no GPU timer (edge case)', () => {
+    const timings = { ...RECORDING.timings, gpuMs: null, hasGpuTimer: false };
+    const untimed = (object: string, callsPerFrame: number) => ({
+      ...draw(object, 0),
+      gpuMs: null,
+      gpuSpread: null,
+      callsPerFrame,
+    });
+    const draws = [untimed('Clear', 1), untimed('Light2D2', 79)];
+    const { body } = issueOf(urlOf([{ ...RECORDING, timings, gpuSpread: null, draws }]));
+    expect(body).toContain('| Draw step | Object | Material | Calls |');
+    expect(body.indexOf('| 2D lights | Light2D2 | ShaderMaterial | 79 |')).toBeLessThan(
+      body.indexOf('| 2D lights | Clear | ShaderMaterial | 1 |')
+    );
+  });
+
+  it('keeps a draw whose names hold a table border or a line break in its own row (edge case)', () => {
+    const named = { ...draw('Left|Right', 4.5), material: 'Two\nLines' };
+    const { body } = issueOf(urlOf([{ ...RECORDING, draws: [named] }]));
+    expect(body).toContain('| 2D lights | Left\\|Right | Two Lines | 4.50 |');
+  });
+
+  it('lists fewer functions when the views leave too little room for them all', () => {
+    const longPage = {
+      ...RECORDING,
+      device: { ...RECORDING.device, url: `https://p.example/${'x'.repeat(5000)}` },
+    };
+    const functions: FunctionProfile = {
+      intervalMs: 10,
+      samples: 100,
+      idleSamples: 0,
+      functions: Array.from({ length: 20 }, (_, index) => ({
+        name: `function${index}`,
+        source: `three/build/three.module.js:${'1'.repeat(100)}`,
+        selfMs: 20 - index,
+        totalMs: 20 - index,
+      })),
+    };
+    const url = urlOf([longPage], functions);
+    expect(url.length).toBeLessThanOrEqual(MAX_ISSUE_URL_LENGTH);
+    expect(issueOf(url).body).toContain('| function0 |');
+    expect(issueOf(url).body).not.toContain('| function19 |');
+  });
+
+  it('fails with the length when the run does not fit a URL without its draws (error case)', () => {
+    const longPage = {
+      ...RECORDING,
+      device: { ...RECORDING.device, url: `https://p.example/${'x'.repeat(9000)}` },
+    };
+    expect(() => urlOf([longPage])).toThrow(/expected an issue link of at most 8000 characters, got \d+/);
+  });
+
+  it('lists the functions by own time per frame, with their total time and source line', () => {
+    const functions: FunctionProfile = {
+      intervalMs: 10,
+      samples: 1500,
+      idleSamples: 600,
+      functions: [{ name: 'renderLights', source: 'core/src/r3f/lights.ts:5', selfMs: 2.5, totalMs: 10 }],
+    };
+    const { body } = issueOf(urlOf([RECORDING], functions));
+    expect(body).toContain('1500 samples, one every 10 ms, 40 % of them outside any script.');
+    expect(body).toContain('| 2.50 | 10.00 | renderLights | core/src/r3f/lights.ts:5 |');
+  });
+
+  it("warns that the browser's sampler can credit time to another function than the one that spent it", () => {
+    const functions: FunctionProfile = { intervalMs: 10, samples: 1, idleSamples: 0, functions: [] };
+    const { body } = issueOf(urlOf([RECORDING], functions));
+    expect(body).toContain('A sample can land in another function than the one that spent the time');
+  });
+
+  it('says why a run has no function times (edge case)', () => {
+    const { body } = issueOf(urlOf([RECORDING]));
+    expect(body).toContain('No function times: this browser has no JS Self-Profiling API.');
+  });
+
+  it('gives each recorded view its own section', () => {
+    const { body } = issueOf(urlOf([RECORDING, { ...RECORDING, fps: 59.9 }]));
+    expect(body).toContain('## View 1: 8.0 FPS');
+    expect(body).toContain('## View 2: 59.9 FPS');
+  });
+
+  it('names a GPU the browser hides as unnamed (edge case)', () => {
+    const hidden = { ...RECORDING, device: { ...RECORDING.device, gpu: null } };
+    expect(issueOf(urlOf([hidden])).title).toBe('Performance run: unnamed GPU, 8.0 FPS');
+  });
+});
