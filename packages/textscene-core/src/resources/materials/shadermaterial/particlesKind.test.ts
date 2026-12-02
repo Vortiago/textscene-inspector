@@ -21,7 +21,7 @@ describe('PARTICLES_SHADER_MATERIAL', () => {
   });
 
   it('declines a spatial shader, which steps no particle', () => {
-    const read = staticSnapshot().read(
+    const read = staticSnapshot({}).read(
       nodeReference('SubResource("m")', sceneTables(sceneOf('spatial'))),
       PARTICLES_SHADER_MATERIAL
     );
