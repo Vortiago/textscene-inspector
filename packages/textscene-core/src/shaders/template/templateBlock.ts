@@ -116,38 +116,22 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
     throw new Error(`expected a 32-bit value type in a block, got ${type}`);
   const { scalar, columns, rows } = shape;
   const columnWords = columns === 1 ? 0 : columnStride(rows, PACKING) / 4;
-  const bitsOf = scalar === 'float' ? floatBits : scalar === 'bool' ? boolBits : intBits;
   return (words, word, value) => {
     const lanes = lanesOf(value, columns, rows);
+    const view = scalar === 'float' ? words.floats : words.ints;
     let isChanged = false;
     for (let column = 0; column < columns; column++)
       for (let row = 0; row < rows; row++) {
         const index = word + column * columnWords + row;
-        const bits = bitsOf(lanes[column * rows + row] ?? 0);
-        if (words.words[index] === bits) continue;
-        words.words[index] = bits;
-        isChanged = true;
+        // By bits, not `Math.fround` and `Object.is`: 6x faster on a float, and -0 and NaN compare exactly.
+        const was = words.words[index];
+        const lane = lanes[column * rows + row] ?? 0;
+        view[index] = scalar === 'bool' ? (lane ? 1 : 0) : lane;
+        isChanged ||= words.words[index] !== was;
       }
     return isChanged;
   };
 }
-
-// By bits, not `Math.fround` and `Object.is`: 6x faster on a float, and -0 and NaN still compare exactly.
-const BITS = new Uint32Array(1);
-const FLOAT_BITS = new Float32Array(BITS.buffer);
-const INT_BITS = new Int32Array(BITS.buffer);
-
-function floatBits(lane: number): number {
-  FLOAT_BITS[0] = lane;
-  return BITS[0]!;
-}
-
-function intBits(lane: number): number {
-  INT_BITS[0] = lane | 0;
-  return BITS[0]!;
-}
-
-const boolBits = (lane: number): number => (lane ? 1 : 0);
 
 /** Scratch of `lanesOf`: a lane read back from a call is a heap number, one in a typed array is not. */
 const LANES = new Float64Array(16);
