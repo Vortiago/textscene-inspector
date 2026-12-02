@@ -3,13 +3,11 @@ import { parsedShader } from '../../../../packages/textscene-core/src/shaders/la
 import { transpileParsedShader } from '../../../../packages/textscene-core/src/shaders/language/transpile.ts';
 import { transpileParsedSky } from '../../../../packages/textscene-core/src/shaders/sky/transpileSky.ts';
 import { transpileParsedParticles } from '../../../../packages/textscene-core/src/shaders/particles/transpileParticles.ts';
-import { transpileSpatial } from '../../../../packages/textscene-core/src/shaders/spatial/transpileSpatial.ts';
 
 /** The entry of each shader type that links into a template of Godot's, as a user calls it. */
 const TEMPLATE_ENTRIES = {
   sky: (parsed) => transpileParsedSky(parsed, ''),
   particles: (parsed) => transpileParsedParticles(parsed, ''),
-  spatial: (_parsed, text) => transpileSpatial(text),
 };
 
 /** A throw other than a refusal is a crash, kept as its text. */
@@ -29,7 +27,7 @@ export const transpilerVerdict = (text) =>
   verdictOf(() => {
     const parsed = parsedShader(text);
     const entry = TEMPLATE_ENTRIES[parsed.tree.shaderType] ?? transpileParsedShader;
-    entry(parsed, text);
+    entry(parsed);
   });
 
 /** The verdict on `text` of the preprocessor and the parser alone. */

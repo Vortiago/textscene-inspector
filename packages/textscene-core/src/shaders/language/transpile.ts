@@ -5,6 +5,8 @@ import { withGlslTypes } from './glslTypes.js';
 import { parsedShader, type ParsedShader, type ShaderOptions } from './parseShader.js';
 import { ShadingLanguageError } from './shadingLanguageError.js';
 import { checkTranspiled } from './transpiledRows.js';
+import { refuseProjectedBackBufferReads } from './projectedBackBuffer.js';
+import { BACK_BUFFER_HINTS } from './shaderTree.js';
 
 /** The entry that draws each shader type whose shader links into a template of Godot's. */
 const TEMPLATE_ENTRIES: Readonly<Record<string, string>> = { sky: 'transpileSky' };
@@ -33,7 +35,8 @@ export function transpileParsedShader(
   { tree }: ParsedShader,
   { usesLinearColors = isLinearByDefault(tree.shaderType), sampling = GODOT_SAMPLING }: TranspileOptions = {}
 ): TranspiledShader {
-  checkTranspiled(tree);
+  checkTranspiled(tree, { boundBuffers: boundBuffersOf(tree.shaderType) });
+  if (tree.shaderType === 'spatial') refuseProjectedBackBufferReads(tree);
   const entry = tree.shaderType && TEMPLATE_ENTRIES[tree.shaderType];
   if (entry)
     throw new ShadingLanguageError(
@@ -44,6 +47,10 @@ export function transpileParsedShader(
   const values = new Map([...parameters].map(([name, binding]) => [name, binding.value]));
   return { functions: emitShader(withGlslTypes(tree), values), parameters };
 }
+
+/** A spatial template binds the frame's back buffers (render_forward_clustered.cpp:3493-3523). */
+const boundBuffersOf = (shaderType: string | undefined) =>
+  shaderType === 'spatial' ? BACK_BUFFER_HINTS : undefined;
 
 /** A text with no head is a probe's, which Godot draws as a `canvas_item` in a viewport without HDR. */
 const isLinearByDefault = (shaderType: string | undefined) =>
