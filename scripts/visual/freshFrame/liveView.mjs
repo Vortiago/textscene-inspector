@@ -50,7 +50,10 @@ export function freshViews(browser, baseUrl, scene, canvas) {
   const captureFresh = async (size, reset) => {
     const view = await openLiveView(browser, baseUrl, scene, size);
     try {
-      if (reset) await view.resetView();
+      if (!reset) return await view.capture();
+      // A page still loading can hold its main thread past an event's timeout under SwiftShader.
+      await view.capture();
+      await view.resetView();
       return await view.capture();
     } finally {
       await view.close();
