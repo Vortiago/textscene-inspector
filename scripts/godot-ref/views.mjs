@@ -66,6 +66,7 @@ async function diffViewsIn(target, args, { checkLive, ...deps }) {
       fixture: target.fixtureName,
       hostCalls: args.hostCalls,
       mode: first.mode,
+      showCollisions: Boolean(args.collisions),
     });
     return [
       ...rows,

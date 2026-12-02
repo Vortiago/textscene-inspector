@@ -2,6 +2,7 @@ import { windowForCanvas } from '../preview/appContract.mjs';
 import { createCaptureContext } from '../preview/captureContext.mjs';
 import { openScene, settleCanvas } from '../preview/capture.mjs';
 import { applySceneWrites } from '../sceneWrites.mjs';
+import { showDisplayOverlay } from '../preview/viewportProbes.mjs';
 
 /** Out past the opening view and back past it, so the frames between draw views on both sides. */
 const DRAG_PATH = [
@@ -21,7 +22,12 @@ const NAVIGATIONS = {
 };
 
 /** No frame on open: a fit would leave the view the reset returns to, and fit again on a resize. */
-export async function openLiveView(browser, baseUrl, { fixture, hostCalls = [], mode }, canvas) {
+export async function openLiveView(
+  browser,
+  baseUrl,
+  { fixture, hostCalls = [], mode, showCollisions = false },
+  canvas
+) {
   const navigation = NAVIGATIONS[mode];
   if (!navigation) throw new Error(`expected a scene in 2d or 3d, got ${mode}`);
   const context = await createCaptureContext(browser, {
@@ -35,6 +41,8 @@ export async function openLiveView(browser, baseUrl, { fixture, hostCalls = [], 
   const { target, reason } = await openScene(page, baseUrl, fixture);
   if (!target) throw new Error(`open ${fixture}: ${reason}`);
   await applySceneWrites(page, hostCalls);
+  const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
+  if (collisionsReason) throw new Error(collisionsReason);
   return {
     navigation: navigation.name,
     capture: () => settled(page, target),

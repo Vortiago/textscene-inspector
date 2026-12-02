@@ -12,13 +12,19 @@ function blankPng({ width, height }) {
 }
 
 /** Runs `diffViews` with Godot and our capture stubbed to answer frames of the size each was asked for. */
-async function diffStubbed({ mode = '3d', checkLive = async () => [], hostCalls, failingView } = {}) {
+async function diffStubbed({
+  mode = '3d',
+  checkLive = async () => [],
+  hostCalls,
+  collisions = false,
+  failingView,
+} = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'views-'));
   const asked = [];
   try {
     const rows = await diffViews(
       TARGET,
-      { frame: false, keep: false, hostCalls },
+      { frame: false, keep: false, hostCalls, collisions },
       {
         render: async ({ out, width, height, camera }) => {
           if (failingView && out.includes(`@${failingView}.`)) throw new Error('Godot produced no image');
@@ -103,7 +109,19 @@ describe('diffViews', () => {
         return [];
       },
     });
-    expect(asked).toEqual({ fixture: 's.tscn', hostCalls, mode: '3d' });
+    expect(asked).toEqual({ fixture: 's.tscn', hostCalls, mode: '3d', showCollisions: false });
+  });
+
+  it('shows collision shapes in the fresh-frame checks when the still views show them', async () => {
+    let asked = null;
+    await diffStubbed({
+      collisions: true,
+      checkLive: async (scene) => {
+        asked = scene;
+        return [];
+      },
+    });
+    expect(asked.showCollisions).toBe(true);
   });
 
   it('diffs a 2D scene at its project frame alone, then runs the 2D fresh-frame checks', async () => {
