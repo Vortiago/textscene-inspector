@@ -24,6 +24,7 @@ import {
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
+import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -96,11 +97,6 @@ interface FrameShape {
   readonly depth: DepthFormat;
 }
 
-interface DepthFormat {
-  readonly type: THREE.TextureDataType;
-  readonly format: THREE.DepthTexturePixelFormat;
-}
-
 /** A frame's shape and its copies' sampler, which three sets as it makes each copy. */
 interface CopyShape extends FrameShape {
   readonly sampler: StoredSampler;
@@ -118,24 +114,11 @@ function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
       height: y,
       colorType: THREE.UnsignedByteType,
       colorSpace: '',
-      depth: depthOf(hasStencil),
+      depth: bufferDepthFormat(hasStencil),
     };
   }
   const { texture, width, height } = target;
   return { width, height, ...textureShape(texture), depth: frameDepthFormatOf(target) };
-}
-
-/** The depth of three's depth buffer, which a target without a depth texture holds too. */
-const depthOf = (hasStencil: boolean): DepthFormat =>
-  hasStencil
-    ? { type: THREE.UnsignedInt248Type, format: THREE.DepthStencilFormat }
-    : { type: THREE.UnsignedIntType, format: THREE.DepthFormat };
-
-/** The depth format of `target`, which the copy takes, as a blit copies only between equal formats. */
-export function frameDepthFormatOf(target: THREE.WebGLRenderTarget): DepthFormat {
-  const { depthTexture } = target;
-  if (!depthTexture) return depthOf(target.stencilBuffer);
-  return { type: depthTexture.type, format: depthTexture.format as THREE.DepthTexturePixelFormat };
 }
 
 const textureShape = ({ type, colorSpace }: THREE.Texture) => ({ colorType: type, colorSpace });

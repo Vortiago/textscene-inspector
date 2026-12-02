@@ -54,7 +54,8 @@ import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } fro
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
-import { BackBufferBinding, placeInWholeTarget, readsThroughStoredSampler } from '../uniforms/backBuffer.js';
+import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
+import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { Specialisation } from '../template/specialisation.js';

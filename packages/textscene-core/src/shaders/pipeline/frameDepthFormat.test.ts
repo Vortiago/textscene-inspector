@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { frameDepthFormatOf } from './backBuffers.js';
+import { frameDepthFormatOf } from './frameDepthFormat.js';
 
 describe("the depth copy's format", () => {
   it("takes a float depth texture's own format, as a blit copies only between equal formats", () => {

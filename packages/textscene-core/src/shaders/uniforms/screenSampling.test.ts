@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { backBufferOf, readsThroughGpuSampler, type ScreenSampling } from './backBuffer.js';
+import { backBufferOf } from './backBuffer.js';
+import { readsThroughGpuSampler, type ScreenSampling } from './screenSampling.js';
 
 const ANISOTROPIC: ScreenSampling = {
   isNearest: false,
