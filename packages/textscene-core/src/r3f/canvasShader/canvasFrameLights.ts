@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 import { mutableTransform2D } from '../../godot/math/transform2d';
-import { MAX_LIGHTS_PER_RENDER } from '../../godot/rendering/rendering';
 import {
-  CanvasLightsTexture,
+  CanvasLightsBlock,
   type CanvasLightRow,
   type CanvasLightsFrame,
   type ShadowAtlasRead,
 } from '../../shaders/canvas/canvasLights';
 import { TemplateShadows } from '../lighting2d/templateShadows';
 import { perObject } from '../../shaders/pipeline/perObject';
+import { contextCanvasLights } from '../../shaders/rendererShaderOptions';
 import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
@@ -30,7 +30,9 @@ interface WrittenFrame {
   /** The ordinals and rows the frame lists, in order: a listing of the same keeps the frame. */
   readonly ordinals: number[];
   readonly listed: CanvasLightRow[];
-  readonly lights: CanvasLightsTexture;
+  readonly lights: CanvasLightsBlock;
+  /** The lights the block holds, as the context's uniform blocks allow. */
+  readonly capacity: number;
 }
 
 /** The rows of a frame no listing has written yet. */
@@ -56,7 +58,7 @@ export function canvasLightsOf(
   const canvas = canvasFrameOf(drawn.object);
   // The root canvas has no frame, and its light pass owns its rows for its life.
   const frames = writtenFramesOf(canvas ?? rows);
-  const held = frames.get(layer) ?? newWrittenFrame(frames, layer);
+  const held = frames.get(layer) ?? newWrittenFrame(gl, frames, layer);
   if (isWrittenFor(held, rows, drawn)) return held.frame;
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   held.size.width = width;
@@ -87,25 +89,30 @@ export function nextCanvasLightsOf(
 /** Lists the held layer's lights again on its view, and keeps the frame while the listing holds. */
 function relist(held: WrittenFrame, canvas: THREE.Object3D | null): CanvasLightsFrame {
   const view = lightView(held.camera!, held.size, canvas);
-  const directionalCount = listLights(held.rows, held.layer, view);
+  const directionalCount = listLights(held, view);
   if (!isSameListing(held, directionalCount)) keepListing(held, directionalCount);
   return held.frame;
 }
 
-/** Lists the lights of `layer` on `view` into the scratch, directional first, at most 256 in all. */
-function listLights(rows: CanvasLightRows, layer: number, view: CanvasLightView): number {
+/** Lists the held layer's lights on `view` into the scratch, directional first, at most its capacity. */
+function listLights({ rows, layer, capacity }: WrittenFrame, view: CanvasLightView): number {
   ordinals.length = 0;
   listed.length = 0;
   const candidates = layerLightCandidates(rows.lights, layer);
-  listEach(rows, candidates.directional, view);
+  listEach(rows, candidates.directional, view, capacity);
   const directionalCount = ordinals.length;
-  listEach(rows, candidates.positional, view);
+  listEach(rows, candidates.positional, view, capacity);
   return directionalCount;
 }
 
-function listEach(rows: CanvasLightRows, candidates: readonly number[], view: CanvasLightView): void {
+function listEach(
+  rows: CanvasLightRows,
+  candidates: readonly number[],
+  view: CanvasLightView,
+  capacity: number
+): void {
   for (const ordinal of candidates) {
-    if (ordinals.length === MAX_LIGHTS_PER_RENDER) return;
+    if (ordinals.length === capacity) return;
     const row = rows.lights.get(ordinal)!.rowSource?.listedRow(view, rows.shadows.rowOf(ordinal));
     if (!row) continue;
     ordinals.push(ordinal);
@@ -113,8 +120,13 @@ function listEach(rows: CanvasLightRows, candidates: readonly number[], view: Ca
   }
 }
 
-function newWrittenFrame(frames: Map<number, WrittenFrame>, layer: number): WrittenFrame {
-  const lights = new CanvasLightsTexture();
+function newWrittenFrame(
+  gl: THREE.WebGLRenderer,
+  frames: Map<number, WrittenFrame>,
+  layer: number
+): WrittenFrame {
+  const capacity = contextCanvasLights(gl.getContext() as WebGL2RenderingContext);
+  const lights = new CanvasLightsBlock(capacity);
   const held: WrittenFrame = {
     layer,
     rows: NO_ROWS,
@@ -126,6 +138,7 @@ function newWrittenFrame(frames: Map<number, WrittenFrame>, layer: number): Writ
     ordinals: [],
     listed: [],
     lights,
+    capacity,
   };
   frames.set(layer, held);
   return held;
