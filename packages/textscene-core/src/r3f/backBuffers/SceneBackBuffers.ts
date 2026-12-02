@@ -1,41 +1,39 @@
 import { useEffect } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import { createBackBuffers, type BackBufferPass } from '../../shaders/spatial/backBuffers.js';
-import { withFrameStep } from '../frameProfile/frameProfile.js';
-import type { RenderStep } from '../frameProfile/frameStats.js';
 import type { BackBufferTextures } from '../../shaders/spatial/spatialBindings.js';
-import { handPathNormalRoughnessDraws } from '../screenSpaceEffects/normalRoughnessPrepass.js';
 
-const STEP_OF: Readonly<Record<BackBufferPass, RenderStep>> = {
-  'normal-roughness': 'Normal-roughness prepass',
-  copy: 'Back buffer copy',
-};
-
-function timed(renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => void): void {
-  withFrameStep(renderer, STEP_OF[pass], draw);
+/** A scene's back buffers, which the first spatial shader drawn in it makes. */
+export interface MadeBackBuffers {
+  readonly textures: BackBufferTextures;
+  readonly dispose: () => void;
 }
 
-/** Written only by `useSceneBackBuffers`, while its scene holds the buffers' sentinels. */
+/** Where a scene's back buffers go: `made` stays unset until a spatial shader draws in the scene. */
+export interface BackBufferMount {
+  readonly gl: THREE.WebGLRenderer;
+  readonly invalidate: () => void;
+  made?: MadeBackBuffers;
+}
+
+/** Written only by `useSceneBackBuffers`, while its scene is mounted. */
 // eslint-disable-next-line no-restricted-syntax -- The hook writes and deletes its entry, which perObject does not do.
-const backBuffersOfScene = new WeakMap<THREE.Scene, BackBufferTextures>();
+const mounts = new WeakMap<THREE.Scene, BackBufferMount>();
 
-/** The buffers a spatial shader in `scene` reads, or nothing for a scene that copies none. */
-export const sceneBackBuffers = (scene: THREE.Scene): BackBufferTextures | undefined =>
-  backBuffersOfScene.get(scene);
+/** The mount of `scene`, or nothing for a scene no hook mounts. */
+export const backBufferMountOf = (scene: THREE.Scene): BackBufferMount | undefined => mounts.get(scene);
 
-/** Mounts the back buffers a spatial shader in `scene` reads. Null mounts none. */
+/** Lets a spatial shader in `scene` make the buffers it reads, loaded with it. Null mounts none. */
 export function useSceneBackBuffers(scene: THREE.Scene | null): void {
   const gl = useThree((state) => state.gl);
+  const invalidate = useThree((state) => state.invalidate);
   useEffect(() => {
     if (!scene) return undefined;
-    const buffers = createBackBuffers({ unsetNormalRoughness: handPathNormalRoughnessDraws(gl), timed });
-    scene.add(buffers.first, buffers.last);
-    backBuffersOfScene.set(scene, buffers.textures);
+    const mount: BackBufferMount = { gl, invalidate };
+    mounts.set(scene, mount);
     return () => {
-      backBuffersOfScene.delete(scene);
-      scene.remove(buffers.first, buffers.last);
-      buffers.dispose();
+      mounts.delete(scene);
+      mount.made?.dispose();
     };
-  }, [scene, gl]);
+  }, [scene, gl, invalidate]);
 }

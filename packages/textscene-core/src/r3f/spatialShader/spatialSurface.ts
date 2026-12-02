@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { sceneBackBuffers } from '../backBuffers/SceneBackBuffers.js';
+import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
