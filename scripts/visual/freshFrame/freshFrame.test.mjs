@@ -6,7 +6,7 @@ const START = { width: 4, height: 3 };
 const OTHER = { width: 2, height: 5 };
 
 /** One pixel shows a second buffer: a healthy view clears it each frame, a stale one keeps old poses. */
-function fakeView({ canvas = START, keepsPoses = false, keepsBufferSize = false } = {}) {
+function fakeView({ canvas = START, keepsPoses = false, keepsBufferSize = false, isBlank = false } = {}) {
   let pose = 0;
   let size = canvas;
   let bufferWidth = canvas.width;
@@ -20,7 +20,7 @@ function fakeView({ canvas = START, keepsPoses = false, keepsBufferSize = false 
     async capture() {
       const png = new PNG(size);
       png.data.fill(255);
-      png.data.set([pose * 40, heldPose * 40, bufferWidth * 40], 0);
+      if (!isBlank) png.data.set([pose * 40, heldPose * 40, bufferWidth * 40], 0);
       return PNG.sync.write(png);
     },
     async orbit() {
@@ -46,6 +46,10 @@ describe('checkOrbit', () => {
 
   it('fails a view whose buffer keeps a pose from the orbit', async () => {
     expect(await checkOrbit(fakeView({ keepsPoses: true }))).toEqual({ check: 'orbit', changedPixels: 1 });
+  });
+
+  it('refuses a view that draws one colour, as an orbit of it can show no stale pose', async () => {
+    await expect(checkOrbit(fakeView({ isBlank: true }))).rejects.toThrow(/got a frame of one colour/);
   });
 });
 

@@ -1,9 +1,10 @@
 import { PNG } from 'pngjs';
 import { compareImages } from '../imageDelta.mjs';
+import { isUniformImage } from '../preview/capture.mjs';
 
 /** Orbits, then puts the camera back with Reset Camera: a reverse drag lands a rounding off the pose. */
 export async function checkOrbit(view) {
-  const first = await view.capture();
+  const first = await firstFrame(view);
   await view.orbit();
   await view.resetCamera();
   return { check: 'orbit', ...difference(first, await view.capture()) };
@@ -11,7 +12,7 @@ export async function checkOrbit(view) {
 
 /** Compares the live view at `size` with a fresh view of that size, then back at its first size. */
 export async function checkResize(view, size, freshCapture) {
-  const first = await view.capture();
+  const first = await firstFrame(view);
   const start = sizeOf(first);
   await view.resize(size);
   const resized = difference(await freshCapture(size), await view.capture());
@@ -21,6 +22,15 @@ export async function checkResize(view, size, freshCapture) {
     { check: `resize to ${sizeText(size)}`, ...resized },
     { check: `resize back to ${sizeText(start)}`, ...back },
   ];
+}
+
+/** Two frames of one colour match whatever a buffer kept, so they would pass a stale view. */
+async function firstFrame(view) {
+  const frame = await view.capture();
+  if (isUniformImage(frame)) {
+    throw new Error('expected a scene that draws at the opening pose, got a frame of one colour');
+  }
+  return frame;
 }
 
 function difference(fresh, live) {

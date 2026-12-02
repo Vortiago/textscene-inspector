@@ -50,11 +50,15 @@ export async function diffViews(target, args, { checkLive = checkFreshFrames, ..
       ];
     }
   }
-  const checks = await checkLive(target.fixtureName);
-  return [
-    ...rows,
-    ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
-  ];
+  try {
+    const checks = await checkLive(target.fixtureName);
+    return [
+      ...rows,
+      ...checks.map(({ check, ...freshFrame }) => ({ label: `${target.label} ${check}`, freshFrame })),
+    ];
+  } catch (error) {
+    return [...rows, { label: `${target.label} fresh frames`, failed: error.message.split('\n')[0] }];
+  }
 }
 
 function checkFreshFrames(fixture) {

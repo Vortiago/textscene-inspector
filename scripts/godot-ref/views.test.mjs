@@ -12,7 +12,7 @@ function blankPng({ width, height }) {
 }
 
 /** Runs `diffViews` with Godot and our capture stubbed to answer frames of the size each was asked for. */
-async function diffStubbed({ mode = '3d', freshFrames = [] } = {}) {
+async function diffStubbed({ mode = '3d', checkLive = async () => [] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'views-'));
   const asked = [];
   try {
@@ -29,7 +29,7 @@ async function diffStubbed({ mode = '3d', freshFrames = [] } = {}) {
           asked.push({ side: 'ours', ...canvas, camera });
           return blankPng(canvas);
         },
-        checkLive: async () => freshFrames,
+        checkLive,
         outDir: dir,
       }
     );
@@ -66,8 +66,20 @@ describe('diffViews', () => {
   });
 
   it('adds a row per fresh-frame check after the views', async () => {
-    const { rows } = await diffStubbed({ freshFrames: [{ check: 'orbit', changedPixels: 7 }] });
+    const { rows } = await diffStubbed({ checkLive: async () => [{ check: 'orbit', changedPixels: 7 }] });
     expect(rows.at(-1)).toEqual({ label: 's orbit', freshFrame: { changedPixels: 7 } });
+  });
+
+  it('keeps the views it measured when the fresh-frame checks cannot run', async () => {
+    const checkLive = async () => {
+      throw new Error('expected a scene that draws at the opening pose');
+    };
+    const { rows } = await diffStubbed({ checkLive });
+    expect(rows.at(-2).changedPixels).toBe(0);
+    expect(rows.at(-1)).toEqual({
+      label: 's fresh frames',
+      failed: 'expected a scene that draws at the opening pose',
+    });
   });
 
   it('stops after the first view of a scene that renders in 2D', async () => {
