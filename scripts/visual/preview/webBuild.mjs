@@ -12,6 +12,9 @@ import { REPO_ROOT, WEB_DIST_INDEX } from './paths.mjs';
 
 const SKIP_BUILD_VALUES = new Set(['1', 'true', 'yes']);
 
+/** Set by the first build in this process: only that build can see new source. */
+let isBuiltThisRun = false;
+
 /**
  * Only files that can reach the bundle count. Tests, sheets and fixtures in `src/` never reach
  * vite, and a guard that fires after a test-only edit is one people learn to bypass.
@@ -92,17 +95,13 @@ export function assertWebBuildFresh() {
   }
 }
 
-/**
- * Builds the previewer every run: a reused `dist/` passes every scene against stale code, and a
- * new fixture missing from it falls back and bakes a bogus baseline. Set VISUAL_SKIP_BUILD=1 to
- * reuse `dist/` while iterating locally.
- */
+/** Once per run: a stale `dist/` passes every scene. VISUAL_SKIP_BUILD=1 reuses `dist/` locally. */
 export function ensureWebBuilt(ownerPath, log = console.log) {
   const skip = process.env.VISUAL_SKIP_BUILD;
   if (skip !== undefined && !SKIP_BUILD_VALUES.has(skip.trim().toLowerCase())) {
     console.warn(`[preview] VISUAL_SKIP_BUILD="${skip}" not recognised — building anyway`);
-  } else if (skip !== undefined && existsSync(WEB_DIST_INDEX)) {
-    log('[preview] VISUAL_SKIP_BUILD set — reusing existing dist/');
+  } else if (isBuiltThisRun || (skip !== undefined && existsSync(WEB_DIST_INDEX))) {
+    log('[preview] reusing existing dist/');
     // Skipping the build still checks that `dist/` holds the revision under test.
     assertWebBuildFresh();
     return;
@@ -119,4 +118,5 @@ export function ensureWebBuilt(ownerPath, log = console.log) {
   }
   // A build that exits 0 can still leave the old bundle, since an incremental step can do nothing.
   assertWebBuildFresh();
+  isBuiltThisRun = true;
 }

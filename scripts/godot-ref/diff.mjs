@@ -207,8 +207,6 @@ export async function diffOne(
     showCollisions: collisions,
     hostCalls,
   });
-  // Only the first build of a run can see new source, so every later capture reuses it.
-  process.env.VISUAL_SKIP_BUILD = '1';
   if (keep) await writeFile(join(outDir, `${label}.ours.png`), oursBuffer);
 
   const result = comparePngs(godotBuffer, oursBuffer);
