@@ -626,7 +626,9 @@ The package exports these names.
 
 - `openScene({ source, provider, rootScenePath? })`: opens the text of a scene and returns a
   `Scene`. It parses the text once, the first time a view reads it. Use `source: null` while
-  the host waits for text. An empty string represents a zero-byte file and reports a load failure.
+  the host waits for a source. For a text scene, an empty string represents a zero-byte file and
+  reports a load failure. For a `.glb` or `.gltf` root, pass an empty string and let `provider`
+  supply the model bytes.
 - `Scene` (a type): an open scene. `setSource(text)` replaces its text, and every view of it draws
   the new text. `setSource(null)` clears the source. `revision()` changes when new text, a write
   or a load changes what a view draws. `files()` gives the files it loads and the state of

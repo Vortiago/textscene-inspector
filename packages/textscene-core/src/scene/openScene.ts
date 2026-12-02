@@ -22,7 +22,7 @@ export { DEFAULT_ROOT_SCENE_PATH };
 const NO_FILES: readonly SceneFile[] = [];
 
 export interface OpenSceneOptions {
-  /** The text of the `.tscn` scene. Use null when the source is absent. */
+  /** The scene's text. Use null while absent and an empty string for a glTF root. */
   source: string | null;
   /** How the scene's `res://` files load. */
   provider: ResourceProvider;

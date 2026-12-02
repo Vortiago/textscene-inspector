@@ -135,9 +135,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
 
     window.addEventListener('message', onMessage);
 
-    // The host posts `loadTscn` from its constructor before this effect runs, and
-    // replays the scene text on every ready, so a remount with empty `content` is
-    // refilled too.
+    // The host replays the scene text on every ready, including a remount with no source.
     vscode.postMessage({ type: 'webviewReady' } satisfies WebviewToHostMessage);
     isListeningRef.current = true;
     vscode.postMessage(captureStateMessage(captureStateRef.current));
