@@ -6,11 +6,15 @@ import { perObject } from '../pipeline/perObject.js';
 /** A uniform block's words, which a GL buffer holds until they change. */
 export class BlockWords {
   readonly words: Uint32Array;
+  readonly floats: Float32Array;
+  readonly ints: Int32Array;
   /** Moves at each change: a buffer uploaded at another version uploads again. */
   version = 0;
 
   constructor(readonly slots: number) {
     this.words = new Uint32Array(slots * SLOT_WORDS);
+    this.floats = new Float32Array(this.words.buffer);
+    this.ints = new Int32Array(this.words.buffer);
   }
 
   /** Writes `bits` at word `index`, and answers whether the word changed. */
@@ -35,6 +39,8 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   /** The draw whose binding has run: the handler updates a node again when a draw changes program. */
   private boundRenderId = Number.NaN;
   private boundProgram: WebGLProgram | null = null;
+  /** Written only by `pointsIn`, at a program's first draw. */
+  private readonly points = new WeakMap<WebGLProgram, readonly number[]>();
 
   /** The words each draw binds: none until a caller sets it. */
   wordsOf: BlockWordsOf = () => null;
@@ -62,21 +68,47 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     return undefined;
   }
 
-  /** Binds the words of this draw, once every node of the draw has updated and written its values. */
-  bind(frame: NodeFrame): void {
-    const renderer = frame.renderer as unknown as THREE.WebGLRenderer;
-    const program = currentProgram(renderer, frame.material);
-    if (!program) return;
+  /** Binds this draw's words to the program's blocks, uploading them when they changed. */
+  bind(gl: WebGL2RenderingContext, context: ContextBlocks, program: WebGLProgram, frame: NodeFrame): void {
     if (frame.renderId === this.boundRenderId && program === this.boundProgram) return;
     this.boundRenderId = frame.renderId;
     this.boundProgram = program;
     const words = this.wordsOf(frame);
-    const names = this.namesIn.get(program);
-    if (!words || !names) return;
+    const points = this.pointsIn(gl, context, program);
+    if (!words || !points) return;
     if (words.slots !== this.slots)
       throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
-    bindWords(renderer.getContext() as WebGL2RenderingContext, program, names, words);
+    const buffer = uploaded(gl, context, words);
+    for (const point of points) {
+      if (context.bound[point] === buffer) continue;
+      gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
+      context.bound[point] = buffer;
+    }
   }
+
+  /** Each of the node's binding points in `program`, or nothing before the handler names its blocks. */
+  private pointsIn(gl: WebGL2RenderingContext, context: ContextBlocks, program: WebGLProgram) {
+    let points = this.points.get(program);
+    if (points) return points;
+    const names = this.namesIn.get(program);
+    if (!names) return undefined;
+    points = names.map((name) => pointOf(gl, context, program, name));
+    this.points.set(program, points);
+    return points;
+  }
+}
+
+/** Binds the blocks a draw reads, once every node of the draw has updated and written its values. */
+export function bindBlocks(
+  renderer: THREE.WebGLRenderer,
+  frame: NodeFrame,
+  blocks: readonly UniformBlockNode[]
+): void {
+  const program = currentProgram(renderer, frame.material);
+  if (!program) return;
+  const gl = renderer.getContext() as WebGL2RenderingContext;
+  const context = contextBlocksOf(gl);
+  for (const block of blocks) block.bind(gl, context, program, frame);
 }
 
 /** An element held in a variable where first read, as three holds a texel (r187 TextureNode.js:683-753). */
@@ -98,39 +130,24 @@ function currentProgram(renderer: THREE.WebGLRenderer, material: THREE.Material 
 }
 
 /** One context's buffers, and the buffer it last bound at each binding point. */
-interface ContextBlocks {
+export interface ContextBlocks {
   /** Above every point three binds: three binds a block at its own index (r187 `WebGLState.js:1185`). */
   readonly topPoint: number;
   readonly buffers: WeakMap<BlockWords, { buffer: WebGLBuffer; version: number }>;
-  readonly bound: Map<number, WebGLBuffer>;
+  /** The buffer bound at each point, by point. */
+  readonly bound: (WebGLBuffer | undefined)[];
 }
 
 const contextBlocksOf = perObject((gl: WebGL2RenderingContext): ContextBlocks => ({
   topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
   buffers: new WeakMap(),
-  bound: new Map(),
+  bound: [],
 }));
 
 /** Each block name of a program at its binding point, given at its first draw. */
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());
 
-/** Uploads `words` when they changed, and binds their buffer to the program's blocks `names`. */
-function bindWords(
-  gl: WebGL2RenderingContext,
-  program: WebGLProgram,
-  names: readonly string[],
-  words: BlockWords
-): void {
-  const blocks = contextBlocksOf(gl);
-  const buffer = uploaded(gl, blocks, words);
-  for (const name of names) {
-    const point = pointOf(gl, blocks, program, name);
-    if (blocks.bound.get(point) === buffer) continue;
-    gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
-    blocks.bound.set(point, buffer);
-  }
-}
-
+/** The buffer of `words` on `gl`, uploaded again when their version moved. */
 function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): WebGLBuffer {
   let held = blocks.buffers.get(words);
   if (!held) {

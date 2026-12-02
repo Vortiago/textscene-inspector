@@ -265,7 +265,16 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
   });
 
   it('binds each block of a draw once every node of the draw has updated', () => {
-    const handler = handlerOf() as unknown as { updateNodes(nodes: Set<object>): void };
+    const { renderer, setNodesHandler, programs } = recordingRenderer();
+    const material = {};
+    programs.set(material, { currentProgram: { program: {} } });
+    Object.assign(renderer, { getContext: () => ({ getParameter: () => 24 }) });
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as {
+      updateNodes(nodes: Set<object>): void;
+      nodeFrame: object;
+    };
+    Object.assign(handler.nodeFrame, { material });
     const order: string[] = [];
     const block = new UniformBlockNode(1);
     block.bind = () => void order.push('bind');

@@ -9,7 +9,6 @@ import {
   type Value,
 } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
-import type { ScalarKind } from '../language/types.js';
 import { BlockWords, UniformBlockNode } from '../uniforms/uniformBlock.js';
 import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
 import { blockValue, SLOT_WORDS } from './blockReader.js';
@@ -123,47 +122,54 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
     throw new Error(`expected a 32-bit value type in a block, got ${type}`);
   const { scalar, columns, rows } = shape;
   const columnWords = columns === 1 ? 0 : columnStride(rows, PACKING) / 4;
+  const isFloat = scalar === 'float';
+  const isBool = scalar === 'bool';
   return (words, word, value) => {
+    lanesInto(value, columns, rows);
     let isChanged = false;
     for (let column = 0; column < columns; column++)
-      for (let row = 0; row < rows; row++)
-        isChanged =
-          words.setWord(
-            word + column * columnWords + row,
-            bitsOf(scalar, laneOf(value, column, row, rows))
-          ) || isChanged;
+      for (let row = 0; row < rows; row++) {
+        const index = word + column * columnWords + row;
+        const lane = LANES[column * rows + row]!;
+        if (isFloat) {
+          const float = Math.fround(lane);
+          if (Object.is(words.floats[index], float)) continue;
+          words.floats[index] = float;
+        } else {
+          const int = isBool ? (lane ? 1 : 0) : lane | 0;
+          if (words.ints[index] === int) continue;
+          words.ints[index] = int;
+        }
+        isChanged = true;
+      }
     return isChanged;
   };
 }
 
-const VECTOR_LANES = ['x', 'y', 'z', 'w'] as const;
-const COLOR_LANES = ['r', 'g', 'b', 'a'] as const;
+/** Scratch of `lanesInto`: a lane read back from a call is a heap number, one in a typed array is not. */
+const LANES = new Float64Array(16);
 
-/** Lane `row` of column `column` of a number, a bool, a vector, a colour, a matrix or a flat array. */
-function laneOf(value: unknown, column: number, row: number, rows: number): number {
-  if (typeof value === 'number') return column === 0 && row === 0 ? value : 0;
-  if (typeof value === 'boolean') return column === 0 && row === 0 && value ? 1 : 0;
-  if (value === undefined || value === null) return 0;
-  if (Array.isArray(value) || ArrayBuffer.isView(value))
-    return ((value as ArrayLike<number>)[column * rows + row] as number | undefined) ?? 0;
-  const object = value as Record<string, number> & { elements?: ArrayLike<number> };
-  if (object.elements) {
-    const sourceRows = Math.round(Math.sqrt(object.elements.length));
-    return object.elements[column * sourceRows + row] ?? 0;
+/** Writes the lanes of a number, a bool, a vector, a colour, a matrix or a flat array into `LANES`. */
+function lanesInto(value: unknown, columns: number, rows: number): void {
+  LANES.fill(0);
+  if (typeof value === 'number') LANES[0] = value;
+  else if (typeof value === 'boolean') LANES[0] = value ? 1 : 0;
+  else if (value === undefined || value === null) return;
+  else if (Array.isArray(value) || ArrayBuffer.isView(value)) {
+    const lanes = value as ArrayLike<number>;
+    for (let index = 0; index < columns * rows; index++) LANES[index] = lanes[index] ?? 0;
+  } else if ((value as { elements?: ArrayLike<number> }).elements) {
+    const { elements } = value as { elements: ArrayLike<number> };
+    const sourceRows = Math.round(Math.sqrt(elements.length));
+    for (let column = 0; column < columns; column++)
+      for (let row = 0; row < rows; row++)
+        LANES[column * rows + row] = elements[column * sourceRows + row] ?? 0;
+  } else if (typeof (value as { toArray?: unknown }).toArray === 'function') {
+    (value as { toArray(array: Float64Array, offset: number): unknown }).toArray(LANES, 0);
+  } else {
+    const { x, y, z, w } = value as Partial<Record<'x' | 'y' | 'z' | 'w', number>>;
+    LANES.set([x ?? 0, y ?? 0, z ?? 0, w ?? 0]);
   }
-  if (column > 0) return 0;
-  return object[VECTOR_LANES[row]!] ?? object[COLOR_LANES[row]!] ?? 0;
-}
-
-const FLOAT_BITS = new Float32Array(1);
-const UINT_BITS = new Uint32Array(FLOAT_BITS.buffer);
-
-/** The 32 bits the GPU reads back as `lane`. */
-function bitsOf(scalar: ScalarKind, lane: number): number {
-  if (scalar === 'bool') return lane ? 1 : 0;
-  if (scalar !== 'float') return lane >>> 0;
-  FLOAT_BITS[0] = lane;
-  return UINT_BITS[0]!;
 }
 
 /** `value` with each struct and array a uniform view, and one element for each constant index. */

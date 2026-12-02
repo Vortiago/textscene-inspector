@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BlockWords, UniformBlockNode } from './uniformBlock.js';
+import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;
 
@@ -37,7 +37,7 @@ let renderId = 0;
 
 /** Draws `node` once, as the nodes handler binds it before a draw of `material`. */
 function draw(node: UniformBlockNode, renderer: ReturnType<typeof rendererOf>, material: object) {
-  node.bind({ renderer, material, renderId: ++renderId } as never);
+  bindBlocks(renderer as never, { material, renderId: ++renderId } as never, [node]);
 }
 
 /** A node of one slot whose blocks in `program` are `names`, bound to `words`. */

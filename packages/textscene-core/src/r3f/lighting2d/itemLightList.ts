@@ -109,8 +109,8 @@ export function itemPositionalLights(
   lightRects: ReadonlyMap<number, Rect2>
 ): ItemPositionalLights {
   const meeting = candidates.filter((ordinal) => meetsItem(ordinal, itemRect, lightRects));
+  if (meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return { positional: null, godot: meeting };
   const godot = meeting.slice(0, MAX_POSITIONAL_LIGHTS_PER_ITEM);
-  if (meeting.length === godot.length) return { positional: null, godot };
   const dropped = new Set(meeting.slice(MAX_POSITIONAL_LIGHTS_PER_ITEM));
   return { positional: candidates.filter((ordinal) => !dropped.has(ordinal)), godot };
 }

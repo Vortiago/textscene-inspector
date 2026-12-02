@@ -10,7 +10,7 @@ import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
 import { boundMaterials } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
-import { UniformBlockNode } from './uniforms/uniformBlock.js';
+import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
 import { perObject } from './pipeline/perObject.js';
 
 /**
@@ -39,7 +39,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   const handler = new WebGLNodesHandler();
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
   keyProgramsOnAttributes(handler as unknown as ProgramKeyHook);
-  bindUniformBlocksApart(handler as unknown as UniformGroupsHook);
+  bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
@@ -86,7 +86,7 @@ interface UniformGroupsHook {
 }
 
 /** Leaves each `UniformBlockNode` out of three's blocks, and names its blocks in the program built. */
-function bindUniformBlocksApart(handler: UniformGroupsHook): void {
+function bindUniformBlocksApart(handler: UniformGroupsHook, renderer: THREE.WebGLRenderer): void {
   const collect = handler.collectUniformsGroups.bind(handler);
   const update = handler.onUpdateProgram.bind(handler);
   // Written by `onUpdateProgram` around the collection it runs: the handler updates nodes right after.
@@ -109,7 +109,8 @@ function bindUniformBlocksApart(handler: UniformGroupsHook): void {
   // After the update: any node of the draw may write a block's values.
   handler.updateNodes = (nodes) => {
     updateNodes(nodes);
-    for (const block of blockNodesOf(nodes)) block.bind(handler.nodeFrame);
+    const blocks = blockNodesOf(nodes);
+    if (blocks.length > 0) bindBlocks(renderer, handler.nodeFrame, blocks);
   };
 }
 

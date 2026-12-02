@@ -57,6 +57,8 @@ interface Crowding {
   readonly directionalOrder: readonly number[];
   /** The candidates at each placement, by `placementId`. */
   readonly candidates: Map<string, readonly number[]>;
+  /** The candidates of each placement object, so a frame builds no id for a placement it has seen. */
+  readonly candidatesOf: WeakMap<ItemPlacement, readonly number[]>;
 }
 
 /** An entry clears when its `lights` state is collected. */
@@ -66,6 +68,7 @@ const crowdingOf = perObject((lights: ReadonlyMap<number, CanvasLightDeclaration
     positionalOrder: positionalListOrder(lights),
     directionalOrder: directionalListOrder(lights),
     candidates: new Map(),
+    candidatesOf: new WeakMap(),
   };
 });
 
@@ -75,12 +78,15 @@ function placementCandidates(
   crowding: Crowding,
   placement: ItemPlacement
 ): readonly number[] {
+  const known = crowding.candidatesOf.get(placement);
+  if (known) return known;
   const id = placementId(placement);
   let candidates = crowding.candidates.get(id);
   if (!candidates) {
     candidates = positionalCandidates(lights, crowding.positionalOrder, placement);
     crowding.candidates.set(id, candidates);
   }
+  crowding.candidatesOf.set(placement, candidates);
   return candidates;
 }
 
