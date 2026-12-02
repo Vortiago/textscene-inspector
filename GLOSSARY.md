@@ -128,6 +128,12 @@ _Avoid_: "texture view" for it, which is the classic path's clone.
 **Uniform block node** (`shaders/uniforms/uniformBlock.ts`):
 A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0100).
 
+**Template block** (`shaders/template/templateBlock.ts`):
+A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0100).
+
+**Draw hook** (`DrawHooks` in `shaders/template/templateUniforms.ts`):
+Work a draw does once, in the update of its block nodes, before its uniform blocks upload: for example `bindCanvasData` (ADR-0100).
+
 **Mipmap bias** (`r3f/materials/godotMipmapBias.ts`):
 The offset a viewport adds to the mip level that each of its 3D material samplers picks: the project's `texture_mipmap_bias`, or a SubViewport's own.
 It changes only a texture that has levels to choose between.
