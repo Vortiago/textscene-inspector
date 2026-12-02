@@ -11,6 +11,7 @@
 
 import { externalBoneSeat, seatParent } from './attachmentSeatSpace.js';
 import type { Node3DProperties } from '../../../base/node3d/types.js';
+import { sameData } from '../../../../utils/sameData.js';
 import { keptPerLivePath } from '../../../../r3f/keptPerLivePath.js';
 import {
   affineInverseTransform3D,
@@ -48,6 +49,7 @@ export interface BoneAttachmentSeat {
 
 interface PlacedSeat extends BoneAttachmentSeat {
   source?: PosedSkeleton;
+  externalSpace?: readonly [Transform3D, Transform3D | null];
 }
 
 /**
@@ -92,7 +94,8 @@ const keepSeat = keptPerLivePath<PlacedSeat>(
     kept.bone === seat.bone &&
     kept.source === seat.source &&
     sameTransform3D(kept.global, seat.global) &&
-    sameAsks(kept, seat)
+    sameTransform3D(kept.localUnder(null), seat.localUnder(null)) &&
+    sameData(kept.externalSpace, seat.externalSpace)
 );
 
 /** `seats`, each one replaced by the seat the node had before where the two hold the same content. */
@@ -108,15 +111,6 @@ function keptSeats(
     seats.set(path, keepSeat(frames?.get(seat.skeletonPath) ?? node, path, seat));
   }
   return seats;
-}
-
-/**
- * Whether a kept seat answers its posed bone the same as `seat` under every pose: the parented arm
- * takes the bone pose for its own, the external one composes it on the skeleton's and the parent's
- * globals, so a changed composition shows in the file pose the file-pose ask reads.
- */
-function sameAsks(kept: BoneAttachmentSeat, seat: BoneAttachmentSeat): boolean {
-  return sameTransform3D(kept.localUnder(null), seat.localUnder(null));
 }
 
 /** Seats the BoneAttachment3D at `link`, or no seat where Godot binds nothing. */
@@ -175,19 +169,21 @@ function seatOf(
   // parent the scene puts the node in, seated ancestors in place.
   const skeletonGlobal = globalAt(skeleton.path);
   const parentInverse = parent ? parentInverseAt(parent) : null;
+  const externalSpace = [skeletonGlobal, parentInverse] as const;
   const { local, global } = captured
     ? { local: captured, global: parent ? multiplyTransform3D(globalAt(parent), captured) : captured }
-    : externalBoneSeat(posed.globalPose(bone), skeletonGlobal, parentInverse);
+    : externalBoneSeat(posed.globalPose(bone), ...externalSpace);
   placed.set(link.path, { transform: local });
   seats.set(link.path, {
     skeletonPath: skeleton.path,
     source: posed,
+    externalSpace,
     bone,
     global,
     localUnder: (animated) =>
       animated
         ? (posed.attachmentLocal(link.path, animated) ??
-          externalBoneSeat(posed.globalPoseUnder(bone, animated), skeletonGlobal, parentInverse).local)
+          externalBoneSeat(posed.globalPoseUnder(bone, animated), ...externalSpace).local)
         : local,
   });
 }

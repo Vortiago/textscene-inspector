@@ -391,3 +391,61 @@ describe('one posed skeleton per live path', () => {
     expect(skin!.skeletonPath).toBe('Root/Skeleton3D');
   });
 });
+
+it('reads the current external skeleton space for an animated seat across host edits', () => {
+  const child = parse(`[gd_scene format=3]
+[node name="Child" type="Node3D"]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "b"
+bones/0/position = Vector3(6,0,0)
+[node name="Holder" type="Node3D" parent="."]
+[node name="Seat" type="BoneAttachment3D" parent="Holder"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../Rig")
+bone_idx = 0
+`);
+  const pose = posing('b', { position: { x: 2, y: 0, z: 0 } });
+  const samples = [9, 19].map((x) => {
+    const host = parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://cache-child.tscn" id="C"]
+[node name="Root" type="Node3D"]
+[node name="Child" parent="." instance=ExtResource("C")]
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,${x},0,0)
+remote_path = NodePath("../Child/Rig")
+`);
+    const tree = liveTreeOf(host.nodes, contextOver(host, { 'res://cache-child.tscn': child }));
+    const seat = runPass(seatBoneAttachments, tree).get('Root/Child/Holder/Seat')!;
+    return [seat.localUnder(null).origin.x, seat.localUnder(pose).origin.x];
+  });
+  expect(samples).toEqual([
+    [6, 11],
+    [6, 21],
+  ]);
+});
+
+it('samples a modifier after the relay has moved its reference node', () => {
+  const source = `[gd_scene format=3]
+[node name="Root" type="Node3D"]
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "b"
+bones/0/position = Vector3(6,0,0)
+[node name="Copy" type="CopyTransformModifier3D" parent="Rig"]
+setting_count = 1
+settings/0/apply_bone_name = "b"
+settings/0/reference_type = 1
+settings/0/reference_node = NodePath("../../Mark")
+settings/0/copy = 1
+settings/0/relative = false
+[node name="Seat" type="BoneAttachment3D" parent="Rig"]
+bone_idx = 0
+[node name="Mark" type="Node3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,4,0,0)
+[node name="Relay" type="RemoteTransform3D" parent="."]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,19,0,0)
+remote_path = NodePath("../Mark")
+`;
+  const seat = seatAt(source, 'Root/Rig/Seat')!;
+  expect(seat.localUnder(null).origin.x).toBe(4);
+  expect(seat.localUnder(posing('b', { position: { x: 2, y: 0, z: 0 } })).origin.x).toBe(19);
+});

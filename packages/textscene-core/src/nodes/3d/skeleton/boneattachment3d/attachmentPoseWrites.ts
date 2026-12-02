@@ -207,7 +207,7 @@ export function writeAttachmentPoses(
     if (!skeleton || (!order.readsScene && !driven.has(skeleton.path))) continue;
     const loaded = rigAt(skeleton);
     const bone = typeof binding.bone === 'string' ? loaded.findBone(binding.bone) : binding.bone;
-    if (loaded.nameAt(bone) === undefined) continue;
+    if (bone < 0 || (binding.overridePose && loaded.nameAt(bone) === undefined)) continue;
     const rig = rigFor(skeleton);
     const properties = patchedNode(tree.at(path)!.step.node, placed.get(path)).properties as Node3DProperties;
     const connection = connectionFor(tree, path, skeleton.path, binding, bone, properties);

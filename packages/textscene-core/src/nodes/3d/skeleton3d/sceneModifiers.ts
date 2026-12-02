@@ -62,9 +62,15 @@ export function modifiersOf(
   skeleton: LiveLink,
   tree: LiveTree,
   placed: PatchLookup,
-  children = modifierNodesOf(skeleton, tree)
+  children = modifierNodesOf(skeleton, tree),
+  knownReads: readonly NodeRead[] = []
 ): Modifiers {
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads: [] };
+  const reads = knownReads.map(({ modifierPath, target }) => ({
+    modifierPath,
+    target,
+    global: referenceNodeGlobal(tree, placed, modifierPath, target),
+  }));
+  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads };
   for (const {
     link: { step, path: modifierPath },
     reader,

@@ -128,3 +128,13 @@ external_skeleton = NodePath("../../B")
   const tree = liveTreeOfText(instance, { 'res://stale-base.tscn': base });
   expect(runPass(seatBoneAttachments, tree).get('Root/A/Seat')!.localUnder(null).origin.x).toBe(4);
 });
+
+it('lets a modifier read the identity pose of an out-of-range passive bone', () => {
+  const source = readFixture('unit-bone-attachment-3d-entry-order.tscn').replace(
+    'parent="Source"]\nbone_idx = 0',
+    'parent="Source"]\nbone_idx = 8'
+  );
+  const seats = runPass(seatBoneAttachments, liveTreeOfText(source));
+  expect(seats.get('Root/Source/Handle')!.localUnder(null).origin.x).toBe(0);
+  expect(seats.get('Root/CopyRig/Copied')!.localUnder(null).origin.x).toBe(0);
+});
