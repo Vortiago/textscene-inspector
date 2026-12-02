@@ -18,7 +18,7 @@ import { CanvasItemSurfaceSource } from '../canvasItemSurface';
 import type { CanvasItemTexture } from '../canvasItemTexture';
 import { LitCanvasItemPixels, type CanvasItemPixelMaterial } from './LitCanvasItemPixels';
 import { useNodePaint } from '../canvasItemPass/nodePaint';
-import { useAnimatedValue } from '../contexts/AnimatedValueContext';
+import { useAnimatedRgba, useAnimatedValue } from '../contexts/AnimatedValueContext';
 import { CanvasItemProvider } from './CanvasItemGroup';
 import { useResolvedCanvasItemMaterial } from './canvasItemMaterial';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../canvasItemPass/inheritedCanvasState';
@@ -91,8 +91,8 @@ export function CanvasItem2D({
   const paint = useNodePaint(node, path);
   const state = useCanvasItemState({
     inherited,
-    modulate: props.modulate,
-    selfModulate: props.self_modulate,
+    modulate: useAnimatedRgba('modulate') ?? props.modulate,
+    selfModulate: useAnimatedRgba('self_modulate') ?? props.self_modulate,
     ...node2dZStep(props),
     material: useResolvedCanvasItemMaterial(
       { ref: props.materialPath, useParentMaterial: props.use_parent_material },

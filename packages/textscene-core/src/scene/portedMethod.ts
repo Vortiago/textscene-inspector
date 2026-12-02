@@ -55,29 +55,35 @@ export interface PortedMethod {
   run(target: MethodTarget, args: readonly CallArgument[], name: string): CallResult | Promise<CallResult>;
 }
 
-function cannotConvert(name: string, from: string, to: string): Error {
-  return new Error(`${name}: Cannot convert argument 1 from ${from} to ${to}.`);
+/** `position` counts from 1, as Godot's error text does (variant.cpp:3502). */
+function cannotConvert(name: string, position: number, from: string, to: string): Error {
+  return new Error(`${name}: Cannot convert argument ${position} from ${from} to ${to}.`);
 }
 
 /** The value of a bound value argument: a node is an Object, which a value binding refuses. */
-function valueArgument(value: CallArgument, name: string, to: string) {
-  if (isNodeHandle(value)) throw cannotConvert(name, 'Object', to);
+function valueArgument(value: CallArgument, name: string, position: number, to: string) {
+  if (isNodeHandle(value)) throw cannotConvert(name, position, 'Object', to);
   return valueOfSceneValue(value);
 }
 
 /** A bound call casts between bool, int and float, and refuses any other type (measured in Godot 4.6.3). */
-function numberArgument(value: CallArgument, name: string, to: 'bool' | 'int' | 'float'): number | boolean {
-  const cast = valueArgument(value, name, to);
+function numberArgument(
+  value: CallArgument,
+  name: string,
+  position: number,
+  to: 'bool' | 'int' | 'float'
+): number | boolean {
+  const cast = valueArgument(value, name, position, to);
   if (cast.type === T.BOOL || cast.type === T.INT || cast.type === T.FLOAT)
     return cast.value as number | boolean;
-  throw cannotConvert(name, variantTypeName(cast.type) ?? 'Nil', to);
+  throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', to);
 }
 
 // A bound String takes a StringName and a NodePath, and refuses any other type (measured in Godot 4.6.3).
-export function stringArgument(value: CallArgument, name: string): string {
-  const cast = valueArgument(value, name, 'String');
+export function stringArgument(value: CallArgument, name: string, position: number): string {
+  const cast = valueArgument(value, name, position, 'String');
   if (cast.type === T.STRING || cast.type === T.STRING_NAME || cast.type === T.NODE_PATH) return cast.value;
-  throw cannotConvert(name, variantTypeName(cast.type) ?? 'Nil', 'String');
+  throw cannotConvert(name, position, variantTypeName(cast.type) ?? 'Nil', 'String');
 }
 
 /** A property's setter or getter takes values only, so a node argument is refused before the call. */
@@ -89,22 +95,22 @@ export function valueArguments(args: readonly CallArgument[], name: string): Sce
 }
 
 // A bound Object takes a node or null, and refuses a value of any other type (measured in Godot 4.6.3).
-export function nodeArgument(value: CallArgument, name: string): NodeHandle | null {
+export function nodeArgument(value: CallArgument, name: string, position: number): NodeHandle | null {
   if (isNodeHandle(value)) return value;
   const { type } = valueOfSceneValue(value);
   if (type === T.NIL) return null;
-  throw cannotConvert(name, variantTypeName(type) ?? 'Nil', 'Object');
+  throw cannotConvert(name, position, variantTypeName(type) ?? 'Nil', 'Object');
 }
 
-export function boolArgument(value: CallArgument, name: string): boolean {
-  return Number(numberArgument(value, name, 'bool')) !== 0;
+export function boolArgument(value: CallArgument, name: string, position: number): boolean {
+  return Number(numberArgument(value, name, position, 'bool')) !== 0;
 }
 
 /** A float truncates, as Godot's cast to `int64_t` does. */
-export function intArgument(value: CallArgument, name: string): number {
-  return Math.trunc(Number(numberArgument(value, name, 'int')));
+export function intArgument(value: CallArgument, name: string, position: number): number {
+  return Math.trunc(Number(numberArgument(value, name, position, 'int')));
 }
 
-export function floatArgument(value: CallArgument, name: string): number {
-  return Number(numberArgument(value, name, 'float'));
+export function floatArgument(value: CallArgument, name: string, position: number): number {
+  return Number(numberArgument(value, name, position, 'float'));
 }

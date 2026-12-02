@@ -33,6 +33,16 @@ export function frameAtTime(animation: SpriteFramesAnimation, elapsed: number): 
   return n - 1;
 }
 
+/** Only a time past an end wraps, as Godot steps no frame for no time (animated_sprite_2d.cpp:198). */
+export function loopedTime(time: number, duration: number, isBackward: boolean): number {
+  if (time >= 0 && time <= duration) return time;
+  return isBackward ? duration - positiveModulo(duration - time, duration) : positiveModulo(time, duration);
+}
+
+function positiveModulo(value: number, divisor: number): number {
+  return ((value % divisor) + divisor) % divisor;
+}
+
 /** One loop's total play time in seconds: the sum of per-frame display times. */
 export function clipDuration(animation: SpriteFramesAnimation): number {
   if (animation.fps <= 0) return 0;

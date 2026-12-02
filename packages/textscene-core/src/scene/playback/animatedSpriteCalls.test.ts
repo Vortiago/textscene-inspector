@@ -42,6 +42,13 @@ describe('AnimatedSprite2D play', () => {
     await expect(sprite.call('play', 'fly')).rejects.toThrow("There is no animation with name 'fly'.");
   });
 
+  it("names the argument Godot's conversion error is about", async () => {
+    const sprite = openPlayers().getNode('Sprite');
+    await expect(sprite.call('play', 'run', 'fast')).rejects.toThrow(
+      'AnimatedSprite2D::play: Cannot convert argument 2 from String to float.'
+    );
+  });
+
   it('plays nothing for an animation with no frames', async () => {
     const sprite = openPlayers().getNode('Sprite');
     await sprite.call('play', 'empty');

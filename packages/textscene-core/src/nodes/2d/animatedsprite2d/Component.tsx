@@ -10,7 +10,8 @@ import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
 import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
-import { frameAtTime, clipDuration } from '../../../resources/textures/spriteframes/playback';
+import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
+import { isBackward } from '../../../scene/playback/playbackTarget';
 import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
@@ -96,9 +97,12 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         // Re-seed the local clock on a fresh entry into playing or a clip switch.
         const base = step.resume ? transportTime : lastPlayingTimeRef.current;
         // A negative speed runs back (animated_sprite_2d.cpp:201), and a loop wraps past either end.
-        const s = delta * transport.playbackSpeed * speedScale;
+        const speed = transport.playbackSpeed * speedScale;
         const loops = loopsUnderOverride(transport.loopOverride, currentAnim.loop);
-        const t = dur > 0 && loops ? positiveModulo(base + s, dur) : Math.min(Math.max(base + s, 0), dur);
+        const t =
+          dur > 0 && loops
+            ? loopedTime(base + delta * speed, dur, isBackward(speed))
+            : Math.min(Math.max(base + delta * speed, 0), dur);
         reportTime(t);
         lastPlayingTimeRef.current = t;
         // frameAtTime reads the animation's own loop flag, so it gets the
@@ -153,10 +157,6 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       {children}
     </CanvasMeshBody>
   );
-}
-
-function positiveModulo(value: number, divisor: number): number {
-  return ((value % divisor) + divisor) % divisor;
 }
 
 /** Pick the named animation, falling back to the first declared one. */

@@ -163,9 +163,9 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     maxArguments: 3,
     run: async (target, [name = '', speed = 1, fromEnd = false], methodName) => {
       const call = {
-        name: stringArgument(name, methodName),
-        speed: floatArgument(speed, methodName),
-        fromEnd: boolArgument(fromEnd, methodName),
+        name: stringArgument(name, methodName, 1),
+        speed: floatArgument(speed, methodName, 2),
+        fromEnd: boolArgument(fromEnd, methodName, 3),
       };
       await play(target, call, methodName);
       return null;
@@ -176,7 +176,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     minArguments: 0,
     maxArguments: 1,
     run: async (target, [name = ''], methodName) => {
-      await play(target, { name: stringArgument(name, methodName), speed: -1, fromEnd: true }, methodName);
+      await play(target, { name: stringArgument(name, methodName, 1), speed: -1, fromEnd: true }, methodName);
       return null;
     },
   },
@@ -222,7 +222,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     maxArguments: 1,
     run: async (target, [frame], methodName) => {
       const backward = isBackward(await playingSpeed(target, await stateOf(target)));
-      await setFrameAndProgress(target, intArgument(frame!, methodName), backward ? 1 : 0);
+      await setFrameAndProgress(target, intArgument(frame!, methodName, 1), backward ? 1 : 0);
       return null;
     },
   },
@@ -233,7 +233,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     maxArguments: 1,
     run: async (target, [progress], methodName) => {
       const { frame } = await frameAndProgress(target);
-      await setFrameAndProgress(target, frame, floatArgument(progress!, methodName));
+      await setFrameAndProgress(target, frame, floatArgument(progress!, methodName, 1));
       return null;
     },
   },
@@ -243,8 +243,8 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     run: async (target, [frame, progress], methodName) => {
       await setFrameAndProgress(
         target,
-        intArgument(frame!, methodName),
-        floatArgument(progress!, methodName)
+        intArgument(frame!, methodName, 1),
+        floatArgument(progress!, methodName, 2)
       );
       return null;
     },
@@ -255,7 +255,7 @@ export const ANIMATED_SPRITE_PLAYBACK_METHODS: Readonly<Record<string, PortedMet
     maxArguments: 1,
     run: async (target, args, methodName) => {
       const [name] = valueArguments(args, methodName);
-      await setAnimation(target, stringArgument(name!, methodName), methodName);
+      await setAnimation(target, stringArgument(name!, methodName, 1), methodName);
       return null;
     },
   },

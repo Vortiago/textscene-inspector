@@ -50,7 +50,7 @@ const CAMERA_3D_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 0,
     maxArguments: 1,
     run: (target, [enableNext = true], name) => {
-      target.cameras().clearCurrent3D(nodePath(target), boolArgument(enableNext, name));
+      target.cameras().clearCurrent3D(nodePath(target), boolArgument(enableNext, name, 1));
       return null;
     },
   },
@@ -60,7 +60,7 @@ const CAMERA_3D_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 1,
     maxArguments: 1,
     run: (target, [enabled], name) => {
-      if (boolArgument(enabled!, name)) target.cameras().makeCurrent3D(nodePath(target));
+      if (boolArgument(enabled!, name, 1)) target.cameras().makeCurrent3D(nodePath(target));
       else target.cameras().clearCurrent3D(nodePath(target), true);
       return null;
     },
@@ -90,7 +90,7 @@ const CAMERA_2D_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 1,
     maxArguments: 1,
     run: async (target, [value], name) => {
-      const isEnabled = boolArgument(value!, name);
+      const isEnabled = boolArgument(value!, name, 1);
       if ((await target.readStored('enabled')) === isEnabled) return null;
       target.cameras().keep();
       await target.writeStored('enabled', isEnabled);
@@ -147,10 +147,10 @@ const NODE_METHODS: Readonly<Record<string, PortedMethod>> = {
     maxArguments: 4,
     run: (target, [pattern, type = '', recursive = true, owned = true], name) => {
       const query = {
-        pattern: stringArgument(pattern!, name),
-        type: stringArgument(type, name),
-        isRecursive: boolArgument(recursive, name),
-        isOwnedOnly: boolArgument(owned, name),
+        pattern: stringArgument(pattern!, name, 1),
+        type: stringArgument(type, name, 2),
+        isRecursive: boolArgument(recursive, name, 3),
+        isOwnedOnly: boolArgument(owned, name, 4),
       };
       // Godot prints an error and answers an empty array (node.cpp:2009).
       if (query.pattern === '' && query.type === '') return [];
@@ -176,7 +176,7 @@ const NODE_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 1,
     maxArguments: 1,
     run: (target, [node], name) => {
-      const instance = nodeArgument(node!, name);
+      const instance = nodeArgument(node!, name, 1);
       if (!instance) return false;
       const callerPath = target.livePath === null ? ROOT_WINDOW_PATH : absolutePathOf(target.livePath);
       const isBelow = instance.path.startsWith(`${callerPath}/`);
@@ -200,7 +200,7 @@ const ANIMATION_MIXER_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 1,
     maxArguments: 1,
     run: async (target, [name], methodName) => {
-      const asked = stringArgument(name!, methodName);
+      const asked = stringArgument(name!, methodName, 1);
       const libraries = await animationLibrariesOf(await target.ownTexts());
       const held = libraries.find((entry) => entry.name === asked);
       return held ? sceneValueOf(held.library) : null;
@@ -244,7 +244,7 @@ const TILE_MAP_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 1,
     maxArguments: 1,
     run: async (target, [layer], name) =>
-      sceneValueOf(usedCellsValue(tileMapUsedCells(await target.fileTexts(), intArgument(layer!, name)))),
+      sceneValueOf(usedCellsValue(tileMapUsedCells(await target.fileTexts(), intArgument(layer!, name, 1)))),
   },
 };
 
@@ -263,7 +263,7 @@ const OBJECT_METHODS: Readonly<Record<string, PortedMethod>> = {
     minArguments: 1,
     maxArguments: 1,
     run: (target, [className], name) => {
-      const asked = stringArgument(className!, name);
+      const asked = stringArgument(className!, name, 1);
       return asked === 'Object' || descendsFromClass(classInTree(target.className), asked);
     },
   },

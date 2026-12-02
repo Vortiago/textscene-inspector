@@ -92,7 +92,7 @@ async function frameWidth(renderer: Mounted): Promise<number> {
   return (mesh.geometry as THREE.PlaneGeometry).parameters.width;
 }
 
-async function call(scene: Scene, method: string, ...args: string[]) {
+async function call(scene: Scene, method: string, ...args: (string | number)[]) {
   await ReactThreeTestRenderer.act(async () => {
     await scene.getNode('A').call(method, ...args);
   });
@@ -157,6 +157,22 @@ describe('AnimatedSprite2D in a running game', () => {
     await renderer.advanceFrames(3, 0.2);
     expect(await frameWidth(renderer)).toBe(32);
     expect(await scene.getNode('A').call('is_playing')).toBe(false);
+  });
+
+  it('wraps a looping play backwards from the first frame to the last', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'right', -1);
+    await renderer.advanceFrames(1, 0.01);
+    expect(await frameWidth(renderer)).toBe(64);
+  });
+
+  it('holds the last frame of a looping play_backwards before time moves', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play_backwards', 'right');
+    await renderer.advanceFrames(1, 0);
+    expect(await frameWidth(renderer)).toBe(64);
   });
 
   it('reads the frame the view drew', async () => {

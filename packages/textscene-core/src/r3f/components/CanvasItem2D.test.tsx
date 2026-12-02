@@ -109,6 +109,52 @@ describe('CanvasItem2D', () => {
     });
   });
 
+  describe('a pushed modulate value', () => {
+    let registry: AnimatedValueRegistry;
+    function RegistryProbe() {
+      registry = useAnimatedValueRegistry();
+      return null;
+    }
+    const body = (tint: { color: THREE.Color; opacity: number }) => (
+      <mesh>
+        <planeGeometry />
+        <meshBasicMaterial color={tint.color} opacity={tint.opacity} transparent />
+      </mesh>
+    );
+    const mount = (node: TscnNode) =>
+      ReactThreeTestRenderer.create(
+        <AnimatedValueProvider>
+          <RegistryProbe />
+          <NodePathProvider path="CI">
+            <CanvasItem2D node={node} props={node2DProps(node)} body={body} />
+          </NodePathProvider>
+        </AnimatedValueProvider>
+      );
+    const push = (property: string, value: number[] | null) =>
+      ReactThreeTestRenderer.act(async () => registry.set(animatedValueKey('CI', property), value));
+    const materialOf = (r: Awaited<ReturnType<typeof mount>>) =>
+      (r.scene.findAllByType('Mesh')[0]!.instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
+
+    it('tints the own pixels, and shows the authored modulate again when released', async () => {
+      const r = await mount(makeNode({ modulate: 'Color(1, 1, 1, 1)' }));
+
+      await push('modulate', [0.5, 0.5, 0.5, 0.25]);
+      expect(materialOf(r).color.r).toBeCloseTo(srgbToLinear(0.5), 4);
+      expect(materialOf(r).opacity).toBeCloseTo(0.25, 5);
+
+      await push('modulate', null);
+      expect(materialOf(r).opacity).toBeCloseTo(1, 5);
+    });
+
+    it('tints the own pixels with a pushed self_modulate', async () => {
+      const r = await mount(makeNode());
+
+      await push('self_modulate', [1, 1, 1, 0]);
+
+      expect(materialOf(r).opacity).toBeCloseTo(0, 5);
+    });
+  });
+
   it('hands the body the linear own-pixel tint; children inherit modulate but not self_modulate', async () => {
     // Parent: modulate grey 0.5 (hierarchical), self_modulate black (own pixels only).
     const parent = makeNode({

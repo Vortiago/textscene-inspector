@@ -157,10 +157,10 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     maxArguments: 4,
     run: async (target, [name = '', blend = -1, speed = 1, fromEnd = false], methodName) => {
       const call = {
-        name: stringArgument(name, methodName),
-        customBlend: floatArgument(blend, methodName),
-        speed: floatArgument(speed, methodName),
-        fromEnd: boolArgument(fromEnd, methodName),
+        name: stringArgument(name, methodName, 1),
+        customBlend: floatArgument(blend, methodName, 2),
+        speed: floatArgument(speed, methodName, 3),
+        fromEnd: boolArgument(fromEnd, methodName, 4),
       };
       await play(target, call, methodName);
       return null;
@@ -171,10 +171,10 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     minArguments: 0,
     maxArguments: 2,
     run: async (target, [name = '', blend = -1], methodName) => {
-      const customBlend = floatArgument(blend, methodName);
+      const customBlend = floatArgument(blend, methodName, 2);
       await play(
         target,
-        { name: stringArgument(name, methodName), customBlend, speed: -1, fromEnd: true },
+        { name: stringArgument(name, methodName, 1), customBlend, speed: -1, fromEnd: true },
         methodName
       );
       return null;
@@ -196,7 +196,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     minArguments: 0,
     maxArguments: 1,
     run: async (target, [keepState = false], methodName) => {
-      const isPoseKept = boolArgument(keepState, methodName);
+      const isPoseKept = boolArgument(keepState, methodName, 1);
       const { animation } = await stateOf(target);
       target.playback().seek(playerPath(target), {
         animation,
@@ -239,7 +239,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
       const step = processPlayback(
         { position: positionOf(target), speed },
         timing,
-        floatArgument(delta!, methodName)
+        floatArgument(delta!, methodName, 1)
       );
       target.playback().seek(playerPath(target), {
         ...before,

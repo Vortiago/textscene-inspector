@@ -250,7 +250,7 @@ export class SceneNodes implements HandleHost {
     // The count is checked before the index, as a bound call checks it first (`method_bind.h`).
     if (called.length !== argumentCount) throw argumentCountError(method, argumentCount, called.length);
     const args = valueArguments(called, method);
-    const index = isIndexed ? intArgument(args[0]!, method) : null;
+    const index = isIndexed ? intArgument(args[0]!, method, 1) : null;
     const values = isIndexed ? args.slice(1) : args;
     const property = properties.get(index);
     if (property === undefined) {

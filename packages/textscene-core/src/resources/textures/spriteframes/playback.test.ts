@@ -3,7 +3,7 @@
  * degenerate animations a lenient parser can produce.
  */
 import { describe, it, expect } from 'vitest';
-import { clipDuration, frameAndProgressAt, frameAtTime, timeOfFrame } from './playback';
+import { clipDuration, frameAndProgressAt, frameAtTime, loopedTime, timeOfFrame } from './playback';
 import type { SpriteFramesAnimation } from './types';
 
 const make = (frames: number, fps: number, loop: boolean, durations?: number[]): SpriteFramesAnimation => ({
@@ -78,6 +78,21 @@ describe('clipDuration', () => {
 describe('frameAtTime at the end of a pass', () => {
   it('shows the last frame of a looping clip, where a play from the end starts', () => {
     expect(frameAtTime(make(3, 5, true), 0.6)).toBe(2);
+  });
+});
+
+describe('loopedTime', () => {
+  it('wraps a forward play past the end to the start', () => {
+    expect(loopedTime(1.25, 1, false)).toBeCloseTo(0.25);
+  });
+
+  it('wraps a backwards play past the start to the end', () => {
+    expect(loopedTime(-0.25, 1, true)).toBeCloseTo(0.75);
+  });
+
+  it('keeps a time at either end until the playhead moves past it', () => {
+    expect(loopedTime(1, 1, false)).toBe(1);
+    expect(loopedTime(0, 1, true)).toBe(0);
   });
 });
 

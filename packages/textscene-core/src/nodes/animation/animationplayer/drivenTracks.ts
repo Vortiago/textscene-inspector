@@ -15,15 +15,12 @@ import { boneTracksOf, sampleBonePoses, type BoneTrack, type BoneTrackSource } f
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
 
-/**
- * The non-transform properties the AnimationPlayer pushes through the AnimatedValue registry
- * (ADR-0016, ADR-0017), mapped to whether they interpolate: `frame` and `visible` are stepped (a
- * flipbook, a bool), `modulate` and `size` follow the `interp` of the track.
- */
+/** Pushed properties (ADR-0016, ADR-0017), by whether they follow the track's `interp`. */
 const VALUE_PUSH_PROPERTIES: Record<string, boolean> = {
   frame: false,
   visible: false,
   modulate: true,
+  self_modulate: true,
   size: true,
 };
 
