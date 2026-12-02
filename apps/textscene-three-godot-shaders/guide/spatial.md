@@ -5016,6 +5016,669 @@ void light() {
 | --- | --- |
 | <img src="showcase/spatial-lit-light-function-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-light-function-compatibility-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-screen-texture`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-shifted`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV + vec2(0.3, -0.2)).rgb * vec3(0.5, 1.0, 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-shifted-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-shifted-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-repeat`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, repeat_enable;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV * 1.5 + vec2(0.3)).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-repeat-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-repeat-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-clamped`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, repeat_disable;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV * 1.5 + vec2(0.3)).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-clamped-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-clamped-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-bias`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV, 2.5).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-bias-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-bias-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-lod`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV, 1.5 + SCREEN_UV.x * 3.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-lod-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-lod-nearest-mipmap`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_nearest_mipmap;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV, 1.5 + SCREEN_UV.x * 3.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-lod-nearest-mipmap-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-nearest-mipmap-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-lod-nearest`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_nearest;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV + vec2(0.003), 3.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-lod-nearest-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-nearest-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-lod-linear`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV * 0.25 + vec2(0.3), 3.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-lod-linear-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-linear-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-lod-large`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV, 20.0).rgb + textureLod(buffer, SCREEN_UV, -2.0).rgb * 0.3;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-lod-large-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-lod-large-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-grad`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 6.0, dFdy(SCREEN_UV) * 6.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-grad-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-grad-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-query-lod`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = vec3(textureQueryLod(buffer, SCREEN_UV * 6.0) / 4.0, 0.2);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-query-lod-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-query-lod-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 8.0) + vec3(vec2(textureSize(buffer, 3)) / 16.0, 0.0) * 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texel-fetch`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture;
+
+
+void fragment() {
+	ALBEDO = texelFetch(buffer, ivec2(FRAGCOORD.xy * 0.25), 2).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texel-fetch-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texel-fetch-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-gather`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(textureGather(buffer, SCREEN_UV, 0).xz, textureGather(buffer, SCREEN_UV, 2).w);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-gather-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-gather-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-in-function`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+vec3 blurred(sampler2D source, vec2 uv) {
+	return textureLod(source, uv, 2.0).rgb;
+}
+
+
+void fragment() {
+	ALBEDO = blurred(buffer, SCREEN_UV);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-in-function-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-in-function-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-vertex`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+varying vec3 tint;
+
+void vertex() {
+	tint = textureLod(buffer, UV, 4.0).rgb;
+}
+
+void fragment() {
+	ALBEDO = tint;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-vertex-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-vertex-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).r * 20.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture-linear`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+float linearDepth(float raw, vec2 uv, mat4 inverseProjection) {
+	vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, raw, 1.0);
+	return -view.z / view.w;
+}
+
+
+void fragment() {
+	ALBEDO = vec3(linearDepth(texture(buffer, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX) / 4.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-linear-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-linear-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture-behind`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+float linearDepth(float raw, vec2 uv, mat4 inverseProjection) {
+	vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, raw, 1.0);
+	return -view.z / view.w;
+}
+
+
+void fragment() {
+	float behind = linearDepth(texture(buffer, SCREEN_UV).r, SCREEN_UV, INV_PROJECTION_MATRIX);
+	ALBEDO = vec3(clamp(behind - (-VERTEX.z), 0.0, 1.0), 0.3, 0.5);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-behind-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-behind-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texel-fetch`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(texelFetch(buffer, ivec2(FRAGCOORD.xy), 0).r * 20.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texel-fetch-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texel-fetch-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture-gather`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+
+
+void fragment() {
+	ALBEDO = textureGather(buffer, SCREEN_UV + vec2(0.2, 0.0)).xyz * 20.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-gather-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-gather-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture-prepass`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, depth_prepass_alpha;
+
+uniform sampler2D buffer : hint_depth_texture;
+
+
+void fragment() {
+	float raw = texture(buffer, SCREEN_UV).r;
+	ALBEDO = vec3(raw * 20.0);
+	ALPHA = raw * 4.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-prepass-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-prepass-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-prepass`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded, depth_prepass_alpha;
+
+uniform sampler2D buffer : hint_screen_texture;
+
+
+void fragment() {
+	vec3 behind = texture(buffer, SCREEN_UV).rgb;
+	ALBEDO = behind.gbr;
+	ALPHA = 1.0 - behind.r;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-prepass-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-prepass-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texture`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture;
+
+
+void fragment() {
+	ALBEDO = texture(buffer, SCREEN_UV).xyz * 0.5 + 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texture-roughness`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).w);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-roughness-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-roughness-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texel-fetch`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture;
+
+
+void fragment() {
+	vec4 read = texelFetch(buffer, ivec2(FRAGCOORD.xy), 0);
+	ALBEDO = vec3(read.xy * 0.5 + 0.5, read.w);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texel-fetch-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texel-fetch-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texture-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-light`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+void fragment() {
+	ALBEDO = vec3(0.3);
+}
+
+void light() {
+	DIFFUSE_LIGHT += textureLod(buffer, SCREEN_UV, 2.0).rgb * ATTENUATION * LIGHT_COLOR / PI;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-light-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-light-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-msaa`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap;
+
+
+void fragment() {
+	ALBEDO = textureLod(buffer, SCREEN_UV, 1.0).rgb;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-msaa-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-msaa-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-depth-texture-msaa`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture;
+
+
+void fragment() {
+	ALBEDO = vec3(texture(buffer, SCREEN_UV).r * 20.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-msaa-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-msaa-three.png" width="256" alt="Transpilation"> |
+
 ## Render mode `unshaded`
 
 `unshaded` defines `MODE_UNSHADED`, so the template writes `ALBEDO` and `ALPHA` to the frame with no light or ambient light (`scene_forward_clustered.glsl:2978-2981`). The fog still mixes in after it (`scene_forward_clustered.glsl:2987-2989`).
