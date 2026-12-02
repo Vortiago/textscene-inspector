@@ -23,6 +23,7 @@ import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
+import { hasTexelImages, texelPasses, type TexelTarget } from './texelPasses.js';
 import {
   beforeBarrier,
   dependsOnGroup,
@@ -46,7 +47,8 @@ export type ComputeTarget =
   | { readonly kind: 'image'; readonly name: string }
   | { readonly kind: 'shared'; readonly array: SharedArray }
   | { readonly kind: 'scatter'; readonly images: readonly string[]; readonly ordinal: number }
-  | ElementTarget;
+  | ElementTarget
+  | TexelTarget;
 
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
 export interface ComputePass {
@@ -70,6 +72,8 @@ export function computePasses(stage: TemplateStageNode): ComputePass[] {
     const { target, main } = elementMain(stage, source, buffer);
     return [{ target, stage: withMain(stage, main), groupSize }];
   }
+  if (hasTexelImages(stage, source))
+    return texelPasses(stage, source).map((pass) => ({ ...pass, groupSize }));
   const main = lowerFunction(source);
   const arrays = sharedArraysOf(stage);
   const fills = arrays.map((array): ComputePass => ({
