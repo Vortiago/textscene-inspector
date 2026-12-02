@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import { UniformNode, type Node, type TextureNode } from 'three/webgpu';
 import { lastLevelOf, levelsOf } from '../uniforms/textureLevels.js';
 import { cubeFaceOf, type CubeFace } from './cubeFaces.js';
-import { SizeNode } from './textureSize.js';
+import { isWindowed, SizeNode } from './textureSize.js';
 import { textureKindOf } from './types.js';
 import { untyped } from './compositeParts.js';
 import { perObject } from '../pipeline/perObject.js';
@@ -34,11 +34,15 @@ function factNodeOf(textureNode: TextureNode, fact: TextureFact): TextureFactNod
 }
 
 /** `textureQueryLevels`: GLSL ES 3.0 has no such function, so a uniform holds the count. */
-export const levelCountOf = (textureNode: TextureNode): UniformNode<'int', number> =>
-  factNodeOf(textureNode, levelsOf);
+export const levelCountOf = (textureNode: TextureNode): Node =>
+  isWindowed(textureNode)
+    ? textureNode.windowLevelCount()
+    : (factNodeOf(textureNode, levelsOf) as unknown as Node);
 
 const sizeOf = (textureNode: TextureNode, type: string): Node =>
-  new SizeNode(textureNode, TSL.int(0) as never, type) as unknown as Node;
+  isWindowed(textureNode)
+    ? textureNode.windowSize(TSL.int(0) as unknown as Node)
+    : (new SizeNode(textureNode, TSL.int(0) as never, type) as unknown as Node);
 
 /** The derivatives of a cube's face coordinate by the quotient rule of Vulkan's cube transform. */
 function faceDerivatives(face: CubeFace, direction: Node, changes: readonly Node[]): readonly Node[] {
@@ -91,7 +95,9 @@ const levelOfTexelDerivatives = ([dx, dy]: readonly Node[]): Node => {
 
 /** The last level a texture node's sampler reads, as a float uniform. */
 export const lastLevelNodeOf = (textureNode: TextureNode): Node =>
-  TSL.float(untyped(factNodeOf(textureNode, lastLevelOf))) as unknown as Node;
+  isWindowed(textureNode)
+    ? textureNode.lastReadLevel()
+    : (TSL.float(untyped(factNodeOf(textureNode, lastLevelOf))) as unknown as Node);
 
 /** The unclamped level of detail on `face` of `size` texels, from the derivatives of the direction. */
 export const cubeLevelOf = (face: CubeFace, size: Node, direction: Node, changes: readonly Node[]) =>

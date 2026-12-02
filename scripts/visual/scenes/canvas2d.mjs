@@ -580,6 +580,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-group-shader-texel-fetch', file: 'unit-canvas-group-shader-texel-fetch.tscn', mode: '2d' },
   // The one variable: a `textureGather` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
   { name: 'canvas-group-shader-gather', file: 'unit-canvas-group-shader-gather.tscn', mode: '2d' },
+  // The variables: textureSize, textureQueryLevels and textureQueryLod. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-queries', file: 'unit-canvas-group-shader-queries.tscn', mode: '2d' },
   // A group in a group. Godot 4.6.3 `--mode 2d`: (125,125) rgb(166,102,102), (175,175) rgb(102,102,166),
   // and (240,110) rgb(121,121,121) inside the inner rect.
   { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn', mode: '2d' },

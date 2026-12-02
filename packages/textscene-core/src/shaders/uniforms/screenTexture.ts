@@ -2,8 +2,12 @@ import type { Texture } from 'three';
 import {
   clamp,
   element,
+  float,
   floor,
+  int,
   ivec2,
+  log2,
+  max,
   mix,
   mod,
   nodeObject,
@@ -31,6 +35,8 @@ interface ScreenPlace {
 export interface ScreenSampling {
   readonly isNearest: boolean;
   readonly repeats: boolean;
+  /** A mipmap filter: Godot's sampler then reads past level 0 (`material_storage.cpp:2475`). */
+  readonly readsLevels: boolean;
 }
 
 /** A buffer has no mip levels, so a mipmap filter reads level 0 with its base filter. */
@@ -38,6 +44,7 @@ function screenSamplingOf(settings: SamplerSettings): ScreenSampling {
   return {
     isNearest: settings.filter.startsWith('filter_nearest'),
     repeats: settings.repeat === 'repeat_enable',
+    readsLevels: settings.filter.includes('mipmap'),
   };
 }
 
@@ -48,7 +55,7 @@ interface PropertyReader {
 
 class ScreenTextureNode extends TextureNode {
   place: ScreenPlace | null = null;
-  sampling: ScreenSampling = { isNearest: true, repeats: false };
+  sampling: ScreenSampling = { isNearest: true, repeats: false, readsLevels: false };
   /** A tap reads one texel at its centre, so the buffer's nearest filter returns it unchanged. */
   isTap = false;
 
@@ -94,6 +101,19 @@ class ScreenTextureNode extends TextureNode {
     if (!base.place) return size;
     const inTarget = base.place.inTarget as unknown as Vec4;
     return ivec2(round(vec2(size as unknown as Vec2).mul(inTarget.zw))) as unknown as Node;
+  }
+
+  /** The levels of Godot's back buffer (`texture_storage.cpp:3669`). */
+  windowLevelCount(): Node {
+    const size = vec2(this.windowSize(int(0) as unknown as Node) as unknown as Vec2);
+    // Godot counts the halvings down to 1x1, not the levels with the base (`image.cpp:2863`).
+    return int(max(floor(log2(max(size.x, size.y))), 1)) as unknown as Node;
+  }
+
+  /** The last level the uniform's sampler reads. */
+  lastReadLevel(): Node {
+    if (!(this.getBase() as ScreenTextureNode).sampling.readsLevels) return float(0) as unknown as Node;
+    return float(this.windowLevelCount() as never).sub(1) as unknown as Node;
   }
 
   /** A `texelFetch` coordinate, in the viewport's texels, as the target's texel. */
