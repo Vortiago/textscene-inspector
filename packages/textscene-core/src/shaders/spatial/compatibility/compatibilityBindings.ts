@@ -15,7 +15,7 @@ import {
 } from './compatibilityRadiance.js';
 import { compatibilityFrame, shadowedSunsOf, type CompatibilityFrame } from './compatibilityFrame.js';
 import { isNonUniformScale, NON_UNIFORM_SCALE } from '../instanceData.js';
-import type { SpatialScene } from '../spatialBindings.js';
+import { bindBackBuffers, type SpatialScene } from '../spatialBindings.js';
 import type { SpecialisedRender } from '../packedSpecialisation.js';
 import { SCENE_DATA } from '../sceneDataBlock.js';
 import type { SpatialOptions, TranspiledSpatial } from '../transpileSpatial.js';
@@ -174,6 +174,7 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
   writeBindings(COMPATIBILITY_SKY_BINDINGS, spatial.uniforms, frame);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   bindRadianceMap(spatial.textures, scene);
+  bindBackBuffers(spatial, scene.backBuffers);
 }
 
 /** Writes the light passes and fog a Compatibility program folds, before three keys it. */

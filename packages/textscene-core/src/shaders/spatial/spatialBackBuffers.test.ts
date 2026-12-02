@@ -41,6 +41,23 @@ describe('a spatial uniform of a back buffer hint', () => {
 
     expect(bufferNodeOf(spatial).value).toBe(texture);
   });
+
+  it('reads the screen buffer of the frame in Compatibility', () => {
+    const spatial = transpileSpatial(readingWith('hint_screen_texture'), {
+      renderingMethod: 'gl_compatibility',
+    });
+    const texture = new THREE.Texture();
+
+    bind(spatial, { color: texture, depth: null, normalRoughness: null });
+
+    expect(bufferNodeOf(spatial).value).toBe(texture);
+  });
+
+  it.each(['mobile', 'gl_compatibility'])('is refused for the normal-roughness buffer in %s', (method) => {
+    expect(() =>
+      transpileSpatial(readingWith('hint_normal_roughness_texture'), { renderingMethod: method })
+    ).toThrow();
+  });
 });
 
 describe('a spatial back buffer the frame holds none of', () => {

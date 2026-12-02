@@ -67,7 +67,11 @@ const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BackBufferTextures>>
   hint_normal_roughness_texture: 'normalRoughness',
 };
 
-function bindBackBuffers(spatial: TranspiledSpatial, buffers: BackBufferTextures = NO_BACK_BUFFERS): void {
+/** Binds each back buffer uniform of `spatial` to the frame's copy, or Godot's default for none. */
+export function bindBackBuffers(
+  spatial: TranspiledSpatial,
+  buffers: BackBufferTextures = NO_BACK_BUFFERS
+): void {
   for (const parameter of spatial.parameters.values())
     if (parameter instanceof BackBufferBinding) parameter.bind(buffers[BACK_BUFFER_OF[parameter.hint]]);
 }

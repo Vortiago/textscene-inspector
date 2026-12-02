@@ -58,7 +58,7 @@ interface BuffersRead {
 // eslint-disable-next-line no-restricted-syntax -- `setBuffersRead` writes it, so no read builds a value and perObject does not fit.
 const buffersReadBy = new WeakMap<THREE.Material, BuffersRead>();
 
-/** Written only by `setBuffersRead`, and lowered as each reader is disposed. */
+/** Written only by `setBuffersRead`: the entries of `buffersReadBy`, so a second dispose lowers nothing. */
 let readerCount = 0;
 
 /** Records the back buffers `material`'s shader reads: Godot's `uses_screen_texture` and its kin. */
@@ -66,7 +66,10 @@ export function setBuffersRead(material: THREE.Material, read: BuffersRead): voi
   if (read.hints.size === 0 || buffersReadBy.has(material)) return;
   buffersReadBy.set(material, read);
   readerCount++;
-  material.addEventListener('dispose', () => readerCount--);
+  material.addEventListener('dispose', function forget() {
+    material.removeEventListener('dispose', forget);
+    if (buffersReadBy.delete(material)) readerCount--;
+  });
 }
 
 const NONE_READ: BuffersRead = { hints: new Set(), sampler: PLAIN_SAMPLER };

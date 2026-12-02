@@ -106,7 +106,7 @@ const QUERIES: Readonly<Record<string, (texture: TextureNode, operand: Node, row
       if (isArrayLayerRead(texture, row.returns!)) return arrayLayerSize(texture, level);
       return new SizeNode(texture, level, row.returns!) as unknown as Node;
     },
-    textureQueryLevels: (texture) => levelCountOf(texture) as unknown as Node,
+    textureQueryLevels: (texture) => levelCountOf(texture),
     textureQueryLod: (texture, coordinate, row) => levelOfDetail(row.args![0]!, texture, coordinate),
   };
 
