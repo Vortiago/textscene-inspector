@@ -3,7 +3,18 @@ import { join } from 'node:path';
 import { preview } from 'vite';
 import { launchSwiftShaderBrowser } from '../../../scripts/showcase/browser.mjs';
 import { attachDiagnostics, loggedErrors, previewPort } from '../../../scripts/visual/previewServer.mjs';
-import { countPixels, gameState, holdKeys, isGate, isGlow, isPlaying, walkTo } from './drive.mjs';
+import {
+  captureWindow,
+  countPixels,
+  gameState,
+  holdKeys,
+  isGate,
+  isGlow,
+  isPlaying,
+  resizeGame,
+  setFirefliesPlaying,
+  walkTo,
+} from './drive.mjs';
 
 /* global window */ // The `page.waitForFunction` callback runs in the browser.
 
@@ -57,6 +68,33 @@ async function checkPulse(page) {
     Math.max(...glow) - Math.min(...glow) > 50,
     `expected the firefly's pulse to grow and shrink its glow, got ${glow}`
   );
+}
+
+/** The element sizes the view draws the window into: smaller, wider and taller than the page's. */
+const GAME_ELEMENT = { width: 640, height: 360 };
+const RESIZED_ELEMENTS = [
+  { width: 320, height: 180 },
+  { width: 1000, height: 400 },
+  { width: 400, height: 600 },
+];
+
+async function checkResize(page) {
+  await setFirefliesPlaying(page, false);
+  const windowImage = await captureWindow(page);
+  const shown = await page.locator('#game').screenshot();
+  for (const size of RESIZED_ELEMENTS) {
+    await resizeGame(page, size);
+    check(
+      (await captureWindow(page)) === windowImage,
+      `expected the same window image at ${JSON.stringify(size)}`
+    );
+  }
+  await resizeGame(page, GAME_ELEMENT);
+  check(
+    Buffer.compare(await page.locator('#game').screenshot(), shown) === 0,
+    'expected the frame after a live resize back to match the frame before it'
+  );
+  await setFirefliesPlaying(page, true);
 }
 
 async function checkCollect(page) {
@@ -114,7 +152,7 @@ async function main() {
     const diagnostics = attachDiagnostics(page);
     await page.goto(`http://localhost:${port}/`);
     await page.waitForFunction(() => window.glowGarden, null, { timeout: START_TIMEOUT_MS });
-    for (const step of [checkPulse, checkMove, checkCollect, checkSwitch]) await step(page);
+    for (const step of [checkPulse, checkResize, checkMove, checkCollect, checkSwitch]) await step(page);
     for (const error of loggedErrors(diagnostics)) failures.push(`the page logged: ${error}`);
   } finally {
     await browser.close();
@@ -125,7 +163,7 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('[glow-garden] PASSED: move, walk and pulse animations, collect, gate and scene switch');
+  console.log('[glow-garden] PASSED: pulse, resize, move, walk, collect, gate and scene switch');
 }
 
 await main();

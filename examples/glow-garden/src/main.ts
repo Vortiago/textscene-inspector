@@ -9,7 +9,7 @@ const LEVELS = ['res://level_1.tscn', 'res://level_2.tscn'];
 declare global {
   interface Window {
     /** What the end-to-end test reads of the running game. */
-    glowGarden?: { state(): GameState; scene(): Scene };
+    glowGarden?: { state(): GameState; scene(): Scene; capture(): Promise<Blob> };
   }
 }
 
@@ -28,4 +28,11 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-window.glowGarden = { state: () => game.state(), scene: () => game.scene };
+window.glowGarden = {
+  state: () => game.state(),
+  scene: () => game.scene,
+  capture: async () => {
+    await view.settled;
+    return view.captureImage();
+  },
+};

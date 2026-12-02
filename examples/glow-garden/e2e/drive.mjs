@@ -1,6 +1,6 @@
 import { PNG } from 'pngjs';
 
-/* global window */ // The `page.evaluate` callbacks run in the browser.
+/* global document, window */ // The `page.evaluate` callbacks run in the browser.
 
 /** The view draws the 320 x 180 window at 2x into the 640 x 360 element at the page's corner. */
 const SCALE = 2;
@@ -14,6 +14,40 @@ export function gameState(page) {
 export function isPlaying(page, path) {
   return page.evaluate((nodePath) => window.glowGarden.scene().getNode(nodePath).call('is_playing'), path);
 }
+
+/** `play` or `pause` on every firefly of the level, so frames hold still while a check compares them. */
+export function setFirefliesPlaying(page, isPlaying) {
+  return page.evaluate(
+    async (method) => {
+      const fireflies = window.glowGarden.scene().getNode('Fireflies').getChildren();
+      await Promise.all(fireflies.map((firefly) => firefly.getNode('AnimationPlayer').call(method)));
+    },
+    isPlaying ? 'play' : 'pause'
+  );
+}
+
+/** The game window as `captureImage` gives it, as base64. */
+export function captureWindow(page) {
+  return page.evaluate(async () => {
+    const bytes = new Uint8Array(await (await window.glowGarden.capture()).arrayBuffer());
+    let text = '';
+    for (const byte of bytes) text += String.fromCharCode(byte);
+    return window.btoa(text);
+  });
+}
+
+/** Resizes the element the view fills, and waits for the view to settle at that size. */
+export async function resizeGame(page, { width, height }) {
+  await page.evaluate(
+    ({ w, h }) => Object.assign(document.getElementById('game').style, { width: `${w}px`, height: `${h}px` }),
+    { w: width, h: height }
+  );
+  await page.waitForTimeout(RESIZE_SETTLE_MS);
+  await captureWindow(page);
+}
+
+/** A resize reaches the view on the next observer callback and frame. */
+const RESIZE_SETTLE_MS = 500;
 
 /** Presses the keys toward `target` until the keeper stands on it or leaves the level. */
 export async function walkTo(page, target) {
