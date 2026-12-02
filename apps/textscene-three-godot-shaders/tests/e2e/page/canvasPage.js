@@ -5,7 +5,7 @@ import {
   attributesVariant,
   bindCanvasLightsEachDraw,
   CANVAS_VARIANTS,
-  CanvasLightsBlock,
+  CanvasLightsTexture,
   CanvasTextureBinding,
   DEFAULT_CANVAS_SHADER,
   directionalLightRow,
@@ -224,7 +224,7 @@ class SceneLights {
     if (textures.size > 1)
       throw new Error(`expected one texture for every point light, got ${textures.size}`);
     this.atlas = points.length > 0 ? lightAtlas(points[0].texture) : null;
-    this.block = new CanvasLightsBlock();
+    this.texture = new CanvasLightsTexture();
     // The atlas orders its rows as the previewer does: point lights, then directional ones.
     const shadowedLights = [...points, ...directionals].filter(({ shadow }) => shadow);
     this.shadows = drawShadows(displayRenderer, {
@@ -239,7 +239,7 @@ class SceneLights {
     const rows = [...directionals, ...points].map((light) =>
       lightRow(light, canvasTransform, this.atlas, shadowRowOf.get(light) ?? null)
     );
-    this.frame = this.block.write(rows, directionals.length, this.shadows.read);
+    this.frame = this.texture.write(rows, directionals.length, this.shadows.read);
     const ordinals = points.map((_, index) => directionals.length + index);
     const shadowMasked = new Set(ordinals.filter((_, index) => points[index].shadow));
     this.bits = itemLightBitsIn(this.frame, ordinals, shadowMasked);
@@ -248,6 +248,7 @@ class SceneLights {
   dispose() {
     this.shadows.dispose();
     this.atlas?.texture.dispose();
+    this.texture.texture.dispose();
   }
 }
 

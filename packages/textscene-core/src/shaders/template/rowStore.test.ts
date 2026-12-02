@@ -1,6 +1,8 @@
 import { vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import { DataTexture } from 'three';
+import { TextureNode } from 'three/webgpu';
+import { describe, expect, it, vi } from 'vitest';
 import { generatedFragmentShader } from '../generatedShader.testkit';
 import type { StructValue } from '../language/emitValue.js';
 import { ROW_TEXELS, RowStore, TEXEL_WORDS } from './rowStore.js';
@@ -60,6 +62,27 @@ describe('RowStore', () => {
     const draw = { renderId: 1, object: {} } as never;
     for (const fetch of fetches) (fetch as unknown as { update(frame: never): void }).update(draw);
     expect(reads).toBe(1);
+  });
+
+  it('points a clone of a fetch, as a material copy makes, at the texture a draw reads', () => {
+    const store = new RowStore();
+    const region = store.region();
+    const texture = new DataTexture();
+    store.readEachDraw(region, () => texture);
+    const copy = (store.fetch(region, 0 as never, 0 as never) as unknown as TextureNode).clone();
+    (copy as unknown as { update(frame: never): void }).update({ renderId: 1, object: {} } as never);
+    expect(copy.value).toBe(texture);
+  });
+
+  it('sets one texture a draw, however many fetches the programs hold', () => {
+    const store = new RowStore();
+    const region = store.region();
+    store.readEachDraw(region, () => new DataTexture());
+    const fetches = Array.from({ length: 50 }, (_, x) => store.fetch(region, x as never, 0 as never));
+    const sets = vi.spyOn(TextureNode.prototype, 'value', 'set');
+    (fetches[0] as unknown as { update(frame: never): void }).update({ renderId: 1, object: {} } as never);
+    expect(sets).toHaveBeenCalledTimes(1);
+    sets.mockRestore();
   });
 
   it('clears the words a shorter write leaves', () => {

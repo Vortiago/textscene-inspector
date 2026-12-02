@@ -25,8 +25,6 @@ import { devicePoints, sizesPoints, type DevicePoints } from '../template/device
 import { emitTemplateStage, programResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
 import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
-import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
-import { DEFAULT_CANVAS_LIGHTS } from './canvasLights.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import { TreeMemo } from '../template/treeMemo.js';
@@ -81,6 +79,9 @@ const CANVAS: ProgramTemplate = {
   memo: new TreeMemo(),
 };
 
+/** Every lit draw of a canvas reads one `light_array` texture, uploaded once a frame. */
+const SHARED_LIGHT_ARRAY: ReadonlySet<string> = new Set(['light_array']);
+
 /** One variant of a canvas item's material. */
 export interface CanvasDraw {
   readonly material: BoundNodeMaterial;
@@ -90,10 +91,8 @@ export interface CanvasDraw {
   readonly specialisations: ReadonlyMap<string, Specialisation>;
   /** The template's textures, by name. */
   readonly textures: ReadonlyMap<string, TextureNode>;
-  /** The template's storage buffers read from row textures, by instance name. */
+  /** The template's storage buffers, by instance name. */
   readonly buffers: ReadonlyMap<string, RowBlock>;
-  /** The template's storage buffers read from uniform blocks, by instance name: `light_array`. */
-  readonly uniformBlocks: ReadonlyMap<string, UniformBufferBlock>;
   /** Whether each point draws as two triangles, at the shader's `POINT_SIZE`: three's points are 1 px. */
   readonly emulatesPoints: boolean;
   /** The custom arrays the shader reads, which `CUSTOMn_USED` binds (`canvas.glsl:12-18`). */
@@ -122,8 +121,6 @@ export interface CanvasItemOptions extends ShaderOptions {
   readonly rows?: TargetRows;
   /** Whether the draw binds a screen texture, as a canvas group binds its buffer. */
   readonly bindsScreenTexture?: boolean;
-  /** The lights `light_array` holds, as the context's uniform blocks allow: see `canvasLightsPerRender`. */
-  readonly canvasLights?: number;
 }
 
 /** The material of `source`, a shader of `shader_type canvas_item`, preprocessed with `options`. */
@@ -144,7 +141,6 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     ...builtInUses(parsed.tree),
   };
   const rows = options.rows ?? 'flipped';
-  const lights = options.canvasLights ?? DEFAULT_CANVAS_LIGHTS;
   const draws = new Map<CanvasVariant, CanvasDraw>();
   // One for every variant: the screen textures are the item's, and each frame writes one value.
   const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
@@ -157,7 +153,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bind(texture)),
     draw(variant) {
       let draw = draws.get(variant);
-      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screenInTarget)));
+      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows }, screenInTarget)));
       return draw;
     },
   };
@@ -207,11 +203,10 @@ function builtInUses(shader: ShaderNode): Pick<ItemProgram, 'usesPointSize' | 'c
   };
 }
 
-/** The variant a draw links, the rows of the target it draws to, and the lights one render holds. */
+/** The variant a draw links, and the rows of the target it draws to. */
 interface DrawTarget {
   readonly variant: CanvasVariant;
   readonly rows: TargetRows;
-  readonly lights: number;
 }
 
 /** A variant, its device points at the shader's size or null for three's, and the POINT_SIZE use. */
@@ -229,15 +224,12 @@ function canvasDraw(
   screenInTarget: UniformNode<'vec4', THREE.Vector4>
 ): CanvasDraw {
   const emulatesPoints = usesPointSize && writesPointSize(target.variant);
-  // Every lit draw of a canvas layer binds one `light_array` buffer, uploaded once a render.
-  const resources = programResources({
-    buffersApart: { uniformBlocks: new Map([['light_array', target.lights]]) },
-  });
+  const resources = programResources({ buffersApart: { textures: SHARED_LIGHT_ARRAY } });
   const viewportInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
   material.codeKey = codeKeyOf(
-    `${target.variant}|${target.rows}|${emulatesPoints}|${target.lights}|${codeHash}`,
+    `${target.variant}|${target.rows}|${emulatesPoints}|${codeHash}`,
     resources.textures,
     program
   );
@@ -271,7 +263,6 @@ function canvasDraw(
     specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
-    uniformBlocks: resources.buffers.uniformBlocksByName,
     viewportInTarget,
     screenInTarget,
   };

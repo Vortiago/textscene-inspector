@@ -1,10 +1,10 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { BlockWords } from '../uniforms/uniformBlock.js';
 import { transform2DXform, TRANSFORM2D_IDENTITY } from '../../godot/math/transform2d';
 import { Light2DBlendMode, Light2DShadowFilter } from '../../godot/scene/light2d';
 import {
   type CanvasLightRow,
-  CanvasLightsBlock,
+  CanvasLightsTexture,
   directionalLightRow,
   itemLightBitsIn,
   lightShadowRow,
@@ -80,7 +80,7 @@ describe('directionalLightRow', () => {
 
 /** The `light_array` words a frame of `rows` writes. */
 function lightArrayWords(rows: readonly CanvasLightRow[]): Uint32Array {
-  return new CanvasLightsBlock(256).write(rows, 0, NO_ATLAS).words;
+  return new CanvasLightsTexture().write(rows, 0, NO_ATLAS).words;
 }
 
 describe('the light_array words', () => {
@@ -143,7 +143,7 @@ describe('itemLightBitsIn', () => {
       [2, 2],
       [7, 3],
     ]),
-    block: new BlockWords(0),
+    texture: new THREE.DataTexture(),
     shadowAtlas: NO_ATLAS,
   };
 
@@ -201,11 +201,11 @@ describe('itemLightBitsIn', () => {
   });
 });
 
-describe('CanvasLightsBlock', () => {
+describe('CanvasLightsTexture', () => {
   const rows = [directionalLightRow({ ...LIGHT, onScreen: TRANSFORM2D_IDENTITY }), pointLightRow(LIGHT)];
 
   it('indexes each row by its ordinal, directional rows first', () => {
-    const frame = new CanvasLightsBlock(2).write(rows, 1, NO_ATLAS, [9, 4]);
+    const frame = new CanvasLightsTexture().write(rows, 1, NO_ATLAS, [9, 4]);
 
     expect([frame.directionalCount, [...frame.indexOf]]).toEqual([
       1,
@@ -217,28 +217,22 @@ describe('CanvasLightsBlock', () => {
   });
 
   it('indexes each row by its place when it is given no ordinals', () => {
-    expect([...new CanvasLightsBlock(2).write(rows, 1, NO_ATLAS).indexOf.keys()]).toEqual([0, 1]);
+    expect([...new CanvasLightsTexture().write(rows, 1, NO_ATLAS).indexOf.keys()]).toEqual([0, 1]);
   });
 
   it('refuses ordinals that do not match the rows one to one', () => {
-    expect(() => new CanvasLightsBlock(2).write(rows, 1, NO_ATLAS, [9])).toThrow(
+    expect(() => new CanvasLightsTexture().write(rows, 1, NO_ATLAS, [9])).toThrow(
       'expected an ordinal for each of 2 rows, got 1'
     );
   });
 
-  it('writes the rows into the block every lit draw binds, a new version at each write', () => {
-    const lights = new CanvasLightsBlock(2);
-    const first = lights.write(rows, 1, NO_ATLAS);
-    const second = lights.write(rows, 1, NO_ATLAS);
+  it('writes the rows into the texture every lit draw reads', () => {
+    const lights = new CanvasLightsTexture();
+    const frame = lights.write(rows, 1, NO_ATLAS);
 
     expect([
-      second.block === first.block,
-      second.block.version > 0,
-      [...second.block.words.subarray(0, second.words.length)],
-    ]).toEqual([true, true, [...second.words]]);
-  });
-
-  it('holds 32 words a light, the size of a light in the uniform block', () => {
-    expect(new CanvasLightsBlock(3).write([], 0, NO_ATLAS).block.words.length).toBe(96);
+      frame.texture,
+      [...(frame.texture.image.data as Uint32Array).subarray(0, frame.words.length)],
+    ]).toEqual([lights.texture, [...frame.words]]);
   });
 });

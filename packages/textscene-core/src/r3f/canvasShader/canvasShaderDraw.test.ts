@@ -18,6 +18,7 @@ import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
+import type { RowBlock } from '../../shaders/template/rowBlock';
 import type { CanvasVariant } from '../../shaders/canvas/transpileCanvas';
 import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
@@ -35,13 +36,9 @@ function itemOf(code = VALID) {
   return compiled.item;
 }
 
-/** A context whose uniform blocks hold 64 KiB, so a render takes Godot's 256 lights. */
-const context = { MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 65_536 };
-
 const gl = {
   getRenderTarget: () => null,
   getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
-  getContext: () => context,
   info: { render: { frame: 0 } },
 } as unknown as THREE.WebGLRenderer;
 
@@ -434,21 +431,22 @@ describe('canvasShaderDraw lighting', () => {
   // The node handler counts one render for each draw, so each draw here takes the next.
   let renderId = 0;
 
-  /** Runs the light hook of `draw`'s `variant` as one render draws it, and answers the words it binds. */
+  /** Runs the light hook of `draw`'s `variant` as one render draws it. */
   function render(
     item: ReturnType<typeof itemOf>,
     draw: ReturnType<typeof drawOf>,
     variant: CanvasVariant = 'quad'
   ) {
-    const block = item.draw(variant).uniformBlocks.get('light_array')!;
+    const block = item.draw(variant).buffers.get('light_array') as RowBlock;
     const camera = new THREE.OrthographicCamera();
-    return block.node.wordsOf({
+    block['store'].node.update({
       renderer: {},
       renderId: ++renderId,
       frameId: 1,
       object: draw.object,
       camera,
     } as never);
+    return block;
   }
 
   const lightingBit = (item: ReturnType<typeof itemOf>) =>
@@ -579,9 +577,10 @@ describe('canvasShaderDraw lighting', () => {
     const draw = drawOf([RECT_COMMAND], item);
     draw.setLighting(lightingOf());
 
-    const words = render(item, draw)!;
+    const block = render(item, draw);
 
-    const data = new Float32Array(words.words.buffer);
+    const texture = block['store'].node.value as THREE.DataTexture;
+    const data = new Float32Array((texture.image as { data: Uint32Array }).data.buffer);
     const color = Array.from(data.slice(16, 20));
     const count = (item.draw('quad').uniforms.get('canvas_data.directional_light_count') as { value: number })
       .value;

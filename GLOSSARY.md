@@ -127,7 +127,6 @@ _Avoid_: "texture view" for it, which is the classic path's clone.
 
 **Uniform block node** (`shaders/uniforms/uniformBlock.ts`):
 A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0100).
-The canvas `light_array` is one.
 
 **Mipmap bias** (`r3f/materials/godotMipmapBias.ts`):
 The offset a viewport adds to the mip level that each of its 3D material samplers picks: the project's `texture_mipmap_bias`, or a SubViewport's own.

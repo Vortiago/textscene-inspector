@@ -28,14 +28,12 @@ export interface RowRegion {
 /** The words a draw of `object` writes, or null to leave the last ones. */
 export type DrawWords = (object: THREE.Object3D, frame: NodeFrame) => Uint32Array | null;
 
-/** Each fetch is a clone, which keeps the class, the shared writes and the family of clones. */
+/** Each fetch is a clone that keeps the class and the shared writes, and reads the store node's texture. */
 class RowsNode extends TextureNode {
   override updateType = NodeUpdateType.OBJECT;
   /** Written only by `RowStore.writeEachDraw` and `readEachDraw`, once for each region a draw writes. */
   drawWrites: ((frame: NodeFrame) => void)[] = [];
-  /** The node and each clone of it: `RowStore.readEachDraw` points every one at the texture a draw reads. */
-  family: RowsNode[] = [this];
-  /** Shared by the family: the draw whose writes have run. */
+  /** Shared by the clones: the draw whose writes have run. */
   written = { renderId: Number.NaN };
 
   // Rows are stored top-down, never flipped: a fetch carries no flip branch (r187 `TextureNode.js:412`).
@@ -54,9 +52,9 @@ class RowsNode extends TextureNode {
   override clone(): this {
     const node = super.clone();
     node.drawWrites = this.drawWrites;
-    node.family = this.family;
     node.written = this.written;
-    this.family.push(node);
+    // three's clone drops the reference (r187 `TextureNode.js:1026-1038`), so each would hold a texture.
+    node.referenceNode = this.referenceNode ?? this;
     return node;
   }
 }
@@ -127,7 +125,7 @@ export class RowStore {
       );
     this.node.drawWrites.push((frame) => {
       const texture = textureOf(frame) ?? this.texture;
-      for (const node of this.node.family) node.value = texture;
+      this.node.value = texture;
     });
   }
 
