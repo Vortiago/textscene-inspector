@@ -54,6 +54,7 @@ const typeChecks = (...dirs) => {
 };
 
 const EXPORT_SCAN = 'pnpm exec vitest run scripts/testOnlyExports.test.mjs';
+const WEB_BUILD_TEST = 'scripts/visual/preview/webBuild.test.mjs';
 
 const ENGINE_TESTS = 'pnpm test:godot-ref';
 
@@ -103,6 +104,20 @@ describe('planChecks', () => {
   it('leaves the scan out for a change outside the source of core (edge case)', () => {
     expect(plan(['apps/textscene-web/src/App.tsx'])).not.toContain(EXPORT_SCAN);
     expect(plan(['packages/textscene-core/README.md'])).not.toContain(EXPORT_SCAN);
+  });
+
+  it.each(['scripts/visual/preview/paths.mjs', 'scripts/newestMtime.mjs', 'scripts/repoRoot.mjs'])(
+    'runs the web build test for a change to %s',
+    (path) => {
+      expect(plan([path])).toContain(`pnpm exec vitest run ${WEB_BUILD_TEST}`);
+    }
+  );
+
+  it('runs the web build test once when the guard and an import both change', () => {
+    const guard = 'scripts/visual/preview/webBuild.mjs';
+    const changed = [guard, 'scripts/newestMtime.mjs'];
+    const testsBeside = (path) => (path === guard ? [WEB_BUILD_TEST] : []);
+    expect(plan(changed, [], undefined, testsBeside).at(-1)).toBe(`pnpm exec vitest run ${WEB_BUILD_TEST}`);
   });
 
   it('runs nothing for files no check reads', () => {
