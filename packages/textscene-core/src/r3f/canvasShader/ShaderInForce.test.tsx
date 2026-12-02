@@ -1,11 +1,13 @@
+import { useLayoutEffect } from 'react';
 import { render } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CLIP_CHILDREN_SHADER } from '../../shaders/canvas/defaultCanvasShader';
 import { ClipMaskProvider } from '../canvasGroup/ClipMaskContext';
 import { createClipMasking, type ClipMask } from '../canvasGroup/clipMask';
+import { TemplateDrawClaimProvider, useTemplateDrawClaim } from '../components/LitCanvasItemPixels';
 import { ShaderInForce } from './ShaderInForce';
 
 const shaderNamed = (file: string): ShaderText => ({ code: file, file, parameters: {}, textures: {} });
@@ -35,10 +37,22 @@ describe('ShaderInForce', () => {
 
 const BUFFER = new THREE.Texture();
 
+/** The shader a draw refuses, which then draws nothing and claims no pixels. */
+const REFUSED = shaderNamed('refused');
+
+/** A draw that claims the item's pixels, as a compiled slot does, unless its shader is refused. */
+function ClaimingDraw({ name, isRefused }: { name: string; isRefused: boolean }) {
+  const claim = useTemplateDrawClaim();
+  useLayoutEffect(() => (isRefused ? undefined : claim?.()), [claim, isRefused]);
+  return isRefused ? null : <mesh name={name} />;
+}
+
 /** A mesh named for the shader it draws, and `+screen` where it reads the mask's buffer. */
 function drawOf(shader: ShaderText, screenTexture?: THREE.Texture) {
   const name = shader.code === CLIP_CHILDREN_SHADER ? 'clip' : shader.file;
-  return <mesh name={screenTexture === BUFFER ? `${name}+screen` : name} />;
+  return (
+    <ClaimingDraw name={screenTexture === BUFFER ? `${name}+screen` : name} isRefused={shader === REFUSED} />
+  );
 }
 
 /** The names of the meshes an owner under `mask` draws, each with whether it shows. */
@@ -124,6 +138,21 @@ describe('ShaderInForce under a clip_children mask', () => {
     mask.startMasking();
 
     expect(shown()).toEqual({ own: false, 'clip+screen': true });
+  });
+
+  it('leaves the claim of the pixels to the own side, so its classic fallback keeps its lights', async () => {
+    const claim = vi.fn(() => () => {});
+    await ReactThreeTestRenderer.create(
+      <TemplateDrawClaimProvider value={claim}>
+        <ClipMaskProvider value={createClipMasking().maskOf('clipAndDraw', BUFFER)}>
+          <ShaderInForce shader={REFUSED} materialShader={null} hasMaterial={false} fallback={null}>
+            {drawOf}
+          </ShaderInForce>
+        </ClipMaskProvider>
+      </TemplateDrawClaimProvider>
+    );
+
+    expect(claim).not.toHaveBeenCalled();
   });
 
   it('leaves an owner with no shader in force to its classic pixels, which take the mask themselves', async () => {

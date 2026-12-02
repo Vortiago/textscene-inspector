@@ -3,6 +3,7 @@ import type * as THREE from 'three';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CLIP_CHILDREN } from './defaultShaders';
 import { useClipMask } from '../canvasGroup/ClipMaskContext';
+import { TemplateDrawClaimProvider } from '../components/LitCanvasItemPixels';
 import type { ClipMask } from '../canvasGroup/clipMask';
 
 interface ShaderInForceProps {
@@ -36,7 +37,10 @@ export function ShaderInForce({
         {children(inForce)}
       </MaskSide>
       <MaskSide mask={mask} isMask>
-        {children(maskShaderOf(mask, inForce, hasMaterial), mask.buffer)}
+        {/* Only the own side claims the pixels: while it falls back, the classic pixels keep their lights. */}
+        <TemplateDrawClaimProvider value={null}>
+          {children(maskShaderOf(mask, inForce, hasMaterial), mask.buffer)}
+        </TemplateDrawClaimProvider>
       </MaskSide>
     </>
   );

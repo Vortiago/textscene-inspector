@@ -4,11 +4,11 @@
  */
 
 import { nodeComponentRegistry } from '../../../../r3f/NodeComponentRegistry';
-import { Node2D } from '../../../base/node2d/Component';
+import { GPUParticles2D } from './Component';
 
 nodeComponentRegistry.register({
   typeName: 'GPUParticles2D',
-  Component: Node2D,
+  Component: GPUParticles2D,
   canvasItem: true,
   renderIntent: 'pending',
 });

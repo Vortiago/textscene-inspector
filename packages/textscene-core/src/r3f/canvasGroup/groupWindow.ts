@@ -36,54 +36,65 @@ export interface DrawStep extends KeySpan {
   admits(key: number): boolean;
 }
 
-/**
- * The draws, in turn, of the keys of `[from, to)` that `accept` admits. A clipping owner that draws
- * nothing has no group, so Godot draws its `show_behind_parent` children before the others
- * (`renderer_canvas_cull.cpp:477-490`), which the keys, in child order, do not give. Each such owner
- * in `inert` draws its behind spans first, where its window starts.
- */
+/** A clipping owner with no group, as `drawOrderOf` orders its keys. */
+export interface InertOwner {
+  readonly window: CanvasGroupWindow;
+  /** The keys of its `show_behind_parent` children. */
+  readonly behind: readonly KeySpan[];
+  /** Whether child canvas items draw at its own key, as a TileMapLayer's quadrants do. */
+  readonly holdsChildItems: boolean;
+}
+
+/** The draws of the keys of `[from, to)` that `accept` admits, in Godot's order around each inert owner. */
 export function drawOrderOf(
   accept: (key: number) => boolean,
   from: number,
   to: number,
-  inert: readonly { window: CanvasGroupWindow; behind: readonly KeySpan[] }[]
+  inert: readonly InertOwner[]
 ): DrawStep[] {
   const owners = inert
-    .filter((owner) => owner.behind.length > 0 && owner.window.from >= from && owner.window.from < to)
+    .filter((owner) => owner.window.from >= from && owner.window.from < to)
+    .map((owner) => ({ window: owner.window, early: earlySpansOf(owner) }))
+    .filter((owner) => owner.early.length > 0)
     .sort((a, b) => a.window.from - b.window.from || b.window.to - a.window.to);
   if (owners.length === 0) return [{ from, to, admits: accept }];
-  const isBehind = (key: number) => owners.some((owner) => owner.behind.some((span) => isIn(span, key)));
+  const isEarly = (key: number) => owners.some((owner) => owner.early.some((span) => isIn(span, key)));
   const steps: DrawStep[] = [];
-  const drawnBehind: KeySpan[] = [];
+  const drawnEarly: KeySpan[] = [];
   const emitted = new Set<(typeof owners)[number]>();
   let cursor = from;
   const addRest = (start: number, end: number) => {
-    if (start < end) steps.push({ from: start, to: end, admits: (key) => accept(key) && !isBehind(key) });
+    if (start < end) steps.push({ from: start, to: end, admits: (key) => accept(key) && !isEarly(key) });
   };
-  // Godot recurses through a behind child that is itself inert, so its behind spans draw before the span around them.
-  const addBehind = (owner: (typeof owners)[number]) => {
+  // Behind, self, then others (`renderer_canvas_cull.cpp:477-490`), recursing through an inert behind child.
+  const addEarly = (owner: (typeof owners)[number]) => {
     emitted.add(owner);
-    for (const span of owner.behind) {
+    for (const span of owner.early) {
       for (const nested of owners) {
         if (!emitted.has(nested) && nested.window.from >= span.from && nested.window.to <= span.to)
-          addBehind(nested);
+          addEarly(nested);
       }
-      // The spans drawn so far, by count: `drawnBehind` only grows, so no copy per step.
-      const drawnCount = drawnBehind.length;
+      // The spans drawn so far, by count: `drawnEarly` only grows, so no copy per step.
+      const drawnCount = drawnEarly.length;
       steps.push({
         ...span,
-        admits: (key) => accept(key) && !drawnBehind.some((done, i) => i < drawnCount && isIn(done, key)),
+        admits: (key) => accept(key) && !drawnEarly.some((done, i) => i < drawnCount && isIn(done, key)),
       });
-      drawnBehind.push(span);
+      drawnEarly.push(span);
     }
   };
   for (const owner of owners) {
     addRest(cursor, owner.window.from);
-    if (!emitted.has(owner)) addBehind(owner);
+    if (!emitted.has(owner)) addEarly(owner);
     cursor = owner.window.from;
   }
   addRest(cursor, to);
   return steps;
+}
+
+/** The spans an inert owner draws before its other children: its behind spans, then its own slot. */
+function earlySpansOf({ window, behind, holdsChildItems }: InertOwner): readonly KeySpan[] {
+  return holdsChildItems ? [...behind, { from: window.own, to: window.own + 1 }] : behind;
 }
 
 /**

@@ -380,8 +380,7 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
     writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),
     handOver: () => {
       if (!meshRef) return NOTHING_TO_TAKE_BACK;
-      meshRef(object);
-      return () => meshRef(null);
+      return meshRef(object) ?? (() => meshRef(null));
     },
     dispose: () => {
       geometry.dispose();

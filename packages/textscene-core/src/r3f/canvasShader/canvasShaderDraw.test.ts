@@ -263,6 +263,16 @@ describe('canvasShaderDraw', () => {
     expect(meshRef.mock.calls).toEqual([[draw.object.children[0]], [null]]);
   });
 
+  it("takes a mesh's object back through the cleanup its receiver returns, as a React ref does", () => {
+    const release = vi.fn();
+    const meshRef = vi.fn(() => release);
+    const draw = drawOf([{ ...meshCommand(), meshRef }]);
+
+    draw.handOver()();
+
+    expect([meshRef.mock.calls.length, release.mock.calls.length]).toEqual([1, 1]);
+  });
+
   it('hands nothing over before it is asked, as a render may build a draw it never commits', () => {
     const meshRef = vi.fn();
     drawOf([{ ...meshCommand(), meshRef }]);

@@ -59,6 +59,9 @@ The lenient parser reuses `parseNode2D` and reads none of the emitter keys, so a
 strict rejects is dropped rather than substituted. `draw_order` only warns out of range,
 since its setter takes any int and only the inspector hint bounds it.
 
+With `clip_children`, the node keeps its clip group, since Godot always gives it the particles
+command (`gpu_particles_2d.cpp:728`). With no particle drawn, its children show nowhere.
+
 ## Known limitations
 
 - **Not drawn** Godot draws the particle cloud, but the previewer draws nothing for this
