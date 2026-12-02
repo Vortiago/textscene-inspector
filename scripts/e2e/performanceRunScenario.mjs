@@ -1,0 +1,70 @@
+import { PERFORMANCE_TESTIDS, SHOW_PERFORMANCE_STORAGE_KEY } from '../visual/preview/appContract.mjs';
+import { checkDiagnostics } from './diagnostics.mjs';
+import { openFixture } from './openFixture.mjs';
+
+export const PERFORMANCE_RUN_FIXTURE = 'unit-box-mesh.tscn';
+const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
+
+/** Two recordings of 120 frames each, at the few frames a second of a software GPU on CI. */
+const RECORD_TIMEOUT_MS = 90_000;
+
+/** As `apps/textscene-web/public/_headers` sends it, so the run samples functions. */
+const PROFILING_HEADERS = { 'Document-Policy': 'js-profiling' };
+
+/* global window */
+// `window` exists only in the browser that runs the init script.
+
+/** Records a run from the Performance panel, and answers the issue link its Send offers. */
+export async function runPerformanceRunScenario(browser, baseUrl) {
+  const { context, page, diagnostics } = await openFixture(browser, baseUrl, {
+    fixture: PERFORMANCE_RUN_FIXTURE,
+    label: 'performance run',
+    initScripts: [[([key]) => window.localStorage.setItem(key, 'true'), [SHOW_PERFORMANCE_STORAGE_KEY]]],
+    documentHeaders: PROFILING_HEADERS,
+  });
+  try {
+    return { ...(await recordedIssue(page)), diagnostics };
+  } finally {
+    await context.close();
+  }
+}
+
+/** The issue link the panel offers after a recorded run, or the reason it shows instead. */
+async function recordedIssue(page) {
+  const panel = page.getByTestId(PERFORMANCE_TESTIDS.overlay);
+  await panel.getByRole('button', { name: 'Record run' }).click();
+  const send = panel.getByRole('link', { name: 'Send to GitHub' });
+  const failure = panel.getByRole('alert');
+  await send.or(failure).waitFor({ timeout: RECORD_TIMEOUT_MS });
+  const issueUrl = (await send.count()) > 0 ? await send.getAttribute('href') : null;
+  const reason = issueUrl ? null : await failure.textContent();
+  return { issueUrl, reason };
+}
+
+/** Records the scenario's claims on `gate`. */
+export function checkPerformanceRun(gate, { issueUrl, reason, diagnostics }) {
+  gate.check(issueUrl, `[performance run] expected a Send link, got the failure "${reason}"`);
+  checkDiagnostics(gate, '[performance run]', diagnostics);
+  if (!issueUrl) return;
+  const url = new URL(issueUrl);
+  const title = url.searchParams.get('title') ?? '';
+  const body = url.searchParams.get('body') ?? '';
+  gate.check(
+    `${url.origin}${url.pathname}` === NEW_ISSUE_URL,
+    `[performance run] expected a link to ${NEW_ISSUE_URL}, got ${url.origin}${url.pathname}`
+  );
+  gate.check(title.startsWith('Performance run: '), `[performance run] expected a run title, got "${title}"`);
+  gate.check(
+    body.includes('| Step | CPU ms | GPU ms | Draws | Runs |') &&
+      body.includes('| Draw step | Object | Material |'),
+    `[performance run] expected the step and draw tables in the issue body, got "${body.slice(0, 200)}"`
+  );
+  const functions = body.slice(body.indexOf('## Functions'));
+  gate.check(
+    functions.includes('| Own ms | Total ms | Function | Source |'),
+    `[performance run] expected the function table in the issue body, got "${functions.slice(0, 200)}"`
+  );
+}
+
+export const measurePerformanceRun = ({ issueUrl }) =>
+  `performance run  issue-url-length=${issueUrl?.length ?? 'none'}`;
