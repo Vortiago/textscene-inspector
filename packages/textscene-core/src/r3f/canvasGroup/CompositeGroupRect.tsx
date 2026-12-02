@@ -16,6 +16,7 @@ import type { CanvasGroupWindow } from './groupWindow';
 import { useGroupFit } from './useGroupFit';
 import { useCompositeMaterial, useGroupBuffer } from './compositeBuffer';
 import { TemplateGroupRect } from './TemplateGroupRect';
+import { boxInSpaceOf } from './groupRectCommand';
 
 /** A unit square at the origin, which each rect mesh scales to the fitted rect. */
 const UNIT_SQUARE = new THREE.PlaneGeometry(1, 1);
@@ -137,16 +138,9 @@ function ClassicGroupRect({ tint, pixelMaterial, buffer, place }: ClassicGroupRe
   );
 }
 
-const toLocal = new THREE.Matrix4();
-const localBox = new THREE.Box3();
-
-/**
- * Shows `mesh` over the bounds, in its parent's space, of `world`: Godot draws the rect at
- * `p_transform.affine_inverse().xform(rect_accum)` (`renderer_canvas_cull.cpp:233`).
- */
+/** Shows `mesh` over the bounds of `world` in its parent's space. */
 function placeRect(mesh: THREE.Mesh, world: THREE.Box3): void {
-  toLocal.copy(mesh.parent!.matrixWorld).invert();
-  localBox.copy(world).applyMatrix4(toLocal);
+  const localBox = boxInSpaceOf(mesh.parent!, world);
   localBox.getCenter(mesh.position);
   mesh.position.z = 0;
   mesh.scale.set(localBox.max.x - localBox.min.x, localBox.max.y - localBox.min.y, 1);

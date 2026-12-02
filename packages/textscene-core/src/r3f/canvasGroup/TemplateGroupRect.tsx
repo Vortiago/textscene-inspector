@@ -2,20 +2,13 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { CANVAS_GROUP_SHADER } from '../../shaders/canvas/defaultCanvasShader';
+import { CANVAS_GROUP } from '../canvasShader/defaultShaders';
 import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import { CanvasShaderSlot } from '../canvasShader/CanvasShaderSlot';
 import type { CanvasShaderDraw } from '../canvasShader/canvasShaderDraw';
 import type { PlaceGroupRect } from './CompositeGroupRect';
 import { groupRectCommand, untexturedRect } from './groupRectCommand';
 import { canvasGroupRectTag } from './keyedScene';
-
-const CANVAS_GROUP: ShaderText = Object.freeze({
-  code: CANVAS_GROUP_SHADER,
-  file: "Godot's default canvas group shader",
-  parameters: Object.freeze({}),
-  textures: Object.freeze({}),
-});
 
 /** The rect before the first fit: the pass replaces it before any frame draws it. */
 const UNFITTED = [untexturedRect({ x: 0, y: 0, w: 1, h: 1 })];

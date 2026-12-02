@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import type * as THREE from 'three';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { CLIP_CHILDREN_SHADER } from '../../shaders/canvas/defaultCanvasShader';
+import { CLIP_CHILDREN } from './defaultShaders';
 import { useClipMask } from '../canvasGroup/ClipMaskContext';
 import type { ClipMask } from '../canvasGroup/clipMask';
 
@@ -17,13 +17,6 @@ interface ShaderInForceProps {
   /** A draw of `shader`, which reads `screenTexture` as its screen texture where one is given. */
   children: (shader: ShaderText, screenTexture?: THREE.Texture) => ReactNode;
 }
-
-const CLIP_CHILDREN: ShaderText = Object.freeze({
-  code: CLIP_CHILDREN_SHADER,
-  file: "Godot's default clip children shader",
-  parameters: Object.freeze({}),
-  textures: Object.freeze({}),
-});
 
 /** The item's draw through the shader in force, or the classic one, which takes a clip mask itself. */
 export function ShaderInForce({
