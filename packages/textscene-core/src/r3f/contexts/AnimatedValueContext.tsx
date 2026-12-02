@@ -40,7 +40,7 @@ export function useAnimatedRgba(property: string): Rgba | null {
   return useAnimatedValue(property, rgbaOf);
 }
 
-function rgbaOf(tuple: readonly number[]): Rgba {
+export function rgbaOf(tuple: readonly number[]): Rgba {
   return { r: tuple[0] ?? 1, g: tuple[1] ?? 1, b: tuple[2] ?? 1, a: tuple[3] ?? 1 };
 }
 

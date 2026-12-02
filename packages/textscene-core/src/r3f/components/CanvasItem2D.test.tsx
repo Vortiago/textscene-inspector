@@ -146,6 +146,31 @@ describe('CanvasItem2D', () => {
       expect(materialOf(r).opacity).toBeCloseTo(1, 5);
     });
 
+    it('hands a pushed modulate down to a child, and keeps a pushed self_modulate on its own pixels', async () => {
+      const child = makeNode();
+      const r = await ReactThreeTestRenderer.create(
+        <AnimatedValueProvider>
+          <RegistryProbe />
+          <NodePathProvider path="CI">
+            <CanvasItem2D node={makeNode()} props={node2DProps(makeNode())} body={body}>
+              <NodePathProvider path="CI/Child">
+                <CanvasItem2D node={child} props={node2DProps(child)} body={body} />
+              </NodePathProvider>
+            </CanvasItem2D>
+          </NodePathProvider>
+        </AnimatedValueProvider>
+      );
+      const childMaterial = () =>
+        (r.scene.findAllByType('Mesh')[1]!.instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
+
+      await push('modulate', [1, 1, 1, 0.5]);
+      expect(childMaterial().opacity).toBeCloseTo(0.5, 5);
+
+      await push('modulate', null);
+      await push('self_modulate', [1, 1, 1, 0]);
+      expect(childMaterial().opacity).toBeCloseTo(1, 5);
+    });
+
     it('tints the own pixels with a pushed self_modulate', async () => {
       const r = await mount(makeNode());
 

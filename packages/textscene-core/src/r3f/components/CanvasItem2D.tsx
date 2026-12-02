@@ -23,6 +23,8 @@ import { CanvasItemProvider } from './CanvasItemGroup';
 import { useResolvedCanvasItemMaterial } from './canvasItemMaterial';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../canvasItemPass/inheritedCanvasState';
 import { useNodePath } from '../contexts/NodePathContext';
+import { patchedNode } from '../nodePatch';
+import { PushedModulatesProvider } from '../canvasItemPass/pushedModulates';
 import { useSceneResources } from '../SceneResourcesContext';
 import { node2dZStep, useCanvasItemState, type CanvasItemState } from '../canvasItemState';
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
@@ -83,7 +85,12 @@ export function CanvasItem2D({
   }, [ambient, local]);
   const path = useNodePath();
   const scope = useSceneResources();
-  const { inherited, handedDown } = useDrawnCanvasItem(node, path, scope);
+  const pushedModulate = useAnimatedRgba('modulate');
+  const drawnNode = useMemo(
+    () => patchedNode(node, pushedModulate ? { modulate: pushedModulate } : undefined),
+    [node, pushedModulate]
+  );
+  const { inherited, handedDown } = useDrawnCanvasItem(drawnNode, path, scope);
   // What this node's descendants inherit. Its own pixels sample through the same fold, which the
   // node's component takes before this group exists, so it repeats the call on its own properties.
   const sampler = useTextureSamplerOver(props.texture_filter, props.texture_repeat, inherited.sampler);
@@ -91,7 +98,7 @@ export function CanvasItem2D({
   const paint = useNodePaint(node, path);
   const state = useCanvasItemState({
     inherited,
-    modulate: useAnimatedRgba('modulate') ?? props.modulate,
+    modulate: pushedModulate ?? props.modulate,
     selfModulate: useAnimatedRgba('self_modulate') ?? props.self_modulate,
     ...node2dZStep(props),
     material: useResolvedCanvasItemMaterial(
@@ -151,7 +158,9 @@ export function CanvasItem2D({
         )}
       </CanvasItemProvider>
       <CanvasParentProvider value={handedDown}>
-        <CanvasSpaceProvider value={canvasSpace}>{children}</CanvasSpaceProvider>
+        <PushedModulatesProvider path={path} modulate={pushedModulate}>
+          <CanvasSpaceProvider value={canvasSpace}>{children}</CanvasSpaceProvider>
+        </PushedModulatesProvider>
       </CanvasParentProvider>
     </group>
   );

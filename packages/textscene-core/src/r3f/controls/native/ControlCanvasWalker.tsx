@@ -27,6 +27,7 @@ import {
   useEnclosingCanvasState,
   useHandedDownParent,
 } from '../../canvasItemPass/inheritedCanvasState';
+import { usePushedModulatesAt } from '../../canvasItemPass/pushedModulates';
 import type { InheritedCanvasItemState } from '../../canvasItemPass/canvasItemPass';
 import type { CanvasItemPaint } from '../../canvasItemPass/canvasItemPaint';
 import { ysortsChildren, type PaintRange } from '../../canvasPaintOrder';
@@ -164,7 +165,12 @@ function useControlInheritance(
   { inheritance }: SolveNode,
   walkEnclosing: InheritedCanvasItemState
 ): InheritedCanvasItemState {
-  return useMemo(() => inheritedAlong(inheritance, walkEnclosing), [inheritance, walkEnclosing]);
+  const paths = useMemo(() => inheritance.links.map((link) => link.path), [inheritance]);
+  const pushed = usePushedModulatesAt(paths);
+  return useMemo(
+    () => inheritedAlong(inheritance, walkEnclosing, pushed),
+    [inheritance, walkEnclosing, pushed]
+  );
 }
 
 /**
