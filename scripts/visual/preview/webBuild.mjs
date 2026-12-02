@@ -30,7 +30,8 @@ const notTesting = (name) => name !== 'testing';
 
 /** Every tree whose edits must reach `dist/`, with what counts as an input. */
 const BUNDLED_TREES = [
-  // The app bundles core and the previewer from `dist/`, so an edit needs their build and the app's.
+  // The app bundles utils, core and the previewer from `dist/`, so an edit needs their build and the app's.
+  { dir: 'packages/textscene-utils/src', keep: isBundled, enterDir: notTesting },
   { dir: 'packages/textscene-core/src', keep: isBundled, enterDir: notTesting },
   { dir: 'packages/textscene-previewer/src', keep: isBundled, enterDir: notTesting },
   { dir: 'apps/textscene-web/src', keep: isBundled, enterDir: notTesting },
