@@ -1,0 +1,95 @@
+[gd_scene format=3 uid="uid://unit_spatial_shader_back_buffers"]
+
+; A full-view quad that reads the screen, depth and normal-roughness buffers: an outline where the depth or
+; the normal steps, and the normals on the left third. The ball's own spatial shader writes its normal too.
+
+[sub_resource type="Shader" id="Shader_post"]
+code = "shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform sampler2D screen : hint_screen_texture, filter_linear_mipmap;
+uniform sampler2D depth : hint_depth_texture, filter_nearest;
+uniform sampler2D normals : hint_normal_roughness_texture, filter_nearest;
+
+void vertex() {
+	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
+}
+
+float viewDepth(vec2 uv, mat4 inverseProjection) {
+	vec4 view = inverseProjection * vec4(uv * 2.0 - 1.0, texture(depth, uv).r, 1.0);
+	return -view.z / view.w;
+}
+
+void fragment() {
+	vec2 texel = 1.0 / VIEWPORT_SIZE;
+	float centre = viewDepth(SCREEN_UV, INV_PROJECTION_MATRIX);
+	vec3 normal = texture(normals, SCREEN_UV).xyz;
+	float edge = 0.0;
+	for (int i = 0; i < 4; i++) {
+		vec2 offset = vec2(float(i % 2) * 2.0 - 1.0, float(i / 2) * 2.0 - 1.0) * texel;
+		edge += abs(viewDepth(SCREEN_UV + offset, INV_PROJECTION_MATRIX) - centre) * 4.0;
+		edge += 1.0 - dot(texture(normals, SCREEN_UV + offset).xyz * 2.0 - 1.0, normal * 2.0 - 1.0);
+	}
+	vec3 colour = mix(texture(screen, SCREEN_UV).rgb, vec3(0.0), clamp(edge, 0.0, 1.0));
+	ALBEDO = SCREEN_UV.x < 0.33 ? normal : colour;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_post"]
+shader = SubResource("Shader_post")
+
+[sub_resource type="Shader" id="Shader_ball"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.2, 0.4, 0.9);
+	ROUGHNESS = 0.4;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ball"]
+shader = SubResource("Shader_ball")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_orange"]
+albedo_color = Color(0.9, 0.45, 0.15, 1)
+roughness = 0.3
+
+[sub_resource type="QuadMesh" id="QuadMesh_post"]
+size = Vector2(2, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_1"]
+
+[sub_resource type="SphereMesh" id="SphereMesh_1"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_1"]
+size = Vector2(8, 8)
+
+[node name="Root" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.9659258, 0.258819, 0, -0.258819, 0.9659258, 0, 0.6, 2.6)
+current = true
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.8660254, -0.3535534, 0.3535534, 0, 0.7071068, 0.7071068, -0.5, -0.6123724, 0.6123724, 0, 3, 0)
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.7071068, 0, 0.7071068, 0, 1, 0, -0.7071068, 0, 0.7071068, -0.6, 0, -0.6)
+mesh = SubResource("BoxMesh_1")
+surface_material_override/0 = SubResource("StandardMaterial3D_orange")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 0, -1.2)
+mesh = SubResource("SphereMesh_1")
+surface_material_override/0 = SubResource("ShaderMaterial_ball")
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("PlaneMesh_1")
+
+[node name="Post" type="MeshInstance3D" parent="."]
+extra_cull_margin = 16384.0
+mesh = SubResource("QuadMesh_post")
+material_override = SubResource("ShaderMaterial_post")
+
+[node name="Player" type="AnimationPlayer" parent="."]

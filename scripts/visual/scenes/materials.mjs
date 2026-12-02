@@ -136,6 +136,8 @@ export const MATERIAL_SCENES = [
   { name: 'material-spatial-shader-alpha', file: 'unit-spatial-shader-alpha.tscn' },
   // Spatial shaders that write DEPTH, shared and own, and a depth_prepass_alpha fade, across orange quads.
   { name: 'material-spatial-shader-depth', file: 'unit-spatial-shader-depth.tscn' },
+  // A full-view quad that outlines depth and normal steps from the back buffers, and shows the stored normals.
+  { name: 'material-spatial-shader-back-buffers', file: 'unit-spatial-shader-back-buffers.tscn' },
   // Spatial shaders that write FOG, FOG.rgb alone, FOG under fog_disabled, RADIANCE and IRRADIANCE, on orange.
   { name: 'material-spatial-shader-fog', file: 'unit-spatial-shader-fog.tscn' },
   // The environment's depth fog and height fog on unshaded spatial shaders: three boxes and a floor.

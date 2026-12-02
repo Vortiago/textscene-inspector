@@ -100,7 +100,7 @@ class ScreenTextureNode extends TextureNode {
     anisotropy: 1,
   };
   store: BufferStore = AS_STORED;
-  /** A tap reads one texel at its centre, so the buffer's nearest filter returns it unchanged. */
+  /** A tap fetches one texel of a hand filter's footprint. */
   isTap = false;
 
   /** The node a clone reads through, which holds the buffer's place, sampling and store. */
@@ -273,9 +273,11 @@ class ScreenTextureNode extends TextureNode {
     tap.gatherNode = null;
     tap.gradNode = null;
     tap.biasNode = null;
-    tap.levelNode = level as unknown as Node;
+    tap.levelNode = int(level) as unknown as Node;
     tap.referenceNode = base;
-    tap.uvNode = kept.add(0.5).div(size);
+    // A fetch, not a read at the texel's centre: the stored sampler can filter, and a filter can blend.
+    tap.sampler = false;
+    tap.uvNode = ivec2(kept) as unknown as Node<'vec2'>;
     return this.decoded(tap as unknown as Vec4);
   }
 
