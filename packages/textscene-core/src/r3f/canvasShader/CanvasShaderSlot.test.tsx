@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '../../logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
-import { moduleWork } from '../../resources/memoisedImport';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
 
 const nodesHandler = vi.hoisted(() => ({ state: 'ready' as 'ready' | 'loading' }));
@@ -53,8 +52,9 @@ function drawn(renderer: Awaited<ReturnType<typeof renderSlot>>): string[] {
   return renderer.scene.children.map((child) => `${child.type}:${child.props.name ?? ''}`);
 }
 
+/** Waits for the slot's draw module, the import the slot itself starts, and the render it causes. */
 async function settle() {
-  await vi.waitFor(() => expect(moduleWork.pending()).toBe(0), { timeout: 10_000 });
+  await import('./canvasShaderDraw');
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
   });

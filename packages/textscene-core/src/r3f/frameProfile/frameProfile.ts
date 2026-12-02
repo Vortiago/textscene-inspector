@@ -47,19 +47,25 @@ const STEP_SEGMENTS = new Map<StepKey, Segment>(
 /** Written only by `start` and `Profile.stop`. A Map, not a WeakMap, so `recordFrames` reaches each. */
 const profiles = new Map<THREE.WebGLRenderer, Profile>();
 
-/** Starts timing `step` on `renderer`, when a profile runs there and a frame is open. */
-export function beginStep(renderer: THREE.WebGLRenderer, step: RenderStep): void {
-  profiles.get(renderer)?.beginStep(step);
-}
-
-/** Stops timing `step` on `renderer`, when it is the innermost open step. */
-export function endStep(renderer: THREE.WebGLRenderer, step: RenderStep): void {
-  profiles.get(renderer)?.endStep(step);
+/** @canonical Run a frame profile step around a synchronous draw. */
+export function withFrameStep(
+  renderer: THREE.WebGLRenderer,
+  step: RenderStep | null,
+  draw: () => void
+): void {
+  const profile = profiles.get(renderer);
+  if (profile && step !== null) profile.runStep(step, draw);
+  else draw();
 }
 
 /** The innermost step open on `renderer`, or null with none open or no profile running. */
 export function innermostStep(renderer: THREE.WebGLRenderer): RenderStep | null {
   return profiles.get(renderer)?.innermostStep() ?? null;
+}
+
+/** Counts one render of the scene tree on `renderer`, a React commit that runs outside every frame. */
+export function countSceneRender(renderer: THREE.WebGLRenderer): void {
+  profiles.get(renderer)?.countSceneRender();
 }
 
 /** Whether this frame on `renderer` draws without `part`: the page asks by `?without`, or a recording. */
@@ -174,8 +180,6 @@ class Profile implements FrameProfile {
   private lastTimestamp: number | null = null;
   private isFrameOpen = false;
   private frameStart = 0;
-  /** The open steps, innermost last. */
-  private readonly openSteps: RenderStep[] = [];
   private isViewDrawOpen = false;
   /** The step whose own time runs now, and the clock reading and draw count it started at. */
   private current: StepKey = 'Other';
@@ -238,7 +242,7 @@ class Profile implements FrameProfile {
     if (!this.isFrameOpen) return;
     this.endSegment();
     this.gpu?.endFrame();
-    this.openSteps.length = 0;
+    this.current = 'Other';
     this.isViewDrawOpen = false;
     this.isFrameOpen = false;
     const cpuMs = this.now() - this.frameStart;
@@ -254,21 +258,24 @@ class Profile implements FrameProfile {
     for (const recording of this.recordings) recording.restartStallTimer();
   }
 
-  beginStep(step: RenderStep): void {
-    if (!this.isFrameOpen) return;
+  runStep(step: RenderStep, draw: () => void): void {
+    if (!this.isFrameOpen) return draw();
     if (this.isTimed) this.addToEach((sums) => add(sums.stepRuns, step, 1));
-    this.openSteps.push(step);
+    const outer = this.current;
     this.switchTo(step);
-  }
-
-  endStep(step: RenderStep): void {
-    if (this.openSteps.at(-1) !== step) return;
-    this.openSteps.pop();
-    this.switchTo(this.openSteps.at(-1) ?? 'Other');
+    try {
+      draw();
+    } finally {
+      if (this.isFrameOpen) this.switchTo(outer);
+    }
   }
 
   countShadowDraws(drawCalls: number): void {
     if (this.isViewDrawOpen) this.addToEach((sums) => (sums.objects += drawCalls));
+  }
+
+  countSceneRender(): void {
+    if (this.isTimed) this.addToEach((sums) => (sums.sceneRenders += 1));
   }
 
   openViewDraw(): void {
@@ -289,7 +296,7 @@ class Profile implements FrameProfile {
   }
 
   innermostStep(): RenderStep | null {
-    return this.openSteps.at(-1) ?? null;
+    return this.current === 'Other' ? null : this.current;
   }
 
   startTimings(): void {
@@ -388,7 +395,7 @@ class Profile implements FrameProfile {
     this.gpu?.switchTo(STEP_SEGMENTS.get(next)!);
   }
 
-  // Untimed, the steps only nest: `innermostStep` still reads them, and no sum grows.
+  // Untimed, the steps only switch: `innermostStep` still reads them, and no sum grows.
   private endSegment(): void {
     if (!this.isTimed) return;
     const time = this.now();

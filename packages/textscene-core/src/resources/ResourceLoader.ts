@@ -24,6 +24,7 @@ import { createDirectoryProcessor } from './processors/createDirectoryProcessor'
 import { createLoadOutcomeProcessor } from './processors/createLoadOutcomeProcessor';
 import type { LoadFacts, LoadOutcome } from './loadFailure/loadOutcome';
 import { resourceFailingReads, sceneFailingReads } from './loadFailure/fileReads';
+import { RES_SCHEME } from './resPath';
 import { existsInListing, folderOf, listsImportSidecar } from './loadFailure/fileExists';
 import { importSidecarPath } from '../godot/project/resourceFormats';
 import { parseImportFile } from '../parser/importParser';
@@ -42,11 +43,7 @@ import { resourceFilePath } from './subResourcePath';
 import { fileExtension } from './fileExtension';
 import * as logger from '../logger';
 import { WorkerJobRunner, type CreateJobWorker } from '../workers/WorkerJobRunner';
-import {
-  createSettledFonts,
-  type FaceLoader,
-  type SettledFonts,
-} from '../r3f/controls/native/text/settledFonts';
+import type { FaceLoader } from '../r3f/controls/native/text/settledFonts';
 
 export interface ResourceLoaderOptions {
   /** Which glTF extensions a GLB loads with. Absent means `createGLBMesh`'s default. */
@@ -84,8 +81,8 @@ export class ResourceLoader {
   readonly arrayMeshes: ResourceProcessor<ArrayMeshResource>;
   /** FontFile/SystemFont/FontVariation, recursively resolved (base_font, fallbacks). */
   readonly fonts: ResourceProcessor<FontResource>;
-  /** The faces of the fonts this preview draws, once each loads: the second stage after `fonts`. */
-  readonly settledFonts: SettledFonts;
+  /** Turns a font file's bytes into a face for each view's settled fonts, the second stage after `fonts`. */
+  readonly loadFace: FaceLoader | undefined;
   /** Theme .tres, font-relevant fields resolved (default_font, <Type>/fonts/<name>); everything else raw. */
   readonly themes: ResourceProcessor<ThemeResource>;
   /** The entries of each `res://` folder a Control lists, such as a FileDialog's file list. */
@@ -99,41 +96,6 @@ export class ResourceLoader {
   private provider: ResourceProvider | null = null;
 
   private _fileEventBus: FileEventBus | null;
-
-  /**
-   * How many mounted `useResource` consumers are still waiting: the signal that
-   * loading has finished, which a timer can only guess at. It lives here, not in a
-   * context of its own, so no host mounts another provider.
-   */
-  private pendingResources = 0;
-  private readonly pendingListeners = new Set<() => void>();
-
-  /** Called by `useResource` while a consumer is pending; returns the release. */
-  beginPending(): () => void {
-    this.pendingResources += 1;
-    this.notifyPending();
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      this.pendingResources -= 1;
-      this.notifyPending();
-    };
-  }
-
-  get pendingResourceCount(): number {
-    return this.pendingResources;
-  }
-
-  /** Subscribe to pending-count changes; returns the unsubscribe. */
-  subscribePending(listener: () => void): () => void {
-    this.pendingListeners.add(listener);
-    return () => this.pendingListeners.delete(listener);
-  }
-
-  private notifyPending(): void {
-    for (const listener of this.pendingListeners) listener();
-  }
 
   /**
    * Await a peer processor's resource for `dependent`: answer from cache, else request
@@ -189,12 +151,15 @@ export class ResourceLoader {
     return {
       failingReads: async (file) => {
         try {
-          if (fileExtension(file) === '.tscn')
-            return sceneFailingReads(file, await this.peerRequire(dependent, this.scenes, 'scene', file));
-          return resourceFailingReads(
-            file,
-            await this.peerRequire(dependent, this.resources, 'resource', file)
-          );
+          const { failing, parseStop } =
+            fileExtension(file) === '.tscn'
+              ? sceneFailingReads(file, await this.peerRequire(dependent, this.scenes, 'scene', file))
+              : resourceFailingReads(
+                  file,
+                  await this.peerRequire(dependent, this.resources, 'resource', file)
+                );
+          const paths = failing.map((read) => read.path);
+          return parseStop ? { unparsedAfter: paths } : paths;
         } catch (error) {
           return error instanceof UnparsedTextError ? 'unparsed' : 'unread';
         }
@@ -202,11 +167,19 @@ export class ResourceLoader {
       exists: async (file) => {
         // The file itself, so its creation or removal clears the outcome.
         this.dependencies.record(dependent, file);
+        if (!file.startsWith(RES_SCHEME)) {
+          this.dependencies.record(dependent, importSidecarPath(file));
+          return this.isPresent(file);
+        }
         const listing = await this.currentListing(dependent, folderOf(file));
         return listing === null ? this.isPresent(file) : existsInListing(file, listing);
       },
       isImportFailed: async (file) => {
-        if (!listsImportSidecar(file, await this.currentListing(dependent, folderOf(file)))) return false;
+        if (
+          file.startsWith(RES_SCHEME) &&
+          !listsImportSidecar(file, await this.currentListing(dependent, folderOf(file)))
+        )
+          return false;
         const sidecar = importSidecarPath(file);
         this.dependencies.record(dependent, sidecar);
         const text = await this._fileEventBus?.tryLoad(sidecar, 'ImportSidecar');
@@ -285,7 +258,7 @@ export class ResourceLoader {
   constructor(fileEventBus?: FileEventBus, options: ResourceLoaderOptions = {}) {
     this._fileEventBus = fileEventBus || null;
     this.jobRunner = new WorkerJobRunner({ createWorker: options.createWorker });
-    this.settledFonts = createSettledFonts(options.loadFace);
+    this.loadFace = options.loadFace;
     this.eventBus = new ResourceEventBus();
     this.metadata = new MetadataStore();
 
@@ -407,6 +380,15 @@ export class ResourceLoader {
       return;
     }
     proc.request(path);
+  }
+
+  /** The parse of a `.tres` or `.res` file, or null where the load fails or never answers. */
+  async parsedResource(path: string): Promise<ParsedResource | null> {
+    const cached = this.resources.getCached(path);
+    if (cached !== undefined) return cached;
+    const answer = this.eventBus.once<ParsedResource>('resource', 'loaded', path, PEER_LOAD_TIMEOUT_MS);
+    this.resources.request(path);
+    return answer.catch(() => null);
   }
 
   /** Read a cached resource. Returns undefined when never requested. */

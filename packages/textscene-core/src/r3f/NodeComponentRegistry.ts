@@ -6,7 +6,7 @@
 import type { Rect2 } from '../godot/math/rect2';
 import type React from 'react';
 import type { TscnNode } from '../parser/types';
-import { createTypeRegistry } from '../core/createTypeRegistry';
+import { nodeComponentRegistrations, poseModifierOf } from './nodeComponentRegistrations';
 import type { CsgShapeRegistration } from './csg/csgRegistration';
 import type { PlacedCell } from '../nodes/2d/tiles/shared/tileData';
 import type { YSortItem } from './ySortItems';
@@ -124,7 +124,7 @@ function assertIntentMatchesComponent({
 class NodeComponentRegistryImpl {
   // The whole registration is stored and answers every flag, so a new flag needs no
   // plumbing in `register` or `clear`.
-  private readonly registry = createTypeRegistry<NodeComponentRegistration>('NodeComponentRegistry');
+  private readonly registry = nodeComponentRegistrations;
   private registrations = 0;
 
   /** Moves on each registration, so a reader that caches an answer of the registry knows it is stale. */
@@ -184,7 +184,7 @@ class NodeComponentRegistryImpl {
 
   /** The pose modifier reader of a type, or undefined when it is not a SkeletonModifier3D. */
   poseModifierOf(typeName: string): PoseModifierReader | undefined {
-    return this.registry.get(typeName)?.poseModifier;
+    return poseModifierOf(typeName);
   }
 
   editRectOf(typeName: string): NodeComponentRegistration['editRect'] {

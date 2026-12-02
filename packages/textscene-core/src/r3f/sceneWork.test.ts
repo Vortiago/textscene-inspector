@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { describePendingWork, hasPendingWork, pendingSceneWork, totalPendingWork } from './sceneWork';
-import { memoisedImport } from '../resources/memoisedImport';
+import { createViewWork } from '../resources/viewWork';
+import {
+  describePendingWork,
+  hasPendingWork,
+  isSamePendingWork,
+  isViewWorking,
+  pendingSceneWork,
+  subscribeSceneWork,
+  totalPendingWork,
+} from './sceneWork';
 
 const NO_WORK = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
@@ -23,21 +31,78 @@ describe('pending scene work', () => {
     );
   });
 
-  it('counts a code import in flight, so a sky shader that still loads keeps the view pending', async () => {
-    let land!: (module: object) => void;
-    const load = memoisedImport(() => new Promise<object>((resolve) => (land = resolve)));
-    const landed = load();
-    expect(pendingSceneWork(null).modules).toBe(1);
-    land({});
-    await landed;
-    expect(pendingSceneWork(null).modules).toBe(0);
+  it('counts a code import its own view waits on', () => {
+    const work = createViewWork();
+    work.modules.begin();
+
+    expect([pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([1, true]);
+  });
+
+  it('counts no code import that only another view waits on', () => {
+    createViewWork().modules.begin();
+    const work = createViewWork();
+
+    expect([pendingSceneWork(work).modules, isViewWorking(work)]).toEqual([0, false]);
   });
 
   it('names a pending module', () => {
     expect(describePendingWork({ ...NO_WORK, modules: 2 })).toBe('2 modules');
   });
 
+  it('is the same work only where every kind has the same count', () => {
+    expect(isSamePendingWork({ ...NO_WORK }, NO_WORK)).toBe(true);
+    expect(isSamePendingWork({ ...NO_WORK, resources: 1 }, NO_WORK)).toBe(false);
+    expect(isSamePendingWork({ ...NO_WORK, modules: 1 }, NO_WORK)).toBe(false);
+  });
+
   it('describes no work as an empty text', () => {
     expect(describePendingWork(NO_WORK)).toBe('');
+  });
+});
+
+describe('the work of a view', () => {
+  it('is working while any kind of its work is in flight', () => {
+    const work = createViewWork();
+    const endWork = work.textures.begin();
+    expect(isViewWorking(work)).toBe(true);
+
+    endWork();
+
+    expect(isViewWorking(work)).toBe(false);
+  });
+
+  it('is never working outside a view (error case)', () => {
+    expect(isViewWorking(null)).toBe(false);
+  });
+
+  it('tells a subscriber of a change of each kind of work', async () => {
+    const work = createViewWork();
+    const heard: string[] = [];
+    subscribeSceneWork(work, () => heard.push('change'));
+    work.resources.begin();
+    work.textures.begin();
+    work.fonts.begin();
+    work.modules.begin();
+    await Promise.resolve();
+
+    expect(heard).toHaveLength(4);
+  });
+
+  it('tells a subscriber nothing once it unsubscribes', async () => {
+    const work = createViewWork();
+    const heard: string[] = [];
+    subscribeSceneWork(work, () => heard.push('change'))();
+    work.resources.begin();
+    work.fonts.begin();
+    await Promise.resolve();
+
+    expect(heard).toEqual([]);
+  });
+
+  it('counts no work of another view', () => {
+    const working = createViewWork();
+    working.fonts.begin();
+
+    expect(isViewWorking(createViewWork())).toBe(false);
   });
 });

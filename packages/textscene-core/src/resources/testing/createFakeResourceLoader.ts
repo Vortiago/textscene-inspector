@@ -24,7 +24,7 @@ import type { DirectoryListing } from '../directoryListing';
 import { isGodotSceneRoot } from '../formats/glb/godotNodes';
 import { tagAsLoadedGlb } from '../formats/glb/testing/loadedGlbTags';
 import { WorkerJobRunner } from '../../workers/WorkerJobRunner';
-import { createSettledFonts, type FaceLoader } from '../../r3f/controls/native/text/settledFonts';
+import type { FaceLoader } from '../../r3f/controls/native/text/settledFonts';
 
 export interface FakeProcessor<T> {
   /** Backing cache: `undefined` = never requested, `null` = failed or sentinel miss, value = loaded. */
@@ -196,8 +196,7 @@ export function createFakeResourceLoader({ loadFace }: { loadFace?: FaceLoader }
     themes,
     directories,
     loadOutcomes,
-    // A preview of its own, with the real face loader, as `ResourceLoader` builds one.
-    settledFonts: createSettledFonts(loadFace),
+    loadFace,
     // Mirrors ResourceLoader.register and records the call, so a test asserts
     // registration without a vitest spy.
     register(resource: ExtResource): void {
@@ -214,29 +213,6 @@ export function createFakeResourceLoader({ loadFace }: { loadFace?: FaceLoader }
       for (const proc of byTypeMap.values()) proc.clearCache();
       eventBus.clear();
       metadata.clear();
-    },
-    // The pending-resource count the real loader tracks for `CameraFit`. Mirrored,
-    // not stubbed: every mounted `useResource` registers here, so a dropped count
-    // would hide a leak.
-    pendingCount: 0,
-    pendingListeners: new Set<() => void>(),
-    beginPending(): () => void {
-      this.pendingCount += 1;
-      for (const l of this.pendingListeners) l();
-      let released = false;
-      return () => {
-        if (released) return;
-        released = true;
-        this.pendingCount -= 1;
-        for (const l of this.pendingListeners) l();
-      };
-    },
-    get pendingResourceCount(): number {
-      return this.pendingCount;
-    },
-    subscribePending(listener: () => void): () => void {
-      this.pendingListeners.add(listener);
-      return () => this.pendingListeners.delete(listener);
     },
   };
 

@@ -27,6 +27,7 @@ import {
   sceneStillLoading,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+import { startCameraGesture, zoomStageIn } from './cameraGestures.mjs';
 import { BUDGET_SCENES } from './scenes.mjs';
 import { SteadyWork } from './steadyWork.mjs';
 import { compareToBudget, parseWorkCounts } from './workCounts.mjs';
@@ -118,6 +119,14 @@ async function measureScene({ page, diagnostics }, baseUrl, scene) {
   const loading = await sceneStillLoading(page);
   if (loading) return { work: null, reason: loading };
   if (scene.writesEachFrame) await startWritesEachFrame(page, scene.writesEachFrame);
+  if (scene.zoomNotches) {
+    const noStage = await zoomStageIn(page, scene.zoomNotches);
+    if (noStage) return { work: null, reason: noStage };
+  }
+  if (scene.gesture) {
+    const noTarget = await startCameraGesture(page, scene.gesture);
+    if (noTarget) return { work: null, reason: noTarget };
+  }
   const { work, reason: unsteady } = await steadyWork(page);
   if (loggedErrors(diagnostics).length > 0) {
     return { work: null, reason: `console error(s): ${errorReport(diagnostics)}` };
@@ -126,10 +135,10 @@ async function measureScene({ page, diagnostics }, baseUrl, scene) {
 }
 
 /** Writes the position of `count` children of `parent` on every frame, as a host's code would. */
-async function startWritesEachFrame(page, { parent, count }) {
+async function startWritesEachFrame(page, { parent, count, dimension = 3 }) {
   await page.waitForFunction(() => window.textscene !== undefined);
   await page.evaluate(
-    ({ parentPath, writes }) => {
+    ({ parentPath, writes, dimensions }) => {
       const { scene, variant } = window.textscene;
       const children = scene.getNode(parentPath).getChildren();
       let frame = 0;
@@ -137,16 +146,17 @@ async function startWritesEachFrame(page, { parent, count }) {
         frame += 1;
         for (let i = 0; i < writes; i++) {
           const node = children[i % children.length];
-          void node.set(
-            'position',
-            variant(`Vector3(${i % 10}, ${(frame % 60) / 30}, ${Math.floor(i / 10)})`)
-          );
+          const x = i % 10;
+          const y = (frame % 60) / 30;
+          const position =
+            dimensions === 2 ? `Vector2(${x}, ${y})` : `Vector3(${x}, ${y}, ${Math.floor(i / 10)})`;
+          void node.set('position', variant(position));
         }
         requestAnimationFrame(writeFrame);
       };
       requestAnimationFrame(writeFrame);
     },
-    { parentPath: parent, writes: count }
+    { parentPath: parent, writes: count, dimensions: dimension }
   );
 }
 
@@ -165,7 +175,7 @@ async function steadyWork(page) {
     lastWindowAt = Date.now();
     const work = steady.observe(parseWorkCounts(snapshot), frames);
     if (work) {
-      console.log(`[perf]   frame interval ${snapshot.frameMs}`);
+      console.log(`[perf]   ${work.sceneRenders} scene renders/frame, frame interval ${snapshot.frameMs}`);
       return { work, reason: null };
     }
   }
@@ -175,16 +185,14 @@ async function steadyWork(page) {
   };
 }
 
-/**
- * The overlay's frame interval, draws total and each step row's cells. The capture paints the
- * overlay out, so this reads its text.
- */
+/** Reads the overlay's text, since the capture paints the overlay out. */
 function readOverlay(page) {
-  return page.evaluate(({ overlay, frameMs, drawCalls }) => {
+  return page.evaluate(({ overlay, frameMs, drawCalls, sceneRenders }) => {
     const panel = document.querySelector(`[data-testid="${overlay}"]`);
     return {
       frameMs: panel?.querySelector(`[data-testid="${frameMs}"]`)?.textContent ?? '',
       drawCalls: panel?.querySelector(`[data-testid="${drawCalls}"]`)?.textContent ?? '',
+      sceneRenders: panel?.querySelector(`[data-testid="${sceneRenders}"]`)?.textContent ?? '',
       rows: [...(panel?.querySelectorAll('tbody tr') ?? [])].map((row) =>
         [...row.children].map((cell) => cell.textContent ?? '')
       ),

@@ -2,9 +2,11 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import { VSCodeResourceProvider } from './VSCodeResourceProvider';
-import { forgetProjectFiles } from '../resRoot';
+import { createWorkspaceResRoots } from '../resRoots/workspaceResRoots';
+import { fireWorkspacePathEvent } from '../resRoots/workspaceResRoots.testkit';
 import { MAX_READ_BYTES } from '../readWorkspaceFile';
 import { HOST_PATH_CASE } from '../hostPathCase';
+import { createMockUriForScheme } from '../vscodeMocks.testkit';
 import { createMockUri, createMockFileData, vscode } from '../test-setup';
 
 const FILE = 1;
@@ -32,13 +34,16 @@ function readPaths(): string[] {
 
 describe('VSCodeResourceProvider', () => {
   let provider: VSCodeResourceProvider;
+  let roots: ReturnType<typeof createWorkspaceResRoots>;
   let workspaceRoot: ReturnType<typeof createMockUri>;
   let documentUri: ReturnType<typeof createMockUri>;
 
   beforeEach(() => {
     workspaceRoot = createMockUri('/workspace');
     documentUri = createMockUri('/workspace/scenes/test.tscn');
-    provider = new VSCodeResourceProvider(workspaceRoot, documentUri);
+    vscode.workspace.getWorkspaceFolder.mockReturnValue({ uri: workspaceRoot });
+    roots = createWorkspaceResRoots();
+    provider = new VSCodeResourceProvider(roots, workspaceRoot, documentUri);
 
     vscode.workspace.fs.stat.mockImplementation(statWithProjectAt('/workspace/project.godot'));
   });
@@ -79,6 +84,7 @@ describe('VSCodeResourceProvider', () => {
     it("resolves res:// under a loose scene's own directory, as the editor features do", async () => {
       vscode.workspace.fs.stat.mockImplementation(statWithProjectAt(null));
       const looseProvider = new VSCodeResourceProvider(
+        roots,
         workspaceRoot,
         createMockUri('/workspace/Scenes/Level1/Level1.tscn')
       );
@@ -92,6 +98,7 @@ describe('VSCodeResourceProvider', () => {
     it("never reads a loose scene's res:// path under the workspace root", async () => {
       vscode.workspace.fs.stat.mockImplementation(statWithProjectAt(null));
       const looseProvider = new VSCodeResourceProvider(
+        roots,
         workspaceRoot,
         createMockUri('/workspace/Scenes/Level1/Level1.tscn')
       );
@@ -137,12 +144,90 @@ describe('VSCodeResourceProvider', () => {
       // /workspace/other.png lies inside the workspace.
       vscode.workspace.fs.stat.mockImplementation(statWithProjectAt('/workspace/game/project.godot'));
       const gameProvider = new VSCodeResourceProvider(
+        roots,
         workspaceRoot,
         createMockUri('/workspace/game/scenes/level.tscn')
       );
 
       await expect(gameProvider.loadResource('res://../other.png', 'Texture2D')).rejects.toThrow(
         /climbs out of the res:\/\/ root/
+      );
+      expect(vscode.workspace.fs.readFile).not.toHaveBeenCalled();
+    });
+
+    describe('when the workspace is a subfolder of a project', () => {
+      let nestedProvider: VSCodeResourceProvider;
+
+      beforeEach(() => {
+        const folder = createMockUri('/workspace/scenes');
+        vscode.workspace.getWorkspaceFolder.mockReturnValue({ uri: folder });
+        nestedProvider = new VSCodeResourceProvider(roots, folder, documentUri);
+      });
+
+      it('loads a res:// texture from the project outside the opened folder', async () => {
+        const bytes = new Uint8Array([7, 8, 9]);
+        vscode.workspace.fs.readFile.mockResolvedValueOnce(bytes);
+
+        const resource = await nestedProvider.loadResource('res://textures/icon.png', 'Texture2D');
+
+        expect(new Uint8Array(resource as ArrayBuffer)).toEqual(bytes);
+        expect(readPaths()).toEqual(['/workspace/textures/icon.png']);
+        expect(nestedProvider.getServedResPath(createMockUri('/workspace/textures/icon.png'))).toBe(
+          'res://textures/icon.png'
+        );
+      });
+
+      it('rejects a res:// path that climbs out of the project', async () => {
+        await expect(nestedProvider.loadResource('res://../other.png')).rejects.toThrow(
+          'Path traversal detected: res://../other.png climbs out of the res:// root'
+        );
+        expect(vscode.workspace.fs.readFile).not.toHaveBeenCalled();
+      });
+
+      it('loads a relative path that climbs from the scene into the project', async () => {
+        vscode.workspace.fs.readFile.mockResolvedValueOnce(new Uint8Array([1]));
+
+        await nestedProvider.loadResource('../textures/icon.png', 'Texture2D');
+
+        expect(readPaths()).toEqual(['/workspace/textures/icon.png']);
+      });
+
+      it('uses the project as the bound on a climbing relative path', async () => {
+        await expect(nestedProvider.loadResource('../../other.png')).rejects.toThrow(
+          'Path traversal detected: ../../other.png resolves outside workspace bounds (/workspace)'
+        );
+        expect(vscode.workspace.fs.readFile).not.toHaveBeenCalled();
+      });
+    });
+
+    it('uses URI paths and retains the filesystem identity in a virtual workspace', async () => {
+      const remoteUri = (path: string, authority = 'repo') =>
+        createMockUriForScheme(path, 'vscode-vfs', authority);
+      const folder = remoteUri('/workspace/scenes');
+      vscode.workspace.getWorkspaceFolder.mockReturnValue({ uri: folder });
+      vscode.workspace.fs.readFile.mockResolvedValueOnce(new Uint8Array([2]));
+      const remoteProvider = new VSCodeResourceProvider(
+        roots,
+        folder,
+        remoteUri('/workspace/scenes/test.tscn')
+      );
+
+      await remoteProvider.loadResource('../textures/icon.png', 'Texture2D');
+
+      const [readUri] = vscode.workspace.fs.readFile.mock.calls[0];
+      expect(readUri.toString()).toBe('vscode-vfs://repo/workspace/textures/icon.png');
+      expect(remoteProvider.getServedResPath(remoteUri('/workspace/textures/icon.png'))).toBe(
+        '../textures/icon.png'
+      );
+      expect(remoteProvider.getServedResPath(remoteUri('/workspace/textures/icon.png', 'other'))).toBeNull();
+      expect(await remoteProvider.resPathOf(remoteUri('/workspace/textures/icon.png', 'other'))).toBeNull();
+    });
+
+    it('gives the workspace error when the document has no root', async () => {
+      vscode.workspace.getWorkspaceFolder.mockReturnValue(undefined);
+
+      await expect(provider.loadResource('res://icon.png')).rejects.toThrow(
+        'expected /workspace/scenes/test.tscn inside the workspace /workspace'
       );
       expect(vscode.workspace.fs.readFile).not.toHaveBeenCalled();
     });
@@ -180,6 +265,7 @@ describe('VSCodeResourceProvider', () => {
       'refuses a sibling of the workspace whose name differs only in case, on a case-sensitive host',
       async () => {
         const gameProvider = new VSCodeResourceProvider(
+          roots,
           createMockUri('/w/Game'),
           createMockUri('/w/Game/scenes/level.tscn')
         );
@@ -191,9 +277,24 @@ describe('VSCodeResourceProvider', () => {
       }
     );
 
-    it('refuses a relative path that climbs out of the workspace', async () => {
-      await expect(provider.loadResource('../../secrets/key.pem', 'TextFile')).rejects.toThrow(
-        /Failed to load resource/
+    it('uses the workspace as the relative path bound for a loose scene', async () => {
+      vscode.workspace.fs.stat.mockImplementation(statWithProjectAt(null));
+      vscode.workspace.fs.readFile.mockResolvedValueOnce(new Uint8Array([1]));
+
+      await provider.loadResource('../textures/icon.png', 'Texture2D');
+
+      expect(readPaths()).toEqual(['/workspace/textures/icon.png']);
+      await expect(provider.loadResource('../../other.png', 'Texture2D')).rejects.toThrow(
+        'Path traversal detected: ../../other.png resolves outside workspace bounds (/workspace)'
+      );
+      expect(vscode.workspace.fs.readFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('refuses a relative path outside the workspace when there is no root', async () => {
+      vscode.workspace.getWorkspaceFolder.mockReturnValue(undefined);
+
+      await expect(provider.loadResource('../../other.png', 'Texture2D')).rejects.toThrow(
+        'Path traversal detected: ../../other.png resolves outside workspace bounds (/workspace)'
       );
       expect(vscode.workspace.fs.readFile).not.toHaveBeenCalled();
     });
@@ -402,12 +503,7 @@ describe('VSCodeResourceProvider', () => {
   });
 
   describe('hasResRootMoved', () => {
-    /**
-     * Finds `project.godot` in exactly these directories. Every other file exists. The shared answers are forgotten,
-     * as the extension forgets them on the watcher's event.
-     */
     function projectFilesIn(...dirs: string[]): void {
-      forgetProjectFiles();
       vscode.workspace.fs.stat.mockImplementation((uri: ReturnType<typeof createMockUri>) => {
         const isProjectFile = uri.fsPath.endsWith('/project.godot');
         return !isProjectFile || dirs.some((dir) => uri.fsPath === `${dir}/project.godot`)
@@ -424,16 +520,18 @@ describe('VSCodeResourceProvider', () => {
     it('is true once a project.godot appears nearer the document than the cached root', async () => {
       await serveOneResource();
       projectFilesIn('/workspace', '/workspace/scenes');
+      fireWorkspacePathEvent('onDidCreate', '/workspace/scenes/project.godot');
 
       expect(await provider.hasResRootMoved()).toBe(true);
     });
 
     it('is true once the cached root loses its project.godot', async () => {
       const nestedDocument = createMockUri('/workspace/game/scenes/test.tscn');
-      provider = new VSCodeResourceProvider(workspaceRoot, nestedDocument);
+      provider = new VSCodeResourceProvider(roots, workspaceRoot, nestedDocument);
       projectFilesIn('/workspace/game');
       await serveOneResource();
       projectFilesIn();
+      fireWorkspacePathEvent('onDidDelete', '/workspace/game/project.godot');
 
       expect(await provider.hasResRootMoved()).toBe(true);
     });
@@ -442,6 +540,7 @@ describe('VSCodeResourceProvider', () => {
       projectFilesIn();
       await serveOneResource();
       projectFilesIn('/workspace');
+      fireWorkspacePathEvent('onDidCreate', '/workspace/project.godot');
 
       expect(await provider.hasResRootMoved()).toBe(true);
     });
@@ -449,6 +548,7 @@ describe('VSCodeResourceProvider', () => {
     it('is false while the cached root still holds the nearest project.godot', async () => {
       await serveOneResource();
       projectFilesIn('/workspace', '/workspace/other');
+      fireWorkspacePathEvent('onDidCreate', '/workspace/other/project.godot');
 
       expect(await provider.hasResRootMoved()).toBe(false);
     });

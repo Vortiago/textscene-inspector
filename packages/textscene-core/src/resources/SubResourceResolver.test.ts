@@ -7,6 +7,7 @@ import {
   parseResourceReference,
   resolveExtResourceFilePath,
   loadsAsParsedResource,
+  resolveExtResourcePath,
   resolveInstancePath,
   resolveSubResourceRef,
   resolveTexture2DPath,
@@ -48,6 +49,23 @@ describe('parseResourceReference', () => {
     expect(parseResourceReference('res://scene.tscn')).toBeNull();
     expect(parseResourceReference('"just a string"')).toBeNull();
     expect(parseResourceReference('')).toBeNull();
+  });
+});
+
+describe('external paths with a known owner file', () => {
+  const owner = 'res://ui/theme.tres';
+
+  it.each(['res://other/fill.png', 'res://other/box.tres::fill', 'uid://c780xambp9rj', '/import/fill.png'])(
+    'keeps the absolute address %s',
+    (path) => {
+      const external = [{ id: 'fill', type: 'Texture2D', path }];
+      expect(resolveExtResourcePath('ExtResource("fill")', external, owner)).toBe(path);
+    }
+  );
+
+  it('keeps a relative heading unchanged when the caller supplies no file', () => {
+    const external = [{ id: 'fill', type: 'Texture2D', path: '../art/fill.png' }];
+    expect(resolveExtResourcePath('ExtResource("fill")', external)).toBe('../art/fill.png');
   });
 });
 

@@ -24,17 +24,23 @@ const bundleKey = 'dist/index.js';
 const PUBLIC_VALUE_EXPORTS = ['TscnCanvas', 'mountScene', 'openScene', 'variant'];
 const PUBLIC_TYPE_EXPORTS = [
   'CameraState',
+  'CanvasView',
   'NodeHandle',
   'ResourceProvider',
   'Scene',
+  'SceneFailure',
   'SceneFile',
   'SceneFileFailure',
   'SceneFileState',
   'SceneValue',
+  'UndrawnNode',
   'Variant',
   'View',
+  'ViewFreelook',
   'ViewOptions',
+  'ViewShow',
   'ViewStatus',
+  'ViewportMode',
 ];
 
 /** The consumer installs each, so it has one React and one three.js. `mountScene` imports react-dom. */

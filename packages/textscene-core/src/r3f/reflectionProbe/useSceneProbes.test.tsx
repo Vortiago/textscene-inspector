@@ -6,8 +6,10 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import { fontWork } from '../controls/native/text/settledChannel';
-import { textureWork } from '../../resources/textures/textureWork';
+import { ResourceLoader } from '../../resources/ResourceLoader';
+import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
+import { createPendingProbe } from '../../resources/testing/pendingProbe';
+import type { ViewWork } from '../../resources/viewWork';
 import { useSceneProbes } from './useSceneProbes';
 import { ViewportDescriptionProvider } from '../viewportRender/viewportDescriptionContext';
 import { rootViewportDescription } from '../viewportRender/viewportDescription';
@@ -32,18 +34,26 @@ function Holder() {
   return null;
 }
 
-/** A holder whose probe bake and nodes handler have loaded, as every frame after the first few. */
+/** A holder in a view of its own, after its probe bake and nodes handler have loaded. */
 async function readyHolder() {
-  const renderer = await ReactThreeTestRenderer.create(<Holder />);
+  const { Probe, work } = createPendingProbe();
+  const renderer = await ReactThreeTestRenderer.create(
+    <ResourceLoaderProvider loader={new ResourceLoader()}>
+      <Probe />
+      <Holder />
+    </ResourceLoaderProvider>
+  );
   await vi.waitFor(async () => {
     await renderer.advanceFrames(1, 16);
     expect(frames.at(-1)?.bakeAtlasLayers).toBeTypeOf('function');
   });
-  return renderer;
+  return { renderer, work };
 }
 
-async function pendingSeenInOneFrame(): Promise<number> {
-  const renderer = await readyHolder();
+/** The pending count the probes hear in one frame, after `startWork` starts work in the view. */
+async function pendingSeenInOneFrame(startWork: (work: ViewWork) => void = () => {}): Promise<number> {
+  const { renderer, work } = await readyHolder();
+  startWork(work());
   updates.length = 0;
   await renderer.advanceFrames(1, 16);
   const seen = updates.at(-1);
@@ -62,9 +72,7 @@ describe('useSceneProbes', () => {
   });
 
   it('reports a scene font load as pending, so a probe does not bake the fallback text', async () => {
-    ends.push(fontWork.begin());
-
-    expect(await pendingSeenInOneFrame()).toBe(1);
+    expect(await pendingSeenInOneFrame((work) => ends.push(work.fonts.begin()))).toBe(1);
   });
 
   it("filters with Godot's default low-quality taps in a project that sets none", async () => {
@@ -77,9 +85,7 @@ describe('useSceneProbes', () => {
   });
 
   it('reports a texture build as pending', async () => {
-    ends.push(textureWork.begin());
-
-    expect(await pendingSeenInOneFrame()).toBe(1);
+    expect(await pendingSeenInOneFrame((work) => ends.push(work.textures.begin()))).toBe(1);
   });
 });
 

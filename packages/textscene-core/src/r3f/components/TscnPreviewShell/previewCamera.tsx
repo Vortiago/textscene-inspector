@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { absolutePathOf } from '../../../scene/nodePathWalk.js';
 import type { Scene } from '../../../scene/openScene.js';
+import { ROOT_WINDOW_PATH } from '../../../godot/scene/window.js';
+import { nodeAtLivePath } from '../../../scene/rootWindow.js';
 
 /** The Camera3D the shell's 3D view looks through, which the shell hands the view as `camera`. */
 export interface PreviewCamera {
@@ -37,10 +38,9 @@ export function PreviewCameraProvider({ scene, initialCamera = null, children }:
 function useEndOnLeave(scene: WatchedScene, camera: string | null, setCamera: (camera: null) => void): void {
   useEffect(() => {
     if (camera === null) return undefined;
-    const path = absolutePathOf(camera);
-    let hadNode = scene.getNodeOrNull(path) !== null;
+    let hadNode = nodeAtLivePath(scene, camera) !== null;
     return scene.observe(null, () => {
-      if (scene.getNodeOrNull(path) !== null) hadNode = true;
+      if (nodeAtLivePath(scene, camera) !== null) hadNode = true;
       else if (hadNode) setCamera(null);
     });
   }, [scene, camera, setCamera]);
@@ -51,7 +51,8 @@ export function usePreviewCamera(): PreviewCamera | null {
   return useContext(PreviewCameraContext);
 }
 
-/** The view's `camera`: the absolute path of the previewed Camera3D, or null for the editor camera. */
-export function viewCameraOf(camera: string | null): string | null {
-  return camera === null ? null : absolutePathOf(camera);
+/** The view's `camera`: the previewed Camera3D's absolute path, in the tree yet or not. Null for none. */
+export function useViewCamera(): string | null {
+  const camera = usePreviewCamera()?.camera ?? null;
+  return camera === null ? null : `${ROOT_WINDOW_PATH}/${camera}`;
 }

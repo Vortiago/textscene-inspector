@@ -9,8 +9,12 @@ import {
 import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 
 /** Installs each init script before the first navigation, so a probe sees the first paint. */
-export async function openFixture(browser, baseUrl, { fixture, label, initScripts = [], documentHeaders }) {
-  const context = await browser.newContext({ viewport: VIEWPORT });
+export async function openFixture(
+  browser,
+  baseUrl,
+  { fixture, label, initScripts = [], viewport = VIEWPORT, documentHeaders }
+) {
+  const context = await browser.newContext({ viewport });
   await recordLoadTimingWhenOn(context, process.env);
   if (documentHeaders) await addDocumentHeaders(context, documentHeaders);
   for (const [script, argument] of initScripts) await context.addInitScript(script, argument);

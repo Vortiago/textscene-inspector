@@ -1,9 +1,7 @@
 import { nodePathWalkNames, UNIQUE_NODE_PREFIX } from '../godot/string/nodePath.js';
 import { parentPathOf } from '../utils/nodePath.js';
+import { ROOT_WINDOW_NAME, ROOT_WINDOW_PATH } from '../godot/scene/window.js';
 
-/** The root window's absolute path, which holds the scene's root node as its child. */
-export const ROOT_WINDOW_PATH = '/root';
-const ROOT_WINDOW_NAME = 'root';
 export const ROOT_WINDOW_PREFIX = `${ROOT_WINDOW_PATH}/`;
 
 /** The path the Live scene tree and the canvas name a node by: its absolute path without `/root/`. */

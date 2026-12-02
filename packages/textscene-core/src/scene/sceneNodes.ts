@@ -4,21 +4,27 @@ import {
   absolutePathOf,
   getNodeOrNull,
   livePathOf,
-  ROOT_WINDOW_PATH,
   ROOT_WINDOW_PREFIX,
   type WalkedTree,
 } from './nodePathWalk.js';
-import { loadPropertyAccess, type PropertyAccess, type SceneProperties } from './sceneProperties.js';
+import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
+import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
+import type { SceneWrites } from './sceneWrites.js';
 import type { SceneTree, SceneTreeNode } from './sceneRuntime.js';
+import type { LoadedResource } from './listed/listedProperties.js';
 import { sceneValueOf, valueOfSceneValue, variantOf, type SceneValue } from './variant.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
-import { isWritable } from './writtenScene.js';
+import { strToVar } from '../godot/variant/strToVar.js';
+import { projectViewportSize } from '../parser/projectSettingsParser.js';
 import {
   argumentCountError,
   findPortedMethod,
+  PORTED_METHOD_NAMES,
   findPortedAccessor,
   intArgument,
   runPortedMethod,
+  valueArguments,
+  type CallArgument,
   type CallResult,
   type MethodTarget,
 } from './nodeMethods.js';
@@ -42,6 +48,8 @@ export interface SceneNodesSource {
   tree(): SceneTree | null;
   /** The class `load` gives for the resource at `path`, or null where it reads none. */
   resourceClass(path: string): Promise<string | null>;
+  /** The resource at `path`, loaded as `load` would. Null where none loads. */
+  resource(path: string): Promise<LoadedResource | null>;
 }
 
 /** The nodes of one text of the scene, each named by its absolute path. */
@@ -56,14 +64,14 @@ export class SceneNodes implements HandleHost {
 
   constructor(
     private readonly source: SceneNodesSource,
-    private readonly properties: SceneProperties,
+    private readonly properties: ScenePropertyState,
     private readonly onWritten: (path: string) => void
   ) {
     this.cameras = new ViewportCameras(
       {
         cameras: () => this.source.tree()?.cameras() ?? null,
         enabledText: ({ path, rawProperties }) =>
-          this.properties.writes().get(path)?.enabled ?? rawProperties.enabled,
+          this.properties.current?.writes().get(path)?.enabled ?? rawProperties.enabled,
       },
       (livePaths) => livePaths.forEach((livePath) => this.onWritten(absolutePathOf(livePath)))
     );
@@ -72,7 +80,7 @@ export class SceneNodes implements HandleHost {
   /** A new text frees every node. */
   clear(): void {
     this.handles.clear();
-    this.properties.clear();
+    this.properties.current?.clear();
     this.cameras.reset();
     this.generation++;
   }
@@ -88,8 +96,14 @@ export class SceneNodes implements HandleHost {
     const tree = this.source.tree();
     if (!tree) return null;
     const found = getNodeOrNull(this.walkedTree(tree), from, path);
+    if (found === null) {
+      // The tree's lookup loads the instance a heading seats the node from, which the name walk skips.
+      const target = plainTargetOf(from, path);
+      if (target) tree.node(livePathOf(target));
+      return null;
+    }
     // A child whose scene has not loaded is listed by its parent, but Godot has no node there yet.
-    return found === null || this.typeOf(found, tree) === null ? null : this.handleAt(found);
+    return this.typeOf(found, tree) === null ? null : this.handleAt(found);
   }
 
   /** `get_node` from the scene's root node. */
@@ -102,6 +116,11 @@ export class SceneNodes implements HandleHost {
   getNodeOrNull(path: string): NodeHandle | null {
     const root = this.rootPath();
     return root ? this.find(root, path) : null;
+  }
+
+  /** The names the files set on the node at the absolute `path`: a sub-scene's first, then its instance's. */
+  fileProperties(path: string): readonly string[] {
+    return Object.keys(this.nodeAt(path)?.rawProperties ?? {});
   }
 
   typeOf(path: string, tree = this.source.tree()): string | null {
@@ -132,6 +151,7 @@ export class SceneNodes implements HandleHost {
   async get(path: string, property: string): Promise<SceneValue | null> {
     const generation = this.generation;
     const accessor = findPortedAccessor(this.typeOfNode(path), 'getter', property);
+    if (!accessor && path === ROOT_WINDOW_PATH) return this.rootWindowProperty(property);
     if (!accessor) return this.getStored(path, property);
     const { name, method } = accessor;
     const target = this.methodTarget(path, generation);
@@ -141,6 +161,17 @@ export class SceneNodes implements HandleHost {
       target,
       []
     )) as SceneValue | null;
+  }
+
+  /** The root window answers only `content_scale_size`, Godot's default until the settings load. */
+  private rootWindowProperty(property: string): SceneValue {
+    if (property !== 'content_scale_size') {
+      throw new Error(
+        `expected content_scale_size of the root window, got ${property}: its other properties are not in this release`
+      );
+    }
+    const { width, height } = this.source.tree()?.contentScaleSize ?? projectViewportSize(null);
+    return variantOf({ type: T.VECTOR2I, value: [width, height] });
   }
 
   /** `Object::set`: a setter this release ports as a method runs it. */
@@ -177,7 +208,7 @@ export class SceneNodes implements HandleHost {
   }
 
   /** `Object::callv`: a ported method, else the property a setter or a getter reaches. */
-  async call(path: string, method: string, args: readonly SceneValue[]): Promise<CallResult> {
+  async call(path: string, method: string, args: readonly CallArgument[]): Promise<CallResult> {
     const generation = this.generation;
     const type = this.typeOfNode(path);
     const ported = findPortedMethod(type, method);
@@ -188,7 +219,7 @@ export class SceneNodes implements HandleHost {
     const reached = methods.findPropertyMethod(type, method);
     if (!reached) {
       throw new Error(
-        `${name}: not a method this release ports. It ports the camera methods and the property setters and getters.`
+        `${name}: not a method this release ports. It ports ${PORTED_METHOD_NAMES.join(', ')}, and the property setters and getters.`
       );
     }
     return this.callPropertyMethod(path, name, reached, args);
@@ -199,12 +230,13 @@ export class SceneNodes implements HandleHost {
     path: string,
     method: string,
     { role, properties }: PropertyMethod,
-    args: readonly SceneValue[]
+    called: readonly CallArgument[]
   ): Promise<CallResult> {
     const isIndexed = !properties.has(null);
     const argumentCount = Number(isIndexed) + (role === 'setter' ? 1 : 0);
     // The count is checked before the index, as a bound call checks it first (`method_bind.h`).
-    if (args.length !== argumentCount) throw argumentCountError(method, argumentCount, args.length);
+    if (called.length !== argumentCount) throw argumentCountError(method, argumentCount, called.length);
+    const args = valueArguments(called, method);
     const index = isIndexed ? intArgument(args[0]!, method) : null;
     const values = isIndexed ? args.slice(1) : args;
     const property = properties.get(index);
@@ -220,7 +252,7 @@ export class SceneNodes implements HandleHost {
 
   private async getStored(path: string, property: string): Promise<SceneValue | null> {
     const { access, node } = await this.propertyTarget(path);
-    return this.properties.get(access, livePathOf(path), node, property);
+    return this.properties.forAccess(access).get(access, livePathOf(path), node, property);
   }
 
   private async setStored(path: string, property: string, value: SceneValue): Promise<boolean> {
@@ -229,22 +261,27 @@ export class SceneNodes implements HandleHost {
         `expected a property that keeps the tree's shape, got "${property}": a write of it is not in this release`
       );
     }
+    const generation = this.generation;
     const { access, node } = await this.propertyTarget(path);
+    this.assertSameText(generation, path);
     const graph = this.source.graph();
-    if (!graph || !isWritable(graph, livePathOf(path))) {
+    if (!graph || !access.isWritable(graph, livePathOf(path))) {
       throw new Error(
         `expected a node the scene file reaches, got ${path}: no heading of the file can hold a write to it`
       );
     }
-    const before = this.properties.writes();
-    const isValid = this.properties.set(access, livePathOf(path), node, property, value);
-    if (this.properties.writes() !== before) this.onWritten(path);
+    const properties = this.properties.forAccess(access);
+    const before = properties.writes();
+    const isValid = properties.set(access, livePathOf(path), node, property, value);
+    for (const livePath of changedPaths(before, properties.writes()))
+      this.onWritten(absolutePathOf(livePath));
     return isValid;
   }
 
   /** A target that refuses each step once a new text has freed the node the call began on. */
   private methodTarget(path: string, generation: number): MethodTarget {
     return {
+      className: this.typeOfNode(path),
       livePath: path === ROOT_WINDOW_PATH ? null : livePathOf(path),
       cameras: () => {
         this.assertSameText(generation, path);
@@ -258,8 +295,41 @@ export class SceneNodes implements HandleHost {
         this.assertSameText(generation, path);
         return this.setStored(path, property, value);
       },
+      node: () => {
+        this.assertSameText(generation, path);
+        return this.handleAt(path);
+      },
       handleAt: (livePath) => this.handleAt(absolutePathOf(livePath)),
+      sceneFilePath: () => this.treeNodeOf(path, generation)?.sceneFilePath ?? '',
+      ownerPath: () => this.treeNodeOf(path, generation)?.ownerPath() ?? null,
+      isEditableInstance: (node) => {
+        this.assertSameText(generation, path);
+        return this.handles.get(node.path) === node && node.isInsideTree()
+          ? (this.treeNodeOf(node.path, generation)?.isEditableInstance() ?? false)
+          : false;
+      },
+      ownTexts: async () => {
+        const { access, node } = await this.propertyTarget(path);
+        this.assertSameText(generation, path);
+        const reading = { classExists: access.classExists, resourceOf: node.resourceOf.bind(node) };
+        const texts = Object.entries(node.rawProperties).map(
+          ([key, text]) => [key, strToVar(text, reading)] as const
+        );
+        return { texts, resourceClass: (resourcePath) => this.source.resourceClass(resourcePath) };
+      },
+      resource: (resourcePath) => this.source.resource(resourcePath),
+      fileTexts: async () => {
+        const { node } = await this.propertyTarget(path);
+        this.assertSameText(generation, path);
+        return node.rawProperties;
+      },
     };
+  }
+
+  /** The node's tree entry in the text the call began in, null for the root window. */
+  private treeNodeOf(path: string, generation: number): SceneTreeNode | null {
+    this.assertSameText(generation, path);
+    return path === ROOT_WINDOW_PATH ? null : this.nodeAt(path);
   }
 
   /** A call that awaited still acts on the text it began in, never on a node of a newer text. */
@@ -314,4 +384,17 @@ export class SceneNodes implements HandleHost {
       },
     };
   }
+}
+
+/** Each node a `set` wrote: a page's `visible` writes its container's `current_tab` (container.cpp:33-36). */
+function changedPaths(before: SceneWrites, after: SceneWrites): string[] {
+  if (after === before) return [];
+  return [...after.keys()].filter((livePath) => after.get(livePath) !== before.get(livePath));
+}
+
+/** The absolute path a NodePath of names only reaches from `from`, null for `.`, `..` or `%`. */
+function plainTargetOf(from: string, path: string): string | null {
+  const isPlain = path.split('/').every((name) => name !== '.' && name !== '..' && !name.startsWith('%'));
+  if (!isPlain) return null;
+  return path.startsWith('/') ? path : `${from}/${path}`;
 }

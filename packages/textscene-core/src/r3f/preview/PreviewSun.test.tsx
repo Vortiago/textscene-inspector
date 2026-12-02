@@ -6,19 +6,16 @@
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
-import { TscnSceneContents } from '../TscnCanvas';
+import { TscnSceneContents } from '../SceneContents';
 import { readDirectionalShadowDeclaration } from '../directionalShadow/declaration';
 import { directionalShadowBias } from '../../nodes/3d/lights/shared/shadowBias';
-import { HierarchyProvider } from '../contexts/HierarchyContext';
-import { SelectionProvider } from '../contexts/SelectionContext';
 import { ViewShowProvider } from '../viewShow/ViewShowContext';
-import { createSceneGraphFromTscnScene } from '../../core/SceneGraph.testkit';
-import { TscnParser } from '../../parser/TscnParser';
+import { TscnSceneProvider } from '../TscnSceneProvider';
+import { openScene } from '../../scene/openScene';
+import { settleLoads } from '../testing/settleLoads';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale';
 import { skyLightEnergy } from '../sky/skyLight';
 import { PREVIEW_SUN_ENERGY } from './godotPreviewLighting';
-import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
-import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { fireSceneRender, fireSceneRenderEnd } from '../testing/fireSceneRender';
 
 import '../nodes/index';
@@ -29,19 +26,17 @@ interface RenderOptions {
 }
 
 async function render(sceneText: string, { sun = true, environment = true }: RenderOptions = {}) {
-  const graph = createSceneGraphFromTscnScene(new TscnParser().parse(sceneText));
-  const fake = createFakeResourceLoader();
-  return ReactThreeTestRenderer.create(
-    <ResourceLoaderProvider loader={fake.loader}>
-      <HierarchyProvider value={{ sceneGraph: graph, panelId: 'p' }}>
-        <SelectionProvider>
-          <ViewShowProvider show={{ previewSun: sun, previewEnvironment: environment }}>
-            <TscnSceneContents />
-          </ViewShowProvider>
-        </SelectionProvider>
-      </HierarchyProvider>
-    </ResourceLoaderProvider>
+  const opened = openScene({ source: sceneText, provider: { loadResource: async () => null } });
+  const renderer = await ReactThreeTestRenderer.create(
+    <TscnSceneProvider scene={opened}>
+      <ViewShowProvider show={{ previewSun: sun, previewEnvironment: environment }}>
+        <TscnSceneContents />
+      </ViewShowProvider>
+    </TscnSceneProvider>
   );
+  // The preview yield lands with the scene's `find_children` answer.
+  await settleLoads();
+  return renderer;
 }
 
 const scene = (body: string) => `[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n${body}`;

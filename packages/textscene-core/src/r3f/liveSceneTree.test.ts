@@ -5,13 +5,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
-  collectLiveNodes,
   liveNodeChain,
   resolveLiveEntry,
   type LiveChildGroup,
   type CachedGlbSource,
   type SceneScope,
 } from './liveSceneTree';
+import { collectLiveNodes } from './testing/liveTreeNodes';
 import { liveNodeAt, contextOver, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import { NOTHING_CACHED } from './cacheSources';
 import type { TscnNode, TscnScene, TscnExternalResource, TscnInternalResource } from '../parser/types';
@@ -253,9 +253,7 @@ describe('liveNodeChain — the root→target chain of EFFECTIVE nodes (for ance
   });
 });
 
-describe('resolveLiveEntry — single-node path resolution (the inspector adapter)', () => {
-  // The single-node entry point the NodeDetailsPanel reads through
-  // `useLiveNode`, so the inspector resolves any tree row.
+describe('resolveLiveEntry, the live-tree node at one path', () => {
   const EXT: TscnExternalResource[] = [ext('3_as5ck', 'res://ceiling_lamp.tscn')];
 
   it('resolves an inline node by path', () => {

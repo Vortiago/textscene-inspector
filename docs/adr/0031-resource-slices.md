@@ -72,9 +72,9 @@ missing-resources row).
   which the conformance guard accepts.
 - **Routing by claims**: `CanvasItemMaterial`, the three sky materials (which the
   material bus throws on) and Environment/SpriteFrames/Navigation* (which have no bus
-  without a claim) each have a claim. `StyleBoxTexture` is unclaimed on
-  purpose. No decode exists, and a claim is a promise of one, so it takes the null-route
-  fallback and does not fail inside the image decoder.
+  without a claim) each have a claim. The Control solve reads all four StyleBox classes
+  through the resource snapshot (ADR-0071). A StyleBoxTexture holds a texture, so the
+  image processor must never receive the StyleBox itself.
 - **A Font is two slices, and the split is load-bearing.** The three type names
   (`FontFile`, `SystemFont`, `FontVariation`) are a `godot-text` slice that claims no
   extension and is not binary. The raw containers (`.ttf`/`.otf`/`.woff`/`.woff2`) are

@@ -15,7 +15,10 @@ import {
 } from '../../../resources/styles/theme/lookup';
 import type { SceneScope } from '../../liveSceneTree';
 import type { ShareNode, SolveNode, ThemedIconRef } from './solveTree';
-import { parseStyleBox, type ResolvedStyleBox } from './parseStyleBox';
+import type { ResolvedStyleBox } from './parseStyleBox';
+import type { ResourceSnapshot } from '../../../resources/reading/read';
+import { referenceHeldBy } from '../../../resources/reading/scopedReference';
+import { STYLE_BOX } from '../../../resources/styles/stylebox/kind';
 import { defaultColorsOf, defaultConstantsOf, defaultStyleBoxesOf } from './defaultThemeRecords';
 
 /** A node's own override is held locally: the node holds it, not a theme. */
@@ -24,48 +27,35 @@ const IS_HELD_BY_NODE = true;
 /** Default icons are not in the table: `themeIcons.ts` draws them. */
 const NO_DEFAULT_ICONS: Readonly<Record<string, Readonly<Record<string, ThemedIconRef>>>> = {};
 
-/**
- * A theme's `styles` refs, resolved against that theme's own sub-resource pool,
- * never the querying node's: a Theme's StyleBoxes live in the theme file. Keyed by
- * the `ThemeResource` object, which every referencing node shares.
- */
-const resolvedStylesOfTheme = perObject(
-  (theme: ThemeResource): Readonly<Record<string, Readonly<Record<string, ResolvedStyleBox>>>> => {
-    const { externalResources, internalResources } = theme.resources ?? {
-      externalResources: [],
-      internalResources: [],
-    };
-    const out: Record<string, Record<string, ResolvedStyleBox>> = {};
-    for (const [type, byName] of Object.entries(theme.styles ?? {})) {
-      for (const [name, ref] of Object.entries(byName)) {
-        const resolved = parseStyleBox(ref, externalResources, internalResources, isThemeLocalToScene(theme));
-        if (resolved) (out[type] ??= {})[name] = resolved;
-      }
-    }
-    return out;
-  }
-);
+const NO_STYLE_OVERRIDES: Readonly<Record<string, ResolvedStyleBox>> = {};
 
-/**
- * Every StyleBox slot, keyed as `Control::get_theme_stylebox` keys them. A
- * `theme_override_styles/*`, resolved in the node's own `scope`, wins over the
- * theme chain, and the default theme answers last. An unresolvable ref is omitted, and all four StyleBox kinds are
- * kept: each wraps a `StyleBoxFlatData` core with its own `contentMargin`.
- */
-export function resolveStyleBoxes(
-  node: TscnNode,
-  scope: SceneScope,
-  themeScope: ThemeResolutionScope
-): Readonly<Record<string, ResolvedStyleBox>> {
-  const overrides = (node.properties as ControlProperties).themeOverrideStyles;
-  const local: Record<string, ResolvedStyleBox> = {};
-  if (overrides) {
-    for (const [key, ref] of Object.entries(overrides)) {
-      const resolved = parseStyleBox(ref, scope.externalResources, scope.internalResources, IS_HELD_BY_NODE);
-      if (resolved) local[key] = resolved;
+export function styleBoxesOn(snapshot: ResourceSnapshot) {
+  function readSlots(slots: Readonly<Record<string, string>>, resources: SceneScope, isHeldLocally: boolean) {
+    const boxes: Record<string, ResolvedStyleBox> = Object.create(null);
+    for (const [name, ref] of Object.entries(slots)) {
+      const box = snapshot.read(referenceHeldBy(ref, resources, isHeldLocally), STYLE_BOX).value;
+      if (box) boxes[name] = box;
     }
+    return boxes;
   }
-  return mergeThemedRecord(themeScope, local, resolvedStylesOfTheme, defaultStyleBoxesOf);
+
+  // Internal Controls can ask for another type after the solve has collected its file reads.
+  const themeStyles = perObject((theme: ThemeResource) => {
+    const styles: Record<string, Record<string, ResolvedStyleBox>> = Object.create(null);
+    const { resources } = theme;
+    if (!resources) return styles;
+    const local = isThemeLocalToScene(theme);
+    for (const [type, slots] of Object.entries(theme.styles ?? {})) {
+      styles[type] = readSlots(slots, resources, local);
+    }
+    return styles;
+  });
+
+  return (node: TscnNode, scope: SceneScope, themeScope: ThemeResolutionScope) => {
+    const overrides = (node.properties as ControlProperties).themeOverrideStyles;
+    const boxes = overrides ? readSlots(overrides, scope, IS_HELD_BY_NODE) : NO_STYLE_OVERRIDES;
+    return mergeThemedRecord(themeScope, boxes, themeStyles, defaultStyleBoxesOf);
+  };
 }
 
 /**
@@ -93,11 +83,6 @@ export function resolveThemedConstants(
   return mergeThemedRecord(themeScope, local, (theme) => theme.constants, defaultConstantsOf);
 }
 
-/**
- * A theme's `icons` refs, each paired with that theme's scope and cached per
- * theme like `resolvedStylesOfTheme`. Left unresolved: loading a texture needs a
- * `useTexture2D` subscription only a component can hold.
- */
 const iconRefsOfTheme = perObject(
   (theme: ThemeResource): Readonly<Record<string, Readonly<Record<string, ThemedIconRef>>>> => {
     const resources = theme.resources ?? { externalResources: [], internalResources: [] };
@@ -162,7 +147,7 @@ export function themeItemsOfType(owner: ShareNode, type: string, variation?: str
   const themeScope = themeResolutionScope(type, variation, owner.themeChain, owner.projectFonts);
   const node = builtControlNode(type);
   const items = {
-    styleBoxes: resolveStyleBoxes(node, owner.resources, themeScope),
+    styleBoxes: owner.readStyleBoxes(node, owner.resources, themeScope),
     colors: resolveThemedColors(node, themeScope),
     constants: resolveThemedConstants(node, themeScope),
     icons: builtControlIcons(owner, type, variation),

@@ -48,3 +48,37 @@ describe('multi-line value scanning performance', () => {
     expect(elapsedMs).toBeLessThan(2000);
   });
 });
+
+const HEADINGS_ON_ONE_LINE = 20000;
+const child = (i: number) => `[node name="N${i}" type="Node2D" parent="."]`;
+const valueThenChild = (i: number) => `${child(i)} position = Vector2(${i}, 0)`;
+
+/** Each way a line resumes after a heading or a value, its line repeated and ended by a `;` comment. */
+const RESUMED_LINES = [
+  {
+    resume: 'after a heading',
+    line: Array.from({ length: HEADINGS_ON_ONE_LINE }, (_, i) => child(i)).join(' '),
+  },
+  {
+    resume: 'after a value',
+    line: Array.from({ length: HEADINGS_ON_ONE_LINE }, (_, i) => valueThenChild(i)).join(' '),
+  },
+  {
+    resume: 'after a value over two lines',
+    line: `text = "a\nb" ${Array.from({ length: HEADINGS_ON_ONE_LINE }, (_, i) => child(i)).join(' ')}`,
+  },
+];
+
+describe('a line read again from a column', () => {
+  // About 50 s with the comment stripped again on each resume, under a second once per line.
+  it.each(RESUMED_LINES)('reads a line resumed $resume once, its comment too', ({ line }) => {
+    const content = `[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n${line} ;comment\n`;
+
+    const start = performance.now();
+    const scene = new TscnParser().parse(content);
+    const elapsedMs = performance.now() - start;
+
+    expect(scene.nodes[0]?.children).toHaveLength(HEADINGS_ON_ONE_LINE);
+    expect(elapsedMs).toBeLessThan(2000);
+  });
+});

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { World2DCamera, world2DCameraPose } from '../components/Canvas2DStage/world2DCamera';
+import { World2DCamera, world2DCameraPose } from '../world2D/world2DCamera';
 import { canvasDataOf } from './canvasFrameBlocks';
 
 const gl = {

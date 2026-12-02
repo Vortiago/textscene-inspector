@@ -4,7 +4,8 @@
  * Godot refuses such a scene, so the walk must end rather than expand it.
  */
 import { describe, expect, it } from 'vitest';
-import { collectLiveNodes, type LiveTreeContext, type SceneScope } from './liveSceneTree';
+import { type LiveTreeContext, type SceneScope } from './liveSceneTree';
+import { collectLiveNodes } from './testing/liveTreeNodes';
 import { contextOver, liveNodeAt, sceneCacheOver, stepOver } from './liveSceneTree.testkit';
 import type { TscnExternalResource, TscnNode, TscnScene } from '../parser/types';
 import { INSTANTIABLE_SCENE } from '../parser/sceneDefaults.testkit';
@@ -62,7 +63,7 @@ const A_SCENE: TscnScene = {
 };
 const INDIRECT_CTX = contextOver(A_SCENE, { 'res://a.tscn': A_SCENE, 'res://b.tscn': B_SCENE });
 
-describe('walkLiveTree over cyclic instancing', () => {
+describe('the live tree walk over cyclic instancing', () => {
   it('stops at the instance whose scene instances itself, under each of two siblings', () => {
     expect(allPaths(SELF_ROOTS, SELF_CTX)).toEqual([
       'Root',

@@ -55,4 +55,19 @@ describe('wildcardMatch', () => {
     expect(wildcardMatch(text, '*y')).toBe(false);
     expect(wildcardMatch(text, '*x')).toBe(true);
   });
+
+  // Measured in Godot 4.6.3 through `find_children`.
+  it('keeps case', () => {
+    expect(wildcardMatch('Sun2', 'S*')).toBe(true);
+    expect(wildcardMatch('sun_lower', 'S*')).toBe(false);
+  });
+
+  it('takes one character that is not a dot for ?', () => {
+    expect(wildcardMatch('Env', '?nv')).toBe(true);
+    expect(wildcardMatch('.nv', '?nv')).toBe(false);
+  });
+
+  it('matches nothing for an empty pattern', () => {
+    expect(wildcardMatch('Env', '')).toBe(false);
+  });
 });

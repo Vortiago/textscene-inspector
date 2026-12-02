@@ -6,7 +6,9 @@ import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { imageSize } from '../../resources/formats/image/imagePixels';
 import { texture2DPlaceholder } from '../../resources/textures/texture2DPlaceholder';
 import type { AtlasSourceModel } from '../../resources/tileset/types';
-import { textureWork } from '../../resources/textures/textureWork';
+import { createPendingProbe } from '../../resources/testing/pendingProbe';
+import { ResourceLoader } from '../../resources/ResourceLoader';
+import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { inThreadJobRunner } from '../../workers/WorkerJobRunner';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -270,19 +272,28 @@ describe('useRuntimeAtlasTexture', () => {
 
   it('counts texture work until the commit that shows the copy', async () => {
     let land: (padded: imagePixels.ImagePixels) => void = () => {};
+    const loader = new ResourceLoader();
     const run = vi
-      .spyOn(inThreadJobRunner, 'run')
+      .spyOn(loader.jobRunner, 'run')
       .mockImplementationOnce(() => new Promise((resolve) => (land = resolve)));
+    const { Probe, work } = createPendingProbe();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ResourceLoaderProvider loader={loader}>
+        <Probe />
+        {children}
+      </ResourceLoaderProvider>
+    );
     const texture = textureOf();
-    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE));
+    const hook = renderHook(() => useRuntimeAtlasTexture(slotOf(texture), SOURCE), { wrapper });
+    const textures = () => work().textures.pending();
     await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(1));
-    const whileBuilding = textureWork.pending();
+    const whileBuilding = textures();
 
     land({ data: new Uint8Array(4 * 4 * 4), width: 4, height: 4 });
     await flushMicrotasks();
-    const landedNotShown = [hook.result.current, textureWork.pending()];
+    const landedNotShown = [hook.result.current, textures()];
     await vi.waitFor(() => expect(hook.result.current).toBeInstanceOf(THREE.DataTexture));
 
-    expect([whileBuilding, landedNotShown, textureWork.pending()]).toEqual([1, ['building', 1], 0]);
+    expect([whileBuilding, landedNotShown, textures()]).toEqual([1, ['building', 1], 0]);
   });
 });

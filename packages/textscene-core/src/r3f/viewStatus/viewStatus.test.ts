@@ -8,7 +8,7 @@ const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0,
 const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
 
 function frameOf(revision: number, work: PendingSceneWork = NO_PENDING_WORK): DrawnFrame {
-  return { revision, isFullSize: true, awaitedCamera: null, work, facts: FACTS };
+  return { revision, isFullSize: true, awaitedCamera: null, isAwaitingYield: false, work, facts: FACTS };
 }
 
 /** A scene at `revision()` that never tells of a change. */
@@ -185,6 +185,14 @@ describe('the capture of a view', () => {
     );
   });
 
+  it('rejects on a frame drawn before the scene answers whether it holds a sun and a sky', async () => {
+    const status = attachedStatus();
+    status.frameDrawn({ ...frameOf(1), isAwaitingYield: true });
+    await expect(status.captureImage()).rejects.toThrow(
+      'expected a settled view, got the scene has not answered whether it holds a sun and a sky'
+    );
+  });
+
   it('rejects while a change to the scene waits for its frame', async () => {
     let live = 1;
     const status = attachedStatus(() => live);
@@ -275,11 +283,20 @@ describe('the status a view reports', () => {
     expect(status.status().settled).toBeNull();
   });
 
-  it('counts the textures and fonts still building, also while no frame draws', () => {
+  it('counts the resources, textures and fonts still loading, also while no frame draws', () => {
     const status = attachedStatus();
     drawFrame(status);
-    status.workChanged({ resources: 4, textures: 2, fonts: 1, modules: 0 });
-    expect(status.status().pending).toEqual({ textures: 2, fonts: 1 });
+    status.workChanged({ resources: 4, textures: 2, fonts: 1, modules: 3 });
+    expect(status.status().pending).toEqual({ resources: 4, textures: 2, fonts: 1, modules: 3 });
+  });
+
+  it('tells its subscribers when only the resources still loading change', () => {
+    const status = attachedStatus();
+    drawFrame(status);
+    let notices = 0;
+    status.subscribe(() => notices++);
+    status.workChanged({ resources: 1, textures: 0, fonts: 0, modules: 0 });
+    expect(notices).toBe(1);
   });
 
   it('keeps one status object while nothing changes, so a reader renders once', () => {
@@ -296,12 +313,28 @@ describe('the status a view reports', () => {
     status.reportUndrawn('Main/Cube', { meshType: 'TorusMesh' });
     status.reportUndrawn('Main/Box', 'empty-shape');
     expect(status.status().undrawn).toEqual([
-      { path: '/root/Main/Box', meshTypes: [], isEmptyShape: true, shaderErrors: [] },
+      { path: '/root/Main/Box', meshTypes: [], isEmptyShape: true, shaderErrors: [], hasNoComponent: false },
       {
         path: '/root/Main/Cube',
         meshTypes: ['TextMesh', 'TorusMesh'],
         isEmptyShape: false,
         shaderErrors: [],
+        hasNoComponent: false,
+      },
+    ]);
+  });
+
+  it('names a node whose type has no component apart from its meshes and its shape', () => {
+    const status = attachedStatus();
+    status.reportUndrawn('Main/Future', 'no-component');
+    status.reportUndrawn('Main/Future', { meshType: 'TextMesh' });
+    expect(status.status().undrawn).toEqual([
+      {
+        path: '/root/Main/Future',
+        meshTypes: ['TextMesh'],
+        isEmptyShape: false,
+        shaderErrors: [],
+        hasNoComponent: true,
       },
     ]);
   });

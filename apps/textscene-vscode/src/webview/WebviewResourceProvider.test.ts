@@ -262,6 +262,17 @@ describe('WebviewResourceProvider', () => {
   });
 
   describe('Error Handling', () => {
+    it('returns null for a file the host reports as absent', async () => {
+      const load = provider.loadResource('../art/badge.png');
+      simulateExtensionMessage({
+        type: 'resourceLoadError',
+        requestId: 'resource_0',
+        error: 'not found',
+        notFound: true,
+      });
+      await expect(load).resolves.toBeNull();
+    });
+
     it('should handle resource load error from extension', async () => {
       const loadPromise = provider.loadResource('res://missing.txt', 'Resource');
 

@@ -303,18 +303,7 @@ function itemsAt<T>(record: Readonly<Record<string, T>>, key: string): T | undef
 /** One kind of item of a theme, by type, then by item name. */
 type ItemsByType<V> = Readonly<Record<string, Readonly<Record<string, V>>>>;
 
-/**
- * The StyleBox, Color and Constant sibling of `resolveThemeFontIn`, for every
- * name at once (`ThemeOwner::get_theme_item_in_types`, `theme_owner.cpp:227-261`:
- * owners outer, types inner, first hit wins, and the default theme last). Filling only
- * unset names in the same order gives each name the same first hit as a single lookup.
- *
- * @param localOverrides `theme_override_*` entries, which always win with no
- *   validity check (`Control::get_theme_stylebox`, `get_theme_color`, `get_theme_constant`).
- * @param itemsOf A theme's per-type map. StyleBoxes come from a per-theme resolved
- *   cache, since each resolves against its own theme's `resources`, not the node.
- * @param defaultItemsOf The same kind of item in the default theme.
- */
+// The first owner and type to define a name wins (theme_owner.cpp:227-261).
 export function mergeThemedRecord<V>(
   scope: ThemeResolutionScope,
   localOverrides: Readonly<Record<string, V>>,

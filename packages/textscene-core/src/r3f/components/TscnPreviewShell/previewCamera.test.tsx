@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import { openScene, type Scene } from '../../../scene/openScene';
 import type { ResourceProvider } from '../../../resources/ResourceProvider';
 import '../../sceneLiveTree.js';
-import { PreviewCameraProvider, usePreviewCamera, viewCameraOf } from './previewCamera';
+import { PreviewCameraProvider, usePreviewCamera, useViewCamera } from './previewCamera';
 
 const NO_FILES: ResourceProvider = { loadResource: async () => null };
 
@@ -20,14 +20,23 @@ const WITHOUT_CAMERA = `[gd_scene format=3]
 [node name="Main" type="Node3D"]
 `;
 
-function renderPreview(scene: Scene, initialCamera?: string) {
-  const wrapper = ({ children }: { children: ReactNode }) => (
+function previewWrapper(scene: Scene, initialCamera?: string) {
+  return ({ children }: { children: ReactNode }) => (
     <PreviewCameraProvider scene={scene} initialCamera={initialCamera}>
       {children}
     </PreviewCameraProvider>
   );
-  return renderHook(() => usePreviewCamera(), { wrapper }).result;
 }
+
+function renderPreview(scene: Scene, initialCamera?: string) {
+  return renderHook(() => usePreviewCamera(), { wrapper: previewWrapper(scene, initialCamera) }).result;
+}
+
+function renderViewCamera(scene: Scene, initialCamera?: string) {
+  return renderHook(() => useViewCamera(), { wrapper: previewWrapper(scene, initialCamera) }).result;
+}
+
+const nextFrame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 
 describe('the camera the shell hands its view', () => {
   it('is the editor camera until a panel previews one', () => {
@@ -39,9 +48,24 @@ describe('the camera the shell hands its view', () => {
     expect(preview.current?.camera).toBe('Main/Eye');
   });
 
-  it('names the camera to the view by its absolute path', () => {
-    expect(viewCameraOf('Main/Eye')).toBe('/root/Main/Eye');
-    expect(viewCameraOf(null)).toBeNull();
+  it('names the camera to the view by the path get_path gives it', () => {
+    const scene = openScene({ source: WITH_CAMERA, provider: NO_FILES });
+    expect(renderViewCamera(scene, 'Main/Eye').current).toBe('/root/Main/Eye');
+  });
+
+  it('names no camera to the view for the editor camera', () => {
+    const scene = openScene({ source: WITH_CAMERA, provider: NO_FILES });
+    expect(renderViewCamera(scene).current).toBeNull();
+  });
+
+  it('names a deep-linked camera to the view before it enters the tree, so a missing one fails the settle', () => {
+    const scene = openScene({ source: WITHOUT_CAMERA, provider: NO_FILES });
+    expect(renderViewCamera(scene, 'Main/Eye').current).toBe('/root/Main/Eye');
+  });
+
+  it('names a deep-linked camera to the view while the scene has no root node', () => {
+    const scene = openScene({ source: 'not a scene', provider: NO_FILES });
+    expect(renderViewCamera(scene, 'Main/Eye').current).toBe('/root/Main/Eye');
   });
 
   it('ends the preview when its camera leaves the tree', async () => {
@@ -50,7 +74,7 @@ describe('the camera the shell hands its view', () => {
     const preview = renderPreview(scene, 'Main/Eye');
 
     await act(async () => scene.setSource(WITHOUT_CAMERA));
-    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    await act(nextFrame);
 
     expect(preview.current?.camera).toBeNull();
   });
@@ -60,7 +84,7 @@ describe('the camera the shell hands its view', () => {
     const preview = renderPreview(scene, 'Main/Later');
 
     await act(async () => scene.setSource(WITH_CAMERA));
-    await act(async () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+    await act(nextFrame);
 
     expect(preview.current?.camera).toBe('Main/Later');
   });

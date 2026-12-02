@@ -19,6 +19,8 @@ export interface PlaybackLoopParams {
   speedScale?: number;
   mixerRef: MutableRefObject<AnimationMixer | null>;
   actionsRef: MutableRefObject<Map<string, AnimationAction>>;
+  /** Samples locals shared by a native animation track and a carried RemoteTransform3D. */
+  moveMixer?: (action: AnimationAction, move: () => void) => void;
   /** Apply loop settings when a clip first becomes the selected action. */
   configureAction: (action: AnimationAction, clipName: string) => void;
   /**
@@ -85,6 +87,12 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       params.reportTime(clipTimeOf(action), { immediate: true });
     }
 
+    const update = (delta: number) =>
+      writePose(actionsRef.current, () => {
+        if (action && params.moveMixer) params.moveMixer(action, () => mixer.update(delta));
+        else mixer.update(delta);
+      });
+
     switch (step.command) {
       case 'ensure-playing': {
         if (action && step.resume) startForwardPass(action);
@@ -92,14 +100,14 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
           startAction(action);
           if (mixerRebuilt) action.time = transportTime;
         }
-        writePose(actionsRef.current, () => mixer.update(delta * speedScale));
+        update(delta * speedScale);
         if (action) params.reportTime(clipTimeOf(action));
         break;
       }
       case 'seek': {
         if (action) {
           seekAction(action, transportTime);
-          writePose(actionsRef.current, () => mixer.update(0));
+          update(0);
         }
         break;
       }

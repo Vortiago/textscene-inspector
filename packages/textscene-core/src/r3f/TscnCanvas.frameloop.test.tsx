@@ -7,17 +7,24 @@ import { render } from '@testing-library/react';
 import { Canvas } from '@react-three/fiber';
 import { PreviewVisibilityProvider } from './contexts/PreviewVisibilityContext';
 import { TscnCanvas } from './TscnCanvas';
+import { openScene } from '../scene/openScene';
 
 vi.mock('@react-three/fiber', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@react-three/fiber')>()),
   Canvas: vi.fn(() => null),
 }));
 
+const openRoot = () =>
+  openScene({
+    source: '[gd_scene format=3]\n\n[node name="Root" type="Node3D"]\n',
+    provider: { loadResource: async () => null },
+  });
+
 function frameloopWhen(isVisible: boolean) {
   vi.mocked(Canvas).mockClear();
   render(
     <PreviewVisibilityProvider isVisible={isVisible}>
-      <TscnCanvas />
+      <TscnCanvas scene={openRoot()} />
     </PreviewVisibilityProvider>
   );
   return vi.mocked(Canvas).mock.calls.at(-1)![0].frameloop;
@@ -36,7 +43,7 @@ describe('TscnCanvas frameloop', () => {
     vi.mocked(Canvas).mockClear();
     render(
       <PreviewVisibilityProvider isVisible>
-        <TscnCanvas visible={false} />
+        <TscnCanvas scene={openRoot()} visible={false} />
       </PreviewVisibilityProvider>
     );
     expect(vi.mocked(Canvas).mock.calls.at(-1)![0].frameloop).toBe('never');

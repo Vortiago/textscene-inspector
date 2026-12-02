@@ -10,6 +10,10 @@ This glossary names the project's own concepts for parsing Godot text-scene (`.t
 Godot's text scene file format: a sequence of `[heading key=value]` sections of the kinds `node`, `ext_resource` and `sub_resource`.
 _Avoid_: "scene file", "godot file".
 
+**Heading** (`godot/variant/tagReader.ts`):
+A `[name field=value …]` tag that opens a section, read as `VariantParser::parse_tag` reads it. The tag runs across lines up to its `]`, with comments skipped, and any text after the `]` is the section's body. The core scan reads each one this way, and draws what it can of one Godot refuses.
+_Avoid_: reading a heading as one line.
+
 **Node**:
 One entry in a scene tree, with a `type`, `name`, parent path, `properties`, optional `instance` reference and `children`, which the parser emits as `TscnNode`.
 _Avoid_: "element", "entity".
@@ -29,7 +33,7 @@ A reader takes all three from the one call, because the authored node and its gr
 _Avoid_: reading a node's merge, scope or children in separate calls.
 
 **Live tree snapshot** (`LiveTreeContext` in `r3f/liveSceneTree.ts`, shared by `useSharedLiveTree`):
-One read of the loader's scene cache that every question over the **Live scene tree** shares until the next scene or GLB load.
+The **Live scene tree** over one written graph and one snapshot of the loader's caches. A host write or a load can give the readers a new tree. A reader renders when its selection changes.
 It reads each scene path once, composes each inherited sub-scene once, and holds the one tree and owner walk that every path question asks.
 It also carries the project's **Physics clock**, so one snapshot answers for one project.
 _Avoid_: a live tree or a context per consumer, per question.
@@ -163,7 +167,7 @@ The faces a font tries for each glyph, in order: its own face, then each of its 
 _Avoid_: "fallback font" for the bundled Open Sans, which is the **Project default font**'s last resort.
 
 **Settled font** (`SettledFont` in `r3f/controls/native/text/settledFonts.ts`, `readSettledFont` in `sceneFontLoader.ts`, `useSettledFont`):
-A font of the scene once the face of each font of its **Fallback chain** has loaded: its face, with the chain's faces as its fallbacks, and the chain. Each preview loads its fonts through the settled fonts its `ResourceLoader` holds (`settledFonts.ts`). A settle there wakes the readers of that font in that preview, and no reader of another preview. Until then the font is loading and draws nothing. No font set is none, and draws the bundled font.
+A font of the scene once the face of each font of its **Fallback chain** has loaded: its face, with the chain's faces as its fallbacks, and the chain. Each preview loads its fonts through the settled fonts its `ResourceLoaderProvider` holds (`settledFonts.ts`). A settle there wakes the readers of that font in that preview, and no reader of another preview. Until then the font is loading and draws nothing. No font set is none, and draws the bundled font.
 _Avoid_: "the font metrics" for the whole answer, which holds the chain too.
 
 **Cluster** (`GlyphPlacement.char` and `sourceIndex` in `r3f/controls/native/text/textLayout.ts`):
@@ -551,7 +555,7 @@ _Avoid_: "canvas mesh item", "sprite material".
 One geometry a canvas mesh body draws, with the one array colour its draw carries (Polygon2D `color`, Line2D `default_color`) and what its `color` attribute holds: the authored sRGB numbers or colours decoded and times an instance colour.
 _Avoid_: "part", "tint shape".
 
-**Canvas frame** (`Canvas2DStage/canvasFrame.ts`):
+**Canvas frame** (`r3f/world2D/canvasFrame.ts`):
 The render target a 2D canvas draws into, the root's or a SubViewport's. It is y-down like Godot's, and it copies to the target bound before it with its rows reversed. It has one sample, or the `msaa_2d` count (ADR-0057). It stores sRGB numbers, or linear half floats in a linear canvas colour space, which the root's copy to the drawing buffer converts to sRGB. Under `render_target_clear_mode` NEVER it takes the bytes of the target first and draws over them.
 _Avoid_: "MSAA frame".
 
@@ -564,7 +568,7 @@ The canvas group of a `clip_children` owner. The pass copies the canvas drawn so
 _Avoid_: "clip mask", "stencil".
 
 **Frame AABB** (`r3f/components/FrameAabb.tsx`):
-The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
+The `get_aabb()` of a GeometryInstance3D, in node space, that the camera frames the scene on (`r3f/editorView/frameSceneBounds.ts`). An empty one still frames, as the point at the node origin that `AABB()` is. The selection and hover boxes do not read it.
 _Avoid_: "bounds proxy".
 
 **Rendering quadrant** (`resources/tileset/renderingQuadrants.ts`):
@@ -605,7 +609,7 @@ The one view mounted in a page element by `mountScene`, with a React root of its
 _Avoid_: "headless view": a browser draws it. "Embed" for the React `<TscnCanvas>`.
 
 **View status** (`ViewStatus` in `r3f/viewStatus/viewStatus.ts`, `view.status()`, `onStatusChange`):
-What one view reports of itself now: its settled value or null, the textures and fonts still building on the page, its last window of frame numbers, with the objects and primitives of Godot's editor monitor and, while `show.performance` is on, the timings, each **Undrawn node**, and whether the browser draws its WebGL in software. Each view keeps its own: the view's store is inside the `TscnCanvas`, unless the host gives one, as `mountScene` does. `onStatusChange` tells of each change but the frame numbers. The previewer reads its view only through it.
+What one view reports of itself now: its settled value or null, the resources, textures and fonts it still waits for, its last window of frame numbers, with the objects and primitives of Godot's editor monitor and, while `show.performance` is on, the timings, each **Undrawn node**, and whether the browser draws its WebGL in software. Each view keeps its own: the view's store is inside the `TscnCanvas`, unless the host gives one, as `mountScene` does. `onStatusChange` tells of each change but the frame numbers. The previewer reads its view only through it.
 _Avoid_: "scene status": the files a scene loads are **Scene file**s, a fact of the scene and not of the view.
 
 **Undrawn node** (`UndrawnNode` in `r3f/viewStatus/undrawnNodes.ts`):
@@ -631,6 +635,14 @@ _Avoid_: "scene context", "document". "scene graph" for the parse.
 A node of a **scene** as a script holds it: by identity for the life of the text, with `get`, `set` and the NodePath walk of `get_node`. Two lookups of one node give one handle. After a new text the handle answers `isInsideTree() === false`.
 _Avoid_: a node path string as a handle, "node reference".
 
+**File properties** (`scene.fileProperties(path)`, `scene/sceneNodes.ts`):
+The names of the properties a node's files set, in file order, as Godot's `SceneState::get_node_property_name` lists them (`packed_scene.cpp:2104-2112`). The inspector shows a row only for these, and reads each value through the **node handle**'s `get`.
+_Avoid_: "raw properties" or "authored properties" for the names. Reading a value from the file text.
+
+**Inspected node** (`InspectedNode`, `r3f/components/NodeDetailsPanel/formatters/inspectedNode.ts`):
+What a formatter of the inspector reads: the **file properties** of one node, its `get` answers, asked once for each property in one inspection, and its `call`. A formatter spells no Godot literal grammar.
+_Avoid_: a formatter that reads the parsed scene or a node's property texts.
+
 **Current camera** (`ViewportCameras`, `scene/viewportCameras.ts`):
 The Camera3D and the Camera2D a viewport draws through, as Godot's `Viewport` holds them: one of each for the root window and for each **sub-viewport**. The enter rule fills it, and `make_current`, `clear_current`, `set('current')` and `set('enabled')` move it. The In-game mode reads it, and the editor's 3D view does not.
 _Avoid_: "elected camera", "active camera".
@@ -640,7 +652,7 @@ A property value a host's code gave `set`, kept as Variant text by live path and
 _Avoid_: "patch" for a host write. A **node patch** is a pass result laid over the tree.
 
 **Frame profile** (`r3f/frameProfile/`):
-The measurement of every frame on one renderer while the Performance toggle is on: frame rate, frame interval, and the CPU time, GPU time and draw calls of each **render step**, averaged over half a second (ADR-0053).
+The measurement of every frame on one renderer while the Performance toggle is on: frame rate, frame interval, the **scene renders**, and the CPU time, GPU time and draw calls of each **render step**, averaged over half a second (ADR-0053).
 _Avoid_: "profiler" for the overlay. "stats" for the timing itself.
 
 **Frame recording** (`recordFrames`):
@@ -655,8 +667,12 @@ _Avoid_: "telemetry" (nothing leaves the page until the person submits the issue
 A named part of a frame that a **frame profile** times, such as Shadows or Fog. Its time and draw calls are its own: a step nested in it keeps its own.
 _Avoid_: "pass" (a pass is one render, and a step can hold many). "phase".
 
+**Scene render**:
+A React render of a scene tree, counted per frame by the **frame profile** at each commit of `NodeDispatcher`. It runs outside the frame, so the frame's CPU time leaves it out. A scene at rest and a pan or zoom make none. A host write makes none while the root names and canvas-wide values stay the same (ADR-0053).
+_Avoid_: "re-render" for a frame's draw. A frame draws the scene, and a scene render rebuilds its React tree.
+
 **Work budget**:
-The draw calls per frame, and the runs and draw calls of each **render step** per frame, that a budget scene may reach in `scripts/perf/budgets.json`. `pnpm test:perf` fails on a scene over its budget (ADR-0053).
+The draw calls and **scene renders** per frame, and the runs and draw calls of each **render step** per frame, that a budget scene may reach in `scripts/perf/budgets.json`. `pnpm test:perf` fails on a scene over its budget (ADR-0053).
 _Avoid_: "performance budget" (it holds counts, not times). "baseline" (a golden's image).
 
 **Sub-viewport**:
@@ -711,6 +727,9 @@ A render target texture that a **sub-viewport** pass redraws, which every reader
 
 **Light pass host** (`r3f/lighting2d/lightPassHost.ts`):
 The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033).
+
+**Light pass inputs** (`r3f/lighting2d/lightPassInputs.ts`):
+Everything the 2D light pass draws from, read as numbers each frame: the camera, the buffer size, the canvas modulate, the lists and their windows, and each light mesh's matrix, material and uniform values. A frame whose inputs match the last drawn frame's keeps the light buffers and draws nothing (ADR-0095).
 
 **Template shadows** (`r3f/lighting2d/templateShadows.ts`):
 A **light pass host**'s 2D shadow atlas for the canvas template's lit draws: each shadowed light's occluders drawn through `canvas_occlusion.glsl` into Godot's atlas rows, and each light's row of it. It draws only while a lit template draw reads the pass. The classic draw keeps its own shadow map (ADR-0030).
@@ -817,15 +836,23 @@ A node with no geometry of its own that moves, deforms or animates other nodes, 
 A drive the previewer does not run registers **Pending** and is `unimplemented`, never `linter-only` (ADR-0045).
 _Avoid_: "controller" (collides with `XRController3D`). "inert".
 
-**Editor cursor** (`r3f/godotEditorCursor.ts`):
+**Layer** (`scripts/layers/layers.mjs`, ADR-0092):
+One of the parts of core that import only downward: the Scene and View, the **Editor view**, the renderer entry, the previewer and the core entry. The ESLint rule `layers/import-down` holds the table.
+_Avoid_: "tier", which names a diagnostic's severity.
+
+**Editor view** (`r3f/editorView/`, ADR-0092):
+The **Layer** of the editor's 3D and 2D modes over the code that draws the scene: the **Editor camera**, its navigation, Godot's view keys and the two stages. The In-game mode mounts none of it.
+_Avoid_: "editor mode" for the code, which names the `3D` and `2D` values of the mode.
+
+**Editor cursor** (`r3f/editorView/godotEditorCursor.ts`):
 Godot's `Cursor`, an orbit focus point plus the pitch, yaw and radius of the eye, from which every 3D gesture rebuilds the camera.
 _Avoid_: "camera state". "orbit target" for the whole cursor.
 
-**Editor camera** (`r3f/EditorControlsHandle.ts`):
-The previewer's own 3D camera, which the **Editor cursor** drives. It is never a scene Camera3D, so no gesture moves an authored camera.
+**Editor camera** (`r3f/editorView/editorCamera/`, `r3f/editorView/EditorControlsHandle.ts`):
+The view's own camera node in an editor mode: a Camera3D in 3D, which the **Editor cursor** drives, and a Camera2D in 2D. It is never in the scene, so no gesture moves an authored camera. A host reaches it as `view.editorCamera` (ADR-0091).
 _Avoid_: "default camera", "orbit camera".
 
-**Freelook** (`r3f/freelook.ts`):
+**Freelook** (`r3f/editorView/freelook.ts`):
 Godot's flight navigation of the 3D viewport: the mouse turns the **Editor camera** in place and keys move it, at a speed the wheel changes. It is on while the right button is held, or from the Shift+F toggle until the pointer lock ends.
 _Avoid_: "fly mode", "first-person camera", "WASD mode".
 
@@ -1234,6 +1261,10 @@ _Avoid_: "broken scene", "load error".
 **Scene file** (`scene/sceneFiles.ts`, `resources/sceneFiles/`):
 One `res://` file a scene loads, as a row of Godot's Load Errors dialog: its path, type, state (`loading`, `loaded` or `missing`), the files that name it, the reason it fails and the **Sub-resource path**s asked inside it. `scene.files()` gives them by path. The loader's parses and **Load outcome**s fill them, so no view needs to draw.
 The walk starts at the values of the scene after the host's writes, and follows each text file to the files its values read. A file that a heading declares and no value reads is in no list, as in Godot. `res://project.godot` and the files its settings name for every scene are rows too.
+
+**Scene failure** (`resources/loadFailure/sceneFailure.ts`):
+The failure through which the game refuses to load the whole scene: Godot's error line with its number, the chain from the file the scene reads, and the cause. `scene.sceneFailure()` gives it for the scene, not for a **Scene file**: it is the first failure in the scene's read order. A `[sub_resource]` read, a `Resource("…")` literal, a `[connection]` `binds=` and the base scene of an inherited scene fail the scene. An `ExtResource` read of any other `[node]` does not (resource_format_text.cpp:647-650). A value at which the parse fails, such as an id no heading before it declares, fails it with an empty chain. So does a heading out of the loader's order: `[ext_resource]`, then `[sub_resource]`, then the `[node]` or `[resource]` tags, and a **Heading** the tag parser refuses, at the line where it stops. The failure is judged on the file's text, so a host write does not change it. The load banner shows it.
+_Avoid_: "load error" for the whole scene.
 
 ### Animation
 

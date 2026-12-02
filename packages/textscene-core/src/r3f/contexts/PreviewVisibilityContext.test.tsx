@@ -5,20 +5,24 @@
 import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { textureWork } from '../../resources/textures/textureWork';
+import { viewWrapper } from '../../resources/testing/pendingProbe';
 import { PreviewVisibilityProvider, usePreviewFrameloop } from './PreviewVisibilityContext';
 import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
 
-/** Renders the hook under a host whose visibility `setVisible` changes. */
+/** Renders the hook in a view, under a host whose visibility `setVisible` changes. */
 function renderUnderHost(initiallyVisible: boolean) {
   let isVisible = initiallyVisible;
+  const view = viewWrapper();
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <PreviewVisibilityProvider isVisible={isVisible}>{children}</PreviewVisibilityProvider>
+    <view.wrapper>
+      <PreviewVisibilityProvider isVisible={isVisible}>{children}</PreviewVisibilityProvider>
+    </view.wrapper>
   );
   const { result, rerender } = renderHook(() => usePreviewFrameloop(), { wrapper });
   return {
     result,
+    work: view.work,
     setVisible(next: boolean) {
       isVisible = next;
       rerender();
@@ -50,8 +54,8 @@ describe('usePreviewFrameloop', () => {
   });
 
   it('keeps the loop on while a hidden preview still uploads a texture, and stops it once that ends (edge case)', async () => {
-    const endWork = textureWork.begin();
-    const { result } = renderUnderHost(false);
+    const { result, work } = renderUnderHost(false);
+    const endWork = await act(async () => work().textures.begin());
     expect(result.current).toBe('always');
 
     await act(async () => endWork());
@@ -74,6 +78,7 @@ describe('usePreviewFrameloop', () => {
       revision: 0,
       isFullSize: true,
       awaitedCamera: null,
+      isAwaitingYield: false,
       work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     };
     const facts = { scriptedNodeCount: 0, hasCurrentCamera: false };
@@ -91,6 +96,7 @@ describe('usePreviewFrameloop', () => {
       revision: 0,
       isFullSize: true,
       awaitedCamera: null,
+      isAwaitingYield: false,
       work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
       facts: { scriptedNodeCount: 0, hasCurrentCamera: false },
     });

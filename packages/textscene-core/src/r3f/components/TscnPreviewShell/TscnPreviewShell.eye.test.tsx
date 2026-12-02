@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 // happy-dom has no WebGL, and the eye writes the scene, not the view.
-vi.mock('../../TscnCanvas', () => ({ TscnCanvas: () => null, TscnSceneContents: () => null }));
+vi.mock('../../TscnCanvas', () => ({ TscnCanvas: () => null }));
 
 import { openScene, type Scene } from '../../../scene/openScene';
 import { TscnPreviewShell } from './TscnPreviewShell';
@@ -106,6 +106,16 @@ describe('<TscnPreviewShell> the eye of a tree row', () => {
 
     // The scene tells its readers of a write on the next frame.
     await vi.waitFor(() => expect(eyeOf('Main/Box')?.getAttribute('aria-label')).toBe('Show node'));
+  });
+
+  it("reads no other row's visible after a click", async () => {
+    const scene = await renderShell();
+    const boxRead = vi.spyOn(scene.getNode('/root/Main/Box'), 'get');
+
+    await clickEye('Main/Hidden');
+
+    await vi.waitFor(() => expect(labelOf('Main/Hidden')).toBe('Hide node'));
+    expect(boxRead).not.toHaveBeenCalledWith('visible');
   });
 
   it('has no eye on a node with no visible', async () => {

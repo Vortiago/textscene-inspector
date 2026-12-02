@@ -1,88 +1,65 @@
-import { useOptionalViewportActions } from '../../contexts/ViewportActionsContext.js';
-import { useViewportMode } from '../../contexts/ViewportModeContext.js';
-import { useLiveSceneNodes, useSharedLiveTree } from '../../useLiveSceneTree.js';
-import { livePlacements, node2dWorldPosition } from '../../node2dWorldTransform.js';
-import { useResourceLoader } from '../../../resources/useResource.js';
-import { camera2DView } from '../../viewportRender/camera2DView.js';
-import type { Camera2DProperties } from '../../../nodes/2d/camera2d/types.js';
-import type { TscnNode } from '../../../parser/types.js';
-import { useProjectSettings } from '../../contexts/ProjectSettingsContext.js';
-import { isCamera2DType, isCamera3DType } from '../../cameraNodeTypes.js';
-import { isViewportBoundary } from '../../viewportRender/viewportBoundary.js';
-import type { LiveTreeEntry } from '../../liveSceneTree.js';
+import { useEffect, useState } from 'react';
+import { useViewportMode } from '../ViewportMode/ViewportModeContext.js';
+import type { NodeHandle } from '../../../scene/nodeHandle.js';
+import type { Scene } from '../../../scene/openScene.js';
 import { GameCameraRows } from './GameCameraRows.js';
+import { useCameraRows, type CameraRow } from './cameraRows.js';
 import { usePreviewCamera } from './previewCamera.js';
+import { usePreviewView } from './previewView.js';
+import { warnOfCameraFailure } from '../../editorView/editorCamera/editorCameras.js';
 import styles from './TscnPreviewShell.module.css';
 
-/** Module level, so it stays stable and the memo of `useLiveSceneNodes` holds. */
-const isCameraOrViewport = (n: TscnNode): boolean =>
-  isCamera3DType(n.type) || isCamera2DType(n.type) || isViewportBoundary(n.type);
-
-/** Whether `entry` sits under any of the viewports at `viewportPaths`. */
-function isInsideViewport(entry: LiveTreeEntry, viewportPaths: readonly string[]): boolean {
-  return viewportPaths.some((viewport) => entry.path.startsWith(`${viewport}/`));
-}
-
-/** The live tree's cameras: an editor preview in the 3D and 2D views, the current cameras In-game. */
-export function CamerasPanel() {
+/** The scene's cameras: an editor preview in the 3D and 2D views, the current cameras In-game. */
+export function CamerasPanel({ scene }: { scene: Scene }) {
   const { mode } = useViewportMode();
-  // One walk for both kinds and the viewports that hold them.
-  const entries = useLiveSceneNodes(isCameraOrViewport);
-  const cameras = entries.filter((e) => isCamera3DType(e.node.type) || isCamera2DType(e.node.type));
+  const read = useCameraRows(scene);
+  const cameras = read ?? [];
 
-  if (cameras.length === 0) {
-    return <div className={styles.emptyState}>No camera nodes in this scene.</div>;
+  if (mode === 'in-game') {
+    if (!read) return null;
+    if (cameras.length === 0) return <div className={styles.emptyState}>No camera nodes in this scene.</div>;
+    return <GameCameraRows cameras={cameras} />;
   }
-  if (mode === 'in-game') return <GameCameraRows cameras={cameras} />;
-  const viewportPaths = entries.filter((e) => isViewportBoundary(e.node.type)).map((e) => e.path);
   // A Camera2D inside a SubViewport is that viewport's camera (`camera_2d.cpp:342`), not the stage's.
-  const cameras2d = cameras.filter((e) => isCamera2DType(e.node.type) && !isInsideViewport(e, viewportPaths));
+  const cameras2d = cameras.filter((camera) => camera.dimension === '2D' && camera.viewport === null);
   return (
-    <EditorCameraRows cameras3d={cameras.filter((e) => isCamera3DType(e.node.type))} cameras2d={cameras2d} />
+    <EditorCameraRows
+      cameras3d={cameras.filter((camera) => camera.dimension === '3D')}
+      cameras2d={cameras2d}
+    />
   );
 }
 
 interface EditorCameraRowsProps {
-  cameras3d: readonly LiveTreeEntry[];
-  cameras2d: readonly LiveTreeEntry[];
+  cameras3d: readonly CameraRow[];
+  cameras2d: readonly CameraRow[];
 }
 
-/** The editor's own cameras: Godot's 3D camera preview, which leaves the game's current camera alone. */
+/** A Camera3D row previews as Godot does, and leaves the game's current camera alone. */
 function EditorCameraRows({ cameras3d, cameras2d }: EditorCameraRowsProps) {
-  const cam = useOptionalViewportActions();
   const preview = usePreviewCamera();
+  const frame2D = useFrame2D();
   const { mode, setMode } = useViewportMode();
-  const liveTree = useSharedLiveTree();
-  const loader = useResourceLoader();
-  const { viewportSize } = useProjectSettings();
 
   function preview3D(path: string) {
     preview?.previewCamera(path);
     setMode('3D');
   }
 
-  function lookThrough2D(path: string, properties: Camera2DProperties) {
-    // Over the live tree, a Camera2D inside a sub-scene composes against the
-    // instance transform instead of framing at the origin, and a RemoteTransform2D or a solved bone above it moves it.
-    if (!liveTree) return;
-    const placed = livePlacements(liveTree, loader);
-    const worldPosition = node2dWorldPosition(liveTree.roots, liveTree.ctx, path, placed) ?? { x: 0, y: 0 };
-    // The frame `<Canvas2DStage>` draws, so the camera lands where the stage shows it.
-    cam?.requestFrame2D(
-      camera2DView(properties, worldPosition, { x: viewportSize.width, y: viewportSize.height })
-    );
+  function lookThrough2D(camera: NodeHandle) {
+    frame2D(camera);
     setMode('2D');
   }
 
+  // Each editor mode has its own editor camera, so the row keeps the mode.
   function showEditorCamera() {
     preview?.endPreview();
-    setMode('3D');
   }
 
   // Only the 3D view draws through a previewed camera, so the 2D view marks none.
   const activePath = mode === '3D' ? (preview?.camera ?? null) : null;
   // A path that names no listed camera previews nothing, so the editor camera draws.
-  const isEditorActive = mode === '3D' && !cameras3d.some((c) => c.path === activePath);
+  const isEditorActive = !cameras3d.some((c) => c.path === activePath);
   return (
     <div className={styles.camList}>
       <button type="button" className={styles.camRow} data-active={isEditorActive} onClick={showEditorCamera}>
@@ -105,16 +82,25 @@ function EditorCameraRows({ cameras3d, cameras2d }: EditorCameraRowsProps) {
         );
       })}
       {cameras2d.map((c) => (
-        <button
-          key={c.path}
-          type="button"
-          className={styles.camRow}
-          onClick={() => lookThrough2D(c.path, c.node.properties as Camera2DProperties)}
-        >
+        <button key={c.path} type="button" className={styles.camRow} onClick={() => lookThrough2D(c.node)}>
           <span className={styles.camName}>{c.node.name}</span>
           <span className={styles.camTag}>2D · frame view</span>
         </button>
       ))}
     </div>
   );
+}
+
+/** Waits for the 2D mode, since one click switches the mode and asks for the frame in one render. */
+function useFrame2D(): (camera: NodeHandle) => void {
+  const view = usePreviewView();
+  const { mode } = useViewportMode();
+  const [pending, setPending] = useState<NodeHandle | null>(null);
+  useEffect(() => {
+    const camera = view?.editorCamera;
+    if (!pending || mode !== '2D' || camera?.type !== 'Camera2D') return;
+    setPending(null);
+    camera.call('frame_camera_view', pending.path).catch(warnOfCameraFailure);
+  }, [pending, mode, view]);
+  return setPending;
 }

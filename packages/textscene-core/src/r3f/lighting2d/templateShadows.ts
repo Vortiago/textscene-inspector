@@ -6,14 +6,14 @@ import {
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
-import { occluderGeometry } from '../../shaders/canvas/canvasOcclusion.js';
 import {
   lightShadowRow,
   type LightShadowRow,
   type ShadowAtlasRead,
 } from '../../shaders/canvas/canvasLights.js';
 import { canvasShadowAtlasSize } from '../../godot/rendering/canvasShadowAtlas.js';
-import { CanvasShadowAtlas, type LightShadow } from '../../shaders/canvas/canvasShadowAtlas.js';
+import type { CanvasShadowAtlas, LightShadow } from '../../shaders/canvas/canvasShadowAtlas.js';
+import type { ShadowAtlasKit } from '../../shaders/canvas/shadowAtlasKit.js';
 import { pointBounds } from '../editRect/pointBounds.js';
 import { onScreenInto, type TargetView } from '../canvasShader/targetView.js';
 import { visibleInTree } from '../visibleInTree.js';
@@ -21,7 +21,7 @@ import type { CanvasLightDeclaration } from './itemLightList.js';
 import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
 import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
-import { beginStep, drawsWithout, endStep } from '../frameProfile/frameProfile.js';
+import { drawsWithout, withFrameStep } from '../frameProfile/frameProfile.js';
 import { warnWithoutFloatColour } from './floatColourWarning.js';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
@@ -34,8 +34,10 @@ interface HeldOccluder {
 
 /** A light pass's 2D shadow atlas and rows, drawn only while a lit template draw reads the pass. */
 export class TemplateShadows {
-  /** The lit template draws that read the pass, each added and removed by its own draw. */
-  readonly litDraws = new Set<object>();
+  /** Written only by `addLitDraw` and `removeLitDraw`: the lit template draws that read the pass. */
+  private readonly litDraws = new Set<object>();
+  /** Written only by `addLitDraw`: the atlas parts, which arrive with the first lit draw. */
+  private kit: ShadowAtlasKit | null = null;
   private atlas: CanvasShadowAtlas | null = null;
   /** Written only by `draw`: each shadowed light's row, rebuilt only when the atlas key misses. */
   private rows = new Map<number, LightShadowRow>();
@@ -47,6 +49,16 @@ export class TemplateShadows {
   private nextKey: AtlasKey = { numbers: [], geometries: [] };
   /** Written only by `heldOccluders`: each polygon's quads, disposed once no caster holds them. */
   private readonly held = new Map<Float32Array, HeldOccluder>();
+
+  /** Adds a lit template draw that reads the pass, with the atlas parts it loaded. */
+  addLitDraw(draw: object, kit: ShadowAtlasKit): void {
+    this.litDraws.add(draw);
+    this.kit = kit;
+  }
+
+  removeLitDraw(draw: object): void {
+    this.litDraws.delete(draw);
+  }
 
   /** The atlas the lit draws read, with no texture while no light casts a shadow. */
   get atlasRead(): ShadowAtlasRead {
@@ -66,7 +78,8 @@ export class TemplateShadows {
     casters: readonly ShadowCaster[],
     size: number
   ): void {
-    if (this.litDraws.size === 0) {
+    const { kit } = this;
+    if (this.litDraws.size === 0 || !kit) {
       this.dispose();
       this.readAtlas(null, size);
       return;
@@ -78,15 +91,14 @@ export class TemplateShadows {
       this.readAtlas(null, size);
       return;
     }
-    const occluders = frameOccluders(casters, view, this.heldOccluders(casters));
+    const occluders = frameOccluders(casters, view, this.heldOccluders(casters, kit));
     const inputs = { size, clip: clipRect(view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
     warnWithoutFloatColour(gl);
-    const atlas = this.atlasOf(size);
-    beginStep(gl, '2D shadow atlas');
-    const shadows = drawAtlas(gl, atlas, inputs);
-    endStep(gl, '2D shadow atlas');
+    const atlas = this.atlasOf(size, kit);
+    let shadows: LightShadow[] = [];
+    withFrameStep(gl, '2D shadow atlas', () => (shadows = drawAtlas(gl, atlas, inputs)));
     this.rows = new Map(
       shadowed.map(({ ordinal, light }, index) => [
         ordinal,
@@ -113,7 +125,10 @@ export class TemplateShadows {
   }
 
   /** Each caster's held occluder, built for a new polygon, with the geometry of a gone one disposed. */
-  private heldOccluders(casters: readonly ShadowCaster[]): (edges: Float32Array) => HeldOccluder {
+  private heldOccluders(
+    casters: readonly ShadowCaster[],
+    kit: ShadowAtlasKit
+  ): (edges: Float32Array) => HeldOccluder {
     const live = new Set(casters.map(({ edges }) => edges));
     for (const [edges, { geometry }] of this.held) {
       if (live.has(edges)) continue;
@@ -122,7 +137,7 @@ export class TemplateShadows {
     }
     return (edges) => {
       let held = this.held.get(edges);
-      if (!held) this.held.set(edges, (held = newHeldOccluder(edges)));
+      if (!held) this.held.set(edges, (held = newHeldOccluder(edges, kit)));
       return held;
     };
   }
@@ -131,10 +146,10 @@ export class TemplateShadows {
     if (this.read.texture !== texture || this.read.size !== size) this.read = { texture, size };
   }
 
-  private atlasOf(size: number): CanvasShadowAtlas {
+  private atlasOf(size: number, kit: ShadowAtlasKit): CanvasShadowAtlas {
     if (this.atlas?.size === size) return this.atlas;
     this.atlas?.dispose();
-    return (this.atlas = new CanvasShadowAtlas(size));
+    return (this.atlas = kit.createAtlas(size));
   }
 }
 
@@ -258,7 +273,7 @@ function frameOccluders(
 }
 
 /** The quads and Godot-local bounds of a caster's `edges`. */
-function newHeldOccluder(edges: Float32Array): HeldOccluder {
+function newHeldOccluder(edges: Float32Array, kit: ShadowAtlasKit): HeldOccluder {
   const local = pointBounds(edges) ?? { x: 0, y: 0, w: 0, h: 0 };
-  return { geometry: occluderGeometry(edges), local, onScreen: mutableTransform2D() };
+  return { geometry: kit.occluderGeometry(edges), local, onScreen: mutableTransform2D() };
 }

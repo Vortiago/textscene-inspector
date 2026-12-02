@@ -5,6 +5,7 @@
  * override names joins the node's scope, under a fresh id where the node's file holds that id.
  */
 
+import { mapPropertyWrites } from '../parser/overridePropertyWrites.js';
 import { renameResourceRefs, type ResourceRef } from '../godot/variant/resourceRef.js';
 import type { SceneScope, TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { findExtResource, findSubResource } from './SubResourceResolver.js';
@@ -41,25 +42,19 @@ export function rehomeOverride(
     const id = pool.claim(ref.id);
     if (ref.kind === 'ExtResource') {
       const resource = findExtResource(from.externalResources, ref.id);
-      if (resource) addedExternal.push({ ...resource, id, authoredId: authoredIdOf(resource) });
+      if (resource) addedExternal.push({ ...resource, id });
     } else {
       const resource = findSubResource(from.internalResources, ref.id);
       // Claimed before its data is re-homed, so a reference back to it reuses the claimed id.
       if (resource) {
-        addedInternal.push({
-          ...resource,
-          id,
-          authoredId: authoredIdOf(resource),
-          data: mapValues(resource.data, rehomeValue),
-        });
+        addedInternal.push({ ...resource, id, data: mapValues(resource.data, rehomeValue) });
       }
     }
     return id;
   };
   const rehomeValue = (value: string): string => renameResourceRefs(value, rehomeRef);
 
-  const rehomedRaw = mapValues(raw, rehomeValue);
-  if (external.renamed.size === 0 && internal.renamed.size === 0) return { raw, scope: into };
+  const rehomedRaw = mapPropertyWrites(raw, (key, value) => ({ key, value: rehomeValue(value) }));
   // `into` itself when nothing joins it: a caller compares scopes by identity.
   if (addedExternal.length === 0 && addedInternal.length === 0) return { raw: rehomedRaw, scope: into };
   return {
@@ -70,11 +65,6 @@ export function rehomeOverride(
       internalResources: [...into.internalResources, ...addedInternal],
     },
   };
-}
-
-/** The id the first file wrote: a resource re-homed again keeps it through every nesting level. */
-function authoredIdOf(resource: { id: string; authoredId?: string }): string {
-  return resource.authoredId ?? resource.id;
 }
 
 /** The ids one kind of resource holds in the target scope, and the ones the override claimed. */

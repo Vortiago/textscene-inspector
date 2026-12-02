@@ -2,7 +2,8 @@ import { createContext, useContext, useState } from 'react';
 import { createExternalStore, type ExternalStore } from '../../../utils/externalStore.js';
 import { useExternalStoreSelection } from '../../hooks/createExternalStore.js';
 import { undrawnNodeAt, type UndrawnNode } from '../../viewStatus/undrawnNodes.js';
-import type { ViewStatus } from '../../viewStatus/viewStatus.js';
+import type { ViewFreelook, ViewStatus } from '../../viewStatus/viewStatus.js';
+import type { Scene } from '../../../scene/openScene.js';
 
 /** The status the shell's view last reported, and how many times it has turned pending. */
 export interface HeardStatus {
@@ -63,4 +64,21 @@ export const PreviewViewStatusProvider = PreviewViewStatusContext.Provider;
 export function useUndrawnNode(livePath: string): UndrawnNode | null {
   const store = useContext(PreviewViewStatusContext);
   return useHeardSelection(store, (status) => (status ? undrawnNodeAt(status.undrawn, livePath) : null));
+}
+
+/** The count of the view's last settle of `scene`, held while it settles again. Zero with no view. */
+export function useHeardScriptedNodeCount(scene: Scene): number {
+  const store = useContext(PreviewViewStatusContext);
+  const count = useHeardSelection(store, (status) =>
+    status ? (status.settled?.scriptedNodeCount ?? null) : 0
+  );
+  const [held, setHeld] = useState({ scene, count: 0 });
+  if (count !== null && (count !== held.count || scene !== held.scene)) setHeld({ scene, count });
+  return count ?? (held.scene === scene ? held.count : 0);
+}
+
+/** The 3D canvas's freelook, as the shell's view last reported it, or null with none. */
+export function useHeardFreelook(): ViewFreelook | null {
+  const store = useContext(PreviewViewStatusContext);
+  return useHeardSelection(store, (status) => status?.freelook ?? null);
 }

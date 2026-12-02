@@ -238,8 +238,9 @@ Each read of `settled` gives a new promise, which rejects once the view unmounts
 `view.status()` gives what the view reports of itself now, as one object:
 
 - `settled`: the settled value, or `null` while the view is pending.
-- `pending`: `{ textures, fonts }`, the textures and fonts still building on the page. Two views
-  on one page count each other's. The files that still load are in `scene.files()`.
+- `pending`: `{ resources, textures, fonts, modules }`: the resources, textures, fonts and code
+  imports this view still waits for. Two views on one provider share the loads but not the counts, so a view counts no
+  work of another view. The state of each file is in `scene.files()`.
 - `frame`: the last window of frame numbers, or `null` before the first window. A window lands
   twice a second and holds `fps`, `frameMs`, `cpuMs`, `drawCallsPerFrame`, `objectsPerFrame` and
   `primitivesPerFrame`. The objects and primitives are those of Godot's editor monitor: each
@@ -252,7 +253,11 @@ Each read of `settled` gives a new promise, which rejects once the view unmounts
   draws, and `isEmptyShape` for a CSG shape whose brush is empty. Godot warns of an empty shape too.
   Its `shaderErrors` hold the error text of each shader of the node that fails, in text order. The
   view draws Godot's fallback in place of a failed shader, for example the default sky.
+  `hasNoComponent` is true when the renderer has no component for the node's class, so the node
+  draws nothing of its own.
 - `isSoftwareRendering`: the browser draws the view's WebGL on the CPU, so every frame is slow.
+- `freelook`: the 3D editor camera's freelook, `{ isToggled, isAvailable }`, or `null` outside the
+  3D mode. See "Move the editor camera".
 
 `status()` gives the same object while nothing in it changes. The option `onStatusChange` calls
 your function with the new status on each change, but not for the frame numbers, which change
@@ -281,6 +286,25 @@ const view = mountScene(element, scene, {
   file that is not missing.
 - `addresses`: each sub-resource address inside the file that the scene reads, such as
   `res://wood.tres::Material_1`.
+
+`scene.sceneFailure()` gives `{ line, chain, cause }`: why the game refuses to load the whole
+scene, or null where it loads. It is the first failure in the order the scene reads, and null
+while an earlier read still loads. `subscribe` tells a change.
+
+- A read whose file fails: `chain` holds the file the scene reads and each file through which it
+  fails, or the sub-resource address the file does not declare. `cause` is the `cause` of the
+  file's `reason`.
+- A value at which the parse fails with no file: an `ExtResource` id that no earlier heading
+  declares, a `SubResource` id that no earlier section declares, or a `Resource()` literal with two
+  paths or two uids. `chain` is empty and `cause` is `unparsed`.
+- A heading out of the order Godot reads: `[ext_resource]` headings, then `[sub_resource]`
+  headings, then the `[node]` headings or the one `[resource]`. `chain` is empty and `cause` is
+  `unparsed`.
+
+`line` is the error line Godot 4.6.3 prints, with the number of the line that holds the read. A
+declared `ExtResource` that only a node reads does not refuse the scene, as in Godot. The base
+scene of an inherited scene and a `[connection]` heading's `binds=` do refuse it. The failure
+comes from the scene's text, so a `set` on a node does not change it.
 
 The list follows each file the scene's values read, as Godot's Load Errors dialog does: a
 sub-scene and a `.tres` add the files that they read. A file that a heading declares and no value
@@ -418,6 +442,52 @@ set `camera` to `null` and then to the path to look again. The option does not m
 current, and the In-game mode keeps the current camera: use `call('make_current')` for that.
 `<TscnCanvas camera="Rig/TopCamera" />` does the same in React. As with `update`, a prop left out,
 or `undefined`, keeps what the view looks through now, and `null` gives the editor camera.
+
+### Move the editor camera
+
+`view.editorCamera` is the editor camera of the mode the view is in: a `Camera3D` in the 3D mode
+and a `Camera2D` in the 2D mode, as a node handle. It is `null` in the In-game mode, which draws
+through the game's own camera. The view owns it: it is not in the scene, so `scene.getNode`,
+`getChildren` and `scene.cameras()` never give it. Each mode keeps one camera for the life of the
+view. A read or a write waits for its mode to draw, and rejects once the view ends. A switch to
+another mode and back finds the camera of a scene where it was left, as in Godot.
+
+```ts
+const view = mountScene(element, scene, { mode: '3D' });
+
+await view.editorCamera?.call('focus', '/root/Main/Player');
+await view.editorCamera?.set('fov', 50);
+await view.editorCamera?.call('reset');
+```
+
+- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far` and `projection` (`0`
+  perspective, `1` orthogonal, the two that Godot's editor viewport has). `set` takes `transform`,
+  `position`, `fov`, `projection` and `freelook`. A new `transform` puts the eye at its origin,
+  looking along its basis, and keeps the orbit distance. A new `position` moves the eye, and the
+  camera keeps looking at its focus point. A `fov` outside 1 to 179 keeps the old one, as Godot
+  does. `call('focus', path)` frames the node at an absolute path, as F does, and `call('focus')`
+  frames the whole scene. Both do nothing while the view looks through a scene camera.
+  `call('reset')` returns the camera to Godot's opening pose and ends freelook.
+- **2D.** `position` is the canvas point at the centre of the view, and `zoom` its magnification,
+  a `Vector2` with the same value on both axes, as the 2D editor has one zoom. `call('focus',
+  path)` frames the node as Shift+F does, and `call('center', path)` centres it as F does. With no
+  path, both go to the origin, as Godot does with nothing selected. `call('frame_camera_view',
+  path)` shows what the Camera2D at that path shows on the project's screen: its centre after the
+  anchor, the limits and the offset, at its zoom. Godot answers that centre only for the current
+  camera, so this call frames any Camera2D. `call('reset')` returns the view to the one the scene
+  opened at.
+
+To keep a pose per scene, as Godot does in its editor settings, read `transform` and `projection`,
+or `position` and `zoom`, and write them back when the scene opens again.
+
+`view.status().freelook` gives `{ isToggled, isAvailable }` in the 3D mode and `null` in the
+others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape. It is the one read
+of freelook: the camera node takes the write. `isAvailable` is `false` in the orthogonal
+projection, which has no freelook. The `TscnCanvas` ref gives `editorCamera` too.
+
+`view.controlsHelp` lists the input bindings of the 3D and 2D modes, for a help panel of your own:
+`view.controlsHelp['3D'].summary` is a one-line summary, `touchSummary` its touch form, and
+`groups` each device's bindings, each an `input` and the `action` it takes.
 
 ### Learn which node a click picked
 
@@ -564,13 +634,19 @@ The package exports these names.
 - `TscnCanvas`: the view in React. Its props are `scene` (a `Scene`), the options of `mountScene`
   (`mode`, default `'3D'`, `visible`, `camera`, `selected`, `onSelect`, `show` and
   `onStatusChange`), and `className`. `scene` is required. Its `ref` gives the view's `settled`,
-  `captureImage` and `status`. Its unmount ends the view.
+  `captureImage`, `status`, `editorCamera` and `controlsHelp`. Its unmount ends the view. A view
+  throws on a first text that does not parse. A later such text draws nothing, and the view keeps
+  its editor camera until a text parses again.
+- `CanvasView` (a type): what the `ref` of `TscnCanvas` gives.
+- `ViewportMode`, `ViewShow` and `ViewFreelook` (types): the `mode` and `show` options, and the
+  `freelook` of `ViewStatus`.
+- `UndrawnNode` (a type): an entry of the `undrawn` list of `ViewStatus`.
 - `ResourceProvider` (a type): `loadResource(path, type?)` returns the file as a string or an
   `ArrayBuffer`, or `null` when the file is missing. The optional `watch(listener)` is in "Load a
   file again when it changes".
 - `mountScene(element, scene, options?)`: mounts the view with no React code of the page's own,
-  and returns a `View`: `settled`, `captureImage`, `status`, `update` and `dispose`. See "Mount the
-  view with no React code".
+  and returns a `View`: `settled`, `captureImage`, `status`, `editorCamera`, `controlsHelp`, `update` and
+  `dispose`. See "Mount the view with no React code" and "Move the editor camera".
 - `View` and `ViewOptions` (types): what `mountScene` returns, and the options of `mountScene` and
   `update`: `mode` (default `'in-game'`), `visible` (default `true`), `camera` (default `null`),
   `selected`, `onSelect`, `show` and `onStatusChange`. See "Learn which node a click picked", "Turn

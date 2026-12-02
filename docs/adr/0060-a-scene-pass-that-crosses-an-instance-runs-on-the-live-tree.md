@@ -39,6 +39,22 @@ a modifier reads the scene around the skeleton and two instances of one sub-scen
 A type registers its edit as a `poseModifier` beside a scene pass, and a load that leaves the
 skin as it was hands back the same array.
 
+A BoneAttachment3D resolves its instance setters on the live tree while the loader can reach their targets.
+The attachment and each bound mesh share the resulting local bone poses and any global poses already read.
+On tree entry, a bound driver writes its transform into its bone (`bone_attachment_3d.cpp:155-176,313-317`).
+Queued transforms can write another pose when a rider carries a driver. The paused preview keeps the
+skin and local seats sampled at the final skeleton update. The selected clip owns the live poses
+and queued driver transforms during playback. Each draw flushes the queued transforms, including
+while the playhead is held. Each skeleton update runs the modifiers and dispatches the attachments
+in connection order before skinning
+(`bone_attachment_3d.cpp:269-321`, `skeleton_3d.cpp:336-413`).
+
+When a relay and a driven skeleton read or move the same branch, the placement pass runs their
+transform notifications together. The placement pass publishes what the relays and participating
+attachments write. Skins, seats and inspector queries read that result. During playback the
+relay sets its target's local transform. A visual notification can temporarily offset the drawing
+of a child while its own animated transform continues. An independent relay keeps its own replay.
+
 ## Considered Options
 
 - **Compose the sub-scenes into the parse, then run the passes.** Rejected. Sub-scenes load lazily
