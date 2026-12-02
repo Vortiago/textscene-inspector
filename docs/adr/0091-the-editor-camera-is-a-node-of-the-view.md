@@ -39,8 +39,9 @@ mode has one for the life of the view. `mountScene`'s view and the `TscnCanvas` 
   next stage of the same scene. Godot's viewport keeps its camera through a switch to the 2D
   editor and back.
 
-The previewer's Reset Camera, Freelook, Camera2D rows, F keys and frame on open use only this
-node. Frame on open frames each scene once, so a return to the 3D mode keeps the pose.
+The previewer's Reset Camera, Freelook, Camera2D rows, F keys, frame on open and **Editor pose**
+use only this node. Frame on open frames each scene once, so a return to the 3D mode keeps the
+pose. The previewer stores each scene's pose and writes it back when the scene opens.
 
 ## Consequences
 
@@ -53,4 +54,5 @@ node. Frame on open frames each scene once, so a return to the 3D mode keeps the
 - Godot saves the editor camera's pose per scene in the editor's own settings, not in the scene
   file (`node_3d_editor_plugin.cpp:4823`, `editor_node.cpp:4816`). The view keeps no pose past its
   own life. A host keeps one with the node's `transform` and `projection`, or `position` and
-  `zoom`, with no other surface.
+  `zoom`, with no other surface, as the previewer does. Godot also keeps the orbit distance, which
+  the node does not give: a reopened scene orbits a point at the current distance ahead of the eye.

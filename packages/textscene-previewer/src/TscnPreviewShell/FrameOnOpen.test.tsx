@@ -4,6 +4,7 @@ import { ViewportModeProvider, useViewportMode } from '../ViewportMode/ViewportM
 import { type ViewportMode, variant, type SceneValue, type ViewStatus } from '@textscene/renderer';
 import { fakeEditorCameras } from '../testing/editorCameras.testkit';
 import { EMPTY_VIEW_STATUS } from '../testing/viewStatus.testkit';
+import { writeEditorPose } from '../PoseOnOpen/editorPoses';
 import { FrameOnOpen } from './FrameOnOpen';
 import { useHeardStatus, type HeardStatusStore } from './previewViewStatus';
 import { PreviewCameraProvider, usePreviewCamera, type PreviewCamera } from './previewCamera';
@@ -115,6 +116,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  window.localStorage.clear();
 });
 
 describe('FrameOnOpen', () => {
@@ -132,6 +134,16 @@ describe('FrameOnOpen', () => {
     await runTimers();
 
     expect(focus).toHaveBeenCalledWith('focus', []);
+  });
+
+  it('leaves a scene at the pose it was left at, which the opening writes', async () => {
+    writeEditorPose('res://main.tscn', 'Camera3D', { projection: 0, transform: FRAMED.text });
+    const { focus, heard, runTimers } = await mount();
+
+    await runTimers();
+    await act(async () => heardSettle(heard));
+
+    expect(focus).not.toHaveBeenCalled();
   });
 
   it('frames nothing in the 2D mode, whose camera opens fitted to the frame', async () => {

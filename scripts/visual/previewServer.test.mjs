@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import {
   CANVAS_2D_CAPTURE,
+  EDITOR_POSE_STORAGE_PREFIX,
   CANVAS_CAPTURE,
   SHELL_CHROME,
   canvas2DViewportFor,
@@ -256,6 +257,13 @@ describe('the app ids and keys a harness copies match the app', () => {
     const viewport =
       await import('../../packages/textscene-previewer/src/ViewportMode/ViewportModeContext.tsx');
     expect(SHOW_PERFORMANCE_STORAGE_KEY).toBe(viewport.SHOW_STORAGE_KEYS.performance);
+  });
+
+  it('matches the start of the key each scene’s editor pose is stored under', async () => {
+    const poses = await import('../../packages/textscene-previewer/src/PoseOnOpen/editorPoses.ts');
+    expect(poses.editorPoseStorageKey('res://level.tscn')).toBe(
+      `${EDITOR_POSE_STORAGE_PREFIX}res://level.tscn`
+    );
   });
 });
 

@@ -38,6 +38,7 @@ import { HoverReleasesViewFocus, PreviewSelectionProvider } from './previewSelec
 import { ExpandedRowsProvider } from './expandedRows.js';
 import { useViewSettle } from './viewSettle.js';
 import { FrameOnOpen } from './FrameOnOpen.js';
+import { PoseOnOpen } from '../PoseOnOpen/PoseOnOpen.js';
 import { PreviewViewProvider } from './previewView.js';
 import {
   PreviewViewStatusProvider,
@@ -133,6 +134,13 @@ export function TscnPreviewShell({
                     hasScene={hasScene}
                     view={view}
                     heard={heard}
+                  />
+                  <PoseOnOpen
+                    rootScenePath={scene.rootScenePath}
+                    hasScene={hasScene}
+                    view={view}
+                    viewArea={viewArea}
+                    fitOnOpen2D={initialViewport.fitOnOpen2D}
                   />
                   {/* A host-forced mode turns auto-select off, or the root's claim overrides it. */}
                   {initialViewportMode === undefined && <WorkspaceAutoSelect scene={scene} />}

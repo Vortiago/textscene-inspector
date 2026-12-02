@@ -18,7 +18,6 @@ import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../..
 import { useEditorCamera2D } from '../editorCamera/useEditorCamera2D.js';
 import type { CameraView2D } from '../editorCamera/editorCamera2D.js';
 import { createLateReader } from './lateReader.js';
-import { isBoolean, readPersisted } from '@textscene/utils/usePersistedState';
 import {
   clampWheelNotches,
   isGesturePointer,
@@ -30,7 +29,6 @@ import {
   type TouchPoint,
 } from '../pointerGesture.js';
 import { World2DCanvas } from '../../world2D/World2DCanvas.js';
-import { FIT_ON_OPEN_2D_STORAGE_KEY } from '../../world2D/viewport2d.js';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext.js';
 import { createEditRects, EditRectsProvider } from '../../editRect/editRects.js';
 import { useViewFocus } from '../viewFocus.js';
@@ -70,7 +68,8 @@ function zoomViewAround(view: StageView, px: number, py: number, factor: number)
   return { pan: { x: px - cx * zoom, y: py - cy * zoom }, zoom };
 }
 
-const OPENING_VIEW: StageView = { pan: { x: 0, y: 0 }, zoom: 1 };
+/** The view before the stage lays out, which a fit then replaces. */
+const UNFITTED_VIEW: StageView = { pan: { x: 0, y: 0 }, zoom: 1 };
 
 /** One element for every stage, so a pan leaves the memoised world canvas alone. */
 const EDITOR_PARTS = <FocusSelection2D />;
@@ -112,7 +111,7 @@ export function Canvas2DStage({
   const { width: canvasWidth, height: canvasHeight } = useProjectSettings().viewportSize;
 
   // Outside React state, which goes stale after a wheel burst's first event. The memoised world follows it.
-  const [viewStore] = useState(() => createExternalStore(OPENING_VIEW));
+  const [viewStore] = useState(() => createExternalStore(UNFITTED_VIEW));
   const { pan, zoom } = useExternalStoreValue(viewStore);
 
   const applyView = useCallback(
@@ -158,26 +157,24 @@ export function Canvas2DStage({
     [applyView]
   );
 
-  // Fit on open unless the view is pinned. Read once: the preference decides how a
-  // scene opens, and the Fit button stays live either way.
-  const [fitOnOpen] = useState(() => readPersisted(FIT_ON_OPEN_2D_STORAGE_KEY, true, isBoolean));
+  // A host that opens at another pose writes it through the camera node, which ends load time.
   useEffect(() => {
     userMovedViewRef.current = false;
   }, [scenePath]);
   useEffect(() => {
-    if (fitOnOpen && !userMovedViewRef.current) fit();
-  }, [fit, fitOnOpen, scenePath]);
+    if (!userMovedViewRef.current) fit();
+  }, [fit, scenePath]);
 
   // Filled by the keys inside the canvas, where the Live scene tree places each node.
   const rectOf = useRef<(livePath: string) => Rect2 | null>(() => null);
   const [cameraViewOf] = useState(createLateReader<string, CameraView2D | null>);
   // Refs, so a later project size or scene keeps the camera node's backing.
-  const openView = useRef(() => {});
+  const latestFit = useRef(fit);
   const openScenePath = useRef(scenePath);
   useLayoutEffect(() => {
-    openView.current = () => (fitOnOpen ? fit() : applyView(OPENING_VIEW));
+    latestFit.current = fit;
     openScenePath.current = scenePath;
-  }, [fit, fitOnOpen, applyView, scenePath]);
+  }, [fit, scenePath]);
   // Declared after the fit on open, so a write made before the mount lands on the fitted view.
   useEditorCamera2D(
     useMemo(
@@ -189,7 +186,7 @@ export function Canvas2DStage({
         clampZoom,
         rectOf: (livePath) => rectOf.current(livePath),
         cameraViewOf: (livePath) => cameraViewOf.read(livePath),
-        reset: () => openView.current(),
+        reset: () => latestFit.current(),
         scenePath: () => openScenePath.current,
       }),
       [moveView, applyView, cameraViewOf, viewStore]

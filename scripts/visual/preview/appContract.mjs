@@ -2,8 +2,10 @@
 export const SOURCE_PANE_STORAGE_KEY = 'tscn-web-source-pane';
 /** `FRAME_ON_OPEN_STORAGE_KEY` in ViewportModeContext.tsx. */
 export const FRAME_ON_OPEN_STORAGE_KEY = 'tsi.frameOnOpen';
-/** `FIT_ON_OPEN_2D_STORAGE_KEY` in r3f/world2D/viewport2d.ts. A test pins it: a stale key refits. */
+/** `FIT_ON_OPEN_2D_STORAGE_KEY` in ViewportModeContext.tsx. A test pins it: a stale key refits. */
 export const FIT_ON_OPEN_2D_STORAGE_KEY = 'tsi.fitOnOpen2D';
+/** The start of `editorPoseStorageKey` in PoseOnOpen/editorPoses.ts: one key per scene. */
+export const EDITOR_POSE_STORAGE_PREFIX = 'tsi.editorPose:';
 /** `VIEWPORT_MODE_STORAGE_KEY` in ViewportModeContext.tsx: a `Node`-rooted 2D scene claims no mode. */
 export const VIEWPORT_MODE_STORAGE_KEY = 'tsi.viewportMode';
 /** `SHOW_STORAGE_KEYS.gizmos` in ViewportModeContext.tsx, pinned by `previewServer.test.mjs`. */

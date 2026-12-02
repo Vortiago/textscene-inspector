@@ -472,8 +472,8 @@ await view.editorCamera?.call('reset');
   path, both go to the origin, as Godot does with nothing selected. `call('frame_camera_view',
   path)` shows what the Camera2D at that path shows on the project's screen: its centre after the
   anchor, the limits and the offset, at its zoom. Godot answers that centre only for the current
-  camera, so this call frames any Camera2D. `call('reset')` returns the view to the one the scene
-  opened at.
+  camera, so this call frames any Camera2D. `call('reset')` fits the frame to the view, as each scene
+  opens.
 
 To keep a pose per scene, as Godot does in its editor settings, read `transform` and `projection`,
 or `position` and `zoom`, and write them back when the scene opens again.

@@ -8,6 +8,7 @@
 import {
   canvas2DViewportFor,
   CANVAS_2D_TESTIDS,
+  EDITOR_POSE_STORAGE_PREFIX,
   FIT_ON_OPEN_2D_STORAGE_KEY,
   FRAME_ON_OPEN_STORAGE_KEY,
   PERFORMANCE_TESTIDS,
@@ -49,6 +50,12 @@ export async function createCaptureContext(
     viewport: contextViewport({ canvas2D, canvas2DFrame, inGameFrame, viewport }),
     deviceScaleFactor: 1,
   });
+  // Each open is the scene's first, so a pose an earlier scene of the run left changes no capture.
+  await context.addInitScript((prefix) => {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(prefix)) window.localStorage.removeItem(key);
+    }
+  }, EDITOR_POSE_STORAGE_PREFIX);
   await context.addInitScript(
     ([key, value]) => window.localStorage.setItem(key, value),
     [SOURCE_PANE_STORAGE_KEY, JSON.stringify({ visible: false, width: 320 })]
