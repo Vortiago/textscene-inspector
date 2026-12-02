@@ -20,7 +20,9 @@ import { everyStatement, isCall, withExpressionsMapped } from '../../language/tr
 import { constantScalar } from '../constantValue.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.js';
+import { elementMains, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
+import { withConstantTextureIndices } from './textureArrayIndex.js';
 import {
   beforeBarrier,
   dependsOnGroup,
@@ -43,7 +45,8 @@ export const COMPUTE_ENTRY = 'compute_entry';
 export type ComputeTarget =
   | { readonly kind: 'image'; readonly name: string }
   | { readonly kind: 'shared'; readonly array: SharedArray }
-  | { readonly kind: 'scatter'; readonly images: readonly string[]; readonly ordinal: number };
+  | { readonly kind: 'scatter'; readonly images: readonly string[]; readonly ordinal: number }
+  | ElementTarget;
 
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
 export interface ComputePass {
@@ -60,9 +63,16 @@ export interface ComputePass {
  */
 export function computePasses(stage: TemplateStageNode): ComputePass[] {
   if (stage.stage !== 'compute') throw new Error(`expected a compute stage, got a ${stage.stage} stage`);
-  const source = mainOf(stage);
-  const main = withLevelZeroReads(lowerFunction(source));
+  const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
   const groupSize = groupSizeOf(stage);
+  const buffer = writtenBuffer(stage);
+  if (buffer)
+    return elementMains(stage, source, buffer).map(({ target, main }) => ({
+      target,
+      stage: withMain(stage, main),
+      groupSize,
+    }));
+  const main = lowerFunction(source);
   const arrays = sharedArraysOf(stage);
   const fills = arrays.map((array): ComputePass => ({
     target: { kind: 'shared', array },

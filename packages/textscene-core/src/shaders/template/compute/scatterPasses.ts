@@ -109,7 +109,7 @@ export function scatterMain(main: FunctionNode, images: readonly string[], ordin
 }
 
 /** A point outside the clip volume, which draws nothing. */
-const OFF_TARGET = (position: SourcePosition) =>
+export const OFF_TARGET = (position: SourcePosition) =>
   constructed(
     'vec4',
     [2, 2, 0, 1].map((lane) => scalar('float', lane, position)),

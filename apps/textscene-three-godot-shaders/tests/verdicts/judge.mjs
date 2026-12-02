@@ -2,9 +2,13 @@ import { ShadingLanguageError } from '../../../../packages/textscene-core/src/sh
 import { parsedShader } from '../../../../packages/textscene-core/src/shaders/language/parseShader.ts';
 import { transpileParsedShader } from '../../../../packages/textscene-core/src/shaders/language/transpile.ts';
 import { transpileParsedSky } from '../../../../packages/textscene-core/src/shaders/sky/transpileSky.ts';
+import { transpileParsedParticles } from '../../../../packages/textscene-core/src/shaders/particles/transpileParticles.ts';
 
 /** The entry of each shader type that links into a template of Godot's, as a user calls it. */
-const TEMPLATE_ENTRIES = { sky: (parsed) => transpileParsedSky(parsed, '') };
+const TEMPLATE_ENTRIES = {
+  sky: (parsed) => transpileParsedSky(parsed, ''),
+  particles: (parsed) => transpileParsedParticles(parsed, ''),
+};
 
 /** A throw other than a refusal is a crash, kept as its text. */
 function verdictOf(run) {

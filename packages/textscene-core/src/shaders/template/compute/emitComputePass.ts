@@ -11,9 +11,15 @@ import {
   vertexIndex,
 } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
+import type { Value } from '../../language/emitValue.js';
 import { readAsStored } from '../../language/readAsStored.js';
 import { BoundNodeMaterial } from '../../uniforms/boundMaterial.js';
-import { emitTemplateStage, programResources } from '../emitTemplate.js';
+import {
+  emitTemplateStage,
+  programResources,
+  type ProgramResources,
+  type StageInputs,
+} from '../emitTemplate.js';
 import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
@@ -40,12 +46,17 @@ export interface ComputeDraw {
 }
 
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
-export function emitComputePass(pass: ComputePass): ComputeDraw {
-  if (pass.target.kind === 'scatter') return emitScatterPass(pass, pass.target.images.length);
+export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
+  if (pass.target.kind === 'scatter')
+    return emitScatterPass(pass, pass.target.images.length, 'vec4', programResources(), inputs);
+  if (pass.target.kind === 'element') {
+    const apart = programResources({ buffersApart: new Set([pass.target.buffer]) });
+    return emitScatterPass(pass, 0, 'uvec4', apart, inputs);
+  }
   const resources = programResources();
   const stage = emitTemplateStage(
     pass.stage,
-    invocationIds(pass.groupSize),
+    new Map([...inputs, ...invocationIds(pass.groupSize)]),
     { name: COMPUTE_COLOR, type: 'vec4' },
     resources
   );
@@ -59,9 +70,14 @@ export function emitComputePass(pass: ComputePass): ComputeDraw {
   };
 }
 
-/** A point for each invocation of a dispatch, at the atlas texel of the store it keeps. */
-function emitScatterPass(pass: ComputePass, imageCount: number): ComputeDraw {
-  const resources = programResources();
+/** A point for each invocation of a dispatch, at the atlas texel of the store it keeps: a colour, or a buffer's words. */
+function emitScatterPass(
+  pass: ComputePass,
+  imageCount: number,
+  valueType: 'vec4' | 'uvec4',
+  resources: ProgramResources,
+  given: StageInputs
+): ComputeDraw {
   const dispatch = uniform(new THREE.Vector3(1, 1, 1)) as unknown as UniformNode<THREE.Vector3>;
   const scatter = new Map<string, TemplateUniform>([
     ['compute_dispatch', dispatch as UniformNode<unknown>],
@@ -71,8 +87,9 @@ function emitScatterPass(pass: ComputePass, imageCount: number): ComputeDraw {
     scatter.set(computeOriginName(index), uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>);
     scatter.set(computeSizeName(index), uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>);
   }
-  const value = resources.varyings.of('vec4', COMPUTE_VALUE, true);
-  const inputs = new Map<string, Node>([
+  const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
+  const inputs = new Map<string, Value>([
+    ...given,
     ...invocationIdsOf(dispatchId(dispatch), pass.groupSize),
     ...[...scatter].map(([name, node]) => [name, node as unknown as Node] as const),
     [COMPUTE_VALUE, value],

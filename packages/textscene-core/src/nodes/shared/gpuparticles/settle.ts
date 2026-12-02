@@ -158,7 +158,7 @@ export function settleGpuParticles(input: GpuSettleInput, seconds: number): Sett
 }
 
 /** The top of the range hint of `preprocess` (`gpu_particles_3d.cpp`). A hand-written scene may pass it; the settle stops there. */
-const MAX_SETTLE_SECONDS = 600;
+export const MAX_SETTLE_SECONDS = 600;
 
 /**
  * The most particle steps one settle runs: about a second of main thread. Each particle depends on its
@@ -199,7 +199,7 @@ function emissionFrame({ basis_x: x, basis_y: y, basis_z: z, origin }: Transform
 }
 
 /** What {@link pose} reads of the settle. */
-interface PoseInput {
+export interface PoseInput {
   stride: number;
   phase: number;
   /** The transform the particles simulate under: the identity for local coordinates. */
@@ -212,7 +212,7 @@ interface PoseInput {
  * The live particles as buffer rows in node space: a world-space particle goes back through the
  * inverse of the emission transform. A trail gives each particle a row for each of its sections.
  */
-function pose(
+export function pose(
   particles: GpuParticle[],
   { stride, phase, simulationTransform, layout, history }: PoseInput
 ): SettledGpuParticles {

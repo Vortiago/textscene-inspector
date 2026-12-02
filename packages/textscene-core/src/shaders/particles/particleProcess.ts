@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
+import type { ComputeDraw } from '../template/compute/emitComputePass.js';
+import type { ElementTarget } from '../template/compute/elementPasses.js';
+import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
+import { drawPassMesh } from '../sky/radiance/octmapPasses.js';
+import type { MemberValues } from './structWords.js';
+import type { TranspiledParticles } from './transpileParticles.js';
+
+/** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
+export interface ParticleFrame {
+  readonly emitting: boolean;
+  readonly system_phase: number;
+  readonly prev_system_phase: number;
+  readonly cycle: number;
+  readonly explosiveness: number;
+  readonly randomness: number;
+  readonly time: number;
+  readonly delta: number;
+  readonly frame: number;
+  readonly amount_ratio: number;
+  readonly random_seed: number;
+  /** Column-major, as `store_transform` writes it. */
+  readonly emission_transform: readonly number[];
+  readonly emitter_velocity: readonly [number, number, number];
+  readonly interp_to_end: number;
+}
+
+/** Godot's push constants of one dispatch (`particles_storage.cpp:1125-1131`), apart from the sub-emitter's. */
+export interface ParticlePush {
+  readonly lifetime: number;
+  readonly clear: boolean;
+  readonly total_particles: number;
+  readonly use_fractional_delta: boolean;
+}
+
+/** The particles of one emitter, held on the GPU from step to step in two row textures in turn. */
+export class ParticleProcess {
+  private current: THREE.WebGLRenderTarget;
+  private next: THREE.WebGLRenderTarget;
+  private readonly element: ElementTarget;
+
+  constructor(
+    private readonly particles: TranspiledParticles,
+    private readonly amount: number
+  ) {
+    this.element = particles.draws[0]!.target as ElementTarget;
+    const rows = Math.max(
+      1,
+      Math.ceil((this.element.firstTexel + amount * this.element.texels) / ROW_TEXELS)
+    );
+    this.current = rowTarget(rows);
+    this.next = rowTarget(rows);
+    for (const draw of particles.draws) {
+      draw.buffers
+        .get(this.element.buffer)!
+        .readEachDraw(() => this.current.texture as unknown as THREE.DataTexture);
+      (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(ROW_TEXELS, rows);
+    }
+  }
+
+  /** One dispatch of the process shader over every particle, as `_particles_process` runs it. */
+  step(renderer: THREE.WebGLRenderer, frame: ParticleFrame, push: ParticlePush): void {
+    const frameWords = this.particles.frameWords(frame as unknown as MemberValues);
+    // A target three has not drawn into has no storage yet, and three would bind it as a plain texture.
+    for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
+    renderer.copyTextureToTexture(this.current.texture, this.next.texture);
+    const { autoClear } = renderer;
+    // Each pass draws the points of one texel of every particle over the copy, so none clears it.
+    renderer.autoClear = false;
+    try {
+      for (const draw of this.particles.draws) {
+        draw.buffers.get('frame_history')?.write(frameWords);
+        setPush(draw, push);
+        draw.dispatch!([this.amount, 1, 1]);
+        drawPassMesh(renderer, draw.mesh, this.next);
+      }
+    } finally {
+      renderer.autoClear = autoClear;
+    }
+    [this.current, this.next] = [this.next, this.current];
+  }
+
+  /** The words of every particle, as the buffer `particles.data` holds them. */
+  read(renderer: THREE.WebGLRenderer): Uint32Array {
+    const { width, height } = this.current;
+    const texels = new Uint32Array(width * height * TEXEL_WORDS);
+    renderer.readRenderTargetPixels(this.current, 0, 0, width, height, texels);
+    const first = this.element.firstTexel * TEXEL_WORDS;
+    return texels.slice(first, first + this.amount * this.element.texels * TEXEL_WORDS);
+  }
+
+  dispose(): void {
+    this.current.dispose();
+    this.next.dispose();
+  }
+}
+
+/** A row texture of `rows` rows of four 32-bit words a texel, which a point pass draws into. */
+function rowTarget(rows: number): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(ROW_TEXELS, rows, {
+    type: THREE.UnsignedIntType,
+    format: THREE.RGBAIntegerFormat,
+    depthBuffer: false,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+  });
+  target.texture.internalFormat = 'RGBA32UI';
+  return target;
+}
+
+function setPush(draw: ComputeDraw, push: ParticlePush): void {
+  const values: Record<string, number | boolean> = { ...push, trail_size: 1, trail_pass: false };
+  for (const [name, value] of Object.entries(values)) {
+    const uniform = draw.uniforms.get(`params.${name}`) as { value: unknown } | undefined;
+    if (uniform) uniform.value = value;
+  }
+}
