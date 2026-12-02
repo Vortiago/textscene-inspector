@@ -1,6 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { Node } from 'three/webgpu';
-import { generatedFragmentShader } from '../generatedShader.testkit.js';
 import type { StructMember } from '../language/shaderTree.js';
 import type { ValueType } from '../language/types.js';
 import { materialBits } from './uniformNodes.js';
@@ -64,11 +62,13 @@ describe('materialBits', () => {
     expect(changedWords(before, words)).toEqual([8]);
   });
 
-  it('fills the array three uploads with the written words when the shader builds', () => {
+  it('moves the version three uploads at only when a write changes a word', () => {
     const { scalar } = material();
-    generatedFragmentShader(scalar.value as Node);
-    const { bits, value } = bitsNodeOf(scalar.value);
-    expect([...new Uint32Array(value.buffer)]).toEqual([...bits]);
+    const before = bitsNodeOf(scalar.value).version;
+    scalar.write([4]);
+    const unchanged = bitsNodeOf(scalar.value).version;
+    scalar.write([-4]);
+    expect([unchanged - before, bitsNodeOf(scalar.value).version - before]).toEqual([0, 1]);
   });
 
   it('makes no buffer for a material with no value uniform', () => {
