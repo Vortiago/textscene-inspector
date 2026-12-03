@@ -96,11 +96,7 @@ export async function settleShaderParticles(
         ...frameCollisions,
       });
       const frames = history.trailFrames(sections);
-      const stepPush = {
-        ...push,
-        clear: frame === 0,
-        sub_emitter_mode: frame === 0 && takenEmissions !== null,
-      };
+      const stepPush = { ...push, ...stepFlags(frame, takenEmissions !== null) };
       // Each step resets the sub-emitter's buffer, so only the last step's emissions reach it.
       const isLast = frame === steps - 1;
       if (subEmitterAmount !== null && (isLast || particles.readsEmitResult)) {
@@ -123,4 +119,12 @@ export async function settleShaderParticles(
   } finally {
     process.dispose();
   }
+}
+
+/** Taken in the clearing step, where every particle is inactive (`particles_storage.cpp:1130,1145`). */
+export function stepFlags(
+  frame: number,
+  takesEmissions: boolean
+): { clear: boolean; sub_emitter_mode: boolean } {
+  return { clear: frame === 0, sub_emitter_mode: frame === 0 && takesEmissions };
 }
