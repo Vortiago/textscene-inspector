@@ -4,7 +4,7 @@ import { batchGeometryLike, batchRecordsOf, type BatchRecords } from '../../../s
 /** A rect batch's mesh, whose instanced geometry holds its records. */
 type Member = THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>;
 
-/** The records of a run of members in one instance buffer, as Godot fills a batch (`renderer_canvas_render_rd.cpp:2190`). */
+/** A run's records in one instance buffer, as Godot fills a batch (renderer_canvas_render_rd.cpp:2190). */
 export class JoinedBatch {
   readonly geometry: THREE.InstancedBufferGeometry;
   private readonly records: BatchRecords;

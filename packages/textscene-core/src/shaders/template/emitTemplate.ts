@@ -332,7 +332,7 @@ function textureNode(declared: string, name: string): TextureNode {
   throw new Error(`expected a texture type the emitter has a node for, got ${declared} ${name}`);
 }
 
-/** Written only by `placeholderOf`: one texture a type for every program, so unset textures never break a batch. */
+/** Written only by `placeholderOf`: one texture a type, so an unset texture never breaks a batch. */
 const placeholders = new Map<string, THREE.Texture>();
 
 function placeholderOf(type: string): THREE.Texture {

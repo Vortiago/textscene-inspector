@@ -21,7 +21,7 @@ type MemberMesh = BatchMember['object'];
 /** Written only by `joinBatches` and the leave it answers: each member by its mesh. */
 // eslint-disable-next-line no-restricted-syntax -- a registry that joins and leaves write, not a cache.
 const members = new WeakMap<THREE.Object3D, BatchMember>();
-/** Written by `sortedRun` and a leave, and freed of unused batches by `restoreBatches`: each by its first member. */
+/** Written by `sortedRun`, a leave and `restoreBatches`: each batch by its first member. */
 const batches = new Map<THREE.Object3D, JoinedBatch>();
 /** Written only by `sortedRun`: the batches a draw of this frame merged. */
 const used = new Set<JoinedBatch>();
@@ -43,10 +43,7 @@ export function joinBatches(gl: THREE.WebGLRenderer, member: BatchMember): () =>
   };
 }
 
-/**
- * Hands each batch's records to its first member before three walks the scene, which uploads a
- * geometry only for a mesh it lists (r187 `WebGLRenderer.js:1929`).
- */
+/** Hands each batch to its first member: three uploads only a listed geometry (WebGLRenderer.js:1929). */
 export function prepareBatches(): void {
   framesDrawing++;
   for (const [first, batch] of batches) {
@@ -109,10 +106,7 @@ function programOf(gl: THREE.WebGLRenderer): (material: THREE.Material) => unkno
   };
 }
 
-/**
- * The first item of a run, drawing its batch, when three listed it with the batch's records. A run
- * met for the first time draws apart this render, and joins from the next frame's upload on.
- */
+/** The run's first item drawing its batch, or null: a new run draws apart until the next frame's upload. */
 function sortedRun(run: readonly RenderItem[]): RenderItem | null {
   const first = run[0]!;
   const objects = run.map(({ object }) => object as MemberMesh);

@@ -27,10 +27,7 @@ export type ProgramOf = (material: THREE.Material) => unknown;
 /** The texture the light hook binds for the canvas, which the lighting compares. */
 const SHADOW_ATLAS = 'shadow_atlas_texture';
 
-/**
- * Whether `member` draws in the batch of `before`: one material, program and canvas, and every texture
- * and block the draw binds equal (`renderer_canvas_render_rd.cpp:2220, 2392, 2401-2449`).
- */
+/** Godot's batch breaks: material, program, canvas, textures, blocks (renderer_canvas_render_rd.cpp:2220). */
 export function joinsBatch(
   before: BatchMember,
   member: BatchMember,

@@ -1,4 +1,4 @@
-/** Replaces each run of `items` whose neighbours join with the item `merge` makes of it, in place. Null keeps the run. */
+/** Replaces each run of joining `items` with the item `merge` makes of it, in place. Null keeps the run. */
 export function mergeRuns<T>(
   items: T[],
   joins: (before: T, item: T) => boolean,
