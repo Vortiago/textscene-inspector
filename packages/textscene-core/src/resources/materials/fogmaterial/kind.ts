@@ -1,31 +1,25 @@
-/**
- * The kind of what fills a FogVolume, from any origin. A ShaderMaterial follows its shader in the
- * tables of the file that holds the material, so a shader written as an `ExtResource` of a `.tres`
- * resolves there.
- */
-
 import { ShaderMode } from '../../../godot/rendering/shaderLanguage';
 import type { ResourceKind } from '../../reading';
-import { decodeFogMaterial } from './decode';
+import { optionalReference } from '../../reading/read';
+import { decodeShaderText } from '../shadermaterial/decode';
 import { SHADER_MODE } from './shaderMode';
+import { decodeFogMaterial } from './decode';
 import type { FogVolumeMaterial } from './types';
 
 export const FOG_VOLUME_MATERIAL: ResourceKind<FogVolumeMaterial> = {
   name: 'FogVolumeMaterial',
   accepts: (type) => type === 'FogMaterial' || type === 'ShaderMaterial',
   decode: ({ type, properties }, follow) => {
-    if (type === 'FogMaterial') {
-      const { density_texture: densityTexture } = properties;
+    if (type === 'FogMaterial')
       return {
         kind: 'material',
         material: decodeFogMaterial(properties),
-        densityTexture: densityTexture === undefined ? null : follow.reference(densityTexture),
+        densityTexture: optionalReference(follow, properties.density_texture),
       };
-    }
     const { shader } = properties;
-    if (shader === undefined) return { kind: 'default' };
-    return follow.read(SHADER_MODE, shader).value === ShaderMode.FOG
-      ? { kind: 'shader', shader }
-      : { kind: 'default' };
+    if (shader === undefined || follow.read(SHADER_MODE, shader).value !== ShaderMode.FOG)
+      return { kind: 'default' };
+    const text = decodeShaderText(properties, follow);
+    return text ? { kind: 'shader', shader: text } : { kind: 'visual', shader };
   },
 };

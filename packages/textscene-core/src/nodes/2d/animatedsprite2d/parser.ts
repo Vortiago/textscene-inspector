@@ -6,7 +6,7 @@
 
 import { unquoteLiteral, type ParsedHeading } from '../../../parser/utils';
 import { parseNode2D } from '../../base/node2d/parser';
-import { boolOr, intOr, vec2Or } from '../../../parser/valueParsers';
+import { boolOr, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { holdsResource } from '../../../godot/scene/resourceLiteral.js';
 import type { AnimatedSprite2DProperties } from './types';
 
@@ -18,6 +18,7 @@ export function parseAnimatedSprite2D(
   const result: AnimatedSprite2DProperties = {
     ...base,
     frame: intOr(properties.frame, 0),
+    speed_scale: floatOr(properties.speed_scale, 1),
     centered: boolOr(properties.centered, true),
     offset: vec2Or(properties.offset, { x: 0, y: 0 }, 'AnimatedSprite2D'),
     flip_h: boolOr(properties.flip_h, false),

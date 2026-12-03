@@ -48,11 +48,3 @@ export function useLayeredTextureState<
   // Kept while its fields hold, so a consumer's effect on it runs only on a change.
   return useMemo(() => ({ texture: built, isArriving, isMissing }), [built, isArriving, isMissing]);
 }
-
-/** The texture a layered slot reads, or null while it loads, for none, and for a form it cannot build. */
-export function useLayeredTexture<
-  Source extends { form: string; path?: string },
-  Built extends THREE.Texture,
->(reference: ScopedReference | null, slot: LayeredTextureSlot<Source, Built>): Built | null {
-  return useLayeredTextureState(reference, slot).texture;
-}

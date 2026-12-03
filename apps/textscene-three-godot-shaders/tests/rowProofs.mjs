@@ -1,4 +1,5 @@
 import { CANVAS_SCENES } from './e2e/canvasScenes.mjs';
+import { FOG_SCENES } from './fogScenes.mjs';
 import { MESH_SCENES } from './e2e/meshScenes.mjs';
 import { PARTICLE_SCENES } from './e2e/particleScenes.mjs';
 import { SKY_SCENES } from './e2e/skyScenes.mjs';
@@ -12,6 +13,7 @@ export const ROW_PROOFS = [
   ...MESH_SCENES,
   ...CANVAS_SCENES.filter(({ rows }) => rows),
   ...PARTICLE_SCENES,
+  ...FOG_SCENES,
   ...HEAD_CASES.filter(({ rows }) => rows.length > 0).map(({ id, rows }) => ({
     name: `head-${id}`,
     rows,

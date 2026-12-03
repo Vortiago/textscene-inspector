@@ -67,6 +67,7 @@ export const RENDERER_ENTRY_NAMES = [
   'View',
   'ViewFreelook',
   'ViewOptions',
+  'ViewUpdate',
   'ViewShow',
   'ViewStatus',
   'ViewportMode',
@@ -506,6 +507,7 @@ export default [
       '**/scripts/**/*.mjs',
       'githooks/*.mjs',
       'apps/textscene-three-godot-shaders/tests/**/*.mjs',
+      'examples/*/e2e/*.mjs',
     ],
     languageOptions: {
       globals: {
@@ -521,6 +523,26 @@ export default [
       globals: {
         ...globals.browser,
       },
+    },
+  },
+
+  // An example game uses the renderer as an npm user does: its package entry and nothing else.
+  {
+    files: ['examples/*/src/**/*.ts'],
+    languageOptions: {
+      parser: tsparser,
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      globals: { ...globals.browser },
+    },
+    plugins: { '@typescript-eslint': tseslint },
+    rules: {
+      ...tseslint.configs.recommended.rules,
+      'no-restricted-imports': restrictedImports([
+        {
+          group: ['@textscene/*', '!@textscene/renderer', '**/packages/**', '**/apps/**'],
+          message: 'An example imports only @textscene/renderer, as an npm user does.',
+        },
+      ]),
     },
   },
 

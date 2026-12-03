@@ -2,6 +2,7 @@
 
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { ViewWork } from '../../resources/viewWork';
+import { settleLazyImports } from '../../testing/lazyImports';
 
 /**
  * The fake loader answers from its seeded cache through promises alone, and a timer fires only after
@@ -14,6 +15,8 @@ import type { ViewWork } from '../../resources/viewWork';
 export async function settleLoads(): Promise<void> {
   await import('../../workers/jobs');
   await ReactThreeTestRenderer.act(async () => {
+    // A node call loads the ported methods on its first call, a chunk that can outlast the tick.
+    await settleLazyImports();
     await new Promise<void>((resolve) => setTimeout(resolve));
   });
 }

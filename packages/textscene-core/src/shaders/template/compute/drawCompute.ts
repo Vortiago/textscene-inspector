@@ -74,3 +74,27 @@ function withStoredOutput(gl: THREE.WebGLRenderer, draw: () => void): void {
 
 /** Lowered passes read no matrix, so any camera draws them. */
 const CAMERA = new THREE.Camera();
+
+/** A target of four 32-bit words a texel, which a pass draws integer lanes into. */
+export function wordTarget(width: number, height: number): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.UnsignedIntType,
+    format: THREE.RGBAIntegerFormat,
+    depthBuffer: false,
+    minFilter: THREE.NearestFilter,
+    magFilter: THREE.NearestFilter,
+  });
+  target.texture.internalFormat = 'RGBA32UI';
+  return target;
+}
+
+/** Sets the uniform `name` of `draw`; a name that no reachable statement reads has none. */
+export function setPassUniform(draw: ComputeDraw, name: string, value: unknown): void {
+  const uniform = draw.uniforms.get(name) as { value: unknown } | undefined;
+  if (uniform) uniform.value = value;
+}
+
+/** Sets each of `members` as the uniform `block.member` of `draw`. */
+export function setBlockMembers(draw: ComputeDraw, block: string, members: object): void {
+  for (const [name, value] of Object.entries(members)) setPassUniform(draw, `${block}.${name}`, value);
+}

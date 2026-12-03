@@ -72,6 +72,12 @@ describe('paintedOutChromeCss', () => {
     }
   });
 
+  it('draws no focus ring, which a press on the canvas would put in the frame', () => {
+    for (const canvas2D of [false, true]) {
+      expect(paintedOutChromeCss({ canvas2D })).toContain(':focus{outline:none !important}');
+    }
+  });
+
   it('hides the In-game notes, which no Godot frame holds', () => {
     expect(paintedOutChromeCss({ canvas2D: false })).toContain('[data-testid="game-start-notes"]');
   });

@@ -15,19 +15,32 @@ import { SKY_RADIANCE_GLSL } from '../sky/skyRadiance.js';
 import { HENYEY_GREENSTEIN_GLSL } from '../henyeyGreenstein.js';
 import { FogLightKind, FogLightTexel } from './fogLights.js';
 import { FOG_VOLUME_DENSITY_SCALE } from '../../godot/rendering/environment/fogVolume.js';
-import { FOG_VOLUME_GLSL } from './fogVolumeShader.js';
 import { LTC_INTEGRAL } from '../areaLight/ltcIntegral.js';
 import { OMNI_SLOT_GLSL, PARABOLOID_UV_GLSL } from '../positionalShadow/paraboloidUv.js';
 import { clampedBilinearDepthGlsl } from '../shadowFilter/clampedBilinearDepth.js';
 
-/**
- * Lights one froxel: the Environment's medium plus each FogVolume's (`.glsl:354-378`), each light's
- * scatter (`.glsl:252-255`, an area light's from 4.7.2) under its shadow (`.glsl:388-422,488-510,552-574`,
- * 4.7.2 `:671-691`), and the ambient with its sky (`.glsl:430-445`), times the scattering, plus the
- * emission (`.glsl:681`). A moving camera's froxel blends this frame's jitter into its reprojected
- * history (`.glsl:311-335,683`). A still one blends one jitter a render into the mean of those
- * before it, towards the mean the history converges to. A clear cell scatters nothing (`.glsl:383`).
- */
+/** The FogVolumes' maps as FogDensityMaps lays them out, flipped to the fog's rows from the bottom. */
+const FOG_DENSITY_MAPS_GLSL = /* glsl */ `
+uniform highp usampler2D fogDensityMaps;
+uniform int fogDensityLayersAcross;
+
+// The maps count rows from the top, as Godot's do. A frame with no FogVolume has no layers.
+uvec4 densityMapsAt( vec3 froxel ) {
+	if ( fogDensityLayersAcross == 0 ) return uvec4( 0u );
+	ivec3 cell = ivec3( froxel.x, gridSize.y - 1.0 - froxel.y, froxel.z );
+	ivec2 layer = ivec2( cell.z % fogDensityLayersAcross, cell.z / fogDensityLayersAcross );
+	return texelFetch( fogDensityMaps, cell.xy + layer * ivec2( gridSize.xy ), 0 );
+}
+
+vec3 unpackColor( uint packed, vec3 scale ) {
+	return vec3( packed >> 21, ( packed << 11 ) >> 21, packed % 1024u ) / scale;
+}
+
+const vec3 SCATTERING_SCALE = vec3( 2047.0, 2047.0, 1023.0 );
+const vec3 EMISSION_SCALE = vec3( 511.0, 511.0, 255.0 );
+`;
+
+/** Lights one froxel as `volumetric_fog_process.glsl:300-690` does, area lights from 4.7.2 (ADR-0103). */
 export const FOG_LIGHT_FRAGMENT = /* glsl */ `
 #include <common>
 ${SKY_RADIANCE_GLSL}
@@ -57,7 +70,7 @@ uniform mat4 toPreviousView;
 uniform float historyAmount;
 
 ${HENYEY_GREENSTEIN_GLSL}
-${FOG_VOLUME_GLSL}
+${FOG_DENSITY_MAPS_GLSL}
 ${LTC_INTEGRAL}
 // The falloff of omni and spot lights alike (.glsl:228-235).
 float omniAttenuation( float range, float inverseRange, float decay ) {
@@ -272,11 +285,10 @@ vec3 ambientAt( vec3 view, float density ) {
 vec4 froxelMedium( vec3 froxel, vec3 offset ) {
 	vec3 unit = ( froxel + offset ) / gridSize;
 	vec3 view = froxelView( unit );
-	vec3 fogUnit = vec3( unit.x, 1.0 - unit.y, pow( unit.z, detailSpread ) );
-	FogVolumeSums volumes = fogVolumesAt( view, froxel, gridSize, fogUnit );
-	float density = max( 0.0, baseDensity + volumes.densityUnits / ${glslFloat(FOG_VOLUME_DENSITY_SCALE)} );
-	vec3 scattering = unpackColor( volumes.scattering, SCATTERING_SCALE ) + baseScattering;
-	vec3 emission = unpackColor( volumes.emission, EMISSION_SCALE ) + baseEmission;
+	uvec4 maps = densityMapsAt( froxel );
+	float density = max( 0.0, baseDensity + float( int( maps.x ) ) / ${glslFloat(FOG_VOLUME_DENSITY_SCALE)} );
+	vec3 scattering = unpackColor( maps.z, SCATTERING_SCALE ) + baseScattering;
+	vec3 emission = unpackColor( maps.y, EMISSION_SCALE ) + baseEmission;
 	vec3 light = vec3( 0.0 );
 	if ( density > litDensityMin ) {
 		light = lightsAt( view );

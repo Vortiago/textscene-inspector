@@ -148,7 +148,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     return null;
   }
 
-  async function mount(frame = '0') {
+  async function mount(frame = '0', frameProperties: Record<string, string> = { animations: FRAMES_2 }) {
     const fake = createFakeResourceLoader();
     const tex0 = new THREE.Texture();
     (tex0 as unknown as { image: { width: number; height: number } }).image = { width: 32, height: 16 };
@@ -171,7 +171,7 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
       <SceneStack
         loader={fake.loader}
         scene={{
-          internalResources: [{ id: 'sf', type: 'SpriteFrames', data: { animations: FRAMES_2, id: 'sf' } }],
+          internalResources: [{ id: 'sf', type: 'SpriteFrames', data: { id: 'sf', ...frameProperties } }],
           externalResources: [
             { id: '2', type: 'Texture2D', path: 'res://f0.png' },
             { id: '3', type: 'Texture2D', path: 'res://f1.png' },
@@ -202,6 +202,13 @@ describe('AnimatedSprite2D playback (transport-driven)', () => {
     await select(SPRITE_PATH);
     expect(transport.hasPlayer).toBe(true);
     expect(transport.clips).toEqual(['right']);
+    await r.unmount();
+  });
+
+  it('keeps the transport empty for the SpriteFrames constructor animation', async () => {
+    const r = await mount('0', {});
+    await select(SPRITE_PATH);
+    expect(transport.hasPlayer).toBe(false);
     await r.unmount();
   });
 

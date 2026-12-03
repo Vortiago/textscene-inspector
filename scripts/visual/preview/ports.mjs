@@ -19,6 +19,7 @@ const PREVIEW_PORTS = {
   rendererConsumer: { port: 4335, envName: 'RENDERER_CONSUMER_PORT' },
   shaderProbes: { port: 4343, envName: 'SHADER_PROBES_PORT' },
   shaderEndToEnd: { port: 4345, envName: 'SHADER_E2E_PORT' },
+  glowGarden: { port: 4347, envName: 'GLOW_GARDEN_PORT' },
   showcase: { port: 4188, envName: 'SHOWCASE_PORT' },
   /** The run-textscene-web skill's driver, which an agent runs beside any gate. */
   runWeb: { port: 4339, envName: 'RUN_WEB_PORT' },

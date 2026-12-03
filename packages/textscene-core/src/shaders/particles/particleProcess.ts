@@ -3,7 +3,7 @@ import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
-import { drawPassMesh } from '../template/compute/drawCompute.js';
+import { drawPassMesh, setBlockMembers, wordTarget } from '../template/compute/drawCompute.js';
 import type { TranspiledParticles } from './transpileParticles.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
@@ -120,25 +120,10 @@ export function particleRows(element: ElementTarget, amount: number): number {
   return Math.max(1, Math.ceil((element.firstTexel + amount * element.texels) / ROW_TEXELS));
 }
 
-/** A row texture of `rows` rows of four 32-bit words a texel, which a point pass draws into. */
-function rowTarget(rows: number): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(ROW_TEXELS, rows, {
-    type: THREE.UnsignedIntType,
-    format: THREE.RGBAIntegerFormat,
-    depthBuffer: false,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-  });
-  target.texture.internalFormat = 'RGBA32UI';
-  return target;
-}
+/** A row texture of `rows` rows, which a point pass draws into. */
+const rowTarget = (rows: number) => wordTarget(ROW_TEXELS, rows);
 
 function setPush(draw: ComputeDraw, push: ParticlePush): void {
   // No trail: one section and no trail pass (`particles_storage.cpp:1128`, `:1131`).
-  const values: Record<string, number | boolean> = { ...push, trail_size: 1, trail_pass: false };
-  for (const [name, value] of Object.entries(values)) {
-    // A member that no reachable statement reads has no uniform.
-    const uniform = draw.uniforms.get(`params.${name}`) as { value: unknown } | undefined;
-    if (uniform) uniform.value = value;
-  }
+  setBlockMembers(draw, 'params', { ...push, trail_size: 1, trail_pass: false });
 }

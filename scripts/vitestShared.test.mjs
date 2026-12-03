@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { maxWorkersFor, vmMemoryLimit } from '../vitest.shared.ts';
+import { maxWorkersFor, vmMemoryLimit, vmMemoryLimitFor } from '../vitest.shared.ts';
 
 const GB = 1024 ** 3;
 
@@ -26,6 +26,17 @@ describe('maxWorkersFor', () => {
   it('red: idle big desktop still gets the full CPU cap', () => {
     // 31 GB total, 25 GB free, 12 cpus: memCap=floor((27-6)/2)=10, cpuCap=11 -> 10
     expect(maxWorkersFor(31 * GB, 25 * GB, 12)).toBe(10);
+  });
+});
+
+describe('vmMemoryLimitFor', () => {
+  it('recycles a worker at 70% of the V8 heap limit below the per-worker budget', () => {
+    expect(vmMemoryLimitFor(1.5 * GB)).toBe('1075MB');
+  });
+
+  it('recycles a worker within the per-worker budget when NODE_OPTIONS raises the heap limit', () => {
+    // A cloud container sets --max-old-space-size=8192: workers that never recycle ran out of memory.
+    expect(vmMemoryLimitFor(8 * GB)).toBe('1433MB');
   });
 });
 

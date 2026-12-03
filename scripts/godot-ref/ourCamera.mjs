@@ -95,10 +95,10 @@ function isCameraPath(nodes, path) {
   return nodes.some(({ path: at, isInstance }) => isInstance && (at === '' || path.startsWith(`${at}/`)));
 }
 
-/** `sceneText` with a Camera3D appended to its root, at the pose and fov of `ref:godot`. */
+/** A top-level Camera3D at the pose and fov of `ref:godot`, which sets its `global_position`. */
 export function withFreeCamera(sceneText, { camera, lookAt = [0, 0, 0], fov = EDITOR_FOV }) {
   return (
     `${sceneText.trimEnd()}\n\n[node name="${OUR_CAMERA_NAME}" type="Camera3D" parent="."]\n` +
-    `transform = ${lookAtTransformText(camera, lookAt)}\nfov = ${fov}\ncurrent = true\n`
+    `top_level = true\ntransform = ${lookAtTransformText(camera, lookAt)}\nfov = ${fov}\ncurrent = true\n`
   );
 }

@@ -304,7 +304,10 @@ describe('parse: whole arrays', () => {
 
 describe('parse: what the transpiler does not read yet', () => {
   it.each([
-    ['shader_type fog; void fog() { DENSITY = 1.0; }', "'fog.fog.DENSITY' is not transpiled yet (#1783)"],
+    [
+      'shader_type spatial; render_mode particle_trails;',
+      "'spatial render_mode particle_trails' is not transpiled yet (#1831)",
+    ],
   ])('names the issue that owns %s', (source, message) => {
     expect(() => checkTranspiled(parse(tokenize(source)))).toThrow(message);
   });
