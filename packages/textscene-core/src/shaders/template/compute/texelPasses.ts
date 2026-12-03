@@ -3,11 +3,8 @@ import { lowerFunction } from '../../language/lowering/lower.js';
 import {
   assign,
   block,
-  boolean,
   declaration,
-  flow,
   ifStatement,
-  not,
   operator,
   variable,
 } from '../../language/lowering/nodes.js';
@@ -32,7 +29,7 @@ import {
 import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { constructed, glslCall, scalar } from './computeCalls.js';
 import {
-  computeBeforeName,
+  COMPUTE_BEFORE,
   COMPUTE_DISPATCH,
   COMPUTE_IMAGE_SIZE,
   COMPUTE_LAYERS_ACROSS,
@@ -41,13 +38,7 @@ import {
   type TexelTarget,
 } from './texelNames.js';
 
-/** The texture of a read-only image, which the pass reads at any texel. */
-const computeImageName = (image: string) => `compute_image_${image}`;
-
 const heldName = (image: string) => `compute_held_${image}`;
-
-/** Whether the invocation stored into `image`, held only for a target that does not read itself. */
-const storedName = (image: string) => `compute_stored_${image}`;
 
 /** The image calls a texel pass lowers, and whether each writes. */
 const IMAGE_CALLS: Readonly<Record<string, boolean>> = {
@@ -57,60 +48,39 @@ const IMAGE_CALLS: Readonly<Record<string, boolean>> = {
   imageAtomicOr: true,
 };
 
-interface ImageDeclaration {
-  readonly name: string;
-  readonly type: string;
-  readonly format: string;
-}
-
-/** Whether `stage` writes a 3D image or adds into an image, which only texel passes lower. */
-export function hasTexelImages(stage: TemplateStageNode, main: FunctionNode): boolean {
-  const images = imageDeclarations(stage);
+/** Whether `stage` adds into an image, which only a texel pass lowers. */
+export function hasTexelImages(main: FunctionNode): boolean {
   return [...everyExpressionIn(main.body)].some(
-    (part) =>
-      isImageCall(part) &&
-      IMAGE_CALLS[part.function] &&
-      (part.function.startsWith('imageAtomic') || images.get(imageName(part))?.type.endsWith('3D'))
+    (part) => isImageCall(part) && part.function.startsWith('imageAtomic')
   );
 }
 
-/** A pass for each target of the images `main` writes, in the order `main` first writes them. */
-export function texelPasses(
+/** The pass that holds the stage's `r32ui` images as the lanes of one texel, in name order. */
+export function texelPass(
   stage: TemplateStageNode,
   main: FunctionNode
-): { readonly target: TexelTarget; readonly stage: TemplateStageNode }[] {
-  const images = imageDeclarations(stage);
+): { readonly target: TexelTarget; readonly stage: TemplateStageNode } {
   const calls = [...everyExpressionIn(main.body)].filter(isImageCall);
-  const written = [...new Set(calls.filter((call) => IMAGE_CALLS[call.function]).map(imageName))];
-  const invocation = invocationTexel(main, firstWrittenAddress(calls, written));
-  checkWrittenAddresses(calls, written, invocation);
-  const loaded = new Set(calls.filter((call) => call.function !== 'imageStore').map(imageName));
-  const targets = targetsOf(
-    written.map((name) => images.get(name)!),
-    [...images.values()]
-  ).map((target) => ({ ...target, readsItself: target.images.some((image) => loaded.has(image)) }));
-  const heldImages = targets.flatMap((target) => target.images);
-  const globals = targets.flatMap((target, index) =>
-    target.readsItself ? [beforeTexture(target, index, main.position)] : []
-  );
-  const read = [...new Set(calls.map(imageName))].filter((name) => !heldImages.includes(name));
-  const readGlobals = read.map((name) => imageTexture(images.get(name)!, main.position));
-  const held = heldMain(main, targets, invocation, heldImages);
-  return targets.map((target) => ({
-    target,
-    stage: withTexelGlobals(stage, [...globals, ...readGlobals], keepingTarget(held, target)),
-  }));
+  const invocation = invocationTexel(main, calls.find((call) => IMAGE_CALLS[call.function])!.operands[1]!);
+  checkAddresses(calls, invocation);
+  const target: TexelTarget = { kind: 'texel', images: laneImages(stage, calls) };
+  const before = samplerGlobal('usampler2D', COMPUTE_BEFORE, main.position);
+  const held = heldMain(main, target, invocation);
+  return { target, stage: withTexelGlobals(stage, [before], keepingTarget(held, target)) };
 }
 
-function imageDeclarations(stage: TemplateStageNode): Map<string, ImageDeclaration> {
-  const images = new Map<string, ImageDeclaration>();
-  for (const part of stage.declarations) {
-    if (part.kind !== 'global' || !/^[iu]?image/.test(part.type)) continue;
-    const format = part.qualifiers.layout.find((entry) => !entry.value && /\d/.test(entry.name))?.name;
-    for (const { name } of part.declarators)
-      images.set(name, { name, type: part.type, format: format ?? '' });
-  }
-  return images;
+/** The declared `r32ui` images in name order, which must hold every image the stage reaches. */
+function laneImages(stage: TemplateStageNode, calls: readonly CallNode[]): string[] {
+  const lanes = stage.declarations
+    .filter(
+      (part) => part.kind === 'global' && part.qualifiers.layout.some((entry) => entry.name === 'r32ui')
+    )
+    .flatMap((part) => (part.kind === 'global' ? part.declarators.map(({ name }) => name) : []))
+    .sort();
+  if (lanes.length > 4) throw new Error(`expected at most four r32ui images, found ${lanes.join(', ')}`);
+  const other = calls.map(imageName).find((image) => !lanes.includes(image));
+  if (other) throw new Error(`expected every image of a texel pass to be r32ui, found ${other}`);
+  return lanes;
 }
 
 const isImageCall = (part: Expression): part is CallNode =>
@@ -122,13 +92,10 @@ function imageName(call: CallNode): string {
   return image.name;
 }
 
-/** The local that holds the invocation's texel, and how the id gives it. */
+/** The local that holds the invocation's texel, and what it adds to the id: `params.corner`. */
 interface InvocationTexel {
   readonly name: string;
-  /** What the local adds to the id: `params.corner`. */
   readonly offset?: Expression;
-  /** Whether the local takes only the id's `xy`, for a dispatch one invocation deep. */
-  readonly isColumn: boolean;
 }
 
 /** The local from the invocation id that `address` reads, which must hold in its own scope. */
@@ -169,27 +136,23 @@ function namesBehind(main: FunctionNode, expression: Expression): Set<string> {
   return names;
 }
 
-function firstWrittenAddress(calls: readonly CallNode[], written: readonly string[]): Expression {
-  return calls.find((call) => written.includes(imageName(call)) && IMAGE_CALLS[call.function])!.operands[1]!;
-}
-
 function idForm(name: string, value: Expression): InvocationTexel | undefined {
   if (value.kind !== 'operator') return undefined;
-  if (value.op === 'OP_ADD' && idLanes(value.operands[0]!) === 'xyz')
-    return { name, offset: value.operands[1]!, isColumn: false };
-  const lanes = idLanes(value);
-  if (lanes === 'xyz') return { name, isColumn: false };
-  return lanes === 'xy' ? { name, isColumn: true } : undefined;
+  if (value.op === 'OP_ADD' && isInvocationId(value.operands[0]!))
+    return { name, offset: value.operands[1]! };
+  return isInvocationId(value) ? { name } : undefined;
 }
 
-/** `xyz` for `ivec3(gl_GlobalInvocationID.xyz)`, `xy` for `ivec3(gl_GlobalInvocationID.xy, 0)`. */
-function idLanes(value: Expression): string | undefined {
-  if (value.kind !== 'operator' || value.op !== 'OP_CONSTRUCT') return undefined;
-  const [id, z] = value.operands;
-  if (id?.kind !== 'member' || id.owner.kind !== 'variable' || id.owner.name !== 'gl_GlobalInvocationID')
-    return undefined;
-  if (id.name === 'xyz' && !z) return 'xyz';
-  return id.name === 'xy' && z?.kind === 'constant' && z.values[0] === 0 ? 'xy' : undefined;
+/** Whether `value` is `ivec3(gl_GlobalInvocationID.xyz)`. */
+function isInvocationId(value: Expression): boolean {
+  if (value.kind !== 'operator' || value.op !== 'OP_CONSTRUCT' || value.operands.length !== 1) return false;
+  const [id] = value.operands;
+  return (
+    id?.kind === 'member' &&
+    id.name === 'xyz' &&
+    id.owner.kind === 'variable' &&
+    id.owner.name === 'gl_GlobalInvocationID'
+  );
 }
 
 /** Whether a statement writes `name` in the scope that declares it, past any block that declares its own. */
@@ -214,54 +177,15 @@ const declares = (statements: readonly Statement[], name: string) =>
       statement.kind === 'declaration' && statement.declarators.some((each) => each.name === name)
   );
 
-/** A written image is reached at the invocation's texel, or stored where its fragment keeps it. */
-function checkWrittenAddresses(
-  calls: readonly CallNode[],
-  written: readonly string[],
-  invocation: InvocationTexel
-): void {
+/** Every image call reaches the invocation's own texel, the only texel its fragment holds. */
+function checkAddresses(calls: readonly CallNode[], invocation: InvocationTexel): void {
   for (const call of calls) {
-    const image = imageName(call);
-    if (!written.includes(image) || call.function === 'imageStore') continue;
     const address = printExpression(call.operands[1]!);
     if (address !== invocation.name)
       throw new Error(
-        `expected every ${call.function} of ${image} at the invocation's texel ${invocation.name}, found ${address}`
+        `expected every ${call.function} of ${imageName(call)} at the invocation's texel ${invocation.name}, found ${address}`
       );
   }
-}
-
-/** Each declared `r32ui` image a lane of one target in name order, any other image a target alone. */
-function targetsOf(
-  written: readonly ImageDeclaration[],
-  declared: readonly ImageDeclaration[]
-): TexelTarget[] {
-  const lanes = declared
-    .filter((image) => image.format === 'r32ui')
-    .map((image) => image.name)
-    .sort();
-  if (lanes.length > 4) throw new Error(`expected at most four r32ui images, found ${lanes.join(', ')}`);
-  const targets: TexelTarget[] = [];
-  for (const image of written) {
-    if (image.format !== 'r32ui') {
-      const layout = image.type.startsWith('image') ? 'layers' : 'atlas';
-      targets.push({ kind: 'texel', images: [image.name], format: image.format, layout, readsItself: false });
-    } else if (!targets.some((target) => target.format === 'r32ui'))
-      targets.push({ kind: 'texel', images: lanes, format: 'r32ui', layout: 'atlas', readsItself: false });
-  }
-  return targets;
-}
-
-/** The texture of target `index`, an atlas of an integer image's layers or a float image's own 3D texture. */
-function beforeTexture(target: TexelTarget, index: number, position: SourcePosition): GlobalNode {
-  const type = target.layout === 'atlas' ? 'usampler2D' : 'sampler3D';
-  return samplerGlobal(type, computeBeforeName(index), position);
-}
-
-function imageTexture(image: ImageDeclaration, position: SourcePosition): GlobalNode {
-  const prefix = image.type.startsWith('u') ? 'u' : '';
-  const type = image.type.startsWith('u') ? 'usampler2D' : `${prefix}sampler3D`;
-  return samplerGlobal(type, computeImageName(image.name), position);
 }
 
 const samplerGlobal = (type: string, name: string, position: SourcePosition): GlobalNode => ({
@@ -272,21 +196,13 @@ const samplerGlobal = (type: string, name: string, position: SourcePosition): Gl
   position,
 });
 
-const heldType = (format: string) => (format === 'r32ui' ? 'uvec4' : 'vec4');
-
-/** `main` run by the texel's invocation, each written image held in a local. */
-function heldMain(
-  main: FunctionNode,
-  targets: readonly TexelTarget[],
-  own: InvocationTexel,
-  written: readonly string[]
-): FunctionNode {
+/** `main` run by the texel's invocation, each image held in a local. */
+function heldMain(main: FunctionNode, target: TexelTarget, own: InvocationTexel): FunctionNode {
   const position = main.position;
   const texel = variable(COMPUTE_OWN_TEXEL, 'ivec3', position);
   const invocation = variable('compute_invocation', 'uvec3', position);
-  const loads = targets.flatMap((target, index) => heldLoads(target, index, texel, position));
-  const stores = new Set(targets.filter((target) => !target.readsItself).flatMap((target) => target.images));
-  const body = withExpressionsMapped(withImageCalls(main, written, stores, own).body, (part) =>
+  const id = own.offset ? operator('OP_SUB', [texel, own.offset], position) : texel;
+  const body = withExpressionsMapped(withImageCalls(main).body, (part) =>
     part.kind === 'variable' && part.name === 'gl_GlobalInvocationID'
       ? { ...invocation, position: part.position }
       : part
@@ -294,50 +210,33 @@ function heldMain(
   const dispatch = variable(COMPUTE_DISPATCH, 'uvec3', position);
   const isDispatched = glslCall('all', [glslCall('lessThan', [invocation, dispatch], position)], position);
   const statements = [
-    declaration(invocation.name, 'uvec3', invocationOf(texel, own), position),
-    ...loads,
+    declaration(invocation.name, 'uvec3', constructed('uvec3', [id], position), position),
+    ...heldLoads(target, texel, position),
     ifStatement(isDispatched, body.statements, position),
   ];
   return lowerFunction({ ...main, body: block(statements, position) });
 }
 
-/** The id of the invocation whose texel `texel` is: less the offset, or the column of a one-deep dispatch. */
-function invocationOf(texel: Expression, own: InvocationTexel): Expression {
-  const position = texel.position;
-  if (own.isColumn)
-    return constructed(
-      'uvec3',
-      [constructed('uvec2', [lanePick(texel, 'xy')], position), scalar('uint', 0, position)],
-      position
-    );
-  const id = own.offset ? operator('OP_SUB', [texel, own.offset], position) : texel;
-  return constructed('uvec3', [id], position);
-}
-
-/** Each image of `target` loaded from its texture at `texel`, as `imageLoad` reads it. */
-function heldLoads(
-  target: TexelTarget,
-  index: number,
-  texel: Expression,
-  position: SourcePosition
-): Statement[] {
-  if (!target.readsItself)
-    return target.images.flatMap((image) => [
-      declaration(heldName(image), heldType(target.format), undefined, position),
-      declaration(storedName(image), 'bool', boolean(false, position), position),
-    ]);
-  const fetched = texelOf(target, index, texel, position);
-  if (target.format !== 'r32ui') return [declaration(heldName(target.images[0]!), 'vec4', fetched, position)];
-  const lanes = `compute_lanes_${index}`;
-  const read = variable(lanes, 'uvec4', position);
+/** Each image loaded from its lane of the texture at `texel`, as `imageLoad` reads it. */
+function heldLoads(target: TexelTarget, texel: Expression, position: SourcePosition): Statement[] {
+  const fetched = glslCall(
+    'texelFetch',
+    [
+      variable(COMPUTE_BEFORE, 'usampler2D', position),
+      atlasTexel(texel, position),
+      scalar('int', 0, position),
+    ],
+    position
+  );
+  const lanes = variable('compute_lanes', 'uvec4', position);
   const uint = (value: number) => scalar('uint', value, position);
   return [
-    declaration(lanes, 'uvec4', fetched, position),
+    declaration(lanes.name, 'uvec4', fetched, position),
     ...target.images.map((image, lane) =>
       declaration(
         heldName(image),
         'uvec4',
-        constructed('uvec4', [lanePick(read, lane), uint(0), uint(0), uint(1)], position),
+        constructed('uvec4', [lanePick(lanes, lane), uint(0), uint(0), uint(1)], position),
         position
       )
     ),
@@ -348,27 +247,6 @@ function lanePick(value: Expression, lane: number | string): Expression {
   const picked = swizzled(value, typeof lane === 'number' ? 'xyzw'[lane]! : lane);
   if (typeof picked === 'string') throw new Error(picked);
   return picked;
-}
-
-/** The texel of target `index` at `texel`, layer `z` of an atlas across rows of `compute_layers_across`. */
-function texelOf(
-  target: TexelTarget,
-  index: number,
-  texel: Expression,
-  position: SourcePosition
-): Expression {
-  const level = scalar('int', 0, position);
-  if (target.layout === 'layers')
-    return glslCall(
-      'texelFetch',
-      [variable(computeBeforeName(index), 'sampler3D', position), texel, level],
-      position
-    );
-  return glslCall(
-    'texelFetch',
-    [variable(computeBeforeName(index), 'usampler2D', position), atlasTexel(texel, position), level],
-    position
-  );
 }
 
 function atlasTexel(texel: Expression, position: SourcePosition): Expression {
@@ -390,62 +268,31 @@ function atlasTexel(texel: Expression, position: SourcePosition): Expression {
   return operator('OP_ADD', [lane(texel, 'xy'), tile], position);
 }
 
-/** `main` with a written image's calls on its held local and a read-only image fetched from its texture. */
-function withImageCalls(
-  main: FunctionNode,
-  written: readonly string[],
-  stores: ReadonlySet<string>,
-  own: InvocationTexel
-): FunctionNode {
-  const asStatements = rewriteFunction(main, (statement) => {
-    if (statement.kind !== 'operator' || !isImageCall(statement) || !IMAGE_CALLS[statement.function])
-      return statement;
-    return [keptWhereOwn(storing(statement, stores), statement, own)];
-  });
+/** `main` with each image call on its held local. */
+function withImageCalls(main: FunctionNode): FunctionNode {
+  const asStatements = rewriteFunction(main, (statement) =>
+    statement.kind === 'operator' && isImageCall(statement) && IMAGE_CALLS[statement.function]
+      ? [writeOf(statement)]
+      : statement
+  );
   const body = withExpressionsMapped(asStatements.body, (part) => {
     if (!isImageCall(part)) return part;
-    const image = imageName(part);
-    if (!written.includes(image)) return readOf(part);
-    if (part.function === 'imageLoad') return held(image, part.type, part.position);
+    if (part.function === 'imageLoad') return held(imageName(part), part.position);
     if (part.function === 'imageAtomicAdd') return addReturningBefore(part);
     throw new Error(`expected the value of ${part.function} unused, at line ${part.position.line}`);
   });
   return { ...main, body };
 }
 
-function held(image: string, type: string, position: SourcePosition): VariableNode {
-  return variable(heldName(image), type === 'uvec4' ? 'uvec4' : 'vec4', position);
-}
-
-/** A store at another texel than the invocation's, kept by the fragment whose texel it is (`MODE_FOG`). */
-function keptWhereOwn(write: Statement, call: CallNode, own: InvocationTexel): Statement {
-  const address = call.operands[1]!;
-  if (printExpression(address) === own.name) return write;
-  const position = call.position;
-  const texel = variable(COMPUTE_OWN_TEXEL, 'ivec3', position);
-  const isOwn = glslCall('all', [glslCall('equal', [address, texel], position)], position);
-  return ifStatement(isOwn, [write], position);
-}
-
-/** A write, and the mark that it ran for an image whose target keeps only what is stored. */
-function storing(call: CallNode, stores: ReadonlySet<string>): Statement {
-  const write = writeOf(call);
-  const image = imageName(call);
-  if (!stores.has(image)) return write;
-  const position = call.position;
-  return block(
-    [write, assign(variable(storedName(image), 'bool', position), boolean(true, position))],
-    position
-  );
-}
+const held = (image: string, position: SourcePosition): VariableNode =>
+  variable(heldName(image), 'uvec4', position);
 
 /** A write whose value goes unused, as an update of the held local. */
 function writeOf(call: CallNode): Statement {
   const position = call.position;
   const value = call.operands[2]!;
-  if (call.function === 'imageStore') return assign(held(imageName(call), value.type, position), value);
-
-  const local = held(imageName(call), 'uvec4', position);
+  const local = held(imageName(call), position);
+  if (call.function === 'imageStore') return assign(local, value);
   const op = call.function === 'imageAtomicAdd' ? 'OP_ASSIGN_ADD' : 'OP_ASSIGN_BIT_OR';
   return operator(op, [lanePick(local, 0), value], position);
 }
@@ -459,49 +306,22 @@ function addReturningBefore(call: CallNode): Expression {
     );
   const sum = operator(
     'OP_ASSIGN_ADD',
-    [lanePick(held(imageName(call), 'uvec4', call.position), 0), value],
+    [lanePick(held(imageName(call), call.position), 0), value],
     call.position
   );
   return operator('OP_SUB', [sum, value], call.position);
 }
 
-/** `imageLoad` of a read-only image, a fetch of its texture. */
-function readOf(call: CallNode): Expression {
-  const position = call.position;
-  const image = imageName(call);
-  const texture = variable(
-    computeImageName(image),
-    call.type.startsWith('u') ? 'usampler2D' : 'sampler3D',
-    position
-  );
-  return glslCall('texelFetch', [texture, call.operands[1]!, scalar('int', 0, position)], position);
-}
-
-/** The held images of `target` in `compute_texel_value`, discarded where a store-only target has none. */
+/** The held lanes of the texel in `compute_texel_value`. */
 function keepingTarget(main: FunctionNode, target: TexelTarget): FunctionNode {
   const position = main.position;
-  const unstored = target.readsItself ? [] : [discardUnless(target.images, position)];
-  const isLanes = target.format === 'r32ui';
-  const value = variable(COMPUTE_TEXEL_VALUE, heldType(target.format), position);
-  const kept = isLanes
-    ? constructed(
-        'uvec4',
-        [0, 1, 2, 3].map((lane) =>
-          lane < target.images.length
-            ? lanePick(variable(heldName(target.images[lane]!), 'uvec4', position), 0)
-            : scalar('uint', 0, position)
-        ),
-        position
-      )
-    : variable(heldName(target.images[0]!), 'vec4', position);
-  return { ...main, body: block([...main.body.statements, ...unstored, assign(value, kept)], position) };
-}
-
-function discardUnless(images: readonly string[], position: SourcePosition): Statement {
-  const isStored = images
-    .map((image): Expression => variable(storedName(image), 'bool', position))
-    .reduce((either, next) => operator('OP_OR', [either, next], position));
-  return ifStatement(not(isStored), [flow('FLOW_OP_DISCARD', [], [], position)], position);
+  const lanes = [0, 1, 2, 3].map((lane) => {
+    const image = target.images[lane];
+    return image ? lanePick(held(image, position), 0) : scalar('uint', 0, position);
+  });
+  const value = variable(COMPUTE_TEXEL_VALUE, 'uvec4', position);
+  const kept = assign(value, constructed('uvec4', lanes, position));
+  return { ...main, body: block([...main.body.statements, kept], position) };
 }
 
 function withTexelGlobals(

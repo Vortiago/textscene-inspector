@@ -13,11 +13,11 @@ WebGL 2 has no compute shader, no image and no atomic. A fragment writes only it
 
 **The package lowers the density stage to a texel pass: the fragment at a texel runs the invocation whose own texel it is. The previewer's light pass reads the maps the pass writes.**
 
-- A stage lowers to a texel pass when every load, store and atomic of an image addresses one held address that comes from the invocation id. The pass holds each image in a local read from its texture before it runs. A load reads the local, a store sets it, and an atomic returns the local and then updates it.
-- `r32ui` images that the stage touches at one address share one `RGBA32UI` texture as lanes, so one draw writes the three maps.
-- A 3D image that only the stage reads lives in a 2D atlas of its layers, so one draw covers every layer of a dispatch. The atlas has `ceil(sqrt(depth))` layers in a row.
+- A stage lowers to a texel pass when it adds into an image, and every load, store and atomic of an image addresses one held address that comes from the invocation id. The pass holds each image in a local read from its texture before it runs. A load reads the local, a store sets it, and an atomic returns the local and then updates it.
+- The stage's `r32ui` images share one `RGBA32UI` texture as lanes, so one draw writes the three maps. The lowering refuses an image of another format, which the density stage does not use.
+- The texture is a 2D atlas of the images' layers, so one draw covers every layer of a dispatch. The atlas has `ceil(sqrt(depth))` layers in a row.
 - A fragment whose invocation lies outside the dispatch, rounded up to whole groups of 4 as `compute_list_dispatch_threads` rounds, keeps its texel.
-- A pass that loads or adds into its images reads a copy. `FogDensityMaps` keeps two targets that hold the same texels. A volume draws only the tiles of its own froxels into one, reading the other, and then copies those tiles back.
+- The pass reads a copy of its images. `FogDensityMaps` keeps two targets that hold the same texels. A volume draws only the tiles of its own froxels into one, reading the other, and then copies those tiles back.
 - A FogMaterial runs the shader text Godot generates for it (`fog_material.cpp:146`). Any other material, and a fog shader the translator refuses, runs Godot's default fog shader (`fog.cpp:265`, `fog.cpp:674-684`).
 - The previewer keeps its own light, filter and integrate GLSL in `r3f/fog/volumetricFogShaders.ts`. It reads the maps in place of the FogVolumes it summed before. Its rows count from the bottom, so it flips the maps' rows.
 

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { drawPassMesh } from '../template/compute/drawCompute.js';
 import {
-  computeBeforeName,
+  COMPUTE_BEFORE,
   COMPUTE_DISPATCH,
   COMPUTE_IMAGE_SIZE,
   COMPUTE_LAYERS_ACROSS,
@@ -98,7 +98,7 @@ export class FogDensityMaps {
     writeMember(draw, COMPUTE_LAYERS_ACROSS, this.layersAcross);
     const tiles = dispatchTiles(this.size, this.layersAcross, volume.push.corner, dispatch);
     if (tiles.length === 0) return;
-    draw.textures.get(computeBeforeName(0))!.value = this.current.texture;
+    draw.textures.get(COMPUTE_BEFORE)!.value = this.current.texture;
     this.drawTiles(renderer, draw.mesh, tiles);
     renderer.copyTextureToTexture(
       this.next.texture,

@@ -985,7 +985,7 @@ Godot's `density_only_map`, `emissive_only_map` and `light_only_map`, which ever
 _Avoid_: "density atlas", "fog rows".
 
 **Texel pass** (`shaders/template/compute/texelPasses.ts`):
-A compute shader lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. A pass that loads or adds into its images draws from a copy of them (ADR-0100).
+A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0100).
 _Avoid_: "compute pass" alone, which also names a point pass.
 
 **Density texture**:

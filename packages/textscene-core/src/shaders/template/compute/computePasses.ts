@@ -24,7 +24,7 @@ import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
 import { type TexelTarget } from './texelNames.js';
-import { hasTexelImages, texelPasses } from './texelPasses.js';
+import { hasTexelImages, texelPass } from './texelPasses.js';
 import {
   beforeBarrier,
   dependsOnGroup,
@@ -73,8 +73,7 @@ export function computePasses(stage: TemplateStageNode): ComputePass[] {
     const { target, main } = elementMain(stage, source, buffer);
     return [{ target, stage: withMain(stage, main), groupSize }];
   }
-  if (hasTexelImages(stage, source))
-    return texelPasses(stage, source).map((pass) => ({ ...pass, groupSize }));
+  if (hasTexelImages(source)) return [{ ...texelPass(stage, source), groupSize }];
   const main = lowerFunction(source);
   const arrays = sharedArraysOf(stage);
   const fills = arrays.map((array): ComputePass => ({

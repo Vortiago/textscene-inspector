@@ -77,10 +77,7 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   };
 }
 
-/** The layer of a 3D target a texel pass draws, which `drawCompute` sets for each layer. */
-const COMPUTE_LAYER = 'compute_layer';
-
-/** A triangle over the target, its fragment the invocation of its texel, by the target's layout. */
+/** A triangle over the target, its fragment the invocation of its texel. */
 function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInputs): ComputeDraw {
   const resources = programResources();
   const placing = (name: string, type: string) => resources.uniforms.plain(name, type) as Node;
@@ -90,14 +87,12 @@ function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInput
     [COMPUTE_DISPATCH, placing(COMPUTE_DISPATCH, 'uvec3')],
     [COMPUTE_IMAGE_SIZE, placing(COMPUTE_IMAGE_SIZE, 'ivec3')],
     [COMPUTE_LAYERS_ACROSS, placing(COMPUTE_LAYERS_ACROSS, 'int')],
-    [COMPUTE_LAYER, placing(COMPUTE_LAYER, 'int')],
   ]);
-  inputs.set(COMPUTE_OWN_TEXEL, ownTexel(target, node));
-  const valueType = target.format === 'r32ui' ? 'uvec4' : 'vec4';
+  inputs.set(COMPUTE_OWN_TEXEL, ownTexel(node));
   const stage = emitTemplateStage(
     pass.stage,
     inputs,
-    { name: COMPUTE_TEXEL_VALUE, type: valueType },
+    { name: COMPUTE_TEXEL_VALUE, type: 'uvec4' },
     resources
   );
   for (const texture of resources.textures.values()) readAsStored(texture);
@@ -110,13 +105,11 @@ function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInput
   };
 }
 
-/** The image texel of the fragment: its place in the layer an atlas tile holds, or in the drawn layer. */
-function ownTexel(target: TexelTarget, node: (name: string) => Node): Node {
+/** The image texel of the fragment: its place in the layer its atlas tile holds. */
+function ownTexel(node: (name: string) => Node): Node {
   const column = int(screenCoordinate.x);
   // Three flips the coordinate by this size (r187 `ScreenNode.js:160`), so this is the fragment's row.
   const row = int(screenSize.y.sub(screenCoordinate.y));
-  if (target.layout === 'layers')
-    return ivec3(column, row, node(COMPUTE_LAYER) as unknown as ReturnType<typeof int>) as unknown as Node;
   const size = ivec3(node(COMPUTE_IMAGE_SIZE) as unknown as ReturnType<typeof ivec3>);
   const across = int(node(COMPUTE_LAYERS_ACROSS) as unknown as ReturnType<typeof int>);
   const layer = row.div(size.y).mul(across).add(column.div(size.x));
