@@ -10,10 +10,10 @@ import {
 } from './shadowCasterRegistry';
 import { OccluderPolygon2DCullMode } from '../../godot/scene/lightOccluder2d';
 
-/** A caster whose local segments run from (0,0) to (10,0), under `object`. */
+/** A caster whose local edge runs from (0,0) to (10,0), under `object`. */
 function caster(object: THREE.Object3D, overrides: Partial<ShadowCaster> = {}): ShadowCaster {
   return {
-    segments: new Float32Array([0, 0, 0, 10, 0, 0]),
+    edges: new Float32Array([0, 0, 10, 0]),
     cullMode: OccluderPolygon2DCullMode.DISABLED,
     occluderLightMask: 1,
     object,
@@ -99,7 +99,7 @@ describe('worldShadowCasters', () => {
     expect(worldShadowCasters(null, 1)).toEqual([]);
   });
 
-  it('flattens xyz local segments to world-space xy pairs', () => {
+  it('flattens Godot-local edges to world-space xy pairs, y flipped up', () => {
     const registry = createShadowCasterRegistry();
     const group = new THREE.Group();
     group.position.set(100, -50, 0);
@@ -135,7 +135,7 @@ describe('worldShadowCasters', () => {
     const group = new THREE.Group();
     group.position.set(100, 0, 0);
     group.rotation.z = Math.PI / 2;
-    registry.add(caster(group, { segments: new Float32Array([0, 0, 0, 10, 0, 0, 10, 4, 0, 0, 0, 0]) }));
+    registry.add(caster(group, { edges: new Float32Array([0, 0, 10, 0, 10, -4, 0, 0]) }));
 
     const [entry] = worldShadowCasters(registry, 1);
     // Local bounds (0, 0)-(10, 4), turned a quarter: corners in local order min, +x, max, +y.
@@ -195,7 +195,7 @@ describe('worldShadowCasters', () => {
 
   it('drops a caster with fewer than two points', () => {
     const registry = createShadowCasterRegistry();
-    registry.add(caster(new THREE.Group(), { segments: new Float32Array([0, 0, 0]) }));
+    registry.add(caster(new THREE.Group(), { edges: new Float32Array([0, 0]) }));
     expect(worldShadowCasters(registry, 1)).toEqual([]);
   });
 });

@@ -19,7 +19,7 @@ import { fitScenePositionalShadows } from './positionalShadow/fitScenePositional
 import { ViewportShadowAtlas } from './positionalShadow/viewportShadowAtlas.js';
 import type { PositionalShadowAtlasSettings } from '../godot/rendering/lights/positionalShadowAtlas.js';
 import { renderUnderWay } from './viewportRender/worldRender.js';
-import { observeSceneCamera } from './sceneRenderCamera.js';
+import { observeSceneCamera, observeSceneRenderEnd } from './sceneRenderCamera.js';
 import { useByValue } from './hooks/useByValue.js';
 import { sameData } from '../utils/sameData.js';
 import { useRootViewportDescription } from './viewportRender/useRootViewportDescription.js';
@@ -37,6 +37,12 @@ import {
   searchesDirectionalBlockers,
   setSunSoftShadowAngles,
 } from './directionalShadow/sunSoftShadow.js';
+import {
+  beginSunRender,
+  endSunRender,
+  publishSceneSuns,
+  releaseSceneSuns,
+} from './surfaceLight/surfaceLight.js';
 
 /**
  * One render's light pass, the directional fit first. It changes no omni, spot or area light, so
@@ -59,6 +65,7 @@ function prepareSceneLights(
   const shadedLights = sceneLights(scene);
   const drawsSoftShadows = drawsDirectionalSoftShadows(shadedLights, camera);
   setSunSoftShadowAngles(shadedLights, drawsSoftShadows);
+  publishSceneSuns(scene, shadedLights);
   const slotted = slottedLights(shadedLights, camera);
   writeLightSpecularUniforms(slotted);
   writeLightBakeModeUniforms(slotted);
@@ -76,18 +83,23 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
   useEffect(() => {
     if (!scene) return undefined;
     const ownAtlas = new ViewportShadowAtlas(settings);
-    const stopObserving = observeSceneCamera(scene, (camera) =>
+    const stopObserving = observeSceneCamera(scene, (camera) => {
       prepareSceneLights(
         scene,
         camera,
         renderUnderWay()?.shadowAtlas ?? ownAtlas,
         performance.now(),
         getState().gl.capabilities.maxTextureSize
-      )
-    );
+      );
+      beginSunRender(scene);
+    });
+    const stopFinishing = observeSceneRenderEnd(scene, () => endSunRender(scene));
     return () => {
       stopObserving();
+      stopFinishing();
+      endSunRender(scene);
       releaseSceneLights(scene);
+      releaseSceneSuns(scene);
       releaseSoftShadowSearch(scene);
       ownAtlas.dispose();
     };

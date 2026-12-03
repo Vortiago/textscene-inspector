@@ -335,9 +335,7 @@ export default [
     },
   },
 
-  // The shader module imports only three.js, `godot/` and its own files (ADR-0072), so a three.js
-  // app with no React can draw with it. This is the fast editor-time guard against the obvious
-  // leak. `shaders/importRule.test.ts` checks the whole module graph.
+  // A three.js app with no React draws with the shader module (ADR-0072); importRule.test.ts walks its graph.
   {
     files: ['packages/textscene-core/src/shaders/**/*.ts'],
     ignores: ['**/*.test.ts'],
@@ -359,9 +357,12 @@ export default [
               ]),
               // A three.js path such as `three/addons/utils/*` ends in a core directory's name.
               '!three/**',
+              // The shared object-keyed cache imports nothing, so the bundle inlines it (ADR-0072).
+              '!@textscene/utils',
+              '!@textscene/utils/perObject',
             ],
             message:
-              'The shader module imports only three.js, godot/ and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
+              'The shader module imports only three.js, godot/, @textscene/utils/perObject and its own files (ADR-0072). Read a value of the renderer through a pipeline input instead.',
           },
           ...NODE_ONLY_PATTERNS,
         ],
@@ -505,11 +506,22 @@ export default [
       '**/scripts/**/*.js',
       '**/scripts/**/*.mjs',
       'githooks/*.mjs',
+      'apps/textscene-three-godot-shaders/tests/**/*.mjs',
       'examples/*/e2e/*.mjs',
     ],
     languageOptions: {
       globals: {
         ...globals.node,
+      },
+    },
+  },
+
+  // The shader package's test pages run in the browser, beside three.js alone.
+  {
+    files: ['apps/textscene-three-godot-shaders/tests/**/page/*.js'],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
       },
     },
   },

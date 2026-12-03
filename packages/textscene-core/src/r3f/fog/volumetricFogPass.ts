@@ -23,18 +23,21 @@ import type { VolumetricFog } from '../../resources/environment/types.js';
 import { directionalShadowAtlasDepth } from '../directionalShadow/shadowAtlas.js';
 import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
 import { setGodotColorLinear } from '../godotColor.js';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { positionalShadowAtlasDepth } from '../positionalShadow/shadowAtlasTarget.js';
 import { drawWithUncomparedDepth } from '../shadowFilter/uncomparedDepth.js';
 import { areaLightAtlasTexture } from '../areaLight/areaLightAtlas.js';
 import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch.js';
 import { CasterPose } from './casterPose.js';
+import { releasedOnUnmount } from '../sharedTexture.js';
 import { FOG_LIGHT_TEXELS, FogLightRows } from './fogLights.js';
-import { FogDensityAtlas } from './fogDensityAtlas.js';
 import { RowTexture } from '../rowTexture/rowTexture.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
-import { FOG_VOLUME_TEXELS, FogVolumeRows, type FogVolumeView } from './fogVolumeRows.js';
-import { SHOWN_ENERGY, shownLayers, shownSky, skyRadianceUniforms, skyRotation } from '../sky/skyRadiance.js';
+import { FogVolumeDraws, type FogVolumeView } from './fogVolumeDraws.js';
+import type { FogDensityMaps, FogSceneParams } from '../../shaders/fog/fogDensityMaps.js';
+import { loadFogShader } from '../fogShader/loadFogShader.js';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
+import { shownLayers, skyEnergies, skyRadianceUniforms, skyRotation } from '../sky/skyRadiance.js';
 import { fogUniforms } from './fogUniforms.js';
 import {
   FOG_COPY_FRAGMENT,
@@ -90,16 +93,39 @@ function fogVolumeView(camera: THREE.Camera, fog: VolumetricFog, grid: Volumetri
 /** Scratch for the shown sky's world to sky space, overwritten by each draw. */
 const worldToSky = new THREE.Matrix3();
 
-/** Written by `densityTexturesOf`, overwritten by each render. */
-const densityTextures: THREE.Data3DTexture[] = [];
+type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
-/** The built density textures of the FogMaterial volumes, in a list each render reuses. */
-function densityTexturesOf(volumes: readonly FogVolumeObject[]): THREE.Data3DTexture[] {
-  densityTextures.length = 0;
-  for (const { fill } of volumes) {
-    if (fill.kind === 'material' && fill.densityTexture) densityTextures.push(fill.densityTexture);
-  }
-  return densityTextures;
+/** An empty `RGBA32UI` texel for a frame with no FogVolume: three binds a float texture for none. */
+const NO_DENSITY_MAPS = (() => {
+  const texture = new THREE.DataTexture(
+    new Uint32Array(4),
+    1,
+    1,
+    THREE.RGBAIntegerFormat,
+    THREE.UnsignedIntType
+  );
+  texture.internalFormat = 'RGBA32UI';
+  texture.needsUpdate = true;
+  return releasedOnUnmount(texture);
+})();
+
+/** The `VolumeUBO` a view's draw writes into, overwritten by each draw. */
+function fogSceneParams(): Writable<FogSceneParams> {
+  return {
+    fog_frustum_size_begin: new THREE.Vector2(),
+    fog_frustum_size_end: new THREE.Vector2(),
+    fog_frustum_end: 0,
+    z_near: 0,
+    z_far: 0,
+    time: 0,
+    fog_volume_size: new THREE.Vector3(),
+    use_temporal_reprojection: false,
+    temporal_frame: 0,
+    detail_spread: 1,
+    temporal_blend: 0,
+    to_prev_view: new THREE.Matrix4(),
+    transform: new THREE.Matrix4(),
+  };
 }
 
 /** The view-space corner of the frustum at the clip-space depth `ndcZ`. */
@@ -126,17 +152,16 @@ function resize(target: THREE.WebGL3DRenderTarget, { width, height, depth }: Vol
   target.setSize(width, height, depth);
 }
 
+/** The camera's world and projection matrices, at the start of a volume key. */
+const CAMERA_MATRICES = 2 * 16;
+
 /**
  * Every value a view's volume depends on but its lights. A key compares and copies in place, so a
  * render that changes nothing allocates nothing.
  */
 class VolumeKey {
-  /**
-   * The camera's world and projection matrices, then the shown sky's rotation. The volume reads the
-   * sky's energy too, and its layout, which comes with its `layers`, but not its share of the ambient.
-   */
-  private readonly view = new Float64Array(16 + 16 + skyRotation.length);
-  private skyEnergy = 0;
+  /** The camera's matrices, the sky's rotation and its layer energies: the layout comes with `layers`. */
+  private readonly view = new Float64Array(CAMERA_MATRICES + skyRotation.length + skyEnergies.length);
   private width = 0;
   private height = 0;
   private inputs: Omit<VolumetricFogInputs, 'lights' | 'casters' | 'volumes'> | null = null;
@@ -157,16 +182,15 @@ class VolumeKey {
       this.width !== viewport.z ||
       this.height !== viewport.w ||
       this.sky !== layers ||
-      this.skyEnergy !== shownSky[SHOWN_ENERGY] ||
       this.inputs.fog !== inputs.fog ||
       this.inputs.project !== inputs.project;
     if (this.take(0, camera.matrixWorld.elements)) hasChanged = true;
     if (this.take(16, camera.projectionMatrix.elements)) hasChanged = true;
-    if (this.take(32, skyRotation)) hasChanged = true;
+    if (this.take(CAMERA_MATRICES, skyRotation)) hasChanged = true;
+    if (this.take(CAMERA_MATRICES + skyRotation.length, skyEnergies)) hasChanged = true;
     this.width = viewport.z;
     this.height = viewport.w;
     this.sky = layers;
-    this.skyEnergy = shownSky[SHOWN_ENERGY]!;
     this.inputs = inputs;
     return hasChanged;
   }
@@ -188,15 +212,15 @@ class ViewVolume {
   readonly history = volumeTarget('VolumetricFogHistory');
   readonly key = new VolumeKey();
   readonly lights = new FogLightRows();
-  readonly volumes = new FogVolumeRows();
-  /** The view's own, so views of scenes with other density textures never restack each other's. */
-  readonly densityAtlas = new FogDensityAtlas();
+  readonly volumes = new FogVolumeDraws();
   readonly casters = new CasterPose();
   /** The camera's world matrix at the last draw, which the next reprojects from. */
   readonly previousCamera = new THREE.Matrix4();
   grid: VolumetricFogGrid = { width: 0, height: 0, depth: 0 };
   /** Whether `history` holds a draw of the current grid. */
   hasHistory = false;
+  /** `TIME` at the last draw, which a fog shader that reads it redraws past (`environment/fog.cpp:788`). */
+  drawnTime = 0;
   /** Each step's jitter is the next of Godot's 16 (`environment/fog.cpp:1113`). */
   frame = 0;
   /** The jitters a still view has yet to add to its mean: all 16 after a moving camera's step. */
@@ -210,8 +234,15 @@ class ViewVolume {
   dispose(): void {
     this.integrated.dispose();
     this.history.dispose();
-    this.densityAtlas.dispose();
   }
+}
+
+/** Whether `TIME` moved since `state` drew a fog shader that reads it. */
+function hasTimeMoved(renderer: THREE.WebGLRenderer, state: ViewVolume): boolean {
+  const { time } = canvasShaderTime(renderer);
+  const hasMoved = state.volumes.usesTime && time !== state.drawnTime;
+  state.drawnTime = time;
+  return hasMoved;
 }
 
 /** How a draw samples each froxel. */
@@ -237,14 +268,15 @@ function sampleOf(
   state: ViewVolume,
   temporal: number | null,
   sampling: Sampling
-): { offset: THREE.Vector3; historyAmount: number } {
+): { offset: THREE.Vector3; historyAmount: number; jitter: number | null } {
   if (sampling === 'converge') {
     const averaged = JITTER_OFFSETS.length - state.jittersToConverge;
-    return { offset: JITTER_OFFSETS[averaged]!, historyAmount: averaged / (averaged + 1) };
+    return { offset: JITTER_OFFSETS[averaged]!, historyAmount: averaged / (averaged + 1), jitter: averaged };
   }
   const reprojects = sampling === 'step' && state.hasHistory && temporal !== null;
-  if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0 };
-  return { offset: JITTER_OFFSETS[state.frame % JITTER_OFFSETS.length]!, historyAmount: temporal };
+  if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0, jitter: null };
+  const jitter = state.frame % JITTER_OFFSETS.length;
+  return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, jitter };
 }
 
 export class VolumetricFogPass {
@@ -256,7 +288,9 @@ export class VolumetricFogPass {
   private readonly volume = volumeTarget('VolumetricFogVolume');
   private readonly viewport = new THREE.Vector4();
   private readonly lights = new RowTexture(FOG_LIGHT_TEXELS);
-  private readonly volumes = new RowTexture(FOG_VOLUME_TEXELS);
+  /** The maps each FogVolume's fog shader adds into, made with the first volume's loaded fog shader. */
+  private densityMaps: FogDensityMaps | null = null;
+  private readonly sceneParams = fogSceneParams();
   private readonly lightMaterial = sliceMaterial('Light', FOG_LIGHT_FRAGMENT, {
     gridSize: { value: new THREE.Vector3() },
     frustumBegin: { value: new THREE.Vector2() },
@@ -275,10 +309,8 @@ export class VolumetricFogPass {
     ...skyRadianceUniforms(),
     fogLights: { value: null },
     lightCount: { value: 0 },
-    fogVolumes: { value: null },
-    fogVolumeCount: { value: 0 },
-    fogDensityTextures: { value: null },
-    fogDensityTexturesSize: { value: new THREE.Vector3(1, 1, 1) },
+    fogDensityMaps: { value: NO_DENSITY_MAPS },
+    fogDensityLayersAcross: { value: 0 },
     directionalShadowAtlas: { value: null },
     positionalShadowAtlas: { value: null },
     [AREA_LIGHT_ATLAS_UNIFORM]: { value: areaLightAtlasTexture() },
@@ -335,14 +367,14 @@ export class VolumetricFogPass {
     const state = this.viewOf(scene, camera);
     const hasLightsChanged = state.lights.pack(inputs.lights, camera);
     if (hasLightsChanged) this.lights.invalidate(state.lights);
-    const hasDensityChanged = state.densityAtlas.update(densityTexturesOf(inputs.volumes));
     const view = fogVolumeView(camera, inputs.fog, grid);
-    const haveVolumesChanged = state.volumes.pack(inputs.volumes, camera, view, state.densityAtlas);
-    if (haveVolumesChanged) this.volumes.invalidate(state.volumes);
+    const haveVolumesMoved = state.volumes.pack(inputs.volumes, camera, view);
+    // After the pack, which finds the shaders that read TIME, and never skipped, so each draw records TIME.
+    const hasTimeMovedNow = hasTimeMoved(renderer, state);
+    const haveVolumesChanged = hasTimeMovedNow || haveVolumesMoved;
     const haveShadowsMoved = state.lights.readsShadowAtlas && state.casters.update(inputs.casters);
     const hasViewChanged = state.key.update(camera, this.viewport, inputs, shownLayers(renderer));
-    const hasChanged =
-      hasViewChanged || hasLightsChanged || haveVolumesChanged || hasDensityChanged || haveShadowsMoved;
+    const hasChanged = hasViewChanged || hasLightsChanged || haveVolumesChanged || haveShadowsMoved;
     const sampling = samplingFor(hasChanged, inputs.fog.temporalReprojection, state.isSettling);
     if (sampling || this.copied !== state) {
       drawOffscreen(renderer, () => {
@@ -353,7 +385,8 @@ export class VolumetricFogPass {
     }
     this.copied = state;
     this.writeLookup(inputs);
-    return state.isSettling;
+    // A paused clock holds TIME, so only a moving one asks for the next frame.
+    return state.isSettling || hasTimeMovedNow;
   }
 
   /** Drops `scene`'s volumes and histories. */
@@ -371,7 +404,7 @@ export class VolumetricFogPass {
     this.filtered.dispose();
     this.volume.dispose();
     this.lights.dispose();
-    this.volumes.dispose();
+    this.densityMaps?.dispose();
     this.lightMaterial.dispose();
     this.filterMaterial.dispose();
     this.integrateMaterial.dispose();
@@ -400,7 +433,6 @@ export class VolumetricFogPass {
     state.dispose();
     if (this.copied === state) this.copied = null;
     this.lights.invalidate(state.lights);
-    this.volumes.invalidate(state.volumes);
   }
 
   private writeLookup({ fog, project }: VolumetricFogInputs): void {
@@ -430,7 +462,8 @@ export class VolumetricFogPass {
     this.writeIntegrate(inputs.fog, grid);
     const atlases = this.writeShadowAtlases(state.lights);
 
-    this.writeSampling(state, camera, inputs.fog.temporalReprojection, sampling);
+    const jitter = this.writeSampling(state, camera, inputs.fog.temporalReprojection, sampling);
+    this.drawDensityMaps(renderer, camera, state, inputs, { grid, jitter });
     drawWithUncomparedDepth(renderer, atlases, () =>
       this.fill(renderer, this.density, this.lightMaterial, grid)
     );
@@ -491,16 +524,49 @@ export class VolumetricFogPass {
       .premultiply(worldToSky.fromArray(skyRotation));
   }
 
-  private writeRows({ lights, volumes, densityAtlas }: ViewVolume): void {
+  private writeRows({ lights }: ViewVolume): void {
     const uniforms = this.lightMaterial.uniforms;
     uniforms['fogLights']!.value = this.lights.hold(lights);
     uniforms['lightCount']!.value = lights.count;
-    uniforms['fogVolumes']!.value = this.volumes.hold(volumes);
-    uniforms['fogVolumeCount']!.value = volumes.count;
-    const { texture } = densityAtlas;
-    uniforms['fogDensityTextures']!.value = texture;
-    const { width, height, depth } = texture.image;
-    (uniforms['fogDensityTexturesSize']!.value as THREE.Vector3).set(width, height, depth);
+  }
+
+  /** Runs each FogVolume's fog shader into the maps the light pass reads (`environment/fog.cpp:660-786`). */
+  private drawDensityMaps(
+    renderer: THREE.WebGLRenderer,
+    camera: THREE.Camera,
+    state: ViewVolume,
+    { fog }: VolumetricFogInputs,
+    { grid, jitter }: { grid: VolumetricFogGrid; jitter: number | null }
+  ): void {
+    const scene = this.sceneParams;
+    const projection = fogProjection(camera);
+    const { begin, end } = volumetricFogFrustum(projection, fog.length);
+    scene.fog_frustum_size_begin.set(begin.x, begin.y);
+    scene.fog_frustum_size_end.set(end.x, end.y);
+    scene.fog_frustum_end = fog.length;
+    scene.z_near = projection.near;
+    scene.z_far = projection.far;
+    scene.time = canvasShaderTime(renderer).time;
+    scene.fog_volume_size.set(grid.width, grid.height, grid.depth);
+    scene.use_temporal_reprojection = jitter !== null;
+    scene.temporal_frame = jitter ?? 0;
+    scene.detail_spread = fog.detailSpread;
+    scene.temporal_blend = fog.temporalReprojection ?? 0;
+    scene.to_prev_view.copy(this.lightMaterial.uniforms['toPreviousView']!.value as THREE.Matrix4);
+    scene.transform.copy(camera.matrixWorld);
+    const maps = state.volumes.draws.length > 0 ? this.loadedDensityMaps() : null;
+    maps?.begin(renderer, scene.fog_volume_size);
+    for (const { fog: shader, dispatch } of state.volumes.draws) maps?.add(renderer, shader, scene, dispatch);
+    this.lightMaterial.uniforms['fogDensityMaps']!.value = maps?.texture ?? NO_DENSITY_MAPS;
+    this.lightMaterial.uniforms['fogDensityLayersAcross']!.value = maps?.layersAcross ?? 0;
+  }
+
+  /** The density maps, which a volume's fog shader can draw only once its module has loaded. */
+  private loadedDensityMaps(): FogDensityMaps | null {
+    const loaded = loadFogShader.state();
+    if (typeof loaded === 'string') return null;
+    this.densityMaps ??= new loaded.module.FogDensityMaps();
+    return this.densityMaps;
   }
 
   /** Binds the atlases the rows' shadows read, and answers them. An atlas no row reads is null. */
@@ -512,15 +578,15 @@ export class VolumetricFogPass {
     return [directional, positional];
   }
 
-  /** Writes how the light pass samples each froxel, and moves the view's sampling on. */
+  /** Writes the froxels' sampling and moves it on: the jitter, or null where each froxel takes its centre. */
   private writeSampling(
     state: ViewVolume,
     camera: THREE.Camera,
     temporal: number | null,
     sampling: Sampling
-  ): void {
+  ): number | null {
     const uniforms = this.lightMaterial.uniforms;
-    const { offset, historyAmount } = sampleOf(state, temporal, sampling);
+    const { offset, historyAmount, jitter } = sampleOf(state, temporal, sampling);
     (uniforms['sampleOffset']!.value as THREE.Vector3).copy(offset);
     uniforms['historyAmount']!.value = historyAmount;
     uniforms['history']!.value = historyAmount > 0 ? state.history.texture : null;
@@ -532,6 +598,7 @@ export class VolumetricFogPass {
     if (sampling === 'step') state.frame++;
     state.jittersToConverge =
       sampling === 'converge' ? state.jittersToConverge - 1 : sampling === 'step' ? JITTER_OFFSETS.length : 0;
+    return jitter;
   }
 
   /** The integration's slice depths, one uniform per slice, so a new slice count recompiles. */

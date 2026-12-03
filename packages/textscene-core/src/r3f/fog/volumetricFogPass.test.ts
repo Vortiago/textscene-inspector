@@ -2,7 +2,7 @@
  * What the volume pass draws for each render: the light pass's sampling and history blend, and the
  * copy into the volume every fog program reads. A recording renderer stands in for WebGL.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { VOLUMETRIC_FOG_TEMPORAL_JITTERS } from '../../godot/rendering/environment/volumetricFog';
 import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
@@ -10,9 +10,12 @@ import { createEnvironmentSettings } from '../../resources/environment/build';
 import { decodeEnvironment } from '../../resources/environment/decode';
 import { directionalShadowAtlasDepth } from '../directionalShadow/shadowAtlas';
 import { castingSun } from '../testing/castingSun';
-import { decodeFogMaterial } from '../../resources/materials/fogmaterial/decode';
 import { FogVolumeObject } from './fogVolumeObject';
+import { FogDensityMaps } from '../../shaders/fog/fogDensityMaps';
+import { loadFogShader } from '../fogShader/loadFogShader';
+import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { VolumetricFogPass } from './volumetricFogPass';
+import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { areaLightAtlasTexture } from '../areaLight/areaLightAtlas';
 import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch';
 import { skyOctmapLayout } from '../../godot/rendering/environment/skyReflection';
@@ -56,6 +59,15 @@ class RecordingRenderer {
   setRenderTarget(target: THREE.WebGLRenderTarget | null): void {
     this.target = target;
   }
+  clear(): void {}
+  getClearColor(colour: THREE.Color): THREE.Color {
+    return colour.setRGB(0, 0, 0);
+  }
+  getClearAlpha(): number {
+    return 1;
+  }
+  setClearColor(): void {}
+  readonly state = { buffers: { color: { setMask() {} }, depth: { setMask() {} } } };
   render(quad: THREE.Mesh): void {
     const material = quad.material as THREE.ShaderMaterial;
     if (material.name === 'VolumetricFog.Copy') this.copies++;
@@ -116,6 +128,25 @@ function moved(view: THREE.Camera): void {
   view.updateMatrixWorld();
 }
 
+/** A fog shader whose draw the maps' spied `add` never runs. */
+const fogShader = () => ({ usesTime: false }) as TranspiledFog;
+
+/** A box FogVolume in front of the camera, running a fog shader. */
+function fogVolume(): FogVolumeObject {
+  const volume = new FogVolumeObject();
+  volume.position.z = -5;
+  volume.fog = fogShader();
+  volume.updateMatrixWorld();
+  return volume;
+}
+
+/** A FogVolume whose fog shader reads TIME. */
+function timedFogVolume(): FogVolumeObject {
+  const volume = fogVolume();
+  volume.fog = { usesTime: true } as TranspiledFog;
+  return volume;
+}
+
 const CENTRE = new THREE.Vector3(0.5, 0.5, 0.5);
 
 /** The volume's rows run bottom-up, so a jitter's top-down y flips. */
@@ -137,23 +168,30 @@ function settle(
   }
 }
 
-/** What a shown sky holds that the volume reads: its radiance energy and its rotation. */
+/** What a shown sky holds that the volume reads: its layers' energies and its rotation. */
 interface ShownSky {
-  energy: number;
+  energies: readonly number[];
   rotation: THREE.Euler;
 }
 
 /** Shows a sky as `shown` says on `renderer`, as `<SkyLayer>` does before each render of its scene. */
 function showSky(renderer: RecordingRenderer, shown: Partial<ShownSky>): void {
   const layers = { layout: skyOctmapLayout(32, 8), target: new THREE.WebGLArrayRenderTarget(1, 1, 1) };
-  new SkyRadiance(renderer.asWebGL, layers, shown.rotation ?? new THREE.Euler()).show(
-    1,
-    true,
-    shown.energy ?? 1
-  );
+  new SkyRadiance(renderer.asWebGL, layers, shown.rotation ?? new THREE.Euler()).show({
+    contribution: 1,
+    isAmbientSource: true,
+    isReflected: true,
+    energies: shown.energies ?? [1],
+    energyMultiplier: 1,
+  });
 }
 
 afterEach(hideShownSky);
+// A volume's fog exists only once its module has loaded, which also brings the density maps.
+beforeAll(() => loadFogShader());
+// The recording renderer draws no node pass, so a volume's density draw only counts.
+beforeEach(() => vi.spyOn(FogDensityMaps.prototype, 'add').mockImplementation(() => undefined));
+afterEach(() => vi.restoreAllMocks());
 
 describe('VolumetricFogPass.prepare', () => {
   it('samples each cell centre with no history on the first render', () => {
@@ -341,7 +379,8 @@ describe('VolumetricFogPass.prepare', () => {
 
   it.each([
     ['turns', { rotation: new THREE.Euler(0, 0.5, 0) }],
-    ['takes another energy', { energy: 2 }],
+    ['takes another energy', { energies: [2] }],
+    ['takes another energy for one layer', { energies: [1, 1, 2] }],
   ])('draws again when the sky %s', (_change, bake: Partial<ShownSky>) => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();
@@ -365,11 +404,23 @@ describe('VolumetricFogPass.prepare', () => {
     const fog = inputs({ volumetric_fog_temporal_reprojection_enabled: 'false' });
     const layers = { layout: skyOctmapLayout(32, 8), target: new THREE.WebGLArrayRenderTarget(1, 1, 1) };
     const sky = new SkyRadiance(renderer.asWebGL, layers, new THREE.Euler());
-    sky.show(1, true, 1);
+    sky.show({
+      contribution: 1,
+      isAmbientSource: true,
+      isReflected: true,
+      energies: [1],
+      energyMultiplier: 1,
+    });
     pass.prepare(renderer.asWebGL, scene, view, fog);
     renderer.take();
 
-    sky.show(0.25, true, 1);
+    sky.show({
+      contribution: 0.25,
+      isAmbientSource: true,
+      isReflected: true,
+      energies: [1],
+      energyMultiplier: 1,
+    });
     pass.prepare(renderer.asWebGL, scene, view, fog);
     expect(renderer.take().lightDraws).toHaveLength(0);
   });
@@ -426,9 +477,7 @@ describe('VolumetricFogPass.prepare', () => {
     const pass = new VolumetricFogPass();
     const scene = new THREE.Scene();
     const view = camera();
-    const volume = new FogVolumeObject();
-    volume.position.z = -5;
-    volume.updateMatrixWorld();
+    const volume = fogVolume();
     const fog = { ...inputs(), volumes: [volume] };
     settle(pass, renderer, scene, view, fog);
     renderer.take();
@@ -439,29 +488,80 @@ describe('VolumetricFogPass.prepare', () => {
     expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
   });
 
-  it("draws a still view again when a FogVolume's density texture is replaced", () => {
+  it('draws a still view again when a FogVolume runs another fog shader', () => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();
     const scene = new THREE.Scene();
     const view = camera();
-    const material = decodeFogMaterial({});
-    const volume = new FogVolumeObject();
-    volume.position.z = -5;
-    volume.updateMatrixWorld();
-    volume.fill = {
-      kind: 'material',
-      material,
-      densityTexture: new THREE.Data3DTexture(new Uint8Array(8), 2, 2, 2),
-    };
+    const volume = fogVolume();
     const fog = { ...inputs(), volumes: [volume] };
     settle(pass, renderer, scene, view, fog);
     renderer.take();
 
-    // Same size, so every row stays the same: only the stacked texels differ.
-    const texels = new Uint8Array(8).fill(255);
-    volume.fill = { kind: 'material', material, densityTexture: new THREE.Data3DTexture(texels, 2, 2, 2) };
+    volume.fog = fogShader();
     pass.prepare(renderer.asWebGL, scene, view, fog);
     expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
+  });
+
+  it('draws a still view again when TIME moves under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+    renderer.take();
+
+    canvasShaderTime(renderer.asWebGL).time += 0.5;
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    expect(renderer.take().lightDraws).toHaveLength(PROJECT.volumeDepth);
+  });
+
+  it('holds a still view while TIME stands still under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+    renderer.take();
+
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    expect(renderer.take().lightDraws).toEqual([]);
+  });
+
+  it('asks for no frame while TIME stands still under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(false);
+  });
+
+  it('asks for the next frame while TIME moves under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+
+    canvasShaderTime(renderer.asWebGL).time += 0.5;
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(true);
+  });
+
+  it("runs each FogVolume's fog shader into the maps before the light pass reads them", () => {
+    const added = vi.mocked(FogDensityMaps.prototype.add);
+    const renderer = new RecordingRenderer();
+    const volume = fogVolume();
+    new VolumetricFogPass().prepare(renderer.asWebGL, new THREE.Scene(), camera(), {
+      ...inputs(),
+      volumes: [volume],
+    });
+    expect(added.mock.calls.map(([, fog]) => fog)).toEqual([volume.fog]);
   });
 
   it('holds a still view when a mesh moves and no light shadows the fog (edge case)', () => {

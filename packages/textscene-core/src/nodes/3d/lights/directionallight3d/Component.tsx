@@ -35,6 +35,9 @@ import { directionalLightSize } from '../../../../godot/rendering/lights/directi
 import { degToRad } from '../../../../godot/math/math';
 import { fogLightUserData } from '../../../../r3f/fog/fogLightDeclaration';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
+import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
+import { useProjectSettings } from '../../../../r3f/contexts/ProjectSettingsContext';
+import { projectRenderingMethod } from '../../../../parser/projectSettingsParser';
 
 export function DirectionalLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as DirectionalLight3DProperties;
@@ -45,7 +48,11 @@ export function DirectionalLight3D({ node, children }: NodeComponentProps) {
   // A Sky Only light lights no surface. It keeps its energy for the sky, which reads it from `userData`.
   const intensity = directionalLightLightsSurfaces(skyMode) ? lightIntensity(properties) : 0;
   const skyEnergy = signedLightEnergy(properties);
-  const shadow = useMemo(() => directionalShadowDeclaration(properties), [properties]);
+  const renderingMethod = projectRenderingMethod(useProjectSettings().settings);
+  const shadow = useMemo(
+    () => directionalShadowDeclaration(properties, renderingMethod),
+    [properties, renderingMethod]
+  );
   const fogEnergy = lightFogEnergy(properties);
   const specularAmount = directionalLightSpecularAmount(properties);
   const angularDistance = properties.light_angular_distance ?? DIRECTIONAL_LIGHT_3D_DEFAULTS.size;
@@ -65,6 +72,10 @@ export function DirectionalLight3D({ node, children }: NodeComponentProps) {
       ...lightSizeUserData(size),
       ...lightBakeModeUserData(properties.light_bake_mode),
       ...visualLayersUserData(properties.layers),
+      ...surfaceLightUserData({
+        lightsSurfaces: directionalLightLightsSurfaces(skyMode),
+        cullMask: properties.light_cull_mask,
+      }),
     }),
     [
       skyMode,
@@ -76,6 +87,7 @@ export function DirectionalLight3D({ node, children }: NodeComponentProps) {
       size,
       properties.light_bake_mode,
       properties.layers,
+      properties.light_cull_mask,
     ]
   );
 

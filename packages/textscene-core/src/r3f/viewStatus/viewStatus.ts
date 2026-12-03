@@ -24,7 +24,7 @@ export interface ViewStatus {
   pending: PendingSceneWork;
   /** The last window of frame numbers, or null before the first: its `timings` need `show.performance`. */
   frame: FrameStats | null;
-  /** Each node the view holds and does not draw, in path order. */
+  /** Each node the view holds and does not draw as authored, in path order. */
   undrawn: readonly UndrawnNode[];
   /** The browser draws the view's WebGL in software, so every frame is slow. */
   isSoftwareRendering: boolean;
@@ -41,7 +41,7 @@ export interface ViewFreelook {
 /** What a host has heard before a view reports: nothing settled, pending, measured, undrawn or found. */
 export const EMPTY_VIEW_STATUS: ViewStatus = {
   settled: null,
-  pending: { resources: 0, textures: 0, fonts: 0 },
+  pending: { resources: 0, textures: 0, fonts: 0, modules: 0 },
   frame: null,
   undrawn: [],
   isSoftwareRendering: false,
@@ -112,7 +112,7 @@ export function createViewStatusStore(): ViewStatusStore {
   let capture: PendingCapture | null = null;
   let reader: (() => RgbaImage) | null = null;
   let isReadQueued = false;
-  const pending: PendingSceneWork = { resources: 0, textures: 0, fonts: 0 };
+  const pending: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
   let frame: FrameStats | null = null;
   let isSoftwareRendering = false;
   let freelook: ViewFreelook | null = null;

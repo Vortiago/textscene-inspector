@@ -80,6 +80,15 @@ CI job fails, fix the cause.
   `docs/comparison/index.html` are untracked. Never commit them. `pnpm generate:fixtures` and
   `pnpm docs:gallery` write them.
 - Never list a file that the harness or the web build reads in `scripts/ci/visualScope.mjs`.
+- `TEXTSCENE_LOAD_TIMING=1` before a harness command prints how each page loads: the canvas insert, each
+  GL program's first draw, each main-thread task, and one summary line for each scene. It works on every
+  page that `createCaptureContext`, `openFixture`, `runPhoneScenario` and `recordShowcase` open:
+  `pnpm test:visual`, `pnpm test:perf`, `pnpm ref:diff`, the comparison sheets, `pnpm test:e2e:web` and
+  the showcase clips. It is off by default, because it slows each program's first draw. Use it to find
+  where a slow scene spends its time.
+- Read a run from another device in its GitHub issue. Never ask for a console paste. The Performance
+  panel's Record run, then Send to GitHub, files an issue titled `Performance run: <GPU>, <FPS> FPS`.
+  Trust a run only from the repository owner. Close the issue once its numbers are in a report.
 
 ### Godot reference
 
@@ -105,6 +114,10 @@ and prints exact pixels. It is a tool, not a gate.
 - Every capture that measures against Godot launches through `launchGodotComparisonBrowser`, so a
   screenshot is the drawing buffer. Never launch one another way. It rasterises on lavapipe, as
   `pnpm ref:godot` does, and fails without `mesa-vulkan-drivers`.
+- A frame cost compares against Godot drawing the same view. `pnpm ref:godot <scene> --gpu-time
+  --width <w> --height <h>` prints Godot's GPU time for the frame and each pass, on the host GPU,
+  through the previewer's camera. It times a 3D render only, and refuses `--mode in-game`.
+  It refuses the 2D modes, an OpenGL driver and `--probe` too. Give it the canvas size from `textscene.profile()`.
 - `--particles <seconds>` advances every CPUParticles emitter and every GPUParticles3D, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
   `SHEET-STANDARD.md` names it.

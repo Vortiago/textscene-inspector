@@ -145,6 +145,10 @@ export function offTagMounts(source: string): OffTagMount[] {
  * that stops matching fails the staleness check below.
  */
 const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/r3f/canvasShader/CanvasShaderSlot.tsx':
+    "the translated material of a user's canvas_item shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
+  'packages/textscene-core/src/r3f/spatialShader/SpatialShaderSlot.tsx':
+    "the translated material of a user's spatial shader: memoised on the shader text and the project options, disposed on replacement, with its parameters written to its uniforms",
   'packages/textscene-core/src/nodes/2d/camera2d/Component.tsx':
     'spreads the shared Node2D transform bag onto a `<group>`, which has no material slot',
   'packages/textscene-core/src/r3f/canvasGroup/CompositeGroupRect.tsx':
@@ -179,8 +183,8 @@ const OFF_TAG_EXEMPTIONS: Readonly<Record<string, string>> = {
     "mounts the preview sun's aim target — an empty Object3D, added as a child",
 };
 
-/** `new THREE.SomethingMaterial(`, the imperative door. */
-const MATERIAL_CONSTRUCTOR = /\bnew\s+(?:THREE\.)?[A-Za-z0-9_]*Material\s*\(/;
+/** `new THREE.SomethingMaterial(`: a `BoundNodeMaterial` emits its stages again at each specialisation. */
+const MATERIAL_CONSTRUCTOR = /\bnew\s+(?:THREE\.)?(?!BoundNodeMaterial\b)[A-Za-z0-9_]*Material\s*\(/;
 
 export function materialConstructorLines(source: string): number[] {
   return offendingLines(source, MATERIAL_CONSTRUCTOR);
@@ -192,15 +196,21 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/canvas/canvasOcclusion.ts':
+    'the two occluder pass materials of a 2D shadow atlas, built once with their shaders fixed and never drawn through React; a draw moves only their push constants',
+  'packages/textscene-core/src/r3f/directionalShadow/twoByteFilterProbe.ts':
+    'the filter probe: one pixel drawn offscreen once per renderer in a throwaway scene, disposed in the same call',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':
     'the two present materials of a renderer, built once and never drawn through React; a frame moves only their `map`',
   'packages/textscene-core/src/r3f/fullScreenPass.ts':
     'one material per call, its shaders fixed at construction and owned by the caller that draws it; callers move only uniforms, and each `defines` change, the sky radiance layout and the volumetric fog integrate depth, sets `needsUpdate`',
   'packages/textscene-core/src/r3f/depthPrepass/depthPrepass.ts':
     'the depth prepass base, cloned per surface and never drawn itself, and never mutated',
+  'packages/textscene-core/src/resources/sky/cubemapFilterShader.ts':
+    'the two radiance cube filter passes of one sky, built once with fixed shaders and disposed with the cube; a bake moves only uniforms',
   'packages/textscene-core/src/r3f/canvasGroup/compositeMaterial.ts':
     'one material per group buffer, its shaders fixed at construction; a render moves only its colour uniform',
-  'packages/textscene-core/src/r3f/opaqueSentinel.ts':
+  'packages/textscene-core/src/shaders/pipeline/opaqueSentinel.ts':
     "an opaque-list sentinel's material, which writes nothing and is never mutated",
   'packages/textscene-core/src/r3f/controls/native/text/canvasTextPainter.ts':
     'one material per built text run, replaced and disposed together with its geometry; its single `defines` write happens before the material has ever been rendered',
@@ -216,10 +226,6 @@ const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
   'packages/textscene-core/src/r3f/lighting2d/lightQuad.ts':
     'one material per light per parameter set, memoised on every input including the shadow `defines` and disposed on replacement',
-  'packages/textscene-core/src/r3f/sky/skyBackground.ts':
-    'one material per sky bake, its shaders fixed at construction; a render moves only its brightness and rotation uniforms, and it is disposed with the bake',
-  'packages/textscene-core/src/resources/sky/build.ts':
-    'built once per sky, consumed by a single cube render, disposed with the environment',
   'packages/textscene-core/src/resources/materials/standardmaterial3d/build.ts':
     'the imperative half of the resource pipeline: every texture is already resolved before it is called, so the material is constructed complete',
 };
@@ -277,10 +283,14 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':
+    'puts an occluder pass material on the atlas’s own mesh, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':
     'puts one of its two present materials on its own quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/fullScreenPass.ts':
     'lends the shared quad, which is not React state, the material of the pass it draws, each built with its shaders fixed at construction, so only uniforms and `needsUpdate`-flagged `defines` move',
+  'packages/textscene-core/src/resources/sky/cubeRadiance.ts':
+    'puts the copy or the filter pass on its own offscreen quad, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/positionalShadow/atlasDepthPass.ts':
     'lends each caster, which is not React state, the atlas depth material for one shadow draw and gives its own back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/r3f/materials/fadedMeshMaterials.ts':
@@ -296,12 +306,22 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
  * and separate from both lists above for the same reason.
  */
 const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/r3f/canvasShader/canvasShaderDraw.ts':
+    "the rect of a user's canvas_item shader: built once per material and texture, mounted as a primitive, and disposed on replacement",
+  'packages/textscene-core/src/r3f/directionalShadow/twoByteFilterProbe.ts':
+    'the filter probe: one pixel drawn offscreen once per renderer in a throwaway scene, disposed in the same call',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':
     'the present quad: built once per renderer and drawn outside React, so the material never passes through it',
-  'packages/textscene-core/src/r3f/opaqueSentinel.ts':
+  'packages/textscene-core/src/shaders/pipeline/opaqueSentinel.ts':
     'an opaque-list sentinel: its material writes nothing and is never mutated, and its owner removes it with its scene',
-  'packages/textscene-core/src/resources/sky/build.ts':
-    'the sky cube: built once, consumed by a single cube render, disposed with the environment',
+  'packages/textscene-core/src/shaders/sky/transpileSky.ts':
+    'the sky triangle of the shader package, which a plain three.js app with no React adds to its scene; the caller owns and disposes it',
+  'packages/textscene-core/src/shaders/canvas/canvasAttributes.ts':
+    'the canvas draws of the shader package, which a plain three.js app with no React adds to its scene; the caller owns and disposes them',
+  'packages/textscene-core/src/shaders/template/compute/emitComputePass.ts':
+    'the triangle or points of a lowered compute pass, drawn offscreen by a bake and never added to a scene, so the material never passes through React',
+  'packages/textscene-core/src/r3f/spatialShader/pointSurface.ts':
+    'the points child of a spatial shader: the attach that R3F calls hands it the material React built, and the detach removes it',
   'packages/textscene-core/src/r3f/surfacedMeshDrawer/ClonedExtraDraws.tsx':
     'the next_pass chain sibling: the effect builds the draw beside a long-lived clone of the loader’s mesh and removes it when the link unmounts, so the material never passes through React',
 };

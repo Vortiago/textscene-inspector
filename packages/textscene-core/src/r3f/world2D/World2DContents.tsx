@@ -1,12 +1,5 @@
-/**
- * What the 2D-world canvas draws: the CanvasItem world and the native Control canvas in one
- * orthographic view, with a camera that tracks the stage's pan and zoom. `World2DCanvas` mounts
- * it inside its `<Canvas>`.
- */
-
 import { lazy, useLayoutEffect, useState, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import type { OrthographicCamera } from 'three';
 import type { TscnNode, TscnExternalResource, TscnInternalResource } from '../../parser/types.js';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext.js';
 import { EditedRootProvider } from '../contexts/InstanceOwnersContext.js';
@@ -14,7 +7,8 @@ import { SceneResourcesProvider } from '../SceneResourcesContext.js';
 import { useDispatchRoots } from '../contexts/HierarchyContext.js';
 import { NodeDispatcher } from '../NodeDispatcher.js';
 import { CanvasWorldScope } from '../environment/WorldEnvironmentScope.js';
-import { world2DCameraPose } from './world2DCamera.js';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
+import { world2DCameraPose, type World2DCamera } from './world2DCamera.js';
 import type { StageView } from './stageView.js';
 import type { ExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
@@ -23,7 +17,7 @@ import { useCanvasModulateColor } from '../canvasModulate.js';
 import { ControlRasterLayer } from '../../nodes/viewport/subviewport/ControlRasterLayer.js';
 import { ProjectClearColor } from '../ProjectClearColor.js';
 import { CanvasFrameRender } from './CanvasFrameRender.js';
-import { CanvasFrameStepsContext, createCanvasFrameSteps } from './canvasFrameSequence.js';
+import { CanvasFrameStepsProvider, createCanvasFrameSteps } from './canvasFrameSequence.js';
 import { PendingSuspense } from '../../resources/PendingSuspense.js';
 import { useRootCanvasColorSpace } from '../rootCanvasColorSpace.js';
 import { YSortProvider } from '../contexts/YSortContext.js';
@@ -47,10 +41,18 @@ export interface World2DCanvasProps {
   children?: ReactNode;
 }
 
-/** Keeps the ortho camera glued to the stage's pan/zoom transform. */
+/** Keeps the ortho camera glued to the stage's pan and zoom, with the project's viewport at its origin. */
 function CameraRig({ view }: { view: ExternalStore<StageView> }) {
-  const camera = useThree((s) => s.camera) as OrthographicCamera;
+  const camera = useThree((s) => s.camera) as World2DCamera;
   const size = useThree((s) => s.size);
+  const invalidate = useThree((s) => s.invalidate);
+  const { width: viewportWidth, height: viewportHeight } = useProjectSettings().viewportSize;
+  useLayoutEffect(() => {
+    // The design size under any window stretch: the stage is Godot's 2D reference, not the window.
+    camera.viewportSize = { x: viewportWidth, y: viewportHeight };
+    // A demand frameloop draws only when asked, and the screen built-ins read this size.
+    invalidate();
+  }, [camera, viewportWidth, viewportHeight, invalidate]);
   const {
     pan: { x: panX, y: panY },
     zoom,
@@ -83,7 +85,7 @@ export function World2DContents({
           <EditedRootProvider editableInstances={editableInstances}>
             <CameraRig view={view} />
             <ProjectClearColor />
-            <CanvasFrameStepsContext.Provider value={frameSteps}>
+            <CanvasFrameStepsProvider steps={frameSteps}>
               <CanvasFrameRender steps={frameSteps} />
               {/* The light accumulator starts from the canvas tint, the same pure
               function of `nodes` the dispatcher publishes to the items. */}
@@ -107,7 +109,7 @@ export function World2DContents({
                   externalResources={externalResources}
                 />
               </CanvasLighting2DProvider>
-            </CanvasFrameStepsContext.Provider>
+            </CanvasFrameStepsProvider>
           </EditedRootProvider>
         </SceneResourcesProvider>
       </CanvasRendererScope>

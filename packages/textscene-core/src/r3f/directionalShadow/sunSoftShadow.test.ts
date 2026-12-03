@@ -12,9 +12,12 @@ import { sceneLights } from './lightLists';
 const DECLARATION: DirectionalShadowDeclaration = {
   maxDistance: 100,
   pancakeSize: 20,
+  flattensNearCasters: true,
   fadeStart: 0.8,
   depthBias: -0.001,
+  casterBias: 0,
   normalBias: 2,
+  transmittanceBias: 0,
   filterRadius: 1,
   softShadowAngle: 0.5,
   drawsSoftShadow: true,

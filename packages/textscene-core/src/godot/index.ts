@@ -1,6 +1,8 @@
 export { PROJECT_FILE_NAME, PROJECT_FILE_PATH } from './project/project.js';
 export { SCAN_STOP_FILES, isScannedPath } from './project/editorScan.js';
 export { importSidecarPath, isGodotTextResourcePath } from './project/resourceFormats.js';
+export type { Variant } from './variant/value/variant.js';
+export type { RoughnessLimiter } from './rendering/roughnessLimiter.js';
 export { PlaybackType } from './audio/audioServer.js';
 export { indexedKeyRegex, visitIndexedKeys } from './classdb/indexedKey.js';
 export { HORIZONTAL_ALIGNMENT_NAMES, VERTICAL_ALIGNMENT_NAMES } from './math/alignment.js';

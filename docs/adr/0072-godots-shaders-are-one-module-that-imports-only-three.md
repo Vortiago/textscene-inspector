@@ -1,9 +1,10 @@
 # Godot's shaders are one module that imports only three
 
 - Status: Accepted. The owner asked for the shape on 2026-11-12, and chose the package name, the
-  place of the shader translator, the first publish and the three range. Amended on 2026-11-13 by
-  the passes amendment below, which replaces each sentence that leaves a pass to the caller.
-- Amends: ADR-0055 (where the node lit surface lives).
+  place of the shader transpiler, the first publish and the three range. Amended on 2026-11-13 by
+  the passes amendment below, which replaces each sentence that leaves a pass to the caller, and
+  by ADR-0076, the transpiler.
+- Amends: ADR-0055 (where the node materials live).
 - Related: ADR-0038 (one owner for every program input), ADR-0039 (one material derivation, two
   adapters), ADR-0041 (an uncompiled shader draws Godot's default surface).
 
@@ -25,10 +26,11 @@ app: react, react-dom and react-three-fiber are its peers.
 **The node materials live in one directory of core, `shaders/`, and `@textscene/three-godot-shaders`
 publishes it.**
 
-- **The module imports three and `godot/`, and nothing else.** That is `three`, `three/tsl`,
-  `three/webgpu`, `three/addons/*`, a file of `godot/` and a file of its own. A test walks the
-  import closure of its entry, as `linter/reactFree.test.ts` does, and an ESLint
-  `no-restricted-imports` block reports a leak in the editor.
+- **The module imports three, `godot/` and `@textscene/utils/perObject`, and nothing else.** That is
+  `three`, `three/tsl`, `three/webgpu`, `three/addons/*`, a file of `godot/`, a file of its own and
+  the object-keyed cache core shares, which imports nothing and which the bundle inlines. A test
+  walks the import closure of its entry into that cache, as `linter/reactFree.test.ts` does, and an
+  ESLint `no-restricted-imports` block reports a leak in the editor.
 - **A directory of core, not a workspace package.** The nodes read engine facts of `godot/`, such as
   the roughness limiter and the soft shadow kernel. A workspace package cannot import the private
   core, and core would import the package, which is a cycle. A directory bundles those facts as
@@ -50,10 +52,11 @@ publishes it.**
   in its update callback, from the inputs of the renderer that draws. No node imports the owner of a
   value. The registration of a light node is page-wide, because three keeps the node class on the
   light class (r187 `src/lights/Light.js:18-22`). It happens in the install call, never on import.
-- **One inner seam: the surface outputs.** They are the values Godot's `fragment()` writes, such as
-  `ALBEDO`, `ROUGHNESS` and `NORMAL`. The lighting model reads only them. The surface
-  `BaseMaterial3D` generates fills them, and so do a translated `ShaderMaterial` and the default
-  surface of ADR-0041. The shader translator therefore lives in the same module.
+- **The transpiler of Godot's shading language lives in the module** (ADR-0076), under
+  `shaders/language/`. Godot's own shaders and a user's `ShaderMaterial` both run through it. The
+  surface outputs, the values Godot's `fragment()` writes, such as `ALBEDO`, are the seam between a
+  surface and the lighting model until the transpiled scene template reads them under the names
+  Godot's compiler gives.
 - **The React mount stays in the renderer.** ADR-0039's two adapters remain: a plain object for the
   resource pipeline and a JSX element for React. Both take their material from the module.
 
@@ -93,7 +96,5 @@ supplies each pipeline input". Both are withdrawn.
 - The first publish, 0.1.0, is the package from which a plain three.js app draws a Godot scene, a
   user's `ShaderMaterial` included.
 
-The structure of the port changes too: it follows Godot's shading language, with the translator
-first. That plan is not accepted yet. Its ADR will supersede ADR-0055 and replace the parts of this
-ADR that describe the lit surface alone. The module boundary, the import rule, the package and the
-surface outputs above still hold.
+The structure of the port follows Godot's shading language, with the transpiler first (ADR-0076).
+The module boundary, the import rule and the package above still hold.

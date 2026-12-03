@@ -1,6 +1,8 @@
 /** Test-only: lets the loads a render started finish, so the scene a test reads holds what they bring. */
 
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type { ViewWork } from '../../resources/viewWork';
+import { settleLazyImports } from '../../testing/lazyImports';
 
 /**
  * The fake loader answers from its seeded cache through promises alone, and a timer fires only after
@@ -13,16 +15,18 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 export async function settleLoads(): Promise<void> {
   await import('../../workers/jobs');
   await ReactThreeTestRenderer.act(async () => {
+    // A node call loads the ported methods on its first call, a chunk that can outlast the tick.
+    await settleLazyImports();
     await new Promise<void>((resolve) => setTimeout(resolve));
   });
 }
 
 /**
- * Settles until the view counts no pending load. The count is read between passes: `act` holds updates.
+ * Settles until the view counts no pending load or code import, read between passes: `act` holds updates.
  *
  * @canonical In tests, the lazy chunks a render started
  */
-export async function settlePendingLoads(view: { pending(): number }): Promise<void> {
+export async function settlePendingLoads(view: { work(): ViewWork }): Promise<void> {
   do await settleLoads();
-  while (view.pending() > 0);
+  while (view.work().resources.pending() + view.work().modules.pending() > 0);
 }

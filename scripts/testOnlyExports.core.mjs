@@ -20,6 +20,14 @@ const OUTSIDE_CORE = ['apps', 'packages/textscene-dev-kit', 'packages/textscene-
 export const KEPT_TEST_ONLY_EXPORTS = [
   // No runtime code lists the hand rows, and a test builds the check of each one.
   'godot/classdb/propertyDescriptor.ts#handRowKeys',
+  // The preprocessor refuses any NotPortable, and the refusal tests name the class each case throws.
+  'godot/expression/execute.ts#UnportedExpression',
+  // The Expression coverage test names the constructor registration each case reaches.
+  'godot/variant/construct/construct.ts#constructorFor',
+  // The preprocessor refuses any NotPortable, and the refusal tests name the class each case throws.
+  'godot/variant/objects/makeObject.ts#UnsupportedObject',
+  // The test pins that a name only the object prototype has is no C++ parameter.
+  'godot/variant/utility/utilityArguments.ts#isCppParameter',
   // A registered hand row is module state nothing clears, so a test passes its own descriptor.
   'linter/descriptorValidator.ts#descriptorValidator',
   // The preview always mounts the shared live tree, so only the test setup installs the paint of a
@@ -30,13 +38,12 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'r3f/controls/native/text/useSettledFont.ts#resetLoaderlessFonts',
   // No runtime code lists the vendored icons, and the icon test checks each one against its raster.
   'r3f/controls/native/themeIcons.ts#vendoredIconSvgUrls',
+  // The probe's read-back needs a GPU, so the unit test holds the parse of its byte apart from it.
+  'r3f/directionalShadow/twoByteFilterProbe.ts#isFullPrecisionByte',
   // The TypeScript twins of a light's blend: the test holds both shader forms to them.
   'r3f/lighting2d/lightBlend.ts#blendLayer',
   'r3f/lighting2d/lightBlend.ts#lightBlendCompute',
   'r3f/lighting2d/lightBlend.ts#shadowedLightTerms',
-  // The switch of the TSL port ships before its one reader, the pick of a lit surface's material,
-  // which the next slice of the port adds.
-  'r3f/litSurface/litSurfaceForm.ts#litSurfaceForm',
   // The step tests start a step at the root scene's scope, which the live tree builds once inside.
   'r3f/liveSceneTree.ts#rootScope',
   // A host's scene loads through the loader of its provider. Only a test hands a scene a loader it built.
@@ -44,6 +51,26 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   // The builds and the cache are module state, so each test starts from the one reset that aborts
   // the builds in flight and clears the cache.
   'resources/textures/proceduralBuilds.ts#resetProceduralTextures',
+  // The canvas tests name each instance flag and check the item matrix without a draw.
+  'shaders/canvas/canvasRect.ts#CANVAS_RECT',
+  // The preprocessed-text check reads the text before any parse, also for a text the parser refuses.
+  'shaders/language/parseShader.ts#shaderCode',
+  // The round trip test prints each parsed tree back to text, which no transpilation needs.
+  'shaders/language/printer.ts#printShader',
+  // The tree check proves each parsed tree has Godot's node types and positions, in tests only.
+  'shaders/language/treeCheck.ts#treeFault',
+  // The cache test fills the text cache past its bound.
+  'shaders/material/baseMaterialShader.ts#CACHED_TEXTS',
+  // The sweep of BaseMaterial3D texts writes each key's text, and the stencil pass's, without a material.
+  'shaders/material/baseMaterialShader.ts#shaderTextOf',
+  'shaders/material/stencilEffect.ts#stencilPassOf',
+  // The octmap passes' push constants, coefficients, dispatch and atlas, checked against Godot without a GPU.
+  'shaders/sky/radiance/octmapPasses.ts#coefficientWords',
+  'shaders/sky/radiance/octmapPasses.ts#filterInvocations',
+  'shaders/sky/radiance/octmapPasses.ts#laidOut',
+  'shaders/sky/radiance/octmapPasses.ts#roughnessValues',
+  // The template check prints each parsed template stage back to text, which no draw needs.
+  'shaders/template/printTemplate.ts#printTemplateStage',
   // Vitest resolves `virtual:texture-worker-source` here (`vitest.shared.ts`), which no import names.
   'workers/textureWorkerSource.stub.ts#default',
 ];

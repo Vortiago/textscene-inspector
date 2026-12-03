@@ -10,7 +10,7 @@ import { useSharedClipBuffer } from './sharedClipBuffer';
 import { useCanvasColorSpace } from '../canvasColorSpace';
 import { keySpanOf, runKeysOf, type CanvasItemState } from '../canvasItemState';
 import type { PaintRange } from '../canvasPaintOrder';
-import { createClipMask } from './clipMask';
+import { createClipMasking } from './clipMask';
 import { ClipMaskProvider } from './ClipMaskContext';
 import { registerCanvasGroup } from './canvasGroupPass';
 import type { CanvasGroupClip, CanvasGroupEntry } from './groupEntries';
@@ -36,6 +36,8 @@ interface ClipChildrenScopeProps {
   behindRanges: readonly PaintRange[];
   /** The run of draw sequences the item's subtree owns, which its group collects. */
   range: PaintRange;
+  /** Whether Godot gives the item draw commands that the previewer does not draw, false when omitted. */
+  hasUndrawnCommands?: boolean;
   /** The item's own pixels, which take the mask. Its descendants stay outside the scope. */
   children: ReactNode;
 }
@@ -52,6 +54,7 @@ export function ClipChildrenScope({
   isYSorted,
   behindRanges,
   range,
+  hasUndrawnCommands = false,
   children,
 }: ClipChildrenScopeProps) {
   const clipMode = CLIP_MODES.get(mode);
@@ -63,6 +66,7 @@ export function ClipChildrenScope({
       isYSorted={isYSorted}
       behindRanges={behindRanges}
       range={range}
+      hasUndrawnCommands={hasUndrawnCommands}
     >
       {children}
     </ClippingGroup>
@@ -75,6 +79,7 @@ function ClippingGroup({
   isYSorted,
   behindRanges,
   range,
+  hasUndrawnCommands,
   children,
 }: {
   mode: CanvasGroupClip['mode'];
@@ -82,13 +87,14 @@ function ClippingGroup({
   isYSorted: boolean;
   behindRanges: readonly PaintRange[];
   range: PaintRange;
+  hasUndrawnCommands: boolean;
   children: ReactNode;
 }) {
   const scene = useThree((three) => three.scene);
   const space = useCanvasColorSpace();
   const buffer = useSharedClipBuffer(scene, space);
-  const mask = useMemo(createClipMask, []);
-  useLayoutEffect(() => mask.readBuffer(buffer.texture), [mask, buffer]);
+  const masking = useMemo(createClipMasking, []);
+  const mask = useMemo(() => masking.maskOf(mode, buffer.texture), [masking, mode, buffer]);
 
   const { key: own, keyAt } = state;
   const { base, size } = range;
@@ -115,10 +121,11 @@ function ClippingGroup({
         kind: 'clip',
         buffer,
         readsBuffer,
+        hasUndrawnCommands,
         clip: { mode, startMasking: mask.startMasking, stopMasking: mask.stopMasking, behind },
         fit: fitCleared,
       }),
-    [scene, window, buffer, readsBuffer, mode, mask, behind, fitCleared]
+    [scene, window, buffer, readsBuffer, hasUndrawnCommands, mode, mask, behind, fitCleared]
   );
   return <ClipMaskProvider value={mask}>{children}</ClipMaskProvider>;
 }

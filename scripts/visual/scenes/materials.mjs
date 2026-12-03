@@ -22,6 +22,135 @@ export const MATERIAL_SCENES = [
   // projects it. A sample at the tile's UV shifts the stripes with each tile.
   { name: 'material-world-triplanar-floor', file: 'unit-material-world-triplanar-floor.tscn' },
   { name: 'material-override', file: 'unit-material-override.tscn' },
+  // StandardMaterial3D's blend_mode MUL over an opaque quad and the background, unshaded and lit.
+  { name: 'material-blend-mul', file: 'unit-material-blend-mul.tscn' },
+  // A user's unshaded spatial shader on three meshes, two of them sharing one ShaderMaterial.
+  { name: 'material-spatial-shader-unshaded', file: 'unit-spatial-shader-unshaded.tscn' },
+  // A spatial shader's parameters of six types, a vertex() that moves the vertices, and a varying.
+  { name: 'material-spatial-shader-uniforms', file: 'unit-spatial-shader-uniforms.tscn' },
+  // Unshaded spatial shaders whose writes to the outputs only the light reads change nothing drawn.
+  { name: 'material-spatial-shader-lit-outputs', file: 'unit-spatial-shader-lit-outputs.tscn' },
+  // A lit dielectric with RIM under two suns. Godot 4.6.3: 0 px over 2/255. Ambient black: 5,426 px, max 5.
+  { name: 'material-spatial-shader-lit-sun-dielectric', file: 'unit-spatial-shader-lit-sun-dielectric.tscn' },
+  // A lit metal under two suns. Godot 4.6.3: 0 px over 2/255. Sun specular 0: 20,785 px, max 239/255.
+  { name: 'material-spatial-shader-lit-sun-metal', file: 'unit-spatial-shader-lit-sun-metal.tscn' },
+  // A lit light() shader under two suns. Godot 4.6.3: 0 px over 2/255. Ambient black: 28,079 px, max 38/255.
+  { name: 'material-spatial-shader-lit-sun-light', file: 'unit-spatial-shader-lit-sun-light.tscn' },
+  // A lit dielectric under a sky. Godot 4.6.3: 0 px over 2/255. The sky read black: 14,477 px, max 27/255.
+  { name: 'material-spatial-shader-lit-sky-dielectric', file: 'unit-spatial-shader-lit-sky-dielectric.tscn' },
+  // A lit metal under a sky. Godot 4.6.3: 0 px over 2/255. The sky read black: 20,785 px, max 66/255.
+  { name: 'material-spatial-shader-lit-sky-metal', file: 'unit-spatial-shader-lit-sky-metal.tscn' },
+  // A lit shader with a split sun shadow. Godot 4.6.3: 4 px over 2/255. No shadow: 15,151 px, max 199.
+  { name: 'material-spatial-shader-lit-sun-shadow', file: 'unit-spatial-shader-lit-sun-shadow.tscn' },
+  // Two suns' split modes, blend, distance, fade and biases in one atlas. Godot 4.6.3: 3 px, max 13.
+  {
+    name: 'material-spatial-shader-lit-sun-shadow-splits',
+    file: 'unit-spatial-shader-lit-sun-shadow-splits.tscn',
+  },
+  // A sun's soft shadow and transmittance through a wall. Godot 4.6.3: 75 px over 2/255, max 7.
+  {
+    name: 'material-spatial-shader-lit-sun-soft-shadow',
+    file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-soft-shadow.tscn',
+    storedDepthRead: 'sampled',
+  },
+  // The same scene through the hand filter of four texels, the read of a GPU that filters bytes at 8 bits.
+  {
+    name: 'material-spatial-shader-lit-sun-soft-shadow-fetched',
+    file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-soft-shadow.tscn',
+    storedDepthRead: 'fetched',
+  },
+  // The same scene through one sample of a float colour: a GPU that rounds bytes but filters floats.
+  {
+    name: 'material-spatial-shader-lit-sun-soft-shadow-float',
+    file: 'sun-soft-shadow/unit-spatial-shader-lit-sun-soft-shadow.tscn',
+    storedDepthRead: 'float',
+  },
+  // A RIM dielectric under two suns on gl_compatibility. Godot 4.6.3: 0 px. Forward+ template: 14,502 px.
+  {
+    name: 'material-spatial-shader-compatibility-lit-sun',
+    file: 'compatibility-lit/unit-compatibility-lit-sun.tscn',
+  },
+  // Three shadowed suns in GLES3's light passes, one of four blended splits. Godot 4.6.3: 75 px, max 14.
+  {
+    name: 'material-spatial-shader-compatibility-lit-sun-shadows',
+    file: 'compatibility-lit/unit-compatibility-lit-sun-shadows.tscn',
+  },
+  // A metal sphere reflects the sky from GLES3's radiance cube. Godot 4.6.3: sphere mean 0.08, max 1.
+  {
+    name: 'material-spatial-shader-compatibility-lit-sky',
+    file: 'compatibility-lit/unit-compatibility-lit-sky.tscn',
+  },
+  // A StandardMaterial3D through Godot's generated shader. Godot 4.6.3: 10 px over 2/255, max 9.
+  {
+    name: 'material-standard-material-lit',
+    file: 'unit-standard-material-lit.tscn',
+    litSurface: 'nodes',
+  },
+  // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255. Classic: 33,291 px.
+  {
+    name: 'material-standard-material-shading-lit',
+    file: 'unit-standard-material-shading-lit.tscn',
+    litSurface: 'nodes',
+  },
+  // A normal map and anisotropy under the project's roughness limiter. Godot 4.6.3: 2 px. Classic: 25,121 px.
+  {
+    name: 'material-standard-material-limiter-lit',
+    file: 'standard-material-limiter-lit/unit-standard-material-limiter-lit.tscn',
+    litSurface: 'nodes',
+  },
+  // An ORM map with toon specular, and alpha with no specular. Godot 4.6.3: 0 px. Classic: 11,806 px.
+  {
+    name: 'material-standard-material-orm-alpha-lit',
+    file: 'unit-standard-material-orm-alpha-lit.tscn',
+    litSurface: 'nodes',
+  },
+  // A missing and an absent material and two fades, all default. Godot 4.6.3: 4 px over 2/255. Classic: 8 px.
+  {
+    name: 'material-standard-material-default-fade-lit',
+    file: 'unit-standard-material-default-fade-lit.tscn',
+    litSurface: 'nodes',
+  },
+  // A missing albedo file on three material classes. Godot refuses the scene, so there is no Godot number.
+  {
+    name: 'material-missing-map-placeholder-lit',
+    file: 'unit-material-missing-map-placeholder-lit.tscn',
+    litSurface: 'nodes',
+  },
+  // An AtlasTexture albedo's size under MSDF, on the generated shader. Godot 4.6.3: 156 px, max 46.
+  {
+    name: 'material-albedo-atlas-msdf',
+    file: 'unit-material-albedo-atlas-msdf.tscn',
+    litSurface: 'nodes',
+  },
+  // Spatial shaders with render_mode wireframe, drawn as the edges left after cull_back and cull_disabled.
+  { name: 'material-spatial-shader-wireframe', file: 'unit-spatial-shader-wireframe.tscn' },
+  // Spatial shaders with cull_back, cull_front and cull_disabled, on quads that face the camera and away.
+  { name: 'material-spatial-shader-cull', file: 'unit-spatial-shader-cull.tscn' },
+  // Spatial shaders with blend_add, blend_sub, blend_mul and blend_premul_alpha over an orange quad.
+  { name: 'material-spatial-shader-blend-modes', file: 'unit-spatial-shader-blend-modes.tscn' },
+  // Spatial shaders with depth_test_disabled and depth_test_inverted behind an orange quad.
+  { name: 'material-spatial-shader-depth-test', file: 'unit-spatial-shader-depth-test.tscn' },
+  // A depth_draw_never spatial shader through an orange quad that crosses it.
+  { name: 'material-spatial-shader-depth-draw', file: 'unit-spatial-shader-depth-draw.tscn' },
+  // Spatial shaders that write ALPHA: a fade, a scissor cut, a hash cut and alpha to coverage, on orange quads.
+  { name: 'material-spatial-shader-alpha', file: 'unit-spatial-shader-alpha.tscn' },
+  // Spatial shaders that write DEPTH, shared and own, and a depth_prepass_alpha fade, across orange quads.
+  { name: 'material-spatial-shader-depth', file: 'unit-spatial-shader-depth.tscn' },
+  // The variables: a spatial shader's screen, depth and normal-roughness reads, which outline the scene.
+  { name: 'material-spatial-shader-back-buffers', file: 'unit-spatial-shader-back-buffers.tscn' },
+  // Spatial shaders that write FOG, FOG.rgb alone, FOG under fog_disabled, RADIANCE and IRRADIANCE, on orange.
+  { name: 'material-spatial-shader-fog', file: 'unit-spatial-shader-fog.tscn' },
+  // The environment's depth fog and height fog on unshaded spatial shaders: three boxes and a floor.
+  { name: 'material-spatial-shader-environment-fog', file: 'unit-spatial-shader-environment-fog.tscn' },
+  // Stencil modes on unshaded spatial shaders: an x-ray box behind a wall, a sphere cut out of a veil.
+  { name: 'material-spatial-shader-stencil', file: 'unit-spatial-shader-stencil.tscn' },
+  // Point and line surfaces of spatial shaders: POINT_SIZE, POINT_COORD, blend_add points and a line strip.
+  { name: 'material-spatial-shader-points', file: 'unit-spatial-shader-points.tscn' },
+  // VERTEX_ID counted in each surface: triangles of a shared and an own material, and points surfaces.
+  { name: 'material-spatial-shader-vertex-id', file: 'unit-spatial-shader-vertex-id.tscn' },
+  // CUSTOM0 to CUSTOM3 in all eight formats, and the bones and weights the vertex stage reads.
+  { name: 'material-spatial-shader-custom-arrays', file: 'unit-spatial-shader-custom-arrays.tscn' },
+  { name: 'material-spatial-shader-bone-attributes', file: 'unit-spatial-shader-bone-attributes.tscn' },
   { name: 'surface-material-override', file: 'unit-surface-material-override.tscn' },
   // Multi-property guard, one row each: basic PBR, emission and normal,
   // advanced PBR, transparency and glass.

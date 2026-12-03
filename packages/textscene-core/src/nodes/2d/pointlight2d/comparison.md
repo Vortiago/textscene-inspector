@@ -214,6 +214,14 @@ shades each one by its normal, then blends them in Godot's order.
 `specular_shininess` below 1 adds Godot's Blinn highlight, scaled by `specular_color` and the
 `specular_texture`. Godot shades specular only with a normal map. The highlight lands on Godot.
 
+## Canvas template
+
+With `?canvasItem=translated`, a lit item draws once through the canvas template's lit variant, as
+Godot does (`canvas.glsl:727-850`). The light's row in `light_array` holds its colour, blend mode,
+height and its texture's rect in the light atlas. The item takes the first 15 positional lights that
+meet its rect. A shadowed light draws its occluders into Godot's shadow atlas, which the lit variant
+reads with the light's filter, as Godot does (`renderer_canvas_render_rd.cpp:1027-1210`).
+
 ## Linting
 
 <!-- lint:begin PointLight2D -->

@@ -5,7 +5,13 @@
 
 import type * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
-import type { Node } from 'three/webgpu';
+import type { Node, NodeFrame } from 'three/webgpu';
+import { driverLog, TranslatorFault } from './fault/translatorFault.js';
+import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
+import { boundMaterials } from './uniforms/boundMaterial.js';
+import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
+import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * What a node material writes. `display` is the handler's own form: the renderer's tone mapping,
@@ -14,26 +20,170 @@ import type { Node } from 'three/webgpu';
  */
 export type NodeOutput = 'linear' | 'display';
 
-/** The hook the handler encodes an output through, which three's types leave out. */
-interface OutputEncoding {
+/** The hooks three's types leave out of the handler. */
+interface OutputHook {
   getOutputCallback: (outputNode: Node) => Node;
 }
 
-/**
- * The renderers that hold a handler. Written only by `installNodesHandler`. three keeps the
- * handler in a closure with no getter (r187 `WebGLRenderer.js:1077-1082`), so this is the one record.
- */
-const withHandler = new WeakSet<THREE.WebGLRenderer>();
+interface ProgramKeyHook {
+  customProgramCacheKeyCallback: (this: THREE.Material) => string;
+  nodeFrame: { object: THREE.Object3D | null };
+}
 
 /**
  * Gives `renderer` a nodes handler before its first frame. A second call for the same renderer
  * changes nothing, whatever its `output`.
  */
 export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeOutput = 'display'): void {
-  if (withHandler.has(renderer)) return;
+  if (hasNodesHandler(renderer)) return;
   const handler = new WebGLNodesHandler();
-  if (output === 'linear')
-    (handler as unknown as OutputEncoding).getOutputCallback = (outputNode) => outputNode;
+  if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
+  keyProgramsOnAttributes(handler as unknown as ProgramKeyHook);
+  bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   renderer.setNodesHandler(handler);
-  withHandler.add(renderer);
+  reportTranslatorFaults(renderer);
+  registerNodesHandler(renderer, handler);
+}
+
+/** Keys each program on the drawn attributes too: a node reads a missing attribute as a constant. */
+function keyProgramsOnAttributes(handler: ProgramKeyHook): void {
+  const keyOfDraw = handler.customProgramCacheKeyCallback;
+  handler.customProgramCacheKeyCallback = function (this: THREE.Material) {
+    return `${keyOfDraw.call(this)}|${attributesKeyOf(handler.nodeFrame.object)}`;
+  };
+}
+
+/** The name, size, type and normalisation of each attribute `object` draws, which its code reads. */
+function attributesKeyOf(object: THREE.Object3D | null): string {
+  const geometry = (object as Partial<THREE.Mesh> | null)?.geometry;
+  if (!geometry) return '';
+  return Object.entries(geometry.attributes)
+    .map(
+      ([name, { itemSize, array, normalized }]) =>
+        `${name}:${itemSize}:${array.constructor.name}:${normalized}`
+    )
+    .sort()
+    .join(',');
+}
+
+/** A uniform of a build: the node it reads, and its stage's block for a buffer. */
+interface BuiltUniform {
+  readonly type: string;
+  readonly node: unknown;
+}
+
+interface UniformGroupsBuilder {
+  readonly uniforms: Record<'vertex' | 'fragment', readonly BuiltUniform[]>;
+  getUniformBufferName(uniform: BuiltUniform, stage: 'vertex' | 'fragment'): string;
+}
+
+/** The handler's hooks around a new program (r187 `WebGLNodesHandler.js:372-400`). */
+interface UniformGroupsHook {
+  collectUniformsGroups(builder: UniformGroupsBuilder): { name: string }[];
+  onUpdateProgram(material: THREE.Material, program: { program: WebGLProgram }, properties: unknown): void;
+  updateNodes(nodes: ReadonlySet<Node>): void;
+  readonly nodeFrame: NodeFrame;
+}
+
+/** Leaves each `UniformBlockNode` out of three's blocks, and names its blocks in the program built. */
+function bindUniformBlocksApart(handler: UniformGroupsHook, renderer: THREE.WebGLRenderer): void {
+  const collect = handler.collectUniformsGroups.bind(handler);
+  const update = handler.onUpdateProgram.bind(handler);
+  // Written by `onUpdateProgram` around the collection it runs: the handler updates nodes right after.
+  let building: WebGLProgram | null = null;
+  handler.collectUniformsGroups = (builder) => {
+    const blocks = blocksApart(builder);
+    for (const [node, names] of blocks) if (building) node.namesIn.set(building, names);
+    const apart = new Set([...blocks.values()].flat());
+    return collect(builder).filter((group) => !apart.has(group.name));
+  };
+  handler.onUpdateProgram = (material, program, properties) => {
+    building = program.program;
+    try {
+      update(material, program, properties);
+    } finally {
+      building = null;
+    }
+  };
+  const updateNodes = handler.updateNodes.bind(handler);
+  // After the update: any node of the draw may write a block's values.
+  handler.updateNodes = (nodes) => {
+    updateNodes(nodes);
+    const blocks = blockNodesOf(nodes);
+    if (blocks.length > 0) bindBlocks(renderer, handler.nodeFrame, blocks);
+  };
+}
+
+/** The block nodes among a program's update nodes, which a build fixes. */
+const blockNodesOf = perObject((nodes: ReadonlySet<Node>) =>
+  [...nodes].filter((node): node is UniformBlockNode => node instanceof UniformBlockNode)
+);
+
+/** Each `UniformBlockNode` of `builder`, with its block's name in each stage that reads it. */
+function blocksApart(builder: UniformGroupsBuilder): Map<UniformBlockNode, string[]> {
+  const blocks = new Map<UniformBlockNode, string[]>();
+  for (const stage of ['vertex', 'fragment'] as const)
+    for (const uniform of builder.uniforms[stage]) {
+      if (uniform.type !== 'buffer' || !(uniform.node instanceof UniformBlockNode)) continue;
+      const names = blocks.get(uniform.node) ?? [];
+      names.push(builder.getUniformBufferName(uniform, stage));
+      blocks.set(uniform.node, names);
+    }
+  return blocks;
+}
+
+type ShaderErrorHook = (
+  gl: WebGL2RenderingContext,
+  program: WebGLProgram,
+  vertexShader: WebGLShader,
+  fragmentShader: WebGLShader
+) => void;
+
+/** Hands a refused program to its transpiled materials, then to the caller's hook or three's report. */
+function reportTranslatorFaults(renderer: THREE.WebGLRenderer): void {
+  const { debug } = renderer as unknown as { debug: { onShaderError: ShaderErrorHook | null } };
+  let callerHook = debug.onShaderError;
+  /** True while the caller's hook runs, so a hook that calls the one it replaced does not loop. */
+  let isReporting = false;
+  const report: ShaderErrorHook = (gl, program, vertexShader, fragmentShader) => {
+    if (isReporting) return;
+    isReporting = true;
+    try {
+      const faulty = [...boundMaterials()].filter((material) => drawsWith(renderer, material, program));
+      const log = driverLog(gl, program, vertexShader, fragmentShader);
+      for (const material of faulty) {
+        material.refuseSharedProgram();
+        material.reportFault(new TranslatorFault(material.source, log));
+      }
+      if (callerHook) callerHook(gl, program, vertexShader, fragmentShader);
+      else if (faulty.length === 0)
+        console.error(
+          shaderErrorReport(gl, program, [vertexShader, fragmentShader], namesOf(renderer, program))
+        );
+    } finally {
+      isReporting = false;
+    }
+  };
+  // A hook the caller sets after the install runs behind this one, so a fault still reaches its material.
+  Object.defineProperty(debug, 'onShaderError', {
+    configurable: true,
+    enumerable: true,
+    get: () => report,
+    set: (hook: ShaderErrorHook | null) => {
+      callerHook = hook;
+    },
+  });
+}
+
+/** Whether three built `program` for `material` on `renderer`, by `compile` or by a draw. */
+function drawsWith(renderer: THREE.WebGLRenderer, material: THREE.Material, program: WebGLProgram): boolean {
+  if (!renderer.properties.has(material)) return false;
+  const properties = renderer.properties.get(material) as { currentProgram?: { program: WebGLProgram } };
+  return properties.currentProgram?.program === program;
+}
+
+/** The names three's report gives for `program`, from the renderer's list of programs. */
+function namesOf(renderer: THREE.WebGLRenderer, program: WebGLProgram): ProgramNames | undefined {
+  const programs = renderer.info.programs as unknown as readonly (ProgramNames & { program: WebGLProgram })[];
+  return programs?.find((entry) => entry.program === program);
 }

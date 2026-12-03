@@ -1,18 +1,9 @@
-/**
- * Godot's best-fit normals: a normal stored in 8 bits a channel keeps closest to its direction when
- * it is first scaled to the length a table gives (`forward_clustered/best_fit_normal.glsl`,
- * `scene_forward_clustered.glsl:1183-1203`). Each renderer draws the table once.
- */
-
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
+import { filledBestFitNormalsTable } from '../../shaders/pipeline/bestFitNormalsTable.js';
 import { drawFullScreen, fullScreenPass } from '../fullScreenPass.js';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { showInSlot } from '../sharedTexture.js';
 import { bestFitNormalsSlot, SCREEN_SPACE_UNIFORM } from './screenSpaceState.js';
-
-/** Godot's table is 1024 texels square (`render_forward_clustered.cpp:5058-5061`). */
-const TABLE_SIZE = 1024;
 
 /** `encode24`, which reads the table through the slot `SCREEN_SPACE_UNIFORM.bestFitNormals` declares. */
 export const GODOT_ENCODE_NORMAL = /* glsl */ `
@@ -59,24 +50,15 @@ void main() {
 }
 `;
 
-/** The R8 table, read by its nearest texel (`SAMPLER_NEAREST_CLAMP`). Kept for the renderer's life. */
-const tableOf = perObject((renderer: THREE.WebGLRenderer) => {
-  const table = new THREE.WebGLRenderTarget(TABLE_SIZE, TABLE_SIZE, {
-    depthBuffer: false,
-    generateMipmaps: false,
-    type: THREE.UnsignedByteType,
-    format: THREE.RedFormat,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-  });
-  table.texture.name = 'BestFitNormals';
+/** Draws `best_fit_normal.glsl` as a fragment pass: a hand-path frame may have no nodes handler. */
+function drawTable(renderer: THREE.WebGLRenderer, table: THREE.WebGLRenderTarget): void {
   const pass = fullScreenPass('BestFitNormals', TABLE_FRAGMENT, {});
   drawOffscreen(renderer, () => drawFullScreen(renderer, pass, table));
   pass.dispose();
-  return table;
-});
+}
 
 /** Shows `renderer`'s table in the slot every encoder reads, drawing it on the first call. */
 export function showBestFitNormals(renderer: THREE.WebGLRenderer): void {
-  showInSlot(renderer, bestFitNormalsSlot, tableOf(renderer).texture);
+  const table = filledBestFitNormalsTable(renderer, (target) => drawTable(renderer, target));
+  showInSlot(renderer, bestFitNormalsSlot, table);
 }

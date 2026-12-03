@@ -80,6 +80,8 @@ export const LIGHTING_SCENES = [
   { name: 'volumetric-fog-color-background', file: 'unit-volumetric-fog-color-background.tscn' },
   // Volumetric fog lit by the sky's radiance layers. The header states why no other golden shows it.
   { name: 'volumetric-fog-sky-ambient', file: 'unit-volumetric-fog-sky-ambient.tscn', camera: 'Root/Camera' },
+  // A sky shader fogged by the volumetric fog. The header states why no other golden shows it.
+  { name: 'volumetric-fog-sky-shader', file: 'unit-volumetric-fog-sky-shader.tscn', camera: 'Root/Camera' },
   // A box FogVolume in the volumetric fog. The header states why no other golden shows it.
   { name: 'fog-volume', file: 'unit-fog-volume.tscn' },
   // A FogVolume whose density texture is an imported 3D texture. The header states why no other
@@ -98,6 +100,13 @@ export const LIGHTING_SCENES = [
   // A FogVolume whose ShaderMaterial holds a null shader. The header states why no other golden
   // shows it.
   { name: 'fog-volume-shader-null', file: 'unit-fog-volume-shader-null.tscn' },
+  // FogVolumes whose fog shaders write each fog row (FOG_SCENES). Each header states why no other golden shows it.
+  { name: 'fog-shader-density-albedo', file: 'unit-fog-shader-density-albedo.tscn' },
+  { name: 'fog-shader-emission', file: 'unit-fog-shader-emission.tscn' },
+  { name: 'fog-shader-uvw-size', file: 'unit-fog-shader-uvw-size.tscn' },
+  { name: 'fog-shader-sdf', file: 'unit-fog-shader-sdf.tscn' },
+  { name: 'fog-shader-positions', file: 'unit-fog-shader-positions.tscn' },
+  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn', select: 'Root/Clock' },
   // Godot's editor preview sun and environment on a scene that declares neither
   // (ADR-0025). Godot's render of it is at
   // scripts/godot-ref/reference/preview-lighting.png. Shadow-bearing.
@@ -179,7 +188,7 @@ export const LIGHTING_SCENES = [
     camera: 'Root/Camera3D',
   },
   // The same exposures over a procedural sky with a sun: a ONCE probe reflects the sky the view's
-  // exposure baked, and an ALWAYS probe bakes it at the world's exposure for the view too.
+  // exposure baked. The next scene's ALWAYS probe faces bake its Quality sky at the world's exposure.
   {
     name: 'reflection-probe-camera-exposure-sky',
     file: 'unit-reflection-probe-camera-exposure-sky.tscn',
@@ -252,4 +261,42 @@ export const LIGHTING_SCENES = [
   // collapse it: AgX and flat ambient still apply, the background falls back to
   // mid-blue, and the metallic sphere, with no sky to reflect, reads near-black.
   { name: 'shader-sky-env', file: 'unit-shader-sky-env.tscn' },
+  { name: 'shader-sky-parameters', file: 'unit-shader-sky-parameters.tscn' },
+  { name: 'shader-sky-fog', file: 'unit-shader-sky-fog.tscn' },
+  { name: 'shader-sky-cubemap', file: 'unit-shader-sky-cubemap.tscn' },
+  { name: 'shader-sky-volume-mipmaps', file: 'unit-shader-sky-volume-mipmaps.tscn' },
+  // The demo sky_volumetric_clouds in daylight, with its weather reads in uniform control flow.
+  // Half the default canvas: its 192-step march draws a full frame in 3 s locally, too slow for CI shots.
+  {
+    name: 'shader-sky-volumetric-clouds',
+    file: 'sky-volumetric-clouds/unit-shader-sky-volumetric-clouds.tscn',
+    camera: 'Root/Camera3D',
+    canvas: { width: 478, height: 378 },
+  },
+  { name: 'shader-sky-light', file: 'unit-shader-sky-light.tscn' },
+  { name: 'shader-sky-half-res', file: 'unit-shader-sky-half-res.tscn' },
+  // A sky shader in Real-Time mode: the rough ball reads a sharp sun disc through the fast filter.
+  { name: 'shader-sky-realtime', file: 'unit-shader-sky-realtime.tscn', camera: 'Root/Camera3D' },
+  // The same sky with fast_filter_high_quality on, from a Fixture project's project.godot.
+  {
+    name: 'shader-sky-realtime-high-quality',
+    file: 'sky-fast-filter-high-quality/unit-shader-sky-realtime-high-quality.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The balls reflect the sky baked again at 0.75 s, within 1/255 of Godot 4.6.3 at frame 75.
+  {
+    name: 'shader-sky-time',
+    file: 'unit-shader-sky-time.tscn',
+    camera: 'Root/Camera3D',
+    select: 'Root/Clock',
+    animationTime: 0.75,
+  },
+  // The balls reflect the sun the clip turned at 0.3 s, baked again in place at the 1.0 s seek.
+  {
+    name: 'sky-light-step',
+    file: 'unit-sky-light-step.tscn',
+    camera: 'Root/Camera3D',
+    select: 'Root/Clock',
+    animationTime: 1.0,
+  },
 ];

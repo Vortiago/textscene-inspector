@@ -70,3 +70,10 @@ export function referenceKey(reference: ScopedReference): string {
     `${origin}?${ref ?? ''}`
   );
 }
+
+/** The address an error names: a path, `path::id` in another file, or the reference for the scene's own. */
+export function referenceAddress(reference: ScopedReference): string {
+  const isScenesOwn =
+    reference.origin === undefined && parseResourceReference(reference.ref ?? '')?.type === 'SubResource';
+  return isScenesOwn ? reference.ref! : referenceKey(reference);
+}

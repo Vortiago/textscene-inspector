@@ -121,6 +121,9 @@ export async function captureOursIn(
     lookAt = null,
     sceneCamera = null,
     showCollisions = false,
+    litSurface = null,
+    canvasItem = null,
+    storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
   }
@@ -139,6 +142,9 @@ export async function captureOursIn(
     const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
       canvas2D,
       camera: cameraPath,
+      litSurface: litSurface ?? undefined,
+      canvasItem: canvasItem ?? undefined,
+      storedDepthRead: storedDepthRead ?? undefined,
       onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
     });
     if (!target) throw new Error(targetReason);

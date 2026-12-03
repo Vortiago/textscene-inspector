@@ -15,6 +15,7 @@ const COUNTS: FrameStats = {
 const TIMINGS: FrameTimings = {
   gpuMs: 8.125,
   hasGpuTimer: true,
+  uploadsPerFrame: 0,
   sceneRendersPerFrame: 0.5,
   steps: [
     { step: 'Shadows', cpuMs: 0.5, gpuMs: 4.25, runsPerFrame: 2, drawCallsPerFrame: 12 },

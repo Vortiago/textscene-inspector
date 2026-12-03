@@ -8,12 +8,12 @@
  */
 
 import * as THREE from 'three';
-import { drawOffscreen } from '../offscreen/draw.js';
+import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
   type OpaqueSentinel,
-} from '../opaqueSentinel.js';
+} from '../../shaders/pipeline/opaqueSentinel';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { WorldReflection, type ReflectionSettings } from '../screenSpaceReflection/worldReflection.js';
 import { hideReflection, showReflection } from '../screenSpaceReflection/ssrUniforms.js';

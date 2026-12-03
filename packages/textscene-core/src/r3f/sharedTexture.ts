@@ -6,6 +6,8 @@
 
 import { useEffect } from 'react';
 import type * as THREE from 'three';
+import { sharedDefaultTextures } from '../shaders/uniforms/defaultTextures.js';
+import { zeroRowTextures } from '../shaders/template/rowStore.js';
 import { installedOr } from './shaderPatch/litUniform.js';
 
 // A mixin's constructor must take `...args: any[]` (TypeScript error 2545).
@@ -87,7 +89,8 @@ export function releasedOnUnmount<T extends Pick<THREE.Texture, 'dispose'>>(text
 export function SharedTextureRelease(): null {
   useEffect(
     () => () => {
-      for (const texture of releasedTextures) texture.dispose();
+      const shaderTextures = [...sharedDefaultTextures(), ...zeroRowTextures()];
+      for (const texture of [...releasedTextures, ...shaderTextures]) texture.dispose();
     },
     []
   );

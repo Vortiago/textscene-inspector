@@ -1,0 +1,274 @@
+import * as THREE from 'three';
+import type { NodeFrame, UniformNode } from 'three/webgpu';
+import { describe, expect, it } from 'vitest';
+import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from './canvasTexture.js';
+import { WHITE } from './canvasInstance.js';
+import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
+import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
+import { specialiseCanvasDraw, transpileCanvasItem } from './transpileCanvas.js';
+
+function bound() {
+  const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+  const binding = new CanvasTextureBinding(draw);
+  const texture = (name: string) => draw.textures.get(name)!.value as THREE.Texture;
+  const param = (member: string) => (draw.uniforms.get(`params.${member}`) as UniformNode<unknown>).value;
+  return { binding, texture, param };
+}
+
+/** The first texel of a data texture. */
+const firstTexel = (texture: THREE.Texture) => [...(texture.image as { data: Uint8Array }).data.slice(0, 4)];
+
+const texture8x4 = () => new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
+
+describe('CanvasTextureBinding', () => {
+  it("binds Godot's white default texture for a rect with no texture", () => {
+    const { binding, texture } = bound();
+
+    binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(firstTexel(texture('color_texture'))).toEqual([255, 255, 255, 255]);
+  });
+
+  it('writes a texel size of 1 for no texture and returns none, as the default canvas texture has no diffuse size', () => {
+    const { binding, param } = bound();
+
+    const texelSize = binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE);
+
+    expect([param('color_texture_pixel_size'), texelSize]).toEqual([new THREE.Vector2(1, 1), undefined]);
+  });
+
+  it('returns the texel size it writes', () => {
+    const { binding } = bound();
+
+    expect(binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE)).toEqual({ x: 1 / 8, y: 1 / 4 });
+  });
+
+  it.each([
+    [false, THREE.NoColorSpace],
+    [true, THREE.SRGBColorSpace],
+  ])('reads the texture of a render target with linear colours %s in %s', (usesLinearColors, colorSpace) => {
+    const { binding, texture } = bound();
+
+    binding.bind(texture8x4(), { ...GODOT_CANVAS_TEXTURE_STATE, usesLinearColors });
+
+    expect(texture('color_texture').colorSpace).toBe(colorSpace);
+  });
+
+  it("writes the texture's texel size", () => {
+    const { binding, param } = bound();
+
+    binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(param('color_texture_pixel_size')).toEqual(new THREE.Vector2(1 / 8, 1 / 4));
+  });
+
+  it('refuses a texture whose image has not loaded, as its texel size is unknown', () => {
+    const { binding } = bound();
+
+    expect(() => binding.bind(new THREE.Texture(), GODOT_CANVAS_TEXTURE_STATE)).toThrow(/no by no texels/);
+  });
+
+  it("binds a copy of the texture with the item's filter and repeat, read as stored", () => {
+    const { binding, texture } = bound();
+    const source = texture8x4();
+
+    binding.bind(source, { filter: 'nearest', repeat: 'mirror' });
+
+    const copy = texture('color_texture');
+    expect([copy === source, copy.magFilter, copy.wrapS, copy.wrapT, copy.colorSpace]).toEqual([
+      false,
+      THREE.NearestFilter,
+      THREE.MirroredRepeatWrapping,
+      THREE.MirroredRepeatWrapping,
+      THREE.NoColorSpace,
+    ]);
+  });
+
+  it('binds a new copy when the sampler changes, and frees the old one', () => {
+    const { binding, texture } = bound();
+    const source = texture8x4();
+    binding.bind(source, { filter: 'nearest', repeat: 'disabled' });
+    const nearest = texture('color_texture');
+    let isFreed = false;
+    nearest.addEventListener('dispose', () => (isFreed = true));
+
+    binding.bind(source, { filter: 'linear', repeat: 'disabled' });
+
+    expect([texture('color_texture').magFilter, isFreed]).toEqual([THREE.LinearFilter, true]);
+  });
+
+  it('shares one copy of a texture between the bindings of one sampler state', () => {
+    const [first, second] = [bound(), bound()];
+    const source = texture8x4();
+
+    first.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+    second.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(first.texture('color_texture')).toBe(second.texture('color_texture'));
+  });
+
+  it("shares Godot's default normal and specular textures between bindings", () => {
+    const [first, second] = [bound(), bound()];
+
+    first.binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE);
+    second.binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(
+      ['normal_texture', 'specular_texture'].map((name) => first.texture(name) === second.texture(name))
+    ).toEqual([true, true]);
+  });
+
+  it('brings the bound copy up to date with its source before a draw', () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+    const source = texture8x4();
+    new CanvasTextureBinding(draw).bind(source, GODOT_CANVAS_TEXTURE_STATE);
+    const node = draw.textures.get('color_texture')!;
+    source.image = { data: new Uint8Array(4 * 4 * 4), width: 4, height: 4 };
+    source.needsUpdate = true;
+
+    node.update({ renderer: {} } as NodeFrame);
+
+    expect((node.value as THREE.Texture).image).toBe(source.image);
+  });
+
+  it("binds Godot's default normal and white specular textures and the white specular colour", () => {
+    const { binding, texture, param } = bound();
+
+    binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE);
+
+    expect([
+      firstTexel(texture('normal_texture')),
+      firstTexel(texture('specular_texture')),
+      param('specular_shininess'),
+    ]).toEqual([[128, 128, 255, 255], [255, 255, 255, 255], 0xffffffff]);
+  });
+
+  it("binds a CanvasTexture's normal and specular maps raw, with the item's sampler", () => {
+    const { binding, texture } = bound();
+    const normal = texture8x4();
+    const specular = texture8x4();
+
+    binding.bind(
+      texture8x4(),
+      { filter: 'nearest', repeat: 'mirror', usesLinearColors: true },
+      { normal, specular, specularShininess: WHITE }
+    );
+
+    const read = (name: string) => {
+      const copy = texture(name);
+      return [
+        copy.source === normal.source || copy.source === specular.source,
+        copy.magFilter,
+        copy.wrapS,
+        copy.colorSpace,
+      ];
+    };
+    expect([read('normal_texture'), read('specular_texture')]).toEqual([
+      [false, THREE.NearestFilter, THREE.MirroredRepeatWrapping, THREE.NoColorSpace],
+      [false, THREE.NearestFilter, THREE.MirroredRepeatWrapping, THREE.NoColorSpace],
+    ]);
+  });
+
+  it('packs the specular colour and shininess as unorm8, truncated as Godot casts them', () => {
+    const { binding, param } = bound();
+
+    binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE, {
+      normal: null,
+      specular: null,
+      specularShininess: { r: 0.5, g: 0.25, b: 1, a: 0.1 },
+    });
+
+    expect(param('specular_shininess')).toBe(((25 << 24) | (255 << 16) | (63 << 8) | 127) >>> 0);
+  });
+
+  it.each([
+    ['no map', { normal: null, specularShininess: WHITE }, 0],
+    ['a normal map', { normal: texture8x4(), specularShininess: WHITE }, 1 << 9],
+    ['a shininess under 0.999', { normal: null, specularShininess: { ...WHITE, a: 0.5 } }, 1 << 10],
+  ])('sets the default map flags for %s', (_, maps, flags) => {
+    const { binding, param } = bound();
+
+    binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE, { specular: null, ...maps });
+
+    expect(param('batch_flags')).toBe(flags);
+  });
+});
+
+describe('CanvasTextureBinding light atlas', () => {
+  function litBound(sampling: ProjectSampling = GODOT_SAMPLING) {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+    specialiseCanvasDraw(draw, { useLighting: true });
+    const binding = new CanvasTextureBinding(draw, sampling);
+    const atlasBound = () => draw.textures.get('atlas_texture')!.value as THREE.Texture;
+    return { binding, atlasBound };
+  }
+
+  const srgbAtlas = () => {
+    const atlas = texture8x4();
+    atlas.colorSpace = THREE.SRGBColorSpace;
+    return atlas;
+  };
+
+  it("binds a copy of the light atlas raw, with the item's sampler", () => {
+    const { binding, atlasBound } = litBound();
+    const atlas = srgbAtlas();
+
+    binding.bind(
+      undefined,
+      { filter: 'nearest', repeat: 'mirror', usesLinearColors: true },
+      undefined,
+      atlas
+    );
+
+    const copy = atlasBound();
+    expect([copy === atlas, copy.magFilter, copy.wrapS, copy.colorSpace]).toEqual([
+      false,
+      THREE.NearestFilter,
+      THREE.MirroredRepeatWrapping,
+      THREE.NoColorSpace,
+    ]);
+  });
+
+  it('shares one copy of the light atlas between the bindings of one sampler state', () => {
+    const [first, second] = [litBound(), litBound()];
+    const atlas = srgbAtlas();
+
+    first.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+    second.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+
+    expect(first.atlasBound()).toBe(second.atlasBound());
+  });
+
+  it('shares the copy between bindings whose project samplings are equal but not one object', () => {
+    const [first, second] = [litBound({ ...GODOT_SAMPLING }), litBound({ ...GODOT_SAMPLING })];
+    const atlas = srgbAtlas();
+
+    first.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+    second.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+
+    expect(first.atlasBound()).toBe(second.atlasBound());
+  });
+
+  it('binds no light atlas for a bind with none', () => {
+    const { binding } = litBound();
+
+    binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(binding.boundTextures).toHaveLength(3);
+  });
+
+  it('frees the shared copy with the last binding that holds it', () => {
+    const [first, second] = [litBound(), litBound()];
+    const atlas = srgbAtlas();
+    first.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+    second.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE, undefined, atlas);
+    let disposals = 0;
+    first.atlasBound().addEventListener('dispose', () => disposals++);
+
+    first.binding.bind(undefined, GODOT_CANVAS_TEXTURE_STATE);
+    const whileHeld = disposals;
+    second.binding.dispose();
+
+    expect([whileHeld, disposals]).toEqual([0, 1]);
+  });
+});

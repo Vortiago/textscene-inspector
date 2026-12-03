@@ -1,6 +1,6 @@
 {
   "depth-fog": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -8,7 +8,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -30,7 +30,7 @@
     }
   },
   "fog-volume": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -38,7 +38,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -59,16 +59,124 @@
       }
     }
   },
-  "glow": {
-    "drawCalls": 15,
+  "sun-soft-shadow": {
+    "drawCalls": 71,
     "sceneRenders": 0,
     "steps": {
+      "Scene draw": {
+        "drawCalls": 11,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 10,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 49,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "sun-soft-shadow-hard-twin": {
+    "drawCalls": 71,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 11,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 10,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 49,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "compatibility-sun-shadows": {
+    "drawCalls": 198,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 27,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 26,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 144,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "compatibility-sky": {
+    "drawCalls": 4,
+    "sceneRenders": 0,
+    "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 2,
         "runs": 1
       },
       "Depth prepass": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
         "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "glow": {
+    "drawCalls": 16,
+    "sceneRenders": 0,
+    "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 1,
         "runs": 1
       },
       "Shadows": {
@@ -89,6 +197,10 @@
     "drawCalls": 10,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 1,
         "runs": 1
@@ -133,6 +245,24 @@
       }
     }
   },
+  "pointlight2d-translated": {
+    "drawCalls": 2,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "modulate-200-sprites": {
     "drawCalls": 201,
     "sceneRenders": 0,
@@ -152,15 +282,19 @@
     }
   },
   "demo-3d-platformer": {
-    "drawCalls": 308,
+    "drawCalls": 414,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 194,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 106,
         "runs": 1
       },
       "Shadows": {
@@ -182,15 +316,19 @@
     }
   },
   "demo-3d-platformer-write-each-frame": {
-    "drawCalls": 306,
+    "drawCalls": 412,
     "sceneRenders": 0,
     "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
       "Scene draw": {
         "drawCalls": 194,
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 106,
         "runs": 1
       },
       "Shadows": {
@@ -202,6 +340,42 @@
         "runs": 1
       },
       "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "canvas-item-instances": {
+    "drawCalls": 8,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 7,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "canvas-item-instances-translated": {
+    "drawCalls": 8,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 7,
+        "runs": 1
+      },
+      "Canvas copy": {
         "drawCalls": 1,
         "runs": 1
       },
@@ -233,6 +407,48 @@
       }
     }
   },
+  "canvas-group-nested-translated": {
+    "drawCalls": 5,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Canvas groups": {
+        "drawCalls": 3,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "clip-children-and-draw-translated": {
+    "drawCalls": 5,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 1,
+        "runs": 2
+      },
+      "Canvas groups": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 3,
+        "runs": 1
+      }
+    }
+  },
   "dungeon": {
     "drawCalls": 309,
     "sceneRenders": 0,
@@ -243,6 +459,28 @@
       },
       "Scene draw": {
         "drawCalls": 308,
+        "runs": 1
+      },
+      "Canvas copy": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "dungeon-translated": {
+    "drawCalls": 322,
+    "sceneRenders": 0,
+    "steps": {
+      "2D lights": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 321,
         "runs": 1
       },
       "Canvas copy": {
@@ -366,7 +604,7 @@
     }
   },
   "depth-fog-orbit": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -374,7 +612,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -395,8 +633,8 @@
       }
     }
   },
-  "depth-fog-pan": {
-    "drawCalls": 13,
+  "fog-volume-orbit": {
+    "drawCalls": 401,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -404,7 +642,37 @@
         "runs": 1
       },
       "Depth prepass": {
+        "drawCalls": 3,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Fog": {
+        "drawCalls": 385,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
         "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "depth-fog-pan": {
+    "drawCalls": 16,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -426,7 +694,7 @@
     }
   },
   "depth-fog-zoom": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -434,7 +702,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -456,7 +724,7 @@
     }
   },
   "depth-fog-freelook": {
-    "drawCalls": 13,
+    "drawCalls": 16,
     "sceneRenders": 0,
     "steps": {
       "Scene draw": {
@@ -464,7 +732,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 3,
         "runs": 1
       },
       "Shadows": {
@@ -486,7 +754,7 @@
     }
   },
   "in-game-camera3d": {
-    "drawCalls": 5,
+    "drawCalls": 6,
     "sceneRenders": 0,
     "steps": {
       "SubViewports": {
@@ -494,7 +762,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 1,
         "runs": 1
       },
       "Other": {
@@ -504,7 +772,7 @@
     }
   },
   "in-game-hud-over-world": {
-    "drawCalls": 8,
+    "drawCalls": 9,
     "sceneRenders": 0,
     "steps": {
       "SubViewports": {
@@ -512,7 +780,7 @@
         "runs": 1
       },
       "Depth prepass": {
-        "drawCalls": 0,
+        "drawCalls": 1,
         "runs": 1
       },
       "Canvas copy": {

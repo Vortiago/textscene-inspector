@@ -1,0 +1,266 @@
+import * as THREE from 'three';
+import type { NodeFrame } from 'three/webgpu';
+import { depthCorrection } from '../../godot/math/projection.js';
+import { transposed3x4 } from './instanceData.js';
+import type { TranspiledSpatial } from './transpileSpatial.js';
+import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
+import type { EnvironmentFog } from '../pipeline/environmentFog.js';
+import { FOG_BINDINGS } from './fogBindings.js';
+import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpecialisation.js';
+import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
+import { EFFECT_SPECIALISATIONS } from './effectSpecialisations.js';
+import {
+  DIRECTIONAL_LIGHT_BINDINGS,
+  DIRECTIONAL_SHADOW_SCENE_BINDINGS,
+  bindDirectionalShadowAtlas,
+  type DirectionalLight,
+  type DirectionalShadowAtlasTextures,
+} from './directionalLights.js';
+import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
+import { bindSkyLayers, SCENE_SKY_BINDINGS, skyFlagsOf, type SceneSky } from './sceneSky.js';
+import { SCENE_DATA } from './sceneDataBlock.js';
+import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
+import { BackBufferBinding } from '../uniforms/backBuffer.js';
+import type { BackBufferHint } from '../language/shaderTree.js';
+
+/** What the colour pass reads from a frame. */
+export interface SpatialScene {
+  readonly camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  /** The size of the viewport in pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** The shader time in seconds, `TIME`. */
+  readonly time: number;
+  /** `ambient_light_color_energy.rgb`, linear: the clear colour with no Environment. */
+  readonly ambientLight: THREE.Color;
+  /** Whether an Environment draws the frame. */
+  readonly hasEnvironment: boolean;
+  /** The sky the Environment lights surfaces with, or nothing with no sky. */
+  readonly sky?: SceneSky;
+  /** The camera attributes' exposure factor, 1 with none (`render_scene_data_rd.cpp:239, 254`). */
+  readonly emissiveExposure: number;
+  /** The environment's fog, or nothing when it is off. */
+  readonly fog?: EnvironmentFog;
+  /** The directional lights that light surfaces, the ones Godot's cull draws. */
+  readonly directionalLights: readonly DirectionalLight[];
+  /** The atlas every `splitMatrix` maps to, left out when no light has a shadow. */
+  readonly directionalShadowAtlas?: DirectionalShadowAtlasTextures;
+  /** The project's screen-space roughness limiter, Godot's defaults when left out. */
+  readonly roughnessLimiter?: RoughnessLimiter;
+  /** The buffers the frame has copied for its alpha pass, none when left out. */
+  readonly backBuffers?: BackBufferTextures;
+}
+
+/** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
+export interface BackBufferTextures {
+  readonly color: THREE.Texture | null;
+  readonly depth: THREE.Texture | null;
+  readonly normalRoughness: THREE.Texture | null;
+}
+
+const NO_BACK_BUFFERS: BackBufferTextures = { color: null, depth: null, normalRoughness: null };
+
+/** The texture each hint reads (`render_forward_clustered.cpp:3493-3523`). */
+const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BackBufferTextures>> = {
+  hint_screen_texture: 'color',
+  hint_depth_texture: 'depth',
+  hint_normal_roughness_texture: 'normalRoughness',
+};
+
+/** Binds each back buffer uniform of `spatial` to the frame's copy, or Godot's default for none. */
+export function bindBackBuffers(
+  spatial: TranspiledSpatial,
+  buffers: BackBufferTextures = NO_BACK_BUFFERS
+): void {
+  for (const parameter of spatial.parameters.values())
+    if (parameter instanceof BackBufferBinding) parameter.bind(buffers[BACK_BUFFER_OF[parameter.hint]]);
+}
+
+/** A scene with its Godot projection and the inverse, which four bindings read, and the pass of the draw. */
+export interface SpatialFrame extends SpatialScene {
+  readonly projection: THREE.Matrix4;
+  readonly inverseProjection: THREE.Matrix4;
+  /** Whether the material draws in Godot's alpha pass, whose scene data has no roughness limiter. */
+  readonly isAlphaPass: boolean;
+}
+
+function roughnessLimiterOf(scene: SpatialScene): RoughnessLimiter {
+  return scene.roughnessLimiter ?? GODOT_ROUGHNESS_LIMITER;
+}
+
+/** The alpha pass has no opaque render buffers, so no limiter (`render_scene_data_rd.cpp:258`). */
+function usesRoughnessLimiter(frame: SpatialFrame): boolean {
+  return !frame.isAlphaPass && roughnessLimiterOf(frame).isEnabled;
+}
+
+/** The template's `scene_data.viewport_size`, which an emulated point's size is measured in. */
+export const VIEWPORT_SIZE = `${SCENE_DATA}.viewport_size`;
+
+/** Each member of `SceneData` the colour pass of an unlit scene reads (`render_scene_data_rd.cpp:72-290`). */
+export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
+  {
+    uniform: `${SCENE_DATA}.projection_matrix`,
+    godot: 'render_scene_data_rd.cpp:88',
+    value: (frame) => frame.projection,
+  },
+  {
+    uniform: `${SCENE_DATA}.inv_projection_matrix`,
+    godot: 'render_scene_data_rd.cpp:89',
+    value: (frame) => frame.inverseProjection,
+  },
+  {
+    uniform: `${SCENE_DATA}.inv_view_matrix`,
+    godot: 'render_scene_data_rd.cpp:90',
+    value: (scene) => columnsOf(transposed3x4(scene.camera.matrixWorld)),
+  },
+  {
+    uniform: `${SCENE_DATA}.view_matrix`,
+    godot: 'render_scene_data_rd.cpp:91',
+    value: (scene) => columnsOf(transposed3x4(scene.camera.matrixWorldInverse)),
+  },
+  {
+    uniform: `${SCENE_DATA}.projection_matrix_view`,
+    godot: 'render_scene_data_rd.cpp:100-101',
+    value: (frame) => [frame.projection],
+  },
+  {
+    uniform: `${SCENE_DATA}.inv_projection_matrix_view`,
+    godot: 'render_scene_data_rd.cpp:102',
+    value: (frame) => [frame.inverseProjection],
+  },
+  {
+    uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
+    godot: 'render_scene_data_rd.cpp:110',
+    value: (scene) => scene.camera.matrixWorld.clone(),
+  },
+  {
+    uniform: `${SCENE_DATA}.z_far`,
+    godot: 'render_scene_data_rd.cpp:116',
+    value: (scene) => scene.camera.far,
+  },
+  {
+    uniform: `${SCENE_DATA}.z_near`,
+    godot: 'render_scene_data_rd.cpp:117',
+    value: (scene) => scene.camera.near,
+  },
+  {
+    uniform: `${SCENE_DATA}.camera_visible_layers`,
+    godot: 'render_scene_data_rd.cpp:127',
+    value: () => GODOT_EDITOR_LAYERS_MASK,
+  },
+  // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
+  { uniform: `${SCENE_DATA}.pass_alpha_multiplier`, godot: 'render_scene_data_rd.cpp:128', value: () => 1 },
+  {
+    uniform: VIEWPORT_SIZE,
+    godot: 'render_scene_data_rd.cpp:130-131',
+    value: (scene) => new THREE.Vector2(scene.width, scene.height),
+  },
+  {
+    uniform: `${SCENE_DATA}.screen_pixel_size`,
+    godot: 'render_scene_data_rd.cpp:133-135',
+    value: (scene) => new THREE.Vector2(1 / scene.width, 1 / scene.height),
+  },
+  { uniform: `${SCENE_DATA}.time`, godot: 'render_scene_data_rd.cpp:149', value: (scene) => scene.time },
+  {
+    uniform: `${SCENE_DATA}.flags`,
+    godot: 'render_scene_data_rd.cpp:188-199, 208, 228, 258-259; render_forward_clustered.cpp:2162, 2381',
+    value: (frame) =>
+      SceneDataFlag.USE_AMBIENT_LIGHT |
+      skyFlagsOf(frame.sky) |
+      (usesRoughnessLimiter(frame) ? SceneDataFlag.USE_ROUGHNESS_LIMITER : 0) |
+      (frame.fog ? SceneDataFlag.USE_FOG : 0),
+  },
+  {
+    uniform: `${SCENE_DATA}.ambient_light_color_energy`,
+    godot: 'render_scene_data_rd.cpp:165-185, 229-233',
+    // The alpha is the background energy, which every read of the sky takes (`:167`).
+    value: ({ ambientLight, sky }) =>
+      new THREE.Vector4(ambientLight.r, ambientLight.g, ambientLight.b, sky?.energyMultiplier ?? 1),
+  },
+  {
+    uniform: `${SCENE_DATA}.emissive_exposure_normalization`,
+    godot: 'render_scene_data_rd.cpp:239, 254',
+    value: ({ emissiveExposure }) => emissiveExposure,
+  },
+  {
+    uniform: `${SCENE_DATA}.roughness_limiter_amount`,
+    godot: 'render_scene_data_rd.cpp:261',
+    value: (frame) => roughnessLimiterOf(frame).amount,
+  },
+  {
+    uniform: `${SCENE_DATA}.roughness_limiter_limit`,
+    godot: 'render_scene_data_rd.cpp:262',
+    value: (frame) => roughnessLimiterOf(frame).limit,
+  },
+];
+
+/** Writes each uniform of `spatial` its template's binding tables name, from `scene`. */
+export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
+  spatial.bindings.write(spatial, scene);
+}
+
+/** Writes the specialisations of `spatial`, which pick the colour pass's program. */
+export function specialiseSpatial(spatial: TranspiledSpatial, render: SpecialisedRender): void {
+  // A JavaScript caller that passes the fog alone would drop the fog bit with no type error.
+  if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
+    throw new Error(`expected a render with drawsDirectionalSoftShadows, got ${JSON.stringify(render)}`);
+  }
+  if (!Array.isArray(render.directionalLights)) {
+    throw new Error(`expected a render with directionalLights, got ${JSON.stringify(render)}`);
+  }
+  spatial.bindings.specialise?.(spatial, render);
+}
+
+/** Writes each uniform of a Forward+ program that the binding tables name, from `scene`. */
+export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
+  scene.camera.updateWorldMatrix(true, false);
+  const projection = projectionOf(scene);
+  const frame = {
+    ...scene,
+    projection,
+    inverseProjection: projection.clone().invert(),
+    isAlphaPass: spatial.material.transparent,
+  };
+  writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(FOG_BINDINGS, spatial.uniforms, frame);
+  writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, frame);
+  writeBindings(DIRECTIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, frame);
+  bindSkyLayers(spatial.textures, scene.sky);
+  bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
+  bindBackBuffers(spatial, scene.backBuffers);
+}
+
+/** Writes the specialisation constants of a Forward+ program. */
+export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
+  writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
+  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, undefined);
+}
+
+/** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */
+export interface SpatialDraw {
+  /** Counts the renders of the renderer's node handler, so a draw tells a new render from its own. */
+  readonly renderId: number;
+  readonly camera: THREE.Camera;
+  readonly scene: THREE.Scene;
+  readonly object: THREE.Object3D;
+  readonly material: THREE.Material;
+}
+
+/** Runs `draw` before each draw of the material or its depth materials. */
+export function beforeEachDraw(spatial: TranspiledSpatial, draw: (drawn: SpatialDraw) => void): void {
+  // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
+  spatial.drawHooks.add(({ renderId, camera, scene, object, material }: NodeFrame) =>
+    draw({ renderId, camera: camera!, scene: scene!, object: object!, material: material! })
+  );
+}
+
+/** The camera's projection with y flipped and depth reversed into 0 to 1. */
+function projectionOf(scene: SpatialScene): THREE.Matrix4 {
+  return new THREE.Matrix4().fromArray(depthCorrection(true)).multiply(scene.camera.projectionMatrix);
+}
+
+/** A matrix whose first three columns are `values`, four at a time, and whose last column is zero. */
+function columnsOf(values: readonly number[]): THREE.Matrix4 {
+  return new THREE.Matrix4().fromArray([...values, 0, 0, 0, 0]);
+}

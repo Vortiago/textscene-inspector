@@ -53,6 +53,43 @@ export const CANVAS_2D_SCENES = [
   // Godot's 64px ramp across a black/white edge is linear in the encoded bytes:
   // rgb(129) at the midpoint, against 189 for decode-before-filter.
   { name: 'sprite2d-magnified', file: 'unit-sprite2d-magnified.tscn' },
+  // The one variable: a user's canvas_item shader on a Sprite2D. Godot 4.6.3: 0 px over 2/255.
+  { name: 'sprite2d-canvas-shader', file: 'unit-sprite2d-canvas-shader.tscn' },
+  { name: 'canvas-shader-items', file: 'unit-canvas-shader-items.tscn' },
+  { name: 'canvas-shader-clip', file: 'unit-canvas-shader-clip.tscn' },
+  { name: 'canvas-shader-builtins', file: 'unit-canvas-shader-builtins.tscn' },
+  // The stage counts the design size under a stretched window, as Godot's 2D reference does: 0 px over 2/255.
+  {
+    name: 'canvas-shader-stretch-stage',
+    file: 'in-game-stretch-shader-canvas-items/unit-in-game-stretch-shader-canvas-items.tscn',
+  },
+  { name: 'canvas-shader-tile-runtime-atlas', file: 'unit-canvas-shader-tile-runtime-atlas.tscn' },
+  { name: 'canvas-shader-bottom-up-textures', file: 'unit-canvas-shader-bottom-up-textures.tscn' },
+  { name: 'canvas-shader-sprites', file: 'unit-canvas-shader-sprites.tscn' },
+  { name: 'canvas-shader-polygons', file: 'unit-canvas-shader-polygons.tscn' },
+  { name: 'canvas-shader-lines-meshes', file: 'unit-canvas-shader-lines-meshes.tscn' },
+  { name: 'canvas-shader-tiles', file: 'unit-canvas-shader-tiles.tscn' },
+  // A user's light() under a PointLight2D and a DirectionalLight2D. Godot 4.6.3: 0 px over 2/255.
+  { name: 'canvas-shader-light', file: 'unit-canvas-shader-light.tscn' },
+  // Shadowed lights on shaded items, each filter and cull mode. Godot 4.6.3: 0 px over 2/255.
+  { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
+  // Captured with the switch on, as only these two are.
+  {
+    name: 'canvas-item-translated-materials',
+    file: 'unit-canvas-item-translated-materials.tscn',
+    canvasItem: 'translated',
+  },
+  {
+    name: 'canvas-item-translated-instances',
+    file: 'unit-canvas-item-translated-instances.tscn',
+    canvasItem: 'translated',
+  },
+  // The lit template: ADD then MIX per layer, a CanvasLayer's own light and CanvasModulate.
+  {
+    name: 'canvas-layer-light-order-translated',
+    file: 'unit-canvas-layer-light-order.tscn',
+    canvasItem: 'translated',
+  },
   // The one variable: `texture_filter` on the Node2D parent. A Nearest parent keeps a magnified
   // Sprite2D's edge a hard step, and the project's Linear default blends it over one texel.
   {
@@ -440,6 +477,16 @@ export const CANVAS_2D_SCENES = [
   // An owner with no commands has no group: the behind-parent blue draws first and the red shows over it.
   // Godot probe: (175,175) is (185,7,61).
   { name: 'clip-children-no-commands', file: 'unit-clip-children-no-commands.tscn', mode: '2d' },
+  // The one variable: a TileMapLayer clip owner, which has no group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-tile-map-layer', file: 'unit-clip-children-tile-map-layer.tscn', mode: '2d' },
+  // The one variable: a GPUParticles2D clip owner with no particle keeps its group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-gpu-particles-2d', file: 'unit-clip-children-gpu-particles-2d.tscn', mode: '2d' },
+  // The one variable: a Node2D child of a Control clip owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-control-node2d-child', file: 'unit-clip-children-control-node2d-child.tscn', mode: '2d' },
+  // The one variable: a Control child of a Node2D clip owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-node2d-control-child', file: 'unit-clip-children-node2d-control-child.tscn', mode: '2d' },
+  // The one variable: Control children of a CanvasGroup. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-control-children', file: 'unit-canvas-group-control-children.tscn', mode: '2d' },
   // Nested inert owners draw the behind child once: the red square blends once, so (110,110) is (165,38,38), not doubled.
   { name: 'clip-children-nested-inert', file: 'unit-clip-children-nested-inert.tscn', mode: '2d' },
   // A nested inert owner's behind child draws before its regular child: (150,150) is green over red, (110,110) red.
@@ -454,6 +501,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'clip-children-ysort', file: 'unit-clip-children-ysort.tscn', mode: '2d' },
   // The owner's ADD material does not reach the masked draw: (125,125) is (76,139,76), (175,175) (165,38,38).
   { name: 'clip-children-material', file: 'unit-clip-children-material.tscn', mode: '2d' },
+  // The one variable: a CLIP_ONLY owner's shader as the mask. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-shader', file: 'unit-clip-children-shader.tscn', mode: '2d' },
   // A Button clips a ColorRect: (160,130) is (183,30,30) and (300,130) background.
   { name: 'clip-children-control', file: 'unit-clip-children-control.tscn', mode: '2d' },
   // Line2D as Godot's LineBuilder builds it. Caps: NONE is background at (45,50), BOX white at (45,100)
@@ -533,6 +582,16 @@ export const CANVAS_2D_SCENES = [
   // A CanvasItemMaterial ADD on the group. Godot 4.6.3 `--mode 2d`: rgb(204,204,204) at (95,95) and
   // (240,110), over x 90..259 and y 90..259.
   { name: 'canvas-group-material', file: 'unit-canvas-group-material.tscn', mode: '2d' },
+  // The one variable: a group shader that reads the group buffer. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader', file: 'unit-canvas-group-shader.tscn', mode: '2d' },
+  // The one variable: the screen texture's filter and repeat hints. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-hints', file: 'unit-canvas-group-shader-hints.tscn', mode: '2d' },
+  // The one variable: a `texelFetch` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-texel-fetch', file: 'unit-canvas-group-shader-texel-fetch.tscn', mode: '2d' },
+  // The one variable: a `textureGather` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-gather', file: 'unit-canvas-group-shader-gather.tscn', mode: '2d' },
+  // The variables: textureSize, textureQueryLevels and textureQueryLod. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-shader-queries', file: 'unit-canvas-group-shader-queries.tscn', mode: '2d' },
   // A group in a group. Godot 4.6.3 `--mode 2d`: (125,125) rgb(166,102,102), (175,175) rgb(102,102,166),
   // and (240,110) rgb(121,121,121) inside the inner rect.
   { name: 'canvas-group-nested', file: 'unit-canvas-group-nested.tscn', mode: '2d' },

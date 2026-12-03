@@ -112,7 +112,7 @@ describe('<MeshInstance3D> GradientTexture2D albedo (coin glow)', () => {
     // the DataTexture whose `.image` carries `width` and `height`.
     expect((basic!.map as THREE.DataTexture).image.width).toBe(64);
     // ADD blend + transparency carried from the material.
-    expect(basic!.blending).toBe(THREE.AdditiveBlending);
+    expect(basic!.blending).toBe(THREE.CustomBlending);
     expect(basic!.transparent).toBe(true);
   });
 });

@@ -41,9 +41,12 @@ function declaredSplitLight(splitCount: number): THREE.DirectionalLight {
   light.userData = directionalShadowUserData({
     maxDistance: 80,
     pancakeSize: 20,
+    flattensNearCasters: true,
     fadeStart: 0.8,
     depthBias: 0,
+    casterBias: 0,
     normalBias: 2,
+    transmittanceBias: 0,
     filterRadius: 2,
     softShadowAngle: 0,
     drawsSoftShadow: false,
@@ -310,7 +313,7 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
 });
 
 describe('DirectionalSplitShadow share of the atlas', () => {
-  it('scissors the atlas to its light’s share before three clears and draws it', () => {
+  it('scissors the atlas to its light’s share, as a viewport does not clip a wide point', () => {
     const shadow = new DirectionalSplitShadow();
     shadow.setSplits(4, SECOND_OF_TWO);
     shadow.updateMatrices(new THREE.DirectionalLight());

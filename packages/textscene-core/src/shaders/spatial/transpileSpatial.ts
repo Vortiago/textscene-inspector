@@ -1,0 +1,376 @@
+import * as THREE from 'three';
+import {
+  attribute,
+  bool,
+  depth,
+  float,
+  frontFacing,
+  instanceIndex,
+  int,
+  select,
+  uniform,
+  varyingProperty,
+  vec4,
+} from 'three/tsl';
+import type { Node, TextureNode } from 'three/webgpu';
+import {
+  parsedShader,
+  shaderSource,
+  type ParsedShader,
+  type ShaderOptions,
+} from '../language/parseShader.js';
+import { emitTemplateStage, type ProgramResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
+import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
+import { refuseProjectedBackBufferReads } from '../language/projectedBackBuffer.js';
+import { godotId } from '../template/godotIds.js';
+import { linkedProgram, type LinkedProgram } from '../template/linkedProgram.js';
+import type { RowBlock } from '../template/rowBlock.js';
+import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
+import { devicePoints, type DevicePoints } from '../template/devicePoints.js';
+import { coveredOnOneSample } from '../pipeline/singleSampleCoverage.js';
+import {
+  applySpatialPipeline,
+  castsShadow,
+  drawsLines,
+  stencilQueueError,
+  spatialPipeline,
+  drawsAlphaToCoverage,
+  type PointDraw,
+  type SpatialPipeline,
+} from './spatialPipeline.js';
+import { NATIVE_POINT_SIZE, vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
+import { declaresInvariantPosition, setPosition, type EmittedStages } from './emittedStages.js';
+import type { Stacked, Vec4 } from '../tslTypes.js';
+import { VIEWPORT_SIZE } from './spatialBindings.js';
+import { setPrepassDraw } from '../pipeline/depthPrepass.js';
+import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
+import { drawAsLines } from '../pipeline/polygonMode.js';
+import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
+import type { StoredDepthRead } from './directionalShadowDepth.js';
+import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
+import { FORWARD_TEMPLATE } from './forwardTemplate.js';
+import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';
+import type { ColourPasses, SceneBindings, SpatialTemplate, UnfoldedPasses } from './spatialTemplate.js';
+import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
+import { textHash, type CodeKey } from '../uniforms/programKey.js';
+import { SamplerBinding } from '../uniforms/samplerUniform.js';
+import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
+import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
+import { setBuffersRead } from './backBuffers.js';
+import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
+import type { Specialisation } from '../template/specialisation.js';
+import type { ProjectSampling } from '../uniforms/samplerState.js';
+import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
+import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
+
+/** The scene template of each renderer. Mobile draws with Forward+'s. */
+const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
+  forward_plus: FORWARD_TEMPLATE,
+  mobile: FORWARD_TEMPLATE,
+  gl_compatibility: COMPATIBILITY_TEMPLATE,
+};
+
+export interface TranspiledSpatial {
+  /** The material of a mesh whose geometry holds Godot's attributes (`withGodotAttributes`). */
+  readonly material: BoundNodeMaterial;
+  /** The template's uniforms of both stages, by `instance.member`: `scene_data_block.data.time`. */
+  readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The hooks that run before each draw, ahead of the upload of the blocks they write. */
+  readonly drawHooks: DrawHooks;
+  /** The template's specialisation constants, by name: `pso_sc_packed_0`. */
+  readonly specialisations: ReadonlyMap<string, Specialisation>;
+  /** The template's textures, by name. */
+  readonly textures: ReadonlyMap<string, TextureNode>;
+  /** The template's storage buffers, by instance name: `instances`. */
+  readonly buffers: ReadonlyMap<string, RowBlock>;
+  /** Each uniform of the material by name, which takes `set_shader_parameter`'s value. */
+  readonly parameters: ReadonlyMap<string, TranspiledUniform>;
+  /** The errors Godot prints for a surface of this material, which still draws. */
+  readonly printedErrors: readonly string[];
+  /** How a surface of this material draws as points, or null for its own primitive. */
+  readonly pointDraw: PointDraw | null;
+  /** A surface of this material draws into a light's shadow. */
+  readonly castsShadow: boolean;
+  /** What a frame writes into the material's program. */
+  readonly bindings: SceneBindings;
+  /** The draw after the surface's that adds the light passes its blend cannot fold, or none. */
+  readonly addedPassMaterial?: BoundNodeMaterial;
+}
+
+export interface SpatialOptions extends ShaderOptions {
+  /** The project's texture filter settings, Godot's defaults when left out. */
+  readonly sampling?: ProjectSampling;
+  /** The render layers a light's cull mask tests, the first layer when left out. */
+  readonly instanceLayers?: (object: THREE.Object3D) => number;
+  /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
+  readonly storedDepthRead?: StoredDepthRead;
+}
+
+/** The parameters as a pass with no render buffers reads them (render_forward_clustered.cpp:2105). */
+function valuesWithoutRenderBuffers({
+  parameters,
+  parameterValues,
+}: Pick<LinkedProgram, 'parameters' | 'parameterValues'>): LinkedProgram['parameterValues'] {
+  const unbound = new Map(
+    [...parameters].flatMap(([name, binding]) =>
+      binding instanceof BackBufferBinding ? [[godotId(name), binding.unboundValue] as const] : []
+    )
+  );
+  return parameterValues.map(([id, value]) => [id, unbound.get(id) ?? value] as const);
+}
+
+/** The sampler the stored buffers take for the anisotropic back buffer reads of `parameters`. */
+function storedSamplerOf(parameters: ReadonlyMap<string, TranspiledUniform>): StoredSampler {
+  let sampler = PLAIN_SAMPLER;
+  for (const parameter of parameters.values())
+    if (parameter instanceof BackBufferBinding && readsThroughStoredSampler(parameter.sampling))
+      sampler = bothSamplers(sampler, parameter.sampling);
+  return sampler;
+}
+
+/** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
+export function transpileSpatial(source: string, options: SpatialOptions = {}): TranspiledSpatial {
+  const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
+  const template = TEMPLATES[renderer];
+  const parsed = parsedShader(source, options);
+  if (renderer !== 'gl_compatibility') refuseProjectedBackBufferReads(parsed.tree);
+  const { linked, resources, parameters, parameterValues } = linkedProgram(
+    parsed,
+    options.file ?? '',
+    template.colour,
+    {
+      sampling: options.sampling,
+      usesLinearColors: template.usesLinearColors,
+      boundBuffers: BACK_BUFFER_HINTS,
+    }
+  );
+  template.prepare(resources, options);
+  placeInWholeTarget(parameters);
+  const pipeline = spatialPipeline(parsed.tree);
+  const emitStages = stageEmitter(linked, resources, pipeline, template);
+  const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
+  const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
+  const shader = {
+    parameters: [...parameters.values()],
+    source: shaderSource(parsed, options.file ?? ''),
+    specialisations: resources.uniforms.specialisations,
+  };
+  const material = new BoundNodeMaterial(shader);
+  material.codeKey = codeKeyOf(parsed, options, resources.textures, parameters);
+  material.stageWith(() =>
+    setColourStages(
+      material,
+      emitColourStages(colourDefinesOf(template, resources, pipeline)),
+      resources,
+      pipeline,
+      template
+    )
+  );
+  applySpatialPipeline(material, pipeline);
+  if (drawsLines(pipeline, renderer)) drawAsLines(material);
+  const unfolded = template.unfoldedPasses;
+  const addedPassMaterial = unfolded?.isUnfolded(pipeline)
+    ? unfoldedPassMaterial(material, shader, unfolded, () => {
+        const stages = emitColourStages(colourDefinesOf(template, resources, pipeline));
+        return { stages, resources, pipeline };
+      })
+    : undefined;
+  if (addedPassMaterial && drawsLines(pipeline, renderer)) drawAsLines(addedPassMaterial);
+  const { normalRoughnessDefines } = template;
+  const program = {
+    depthStages: () => emitStages(template.depthDefines, prepassValues),
+    normalRoughnessStages:
+      normalRoughnessDefines === null ? null : () => emitStages(normalRoughnessDefines, prepassValues),
+    shader,
+    uniforms: resources.uniforms.byName,
+    threshold: template.prepassThreshold,
+  };
+  setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
+  setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
+  setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
+  const queueError = stencilQueueError(pipeline, options.file ?? '');
+  template.bindDraws(resources, options);
+  return {
+    material,
+    uniforms: resources.uniforms.byName,
+    drawHooks: resources.uniforms.drawHooks,
+    specialisations: resources.uniforms.specialisations,
+    textures: resources.textures,
+    buffers: resources.buffers.byName,
+    parameters,
+    printedErrors: queueError === undefined ? [] : [queueError],
+    pointDraw: pipeline.pointDraw,
+    castsShadow: castsShadow(pipeline),
+    bindings: template.bindings,
+    ...(addedPassMaterial && { addedPassMaterial }),
+  };
+}
+
+/** The later passes as one draw after the surface, blended as ADD (rasterizer_scene_gles3.cpp:3274-3276). */
+function unfoldedPassMaterial(
+  material: BoundNodeMaterial,
+  shader: MaterialShader,
+  unfolded: UnfoldedPasses,
+  passes: () => ColourPasses
+): BoundNodeMaterial {
+  const added = new BoundNodeMaterial(shader);
+  // The surface's cull, depth and alpha state, without its nodes or its program's code key.
+  THREE.Material.prototype.copy.call(added, material);
+  added.codeKey = material.codeKey && { ...material.codeKey, source: `${material.codeKey.source}|unfolded` };
+  added.stageWith(() => {
+    const colourPasses = passes();
+    setPosition(added, colourPasses.stages);
+    added.fragmentNode = unfolded.colour(colourPasses) ?? (vec4(0) as unknown as Node);
+  });
+  added.blending = THREE.CustomBlending;
+  added.blendEquation = THREE.AddEquation;
+  added.blendSrc = THREE.SrcAlphaFactor;
+  added.blendDst = THREE.OneFactor;
+  added.depthWrite = false;
+  return added;
+}
+
+/** The template's colour defines and the material's under the specialisation values now. */
+function colourDefinesOf(
+  template: SpatialTemplate,
+  resources: ProgramResources,
+  pipeline: SpatialPipeline
+): string {
+  return template.colour.defines + template.colourDefines(resources.uniforms.specialisations, pipeline);
+}
+
+/** The colour pass's code key: the text, each option that changes the code, and the textures it samples. */
+function codeKeyOf(
+  { code }: ParsedShader,
+  { renderingMethod, glVaryings, sampling, storedDepthRead }: SpatialOptions,
+  templateTextures: ReadonlyMap<string, TextureNode>,
+  parameters: ReadonlyMap<string, TranspiledUniform>
+): CodeKey {
+  return {
+    // No `file`: it names a fault's position only, so two files of one text share a program.
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched']))}`,
+    textures: function* () {
+      yield* templateTextures.values();
+      for (const parameter of parameters.values())
+        if (parameter instanceof SamplerBinding || parameter instanceof BackBufferBinding)
+          yield* parameter.textureNodes;
+    },
+  };
+}
+
+function instanceIndexOf(pointDraw: SpatialPipeline['pointDraw']): Node {
+  return (pointDraw === 'emulated' ? int(0) : int(instanceIndex)) as unknown as Node;
+}
+
+/** Emits a variant's stages anew each call: three caches function code by node (`NodeBuilder.js:2759`). */
+function stageEmitter(
+  linked: LinkedProgram['linked'],
+  resources: ProgramResources,
+  pipeline: SpatialPipeline,
+  { clip }: SpatialTemplate
+): (defines: string, parameterValues: LinkedProgram['parameterValues']) => EmittedStages {
+  return (defines, parameterValues) => {
+    const vertexStage = linked('vertex', defines);
+    const points = pipeline.pointDraw === 'emulated' ? devicePoints() : null;
+    // Godot's vertex index counts in the surface, where a merged mesh's index counts across surfaces.
+    const vertexIndex = int(attribute(VERTEX_ID_ATTRIBUTE, 'float')) as unknown as Node;
+    const instance = instanceIndexOf(pipeline.pointDraw);
+    const vertexInputs = new Map([
+      ...parameterValues,
+      // Each `in` global reads the attribute `withGodotAttributes` writes.
+      ...vertexAttributes(vertexStage),
+      ['gl_VertexIndex', vertexIndex],
+      ['gl_InstanceIndex', instance],
+      ['gl_VertexID', vertexIndex],
+      ['gl_InstanceID', instance],
+    ]);
+    const godotClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
+    const fragCoord = clip.fragCoord(godotClip);
+    const vertex = emitTemplateStage(
+      vertexStage,
+      vertexInputs,
+      {
+        name: 'gl_Position',
+        type: 'vec4',
+        beside: pointSizeWrites(points),
+      },
+      resources
+    );
+    const fragmentInputs = new Map([
+      ...parameterValues,
+      ['gl_FragCoord', fragCoord],
+      ['gl_FrontFacing', pipeline.pointDraw ? (bool(true) as unknown as Node) : godotFrontFacing()],
+      ['gl_PointCoord', points?.coord ?? clip.pointCoord()],
+    ]);
+    const beside = pipeline.writesDepth ? [fragDepth(fragCoord)] : [];
+    const fragmentOf = (passDefines: string, inputs: ReadonlyMap<string, Node>, name: string) =>
+      emitTemplateStage(
+        linked('fragment', passDefines),
+        new Map([...fragmentInputs, ...inputs]),
+        { name, type: 'vec4', beside },
+        resources
+      ).result;
+    return {
+      position: clip.position(vertex.result, godotClip, points && pointExpansion(points, resources)),
+      isPositionInvariant: declaresInvariantPosition(vertexStage),
+      fragment: (passDefines = defines, inputs = new Map()) => fragmentOf(passDefines, inputs, 'frag_color'),
+      normalRoughness: () => fragmentOf(defines, new Map(), 'normal_roughness_output_buffer'),
+    };
+  };
+}
+
+/** The `gl_PointSize` write: emulated points draw at the size, and every other draw at size 1. */
+function pointSizeWrites(points: DevicePoints | null): WrittenBuiltIn[] {
+  return [points?.size ?? NATIVE_POINT_SIZE];
+}
+
+/** `points` widening each point by the size the template wrote, in Godot's viewport. */
+function pointExpansion(points: DevicePoints, resources: ProgramResources): ClipStep {
+  const viewportSize = resources.uniforms.uniformOf(VIEWPORT_SIZE, 'vec2');
+  return (clip) => points.expand(clip, viewportSize);
+}
+
+/** Godot reverses a mirrored cull (`render_forward_clustered.cpp:411`). three turns a mesh's winding. */
+function godotFrontFacing(): Node {
+  const isMirrored = uniform(0).onObjectUpdate(({ object }) =>
+    (object as THREE.Mesh).isMesh === true && object!.matrixWorld.determinantAffine() < 0 ? 1 : 0
+  );
+  return select(isMirrored.equal(1), frontFacing.not(), frontFacing) as unknown as Node;
+}
+
+/** `gl_FragDepth`, which starts at Godot's depth: GL's depth is 1 minus it, as `glClipPosition` turns it. */
+function fragDepth(fragCoord: Node): WrittenBuiltIn {
+  return {
+    name: 'gl_FragDepth',
+    type: 'float',
+    initial: (fragCoord as unknown as Vec4).z as unknown as Node,
+    store: (value) => {
+      const glDepth = float(1).sub(value as unknown as ReturnType<typeof float>);
+      (depth.assign(glDepth) as unknown as Stacked).toStack();
+    },
+  };
+}
+
+/** The colour alpha to coverage draws, which a target of one sample cuts at alpha 0.5. */
+function alphaCovered(colour: Node, pipeline: SpatialPipeline): Node {
+  return drawsAlphaToCoverage(pipeline) ? coveredOnOneSample(colour, pipeline.alphaAntialiasing) : colour;
+}
+
+/** The colour variant's stages as `material` draws them. */
+function setColourStages(
+  material: BoundNodeMaterial,
+  stages: EmittedStages,
+  resources: ProgramResources,
+  pipeline: SpatialPipeline,
+  template: SpatialTemplate
+): void {
+  setPosition(material, stages);
+  material.fragmentNode = alphaCovered(template.frameColour({ stages, resources, pipeline }), pipeline);
+}
+
+/** Frees what `transpileSpatial` built: the colour pass, the added pass and the row textures. */
+export function disposeSpatial({ material, addedPassMaterial, buffers }: TranspiledSpatial): void {
+  material.dispose();
+  addedPassMaterial?.dispose();
+  for (const rows of buffers.values()) rows.texture.dispose();
+}

@@ -1,7 +1,7 @@
 import { CountedReports } from '../../utils/countedReports.js';
 import { absolutePathOf } from '../../scene/nodePathWalk.js';
 
-/** What the view holds of one node and does not draw. */
+/** What the view holds of one node and does not draw as authored. */
 export interface UndrawnNode {
   /** The absolute node path, as a node handle's `path` gives it: `/root/Main/Sign`. */
   path: string;
@@ -9,16 +9,26 @@ export interface UndrawnNode {
   meshTypes: readonly string[];
   /** `CSGShape3D::get_configuration_warnings` (csg_shape.cpp:982): the shape's brush is empty. */
   isEmptyShape: boolean;
+  /** The error text of each failed shader of the node, in text order: the view draws Godot's fallback. */
+  shaderErrors: readonly string[];
   /** The view has no component for the node's type, so it draws nothing of the node's own. */
   hasNoComponent: boolean;
 }
 
-/** Why a node is undrawn: a mesh of a type the view does not draw, an empty CSG shape, or no component. */
-export type UndrawnReason = { meshType: string } | 'empty-shape' | 'no-component';
+/** Why a node is undrawn: an undrawn mesh type, an empty CSG shape, a shader error or no component. */
+export type UndrawnReason = { meshType: string } | 'empty-shape' | 'no-component' | { shaderError: string };
 
-// A newline never occurs in a node path, so it splits the path from the reason: `:` starts a mesh type.
+const EMPTY_SHAPE_TAG = 'e';
+const NO_COMPONENT_TAG = 'c';
+const MESH_TYPE_TAG = 'm';
+const SHADER_ERROR_TAG = 's';
+
+// A newline never occurs in a node path, so the first one splits the path from the tagged reason.
 function keyOf(path: string, reason: UndrawnReason): string {
-  return `${path}\n${typeof reason === 'string' ? reason : `:${reason.meshType}`}`;
+  if (reason === 'empty-shape') return `${path}\n${EMPTY_SHAPE_TAG}`;
+  if (reason === 'no-component') return `${path}\n${NO_COMPONENT_TAG}`;
+  if ('meshType' in reason) return `${path}\n${MESH_TYPE_TAG}${reason.meshType}`;
+  return `${path}\n${SHADER_ERROR_TAG}${reason.shaderError}`;
 }
 
 /** The undrawn nodes several reporters hold at once: a node stays while any report of it is open. */
@@ -52,18 +62,33 @@ export function createUndrawnNodes() {
 }
 
 function nodesOf(keys: ReadonlySet<string>): UndrawnNode[] {
-  const byPath = new Map<string, { meshTypes: string[]; isEmptyShape: boolean; hasNoComponent: boolean }>();
+  const byPath = new Map<
+    string,
+    { meshTypes: string[]; isEmptyShape: boolean; shaderErrors: string[]; hasNoComponent: boolean }
+  >();
   for (const key of keys) {
     const split = key.indexOf('\n');
     const path = key.slice(0, split);
-    const reason = key.slice(split + 1);
-    const node = byPath.get(path) ?? { meshTypes: [], isEmptyShape: false, hasNoComponent: false };
-    if (reason.startsWith(':')) node.meshTypes.push(reason.slice(1));
-    else if (reason === 'empty-shape') node.isEmptyShape = true;
-    else node.hasNoComponent = true;
+    const tag = key[split + 1];
+    const text = key.slice(split + 2);
+    const node = byPath.get(path) ?? {
+      meshTypes: [],
+      isEmptyShape: false,
+      shaderErrors: [],
+      hasNoComponent: false,
+    };
+    if (tag === MESH_TYPE_TAG) node.meshTypes.push(text);
+    else if (tag === SHADER_ERROR_TAG) node.shaderErrors.push(text);
+    else if (tag === NO_COMPONENT_TAG) node.hasNoComponent = true;
+    else node.isEmptyShape = true;
     byPath.set(path, node);
   }
   return [...byPath]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([path, node]) => ({ path: absolutePathOf(path), ...node, meshTypes: node.meshTypes.sort() }));
+    .map(([path, node]) => ({
+      path: absolutePathOf(path),
+      ...node,
+      meshTypes: node.meshTypes.sort(),
+      shaderErrors: node.shaderErrors.sort(),
+    }));
 }

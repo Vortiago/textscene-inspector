@@ -17,6 +17,7 @@ async function diffStubbed({
   checkLive = async () => [],
   hostCalls,
   collisions = false,
+  forms = {},
   failingView,
 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'views-'));
@@ -24,7 +25,7 @@ async function diffStubbed({
   try {
     const rows = await diffViews(
       TARGET,
-      { frame: false, keep: false, hostCalls, collisions },
+      { frame: false, keep: false, hostCalls, collisions, ...forms },
       {
         render: async ({ out, width, height, camera }) => {
           if (failingView && out.includes(`@${failingView}.`)) throw new Error('Godot produced no image');
@@ -109,7 +110,20 @@ describe('diffViews', () => {
         return [];
       },
     });
-    expect(asked).toEqual({ fixture: 's.tscn', hostCalls, mode: '3d', showCollisions: false });
+    expect(asked).toMatchObject({ fixture: 's.tscn', hostCalls, mode: '3d', showCollisions: false });
+  });
+
+  it('opens the fresh-frame checks with the rendering forms the still views use', async () => {
+    const forms = { litSurface: 'nodes', canvasItem: 'translated', storedDepthRead: 'fetched' };
+    let asked = null;
+    await diffStubbed({
+      forms,
+      checkLive: async (scene) => {
+        asked = scene;
+        return [];
+      },
+    });
+    expect(asked).toMatchObject(forms);
   });
 
   it('shows collision shapes in the fresh-frame checks when the still views show them', async () => {

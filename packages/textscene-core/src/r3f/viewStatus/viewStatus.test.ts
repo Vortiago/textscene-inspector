@@ -3,7 +3,7 @@ import { createViewStatusStore, type DrawnFrame, type ViewSettled, type LiveScen
 import type { PendingSceneWork } from '../sceneWork';
 import type { FrameStats } from '../frameProfile/frameStats';
 
-const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0 };
+const NO_PENDING_WORK: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 const FACTS: ViewSettled = { scriptedNodeCount: 2, hasCurrentCamera: true };
 
@@ -61,9 +61,9 @@ describe('the settled signal of a view', () => {
   });
 
   it.each<[string, PendingSceneWork]>([
-    ['a resource', { resources: 1, textures: 0, fonts: 0 }],
-    ['a texture', { resources: 0, textures: 1, fonts: 0 }],
-    ['a font', { resources: 0, textures: 0, fonts: 1 }],
+    ['a resource', { resources: 1, textures: 0, fonts: 0, modules: 0 }],
+    ['a texture', { resources: 0, textures: 1, fonts: 0, modules: 0 }],
+    ['a font', { resources: 0, textures: 0, fonts: 1, modules: 0 }],
   ])('is pending on a frame drawn while %s is on its way', (_, work) => {
     const status = attachedStatus();
     drawFrame(status);
@@ -179,7 +179,7 @@ describe('the capture of a view', () => {
 
   it('rejects before the view settles, and names the pending work', async () => {
     const status = attachedStatus();
-    status.frameDrawn(frameOf(1, { resources: 2, textures: 1, fonts: 0 }));
+    status.frameDrawn(frameOf(1, { resources: 2, textures: 1, fonts: 0, modules: 0 }));
     await expect(status.captureImage()).rejects.toThrow(
       'expected a settled view, got 2 resources and 1 texture still loading'
     );
@@ -286,8 +286,8 @@ describe('the status a view reports', () => {
   it('counts the resources, textures and fonts still loading, also while no frame draws', () => {
     const status = attachedStatus();
     drawFrame(status);
-    status.workChanged({ resources: 4, textures: 2, fonts: 1 });
-    expect(status.status().pending).toEqual({ resources: 4, textures: 2, fonts: 1 });
+    status.workChanged({ resources: 4, textures: 2, fonts: 1, modules: 3 });
+    expect(status.status().pending).toEqual({ resources: 4, textures: 2, fonts: 1, modules: 3 });
   });
 
   it('tells its subscribers when only the resources still loading change', () => {
@@ -295,7 +295,7 @@ describe('the status a view reports', () => {
     drawFrame(status);
     let notices = 0;
     status.subscribe(() => notices++);
-    status.workChanged({ resources: 1, textures: 0, fonts: 0 });
+    status.workChanged({ resources: 1, textures: 0, fonts: 0, modules: 0 });
     expect(notices).toBe(1);
   });
 
@@ -313,11 +313,12 @@ describe('the status a view reports', () => {
     status.reportUndrawn('Main/Cube', { meshType: 'TorusMesh' });
     status.reportUndrawn('Main/Box', 'empty-shape');
     expect(status.status().undrawn).toEqual([
-      { path: '/root/Main/Box', meshTypes: [], isEmptyShape: true, hasNoComponent: false },
+      { path: '/root/Main/Box', meshTypes: [], isEmptyShape: true, shaderErrors: [], hasNoComponent: false },
       {
         path: '/root/Main/Cube',
         meshTypes: ['TextMesh', 'TorusMesh'],
         isEmptyShape: false,
+        shaderErrors: [],
         hasNoComponent: false,
       },
     ]);
@@ -328,7 +329,13 @@ describe('the status a view reports', () => {
     status.reportUndrawn('Main/Future', 'no-component');
     status.reportUndrawn('Main/Future', { meshType: 'TextMesh' });
     expect(status.status().undrawn).toEqual([
-      { path: '/root/Main/Future', meshTypes: ['TextMesh'], isEmptyShape: false, hasNoComponent: true },
+      {
+        path: '/root/Main/Future',
+        meshTypes: ['TextMesh'],
+        isEmptyShape: false,
+        shaderErrors: [],
+        hasNoComponent: true,
+      },
     ]);
   });
 

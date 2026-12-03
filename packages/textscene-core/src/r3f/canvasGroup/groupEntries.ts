@@ -52,6 +52,8 @@ export interface ClippingEntry extends GroupBase {
   readonly buffer: THREE.WebGLRenderTarget;
   /** Whether the owner's shader reads `buffer`. A CanvasItemMaterial on a CLIP_ONLY owner replaces it. */
   readonly readsBuffer: boolean;
+  /** Whether Godot gives the owner draw commands that the previewer does not draw, which keep its group. */
+  readonly hasUndrawnCommands: boolean;
 }
 
 /** What a mounted group hands the pass of its canvas. */
@@ -59,9 +61,3 @@ export type CanvasGroupEntry = CompositeEntry | ClippingEntry;
 
 /** The target `draw` fills: its size is the buffers' size, and its texture is what a clip copies. */
 export type CanvasFrameTarget = Pick<THREE.WebGLRenderTarget, 'width' | 'height' | 'texture'>;
-
-/** A clipping owner that draws nothing, with the keys of its behind-parent children. */
-export interface InertOwner {
-  readonly window: CanvasGroupWindow;
-  readonly behind: readonly KeySpan[];
-}

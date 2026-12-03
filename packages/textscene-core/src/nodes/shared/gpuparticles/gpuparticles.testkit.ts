@@ -22,6 +22,7 @@ const EMITTER: GpuEmitter = {
   localCoords: false,
   useFixedSeed: true,
   seed: 0,
+  interpToEnd: 0,
 };
 
 /** The case of the Godot measurement most rows share. */

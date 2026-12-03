@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { transform3DOf } from '../../../godot/math/transform3d';
 import { PARTICLE_FLOATS } from '../particles3d/particleBuffer';
 import { BASE_MATERIAL, originOf, requestInput, settle } from './gpuparticles.testkit';
-import { gpuSettleSeconds, settleGpuParticles } from './settle';
+import { gpuFrameTime, gpuSettleSeconds, settleGpuParticles } from './settle';
 import { settleStepCount } from './settleLoop';
 
 /** Godot 4.6.3 `capture_aabb()` of one-particle emitters, to 1e-5. */
@@ -182,4 +182,18 @@ describe('settleGpuParticles over a large emitter', () => {
       expect(rows).toBeGreaterThan(0);
     }
   );
+});
+
+describe('gpuFrameTime', () => {
+  it('steps at 30 fps without a trail or fixed_fps', () => {
+    expect(gpuFrameTime({ fixedFps: 0 } as never, false)).toBe(1 / 30);
+  });
+
+  it('steps a trail at the 60 Hz screen rate without fixed_fps', () => {
+    expect(gpuFrameTime({ fixedFps: 0 } as never, true)).toBe(1 / 60);
+  });
+
+  it('steps a trail at its fixed_fps (edge case)', () => {
+    expect(gpuFrameTime({ fixedFps: 24 } as never, true)).toBe(1 / 24);
+  });
 });

@@ -1,0 +1,20 @@
+; The one variable: a Control child of a Polygon2D with `clip_children`. Its object mounts outside the
+; owner's, and Godot still draws it into the owner's group, so the orange shows only over the blue square.
+; No other golden clips a Control under a Node2D.
+
+[gd_scene format=3]
+
+[node name="Root" type="Node2D"]
+
+[node name="Owner" type="Polygon2D" parent="."]
+position = Vector2(300, 200)
+clip_children = 1
+color = Color(0.2, 0.4, 0.9, 1)
+polygon = PackedVector2Array(0, 0, 200, 0, 200, 200, 0, 200)
+
+[node name="Rect" type="ColorRect" parent="Owner"]
+offset_left = 100.0
+offset_top = 100.0
+offset_right = 400.0
+offset_bottom = 400.0
+color = Color(0.9, 0.3, 0.1, 1)

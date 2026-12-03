@@ -1,13 +1,18 @@
 /** What a frame profile publishes: one window's frames, averaged per frame. */
 
+import type { RecordedDevice } from './recordedDevice.js';
+
 /** The render steps a frame profile times, in the order the overlay lists them. */
 export const RENDER_STEPS = [
   'SubViewports',
+  'Sky radiance',
   'Reflection probes',
   '2D lights',
+  '2D shadow atlas',
   'Scene draw',
   'Depth prepass',
   'Normal-roughness prepass',
+  'Back buffer copy',
   'Screen-space ambient occlusion',
   'Screen-space reflection',
   'Shadows',
@@ -58,6 +63,8 @@ export interface FrameTimings {
   gpuMs: number | null;
   /** False when the context offers no timer query, so every GPU time stays null. */
   hasGpuTimer: boolean;
+  /** The mean texture uploads of the frame: each `texImage` and `texSubImage` call of the context. */
+  uploadsPerFrame: number;
   /** The mean React renders of the scene tree, which a frame's own CPU time leaves out. At rest it is 0. */
   sceneRendersPerFrame: number;
   /**
@@ -65,4 +72,39 @@ export interface FrameTimings {
    * then Other.
    */
   steps: readonly StepStats[];
+}
+
+/** Where one draw call or clear came from: the step it ran in, its object and its material. */
+export interface DrawSource {
+  step: StepKey;
+  /** The name of the object or of its nearest named ancestor, else the object's type. `Clear` for a clear. */
+  object: string;
+  /** The material's name, else its type. For a clear, the bound target's texture name, or `canvas`. */
+  material: string;
+}
+
+/** A GPU time over a recording's frames: the median and the 10th and 90th percentiles, in ms. */
+export interface GpuSpread {
+  medianMs: number;
+  lowMs: number;
+  highMs: number;
+}
+
+export interface DrawStats extends DrawSource {
+  /** The GPU time per frame of every call from this source, or null while no GPU result has arrived. */
+  gpuMs: number | null;
+  /** Over the frames that drew this source, or null while no GPU result has arrived. */
+  gpuSpread: GpuSpread | null;
+  callsPerFrame: number;
+}
+
+/** What a recording of one canvas answers: the overlay's numbers, averaged over its own frames. */
+export interface FrameRecording extends FrameStats {
+  frames: number;
+  device: RecordedDevice;
+  timings: FrameTimings;
+  /** The whole frame's GPU time, or null while no GPU result has arrived. */
+  gpuSpread: GpuSpread | null;
+  /** Present when the recording timed each draw, slowest first. Each draw costs its own GPU query. */
+  draws?: readonly DrawStats[];
 }

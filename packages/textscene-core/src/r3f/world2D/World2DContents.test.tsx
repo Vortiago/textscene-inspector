@@ -1,4 +1,5 @@
 /** What the 2D-world canvas mounts, rendered through @react-three/test-renderer. */
+import type * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { waitFor } from '@testing-library/react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -10,16 +11,21 @@ vi.mock('../controls/index.js', () => ({
   ControlCanvasLayer: () => <mesh name="native-controls-stub" />,
 }));
 
+const dispatched = vi.hoisted(() => ({ renders: 0 }));
+
 // A stand-in dispatcher shows the edited root's `[editable]` paths that reach the nodes.
 vi.mock('../NodeDispatcher.js', async () => {
   const { useInstanceOwners } = await import('../contexts/InstanceOwnersContext');
   const { useCanvasColorSpace } = await import('../canvasColorSpace');
   return {
     NodeDispatcher: () => (
-      <>
-        <mesh name={`editable:${useInstanceOwners()[0]!.editablePaths.join(',')}`} />
-        <mesh name={`canvas-linear:${useCanvasColorSpace().isLinear}`} />
-      </>
+      dispatched.renders++,
+      (
+        <>
+          <mesh name={`editable:${useInstanceOwners()[0]!.editablePaths.join(',')}`} />
+          <mesh name={`canvas-linear:${useCanvasColorSpace().isLinear}`} />
+        </>
+      )
     ),
   };
 });
@@ -62,6 +68,20 @@ describe('World2DContents edited root', () => {
       </SelectionProvider>
     );
     expect(rendered.scene.findAllByProps({ name: 'editable:Door' })).toHaveLength(1);
+  });
+});
+
+describe('World2DContents pan', () => {
+  it('moves the camera without rendering the scene again', async () => {
+    const view = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
+    await ReactThreeTestRenderer.create(
+      <SelectionProvider>
+        <World2DContents {...baseProps} view={view} />
+      </SelectionProvider>
+    );
+    const renders = dispatched.renders;
+    await ReactThreeTestRenderer.act(async () => view.set({ pan: { x: 40, y: 0 }, zoom: 1 }));
+    expect(dispatched.renders).toBe(renders);
   });
 });
 
@@ -131,7 +151,55 @@ describe('World2DContents renderer', () => {
   });
 });
 
-describe('World2DContents camera', () => {
+describe('World2DContents camera rig', () => {
+  it("gives the camera the project's viewport size, which the screen built-ins count", async () => {
+    const ProjectFixture = withProject(
+      '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n'
+    );
+    const { Probe, state } = r3fStateProbe();
+
+    await ReactThreeTestRenderer.create(
+      <ProjectFixture>
+        <SelectionProvider>
+          <World2DContents {...baseProps} />
+          <Probe />
+        </SelectionProvider>
+      </ProjectFixture>
+    );
+
+    await waitFor(() =>
+      expect((state().camera as THREE.Camera & { viewportSize?: unknown }).viewportSize).toEqual({
+        x: 640,
+        y: 360,
+      })
+    );
+  });
+
+  it("gives the camera the design size under a stretched window, as Godot's 2D reference renders it", async () => {
+    const ProjectFixture = withProject(
+      '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=360\n' +
+        'window/size/window_width_override=1280\nwindow/size/window_height_override=720\n' +
+        'window/stretch/mode="canvas_items"\n'
+    );
+    const { Probe, state } = r3fStateProbe();
+
+    await ReactThreeTestRenderer.create(
+      <ProjectFixture>
+        <SelectionProvider>
+          <World2DContents {...baseProps} />
+          <Probe />
+        </SelectionProvider>
+      </ProjectFixture>
+    );
+
+    await waitFor(() =>
+      expect((state().camera as THREE.Camera & { viewportSize?: unknown }).viewportSize).toEqual({
+        x: 640,
+        y: 360,
+      })
+    );
+  });
+
   it('moves the camera to each new stage view', async () => {
     const view = createExternalStore({ pan: { x: 0, y: 0 }, zoom: 1 });
     const { Probe, state } = r3fStateProbe();

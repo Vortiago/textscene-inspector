@@ -28,9 +28,12 @@ function declaring(overrides: Partial<DirectionalShadowDeclaration> = {}): Direc
   return {
     maxDistance: 80,
     pancakeSize: 20,
+    flattensNearCasters: true,
     fadeStart: 0.8,
     depthBias: -0.0003,
+    casterBias: 0,
     normalBias: 2,
+    transmittanceBias: 0,
     filterRadius: 2,
     softShadowAngle: 0,
     drawsSoftShadow: false,
@@ -135,22 +138,7 @@ describe('fitDirectionalShadowSplits', () => {
     boxes.forEach((box) => expect(box.normalBias / 2).toBeCloseTo(boxWidth(box) / 2048, 2));
   });
 
-  it('reaches every split as far towards the light as the whole view', () => {
-    const nears = fit(fitInput()).boxes.map((box) => box.near);
-    for (const near of nears) expect(near).toBeCloseTo(nears[3]!, 6);
-  });
-
-  it('keeps a caster far towards the light inside the nearest split’s map', () => {
-    const input = fitInput();
-    const { boxes } = fit(input);
-    const nearSlice = cameraSliceCorners(input.camera, 0.05, SPLIT_ENDS[0]!);
-    const centre = nearSlice.reduce((sum, corner) => sum.add(corner), new THREE.Vector3()).divideScalar(8);
-    // Further towards the light than one diameter of the nearest split's own sphere.
-    const caster = centre.clone().addScaledVector(SUN_DIRECTION, -100);
-    expect(isInsideMap(shadowMatrix(input, boxes[0]!), caster)).toBe(true);
-  });
-
-  it('spends the declared bias over each split’s own depth range', () => {
+  it('gives each split a depth range of its own diameter plus the pancake', () => {
     const { boxes } = fit(fitInput());
     for (const box of boxes) {
       // Godot's range is the split's diameter plus the pancake. The snapped width is that
@@ -158,6 +146,13 @@ describe('fitDirectionalShadowSplits', () => {
       const godotDepth = (box.bias * (box.far - box.near)) / -0.0003;
       expect(godotDepth).toBeCloseTo(boxWidth(box) + 20, 0);
     }
+  });
+
+  it('writes each split’s Godot depth bias in world units, over the split’s diameter plus the pancake', () => {
+    const { boxes, depthBiases } = fit(fitInput());
+    boxes.forEach((box, split) => {
+      expect(depthBiases[split]! / 0.0003).toBeCloseTo(boxWidth(box) + 20, 0);
+    });
   });
 
   it('writes each split’s far end, bias and normal bias into its slot', () => {

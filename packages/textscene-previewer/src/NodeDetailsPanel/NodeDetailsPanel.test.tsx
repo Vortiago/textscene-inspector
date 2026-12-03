@@ -16,8 +16,11 @@ ${properties}
 }
 
 function undrawnAt(path: string, reason: Partial<UndrawnNode>): UndrawnNode {
-  return { path, meshTypes: [], isEmptyShape: false, hasNoComponent: false, ...reason };
+  return { path, meshTypes: [], isEmptyShape: false, shaderErrors: [], hasNoComponent: false, ...reason };
 }
+
+const SHADER_ERROR =
+  'Godot does not compile the sky shader, and draws its default sky: 3:14: Unknown identifier.';
 
 describe('<NodeDetailsPanel>', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -90,6 +93,14 @@ describe('<NodeDetailsPanel>', () => {
     });
 
     expect(screen.queryByText('The CSGShape3D has an empty shape.')).toBeNull();
+  });
+
+  it("shows a shader's error text", async () => {
+    await renderInspector(sceneWith('Sky', 'WorldEnvironment'), 'Main/Sky', {
+      undrawn: [undrawnAt('/root/Main/Sky', { shaderErrors: [SHADER_ERROR] })],
+    });
+
+    expect(await screen.findByText(SHADER_ERROR)).toBeTruthy();
   });
 
   it("shows the rows of the selected class's formatter", async () => {

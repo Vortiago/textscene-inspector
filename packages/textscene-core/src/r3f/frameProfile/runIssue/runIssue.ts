@@ -1,0 +1,192 @@
+import type { DrawStats, FrameRecording, FrameTimings, GpuSpread, StepStats } from '../frameStats.js';
+import type { RecordedDevice } from '../recordedDevice.js';
+import { formatCount, formatGpuMs, formatMs, PENDING } from '../formatTimes.js';
+import type { FunctionProfile } from '../functionTimes/sampleFunctions.js';
+import type { Run } from './recordRun.js';
+
+const NEW_ISSUE_URL = 'https://github.com/Vortiago/textscene-inspector/issues/new';
+
+/** GitHub answers a longer new-issue URL with an error page, so a run's draws and functions shrink to fit. */
+const MAX_ISSUE_URL_LENGTH = 8000;
+
+/** The most functions an issue lists, by own time: the ones left out take the least. */
+const FUNCTIONS_SHOWN = 20;
+
+/** A new-issue link of the project's repository, filled in with `run` as tables. */
+export function runIssueUrl({ views, functions }: Run): string {
+  const title = runTitle(views[0]!);
+  const urlShowing = (drawsShown: number, functionsShown: number) =>
+    issueUrl(title, `${viewsSection(views, drawsShown)}\n${functionsSection(functions, functionsShown)}`);
+  // The functions fill the room the views leave without draws, and the draws fill the rest.
+  const functionsShown = mostThatFit((shown) => urlShowing(0, shown), FUNCTIONS_SHOWN);
+  const mostDraws = Math.max(...views.map((view) => view.draws?.length ?? 0));
+  const drawsShown = mostThatFit((shown) => urlShowing(shown, functionsShown), mostDraws);
+  const url = urlShowing(drawsShown, functionsShown);
+  if (url.length > MAX_ISSUE_URL_LENGTH) {
+    throw new Error(
+      `expected an issue link of at most ${MAX_ISSUE_URL_LENGTH} characters, got ${url.length}`
+    );
+  }
+  return url;
+}
+
+/** The most rows a table shows while the URL fits, by a binary search from 0 to `most`. */
+function mostThatFit(urlShowing: (shown: number) => string, most: number): number {
+  let fits = 0;
+  let tooMany = most + 1;
+  while (tooMany - fits > 1) {
+    const middle = Math.floor((fits + tooMany) / 2);
+    if (urlShowing(middle).length <= MAX_ISSUE_URL_LENGTH) fits = middle;
+    else tooMany = middle;
+  }
+  return fits;
+}
+
+function issueUrl(title: string, body: string): string {
+  return `${NEW_ISSUE_URL}?${new URLSearchParams({ title, body })}`;
+}
+
+function runTitle({ device, fps }: FrameRecording): string {
+  return `Performance run: ${device.gpu ?? 'unnamed GPU'}, ${fps.toFixed(1)} FPS`;
+}
+
+/** Each recording's section, with at most `drawsShown` of its draws. */
+function viewsSection(recordings: readonly FrameRecording[], drawsShown: number): string {
+  return recordings.map((recording, index) => viewSection(recording, index + 1, drawsShown)).join('\n');
+}
+
+/** On dungeon.tscn Chrome put 64 % of script samples in `needsUpdate`, a 0.2 ms DevTools profile 0.4 %. */
+const SAMPLER_LIMIT =
+  'A sample can land in another function than the one that spent the time: check a top row against the step table.';
+
+/** The function times, with at most `shown` functions. */
+function functionsSection(profile: FunctionProfile, shown: number): string {
+  if ('unavailableReason' in profile)
+    return `## Functions\n\nNo function times: ${profile.unavailableReason}.\n`;
+  const { intervalMs, samples, idleSamples, functions } = profile;
+  const idlePercent = samples > 0 ? Math.round((100 * idleSamples) / samples) : 0;
+  const rows = functions
+    .slice(0, shown)
+    .map(
+      (time) =>
+        `| ${formatMs(time.selfMs)} | ${formatMs(time.totalMs)} | ${tableCell(time.name)} | ${tableCell(time.source)} |`
+    );
+  return [
+    '## Functions',
+    '',
+    `${samples} samples, one every ${intervalMs} ms, ${idlePercent} % of them outside any script.`,
+    `CPU ms per frame over the frames above, the ${rows.length} longest by own time.`,
+    SAMPLER_LIMIT,
+    '',
+    '| Own ms | Total ms | Function | Source |',
+    '|--:|--:|---|---|',
+    ...rows,
+    '',
+  ].join('\n');
+}
+
+function viewSection(recording: FrameRecording, view: number, drawsShown: number): string {
+  const { device, timings } = recording;
+  const { width, height, pixelRatio } = device.canvas;
+  const lines = [
+    `## View ${view}: ${recording.fps.toFixed(1)} FPS`,
+    '',
+    `- Page: ${device.url}`,
+    `- GPU: ${device.gpu ?? 'unnamed'}, ${width}×${height} at pixel ratio ${pixelRatio}`,
+    `- ${formatMs(recording.frameMs)} ms a frame over ${recording.frames} frames, CPU ${formatMs(recording.cpuMs)} ms`,
+    `- ${gpuTotalText(timings, recording.gpuSpread)}`,
+    `- ${storedDepthText(device)}`,
+    `- ${formatCount(recording.drawCallsPerFrame)} draws, ${formatCount(timings.uploadsPerFrame)} texture uploads a frame`,
+    '',
+    ...stepTable(timings.steps),
+  ];
+  if (recording.draws) lines.push('', ...drawsPart(recording, recording.draws, drawsShown));
+  return `${lines.join('\n')}\n`;
+}
+
+function stepTable(steps: readonly StepStats[]): string[] {
+  return [
+    '| Step | CPU ms | GPU ms | Draws | Runs |',
+    '|---|--:|--:|--:|--:|',
+    ...steps.map(
+      (step) =>
+        `| ${step.step} | ${formatMs(step.cpuMs)} | ${formatGpuMs(step.gpuMs)} | ${formatCount(step.drawCallsPerFrame)} | ${formatCount(step.runsPerFrame)} |`
+    ),
+  ];
+}
+
+function drawsPart(recording: FrameRecording, draws: readonly DrawStats[], shown: number): string[] {
+  const frames = `A second recording of ${recording.frames} frames`;
+  if (!recording.timings.hasGpuTimer) {
+    return [
+      `${frames} counted each draw's calls, as this browser offers no GPU timer.`,
+      '',
+      ...callTable(draws, shown),
+    ];
+  }
+  return [`${frames} timed each draw.`, '', ...drawTable(draws, shown)];
+}
+
+/** The first `shown` of `draws`, slowest first, and a count of the rest. */
+function drawTable(draws: readonly DrawStats[], shown: number): string[] {
+  const rows = draws.slice(0, shown).map((draw) => {
+    const [median, high] = draw.gpuSpread
+      ? [formatMs(draw.gpuSpread.medianMs), formatMs(draw.gpuSpread.highMs)]
+      : [PENDING, PENDING];
+    return `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatGpuMs(draw.gpuMs)} | ${median} | ${high} | ${formatCount(draw.callsPerFrame)} |`;
+  });
+  return [
+    '| Draw step | Object | Material | GPU ms | Median | 90th | Calls |',
+    '|---|---|---|--:|--:|--:|--:|',
+    ...rows,
+    ...leftOutLine(draws.length - rows.length),
+  ];
+}
+
+/** The first `shown` of `draws` by calls, most first, and a count of the rest. */
+function callTable(draws: readonly DrawStats[], shown: number): string[] {
+  const rows = [...draws]
+    .sort((a, b) => b.callsPerFrame - a.callsPerFrame)
+    .slice(0, shown)
+    .map(
+      (draw) =>
+        `| ${draw.step} | ${tableCell(draw.object)} | ${tableCell(draw.material)} | ${formatCount(draw.callsPerFrame)} |`
+    );
+  return [
+    '| Draw step | Object | Material | Calls |',
+    '|---|---|---|--:|',
+    ...rows,
+    ...leftOutLine(draws.length - rows.length),
+  ];
+}
+
+function leftOutLine(leftOut: number): string[] {
+  return leftOut > 0 ? ['', `${leftOut} more draws left out.`] : [];
+}
+
+/** A name or path as one Markdown table cell: a `|` or a line break in it would end the row. */
+function tableCell(name: string): string {
+  return name.split('|').join('\\|').split(/\r?\n/).join(' ');
+}
+
+function gpuTotalText({ hasGpuTimer, gpuMs }: FrameTimings, spread: GpuSpread | null): string {
+  if (!hasGpuTimer) return 'GPU n/a: this browser offers no GPU timer';
+  return `GPU ${formatGpuMs(gpuMs)} ms${spreadText(spread)}`;
+}
+
+function storedDepthText({ storedDepthRead, features }: RecordedDevice): string {
+  const { probeByte, floatLinear, floatRender, norm16 } = features;
+  return (
+    `Stored depth read: ${storedDepthRead}, probe byte ${probeByte ?? 'not measured'}, ` +
+    `float linear ${yesNo(floatLinear)}, float render ${yesNo(floatRender)}, norm16 ${yesNo(norm16)}`
+  );
+}
+
+function yesNo(isPresent: boolean): string {
+  return isPresent ? 'yes' : 'no';
+}
+
+function spreadText(spread: GpuSpread | null): string {
+  if (!spread) return '';
+  return ` (median ${formatMs(spread.medianMs)}, 10th ${formatMs(spread.lowMs)}, 90th ${formatMs(spread.highMs)})`;
+}

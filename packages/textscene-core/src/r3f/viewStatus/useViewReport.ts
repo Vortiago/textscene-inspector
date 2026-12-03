@@ -68,7 +68,7 @@ export function useViewReport(): (isFullSize: boolean, awaitedCamera?: string | 
     isFullSize: false,
     awaitedCamera: null,
     isAwaitingYield: false,
-    work: { resources: 0, textures: 0, fonts: 0 },
+    work: { resources: 0, textures: 0, fonts: 0, modules: 0 },
     facts,
   }));
   useReportStartedWork(store, isAttached, work, frame);

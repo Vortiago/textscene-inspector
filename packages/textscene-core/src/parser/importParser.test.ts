@@ -10,8 +10,9 @@ import {
   importLightmapUnwrap,
   importNodeLayers,
   importRootScale,
+  importCubemap,
   importTexture2DArraySlices,
-  importTexture3DSlices,
+  importTexture3D,
   importTextureOptions,
   parseImportFile,
 } from './importParser';
@@ -456,32 +457,40 @@ describe('importTextureOptions', () => {
   });
 });
 
-describe('importTexture3DSlices', () => {
+describe('importTexture3D', () => {
   const texture3DSidecar = (importer: string, ...params: string[]) =>
     parseImportFile([`[remap]`, '', `importer="${importer}"`, '', '[params]', '', ...params].join('\n'));
 
   it('reads the slices across and down a 3D texture sidecar', () => {
     const sidecar = texture3DSidecar('3d_texture', 'slices/horizontal=4', 'slices/vertical=2');
-    expect(importTexture3DSlices(sidecar)).toEqual({ horizontal: 4, vertical: 2 });
+    expect(importTexture3D(sidecar)?.slices).toEqual({ horizontal: 4, vertical: 2 });
   });
 
   it("takes the importer's 8 for a count the sidecar omits", () => {
     const sidecar = texture3DSidecar('3d_texture', 'compress/mode=0');
-    expect(importTexture3DSlices(sidecar)).toEqual({ horizontal: 8, vertical: 8 });
+    expect(importTexture3D(sidecar)?.slices).toEqual({ horizontal: 8, vertical: 8 });
   });
 
   it('imports nothing for a count Godot cannot read as a number (error case)', () => {
     const sidecar = texture3DSidecar('3d_texture', 'slices/vertical="eight"');
-    expect(importTexture3DSlices(sidecar)).toBeNull();
+    expect(importTexture3D(sidecar)).toBeNull();
   });
 
   it('imports no 3D texture without a sidecar, or under another importer', () => {
-    expect(importTexture3DSlices(null)).toBeNull();
-    expect(importTexture3DSlices(texture3DSidecar('texture', 'slices/horizontal=4'))).toBeNull();
+    expect(importTexture3D(null)).toBeNull();
+    expect(importTexture3D(texture3DSidecar('texture', 'slices/horizontal=4'))).toBeNull();
   });
 
   it('imports nothing for a count of 0, which Godot divides by (edge case)', () => {
-    expect(importTexture3DSlices(texture3DSidecar('3d_texture', 'slices/horizontal=0'))).toBeNull();
+    expect(importTexture3D(texture3DSidecar('3d_texture', 'slices/horizontal=0'))).toBeNull();
+  });
+
+  it("generates mipmaps by default, as the importer's option does", () => {
+    expect(importTexture3D(texture3DSidecar('3d_texture', 'compress/mode=0'))?.hasMipmaps).toBe(true);
+  });
+
+  it('generates no mipmaps for a sidecar that turns them off', () => {
+    expect(importTexture3D(texture3DSidecar('3d_texture', 'mipmaps/generate=false'))?.hasMipmaps).toBe(false);
   });
 });
 
@@ -500,6 +509,38 @@ describe('importTexture2DArraySlices', () => {
 
   it("takes the importer's 8 for a count the sidecar omits (edge case)", () => {
     expect(importTexture2DArraySlices(sidecar('2d_array_texture'))).toEqual({ horizontal: 8, vertical: 8 });
+  });
+});
+
+describe('importCubemap', () => {
+  const sidecar = (importer: string, ...params: string[]) =>
+    parseImportFile([`[remap]`, '', `importer="${importer}"`, '', '[params]', '', ...params].join('\n'));
+
+  it('reads the slices of the arrangement a cubemap sidecar names', () => {
+    expect(importCubemap(sidecar('cubemap_texture', 'slices/arrangement=3'))?.slices).toEqual({
+      horizontal: 6,
+      vertical: 1,
+    });
+  });
+
+  it("takes the importer's 2x3 for an arrangement the sidecar omits", () => {
+    expect(importCubemap(sidecar('cubemap_texture'))?.slices).toEqual({ horizontal: 2, vertical: 3 });
+  });
+
+  it('reads whether the import generates mipmaps', () => {
+    expect(importCubemap(sidecar('cubemap_texture', 'mipmaps/generate=false'))?.hasMipmaps).toBe(false);
+  });
+
+  it("takes the importer's mipmaps for a sidecar that omits them", () => {
+    expect(importCubemap(sidecar('cubemap_texture'))?.hasMipmaps).toBe(true);
+  });
+
+  it('imports no cubemap under another importer (error case)', () => {
+    expect(importCubemap(sidecar('3d_texture', 'slices/arrangement=1'))).toBeNull();
+  });
+
+  it('imports nothing for an arrangement past 6x1, which leaves Godot no slices (edge case)', () => {
+    expect(importCubemap(sidecar('cubemap_texture', 'slices/arrangement=4'))).toBeNull();
   });
 });
 

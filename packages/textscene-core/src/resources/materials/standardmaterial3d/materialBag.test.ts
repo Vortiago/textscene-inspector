@@ -5,13 +5,8 @@
 
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import {
-  billboardOf,
-  castsShadowOf,
-  isAnisotropic,
-  standardMaterialBags,
-  surfaceBillboard,
-} from './materialBag';
+import { billboardOf, isAnisotropic, standardMaterialBags, surfaceBillboard } from './materialBag';
+import { castsShadowOf } from '../../../r3f/materials/recordedOnMaterial';
 import { alphaHashScaleUserData } from '../../../r3f/materials/godotAlphaHash';
 import { alphaAntialiasingOf } from '../../../r3f/materials/godotAlphaAntialiasing';
 import { ambientOcclusionUserData } from '../../../r3f/materials/godotAmbientOcclusion';
@@ -580,7 +575,7 @@ describe('standardMaterialBags — alpha antialiasing', () => {
 
   it("blends with the material's own blend mode while the mode is OFF", () => {
     const built = standardMaterial({ transparency: '2', blend_mode: '1' });
-    expect(built).toMatchObject({ alphaToCoverage: false, blending: THREE.AdditiveBlending });
+    expect(built).toMatchObject({ alphaToCoverage: false, blending: THREE.CustomBlending });
     expect(alphaAntialiasingOf(built)).toBeNull();
   });
 

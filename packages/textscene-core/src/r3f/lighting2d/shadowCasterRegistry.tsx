@@ -1,17 +1,11 @@
-/**
- * The seam between LightOccluder2D and the 2D light pass. Each mounted occluder publishes its
- * local-space polygon with the group whose `matrixWorld` places it, read at pull time, so an
- * animated or instanced occluder stays right. With no provider, a registration is a silent no-op.
- */
-
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import * as THREE from 'three';
 import type { OccluderCullMode, Quad2, ShadowCasterEdges } from './shadowCasterEdges';
 import { visibleInTree } from '../visibleInTree';
 
 export interface ShadowCaster {
-  /** Local-space `[ax,ay,0, bx,by,0, …]`: `godotPolylineToSegments`' output verbatim. */
-  segments: Float32Array;
+  /** Edges `[ax,ay, bx,by, …]` in Godot's local frame, y down (`renderer_canvas_render_rd.cpp:1285`). */
+  edges: Float32Array;
   cullMode: OccluderCullMode;
   /** `LightOccluder2D.occluder_light_mask`. */
   occluderLightMask: number;
@@ -126,8 +120,8 @@ export function worldShadowCasters(
     if ((caster.occluderLightMask & shadowItemCullMask) === 0) continue;
     if (!visibleInTree(caster.object)) continue;
 
-    const { segments } = caster;
-    const points = Math.floor(segments.length / 3);
+    const { edges } = caster;
+    const points = Math.floor(edges.length / 2);
     if (points < 2) continue;
 
     caster.object.updateWorldMatrix(true, false);
@@ -135,10 +129,11 @@ export function worldShadowCasters(
     const world = new Float32Array(points * 2);
     const local = emptyBox();
     for (let i = 0; i < points; i++) {
-      const x = segments[i * 3]!;
-      const y = segments[i * 3 + 1]!;
+      const x = edges[i * 2]!;
+      // The group's matrix maps three's y-up local frame, so Godot's y flips here.
+      const y = -edges[i * 2 + 1]!;
       expandBox(local, x, y);
-      point.set(x, y, segments[i * 3 + 2]!).applyMatrix4(matrixWorld);
+      point.set(x, y, 0).applyMatrix4(matrixWorld);
       world[i * 2] = point.x;
       world[i * 2 + 1] = point.y;
     }

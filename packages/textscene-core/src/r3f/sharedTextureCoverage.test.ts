@@ -15,6 +15,12 @@ const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The modules that hold a texture three frees another way, each with that way. */
 const FREED_OTHERWISE: Record<string, string> = {
+  'shaders/sky/fogVolumeTextureNode.ts':
+    'One empty 1x1x1 volume, shared by every sky that reads no fog, lives as long as the page.',
+  'shaders/sky/radiance/radianceCopies.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/language/comparedTextures.ts':
+    'One 1x1 depth, shared by every compared read while no shadow is bound, lives as long as the page.',
   'r3f/fog/fogUniforms.ts':
     "Each pass draws its texture as its own render target's, and three frees it with the target.",
   'r3f/decal/decalSlots.ts':
@@ -31,6 +37,16 @@ const FREED_OTHERWISE: Record<string, string> = {
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
+  'shaders/uniforms/defaultTextures.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its shared defaults.",
+  'shaders/template/rowStore.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its zero rows.",
+  'shaders/spatial/dfgTexture.ts':
+    'The shader package holds no React, so the previewer releases the table in `spatialSurface.ts`.',
+  'r3f/directionalShadow/twoByteFilterProbe.ts':
+    'The probe disposes its 2x1 texture in the call that makes it, before any scene mounts.',
+  'shaders/spatial/directionalShadowDepth.ts':
+    'The shader package holds no React, so the previewer releases the colour in `spatialSurface.ts`.',
   'r3f/sky/environmentSwitch.ts':
     'The switch only turns on a program define. Its version stays 0, so no renderer uploads it.',
 };

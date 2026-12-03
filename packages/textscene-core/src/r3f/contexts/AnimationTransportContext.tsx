@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useOptionalHierarchy } from './HierarchyContext.js';
 import { useRuntimeTransport } from '../animation/runtimeTransport.js';
+import { nextSeek } from '../../scene/playback/scenePlayback.js';
 
 // The transport starts stopped, so a loaded scene shows its authored pose (ADR-0011).
 export type PlayState = 'stopped' | 'playing' | 'paused';
@@ -45,7 +46,7 @@ export interface AnimationTransport {
   playState: PlayState;
   /** Playhead position in seconds. */
   time: number;
-  /** Counts the calls that set the playhead to `time`, so a stop and a play in one task both land. */
+  /** Changes with each call that sets the playhead to `time`, never to a number a scene call used. */
   seeks: number;
   /** The selected clip's duration, 0 when none. */
   duration: number;
@@ -136,6 +137,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
   const [time, setTime] = useState(0);
   const [playbackSpeed, setPlaybackSpeedState] = useState(1);
   const [loopOverride, setLoopOverride] = useState<LoopOverride>('auto');
+  const [seeks, setSeeks] = useState(0);
 
   const clips = useMemo(() => registration?.clips ?? [], [registration]);
   const hasPlayer = registration !== null;
@@ -186,11 +188,18 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
     [registration, selectedClip]
   );
 
-  const seek = useCallback((t: number) => setTime(clampTime(t)), [clampTime]);
+  const seek = useCallback(
+    (t: number) => {
+      setTime(clampTime(t));
+      setSeeks(nextSeek());
+    },
+    [clampTime]
+  );
 
   const selectClip = useCallback((name: string) => {
     setSelectedClip(name);
     setTime(0);
+    setSeeks(nextSeek());
   }, []);
 
   // Called every frame while playing. The throttle keeps the other consumers,
@@ -216,7 +225,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       hasPlayer,
       playState,
       time,
-      seeks: 0,
+      seeks,
       duration,
       playbackSpeed,
       setPlaybackSpeed,
@@ -248,6 +257,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       pause,
       stop,
       seek,
+      seeks,
       selectClip,
       reportTime,
     ]

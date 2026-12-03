@@ -11,7 +11,7 @@ import { SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID } from './statusTe
 type PendingWork = ViewStatus['pending'];
 
 const SETTLED: NonNullable<ViewStatus['settled']> = { scriptedNodeCount: 0, hasCurrentCamera: false };
-const NO_WORK: PendingWork = { resources: 0, textures: 0, fonts: 0 };
+const NO_WORK: PendingWork = { resources: 0, textures: 0, fonts: 0, modules: 0 };
 
 /** One mounted view, as a test drives it: it settles only when the test says so. */
 interface StubView {

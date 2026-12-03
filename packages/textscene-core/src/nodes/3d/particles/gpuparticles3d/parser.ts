@@ -70,6 +70,8 @@ function parseEmitter(properties: Record<string, string>, context: string): GpuE
     useFixedSeed: boolOr(properties.use_fixed_seed, false, at('use_fixed_seed')),
     // `set_seed` takes a `uint32_t`, so 4294967295 is the seed the file states, not -1.
     seed: intOr(properties.seed, 0, at('seed'), 'uint32'),
+    // `set_interp_to_end` clamps (`gpu_particles_3d.cpp:88`).
+    interpToEnd: Math.min(Math.max(realOr(properties.interp_to_end, 0, at('interp_to_end')), 0), 1),
   };
 }
 

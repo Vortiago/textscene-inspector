@@ -28,31 +28,45 @@ import { PushedModulatesProvider } from '../canvasItemPass/pushedModulates';
 import { useSceneResources } from '../SceneResourcesContext';
 import { node2dZStep, useCanvasItemState, type CanvasItemState } from '../canvasItemState';
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
+import type { ShaderText } from '../../resources/materials/shadermaterial/types';
+import type { CanvasItemTextureSampler } from '../canvasItemTextureSampler';
 import type { CanvasItemSurface } from '../lighting2d/normalMappedLighting';
 import { ClipChildrenScope } from '../canvasGroup/ClipChildrenScope';
+import { childCanvasItemsTag } from '../canvasGroup/keyedScene';
 import type { PaintRange } from '../canvasPaintOrder';
+import { CanvasShaderSlot, type CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
+import { useUndrawnShaderWarning } from '../canvasShader/undrawnShaderWarning';
+import { ShaderInForce } from '../canvasShader/ShaderInForce';
 
 /** No behind ranges: an item that clips nothing draws its behind children outside its group. */
 const NO_RANGES: readonly PaintRange[] = [];
 
-interface CanvasItem2DProps {
+/** What a body draws its own pixels with, the material resolved through `use_parent_material`. */
+export interface CanvasItemBody {
+  readonly tint: CanvasItemTint;
+  /** The CanvasItemMaterial in force, or null. */
+  readonly material: CanvasItemMaterialProperties | null;
+  /** The item's own canvas_item shader. */
+  readonly shader: ShaderText | null;
+  /** The translated form's shader for an item with no shader of its own (`materialShaderOf`). */
+  readonly materialShader: ShaderText | null;
+  readonly sampler: CanvasItemTextureSampler;
+  /** What each mesh merges: the CanvasItemMaterial's blend state and the light list. */
+  readonly pixelMaterial: CanvasItemPixelMaterial;
+}
+
+export interface CanvasItem2DProps {
   node: TscnNode;
   props: Node2DProperties;
-  /**
-   * Renders this node's own pixels with the own-pixel tint and the CanvasItemMaterial
-   * in force, resolved through `use_parent_material`, or `null`. Each mesh merges
-   * `pixelMaterial`, which carries that material's blend state and the light list.
-   */
-  body?: (
-    tint: CanvasItemTint,
-    material: CanvasItemMaterialProperties | null,
-    pixelMaterial: CanvasItemPixelMaterial
-  ) => ReactNode;
+  /** Renders this node's own pixels, or `null`. */
+  body?: (drawn: CanvasItemBody) => ReactNode;
   /**
    * The CanvasTexture `body` draws, if any, with the sampler it draws with. Its normal and
    * specular maps light the pixels, and without a normal map they light flat (`canvas.glsl:652-665`).
    */
   canvasTexture?: CanvasItemTexture;
+  /** What a canvas_item shader draws in place of `body`, asked only while one is in force. Null: the body. */
+  shadedCommands?: (() => CanvasItemCommands | null) | null;
   /** Whether `body` draws any pixels, true when omitted. A body that draws none declares no light read. */
   isDrawn?: boolean;
   /**
@@ -62,6 +76,8 @@ interface CanvasItem2DProps {
    * material in force, sampler, `z_final` and keys.
    */
   ownItems?: (state: CanvasItemState) => ReactNode;
+  /** Whether Godot gives the item draw commands that the previewer does not draw, false when omitted. */
+  hasUndrawnCommands?: boolean;
   children?: ReactNode;
 }
 
@@ -70,11 +86,14 @@ export function CanvasItem2D({
   props,
   body,
   canvasTexture,
+  shadedCommands,
   isDrawn,
   ownItems,
+  hasUndrawnCommands = false,
   children,
 }: CanvasItem2DProps) {
   const local = useMemo(() => node2dGroupProps(props), [props]);
+  const childItemsTag = useMemo(childCanvasItemsTag, []);
   const transform = useMemo(() => node2dGroupSpread(local), [local]);
   // What a canvas root nested below this item cancels: the transform every
   // `<CanvasItem2D>` group between it and the canvas contributes.
@@ -112,7 +131,13 @@ export function CanvasItem2D({
   });
   const clips = props.clip_children !== CanvasItemClipChildrenMode.DISABLED;
   const behindRanges = clips ? paint.behind : NO_RANGES;
-  const { key, zFinal, tint, material } = state;
+  const { key, zFinal, tint, material, shader, materialShader } = state;
+  // Null from the ask: the item draws, but the shader draw cannot draw it.
+  const shaded = useMemo(
+    () => ((shader ?? materialShader) && shadedCommands ? shadedCommands() : undefined),
+    [shader, materialShader, shadedCommands]
+  );
+  useUndrawnShaderWarning(shader, node, shaded === null);
   // A pushed `visible` takes the place of the authored one, as for a Node3D.
   const animatedVisible = useAnimatedValue('visible', (value) => value[0] !== 0);
 
@@ -134,6 +159,7 @@ export function CanvasItem2D({
             state={state}
             behindRanges={behindRanges}
             range={paint.range}
+            hasUndrawnCommands={hasUndrawnCommands}
           >
             {body && (
               <LitCanvasItemPixels
@@ -143,11 +169,45 @@ export function CanvasItem2D({
                 surface={surface}
                 isDrawn={isDrawn}
               >
-                {(pixelMaterial) => body(tint, material, pixelMaterial)}
+                {(pixelMaterial) => {
+                  const pixels = body({
+                    tint,
+                    material,
+                    shader,
+                    materialShader,
+                    sampler: state.sampler,
+                    pixelMaterial,
+                  });
+                  if (!shaded) return pixels;
+                  return (
+                    <ShaderInForce
+                      shader={shader}
+                      materialShader={materialShader}
+                      hasMaterial={shader !== null || material !== null}
+                      fallback={pixels}
+                    >
+                      {(inForce, screenTexture) => (
+                        <CanvasShaderSlot
+                          shader={inForce}
+                          {...shaded}
+                          finalModulate={tint.self}
+                          firstOrder={0}
+                          screenTexture={screenTexture}
+                          fallback={pixels}
+                        />
+                      )}
+                    </ShaderInForce>
+                  );
+                }}
               </LitCanvasItemPixels>
             )}
-            {ownItems?.(state)}
           </ClipChildrenScope>
+          {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
+          {ownItems && (
+            <group renderOrder={key} userData={childItemsTag}>
+              {ownItems(state)}
+            </group>
+          )}
         </OwnCanvasModulateProvider>
         {canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource

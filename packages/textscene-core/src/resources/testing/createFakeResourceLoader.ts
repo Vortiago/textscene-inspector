@@ -62,6 +62,7 @@ export interface FakeResourceLoader {
   readonly textures: FakeProcessor<THREE.Texture>;
   readonly textures3D: FakeProcessor<THREE.Data3DTexture>;
   readonly textureArrays: FakeProcessor<THREE.DataArrayTexture>;
+  readonly cubemaps: FakeProcessor<THREE.CubeTexture>;
   readonly glbMeshes: FakeProcessor<THREE.Object3D>;
   readonly scenes: FakeProcessor<TscnScene>;
   readonly resources: FakeProcessor<ParsedResource>;
@@ -150,6 +151,7 @@ export function createFakeResourceLoader({ loadFace }: { loadFace?: FaceLoader }
   const textures = makeFakeProcessor<THREE.Texture>(eventBus, 'texture');
   const textures3D = makeFakeProcessor<THREE.Data3DTexture>(eventBus, 'texture3d');
   const textureArrays = makeFakeProcessor<THREE.DataArrayTexture>(eventBus, 'texture2darray');
+  const cubemaps = makeFakeProcessor<THREE.CubeTexture>(eventBus, 'cubemap');
   const glbMeshes = taggingLoadedGlbs(makeFakeProcessor<THREE.Object3D>(eventBus, 'glb'));
   const scenes = makeFakeProcessor<TscnScene>(eventBus, 'scene');
   const resources = makeFakeProcessor<ParsedResource>(eventBus, 'resource');
@@ -164,6 +166,7 @@ export function createFakeResourceLoader({ loadFace }: { loadFace?: FaceLoader }
     texture: textures,
     texture3d: textures3D,
     texture2darray: textureArrays,
+    cubemap: cubemaps,
     glb: glbMeshes,
     scene: scenes,
     resource: resources,
@@ -220,6 +223,7 @@ export function createFakeResourceLoader({ loadFace }: { loadFace?: FaceLoader }
     textures,
     textures3D,
     textureArrays,
+    cubemaps,
     glbMeshes,
     scenes,
     resources,

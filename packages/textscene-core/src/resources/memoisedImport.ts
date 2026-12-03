@@ -1,7 +1,7 @@
 /** A dynamic import loaded once and shared by every caller, which also reports how far it has got. */
 
 /** The module once its import lands, or why a reader has none: still loading, or failed for good. */
-type LazyState<T> = { module: T } | 'loading' | 'failed';
+export type LazyState<T> = { module: T } | 'loading' | 'failed';
 
 /** A dynamic import loaded once, which also reports how far it has got. */
 export interface LazyImport<T> {
@@ -17,8 +17,9 @@ export interface LazyImport<T> {
 export function memoisedImport<T>(load: () => Promise<T>): LazyImport<T> {
   let pending: Promise<T> | null = null;
   let state: LazyState<T> = 'loading';
-  const memoised = () =>
-    (pending ??= load().then(
+  const memoised = () => {
+    if (pending) return pending;
+    pending = load().then(
       (module) => {
         state = { module };
         return module;
@@ -27,6 +28,8 @@ export function memoisedImport<T>(load: () => Promise<T>): LazyImport<T> {
         state = 'failed';
         throw error;
       }
-    ));
+    );
+    return pending;
+  };
   return Object.assign(memoised, { state: () => state });
 }

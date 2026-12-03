@@ -13,7 +13,12 @@ import { OmniShadowCopy } from './positionalShadow/omniShadowCopy';
 import { installShadowPass, readShadowMaps } from './shadowPass';
 import { holdPositionalShadowAtlas, positionalShadowAtlas } from './positionalShadow/shadowAtlasTarget';
 import { AtlasAreaShadow, type AreaShadowLight } from './positionalShadow/atlasAreaShadow';
-import { AtlasDepthMaterial, ParaboloidDepthMaterial } from './positionalShadow/atlasDepthMaterials';
+import {
+  AtlasDepthMaterial,
+  FlattenedAtlasDepthMaterial,
+  SunAtlasDepthMaterial,
+  ParaboloidDepthMaterial,
+} from './positionalShadow/atlasDepthMaterials';
 import { AtlasSpotShadow } from './positionalShadow/atlasSpotShadow';
 import { SplitSunLight } from './directionalShadow/splitSun';
 import {
@@ -36,7 +41,13 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
   const threePass = vi.fn();
   const target = new THREE.WebGLRenderTarget(64, 48);
   const renderer = {
-    shadowMap: { enabled: true, autoUpdate: true, needsUpdate: false, render: threePass },
+    shadowMap: {
+      enabled: true,
+      autoUpdate: true,
+      needsUpdate: false,
+      // A copy: the atlas pass reuses its light arrays once three's pass returns.
+      render: (lights: THREE.Light[], ...rest: unknown[]) => threePass([...lights], ...rest),
+    },
     getRenderTarget: vi.fn(() => target),
     getActiveCubeFace: () => 0,
     getActiveMipmapLevel: () => 0,
@@ -46,6 +57,33 @@ function fakeRenderer(): { renderer: THREE.WebGLRenderer; threePass: ReturnType<
     ...profiledRendererMembers(),
   };
   return { renderer: renderer as unknown as THREE.WebGLRenderer, threePass };
+}
+
+/** Runs a pass as three updates, binds, clears and draws each map: the clears, and each draw's scissor. */
+function clearingPass(lights: THREE.Light[]) {
+  const { renderer, threePass } = fakeRenderer();
+  let bound: THREE.RenderTarget | null = null;
+  let isScissored = false;
+  vi.mocked(renderer.getRenderTarget).mockImplementation(() => bound as THREE.WebGLRenderTarget | null);
+  const cleared: (THREE.RenderTarget | null)[] = [];
+  const drawsScissored: boolean[] = [];
+  renderer.clear = () => void cleared.push(bound);
+  (renderer as { state: unknown }).state = { setScissorTest: (on: boolean) => (isScissored = on) };
+  threePass.mockImplementation((drawn: THREE.Light[]) => {
+    for (const light of drawn) {
+      const { shadow } = light as THREE.Light & { shadow: THREE.LightShadow };
+      if (!shadow.autoUpdate && !shadow.needsUpdate) continue;
+      shadow.updateMatrices(light);
+      bound = shadow.map;
+      isScissored = shadow.map!.scissorTest;
+      renderer.clear();
+      drawsScissored.push(isScissored);
+      shadow.needsUpdate = false;
+    }
+  });
+  installShadowPass(renderer);
+  runPass(renderer, lights);
+  return { cleared, drawsScissored };
 }
 
 /** An omni light that holds a slot in the atlas, or none. */
@@ -167,7 +205,7 @@ describe('installShadowPass', () => {
     copy.mockRestore();
   });
 
-  it('draws each area light that holds a slot with three’s pass again, after the omni copies', () => {
+  it('draws each area light that holds a slot with three’s pass again, before the omni copies', () => {
     const order: string[] = [];
     const copy = vi.spyOn(OmniShadowCopy.prototype, 'copy').mockImplementation(() => order.push('copy'));
     const { renderer, threePass } = fakeRenderer();
@@ -177,7 +215,7 @@ describe('installShadowPass', () => {
     installShadowPass(renderer);
     const [held, unheld] = [areaLight(), areaLight(false)];
     runPass(renderer, [omniLight(), held, unheld]);
-    expect(order).toEqual(['three', 'copy', 'area']);
+    expect(order).toEqual(['three', 'area', 'copy']);
     expect(threePass.mock.calls[1]![0]).toEqual([held]);
     copy.mockRestore();
   });
@@ -190,16 +228,54 @@ describe('installShadowPass', () => {
     expect(threePass.mock.calls.map(([lights]) => lights)).toEqual([[held, unheld, area], [held], [area]]);
   });
 
-  it('draws each split sun with the spot lights in one pass again, before the area lights', () => {
+  it('draws the flattening split suns, then the other split suns, then the spot lights, before the area lights', () => {
     const { renderer, threePass } = fakeRenderer();
     installShadowPass(renderer);
     const [spot, sun, area] = [spotLight(), new SplitSunLight(), areaLight()];
-    runPass(renderer, [sun, spot, area]);
-    expect(threePass.mock.calls.map(([lights]) => lights)).toEqual([[sun, spot, area], [sun, spot], [area]]);
+    const unflattened = new SplitSunLight();
+    unflattened.shadow.flattensNearCasters = false;
+    runPass(renderer, [sun, spot, unflattened, area]);
+    expect(threePass.mock.calls.map(([lights]) => lights)).toEqual([
+      [sun, spot, unflattened, area],
+      [sun],
+      [unflattened],
+      [spot],
+      [area],
+    ]);
     expect(sun.shadow.needsUpdate).toBe(true);
   });
 
-  it('draws a split sun’s casters with the atlas’s depth, which writes the colour (edge case)', () => {
+  it('clears the sun atlas once in a pass that draws two suns, so the second keeps the first', () => {
+    const [first, second] = [new SplitSunLight(), new SplitSunLight()];
+    const { cleared } = clearingPass([first, second]);
+    expect(cleared).toEqual([first.shadow.map]);
+  });
+
+  it('keeps each sun’s draws scissored to its share after the one whole clear', () => {
+    const { drawsScissored } = clearingPass([new SplitSunLight(), new SplitSunLight()]);
+    expect(drawsScissored).toEqual([true, true]);
+  });
+
+  it('keeps each spot light’s draws scissored to its slot after the one whole clear', () => {
+    const { drawsScissored } = clearingPass([spotLight(), spotLight()]);
+    expect(drawsScissored).toEqual([true, true]);
+  });
+
+  it('clears the positional atlas once in a pass that draws two spot lights', () => {
+    const { cleared } = clearingPass([spotLight(), spotLight()]);
+    expect(cleared).toEqual([positionalShadowAtlas()]);
+  });
+
+  it('clears each spot light’s slot while an omni light keeps an earlier pass’s slot (edge case)', () => {
+    const copy = vi.spyOn(OmniShadowCopy.prototype, 'copy').mockImplementation(() => {});
+    const kept = omniLight();
+    kept.shadow.autoUpdate = false;
+    const { cleared } = clearingPass([kept, spotLight(), spotLight()]);
+    expect(cleared).toEqual([positionalShadowAtlas(), positionalShadowAtlas()]);
+    copy.mockRestore();
+  });
+
+  it('draws a split sun’s casters flattened onto the box, as a pancake size does (edge case)', () => {
     const { renderer, threePass } = fakeRenderer();
     const scene = new THREE.Scene();
     const caster = new THREE.Mesh();
@@ -209,7 +285,23 @@ describe('installShadowPass', () => {
     threePass.mockImplementation(() => worn.push(caster.customDepthMaterial));
     installShadowPass(renderer);
     runPass(renderer, [new SplitSunLight()], scene);
-    expect(worn[1]).toBeInstanceOf(AtlasDepthMaterial);
+    expect(worn[1]).toBeInstanceOf(FlattenedAtlasDepthMaterial);
+  });
+
+  it('draws the casters of a split sun with no pancake size unflattened (edge case)', () => {
+    const { renderer, threePass } = fakeRenderer();
+    const scene = new THREE.Scene();
+    const caster = new THREE.Mesh();
+    caster.castShadow = true;
+    scene.add(caster);
+    const worn: unknown[] = [];
+    threePass.mockImplementation(() => worn.push(caster.customDepthMaterial));
+    installShadowPass(renderer);
+    const sun = new SplitSunLight();
+    sun.shadow.flattensNearCasters = false;
+    runPass(renderer, [sun], scene);
+    expect(worn[1]).not.toBeInstanceOf(FlattenedAtlasDepthMaterial);
+    expect(worn[1]).toBeInstanceOf(SunAtlasDepthMaterial);
   });
 
   it('draws a spot light’s casters with the atlas’s depth, which writes the colour (edge case)', () => {

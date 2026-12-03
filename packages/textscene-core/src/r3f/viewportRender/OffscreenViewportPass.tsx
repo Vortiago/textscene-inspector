@@ -23,6 +23,7 @@ import { CanvasOverWorldScopeProvider } from './canvasOverWorldScope';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useSceneDepthPrepass } from '../depthPrepass/SceneDepthPrepass';
+import { useSceneBackBuffers } from '../backBuffers/SceneBackBuffers';
 import type { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas';
 import { useViewportShadowAtlas } from '../positionalShadow/useViewportShadowAtlas';
 import { World2DLightingBoundary } from '../lighting2d/World2DLightingBoundary';
@@ -44,7 +45,7 @@ import {
 import { createCanvasTarget, createSceneTarget } from '../offscreen/targets';
 import { renderToOffscreenTarget } from '../offscreen/draw';
 import {
-  CanvasFrameStepsContext,
+  CanvasFrameStepsProvider,
   createCanvasFrameSteps,
   runCanvasFrame,
   type CanvasFrameSteps,
@@ -181,6 +182,7 @@ export function OffscreenViewportPass({
   const portalLightScene = portals3D && !drawnCanvasWorld ? passScene : null;
   useSceneShadowFit(portalLightScene, viewport.positionalShadowAtlas);
   useSceneDepthPrepass(portalLightScene);
+  useSceneBackBuffers(portalLightScene);
   const shadowAtlas = useViewportShadowAtlas(viewport.positionalShadowAtlas);
   const { worldRender, canvasRender } = useWorldRenders(viewport, shadowAtlas, viewSize);
 
@@ -344,7 +346,7 @@ export function OffscreenViewportPass({
     if (kind === '3d' && !toneMapStage.current) return;
     if (kind === '2d') frameCanvas(passScene);
     if (canvasScene) frameCanvas(canvasScene);
-    drawWorld(canvasRender, () => runCanvasFrame(frameSteps, drawPass));
+    drawWorld(canvasRender, () => runCanvasFrame(frameSteps, canvasScene ?? passScene, drawPass));
   }, [kind, frameCanvas, passScene, canvasScene, frameSteps, drawPass, canvasRender]);
 
   // Consumers sample the texture directly. The ordered driver runs every
@@ -437,11 +439,7 @@ export function OffscreenViewportPass({
   );
 }
 
-/**
- * A canvas lit by its viewport's 2D light pass, or one that no light reaches where `host` is null.
- * Either scope provides the canvas `space` with its modulate, so the lights seed in the space the
- * items shade in.
- */
+/** A canvas lit by its viewport's light pass, or unlit with no `host`: its `steps` run either way. */
 function LitCanvas({
   host,
   steps,
@@ -455,16 +453,18 @@ function LitCanvas({
   space: CanvasColorSpace;
   children: ReactNode;
 }) {
-  return host ? (
-    <CanvasFrameStepsContext.Provider value={steps}>
-      <CanvasLightPass host={host} canvasModulate={canvasModulate} space={space}>
-        {children}
-      </CanvasLightPass>
-    </CanvasFrameStepsContext.Provider>
-  ) : (
-    <World2DLightingBoundary canvasModulate={canvasModulate} space={space}>
-      {children}
-    </World2DLightingBoundary>
+  return (
+    <CanvasFrameStepsProvider steps={steps}>
+      {host ? (
+        <CanvasLightPass host={host} canvasModulate={canvasModulate} space={space}>
+          {children}
+        </CanvasLightPass>
+      ) : (
+        <World2DLightingBoundary canvasModulate={canvasModulate} space={space}>
+          {children}
+        </World2DLightingBoundary>
+      )}
+    </CanvasFrameStepsProvider>
   );
 }
 

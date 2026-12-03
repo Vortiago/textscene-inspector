@@ -15,7 +15,7 @@ import { OCCLUDER_POLYGON_2D } from '../../../resources/shapes/occluderpolygon2d
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useShadowCaster } from '../../../r3f/lighting2d/shadowCasterRegistry';
 import type { LightOccluder2DProperties } from './types';
-import { godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
+import { godotPolylineEdges, godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
 
 export function LightOccluder2D({ node, children }: NodeComponentProps) {
   const properties = node.properties as LightOccluder2DProperties;
@@ -32,17 +32,22 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
     [occluder]
   );
 
+  const edges = useMemo(
+    () => (occluder ? godotPolylineEdges(occluder.polygon, occluder.isClosed) : null),
+    [occluder]
+  );
+
   const caster = useMemo(
     () =>
-      anchor && occluder && positions
+      anchor && occluder && edges
         ? {
-            segments: positions,
+            edges,
             cullMode: occluder.cullMode,
             occluderLightMask: properties.occluder_light_mask,
             object: anchor as THREE.Object3D,
           }
         : null,
-    [anchor, positions, occluder, properties.occluder_light_mask]
+    [anchor, edges, occluder, properties.occluder_light_mask]
   );
   useShadowCaster(caster);
 

@@ -1,9 +1,7 @@
-/**
- * The steps one 2D canvas runs for one frame, in Godot's order: sample the shadow inputs, accumulate
- * the lights, then draw the items. The root canvas and a SubViewport's canvas both run this sequence.
- */
-
-import { createContext, useContext, useLayoutEffect } from 'react';
+import { createContext, createElement, useContext, useLayoutEffect, type ReactNode } from 'react';
+import type * as THREE from 'three';
+import { withScenePose } from '../sceneRenderCamera';
+import { withWorldFrame } from '../worldMatrixFrame';
 
 /** The steps one canvas runs for one frame. Each canvas holds one, and its steps register in it. */
 export interface CanvasFrameSteps {
@@ -11,28 +9,67 @@ export interface CanvasFrameSteps {
   readonly shadowSamplers: Set<() => void>;
   /** The pass steps and the light accumulation of this canvas, or null with no light pass. */
   lightPass: (() => void) | null;
+  /** Translated items' record writes: three uploads geometry before a draw hook (`WebGLRenderer.js:1912`). */
+  readonly recordWriters: Set<() => void>;
 }
 
 export function createCanvasFrameSteps(): CanvasFrameSteps {
-  return { shadowSamplers: new Set(), lightPass: null };
+  return { shadowSamplers: new Set(), lightPass: null, recordWriters: new Set() };
 }
 
-/**
- * Runs the shadow samplers, then the light pass, then `drawItems` (`renderer_viewport.cpp:688`),
- * which fills the group buffers and copies the frame out. Godot runs every `_process` and animation
- * of a frame before it draws, so each step sees the poses of the frame it lights.
- */
-export function runCanvasFrame(steps: CanvasFrameSteps, drawItems: () => void): void {
+/** Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`). */
+export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
+  const hasHeldPose = withWorldFrame(scene, () => runSteps(steps, scene));
+  // A held pose restores its bones after the frame's walk, so the render walks again to draw them at rest.
+  if (hasHeldPose) drawItems();
+  else drawOnFrameWalk(scene, drawItems);
+}
+
+/** True when the record writes held a pose of the scene. */
+function runSteps(steps: CanvasFrameSteps, scene: THREE.Scene): boolean {
   for (const sample of steps.shadowSamplers) sample();
   steps.lightPass?.();
-  drawItems();
+  if (steps.recordWriters.size === 0) return false;
+  // A record reads the world matrix a pose writes only for the render, such as a posed Bone2D's.
+  return withScenePose(scene, () => writeRecords(steps.recordWriters));
 }
 
-/**
- * The steps of the canvas around a component, or null outside every canvas. A sampler or a light
- * pass outside a canvas runs nowhere: no canvas draws what it would prepare.
- */
+function writeRecords(writers: Set<() => void>): void {
+  for (const write of writers) write();
+}
+
+/** Draws with three's own walk of the scene off (r187 `WebGLRenderer.js:1667`): the frame walked it. */
+function drawOnFrameWalk(scene: THREE.Scene, drawItems: () => void): void {
+  const wasAutoUpdated = scene.matrixWorldAutoUpdate;
+  scene.matrixWorldAutoUpdate = false;
+  try {
+    drawItems();
+  } finally {
+    scene.matrixWorldAutoUpdate = wasAutoUpdated;
+  }
+}
+
+/** The steps of the canvas around a component, or null outside one, where no canvas runs a step. */
 export const CanvasFrameStepsContext = createContext<CanvasFrameSteps | null>(null);
+
+// Apart from the steps: a lighting boundary hides the light steps, and the drawing canvas writes the records.
+const CanvasRecordWritersContext = createContext<Set<() => void> | null>(null);
+
+/** Provides `steps` as the frame steps of the canvas inside, its record writers among them. */
+export function CanvasFrameStepsProvider({
+  steps,
+  children,
+}: {
+  steps: CanvasFrameSteps;
+  children: ReactNode;
+}) {
+  const writers = createElement(
+    CanvasRecordWritersContext.Provider,
+    { value: steps.recordWriters },
+    children
+  );
+  return createElement(CanvasFrameStepsContext.Provider, { value: steps }, writers);
+}
 
 /** Runs `sample` as a shadow sampler of the enclosing canvas. */
 export function useShadowSampler(sample: () => void): void {
@@ -44,6 +81,18 @@ export function useShadowSampler(sample: () => void): void {
       steps.shadowSamplers.delete(sample);
     };
   }, [steps, sample]);
+}
+
+/** Runs `write` as a record writer of the enclosing canvas. */
+export function useRecordWriter(write: (() => void) | null): void {
+  const writers = useContext(CanvasRecordWritersContext);
+  useLayoutEffect(() => {
+    if (!writers || !write) return;
+    writers.add(write);
+    return () => {
+      writers.delete(write);
+    };
+  }, [writers, write]);
 }
 
 /** Runs `lightPass` as the light pass of the enclosing canvas. */

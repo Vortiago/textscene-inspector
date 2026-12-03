@@ -18,9 +18,8 @@ import { quantizeVertexColor } from './vertexColorQuantize';
 import type { Vector2 } from '../../../godot/math/vector';
 import { triangulatePolygon } from '../../../godot/math/triangulate';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
-import { useLiveScenePass } from '../../../r3f/liveScenePass';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
-import { bindPolygonsToSkeletons, namesSkeletonToBind } from './skeletonBinding';
+import { useSkeletonBinding } from './useSkeletonBinding';
 import { useSkeletonSkin } from './useSkeletonSkin';
 import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
@@ -57,10 +56,10 @@ export function Polygon2D({ node, children }: NodeComponentProps) {
   );
   // R3F does not dispose a geometry passed through `attach`, so release it on rebuild.
   useDisposeOnRelease(geometry);
-  const [mesh, setMesh] = useState<THREE.Mesh | null>(null);
+  const [meshes, setMeshes] = useState<readonly THREE.Mesh[]>([]);
   const nodePath = useNodePath();
-  const binding = useLiveScenePass(bindPolygonsToSkeletons, namesSkeletonToBind(props) ? nodePath : null);
-  useSkeletonSkin(mesh, geometry, binding);
+  const binding = useSkeletonBinding(props, nodePath);
+  useSkeletonSkin(meshes, geometry, binding);
 
   const surfaces = useMemo((): readonly CanvasSurface[] | null => {
     if (!geometry) return null;
@@ -69,8 +68,12 @@ export function Polygon2D({ node, children }: NodeComponentProps) {
     // `canvas_item_add_mesh` gets a bare `Color(1, 1, 1)` (`polygon_2d.cpp:401`). `color` is
     // quantized first, as Godot's 8-bit mesh upload stores it (`vertexColorQuantize.ts`).
     const arrayColor = geometry.hasAttribute('color') ? undefined : quantizeVertexColor(props.color);
-    // A polygon's geometry draws triangles, so its object is a mesh.
-    const meshRef = (drawn: THREE.Object3D | null) => setMesh(drawn instanceof THREE.Mesh ? drawn : null);
+    // A mesh each: the classic one, or each side of a clip_children owner's template draw.
+    const meshRef = (drawn: THREE.Object3D | null) => {
+      if (!(drawn instanceof THREE.Mesh)) return;
+      setMeshes((held) => [...held, drawn]);
+      return () => setMeshes((held) => held.filter((mesh) => mesh !== drawn));
+    };
     return [{ geometry, arrayColor, meshRef }];
   }, [geometry, props.color]);
 

@@ -12,7 +12,7 @@ import { OccluderPolygon2DCullMode } from '../../godot/scene/lightOccluder2d';
 
 function caster(object: THREE.Object3D): ShadowCaster {
   return {
-    segments: new Float32Array([0, 0, 0, 10, 0, 0]),
+    edges: new Float32Array([0, 0, 10, 0]),
     cullMode: OccluderPolygon2DCullMode.DISABLED,
     occluderLightMask: 1,
     object,

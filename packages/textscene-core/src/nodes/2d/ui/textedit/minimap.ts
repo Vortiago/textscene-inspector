@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import type { Rect2 } from '../../../../godot/math/rect2';
-import type { Rgba } from '../../../../godot/math/math';
+import { rgbaEquals, type Rgba } from '../../../../godot/math/math';
 import type { CodeHighlighterColorSpan } from '../../../../resources/styles/codehighlighter/highlight';
 import {
   textEditFirstIndentRow,
@@ -17,6 +17,7 @@ import {
   textEditRowStats,
   type TextEditLineLayout,
 } from './nativeSolver';
+import { isWhitespace } from '../../../../godot/string/charUtils.js';
 
 /** `minimap_char_size` is (1, 2) and `minimap_line_spacing` 1 (`text_edit.h:576-577`). */
 const CHAR_WIDTH_PX = 1;
@@ -96,28 +97,6 @@ export interface TextEditMinimapRect extends Rect2 {
   color: Rgba;
 }
 
-/** `is_whitespace` (`core/string/char_utils.h:121-123`). */
-function isWhitespace(ch: string): boolean {
-  const code = ch.charCodeAt(0);
-  return (
-    code === 0x20 ||
-    code === 0xa0 ||
-    code === 0x1680 ||
-    (code >= 0x2000 && code <= 0x200b) ||
-    code === 0x202f ||
-    code === 0x205f ||
-    code === 0x3000 ||
-    code === 0x2028 ||
-    code === 0x2029 ||
-    (code >= 0x09 && code <= 0x0d) ||
-    code === 0x85
-  );
-}
-
-function sameColor(a: Rgba, b: Rgba): boolean {
-  return a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
-}
-
 /** `_get_wrapped_indent_level` (`:4107-4131`): tabs by `tab_size` plus spaces, on the first row the indent does not span. */
 function wrappedIndentColumns(
   { text, rowStarts }: TextEditMinimapLine,
@@ -183,7 +162,7 @@ function rowBars(
       nextColor =
         highlightedColorAt(line.spans, rowStart + index, input.fontColor, input.editable) ?? nextColor;
       if (characters === 0) current = nextColor;
-      if (!sameColor(nextColor, current)) break;
+      if (!rgbaEquals(nextColor, current)) break;
       nextIsWhitespace = isWhitespace(row[index]!);
       if (nextIsWhitespace) {
         nextIsTab = row[index] === '\t';

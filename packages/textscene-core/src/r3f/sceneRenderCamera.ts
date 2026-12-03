@@ -74,14 +74,13 @@ export function observeScenePose(scene: THREE.Scene, poser: ScenePoser): () => v
   return observeIn(scene, poser, (hook) => hook.posers);
 }
 
-/**
- * Runs `draw` with the pose of `scene` written, and held over each render of the scene inside it.
- * For a draw that reads the scene before its render starts, or that renders a subtree, which fires
- * no hook of the scene. The world matrices of `scene` are current when it runs.
- */
-export function withScenePose(scene: THREE.Object3D, draw: () => void): void {
+/** Holds the pose of `scene` over `draw`, which fires no hook of the scene. True when it held one. */
+export function withScenePose(scene: THREE.Object3D, draw: () => void): boolean {
   const hook = hooks.get(scene as THREE.Scene);
-  if (!hook || hook.isPoseHeld || hook.posers.size === 0) return draw();
+  if (!hook || hook.isPoseHeld || hook.posers.size === 0) {
+    draw();
+    return false;
+  }
   hook.isPoseHeld = true;
   try {
     for (const poser of hook.posers) poser.write();
@@ -90,6 +89,7 @@ export function withScenePose(scene: THREE.Object3D, draw: () => void): void {
     restorePosers(hook.posers);
     hook.isPoseHeld = false;
   }
+  return true;
 }
 
 /**

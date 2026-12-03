@@ -38,8 +38,13 @@ import { pixelDitherFade } from '../materials/godotPixelDitherFade';
 import { billboardInjections } from '../surfaceBillboard';
 import { surfaceAlphaProps } from '../materials/surfaceAlphaPatch';
 import { surfaceDepthMaterial } from '../materials/surfaceDepthMaterial';
-import { AtlasDepthMaterial, ParaboloidDepthMaterial } from '../positionalShadow/atlasDepthMaterials';
-import { createClipMask } from '../canvasGroup/clipMask';
+import {
+  AtlasDepthMaterial,
+  FlattenedAtlasDepthMaterial,
+  ParaboloidDepthMaterial,
+  SunAtlasDepthMaterial,
+} from '../positionalShadow/atlasDepthMaterials';
+import { createClipMasking } from '../canvasGroup/clipMask';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import { LIGHTMAP_PROGRAM } from '../lightmap/lightmapProgram';
 import { TILE_TEXTURE_PADDING } from '../tileTexturePadding';
@@ -118,7 +123,7 @@ const TRANSPARENT = { transparent: true };
 const pointBag = (samplesAlbedoAtPointCoord: boolean, placement: ListedPlacement = 'mesh') =>
   withPointDraw(
     { materialClass: 'standard', props: { map: new THREE.Texture() } },
-    { pixels: 4, pixelRatio: 1, samplesAlbedoAtPointCoord, placement }
+    { pixels: 4, samplesAlbedoAtPointCoord, placement }
   ).injection;
 
 /** A PARTICLES billboard that keeps the scale, which reaches every chunk the billboard edits. */
@@ -229,6 +234,18 @@ const INJECTIONS: readonly InjectionCase[] = [
   ),
   compiledBy(
     'positionalShadow/atlasDepthMaterials.ts',
+    'flattened depth',
+    ['depth'],
+    () => new FlattenedAtlasDepthMaterial()
+  ),
+  compiledBy(
+    'positionalShadow/atlasDepthMaterials.ts',
+    'caster bias',
+    ['depth'],
+    () => new SunAtlasDepthMaterial()
+  ),
+  compiledBy(
+    'positionalShadow/atlasDepthMaterials.ts',
     'paraboloid depth',
     ['depth'],
     () => new ParaboloidDepthMaterial()
@@ -245,7 +262,12 @@ const INJECTIONS: readonly InjectionCase[] = [
     ['basic'],
     () => normalMappedLightingProps(normalMappedUniforms(), 1, false).injection
   ),
-  injected('canvasGroup/clipMask.ts', 'clip children mask', ['basic'], () => createClipMask().injection),
+  injected(
+    'canvasGroup/clipMask.ts',
+    'clip children mask',
+    ['basic'],
+    () => createClipMasking().maskOf('clipOnly', new THREE.Texture()).injection
+  ),
   injected('lightmap/lightmapProgram.ts', 'lightmap read', LIT, () => LIGHTMAP_PROGRAM),
   injected('tileTexturePadding.ts', 'tile texture padding', COLOUR, () => TILE_TEXTURE_PADDING),
   injected('tileNormalOrientation.ts', 'tile normal orientation', COLOUR, () => TILE_NORMAL_ORIENTATION),

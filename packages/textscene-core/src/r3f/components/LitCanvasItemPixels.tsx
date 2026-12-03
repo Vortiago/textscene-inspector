@@ -5,7 +5,13 @@
 
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { LIT_ITEM_USER_DATA } from '../lighting2d/itemLightCap';
-import { useLitItem, useSurfaceLighting, type LitItem } from '../lighting2d/useLitItem';
+import type { TemplateDrawClaims } from '../lighting2d/templateDrawClaims';
+import {
+  useLitItem,
+  useSurfaceLighting,
+  type ItemTemplateLighting,
+  type LitItem,
+} from '../lighting2d/useLitItem';
 import type { CanvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import type { CanvasItemSurface } from '../lighting2d/normalMappedLighting';
 import { canvasItemFacing, type CanvasItemFacing } from '../canvasItemFacing';
@@ -66,6 +72,27 @@ interface LitItemScope {
 const LitItemScopeContext = createContext<LitItemScope | undefined>(undefined);
 LitItemScopeContext.displayName = 'LitItemScopeContext';
 
+/** What a template draw of the lit item around a component reads of its lights, null outside one. */
+const TemplateLightingContext = createContext<ItemTemplateLighting | null>(null);
+TemplateLightingContext.displayName = 'TemplateLightingContext';
+
+export function useTemplateLighting(): ItemTemplateLighting | null {
+  return useContext(TemplateLightingContext);
+}
+
+type ClaimTemplateDraw = TemplateDrawClaims['claim'];
+
+/** Null outside an item whose own pixels a template draw can take, such as a tile run's own mesh. */
+const TemplateDrawContext = createContext<ClaimTemplateDraw | null>(null);
+TemplateDrawContext.displayName = 'TemplateDrawContext';
+
+export const TemplateDrawClaimProvider = TemplateDrawContext.Provider;
+
+/** The claim a template draw of the enclosing item's pixels makes while it draws them. */
+export function useTemplateDrawClaim(): ClaimTemplateDraw | null {
+  return useContext(TemplateDrawContext);
+}
+
 /** The `z_final` of the lit item around a mesh, 0 outside one. */
 const ItemZFinalContext = createContext(0);
 ItemZFinalContext.displayName = 'ItemZFinalContext';
@@ -109,7 +136,9 @@ export function LitCanvasItem({ material, lightMask, zFinal, children }: LitCanv
   return (
     <object3D ref={item.geometryRef} userData={LIT_ITEM_USER_DATA}>
       <ItemZFinalContext.Provider value={zFinal}>
-        <LitItemScopeContext.Provider value={scope}>{children}</LitItemScopeContext.Provider>
+        <TemplateLightingContext.Provider value={item.template}>
+          <LitItemScopeContext.Provider value={scope}>{children}</LitItemScopeContext.Provider>
+        </TemplateLightingContext.Provider>
       </ItemZFinalContext.Provider>
     </object3D>
   );
@@ -151,9 +180,13 @@ export function LitCanvasItemPixels({
   return (
     <object3D ref={item.geometryRef} userData={LIT_ITEM_USER_DATA}>
       <ItemZFinalContext.Provider value={zFinal}>
-        <CanvasItemPixelMaterialContext.Provider value={pixelMaterial}>
-          {typeof children === 'function' ? children(pixelMaterial) : children}
-        </CanvasItemPixelMaterialContext.Provider>
+        <TemplateLightingContext.Provider value={item.template}>
+          <TemplateDrawContext.Provider value={item.claims.claim}>
+            <CanvasItemPixelMaterialContext.Provider value={pixelMaterial}>
+              {typeof children === 'function' ? children(pixelMaterial) : children}
+            </CanvasItemPixelMaterialContext.Provider>
+          </TemplateDrawContext.Provider>
+        </TemplateLightingContext.Provider>
       </ItemZFinalContext.Provider>
     </object3D>
   );

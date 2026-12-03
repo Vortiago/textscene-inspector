@@ -164,6 +164,8 @@ function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: 
   const sun = attachSplitSun(light);
   followDeclaredLight(sun, light, placement.lightPosition, placement.targetPosition);
   sun.shadow.setSplits(declaration.splitCount, lightRect);
+  sun.shadow.flattensNearCasters = declaration.flattensNearCasters;
+  sun.shadow.casterBias = declaration.casterBias;
   applySplits(sun, placement, splits);
 }
 
@@ -177,6 +179,9 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
   });
   splits.slots.forEach((slot, index) => sun.shadow._cascadeData[index]!.fromArray(slot));
   sun.shadow.rangeBegins.fromArray(splits.rangeBegins);
+  sun.shadow.depthBiases.fromArray(splits.depthBiases);
+  sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
+  sun.shadow.zRanges.fromArray(splits.zRanges);
   sun.shadow.fade = splits.fade;
   sun.shadow.placeSplitFrusta();
 }

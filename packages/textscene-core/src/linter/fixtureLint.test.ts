@@ -72,6 +72,11 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'three current cameras are the point: each claims the viewport as it enters and the last claim wins (camera_3d.cpp:189-191)',
   },
+  'unit-gpuparticles3d-shader.tscn': {
+    rules: ['gpuparticles3d-missing-process-material'],
+    reason:
+      "the Default emitter has no process material so that Godot's default particles shader runs, and the editor warns about it (gpu_particles_3d.cpp:366-367)",
+  },
   'unit-collision-shapes-2d.tscn': {
     rules: ['collisionshape2d-polygon-shape-limited-editing'],
     reason:
@@ -86,6 +91,11 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     rules: ['bone2d-invalid-parent', 'bone2d-chain-does-not-terminate'],
     reason:
       'the sub-scene whose Bone2D root joins no Skeleton2D on its own; the kite of the bone that instances it reaches this root',
+  },
+  'unit-clip-children-gpu-particles-2d.tscn': {
+    rules: ['gpuparticles2d-missing-process-material'],
+    reason:
+      'the owner must draw no particle while its command keeps the group, and the editor warns about the missing material (gpu_particles_2d.cpp:376-377)',
   },
   'unit-clip-children-nested-inert.tscn': {
     rules: ['canvasitem-ancestor-clips-children'],
