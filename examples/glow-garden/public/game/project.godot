@@ -1,0 +1,19 @@
+; Engine configuration file.
+
+config_version=5
+
+[application]
+
+config/name="Glow Garden"
+run/main_scene="res://level_1.tscn"
+
+[display]
+
+window/size/viewport_width=320
+window/size/viewport_height=180
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+environment/defaults/default_clear_color=Color(0.04, 0.05, 0.09, 1)

@@ -1,0 +1,54 @@
+name: CI image
+description: Name the CI image for this commit, and build and publish it when ghcr.io lacks it.
+
+inputs:
+  token:
+    description: A token that may write packages, to publish the image.
+    required: true
+
+outputs:
+  ref:
+    description: The image reference that container jobs run in.
+    value: ${{ steps.image.outputs.ref }}
+
+runs:
+  using: composite
+  steps:
+    - id: image
+      shell: bash
+      run: node scripts/ci/ciImage.mjs >> "$GITHUB_OUTPUT"
+    - name: Sign in to ghcr.io
+      shell: bash
+      env:
+        TOKEN: ${{ inputs.token }}
+      run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+    - id: registry
+      shell: bash
+      env:
+        REF: ${{ steps.image.outputs.ref }}
+      run: |
+        if ! docker manifest inspect "$REF" > /dev/null; then
+          echo "lacks-image=true" >> "$GITHUB_OUTPUT"
+        fi
+    # A run for a Dependabot pull request publishes too: the job's permissions raise its token,
+    # which is read-only by default. No setting raises the token of a fork's pull request.
+    - name: Refuse to build an image that a fork's token cannot publish
+      if: steps.registry.outputs.lacks-image && github.event.pull_request.head.repo.fork
+      shell: bash
+      env:
+        REF: ${{ steps.image.outputs.ref }}
+      run: |
+        echo "::error::This pull request changes .github/ci-image/Dockerfile or the locked Playwright version, so its jobs need the image $REF, which a fork cannot publish to ghcr.io. A maintainer pushes this branch to the repository itself, where this job publishes the image."
+        exit 1
+    - name: Build and publish the image
+      if: steps.registry.outputs.lacks-image
+      shell: bash
+      env:
+        REF: ${{ steps.image.outputs.ref }}
+        PLAYWRIGHT_VERSION: ${{ steps.image.outputs.playwright-version }}
+      # The label links the package to this repository, which gives the repository's runs access.
+      run: |
+        docker build --build-arg PLAYWRIGHT_VERSION --tag "$REF" \
+          --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+          .github/ci-image
+        docker push "$REF"

@@ -10,6 +10,8 @@ export interface AnimatedSprite2DProperties extends Node2DProperties {
   animation?: string;
   /** Current frame index within the animation (default 0). */
   frame: number;
+  /** Scales the frame rate of every animation. A negative scale plays backwards. */
+  speed_scale: number;
   centered: boolean;
   offset: Vector2;
   flip_h: boolean;
