@@ -40,7 +40,7 @@ const vec3 SCATTERING_SCALE = vec3( 2047.0, 2047.0, 1023.0 );
 const vec3 EMISSION_SCALE = vec3( 511.0, 511.0, 255.0 );
 `;
 
-/** Lights one froxel as `volumetric_fog_process.glsl:300-690` does, area lights from 4.7.2 (ADR-0100). */
+/** Lights one froxel as `volumetric_fog_process.glsl:300-690` does, area lights from 4.7.2 (ADR-0102). */
 export const FOG_LIGHT_FRAGMENT = /* glsl */ `
 #include <common>
 ${SKY_RADIANCE_GLSL}

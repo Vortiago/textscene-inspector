@@ -106,7 +106,7 @@ The lenient parser never rejects a texture property. An unreadable value falls b
 
 - **Approximated** An AtlasTexture's `margin` is not applied, so a trimmed-atlas layout sits off by the margin.
 - **Approximated** An AtlasTexture's `filter_clip` is not applied, so a filtered cell edge can bleed one texel from its neighbour.
-- **Approximated** A NoiseTexture2D over 131,072 pixels draws empty until the worker builds it (ADR-0101, #2328).
+- **Approximated** A NoiseTexture2D over 131,072 pixels draws empty until the worker builds it (ADR-0103, #2328).
 - **Approximated** A VRAM-compressed or lossy image file draws its source texels, without the compression error Godot's import adds.
 - **Approximated** A file with no sidecar reads as a fresh import, not as the editor re-imports a texture it sees in 3D.
 - **Approximated** An imported image keeps its bytes and mip chain in memory after the upload for later readers (decals, crops, flowmaps, context loss), where Godot frees them.

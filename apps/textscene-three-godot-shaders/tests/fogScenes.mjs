@@ -1,4 +1,4 @@
-/** Previewer goldens, not three.js pages: only the previewer lights and integrates the maps (ADR-0100). */
+/** Previewer goldens, not three.js pages: only the previewer lights and integrates the maps (ADR-0102). */
 export const FOG_SCENES = [
   { name: 'fog-shader-density-albedo', kind: 'golden', rows: ['fog.fog.DENSITY', 'fog.fog.ALBEDO'] },
   { name: 'fog-shader-emission', kind: 'golden', rows: ['fog.fog.DENSITY', 'fog.fog.EMISSION'] },

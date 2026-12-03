@@ -28,7 +28,7 @@ mesh = SubResource("QuadMesh_1")
 `;
 }
 
-/** Small enough to build at once (ADR-0101), so only the edit's rebuild needs the worker. */
+/** Small enough to build at once (ADR-0103), so only the edit's rebuild needs the worker. */
 function noiseScene(seed: number): string {
   return quadScene(
     `[sub_resource type="FastNoiseLite" id="Noise_1"]

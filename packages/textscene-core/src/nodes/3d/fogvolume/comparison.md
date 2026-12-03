@@ -9,7 +9,7 @@ renders_as: density, scattering and emission added to the volumetric fog
 
 # FogVolume
 
-A FogVolume adds a local region of fog to the Environment's volumetric fog. A negative-density `FogMaterial` removes fog instead. The previewer runs each volume's fog shader through Godot's `volumetric_fog.glsl` over the froxels its shape covers. It adds the density, albedo and emission the shader writes (ADR-0100). It draws nothing where the Environment's volumetric fog is off.
+A FogVolume adds a local region of fog to the Environment's volumetric fog. A negative-density `FogMaterial` removes fog instead. The previewer runs each volume's fog shader through Godot's `volumetric_fog.glsl` over the froxels its shape covers. It adds the density, albedo and emission the shader writes (ADR-0102). It draws nothing where the Environment's volumetric fog is off.
 
 A `FogMaterial` runs the fog shader Godot generates for it. A `ShaderMaterial` of `shader_type fog` runs its own shader, with its uniforms and textures. A fog shader that reads `TIME` redraws the fog each frame that `TIME` moves, as Godot does.
 
@@ -54,6 +54,6 @@ The lenient parser clamps each negative `size` component to 0, as `set_size` doe
 - **Approximated** A fog shader whose `shader_type` comes from an `#include` or a macro draws the default fog, where Godot runs its fog shader.
 - **Resource gap** An ImageTexture3D saved in a BPTC, ETC, EAC, ASTC or integer format leaves the density even.
 - **Approximated** An imported 3D texture reads its source image, so its density differs slightly from Godot's Lossy or VRAM-compressed copy.
-- **Approximated** A NoiseTexture3D `density_texture` over 65,536 texels adds no fog until the worker builds it (ADR-0101, #2328).
+- **Approximated** A NoiseTexture3D `density_texture` over 65,536 texels adds no fog until the worker builds it (ADR-0103, #2328).
 - **Shader missing** A fog `VisualShader` adds no fog, where Godot runs it.
 - **Approximated** A fog shader that uses a feature the translator does not support draws Godot's default fog and logs a warning, where Godot runs the shader.
