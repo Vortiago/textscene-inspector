@@ -60,7 +60,7 @@ function playAttachments(
   mixer?: MixerTargets
 ) {
   let sampledAt: number | undefined;
-  let returnPass = false;
+  let movedBack = false;
   const tracked: string[] = [];
   const active = new Map<string, NodePatch>();
   const persistent = new Map<string, BonePoses>();
@@ -180,8 +180,8 @@ function playAttachments(
   const projected: PushedClip<BoneTransport> = {
     name: clip.name,
     advanceHeld: advance,
-    sample(time, out, returning) {
-      clip.sample(time, out, returning);
+    sample(time, out, movesBack) {
+      clip.sample(time, out, movesBack);
       if (!out.size) {
         if (sampledAt === undefined) return;
         sampledAt = undefined;
@@ -196,9 +196,9 @@ function playAttachments(
         plan = planFor(frames);
         return;
       }
-      if (time !== sampledAt || returning !== returnPass) {
+      if (time !== sampledAt || movesBack !== movedBack) {
         sampledAt = time;
-        returnPass = returning;
+        movedBack = movesBack;
         if (mixer) plan.relays?.sampleTargets(mixer.read, pending);
         advance();
         // The mixer writes every tracked bone before Skeleton3D emits its deferred update.

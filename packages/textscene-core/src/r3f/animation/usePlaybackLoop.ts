@@ -7,15 +7,26 @@
 import { useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { AnimationAction, AnimationMixer } from 'three';
-import type { PlayState } from '../contexts/AnimationTransportContext';
+import type { PlayState, ReportOptions } from '../contexts/AnimationTransportContext';
 import { useWriteMixerPose } from './useWriteMixerPose';
 import { stepPlayback } from './stepPlayback';
-import { clipTimeOf, seekAction, startAction, startForwardPass, switchLoopForward } from './actionHelpers';
+import { isBackward } from '../../scene/playback/playbackTarget.js';
+import {
+  clipTimeOf,
+  isOnReturnPass,
+  seekAction,
+  standAt,
+  startAction,
+  startForwardPass,
+  switchLoopForward,
+} from './actionHelpers';
 
 export interface PlaybackLoopParams {
   playState: PlayState;
   selectedClip: string | null;
   transportTime: number;
+  /** The transport's `seeks`: a change sets the playhead to `transportTime`. */
+  seeks?: number;
   speedScale?: number;
   mixerRef: MutableRefObject<AnimationMixer | null>;
   actionsRef: MutableRefObject<Map<string, AnimationAction>>;
@@ -32,7 +43,7 @@ export interface PlaybackLoopParams {
    * Reports the playhead to the transport, which throttles it. The loop passes
    * `{ immediate: true }` once on the pause edge, so the paused readout is exact.
    */
-  reportTime: (t: number, options?: { immediate?: boolean }) => void;
+  reportTime: (t: number, options?: ReportOptions) => void;
   /** Restore the authored pose when playback stops. */
   restore: () => void;
 }
@@ -42,14 +53,20 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevClipRef = useRef<string | null>(null);
   const prevTimeRef = useRef<number>(0);
   const prevReconfigureKeyRef = useRef<unknown>(undefined);
+  // From 0, so a playhead set before the mount counts as set on the first frame.
+  const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
+  /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
+  const drawnRef = useRef({ time: 0, isOnReturnPass: false });
 
   const writePose = useWriteMixerPose();
 
   useFrame((_, delta) => {
     const { playState, selectedClip, transportTime, mixerRef, actionsRef } = params;
     const speedScale = params.speedScale ?? 1;
+    // The sign rides on the action, so a pushed discrete track reads which way the clip runs.
+    const timeScale = isBackward(speedScale) ? -1 : 1;
     const mixer = mixerRef.current;
     if (!mixer) return;
     // A rebuilt mixer, such as one that bound a late target, holds fresh actions at time 0 with
@@ -73,6 +90,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     }
     prevReconfigureKeyRef.current = params.reconfigureKey;
 
+    const isPlayheadSet = (params.seeks ?? 0) !== prevSeeksRef.current;
+    prevSeeksRef.current = params.seeks ?? 0;
     const step = stepPlayback({
       prevState: prevStateRef.current,
       state: playState,
@@ -81,6 +100,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       transportTime,
       liveTime: action ? clipTimeOf(action) : null,
       clipChanged,
+      isPlayheadSet,
     });
 
     if (step.flushTime && action !== null) {
@@ -95,19 +115,29 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
 
     switch (step.command) {
       case 'ensure-playing': {
-        if (action && step.resume) startForwardPass(action);
-        if (action && !action.isRunning()) {
-          startAction(action);
-          if (mixerRebuilt) action.time = transportTime;
+        // A call that sets the playhead starts the play from the transport's time.
+        if (action && step.resume) {
+          startForwardPass(action);
+          if (isPlayheadSet) seekAction(action, transportTime, { timeScale });
         }
-        update(delta * speedScale);
-        if (action) params.reportTime(clipTimeOf(action));
+        if (action && !action.isRunning()) {
+          startAction(action, { timeScale });
+          // The drawn time, not the transport's: a running game's transport holds its last seek.
+          if (mixerRebuilt && !isPlayheadSet && !clipChanged) standAt(action, drawnRef.current);
+        }
+        if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
+        update(delta * Math.abs(speedScale));
+        if (action) {
+          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
+          params.reportTime(drawnRef.current.time, { isOnReturnPass: drawnRef.current.isOnReturnPass });
+        }
         break;
       }
       case 'seek': {
         if (action) {
-          seekAction(action, transportTime);
+          seekAction(action, transportTime, { timeScale });
           update(0);
+          drawnRef.current = { time: transportTime, isOnReturnPass: false };
         }
         break;
       }

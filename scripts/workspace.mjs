@@ -7,8 +7,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './repoRoot.mjs';
 
-/** The folders that `packages/*` and `apps/*` in `pnpm-workspace.yaml` name. */
-const WORKSPACE_FOLDERS = ['packages', 'apps'];
+/** The folders that the globs of `pnpm-workspace.yaml` name. */
+const WORKSPACE_FOLDERS = ['packages', 'apps', 'examples'];
 
 /**
  * Every directory one level under a workspace folder that holds a `package.json`, as an absolute

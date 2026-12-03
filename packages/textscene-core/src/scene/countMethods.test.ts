@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
-import type { CallResult } from './nodeMethods';
+import type { CallResult } from './portedMethod';
 
 // The TileMapLayer's fourth cell repeats (2, 0), and layer_0's third cell repeats (2, 0).
 const COUNTS = `[gd_scene format=3]

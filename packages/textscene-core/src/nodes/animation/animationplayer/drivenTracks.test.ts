@@ -111,6 +111,13 @@ describe('splitTracks', () => {
     expect(values[0]!.sample(2.5, false)).toEqual([1, 1, 1, 0.5]);
   });
 
+  it('pushes a self_modulate track as it pushes a modulate track', () => {
+    const [tint] = splitTracks(clip(FADE({ property: 'self_modulate' })), SCENE).values;
+
+    expect(tint!.key).toBe('Root/Decal:self_modulate');
+    expect(tint!.sample(2.5, false)).toEqual([1, 1, 1, 0.5]);
+  });
+
   it('holds the endpoint keys before the start and after the end of a value track', () => {
     const [fade] = splitTracks(clip(FADE()), SCENE).values;
 
