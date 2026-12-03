@@ -26,7 +26,12 @@ export function applyDeclaredPose(object: Object3D, pose: MountedPose) {
   let basisKeyed = false;
   if (owners) for (const held of owners.values()) basisKeyed ||= !held.channels.positionOnly;
   pose.file(object, undefined, basisKeyed);
-  if (owners) for (const held of owners.values()) held.channels.copy(held.values, object);
+  if (owners)
+    for (const { channels, values } of owners.values()) {
+      if (channels.eulerKeyed && object.rotation.order !== values.rotation.order)
+        object.rotation.reorder(values.rotation.order);
+      channels.copy(values, object);
+    }
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */

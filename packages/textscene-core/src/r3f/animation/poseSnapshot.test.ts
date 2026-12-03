@@ -113,3 +113,24 @@ it('releasing one mixer preserves the other mixer’s held channels after a file
   expect(object.position.x).toBe(12);
   expect(object.quaternion.w).toBe(1);
 });
+
+it('keeps the Euler order of a held rotation when another mixer restores an earlier snapshot', () => {
+  const object = new THREE.Object3D();
+  publishDeclaredPose(object, (target) => target.quaternion.identity());
+  const snapshot = snapshotPose([object]);
+  object.rotation.reorder('YXZ');
+  const tracks = ['x', 'y'].map(
+    (axis) => new THREE.NumberKeyframeTrack(`Root.rotation[${axis}]`, [0], [Math.PI / 2])
+  );
+  const mixer = new THREE.AnimationMixer(object);
+  const clip = bindClip(new THREE.AnimationClip('turn', 1, tracks), new Map([['Root', object]]));
+  const action = mixer.clipAction(clip);
+  const report = declaredWrites(new Map([['turn', action]]))!;
+  action.play();
+  mixer.update(0);
+  report();
+
+  restoreSnapshot(snapshot);
+
+  expect(new THREE.Vector3(0, 0, 1).applyQuaternion(object.quaternion).y).toBeCloseTo(-1);
+});
