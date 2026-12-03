@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { CURVE_3D, tessellateCurve3D } from './decode';
-import { decodedCurve } from '../shared/curveKind.testkit';
+import { decodedResource } from '../../reading/decodedResource.testkit';
 import { MAX_PADDED_POINTS } from '../shared/pointCount';
 
 /** The control points a Curve3D sub-resource with this body decodes to. */
 function decode(data: Record<string, string>) {
-  return decodedCurve(CURVE_3D, data);
+  return decodedResource(CURVE_3D, data)!.points;
 }
 
 /** A Curve3D body whose `_data` holds `points` as written and `tilts`, plus any other properties. */
@@ -28,6 +28,32 @@ const ORIGIN_POINT = {
 };
 
 describe('the Curve3D body CURVE_3D decodes', () => {
+  it.each([
+    ['PackedFloat64Array(0,0.7)', 0.7],
+    ['[0,0.7]', 0.7],
+    ['Array[float]([0,0.7])', 0.7],
+    ['Array[int]([0,0.7])', 0],
+    ['Array[bool]([0,0.7])', 1],
+    ['PackedInt64Array(0, 1)', 1],
+    ['PackedByteArray(0,1)', 1],
+    ['PackedStringArray("0","0.7")', 0.7],
+  ] as const)('loads tilt from %s', (tilts, expected) => {
+    const curve = decodedResource(
+      CURVE_3D,
+      body('PackedVector3Array(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,3)', {}, tilts)
+    )!;
+    expect(curve.tilts).toEqual([0, Math.fround(expected)]);
+  });
+
+  it('drops surplus tilts before padding the point count', () => {
+    const curve = decodedResource(
+      CURVE_3D,
+      body('PackedVector3Array(0,0,0,0,0,0,0,0,0)', { point_count: '3' }, 'PackedFloat32Array(0.5,2)')
+    )!;
+    expect(curve.tilts).toEqual([0.5]);
+    expect(curve.points).toHaveLength(3);
+  });
+
   it('reads a straight path (zero tangents, 9 floats/point: in/out/pos)', () => {
     // in.xyz, out.xyz, pos.xyz per point.
     const points = pointsOf('PackedVector3Array(0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 10,0,0)');

@@ -77,12 +77,25 @@ const isDigit = (c: string) => c >= '0' && c <= '9';
 const isHexDigit = (c: string) => isDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 const isIdentifierStart = (c: string) => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_';
 
-/** The int64 a `String::to_int` reads, clamped at the ends as Godot's overflow check returns them. */
-function int64Of(text: string): number {
-  const value = BigInt(text);
-  const max = 2n ** 63n - 1n;
-  const min = -(2n ** 63n);
-  return Number(value > max ? max : value < min ? min : value);
+const INT64_MAX = 2n ** 63n - 1n;
+const INT64_MIN = -(2n ** 63n);
+const INT64_MAX_TENTH = INT64_MAX / 10n;
+const INT64_SAFE_DIGITS = 18;
+
+/**
+ * variant_parser.cpp:487-490, ustring.cpp:2653-2669
+ * @canonical The signed 64-bit value of an integer token
+ */
+export function integerToken64(text: string): bigint {
+  const negative = text[0] === '-';
+  const digitStart = negative || text[0] === '+' ? 1 : 0;
+  if (text.length - digitStart <= INT64_SAFE_DIGITS) return BigInt(text);
+  let value = 0n;
+  for (let i = digitStart; i < text.length; i++) {
+    if (value > INT64_MAX_TENTH) return negative ? INT64_MIN : INT64_MAX;
+    value = BigInt.asIntN(64, value * 10n + BigInt(text[i]!));
+  }
+  return negative ? BigInt.asIntN(64, -value) : value;
 }
 
 /**
@@ -376,7 +389,11 @@ export class Tokens {
       c = this.char();
     }
     this.unread(c);
-    return { kind: 'number', value: isFloat ? Number.parseFloat(text) : int64Of(text), isFloat };
+    return {
+      kind: 'number',
+      value: isFloat ? Number.parseFloat(text) : Number(integerToken64(text)),
+      isFloat,
+    };
   }
 
   // `saved` holds no NUL (variant_parser.cpp:166), so a NUL that ends a word or a number is dropped.

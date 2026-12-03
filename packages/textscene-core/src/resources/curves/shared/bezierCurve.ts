@@ -1,10 +1,3 @@
-/**
- * Curve2D and Curve3D control points from a resource body, as Godot loads them: `_data`
- * through `_set_data`, then `point_count` through `set_point_count`, the order Godot's
- * writer emits them in. The two curves differ only in their {@link BezierCurveReader}.
- * No THREE.
- */
-
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import type { ResourceKind } from '../../reading';
 import { readBezierData, type BezierDataFormat } from './bezierData';
@@ -34,17 +27,22 @@ export function bezierCurveKind<P>(reader: BezierCurveReader<P>): ResourceKind<P
   };
 }
 
-/**
- * The control points of a Curve2D or Curve3D body. A `_data` that `_set_data` refuses,
- * or that does not parse, loads no points.
- */
+/** Refused Curve2D `_data` contributes no points before `point_count` resizes the array. */
 function decodeBezierCurve<P>(data: Readonly<Record<string, string>>, reader: BezierCurveReader<P>): P[] {
-  const points = readControlPoints(data._data, reader);
-  const count = data.point_count === undefined ? null : slotInt(data.point_count);
-  return count === null ? points : resizeBezierPoints(points, count, reader.origin);
+  return resizeLoadedBezierPoints(readControlPoints(data._data, reader), data.point_count, reader.origin);
 }
 
-function readControlPoints<P>(value: string | undefined, reader: BezierCurveReader<P>): P[] {
+/** Both curve decoders apply `point_count` after `_data`, in the order Godot writes them. */
+export function resizeLoadedBezierPoints<P>(
+  points: P[],
+  countText: string | undefined,
+  origin: () => P
+): P[] {
+  const count = countText === undefined ? null : slotInt(countText);
+  return count === null ? points : resizeBezierPoints(points, count, origin);
+}
+
+export function readControlPoints<P>(value: string | undefined, reader: BezierCurveReader<P>): P[] {
   if (value === undefined) return [];
   const read = readBezierData(value, reader.format);
   if (read.refusal !== null) return [];

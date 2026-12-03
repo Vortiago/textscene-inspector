@@ -265,14 +265,14 @@ export const SCENARIOS = [
   },
   {
     name: 'uploads',
-    title: `upload scenarios: file input, drop and repeated drop over ${FIXTURE_3D}`,
-    seconds: 40,
+    title: `upload scenarios: file input, drop, repeated drop and a headerless scene over ${FIXTURE_3D}`,
+    seconds: 50,
     run: (browser, baseUrl) => runUploadScenarios(browser, baseUrl, FIXTURE_3D),
     check: checkUploadScenarios,
-    measure: ({ fileInput, drop, repeatedDrop }) =>
+    measure: ({ fileInput, drop, repeatedDrop, headerless }) =>
       `uploads  file-input ink=${fileInput.ink?.inkPixels} drop ink=${drop.ink?.inkPixels} ` +
       `scene-only drop ink=${repeatedDrop.sceneOnly.ink?.inkPixels} ` +
-      `texture drop ink=${repeatedDrop.filled.ink?.inkPixels}`,
+      `texture drop ink=${repeatedDrop.filled.ink?.inkPixels} headerless ink=${headerless.ink?.inkPixels}`,
   },
   {
     name: 'camera preview',

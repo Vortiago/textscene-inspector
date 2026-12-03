@@ -34,7 +34,7 @@ const SWITCH_TARGET = flattenLeaves(buildFixtureTree(fixtures)).find(
 ) as SceneLeaf;
 
 /** Default fixture resolves with the stub; the switch target succeeds or fails per test. */
-function mockFetch(target: 'ok' | 'fail') {
+function mockFetch(target: 'ok' | 'fail', initialText = STUB_TSCN) {
   globalThis.fetch = vi.fn().mockImplementation((url: unknown) => {
     if (String(url).endsWith(`/${SWITCH_TARGET.file}`)) {
       return target === 'ok'
@@ -46,7 +46,7 @@ function mockFetch(target: 'ok' | 'fail') {
     }
     return Promise.resolve({
       ok: true,
-      text: () => Promise.resolve(STUB_TSCN),
+      text: () => Promise.resolve(initialText),
     } as unknown as Response);
   }) as unknown as typeof fetch;
 }
@@ -108,6 +108,21 @@ afterEach(() => {
 });
 
 describe('fixture fetch failure — pane clears, render holds, banner shows', () => {
+  it('shows only the fetch failure when the first scene never arrived', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      statusText: 'Not Found',
+    } as Response);
+    render(<R3FApp />);
+
+    await screen.findByText('Failed to load fixture: Not Found');
+    fireEvent.click(screen.getByRole('tab', { name: 'Resources' }));
+    await settlePastDebounce();
+
+    expect(screen.queryByTestId('scene-load-banner')).toBeNull();
+    expect(screen.queryByTestId('problem-badge')).toBeNull();
+  });
+
   it('shows the load-error banner and holds the previous render when a switch fetch fails', async () => {
     mockFetch('fail');
     render(<R3FApp />);
@@ -122,6 +137,30 @@ describe('fixture fetch failure — pane clears, render holds, banner shows', ()
     expect(paneTextarea().value).toBe('');
     // but the previous render holds.
     expect(screen.queryByText('StubRoot')).toBeTruthy();
+  });
+
+  it('keeps old diagnostics hidden before linting the recovered fixture', async () => {
+    mockFetch('fail', `${STUB_TSCN}visible = maybe\n`);
+    render(<R3FApp />);
+    await waitForScene();
+    expect((await screen.findByTestId('problem-badge')).textContent).toBe('✖ 1');
+
+    await switchToTarget();
+    await screen.findByText('Failed to load fixture: Not Found');
+    await settlePastDebounce();
+    expect(screen.queryByText('StubRoot')).toBeTruthy();
+    expect(screen.queryByTestId('problem-badge')).toBeNull();
+
+    mockFetch('ok');
+    try {
+      await switchToTarget(() => vi.useFakeTimers());
+      await act(async () => {});
+
+      expect(paneTextarea().value).toBe(SWITCHED_TSCN);
+      expect(screen.queryByTestId('problem-badge')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

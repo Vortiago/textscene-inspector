@@ -33,9 +33,10 @@ const notTesting = (name) => name !== 'testing';
 
 /** Every tree whose edits must reach `dist/`, with what counts as an input. */
 const BUNDLED_TREES = [
-  // The app bundles core and the previewer from `dist/`, so an edit needs their build and the app's.
+  // The app bundles workspace dependencies from `dist/`, so an edit needs their build and the app's.
   { dir: 'packages/textscene-core/src', keep: isBundled, enterDir: notTesting },
   { dir: 'packages/textscene-previewer/src', keep: isBundled, enterDir: notTesting },
+  { dir: 'packages/textscene-utils/src', keep: isBundled, enterDir: notTesting },
   { dir: 'apps/textscene-web/src', keep: isBundled, enterDir: notTesting },
   // `copy-fixtures` stages `scenes/` into `public/fixtures/` at `prebuild`. After an unbuilt edit
   // the deep link still resolves, so the old scene passes and `--update` commits it. `public/` is

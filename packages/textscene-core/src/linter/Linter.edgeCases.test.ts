@@ -16,22 +16,15 @@ describe('Linter', () => {
   });
 
   describe('Edge Cases', () => {
-    it('should handle empty content', () => {
-      const content = '';
-
+    it.each(['', '; Just comments\n; Nothing else\n'])('reports one error for tagless text %j', (content) => {
       const diagnostics = linter.lint(content);
 
-      expect(diagnostics).toHaveLength(0);
-    });
-
-    it('should handle content with only comments', () => {
-      const content = `; Just comments
-; Nothing to lint
-`;
-
-      const diagnostics = linter.lint(content);
-
-      expect(diagnostics).toHaveLength(0);
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({
+        message: 'Invalid file header: the file ends before it',
+        location: { line: 1, column: 1 },
+      });
+      expect(diagnostics[0]).toBeAtTier('error');
     });
 
     it('should handle scene with no nodes', () => {
