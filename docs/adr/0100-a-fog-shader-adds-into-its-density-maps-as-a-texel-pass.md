@@ -17,13 +17,13 @@ WebGL 2 has no compute shader, no image and no atomic. A fragment writes only it
 - `r32ui` images that the stage touches at one address share one `RGBA32UI` texture as lanes, so one draw writes the three maps.
 - A 3D image that only the stage reads lives in a 2D atlas of its layers, so one draw covers every layer of a dispatch. The atlas has `ceil(sqrt(depth))` layers in a row.
 - A fragment whose invocation lies outside the dispatch, rounded up to whole groups of 4 as `compute_list_dispatch_threads` rounds, keeps its texel.
-- A pass that loads or adds into its images reads a copy. `FogDensityMaps` draws each volume from one of two targets into the other, then swaps them.
+- A pass that loads or adds into its images reads a copy. `FogDensityMaps` keeps two targets that hold the same texels. A volume draws only the tiles of its own froxels into one, reading the other, and then copies those tiles back.
 - A FogMaterial runs the shader text Godot generates for it (`fog_material.cpp:146`). Any other material, and a fog shader the translator refuses, runs Godot's default fog shader (`fog.cpp:265`, `fog.cpp:674-684`).
 - The previewer keeps its own light, filter and integrate GLSL in `r3f/fog/volumetricFogShaders.ts`. It reads the maps in place of the FogVolumes it summed before. Its rows count from the bottom, so it flips the maps' rows.
 
 ## Consequences
 
 - One shader path fills a FogVolume, for a FogMaterial, a fog shader and the default alike. The previewer has no second density path.
-- Each volume costs one full-atlas draw each frame that the fog redraws, where the light pass summed every volume inline before.
-- A fog shader that reads `TIME` redraws the fog every frame, as Godot does (`fog.cpp:788`).
+- Each volume costs one draw over its own froxels and one copy of them each frame that the fog redraws. An orbit over `unit-fog-volume.tscn` takes the same frame time as summing the volume inline in the light pass did (`fog-volume-orbit` in `scripts/perf/budgets.json`).
+- A fog shader that reads `TIME` redraws the fog each frame that `TIME` moves (`fog.cpp:788`). A stopped clock lets the fog settle.
 - The light pass is not Godot's process template. It lights one froxel as `volumetric_fog_process.glsl:300-690` does, and it scatters an AreaLight3D's light as Godot 4.7.2 does, which 4.6.3's template cannot. The process template moves into the package after #1455 ports the omni and spot light data it reads.
