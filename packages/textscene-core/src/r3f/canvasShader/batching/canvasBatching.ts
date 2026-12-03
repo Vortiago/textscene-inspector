@@ -54,6 +54,8 @@ function handToFirst(batch: JoinedBatch, first: THREE.Object3D): void {
   const member = first as MemberMesh;
   if (ownGeometries.has(member)) return;
   ownGeometries.set(member, member.geometry);
+  // A CanvasGroup measures each item by its geometry's box, and the other members keep their own.
+  batch.geometry.boundingBox = member.geometry.boundingBox;
   member.geometry = batch.geometry;
 }
 

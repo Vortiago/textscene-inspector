@@ -8,6 +8,7 @@ import { batchRecordsOf, WHITE } from '../../../shaders/canvas/canvasInstance';
 import { createCanvasFrameSteps, runCanvasFrame } from '../../world2D/canvasFrameSequence';
 import { joinBatches } from './canvasBatching';
 import type { BatchMember } from './batchMember';
+import { drawableLocalBox, type Drawable } from '../../drawable';
 
 const sprite = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 const NO_MATERIAL = {};
@@ -86,6 +87,21 @@ describe('joinBatches', () => {
     render(members.map(({ object }) => object));
 
     expect(members[0]!.object.geometry).toBe(own);
+  });
+
+  it('keeps the box of the first member while it draws its batch, which a CanvasGroup measures', () => {
+    const { gl, render } = fakeRenderer();
+    const members = [memberOf(), memberOf()];
+    members.forEach((member) => joinBatches(gl, member));
+    const first = members[0]!.object;
+    first.geometry.boundingBox = new THREE.Box3(new THREE.Vector3(1, 2, 0), new THREE.Vector3(3, 4, 0));
+    const objects = members.map(({ object }) => object);
+    render(objects);
+    let measured: THREE.Box3 | null = null;
+
+    render(objects, () => (measured = drawableLocalBox(first as Drawable).clone()));
+
+    expect(measured).toEqual(first.geometry.boundingBox);
   });
 
   it("draws the first member's records alone when its run breaks, as three uploaded the batch for it", () => {

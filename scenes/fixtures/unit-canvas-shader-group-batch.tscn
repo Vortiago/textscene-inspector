@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+; The variables: two shaded Sprite2D far apart in one CanvasGroup, with the same material and texture, so
+; they draw as one batch. The group fits its buffer to the boxes of its items, the batch's first member
+; included. No other golden puts a batch of shaded items in a CanvasGroup.
+
+[ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
+
+[sub_resource type="Shader" id="Shader_mix"]
+code = "shader_type canvas_item;
+
+void fragment() {
+	COLOR = mix(texture(TEXTURE, UV), vec4(UV, 0.5, 1.0), 0.5) * COLOR;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mix"]
+shader = SubResource("Shader_mix")
+
+[node name="Root" type="Node2D"]
+
+[node name="Group" type="CanvasGroup" parent="."]
+
+[node name="Left" type="Sprite2D" parent="Group"]
+material = SubResource("ShaderMaterial_mix")
+position = Vector2(200, 200)
+texture = ExtResource("1_marker")
+
+[node name="Right" type="Sprite2D" parent="Group"]
+material = SubResource("ShaderMaterial_mix")
+position = Vector2(900, 450)
+texture = ExtResource("1_marker")
