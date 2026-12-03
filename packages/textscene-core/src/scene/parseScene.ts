@@ -18,40 +18,46 @@ export interface ParseResult {
 }
 
 export function parseTscnContent(content: string, file?: string, provider?: ResourceProvider): ParseResult {
+  return parseSceneSource(content, file, provider);
+}
+
+/** Keeps a file graph for a refused source that has no graph to draw. */
+export function parseSceneSource(
+  content: string | null,
+  file?: string,
+  provider?: ResourceProvider,
+  keepFileGraph?: (graph: SceneGraph) => void
+): ParseResult {
+  if (content === null) return { sceneGraph: null, error: null };
   const rootScenePath = file ?? DEFAULT_ROOT_SCENE_PATH;
   // A .glb/.gltf is not TSCN text, so one GLBSceneRoot stands in and fetches the bytes itself.
   if (isGltfPath(rootScenePath)) {
-    return toParseResult(rootScenePath, synthesiseGLBScene(rootScenePath));
+    return { sceneGraph: graphOf(rootScenePath, synthesiseGLBScene(rootScenePath)), error: null };
   }
-  if (!content) {
-    return { sceneGraph: null, error: null };
-  }
+  if (!content && !keepFileGraph) return { sceneGraph: null, error: null };
   try {
     const parser = new TscnParser();
     const tscnScene = parser.parse(content);
 
-    // Text the lenient parser salvages to zero nodes is a broken file, not "No nodes to display".
-    if (tscnScene.nodes.length === 0 && content.trim().length > 0) {
-      return {
-        sceneGraph: null,
-        error: 'Parser could not extract any nodes from the content. The file may be malformed.',
-      };
-    }
+    const error =
+      tscnScene.nodes.length === 0 && content.trim().length > 0
+        ? 'Parser could not extract any nodes from the content. The file may be malformed.'
+        : null;
+    const draws = content.length > 0 && error === null;
+    if (!draws && !(keepFileGraph && tscnScene.headingStop)) return { sceneGraph: null, error };
 
     const scene =
       file !== undefined && (provider?.resolveDeclaredPath || file.startsWith(RES_SCHEME))
         ? resolveSceneResourcePaths(tscnScene, file, provider)
         : tscnScene;
-    return toParseResult(rootScenePath, scene);
+    const sceneGraph = graphOf(rootScenePath, scene);
+    if (!draws) keepFileGraph?.(sceneGraph);
+    return { sceneGraph: draws ? sceneGraph : null, error };
   } catch (err) {
-    return {
-      sceneGraph: null,
-      error: err instanceof Error ? err.message : String(err),
-    };
+    return { sceneGraph: null, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-function toParseResult(rootScenePath: string, tscnScene: TscnScene): ParseResult {
-  const parsedScene = tscnSceneToParsedScene(rootScenePath, tscnScene);
-  return { sceneGraph: buildSceneGraph(parsedScene), error: null };
+function graphOf(rootScenePath: string, tscnScene: TscnScene): SceneGraph {
+  return buildSceneGraph(tscnSceneToParsedScene(rootScenePath, tscnScene));
 }

@@ -2,10 +2,14 @@ import { useLayoutEffect, useState } from 'react';
 import { openScene, type ResourceProvider, type Scene } from '@textscene/renderer';
 
 /** The previewer's scene, one per provider and path. Null until the effect that disposes it opens it. */
-export function useScene(source: string, provider: ResourceProvider, rootScenePath: string): Scene | null {
+export function useScene(
+  source: string | null,
+  provider: ResourceProvider,
+  rootScenePath: string
+): Scene | null {
   const [scene, setScene] = useState<Scene | null>(null);
   useLayoutEffect(() => {
-    const opened = openScene({ source: '', provider, rootScenePath });
+    const opened = openScene({ source: null, provider, rootScenePath });
     setScene(opened);
     return () => opened.dispose();
   }, [provider, rootScenePath]);

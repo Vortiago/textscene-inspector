@@ -8,6 +8,7 @@
 import { isTokenGap } from './tokenGap.js';
 import { decodeStringBody } from './stringBody.js';
 import { STRING_BODY_SOURCE, stringLiteral } from '../string/string.js';
+import { readVariant } from './strToVar.js';
 
 const WS = '\\s*';
 
@@ -261,6 +262,20 @@ export function valueReadsAt(text: string): ValueReadAt[] {
   return [...refReads, ...literalReads]
     .sort((a, b) => a.start - b.start)
     .map(({ read, printedAt }) => ({ read, printedAt }));
+}
+
+/**
+ * resource_format_text.cpp:1131
+ * @canonical Resource path reads in a header value
+ */
+export function headerResourceReadsAt(text: string): ValueReadAt[] {
+  const reads: ValueReadAt[] = [];
+  readVariant(text, {
+    onResourcePath: ({ path, uid }, printedAt) => {
+      reads.push({ read: { kind: 'Resource', path, uid: uid ?? '' }, printedAt });
+    },
+  });
+  return reads;
 }
 
 /** The offset of the first token after the `(` of the call at `start`, as `get_token` skips `<= 32`. */

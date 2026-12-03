@@ -5,6 +5,7 @@
  */
 
 import type { TscnNode } from '../../../parser/types.js';
+import { isTopLevelItem } from '../../../r3f/canvasPaintOrder.js';
 import { parentPathOf } from '../../../utils/nodePath.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { nodesOnTheWayTo } from '../../../r3f/liveGlobalTransform.js';
@@ -41,7 +42,7 @@ export interface Push {
 interface SpaceReader<T> {
   local(path: string): T | null;
   global(path: string): T | null;
-  localFromGlobal(global: T, parentPath: string | null): T | null;
+  localFromGlobal(global: T, path: string): T | null;
 }
 
 /** The transform maths of one space, which a push composes the same way in both. */
@@ -64,8 +65,7 @@ function reader3D(tree: LiveTree, posed: PatchLookup): SpaceReader<Transform3D> 
   return {
     local: (path) => localTransform3D(chainTo(path).get(path)!),
     global: (path) => globalTransform3D(path, chainTo(path)),
-    localFromGlobal: (global, parentPath) =>
-      localFromGlobal3D(global, parentPath, parentPath ? chainTo(parentPath) : new Map()),
+    localFromGlobal: (global, path) => localFromGlobal3D(global, path, chainTo(path)),
   };
 }
 
@@ -77,9 +77,10 @@ function reader2D(tree: LiveTree, posed: PatchLookup): SpaceReader<Transform2DCo
   return {
     local: (path) => localTransform2D(chainTo(path).get(path)!, posed.get(path) as Node2DPose | undefined),
     global,
-    localFromGlobal: (target, parentPath) => {
+    localFromGlobal: (target, path) => {
+      const parentPath = parentPathOf(path);
       const parentGlobal = parentPath ? global(parentPath) : TRANSFORM2D_IDENTITY;
-      // The local transform that puts a node under `parentPath` at `target` (`node_2d.cpp:384-392`).
+      // Convert the target world transform into the parent space (`node_2d.cpp:384-392`).
       return parentGlobal && multiplyTransform2D(affineInverseTransform2D(parentGlobal), target);
     },
   };
@@ -137,15 +138,17 @@ function newTargetLocal<T>(
   if (relayGlobal === null) return null;
   const targetGlobal = every ? relayGlobal : reads.global(target.path);
   const global = every ? relayGlobal : targetGlobal && math.compose(targetGlobal, relayGlobal, flags);
-  return global && reads.localFromGlobal(global, parentPathOf(target.path));
+  return global && reads.localFromGlobal(global, target.path);
 }
 
-/** The local transform that puts a node under `parentPath` at `global` (`node_3d.cpp:413-420`). */
+/** Convert a world transform into the node’s effective parent space (`node_3d.cpp:413-420`). */
 export function localFromGlobal3D(
   global: Transform3D,
-  parentPath: string | null,
+  path: string,
   chain: Map<string, TscnNode>
 ): Transform3D {
+  if (isTopLevelItem(chain.get(path)!)) return global;
+  const parentPath = parentPathOf(path);
   const parentGlobal = parentPath ? globalTransform3D(parentPath, chain) : identityTransform3D();
   return relativeTransform3D(global, parentGlobal);
 }

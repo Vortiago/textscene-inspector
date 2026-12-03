@@ -20,7 +20,17 @@ current skeleton (`bone_attachment_3d.cpp:117-119,178-214`). Turning off `overri
 resets that bone to its local rest (`skeleton_3d.cpp:908-914`).
 
 The previewer seats the node on the bone pose over the live scene tree, after the modifiers and
-the bone poses a clip writes. The boxes of the fixture ride the swung-aside ribbon. An unbound attachment keeps its own transform.
+the bone poses a clip writes. The scene API reads the seated local transform unless a relay writes it.
+An unbound attachment keeps its own transform.
+
+An external attachment can bind before its skeleton enters the tree. Each skeleton signals after
+its children enter. A listener uses its skeleton's position when it receives the signal
+(`bone_attachment_3d.cpp:299-311`, `skeleton_3d.cpp:296-301,347`). A modifier that copies a node
+reads the position its attachment has at that update. Instance setters can leave the listener on
+its earlier skeleton. On playback, that signal reads the current bone of the addressed skeleton
+(`bone_attachment_3d.cpp:242-263,294-311`). When several tracks update those skeletons, the mixer
+writes all bone tracks before the skeletons signal. A modifier or external rider that reads the
+retargeted attachment sees the position it has when its own skeleton signals.
 
 With `override_pose` on, the attachment writes its transform to the bone. An external attachment first
 converts its global transform to skeleton space (`bone_attachment_3d.cpp:155-176`). The default paused
@@ -68,8 +78,6 @@ tree. Only strict still format-checks the lot, so a bad value here is an error r
 substitution.
 
 ## Known limitations
-
-- A passive rider on a skeleton with no override can report its authored transform in the scene API ([#2237](https://github.com/Vortiago/textscene-inspector/issues/2237)).
 
 - Riders can differ when Godot continues processing a modifier chain on a skeleton configured to run while paused ([#2234](https://github.com/Vortiago/textscene-inspector/issues/2234)).
 

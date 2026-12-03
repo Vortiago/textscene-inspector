@@ -16,6 +16,10 @@ Godot must be on the path. The oracle measures the rows of `packages/textscene-c
 
 `headerLeadSweep.mjs <folder>` writes 26 cases into a new or empty folder: a scene and a resource, each with one kind of text before its header, such as a BOM, a body line or a comment. `headerLeads.test.ts` holds Godot's result for each case.
 
+`firstTagSweep.mjs <folder>` writes test files into a new or empty folder. The cases vary the first tag's name, format and resource reference. They also vary the text after the first tag. Some files have no tag. Others start with a tag that spans several lines.
+
+`firstTag.test.ts` holds Godot's results for selected cases. The oracle copies `real.gd` into the project for Godot to read.
+
 `blankLineSweep.mjs <folder>` writes 32 cases into a new or empty folder: a tab or the code 1, 8 or 31 at eight places. Godot skips each one, and `blankLines.test.ts` holds that result. The places are:
 
 - after a heading's `]`

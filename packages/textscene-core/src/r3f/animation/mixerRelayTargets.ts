@@ -3,48 +3,25 @@ import { storedTransform3D, type Transform3D } from '../../godot/math/transform3
 import { storedVector3 } from '../../godot/math/real.js';
 import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
+import { declaredPoses } from './declaredPose.js';
+import { transformChannels } from './transformChannels.js';
 import { splitTrackName } from './trackTargets.js';
-
-/** Copies the selected action's actual output, including blended tracks sharing a binding. */
-function channels(properties: Set<string>) {
-  const copy: ((from: Object3D, to: Object3D) => void)[] = [];
-  for (const property of ['position', 'scale', 'rotation'] as const) {
-    if (property === 'rotation' && properties.has('.quaternion')) {
-      copy.push((from, to) => to.quaternion.copy(from.quaternion));
-    } else if (property !== 'rotation' && properties.has('.' + property)) {
-      copy.push((from, to) => to[property].copy(from[property]));
-    } else {
-      for (const axis of ['x', 'y', 'z'] as const) {
-        if (properties.has('.' + property + '[' + axis + ']'))
-          copy.push((from, to) => {
-            to[property][axis] = from[property][axis];
-          });
-      }
-    }
-  }
-  return {
-    positionOnly: [...properties].every((property) => property.startsWith('.position')),
-    copy(from: Object3D, to: Object3D) {
-      for (const part of copy) part(from, to);
-    },
-  };
-}
 
 /** Keeps the mixer and drawn locals of targets shared by a carried relay and the selected clip. */
 export function mixerRelayTargets() {
   let scratch: Object3D | undefined;
   type Target = {
     object: Object3D;
-    channels: ReturnType<typeof channels>;
+    channels: ReturnType<typeof transformChannels>;
     clean: Object3D;
-    shown: Object3D;
+    shown?: Object3D;
     sampled: boolean;
     presented: boolean;
   };
   let action: AnimationAction | undefined;
   let paths: ReadonlySet<string> | null = null;
   let selected = new Map<string, Target>();
-  const read = (target: Target | undefined, local: Transform3D) => {
+  const read = (target: Target | undefined, local: Transform3D, spatial = false) => {
     if (!target?.sampled) return;
     scratch ??= new Object3D();
     if (target.channels.positionOnly) {
@@ -53,7 +30,10 @@ export function mixerRelayTargets() {
       return { ...local, origin: storedVector3(scratch.position) };
     }
     scratch.rotation.order = 'XYZ';
-    applyNodeTransform(scratch, decomposeForR3F(local));
+    // An ordinary carried spatial input has no relay writer. Keep its declared signed channels.
+    const declared = declaredPoses.get(target.object);
+    if (declared) declared.file(scratch, spatial ? undefined : local, true);
+    else applyNodeTransform(scratch, decomposeForR3F(local));
     scratch.rotation.reorder(target.object.rotation.order);
     target.channels.copy(target.clean, scratch);
     scratch.updateMatrix();
@@ -61,10 +41,11 @@ export function mixerRelayTargets() {
   };
 
   return {
-    read: (path: string, base: Transform3D) => read(selected.get(path), base),
+    read: (path: string, base: Transform3D, spatial?: boolean) => read(selected.get(path), base, spatial),
     present(path: string) {
       const target = selected.get(path);
       if (!target) return;
+      target.shown ??= new Object3D();
       target.presented = true;
       return (base: Transform3D) => {
         target.presented = false;
@@ -108,9 +89,8 @@ export function mixerRelayTargets() {
               ? last
               : {
                   object,
-                  channels: channels(parts),
+                  channels: transformChannels(parts),
                   clean: new Object3D(),
-                  shown: new Object3D(),
                   sampled: false,
                   presented: false,
                 }
@@ -126,16 +106,23 @@ export function mixerRelayTargets() {
       }
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
       for (const { object, clean, shown, channels, sampled, presented } of selected.values()) {
-        clean.rotation.order = shown.rotation.order = object.rotation.order;
-        if (sampled && presented) {
-          channels.copy(object, shown);
+        clean.rotation.order = object.rotation.order;
+        if (sampled) {
+          if (shown && presented) {
+            shown.rotation.order = object.rotation.order;
+            channels.copy(object, shown);
+          }
           channels.copy(clean, object);
         }
       }
       move();
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && target.presented) target.channels.copy(target.shown, target.object);
+        if (target.sampled && target.presented) {
+          const declared = declaredPoses.get(target.object);
+          if (declared) declared.mixer = target.clean;
+          target.channels.copy(target.shown!, target.object);
+        }
         target.sampled = true;
       }
     },

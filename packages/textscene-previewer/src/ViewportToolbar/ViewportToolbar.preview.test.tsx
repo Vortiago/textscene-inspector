@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ViewportModeProvider } from '../ViewportMode/ViewportModeContext';
 import { openScene, type Scene, type ResourceProvider } from '@textscene/renderer';
 import { ViewportToolbar } from './ViewportToolbar';
@@ -46,7 +46,12 @@ function renderWithScene(scene: Scene) {
 /** The toggles read the scene's nodes asynchronously, as `find_children` answers. */
 async function renderAnswered(body: string) {
   renderWithScene(sceneWith(body));
-  await act(async () => {});
+  await waitForAnswer();
+}
+
+/** The first read loads the ported methods, which a busy test worker can take over a second for. */
+async function waitForAnswer() {
+  await waitFor(() => expect(titleOf(sky())).not.toMatch(/Checking the scene/), { timeout: 5000 });
 }
 
 const sun = () => screen.getByLabelText('Preview Sun') as HTMLInputElement;
@@ -62,7 +67,7 @@ describe('preview lighting toggles', () => {
     expect(sky().disabled).toBe(true);
     expect(titleOf(sky())).toMatch(/Checking the scene/);
 
-    await act(async () => {});
+    await waitForAnswer();
 
     expect(titleOf(sun())).toBe(SUN_YIELDED);
     expect(sky().disabled).toBe(false);

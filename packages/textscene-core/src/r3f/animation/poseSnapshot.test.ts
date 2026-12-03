@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
+import { bindClip } from './trackTargets';
+import { publishDeclaredPose, declaredWrites, releaseStoppedChannels } from './declaredPose';
 import { restoreSnapshot, snapshotPose, subtreeObjects } from './poseSnapshot';
 
 function posed(): THREE.Object3D {
@@ -47,4 +49,85 @@ describe('subtreeObjects', () => {
     root.add(child);
     expect(subtreeObjects(root)).toEqual([root, child, grandchild]);
   });
+});
+
+it('a single bound position axis keeps its value when the other axes return to the latest file', () => {
+  const object = new THREE.Object3D();
+  const targets = new Map([['Root', object]]);
+  const mixer = new THREE.AnimationMixer(object);
+  publishDeclaredPose(object, (target) => target.position.set(1, 2, 3));
+  const drive = (name: string, track: THREE.KeyframeTrack) =>
+    mixer.clipAction(bindClip(new THREE.AnimationClip(name, 1, [track]), targets));
+  const all = drive('all', new THREE.VectorKeyframeTrack('Root.position', [0, 1], [7, 8, 9, 7, 8, 9]));
+  const x = drive('x', new THREE.NumberKeyframeTrack('Root.position[x]', [0, 1], [21, 21]));
+  const wrote = declaredWrites(
+    new Map([
+      ['all', all],
+      ['x', x],
+    ])
+  )!;
+  all.play();
+  wrote(() => mixer.update(0));
+  publishDeclaredPose(object, (target) => target.position.set(12, 4, 3));
+  expect(object.position.toArray()).toEqual([7, 8, 9]);
+  all.stop();
+  x.play();
+  wrote(() => mixer.update(0));
+  expect(object.position.toArray()).toEqual([21, 4, 3]);
+});
+
+it('releasing one mixer preserves the other mixer’s held channels after a file replacement', () => {
+  const object = posed();
+  const file = (x: number) => (target: THREE.Object3D) => {
+    target.position.set(x, 2, 3);
+    target.quaternion.identity();
+    target.scale.setScalar(1);
+  };
+  publishDeclaredPose(object, file(5));
+  const targets = new Map([['Root', object]]);
+  function start(track: THREE.KeyframeTrack) {
+    const mixer = new THREE.AnimationMixer(object);
+    const action = mixer.clipAction(bindClip(new THREE.AnimationClip('move', 1, [track]), targets));
+    const actions = new Map([['move', action]]);
+    const write = declaredWrites(actions)!;
+    action.play();
+    write(() => mixer.update(0));
+    return () => {
+      mixer.stopAllAction();
+      releaseStoppedChannels(actions);
+    };
+  }
+  const turn = start(
+    new THREE.QuaternionKeyframeTrack('Root.quaternion', [0], [0, 0, Math.SQRT1_2, Math.SQRT1_2])
+  );
+  const move = start(new THREE.VectorKeyframeTrack('Root.position', [0], [7, 0, 0]));
+  publishDeclaredPose(object, file(12));
+  expect(object.position.x).toBe(7);
+  expect(object.quaternion.z).toBeCloseTo(Math.SQRT1_2);
+  move();
+  expect(object.position.x).toBe(12);
+  expect(object.quaternion.z).toBeCloseTo(Math.SQRT1_2);
+  turn();
+  expect(object.position.x).toBe(12);
+  expect(object.quaternion.w).toBe(1);
+});
+
+it('keeps the Euler order of a held rotation when another mixer restores an earlier snapshot', () => {
+  const object = new THREE.Object3D();
+  publishDeclaredPose(object, (target) => target.quaternion.identity());
+  const snapshot = snapshotPose([object]);
+  object.rotation.reorder('YXZ');
+  const tracks = ['x', 'y'].map(
+    (axis) => new THREE.NumberKeyframeTrack(`Root.rotation[${axis}]`, [0], [Math.PI / 2])
+  );
+  const mixer = new THREE.AnimationMixer(object);
+  const clip = bindClip(new THREE.AnimationClip('turn', 1, tracks), new Map([['Root', object]]));
+  const action = mixer.clipAction(clip);
+  const write = declaredWrites(new Map([['turn', action]]))!;
+  action.play();
+  write(() => mixer.update(0));
+
+  restoreSnapshot(snapshot);
+
+  expect(new THREE.Vector3(0, 0, 1).applyQuaternion(object.quaternion).y).toBeCloseTo(-1);
 });

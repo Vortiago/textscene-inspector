@@ -118,27 +118,16 @@ invalidproperty
   });
 
   describe('Edge Cases', () => {
-    it('should handle empty content', () => {
-      const content = '';
+    it.each(['', '; Just comments\n; Nothing else\n'])(
+      'returns an empty scene for tagless text %j',
+      (content) => {
+        const result = parser.parse(content);
 
-      const result = parser.parse(content);
-
-      expect(result.errors).toHaveLength(0);
-      expect(result.scene).toBeDefined();
-      expect(result.scene!.nodes).toHaveLength(0);
-    });
-
-    it('should handle content with only comments', () => {
-      const content = `; Just comments
-; Nothing else
-`;
-
-      const result = parser.parse(content);
-
-      expect(result.errors).toHaveLength(0);
-      expect(result.scene).toBeDefined();
-      expect(result.scene!.nodes).toHaveLength(0);
-    });
+        expect(result.errors).toHaveLength(1);
+        expect(result.scene).toBeDefined();
+        expect(result.scene!.nodes).toHaveLength(0);
+      }
+    );
 
     it('should handle node with many properties', () => {
       const content = `[gd_scene load_steps=1 format=3]

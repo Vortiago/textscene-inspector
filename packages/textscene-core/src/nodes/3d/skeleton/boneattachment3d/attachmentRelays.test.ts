@@ -111,7 +111,7 @@ transform = Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)
       )
     );
     expect(await scene.getNode('Passive/Unrelated').get('transform')).toEqual(
-      variant('Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)')
+      variant('Transform3D(1,0,0,0,1,0,0,0,1,6,0,0)')
     );
   }
 });

@@ -1,0 +1,79 @@
+[gd_scene format=3]
+
+[sub_resource type="Curve3D" id="Curve"]
+_data = {"points": PackedVector3Array(0,0,0,0,0,0,5,0,0,0,0,0,0,0,0,9,0,0), "tilts": PackedFloat32Array(0,0)}
+point_count = 2
+
+[sub_resource type="Animation" id="Carried"]
+resource_name = "carry"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Rig:tip")
+tracks/0/keys = PackedFloat32Array(0,1,12,0,0,1,1,14,0,0)
+
+[sub_resource type="Animation" id="Other"]
+resource_name = "other"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Other")
+tracks/0/keys = PackedFloat32Array(0,1,23,0,0,1,1,23,0,0)
+
+[sub_resource type="AnimationLibrary" id="A"]
+_data = {&"carry": SubResource("Carried"), &"other": SubResource("Other")}
+
+[sub_resource type="Animation" id="Held"]
+resource_name = "position"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "position_3d"
+tracks/0/path = NodePath("Follow")
+tracks/0/keys = PackedFloat32Array(0,1,21,0,0,1,1,21,0,0)
+
+[sub_resource type="Animation" id="Turn"]
+resource_name = "rotation"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Follow")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0.70710678,0.70710678,0.25,1,0,0,0.70710678,0.70710678,0.5,1,0,0,0,1,1,1,0,0,0,1)
+
+[sub_resource type="Animation" id="Straight"]
+resource_name = "straight"
+length = 1.0
+loop_mode = 1
+tracks/0/type = "rotation_3d"
+tracks/0/path = NodePath("Follow")
+tracks/0/keys = PackedFloat32Array(0,1,0,0,0,1,1,1,0,0,0,1)
+
+[sub_resource type="AnimationLibrary" id="B"]
+_data = {&"position": SubResource("Held"), &"rotation": SubResource("Turn"), &"straight": SubResource("Straight")}
+
+[node name="Track" type="Path3D"]
+curve = SubResource("Curve")
+[node name="Follow" type="PathFollow3D" parent="."]
+rotation_mode = 0
+[node name="Tip" type="Node3D" parent="Follow"]
+transform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)
+[node name="Rig" type="Skeleton3D" parent="."]
+bones/0/name = "tip"
+bones/0/position = Vector3(5,0,0)
+[node name="Rider" type="BoneAttachment3D" parent="."]
+use_external_skeleton = true
+external_skeleton = NodePath("../Rig")
+bone_idx = 0
+[node name="Relay" type="RemoteTransform3D" parent="Rider"]
+remote_path = NodePath("../../Follow")
+transform = Transform3D(1,0.5,0,0,2,0,0,0,3,0,0,0)
+[node name="Other" type="Node3D" parent="."]
+[node name="A" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("A")}
+[node name="B" type="AnimationPlayer" parent="."]
+libraries = {&"": SubResource("B")}
+
+[node name="Independent" type="Skeleton3D" parent="."]
+bones/0/name = "b"
+[node name="Driver" type="BoneAttachment3D" parent="Independent"]
+bone_idx = 0
+override_pose = true

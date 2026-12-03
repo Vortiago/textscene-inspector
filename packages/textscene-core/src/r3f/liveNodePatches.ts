@@ -23,6 +23,7 @@ import {
 import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
 import { modifierNodesOf } from '../nodes/3d/skeleton3d/sceneModifiers.js';
 import { resolveLiteralOnLiveTree } from './nodePathUniqueNames.js';
+import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
@@ -79,16 +80,22 @@ function keptPatches(
   return patches;
 }
 
+function overlayPatch(previous: NodePatch | undefined, patch: NodePatch): NodePatch {
+  const merged = { ...previous, ...patch };
+  if (previous?.curvePose && 'transform' in patch) merged.curvePose = null;
+  return merged;
+}
+
 /** `first` with `second` laid over it, a node that both patch taking the properties of both. */
 function mergedPatches(first: NodePatches, second: NodePatches): Map<string, NodePatch> {
   const merged = new Map(first);
-  for (const [path, patch] of second) merged.set(path, { ...merged.get(path), ...patch });
+  for (const [path, patch] of second) merged.set(path, overlayPatch(merged.get(path), patch));
   return merged;
 }
 
 function sharesAttachmentTransforms(tree: LiveTree): boolean {
   const inventory = relayInventory(tree);
-  if (!inventory.hasDriver) return false;
+  if (!inventory.hasAttachment) return false;
   const relays = inventory.relays.filter((relay) => relay.space === 'Node3D');
   if (!relays.length) return false;
   const ends = new Set(relays.flatMap(({ link, target }) => [link.path, target.path]));
@@ -131,30 +138,30 @@ const relayPoses: LiveTreeDerivation<
   let solvedBones: NodePatches | undefined;
   const solved = () =>
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
+  const inventory = relayInventory(tree);
+  const followers = inventory.followers ? followPlacements(inventory.followers, snapshot) : NO_PATCHES;
   const mixed = sharesAttachmentTransforms(tree)
-    ? loadAttachments(tree, NO_PATCHES, (listeners) => relayRun(tree, solved, listeners))
+    ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;
-  const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved);
+  const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved, followers);
   // Playback only carries 3D transforms. The completed entry replay can release its source snapshot.
   files = undefined;
-  const targets =
-    mixed?.updates &&
-    new Set(
-      [...mixed.updates.frames.values()].flatMap((frame) => [...frame.relayTargets, ...frame.relayObservers])
-    );
+  const locals =
+    followers.size && poses.placed.size
+      ? mergedPatches(followers, poses.placed)
+      : followers.size
+        ? followers
+        : poses.placed;
   const attachments =
-    mixed ?? (relayInventory(tree).hasDriver ? attachmentBindings(tree, poses.placed) : undefined);
+    mixed ?? (inventory.hasDriver ? attachmentBindings(tree, locals, followers) : undefined);
   const seats = attachments?.updates?.affectedSeats;
-  const placed = seats?.size
-    ? poses.placed.size
-      ? mergedPatches(poses.placed, seats)
-      : seats
-    : poses.placed;
+  const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
   return {
     placed,
     drawn: poses.drawn,
-    targets,
-    attachments: () => attachments ?? attachmentBindings(tree, poses.placed),
+    targets: mixed?.updates?.relayPaths,
+    attachments: () =>
+      attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
   };
 };
 
@@ -196,7 +203,7 @@ const liveDrawnPatches: LiveScenePass<NodePatch> = (tree, snapshot) => {
   const { drawn } = liveTreeResult(relayPoses, tree, snapshot);
   if (drawn.size === 0) return patches;
   const drawnOver = new Map<string, NodePatch>();
-  for (const [path, patch] of drawn) drawnOver.set(path, { ...patches.get(path), ...patch });
+  for (const [path, patch] of drawn) drawnOver.set(path, overlayPatch(patches.get(path), patch));
   return new Map([...patches, ...keptPatches(previousDrawnPatches, tree, drawnOver)]);
 };
 
