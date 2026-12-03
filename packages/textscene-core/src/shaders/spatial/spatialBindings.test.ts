@@ -219,9 +219,8 @@ describe('the directional light bindings', () => {
 
 describe('beforeEachDraw', () => {
   /** A spatial shader whose scene the object update of three's node handler writes before each draw. */
-  let renderId = 0;
-
   function eachDraw() {
+    let renderId = 0;
     const spatial = transpileSpatial(UNSHADED);
     const drawnObjects: THREE.Object3D[] = [];
     const drawnMaterials: THREE.Material[] = [];

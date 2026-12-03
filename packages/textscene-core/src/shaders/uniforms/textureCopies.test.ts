@@ -89,6 +89,16 @@ describe('TextureCopies', () => {
     expect([whileHeld, count.value]).toEqual([0, 1]);
   });
 
+  it('shares a copy with a holder of its key made after the key held nothing', () => {
+    const source = imageTexture();
+    const first = new TextureCopies('drained', nearest);
+    first.copyOf(source);
+    first.release([]);
+    const second = new TextureCopies('drained', nearest);
+
+    expect(first.copyOf(source)).toBe(second.copyOf(source));
+  });
+
   it('binds the host copy of a render target and releases it once no node binds it', () => {
     const host = imageTexture();
     let releases = 0;

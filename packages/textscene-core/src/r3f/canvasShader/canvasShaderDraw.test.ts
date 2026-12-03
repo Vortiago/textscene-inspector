@@ -21,6 +21,7 @@ import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { CanvasVariant } from '../../shaders/canvas/transpileCanvas';
 import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
+import { DrawHooks } from '../../shaders/template/templateUniforms';
 
 const VALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = vec4(UV, 0.5, 1.0); }\n';
 const INVALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = 1; }\n';
@@ -296,6 +297,17 @@ describe('disposeCanvasShader', () => {
     disposeCanvasShader(item);
 
     expect(disposed).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds no draw hook when a relayout builds the item's draw again", () => {
+    const item = itemOf();
+    drawOf([RECT_COMMAND], item).dispose();
+    const added = vi.spyOn(DrawHooks.prototype, 'add');
+
+    drawOf([RECT_COMMAND], item);
+
+    expect(added).not.toHaveBeenCalled();
+    added.mockRestore();
   });
 
   it('disposes the variants again on a second call, as a StrictMode effect makes it', () => {

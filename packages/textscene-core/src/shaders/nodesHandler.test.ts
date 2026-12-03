@@ -268,7 +268,7 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
     const { renderer, setNodesHandler, programs } = recordingRenderer();
     const material = {};
     programs.set(material, { currentProgram: { program: {} } });
-    Object.assign(renderer, { getContext: () => ({ getParameter: () => 24 }) });
+    Object.assign(renderer, { getContext: () => ({ canvas: new EventTarget(), getParameter: () => 24 }) });
     installNodesHandler(renderer);
     const handler = setNodesHandler.mock.calls[0]![0] as {
       updateNodes(nodes: Set<object>): void;

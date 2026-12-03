@@ -78,12 +78,13 @@ function step(
   declared: Map<number, CanvasLightDeclaration>,
   items: CappedItem[],
   passMeshes: Set<PassMesh>,
-  viewport: Rect2 = EVERYWHERE
+  viewport: Rect2 = EVERYWHERE,
+  perRender = MAX_LIGHTS_PER_RENDER
 ) {
   const registered = new Map<CappedItem, readonly number[] | null>(items.map((item) => [item, null]));
   const windows = new Map<string, Rect2>();
   const run = (state: ReadonlyMap<number, CanvasLightDeclaration> = declared) =>
-    capItemLights({ lights: state, items: registered, passMeshes, viewport, windows });
+    capItemLights({ lights: state, items: registered, passMeshes, viewport, windows, perRender });
   run();
   return Object.assign(run, { windows });
 }
@@ -186,6 +187,12 @@ describe('capItemLights, past the lights of one render', () => {
     const last = item(MAX_LIGHTS_PER_RENDER * 100);
     step(lights(MAX_LIGHTS_PER_RENDER + 1), [last], spread(MAX_LIGHTS_PER_RENDER + 1));
     expect(last.take).toHaveBeenCalledWith(kept(MAX_LIGHTS_PER_RENDER));
+  });
+
+  it('takes only the lights a render of the context holds, 64 below a 64 KiB uniform block', () => {
+    const last = item(6_500);
+    step(lights(65), [last], spread(65), EVERYWHERE, 64);
+    expect(last.take).toHaveBeenCalledWith(kept(64));
   });
 
   it('leaves the positional lights what the directional lights leave', () => {

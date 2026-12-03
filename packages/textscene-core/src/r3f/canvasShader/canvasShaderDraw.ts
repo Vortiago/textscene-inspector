@@ -390,9 +390,22 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
   };
 }
 
+/** The canvas of the item's latest build of each draw, which the hook `bindFrameEachDraw` adds once reads. */
+const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
+  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors } | null,
+}));
+
 /** Binds the block of the canvas each draw of `draw` lands in, written once for all its items. */
 function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: CanvasColors): void {
-  draw.drawHooks.add((frame) => bindCanvasData(draw, canvasDataOf(gl, itemFrameOf(frame), canvas)));
+  const held = frameCanvasOf(draw);
+  const isHooked = held.current !== null;
+  held.current = { gl, canvas };
+  // A draw outlives a build: each relayout of the item builds again on the same draw.
+  if (isHooked) return;
+  draw.drawHooks.add((frame) => {
+    const { gl: renderer, canvas: colors } = held.current!;
+    bindCanvasData(draw, canvasDataOf(renderer, itemFrameOf(frame), colors));
+  });
 }
 
 function itemFrameOf({ frameId, object, camera }: NodeFrame): CanvasItemFrame {

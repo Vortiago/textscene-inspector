@@ -154,11 +154,21 @@ export interface ContextBlocks {
   readonly bound: (WebGLBuffer | undefined)[];
 }
 
-const contextBlocksOf = perObject((gl: WebGL2RenderingContext): ContextBlocks => ({
-  topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
-  buffers: new WeakMap(),
-  bound: [],
-}));
+/** How often the context of `gl` was restored: a restore keeps `gl` and drops every buffer it held. */
+const restoresOf = perObject((gl: WebGL2RenderingContext) => {
+  const restores = { count: 0 };
+  gl.canvas.addEventListener('webglcontextrestored', () => (restores.count += 1));
+  return restores;
+});
+
+const contextBlocksOf = perObject(
+  (gl: WebGL2RenderingContext): ContextBlocks => ({
+    topPoint: (gl.getParameter(gl.MAX_UNIFORM_BUFFER_BINDINGS) as number) - 1,
+    buffers: new WeakMap(),
+    bound: [],
+  }),
+  { stamp: (gl) => restoresOf(gl).count }
+);
 
 /** Each block name of a program at its binding point, given at its first draw. */
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());

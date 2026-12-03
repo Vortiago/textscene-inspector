@@ -30,7 +30,7 @@ export function rendererShaderOptions(
   return { renderingMethod, canvasLights, glVaryings: glVaryingSlots(gl) };
 }
 
-/** The lights a canvas render of `gl` takes: as many as its uniform blocks hold, at most Godot's 256. */
+/** The lights a canvas render of `gl` takes, by the size of its uniform blocks: `canvasLightsPerRender`. */
 export function contextCanvasLights(gl: WebGL2RenderingContext): number {
   return canvasLightsPerRender(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) as number);
 }

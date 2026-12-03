@@ -14,7 +14,7 @@ Each lit fragment reads several `light_array` texels for each light on its item,
 **The canvas `light_array` is a uniform block of `uvec4` slots, which a `UniformBlockNode` binds before each draw and uploads only when its words change.**
 
 - The nodes handler leaves the block out of three's own uniform groups, and names it in each program it builds. The node binds the layer's buffer at a binding point above the points three binds.
-- A render takes Godot's 256 lights (`renderer_canvas_render_rd.h:108`), or as many as one uniform block holds: 128 in WebGL 2's smallest block of 16 KiB.
+- A render takes the lights of GLES3's rule (`rasterizer_canvas_gles3.cpp:2776-2780`): 256 when a uniform block holds 64 KiB, and 64 below that. The item light cap budgets the same count, so a light past it drops from every item.
 - Each slot of the block loads once a scope, as three holds a texel.
 - Every other storage buffer stays in the row texture of ADR-0093.
 - A rect or primitive draw reads its item's light indices from a one-slot uniform block of the draw, not from the instance's flat `varying_C` (`canvas.glsl:131, 339`). This departs from Godot's instanced layout, and follows Godot's own `params.lights` of a non-instanced draw (`canvas.glsl:54`). An attributes draw keeps `params.lights`.
@@ -26,5 +26,5 @@ Godot's RD canvas batches the instances of several items in one draw, so each in
 - The lit canvas program reads one fragment sampler less: `canvasFit.test.ts` counts 11 of 16 samplers and 7 of 12 uniform blocks left to a material.
 - The light count follows the context, so the program key holds it.
 - A lit rect draw binds one more uniform block, which takes one of the 12 a fragment stage may read and uploads only when the item's lights change.
-- On a context whose uniform block holds less than 32 KiB, a render takes fewer lights than Godot's 256. The lights past them draw nothing.
+- On a context whose uniform block holds less than 64 KiB, a render takes 64 lights, as Godot's GLES3 renderer does, against the 256 of Forward+.
 - On lavapipe with one thread, the translated dungeon at 1275x856 draws in a median 669 ms against Godot's 638 ms. WebGL 2 has no `textureGather`, so each shadow tap of `texture_shadow` (`canvas.glsl:392-397`) takes two `textureLod` fetches where Godot takes one gather. With one fetch a tap, the draw takes 606 to 635 ms. WebGPU (#1788) removes this cost.

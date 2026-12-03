@@ -63,23 +63,22 @@ export function installTargetCopies(copier: TargetCopier): void {
 export class TextureCopies {
   /** Written only by `copyOf` and `free`: the copy of each material texture that a node may bind. */
   private readonly held = new Map<Texture, Held>();
-  private readonly shared: SharedCopies;
 
   /** `key` names what `configure` does: holders of one key share each copy. */
   constructor(
     private readonly key: string,
-    configure: (copy: Texture, source: Texture) => void
-  ) {
-    this.shared = sharedCopiesOf(key, configure);
-  }
+    private readonly configure: (copy: Texture, source: Texture) => void
+  ) {}
 
   copyOf(source: Texture): Texture {
     const held = this.held.get(source);
     if (held) return held.copy;
-    const copy = this.shared.hold(source);
+    // Looked up at each hold: a key's set drops once it holds nothing, and a later holder makes another.
+    const shared = sharedCopiesOf(this.key, this.configure);
+    const copy = shared.hold(source);
     const onDispose = () => this.free(source);
     source.addEventListener('dispose', onDispose);
-    this.held.set(source, { copy, onDispose });
+    this.held.set(source, { copy, shared, onDispose });
     return copy;
   }
 
@@ -90,15 +89,16 @@ export class TextureCopies {
   }
 
   private free(source: Texture): void {
-    const { onDispose } = this.held.get(source)!;
+    const { shared, onDispose } = this.held.get(source)!;
     source.removeEventListener('dispose', onDispose);
     this.held.delete(source);
-    releaseShared(this.key, this.shared, source);
+    releaseShared(this.key, shared, source);
   }
 }
 
 interface Held {
   readonly copy: Texture;
+  readonly shared: SharedCopies;
   readonly onDispose: () => void;
 }
 

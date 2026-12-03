@@ -35,7 +35,7 @@ export function defaultTexture(kind: TextureKind, texture: DefaultTexture): Text
   return made;
 }
 
-/** Written only by `sharedDefaultTexture`. Never freed: Godot's defaults live as long as its renderer. */
+/** Written only by `sharedDefaultTexture`. They live with the module, as Godot's live with its renderer. */
 const sharedDefaults = new Map<string, Texture>();
 
 /** Each shared default made so far, which the host frees from its renderers when a canvas unmounts. */

@@ -10,6 +10,7 @@ function contextOf(dropped: readonly string[] = []) {
   const uploads: number[][] = [];
   return {
     uploads,
+    canvas: new EventTarget(),
     UNIFORM_BUFFER: 0x8a11,
     DYNAMIC_DRAW: 0x88e8,
     MAX_UNIFORM_BUFFER_BINDINGS: 0x8a2f,
@@ -35,14 +36,12 @@ type Context = ReturnType<typeof contextOf>;
 function rendererOf(gl: Context, material: object, program: WebGLProgram) {
   const properties = new Map([[material, { currentProgram: { program } }]]);
   const has = (key: object) => properties.has(key);
-  return { getContext: () => gl, properties: { has, get: properties.get.bind(properties) } };
+  return { getContext: () => gl, properties: { has, get: properties.get.bind(properties) }, renders: 0 };
 }
-
-let renderId = 0;
 
 /** Draws `node` once, as the nodes handler binds it before a draw of `material`. */
 function draw(node: UniformBlockNode, renderer: ReturnType<typeof rendererOf>, material: object) {
-  bindBlocks(renderer as never, { material, renderId: ++renderId } as never, [node]);
+  bindBlocks(renderer as never, { material, renderId: ++renderer.renders } as never, [node]);
 }
 
 /** A node of `slots` whose blocks in `program` are `names`, bound to `words`. */
@@ -123,6 +122,19 @@ describe('UniformBlockNode', () => {
     expect(gl.bindBufferBase).toHaveBeenCalledTimes(2);
   });
 
+  it('makes, uploads and binds its buffer again after the context is restored', () => {
+    const gl = contextOf();
+    const [material, program] = [{}, {} as WebGLProgram];
+    const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
+    const renderer = rendererOf(gl, material, program);
+
+    draw(node, renderer, material);
+    gl.canvas.dispatchEvent(new Event('webglcontextrestored'));
+    draw(node, renderer, material);
+
+    expect([gl.createBuffer, gl.bindBufferBase].map((call) => call.mock.calls.length)).toEqual([2, 2]);
+  });
+
   it('binds nothing before the handler names its blocks in the program', () => {
     const gl = contextOf();
     const [material, program] = [{}, {} as WebGLProgram];
@@ -175,7 +187,7 @@ describe('UniformBlockNode update', () => {
     const hook = vi.fn();
     node.beforeDraw = hook;
 
-    node.update({ renderer: rendererOf(gl, material, program), material, renderId: ++renderId } as never);
+    node.update({ renderer: rendererOf(gl, material, program), material, renderId: 1 } as never);
 
     expect([hook.mock.calls.length, gl.bufferData.mock.calls.length]).toEqual([1, 0]);
   });

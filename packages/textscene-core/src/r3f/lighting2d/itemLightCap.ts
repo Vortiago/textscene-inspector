@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { computeWorldBoundingBox } from '../bounds.js';
-import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
+import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,
@@ -45,12 +45,12 @@ interface ItemLightCap {
    * `placementId`, so the pass clips that list's buffer to it (`lightListWindow.ts`).
    */
   readonly windows: Map<string, Rect2>;
+  /** The lights a render takes on the context: `canvasLightsPerRender`. */
+  readonly perRender: number;
 }
 
 /** What one `lights` state crowds. The state is immutable, so a new one builds a new entry. */
 interface Crowding {
-  /** Whether the lights declared can fill a render, so a placement of few can still lose one. */
-  readonly canExceedBudget: boolean;
   /** The declared positional lights in list order. */
   readonly positionalOrder: readonly number[];
   /** The declared directional lights in list order. */
@@ -64,7 +64,6 @@ interface Crowding {
 /** An entry clears when its `lights` state is collected. */
 const crowdingOf = perObject((lights: ReadonlyMap<number, CanvasLightDeclaration>): Crowding => {
   return {
-    canExceedBudget: lights.size > MAX_LIGHTS_PER_RENDER,
     positionalOrder: positionalListOrder(lights),
     directionalOrder: directionalListOrder(lights),
     candidates: new Map(),
@@ -91,7 +90,7 @@ function placementCandidates(
 }
 
 /** Whether a light can drop from `candidates`: more than an item takes, or more lights than a render. */
-function canDrop({ canExceedBudget }: Crowding, candidates: readonly number[]): boolean {
+function canDrop(canExceedBudget: boolean, candidates: readonly number[]): boolean {
   return canExceedBudget || candidates.length > MAX_POSITIONAL_LIGHTS_PER_ITEM;
 }
 
@@ -140,7 +139,7 @@ function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): Map<num
 
 /** What one canvas layer lists of the render's budget. */
 interface LayerBudget {
-  /** The directional lights on the layer's list: the first `MAX_LIGHTS_PER_RENDER` in list order. */
+  /** The directional lights on the layer's list: the first of a render's budget in list order. */
   readonly directional: readonly number[];
   /** Whether the layer reaches more directional lights than the budget lists. */
   readonly dropsDirectional: boolean;
@@ -157,13 +156,14 @@ function layerBudget(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   { positionalOrder, directionalOrder }: Crowding,
   rects: ReadonlyMap<number, Rect2>,
-  layer: number
+  layer: number,
+  perRender: number
 ): LayerBudget {
   const reached = (ordinal: number) => reachesCanvasLayer(lights.get(ordinal)!.reach, layer);
   const reachedDirectional = directionalOrder.filter(reached);
-  const directional = reachedDirectional.slice(0, MAX_LIGHTS_PER_RENDER);
+  const directional = reachedDirectional.slice(0, perRender);
   const dropsDirectional = directional.length < reachedDirectional.length;
-  const budget = MAX_LIGHTS_PER_RENDER - directional.length;
+  const budget = perRender - directional.length;
   const overBudget = new Set<number>();
   let listed = 0;
   for (const ordinal of positionalOrder) {
@@ -196,7 +196,8 @@ class FrameBudget {
   constructor(
     private readonly lights: ReadonlyMap<number, CanvasLightDeclaration>,
     private readonly crowding: Crowding,
-    private readonly rects: ReadonlyMap<number, Rect2>
+    private readonly rects: ReadonlyMap<number, Rect2>,
+    private readonly perRender: number
   ) {}
 
   /** The lists `item` takes of `candidates`: a classic `list` of null reads its placement's list. */
@@ -216,7 +217,10 @@ class FrameBudget {
   private budgetAt(layer: number): LayerBudget {
     let budget = this.budgets.get(layer);
     if (!budget)
-      this.budgets.set(layer, (budget = layerBudget(this.lights, this.crowding, this.rects, layer)));
+      this.budgets.set(
+        layer,
+        (budget = layerBudget(this.lights, this.crowding, this.rects, layer, this.perRender))
+      );
     return budget;
   }
 
@@ -250,16 +254,24 @@ function sameLights(a: readonly number[] | null, b: readonly number[] | null): b
 }
 
 /** Hands each item its light list this frame, where it changed, and records its window. */
-export function capItemLights({ lights, items, passMeshes, viewport, windows }: ItemLightCap): void {
+export function capItemLights({
+  lights,
+  items,
+  passMeshes,
+  viewport,
+  windows,
+  perRender,
+}: ItemLightCap): void {
   const crowding = crowdingOf(lights);
+  const canExceedBudget = lights.size > perRender;
   let frame: FrameBudget | null = null;
   windows.clear();
   for (const [item, handed] of items) {
     let list: readonly number[] | null = null;
     let godotLights: readonly number[] | null = null;
     const candidates = placementCandidates(lights, crowding, item.placement);
-    if (item.geometry.current && (item.readsGodotLights() || canDrop(crowding, candidates))) {
-      frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport));
+    if (item.geometry.current && (item.readsGodotLights() || canDrop(canExceedBudget, candidates))) {
+      frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport), perRender);
       const capped = frame.listOf(item, candidates);
       ({ list, godotLights } = capped);
       if (list) recordWindow(windows, placementId({ ...item.placement, takenLights: list }), capped.itemRect);
