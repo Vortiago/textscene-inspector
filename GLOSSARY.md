@@ -100,7 +100,7 @@ The texture carries them as its own levels, so the GPU builds no chain over them
 _Avoid_: "mipmaps" for a chain the GPU generates.
 
 **Noise mip chain** (`resources/textures/noisetexture2d/pixels.ts`):
-The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the worker job beside the pixels. No level is renormalised.
+The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the noise job beside the pixels. No level is renormalised.
 
 **Stored mip chain** (`resources/textures/image/decode.ts`):
 The levels below the top one that a saved `Image` holds in its bytes when its `mipmaps` is on, down to 1 × 1.
@@ -992,8 +992,20 @@ One cell of the volume that **volumetric fog** fills: a screen tile at one depth
 _Avoid_: "voxel", which names a cube in world space.
 
 **Fog volume**:
-A FogVolume node's shape, which adds the density, albedo and emission of its FogMaterial to every **froxel** it covers. A negative density removes fog.
+A FogVolume node's shape, which runs its **fog shader** over every **froxel** it covers and adds the density, albedo and emission the shader writes. A negative density removes fog.
 _Avoid_: "local fog", "fog area".
+
+**Fog shader**:
+A shader of `shader_type fog`, which a **fog volume** runs once for each **froxel** it covers. A FogMaterial runs the fog shader Godot generates for it, and any other material runs Godot's default fog shader.
+_Avoid_: "fog material", which names the FogMaterial resource.
+
+**Fog density maps** (`shaders/fog/fogDensityMaps.ts`):
+Godot's `density_only_map`, `emissive_only_map` and `light_only_map`, which every **fog shader** of a frame adds into. They are the three lanes of one texel of an atlas of the **froxel** grid's layers, and the **volumetric fog**'s light pass reads them.
+_Avoid_: "density atlas", "fog rows".
+
+**Texel pass** (`shaders/template/compute/texelPasses.ts`):
+A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0102).
+_Avoid_: "compute pass" alone, which also names a point pass.
 
 **Density texture**:
 The 3D texture a FogMaterial multiplies a **fog volume**'s density by, sampled across the volume's size.

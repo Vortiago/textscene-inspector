@@ -7,7 +7,8 @@
 
 import type * as THREE from 'three';
 import type { WorkerJobRunner } from '../../workers/WorkerJobRunner';
-import type { WorkerJobInput, WorkerJobName, WorkerJobOutput } from '../../workers/jobs';
+import type { WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from '../../workers/jobs';
+import type { WorkerJobTable } from '../../workers/loadWorkerJobs';
 import { unlessAllocationFails } from './pixelAllocation';
 import { allocationLabel } from './rasterizedTexture';
 import {
@@ -24,6 +25,8 @@ export interface ProceduralBuildPlan<Name extends WorkerJobName = WorkerJobName>
   input: WorkerJobInput<Name>;
   /** Equal for equal pixels, whatever file or id the texture came from. */
   contentKey: string;
+  /** Small enough to build in the render that first reads it, as Godot builds every first image. */
+  buildsAtOnce: boolean;
   wrap(output: WorkerJobOutput<Name>): THREE.Texture;
   /**
    * For a holder that draws more than the built texture: its own texture, over the same bytes. It is
@@ -44,7 +47,13 @@ interface ProceduralBuildHandle {
 
 export type ProceduralTextureLookup =
   | { status: 'ready'; texture: THREE.Texture; key: string }
-  | { status: 'pending'; key: string; start(runner: JobRunner): ProceduralBuildHandle };
+  | {
+      status: 'pending';
+      key: string;
+      start(runner: JobRunner): ProceduralBuildHandle;
+      /** Null for a plan too large to build at once. The texture is null when allocation fails. */
+      buildNow: ((jobs: WorkerJobTable) => THREE.Texture | null) | null;
+    };
 
 interface Build {
   holders: number;
@@ -83,7 +92,32 @@ export function proceduralBuild(
   const texture = cachedProceduralTexture(key);
   if (texture) return { status: 'ready', texture, key };
   const label = allocationLabel(typeName);
-  return { status: 'pending', key, start: (runner) => joinDerived(key, plan, label, runner) };
+  return {
+    status: 'pending',
+    key,
+    start: (runner) => joinDerived(key, plan, label, runner),
+    buildNow: plan.buildsAtOnce ? (jobs) => buildNow(key, plan, label, jobs) : null,
+  };
+}
+
+/** A build that may have landed since the lookup read the cache is taken from it, not run again. */
+function buildNow(
+  key: string,
+  plan: ProceduralBuildPlan,
+  label: string,
+  jobs: WorkerJobTable
+): THREE.Texture | null {
+  const cached = cachedProceduralTexture(key);
+  if (cached) return cached;
+  const built =
+    cachedProceduralTexture(plan.contentKey) ??
+    unlessAllocationFails(label, () => {
+      const job = jobs[plan.job] as WorkerJob<WorkerJobInput<WorkerJobName>, WorkerJobOutput<WorkerJobName>>;
+      const texture = plan.wrap(job.run(plan.input));
+      cacheProceduralTexture(plan.contentKey, texture);
+      return texture;
+    });
+  return built && plan.derived ? cacheDerived(key, label, plan.derived.derive, built) : built;
 }
 
 /**

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import { NOISE_PIXEL_CASES } from './noisetexture2d/pixelCases.testkit';
-import type { WorkerJobOutput } from '../../workers/jobs';
+import { WORKER_JOBS, type WorkerJobOutput } from '../../workers/jobs';
 import { fakeJobRunner as fakeRunner } from '../../workers/fakeJobRunner.testkit';
 import { pinProceduralTexture, unpinProceduralTexture } from './proceduralTextureCache';
 import {
@@ -33,6 +33,7 @@ const plan = ({ seed }: FakeTexture): ProceduralBuildPlan<'noise-texture-2d'> | 
         job: 'noise-texture-2d',
         input: pixelCase,
         contentKey: `FakeTexture:${seed}`,
+        buildsAtOnce: true,
         wrap: ({ levels }) => new THREE.DataTexture(levels[0]!.data, 1, 1),
       };
 
@@ -183,6 +184,19 @@ describe('proceduralBuild', () => {
     unpinProceduralTexture(pending.key);
   });
 
+  it('builds on the calling thread with no run, and caches the texture', () => {
+    const built = pendingLookup(scene('1')).buildNow?.(WORKER_JOBS);
+
+    expect(built).toBeInstanceOf(THREE.DataTexture);
+    expect(lookup(scene('1'))).toMatchObject({ status: 'ready', texture: built });
+  });
+
+  it('offers no calling-thread build for a plan too large for it', () => {
+    const large = proceduralBuild('FakeTexture', { ...plan(scene('1'))!, buildsAtOnce: false });
+
+    expect(large?.status === 'pending' && large.buildNow).toBeNull();
+  });
+
   it('declines what the plan declines', () => {
     expect(lookup(scene('declined'))).toBeNull();
   });
@@ -206,6 +220,13 @@ describe('a plan with a derived texture', () => {
     if (found?.status !== 'pending') throw new Error(`expected a pending lookup, got ${found?.status}`);
     return found;
   }
+
+  it('builds the derived texture on the calling thread, and caches the built one beside it', () => {
+    const derived = pendingDerived(scene('1')).buildNow?.(WORKER_JOBS);
+
+    expect(lookup(scene('1'))).toMatchObject({ status: 'ready' });
+    expect(derivedLookup(scene('1'))).toMatchObject({ status: 'ready', texture: derived });
+  });
 
   it('keys the derived texture apart from the built one', () => {
     expect([pendingDerived(scene('1')).key, pendingLookup(scene('1')).key]).toEqual([

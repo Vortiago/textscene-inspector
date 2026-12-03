@@ -1822,18 +1822,18 @@ sky.sky.SKY_COORDS	built-in (read only)	servers/rendering/shader_types.cpp:491	#
 sky.sky.HALF_RES_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:492	#1666	environment/sky.glsl		vec4		native	native
 sky.sky.QUARTER_RES_COLOR	built-in (read only)	servers/rendering/shader_types.cpp:493	#1666	environment/sky.glsl		vec4		native	native
 sky.sky.FOG	built-in	servers/rendering/shader_types.cpp:494	#1665	environment/sky.glsl		vec4		native	native
-fog.global.TIME	built-in (read only)	servers/rendering/shader_types.cpp:507	#1783	environment/volumetric_fog.glsl		float			
-fog.constants.PI	built-in (read only)	servers/rendering/shader_types.cpp:508	#1783	environment/volumetric_fog.glsl		float			
-fog.constants.TAU	built-in (read only)	servers/rendering/shader_types.cpp:509	#1783	environment/volumetric_fog.glsl		float			
-fog.constants.E	built-in (read only)	servers/rendering/shader_types.cpp:510	#1783	environment/volumetric_fog.glsl		float			
-fog.fog.WORLD_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:512	#1783	environment/volumetric_fog.glsl		vec3			
-fog.fog.OBJECT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:513	#1783	environment/volumetric_fog.glsl		vec3			
-fog.fog.UVW	built-in (read only)	servers/rendering/shader_types.cpp:514	#1783	environment/volumetric_fog.glsl		vec3			
-fog.fog.SIZE	built-in (read only)	servers/rendering/shader_types.cpp:515	#1783	environment/volumetric_fog.glsl		vec3			
-fog.fog.SDF	built-in (read only)	servers/rendering/shader_types.cpp:516	#1783	environment/volumetric_fog.glsl		float			
-fog.fog.ALBEDO	built-in	servers/rendering/shader_types.cpp:517	#1783	environment/volumetric_fog.glsl		vec3			
-fog.fog.DENSITY	built-in	servers/rendering/shader_types.cpp:518	#1783	environment/volumetric_fog.glsl		float			
-fog.fog.EMISSION	built-in	servers/rendering/shader_types.cpp:519	#1783	environment/volumetric_fog.glsl		vec3			
+fog.global.TIME	built-in (read only)	servers/rendering/shader_types.cpp:507	#1783	environment/volumetric_fog.glsl		float		native	native
+fog.constants.PI	built-in (read only)	servers/rendering/shader_types.cpp:508	#1783	environment/volumetric_fog.glsl		float		native	native
+fog.constants.TAU	built-in (read only)	servers/rendering/shader_types.cpp:509	#1783	environment/volumetric_fog.glsl		float		native	native
+fog.constants.E	built-in (read only)	servers/rendering/shader_types.cpp:510	#1783	environment/volumetric_fog.glsl		float		native	native
+fog.fog.WORLD_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:512	#1783	environment/volumetric_fog.glsl		vec3		native	native
+fog.fog.OBJECT_POSITION	built-in (read only)	servers/rendering/shader_types.cpp:513	#1783	environment/volumetric_fog.glsl		vec3		native	native
+fog.fog.UVW	built-in (read only)	servers/rendering/shader_types.cpp:514	#1783	environment/volumetric_fog.glsl		vec3		native	native
+fog.fog.SIZE	built-in (read only)	servers/rendering/shader_types.cpp:515	#1783	environment/volumetric_fog.glsl		vec3		native	native
+fog.fog.SDF	built-in (read only)	servers/rendering/shader_types.cpp:516	#1783	environment/volumetric_fog.glsl		float		native	native
+fog.fog.ALBEDO	built-in	servers/rendering/shader_types.cpp:517	#1783	environment/volumetric_fog.glsl		vec3		native	native
+fog.fog.DENSITY	built-in	servers/rendering/shader_types.cpp:518	#1783	environment/volumetric_fog.glsl		float		native	native
+fog.fog.EMISSION	built-in	servers/rendering/shader_types.cpp:519	#1783	environment/volumetric_fog.glsl		vec3		native	native
 canvas_item.fragment.texture_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:314	#1785	canvas.glsl		float	(vec2)		
 canvas_item.light.texture_sdf(vec2)	stage function	servers/rendering/shader_types.cpp:315	#1785	canvas.glsl		float	(vec2)		
 canvas_item.fragment.sdf_to_screen_uv(vec2)	stage function	servers/rendering/shader_types.cpp:317	#1785	canvas.glsl		vec2	(vec2)		

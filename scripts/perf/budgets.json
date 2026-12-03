@@ -633,6 +633,36 @@
       }
     }
   },
+  "fog-volume-orbit": {
+    "drawCalls": 401,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 3,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Fog": {
+        "drawCalls": 385,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "depth-fog-pan": {
     "drawCalls": 16,
     "sceneRenders": 0,

@@ -10,6 +10,7 @@ function png([r, g, b]) {
 }
 
 const NOISE = png([90, 90, 90]);
+const REBUILT_NOISE = png([120, 120, 120]);
 const WHITE = png([255, 255, 255]);
 const RED = png([255, 0, 0]);
 const BLUE = png([0, 0, 255]);
@@ -17,6 +18,7 @@ const BLUE = png([0, 0, 255]);
 const PASSING = {
   workersStarted: 1,
   noisePng: NOISE,
+  rebuiltNoisePng: REBUILT_NOISE,
   untexturedPng: WHITE,
   redPng: RED,
   repaintedPng: BLUE,
@@ -31,7 +33,13 @@ describe('loadFailures', () => {
 
   it('fails a page that started no worker', () => {
     expect(loadFailures({ ...PASSING, workersStarted: 0 })).toEqual([
-      'load: a NoiseTexture2D: expected the package to start a worker, got 0',
+      'load: an edited NoiseTexture2D: expected the package to start a worker, got 0',
+    ]);
+  });
+
+  it('fails an edit whose rebuild never changed the quad', () => {
+    expect(loadFailures({ ...PASSING, rebuiltNoisePng: NOISE })).toEqual([
+      'load: an edited NoiseTexture2D: expected the rebuilt noise to change the quad, got the first noise',
     ]);
   });
 

@@ -12,8 +12,8 @@ describeKindFromEveryOrigin([
     kind: FOG_VOLUME_MATERIAL,
     className: 'FogMaterial',
     body: 'density = -2.0',
-    expected: 'material with density -2',
-    summarise: (value) => value.kind === 'material' && `material with density ${value.material.density}`,
+    expected: 'FogMaterial with density -2',
+    summarise: (value) => value.kind === 'material' && `FogMaterial with density ${value.material.density}`,
   },
 ]);
 
@@ -43,9 +43,9 @@ describe('the FOG_VOLUME_MATERIAL kind', () => {
       'res://fog.gdshader': 'shader_type fog;\n',
       'res://spatial.gdshader': 'shader_type spatial;\n',
     };
-    expect(loadedValue(FOG_VOLUME_MATERIAL, 'ExtResource("2")', scene, files)).toEqual({
+    expect(loadedValue(FOG_VOLUME_MATERIAL, 'ExtResource("2")', scene, files)).toMatchObject({
       kind: 'shader',
-      shader: 'ExtResource("1")',
+      shader: { code: 'shader_type fog;\n', file: 'res://fog.gdshader' },
     });
   });
 
@@ -71,6 +71,19 @@ shader = ExtResource("1")`);
 [sub_resource type="ShaderMaterial" id="m"]
 shader = ExtResource("1")`;
     expect(loadedValue(FOG_VOLUME_MATERIAL, 'SubResource("m")', scene)).toEqual({ kind: 'default' });
+  });
+
+  it('reads a FogMaterial with each property as its setter clamps it', () => {
+    const value = loadedValue(
+      FOG_VOLUME_MATERIAL,
+      'SubResource("m")',
+      '[sub_resource type="FogMaterial" id="m"]\nedge_fade = -1.0'
+    );
+    expect(value).toMatchObject({
+      kind: 'material',
+      material: { density: 1, edgeFade: 0 },
+      densityTexture: null,
+    });
   });
 
   it('refuses a material that Godot also fills with its default fog', () => {

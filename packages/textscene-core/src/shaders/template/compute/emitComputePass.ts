@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   int,
+  ivec3,
   positionGeometry,
   screenCoordinate,
   screenSize,
@@ -24,6 +25,14 @@ import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
+import {
+  COMPUTE_DISPATCH,
+  COMPUTE_IMAGE_SIZE,
+  COMPUTE_LAYERS_ACROSS,
+  COMPUTE_OWN_TEXEL,
+  COMPUTE_TEXEL_VALUE,
+  type TexelTarget,
+} from './texelNames.js';
 import {
   COMPUTE_ATLAS_SIZE,
   COMPUTE_PLACE,
@@ -50,6 +59,7 @@ export interface ComputeDraw {
 export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
   if (pass.target.kind === 'scatter' || pass.target.kind === 'element')
     return emitScatterPass(pass, pointTargetOf(pass.target), inputs);
+  if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs);
   const resources = programResources();
   const stage = emitTemplateStage(
     pass.stage,
@@ -65,6 +75,45 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
     textures: resources.textures,
     buffers: resources.buffers.byName,
   };
+}
+
+/** A triangle over the target, its fragment the invocation of its texel. */
+function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInputs): ComputeDraw {
+  const resources = programResources();
+  const placing = (name: string, type: string) => resources.uniforms.plain(name, type) as Node;
+  const node = (name: string) => inputs.get(name) as Node;
+  const inputs = new Map<string, Value>([
+    ...given,
+    [COMPUTE_DISPATCH, placing(COMPUTE_DISPATCH, 'uvec3')],
+    [COMPUTE_IMAGE_SIZE, placing(COMPUTE_IMAGE_SIZE, 'ivec3')],
+    [COMPUTE_LAYERS_ACROSS, placing(COMPUTE_LAYERS_ACROSS, 'int')],
+  ]);
+  inputs.set(COMPUTE_OWN_TEXEL, ownTexel(node));
+  const stage = emitTemplateStage(
+    pass.stage,
+    inputs,
+    { name: COMPUTE_TEXEL_VALUE, type: 'uvec4' },
+    resources
+  );
+  for (const texture of resources.textures.values()) readAsStored(texture);
+  return {
+    mesh: passMesh(stage.result),
+    target,
+    uniforms: resources.uniforms.byName,
+    textures: resources.textures,
+    buffers: resources.buffers.byName,
+  };
+}
+
+/** The image texel of the fragment: its place in the layer its atlas tile holds. */
+function ownTexel(node: (name: string) => Node): Node {
+  const column = int(screenCoordinate.x);
+  // Three flips the coordinate by this size (r187 `ScreenNode.js:160`), so this is the fragment's row.
+  const row = int(screenSize.y.sub(screenCoordinate.y));
+  const size = ivec3(node(COMPUTE_IMAGE_SIZE) as unknown as ReturnType<typeof ivec3>);
+  const across = int(node(COMPUTE_LAYERS_ACROSS) as unknown as ReturnType<typeof int>);
+  const layer = row.div(size.y).mul(across).add(column.div(size.x));
+  return ivec3(column.mod(size.x), row.mod(size.y), layer) as unknown as Node;
 }
 
 /** What a point target stores, the resources its program reads, and the uniforms that place its points. */
