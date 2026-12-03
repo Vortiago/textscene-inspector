@@ -20,24 +20,23 @@ const signed = (n) => (n > 0 ? `+${bytes(n)}` : bytes(n));
 /** @typedef {{ sizes: Record<string, number>, budgets: Record<string, number> }} Measure */
 
 /**
- * @param {Measure & { sha: string }} head the pull request's measure (measures.mjs) and its head commit
- * @param {(Measure & { sha: string }) | null} base the base branch's last measure, or null when none exists
- * @param {string} baseRef the base branch
+ * @param {Measure & { sha: string }} head the measure (measures.mjs) of the head merged into the base
+ * @param {(Measure & { sha: string }) | null} base the newest measure at or before the base commit, or null
+ * @param {{ ref: string, sha: string }} baseCommit the base branch and the commit the head merged into
  * @returns {string} the comment body
  */
-export function bundleSizeComment(head, base, baseRef) {
+export function bundleSizeComment(head, base, baseCommit) {
   // Known names only: a name becomes comment text.
   const measured = Object.keys(TITLES).filter((name) => isMeasured(head, name));
   const grows = base !== null && measured.some((name) => head.sizes[name] > (base.sizes[name] ?? Infinity));
   const raised =
     base !== null && measured.some((name) => head.budgets[name] > (base.budgets[name] ?? Infinity));
+  const isBaseOlder = base !== null && base.sha !== baseCommit.sha;
   return [
     BUNDLE_SIZE_COMMENT_MARKER,
     '## Bundle size',
     '',
-    base
-      ? `Gzipped bytes of ${short(head.sha)} against \`${baseRef}\` at ${short(base.sha)}.`
-      : `No measure of \`${baseRef}\` at or before the base commit was found, so the change of ${short(head.sha)} is unknown.`,
+    intro(head, base, baseCommit),
     '',
     '| Bundle | Base | This pull request | Change | Budget | Headroom |',
     '| --- | ---: | ---: | ---: | ---: | ---: |',
@@ -47,11 +46,27 @@ export function bundleSizeComment(head, base, baseRef) {
     ...(grows
       ? ['', 'A pull request that adds bytes says in its description what it tried to remove them.']
       : []),
-    ...(raised
-      ? ['', 'This pull request raises a size budget. Only the repository owner raises a budget (ADR-0090).']
-      : []),
+    ...(raised ? ['', raisedNote(isBaseOlder)] : []),
     '',
   ].join('\n');
+}
+
+function intro(head, base, { ref, sha }) {
+  const merged = `Gzipped bytes of ${short(head.sha)} merged into \`${ref}\` at ${short(sha)}`;
+  if (base === null) return `${merged}. No measure of \`${ref}\` at or before that commit was found.`;
+  if (base.sha === sha) return `${merged}, against that commit.`;
+  return (
+    `${merged}, against the older ${short(base.sha)}, the newest measured commit before it. ` +
+    `The change also holds what \`${ref}\` added after ${short(base.sha)}.`
+  );
+}
+
+/** Against an older base, a higher budget can be the base branch's own raise. */
+function raisedNote(isBaseOlder) {
+  return isBaseOlder
+    ? 'A size budget is higher than at the older base commit. ' +
+        'The diff of `budgets.mjs` shows whether this pull request raises it (ADR-0090).'
+    : 'This pull request raises a size budget. Only the repository owner raises a budget (ADR-0090).';
 }
 
 /** A fork's run writes the measures, so only whole numbers count as measured. */
@@ -90,11 +105,16 @@ function row(name, head, base) {
 }
 
 /** Reads the head and base measures CI wrote, and writes the comment to `out`. */
-function main([headPath, headSha, basePath, baseSha, baseRef, out]) {
-  const head = { ...JSON.parse(readFileSync(headPath, 'utf8')), sha: headSha };
+function main([headPath, headSha, basePath, measuredBaseSha, baseSha, baseRef, out]) {
+  // A build that stopped before it measured writes no sizes, and the table then says so.
+  const head = { ...readMeasure(headPath), sha: headSha };
   const base =
-    baseSha && existsSync(basePath) ? { ...JSON.parse(readFileSync(basePath, 'utf8')), sha: baseSha } : null;
-  writeFileSync(out, bundleSizeComment(head, base, baseRef));
+    measuredBaseSha && existsSync(basePath) ? { ...readMeasure(basePath), sha: measuredBaseSha } : null;
+  writeFileSync(out, bundleSizeComment(head, base, { ref: baseRef, sha: baseSha }));
+}
+
+function readMeasure(path) {
+  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { sizes: {}, budgets: {} };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

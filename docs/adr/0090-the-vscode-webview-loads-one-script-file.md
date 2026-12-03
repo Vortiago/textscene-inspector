@@ -32,15 +32,15 @@ script is over its gzipped budget. `scripts/check-bundle-size/webviewBudget.mjs`
 ### Size budgets
 
 `scripts/check-bundle-size/budgets.mjs` holds a fixed gzipped budget for each gated bundle: the
-webview script and the public web previewer's first paint. It replaces ADR-0055's 1,150,000 B, which
-held only the canvas-paint closure of the split build.
+webview script and the public web previewer's first paint.
 
 - A pull request does not raise a budget to fit its own growth. Only the repository owner raises a
   budget, as a change to `budgets.mjs` alone, at most once per milestone.
 - Each pull request gets a "Bundle size" comment (`.github/workflows/bundle-size-comment.yml`) with
   the bytes each bundle adds against its base, the budget and the headroom. The base's measures come
   from `.github/workflows/bundle-size-base.yml`, which runs on each push to `main` and
-  `feature/shader-translator`. The comment works for a pull request from a fork.
+  `feature/shader-translator`. When the base commit has no measure yet, the comment compares with the
+  newest older measure and says so. The comment works for a pull request from a fork.
 - The comment reads the budgets from the pull request's own CI run, which a fork controls. The
   change to `budgets.mjs` in the diff is what shows a raised budget.
 - A pull request that adds bytes says in its description what it tried to remove them. A review

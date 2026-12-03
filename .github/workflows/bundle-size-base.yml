@@ -38,7 +38,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
 
-      # The same builds as CI's build job, so both measure the same bundles.
+      # CI's build job's builds, in the CI image: the shader branch's builds need Godot's files from it.
       - run: pnpm build:linter
       - run: pnpm build:tscn
       - run: pnpm build:renderer
