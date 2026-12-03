@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react';
-import { perObject } from '@textscene/utils/perObject';
+import { bakedCurve } from '../../resources/curves/curve3d/bakedCurve.js';
 import { parentPathOf } from '../../utils/nodePath.js';
-import { bakeCurve3D, type BakedCurve3D } from '../../resources/curves/curve3d/bake';
+import type { BakedCurve3D } from '../../resources/curves/curve3d/bake';
 import type { Curve3DData } from '../../resources/curves/curve3d/types';
 import { useNodePath } from './NodePathContext.js';
 
@@ -20,11 +20,9 @@ export function Path3DCurveProvider({
   return <Path3DCurveContext.Provider value={parent}>{children}</Path3DCurveContext.Provider>;
 }
 
-// A held Curve3D shares its bake across paths and releases it with the decoded resource.
-const bakedCurve = perObject(bakeCurve3D);
-export function useParentPath3DCurve(): BakedCurve3D | null {
+export function useParentPath3DCurve(enabled = true): BakedCurve3D | null {
   const parent = useContext(Path3DCurveContext);
   const path = useNodePath();
-  if (!parent || !path || parent.path !== parentPathOf(path)) return null;
+  if (!enabled || !parent || !path || parent.path !== parentPathOf(path)) return null;
   return bakedCurve(parent.curve);
 }
