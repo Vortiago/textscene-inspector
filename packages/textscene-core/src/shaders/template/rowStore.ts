@@ -69,6 +69,8 @@ export class RowStore {
 
   constructor() {
     this.node = nodeObject(new RowsNode(this.texture)) as unknown as RowsNode;
+    // Keyed on the store: unwritten stores share a zero texture, and a region added mid-build swaps it.
+    this.node.mergeable = false;
     this.settle();
   }
 

@@ -30,6 +30,12 @@ describe('RowStore', () => {
     expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(1);
   });
 
+  it('reads two unwritten stores through two samplers, as each may take its own texture at a write', () => {
+    const [first, second] = [flagsBlock(new RowStore()), flagsBlock(new RowStore())];
+    const read = vec4(flagsOf(first) as never, flagsOf(second) as never, 0, 0) as unknown as Node;
+    expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(2);
+  });
+
   it('reads its rows as stored, with no flip branch at each fetch', () => {
     const rows = flagsBlock(new RowStore());
     expect(generatedFragmentShader(vec4(flagsOf(rows) as never, 0, 0, 0) as unknown as Node)).not.toContain(
