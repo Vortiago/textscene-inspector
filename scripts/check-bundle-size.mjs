@@ -3,6 +3,7 @@
 import { pathToFileURL } from 'node:url';
 import { checkHostBundles } from './check-bundle-size/hostBundles.mjs';
 import { checkWebviewBudget } from './check-bundle-size/webviewBudget.mjs';
+import { recordMeasure } from './check-bundle-size/measures.mjs';
 
 function main() {
   // `--enforce` makes an over-budget webview exit 1. Without it the budget is informational.
@@ -12,7 +13,8 @@ function main() {
   // The host guard is a binary invariant, never behind --enforce, and independent of the
   // webview build, so it runs first whether or not the webview is built.
   const hostOk = checkHostBundles();
-  const webview = checkWebviewBudget(enforce);
+  const { verdict: webview, measure } = checkWebviewBudget(enforce);
+  if (measure) recordMeasure(measure);
 
   // A missing webview build measured nothing, so it fails only --enforce callers, who expect one.
   if (webview === 'missing-entry') process.exit(!hostOk || enforce ? 1 : 0);

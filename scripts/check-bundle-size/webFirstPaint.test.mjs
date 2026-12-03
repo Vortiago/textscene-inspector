@@ -105,20 +105,20 @@ describe('checkWebFirstPaint', () => {
     for (const { fileName } of graph.chunks) writeFileSync(join(dist, fileName), scriptBytes);
   }
 
-  it('passes a first paint under its edition ceiling', () => {
+  it('passes a first paint under its edition budget', () => {
     writeBuild(GRAPH, 'export {};');
 
-    expect(checkWebFirstPaint(dist)).toBe('ok');
+    expect(checkWebFirstPaint(dist).verdict).toBe('ok');
   });
 
   it('reports a missing build when no chunk graph exists', () => {
-    expect(checkWebFirstPaint(dist)).toBe('missing-build');
+    expect(checkWebFirstPaint(dist).verdict).toBe('missing-build');
   });
 
-  it('fails a graph of an edition with no ceiling', () => {
+  it('fails a graph of an unknown edition', () => {
     writeBuild({ ...GRAPH, edition: 'staging' }, 'export {};');
 
-    expect(checkWebFirstPaint(dist)).toBe('unknown-edition');
+    expect(checkWebFirstPaint(dist).verdict).toBe('unknown-edition');
   });
 
   it('fails a first-paint chunk that holds a module loaded on demand', () => {
@@ -127,23 +127,29 @@ describe('checkWebFirstPaint', () => {
     );
     writeBuild({ ...GRAPH, chunks }, 'export {};');
 
-    expect(checkWebFirstPaint(dist)).toBe('eager-lazy-only');
+    expect(checkWebFirstPaint(dist).verdict).toBe('eager-lazy-only');
   });
 
-  it('fails a public first paint over its ceiling', () => {
+  it('fails a public first paint over its budget', () => {
     writeBuild({ ...GRAPH, edition: 'public' }, randomBytes(1_000_000));
 
-    expect(checkWebFirstPaint(dist)).toBe('over-budget');
+    expect(checkWebFirstPaint(dist).verdict).toBe('over-budget');
+  });
+
+  it('measures a public first paint under its budget name', () => {
+    writeBuild({ ...GRAPH, edition: 'public' }, 'export {};');
+
+    expect(checkWebFirstPaint(dist).measure.name).toBe('webPublicFirstPaint');
   });
 
   it('passes a dev first paint of any size, as its fixture manifest grows with each fixture', () => {
     writeBuild(GRAPH, randomBytes(1_000_000));
 
-    expect(checkWebFirstPaint(dist)).toBe('ok');
+    expect(checkWebFirstPaint(dist).verdict).toBe('ok');
   });
 });
 
-/** Bytes gzip cannot shrink, so three chunks of them pass the ceiling. */
+/** Bytes gzip cannot shrink, so three chunks of them pass the budget. */
 function randomBytes(length) {
   const bytes = new Uint8Array(length);
   for (let i = 0; i < length; i++) bytes[i] = Math.floor(Math.random() * 256);
