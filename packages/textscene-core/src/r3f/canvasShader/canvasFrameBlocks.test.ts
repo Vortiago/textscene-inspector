@@ -18,7 +18,8 @@ function cameraOf(): THREE.OrthographicCamera {
 }
 
 const blockOf = (colors: { canvasModulate: typeof RED }, frameId: number, camera: THREE.Camera) =>
-  canvasDataOf(gl, { frameId, object: new THREE.Object3D(), camera }, { ...colors, usesLinearColors: false });
+  canvasDataOf(gl, { frameId, object: new THREE.Object3D(), camera }, { ...colors, usesLinearColors: false })
+    .block;
 
 const modulationOf = (colors: { canvasModulate: typeof RED }, frameId: number, camera: THREE.Camera) =>
   blockOf(colors, frameId, camera).canvasModulation.toArray();

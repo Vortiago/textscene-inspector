@@ -13,7 +13,7 @@ import {
   attributesObject,
   attributesVariant,
 } from '../../shaders/canvas/canvasAttributes';
-import { bindCanvasData } from '../../shaders/canvas/canvasBindings';
+import { bindCanvasViewport, CANVAS_DATA } from '../../shaders/canvas/canvasBindings';
 import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
 import {
   INSTANCE_BYTES,
@@ -59,7 +59,7 @@ import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { canvasTransformInto } from '../node2dTransform';
 import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasCommands';
-import { canvasDataOf, type CanvasColors, type CanvasItemFrame } from './canvasFrameBlocks';
+import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 
@@ -402,10 +402,17 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
   held.current = { gl, canvas };
   // A draw outlives a build: each relayout of the item builds again on the same draw.
   if (isHooked) return;
+  const layout = draw.blocks.get(CANVAS_DATA);
+  let data: CanvasData | null = null;
   draw.drawHooks.add((frame) => {
     const { gl: renderer, canvas: colors } = held.current!;
-    bindCanvasData(draw, canvasDataOf(renderer, itemFrameOf(frame), colors));
+    const drawn = itemFrameOf(frame);
+    const lit = lightingOf(draw).current;
+    const lights = lit && canvasLightsOf(renderer, drawn, lit.rows, lit.layer);
+    data = canvasDataOf(renderer, drawn, colors, lights);
+    bindCanvasViewport(draw, data.block);
   });
+  if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
 }
 
 function itemFrameOf({ frameId, object, camera }: NodeFrame): CanvasItemFrame {

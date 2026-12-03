@@ -26,6 +26,7 @@ import { emitTemplateStage, programResources, type WrittenBuiltIn } from '../tem
 import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
 import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
+import type { TemplateBlock } from '../template/templateBlock.js';
 import { DEFAULT_CANVAS_LIGHTS } from './canvasLights.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
@@ -91,6 +92,8 @@ export interface CanvasDraw {
   readonly material: BoundNodeMaterial;
   /** The template's uniforms of both stages, by `instance.member`: `canvas_data.screen_transform`. */
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The template's uniform blocks, by instance name: `canvas_data`. */
+  readonly blocks: ReadonlyMap<string, TemplateBlock>;
   /** The hooks that run before each draw, ahead of the upload of the blocks they write. */
   readonly drawHooks: DrawHooks;
   /** The template's specialisation constants, by name: `pso_sc_packed_0`. */
@@ -285,6 +288,7 @@ function canvasDraw(
     emulatesPoints,
     customsRead,
     uniforms: resources.uniforms.byName,
+    blocks: resources.uniforms.blocks,
     drawHooks: resources.uniforms.drawHooks,
     specialisations,
     textures: resources.textures,

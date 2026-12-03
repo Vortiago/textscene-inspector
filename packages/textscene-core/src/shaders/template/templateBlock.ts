@@ -7,7 +7,7 @@ import {
   type Value,
 } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
-import { BlockWords, SLOT_BYTES, UniformBlockNode } from '../uniforms/uniformBlock.js';
+import { BlockWords, SLOT_BYTES, UniformBlockNode, type BlockWordsOf } from '../uniforms/uniformBlock.js';
 import { blockLayout, columnStride, type PlacedMember } from './blockLayout.js';
 import { blockValue } from './blockReader.js';
 import { elementOf, glslShapeOf } from './glslTypes.js';
@@ -30,7 +30,7 @@ export class TemplateBlock {
   /** Each member a binding writes, by `prefix.member`, a struct's member by `prefix.member.field`. */
   readonly writers = new Map<string, BlockMemberWriter>();
   private readonly leaves: Leaf[] = [];
-  private readonly words: BlockWords;
+  private readonly packed: BlockWords;
 
   /** An empty `prefix` names each member by its own name, as a uniform of the default block. */
   constructor(
@@ -41,19 +41,29 @@ export class TemplateBlock {
     const layout = blockLayout(members, PACKING, structOf);
     const slots = Math.max(1, layout.size / SLOT_BYTES);
     this.node = new UniformBlockNode(slots);
-    this.words = new BlockWords(slots);
-    this.node.wordsOf = () => this.written();
+    this.packed = new BlockWords(slots);
+    this.node.wordsOf = () => this.words();
     const read = blockValue(members, PACKING, structOf, (index) => this.node.slot(index));
     this.value = asUniformView(read) as StructValue;
     this.place(prefix, layout.members, 0);
   }
 
+  /** A block of the same layout, whose words the draws of many blocks can share. */
+  sameLayout(): TemplateBlock {
+    return new TemplateBlock(this.prefix, this.members, this.structOf);
+  }
+
+  /** Binds the words `wordsOf` answers before each draw, in place of the block's own. */
+  readEachDraw(wordsOf: BlockWordsOf): void {
+    this.node.wordsOf = wordsOf;
+  }
+
   /** The words of the members' current values, at a new version when one changed. */
-  private written(): BlockWords {
+  words(): BlockWords {
     let isChanged = false;
-    for (const leaf of this.leaves) isChanged = leaf(this.words) || isChanged;
-    if (isChanged) this.words.version += 1;
-    return this.words;
+    for (const leaf of this.leaves) isChanged = leaf(this.packed) || isChanged;
+    if (isChanged) this.packed.version += 1;
+    return this.packed;
   }
 
   private place(prefix: string, members: readonly PlacedMember[], baseBytes: number): void {

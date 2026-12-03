@@ -49,7 +49,7 @@ export class TemplateUniforms {
   readonly byName = new Map<string, TemplateUniform>();
 
   /** Written only by `held`: each block by instance name, which both stages share. */
-  private readonly blocks = new Map<string, TemplateBlock>();
+  readonly blocks = new Map<string, TemplateBlock>();
 
   /** Written only by `specialisation`: the program's specialisation constants, which its materials key on. */
   readonly specialisations = new Map<string, Specialisation>();

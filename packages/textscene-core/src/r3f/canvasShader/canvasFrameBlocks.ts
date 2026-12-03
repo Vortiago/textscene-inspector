@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import { rgbaEquals, type Rgba } from '../../godot/math/math';
 import { mutableTransform2D } from '../../godot/math/transform2d';
 import {
+  CANVAS_BINDINGS,
   canvasDataBlock,
   writeCanvasData,
   type CanvasDataBlock,
   type TargetViewport,
 } from '../../shaders/canvas/canvasBindings';
+import { writeCanvasLightData, type CanvasLightsFrame } from '../../shaders/canvas/canvasLights';
+import type { TemplateBlock } from '../../shaders/template/templateBlock';
+import { writeBindings } from '../../shaders/uniforms/bindingTable';
+import type { BlockWords } from '../../shaders/uniforms/uniformBlock';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
 import { canvasFrameOf } from '../canvasFrame';
 import { perObject } from '../../shaders/pipeline/perObject';
@@ -29,12 +34,44 @@ export interface CanvasColors {
   readonly usesLinearColors: boolean;
 }
 
-interface WrittenBlock {
+/** One render's canvas data: its values, and the words every draw of the canvas binds. */
+export interface CanvasData {
   readonly block: CanvasDataBlock;
-  frameId: number;
-  camera: THREE.Camera | null;
-  canvasModulate: Rgba;
-  usesLinearColors: boolean;
+  /** The block and its lights packed in `layout`, once a render, as Godot's one state buffer. */
+  wordsIn(layout: TemplateBlock): BlockWords;
+}
+
+class WrittenBlock implements CanvasData {
+  readonly block = canvasDataBlock();
+  frameId = -1;
+  camera: THREE.Camera | null = null;
+  canvasModulate: Rgba = WHITE;
+  usesLinearColors = false;
+  /** Null for a block that unlit draws wrote, whose light members no draw reads. */
+  lights: CanvasLightsFrame | null = null;
+  /** Kept across renders, so its words keep their buffer. */
+  private packed: TemplateBlock | null = null;
+  private packedFor = Number.NaN;
+
+  wordsIn(layout: TemplateBlock): BlockWords {
+    this.packed ??= layout.sameLayout();
+    if (this.packedFor !== this.frameId) {
+      this.packedFor = this.frameId;
+      writeBindings(CANVAS_BINDINGS, this.packed.writers, this.block);
+      if (this.lights) writeCanvasLightData(this.packed.writers, this.lights);
+    }
+    return this.packed.words();
+  }
+
+  /** Marks the block for a write in the render `drawn` belongs to. */
+  claim(drawn: CanvasItemFrame, colors: CanvasColors, lights: CanvasLightsFrame | null): void {
+    this.frameId = drawn.frameId;
+    this.camera = drawn.camera;
+    this.canvasModulate = colors.canvasModulate;
+    this.usesLinearColors = colors.usesLinearColors;
+    this.lights = lights;
+    this.packedFor = Number.NaN;
+  }
 }
 
 /** Written only by `canvasDataOf`: each canvas's blocks, one for each set of colours its items draw with. */
@@ -54,26 +91,24 @@ const frame = {
 };
 const targetSize = new THREE.Vector2();
 
-/** The block of the canvas `drawn.object` draws in with `colors`, written once per render. */
+/** The data of the canvas `drawn.object` draws in with `colors` and `lights`, written once per render. */
 export function canvasDataOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
-  colors: CanvasColors
-): CanvasDataBlock {
+  colors: CanvasColors,
+  lights: CanvasLightsFrame | null = null
+): CanvasData {
   const canvas = canvasFrameOf(drawn.object);
   const blocks = writtenBlocksOf(canvas ?? drawn.camera);
   let free: WrittenBlock | undefined;
   // A loop, not `.find`: no closure per draw per render.
   for (const written of blocks) {
     if (!isWrittenFor(written, drawn)) free ??= written;
-    else if (sameColors(written, colors)) return written.block;
+    else if (sameColors(written, colors) && readsSameLights(written, lights)) return written;
   }
   // A block of an earlier render is free, so a canvas holds as many blocks as one render's colour sets.
   const written = free ?? newWrittenBlock(blocks);
-  written.frameId = drawn.frameId;
-  written.camera = drawn.camera;
-  written.canvasModulate = colors.canvasModulate;
-  written.usesLinearColors = colors.usesLinearColors;
+  written.claim(drawn, colors, lights);
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   frame.width = width;
   frame.height = height;
@@ -83,7 +118,7 @@ export function canvasDataOf(
   frame.time = canvasShaderTime(gl).time;
   frame.usesLinearColors = colors.usesLinearColors;
   writeCanvasData(written.block, frame);
-  return written.block;
+  return written;
 }
 
 /** Whether `written` holds the block of the render and camera `drawn` belongs to. */
@@ -92,15 +127,20 @@ function isWrittenFor(written: WrittenBlock, drawn: CanvasItemFrame): boolean {
 }
 
 function newWrittenBlock(blocks: WrittenBlock[]): WrittenBlock {
-  const written = {
-    block: canvasDataBlock(),
-    frameId: -1,
-    camera: null,
-    canvasModulate: WHITE,
-    usesLinearColors: false,
-  };
+  const written = new WrittenBlock();
   blocks.push(written);
   return written;
+}
+
+/** Whether a draw that reads `lights` can bind `written`: an unlit draw reads no light member. */
+function readsSameLights(written: WrittenBlock, lights: CanvasLightsFrame | null): boolean {
+  if (!lights) return true;
+  const held = written.lights;
+  return (
+    held !== null &&
+    held.directionalCount === lights.directionalCount &&
+    held.shadowAtlas.size === lights.shadowAtlas.size
+  );
 }
 
 function sameColors(a: CanvasColors, b: CanvasColors): boolean {

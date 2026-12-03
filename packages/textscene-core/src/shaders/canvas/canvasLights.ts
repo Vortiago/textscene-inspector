@@ -306,6 +306,14 @@ const LIGHT_BINDINGS: readonly Binding<CanvasLightsFrame>[] = [
   },
 ];
 
+/** Writes the `CanvasData` members `lights` gives into `writers`, the members of a `canvas_data` block. */
+export function writeCanvasLightData(
+  writers: Parameters<typeof writeBindings>[1],
+  lights: CanvasLightsFrame
+): void {
+  writeBindings(LIGHT_BINDINGS, writers, lights);
+}
+
 /** The light frame of a draw, or null for one that reads no light. */
 export type LightsFrameOf = (frame: NodeFrame) => CanvasLightsFrame | null;
 
@@ -320,7 +328,7 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   // A hook, not `wordsOf`: the frame writes `canvas_data`, which must hold before any block binds.
   draw.drawHooks.add((nodeFrame) => {
     lights = framesOf(nodeFrame);
-    if (lights) writeBindings(LIGHT_BINDINGS, draw.uniforms, lights);
+    if (lights) writeCanvasLightData(draw.uniforms, lights);
   });
   // At the bind, not in the hook: a texture node that updated before the hook keeps the old atlas.
   block.readEachDraw(() => {

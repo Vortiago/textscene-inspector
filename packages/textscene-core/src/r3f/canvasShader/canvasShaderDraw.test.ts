@@ -449,24 +449,41 @@ describe('canvasShaderDraw lighting', () => {
     return canvasDraw.uniformBlocks.get('light_array')!.node.wordsOf(frame);
   }
 
-  const nodeFrameOf = (object: THREE.Object3D) =>
-    ({
-      renderer: {},
-      renderId: ++renderId,
-      frameId: 1,
-      object,
-      camera: new THREE.OrthographicCamera(),
-    }) as never;
+  const nodeFrameOf = (object: THREE.Object3D, camera: THREE.Camera = new THREE.OrthographicCamera()) =>
+    ({ renderer: {}, renderId: ++renderId, frameId: 1, object, camera }) as never;
 
-  it("writes the light frame's uniforms in the draw's hooks, before any block binds", () => {
+  /** `directional_light_count` of std140 `CanvasData` (canvas_uniforms_inc.glsl:131), in words. */
+  const DIRECTIONAL_LIGHT_COUNT_WORD = 64;
+
+  /** Runs the quad's hooks as a render draws `draw` with `camera`, and answers the canvas words it binds. */
+  function canvasDataWords(
+    item: ReturnType<typeof itemOf>,
+    draw: ReturnType<typeof drawOf>,
+    camera?: THREE.Camera
+  ) {
+    const frame = nodeFrameOf(draw.object, camera);
+    item.draw('quad').drawHooks.run(frame);
+    return item.draw('quad').blocks.get('canvas_data')!.node.wordsOf(frame)!;
+  }
+
+  it("binds one canvas data block for the items of a canvas in a render, as Godot's one state buffer", () => {
+    const camera = new THREE.OrthographicCamera();
+    const [first, second] = [itemOf(), itemOf()];
+    const draws = [drawOf([RECT_COMMAND], first), drawOf([RECT_COMMAND], second)];
+    for (const draw of draws) draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+
+    const words = [canvasDataWords(first, draws[0]!, camera), canvasDataWords(second, draws[1]!, camera)];
+
+    expect(words[1]).toBe(words[0]);
+  });
+
+  it("writes the light frame's directional count into the canvas data the draw binds", () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
     draw.setLighting(lightingOf());
 
-    item.draw('quad').drawHooks.run(nodeFrameOf(draw.object));
-
-    const count = item.draw('quad').uniforms.get('canvas_data.directional_light_count') as { value: unknown };
-    expect(count.value).toBe(1);
+    expect(canvasDataWords(item, draw).words[DIRECTIONAL_LIGHT_COUNT_WORD]).toBe(1);
   });
 
   const lightingBit = (item: ReturnType<typeof itemOf>) =>
@@ -624,17 +641,13 @@ describe('canvasShaderDraw lighting', () => {
     expect(shadowAtlas.value).toBe(placeholder);
   });
 
-  it("points a lit draw at its canvas layer's light rows, and writes the directional count", () => {
+  it("points a lit draw at its canvas layer's light rows", () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
     draw.setLighting(lightingOf());
 
     const words = render(item, draw)!;
 
-    const data = new Float32Array(words.words.buffer);
-    const color = Array.from(data.slice(16, 20));
-    const count = (item.draw('quad').uniforms.get('canvas_data.directional_light_count') as { value: number })
-      .value;
-    expect([count, color]).toEqual([1, [0.5, 0.25, 1, 2]]);
+    expect(Array.from(words.floats.slice(16, 20))).toEqual([0.5, 0.25, 1, 2]);
   });
 });
