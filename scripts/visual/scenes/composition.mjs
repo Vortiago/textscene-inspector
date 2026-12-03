@@ -166,7 +166,9 @@ export const SCENE_COMPOSITION_SCENES = [
   // gizmo is off in a capture without `gizmos: true` (ADR-0056), so this pins the follower's
   // placement.
   { name: 'pathfollow3d-follow', file: 'unit-pathfollow-3d.tscn' },
+  // The variables: rotation_mode and tilt_enabled on a banked curve, with a fin to show roll.
   { name: 'pathfollow3d-tilt-on', file: 'unit-pathfollow-3d-tilt-on.tscn' },
+  // The variables: the same five rotation modes with the tilt off, so only the curve frame turns the fin.
   { name: 'pathfollow3d-tilt-off', file: 'unit-pathfollow-3d-tilt-off.tscn' },
   // The two follow scenes with the curve in a `.tres`: each must match its inline twin.
   { name: 'path2d-curve-file', file: 'unit-path2d-curve-file.tscn', mode: '2d' },

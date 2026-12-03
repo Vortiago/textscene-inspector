@@ -1,7 +1,6 @@
 import type { Rgba } from '../../godot/math/math.js';
 import type { Vector2, Vector3 } from '../../godot/math/vector.js';
 
-// Apart from `packedArray.ts`: only the lazy particle simulations read elements, off the first paint.
 /** The floats of one element of each array. */
 const VECTOR2_FLOATS = 2;
 const VECTOR3_FLOATS = 3;
