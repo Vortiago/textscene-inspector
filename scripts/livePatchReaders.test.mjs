@@ -54,10 +54,6 @@ const NEEDS_NO_OVERLAY = new Map([
     'nodes/2d/tiles/shared/useSceneTiles.ts',
     'Hands the scene tile children of a layer to the dispatcher, which lays the patches over each node it draws.',
   ],
-  [
-    'nodes/3d/particles/gpuparticles3d/useSubEmitter.ts',
-    'Reads the type and the `amount` of the node `sub_emitter` names, which no pass patches.',
-  ],
   ['r3f/gameView/gameStartFacts.ts', 'Counts the nodes by type and by their script, which no pass patches.'],
   [
     'nodes/windows/window/themeOwners.ts',

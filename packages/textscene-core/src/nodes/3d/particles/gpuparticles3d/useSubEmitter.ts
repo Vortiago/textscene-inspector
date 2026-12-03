@@ -1,9 +1,13 @@
 import { useCallback, useMemo } from 'react';
 import { resolveRelativePath } from '../../../../godot/string/nodePath';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext';
-import { resolveLiveEntry } from '../../../../r3f/liveSceneTree';
+import { liveNodePatches } from '../../../../r3f/liveNodePatches';
+import { liveScenePassResults } from '../../../../r3f/liveScenePass';
+import { resolveLiveEntry, liveTreeOf } from '../../../../r3f/liveSceneTree';
+import { patchedNode } from '../../../../r3f/nodePatch';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../../r3f/useLiveSceneTree';
 import { useUniqueNamePaths } from '../../../../r3f/useUniqueNames';
+import type { ResourceSnapshot } from '../../../../resources/reading';
 import type { GPUParticles3DProperties } from './types';
 
 /** The sub-emitter an emitter emits into: its node path and the `amount` its buffer holds. */
@@ -21,9 +25,12 @@ export function useSubEmitter({ subEmitter }: GPUParticles3DProperties): SubEmit
     [path, subEmitter, uniquePaths]
   );
   const amountOf = useCallback(
-    ({ roots, ctx }: SharedLiveTree) => {
+    ({ roots, ctx }: SharedLiveTree, snapshot: ResourceSnapshot) => {
       if (named === null || named === path) return null;
-      const node = resolveLiveEntry(named, roots, ctx)?.node;
+      const entry = resolveLiveEntry(named, roots, ctx);
+      if (!entry) return null;
+      const patches = liveScenePassResults(liveNodePatches, liveTreeOf(roots, ctx), snapshot);
+      const node = patchedNode(entry.node, patches.get(named));
       return node?.type === 'GPUParticles3D'
         ? (node.properties as GPUParticles3DProperties).emitter.amount
         : null;

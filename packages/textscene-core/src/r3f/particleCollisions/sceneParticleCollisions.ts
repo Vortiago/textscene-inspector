@@ -1,5 +1,6 @@
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { perObject } from '@textscene/utils/perObject';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Aabb } from '../../godot/math/aabb';
@@ -15,30 +16,18 @@ export interface SceneCollision {
 
 /** The collision nodes of one scene, in the order they joined it. */
 class SceneParticleCollisions {
-  private readonly entries = new Map<object, SceneCollision>();
-  private readonly listeners = new Set<() => void>();
-  /** Rebuilt by `snapshot` after a change, so a reader sees a new list only when one changed. */
-  private current: readonly SceneCollision[] = [];
+  private readonly collisions = createExternalStore<ReadonlySet<SceneCollision>>(new Set());
 
-  set(owner: object, collision: SceneCollision): void {
-    this.entries.set(owner, collision);
-    this.changed();
+  readonly subscribe = this.collisions.subscribe;
+  readonly snapshot = this.collisions.get;
+
+  add(collision: SceneCollision): void {
+    this.collisions.set(new Set(this.collisions.get()).add(collision));
   }
 
-  delete(owner: object): void {
-    if (this.entries.delete(owner)) this.changed();
-  }
-
-  readonly subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  };
-
-  readonly snapshot = (): readonly SceneCollision[] => this.current;
-
-  private changed(): void {
-    this.current = [...this.entries.values()];
-    for (const listener of this.listeners) listener();
+  delete(collision: SceneCollision): void {
+    const next = new Set(this.collisions.get());
+    if (next.delete(collision)) this.collisions.set(next);
   }
 }
 
@@ -47,7 +36,8 @@ const sceneParticleCollisions = perObject((_scene: THREE.Scene) => new ScenePart
 /** Every collision node of the scene the caller renders in. */
 export function useSceneParticleCollisions(): readonly SceneCollision[] {
   const collisions = sceneParticleCollisions(useThree((state) => state.scene));
-  return useSyncExternalStore(collisions.subscribe, collisions.snapshot);
+  const joined = useSyncExternalStore(collisions.subscribe, collisions.snapshot);
+  return useMemo(() => [...joined], [joined]);
 }
 
 /** A hidden node pairs with nothing (`renderer_scene_cull.cpp:1068`). */
@@ -56,7 +46,7 @@ export function useSceneParticleCollision(collision: SceneCollision | null): voi
   useEffect(() => {
     if (!collision) return undefined;
     const collisions = sceneParticleCollisions(scene);
-    collisions.set(collision, collision);
+    collisions.add(collision);
     return () => collisions.delete(collision);
   }, [scene, collision]);
 }

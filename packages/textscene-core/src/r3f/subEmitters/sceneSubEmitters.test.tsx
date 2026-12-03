@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NO_EMISSIONS, type ParticleEmissions } from '../../shaders/particles/particleEmissions';
+import { TreeOrderProvider, type TreeOrder } from '../contexts/TreeOrderContext';
 import { useSubEmitterClaim, useTakenEmissions } from './sceneSubEmitters';
 
 const SUB = 'Root/Sub';
@@ -8,16 +9,44 @@ const OTHER_EMISSIONS: ParticleEmissions = { words: new Uint32Array(28), count: 
 
 type Publish = (emissions: ParticleEmissions) => void;
 
+const emissionsAt = (count: number): ParticleEmissions => ({ words: new Uint32Array(28), count });
+
 /** A parent emitter that claims `path` and hands its `publish` to the test. */
 function Parent({ path, onPublish }: { path: string | null; onPublish: (publish: Publish) => void }) {
   onPublish(useSubEmitterClaim(path));
   return null;
 }
 
-/** The sub-emitter at `path`, which records each answer it takes. */
 function Child({ path, taken }: { path: string; taken: unknown[] }) {
   taken.push(useTakenEmissions(path));
   return null;
+}
+
+/** A node at `order` in tree order. */
+function At({ order, children }: { order: TreeOrder; children: React.ReactNode }) {
+  return <TreeOrderProvider order={order}>{children}</TreeOrderProvider>;
+}
+
+/** One parent at each of `parentOrders` and the sub-emitter at `subOrder`; parent i publishes count i + 1. */
+async function takenFrom(parentOrders: TreeOrder[], subOrder: TreeOrder) {
+  const taken: unknown[] = [];
+  const publishes: Publish[] = [];
+  await ReactThreeTestRenderer.create(
+    <>
+      {parentOrders.map((order, index) => (
+        <At key={index} order={order}>
+          <Parent path={SUB} onPublish={(each) => (publishes[index] = each)} />
+        </At>
+      ))}
+      <At order={subOrder}>
+        <Child path={SUB} taken={taken} />
+      </At>
+    </>
+  );
+  await ReactThreeTestRenderer.act(async () =>
+    publishes.forEach((publish, index) => publish(emissionsAt(index + 1)))
+  );
+  return (lastOf(taken) as ParticleEmissions).count;
 }
 
 const lastOf = (taken: unknown[]) => taken[taken.length - 1];
@@ -37,18 +66,34 @@ describe('sub-emitter claims', () => {
     expect([pending, lastOf(taken)]).toEqual([null, NO_EMISSIONS]);
   });
 
-  it("hands a sub-emitter the first claimant's emissions, as it mounted first (edge case)", async () => {
+  it('takes the parent nearest before the sub-emitter in tree order', async () => {
+    expect(await takenFrom([[0], [2]], [1])).toBe(1);
+  });
+
+  it('takes the last parent in tree order when none comes before the sub-emitter', async () => {
+    expect(await takenFrom([[1], [2]], [0])).toBe(2);
+  });
+
+  it('takes the nearest before of three parents, whatever order they mounted in', async () => {
+    expect(await takenFrom([[3], [0], [1]], [2])).toBe(3);
+  });
+
+  it('takes the last of three parents in tree order when all follow the sub-emitter', async () => {
+    expect(await takenFrom([[2], [4], [3]], [0])).toBe(2);
+  });
+
+  it('re-renders a sub-emitter only for a change of its own path', async () => {
     const taken: unknown[] = [];
-    let publishSecond: Publish = () => undefined;
+    let publishOther: Publish = () => undefined;
     await ReactThreeTestRenderer.create(
       <>
-        <Parent path={SUB} onPublish={() => undefined} />
-        <Parent path={SUB} onPublish={(each) => (publishSecond = each)} />
+        <Parent path="Root/Other" onPublish={(each) => (publishOther = each)} />
         <Child path={SUB} taken={taken} />
       </>
     );
-    await ReactThreeTestRenderer.act(async () => publishSecond(OTHER_EMISSIONS));
-    expect(lastOf(taken)).toBeNull();
+    const rendersBefore = taken.length;
+    await ReactThreeTestRenderer.act(async () => publishOther(OTHER_EMISSIONS));
+    expect(taken).toHaveLength(rendersBefore);
   });
 
   it('frees a sub-emitter once its last parent leaves', async () => {
