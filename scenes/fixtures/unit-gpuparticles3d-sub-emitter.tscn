@@ -1,5 +1,6 @@
 ; The variables: a sub-emitter fed at a constant rate, and one fed three times as each parent particle
-; ends. `sceneSubEmitters.test.ts` and `particleEmissions.test.ts` check the emissions each one takes.
+; ends. One parent particle feeds the first, since Godot orders the emissions of one step differently
+; from run to run. `sceneSubEmitters.test.ts` and `particleEmissions.test.ts` check the emissions.
 [gd_scene format=3]
 
 [sub_resource type="ParticleProcessMaterial" id="Parent_1"]
@@ -54,7 +55,7 @@ vertex_color_use_as_albedo = true
 
 [node name="Parent" type="GPUParticles3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, 0)
-amount = 4
+amount = 1
 lifetime = 3.0
 preprocess = 2.0
 use_fixed_seed = true

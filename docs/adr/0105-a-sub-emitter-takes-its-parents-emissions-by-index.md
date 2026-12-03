@@ -1,0 +1,23 @@
+# A sub-emitter takes its parent's emissions by index
+
+- Status: Accepted.
+- Related: ADR-0098 (a particles shader steps as one point pass drawn once per texel).
+
+## Context
+
+Godot's particles template appends each `emit_subparticle` call to the sub-emitter's buffer with `atomicAdd`, and the sub-emitter's particle takes an emission with another `atomicAdd` (`particles.glsl`, `particles_storage.cpp:1130-1151`). WebGL 2 has no atomics and no storage buffer. A sub-emitter's settle consumes only the emissions of its parent's last step: its first step clears the buffer and runs in `sub_emitter_mode`.
+
+## Decision
+
+**The previewer draws two lowered variants of `particles.glsl`. The step answers `can_emit` and appends nothing. A capture pass reads each emission of the parent's last step, and the sub-emitter's particle `k` takes the emission at `count - 1 - k`.**
+
+- A **Lowered template** replaces exact spans of Godot's text, so a change in Godot's text fails the build loudly (`shaders/template/loweredTemplates.ts`).
+- The capture pass runs the step again and keeps the call that `params.emission_wanted` names. One round reads each particle's next call, until a round reads none or the sub-emitter's `amount` is full.
+- The order `count - 1 - k` is the order lavapipe's atomics run in, so a pose matches `pnpm ref:godot`. Godot's own order varies between runs on a threaded driver.
+- The parents of one scene publish their emissions through `SceneSubEmitters`. With several parents, the first that mounts feeds the sub-emitter.
+
+## Consequences
+
+- `emit_subparticle` answers true even when the sub-emitter's buffer is full, where Godot answers false. A shader that branches on the answer can differ.
+- A parent settles before its sub-emitter, so the sub-emitter's pose waits one settle.
+- An emitter with no `sub_emitter` compiles no capture pass.

@@ -7,6 +7,8 @@ import { drawPassMesh, setBlockMembers, wordTarget } from '../template/compute/d
 import type { ParticleCollisions } from './particleCollisions.js';
 import { MAX_3D_TEXTURES } from './particleCollisions.js';
 import type { TranspiledParticles } from './transpileParticles.js';
+import { setParameterValues } from '../uniforms/materialParameters.js';
+import type { ParameterValue } from '../uniforms/transpiledUniform.js';
 import {
   appendedEmissions,
   capturedEmissions,
@@ -60,6 +62,7 @@ export class ParticleProcess {
   private readonly element: ElementTarget;
   private collisionTextures: CollisionTextures = NO_COLLISION_TEXTURES;
   private sourceEmissions: ParticleEmissions | null = null;
+  private parameters: Readonly<Record<string, ParameterValue>> = {};
 
   /** A trail gives each particle `sections` elements, its head and the sections that replay it. */
   constructor(
@@ -83,6 +86,10 @@ export class ParticleProcess {
     this.sourceEmissions = emissions;
   }
 
+  setParameters(values: Readonly<Record<string, ParameterValue>>): void {
+    this.parameters = values;
+  }
+
   /** A trail runs the heads, then the sections that read them (`particles_storage.cpp:1202-1212`). */
   step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
     const { draw } = this.particles;
@@ -104,9 +111,9 @@ export class ParticleProcess {
     max: number
   ): Promise<ParticleEmissions> {
     const capture = this.particles.emissionCapture!;
-    this.writeInputs(capture, frames);
     const rounds: Uint32Array[][] = [];
     for (let wanted = 0; rounds.flat().length < max; wanted++) {
+      this.writeInputs(capture, frames);
       setPush(capture, { ...push, trail_size: this.sections, trail_pass: false, emission_wanted: wanted });
       this.dispatch(renderer, capture, this.amount);
       const elements = await this.readTarget(renderer, this.next);
@@ -148,6 +155,7 @@ export class ParticleProcess {
 
   // Bound each step, as two processes of one shader share its draw.
   private bindRows(draw: ComputeDraw): void {
+    setParameterValues(this.particles.parameters, this.parameters);
     bindCollisionTextures(draw, this.collisionTextures);
     const bind = draw === this.particles.draw ? this.particles.bindRows : this.particles.bindCaptureRows;
     bind(this.current.texture);

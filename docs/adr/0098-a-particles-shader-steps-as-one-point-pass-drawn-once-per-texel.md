@@ -15,7 +15,7 @@ Godot steps the particles of a GPUParticles3D with its particles template, `part
 - One program serves every draw of a step, as one compute shader serves Godot's dispatch. A program for each texel compiled 7 programs for each shader, and the load of the shader golden took 7.4 s on lavapipe, not 1.8 s.
 - The particles live in two row textures in turn. A step copies the current texture into the next, then draws over the copy, so a particle the shader does not touch keeps its words.
 - A write into two elements, or an element index that changes after the first read, is refused with a message.
-- The pass holds `params.sub_emitter_mode` and `params.can_emit` false, which Godot sets for an emitting emitter with no sub-emitter (`particles_storage.cpp:1130`, `:1154`).
+- The pass sets `params.sub_emitter_mode` and `params.can_emit` as Godot does (`particles_storage.cpp:1130`, `:1154`). ADR-0105 says how a sub-emitter takes the emissions.
 
 ## Consequences
 

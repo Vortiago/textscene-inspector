@@ -1007,6 +1007,18 @@ _Avoid_: "density atlas", "fog rows".
 A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0103).
 _Avoid_: "compute pass" alone, which also names a point pass.
 
+**Lowered template** (`shaders/template/loweredTemplates.ts`):
+A Godot template file with exact spans of its text replaced, for a feature WebGL 2 lacks, such as an atomic count. A change in Godot's text fails the build (ADR-0105).
+_Avoid_: "patched template", "template fork".
+
+**Emission capture** (`shaders/particles/particleEmissions.ts`):
+The pass that reads each `emit_subparticle` call of a parent's last step, one call of each particle a round, for the **sub-emitter** that takes them (ADR-0105).
+_Avoid_: "emission readback".
+
+**Sub-emitter** (`r3f/subEmitters/sceneSubEmitters.ts`):
+The GPUParticles3D a parent's `sub_emitter` names. It emits no particle of its own, and its first settle step takes the parent's emissions.
+_Avoid_: "child emitter", which suggests the scene tree.
+
 **Density texture**:
 The 3D texture a FogMaterial multiplies a **fog volume**'s density by, sampled across the volume's size.
 _Avoid_: "fog texture", "noise volume".

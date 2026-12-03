@@ -17,10 +17,13 @@ import type { ParticleCollisions } from '../../shaders/particles/particleCollisi
 import type { ParticleEmissions } from '../../shaders/particles/particleEmissions';
 import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
+import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 import { inFrameTurn } from './frameBudget';
 import { particleFrame, particlesOfWords } from './particleWords';
 
 export interface ShaderSettleInput {
+  /** The material's uniform values, set at every step, as emitters of one shader share its uniforms. */
+  readonly parameters: Readonly<Record<string, ParameterValue>>;
   readonly emitter: GpuEmitter;
   /** The node's global transform: where a world-space particle starts. */
   readonly emissionTransform: Transform3D;
@@ -66,6 +69,7 @@ export async function settleShaderParticles(
   const { textures3D, heightfield, ...frameCollisions } = collisions;
   process.setCollisionTextures({ textures3D, heightfield });
   process.setSourceEmissions(takenEmissions);
+  process.setParameters(input.parameters);
   let emissions: ParticleEmissions | null = null;
   try {
     const frameTime = gpuFrameTime(emitter, trail !== null);
