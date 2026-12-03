@@ -148,6 +148,7 @@ export { hasDirectionalSoftShadowAngle, type DirectionalLight } from './spatial/
 export type { SpecialisedRender } from './spatial/packedSpecialisation.js';
 export type { SceneSky } from './spatial/sceneSky.js';
 export { withGodotAttributes, withSurfaceStarts, type GodotPrimitive } from './spatial/meshAttributes.js';
+export { InstanceUniforms, setInstanceUniforms } from './uniforms/instanceUniforms.js';
 export { emulatedPointGeometry } from './template/emulatedPoints.js';
 export { createDepthPrepass, type DepthPrepass, type DepthPrepassOptions } from './pipeline/depthPrepass.js';
 export {

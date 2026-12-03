@@ -77,12 +77,22 @@ function refuseOverfullBlock(block: readonly UniformNode[]): void {
   );
 }
 
+/** A node's value for each draw, from the buffer every instance shares: the material sets none. */
+class InstanceUniformBinding implements TranspiledUniform {
+  readonly isDrawable = true;
+  readonly value = undefined;
+
+  constructor(readonly declaration: UniformNode) {}
+
+  set(): void {}
+}
+
 /** Only `local` uniforms take Godot's block offsets (`shader_compiler.cpp:567`, `:629`). */
 function valueNodes(values: readonly UniformNode[]): ReadonlyMap<UniformNode, UniformValue> {
   const nodeOf = new Map<UniformNode, UniformValue>();
   const locals = values.filter(({ scope }) => scope === 'local');
-  const others = values.filter(({ scope }) => scope !== 'local');
-  for (const block of [locals, others]) {
+  const globals = values.filter(({ scope }) => scope === 'global');
+  for (const block of [locals, globals]) {
     refuseOverfullBlock(block);
     materialBits(block).forEach((node, index) => nodeOf.set(block[index]!, node));
   }
@@ -93,10 +103,11 @@ function valueNodes(values: readonly UniformNode[]): ReadonlyMap<UniformNode, Un
 export function bindParameters(
   shader: ShaderNode,
   context: BindingContext
-): ReadonlyMap<string, TranspiledUniform & { readonly value: Value }> {
+): ReadonlyMap<string, TranspiledUniform & { readonly value: Value | undefined }> {
   const samplerContext = { ...context, defaults: samplerDefaultsOf(shader.shaderType) };
   const nodeOf = valueNodes(shader.uniforms.filter((uniform) => !isSamplerType(uniform.type)));
   const bindingOf = (uniform: UniformNode) => {
+    if (uniform.scope === 'instance') return new InstanceUniformBinding(uniform);
     if (!isSamplerType(uniform.type))
       return new UniformBinding(uniform, nodeOf.get(uniform)!, context.usesLinearColors);
     if (isBackBufferHint(uniform.hint))

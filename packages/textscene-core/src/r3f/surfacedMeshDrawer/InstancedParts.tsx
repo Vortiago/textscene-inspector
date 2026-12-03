@@ -24,8 +24,12 @@ import {
   useSharedInstances,
 } from '../meshes/sharedInstances';
 import { drawHookProps, type ShadowCastingEffects } from '../shadowCasting';
-import { useInstanceDrawOr, type OwnInstanceDraw } from '../visibilityRange/geometryInstance';
-import { visualLayersUserData } from '../visualLayers';
+import {
+  useInstanceDrawOr,
+  useInstanceUniformsOrNull,
+  type OwnInstanceDraw,
+} from '../visibilityRange/geometryInstance';
+import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import type { InstancesBounds, MeshInstances } from './meshInstances';
 import type { MeshPart } from './SurfacedMeshDrawer';
 
@@ -61,12 +65,13 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
   const geometry = useMemo(() => geometryOver(source, count), [geometryOver, source, count]);
   useSharedInstances(geometry, source);
   useLayoutEffect(() => instances.write(geometry), [instances, geometry]);
+  const instanceUniforms = useInstanceUniformsOrNull();
   const { boundsOver } = instances;
   const bounds = useMemo(() => boundsOver(source), [boundsOver, source]);
   const placed = useMemo<PartAtInstances>(() => {
-    const userData = { ...visualLayersUserData(layers), ...(bounds ? null : boxlessUserData()) };
+    const userData = { ...drawnUserData(layers, instanceUniforms), ...(bounds ? null : boxlessUserData()) };
     return { geometry, bounds, userData, particles };
-  }, [geometry, bounds, layers, particles]);
+  }, [geometry, bounds, layers, instanceUniforms, particles]);
 
   const sources = overriddenSources(part.materials, override);
   const primitive = geometryPrimitive(source);

@@ -91,7 +91,9 @@ export function linkedProgram(
     );
   // Sky and spatial targets are linear: `sky.cpp:193`, `scene_shader_forward_clustered.cpp:595`.
   const parameters = bindParameters(tree, { usesLinearColors, sampling });
-  const parameterValues = [...parameters].map(([name, binding]) => [godotId(name), binding.value] as const);
+  const parameterValues = [...parameters].flatMap(([name, { value }]) =>
+    value ? [[godotId(name), value] as const] : []
+  );
   return {
     linked,
     resources: programResources({ specialisedMembers: program.specialisedMembers }),

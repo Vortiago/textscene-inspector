@@ -1,7 +1,12 @@
 import type * as THREE from 'three';
+import {
+  followInstanceUniforms,
+  instanceUniformsOf,
+  setInstanceUniforms,
+} from '../shaders/uniforms/instanceUniforms.js';
 import { followVisualLayers, setVisualLayers, visualLayersOf } from './visualLayers.js';
 
-/** What every draw of a surface takes from the object that holds the surface, with its visual layers. */
+/** What every draw of a surface takes from its holder, with its layers and instance uniforms. */
 export const SURFACE_DRAW_STATE = [
   'frustumCulled',
   'castShadow',
@@ -21,6 +26,7 @@ type DrawStateKey = (typeof SURFACE_DRAW_STATE)[number] | 'receiveShadow' | 'ren
 export function copySurfaceDrawState(draw: THREE.Object3D, holder: THREE.Object3D): void {
   for (const key of SURFACE_DRAW_STATE) (draw as unknown as Record<string, unknown>)[key] = holder[key];
   setVisualLayers(draw, visualLayersOf(holder));
+  setInstanceUniforms(draw, instanceUniformsOf(holder));
 }
 
 /**
@@ -36,4 +42,5 @@ export function followSurfaceDrawState(
   // A walk that writes `draw` writes its holder too, which `draw` reads, so the write is dropped.
   for (const key of keys) Object.defineProperty(draw, key, { get: () => holder[key], set: () => {} });
   followVisualLayers(draw, holder);
+  followInstanceUniforms(draw, holder);
 }

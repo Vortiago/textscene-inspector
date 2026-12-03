@@ -6,7 +6,7 @@
  */
 
 import { useLayoutEffect, useMemo, useRef } from 'react';
-import { visualLayersUserData } from '../../../r3f/visualLayers';
+import { drawnUserData } from '../../../r3f/instanceUniforms/drawnUserData';
 import * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { useGodotLinearColor } from '../../../r3f/godotColor';
@@ -51,7 +51,7 @@ export function Sprite3D({ node, children }: NodeComponentProps) {
 
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
-  const { override, shadow } = useInstanceDraw();
+  const { override, shadow, instanceUniforms } = useInstanceDraw();
   const posedRef = useOwnMaterialPose(spriteRef, properties, transform.scale);
 
   // The sprite's material samples `texture_albedo` as `source_color` (`material.cpp:969`), so a
@@ -231,7 +231,7 @@ export function Sprite3D({ node, children }: NodeComponentProps) {
         onAfterRender={shadow.onAfterRender}
         onBeforeShadow={shadow.onBeforeShadow}
         onAfterShadow={shadow.onAfterShadow}
-        userData={visualLayersUserData(properties.layers)}
+        userData={drawnUserData(properties.layers, instanceUniforms)}
       >
         <primitive object={geometry} attach="geometry" />
         <InstancePasses

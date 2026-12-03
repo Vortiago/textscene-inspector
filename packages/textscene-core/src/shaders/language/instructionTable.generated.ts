@@ -85,7 +85,7 @@ struct	shader head	servers/rendering/shader_language.cpp:339	#1794		TK_STRUCT			
 shader_type	shader head	servers/rendering/shader_language.cpp:340	#1794		TK_SHADER_TYPE			native	native
 render_mode	shader head	servers/rendering/shader_language.cpp:341	#1794		TK_RENDER_MODE			native	native
 stencil_mode	shader head	servers/rendering/shader_language.cpp:342	#1794		TK_STENCIL_MODE			native	native
-instance	uniform	servers/rendering/shader_language.cpp:346	#1792		TK_INSTANCE				
+instance	uniform	servers/rendering/shader_language.cpp:346	#1792		TK_INSTANCE			native	native
 global	uniform	servers/rendering/shader_language.cpp:347	#1183		TK_GLOBAL				
 if	statement keyword	servers/rendering/shader_language.cpp:351	#1824		TK_CF_IF			native	native
 else	statement keyword	servers/rendering/shader_language.cpp:352	#1824		TK_CF_ELSE			native	native
@@ -106,7 +106,7 @@ source_color	uniform hint	servers/rendering/shader_language.cpp:372	#1829		TK_HI
 color_conversion_disabled	uniform hint	servers/rendering/shader_language.cpp:373	#1829		TK_HINT_COLOR_CONVERSION_DISABLED			native	native
 hint_range	uniform hint	servers/rendering/shader_language.cpp:374	#1829		TK_HINT_RANGE			native	native
 hint_enum	uniform hint	servers/rendering/shader_language.cpp:375	#1829		TK_HINT_ENUM			native	native
-instance_index	uniform hint	servers/rendering/shader_language.cpp:376	#1792		TK_HINT_INSTANCE_INDEX				
+instance_index	uniform hint	servers/rendering/shader_language.cpp:376	#1792		TK_HINT_INSTANCE_INDEX			native	native
 hint_normal	uniform hint	servers/rendering/shader_language.cpp:380	#1829		TK_HINT_NORMAL_TEXTURE			native	native
 hint_default_white	uniform hint	servers/rendering/shader_language.cpp:381	#1829		TK_HINT_DEFAULT_WHITE_TEXTURE			native	native
 hint_default_black	uniform hint	servers/rendering/shader_language.cpp:382	#1829		TK_HINT_DEFAULT_BLACK_TEXTURE			native	native

@@ -15,7 +15,7 @@ import { drawnTag } from '../meshes/meshContent';
 import { node3dGroupSpread, type NodeTransform } from '../nodeTransform';
 import { drawHookProps } from '../shadowCasting';
 import { useInstanceDraw, type OwnInstanceDraw } from '../visibilityRange/geometryInstance';
-import { visualLayersUserData } from '../visualLayers';
+import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import { InstancedParts } from './InstancedParts';
 import type { MeshInstances } from './meshInstances';
 
@@ -82,7 +82,7 @@ function BodyParts({
   isUnplaced = false,
   children,
 }: { parts: readonly MeshPart[] } & AtOnePlace) {
-  const { shadow, layers } = useInstanceDraw();
+  const { shadow, layers, instanceUniforms } = useInstanceDraw();
   const ownRef = useRef<DrawnBody | null>(null);
   const bodyRef = body.ref ?? ownRef;
   const [first, ...later] = parts;
@@ -101,7 +101,7 @@ function BodyParts({
       // Not `visible = false` for SHADOWS_ONLY: `WebGLShadowMap.renderObject` would skip the
       // shadow pass and the children. The hooks skip each colour draw.
       {...drawHookProps(shadow)}
-      userData={visualLayersUserData(layers)}
+      userData={drawnUserData(layers, instanceUniforms)}
     >
       {first && !isUnplaced && <PartPasses part={first} drawRef={bodyRef} skeleton={skeleton} />}
       {!isUnplaced && later.map((part, index) => <LaterPart key={index} part={part} />)}
@@ -115,11 +115,11 @@ function BodyParts({
  * it shares the body's place, with passes of its own, as Godot draws the overlay over every surface.
  */
 function LaterPart({ part }: { part: MeshPart }) {
-  const { shadow, layers } = useInstanceDraw();
+  const { shadow, layers, instanceUniforms } = useInstanceDraw();
   const drawRef = useRef<DrawnBody | null>(null);
   const Drawn = drawnTag(geometryPrimitive(part.geometry));
   return (
-    <Drawn ref={drawRef} {...drawHookProps(shadow)} userData={visualLayersUserData(layers)}>
+    <Drawn ref={drawRef} {...drawHookProps(shadow)} userData={drawnUserData(layers, instanceUniforms)}>
       <PartPasses part={part} drawRef={drawRef} />
     </Drawn>
   );

@@ -33,7 +33,8 @@ import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 import { surfaceAttach, surfaceSources } from './SurfaceMaterialSlots';
 import { useOneSurfaceStartingMaterial } from './useOneSurfaceStartingMaterial';
 import type { ShadowCastingEffects } from '../shadowCasting';
-import { visualLayersUserData } from '../visualLayers';
+import { drawnUserData } from '../instanceUniforms/drawnUserData';
+import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
 
 /**
  * The element and bind props of a draw the base draws: `THREE.Points` for a points
@@ -89,6 +90,7 @@ function ChainDraw({
   surfaceCount: number;
 } & ChainDrawBase) {
   const startingMaterial = useOneSurfaceStartingMaterial(surfaceCount);
+  const instanceUniforms = useInstanceUniformsOrNull();
   const drawRef = useExtraDrawRef();
   const { Drawn, skin } = drawnElementOf(primitive, skeleton);
   return (
@@ -100,8 +102,7 @@ function ChainDraw({
       {...extraDrawProps(ordinal)}
       onBeforeRender={shadow.onBeforeRender}
       onAfterRender={shadow.onAfterRender}
-      // The node's layers mask, which a decal's and a reflection probe's masks filter on.
-      userData={visualLayersUserData(godotLayers)}
+      userData={drawnUserData(godotLayers, instanceUniforms)}
     >
       <SurfaceMaterialSlot
         source={source}

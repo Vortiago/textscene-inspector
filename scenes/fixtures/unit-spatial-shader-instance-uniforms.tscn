@@ -1,0 +1,90 @@
+[gd_scene format=3 uid="uid://unit_spatial_shader_instance_uniforms"]
+
+; The variables: instance uniform values and defaults. Three quads share one material, two with values
+; of their own and one with none, a box reads its value of the same name, and a quad's material_override
+; reads the quad's value. instanceUniforms.test.ts checks each value type and default, and the shader
+; package's e2e scenes spatial-instance-uniform* check each type against Godot. No other golden draws an
+; `instance uniform` or `instance_shader_parameters`, so no other golden can regress in them.
+
+[sub_resource type="Shader" id="Shader_quad"]
+code = "shader_type spatial;
+render_mode unshaded;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform vec3 offset;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform bool inverted;
+
+void vertex() {
+	VERTEX += offset;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, 0.1, 0.0);
+	ALBEDO = inverted ? vec3(1.0) - shade : shade;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_quad"]
+shader = SubResource("Shader_quad")
+
+[sub_resource type="QuadMesh" id="QuadMesh_1"]
+material = SubResource("ShaderMaterial_quad")
+size = Vector2(0.9, 1.2)
+
+[sub_resource type="Shader" id="Shader_box"]
+code = "shader_type spatial;
+render_mode unshaded;
+
+instance uniform vec4 tint : source_color = vec4(0.5, 0.5, 0.5, 1.0);
+
+void fragment() {
+	ALBEDO = tint.rgb;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_box"]
+shader = SubResource("Shader_box")
+
+[sub_resource type="BoxMesh" id="BoxMesh_1"]
+material = SubResource("ShaderMaterial_box")
+size = Vector3(0.9, 0.9, 0.9)
+
+[node name="Root" type="Node3D"]
+
+[node name="Warm" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0.6, 0)
+mesh = SubResource("QuadMesh_1")
+instance_shader_parameters/tint = Color(1, 0.5, 0, 1)
+instance_shader_parameters/strength = 0.25
+instance_shader_parameters/steps = 5
+instance_shader_parameters/offset = Vector3(0, 0.2, 0)
+
+[node name="Default" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+mesh = SubResource("QuadMesh_1")
+
+[node name="Inverted" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.6, 0)
+mesh = SubResource("QuadMesh_1")
+instance_shader_parameters/tint = Color(0, 0.5, 1, 1)
+instance_shader_parameters/strength = 1.0
+instance_shader_parameters/inverted = true
+instance_shader_parameters/steps = -1
+
+[node name="Box" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, -0.7, -1, 0)
+mesh = SubResource("BoxMesh_1")
+instance_shader_parameters/tint = Color(0.9, 0.2, 0.3, 1)
+
+[node name="Overridden" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, -1, 0)
+mesh = SubResource("QuadMesh_1")
+material_override = SubResource("ShaderMaterial_box")
+instance_shader_parameters/tint = Color(0.3, 0.9, 0.2, 1)
+instance_shader_parameters/strength = 4.0
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.984808, 0.173648, 0, -0.173648, 0.984808, 0, 0.2, 4.2)
+fov = 60.0

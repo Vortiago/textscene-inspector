@@ -7,6 +7,7 @@ import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { instanceWords } from './instanceData.js';
+import { instanceUniformsLocationOf } from '../uniforms/instanceUniforms.js';
 import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
@@ -64,5 +65,5 @@ function instanceWordsOf(object: THREE.Object3D, layers: number): Uint32Array {
     throw new Error(
       `expected a Mesh for a transpiled spatial shader, got the InstancedMesh ${object.name || object.uuid}: Godot's MultiMesh rows are not ported yet`
     );
-  return instanceWords(object.matrixWorld, layers);
+  return instanceWords(object.matrixWorld, layers, instanceUniformsLocationOf(object));
 }
