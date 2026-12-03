@@ -81,33 +81,37 @@ function insertSorted(libraries: AnimationLibraryEntry[], entry: AnimationLibrar
   libraries.splice(at === -1 ? libraries.length : at, 0, entry);
 }
 
-/** The names `animation_set` keys: `anim` in the library named `""`, else `library/anim` (:192-215). */
-export async function animationNamesOf(
+/** `animation_set` by name: `anim` in the library named `""`, else `library/anim` (:192-215). */
+export async function animationSetOf(
   libraries: readonly AnimationLibraryEntry[],
   texts: LibraryTexts['texts'],
   resource: (path: string) => Promise<LoadedResource | null>
-): Promise<string[]> {
-  const names: string[] = [];
+): Promise<Map<string, VariantValue>> {
+  const set = new Map<string, VariantValue>();
   for (const { name, library } of libraries) {
     const prefix = name === '' ? '' : `${name}/`;
-    for (const animation of await libraryAnimations(library, texts, resource)) names.push(prefix + animation);
+    for (const [animation, value] of await libraryAnimations(library, texts, resource))
+      set.set(prefix + animation, value);
   }
-  return names;
+  return set;
 }
 
-/** The keys of a library's `_data`. The library a 3.x file builds holds each `anims/<name>` text. */
+/** The entries of a library's `_data`. The library a 3.x file builds holds each `anims/<name>` text. */
 async function libraryAnimations(
   library: VariantValue,
   texts: LibraryTexts['texts'],
   resource: (path: string) => Promise<LoadedResource | null>
-): Promise<string[]> {
+): Promise<(readonly [string, VariantValue])[]> {
   if (library === BUILT_LIBRARY) {
-    return texts.flatMap(([property]) =>
-      property.startsWith('anims/') ? [property.slice('anims/'.length)] : []
+    return texts.flatMap(([property, value]) =>
+      property.startsWith('anims/') ? [[property.slice('anims/'.length), value] as const] : []
     );
   }
   const path = library.type === T.OBJECT ? library.resource?.path : undefined;
-  const data = path ? (await resource(path))?.properties._data : undefined;
-  const dictionary = data === undefined ? null : strToVar(data);
-  return dictionary?.type === T.DICTIONARY ? dictionary.entries.map(([key]) => nameOf(key)) : [];
+  const loaded = path ? await resource(path) : null;
+  const data = loaded?.properties._data;
+  const dictionary = data === undefined ? null : strToVar(data, { resourceOf: loaded!.resourceOf });
+  return dictionary?.type === T.DICTIONARY
+    ? dictionary.entries.map(([key, value]) => [nameOf(key), value] as const)
+    : [];
 }
