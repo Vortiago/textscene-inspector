@@ -5,8 +5,6 @@ import {
   particleCollisionsOf,
   collisionAabb,
   MAX_3D_TEXTURES,
-  MAX_ATTRACTORS,
-  MAX_COLLIDERS,
   pairsWith,
   worldAabbOf,
   type CollisionInstance,
@@ -61,8 +59,24 @@ const repeated = <V>(count: number, make: (index: number) => V): V[] =>
   Array.from({ length: count }, (_, i) => make(i));
 
 describe('particleCollisionsOf', () => {
-  it("keeps Godot's limits", () => {
-    expect([MAX_ATTRACTORS, MAX_COLLIDERS, MAX_3D_TEXTURES]).toEqual([32, 32, 7]);
+  it('drops the 33rd attractor', () => {
+    const { attractors } = particleCollisionsOf(
+      world,
+      repeated(33, () => sphereAttractor())
+    );
+    expect(attractors).toHaveLength(32);
+  });
+
+  it('drops the 33rd collider', () => {
+    const { colliders } = particleCollisionsOf(
+      world,
+      repeated(33, () => sphereCollider())
+    );
+    expect(colliders).toHaveLength(32);
+  });
+
+  it("keeps Godot's limit of 3D textures", () => {
+    expect(MAX_3D_TEXTURES).toBe(7);
   });
 
   it('writes the particle size from the emitter, as a float', () => {
@@ -87,7 +101,9 @@ describe('particleCollisionsOf', () => {
 
   it("copies an attractor's strength, attenuation and directionality as floats", () => {
     const instance: CollisionInstance<string> = {
-      ...sphereAttractor(),
+      type: 'sphere-attract',
+      transform: identityTransform3D(),
+      radius: 2,
       strength: 0.1,
       attenuation: 2,
       directionality: 0.5,

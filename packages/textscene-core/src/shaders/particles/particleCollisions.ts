@@ -10,8 +10,8 @@ import {
 import type { Vector3 } from '../../godot/math/vector.js';
 import type { MemberValues } from './structWords.js';
 
-export const MAX_ATTRACTORS = 32;
-export const MAX_COLLIDERS = 32;
+const MAX_ATTRACTORS = 32;
+const MAX_COLLIDERS = 32;
 export const MAX_3D_TEXTURES = 7;
 
 const ATTRACTOR_TYPE_SPHERE = 0;

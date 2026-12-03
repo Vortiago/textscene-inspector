@@ -1,7 +1,7 @@
 import type { ParticleFrame } from './particleProcess';
 
 /** A zeroed `ParticlesFrameParams` whose frame no step reaches (`particles_storage.cpp:1490-1495`). */
-export const UNSET_FRAME: ParticleFrame = {
+const UNSET_FRAME: ParticleFrame = {
   emitting: false,
   system_phase: 0,
   prev_system_phase: 0,

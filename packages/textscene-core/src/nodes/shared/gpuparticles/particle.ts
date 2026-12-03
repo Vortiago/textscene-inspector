@@ -24,20 +24,3 @@ export interface EmissionFrame {
   columns: readonly [Float3, Float3, Float3];
   origin: Float3;
 }
-
-export function inactiveParticle(): GpuParticle {
-  return {
-    active: false,
-    isTrailed: false,
-    cycle: 0,
-    columns: [
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-    ],
-    origin: [0, 0, 0],
-    velocity: [0, 0, 0],
-    color: [1, 1, 1, 1],
-    custom: [0, 0, 0, 0],
-  };
-}

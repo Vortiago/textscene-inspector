@@ -27,18 +27,18 @@ const EMISSION_TEMPLATE = particlesTemplate(PARTICLES_EMISSION_TEMPLATE);
 /** Which side of a sub-emitter pairing an emitter stands on: Godot's `can_emit` and `sub_emitter_mode`. */
 export interface EmissionRoles {
   /** It has a sub-emitter, which takes its emissions. */
-  readonly emits: boolean;
+  readonly isParent: boolean;
   /** It is the sub-emitter of another emitter. */
-  readonly takesEmissions: boolean;
+  readonly isSubEmitter: boolean;
 }
 
-const NO_ROLES: EmissionRoles = { emits: false, takesEmissions: false };
+const NO_ROLES: EmissionRoles = { isParent: false, isSubEmitter: false };
 
 /** A push constant an emitter's roles keep false, so its pass holds no statement that reads it. */
-function heldPush({ emits, takesEmissions }: EmissionRoles): ReadonlyMap<string, boolean> {
+function heldPush({ isParent, isSubEmitter }: EmissionRoles): ReadonlyMap<string, boolean> {
   return new Map([
-    ...(takesEmissions ? [] : [['params.sub_emitter_mode', false] as const]),
-    ...(emits ? [] : [['params.can_emit', false] as const]),
+    ...(isSubEmitter ? [] : [['params.sub_emitter_mode', false] as const]),
+    ...(isParent ? [] : [['params.can_emit', false] as const]),
   ]);
 }
 
@@ -56,7 +56,7 @@ export interface TranspiledParticles {
   readonly particleLayout: ParticleLayout;
   /** Where `ParticleEmission` places each member: an element of a sub-emitter's source buffer. */
   readonly emissionLayout: ParticleLayout;
-  /** The pass whose element holds a particle's emission, for an emitter that emits; else null. */
+  /** The pass whose element holds a particle's emission, for a parent of a sub-emitter; else null. */
   readonly emissionCapture: ComputeDraw | null;
   /** Points the emission capture at the rows it reads, as `bindRows` does for the step. */
   readonly bindCaptureRows: (rows: THREE.Texture) => void;
@@ -91,7 +91,7 @@ export function transpileParsedParticles(
   const pass = elementPassOf(stage);
   const inputs = new Map(parameterValues);
   const draw = emitComputePass(pass, inputs);
-  const capture = roles.emits ? emissionCaptureOf(parsed, file, sampling, roles, inputs) : null;
+  const capture = roles.isParent ? emissionCaptureOf(parsed, file, sampling, roles, inputs) : null;
   return {
     draw,
     bindRows: rowBinding(draw, pass.target),

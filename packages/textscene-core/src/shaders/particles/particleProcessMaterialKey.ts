@@ -107,19 +107,3 @@ export function particleProcessKey(
     orbitCurveClass: textureClasses['orbit_velocity_curve'],
   };
 }
-
-/** Two keys with one signature share a shader (`particle_process_material.h:111-131`). */
-export function keySignature(key: ParticleProcessKey): string {
-  return JSON.stringify([
-    key.emissionShape,
-    key.hasEmissionColor,
-    key.subEmitter,
-    key.collision,
-    key.isAttractorEnabled,
-    key.collisionScale,
-    key.turbulenceEnabled,
-    [...key.textures].filter((name) => name !== 'emission_color_texture').sort(),
-    key.flags,
-    key.orbitCurveClass === 'CurveXYZTexture',
-  ]);
-}

@@ -11,7 +11,7 @@ interface SubEmitterClaim {
 }
 
 /** The sub-emitters of one scene, by node path, each with the parents that emit into it in mount order. */
-export class SceneSubEmitters {
+class SceneSubEmitters {
   private readonly claims = new Map<string, SubEmitterClaim[]>();
   private readonly listeners = new Set<() => void>();
   /** Grown by every change, so a reader's snapshot moves only when a claim changed. */
@@ -56,7 +56,7 @@ export class SceneSubEmitters {
   }
 }
 
-export const sceneSubEmitters = perObject((_scene: THREE.Scene) => new SceneSubEmitters());
+const sceneSubEmitters = perObject((_scene: THREE.Scene) => new SceneSubEmitters());
 
 /** The emissions the emitter at `path` takes from its parent, as `SceneSubEmitters.taken` answers. */
 export function useTakenEmissions(path: string | null): ParticleEmissions | null | undefined {

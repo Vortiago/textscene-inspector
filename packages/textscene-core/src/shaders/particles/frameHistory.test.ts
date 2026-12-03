@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { FrameHistory, UNSET_FRAME } from './frameHistory';
+import { FrameHistory } from './frameHistory';
 import type { ParticleFrame } from './particleProcess';
 
-const frameNumbered = (frame: number): ParticleFrame => ({ ...UNSET_FRAME, frame, emitting: true });
+const UNSET_FRAME_NUMBER = 0xffffffff;
+const unsetFrame = (): ParticleFrame => new FrameHistory(1).trailFrames(1)[0]!;
+const frameNumbered = (frame: number): ParticleFrame => ({ ...unsetFrame(), frame, emitting: true });
 const numbers = (frames: readonly ParticleFrame[]) => frames.map((each) => each.frame);
 
 describe('FrameHistory', () => {
@@ -10,9 +12,9 @@ describe('FrameHistory', () => {
     const history = new FrameHistory(3);
 
     expect(numbers(history.trailFrames(3))).toEqual([
-      UNSET_FRAME.frame,
-      UNSET_FRAME.frame,
-      UNSET_FRAME.frame,
+      UNSET_FRAME_NUMBER,
+      UNSET_FRAME_NUMBER,
+      UNSET_FRAME_NUMBER,
     ]);
   });
 

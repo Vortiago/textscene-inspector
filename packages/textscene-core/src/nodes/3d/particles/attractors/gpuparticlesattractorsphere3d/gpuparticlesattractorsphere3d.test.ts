@@ -4,7 +4,7 @@ import { nodeComponentRegistry } from '../../../../../r3f/NodeComponentRegistry'
 import { rendersOwnVisual } from '../../../../../r3f/nodeSupport';
 import './index';
 import './index.r3f';
-import { parseSphereAttractor } from '../../volume/parseCollisionFields';
+import { parseSphereAttractor } from './parser';
 
 describe('GPUParticlesAttractorSphere3D registration', () => {
   it('registers the parser that reads the shape and what the server reads', () => {

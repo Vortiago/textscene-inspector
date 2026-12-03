@@ -57,9 +57,9 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
   const subEmitter = useSubEmitter(properties);
   const publishEmissions = useSubEmitterClaim(subEmitter?.path ?? null);
   const taken = useTakenEmissions(useNodePath());
-  const emits = subEmitter !== null;
-  const takesEmissions = taken !== undefined;
-  const compile = useSharedCompile(translator, shader, emits, takesEmissions);
+  const isParent = subEmitter !== null;
+  const isSubEmitter = taken !== undefined;
+  const compile = useSharedCompile(translator, shader, isParent, isSubEmitter);
   const compiled = compile && 'particles' in compile ? compile : null;
   const particles = compiled?.particles ?? null;
   useShaderRefusalWarning(shader, compile && !('particles' in compile) ? module!.refusalOf(compile) : null);
@@ -152,16 +152,16 @@ type ParticlesModule = Awaited<ReturnType<typeof loadParticlesShader>>;
 function useSharedCompile(
   translator: ParticlesTranslator | null,
   shader: ReturnType<typeof processShaderText>,
-  emits: boolean,
-  takesEmissions: boolean
+  isParent: boolean,
+  isSubEmitter: boolean
 ): ParticlesCompile | null {
   const gl = useThree((state) => state.gl);
   const [compile, setCompile] = useState<ParticlesCompile | null>(null);
   useEffect(() => {
     if (!translator) return setCompile(null);
     const { module, options, sampling } = translator;
-    const key = JSON.stringify([emits, takesEmissions, sampling, shader.code]);
-    const roles = { emits, takesEmissions };
+    const key = JSON.stringify([isParent, isSubEmitter, sampling, shader.code]);
+    const roles = { isParent, isSubEmitter };
     const { value, release } = sharedSteps(gl).hold(
       key,
       () => module.compileParticles(shader.code, { ...options, file: shader.file, sampling, roles }),
@@ -169,6 +169,6 @@ function useSharedCompile(
     );
     setCompile(value);
     return release;
-  }, [gl, translator, shader, emits, takesEmissions]);
+  }, [gl, translator, shader, isParent, isSubEmitter]);
   return compile;
 }

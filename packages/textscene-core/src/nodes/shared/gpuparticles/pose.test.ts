@@ -1,14 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { PARTICLE_FLOATS, readTransformRows } from '../particles3d/particleBuffer';
-import { inactiveParticle, type GpuParticle } from './particle';
+import type { GpuParticle } from './particle';
 import { poseOfElements } from './pose';
+
+const IDLE_PARTICLE: GpuParticle = {
+  active: false,
+  isTrailed: false,
+  cycle: 0,
+  columns: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  origin: [0, 0, 0],
+  velocity: [0, 0, 0],
+  color: [1, 1, 1, 1],
+  custom: [0, 0, 0, 0],
+};
 
 const LAYOUT = { sections: 3, depth: 6, frameDelta: 1 / 60 };
 
 function element(state: 'active' | 'trailed' | 'idle', x: number): GpuParticle {
   return {
-    ...inactiveParticle(),
+    ...IDLE_PARTICLE,
     active: state === 'active',
     isTrailed: state === 'trailed',
     origin: [x, 0, 0],

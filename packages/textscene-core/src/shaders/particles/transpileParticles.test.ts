@@ -11,20 +11,20 @@ const stepOf = (roles: EmissionRoles) =>
 
 describe('transpileParticles', () => {
   it("captures the emissions of an emitter with a sub-emitter in a pass that writes each particle's element", () => {
-    const particles = stepOf({ emits: true, takesEmissions: false });
+    const particles = stepOf({ isParent: true, isSubEmitter: false });
     expect(particles.emissionCapture?.target).toEqual(particles.element);
     expect(particles.emissionCapture?.uniforms.has('params.emission_wanted')).toBe(true);
     disposeParticles(particles);
   });
 
   it('steps an emitter that is both a sub-emitter and the parent of another (edge case)', () => {
-    const particles = stepOf({ emits: true, takesEmissions: true });
+    const particles = stepOf({ isParent: true, isSubEmitter: true });
     expect(particles.emissionCapture).not.toBeNull();
     disposeParticles(particles);
   });
 
   it('captures no emission for an emitter with no sub-emitter (edge case)', () => {
-    const particles = stepOf({ emits: false, takesEmissions: true });
+    const particles = stepOf({ isParent: false, isSubEmitter: true });
     expect(particles.emissionCapture).toBeNull();
     disposeParticles(particles);
   });

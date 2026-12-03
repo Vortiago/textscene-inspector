@@ -9,7 +9,7 @@ import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { withGeometryInstance } from '../../../../r3f/visibilityRange/geometryInstance';
 import { ResourceLoaderProvider } from '../../../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
-import { inactiveParticle } from '../../../shared/gpuparticles/particle';
+import type { GpuParticle } from '../../../shared/gpuparticles/particle';
 import { poseOfElements } from '../../../shared/gpuparticles/pose';
 import { emitterNode, ROW_OF_FOUR } from './gpuparticles3d.testkit';
 import { ParticleDraws } from './ParticleDraws';
@@ -43,10 +43,19 @@ const ribbon = (material: TscnInternalResource): TscnInternalResource => ({
 });
 
 /** Particle `index` of `count`, half a unit along +x past the one after it. */
-const flying = (index: number, count: number) => ({
-  ...inactiveParticle(),
+const flying = (index: number, count: number): GpuParticle => ({
   active: true,
-  origin: [0.5 * (count - 1 - index) + 0.1, 0, 0] as [number, number, number],
+  isTrailed: false,
+  cycle: 0,
+  columns: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  origin: [0.5 * (count - 1 - index) + 0.1, 0, 0],
+  velocity: [0, 0, 0],
+  color: [1, 1, 1, 1],
+  custom: [0, 0, 0, 0],
 });
 
 /** `count` live particles, each with a row for each of `sections`. */

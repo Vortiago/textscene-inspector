@@ -14,7 +14,7 @@ export interface SceneCollision {
 }
 
 /** The collision nodes of one scene, in the order they joined it. */
-export class SceneParticleCollisions {
+class SceneParticleCollisions {
   private readonly entries = new Map<object, SceneCollision>();
   private readonly listeners = new Set<() => void>();
   /** Rebuilt by `snapshot` after a change, so a reader sees a new list only when one changed. */
@@ -42,7 +42,7 @@ export class SceneParticleCollisions {
   }
 }
 
-export const sceneParticleCollisions = perObject((_scene: THREE.Scene) => new SceneParticleCollisions());
+const sceneParticleCollisions = perObject((_scene: THREE.Scene) => new SceneParticleCollisions());
 
 /** Every collision node of the scene the caller renders in. */
 export function useSceneParticleCollisions(): readonly SceneCollision[] {

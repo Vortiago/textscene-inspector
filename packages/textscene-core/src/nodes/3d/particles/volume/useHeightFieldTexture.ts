@@ -105,7 +105,7 @@ function drawHeightField(
 }
 
 /** From the unscaled extents (`particles_storage.cpp:1817-1824`). */
-export function heightFieldSize(size: { x: number; z: number }, resolution: number): [number, number] {
+function heightFieldSize(size: { x: number; z: number }, resolution: number): [number, number] {
   const texels = gpuParticlesCollisionHeightFieldTexels(resolution);
   if (size.x > size.z) return [texels, Math.trunc((size.z / size.x) * texels)];
   return [Math.trunc((size.x / size.z) * texels), texels];

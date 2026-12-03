@@ -3,7 +3,7 @@ type: GPUParticlesAttractorSphere3D
 category: 3D
 status: done
 fixture: unit-gpuparticles3d-attractors.tscn
-# image: unit-gpu-particles-attractor-sphere-3d
+image: unit-gpuparticles3d-attractors
 renders_as: a force on the particles inside its sphere
 ---
 
@@ -18,16 +18,18 @@ The previewer draws the gizmo of Godot's editor in the attractor colour. It draw
 ## Linting
 
 <!-- lint:begin GPUParticlesAttractorSphere3D -->
+
 Strict parsing format-checks these `GPUParticlesAttractorSphere3D` properties, plus 4 inherited from GPUParticlesAttractor3D, 1 inherited from VisualInstance3D, 17 inherited from Node3D, 10 inherited from Node. A malformed value is always an **error**; a value that is merely outside a bound is an error only where Godot's setter refuses it, and a **warning** where only the property's inspector hint states the bound (ADR-0032).
 
-| Property | Accepts | Out of range |
-| --- | --- | --- |
+| Property | Accepts       | Out of range  |
+| -------- | ------------- | ------------- |
 | `radius` | float >= 0.01 | warning below |
 
-| Rule | Reports | Severity |
-| --- | --- | --- |
-| `binary-resource-reference` (all nodes) | `binary-resource-reference` | info |
-| `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility` | error |
+| Rule                                          | Reports                     | Severity |
+| --------------------------------------------- | --------------------------- | -------- |
+| `binary-resource-reference` (all nodes)       | `binary-resource-reference` | info     |
+| `valid-node3d-visibility` (type-family match) | `valid-node3d-visibility`   | error    |
+
 <!-- lint:end -->
 
 The lenient parser reads `radius` for the gizmo. A non-numeric `radius` keeps Godot's default. A `radius` below `0.01` stays as Godot's setter keeps it, and only strict reports it.
