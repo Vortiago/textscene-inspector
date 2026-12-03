@@ -9,8 +9,10 @@ import type { FileEventBus } from '../FileEventBus';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
 import type { DependencyGraph } from '../dependencyGraph';
+import { decodeExr, isOpenExr } from '../formats/image2darray/exr';
 import { decodeImagePixels, getMimeType, isTexturePath } from '../formats/image/textureProcessing';
-import { sliceImage } from '../textures/layeredTexels';
+import { sliceImage, type LayeredTexels } from '../textures/layeredTexels';
+import type { ImportSlices } from '../../godot/import/layeredTextureImport';
 import { dataTexture3D } from '../textures/dataTexture3D';
 import { readLayeredImport } from './readLayeredImport';
 import { importTexture3D } from '../../parser/importParser';
@@ -25,7 +27,7 @@ export function createTexture3DProcessor(
     fileEventBus,
     eventBus,
     resourceType: 'texture3d',
-    readsFile: isTexturePath,
+    readsFile: (path) => isOpenExr(path) || isTexturePath(path),
     shouldProcess: (_path, data) => data instanceof ArrayBuffer,
     process: async (path, data) => {
       const { slices, hasMipmaps } = await readLayeredImport(
@@ -33,12 +35,7 @@ export function createTexture3DProcessor(
         importTexture3D,
         'a 3D texture'
       );
-      const image = await decodeImagePixels(
-        data as ArrayBuffer,
-        getMimeType(path),
-        eventBus.getThreeManager()
-      );
-      const volume = sliceImage(image, slices);
+      const volume = await decodeVolume(path, data as ArrayBuffer, slices, eventBus.getThreeManager());
       if (!volume) throw new Error(`${path} is too small for ${slices.horizontal}x${slices.vertical} slices`);
       const { texels, width, height, depth } = volume;
       const texture = dataTexture3D(texels, width, height, depth, THREE.RGBAFormat);
@@ -47,6 +44,17 @@ export function createTexture3DProcessor(
     },
     dispose: (texture) => texture.dispose(),
   });
+}
+
+/** The slices of the image at `path`: half-float bits for an OpenEXR, else bytes. Null when a slice is empty. */
+async function decodeVolume(
+  path: string,
+  data: ArrayBuffer,
+  slices: ImportSlices,
+  manager: THREE.LoadingManager
+): Promise<LayeredTexels<Uint16Array | Uint8Array> | null> {
+  if (isOpenExr(path)) return sliceImage(await decodeExr(data), slices);
+  return sliceImage(await decodeImagePixels(data, getMimeType(path), manager), slices);
 }
 
 // Built on the first read: a volume only the fog reads never uploads, and a 128³ chain takes 0.3 s.

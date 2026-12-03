@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import { copyInstances, readsCamera } from '../../../shared/gpuparticles/instanceCopy';
 import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
+import { PARTICLE_DRAW_USER_DATA } from '../../../../r3f/particleCollisions/particleDraw';
 import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
 import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
 import type { GPUParticles3DProperties } from './types';
@@ -33,10 +34,10 @@ export function ParticleDraws({ properties, settled, emissionTransform, bindPose
   // No live particle draws no pass: Godot draws an instance for none.
   if (buffer.length === 0) return null;
   return (
-    <>
+    <group userData={PARTICLE_DRAW_USER_DATA}>
       {drawPasses.map((mesh, pass) => (
         <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} />
       ))}
-    </>
+    </group>
   );
 }

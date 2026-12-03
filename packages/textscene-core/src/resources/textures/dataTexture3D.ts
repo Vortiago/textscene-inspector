@@ -4,9 +4,9 @@ import { uploadedTexels } from './halfFloatTexels';
 /** Single-channel or RGBA texels, slice after slice, rows from the top. */
 type Texture3DFormat = typeof THREE.RedFormat | typeof THREE.RGBAFormat;
 
-/** Bytes upload as unsigned normalised, and floats as half floats that keep their raw values. */
+/** Bytes upload as unsigned normalised, and floats and half-float bits as half floats. */
 export function dataTexture3D(
-  texels: Uint8Array | Float32Array,
+  texels: Uint8Array | Uint16Array | Float32Array,
   width: number,
   height: number,
   depth: number,
@@ -14,7 +14,7 @@ export function dataTexture3D(
 ): THREE.Data3DTexture {
   const texture = new THREE.Data3DTexture(uploadedTexels(texels), width, height, depth);
   texture.format = format;
-  texture.type = texels instanceof Float32Array ? THREE.HalfFloatType : THREE.UnsignedByteType;
+  texture.type = texels instanceof Uint8Array ? THREE.UnsignedByteType : THREE.HalfFloatType;
   texture.colorSpace = THREE.NoColorSpace;
   // The fog samples a density texture linear and clamped (`environment/fog.cpp:259-260`).
   texture.magFilter = THREE.LinearFilter;

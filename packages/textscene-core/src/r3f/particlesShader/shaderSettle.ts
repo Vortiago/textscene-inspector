@@ -13,6 +13,7 @@ import {
 } from '../../nodes/shared/gpuparticles/settle';
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
 import { FrameHistory } from '../../shaders/particles/frameHistory';
+import type { ParticleCollisions } from '../../shaders/particles/particleCollisions';
 import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import { inFrameTurn } from './frameBudget';
@@ -26,6 +27,8 @@ export interface ShaderSettleInput {
   readonly time: number;
   /** Null without a trail. */
   readonly trail: TrailRequest | null;
+  /** The attractors and colliders paired with the emitter, the same at every step of a still scene. */
+  readonly collisions: ParticleCollisions<THREE.Texture | null>;
 }
 
 /** Whether the row texture of the emitter's particles fits the largest texture of `renderer`. */
@@ -41,11 +44,13 @@ export function fitsRenderer(
 export async function settleShaderParticles(
   renderer: THREE.WebGLRenderer,
   particles: TranspiledParticles,
-  { emitter, emissionTransform, time, trail }: ShaderSettleInput,
+  { emitter, emissionTransform, time, trail, collisions }: ShaderSettleInput,
   signal: AbortSignal
 ): Promise<SettledGpuParticles | null> {
   const sections = trail?.sections ?? 1;
   const process = new ParticleProcess(particles, emitter.amount, sections);
+  const { textures3D, heightfield, ...frameCollisions } = collisions;
+  process.setCollisionTextures({ textures3D, heightfield });
   try {
     const frameTime = gpuFrameTime(emitter, trail !== null);
     const invocations = emitter.amount * sections * particles.element.texels;
@@ -61,7 +66,10 @@ export async function settleShaderParticles(
       await inFrameTurn(() => {
         if (signal.aborted) return;
         const params = advanceClock(clock, emitter, frameTime);
-        history.push(particleFrame(params, emitter, { frame, time, emissionTransform }));
+        history.push({
+          ...particleFrame(params, emitter, { frame, time, emissionTransform }),
+          ...frameCollisions,
+        });
         process.step(renderer, history.trailFrames(sections), { ...push, clear: frame === 0 });
       }, invocations);
       if (signal.aborted) return null;

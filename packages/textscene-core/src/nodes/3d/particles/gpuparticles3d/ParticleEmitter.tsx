@@ -14,6 +14,7 @@ import { warnOnce } from '../../../../utils/warnOnce';
 import { ParticleDraws } from './ParticleDraws';
 import type { ProcessMaterialSource } from './processMaterial';
 import { processShaderText } from './processShaderText';
+import { useEmitterCollisions } from './useEmitterCollisions';
 import { useParticleTrailPoses } from './useTrailBindPoses';
 import type { GPUParticles3DProperties } from './types';
 
@@ -75,12 +76,13 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
   useEffect(() => {
     if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
   }, [shader, isTooLarge]);
+  const collisions = useEmitterCollisions(properties, emissionTransform);
   const job = useMemo(
     () =>
-      particles && !isWaiting && !isTooLarge
-        ? { particles, textures, emitter, emissionTransform, trail }
+      particles && collisions && !isWaiting && !isTooLarge
+        ? { particles, textures, emitter, emissionTransform, trail, collisions }
         : null,
-    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform, trail]
+    [particles, collisions, isWaiting, isTooLarge, textures, emitter, emissionTransform, trail]
   );
   const [done, setDone] = useState<SettledJob | null>(null);
   useEffect(() => {
@@ -94,6 +96,7 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
       emissionTransform: job.emissionTransform,
       time: canvasShaderTime(gl).time,
       trail: job.trail,
+      collisions: job.collisions,
     };
     const controller = new AbortController();
     module!

@@ -1,0 +1,44 @@
+; The variables: a box collider and a sphere collider under a falling emitter whose
+; ParticleProcessMaterial collides rigidly. `particleCollisions.test.ts` checks the frame each writes.
+[gd_scene load_steps=4 format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="Process_1"]
+direction = Vector3(0, 1, 0)
+spread = 40.0
+initial_velocity_min = 1.0
+initial_velocity_max = 2.0
+gravity = Vector3(0, -6, 0)
+collision_mode = 1
+collision_friction = 0.2
+collision_bounce = 0.4
+
+[sub_resource type="SphereMesh" id="Sphere_1"]
+radius = 0.07
+height = 0.14
+
+[sub_resource type="StandardMaterial3D" id="Dot_1"]
+shading_mode = 0
+albedo_color = Color(0.3, 0.75, 0.95, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="Emitter" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 0)
+amount = 150
+lifetime = 3.0
+preprocess = 2.0
+use_fixed_seed = true
+seed = 5
+collision_base_size = 0.1
+visibility_aabb = AABB(-4, -4, -4, 8, 8, 8)
+process_material = SubResource("Process_1")
+draw_pass_1 = SubResource("Sphere_1")
+material_override = SubResource("Dot_1")
+
+[node name="Floor" type="GPUParticlesCollisionBox3D" parent="."]
+transform = Transform3D(0.966, -0.259, 0, 0.259, 0.966, 0, 0, 0, 1, 0, -0.5, 0)
+size = Vector3(5, 1, 5)
+
+[node name="Ball" type="GPUParticlesCollisionSphere3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.8, 1.2, 0)
+radius = 0.6

@@ -4,6 +4,8 @@ import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
 import { drawPassMesh } from '../template/compute/drawCompute.js';
+import type { ParticleCollisions } from './particleCollisions.js';
+import { MAX_3D_TEXTURES } from './particleCollisions.js';
 import type { TranspiledParticles } from './transpileParticles.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
@@ -23,7 +25,16 @@ export type ParticleFrame = {
   readonly emission_transform: readonly number[];
   readonly emitter_velocity: readonly [number, number, number];
   readonly interp_to_end: number;
-};
+} & Partial<FrameCollisions>;
+
+/** The members of `FrameParams` that attractors and colliders fill (`particles_storage.cpp:870-1060`). */
+export type FrameCollisions = Omit<ParticleCollisions<unknown>, 'textures3D' | 'heightfield'>;
+
+/** The textures the attractors and colliders of a frame name by `texture_index`, and the height field. */
+export interface CollisionTextures {
+  readonly textures3D: readonly (THREE.Texture | null)[];
+  readonly heightfield: THREE.Texture | null;
+}
 
 /** The push constants of one dispatch, apart from the sub-emitter's (`particles_storage.cpp:1125`). */
 export interface ParticlePush {
@@ -38,6 +49,7 @@ export class ParticleProcess {
   private current: THREE.WebGLRenderTarget;
   private next: THREE.WebGLRenderTarget;
   private readonly element: ElementTarget;
+  private collisionTextures: CollisionTextures = NO_COLLISION_TEXTURES;
 
   /** A trail gives each particle `sections` elements, its head and the sections that replay it. */
   constructor(
@@ -49,6 +61,11 @@ export class ParticleProcess {
     const rows = particleRows(this.element, amount * sections);
     this.current = rowTarget(rows);
     this.next = rowTarget(rows);
+  }
+
+  /** The textures every later step binds: a missing one is Godot's default (`particles_storage.cpp:1094-1110`). */
+  setCollisionTextures(textures: CollisionTextures): void {
+    this.collisionTextures = textures;
   }
 
   /**
@@ -92,6 +109,7 @@ export class ParticleProcess {
 
   // Bound each step, as two processes of one shader share its draw.
   private bindRows(draw: ComputeDraw): void {
+    bindCollisionTextures(draw, this.collisionTextures);
     this.particles.bindRows(this.current.texture);
     (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(
       ROW_TEXELS,
@@ -127,6 +145,25 @@ export class ParticleProcess {
     this.current.dispose();
     this.next.dispose();
   }
+}
+
+const NO_COLLISION_TEXTURES: CollisionTextures = { textures3D: [], heightfield: null };
+
+/** `DEFAULT_RD_TEXTURE_3D_WHITE` and `DEFAULT_RD_TEXTURE_BLACK`. */
+const WHITE_3D = Object.assign(new THREE.Data3DTexture(new Uint8Array([255, 255, 255, 255]), 1, 1, 1), {
+  needsUpdate: true,
+});
+const BLACK = Object.assign(new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1), {
+  needsUpdate: true,
+});
+
+function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: CollisionTextures): void {
+  for (let index = 0; index < MAX_3D_TEXTURES; index++) {
+    const binding = draw.textures.get(`sdf_vec_textures[${index}]`);
+    if (binding) binding.value = textures3D[index] ?? WHITE_3D;
+  }
+  const height = draw.textures.get('height_field_texture');
+  if (height) height.value = heightfield ?? BLACK;
 }
 
 /** The rows of the row texture that holds `amount` particles. */

@@ -1,5 +1,3 @@
-/** The attractors and colliders a particle system hands its shader each frame, and the test that pairs a collision with a system. */
-
 import { hasSurface, transformAabb, type Aabb } from '../../godot/math/aabb.js';
 import { basisGetScale, basisOrthonormalized } from '../../godot/math/basis.js';
 import { storedReal as f } from '../../godot/math/real.js';
