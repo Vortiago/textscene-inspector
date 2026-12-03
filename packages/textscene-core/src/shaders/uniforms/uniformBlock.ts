@@ -92,7 +92,9 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     if (!words || !points) return;
     if (words.slots !== this.slots)
       throw new Error(`expected ${this.slots} slots for the block, got ${words.slots}`);
-    const buffer = uploaded(gl, context, words);
+    const held = uploaded(gl, context, words);
+    if (frame.material) keepWhileBound(gl, context, words, held, frame.material);
+    const { buffer } = held;
     for (const point of points) {
       if (context.bound[point] === buffer) continue;
       gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
@@ -149,7 +151,7 @@ function currentProgram(renderer: THREE.WebGLRenderer, material: THREE.Material 
 export interface ContextBlocks {
   /** Above every point three binds: three binds a block at its own index (r187 `WebGLState.js:1185`). */
   readonly topPoint: number;
-  readonly buffers: WeakMap<BlockWords, { buffer: WebGLBuffer; version: number }>;
+  readonly buffers: WeakMap<BlockWords, HeldBuffer>;
   /** The buffer bound at each point, by point. */
   readonly bound: (WebGLBuffer | undefined)[];
 }
@@ -173,14 +175,21 @@ const contextBlocksOf = perObject(
 /** Each block name of a program at its binding point, given at its first draw. */
 const pointsOf = perObject((_program: WebGLProgram) => new Map<string, number>());
 
+/** A block's buffer on one context, and the materials whose draws bind it. */
+interface HeldBuffer {
+  readonly buffer: WebGLBuffer;
+  version: number;
+  readonly materials: Set<THREE.Material>;
+}
+
 /** The buffer of `words` on `gl`, its filled words uploaded again when their version moved. */
-function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): WebGLBuffer {
+function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): HeldBuffer {
   let held = blocks.buffers.get(words);
   if (!held) {
-    held = { buffer: allocated(gl, words.words.byteLength), version: Number.NaN };
+    held = { buffer: allocated(gl, words.words.byteLength), version: Number.NaN, materials: new Set() };
     blocks.buffers.set(words, held);
   }
-  if (held.version === words.version) return held.buffer;
+  if (held.version === words.version) return held;
   // A length of 0 would upload the whole array (WebGL 2 `bufferSubData`), and no draw reads an empty fill.
   if (words.filledWords > 0) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, held.buffer);
@@ -188,7 +197,31 @@ function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: Bloc
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
   }
   held.version = words.version;
-  return held.buffer;
+  return held;
+}
+
+/** Deletes the buffer when the last material that binds it is disposed: one block may serve many. */
+function keepWhileBound(
+  gl: WebGL2RenderingContext,
+  blocks: ContextBlocks,
+  words: BlockWords,
+  held: HeldBuffer,
+  material: THREE.Material
+): void {
+  if (held.materials.has(material)) return;
+  held.materials.add(material);
+  const release = () => {
+    material.removeEventListener('dispose', release);
+    held.materials.delete(material);
+    // A restored context made another buffer: the held one went with the lost context.
+    if (held.materials.size > 0 || blocks.buffers.get(words) !== held) return;
+    gl.deleteBuffer(held.buffer);
+    blocks.buffers.delete(words);
+    blocks.bound.forEach((buffer, point) => {
+      if (buffer === held.buffer) blocks.bound[point] = undefined;
+    });
+  };
+  material.addEventListener('dispose', release);
 }
 
 /** A uniform buffer of `bytes`, allocated once so an upload never reallocates the store a draw may read. */
