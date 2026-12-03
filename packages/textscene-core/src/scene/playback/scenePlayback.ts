@@ -22,8 +22,13 @@ interface DrawnTime {
   readonly time: number;
 }
 
-/** Written only by `ScenePlayback.seek`: shared, so a player kept across texts or scenes sees each seek. */
+/** Written only by `nextSeek`: shared, so a player kept across texts, scenes or transports sees each seek. */
 let lastSeek = 0;
+
+/** A seek number no scene call or view transport has used. */
+export function nextSeek(): number {
+  return ++lastSeek;
+}
 
 /** What the calls leave on each player. The view moves the playhead, so the scene keeps no clock. */
 export class ScenePlayback {
@@ -58,7 +63,7 @@ export class ScenePlayback {
 
   /** A call that sets the playhead: the view sets it to `move.playhead`. */
   seek(livePath: string, move: PlaybackMove): void {
-    this.set(livePath, { ...move, seeks: ++lastSeek });
+    this.set(livePath, { ...move, seeks: nextSeek() });
   }
 
   /** A call that leaves the playhead where the view draws it, such as a new speed. */
