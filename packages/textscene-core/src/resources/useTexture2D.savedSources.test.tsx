@@ -90,10 +90,7 @@ function recordingRunner() {
   return { jobs, runner: { run } as unknown as ResourceLoader['jobRunner'] };
 }
 
-/**
- * The pixels a slot builds on an empty procedural cache. It resets per call: the inline and the
- * saved run must not share a cache entry.
- */
+/** Resets the cache per call, so the inline and the saved run share no entry. */
 function builtBy(slot: () => { texture: THREE.Texture | null }): number[] {
   resetProceduralTextures();
   const { wrapper } = setUp();

@@ -1,12 +1,3 @@
-/**
- * The React side of `proceduralTextureCache`: a mounted component borrows a shared procedural
- * texture by pinning it. Resolving and pinning are one operation, since an overflowing cache
- * disposes an unpinned entry and the consumer, whose memo deps never changed, samples a dead texture.
- * A slot with no image builds its first one on the calling thread, as Godot does
- * (noise_texture_3d.cpp:198-201). A later build runs as a worker job, and the slot keeps the
- * texture it had until the new one lands, as Godot keeps the old image while `noise_thread` runs.
- */
-
 import { useEffect, useRef, useState } from 'react';
 import type * as THREE from 'three';
 import { inThreadJobRunner } from '../workers/WorkerJobRunner.js';

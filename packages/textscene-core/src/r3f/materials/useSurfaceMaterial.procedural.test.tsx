@@ -1,8 +1,3 @@
-/**
- * A StandardMaterial3D slot that names an inline procedural texture: a gradient and a noise
- * texture's first image bind at once, and a noise texture keeps its old map through an edit
- * until the rebuild lands. Neither asks the file pipeline for anything.
- */
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';

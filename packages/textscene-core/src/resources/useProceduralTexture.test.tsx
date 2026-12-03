@@ -1,9 +1,3 @@
-/**
- * The borrow half of the procedural texture cache: what a mounted consumer pins, and what it must
- * not pin. `LRUCache.pin` tolerates an absent key, so a pin for a non-procedural texture is
- * silent. These tests hold resolution and pinning to one operation. A noise texture builds its first
- * image at once. A rebuild the consumer starts keeps the old texture until the new one lands.
- */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { Component, StrictMode, useLayoutEffect, useMemo, type ReactNode } from 'react';
