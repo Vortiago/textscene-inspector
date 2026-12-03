@@ -4,6 +4,7 @@
  */
 
 import type { Vector3 } from '../../../../godot/math/vector';
+import type { AttractorFields } from '../../../../shaders/particles/particleCollisions';
 import type { Node3DProperties } from '../../../base/node3d/types';
 
 export interface BoxVolumeProperties extends Node3DProperties {
@@ -27,11 +28,7 @@ export interface CollisionCull {
   cullMask: number;
 }
 
-export interface AttractorForce extends CollisionCull {
-  strength: number;
-  attenuation: number;
-  directionality: number;
-}
+export interface AttractorForce extends CollisionCull, AttractorFields {}
 
 /** The Texture3D a vector field or an SDF samples. */
 export interface FieldTexture {

@@ -1,4 +1,4 @@
-import { hasSurface, transformAabb, type Aabb } from '../../godot/math/aabb.js';
+import { centredAabb, hasSurface, transformAabb, type Aabb } from '../../godot/math/aabb.js';
 import { basisGetScale, basisOrthonormalized } from '../../godot/math/basis.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import {
@@ -29,11 +29,10 @@ export interface ParticleEmitter {
   readonly collisionBaseSize: number;
 }
 
-interface AttractorFields {
-  readonly strength: number;
-  readonly attenuation: number;
-  readonly directionality: number;
-}
+const ATTRACTOR_FIELD_NAMES = ['strength', 'attenuation', 'directionality'] as const;
+
+/** The force shape every attractor shares. */
+export type AttractorFields = { readonly [Name in (typeof ATTRACTOR_FIELD_NAMES)[number]]: number };
 
 interface Placed {
   readonly transform: Transform3D;
@@ -68,6 +67,26 @@ export interface ParticleCollisions<T> {
   readonly heightfield: T | null;
 }
 
+type Slot = 'texture3D' | 'heightfield' | null;
+
+interface CollisionSpec {
+  readonly isAttractor: boolean;
+  readonly type: number;
+  /** The shared resource the member takes: a 3D texture index, or the single height field. */
+  readonly slot: Slot;
+}
+
+/** Godot's caps and type ids for each instance type (`particles_storage.cpp:870-1060`). */
+const COLLISION_SPECS: Readonly<Record<CollisionInstance<unknown>['type'], CollisionSpec>> = {
+  'sphere-attract': { isAttractor: true, type: ATTRACTOR_TYPE_SPHERE, slot: null },
+  'box-attract': { isAttractor: true, type: ATTRACTOR_TYPE_BOX, slot: null },
+  'vector-field-attract': { isAttractor: true, type: ATTRACTOR_TYPE_VECTOR_FIELD, slot: 'texture3D' },
+  'sphere-collide': { isAttractor: false, type: COLLISION_TYPE_SPHERE, slot: null },
+  'box-collide': { isAttractor: false, type: COLLISION_TYPE_BOX, slot: null },
+  'sdf-collide': { isAttractor: false, type: COLLISION_TYPE_SDF, slot: 'texture3D' },
+  'heightfield-collide': { isAttractor: false, type: COLLISION_TYPE_HEIGHT_FIELD, slot: 'heightfield' },
+};
+
 /** `particles_storage.cpp:870-1060` without the 2D SDF block: the instances an emitter reads, in order. */
 export function particleCollisionsOf<T>(
   emitter: ParticleEmitter,
@@ -79,76 +98,29 @@ export function particleCollisionsOf<T>(
   const textures3D: T[] = [];
   let heightfield: T | null = null;
   for (const instance of instances) {
+    const spec = COLLISION_SPECS[instance.type];
+    const members = spec.isAttractor ? attractors : colliders;
+    if (members.length >= (spec.isAttractor ? MAX_ATTRACTORS : MAX_COLLIDERS)) continue;
+    if (spec.slot === 'texture3D' && textures3D.length >= MAX_3D_TEXTURES) continue;
+    if (spec.slot === 'heightfield' && heightfield !== null) continue;
     const toCollider = toParticles
       ? multiplyTransform3D(toParticles, instance.transform)
       : instance.transform;
     const scale = basisGetScale(basisOfTransform3D(toCollider));
-    const transform = storedTransform(toCollider);
-    if (isAttractor(instance)) {
-      if (attractors.length >= MAX_ATTRACTORS) continue;
-      const attractor = { transform, ...attractorFields(instance) };
-      if (instance.type === 'vector-field-attract') {
-        if (textures3D.length >= MAX_3D_TEXTURES) continue;
-        attractors.push({
-          ...attractor,
-          type: ATTRACTOR_TYPE_VECTOR_FIELD,
-          extents: scaledExtents(instance.extents, scale),
-          texture_index: textures3D.length,
-        });
-        textures3D.push(instance.texture);
-      } else if (instance.type === 'sphere-attract') {
-        attractors.push({
-          ...attractor,
-          type: ATTRACTOR_TYPE_SPHERE,
-          extents: sphereExtents(instance.radius, scale),
-        });
-      } else {
-        attractors.push({
-          ...attractor,
-          type: ATTRACTOR_TYPE_BOX,
-          extents: scaledExtents(instance.extents, scale),
-        });
-      }
-      continue;
-    }
-    if (colliders.length >= MAX_COLLIDERS) continue;
-    switch (instance.type) {
-      case 'sphere-collide':
-        colliders.push({
-          transform,
-          type: COLLISION_TYPE_SPHERE,
-          extents: sphereExtents(instance.radius, scale),
-        });
-        break;
-      case 'box-collide':
-        colliders.push({
-          transform,
-          type: COLLISION_TYPE_BOX,
-          extents: scaledExtents(instance.extents, scale),
-        });
-        break;
-      case 'sdf-collide':
-        if (textures3D.length >= MAX_3D_TEXTURES) break;
-        colliders.push({
-          transform,
-          type: COLLISION_TYPE_SDF,
-          extents: scaledExtents(instance.extents, scale),
-          texture_index: textures3D.length,
-          // Non-uniform scale is not supported: the shader gets the mean.
-          scale: f(f(f(scale[0] + scale[1]) + scale[2]) * 0.333333333333),
-        });
-        textures3D.push(instance.texture);
-        break;
-      case 'heightfield-collide':
-        if (heightfield !== null) break;
-        colliders.push({
-          transform,
-          type: COLLISION_TYPE_HEIGHT_FIELD,
-          extents: scaledExtents(instance.extents, scale),
-        });
-        heightfield = instance.texture;
-        break;
-    }
+    members.push({
+      transform: storedTransform(toCollider),
+      type: spec.type,
+      extents:
+        'radius' in instance ? sphereExtents(instance.radius, scale) : scaledExtents(instance.extents, scale),
+      ...(isAttractor(instance) ? roundedAttractorFields(instance) : {}),
+      ...(spec.slot === 'texture3D' ? { texture_index: textures3D.length } : {}),
+      // Non-uniform scale is not supported: the shader gets the mean.
+      ...(instance.type === 'sdf-collide'
+        ? { scale: f(f(f(scale[0] + scale[1]) + scale[2]) * 0.333333333333) }
+        : {}),
+    });
+    if (spec.slot === 'texture3D') textures3D.push((instance as { texture: T }).texture);
+    if (spec.slot === 'heightfield') heightfield = (instance as { texture: T }).texture;
   }
   return {
     particle_size: f(emitter.collisionBaseSize),
@@ -162,15 +134,17 @@ export function particleCollisionsOf<T>(
 }
 
 function isAttractor<T>(instance: CollisionInstance<T>): instance is AttractorInstance<T> {
-  return (
-    instance.type === 'sphere-attract' ||
-    instance.type === 'box-attract' ||
-    instance.type === 'vector-field-attract'
-  );
+  return COLLISION_SPECS[instance.type].isAttractor;
 }
 
-function attractorFields({ strength, attenuation, directionality }: AttractorFields): AttractorFields {
-  return { strength: f(strength), attenuation: f(attenuation), directionality: f(directionality) };
+/** The force of `source` alone, whatever else it carries. */
+export function attractorFieldsOf(source: AttractorFields): AttractorFields {
+  return Object.fromEntries(ATTRACTOR_FIELD_NAMES.map((name) => [name, source[name]])) as AttractorFields;
+}
+
+function roundedAttractorFields(source: AttractorFields): AttractorFields {
+  const fields = attractorFieldsOf(source);
+  return Object.fromEntries(ATTRACTOR_FIELD_NAMES.map((name) => [name, f(fields[name])])) as AttractorFields;
 }
 
 /** `radius *= (scale.x + scale.y + scale.z) / 3.0`: the sum is a float, the division a double. */
@@ -191,20 +165,14 @@ function storedTransform(toCollider: Transform3D): number[] {
   return [n[0], n[3], n[6], 0, n[1], n[4], n[7], 0, n[2], n[5], n[8], 0, x, y, z, 1].map(f);
 }
 
-/** `particles_storage.cpp:1952-1971`. */
+/** `particles_storage.cpp:1952-1971`; the position is float-rounded with the size, as Godot's member is. */
 export function collisionAabb(instance: CollisionInstance<unknown>): Aabb {
   if ('radius' in instance) {
-    const { radius } = instance;
-    return {
-      position: { x: -radius, y: -radius, z: -radius },
-      size: { x: f(2 * radius), y: f(2 * radius), z: f(2 * radius) },
-    };
+    const size = f(2 * instance.radius);
+    return centredAabb({ x: size, y: size, z: size });
   }
   const { x, y, z } = instance.extents;
-  return {
-    position: { x: -x, y: -y, z: -z },
-    size: { x: f(x * 2), y: f(y * 2), z: f(z * 2) },
-  };
+  return centredAabb({ x: f(x * 2), y: f(y * 2), z: f(z * 2) });
 }
 
 /** `instance_xform->xform(p_instance->aabb)` (`renderer_scene_cull.cpp:1695`). */

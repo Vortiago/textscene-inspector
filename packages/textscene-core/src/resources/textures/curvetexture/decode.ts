@@ -5,10 +5,10 @@ import { CurveTextureMode, type CurveTexture } from './types';
 const DEFAULT_WIDTH = 256;
 
 /** `set_width` refuses a width outside 32 to 4096 (`curve_texture.cpp:53`, `:196`), below its hint. */
-const WIDTH_RANGE: SetterRange = { min: 32, max: 4096 };
+export const CURVE_TEXTURE_WIDTH_RANGE: SetterRange = { min: 32, max: 4096 };
 
 export function curveTextureWidth(properties: Readonly<Record<string, string>>, className: string): number {
-  return settableIntOr(properties.width, DEFAULT_WIDTH, WIDTH_RANGE, `${className}.width`);
+  return settableIntOr(properties.width, DEFAULT_WIDTH, CURVE_TEXTURE_WIDTH_RANGE, `${className}.width`);
 }
 
 export function decodeCurveTexture(properties: Readonly<Record<string, string>>): CurveTexture {

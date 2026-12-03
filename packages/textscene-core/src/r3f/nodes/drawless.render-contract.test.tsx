@@ -115,8 +115,8 @@ async function renderedKid(subject: TscnNode, workspace: CanvasWorkspace) {
 
 describe('drawless types render their subtree as their Godot base does', () => {
   it('derives a non-trivial set, so an empty filter cannot vacuously pass', () => {
-    // The floor catches a filter that drops a type. A type that starts to draw lowers the count.
-    expect(DRAWLESS_TYPES.length).toBeGreaterThanOrEqual(90);
+    // The exact count: a type that moves between drawn and drawless is a deliberate edit here.
+    expect(DRAWLESS_TYPES).toHaveLength(90);
     expect(DRAWLESS_TYPES).toEqual(expect.arrayContaining(['AudioListener3D', 'Timer']));
   });
 

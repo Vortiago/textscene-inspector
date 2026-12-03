@@ -22,8 +22,8 @@ import type { CollisionCull, FieldTexture } from './types';
 export interface CollisionNodeKind<P extends CollisionCull> {
   readonly aabbOf: (properties: P) => Aabb;
   readonly gizmoOf: (properties: P) => React.ReactNode;
-  /** Called as a hook, once a render, by every node of the kind. */
-  readonly useTexture: (properties: P, transform: Transform3D | null) => THREE.Texture | null;
+  /** Called as a hook, once a render, by every node of the kind. A kind without a texture leaves it out. */
+  readonly useTexture?: (properties: P, transform: Transform3D | null) => THREE.Texture | null;
   readonly instanceOf: (
     properties: P,
     transform: Transform3D,
@@ -31,13 +31,16 @@ export interface CollisionNodeKind<P extends CollisionCull> {
   ) => CollisionInstance<THREE.Texture | null>;
 }
 
+const NO_TEXTURE = (): THREE.Texture | null => null;
+
 /** A collision or attractor node: it draws only Godot's gizmo, and acts on every emitter it pairs with. */
 export function collisionNode<P extends CollisionCull>(kind: CollisionNodeKind<P>) {
+  const useTexture = kind.useTexture ?? NO_TEXTURE;
   return function CollisionNode({ node, children }: NodeComponentProps) {
     const properties = node.properties as P;
     const ref = useRef<THREE.Group | null>(null);
     const transform = useCollisionPlacement(ref, node);
-    const texture = kind.useTexture(properties, transform);
+    const texture = useTexture(properties, transform);
     const aabb = useMemo(() => kind.aabbOf(properties), [properties]);
     const collision = useMemo(() => {
       if (!transform) return null;
