@@ -105,7 +105,7 @@ A `glow_map` scales the glow per screen position, as Godot's tonemap pass does. 
 `volumetric_fog_enabled` over a colour background, lit by one OmniLight3D. The fog thickens with distance over the three boxes and the background, and brightens around the light, as in Godot. A moving camera blends each frame into the last, as Godot's temporal reprojection does. A still camera adds one of Godot's 16 jitters a render, each at its weight in Godot's history. After all 16, it is the picture Godot repeats on the frame that samples the last jitter. The last jitter stops short of the weighted sum where Godot's half-float history stops climbing. `volumetric_fog_ambient_inject` lights the fog with the sky's radiance layers, as Godot does. Under either fog, Godot converts a colour background to linear twice, so the background is darker than with no fog, and the previewer matches it.
 
 - **Not drawn** `volumetric_fog_gi_inject` adds no light, because the previewer draws no VoxelGI or SDFGI.
-- **Approximated** At `volumetric_fog_temporal_reprojection_amount` 0.99, the previewer finds where the history stops from the weighted sum, not from Godot's climb through each jitter. Bright fog differs by up to 3/255 on a few hundred pixels.
+- **Approximated** At `volumetric_fog_temporal_reprojection_amount` 0.99, the previewer finds where the history stops from the weighted sum, not from Godot's climb through each jitter. The brightest fog is a level off in a few hundred pixels.
 
 ## Volumetric fog shadow
 
