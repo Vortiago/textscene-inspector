@@ -13,6 +13,7 @@ import { rootViewportNode } from './rootViewportNode.js';
 import { RootViewportPresenter } from './RootViewportPresenter.js';
 import { useDrawnRootWindow, useProjectRootWindow } from './useDrawnRootWindow.js';
 import { RunningGameScope } from '../contexts/EditorHintContext.js';
+import { RuntimePlaybackScope } from '../animation/runtimeTransport.js';
 import { useViewReport } from '../viewStatus/useViewReport.js';
 import { useViewStatusStore } from '../viewStatus/ViewStatusContext.js';
 import type { RgbaImage } from '../../utils/encodePng.js';
@@ -22,7 +23,9 @@ import type { RootWindow } from './rootWindow.js';
 export function GameViewContents() {
   return (
     <RunningGameScope>
-      <RootViewport />
+      <RuntimePlaybackScope>
+        <RootViewport />
+      </RuntimePlaybackScope>
     </RunningGameScope>
   );
 }

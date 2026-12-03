@@ -13,7 +13,7 @@ export type { EditorCameraNode } from './editorView/editorCamera/editorCameras.j
 export type { CameraState } from '../scene/viewportCameras.js';
 export type { SceneFailure, SceneFile, SceneFileFailure, SceneFileState } from '../scene/sceneFiles.js';
 export { variant, type SceneValue, type Variant } from '../scene/variant.js';
-export { mountScene, type View, type ViewOptions } from './mountScene.js';
+export { mountScene, type View, type ViewOptions, type ViewUpdate } from './mountScene.js';
 export type { ViewFreelook, ViewStatus } from './viewStatus/viewStatus.js';
 export type { UndrawnNode } from './viewStatus/undrawnNodes.js';
 export type { ViewportMode } from './viewportMode.js';

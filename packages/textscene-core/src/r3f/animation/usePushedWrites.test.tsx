@@ -134,7 +134,7 @@ describe('usePushedWrites', () => {
     action.getMixer().update(0.8);
     await renderer.advanceFrames(1, 0.016);
 
-    expect(sample.mock.calls.map(([time, , isReturnPass]) => [time, isReturnPass])).toEqual([
+    expect(sample.mock.calls.map(([time, , isMovingBack]) => [time, isMovingBack])).toEqual([
       [expect.closeTo(0.4), false],
       [expect.closeTo(0.8), true],
     ]);
@@ -154,7 +154,7 @@ describe('usePushedWrites', () => {
     startForwardPass(action);
     await renderer.advanceFrames(1, 0.016);
 
-    expect(sample.mock.calls.map(([time, , isReturnPass]) => [time, isReturnPass])).toEqual([
+    expect(sample.mock.calls.map(([time, , isMovingBack]) => [time, isMovingBack])).toEqual([
       [expect.closeTo(0.8), true],
       [expect.closeTo(0.8), false],
     ]);

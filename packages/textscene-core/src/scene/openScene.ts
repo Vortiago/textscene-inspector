@@ -1,10 +1,11 @@
+import { absolutePathOf } from './nodePathWalk.js';
 import type { SceneGraph } from '../core/SceneGraph.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
-import type { TscnInternalResource } from '../parser/types.js';
+import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { fileExtension } from '../resources/fileExtension.js';
-import { findSubResource } from '../resources/SubResourceResolver.js';
+import { findExtResource, findSubResource } from '../resources/SubResourceResolver.js';
 import type { ResourceProvider } from '../resources/ResourceProvider.js';
-import { parseSubResourcePath } from '../resources/subResourcePath.js';
+import { parseSubResourcePath, subResourcePath } from '../resources/subResourcePath.js';
 import { loadedResourceType } from './loadedResourceType.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import type { NodeHandle } from './nodeHandle.js';
@@ -13,6 +14,7 @@ import type { SceneFailure, SceneFile } from './sceneFiles.js';
 import { SceneListeners } from './sceneListeners.js';
 import { SceneNodes } from './sceneNodes.js';
 import type { CameraState } from './viewportCameras.js';
+import type { PlaybackState } from './playback/scenePlayback.js';
 import type { ScenePropertyState } from './loadPropertyAccess.js';
 import { createSceneRuntime, type SceneRuntime, type SceneTree } from './sceneRuntime.js';
 import { variantOf, type Variant } from './variant.js';
@@ -64,11 +66,41 @@ export interface Scene {
   currentCamera2D(viewport: string | null): string | null;
   /** Each camera inside the tree by live path: its viewport, whether it is current and whether it can be. */
   cameras(): ReadonlyMap<string, CameraState>;
+  /** What the calls left on the AnimationPlayer or AnimatedSprite2D at `livePath`, null before any call. */
+  playback(livePath: string): PlaybackState | null;
+  /** Where a view drew the current playback at `livePath`, else its playhead, null before any call. */
+  playbackPosition(livePath: string): number | null;
+  /** A view drew the clip time `time` of the playback `seeks` names, which the calls read as its position. */
+  drawPlayback(livePath: string, seeks: number, time: number, isTurned?: boolean): void;
+  /** Whether a ping-pong end turned the playback at `livePath`, so it runs against its speed. */
+  isPlaybackTurned(livePath: string): boolean;
+  /** A view drew the end of a clip that does not loop, in the playback `seeks` names: it stops. */
+  endPlayback(livePath: string, seeks: number): void;
+  /** A running view mounted the player at `livePath`: it plays its `autoplay`, as Godot's ready does. */
+  readyPlayback(livePath: string): Promise<void>;
 }
 
-/** A section's class and texts, as a class's `_get` reads a resource. */
-function sectionOf(section: TscnInternalResource | null): LoadedResource | null {
-  return section && { type: section.type, properties: section.data };
+/** A section's class and texts, as a class's `_get` reads a resource, with the tables of its file. */
+function sectionOf(
+  section: TscnInternalResource | null,
+  filePath: string,
+  externals: readonly TscnExternalResource[]
+): LoadedResource | null {
+  return (
+    section && { type: section.type, properties: section.data, resourceOf: tablesOf(filePath, externals) }
+  );
+}
+
+/** A `SubResource` id names a section of `filePath`, and an `ExtResource` id a file its table lists. */
+function tablesOf(
+  filePath: string,
+  externals: readonly TscnExternalResource[]
+): LoadedResource['resourceOf'] {
+  return (kind, id) => {
+    if (kind === 'SubResource') return { path: subResourcePath(filePath, id) };
+    const external = findExtResource(externals, id);
+    return external ? { path: external.path } : null;
+  };
 }
 
 export function openScene({ source, provider, rootScenePath: file }: OpenSceneOptions): Scene {
@@ -103,21 +135,29 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     return current ? runtime().tree(current) : null;
   };
   /** A sub-resource of the root scene, else of a scene the tree has loaded. */
+  const sceneOf = (filePath: string) =>
+    filePath === rootScenePath ? graph()?.scenes.get(rootScenePath) : runtime().loadedScene(filePath);
   const subResource = (path: string): TscnInternalResource | null => {
     const { filePath, subResourceId } = parseSubResourcePath(path);
     if (subResourceId === undefined) return null;
-    const owner =
-      filePath === rootScenePath ? graph()?.scenes.get(rootScenePath) : runtime().loadedScene(filePath);
+    const owner = sceneOf(filePath);
     return (owner && findSubResource(owner.internalResources, subResourceId)) ?? null;
   };
   /** A sub-resource of a scene through `subResource`, else the resource the loader parses of a file. */
   const resource = async (path: string): Promise<LoadedResource | null> => {
     const { filePath, subResourceId } = parseSubResourcePath(path);
-    if (fileExtension(filePath) === '.tscn') return sectionOf(subResource(path));
+    if (fileExtension(filePath) === '.tscn')
+      return sectionOf(subResource(path), filePath, sceneOf(filePath)?.externalResources ?? []);
     const parsed = await runtime().loadedResource(filePath);
     if (!parsed) return null;
-    if (subResourceId === undefined) return { type: parsed.resourceType, properties: parsed.properties };
-    return sectionOf(findSubResource(parsed.subResources, subResourceId) ?? null);
+    const resourceOf = tablesOf(filePath, parsed.extResources);
+    if (subResourceId === undefined)
+      return { type: parsed.resourceType, properties: parsed.properties, resourceOf };
+    return sectionOf(
+      findSubResource(parsed.subResources, subResourceId) ?? null,
+      filePath,
+      parsed.extResources
+    );
   };
   /** The class `load` gives: a sub-resource's heading names it, and no file is asked for one. */
   const resourceClass = async (path: string): Promise<string | null> =>
@@ -165,6 +205,13 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     currentCamera3D: (viewport) => nodes.cameras.camera3D(viewport),
     currentCamera2D: (viewport) => nodes.cameras.camera2D(viewport),
     cameras: () => nodes.cameras.states(),
+    playback: (livePath) => nodes.playback.of(livePath),
+    playbackPosition: (livePath) => nodes.playback.position(livePath),
+    drawPlayback: (livePath, seeks, time, isTurned) =>
+      nodes.playback.drew(livePath, { seeks, time }, isTurned ?? false),
+    isPlaybackTurned: (livePath) => nodes.playback.isTurned(livePath),
+    endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
+    readyPlayback: (livePath) => nodes.readyPlayback(absolutePathOf(livePath)),
   };
 
   function runtime(): SceneRuntime {
