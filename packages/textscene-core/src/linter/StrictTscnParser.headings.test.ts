@@ -70,6 +70,22 @@ describe('StrictTscnParser', () => {
         errors.filter(({ message }) => message.startsWith('Invalid file header')).map(({ line }) => line)
       ).toEqual([1]);
     });
+
+    it.each([
+      ['foo = 1\n[node name="Root" type="Node2D"]', 'Godot reads no body'],
+      ['[ext_resource type="Texture2D" path="res://texture.png"]', 'Godot stops the load'],
+      ['[node name="Root" type="Node2D"]\nvisible =', 'and Godot stops at the end of the file'],
+    ])('reports the header refusal before loader diagnostics for %j', (body, stopMessage) => {
+      const refused = parser.parse(`[gd_scene format=5]\n${body}`);
+      const supported = parser.parse(`[gd_scene format=3]\n${body}`);
+
+      expect(refused.errors[0]).toMatchObject({
+        line: 1,
+        message: 'Invalid file header: Saved with newer format version',
+      });
+      expect(supported.errors.some(({ message }) => message.includes(stopMessage))).toBe(true);
+      expect(refused.errors.some(({ message }) => message.includes(stopMessage))).toBe(false);
+    });
   });
 
   describe('Invalid Heading Format', () => {

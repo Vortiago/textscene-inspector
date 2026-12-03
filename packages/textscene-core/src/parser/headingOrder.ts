@@ -75,17 +75,21 @@ function readerAfter(previous: string | null): TagReader {
   return previous === 'node' ? 'node body' : 'section';
 }
 
-/** A first-tag format or name refusal stops Godot's load while the lenient scan records values. */
+/** Tracks the loader's heading order while the lenient scan recovers the file. */
 export function headingOrder(): {
+  /** Records one heading and returns a new refusal if it sets one. */
   read(type: string, line: number, missing?: string, format?: number | null): HeadingStop | null;
   /** The type of the last heading read, null before the first. */
   previous(): string | null;
   /** Records a heading `parse_tag` refuses, where the loader reads no further, the first heading included. */
   refuse(unparsed: Omit<UnparsedHeading, 'readBy'>): void;
+  /** Records a refused header read and allows the lenient scan to keep recording values. */
   refuseHeaderReading(unparsed: Omit<UnparsedHeading, 'readBy'>): void;
+  /** A first-tag format, name or header-mode read stopped Godot's load. */
+  hasHeaderRefusal(): boolean;
   /** The first heading the loader stops at. */
   stop(): HeadingStop | null;
-  /** True past a heading that stops the parse, so Godot reads no value after it. */
+  /** True past a refusal that also stops the lenient scan from recording file values. */
   isStopped(): boolean;
 } {
   let previous: string | null = null;
@@ -129,6 +133,7 @@ export function headingOrder(): {
     refuseHeaderReading(unparsed) {
       headerStop ??= { ...unparsed, readBy: 'header' };
     },
+    hasHeaderRefusal: () => headerStop !== null,
     stop: () => headerStop ?? stop,
     isStopped: () => isUnparsed || stop !== null,
   };

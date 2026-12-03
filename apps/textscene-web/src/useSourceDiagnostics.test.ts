@@ -103,13 +103,13 @@ const PLAIN_PROJECT_FILE = 'config_version=5\n';
 const listsNothing = async (): Promise<string[]> => [];
 
 /** A provider whose every read of the GLB waits until the test releases it. It holds only its project file besides. */
-function heldProvider() {
+function heldProvider(tree: ArrayBuffer | null = INSTANCED_TREE) {
   const pending: Array<() => void> = [];
   const provider: ResourceProvider = {
     loadResource: (path) => {
       if (path === 'res://project.godot') return Promise.resolve(PLAIN_PROJECT_FILE);
       return path === 'res://tree.glb'
-        ? new Promise((resolve) => pending.push(() => resolve(INSTANCED_TREE)))
+        ? new Promise((resolve) => pending.push(() => resolve(tree)))
         : Promise.resolve(null);
     },
     listFiles: listsNothing,
@@ -177,6 +177,26 @@ describe('useSourceDiagnostics with a resource provider', () => {
     expect(result.current.diagnosticsByLine.get(3)?.severity).toBe('error');
     await releaseAll(pending);
     expect(result.current.diagnosticsByLine.get(3)?.messages).toHaveLength(1);
+  });
+
+  it('starts fresh cross-file diagnostics after the source was absent', async () => {
+    const old = heldProvider();
+    const next = heldProvider(null);
+    const { result, rerender } = renderHook(({ text, provider }) => useSourceDiagnostics(text, provider, 0), {
+      initialProps: { text: USES_TREE_GLB as string | null, provider: old.provider },
+    });
+    debounce();
+    await releaseAll(old.pending);
+    expect(result.current.diagnosticsByLine.has(3)).toBe(true);
+
+    rerender({ text: null, provider: old.provider });
+    rerender({ text: USES_TREE_GLB, provider: next.provider });
+    debounce();
+
+    expect(next.pending).toHaveLength(1);
+    expect(result.current.diagnosticsByLine.has(3)).toBe(false);
+    await releaseAll(next.pending);
+    expect(result.current.diagnosticsByLine.has(3)).toBe(false);
   });
 
   it('drops the refused glTF once an edit leaves the buffer with no glTF to read', async () => {

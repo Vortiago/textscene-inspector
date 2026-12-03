@@ -375,8 +375,10 @@ export class TscnParserCore {
       observer?.onSectionStart?.(heading, currentSection, line, columns);
     };
 
+    // A first-tag refusal ends Godot's load; the strict observer still checks the recovered source.
+    const observerForLoadStop = () => (headings.hasHeaderRefusal() ? undefined : observer);
     const reportMissingField = (type: string, field: string, line: number, columns: HeadingColumns) =>
-      observer?.onError?.({
+      observerForLoadStop()?.onError?.({
         message: `Godot stops the load at a [${type}] heading with no '${field}' field`,
         line,
         column: columns.start + 1,
@@ -393,7 +395,7 @@ export class TscnParserCore {
         code: GodotError.ParseError,
         line: at.line + 1 - skippedLines,
       });
-      observer?.onError?.({
+      observerForLoadStop()?.onError?.({
         message: `Godot reads this as the value of "${key} =" and stops: ${refused.message}`,
         line: at.line + 1,
         column: at.column + 1,
@@ -411,7 +413,7 @@ export class TscnParserCore {
       const read = readVariant(line.slice(indent));
       if (!('error' in read)) return;
       headings.refuse({ error: read.error, code: GodotError.ParseError, line: at.godotLine });
-      observer?.onError?.({
+      observerForLoadStop()?.onError?.({
         message: `Godot reads this line as the value of "${key} =" and stops: ${read.error}`,
         line: at.line,
         column: at.column + indent + 1,
@@ -426,7 +428,7 @@ export class TscnParserCore {
         code: GodotError.ParseError,
         line: lines.length - skippedLines,
       });
-      observer?.onError?.({
+      observerForLoadStop()?.onError?.({
         message: `"${pending.key} =" has no value, and Godot stops at the end of the file: ${VALUE_AT_END}`,
         line: pending.startLine,
         column: pending.startColumn + 1,
@@ -437,7 +439,7 @@ export class TscnParserCore {
     // After a heading with no body, plain `parse_tag` refuses text (resource_format_text.cpp:40, :1185).
     const refuseBody = (line: string, lineNumber: number, godotLine: number, column: number) => {
       headings.refuse({ error: EXPECTED_TAG_OPEN, code: GodotError.ParseError, line: godotLine });
-      observer?.onError?.({
+      observerForLoadStop()?.onError?.({
         message: `Godot reads no body after [${headings.previous()}]: "${line.trim()}"`,
         line: lineNumber,
         column: column + 1,
