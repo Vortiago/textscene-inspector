@@ -35,6 +35,7 @@ import {
   projectRenderingMethod,
   projectSampling,
   projectRoughnessLimiter,
+  projectGlobalShaderBufferSize,
   projectDecalFilter,
   projectDefaultFontGeneratesMipmaps,
   projectDefaultFontHinting,
@@ -817,6 +818,29 @@ describe('projectRoughnessLimiter', () => {
 
   it("takes Godot's defaults with no project", () => {
     expect(projectRoughnessLimiter(null)).toEqual({ isEnabled: true, amount: 0.25, limit: 0.18 });
+  });
+});
+
+describe('projectGlobalShaderBufferSize', () => {
+  it('reads the slots of the global uniform buffer', () => {
+    const settings = parseProjectSettings('[rendering]\n\nlimits/global_shader_variables/buffer_size=8192\n');
+    expect(projectGlobalShaderBufferSize(settings)).toBe(8192);
+  });
+
+  it('raises a size below 4096 to 4096, as a RenderingDevice renderer does (material_storage.cpp:1318)', () => {
+    const settings = parseProjectSettings('[rendering]\n\nlimits/global_shader_variables/buffer_size=16\n');
+    expect(projectGlobalShaderBufferSize(settings)).toBe(4096);
+  });
+
+  it("keeps a size under 4096 above gl_compatibility's minimum of 16 (gles3 material_storage.cpp:1150)", () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nrenderer/rendering_method="gl_compatibility"\nlimits/global_shader_variables/buffer_size=20\n'
+    );
+    expect(projectGlobalShaderBufferSize(settings)).toBe(20);
+  });
+
+  it("takes Godot's default of 65536 with no project", () => {
+    expect(projectGlobalShaderBufferSize(null)).toBe(65536);
   });
 });
 

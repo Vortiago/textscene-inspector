@@ -28,6 +28,15 @@ describe('NodeInstanceUniforms', () => {
     expect(firstFloat(storage, node)).toBe(1);
   });
 
+  it("takes the default of the first surface's material, whichever mounts first (renderer_scene_cull.cpp:4082)", () => {
+    const storage = new GlobalShaderUniforms();
+    const node = new NodeInstanceUniforms(storage);
+    node.addMaterial(uniformsOf('instance uniform float speed = 2.0;'), 1);
+    node.addMaterial(uniformsOf('instance uniform float speed = 1.0;'), 0);
+
+    expect(firstFloat(storage, node)).toBe(1);
+  });
+
   it('keeps the slots while another surface still holds the same material', () => {
     const storage = new GlobalShaderUniforms();
     const node = new NodeInstanceUniforms(storage);

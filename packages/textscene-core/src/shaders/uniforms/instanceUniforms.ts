@@ -73,9 +73,9 @@ export class InstanceUniforms {
     if (isDeclared(item)) this.write(item);
   }
 
-  /** The value a node's NIL resets `name` to: the uniform's default, or NIL for an unknown name. */
-  defaultOf(name: string): Variant {
-    return this.items.get(name)?.defaultValue ?? NIL;
+  /** Forgets every value and default, and keeps the slots. */
+  clear(): void {
+    this.items.clear();
   }
 
   free(): void {

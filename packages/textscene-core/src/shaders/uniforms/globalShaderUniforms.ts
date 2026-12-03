@@ -1,8 +1,6 @@
 import * as THREE from 'three';
+import { DEFAULT_GLOBAL_SHADER_BUFFER_SIZE } from '../../godot/rendering/globalShaderBuffer.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
-
-/** `rendering/limits/global_shader_variables/buffer_size`'s default, in `vec4` slots. */
-const DEFAULT_BUFFER_SIZE = 65536;
 
 /** `BUFFER_DIRTY_REGION_SIZE` (`material_storage.h:153`): one row of the texture. */
 const DIRTY_REGION_SLOTS = ROW_TEXELS;
@@ -24,7 +22,7 @@ export class GlobalShaderUniforms {
   /** Set when a renderer no longer holds the texture, so the next upload writes every region. */
   private isUploadWhole = true;
 
-  constructor(readonly bufferSize = DEFAULT_BUFFER_SIZE) {
+  constructor(readonly bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
     this.words = new Uint32Array(bufferSize * TEXEL_WORDS);
     this.usage = new Uint32Array(bufferSize);
     const rows = Math.ceil(bufferSize / ROW_TEXELS);
@@ -92,8 +90,13 @@ export class GlobalShaderUniforms {
   }
 }
 
-/** Written only by `globalShaderUniforms`: Godot's one buffer, which lives as long as the page. */
+/** Written only by `globalShaderUniforms`: Godot's one buffer, replaced for a project of another size. */
 let storage: GlobalShaderUniforms | undefined;
 
-/** The one buffer that every instance and global uniform shares, made at its first use. */
-export const globalShaderUniforms = (): GlobalShaderUniforms => (storage ??= new GlobalShaderUniforms());
+/** The one buffer that every instance and global uniform shares, of `bufferSize` slots. */
+export function globalShaderUniforms(bufferSize = storage?.bufferSize ?? DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
+  if (storage?.bufferSize === bufferSize) return storage;
+  storage?.texture.dispose();
+  storage = new GlobalShaderUniforms(bufferSize);
+  return storage;
+}

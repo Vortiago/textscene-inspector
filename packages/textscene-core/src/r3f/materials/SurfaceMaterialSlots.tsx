@@ -36,6 +36,12 @@ export function surfaceAttach(index: number, surfaceCount: number): string {
   return surfaceCount > 1 ? `material-${index}` : 'material';
 }
 
+/** The draw group an attach key of `surfaceAttach` names: 0 for the singular key. */
+export function surfaceIndexOf(attach: string | undefined): number {
+  const index = attach?.match(/^material-(\d+)$/)?.[1];
+  return index === undefined ? 0 : Number(index);
+}
+
 interface SurfaceMaterialSlotsProps {
   /** `sources[i]` is the material of draw group `i`. */
   sources: readonly (ScopedReference | undefined)[];

@@ -13,7 +13,7 @@ import { SceneResourcesProvider } from '../SceneResourcesContext';
 import { DEFAULT_MATERIAL_ROUGHNESS } from '../../godot/rendering/materials/defaultMaterial';
 import type { ScopedReference } from '../../resources/reading';
 import { inlineSource } from './surfaceMaterial.testkit';
-import { SurfaceMaterialSlots, surfaceAttach, surfaceSources } from './SurfaceMaterialSlots';
+import { SurfaceMaterialSlots, surfaceAttach, surfaceIndexOf, surfaceSources } from './SurfaceMaterialSlots';
 
 const SCENE: TscnInternalResource[] = [
   { id: 'Mat_red', type: 'StandardMaterial3D', data: { albedo_color: 'Color(1, 0, 0, 1)' } },
@@ -92,5 +92,19 @@ describe('surfaceAttach', () => {
 
   it('keeps the indexed key for the first surface of many', () => {
     expect(surfaceAttach(0, 3)).toBe('material-0');
+  });
+});
+
+describe('surfaceIndexOf', () => {
+  it('reads the draw group of an indexed key', () => {
+    expect(surfaceIndexOf(surfaceAttach(2, 3))).toBe(2);
+  });
+
+  it('reads the singular key as the first surface', () => {
+    expect(surfaceIndexOf('material')).toBe(0);
+  });
+
+  it('reads no key as the first surface (edge case)', () => {
+    expect(surfaceIndexOf(undefined)).toBe(0);
   });
 });

@@ -10,6 +10,7 @@ import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslato
 import type { SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach } from './godotSurfaceAttach';
 import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
+import { surfaceIndexOf } from '../materials/SurfaceMaterialSlots';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
 const loadSpatialSurface = memoisedImport(() => import('./spatialSurface'));
@@ -69,10 +70,10 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   useLayoutEffect(() => {
     if (!spatial || !instanceUniforms) return;
     const declarations = [...spatial.parameters.values()].map((parameter) => parameter.declaration);
-    const remove = instanceUniforms.addMaterial(declarations);
+    const remove = instanceUniforms.addMaterial(declarations, surfaceIndexOf(attach));
     invalidate();
     return remove;
-  }, [spatial, instanceUniforms, invalidate]);
+  }, [spatial, instanceUniforms, attach, invalidate]);
 
   const surfaceAttach = useMemo(
     () => module && spatial && godotSurfaceAttach({ attach, swap }, module, spatial.pointDraw, scene),
