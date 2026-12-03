@@ -30,6 +30,7 @@ export const CAMERA_ATTRIBUTES_TYPES: readonly string[] = [
   'CameraAttributesPhysical',
 ];
 
+// The sensor height that CameraAttributesPhysical uses to compute vertical FOV (camera_attributes.cpp:384).
 const SENSOR_HEIGHT_MM = 24;
 
 // camera_attributes.cpp:382-386

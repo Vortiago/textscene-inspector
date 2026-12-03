@@ -66,7 +66,8 @@ camera of the game stays where it was.
 
 A Camera3D takes its field of view and clipping planes from its CameraAttributesPhysical.
 In a scene file or an inherited scene, writing `fov`, `near` or `far` after `attributes` replaces that value.
-The camera refuses a node `fov` outside 1 to 179 degrees (`camera_3d.cpp:725`).
+The camera converts a node `fov` before it checks the range. A String contributes its numeric prefix.
+A value outside 1 to 179 degrees leaves the preceding field of view in place (`variant.h:380-396`, `camera_3d.cpp:725`).
 Assigning CameraAttributesPhysical again sets all three values. Assigning CameraAttributesPractical or `null` preserves them.
 The camera renders with the authored `keep_aspect` and projection mode. Orthogonal and frustum projections keep their
 `size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
@@ -84,5 +85,8 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 ## Known limitations
 
 - **Not drawn** The previewer does not render depth of field.
+- **Approximated** Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture. The preview uses its finite default of 75 degrees.
+- **Host reads** The details panel and the host's `get` read the last write to each camera field, its file value or its class default. The drawn camera also resolves its attributes.
+- **Host writes** A host keeps the latest `attributes` write. Two host writes, Physical then Practical or null, can return the drawn camera to its file lens.
 - **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.

@@ -22,6 +22,7 @@ import { useRegisterSceneCamera } from '../../../r3f/sceneCameras';
 import { useResolvedEnvironment } from '../worldenvironment/useResolvedEnvironment';
 
 const DEFAULT_ASPECT = 16 / 9;
+// A positive near plane and a nonzero depth range keep a degenerate lens drawable in three.
 const FALLBACK_NEAR = 0.001;
 const FALLBACK_DEPTH_RANGE = 0.1;
 

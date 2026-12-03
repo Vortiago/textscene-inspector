@@ -133,6 +133,31 @@ it.each([
   expect(camera.fov).toBeCloseTo(expected, 2);
 });
 
+it.each([
+  ['null', 60, 37.849],
+  ['"61suffix"', 61, 61],
+  ['nan', 75, 75],
+] as const)('draws a later FOV of %s on ordinary and physical cameras', async (fov, ordinary, physical) => {
+  const parser = new TscnParser();
+  for (const [attributes, expected] of [
+    ['', ordinary],
+    ['attributes = SubResource("Other")', physical],
+  ] as const) {
+    const scene = parser.parse(
+      `[gd_scene format=3]\n[node name="Main" type="Camera3D"]\nfov = 60\n${attributes}\nfov = ${fov}`
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <SceneResourcesProvider internalResources={RESOURCES}>
+        <Camera3DInWorld node={scene.nodes[0]!} />
+      </SceneResourcesProvider>
+    );
+    const camera = instanceAs<THREE.PerspectiveCamera>(renderer.scene.findByType('PerspectiveCamera'));
+    expect(camera.fov).toBeCloseTo(expected, 2);
+    expect(camera.projectionMatrix.elements.every(Number.isFinite)).toBe(true);
+    await renderer.unmount();
+  }
+});
+
 it('keeps the physical planes across an inherited Practical with the same id and a null override', async () => {
   const parser = new TscnParser();
   const base = parser.parse(`[gd_scene format=3]
@@ -210,6 +235,17 @@ attributes = ExtResource("1")`);
   await load(first, 'CameraAttributesPhysical', { frustum_focal_length: '12', frustum_near: '4' });
   expect(factor()).toBe(3);
   expect(camera).toMatchObject({ fov: 90, near: 2 });
+});
+
+it('keeps the projection when only the camera current flag changes', async () => {
+  const node = cameraNode('Main', 'SubResource("Other")');
+  const mount = (camera: TscnNode) => (
+    <SceneResourcesProvider internalResources={RESOURCES}>
+      <Camera3DInWorld node={camera} />
+    </SceneResourcesProvider>
+  );
+  const renderer = await ReactThreeTestRenderer.create(mount(node));
+  const camera = instanceAs<THREE.PerspectiveCamera>(renderer.scene.findByType('PerspectiveCamera'));
   const fit = vi.spyOn(camera, 'updateProjectionMatrix');
   await renderer.update(mount({ ...node, properties: { ...node.properties, current: true } }));
   expect(fit).not.toHaveBeenCalled();

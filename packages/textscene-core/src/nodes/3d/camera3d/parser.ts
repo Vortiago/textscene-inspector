@@ -2,7 +2,8 @@
  * Camera3D parser: parses Camera3D TSCN properties.
  */
 
-import type { ParsedHeading } from '../../../parser/utils';
+import { unquoteString, type ParsedHeading } from '../../../parser/utils';
+import { STRING_LITERAL_RE, stringToFloat } from '../../../godot/string/string.js';
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import type { OverrideLayer } from '../../../core/NodeRegistry.js';
 import type { Camera3DProperties, CameraLensAssignment } from './types';
@@ -62,6 +63,16 @@ function parseKeepAspectMode(value: string | undefined): EnumValue<typeof Camera
   return slotInt(value) === 0 ? Camera3DKeepAspect.KEEP_WIDTH : Camera3DKeepAspect.KEEP_HEIGHT;
 }
 
+// A FLOAT argument takes a scalar, a String's numeric prefix, or zero (variant.h:380-396).
+function cameraFovValue(raw: string): number {
+  const text = raw.trim();
+  const scalar = scalarSlotValue(text);
+  if (scalar === null) {
+    return STRING_LITERAL_RE.test(text) ? stringToFloat(unquoteString(text)) : floatOr(text, 0, 'fov');
+  }
+  return Number.isNaN(scalar) ? floatOr(text, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
+}
+
 const NO_LENS_WRITES = { fov: false, near: false, far: false };
 
 // camera_3d.cpp:532-569, packed_scene.cpp:492
@@ -79,9 +90,7 @@ function lensAssignment(
   let writtenAfterAttributes = held?.writtenAfterAttributes ?? NO_LENS_WRITES;
   for (const [key, value] of propertyWrites(override?.written ?? properties)) {
     if (key === 'fov') {
-      const scalar = scalarSlotValue(value);
-      const valueInDegrees =
-        scalar === null || Number.isNaN(scalar) ? floatOr(value, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
+      const valueInDegrees = cameraFovValue(value);
       if (!acceptsCameraFov(storedReal(valueInDegrees))) continue;
       fov = valueInDegrees;
     }

@@ -151,3 +151,32 @@ it.each(['inf', '-inf', 'inf_neg', '1e999', '-1e999'])(
     expect(properties.writtenAfterAttributes?.fov).toBe(false);
   }
 );
+
+it.each(['null', '"not a number"', 'Vector2(1, 2)', '&"63"', 'false'])(
+  'keeps the preceding FOV when the setter receives %s as zero',
+  (fov) => {
+    const properties = parseCamera3D(heading('Camera3D'), { attributes: 'SubResource("Lens")', fov });
+    expect(properties.writtenAfterAttributes?.fov).toBe(false);
+  }
+);
+
+it.each([
+  ['"60"', 60],
+  ['"61suffix"', 61],
+  [String.raw`"\u0036\u0032"`, 62],
+  ['true', 1],
+  ['179', 179],
+] as const)('applies the converted FOV %s after physical attributes', (fov, expected) => {
+  const properties = parseCamera3D(heading('Camera3D'), { attributes: 'SubResource("Lens")', fov });
+  expect(properties.fov).toBe(expected);
+  expect(properties.writtenAfterAttributes?.fov).toBe(true);
+});
+
+it.each([undefined, 'SubResource("Lens")'])(
+  'uses the drawable default for NaN with attributes %s',
+  (attributes) => {
+    const properties = parseCamera3D(heading('Camera3D'), { ...(attributes && { attributes }), fov: 'nan' });
+    expect(properties.fov).toBe(75);
+    expect(properties.writtenAfterAttributes?.fov).toBe(attributes !== undefined);
+  }
+);
