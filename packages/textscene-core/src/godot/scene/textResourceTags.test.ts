@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { hasBody, missingField } from './textResourceTags';
+import { HEADER_READING, readTag } from '../variant/tagReader.js';
+import { hasBody, isTextResourceHeader, missingField, readTagFormat } from './textResourceTags.js';
+
+describe('isTextResourceHeader', () => {
+  it.each(['gd_scene', 'gd_resource'])('accepts [%s]', (name) => {
+    expect(isTextResourceHeader(name)).toBe(true);
+  });
+
+  it.each(['node', 'GD_SCENE', ''])('refuses %j', (name) => {
+    expect(isTextResourceHeader(name)).toBe(false);
+  });
+});
+
+describe('readTagFormat', () => {
+  it.each([
+    ['format=3', 3],
+    ['format=5.9', 5],
+    ['format="5"', 5],
+    ['format=null', null],
+    ['', null],
+  ])('reads %s as %s', (fields, expected) => {
+    const content = `[gd_scene ${fields}]`;
+    const tag = readTag(content, 0, 1, HEADER_READING)!;
+
+    expect(readTagFormat(content, tag.fields)).toBe(expected);
+  });
+});
 
 describe('missingField', () => {
   it.each([
