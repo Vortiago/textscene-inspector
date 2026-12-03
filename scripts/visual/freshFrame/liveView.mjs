@@ -43,12 +43,21 @@ export async function openLiveView(browser, baseUrl, scene, canvas) {
   }
 }
 
-async function viewIn(context, baseUrl, { fixture, hostCalls = [], mode, showCollisions = false }, canvas) {
+async function viewIn(
+  context,
+  baseUrl,
+  { fixture, hostCalls = [], mode, showCollisions = false, litSurface, canvasItem, storedDepthRead },
+  canvas
+) {
   const navigation = NAVIGATIONS[mode];
   const page = await context.newPage();
   // A 2D context sizes its window for the project frame: these checks size the canvas instead.
   await page.setViewportSize(windowForCanvas(canvas));
-  const { target, reason } = await openScene(page, baseUrl, fixture);
+  const { target, reason } = await openScene(page, baseUrl, fixture, {
+    litSurface: litSurface ?? undefined,
+    canvasItem: canvasItem ?? undefined,
+    storedDepthRead: storedDepthRead ?? undefined,
+  });
   if (!target) throw new Error(`open ${fixture}: ${reason}`);
   await applySceneWrites(page, hostCalls);
   const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
