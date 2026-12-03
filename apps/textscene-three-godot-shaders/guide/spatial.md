@@ -43,6 +43,45 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-instance-uniforms-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-instance-uniforms-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-instance-uniform-edges`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform vec3 offset;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform uint mask = 1u;
+instance uniform bool inverted;
+instance uniform bvec2 lanes;
+instance uniform ivec2 cells = ivec2(3, 1);
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += offset;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);
+	shade.xy += shift;
+	if (lanes.x) {
+		shade.b += 0.25;
+	}
+	if (lanes.y) {
+		shade.g += 0.25;
+	}
+	ALBEDO = inverted ? vec3(1.0) - shade : shade;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-instance-uniform-edges-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-instance-uniform-edges-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-default-unshaded`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
