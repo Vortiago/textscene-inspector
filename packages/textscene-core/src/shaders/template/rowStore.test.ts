@@ -5,7 +5,7 @@ import { TextureNode } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { generatedFragmentShader } from '../generatedShader.testkit';
 import type { StructValue } from '../language/emitValue.js';
-import { ROW_TEXELS, RowStore, TEXEL_WORDS } from './rowStore.js';
+import { ROW_TEXELS, RowStore, TEXEL_WORDS, type RowRegion } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
 
 const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
@@ -15,6 +15,12 @@ const flagsBlock = (store: RowStore) =>
   new RowBlock([{ name: 'flags', type: 'uint' }], 'std430', () => undefined, store);
 
 const flagsOf = (rows: RowBlock) => (rows.value as StructValue).members.get('flags') as Node;
+
+/** Runs the per-draw update of a fetch of `region`, as three does before the first draw. */
+function drawOnce(store: RowStore, region: RowRegion): void {
+  const fetch = store.fetch(region, 0 as never, 0 as never) as unknown as TextureNode;
+  fetch.update({ renderId: 1, object: {} } as never);
+}
 
 describe('RowStore', () => {
   it('reads every block of a program through one sampler', () => {
@@ -96,8 +102,7 @@ describe('RowStore', () => {
   it('reads one texture of zeros from every store no draw has written, as Godot binds its default buffer', () => {
     const stores = [new RowStore(), new RowStore()];
     const read = stores.map((store) => {
-      const fetch = store.fetch(store.region(), 0 as never, 0 as never) as unknown as TextureNode;
-      (fetch as unknown as { update(frame: never): void }).update({ renderId: 1, object: {} } as never);
+      drawOnce(store, store.region());
       return store.node.value;
     });
     expect(read[0]).toBe(read[1]);
@@ -107,8 +112,15 @@ describe('RowStore', () => {
     const store = new RowStore();
     const region = store.region();
     store.writeEachDraw(region, () => Uint32Array.of(1));
-    const fetch = store.fetch(region, 0 as never, 0 as never);
-    (fetch as unknown as { update(frame: never): void }).update({ renderId: 1, object: {} } as never);
+    drawOnce(store, region);
+    expect(store.node.value).toBe(store.texture);
+  });
+
+  it('reads its own texture from the first draw of a store a draw writes, so no later draw rebinds it', () => {
+    const store = new RowStore();
+    const region = store.region();
+    store.writeEachDraw(region, () => null);
+    drawOnce(store, region);
     expect(store.node.value).toBe(store.texture);
   });
 });

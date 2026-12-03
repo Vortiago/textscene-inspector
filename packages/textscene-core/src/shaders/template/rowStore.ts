@@ -68,7 +68,7 @@ export class RowStore {
   readonly texture = rowTexture(1);
   readonly node: RowsNode;
   private readonly regions: RowRegion[] = [];
-  private isWritten = false;
+  private hasWriter = false;
   private readsOther = false;
 
   constructor() {
@@ -90,7 +90,7 @@ export class RowStore {
     // Never shrinks: draws of other lengths in one render would each lay out and drop the uploaded texture.
     const rows = Math.max(region.rows, Math.ceil(words.length / ROW_WORDS));
     region.words = words;
-    this.isWritten = true;
+    this.hasWriter = true;
     if (rows === region.rows) this.copy(region);
     else {
       region.rows = rows;
@@ -103,6 +103,7 @@ export class RowStore {
   writeEachDraw(region: RowRegion, wordsOf: DrawWords): void {
     // The render of the last draw that read the store, whether or not it wrote words.
     let seenFor: number | undefined;
+    this.hasWriter = true;
     this.node.drawWrites.push((frame) => {
       if (frame.renderId === seenFor) return;
       // The handler counts one render for each draw of a node material (`WebGLNodesHandler.js:598`).
@@ -135,10 +136,10 @@ export class RowStore {
     return this.node.load(texel as never).level(intNode(0) as never) as unknown as Node;
   }
 
-  // Unwritten stores share one zero texture, as Godot's default buffer (renderer_canvas_render_rd.cpp:2297).
+  // With no writer, a store reads one shared zero texture (renderer_canvas_render_rd.cpp:2297).
   private settle(): void {
     if (this.readsOther) return;
-    const texture = this.isWritten ? this.texture : zeroRows(this.texture.image.height);
+    const texture = this.hasWriter ? this.texture : zeroRows(this.texture.image.height);
     if (this.node.value !== texture) this.node.value = texture;
   }
 
@@ -178,6 +179,9 @@ function rowTexture(rows: number): THREE.DataTexture {
 
 /** Written only by `zeroRows`: the zero texture of each height, which lives as long as the page. */
 const zeroTextures = new Map<number, THREE.DataTexture>();
+
+/** Each zero texture made so far, which the host frees from its renderers when a canvas unmounts. */
+export const zeroRowTextures = (): Iterable<THREE.Texture> => zeroTextures.values();
 
 /** One texture of zeros for every store of `rows` rows that no draw has written. */
 function zeroRows(rows: number): THREE.DataTexture {
