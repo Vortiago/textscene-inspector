@@ -3,8 +3,7 @@
  */
 
 import type { ParsedHeading } from '../../../parser/utils';
-import { stringLiteralToFloat } from '../../../godot/variant/variantParser.js';
-import { STRING_LITERAL_RE } from '../../../godot/string/string.js';
+import { fileFloatArgument } from '../../../godot/variant/variantParser.js';
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import type { OverrideLayer } from '../../../core/NodeRegistry.js';
 import type { Camera3DProperties, CameraLensAssignment } from './types';
@@ -12,7 +11,7 @@ import { parseNode3D } from '../../base/node3d/parser';
 import { floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { storedReal } from '../../../godot/math/real.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
-import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
 import {
   acceptsCameraFov,
@@ -33,8 +32,8 @@ export function parseCamera3D(
     ...baseProps,
     projection: parseProjectionMode(properties.projection),
     size: floatOr(properties.size, 1.0, 'size'),
-    near: floatOr(properties.near, 0.05, 'near'),
-    far: floatOr(properties.far, 4000.0, 'far'),
+    near: floatOr(properties.near, 0.05, 'near', fileFloatArgument),
+    far: floatOr(properties.far, 4000, 'far', fileFloatArgument),
     keep_aspect: parseKeepAspectMode(properties.keep_aspect),
     h_offset: floatOr(properties.h_offset, 0.0, 'h_offset'),
     v_offset: floatOr(properties.v_offset, 0.0, 'v_offset'),
@@ -64,16 +63,11 @@ function parseKeepAspectMode(value: string | undefined): EnumValue<typeof Camera
   return slotInt(value) === 0 ? Camera3DKeepAspect.KEEP_WIDTH : Camera3DKeepAspect.KEEP_HEIGHT;
 }
 
-// A FLOAT argument takes a scalar, a String's numeric prefix, or zero (variant.h:380-396).
-function cameraFovValue(raw: string): number {
-  const scalar = scalarSlotValue(raw);
-  if (scalar !== null) return Number.isNaN(scalar) ? floatOr(raw, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
-  const text = raw.trim();
-  if (!STRING_LITERAL_RE.test(text)) return floatOr(raw, 0, 'fov');
-  return stringLiteralToFloat(text);
-}
-
-const NO_LENS_WRITES = { fov: false, near: false, far: false };
+const NO_LENS_WRITES: NonNullable<CameraLensAssignment['writtenAfterAttributes']> = {
+  fov: false,
+  near: false,
+  far: false,
+};
 
 // camera_3d.cpp:532-569, packed_scene.cpp:492
 function lensAssignment(
@@ -90,7 +84,8 @@ function lensAssignment(
   let writtenAfterAttributes = held?.writtenAfterAttributes ?? NO_LENS_WRITES;
   for (const [key, value] of propertyWrites(override?.written ?? properties)) {
     if (key === 'fov') {
-      const valueInDegrees = cameraFovValue(value);
+      const number = fileFloatArgument(value) ?? 0;
+      const valueInDegrees = Number.isNaN(number) ? CAMERA_3D_DEFAULT_FOV : number;
       if (!acceptsCameraFov(storedReal(valueInDegrees))) continue;
       fov = valueInDegrees;
     }
@@ -100,7 +95,7 @@ function lensAssignment(
       writtenAfterAttributes = NO_LENS_WRITES;
     } else if (
       attributes &&
-      (key === 'fov' || key === 'near' || key === 'far') &&
+      (key === 'fov' || key === 'near' || key === 'far' || key === 'keep_aspect') &&
       !writtenAfterAttributes[key]
     ) {
       writtenAfterAttributes = { ...writtenAfterAttributes, [key]: true };

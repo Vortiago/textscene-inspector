@@ -29,7 +29,7 @@ const FALLBACK_DEPTH_RANGE = 0.1;
 export function Camera3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as Camera3DProperties;
   const tscnPath = useNodePath() ?? node.name;
-  const { lens, attributes } = useCameraLens(properties);
+  const { lens, gizmoLens, attributes } = useCameraLens(properties);
   usePublishCamera(tscnPath, {
     attributes,
     environment: useResolvedEnvironment(properties.environment),
@@ -60,7 +60,7 @@ export function Camera3D({ node, children }: NodeComponentProps) {
       >
         {children}
       </SceneCamera>
-      <CameraGizmo lens={lens} position={position} rotation={rotation} scale={scale} />
+      <CameraGizmo lens={gizmoLens} position={position} rotation={rotation} scale={scale} />
     </>
   );
 }

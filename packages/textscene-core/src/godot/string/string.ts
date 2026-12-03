@@ -251,6 +251,12 @@ const POWERS_OF_TEN = [10, 100, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256];
 
 /** String::to_float (ustring.cpp:2680-2685), with the renderer's zero fallback on nonfinite results. */
 export function stringToFloat(text: string): number {
+  const result = stringToDouble(text);
+  return Number.isFinite(result) ? result : 0;
+}
+
+/** @canonical Read a StringBuffer as a double, including overflow (string_buffer.h:154-156). */
+export function stringToDouble(text: string): number {
   const [, sign, whole = '', decimals = '', exponentSign, exponent] = FLOAT_PREFIX.exec(text)!;
   const digits = whole.slice(0, 18) + decimals.slice(0, Math.max(0, 18 - whole.length));
   if (!digits) return 0;
@@ -270,8 +276,7 @@ export function stringToFloat(text: string): number {
   for (let i = 0; magnitude; i++, magnitude >>= 1) {
     if (magnitude & 1) scale *= POWERS_OF_TEN[i]!;
   }
-  const result = shift < 0 ? mantissa / scale : mantissa * scale;
-  return Number.isFinite(result) ? result : 0;
+  return shift < 0 ? mantissa / scale : mantissa * scale;
 }
 
 /**

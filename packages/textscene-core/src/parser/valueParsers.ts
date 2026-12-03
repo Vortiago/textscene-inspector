@@ -113,12 +113,17 @@ export function packedOr<T>(
   }
 }
 
-export function floatOr(value: string | undefined, fallback: number, context = 'value'): number {
+export function floatOr(
+  value: string | undefined,
+  fallback: number,
+  context = 'value',
+  read: (value: string) => number | null | undefined = scalarSlotValue
+): number {
   if (value === undefined) return fallback;
   // Anchored, so `1.2.3` and `1abc` are refused, not read as 1.2 and 1. A non-finite
   // falls back: the documented renderer/linter split.
-  const parsed = finiteScalar(value);
-  if (parsed === null) {
+  const parsed = read(value);
+  if (parsed == null || !Number.isFinite(parsed)) {
     warn(`${context}: invalid float "${value}", using ${fallback}`);
     return fallback;
   }

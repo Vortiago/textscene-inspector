@@ -84,36 +84,39 @@ describe('Camera3D attributes', () => {
   });
 });
 
-it('refits a pending external lens when it arrives and when the scene replaces it', async () => {
-  const fake = createFakeResourceLoader();
-  const path = 'res://lens.tres';
-  const external = [{ id: 'Lens', path, type: 'CameraAttributesPhysical' }];
-  const mount = (attributes: string) => (
-    <ResourceLoaderProvider loader={fake.loader}>
-      <SceneResourcesProvider internalResources={RESOURCES} externalResources={external}>
-        <ViewportWorld world="root">
-          <Camera3D node={cameraNode('Main', attributes)} />
-        </ViewportWorld>
-      </SceneResourcesProvider>
-    </ResourceLoaderProvider>
-  );
-  const renderer = await ReactThreeTestRenderer.create(mount('ExtResource("Lens")'));
-  const camera = renderer.scene.findByType('PerspectiveCamera').instance;
-  expect(camera).toMatchObject({ fov: 75, near: 0.05 });
-  await ReactThreeTestRenderer.act(async () => {
-    fake.resources._resolve(path, {
-      resourceType: 'CameraAttributesPhysical',
-      properties: { frustum_focal_length: '12', frustum_near: '3' },
-      extResources: [],
-      subResources: [],
-    });
-  });
-  expect(camera).toMatchObject({ fov: 90, near: 3 });
-  for (const ref of ['SubResource("Cam")', 'SubResource("Missing")']) {
-    await renderer.update(mount(ref));
+it.each(['ExtResource("Lens")', 'Resource("res://lens.tres")', 'Resource("lens.tres")'])(
+  'refits a pending %s lens when it arrives and when the scene replaces it',
+  async (reference) => {
+    const fake = createFakeResourceLoader();
+    const path = 'res://lens.tres';
+    const external = [{ id: 'Lens', path, type: 'CameraAttributesPhysical' }];
+    const mount = (attributes: string) => (
+      <ResourceLoaderProvider loader={fake.loader}>
+        <SceneResourcesProvider internalResources={RESOURCES} externalResources={external}>
+          <ViewportWorld world="root">
+            <Camera3D node={cameraNode('Main', attributes)} />
+          </ViewportWorld>
+        </SceneResourcesProvider>
+      </ResourceLoaderProvider>
+    );
+    const renderer = await ReactThreeTestRenderer.create(mount(reference));
+    const camera = renderer.scene.findByType('PerspectiveCamera').instance;
     expect(camera).toMatchObject({ fov: 75, near: 0.05 });
+    await ReactThreeTestRenderer.act(async () => {
+      fake.resources._resolve(path, {
+        resourceType: 'CameraAttributesPhysical',
+        properties: { frustum_focal_length: '12', frustum_near: '3' },
+        extResources: [],
+        subResources: [],
+      });
+    });
+    expect(camera).toMatchObject({ fov: 90, near: 3 });
+    for (const ref of ['SubResource("Cam")', 'SubResource("Missing")']) {
+      await renderer.update(mount(ref));
+      expect(camera).toMatchObject({ fov: 75, near: 0.05 });
+    }
   }
-});
+);
 
 it.each([
   ['Camera3D', 'attributes = SubResource("Other")\nfov = 180', 37.849],

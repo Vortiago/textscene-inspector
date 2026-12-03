@@ -8,7 +8,7 @@ import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
 export interface CameraLensAssignment {
   attributes?: string;
-  writtenAfterAttributes?: { fov: boolean; near: boolean; far: boolean };
+  writtenAfterAttributes?: { fov: boolean; near: boolean; far: boolean; keep_aspect?: boolean };
   previousLens?: CameraLensAssignment;
 }
 

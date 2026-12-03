@@ -20,6 +20,7 @@ import {
 } from '../../../r3f/testing/gizmoContract';
 import { Camera3DKeepAspect, Camera3DProjectionType } from '../../../godot/scene/camera3d';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { TscnParser } from '../../../parser/TscnParser';
 import { subResource } from '../../../testing/subResource';
 import { instanceAs } from '../testing/reactThreeTestInstance';
 import { makeCameraNode } from './cameraNode.testkit';
@@ -48,7 +49,7 @@ interface Place {
   node?: TscnNode;
   showGizmos?: boolean;
   instantiated?: boolean;
-  resources?: TscnInternalResource[];
+  resources?: readonly TscnInternalResource[];
   /** Puts the camera under a group at this position. */
   ancestorAt?: [number, number, number];
   /** Puts the camera in a viewport of this size, as a SubViewport does. */
@@ -190,3 +191,37 @@ it.each([
   const manual = await render({ node: makeCameraNode({ projection, ...lens }) });
   expect(positionsOf(gizmoLine(renderer))).toEqual(positionsOf(gizmoLine(manual)));
 });
+
+it.each([
+  [Camera3DProjectionType.ORTHOGONAL, 'keep_aspect = 0\nattributes = SubResource("Lens")', 1],
+  [Camera3DProjectionType.ORTHOGONAL, 'attributes = SubResource("Lens")\nkeep_aspect = 0', 0],
+  [
+    Camera3DProjectionType.ORTHOGONAL,
+    'keep_aspect = 0\nattributes = SubResource("Lens")\nattributes = null',
+    1,
+  ],
+  [Camera3DProjectionType.PERSPECTIVE, 'keep_aspect = 0\nattributes = SubResource("Lens")', 1],
+  [Camera3DProjectionType.FRUSTUM, 'keep_aspect = 0\nattributes = SubResource("Lens")', 1],
+] as const)(
+  'draws projection %i after %s with the camera member aspect %i',
+  async (projection, writes, aspect) => {
+    const parsed = new TscnParser().parse(`[gd_scene format=3]
+[sub_resource type="CameraAttributesPhysical" id="Lens"]
+frustum_focal_length = 12
+[node name="Cam" type="Camera3D"]
+projection = ${projection}
+size = 2
+${writes}`);
+    const viewportSize = { x: 400, y: 200 };
+    const renderer = await render({
+      node: parsed.nodes[0]!,
+      resources: parsed.internalResources,
+      viewportSize,
+    });
+    const control = await render({
+      node: makeCameraNode({ projection, size: 2, fov: 90, keep_aspect: aspect }),
+      viewportSize,
+    });
+    expect(positionsOf(gizmoLine(renderer))).toEqual(positionsOf(gizmoLine(control)));
+  }
+);

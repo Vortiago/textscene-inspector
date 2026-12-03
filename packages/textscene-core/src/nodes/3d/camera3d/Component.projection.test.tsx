@@ -167,6 +167,15 @@ describe('the lens of CameraAttributesPhysical', () => {
     expect(camera).toMatchObject({ near: 4, far: 12 });
   });
 
+  it('casts the lens writes after physical attributes as Godot FLOAT arguments', async () => {
+    const renderer = await render({ attributes, fov: '6.1e-', near: '"12"', far: '"80tail"' });
+    expect(renderer.scene.findByType('PerspectiveCamera').instance).toMatchObject({
+      fov: 61,
+      near: 12,
+      far: 80,
+    });
+  });
+
   it('keeps the later fov and far while the attributes replace near', async () => {
     const renderer = await render({ near: '1', attributes, fov: '60', far: '99' });
     expect(renderer.scene.findByType('PerspectiveCamera').instance).toMatchObject({

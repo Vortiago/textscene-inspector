@@ -43,7 +43,7 @@ Strict parsing format-checks these `Camera3D` properties, plus 17 inherited from
 |  | `camera3d-zero-depth-range` | warning |
 <!-- lint:end -->
 
-The numeric keys (`fov`, `size`, `near`, `far`, `h_offset`, `v_offset`, `frustum_offset`) warn and fall back to Godot's defaults through `floatOr` and `vec2Or`, and `cull_mask` and `doppler_tracking` to `1048575` and `0`. `projection` and `keep_aspect` silently treat any unrecognised value as the default. `current` reads every spelling a BOOL slot converts, so `1` makes the camera current. Text no BOOL slot reads leaves the camera inactive without a warning.
+The numeric keys (`size`, `h_offset`, `v_offset`, `frustum_offset`) warn and fall back to Godot's defaults through `floatOr` and `vec2Or`, and `cull_mask` and `doppler_tracking` to `1048575` and `0`. `projection` and `keep_aspect` silently treat any unrecognised value as the default. `current` reads every spelling a BOOL slot converts, so `1` makes the camera current. Text no BOOL slot reads leaves the camera inactive without a warning.
 
 ## Preview
 
@@ -66,10 +66,12 @@ camera of the game stays where it was.
 
 A Camera3D takes its field of view and clipping planes from its CameraAttributesPhysical.
 In a scene file or an inherited scene, writing `fov`, `near` or `far` after `attributes` replaces that value.
-The camera converts a node `fov` before it checks the range. A String contributes its numeric prefix.
+The camera converts the focal length, field of view and clipping planes as FLOAT setter arguments.
+A String contributes its numeric prefix. A bool contributes 1 or 0.
 A value outside 1 to 179 degrees leaves the preceding field of view in place (`variant.h:380-396`, `camera_3d.cpp:725`).
 Assigning CameraAttributesPhysical again sets all three values. Assigning CameraAttributesPractical or `null` preserves them.
-The camera renders with the authored `keep_aspect` and projection mode. Orthogonal and frustum projections keep their
+The camera renders with the authored `keep_aspect` and projection mode. A physical assignment sets the editor gizmo
+to Keep Height until the next `keep_aspect` write (`camera_3d.cpp:568`, `camera_3d_gizmo_plugin.cpp:185-220`). Orthogonal and frustum projections keep their
 `size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
 A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes.
 A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).

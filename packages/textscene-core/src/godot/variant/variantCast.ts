@@ -242,8 +242,8 @@ function truthy(value: VariantValue): boolean {
   return (value as { value: readonly unknown[] }).value.length > 0;
 }
 
-/** `_to_float` (`variant.h:380-396`). */
-function toFloat(value: VariantValue): number {
+/** @canonical Cast a decoded Variant to a FLOAT setter argument (variant.h:380-396). */
+export function toFloat(value: VariantValue): number {
   switch (value.type) {
     case T.BOOL:
       return value.value ? 1 : 0;

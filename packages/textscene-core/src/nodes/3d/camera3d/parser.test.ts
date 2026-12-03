@@ -180,3 +180,8 @@ it.each([undefined, 'SubResource("Lens")'])(
     expect(properties.writtenAfterAttributes?.fov).toBe(attributes !== undefined);
   }
 );
+
+it('keeps drawable defaults for nonfinite camera clipping planes', () => {
+  const camera = parseCamera3D(heading('Camera3D'), { near: 'nan', far: 'inf' });
+  expect(camera).toMatchObject({ near: 0.05, far: 4000 });
+});

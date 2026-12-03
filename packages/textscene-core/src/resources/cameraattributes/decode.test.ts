@@ -169,7 +169,11 @@ describe('the physical frustum', () => {
     [{ frustum_focal_length: '50', frustum_near: '4', frustum_far: '250' }, 26.991, 4, 250],
     [{ frustum_focal_length: '20' }, 61.928, 0.05, 4000],
     [{ frustum_focal_length: '1' }, 170.473, 0.05, 4000],
+    [{ frustum_focal_length: '"50"', frustum_near: '"12.5suffix"', frustum_far: '"8"' }, 26.991, 12.5, 8],
+    [{ frustum_focal_length: '""', frustum_near: 'null', frustum_far: '&"99"' }, 180, 0, 0],
+    [{ frustum_focal_length: '6.1e-', frustum_near: 'Vector2(1, 2)', frustum_far: 'true' }, 22.258, 0, 1],
     [{ frustum_focal_length: '800' }, 1.719, 0.05, 4000],
+    [{ frustum_focal_length: 'nan', frustum_near: 'inf', frustum_far: '-inf' }, 37.849, 0.05, 4000],
     [{ frustum_focal_length: 'bad', frustum_near: 'bad', frustum_far: 'bad' }, 37.849, 0.05, 4000],
   ] as const)('decodes %o', (data, fov, near, far) => {
     const frustum = decodeCameraAttributes(PHYSICAL, data).frustum;

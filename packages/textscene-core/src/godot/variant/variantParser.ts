@@ -14,9 +14,13 @@ import {
   splitTopLevel,
   stringLiteralBodies,
   stringToFloat,
+  stringToDouble,
 } from '../string/string.js';
 import { boolLiteralAsNumber, scalarSlotValue } from './variantBool.js';
 import { Tokens } from './tokens.js';
+import { readVariant } from './strToVar.js';
+import { toFloat } from './variantCast.js';
+import { VARIANT_TYPE } from './variantType.js';
 
 const WS = '\\s*';
 
@@ -169,6 +173,21 @@ export type NumberEntry = readonly [key: number | string, value: number];
 
 /** The text of a string literal, less the `&` or `@` sigil of a StringName. */
 const stringContent = (literal: string): string => literalText(literal.replace(/^@/, ''));
+
+/** @canonical The FLOAT argument a file's Variant passes to a setter (variant.h:380-396). */
+export function fileFloatArgument(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const text = raw.trim();
+  const parsed = readVariant(text);
+  if ('error' in parsed) return undefined;
+  const { value } = parsed;
+  if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
+    if (!TSCN_FLOAT_RE.test(text)) return undefined;
+    // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).
+    if (value.type === VARIANT_TYPE.FLOAT && /\d/.test(text)) return stringToDouble(text);
+  }
+  return toFloat(value);
+}
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
 export function stringLiteralToFloat(literal: string): number {

@@ -239,3 +239,10 @@ export function resolveInstancePath(
 ): string | null {
   return resolveExtResourcePath(instanceRef, externalResources);
 }
+
+/** @canonical Resolve a Resource literal path from the project root (resource_loader.cpp:510). */
+export function literalPathOf(path: string): string {
+  return path.includes('://') || isAbsolutePath(path)
+    ? simplifyResPath(path)
+    : simplifyResPath(`res://${path}`);
+}
