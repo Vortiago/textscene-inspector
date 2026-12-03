@@ -56,10 +56,31 @@ const MAIN_END = `	PARTICLE.flags &= ~PARTICLE_FLAG_ACTIVE;
 /** The flag a captured emission's element carries, above every `EMISSION_FLAG_*`. */
 export const EMISSION_CAPTURED = 0x80000000;
 
+const PARTICLE_INDEX = '	uint index = particle / params.trail_size;\n';
+
 /** WebGL 2 has no atomics: a sub-emitter takes its emission by index (`particles_storage.cpp:1130-1151`). */
+const INDEX_BY_COUNT: Replacement = [
+  SOURCE_INDEX,
+  'int src_index = src_particles.particle_count - 1 - int(index);',
+];
+
+/** How many calls of each particle `atomicAdd` lets in under `particle_max`, which the capture counts. */
 const PARTICLES_STEP = lowered('particles.glsl', [
-  [EMIT_SUBPARTICLE_BODY, '	return true;\n}\n'],
-  [SOURCE_INDEX, 'int src_index = src_particles.particle_count - 1 - int(index);'],
+  [
+    EMIT_SUBPARTICLE_HEAD,
+    `layout(set = 1, binding = 4, std430) restrict readonly buffer EmissionLimits {
+	uint data[];
+}
+emission_limits;
+
+uint emission_particle = 0u;
+uint emission_calls = 0u;
+
+${EMIT_SUBPARTICLE_HEAD}`,
+  ],
+  [EMIT_SUBPARTICLE_BODY, '	return emission_calls++ < emission_limits.data[emission_particle];\n}\n'],
+  [PARTICLE_INDEX, `${PARTICLE_INDEX}	emission_particle = index;\n`],
+  INDEX_BY_COUNT,
 ]);
 
 /** The step again, its element holding the emission that `params.emission_wanted` names. */
@@ -88,7 +109,7 @@ ${EMIT_SUBPARTICLE_HEAD}`,
 }
 `,
   ],
-  [SOURCE_INDEX, 'int src_index = src_particles.particle_count - 1 - int(index);'],
+  INDEX_BY_COUNT,
   [
     MAIN_END,
     `	PARTICLE.xform = emission.xform;
@@ -110,7 +131,6 @@ const LOWERED_TEMPLATES: Readonly<Record<string, LoweredTemplate>> = {
   [PARTICLES_EMISSION_TEMPLATE]: PARTICLES_EMISSION_CAPTURE,
 };
 
-/** The text of a template file, Godot's or a lowered one. */
 export function templateFile(path: string): string | undefined {
   return TEMPLATE_FILES[path] ?? LOWERED_TEMPLATES[path]?.text;
 }

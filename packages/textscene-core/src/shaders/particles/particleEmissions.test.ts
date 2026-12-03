@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EMISSION_CAPTURED } from '../template/loweredTemplates';
-import { appendedEmissions, capturedEmissions, sourceBufferWords, NO_EMISSIONS } from './particleEmissions';
+import {
+  appendedEmissions,
+  capturedEmissions,
+  emissionLimits,
+  sourceBufferWords,
+  NO_EMISSIONS,
+} from './particleEmissions';
 import type { ParticleLayout } from './transpileParticles';
 
 const MEMBERS = new Map([
@@ -28,10 +34,12 @@ function elements(isCaptured: readonly boolean[]): Uint32Array {
 describe('capturedEmissions', () => {
   it('keeps each captured particle in particle order, as its emission element', () => {
     const round = capturedEmissions(elements([false, true, true]), PARTICLE, EMISSION);
-    expect(round.map((emission) => [emission[0], emission[19], emission.length])).toEqual([
-      [1, 5, 28],
-      [2, 5, 28],
-    ]);
+    expect(round.map(({ particle, element }) => [particle, element[0], element[19], element.length])).toEqual(
+      [
+        [1, 1, 5, 28],
+        [2, 2, 5, 28],
+      ]
+    );
   });
 
   it('keeps none from a round no particle emits in (edge case)', () => {
@@ -50,6 +58,23 @@ describe('appendedEmissions', () => {
   it('drops the emissions past the sub-emitter amount, as `particle_max` refuses them (edge case)', () => {
     const round = capturedEmissions(elements([true, true, true]), PARTICLE, EMISSION);
     expect(appendedEmissions([round], 2).count).toBe(2);
+  });
+});
+
+describe('emissionLimits', () => {
+  const rounds = (...emitting: boolean[][]) =>
+    emitting.map((round) => capturedEmissions(elements(round), PARTICLE, EMISSION));
+
+  it('lets every call succeed while the buffer has room', () => {
+    expect([...emissionLimits(rounds([true, true], [true, false]), 2, 8)]).toEqual([2, 1]);
+  });
+
+  it('refuses the calls past `particle_max` in round order, as `emit_subparticle` answers false', () => {
+    expect([...emissionLimits(rounds([true, true, true], [true, true, false]), 3, 4)]).toEqual([2, 1, 1]);
+  });
+
+  it('refuses every call of a sub-emitter with no room (edge case)', () => {
+    expect([...emissionLimits(rounds([true, true]), 2, 0)]).toEqual([0, 0]);
   });
 });
 

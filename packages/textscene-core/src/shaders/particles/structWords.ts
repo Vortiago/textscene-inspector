@@ -23,9 +23,13 @@ export function structLayout(stage: TemplateStageNode, name: string): Layout {
 export function structWords(stage: TemplateStageNode, name: string): (values: MemberValues) => Uint32Array {
   const structOf = structLookup(stage);
   const layout = structLayout(stage, name);
+  const layouts = new Map<string, Layout | undefined>();
   const nestedLayout = (type: string): Layout | undefined => {
-    const struct = structOf(type);
-    return struct && blockLayout(struct.members, 'std430', structOf);
+    if (!layouts.has(type)) {
+      const struct = structOf(type);
+      layouts.set(type, struct && blockLayout(struct.members, 'std430', structOf));
+    }
+    return layouts.get(type);
   };
   return (values) => {
     const words = new Uint32Array(layout.size / 4);

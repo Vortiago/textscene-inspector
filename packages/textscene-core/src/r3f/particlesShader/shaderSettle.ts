@@ -14,7 +14,12 @@ import {
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
 import { FrameHistory } from '../../shaders/particles/frameHistory';
 import type { ParticleCollisions } from '../../shaders/particles/particleCollisions';
-import type { ParticleEmissions } from '../../shaders/particles/particleEmissions';
+import {
+  appendedEmissions,
+  emissionLimits,
+  NO_EMISSIONS,
+  type ParticleEmissions,
+} from '../../shaders/particles/particleEmissions';
 import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
@@ -65,11 +70,12 @@ export async function settleShaderParticles(
   const { emissionTransform, time, trail, collisions, subEmitterAmount, takenEmissions } = input;
   const emitter = takenEmissions ? { ...input.emitter, emitting: false } : input.emitter;
   const sections = trail?.sections ?? 1;
-  const process = new ParticleProcess(particles, emitter.amount, sections);
   const { textures3D, heightfield, ...frameCollisions } = collisions;
-  process.setCollisionTextures({ textures3D, heightfield });
-  process.setSourceEmissions(takenEmissions);
-  process.setParameters(input.parameters);
+  const process = new ParticleProcess(particles, emitter.amount, sections, {
+    collisionTextures: { textures3D, heightfield },
+    sourceEmissions: takenEmissions ?? NO_EMISSIONS,
+    parameters: input.parameters,
+  });
   let emissions: ParticleEmissions | null = null;
   try {
     const frameTime = gpuFrameTime(emitter, trail !== null);
@@ -96,8 +102,13 @@ export async function settleShaderParticles(
         sub_emitter_mode: frame === 0 && takenEmissions !== null,
       };
       // Each step resets the sub-emitter's buffer, so only the last step's emissions reach it.
-      if (subEmitterAmount !== null && frame === steps - 1)
-        emissions = await process.captureEmissions(renderer, frames, stepPush, subEmitterAmount);
+      const isLast = frame === steps - 1;
+      if (subEmitterAmount !== null && (isLast || particles.readsEmitResult)) {
+        const rounds = await process.captureRounds(renderer, frames, stepPush, subEmitterAmount);
+        if (particles.readsEmitResult)
+          process.setEmissionLimits(emissionLimits(rounds, emitter.amount, subEmitterAmount));
+        if (isLast) emissions = appendedEmissions(rounds, subEmitterAmount);
+      }
       await inFrameTurn(() => signal.aborted || process.step(renderer, frames, stepPush), invocations);
       if (signal.aborted) return null;
     }

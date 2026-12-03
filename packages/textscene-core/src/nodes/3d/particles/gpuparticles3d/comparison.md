@@ -104,8 +104,6 @@ Godot's billboard icon marks the origin of every emitter, faint while it is not 
 - **Approximated** A mesh whose surfaces mix materials with and without `use_particle_trails` draws every surface the way its first surface does.
 - **Needs runtime** `interpolate` moves each particle by the frame remainder of a running game, which no still frame holds.
 - **Not drawn** An emitter whose particles need a texture past the GPU's largest draws no particle and warns.
-- **Approximated** `emit_subparticle` answers true when the sub-emitter's buffer is full, where Godot answers false (ADR-0105).
-- **Approximated** With several parents, the sub-emitter takes the emissions of the parent that mounted first.
 - **Approximated** `TIME` at the settle is the previewer's shader time (ADR-0083), so moving turbulence sits at another phase than in Godot.
 - **Approximated** A `preprocess` above 600 seconds, the top of the `lifetime` range, settles for 600 seconds.
 - **Approximated** An `amount` above `1000000`, the most Godot's own editor allows, draws `1000000` particles, where Godot draws them all.

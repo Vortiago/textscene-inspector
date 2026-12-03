@@ -13,6 +13,7 @@ import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { structLayout, structWords, wordOffsets, type MemberValues } from './structWords.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { PARTICLES_EMISSION_TEMPLATE, PARTICLES_STEP_TEMPLATE } from '../template/loweredTemplates.js';
+import { readsEmitResult } from './emitResultReads.js';
 
 const particlesTemplate = (template: string): ProgramTemplate => ({
   shaderType: 'particles',
@@ -60,6 +61,8 @@ export interface TranspiledParticles {
   readonly emissionCapture: ComputeDraw | null;
   /** Points the emission capture at the rows it reads, as `bindRows` does for the step. */
   readonly bindCaptureRows: (rows: THREE.Texture) => void;
+  /** Whether the shader reads an answer of `emit_subparticle`, so each step needs its capture first. */
+  readonly readsEmitResult: boolean;
 }
 
 /** Where `ParticleData` places each member, in words, and the words of one particle. */
@@ -102,6 +105,7 @@ export function transpileParsedParticles(
     emissionLayout: particleLayoutOf(structLayout(stage, 'ParticleEmission')),
     emissionCapture: capture,
     bindCaptureRows: capture ? rowBinding(capture, pass.target) : () => undefined,
+    readsEmitResult: readsEmitResult(parsed.tree),
   };
 }
 
