@@ -76,6 +76,26 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The owner asked for a review of the code they saw, so a fork push after the comment
+      # stops the run: it could swap in text written to steer Claude. Comment again to review it.
+      - name: Check that the fork has no push after the request
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          pr=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")
+          [ "$(jq -r .head.repo.full_name <<< "$pr")" != "$REPOSITORY" ] || exit 0
+          pushed_at=$(jq -r .head.repo.pushed_at <<< "$pr")
+          commented_at=$(jq -r .comment.created_at "$GITHUB_EVENT_PATH")
+          # A deleted fork's push time is null, so `date` fails and stops the run.
+          pushed=$(date -d "$pushed_at" +%s)
+          commented=$(date -d "$commented_at" +%s)
+          if [ "$pushed" -gt "$commented" ]; then
+            echo "::error::The fork has a push after the /claude-review comment. Comment again to review the new code."
+            exit 1
+          fi
+
       # A branch, not a checkout: Claude reads a fork's code as git objects, and no step runs
       # it. The repository is public, so the fetch needs no token.
       - name: Fetch the pull request
