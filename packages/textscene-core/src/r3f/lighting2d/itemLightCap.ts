@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { computeWorldBoundingBox } from '../bounds.js';
+import { computeWorldBoundingBox, currentWorldBoundingBox } from '../bounds.js';
 import { visibleInTree } from '../visibleInTree.js';
 import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 import { reachesCanvasLayer } from './lightCullKey.js';
@@ -114,9 +114,9 @@ export const LIT_ITEM_USER_DATA = { litItem: true };
 
 const isLitItem = (object: THREE.Object3D) => object.userData.litItem === true;
 
-/** The world rect of `object`'s geometry, less that of the lit items nested inside it. */
+/** The world rect of `object`'s geometry, less its nested lit items', at the matrices the frame refreshed. */
 function worldRect(object: THREE.Object3D | null): Rect2 {
-  if (object) computeWorldBoundingBox(object, box, isLitItem);
+  if (object) currentWorldBoundingBox(object, box, isLitItem);
   else box.makeEmpty();
   return boxRect(box);
 }

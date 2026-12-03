@@ -18,6 +18,8 @@ export function createCanvasFrameSteps(): CanvasFrameSteps {
 
 /** Runs the shadow samplers, the light pass, the record writers, then draws (`renderer_viewport.cpp:688`). */
 export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
+  // One pass for all steps, as Godot's cull sets each transform once (renderer_canvas_cull.cpp:267).
+  scene.updateMatrixWorld();
   for (const sample of steps.shadowSamplers) sample();
   steps.lightPass?.();
   // A record reads the world matrix a pose writes only for the render, such as a posed Bone2D's.

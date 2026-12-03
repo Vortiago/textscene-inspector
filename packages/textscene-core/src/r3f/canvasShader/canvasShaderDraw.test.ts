@@ -205,6 +205,7 @@ describe('canvasShaderDraw', () => {
   it("writes the item's position as the world of each rect when writeRecords runs", () => {
     const draw = drawOf([RECT_COMMAND, RECT_COMMAND]);
     draw.object.position.set(5, 7, 0);
+    draw.object.updateMatrixWorld();
 
     draw.writeRecords();
 
@@ -217,6 +218,7 @@ describe('canvasShaderDraw', () => {
   it("writes the item's position as the world of a mesh when writeRecords runs", () => {
     const draw = drawOf([meshCommand()]);
     draw.object.position.set(5, 7, 0);
+    draw.object.updateMatrixWorld();
 
     draw.writeRecords();
 
@@ -242,6 +244,7 @@ describe('canvasShaderDraw', () => {
   it("places a mesh by its command's transform inside the item", () => {
     const draw = drawOf([{ ...meshCommand(), transform: { a: 1, b: 0, c: 0, d: 1, tx: 3, ty: 4 } }]);
     draw.object.position.set(5, 7, 0);
+    draw.object.updateMatrixWorld();
 
     draw.writeRecords();
 

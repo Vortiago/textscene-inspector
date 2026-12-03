@@ -58,4 +58,22 @@ describe('runCanvasFrame', () => {
 
     expect(calls).toEqual(['pose', 'records', 'rest', 'items']);
   });
+
+  it('refreshes the world matrices of the scene once before its steps read them', () => {
+    const scene = new THREE.Scene();
+    const parent = new THREE.Object3D();
+    const item = new THREE.Object3D();
+    scene.add(parent);
+    parent.add(item);
+    parent.position.set(3, 4, 0);
+    const read: number[][] = [];
+    const steps = createCanvasFrameSteps();
+    steps.shadowSamplers.add(() =>
+      read.push(new THREE.Vector3().setFromMatrixPosition(item.matrixWorld).toArray())
+    );
+
+    runCanvasFrame(steps, scene, () => {});
+
+    expect(read).toEqual([[3, 4, 0]]);
+  });
 });

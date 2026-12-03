@@ -148,6 +148,7 @@ export interface CanvasShaderDraw {
   readonly setColors: (colors: ItemColors) => void;
   /** Draws the lit variant of each program with `lighting`, or the unlit one for null. */
   readonly setLighting: (lighting: ItemLighting | null) => void;
+  /** Writes the records from the world matrices, which the canvas frame refreshes first. */
   readonly writeRecords: () => void;
   /** Hands each mesh's object to its command's receiver, and returns the step that takes them back. */
   readonly handOver: () => () => void;
@@ -275,7 +276,6 @@ export function canvasShaderDraw(
     },
     writeRecords: () => {
       writeLights();
-      object.updateWorldMatrix(true, false);
       canvasTransformInto(world, object);
       for (const batch of batches) batch.writeWorld(world);
     },
