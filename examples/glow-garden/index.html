@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>Glow Garden</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0a0d17;
+        color: #e8e2c8;
+        font-family: system-ui, sans-serif;
+      }
+      #game {
+        width: min(640px, 100vw);
+        aspect-ratio: 16 / 9;
+      }
+      #pad {
+        display: grid;
+        grid-template: repeat(3, 64px) / repeat(3, 64px);
+        gap: 6px;
+        margin: 12px auto;
+        width: max-content;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+      }
+      #pad button {
+        border: 0;
+        border-radius: 12px;
+        background: #26304a;
+        color: inherit;
+        font-size: 28px;
+        touch-action: none;
+      }
+      #pad button:active {
+        background: #3d4b72;
+      }
+      p {
+        margin: 12px 16px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="game"></div>
+    <p>Arrow keys, WASD or the pad: walk the keeper to each firefly, then through the gate.</p>
+    <div id="pad">
+      <button style="grid-area: 1 / 2" data-x="0" data-y="-1" aria-label="Up">▲</button>
+      <button style="grid-area: 2 / 1" data-x="-1" data-y="0" aria-label="Left">◀</button>
+      <button style="grid-area: 2 / 3" data-x="1" data-y="0" aria-label="Right">▶</button>
+      <button style="grid-area: 3 / 2" data-x="0" data-y="1" aria-label="Down">▼</button>
+    </div>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

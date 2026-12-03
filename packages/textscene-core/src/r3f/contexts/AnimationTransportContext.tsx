@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useOptionalHierarchy } from './HierarchyContext.js';
+import { useRuntimeTransport } from '../animation/runtimeTransport.js';
 
 // The transport starts stopped, so a loaded scene shows its authored pose (ADR-0011).
 export type PlayState = 'stopped' | 'playing' | 'paused';
@@ -16,6 +18,15 @@ export interface PlayerRegistration {
   durations: Record<string, number>;
   /** The clip selected on registration, else the first. */
   autoplay?: string;
+  /** Clip name → whether it loops, so a running game hears a clip that ran to its end. */
+  loops?: Record<string, boolean>;
+  /** The node's `speed_scale`, whose sign with the call's speed says which end a clip runs to. */
+  speedScale?: number;
+}
+
+export interface ReportOptions {
+  readonly immediate?: boolean;
+  readonly isOnReturnPass?: boolean;
 }
 
 export interface AnimationTransport {
@@ -34,6 +45,8 @@ export interface AnimationTransport {
   playState: PlayState;
   /** Playhead position in seconds. */
   time: number;
+  /** Counts the calls that set the playhead to `time`, so a stop and a play in one task both land. */
+  seeks: number;
   /** The selected clip's duration, 0 when none. */
   duration: number;
   /** A preview rate multiplier on top of the authored `speed_scale`. It resets to 1 on registration. */
@@ -49,12 +62,8 @@ export interface AnimationTransport {
   stop(): void;
   seek(time: number): void;
   selectClip(name: string): void;
-  /**
-   * Reports the playhead for the scrubber, throttled to REPORT_THROTTLE_MS.
-   * `{ immediate: true }` flushes the exact value, so the readout on pause is
-   * not stale. The stop edge relies on `stop()` resetting to 0.
-   */
-  reportTime(time: number, options?: { immediate?: boolean }): void;
+  /** The playhead for the scrubber, at most every REPORT_THROTTLE_MS unless `immediate`. */
+  reportTime(time: number, options?: ReportOptions): void;
 }
 
 /** 10 Hz reads as smooth for a scrubber without a re-render of every consumer each frame. */
@@ -77,6 +86,7 @@ const NO_OP: AnimationTransport = {
   hasPlayer: false,
   playState: 'stopped',
   time: 0,
+  seeks: 0,
   duration: 0,
   playbackSpeed: 1,
   setPlaybackSpeed: () => {},
@@ -98,9 +108,17 @@ export function useAnimationTransport(): AnimationTransport {
   return useContext(AnimationTransportContext);
 }
 
-/** Whether the transport drives the node at `path`. */
+/** In a running game, the playback the scene's calls leave on the player, else the view's transport. */
+export function usePlayerTransport(playerPath: string | null, isManual = false): AnimationTransport {
+  const view = useAnimationTransport();
+  const scene = useOptionalHierarchy()?.scene ?? null;
+  const runtime = useRuntimeTransport(scene, playerPath, isManual);
+  return runtime ?? view;
+}
+
+/** Whether the transport of the player at `path` drives it. */
 export function useIsActivePath(path: string | null): boolean {
-  const { activePath } = useAnimationTransport();
+  const { activePath } = usePlayerTransport(path);
   return path !== null && activePath === path;
 }
 
@@ -198,6 +216,7 @@ export function AnimationTransportProvider({ children }: { children: ReactNode }
       hasPlayer,
       playState,
       time,
+      seeks: 0,
       duration,
       playbackSpeed,
       setPlaybackSpeed,

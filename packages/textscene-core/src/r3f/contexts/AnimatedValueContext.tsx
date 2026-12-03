@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNodePath } from './NodePathContext';
 import { createPushStoreContext, type PushStore } from './pushStore';
+import type { Rgba } from '../../godot/math/math';
 
 /**
  * A flat tuple whose arity the property decides: `frame` is `[n]`, `modulate` `[r,g,b,a]`, `size`
@@ -32,6 +33,15 @@ export { AnimatedValueProvider, useAnimatedValueRegistry };
  */
 export function useAnimatedValue<T>(property: string, decode: (tuple: readonly number[]) => T): T | null {
   return useAnimatedValueAt(useNodePath(), property, decode);
+}
+
+/** The pushed colour of this node's `property`, or `null` where the authored one shows. */
+export function useAnimatedRgba(property: string): Rgba | null {
+  return useAnimatedValue(property, rgbaOf);
+}
+
+export function rgbaOf(tuple: readonly number[]): Rgba {
+  return { r: tuple[0] ?? 1, g: tuple[1] ?? 1, b: tuple[2] ?? 1, a: tuple[3] ?? 1 };
 }
 
 /**

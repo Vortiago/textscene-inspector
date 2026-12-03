@@ -1,6 +1,6 @@
 import type { NodeHandle } from '../../../scene/nodeHandle.js';
 import { nodeNotFound } from '../../../scene/nodeHandle.js';
-import { valueArguments, type CallResult } from '../../../scene/nodeMethods.js';
+import { valueArguments, type CallResult } from '../../../scene/portedMethod.js';
 import type { SceneValue } from '../../../scene/variant.js';
 import type { ViewportMode } from '../../viewportMode.js';
 import { EDITOR_CONTROLS_HELP, type EditorControlsHelp } from '../controlsHelp.js';

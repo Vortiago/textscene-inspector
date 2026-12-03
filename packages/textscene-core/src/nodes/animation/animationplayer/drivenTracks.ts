@@ -15,15 +15,12 @@ import { boneTracksOf, sampleBonePoses, type BoneTrack, type BoneTrackSource } f
 import type { GodotTrack } from './trackParser';
 import { componentsOf, sampleSetupOf, trackKeyOf } from './trackSampling';
 
-/**
- * The non-transform properties the AnimationPlayer pushes through the AnimatedValue registry
- * (ADR-0016, ADR-0017), mapped to whether they interpolate: `frame` and `visible` are stepped (a
- * flipbook, a bool), `modulate` and `size` follow the `interp` of the track.
- */
+/** Pushed properties (ADR-0016, ADR-0017), by whether they follow the track's `interp`. */
 const VALUE_PUSH_PROPERTIES: Record<string, boolean> = {
   frame: false,
   visible: false,
   modulate: true,
+  self_modulate: true,
   size: true,
 };
 
@@ -33,11 +30,8 @@ export interface ValueTarget {
   property: string;
   /** Where the value is pushed: the key of the property of the node. */
   key: string;
-  /**
-   * The components of the value at `time`, or null where the track has none. `isReturnPass` says a
-   * ping-pong runs back, where a discrete track shows the key the playhead last crossed.
-   */
-  sample: (time: number, isReturnPass: boolean) => readonly number[] | null;
+  /** Null where the track has no value. Moving back, a discrete track shows the key last crossed. */
+  sample: (time: number, isMovingBack: boolean) => readonly number[] | null;
 }
 
 export interface DrivenClip {
@@ -115,8 +109,8 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
     path,
     property,
     key: animatedValueKey(path, property),
-    sample: (time, isReturnPass) =>
-      isDiscrete && isReturnPass
+    sample: (time, isMovingBack) =>
+      isDiscrete && isMovingBack
         ? sampleCrossedBackward(keys, time, setup.length)
         : sampleTupleTrack(keys, time, setup),
   };
@@ -130,9 +124,9 @@ function valueTargetOf(track: GodotTrack, path: string, animation: GodotAnimatio
 export function valuesPushedBy(clip: DrivenClip): PushedClip<readonly number[]> {
   return {
     name: clip.name,
-    sample: (time, out, isReturnPass) => {
+    sample: (time, out, isMovingBack) => {
       for (const { key, sample } of clip.values) {
-        const value = sample(time, isReturnPass);
+        const value = sample(time, isMovingBack);
         if (value !== null) out.set(key, value);
       }
     },

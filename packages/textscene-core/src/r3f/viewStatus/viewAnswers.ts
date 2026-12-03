@@ -15,7 +15,8 @@ export interface ViewAnswers {
 
 /** The view's state that `settled` checks once the loads end. */
 interface AnsweringView {
-  scene: Scene;
+  /** The scene the view draws now. */
+  scene(): Scene;
   store: ViewStatusStore;
   /** Aborts with the reason the view will never settle. */
   ending: AbortSignal;
@@ -30,7 +31,7 @@ export function viewAnswers({ scene, store, ending, lookedThrough }: AnsweringVi
       if (ending.aborted) return ended();
       return store.whenSettled(ending).then((settled) => {
         const camera = lookedThrough();
-        if (camera !== null) assertLoadedCamera(scene, camera);
+        if (camera !== null) assertLoadedCamera(scene(), camera);
         return settled;
       });
     },

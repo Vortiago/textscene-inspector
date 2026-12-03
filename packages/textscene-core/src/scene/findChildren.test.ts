@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
-import type { CallArgument } from './nodeMethods';
+import type { CallArgument } from './portedMethod';
 import type { NodeHandle } from './nodeHandle';
 import type { ResourceProvider } from '../resources/ResourceProvider';
 

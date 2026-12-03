@@ -11,9 +11,21 @@ import { createFakeResourceLoader } from '../resources/testing/createFakeResourc
 import { parseTscnContent } from '../scene/parseScene';
 import { DispatchedScene } from './testing/DispatchedScene';
 import { settleLoads } from './testing/settleLoads';
+import {
+  AnimatedValueProvider,
+  animatedValueKey,
+  useAnimatedValueRegistry,
+  type AnimatedValueRegistry,
+} from './contexts/AnimatedValueContext';
 
 import './nodes/index';
 import './controls/index';
+
+let registry: AnimatedValueRegistry;
+function RegistryProbe() {
+  registry = useAnimatedValueRegistry();
+  return null;
+}
 
 /** The scene's root object once `body` draws in the 2D workspace. */
 async function drawn(body: string): Promise<THREE.Object3D> {
@@ -24,17 +36,20 @@ async function drawn(body: string): Promise<THREE.Object3D> {
   if (!sceneGraph) throw new Error(`expected a scene, got ${error}`);
   const nodes = sceneGraph.scenes.get(sceneGraph.rootScene)!.nodes;
   const renderer = await ReactThreeTestRenderer.create(
-    <DispatchedScene
-      sceneGraph={sceneGraph}
-      workspace="2d"
-      loader={createFakeResourceLoader().loader}
-      around={(dispatched) => (
-        <>
-          {dispatched}
-          <ControlCanvasLayer nodes={nodes} />
-        </>
-      )}
-    />
+    <AnimatedValueProvider>
+      <RegistryProbe />
+      <DispatchedScene
+        sceneGraph={sceneGraph}
+        workspace="2d"
+        loader={createFakeResourceLoader().loader}
+        around={(dispatched) => (
+          <>
+            {dispatched}
+            <ControlCanvasLayer nodes={nodes} />
+          </>
+        )}
+      />
+    </AnimatedValueProvider>
   );
   await settleLoads();
   let root = renderer.scene.children[0]!.instance as THREE.Object3D;
@@ -85,6 +100,20 @@ ${HALF_ALPHA}
 ${SQUARE}
 `);
     expect(opacityOf(root, 'Poly')).toBeCloseTo(0.25, 6);
+  });
+
+  it('reaches a Polygon2D below a Control whose modulate a track pushes', async () => {
+    const root = await drawn(`[node name="Root" type="Node2D"]
+
+[node name="Panel" type="Control" parent="."]
+
+[node name="Poly" type="Polygon2D" parent="Panel"]
+${SQUARE}
+`);
+    await ReactThreeTestRenderer.act(async () =>
+      registry.set(animatedValueKey('Root/Panel', 'modulate'), [1, 1, 1, 0.5])
+    );
+    expect(opacityOf(root, 'Poly')).toBeCloseTo(0.5, 6);
   });
 
   it('reaches a ColorRect the Control walk draws below a modulated Node2D', async () => {

@@ -8,6 +8,9 @@ packages:
   # Application projects
   - 'apps/*'
 
+  # Examples that use the published packages as an npm user does
+  - 'examples/*'
+
 # Catalog: Central dependency version management
 # Use "catalog:" in package.json to reference these versions
 catalog:
