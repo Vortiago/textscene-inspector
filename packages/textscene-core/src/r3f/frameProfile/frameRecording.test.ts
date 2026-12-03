@@ -136,6 +136,26 @@ describe('recordFrames', () => {
     expect([(await longer)[0]!.frames, (await shorter)[0]!.frames]).toEqual([4, 2]);
   });
 
+  it('times the draws of overlapping recordings with one query at a time, and of a recording after them', async () => {
+    const { gpu, renderer } = drawingRenderer(2);
+    const profile = timed(renderer);
+    const floor = named(new THREE.Mesh(), 'Floor');
+    const drawFrames = (first: number, count: number) =>
+      runFrames(profile, first, count, () => {
+        draw(renderer, floor, new THREE.MeshBasicMaterial());
+        gpu.resolve();
+      });
+    const first = recordFrames({ frames: 4, draws: true });
+    drawFrames(0, 2);
+    const second = recordFrames({ frames: 4, draws: true });
+    drawFrames(2, 4);
+    await Promise.all([first, second]);
+    const after = recordFrames({ frames: 2, draws: true });
+    drawFrames(6, 3);
+    const [recording] = await after;
+    expect([gpu.state.overlaps, recording!.draws![0]!.gpuMs]).toEqual([0, 2]);
+  });
+
   it('records across a lost context, timing only the frames the GPU drew (error case)', async () => {
     const { gpu, renderer } = drawingRenderer(2);
     const profile = timed(renderer);

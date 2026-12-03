@@ -17,21 +17,36 @@ export function createCanvasFrameSteps(): CanvasFrameSteps {
   return { shadowSamplers: new Set(), lightPass: null, recordWriters: new Set() };
 }
 
-/** Runs the shadow samplers, the light pass, the record writers, then draws (`renderer_viewport.cpp:688`). */
+/** Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`). */
 export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
-  withWorldFrame(scene, () => runSteps(steps, scene));
-  drawItems();
+  const hasHeldPose = withWorldFrame(scene, () => runSteps(steps, scene));
+  // A held pose restores its bones after the frame's walk, so the render walks again to draw them at rest.
+  if (hasHeldPose) drawItems();
+  else drawOnFrameWalk(scene, drawItems);
 }
 
-function runSteps(steps: CanvasFrameSteps, scene: THREE.Scene): void {
+/** True when the record writes held a pose of the scene. */
+function runSteps(steps: CanvasFrameSteps, scene: THREE.Scene): boolean {
   for (const sample of steps.shadowSamplers) sample();
   steps.lightPass?.();
+  if (steps.recordWriters.size === 0) return false;
   // A record reads the world matrix a pose writes only for the render, such as a posed Bone2D's.
-  if (steps.recordWriters.size > 0) withScenePose(scene, () => writeRecords(steps.recordWriters));
+  return withScenePose(scene, () => writeRecords(steps.recordWriters));
 }
 
 function writeRecords(writers: Set<() => void>): void {
   for (const write of writers) write();
+}
+
+/** Draws with three's own walk of the scene off (r187 `WebGLRenderer.js:1667`): the frame walked it. */
+function drawOnFrameWalk(scene: THREE.Scene, drawItems: () => void): void {
+  const wasAutoUpdated = scene.matrixWorldAutoUpdate;
+  scene.matrixWorldAutoUpdate = false;
+  try {
+    drawItems();
+  } finally {
+    scene.matrixWorldAutoUpdate = wasAutoUpdated;
+  }
 }
 
 /** The steps of the canvas around a component, or null outside one, where no canvas runs a step. */

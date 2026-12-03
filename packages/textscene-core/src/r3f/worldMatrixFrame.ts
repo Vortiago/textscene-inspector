@@ -4,12 +4,12 @@ import type * as THREE from 'three';
 let refreshedRoots: Set<THREE.Object3D> | null = null;
 
 /** Runs `draw` with the world matrices of `scene` refreshed once, as Godot's cull sets each once. */
-export function withWorldFrame(scene: THREE.Object3D, draw: () => void): void {
+export function withWorldFrame<T>(scene: THREE.Object3D, draw: () => T): T {
   const outer = refreshedRoots;
   scene.updateMatrixWorld();
   refreshedRoots = new Set([scene]);
   try {
-    draw();
+    return draw();
   } finally {
     refreshedRoots = outer;
   }
