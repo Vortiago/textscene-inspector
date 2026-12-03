@@ -4,8 +4,8 @@ export interface PlaybackState {
   readonly isPlaying: boolean;
   /** The clip time in seconds where a view sets the playhead when `seeks` moves. */
   readonly playhead: number;
-  /** `AnimationPlayer::stop(true)` returns the playhead to the start and keeps the pose drawn. */
-  readonly isPoseKept: boolean;
+  /** The clip time of the pose `AnimationPlayer::stop(true)` keeps drawn, null where none is kept. */
+  readonly keptPose: number | null;
   /** Moves with each call that sets the playhead, so a view sets it to `playhead`. */
   readonly seeks: number;
   /** The `custom_speed` of the last `play`, on top of the node's `speed_scale`. Negative plays backwards. */
@@ -17,17 +17,11 @@ export interface PlaybackState {
 /** A playback a call leaves, before the scene counts its seek. */
 export type PlaybackMove = Omit<PlaybackState, 'seeks'>;
 
-interface DrawnTime {
+export interface DrawnTime {
   readonly seeks: number;
   readonly time: number;
-  /** Whether the clip time fell between the last two draws, null before it moved. */
+  /** Whether the clip time falls as the view plays it, null where the view does not say. */
   readonly isMovingBack: boolean | null;
-}
-
-/** A draw of another playback, or one that stands still, tells no new direction. */
-function directionOf(before: DrawnTime | undefined, seeks: number, time: number): boolean | null {
-  if (before?.seeks !== seeks) return null;
-  return time === before.time ? before.isMovingBack : time < before.time;
 }
 
 /** Written only by `ScenePlayback.seek`: shared, so a player kept across texts or scenes sees each seek. */
@@ -78,12 +72,8 @@ export class ScenePlayback {
   }
 
   /** A view drew `time` of the playback `seeks` names. A view draws each frame, so no observer hears it. */
-  drew(livePath: string, seeks: number, time: number): void {
-    this.drawn.set(livePath, {
-      seeks,
-      time,
-      isMovingBack: directionOf(this.drawn.get(livePath), seeks, time),
-    });
+  drew(livePath: string, drawn: DrawnTime): void {
+    this.drawn.set(livePath, drawn);
   }
 
   /** A view drew the end of a clip that does not loop, which stops the playback `seeks` names there. */

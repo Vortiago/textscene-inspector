@@ -197,10 +197,10 @@ describe('AnimationPlayer pause and stop', () => {
     const player = scene.getNode('Player');
     await player.call('play', 'walk');
     await player.call('stop');
-    expect(playbackOf(scene, 'Player')).toMatchObject({ isPlaying: false, playhead: 0, isPoseKept: false });
+    expect(playbackOf(scene, 'Player')).toMatchObject({ isPlaying: false, playhead: 0, keptPose: null });
     await player.call('play', 'walk');
     await player.call('stop', true);
-    expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, isPoseKept: true });
+    expect(playbackOf(scene, 'Player')).toMatchObject({ playhead: 0, keptPose: 0 });
   });
 });
 
@@ -242,8 +242,7 @@ describe('AnimationPlayer advance', () => {
     const scene = openPlayers();
     const player = scene.getNode('Bouncing');
     await player.call('play', 'walk');
-    draw(scene, 'Bouncing', 0.9);
-    draw(scene, 'Bouncing', 0.8);
+    draw(scene, 'Bouncing', 0.8, true);
     await player.call('advance', 0.25);
     expect(playbackOf(scene, 'Bouncing')!.playhead).toBeCloseTo(0.55);
   });

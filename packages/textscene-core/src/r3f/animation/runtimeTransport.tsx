@@ -19,6 +19,7 @@ import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import type {
   AnimationTransport,
   PlayState,
+  ReportOptions,
   PlayerRegistration,
 } from '../contexts/AnimationTransportContext.js';
 
@@ -28,8 +29,6 @@ const IGNORED = () => {};
 class RuntimePlayers {
   /** Written only by each player's `registerPlayer` and its cleanup. */
   readonly registrations = new Map<string, PlayerRegistration>();
-  /** Written only by each player's `reportTime`: the clip time drawn last, where a kept pose holds. */
-  readonly drawnTimes = new Map<string, number>();
 
   /** `text` is the scene's parse when these players began: the same object until a new text. */
   constructor(readonly text: unknown) {}
@@ -95,24 +94,20 @@ export function useRuntimeTransport(
   );
 
   const reportTime = useCallback(
-    (time: number) => {
+    (time: number, options?: ReportOptions) => {
       if (!scene || !players || path === null) return;
-      players.drawnTimes.set(path, time);
       // A held playback stands where its call set it: a stop that keeps the pose is at the start.
       if (!playback?.isPlaying) return;
-      scene.drawPlayback(path, playback.seeks, time);
+      scene.drawPlayback(path, playback.seeks, time, options?.isMovingBack);
       if (isAtEnd(playback, players.registrations.get(path), time)) scene.endPlayback(path, playback.seeks);
     },
     [scene, players, path, playback]
   );
 
-  // Read once per playback, so a kept pose holds where the view drew.
+  // Read once per playback, so a view goes on from where any view drew it.
   const startTime = useMemo(
-    () =>
-      scene && playback && path !== null
-        ? startTimeOf(playback, scene.playbackPosition(path), players?.drawnTimes.get(path) ?? 0)
-        : 0,
-    [scene, playback, players, path]
+    () => (scene && playback && path !== null ? startTimeOf(playback, scene.playbackPosition(path)) : 0),
+    [scene, playback, path]
   );
 
   return useMemo(() => {
@@ -144,14 +139,10 @@ export function useRuntimeTransport(
   }, [playback, path, startTime, registerPlayer, reportTime, isManual]);
 }
 
-/** A play goes on where any view drew it, and a stop that keeps the pose holds where this view drew. */
-function startTimeOf(
-  { playhead, isPoseKept, isPlaying }: PlaybackState,
-  position: number | null,
-  drawn: number
-): number {
+/** A play goes on where any view drew it, and a stop that keeps the pose holds that pose. */
+function startTimeOf({ playhead, keptPose, isPlaying }: PlaybackState, position: number | null): number {
   if (isPlaying) return position ?? playhead;
-  return isPoseKept ? drawn : playhead;
+  return keptPose ?? playhead;
 }
 
 /** A clip that does not loop ends at its end going forward, and at its start going backwards. */

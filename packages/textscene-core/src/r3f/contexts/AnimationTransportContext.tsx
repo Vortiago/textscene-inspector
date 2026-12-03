@@ -24,6 +24,11 @@ export interface PlayerRegistration {
   speedScale?: number;
 }
 
+export interface ReportOptions {
+  readonly immediate?: boolean;
+  readonly isMovingBack?: boolean;
+}
+
 export interface AnimationTransport {
   /** The live path of the node the transport drives: the previewer's selected node. Null drives none. */
   activePath: string | null;
@@ -57,12 +62,8 @@ export interface AnimationTransport {
   stop(): void;
   seek(time: number): void;
   selectClip(name: string): void;
-  /**
-   * Reports the playhead for the scrubber, throttled to REPORT_THROTTLE_MS.
-   * `{ immediate: true }` flushes the exact value, so the readout on pause is
-   * not stale. The stop edge relies on `stop()` resetting to 0.
-   */
-  reportTime(time: number, options?: { immediate?: boolean }): void;
+  /** The playhead for the scrubber, at most every REPORT_THROTTLE_MS unless `immediate`. */
+  reportTime(time: number, options?: ReportOptions): void;
 }
 
 /** 10 Hz reads as smooth for a scrubber without a re-render of every consumer each frame. */

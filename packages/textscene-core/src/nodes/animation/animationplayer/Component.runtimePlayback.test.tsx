@@ -17,7 +17,7 @@ import { animationPlayerNode, LIB_LIBRARY } from './animationPlayerNode.testkit'
 import type { AnimationPlayerProperties } from './types';
 import { AnimationCallbackModeProcess } from '../../../godot/scene/animation';
 
-// "slide" moves Target from x=0 to x=10 over one second, once. "spin" loops.
+// "slide" moves Target from x=0 to x=10 over one second, once. "spin" loops, and "bounce" ping-pongs.
 const SCENE = `[gd_scene format=3]
 
 [sub_resource type="Animation" id="A"]
@@ -27,10 +27,15 @@ length = 1.0
 length = 1.0
 loop_mode = 1
 
+[sub_resource type="Animation" id="C"]
+length = 1.0
+loop_mode = 2
+
 [sub_resource type="AnimationLibrary" id="Lib"]
 _data = {
 &"slide": SubResource("A"),
-&"spin": SubResource("B")
+&"spin": SubResource("B"),
+&"bounce": SubResource("C")
 }
 
 [node name="Root" type="Node3D"]
@@ -49,14 +54,22 @@ const INTERNAL: TscnInternalResource[] = [
   {
     id: 'Lib',
     type: 'AnimationLibrary',
-    data: { _data: '{\n"slide": SubResource("A"),\n"spin": SubResource("B")\n}' },
+    data: {
+      _data: '{\n"slide": SubResource("A"),\n"spin": SubResource("B"),\n"bounce": SubResource("C")\n}',
+    },
   },
-  ...(['A', 'B'] as const).map((id) => ({
+  ...(
+    [
+      ['A', '0'],
+      ['B', '1'],
+      ['C', '2'],
+    ] as const
+  ).map(([id, loopMode]) => ({
     id,
     type: 'Animation',
     data: {
       length: '1.0',
-      ...(id === 'B' ? { loop_mode: '1' } : {}),
+      loop_mode: loopMode,
       'tracks/0/type': '"value"',
       'tracks/0/path': 'NodePath("Target:position")',
       'tracks/0/keys': SLIDE_KEYS,
@@ -186,6 +199,28 @@ describe('AnimationPlayer in a running game', () => {
     await call(scene, 'stop');
     await renderer.advanceFrames(1, 0.5);
     expect(targetX(renderer)).toBeCloseTo(0, 1);
+  });
+
+  it('keeps the pose of a stop with keep_state in a view mounted after it', async () => {
+    const scene = openGame();
+    const first = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await first.advanceFrames(1, 0.5);
+    await call(scene, 'stop', true);
+    await first.unmount();
+    const second = await mountGame(scene);
+    await second.advanceFrames(1, 0.25);
+    expect(targetX(second)).toBeCloseTo(5, 1);
+  });
+
+  it('advances a ping-pong backwards after a frame crosses its end', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.95);
+    await renderer.advanceFrames(1, 0.06);
+    await call(scene, 'advance', 0.005);
+    expect(await scene.getNode('AnimationPlayer').get('current_animation_position')).toBeCloseTo(0.985, 3);
   });
 
   it('keeps the pose on stop with keep_state, and plays again from the start', async () => {

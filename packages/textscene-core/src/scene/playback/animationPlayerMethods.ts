@@ -52,7 +52,7 @@ async function stateOf(target: MethodTarget): Promise<PlaybackState> {
   if (state) return state;
   const animation = await startedAnimation(target);
   const isPlaying = animation !== '';
-  return { animation, isPlaying, playhead: 0, isPoseKept: false, seeks: 0, speed: 1, hasCurrent: isPlaying };
+  return { animation, isPlaying, playhead: 0, keptPose: null, seeks: 0, speed: 1, hasCurrent: isPlaying };
 }
 
 /** `playback.current.pos`. */
@@ -129,7 +129,7 @@ async function play(
       warnOfUnportedBlend(target, before.animation, animation, blendTime, methodName);
   }
   const { length: end } = await timingOf(target, animations.get(animation));
-  const playing = { animation, isPlaying: true, isPoseKept: false, speed, hasCurrent: true };
+  const playing = { animation, isPlaying: true, keptPose: null, speed, hasCurrent: true };
   const path = nodePath(target);
   if (before.animation !== animation) {
     target.playback().seek(path, { ...playing, playhead: fromEnd ? end : 0 });
@@ -211,7 +211,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
         animation,
         isPlaying: false,
         playhead: 0,
-        isPoseKept,
+        keptPose: isPoseKept ? positionOf(target) : null,
         speed: 1,
         hasCurrent: false,
       });
@@ -289,7 +289,7 @@ export async function readyAnimationPlayer(target: MethodTarget): Promise<void> 
     animation,
     isPlaying: true,
     playhead: 0,
-    isPoseKept: false,
+    keptPose: null,
     speed: 1,
     hasCurrent: true,
   });

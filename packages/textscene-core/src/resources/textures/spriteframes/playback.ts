@@ -6,6 +6,7 @@
  */
 
 import type { SpriteFramesAnimation } from './types';
+import { fposmodp } from '../../../godot/math/math';
 
 /** The frame shown `elapsed` seconds in: a loop wraps, and a clip that does not loop holds its end. */
 export function frameAtTime(
@@ -21,11 +22,7 @@ export function frameAtTime(
 /** Only a time past an end wraps, as Godot steps no frame for no time (animated_sprite_2d.cpp:198). */
 export function loopedTime(time: number, duration: number, isBackward: boolean): number {
   if (time >= 0 && time <= duration) return time;
-  return isBackward ? duration - positiveModulo(duration - time, duration) : positiveModulo(time, duration);
-}
-
-function positiveModulo(value: number, divisor: number): number {
-  return ((value % divisor) + divisor) % divisor;
+  return isBackward ? duration - fposmodp(duration - time, duration) : fposmodp(time, duration);
 }
 
 /** One loop's total play time in seconds: the sum of per-frame display times. */

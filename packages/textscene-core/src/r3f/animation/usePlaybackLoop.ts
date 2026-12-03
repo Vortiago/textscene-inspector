@@ -7,11 +7,18 @@
 import { useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { AnimationAction, AnimationMixer } from 'three';
-import type { PlayState } from '../contexts/AnimationTransportContext';
+import type { PlayState, ReportOptions } from '../contexts/AnimationTransportContext';
 import { useWriteMixerPose } from './useWriteMixerPose';
 import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
-import { clipTimeOf, seekAction, startAction, startForwardPass, switchLoopForward } from './actionHelpers';
+import {
+  clipTimeOf,
+  isMovingBack,
+  seekAction,
+  startAction,
+  startForwardPass,
+  switchLoopForward,
+} from './actionHelpers';
 
 export interface PlaybackLoopParams {
   playState: PlayState;
@@ -35,7 +42,7 @@ export interface PlaybackLoopParams {
    * Reports the playhead to the transport, which throttles it. The loop passes
    * `{ immediate: true }` once on the pause edge, so the paused readout is exact.
    */
-  reportTime: (t: number, options?: { immediate?: boolean }) => void;
+  reportTime: (t: number, options?: ReportOptions) => void;
   /** Restore the authored pose when playback stops. */
   restore: () => void;
 }
@@ -121,7 +128,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         update(delta * Math.abs(speedScale));
         if (action) {
           drawnTimeRef.current = clipTimeOf(action);
-          params.reportTime(drawnTimeRef.current);
+          params.reportTime(drawnTimeRef.current, { isMovingBack: isMovingBack(action) });
         }
         break;
       }

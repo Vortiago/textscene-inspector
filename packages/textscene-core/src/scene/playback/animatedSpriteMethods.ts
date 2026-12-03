@@ -59,7 +59,7 @@ async function stateOf(target: MethodTarget): Promise<PlaybackState> {
     animation,
     isPlaying: started !== '',
     playhead,
-    isPoseKept: false,
+    keptPose: null,
     seeks: 0,
     speed: 1,
     hasCurrent: false,
@@ -99,7 +99,7 @@ async function play(target: MethodTarget, { name, speed, fromEnd }: PlayCall, me
   if (!clip) throw new Error(`${methodName}: There is no animation with name '${animation}'.`);
   if (clip.frames.length === 0) return;
   const end = clipDuration(clip);
-  const playing = { ...before, animation, isPlaying: true, isPoseKept: false, speed };
+  const playing = { ...before, animation, isPlaying: true, keptPose: null, speed };
   const path = nodePath(target);
   if (animation !== before.animation) {
     await target.writeStored('animation', sceneValueOf({ type: T.STRING_NAME, value: animation }));
