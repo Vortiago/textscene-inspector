@@ -7,6 +7,13 @@ import { drawPassMesh } from '../template/compute/drawCompute.js';
 import type { ParticleCollisions } from './particleCollisions.js';
 import { MAX_3D_TEXTURES } from './particleCollisions.js';
 import type { TranspiledParticles } from './transpileParticles.js';
+import {
+  appendedEmissions,
+  capturedEmissions,
+  NO_EMISSIONS,
+  sourceBufferWords,
+  type ParticleEmissions,
+} from './particleEmissions.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
 export type ParticleFrame = {
@@ -36,12 +43,14 @@ export interface CollisionTextures {
   readonly heightfield: THREE.Texture | null;
 }
 
-/** The push constants of one dispatch, apart from the sub-emitter's (`particles_storage.cpp:1125`). */
+/** The push constants of one dispatch, apart from the trail's (`particles_storage.cpp:1125-1153`). */
 export interface ParticlePush {
   readonly lifetime: number;
   readonly clear: boolean;
   readonly total_particles: number;
   readonly use_fractional_delta: boolean;
+  readonly sub_emitter_mode: boolean;
+  readonly can_emit: boolean;
 }
 
 /** The particles of one emitter, held on the GPU from step to step in two row textures in turn. */
@@ -50,6 +59,7 @@ export class ParticleProcess {
   private next: THREE.WebGLRenderTarget;
   private readonly element: ElementTarget;
   private collisionTextures: CollisionTextures = NO_COLLISION_TEXTURES;
+  private sourceEmissions: ParticleEmissions | null = null;
 
   /** A trail gives each particle `sections` elements, its head and the sections that replay it. */
   constructor(
@@ -72,19 +82,56 @@ export class ParticleProcess {
    * One step of `_particles_process` with one frame for each section (`trail_params`). A trail runs
    * the heads, then the sections that read them (`particles_storage.cpp:1202-1212`).
    */
+  /** The emissions a sub-emitter of this emitter takes from the next step, null for none taken. */
+  setSourceEmissions(emissions: ParticleEmissions | null): void {
+    this.sourceEmissions = emissions;
+  }
+
   step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
     const { draw } = this.particles;
+    this.writeInputs(draw, frames);
+    setPush(draw, { ...push, trail_size: this.sections, trail_pass: false });
+    this.dispatch(renderer, draw, this.amount);
+    [this.current, this.next] = [this.next, this.current];
+    if (this.sections === 1) return;
+    setPush(draw, { ...push, trail_size: this.sections, trail_pass: true });
+    this.dispatch(renderer, draw, this.amount * (this.sections - 1));
+    [this.current, this.next] = [this.next, this.current];
+  }
+
+  /**
+   * The emissions the step with `frames` appends, call after call of each particle up to `max`, read
+   * before the step runs. A round captures each particle's next call, until a round captures none.
+   */
+  async captureEmissions(
+    renderer: THREE.WebGLRenderer,
+    frames: readonly ParticleFrame[],
+    push: ParticlePush,
+    max: number
+  ): Promise<ParticleEmissions> {
+    const capture = this.particles.emissionCapture!;
+    this.writeInputs(capture, frames);
+    const rounds: Uint32Array[][] = [];
+    for (let wanted = 0; rounds.flat().length < max; wanted++) {
+      setPush(capture, { ...push, trail_size: this.sections, trail_pass: false, emission_wanted: wanted });
+      this.dispatch(renderer, capture, this.amount);
+      const elements = await this.readTarget(renderer, this.next);
+      const round = capturedEmissions(elements, this.particles.particleLayout, this.particles.emissionLayout);
+      if (round.length === 0) break;
+      rounds.push(round);
+    }
+    return appendedEmissions(rounds, max);
+  }
+
+  private writeInputs(draw: ComputeDraw, frames: readonly ParticleFrame[]): void {
     draw.buffers
       .get('frame_history')
       ?.write(concatenated(frames.map((frame) => this.particles.frameWords(frame))));
-    setPush(draw, { ...push, trail_size: this.sections, trail_pass: false });
-    this.dispatch(renderer, this.amount);
-    if (this.sections === 1) return;
-    setPush(draw, { ...push, trail_size: this.sections, trail_pass: true });
-    this.dispatch(renderer, this.amount * (this.sections - 1));
+    draw.buffers.get('src_particles')?.write(sourceBufferWords(this.sourceEmissions ?? NO_EMISSIONS));
   }
 
-  private dispatch(renderer: THREE.WebGLRenderer, invocations: number): void {
+  /** Draws `draw` over a copy of the current rows into the next ones. */
+  private dispatch(renderer: THREE.WebGLRenderer, draw: ComputeDraw, invocations: number): void {
     // A target three has not drawn into has no storage yet, and three would bind it as a plain texture.
     for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
@@ -93,7 +140,6 @@ export class ParticleProcess {
     const previousTarget = renderer.getRenderTarget();
     // Each draw writes one texel of every particle over the copy, so none clears it.
     renderer.autoClear = false;
-    const { draw } = this.particles;
     this.bindRows(draw);
     draw.dispatch!([invocations, 1, 1]);
     const texel = draw.uniforms.get(COMPUTE_TEXEL) as { value: number };
@@ -104,13 +150,13 @@ export class ParticleProcess {
       renderer.autoClear = autoClear;
       renderer.setRenderTarget(previousTarget);
     }
-    [this.current, this.next] = [this.next, this.current];
   }
 
   // Bound each step, as two processes of one shader share its draw.
   private bindRows(draw: ComputeDraw): void {
     bindCollisionTextures(draw, this.collisionTextures);
-    this.particles.bindRows(this.current.texture);
+    const bind = draw === this.particles.draw ? this.particles.bindRows : this.particles.bindCaptureRows;
+    bind(this.current.texture);
     (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(
       ROW_TEXELS,
       this.current.height
@@ -125,10 +171,16 @@ export class ParticleProcess {
   }
 
   /** `read` once the GPU has run every step, without holding the main thread while it does. */
-  async readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
+  readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
+    return this.readTarget(renderer, this.current);
+  }
+
+  private async readTarget(
+    renderer: THREE.WebGLRenderer,
+    target: THREE.WebGLRenderTarget
+  ): Promise<Uint32Array> {
     const texels = this.texels();
-    const { width, height } = this.current;
-    await renderer.readRenderTargetPixelsAsync(this.current, 0, 0, width, height, texels);
+    await renderer.readRenderTargetPixelsAsync(target, 0, 0, target.width, target.height, texels);
     return this.particleWords(texels);
   }
 
@@ -197,6 +249,7 @@ function rowTarget(rows: number): THREE.WebGLRenderTarget {
 interface TrailPush {
   readonly trail_size: number;
   readonly trail_pass: boolean;
+  readonly emission_wanted?: number;
 }
 
 function setPush(draw: ComputeDraw, push: ParticlePush & TrailPush): void {

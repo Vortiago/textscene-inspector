@@ -7,6 +7,7 @@ import {
   enumOr,
   floatOr,
   intOr,
+  parseNodePathLiteral,
   parseOptionalAabb,
   realOr,
   settableFloatOr,
@@ -43,6 +44,7 @@ export function parseGPUParticles3D(
     transformAlign: parseTransformAlign(properties.transform_align, `${name}.transform_align`),
     emitter: parseEmitter(properties, name),
     collisionBaseSize: realOr(properties.collision_base_size, 0.01, `${name}.collision_base_size`),
+    subEmitter: parseNodePathLiteral(properties.sub_emitter) || null,
     drawPasses: parseDrawPasses(properties, name),
   };
 }

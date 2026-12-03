@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { EMISSION_CAPTURED } from '../template/loweredTemplates';
+import { appendedEmissions, capturedEmissions, sourceBufferWords, NO_EMISSIONS } from './particleEmissions';
+import type { ParticleLayout } from './transpileParticles';
+
+const MEMBERS = new Map([
+  ['xform', 0],
+  ['velocity', 16],
+  ['flags', 19],
+  ['color', 20],
+  ['custom', 24],
+]);
+/** `ParticleData` with one userdata after the members an emission carries. */
+const PARTICLE: ParticleLayout = { stride: 32, offsets: new Map([...MEMBERS, ['userdata1', 28]]) };
+const EMISSION: ParticleLayout = { stride: 28, offsets: MEMBERS };
+
+/** Particles whose first xform word is their index, captured where `isCaptured` says. */
+function elements(isCaptured: readonly boolean[]): Uint32Array {
+  const words = new Uint32Array(isCaptured.length * PARTICLE.stride);
+  isCaptured.forEach((captured, index) => {
+    words[index * PARTICLE.stride] = index;
+    words[index * PARTICLE.stride + 19] = captured ? EMISSION_CAPTURED | 5 : 0;
+    words[index * PARTICLE.stride + 28] = 99;
+  });
+  return words;
+}
+
+describe('capturedEmissions', () => {
+  it('keeps each captured particle in particle order, as its emission element', () => {
+    const round = capturedEmissions(elements([false, true, true]), PARTICLE, EMISSION);
+    expect(round.map((emission) => [emission[0], emission[19], emission.length])).toEqual([
+      [1, 5, 28],
+      [2, 5, 28],
+    ]);
+  });
+
+  it('keeps none from a round no particle emits in (edge case)', () => {
+    expect(capturedEmissions(elements([false, false]), PARTICLE, EMISSION)).toEqual([]);
+  });
+});
+
+describe('appendedEmissions', () => {
+  it("appends round after round, as one call site's atomics run before the next one's", () => {
+    const first = capturedEmissions(elements([true, true]), PARTICLE, EMISSION);
+    const second = capturedEmissions(elements([true, false]), PARTICLE, EMISSION);
+    const { words, count } = appendedEmissions([first, second], 8);
+    expect([count, words[0], words[28], words[56]]).toEqual([3, 0, 1, 0]);
+  });
+
+  it('drops the emissions past the sub-emitter amount, as `particle_max` refuses them (edge case)', () => {
+    const round = capturedEmissions(elements([true, true, true]), PARTICLE, EMISSION);
+    expect(appendedEmissions([round], 2).count).toBe(2);
+  });
+});
+
+describe('sourceBufferWords', () => {
+  it('starts the buffer with the count and three words of padding', () => {
+    const round = capturedEmissions(elements([true]), PARTICLE, EMISSION);
+    const words = sourceBufferWords(appendedEmissions([round], 4));
+    expect([...words.subarray(0, 4), words.length]).toEqual([1, 0, 0, 0, 32]);
+  });
+
+  it('holds a count of zero for no emission (edge case)', () => {
+    expect([...sourceBufferWords(NO_EMISSIONS)]).toEqual([0, 0, 0, 0]);
+  });
+});

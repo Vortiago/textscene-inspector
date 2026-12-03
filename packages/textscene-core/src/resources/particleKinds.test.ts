@@ -48,7 +48,14 @@ function readAt(kase: KindCase, ref: string, scene: string, files: Record<string
 function loadedAt(kase: KindCase, ref: string, scene: string, files: Record<string, string> = {}) {
   const read = readAt(kase, ref, scene, files);
   if (read.status !== 'loaded') throw new Error(`expected the ${kase.className} to load, got ${read.status}`);
-  return read.value;
+  return withoutAddress(read.value);
+}
+
+/** The address a value names its faults by differs by origin, by design. */
+function withoutAddress(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || !('file' in value)) return value;
+  const { file: _address, ...decoded } = value;
+  return decoded;
 }
 
 describe.each(KINDS)('the $className kind', (kase) => {

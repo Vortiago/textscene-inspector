@@ -14,6 +14,7 @@ import {
 import { settleStepCount } from '../../nodes/shared/gpuparticles/settleLoop';
 import { FrameHistory } from '../../shaders/particles/frameHistory';
 import type { ParticleCollisions } from '../../shaders/particles/particleCollisions';
+import type { ParticleEmissions } from '../../shaders/particles/particleEmissions';
 import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import { inFrameTurn } from './frameBudget';
@@ -29,6 +30,17 @@ export interface ShaderSettleInput {
   readonly trail: TrailRequest | null;
   /** The attractors and colliders paired with the emitter, the same at every step of a still scene. */
   readonly collisions: ParticleCollisions<THREE.Texture | null>;
+  /** The amount of the sub-emitter the emitter emits into, or null for none. */
+  readonly subEmitterAmount: number | null;
+  /** The parent's emissions, for a sub-emitter; else null. */
+  readonly takenEmissions: ParticleEmissions | null;
+}
+
+/** The settled particles, and what the last step appended for the sub-emitter. */
+export interface ShaderSettle {
+  readonly pose: SettledGpuParticles;
+  /** Null without a sub-emitter. */
+  readonly emissions: ParticleEmissions | null;
 }
 
 /** Whether the row texture of the emitter's particles fits the largest texture of `renderer`. */
@@ -40,17 +52,25 @@ export function fitsRenderer(
   return particleRows(particles.element, elements) <= renderer.capabilities.maxTextureSize;
 }
 
-/** The particles after the first frame (`particles_storage.cpp:1542`), stepped across frames, or null. */
+/**
+ * The particles after the first frame (`particles_storage.cpp:1542`), stepped across frames, or null.
+ * A sub-emitter steps after its parent: it takes the emissions of the parent's last step in its first,
+ * clearing step, with its own emitting off (`particles_storage.cpp:1135-1151`).
+ */
 export async function settleShaderParticles(
   renderer: THREE.WebGLRenderer,
   particles: TranspiledParticles,
-  { emitter, emissionTransform, time, trail, collisions }: ShaderSettleInput,
+  input: ShaderSettleInput,
   signal: AbortSignal
-): Promise<SettledGpuParticles | null> {
+): Promise<ShaderSettle | null> {
+  const { emissionTransform, time, trail, collisions, subEmitterAmount, takenEmissions } = input;
+  const emitter = takenEmissions ? { ...input.emitter, emitting: false } : input.emitter;
   const sections = trail?.sections ?? 1;
   const process = new ParticleProcess(particles, emitter.amount, sections);
   const { textures3D, heightfield, ...frameCollisions } = collisions;
   process.setCollisionTextures({ textures3D, heightfield });
+  process.setSourceEmissions(takenEmissions);
+  let emissions: ParticleEmissions | null = null;
   try {
     const frameTime = gpuFrameTime(emitter, trail !== null);
     const invocations = emitter.amount * sections * particles.element.texels;
@@ -61,26 +81,34 @@ export async function settleShaderParticles(
       lifetime: f(emitter.lifetime),
       total_particles: emitter.amount,
       use_fractional_delta: emitter.fractDelta,
+      can_emit: subEmitterAmount !== null,
     };
     for (let frame = 0; frame < steps; frame++) {
-      await inFrameTurn(() => {
-        if (signal.aborted) return;
-        const params = advanceClock(clock, emitter, frameTime);
-        history.push({
-          ...particleFrame(params, emitter, { frame, time, emissionTransform }),
-          ...frameCollisions,
-        });
-        process.step(renderer, history.trailFrames(sections), { ...push, clear: frame === 0 });
-      }, invocations);
+      const params = advanceClock(clock, emitter, frameTime);
+      history.push({
+        ...particleFrame(params, emitter, { frame, time, emissionTransform }),
+        ...frameCollisions,
+      });
+      const frames = history.trailFrames(sections);
+      const stepPush = {
+        ...push,
+        clear: frame === 0,
+        sub_emitter_mode: frame === 0 && takenEmissions !== null,
+      };
+      // Each step resets the sub-emitter's buffer, so only the last step's emissions reach it.
+      if (subEmitterAmount !== null && frame === steps - 1)
+        emissions = await process.captureEmissions(renderer, frames, stepPush, subEmitterAmount);
+      await inFrameTurn(() => signal.aborted || process.step(renderer, frames, stepPush), invocations);
       if (signal.aborted) return null;
     }
     const words = await process.readAsync(renderer);
     if (signal.aborted) return null;
-    return poseOfElements(particlesOfWords(words, particles.particleLayout), {
+    const pose = poseOfElements(particlesOfWords(words, particles.particleLayout), {
       phase: clock.phase,
       simulationTransform: emitter.localCoords ? identityTransform3D() : emissionTransform,
       layout: trail && { sections, depth: trailDepth(emitter, trail), frameDelta: f(frameTime) },
     });
+    return { pose, emissions };
   } finally {
     process.dispose();
   }

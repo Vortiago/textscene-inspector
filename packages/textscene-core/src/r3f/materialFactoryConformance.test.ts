@@ -196,6 +196,8 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
+    'the height pass material, built once with its shaders fixed and drawn only as the override of an offscreen height render',
   'packages/textscene-core/src/shaders/canvas/canvasOcclusion.ts':
     'the two occluder pass materials of a 2D shadow atlas, built once with their shaders fixed and never drawn through React; a draw moves only their push constants',
   'packages/textscene-core/src/r3f/directionalShadow/twoByteFilterProbe.ts':
@@ -283,6 +285,8 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
+    'lends the scene the height pass material as its override for one offscreen draw and gives the old override back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':
     'puts an occluder pass material on the atlas’s own mesh, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':

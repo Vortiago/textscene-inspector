@@ -53,6 +53,8 @@ function settledParticles(particles, emitter, time) {
       clear,
       total_particles: emitter.amount,
       use_fractional_delta: true,
+      sub_emitter_mode: false,
+      can_emit: false,
     };
     process.step(displayRenderer, [frame], push);
     clear = false;

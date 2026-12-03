@@ -16,7 +16,7 @@ import type { ModeTable } from './modeTable.js';
 import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
 import { splitStages, type StageName } from './stages.js';
-import { TEMPLATE_FILES } from './templateFiles.generated.js';
+import { godotTemplateOf, templateFile } from './loweredTemplates.js';
 import type { GlobalNode, TemplateStageNode } from './templateTree.js';
 import { compatibilityVariantLines, variantLines, type VariantLine } from './variant.js';
 
@@ -121,10 +121,10 @@ export function templateVariant(
   variant: string,
   material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>
 ): VariantLine[] {
-  const lines = splitStages(file, (path) => TEMPLATE_FILES[path])[stage];
+  const lines = splitStages(file, templateFile)[stage];
   if (!lines) throw new Error(`expected a ${stage} stage in ${file}, found none`);
   const defines = {
-    general: GENERAL_DEFINES[file] ?? '',
+    general: GENERAL_DEFINES[godotTemplateOf(file)] ?? '',
     variant,
     custom: material.custom,
     hasUniforms: material.hasUniforms,

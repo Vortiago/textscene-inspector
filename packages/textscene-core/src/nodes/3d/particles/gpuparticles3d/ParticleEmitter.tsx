@@ -11,10 +11,13 @@ import {
   useShaderTranslator,
 } from '../../../../r3f/shaderTranslator/useShaderTranslator';
 import { warnOnce } from '../../../../utils/warnOnce';
+import { useNodePath } from '../../../../r3f/contexts/NodePathContext';
+import { useSubEmitterClaim, useTakenEmissions } from '../../../../r3f/subEmitters/sceneSubEmitters';
 import { ParticleDraws } from './ParticleDraws';
 import type { ProcessMaterialSource } from './processMaterial';
 import { processShaderText } from './processShaderText';
 import { useEmitterCollisions } from './useEmitterCollisions';
+import { useSubEmitter } from './useSubEmitter';
 import { useParticleTrailPoses } from './useTrailBindPoses';
 import type { GPUParticles3DProperties } from './types';
 
@@ -44,6 +47,11 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
   const fileCode = 'shader' in process ? shader.code : null;
   const translator = useShaderTranslator(loadParticlesShader, fileCode, LOAD_FAILURE);
   const module = translator?.module ?? null;
+  const subEmitter = useSubEmitter(properties);
+  const publishEmissions = useSubEmitterClaim(subEmitter?.path ?? null);
+  const taken = useTakenEmissions(useNodePath());
+  const emits = subEmitter !== null;
+  const takesEmissions = taken !== undefined;
   const compile = useMemo(
     () =>
       translator &&
@@ -51,8 +59,9 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
         ...translator.options,
         file: shader.file,
         sampling: translator.sampling,
+        roles: { emits, takesEmissions },
       }),
-    [translator, shader]
+    [translator, shader, emits, takesEmissions]
   );
   const compiled = compile && 'particles' in compile ? compile : null;
   const particles = compiled?.particles ?? null;
@@ -77,12 +86,24 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
     if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
   }, [shader, isTooLarge]);
   const collisions = useEmitterCollisions(properties, emissionTransform);
+  const subEmitterAmount = subEmitter?.amount ?? null;
   const job = useMemo(
     () =>
-      particles && collisions && !isWaiting && !isTooLarge
-        ? { particles, textures, emitter, emissionTransform, trail, collisions }
+      particles && collisions && !isWaiting && !isTooLarge && taken !== null
+        ? { particles, textures, emitter, emissionTransform, trail, collisions, subEmitterAmount, taken }
         : null,
-    [particles, collisions, isWaiting, isTooLarge, textures, emitter, emissionTransform, trail]
+    [
+      particles,
+      collisions,
+      isWaiting,
+      isTooLarge,
+      taken,
+      textures,
+      emitter,
+      emissionTransform,
+      trail,
+      subEmitterAmount,
+    ]
   );
   const [done, setDone] = useState<SettledJob | null>(null);
   useEffect(() => {
@@ -97,15 +118,21 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
       time: canvasShaderTime(gl).time,
       trail: job.trail,
       collisions: job.collisions,
+      subEmitterAmount: job.subEmitterAmount,
+      takenEmissions: job.taken ?? null,
     };
     const controller = new AbortController();
     module!
       .settleShaderParticles(gl, job.particles, input, controller.signal)
-      .then((settled) => settled && setDone({ job, settled }))
+      .then((settle) => {
+        if (!settle) return;
+        if (settle.emissions) publishEmissions(settle.emissions);
+        setDone({ job, settled: settle.pose });
+      })
       .catch((failure: unknown) => controller.signal.aborted || setDone({ job, failure }));
     return () => controller.abort();
-  }, [module, gl, shader, job]);
-  usePendingWhile(job !== null && done?.job !== job);
+  }, [module, gl, shader, job, publishEmissions]);
+  usePendingWhile(taken === null || (job !== null && done?.job !== job));
   if (done && 'failure' in done) throw done.failure;
   // The last pose stays while textures arrive, and goes once the inputs settle nothing.
   const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
