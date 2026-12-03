@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { usePlaybackLoop, type PlaybackLoopParams } from './usePlaybackLoop';
+import { isMovingBack } from './actionHelpers';
 import type { PlayState } from '../contexts/AnimationTransportContext';
 
 /** A mixer + single 1s clip on a movable object, matching the driver shape. */
@@ -30,6 +31,7 @@ function Harness({
   configureAction,
   reconfigureKey,
   seeks,
+  speedScale,
 }: {
   playState: PlayState;
   transportTime: number;
@@ -38,6 +40,7 @@ function Harness({
   configureAction?: PlaybackLoopParams['configureAction'];
   reconfigureKey?: unknown;
   seeks?: number;
+  speedScale?: number;
 }) {
   // Follows the prop, as a driver's refs follow its latest mixer build.
   const mixerRef = useRef(mixerBox.mixer);
@@ -53,6 +56,7 @@ function Harness({
     configureAction: configureAction ?? (() => {}),
     reconfigureKey,
     seeks,
+    speedScale,
     reportTime,
     restore: () => {},
   });
@@ -156,6 +160,29 @@ describe('usePlaybackLoop — the return pass of a ping-pong loop', () => {
 
     expect(reportTime.mock.lastCall![0]).toBeCloseTo(0.8);
     expect((mixerBox.mixer.getRoot() as THREE.Object3D).position.x).toBeCloseTo(8);
+  });
+
+  it('keeps the way a return pass moves when a pause turns its speed', async () => {
+    const reportTime = vi.fn();
+    const mixerBox = makeMixer();
+    const view = (playState: PlayState, transportTime: number, seeks: number, speedScale: number) => (
+      <Harness
+        playState={playState}
+        transportTime={transportTime}
+        seeks={seeks}
+        speedScale={speedScale}
+        reportTime={reportTime}
+        mixerBox={mixerBox}
+        configureAction={asPingPong}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view('playing', 0, 0, 1));
+    await renderer.advanceFrames(4, 0.3);
+    const drawn = reportTime.mock.lastCall![0] as number;
+    await renderer.update(view('paused', drawn, 1, -1));
+    await renderer.advanceFrames(1, 0.1);
+
+    expect(isMovingBack(mixerBox.actions.get('clip')!)).toBe(true);
   });
 
   it('samples a paused seek at the time asked for', async () => {

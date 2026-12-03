@@ -32,16 +32,12 @@ function startFirstPass(action: AnimationAction): void {
   if (counted._loopCount === -1) counted._loopCount = 0;
 }
 
-/**
- * Seek a paused action to the clip time `time`: start it (re-applying weight/timeScale on
- * the same call as play(), so the weight invariant holds whether or not the
- * action was already running), then hold it paused at the target time, on a forward pass.
- * A seek to the clip time the action stands on keeps its pass. The flush of a pause echoes that
- * time, and a discrete track holds the key its return pass crossed, as a paused Godot player does.
- */
+/** Holds a paused action at clip time `time`, on the pass it runs where neither time nor speed sign moves. */
 export function seekAction(action: AnimationAction, time: number, opts: ActionOpts = {}): void {
   const movesPlayhead = clipTimeOf(action) !== time;
-  if (movesPlayhead) startForwardPass(action);
+  // A turned speed stands for the return pass it replaces, so the clip keeps the way it moves.
+  const turnsSpeed = (opts.timeScale ?? 1) < 0 !== action.timeScale < 0;
+  if (movesPlayhead || turnsSpeed) startForwardPass(action);
   startAction(action, opts);
   action.paused = true;
   if (movesPlayhead) action.time = time;
