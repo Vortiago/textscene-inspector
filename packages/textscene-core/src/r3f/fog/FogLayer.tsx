@@ -15,6 +15,7 @@ import { registerEnvironmentPart, useEnvironmentKey } from '../environment/scene
 import { followSceneExposure } from '../exposure/sceneExposure.js';
 import { readShadowMaps } from '../shadowPass.js';
 import { TrackedObjects } from '../trackedObjects.js';
+import { isMesh } from '../drawable.js';
 import { isLight } from '../isLight.js';
 import { renderUnderWay } from '../viewportRender/worldRender.js';
 import { captureFog, finishFog, prepareFog, type FogSettings } from './fogFrame.js';
@@ -26,10 +27,6 @@ import type { DepthFog, VolumetricFog } from '../../resources/environment/types.
 interface FogLayerProps {
   depth: DepthFog | null;
   volumetric: VolumetricFog | null;
-}
-
-function isMesh(object: THREE.Object3D): object is THREE.Mesh {
-  return (object as THREE.Mesh).isMesh === true;
 }
 
 /** Depth fog reads no shadow and draws no FogVolume, so it leaves both untracked. */

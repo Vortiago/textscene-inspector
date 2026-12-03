@@ -286,7 +286,7 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
-    'lends the scene the height pass material as its override for one offscreen draw and gives the old override back after it, so no mount ever sees the swap',
+    'lends the scene the height pass material as its override for one offscreen draw, since three has no per-render object filter, and gives the old override back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':
     'puts an occluder pass material on the atlas’s own mesh, which is not React state, so there is no mount to key',
   'packages/textscene-core/src/r3f/gameView/presentRootTarget.ts':

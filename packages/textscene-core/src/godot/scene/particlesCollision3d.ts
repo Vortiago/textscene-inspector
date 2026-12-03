@@ -60,6 +60,10 @@ export const GPU_PARTICLES_COLLISION_SDF_3D_RESOLUTION_VALUES: readonly number[]
 export const GPU_PARTICLES_COLLISION_HEIGHT_FIELD_3D_RESOLUTION_VALUES: readonly number[] =
   Object.values(HeightFieldResolution);
 
+/** `GPUParticlesCollisionHeightField3D`'s default resolution (`gpu_particles_collision_3d.h:229`). */
+export const GPU_PARTICLES_COLLISION_HEIGHT_FIELD_3D_DEFAULT_RESOLUTION =
+  HeightFieldResolution.RESOLUTION_1024;
+
 /** The texels along the longest side of a height field resolution (`particles_storage.cpp:1816`). */
 export function gpuParticlesCollisionHeightFieldTexels(resolution: number): number {
   return 256 << resolution;
