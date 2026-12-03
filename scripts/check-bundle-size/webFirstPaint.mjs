@@ -3,15 +3,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { REPO_ROOT } from './paths.mjs';
 import { reportGzipBudget } from './gzipBudget.mjs';
+import { BUDGETS } from './budgets.mjs';
 import { CHUNK_GRAPH_FILE } from '../../apps/textscene-web/scripts/chunkGraph.mjs';
 
 export const WEB_DIST = join(REPO_ROOT, 'apps/textscene-web/dist');
 
-// A change that outgrows a ceiling, with no shrink found, raises it by its growth (ADR-0090).
-const CEILINGS = {
+/** The budget of each site edition's first paint, by its name in budgets.mjs. */
+const BUDGET_NAMES = {
   // None: the dev first paint holds the fixture manifest, which grows with each fixture.
   dev: null,
-  public: { measured: 1_484_845, budget: 1_484_845 },
+  public: 'webPublicFirstPaint',
 };
 
 /** The chunks a first paint loads: each entry and its static imports. */
@@ -42,21 +43,22 @@ export function findEagerLazyOnlyModules(graph, paintChunks) {
 
 /**
  * @param {string} dist the web previewer's build output
- * @returns {'ok' | 'over-budget' | 'missing-build' | 'unknown-edition' | 'eager-lazy-only'}
+ * @returns {{ verdict: 'ok' | 'over-budget' | 'missing-build' | 'unknown-edition' | 'eager-lazy-only',
+ *   measure: import('./measures.mjs').Measure | null }} the measure is null for a first paint with no budget
  */
 export function checkWebFirstPaint(dist = WEB_DIST) {
   const graphPath = join(dist, CHUNK_GRAPH_FILE);
   if (!existsSync(graphPath)) {
     console.error(`\n[bundle-size] chunk graph not found: ${graphPath}`);
     console.error('[bundle-size] run `pnpm --filter @textscene/web-previewer build` first');
-    return 'missing-build';
+    return { verdict: 'missing-build', measure: null };
   }
   const graph = JSON.parse(readFileSync(graphPath, 'utf8'));
-  if (!Object.hasOwn(CEILINGS, graph.edition)) {
+  if (!Object.hasOwn(BUDGET_NAMES, graph.edition)) {
     console.error(
-      `[bundle-size] FAIL: expected a site edition of ${Object.keys(CEILINGS)}, got ${graph.edition}`
+      `[bundle-size] FAIL: expected a site edition of ${Object.keys(BUDGET_NAMES)}, got ${graph.edition}`
     );
-    return 'unknown-edition';
+    return { verdict: 'unknown-edition', measure: null };
   }
   const paintChunks = firstPaintChunks(graph);
 
@@ -66,18 +68,20 @@ export function checkWebFirstPaint(dist = WEB_DIST) {
       `[bundle-size] FAIL: ${eager.length} module(s) loaded only on demand are in the first paint:`
     );
     for (const id of eager) console.error(`  ${id}`);
-    return 'eager-lazy-only';
+    return { verdict: 'eager-lazy-only', measure: null };
   }
 
-  const ceiling = CEILINGS[graph.edition];
-  if (!ceiling) {
+  const budgetName = BUDGET_NAMES[graph.edition];
+  if (!budgetName) {
     console.log(`[bundle-size] PASS: the ${graph.edition} first paint loads nothing only on demand.`);
-    return 'ok';
+    return { verdict: 'ok', measure: null };
   }
   const gz = paintChunks.reduce(
     (sum, { fileName }) => sum + gzipSync(readFileSync(join(dist, fileName))).length,
     0
   );
+  const budget = BUDGETS[budgetName];
   const title = `Web previewer first paint, ${graph.edition} edition (${paintChunks.length} scripts)`;
-  return reportGzipBudget(title, { gz }, ceiling, true) ? 'over-budget' : 'ok';
+  const verdict = reportGzipBudget(title, { gz }, budget, true) ? 'over-budget' : 'ok';
+  return { verdict, measure: { name: budgetName, gz, budget } };
 }

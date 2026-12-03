@@ -3,11 +3,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ENTRY, WEBVIEW_DIR } from './paths.mjs';
 import { reportGzipBudget } from './gzipBudget.mjs';
-
-// Growth inside the ceiling is invisible in a PASS line, so the report reads it against the last measure.
-const MEASURED_GZ = 2_460_631;
-// The measure itself (ADR-0090): any growth is raised here with its reason.
-const BUDGET_GZ = 2_460_631;
+import { BUDGETS } from './budgets.mjs';
 
 /** The scripts of `files` beside the entry, each one more request a closed load holds (ADR-0090). */
 export function findExtraScripts(files) {
@@ -18,14 +14,15 @@ export function findExtraScripts(files) {
  * The exit code is the caller's: only `main()` sees both the budget and the host guard.
  *
  * @param {boolean} enforce whether an over-budget script is an error or a warning
- * @returns {'ok' | 'over-budget' | 'missing-entry' | 'split-entry'}
+ * @returns {{ verdict: 'ok' | 'over-budget' | 'missing-entry' | 'split-entry',
+ *   measure: import('./measures.mjs').Measure | null }}
  */
 export function checkWebviewBudget(enforce) {
   const entryPath = join(WEBVIEW_DIR, ENTRY);
   if (!existsSync(entryPath)) {
     console.error(`\n[bundle-size] entry not found: ${entryPath}`);
     console.error('[bundle-size] run `pnpm --filter textscene-inspector build` first');
-    return 'missing-entry';
+    return { verdict: 'missing-entry', measure: null };
   }
 
   const extra = findExtraScripts(readdirSync(WEBVIEW_DIR, { recursive: true }));
@@ -33,13 +30,14 @@ export function checkWebviewBudget(enforce) {
     console.error(`[bundle-size] FAIL: the build writes ${extra.length} script(s) beside ${ENTRY}:`);
     for (const file of extra) console.error(`  ${file}`);
     console.error('[bundle-size] the webview must load as one script file (ADR-0090).');
-    return 'split-entry';
+    return { verdict: 'split-entry', measure: null };
   }
 
   const script = readFileSync(entryPath);
 
   const size = { gz: gzipSync(script).length, raw: script.length };
-  const ceiling = { measured: MEASURED_GZ, budget: BUDGET_GZ };
-  if (reportGzipBudget('VS Code webview script', size, ceiling, enforce)) return 'over-budget';
-  return 'ok';
+  const verdict = reportGzipBudget('VS Code webview script', size, BUDGETS.webview, enforce)
+    ? 'over-budget'
+    : 'ok';
+  return { verdict, measure: { name: 'webview', gz: size.gz, budget: BUDGETS.webview } };
 }
