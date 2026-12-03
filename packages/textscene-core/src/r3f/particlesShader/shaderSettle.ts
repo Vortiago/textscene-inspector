@@ -78,6 +78,8 @@ export async function settleShaderParticles(
   });
   let emissions: ParticleEmissions | null = null;
   try {
+    await process.compile(renderer);
+    if (signal.aborted) return null;
     const frameTime = gpuFrameTime(emitter, trail !== null);
     const invocations = emitter.amount * sections * particles.element.texels;
     const steps = settleStepCount(gpuSettleSeconds(emitter), frameTime);

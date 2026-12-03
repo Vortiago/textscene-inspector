@@ -3,8 +3,8 @@ import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { Transform3D } from '../../../../godot/math/transform3d';
-import { memoisedImport } from '../../../../resources/memoisedImport';
 import type { ParticlesCompile } from '../../../../shaders/particles/compileParticles';
+import type { EmissionRoles } from '../../../../shaders/particles/transpileParticles';
 import { usePendingWhile } from '../../../../resources/usePendingWhile';
 import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
 import { useShaderTextures } from '../../../../r3f/shaderTextures/shaderTextures';
@@ -12,6 +12,7 @@ import { canvasShaderTime } from '../../../../r3f/shaderTime/canvasShaderTime';
 import {
   useShaderRefusalWarning,
   useShaderTranslator,
+  type ShaderTranslator,
 } from '../../../../r3f/shaderTranslator/useShaderTranslator';
 import { warnOnce } from '../../../../utils/warnOnce';
 import { useNodePath } from '../../../../r3f/contexts/NodePathContext';
@@ -22,13 +23,12 @@ import { processShaderText } from './processShaderText';
 import { useEmitterCollisions } from './useEmitterCollisions';
 import { useSubEmitter } from './useSubEmitter';
 import { useParticleTrailPoses } from './useTrailBindPoses';
+import { loadParticlesShader, type ParticlesModule } from './loadParticlesShader';
 import { SharedCompiles } from './sharedCompiles';
 import type { GPUParticles3DProperties } from './types';
 
 /** One step for each key on a renderer: emitters of one shader text share its transpile and its programs. */
 const sharedSteps = perObject((_gl: THREE.WebGLRenderer) => new SharedCompiles<ParticlesCompile>());
-
-const loadParticlesShader = memoisedImport(() => import('../../../../r3f/particlesShader/particlesShader'));
 
 const LOAD_FAILURE =
   '[material] The previewer could not load its particles shader translator, and draws no particle. Reload to try again.';
@@ -59,7 +59,8 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
   const taken = useTakenEmissions(useNodePath());
   const isParent = subEmitter !== null;
   const isSubEmitter = taken !== undefined;
-  const compile = useSharedCompile(translator, shader, isParent, isSubEmitter);
+  const roles = useMemo(() => ({ isParent, isSubEmitter }), [isParent, isSubEmitter]);
+  const compile = useSharedCompile(translator, shader, roles);
   const compiled = compile && 'particles' in compile ? compile : null;
   const particles = compiled?.particles ?? null;
   useShaderRefusalWarning(shader, compile && !('particles' in compile) ? module!.refusalOf(compile) : null);
@@ -145,30 +146,26 @@ export function ParticleEmitter({ properties, process, emissionTransform }: Part
   );
 }
 
-type ParticlesTranslator = NonNullable<ReturnType<typeof useShaderTranslator<ParticlesModule>>>;
-type ParticlesModule = Awaited<ReturnType<typeof loadParticlesShader>>;
-
 /** The step of `shader` for these roles, shared with every emitter of its text while the caller mounts. */
 function useSharedCompile(
-  translator: ParticlesTranslator | null,
-  shader: ReturnType<typeof processShaderText>,
-  isParent: boolean,
-  isSubEmitter: boolean
+  translator: ShaderTranslator<ParticlesModule> | null,
+  { code, file }: ReturnType<typeof processShaderText>,
+  roles: EmissionRoles
 ): ParticlesCompile | null {
   const gl = useThree((state) => state.gl);
   const [compile, setCompile] = useState<ParticlesCompile | null>(null);
+  // Keyed on the text, not the shader object: a parameter edit keeps the step it compiled.
   useEffect(() => {
     if (!translator) return setCompile(null);
     const { module, options, sampling } = translator;
-    const key = JSON.stringify([isParent, isSubEmitter, sampling, shader.code]);
-    const roles = { isParent, isSubEmitter };
+    const key = JSON.stringify([roles, sampling, code]);
     const { value, release } = sharedSteps(gl).hold(
       key,
-      () => module.compileParticles(shader.code, { ...options, file: shader.file, sampling, roles }),
+      () => module.compileParticles(code, { ...options, file, sampling, roles }),
       (held) => 'particles' in held && module.disposeParticles(held.particles)
     );
     setCompile(value);
     return release;
-  }, [gl, translator, shader, isParent, isSubEmitter]);
+  }, [gl, translator, code, file, roles]);
   return compile;
 }

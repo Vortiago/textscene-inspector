@@ -59,6 +59,24 @@ export function drawPassMesh(
   });
 }
 
+/** Builds the program of `mesh` for `target`, linked on the driver's threads (`shader_rd.cpp:555`). */
+export function compilePassMesh(
+  gl: THREE.WebGLRenderer,
+  mesh: THREE.Mesh,
+  target: THREE.WebGLRenderTarget
+): Promise<unknown> {
+  if (!hasNodesHandler(gl))
+    throw new Error('expected a nodes handler on the renderer before a node pass compiles');
+  const previousTarget = gl.getRenderTarget();
+  let linked: Promise<unknown> = Promise.resolve();
+  withStoredOutput(gl, () => {
+    gl.setRenderTarget(target);
+    linked = gl.compileAsync(mesh, CAMERA);
+  });
+  gl.setRenderTarget(previousTarget);
+  return linked;
+}
+
 /** Runs `draw` with no tone mapping and a linear output, as a node material's output takes both. */
 function withStoredOutput(gl: THREE.WebGLRenderer, draw: () => void): void {
   const { toneMapping, outputColorSpace } = gl;

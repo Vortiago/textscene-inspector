@@ -3,7 +3,12 @@ import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
-import { drawPassMesh, setBlockMembers, wordTarget } from '../template/compute/drawCompute.js';
+import {
+  compilePassMesh,
+  drawPassMesh,
+  setBlockMembers,
+  wordTarget,
+} from '../template/compute/drawCompute.js';
 import { DEFAULT_TEXELS } from '../uniforms/samplerTextures.js';
 import type { ParticleCollisions } from './particleCollisions.js';
 import { MAX_3D_TEXTURES } from './particleCollisions.js';
@@ -95,6 +100,20 @@ export class ParticleProcess {
     this.limits = limits;
     for (const draw of [this.particles.draw, this.particles.emissionCapture])
       if (draw) lastBound.delete(draw);
+  }
+
+  /** Links every draw's program before the first step, so no step waits on the driver. */
+  async compile(renderer: THREE.WebGLRenderer): Promise<void> {
+    renderer.initRenderTarget(this.next);
+    const draws = [this.particles.draw, this.particles.emissionCapture].filter((draw) => draw !== null);
+    await Promise.all(
+      draws.map((draw) => {
+        this.bindInputs(draw);
+        this.bindRows(draw);
+        draw.dispatch!([this.amount, 1, 1]);
+        return compilePassMesh(renderer, draw.mesh, this.next);
+      })
+    );
   }
 
   /** A trail runs the heads, then the sections that read them (`particles_storage.cpp:1202-1212`). */

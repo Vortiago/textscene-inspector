@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { setBlockMembers, setPassUniform, wordTarget } from './drawCompute';
+import { registerNodesHandler } from '../../pipeline/nodeObject';
+import { compilePassMesh, setBlockMembers, setPassUniform, wordTarget } from './drawCompute';
 import type { ComputeDraw } from './emitComputePass';
 
 /** A draw that reads only `params.shape` and `compute_dispatch`. */
@@ -46,6 +47,48 @@ describe('wordTarget', () => {
       'RGBA32UI',
       THREE.UnsignedIntType,
       THREE.NearestFilter,
+    ]);
+    target.dispose();
+  });
+});
+
+describe('compilePassMesh', () => {
+  /** A renderer that records the state each `compileAsync` call sees. */
+  function compilingRenderer() {
+    const seen: { target: unknown; toneMapping: THREE.ToneMapping; outputColorSpace: string }[] = [];
+    let target: THREE.WebGLRenderTarget | null = null;
+    const gl = {
+      toneMapping: THREE.ACESFilmicToneMapping,
+      outputColorSpace: THREE.SRGBColorSpace,
+      getRenderTarget: () => target,
+      setRenderTarget: (next: THREE.WebGLRenderTarget | null) => (target = next),
+      compileAsync() {
+        seen.push({ target, toneMapping: gl.toneMapping, outputColorSpace: gl.outputColorSpace });
+        return Promise.resolve();
+      },
+    };
+    registerNodesHandler(gl as unknown as THREE.WebGLRenderer, {} as never);
+    return { gl: gl as unknown as THREE.WebGLRenderer, seen };
+  }
+
+  it('builds the program for the target the dispatch draws into, with the stored output', async () => {
+    const { gl, seen } = compilingRenderer();
+    const target = wordTarget(4, 1);
+    await compilePassMesh(gl, new THREE.Mesh(), target);
+    expect(seen).toEqual([
+      { target, toneMapping: THREE.NoToneMapping, outputColorSpace: THREE.LinearSRGBColorSpace },
+    ]);
+    target.dispose();
+  });
+
+  it("gives back the caller's target and output", async () => {
+    const { gl } = compilingRenderer();
+    const target = wordTarget(4, 1);
+    await compilePassMesh(gl, new THREE.Mesh(), target);
+    expect([gl.getRenderTarget(), gl.toneMapping, gl.outputColorSpace]).toEqual([
+      null,
+      THREE.ACESFilmicToneMapping,
+      THREE.SRGBColorSpace,
     ]);
     target.dispose();
   });
