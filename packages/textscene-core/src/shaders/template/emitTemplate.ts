@@ -290,14 +290,14 @@ const isConstantArray = (global: GlobalNode) =>
 /** The value glslang folds a `const` global to, each element of an array, or a refusal that names it. */
 function constantGlobal(global: GlobalNode, declarator: GlobalNode['declarators'][number]): Value {
   const { value, arraySize } = declarator;
-  if (arraySize && value?.kind === 'array construct')
-    return {
-      kind: 'array',
-      count: arraySize,
-      element: (index) => foldedConstant(global, declarator, value.elements[index as number]!),
-    };
-  if (!value || arraySize) return foldedConstant(global, declarator, undefined);
-  return foldedConstant(global, declarator, value);
+  if (!arraySize) return foldedConstant(global, declarator, value);
+  if (value?.kind !== 'array construct')
+    throw new Error(`expected a const array the emitter folds, got ${global.type} ${declarator.name}`);
+  return {
+    kind: 'array',
+    count: arraySize,
+    element: (index) => foldedConstant(global, declarator, value.elements[index as number]),
+  };
 }
 
 function foldedConstant(
@@ -344,7 +344,6 @@ function textureValue(
   };
 }
 
-/** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
 /** An `RGBA32UI` texel of zeros, which an unsigned sampler reads until its texture is bound. */
 function unsignedPlaceholder(): THREE.DataTexture {
   const placeholder = new THREE.DataTexture(
@@ -360,6 +359,7 @@ function unsignedPlaceholder(): THREE.DataTexture {
   return placeholder;
 }
 
+/** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
 function textureNode(declared: string, name: string): TextureNode {
   const type = textureTypeOf(declared);
   if (type === 'texture3D')

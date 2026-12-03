@@ -55,10 +55,11 @@ export function useFogShader(shader: ShaderText | null): [TranspiledFog | null, 
     [translator, shader]
   );
   useShaderRefusalWarning(shader ?? DEFAULT_FOG_SHADER_TEXT, compiled?.refusal ?? null);
-  const fog = compiled && 'fog' in compiled.compile ? compiled.compile.fog : null;
+  const built = compiled && 'fog' in compiled.compile ? compiled.compile : null;
+  const fog = built?.fog ?? null;
+  const samplers = built?.samplers ?? null;
   const module = translator?.module ?? null;
   useEffect(() => (fog ? () => module!.disposeFog(fog) : undefined), [module, fog]);
-  const samplers = compiled && 'fog' in compiled.compile ? compiled.compile.samplers : null;
   const [textures, textureSlots, slotStates] = useShaderTextures(
     useMemo(
       () => samplers && compiled && { references: compiled.shader.textures, samplers },
@@ -81,6 +82,7 @@ export function useFogShader(shader: ShaderText | null): [TranspiledFog | null, 
     });
     setApplied(job);
   }, [module, job]);
-  usePendingWhile(job !== null && applied !== job);
-  return [job !== null && applied === job ? job.fog : null, textureSlots];
+  const isApplied = job !== null && applied === job;
+  usePendingWhile(job !== null && !isApplied);
+  return [isApplied ? job.fog : null, textureSlots];
 }

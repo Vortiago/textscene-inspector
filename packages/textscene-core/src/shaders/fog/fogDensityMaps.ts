@@ -1,6 +1,10 @@
 import * as THREE from 'three';
-import type { ComputeDraw } from '../template/compute/emitComputePass.js';
-import { drawPassMesh } from '../template/compute/drawCompute.js';
+import {
+  drawPassMesh,
+  setBlockMembers,
+  setPassUniform,
+  wordTarget,
+} from '../template/compute/drawCompute.js';
 import {
   COMPUTE_BEFORE,
   COMPUTE_DISPATCH,
@@ -9,8 +13,6 @@ import {
 } from '../template/compute/texelNames.js';
 import { dispatchTiles, type AtlasTile } from './dispatchTiles.js';
 import type { TranspiledFog } from './transpileFog.js';
-
-type MemberValue = number | boolean | THREE.Vector2 | THREE.Vector3 | THREE.Matrix4;
 
 /** Godot's `VolumeUBO` of one frame (`fog.h:108`), by its member names. */
 export interface FogSceneParams {
@@ -36,7 +38,7 @@ export interface FogVolumePush {
   readonly size: THREE.Vector3;
   /** The first froxel of the dispatch, rows counted from the top. */
   readonly corner: THREE.Vector3;
-  readonly shape: number;
+  shape: number;
   /** World space to the volume's local space. */
   readonly transform: THREE.Matrix4;
 }
@@ -46,9 +48,6 @@ export interface FogVolumeDispatch {
   readonly push: FogVolumePush;
   readonly kernel: THREE.Vector3;
 }
-
-/** The invocations of one axis of a group, as `local_size_x` of `volumetric_fog.glsl:13` sets it. */
-const GROUP_SIZE = 4;
 
 /** The three maps a frame's FogVolumes add into: lanes of an atlas of layers, in two targets kept equal. */
 export class FogDensityMaps {
@@ -61,8 +60,8 @@ export class FogDensityMaps {
   private layersAcross = 1;
 
   constructor() {
-    this.current = atlasTarget();
-    this.next = atlasTarget();
+    this.current = wordTarget(1, 1);
+    this.next = wordTarget(1, 1);
   }
 
   /** The maps of the last frame, `density_only_map`, `emissive_only_map` and `light_only_map` in lanes. */
@@ -90,12 +89,12 @@ export class FogDensityMaps {
     volume: FogVolumeDispatch
   ): void {
     const { draw } = fog;
-    writeMembers(draw, 'scene_params', scene);
-    writeMembers(draw, 'params', volume.push);
-    const dispatch = roundedUpToGroups(this.dispatch.copy(volume.kernel));
-    writeMember(draw, COMPUTE_DISPATCH, dispatch);
-    writeMember(draw, COMPUTE_IMAGE_SIZE, this.size);
-    writeMember(draw, COMPUTE_LAYERS_ACROSS, this.layersAcross);
+    setBlockMembers(draw, 'scene_params', scene);
+    setBlockMembers(draw, 'params', volume.push);
+    const dispatch = roundedUpToGroups(this.dispatch.copy(volume.kernel), fog.groupSize);
+    setPassUniform(draw, COMPUTE_DISPATCH, dispatch);
+    setPassUniform(draw, COMPUTE_IMAGE_SIZE, this.size);
+    setPassUniform(draw, COMPUTE_LAYERS_ACROSS, this.layersAcross);
     const tiles = dispatchTiles(this.size, this.layersAcross, volume.push.corner, dispatch);
     if (tiles.length === 0) return;
     draw.textures.get(COMPUTE_BEFORE)!.value = this.current.texture;
@@ -160,40 +159,41 @@ function writeTileQuads(
   width: number,
   height: number
 ): void {
-  tiles.forEach(({ x, y, width: w, height: h }, index) => {
-    const [left, right] = [(x / width) * 2 - 1, ((x + w) / width) * 2 - 1];
-    const [bottom, top] = [(y / height) * 2 - 1, ((y + h) / height) * 2 - 1];
-    positions.set(
-      [left, bottom, 0, right, bottom, 0, right, top, 0, left, bottom, 0, right, top, 0, left, top, 0],
-      index * VERTICES_PER_TILE * 3
-    );
-  });
+  let at = 0;
+  const corner = (x: number, y: number) => {
+    positions[at++] = (x / width) * 2 - 1;
+    positions[at++] = (y / height) * 2 - 1;
+    positions[at++] = 0;
+  };
+  for (const tile of tiles) {
+    const right = tile.x + tile.width;
+    const top = tile.y + tile.height;
+    corner(tile.x, tile.y);
+    corner(right, tile.y);
+    corner(right, top);
+    corner(tile.x, tile.y);
+    corner(right, top);
+    corner(tile.x, top);
+  }
 }
 
 /** The rectangle around `tiles`, written into `bounds`. */
 function boundsOf(tiles: readonly AtlasTile[], bounds: THREE.Box2): THREE.Box2 {
   bounds.makeEmpty();
   for (const { x, y, width, height } of tiles) {
-    bounds.expandByPoint(new THREE.Vector2(x, y));
-    bounds.expandByPoint(new THREE.Vector2(x + width, y + height));
+    bounds.min.set(Math.min(bounds.min.x, x), Math.min(bounds.min.y, y));
+    bounds.max.set(Math.max(bounds.max.x, x + width), Math.max(bounds.max.y, y + height));
   }
   return bounds;
 }
 
 /** `compute_list_dispatch_threads` runs whole groups, so a kernel's edge invocations past it run too. */
-function roundedUpToGroups(kernel: THREE.Vector3): THREE.Vector3 {
-  return kernel.divideScalar(GROUP_SIZE).ceil().multiplyScalar(GROUP_SIZE);
-}
-
-function writeMembers(draw: ComputeDraw, block: string, members: object): void {
-  for (const [name, value] of Object.entries(members))
-    writeMember(draw, `${block}.${name}`, value as MemberValue);
-}
-
-/** Sets a uniform of `draw`; a member that no reachable statement reads has none. */
-function writeMember(draw: ComputeDraw, name: string, value: MemberValue): void {
-  const uniform = draw.uniforms.get(name) as { value: unknown } | undefined;
-  if (uniform) uniform.value = value;
+function roundedUpToGroups(kernel: THREE.Vector3, [x, y, z]: readonly number[]): THREE.Vector3 {
+  return kernel.set(
+    Math.ceil(kernel.x / x!) * x!,
+    Math.ceil(kernel.y / y!) * y!,
+    Math.ceil(kernel.z / z!) * z!
+  );
 }
 
 function clearTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): void {
@@ -201,16 +201,4 @@ function clearTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTar
   renderer.setRenderTarget(target);
   renderer.clear(true, false, false);
   renderer.setRenderTarget(previous);
-}
-
-function atlasTarget(): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(1, 1, {
-    type: THREE.UnsignedIntType,
-    format: THREE.RGBAIntegerFormat,
-    depthBuffer: false,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-  });
-  target.texture.internalFormat = 'RGBA32UI';
-  return target;
 }

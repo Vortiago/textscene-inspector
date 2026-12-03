@@ -9,13 +9,13 @@ renders_as: density, scattering and emission added to the volumetric fog
 
 # FogVolume
 
-A FogVolume adds a local region of fog to the Environment's volumetric fog. A negative-density `FogMaterial` removes fog instead. The previewer runs each volume's fog shader over the froxels its shape covers through Godot's `volumetric_fog.glsl`, and adds the density, albedo and emission it writes (ADR-0100). It draws nothing where the Environment's volumetric fog is off.
+A FogVolume adds a local region of fog to the Environment's volumetric fog. A negative-density `FogMaterial` removes fog instead. The previewer runs each volume's fog shader through Godot's `volumetric_fog.glsl` over the froxels its shape covers. It adds the density, albedo and emission the shader writes (ADR-0100). It draws nothing where the Environment's volumetric fog is off.
 
-A `FogMaterial` runs the fog shader Godot generates for it. A `ShaderMaterial` of `shader_type fog` runs its own shader, with its uniforms and textures. A fog shader that reads `TIME` redraws the fog every frame, as Godot does.
+A `FogMaterial` runs the fog shader Godot generates for it. A `ShaderMaterial` of `shader_type fog` runs its own shader, with its uniforms and textures. A fog shader that reads `TIME` redraws the fog each frame that `TIME` moves, as Godot does.
 
 A `FogMaterial` `density_texture` shapes the density by its red channel. It can be a NoiseTexture3D or an ImageTexture3D, inline or saved as its own `.tres`. It can also be an image its import sidecar imports as a 3D texture. A float ImageTexture3D keeps a density above 1, as Godot does.
 
-A `ShaderMaterial` fills the volume with Godot's default fog, as Godot does, when its shader is absent, `null`, unreadable, fails to compile or is of another `shader_type` than `fog`. The shader can be inline, a `.tres` or a `.gdshader` file.
+A `ShaderMaterial` fills the volume with Godot's default fog, as Godot does, when its shader is absent, `null` or unreadable. The same holds for a shader that fails to compile or is of another `shader_type` than `fog`. The shader can be inline, a `.tres` or a `.gdshader` file.
 
 A `ShaderMaterial` saved as a `.tres` follows its shader in that file's own resource table.
 
@@ -56,4 +56,4 @@ The lenient parser clamps each negative `size` component to 0, as `set_size` doe
 - **Approximated** An imported 3D texture reads its source image, so its density differs slightly from Godot's Lossy or VRAM-compressed copy.
 - **Approximated** A NoiseTexture3D `density_texture` adds no fog on first load until its build finishes, where Godot shapes the fog on its first frame.
 - **Shader missing** A fog `VisualShader` adds no fog, where Godot runs it.
-- **Approximated** A fog shader that uses a feature the translator does not support yet draws Godot's default fog and logs a warning, where Godot runs the shader.
+- **Approximated** A fog shader that uses a feature the translator does not support draws Godot's default fog and logs a warning, where Godot runs the shader.

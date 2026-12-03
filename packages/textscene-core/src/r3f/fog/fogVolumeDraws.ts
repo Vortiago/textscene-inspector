@@ -21,7 +21,7 @@ export interface FogVolumeView extends FogVolumeFrame {
 
 /** One volume's dispatch, and the fog shader it runs. */
 export interface FogVolumeDraw {
-  readonly fog: TranspiledFog;
+  fog: TranspiledFog;
   readonly dispatch: FogVolumeDispatch;
 }
 
@@ -44,6 +44,8 @@ const viewCorner = new THREE.Vector3();
 /** The draws of every visible volume with a fog shader, rewritten in place by each `pack`. */
 export class FogVolumeDraws extends RowBuffer {
   readonly draws: FogVolumeDraw[] = [];
+  /** A draw for each slot a pack has filled, which later packs overwrite in place. */
+  private readonly slots: FogVolumeDraw[] = [];
   /** Whether a draw's shader reads `TIME`, which redraws the fog each frame. */
   usesTime = false;
 
@@ -59,48 +61,61 @@ export class FogVolumeDraws extends RowBuffer {
     let count = 0;
     this.usesTime = false;
     for (const volume of volumes) {
-      const dispatch = volume.fog && visibleInTree(volume) ? dispatchOf(volume, camera, view) : null;
-      if (!dispatch) continue;
-      const held = this.draws[count];
-      if (held?.fog !== volume.fog) hasShaderChanged = true;
-      this.draws[count++] = { fog: volume.fog!, dispatch };
-      this.usesTime ||= volume.fog!.usesTime;
-      this.append(rowOf(dispatch));
+      if (!volume.fog || !visibleInTree(volume)) continue;
+      const draw = this.slotAt(count, volume.fog);
+      if (!writeDispatch(volume, camera, view, draw.dispatch)) continue;
+      if (this.draws[count] !== draw || draw.fog !== volume.fog) hasShaderChanged = true;
+      draw.fog = volume.fog;
+      this.draws[count++] = draw;
+      this.usesTime ||= volume.fog.usesTime;
+      this.append(rowOf(draw.dispatch));
     }
     this.draws.length = count;
     return this.finish() || hasShaderChanged;
   }
+
+  private slotAt(index: number, fog: TranspiledFog): FogVolumeDraw {
+    this.slots[index] ??= { fog, dispatch: emptyDispatch() };
+    return this.slots[index];
+  }
 }
 
-/** `volume`'s dispatch, or null for one the fog skips: culled, or covering no froxel. */
-function dispatchOf(
-  volume: FogVolumeObject,
-  camera: THREE.Camera,
-  view: FogVolumeView
-): FogVolumeDispatch | null {
-  const isWorld = volume.shape === FogVolumeShape.WORLD;
-  // Only a WORLD volume ignores culling (`scene/3d/fog_volume.cpp:90`).
-  if (!isWorld && !frustum.intersectsBox(worldBounds(volume))) return null;
-  const range = isWorld ? wholeGrid(view) : coveredFroxels(volume, camera, view);
-  const kernel = new THREE.Vector3(
-    range.max.x - range.min.x,
-    range.max.y - range.min.y,
-    range.max.z - range.min.z
-  );
-  if (kernel.x <= 0 || kernel.y <= 0 || kernel.z <= 0) return null;
-  const { width, height, depth } = view.grid;
-  // A WORLD volume's size is twice the grid's (`environment/fog.cpp:723`).
-  const size = isWorld ? new THREE.Vector3(width * 2, height * 2, depth * 2) : volume.size.clone();
+function emptyDispatch(): FogVolumeDispatch {
   return {
     push: {
-      position: new THREE.Vector3().setFromMatrixPosition(volume.matrixWorld),
-      size,
-      corner: new THREE.Vector3(range.min.x, range.min.y, range.min.z),
-      shape: volume.shape,
-      transform: volume.matrixWorld.clone().invert(),
+      position: new THREE.Vector3(),
+      size: new THREE.Vector3(),
+      corner: new THREE.Vector3(),
+      shape: 0,
+      transform: new THREE.Matrix4(),
     },
-    kernel,
+    kernel: new THREE.Vector3(),
   };
+}
+
+/** Writes `volume`'s dispatch into `dispatch`, or answers false for one the fog skips: culled, or empty. */
+function writeDispatch(
+  volume: FogVolumeObject,
+  camera: THREE.Camera,
+  view: FogVolumeView,
+  dispatch: FogVolumeDispatch
+): boolean {
+  const isWorld = volume.shape === FogVolumeShape.WORLD;
+  // Only a WORLD volume ignores culling (`scene/3d/fog_volume.cpp:90`).
+  if (!isWorld && !frustum.intersectsBox(worldBounds(volume))) return false;
+  const range = isWorld ? wholeGrid(view) : coveredFroxels(volume, camera, view);
+  const { kernel, push } = dispatch;
+  kernel.set(range.max.x - range.min.x, range.max.y - range.min.y, range.max.z - range.min.z);
+  if (kernel.x <= 0 || kernel.y <= 0 || kernel.z <= 0) return false;
+  const { width, height, depth } = view.grid;
+  // A WORLD volume's size is twice the grid's (`environment/fog.cpp:723`).
+  if (isWorld) push.size.set(width * 2, height * 2, depth * 2);
+  else push.size.copy(volume.size);
+  push.position.setFromMatrixPosition(volume.matrixWorld);
+  push.corner.set(range.min.x, range.min.y, range.min.z);
+  push.shape = volume.shape;
+  push.transform.copy(volume.matrixWorld).invert();
+  return true;
 }
 
 function rowOf({ push, kernel }: FogVolumeDispatch): Float32Array {

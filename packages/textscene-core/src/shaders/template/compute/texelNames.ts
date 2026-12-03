@@ -14,8 +14,10 @@ export const COMPUTE_DISPATCH = 'compute_dispatch';
 /** The variable a texel pass's `main` leaves the texel's value in. */
 export const COMPUTE_TEXEL_VALUE = 'compute_texel_value';
 
-/** The size of every image of a texel pass, and the layers an atlas row holds. */
+/** The size of every image of a texel pass. */
 export const COMPUTE_IMAGE_SIZE = 'compute_image_size';
+
+/** The layers an atlas row holds. */
 export const COMPUTE_LAYERS_ACROSS = 'compute_layers_across';
 
 /** The texture that holds the target's images as they stand before the pass, which the host binds apart. */

@@ -7,6 +7,9 @@ import { builtInsNamed } from '../language/treeWalk.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
+/** The maps in lane order, which the light pass reads as `x`, `y` and `z`. */
+const FOG_MAPS = ['density_only_map', 'emissive_only_map', 'light_only_map'];
+
 const FOG_TEMPLATE: ProgramTemplate = {
   shaderType: 'fog',
   template: 'environment/volumetric_fog.glsl',
@@ -17,8 +20,8 @@ const FOG_TEMPLATE: ProgramTemplate = {
 /** A fog shader as the pass of one FogVolume's dispatch, which adds into the volume's three maps. */
 export interface TranspiledFog {
   readonly draw: ComputeDraw;
-  /** The maps the draw holds as the lanes of one texel, in lane order: `density_only_map` first. */
-  readonly lanes: readonly string[];
+  /** The invocations of a group in each axis, which a dispatch runs whole. */
+  readonly groupSize: readonly [number, number, number];
   /** Each uniform of the material by name, which takes `set_shader_parameter`'s value. */
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** Whether the shader reads `TIME`, which redraws the fog every frame (`fog.cpp:788`). */
@@ -41,9 +44,11 @@ export function transpileFog(source: string, options: FogOptions = {}): Transpil
     throw new Error(
       `expected the fog template to add into one target of lanes, got ${rest.length + 1} passes`
     );
+  if (pass.target.images.join() !== FOG_MAPS.join())
+    throw new Error(`expected the lanes ${FOG_MAPS.join(', ')}, got ${pass.target.images.join(', ')}`);
   return {
     draw: emitComputePass(pass, new Map(parameterValues)),
-    lanes: pass.target.images,
+    groupSize: pass.groupSize,
     parameters,
     usesTime: builtInsNamed(parsed.tree).has('TIME'),
   };

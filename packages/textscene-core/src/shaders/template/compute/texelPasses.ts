@@ -252,20 +252,15 @@ function lanePick(value: Expression, lane: number | string): Expression {
 function atlasTexel(texel: Expression, position: SourcePosition): Expression {
   const size = variable(COMPUTE_IMAGE_SIZE, 'ivec3', position);
   const across = variable(COMPUTE_LAYERS_ACROSS, 'int', position);
-  const lane = (owner: Expression, letters: string) => {
-    const picked = swizzled(owner, letters);
-    if (typeof picked === 'string') throw new Error(picked);
-    return picked;
-  };
-  const layer = lane(texel, 'z');
+  const layer = lanePick(texel, 'z');
   const column = operator('OP_MOD', [layer, across], position);
   const row = operator('OP_DIV', [layer, across], position);
   const tile = operator(
     'OP_MUL',
-    [constructed('ivec2', [column, row], position), lane(size, 'xy')],
+    [constructed('ivec2', [column, row], position), lanePick(size, 'xy')],
     position
   );
-  return operator('OP_ADD', [lane(texel, 'xy'), tile], position);
+  return operator('OP_ADD', [lanePick(texel, 'xy'), tile], position);
 }
 
 /** `main` with each image call on its held local. */
