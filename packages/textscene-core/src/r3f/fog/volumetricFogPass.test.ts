@@ -253,7 +253,7 @@ describe('VolumetricFogPass.prepare', () => {
     expect(settling).toEqual([...JITTERS.slice(1).map(() => true), false]);
   });
 
-  it('draws the 16 jitters in order, each blended into the mean of those before it', () => {
+  it('draws the 16 jitters in order, each blended at its weight in the history Godot repeats', () => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();
     const scene = new THREE.Scene();
@@ -265,10 +265,14 @@ describe('VolumetricFogPass.prepare', () => {
     JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
 
     const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
-    slices.forEach((draw, jitter) => {
-      expect(draw.sampleOffset.x).toBe(JITTERS[jitter]!.x);
-      expect(draw.sampleOffset.y).toBeCloseTo(JITTERS[jitter]!.y, 6);
-      expect(draw.historyAmount).toBe(jitter / (jitter + 1));
+    expect(slices.map((draw) => draw.sampleOffset.x)).toEqual(JITTERS.map((jitter) => jitter.x));
+    const amount = fog.fog.temporalReprojection!;
+    const weights = slices.map((draw, jitter) =>
+      slices.slice(jitter + 1).reduce((weight, later) => weight * later.historyAmount, 1 - draw.historyAmount)
+    );
+    const cycle = 1 - amount ** JITTERS.length;
+    weights.forEach((weight, jitter) => {
+      expect(weight).toBeCloseTo(((1 - amount) * amount ** (JITTERS.length - 1 - jitter)) / cycle, 6);
     });
   });
 

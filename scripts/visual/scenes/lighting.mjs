@@ -107,6 +107,8 @@ export const LIGHTING_SCENES = [
   { name: 'fog-shader-sdf', file: 'unit-fog-shader-sdf.tscn' },
   { name: 'fog-shader-positions', file: 'unit-fog-shader-positions.tscn' },
   { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn', select: 'Root/Clock' },
+  // A still view's history at a temporal reprojection amount of 0.5. The header states why no other golden shows it.
+  { name: 'volumetric-fog-reprojection-amount', file: 'unit-volumetric-fog-reprojection-amount.tscn' },
   // Godot's editor preview sun and environment on a scene that declares neither
   // (ADR-0025). Godot's render of it is at
   // scripts/godot-ref/reference/preview-lighting.png. Shadow-bearing.

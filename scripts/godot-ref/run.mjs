@@ -884,6 +884,7 @@ const FOV := ${fov}
 const PARTICLES_PROCESS := ${particles}
 const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
+const FOG_FRAME_NUMBER_LEAD := 2
 const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
 const RENDER_QUIET_FRAMES := ${RENDER_QUIET_FRAMES}
 const RENDER_QUIET_MSEC := ${RENDER_QUIET_MSEC}
@@ -1317,6 +1318,7 @@ func _converge(source: Viewport) -> void:
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
 	await _await_rendered(source)
+	await _await_last_fog_jitter(source)
 
 # An UPDATE_ONCE ReflectionProbe renders its faces in one frame, then filters one
 # roughness layer per frame: at most roughness_layers frames in all on Forward+
@@ -1400,6 +1402,15 @@ func _pending_work() -> Array[int]:
 func _has_frame_history(source: Viewport) -> bool:
 	var environment := _environment_in_effect(source)
 	return environment != null and (environment.ssil_enabled or _has_fog_history(source))
+
+# A still view's fog repeats every 16 frames, so the capture lands on the frame that samples the
+# last jitter (fog.cpp:613), the frame the previewer shows. frame_post_draw fires before
+# frames_drawn counts the draw, and the rasterizer's count starts at 1 (renderer_compositor_rd.cpp:109,164).
+func _await_last_fog_jitter(source: Viewport) -> void:
+	if not _has_fog_history(source):
+		return
+	while (Engine.get_frames_drawn() + FOG_FRAME_NUMBER_LEAD) % FOG_JITTER_CYCLE_FRAMES != FOG_JITTER_CYCLE_FRAMES - 1:
+		await RenderingServer.frame_post_draw
 
 func _has_fog_history(source: Viewport) -> bool:
 	var environment := _environment_in_effect(source)

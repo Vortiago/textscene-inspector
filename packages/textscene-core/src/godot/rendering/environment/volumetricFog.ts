@@ -131,7 +131,7 @@ export function volumetricFogFrustum(
 /**
  * The 16 jitters a cell takes in turn while the camera holds still, as fractions of the cell
  * (`.glsl:257-275`). Temporal reprojection blends each frame into the last, so a still frame
- * converges to their mean.
+ * repeats a weighted sum of them in which the newest weighs most.
  */
 export const VOLUMETRIC_FOG_TEMPORAL_JITTERS: readonly (readonly [number, number, number])[] = [
   [0.5, 0.33333333, 0.2],

@@ -223,7 +223,7 @@ class ViewVolume {
   drawnTime = 0;
   /** Each step's jitter is the next of Godot's 16 (`environment/fog.cpp:1113`). */
   frame = 0;
-  /** The jitters a still view has yet to add to its mean: all 16 after a moving camera's step. */
+  /** The jitters a still view has yet to add to its history: all 16 after a moving camera's step. */
   jittersToConverge = 0;
 
   /** Whether the view still converges, which a still render continues. */
@@ -260,9 +260,8 @@ function samplingFor(hasChanged: boolean, temporal: number | null, isSettling: b
 /**
  * The jitter a draw samples and the weight of the history it blends into. A step reprojects into
  * the last draw's history (`.glsl:311-335`), and its cell that cannot reproject samples its centre,
- * so a step without history samples centres. A still view adds the next jitter to the mean in its
- * history: the mean of n jitters weighs n / (n + 1) against the next. All 16 is the mean Godot's
- * history converges to.
+ * so a step without history samples centres. A still view adds the 16 jitters in order, each at its
+ * weight in the history Godot repeats on the frame that samples the last jitter.
  */
 function sampleOf(
   state: ViewVolume,
@@ -270,13 +269,28 @@ function sampleOf(
   sampling: Sampling
 ): { offset: THREE.Vector3; historyAmount: number; jitter: number | null } {
   if (sampling === 'converge') {
-    const averaged = JITTER_OFFSETS.length - state.jittersToConverge;
-    return { offset: JITTER_OFFSETS[averaged]!, historyAmount: averaged / (averaged + 1), jitter: averaged };
+    const added = JITTER_OFFSETS.length - state.jittersToConverge;
+    return {
+      offset: JITTER_OFFSETS[added]!,
+      historyAmount: convergedHistoryAmount(added, temporal!),
+      jitter: added,
+    };
   }
   const reprojects = sampling === 'step' && state.hasHistory && temporal !== null;
   if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0, jitter: null };
   const jitter = state.frame % JITTER_OFFSETS.length;
   return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, jitter };
+}
+
+/**
+ * The history amount that adds jitter `added` at its weight in Godot's repeating history. A still
+ * camera blends each frame at `amount` (`.glsl:330`), so jitter k of 16 weighs `amount ** (15 - k)`.
+ */
+function convergedHistoryAmount(added: number, amount: number): number {
+  const last = JITTER_OFFSETS.length - 1;
+  let before = 0;
+  for (let jitter = 0; jitter < added; jitter++) before += amount ** (last - jitter);
+  return before / (before + amount ** (last - added));
 }
 
 export class VolumetricFogPass {

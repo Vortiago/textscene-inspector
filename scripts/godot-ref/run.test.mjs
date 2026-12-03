@@ -1028,6 +1028,18 @@ describe('the render wait fits inside the render pass', () => {
     expect(history).toContain('_has_fog_history(source)');
   });
 
+  it('captures a still fog view on the frame that samples the last jitter', () => {
+    const script = bootstrap();
+    const converge = script.split('func _converge')[1].split('\nfunc ')[0];
+    const lastJitter = script.split('func _await_last_fog_jitter')[1].split('\nfunc ')[0];
+
+    expect(converge).toMatch(/_await_rendered\(source\)\n\tawait _await_last_fog_jitter\(source\)/);
+    expect(lastJitter).toContain('if not _has_fog_history(source):\n\t\treturn');
+    expect(lastJitter).toContain(
+      '(Engine.get_frames_drawn() + FOG_FRAME_NUMBER_LEAD) % FOG_JITTER_CYCLE_FRAMES != FOG_JITTER_CYCLE_FRAMES - 1'
+    );
+  });
+
   it('holds the quiet window only while every global transform holds still', () => {
     // A paused tree still runs transform notifications, so a relay cycle moves its nodes on every
     // frame, after the picture has lost them.
