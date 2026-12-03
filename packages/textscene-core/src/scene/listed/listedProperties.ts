@@ -1,4 +1,5 @@
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes.js';
+import type { ResourceReference } from '../../godot/variant/variantValue.js';
 import type { StoredValue } from '../derived/derivedProperty.js';
 import type { GetOutcome } from '../propertyAccess.js';
 import { meshSurfaceOverrides } from './meshSurfaceOverrides.js';
@@ -12,6 +13,8 @@ export type NodeTexts = Readonly<Record<string, string>>;
 export interface LoadedResource {
   readonly type: string;
   readonly properties: NodeTexts;
+  /** The resource an id in those texts names, in the tables of the resource's own file. */
+  readonly resourceOf: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
 }
 
 /** What a class's `_get` reads of its node. */

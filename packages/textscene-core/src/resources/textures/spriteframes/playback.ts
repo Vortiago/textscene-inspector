@@ -6,34 +6,53 @@
  */
 
 import type { SpriteFramesAnimation } from './types';
+import { fposmodp } from '../../../godot/math/math';
 
-/**
- * The frame index to display at `elapsed` seconds into an animation. Loops when
- * `loop`, else holds the final frame. Degenerate animations (≤1 frame, fps ≤ 0,
- * or t ≤ 0) stay on frame 0.
- */
-export function frameAtTime(animation: SpriteFramesAnimation, elapsed: number): number {
-  const n = animation.frames.length;
-  if (n <= 1 || animation.fps <= 0 || elapsed <= 0) return 0;
-
+/** The frame shown `elapsed` seconds in: a loop wraps, and a clip that does not loop holds its end. */
+export function frameAtTime(
+  animation: SpriteFramesAnimation,
+  elapsed: number,
+  isMovingBack: boolean
+): number {
   const total = clipDuration(animation);
-  if (!(total > 0)) return 0; // Also catches NaN from a malformed duration.
-  const frameTimes = animation.durations.map((d) => d / animation.fps);
+  const t = animation.loop && elapsed > total && total > 0 ? elapsed % total : elapsed;
+  return frameAndProgressAt(animation, t, isMovingBack).frame;
+}
 
-  let t = elapsed;
-  if (animation.loop) t = elapsed % total;
-  else if (elapsed >= total) return n - 1;
-
-  let acc = 0;
-  for (let i = 0; i < n; i++) {
-    acc += frameTimes[i]!;
-    if (t < acc) return i;
-  }
-  return n - 1;
+/** Only a time past an end wraps, as Godot steps no frame for no time (animated_sprite_2d.cpp:198). */
+export function loopedTime(time: number, duration: number, isBackward: boolean): number {
+  if (time >= 0 && time <= duration) return time;
+  return isBackward ? duration - fposmodp(duration - time, duration) : fposmodp(time, duration);
 }
 
 /** One loop's total play time in seconds: the sum of per-frame display times. */
 export function clipDuration(animation: SpriteFramesAnimation): number {
   if (animation.fps <= 0) return 0;
   return animation.durations.reduce((sum, d) => sum + d, 0) / animation.fps;
+}
+
+/** Godot's `frame` and `frame_progress` at `elapsed`: a boundary ends the earlier frame going back. */
+export function frameAndProgressAt(
+  animation: SpriteFramesAnimation,
+  elapsed: number,
+  isMovingBack: boolean
+): { frame: number; progress: number } {
+  const total = clipDuration(animation);
+  if (!(total > 0) || elapsed <= 0) return { frame: 0, progress: 0 };
+  if (elapsed >= total) return { frame: animation.frames.length - 1, progress: 1 };
+  let start = 0;
+  for (const [frame, duration] of animation.durations.entries()) {
+    const end = start + duration / animation.fps;
+    if (elapsed < end || (isMovingBack && elapsed === end))
+      return { frame, progress: (elapsed - start) / (end - start) };
+    start = end;
+  }
+  return { frame: animation.frames.length - 1, progress: 1 };
+}
+
+/** The clip time of `frame` at `progress`, the inverse of `frameAndProgressAt`. */
+export function timeOfFrame(animation: SpriteFramesAnimation, frame: number, progress: number): number {
+  if (animation.fps <= 0) return 0;
+  const before = animation.durations.slice(0, frame).reduce((sum, d) => sum + d, 0);
+  return (before + progress * (animation.durations[frame] ?? 0)) / animation.fps;
 }

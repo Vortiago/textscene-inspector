@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene, type Scene } from './openScene';
-import type { CallResult } from './nodeMethods';
+import type { CallResult } from './portedMethod';
 
 const LIBRARIES = `[gd_scene format=3]
 
