@@ -2,7 +2,7 @@ import { parseTresFile } from '../../parser/parsedResource';
 import { TscnParser } from '../../parser/TscnParser';
 import type { TscnNode } from '../../parser/types';
 import type { SceneFile } from '../../scene/sceneFiles';
-import { resourceFailingReads, sceneFailingReads } from './fileReads';
+import { resourceFailingReads, sceneFailingReads, type FailingReads } from './fileReads';
 import { sceneFailureOf } from './sceneFailure';
 
 /** The heading kinds the sweeps write a field into, as the oracle's `headingSweepScene.mjs` does. */
@@ -99,20 +99,25 @@ export function treeOf(node: TscnNode): string {
   return `${node.name}${at}${children.length ? `[${children.join(', ')}]` : ''}`;
 }
 
-/** Every file a sweep file reads is missing but `real.tres`, so each failing read fails. */
 function missing(path: string, owner: string): SceneFile {
   const reason = { chain: [path], cause: 'missing' as const, addresses: [] };
   return { path, type: null, state: 'missing', owners: [owner], reason, addresses: [] };
 }
 
+export function previewerFailureLine(
+  path: string,
+  { failing, parseStop }: FailingReads,
+  isAvailable?: (path: string) => boolean
+): string | null {
+  const files = failing.flatMap((read) => (isAvailable?.(read.path) ? [] : [missing(read.path, path)]));
+  return sceneFailureOf(files, { scene: path, reads: failing, parseStop })?.line ?? null;
+}
+
 /** The previewer's result in the oracle's form: Godot's error line, else `loads` and the tree. */
 export function previewerLoadResult({ path, text }: { path: string; text: string }): string {
   const scene = path.endsWith('.tscn') ? new TscnParser().parse(text) : null;
-  const { failing, parseStop } = scene
-    ? sceneFailingReads(path, scene)
-    : resourceFailingReads(path, parseTresFile(text));
-  const files = failing.map((read) => missing(read.path, path));
-  const failure = sceneFailureOf(files, { scene: path, reads: failing, parseStop });
-  if (failure) return failure.line;
+  const reads = scene ? sceneFailingReads(path, scene) : resourceFailingReads(path, parseTresFile(text));
+  const failure = previewerFailureLine(path, reads);
+  if (failure) return failure;
   return scene ? `loads ${scene.nodes.map(treeOf).join(', ')}` : 'loads';
 }

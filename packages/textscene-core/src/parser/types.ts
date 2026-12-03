@@ -278,7 +278,7 @@ export interface FileValue {
   readonly subResourcesNamed: number;
   /** The `[ext_resource]` headings before it, the only ids it can name (resource_format_text.cpp:930). */
   readonly extResourcesBefore: number;
-  /** True for a value of the first heading after the header, which the loader reads as it opens the file. */
+  /** True for a field read as the opening section, including in a lenient headerless fragment. */
   readonly isOpeningTag: boolean;
   /** True for a heading's field, which the live tree does not hold, false for a body value. */
   readonly isHeadingField: boolean;

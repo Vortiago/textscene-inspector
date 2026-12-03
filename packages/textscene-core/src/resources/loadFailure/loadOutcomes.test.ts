@@ -88,6 +88,36 @@ describe('ResourceLoader.loadOutcomes', () => {
     });
   });
 
+  it.each([
+    ['res://child.tscn', '[gd_scene format=5]\n[node name="Child" type="Node2D"]'],
+    ['res://child.tres', '[gd_resource type="Resource" format=5]\n[resource]'],
+  ])('fails a scene whose [sub_resource] reads %s saved with a newer format', async (path, text) => {
+    const loader = loaderServing({
+      'res://main.tscn': ATLAS_SCENE.replace('res://art/icon.png', path),
+      [path]: text,
+    });
+
+    expect(await outcomeOf(loader, 'res://main.tscn')).toEqual({
+      isFailed: true,
+      chain: ['res://main.tscn', path],
+      cause: 'unparsed',
+    });
+  });
+
+  it('fails a scene whose [sub_resource] reads a headerless .tscn', async () => {
+    const path = 'res://child.tscn';
+    const loader = loaderServing({
+      'res://main.tscn': ATLAS_SCENE.replace('res://art/icon.png', path),
+      [path]: '[node name="Child" type="Node2D"]',
+    });
+
+    expect(await outcomeOf(loader, 'res://main.tscn')).toEqual({
+      isFailed: true,
+      chain: ['res://main.tscn', path],
+      cause: 'unparsed',
+    });
+  });
+
   it('claims no failure for a listed .tres the host could not read', async () => {
     const { bus, provider } = busServing({
       'res://main.tscn': ATLAS_SCENE.replace('res://art/icon.png', 'res://atlas.tres'),

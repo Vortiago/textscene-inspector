@@ -2,6 +2,7 @@ import type { SceneFailure, SceneFile } from '../../scene/sceneFiles.js';
 import { resourceFilePath } from '../subResourcePath.js';
 import type { FailingFileRead, ParseStop } from './fileReads.js';
 import type { IncompleteHeading, MisplacedHeading, UnparsedHeading } from '../../parser/headingOrder.js';
+import { headerRefusalMessage } from '../../parser/headingOrder.js';
 import { ERROR_NAMES } from '../../godot/variant/parseError.js';
 
 /** The root scene, its reads that fail the whole scene in file order, and the read that stops its parse. */
@@ -54,6 +55,8 @@ function godotFailureLine(scenePath: string, { written, kind, uid, line }: Faili
 /** Godot's line where the parse stops, measured in 4.6.3 (resource_format_text.cpp:40, :1185). */
 function godotStopLine(scenePath: string, stop: ParseStop): string {
   const at = `${scenePath}:${stop.line}`;
+  if ('headerReason' in stop)
+    return `${at} - Parse Error: ${headerRefusalMessage(stop.type, stop.headerReason)}.`;
   if ('reason' in stop) return `${at} - Parse Error: ${misplacedError(stop)}.`;
   if ('readBy' in stop) return unparsedLine(at, stop);
   if ('missing' in stop) return incompleteLine(scenePath, at, stop);

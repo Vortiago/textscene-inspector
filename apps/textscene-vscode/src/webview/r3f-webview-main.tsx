@@ -71,11 +71,11 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
   const documentPath = useRef<string | null>(null);
   /** Written only by the `loadTscn` handler, with the scene it opens. */
   const [project, setProject] = useState<string | null>(null);
-  const [content, setContent] = useState<string>('');
+  const [content, setContent] = useState<string | null>(null);
   /** Written by the host's `previewVisibility`. Undefined until it posts one, and the shell then shows the preview. */
   const [isVisible, setIsVisible] = useState<boolean>();
   /** The scene text last handed to the shell. Written only by the `loadTscn` handler. */
-  const contentRef = useRef('');
+  const contentRef = useRef<string | null>(null);
 
   // Child effects run before this component's, so the shell reports its first state
   // before the listener exists. The ref holds the latest, and the host hears it only
@@ -111,7 +111,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
           documentPath.current = scenePath;
           sceneRef.current.dispose();
           sceneRef.current = openScene({
-            source: '',
+            source: null,
             provider,
             rootScenePath: scenePath ?? undefined,
           });
@@ -135,9 +135,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
 
     window.addEventListener('message', onMessage);
 
-    // The host posts `loadTscn` from its constructor before this effect runs, and
-    // replays the scene text on every ready, so a remount with empty `content` is
-    // refilled too.
+    // The host replays the scene text on every ready, including a remount with no source.
     vscode.postMessage({ type: 'webviewReady' } satisfies WebviewToHostMessage);
     isListeningRef.current = true;
     vscode.postMessage(captureStateMessage(captureStateRef.current));
@@ -228,7 +226,7 @@ export function mountR3FWebview(): void {
   root.style.display = 'block';
 
   // Not in a render, which StrictMode runs twice. Nothing disposes the last scene: it lives with the webview.
-  const firstScene = openScene({ source: '', provider: new WebviewResourceProvider(vscode) });
+  const firstScene = openScene({ source: null, provider: new WebviewResourceProvider(vscode) });
   createRoot(root).render(
     <StrictMode>
       <R3FWebviewApp vscode={vscode} firstScene={firstScene} />

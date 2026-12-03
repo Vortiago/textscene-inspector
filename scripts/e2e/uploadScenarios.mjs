@@ -1,9 +1,3 @@
-/**
- * The upload scenarios of the web-app E2E gate: a scene and its texture picked in the toolbar's
- * file input, the same pair dropped on the app, and a scene dropped alone whose texture a second
- * drop then fills. Each arm opens a 3D fixture first, so each also switches the open scene to
- * an uploaded 2D one.
- */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
@@ -44,6 +38,13 @@ position = Vector2(80, 0)
 `;
 
 const UPLOADED_PATHS = ['Uploaded', 'Uploaded/Left', 'Uploaded/Right'];
+const HEADERLESS_SCENE_NAME = 'headerless-polygon.tscn';
+const HEADERLESS_SCENE = `[node name="Root" type="Node2D"]
+
+[node name="Shape" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(400, 160, 760, 160, 580, 480)
+color = Color(0.9, 0.2, 0.5, 1)
+`;
 
 const SCENE_FILE = { name: UPLOADED_SCENE_NAME, mimeType: 'text/plain', buffer: Buffer.from(UPLOADED_SCENE) };
 const TEXTURE_FILE = {
@@ -203,12 +204,25 @@ function runRepeatedDrop(browser, baseUrl, startFixture) {
   });
 }
 
-/** Runs the three arms in turn, each in its own context: the file input, the drop and the repeated drop. */
+function runHeaderlessUpload(browser, baseUrl, startFixture) {
+  return withStartFixture(browser, baseUrl, startFixture, 'headerless upload', async (page, canvas) => {
+    await page.getByTestId('upload-tscn-input').setInputFiles({
+      name: HEADERLESS_SCENE_NAME,
+      mimeType: 'text/plain',
+      buffer: Buffer.from(HEADERLESS_SCENE),
+    });
+    const upload = await readUploadedScene(page, canvas);
+    const [line] = await page.getByTestId('scene-load-banner').locator('code').allTextContents();
+    return { ...upload, line };
+  });
+}
+
 export async function runUploadScenarios(browser, baseUrl, startFixture) {
   return {
     fileInput: await runFileInputUpload(browser, baseUrl, startFixture),
     drop: await runDropUpload(browser, baseUrl, startFixture),
     repeatedDrop: await runRepeatedDrop(browser, baseUrl, startFixture),
+    headerless: await runHeaderlessUpload(browser, baseUrl, startFixture),
   };
 }
 
@@ -284,8 +298,22 @@ function checkRepeatedDrop(gate, { sceneOnly, panelLeftWhileLoading, filled, dia
   checkDiagnostics(gate, '[repeated drop]', diagnostics, { expectedWarnings: [MISSING_TEXTURE_WARNING] });
 }
 
-export function checkUploadScenarios(gate, { fileInput, drop, repeatedDrop }) {
+function checkHeaderlessUpload(gate, { line, stage, ink, paths, diagnostics }) {
+  const label = '[headerless upload]';
+  const expected = `res://${HEADERLESS_SCENE_NAME}:1 - Parse Error: Unrecognized file type 'node'.`;
+  gate.check(
+    line === expected,
+    `${label} the load banner reads ${JSON.stringify(line)}, expected ${expected}`
+  );
+  checkStage(gate, label, stage, '2d');
+  checkInk(gate, label, ink, INK_FLOOR_2D);
+  checkNodePaths(gate, `${label} the outliner`, ['Root', 'Root/Shape'], paths);
+  checkDiagnostics(gate, label, diagnostics);
+}
+
+export function checkUploadScenarios(gate, { fileInput, drop, repeatedDrop, headerless }) {
   checkFileInputUpload(gate, fileInput);
   checkDropUpload(gate, drop, fileInput);
   checkRepeatedDrop(gate, repeatedDrop, fileInput);
+  checkHeaderlessUpload(gate, headerless);
 }
