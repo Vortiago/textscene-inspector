@@ -139,16 +139,21 @@ export function transformFromNode3DProperties(properties: Node3DProperties): Nod
   return decomposeForR3F(properties.transform);
 }
 
+/** Keep the exact local basis when position changes independently. */
+export function updateMatrixWithBasis(local: Transform3D): UpdateMatrix {
+  return function () {
+    setMatrixFromTransform3D(this.matrix, local).setPosition(this.position);
+    this.matrixWorldNeedsUpdate = true;
+  };
+}
+
 /** A collapsed animated axis still draws its remaining columns. Keep that singular matrix directly. */
 export function placedLocalParts(local?: Transform3D) {
   const parts = decomposeForR3F(local);
   const basis = local && basisOfTransform3D(local);
   if (local && basis && basisDeterminantOf(basis) === 0) {
     parts.scale = basisGetScaleAbs(basis);
-    parts.updateMatrix = function () {
-      setMatrixFromTransform3D(this.matrix, local).setPosition(this.position);
-      this.matrixWorldNeedsUpdate = true;
-    };
+    parts.updateMatrix = updateMatrixWithBasis(local);
   }
   return parts;
 }

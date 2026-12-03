@@ -3,40 +3,16 @@ import { storedTransform3D, type Transform3D } from '../../godot/math/transform3
 import { storedVector3 } from '../../godot/math/real.js';
 import { matrixToTransform3D } from '../nodeTreeTransforms.js';
 import { applyNodeTransform, decomposeForR3F } from '../nodeTransform.js';
-import { declaredPoses } from './poseSnapshot.js';
+import { declaredPoses } from './declaredPose.js';
+import { transformChannels } from './transformChannels.js';
 import { splitTrackName } from './trackTargets.js';
-
-/** Copies the selected action's actual output, including blended tracks sharing a binding. */
-function channels(properties: Set<string>) {
-  const copy: ((from: Object3D, to: Object3D) => void)[] = [];
-  for (const property of ['position', 'scale', 'rotation'] as const) {
-    if (property === 'rotation' && properties.has('.quaternion')) {
-      copy.push((from, to) => to.quaternion.copy(from.quaternion));
-    } else if (property !== 'rotation' && properties.has('.' + property)) {
-      copy.push((from, to) => to[property].copy(from[property]));
-    } else {
-      for (const axis of ['x', 'y', 'z'] as const) {
-        if (properties.has('.' + property + '[' + axis + ']'))
-          copy.push((from, to) => {
-            to[property][axis] = from[property][axis];
-          });
-      }
-    }
-  }
-  return {
-    positionOnly: [...properties].every((property) => property.startsWith('.position')),
-    copy(from: Object3D, to: Object3D) {
-      for (const part of copy) part(from, to);
-    },
-  };
-}
 
 /** Keeps the mixer and drawn locals of targets shared by a carried relay and the selected clip. */
 export function mixerRelayTargets() {
   let scratch: Object3D | undefined;
   type Target = {
     object: Object3D;
-    channels: ReturnType<typeof channels>;
+    channels: ReturnType<typeof transformChannels>;
     clean: Object3D;
     shown?: Object3D;
     sampled: boolean;
@@ -55,8 +31,8 @@ export function mixerRelayTargets() {
     }
     scratch.rotation.order = 'XYZ';
     // An ordinary carried spatial input has no relay writer. Keep its declared signed channels.
-    const declared = spatial && declaredPoses.get(target.object);
-    if (declared) declared(scratch);
+    const declared = declaredPoses.get(target.object);
+    if (declared) declared.file(scratch, spatial ? undefined : local, true);
     else applyNodeTransform(scratch, decomposeForR3F(local));
     scratch.rotation.reorder(target.object.rotation.order);
     target.channels.copy(target.clean, scratch);
@@ -113,7 +89,7 @@ export function mixerRelayTargets() {
               ? last
               : {
                   object,
-                  channels: channels(parts),
+                  channels: transformChannels(parts),
                   clean: new Object3D(),
                   sampled: false,
                   presented: false,
@@ -142,7 +118,11 @@ export function mixerRelayTargets() {
       move();
       for (const target of selected.values()) {
         target.channels.copy(target.object, target.clean);
-        if (target.sampled && target.presented) target.channels.copy(target.shown!, target.object);
+        if (target.sampled && target.presented) {
+          const declared = declaredPoses.get(target.object);
+          if (declared) declared.mixer = target.clean;
+          target.channels.copy(target.shown!, target.object);
+        }
         target.sampled = true;
       }
     },

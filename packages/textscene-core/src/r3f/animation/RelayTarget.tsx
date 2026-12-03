@@ -3,6 +3,7 @@ import type { Group } from 'three';
 import type { TscnNode } from '../../parser/types.js';
 import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d.js';
 import type { RelayLocal } from '../../nodes/shared/remotetransform/remoteTransforms.js';
+import { declaredPoses } from './declaredPose';
 import { relayLocalKey } from '../../nodes/3d/skeleton3d/poseSample.js';
 import { useBoneTransport } from '../contexts/AnimatedBonePosesContext.js';
 import { useSelection } from '../contexts/SelectionContext.js';
@@ -31,7 +32,11 @@ export function RelayTarget({ path, node, children }: { path: string; node: Tscn
             move && !move.correction
               ? move.transform
               : (wroteLocal.current?.release?.(file ?? identityTransform3D()) ?? file);
-          applyPlacedParts(target, placedLocalParts(local));
+          const declared = declaredPoses.get(target);
+          if (declared) {
+            declared.presented = !!(move && !move.correction);
+            declared.file(target, local === file ? undefined : local);
+          } else applyPlacedParts(target, placedLocalParts(local));
         }
       }
       wroteLocal.current = move && !move.correction ? move : null;
