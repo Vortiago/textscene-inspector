@@ -81,6 +81,12 @@ describe('transpileCanvasItem', () => {
     );
   });
 
+  it('binds one placeholder for a texture no caller sets, so two items of a canvas bind the same textures', () => {
+    const [first, second] = [0, 1].map(() => transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad'));
+
+    expect(first.textures.get('sdf_texture')!.value).toBe(second.textures.get('sdf_texture')!.value);
+  });
+
   it("blends as Godot's blend_mix and culls no face, as Godot's canvas pipeline does", () => {
     const { material } = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
 

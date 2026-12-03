@@ -40,6 +40,7 @@ function canvasItem(code: string) {
 const gl = {
   getRenderTarget: () => null,
   getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
+  renderLists: { get: () => ({ transparent: [], sort: () => {} }) },
 } as unknown as THREE.WebGLRenderer;
 
 const SAMPLING = {

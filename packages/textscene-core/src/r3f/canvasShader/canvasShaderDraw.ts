@@ -63,6 +63,8 @@ import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasComma
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
+import type { BatchMember } from './batching/batchMember';
+import { joinBatches } from './batching/canvasBatching';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 
@@ -116,6 +118,8 @@ export interface ItemSampling {
   readonly maps: CanvasMaps;
   readonly textureState: CanvasTextureState;
   readonly sampling: ProjectSampling;
+  /** The Godot material, one object for the items that share it: their rects may draw in one batch. */
+  readonly material?: unknown;
 }
 
 /** What the records and the frame's block read, which an animation may change each frame. */
@@ -194,8 +198,12 @@ export function canvasShaderDraw(
     variants.set(variant, made);
     return made;
   };
+  // Written by `setLighting`, and read by the next record write, which runs before the render.
+  let lighting: ItemLighting | null = null;
+  const join = (member: Omit<BatchMember, 'material' | 'canvas' | 'lighting'>) =>
+    joinBatches(gl, { ...member, material: bound.material ?? item, canvas, lighting: () => lighting });
   const batches = commandRuns(layout).map((run) =>
-    run.kind === 'rect' ? rectBatch(variantOf('quad'), run.commands) : meshBatch(variantOf, run.command)
+    run.kind === 'rect' ? rectBatch(variantOf('quad'), run.commands, join) : meshBatch(variantOf, run.command)
   );
   for (const batch of batches) object.add(batch.object);
   // Written by `setSource`: three writes no taps for a nearest magnification, so the draw holds its copies.
@@ -220,8 +228,6 @@ export function canvasShaderDraw(
   const world = mutableTransform2D();
   // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
   let finalModulate: Rgba | null = null;
-  // Written by `setLighting`, and read by the next record write, which runs before the render.
-  let lighting: ItemLighting | null = null;
   // Written by `writeLights`: the bits of `lighting` in the last listing, rewritten when they change.
   let lights = NO_ITEM_LIGHTS;
   let lightsFrame: CanvasLightsFrame | null = null;
@@ -317,10 +323,14 @@ function commandRuns(commands: readonly CanvasShaderCommand[]): CommandRun[] {
 
 const NOTHING_TO_TAKE_BACK = () => {};
 
-function rectBatch(variant: BoundVariant, layout: readonly RectCommand[]): Batch {
+/** Joins `member` to Godot's batching, and answers the step that takes it out. */
+type JoinBatches = (member: Omit<BatchMember, 'material' | 'canvas' | 'lighting'>) => () => void;
+
+function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: JoinBatches): Batch {
   const count = layout.length;
   const geometry = quadBatchGeometry(Array.from({ length: count }, () => new ArrayBuffer(INSTANCE_BYTES)));
   const object = new THREE.Mesh(geometry, variant.draw.material);
+  const leave = join({ object, draw: variant.draw });
   // Bounded by the layout until the first source, so a clip group reads the rects at once.
   boundByItem(object, layout);
   let regions: readonly CanvasRectCommand[] = [];
@@ -341,7 +351,10 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[]): Batch
       for (let index = 0; index < count; index++) writeBatchWorld(geometry, index, world);
     },
     handOver: () => NOTHING_TO_TAKE_BACK,
-    dispose: () => geometry.dispose(),
+    dispose: () => {
+      leave();
+      geometry.dispose();
+    },
   };
 }
 

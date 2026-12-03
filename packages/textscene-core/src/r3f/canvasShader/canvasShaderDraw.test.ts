@@ -44,6 +44,7 @@ const gl = {
   getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
   getContext: () => context,
   info: { render: { frame: 0 } },
+  renderLists: { get: () => ({ transparent: [], sort: () => {} }) },
 } as unknown as THREE.WebGLRenderer;
 
 const RECT = { x: 0, y: 0, w: 8, h: 4 };

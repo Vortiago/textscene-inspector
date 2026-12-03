@@ -143,6 +143,6 @@ function readsSameLights(written: WrittenBlock, lights: CanvasLightsFrame | null
   );
 }
 
-function sameColors(a: CanvasColors, b: CanvasColors): boolean {
+export function sameColors(a: CanvasColors, b: CanvasColors): boolean {
   return a.usesLinearColors === b.usesLinearColors && rgbaEquals(a.canvasModulate, b.canvasModulate);
 }

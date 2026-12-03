@@ -323,12 +323,27 @@ function textureValue(
 /** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
 function textureNode(declared: string, name: string): TextureNode {
   const type = textureTypeOf(declared);
-  if (type === 'texture3D')
-    return texture3D(new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1)) as TextureNode;
-  if (type === 'texture2DArray')
-    return texture(new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1)) as TextureNode;
-  if (type === 'textureCube') return cubeTexture(new THREE.CubeTexture()) as unknown as TextureNode;
+  if (type === 'texture3D') return texture3D(placeholderOf(type)) as TextureNode;
+  if (type === 'texture2DArray') return texture(placeholderOf(type)) as TextureNode;
+  if (type === 'textureCube')
+    return cubeTexture(placeholderOf(type) as THREE.CubeTexture) as unknown as TextureNode;
   // A following node: a bound copy takes its source's new pixels before each draw.
-  if (type === 'texture2D') return samplerNodeOf('flat', new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  if (type === 'texture2D') return samplerNodeOf('flat', placeholderOf(type));
   throw new Error(`expected a texture type the emitter has a node for, got ${declared} ${name}`);
+}
+
+/** Written only by `placeholderOf`: one texture a type for every program, so unset textures never break a batch. */
+const placeholders = new Map<string, THREE.Texture>();
+
+function placeholderOf(type: string): THREE.Texture {
+  let held = placeholders.get(type);
+  if (!held) placeholders.set(type, (held = newPlaceholder(type)));
+  return held;
+}
+
+function newPlaceholder(type: string): THREE.Texture {
+  if (type === 'texture3D') return new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1);
+  if (type === 'texture2DArray') return new THREE.DataArrayTexture(new Uint8Array(4), 1, 1, 1);
+  if (type === 'textureCube') return new THREE.CubeTexture();
+  return new THREE.DataTexture(new Uint8Array(4), 1, 1);
 }
