@@ -71,7 +71,7 @@ export class ScenePlayback {
     return this.turned.has(livePath);
   }
 
-  /** A play runs at its own speed again (animation_player.cpp:509). */
+  /** A play or a stop runs at its own speed again (animation_player.cpp:509, :802). */
   straighten(livePath: string): void {
     this.turned.delete(livePath);
   }

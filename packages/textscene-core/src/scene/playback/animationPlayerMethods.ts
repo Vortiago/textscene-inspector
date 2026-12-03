@@ -131,6 +131,8 @@ async function play(
   const { length: end } = await timingOf(target, animations.get(animation));
   const playing = { animation, isPlaying: true, keptPose: null, speed, hasCurrent: true };
   const path = nodePath(target);
+  // A view on a return pass runs back, so a play that straightens the turn sets the playhead.
+  const wasTurned = target.playback().isTurned(path);
   target.playback().straighten(path);
   if (before.animation !== animation) {
     target.playback().seek(path, { ...playing, playhead: fromEnd ? end : 0 });
@@ -139,7 +141,7 @@ async function play(
   const position = positionOf(target);
   if (fromEnd && isAtOrBefore(position, 0)) target.playback().seek(path, { ...playing, playhead: end });
   else if (!fromEnd && isAtOrAfter(position, end)) target.playback().seek(path, { ...playing, playhead: 0 });
-  else if (before.isPlaying) target.playback().update(path, { ...before, ...playing });
+  else if (before.isPlaying && !wasTurned) target.playback().update(path, { ...before, ...playing });
   else target.playback().seek(path, { ...playing, playhead: position });
 }
 
@@ -206,6 +208,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     run: async (target, [keepState = false], methodName) => {
       const isPoseKept = boolArgument(keepState, methodName, 1);
       const { animation } = await stateOf(target);
+      target.playback().straighten(nodePath(target));
       target.playback().seek(nodePath(target), {
         animation,
         isPlaying: false,

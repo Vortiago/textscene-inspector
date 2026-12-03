@@ -285,6 +285,26 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     expect(moverOf(rebuilt).position.x).toBeCloseTo(3);
   });
 
+  it('runs the new action on the return pass of a ping-pong the old one drew', async () => {
+    const asPingPong: PlaybackLoopParams['configureAction'] = (action) =>
+      action.setLoop(THREE.LoopPingPong, Infinity);
+    const view = (mixerBox: ReturnType<typeof makeMixer>) => (
+      <Harness
+        playState="playing"
+        transportTime={0}
+        reportTime={() => {}}
+        mixerBox={mixerBox}
+        configureAction={asPingPong}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(makeMixer()));
+    await renderer.advanceFrames(4, 0.3);
+    const rebuilt = makeMixer();
+    await renderer.update(view(rebuilt));
+    await renderer.advanceFrames(1, 0.1);
+    expect(moverOf(rebuilt).position.x).toBeCloseTo(7);
+  });
+
   it('configures the new action as it configured the old one', async () => {
     const configureAction = vi.fn();
     const first = makeMixer();

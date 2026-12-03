@@ -15,6 +15,7 @@ import {
   clipTimeOf,
   isOnReturnPass,
   seekAction,
+  standAt,
   startAction,
   startForwardPass,
   switchLoopForward,
@@ -56,8 +57,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
-  /** Written only by the frame below: the clip time it last drew. */
-  const drawnTimeRef = useRef(0);
+  /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
+  const drawnRef = useRef({ time: 0, isOnReturnPass: false });
 
   const writePose = useWriteMixerPose();
 
@@ -116,19 +117,19 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       case 'ensure-playing': {
         // A call that sets the playhead starts the play from the transport's time.
         if (action && step.resume) {
+          startForwardPass(action);
           if (isPlayheadSet) seekAction(action, transportTime, { timeScale });
-          else startForwardPass(action);
         }
         if (action && !action.isRunning()) {
           startAction(action, { timeScale });
           // The drawn time, not the transport's: a running game's transport holds its last seek.
-          if (mixerRebuilt && !isPlayheadSet && !clipChanged) action.time = drawnTimeRef.current;
+          if (mixerRebuilt && !isPlayheadSet && !clipChanged) standAt(action, drawnRef.current);
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
         update(delta * Math.abs(speedScale));
         if (action) {
-          drawnTimeRef.current = clipTimeOf(action);
-          params.reportTime(drawnTimeRef.current, { isOnReturnPass: isOnReturnPass(action) });
+          drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
+          params.reportTime(drawnRef.current.time, { isOnReturnPass: drawnRef.current.isOnReturnPass });
         }
         break;
       }
@@ -136,7 +137,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         if (action) {
           seekAction(action, transportTime, { timeScale });
           update(0);
-          drawnTimeRef.current = transportTime;
+          drawnRef.current = { time: transportTime, isOnReturnPass: false };
         }
         break;
       }

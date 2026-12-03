@@ -99,6 +99,16 @@ export function switchLoopForward(
   if (isOnReturnPass(action)) restartAt(action, action.time);
 }
 
+/** Stands a started action on the clip time a view drew, on the pass it drew it on. */
+export function standAt(action: AnimationAction, drawn: { time: number; isOnReturnPass: boolean }): void {
+  if (!drawn.isOnReturnPass) {
+    action.time = drawn.time;
+    return;
+  }
+  (action as unknown as CountsPasses)._loopCount = 1;
+  action.time = action.getClip().duration - drawn.time;
+}
+
 /** Forgets the passes the action has run, and stands it on `time` of its first pass. */
 function restartAt(action: AnimationAction, time: number): void {
   action.reset();

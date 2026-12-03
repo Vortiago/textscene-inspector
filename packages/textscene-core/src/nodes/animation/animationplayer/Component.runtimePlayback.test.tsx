@@ -246,6 +246,62 @@ describe('AnimationPlayer in a running game', () => {
     expect(targetX(second)).toBeCloseTo(7, 1);
   });
 
+  it('plays a ping-pong forward again from where a play during its return pass finds it', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(9, 0);
+  });
+
+  it('plays a ping-pong paused on its return pass forward again', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await call(scene, 'pause');
+    await renderer.advanceFrames(1, 0.1);
+    await call(scene, 'play');
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(9, 1);
+  });
+
+  it('keeps a ping-pong on its return pass across a new speed_scale', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await renderer.update(game(scene, { speed_scale: 2 }));
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(6, 1);
+  });
+
+  it('runs a ping-pong on its return pass forward under a negative speed_scale', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await renderer.update(game(scene, { speed_scale: -1 }));
+    await renderer.advanceFrames(1, 0.1);
+    expect(targetX(renderer)).toBeCloseTo(9, 1);
+  });
+
+  it('runs a ping-pong at its own speed again after a stop on its return pass', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await call(scene, 'stop', true);
+    expect(scene.isPlaybackTurned(AP_PATH)).toBe(false);
+  });
+
   it('keeps the pose on stop with keep_state, and plays again from the start', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);
