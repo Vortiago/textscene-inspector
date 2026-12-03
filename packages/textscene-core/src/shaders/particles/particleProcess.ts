@@ -64,6 +64,14 @@ export interface ParticlePush {
   readonly can_emit: boolean;
 }
 
+/** Taken in the clearing step, where every particle is inactive (`particles_storage.cpp:1130,1145`). */
+export function stepFlags(
+  frame: number,
+  takesEmissions: boolean
+): Pick<ParticlePush, 'clear' | 'sub_emitter_mode'> {
+  return { clear: frame === 0, sub_emitter_mode: frame === 0 && takesEmissions };
+}
+
 /** Every call of `emit_subparticle` succeeds while the step reads no answer of it. */
 const UNLIMITED = 0xffffffff;
 

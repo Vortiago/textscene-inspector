@@ -20,7 +20,7 @@ import {
   NO_EMISSIONS,
   type ParticleEmissions,
 } from '../../shaders/particles/particleEmissions';
-import { ParticleProcess, particleRows } from '../../shaders/particles/particleProcess';
+import { ParticleProcess, particleRows, stepFlags } from '../../shaders/particles/particleProcess';
 import type { TranspiledParticles } from '../../shaders/particles/transpileParticles';
 import type { ParameterValue } from '../../shaders/uniforms/transpiledUniform';
 import { inFrameTurn } from './frameBudget';
@@ -121,12 +121,4 @@ export async function settleShaderParticles(
   } finally {
     process.dispose();
   }
-}
-
-/** Taken in the clearing step, where every particle is inactive (`particles_storage.cpp:1130,1145`). */
-export function stepFlags(
-  frame: number,
-  takesEmissions: boolean
-): { clear: boolean; sub_emitter_mode: boolean } {
-  return { clear: frame === 0, sub_emitter_mode: frame === 0 && takesEmissions };
 }
