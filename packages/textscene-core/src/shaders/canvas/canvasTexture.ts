@@ -1,11 +1,21 @@
 import * as THREE from 'three';
 import { clamp, type Rgba } from '../../godot/math/math.js';
 import type { TextureFilterWord } from '../../godot/rendering/materials/textureFilter.js';
-import { defaultTexture } from '../uniforms/defaultTextures.js';
+import { sharedDefaultTexture } from '../uniforms/defaultTextures.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
-import { applySamplerState, GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
+import {
+  applySamplerState,
+  GODOT_SAMPLING,
+  samplingKey,
+  type ProjectSampling,
+} from '../uniforms/samplerState.js';
 import type { SamplerSettings } from '../uniforms/samplerTextures.js';
-import { SharedCopies, TextureCopies } from '../uniforms/textureCopies.js';
+import {
+  releaseShared,
+  sharedCopiesOf,
+  type SharedCopies,
+  TextureCopies,
+} from '../uniforms/textureCopies.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 
 /** A texture's `texpixel_size`: one over its size in texels. */
@@ -126,14 +136,15 @@ export class CanvasTextureBinding {
   private readonly copies = new Map<string, TextureCopies>();
   /** Written only by `bind`: the textures the batch samples now. */
   private bound: readonly THREE.Texture[] = [];
-  private readonly white = defaultTexture('flat', 'white');
-  private readonly normal = defaultTexture('flat', 'normal');
+  private readonly white = sharedDefaultTexture('flat', 'white');
+  private readonly normal = sharedDefaultTexture('flat', 'normal');
 
   /** Written only by `bind`: the light atlas the binding holds a shared copy of, and that copy's state. */
   private atlas: {
     readonly source: THREE.Texture;
     readonly key: string;
     readonly copies: SharedCopies;
+    readonly copy: THREE.Texture;
   } | null = null;
 
   constructor(
@@ -177,36 +188,38 @@ export class CanvasTextureBinding {
     return this.bound;
   }
 
-  /** Frees the copies and the default textures it binds. */
+  /** Lets go of the copies it binds. */
   dispose(): void {
     this.releaseLightAtlas();
     for (const copies of this.copies.values()) copies.release([]);
-    this.white.dispose();
-    this.normal.dispose();
   }
 
   private copiesOf(state: CanvasTextureState): TextureCopies {
     const key = stateKey(state);
     const held = this.copies.get(key);
     if (held) return held;
-    const copies = new TextureCopies(stateConfiguration(state, this.sampling));
+    const copies = new TextureCopies(
+      copiesKey(this.sampling, state),
+      stateConfiguration(state, this.sampling)
+    );
     this.copies.set(key, copies);
     return copies;
   }
 
   /** The new copy is held before the old one goes, so a copy bound again never drops to no holder. */
   private bindLightAtlas(source: THREE.Texture, state: CanvasTextureState): THREE.Texture {
-    const key = sharedAtlasKey(this.sampling, state);
-    const copies = sharedAtlasCopiesOf(key, this.sampling, state);
+    const key = copiesKey(this.sampling, state);
+    if (this.atlas?.source === source && this.atlas.key === key) return this.atlas.copy;
+    const copies = sharedCopiesOf(key, stateConfiguration(state, this.sampling));
     const copy = copies.hold(source);
     this.releaseLightAtlas();
-    this.atlas = { source, key, copies };
+    this.atlas = { source, key, copies, copy };
     this.setTexture('atlas_texture', copy);
     return copy;
   }
 
   private releaseLightAtlas(): void {
-    if (this.atlas?.copies.release(this.atlas.source)) sharedAtlasCopies.delete(this.atlas.key);
+    if (this.atlas) releaseShared(this.atlas.key, this.atlas.copies, this.atlas.source);
     this.atlas = null;
   }
 
@@ -233,19 +246,6 @@ function stateConfiguration(
   };
 }
 
-/** Written by `sharedAtlasCopiesOf`, and cleared of a key by the release that frees its last copy. */
-const sharedAtlasCopies = new Map<string, SharedCopies>();
-
-// By value, not by object: each translator builds its own equal sampling.
-const sharedAtlasKey = (sampling: ProjectSampling, state: CanvasTextureState) =>
-  `${sampling.anisotropicFilteringLevel} ${sampling.useNearestMipmapFilter} ${stateKey(state)}`;
-
-function sharedAtlasCopiesOf(
-  key: string,
-  sampling: ProjectSampling,
-  state: CanvasTextureState
-): SharedCopies {
-  let copies = sharedAtlasCopies.get(key);
-  if (!copies) sharedAtlasCopies.set(key, (copies = new SharedCopies(stateConfiguration(state, sampling))));
-  return copies;
-}
+/** What a copy read through `state`'s sampler is shared by: every binding of one key binds one copy. */
+const copiesKey = (sampling: ProjectSampling, state: CanvasTextureState) =>
+  `canvas ${samplingKey(sampling)} ${stateKey(state)}`;

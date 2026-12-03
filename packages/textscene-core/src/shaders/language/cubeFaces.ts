@@ -44,9 +44,9 @@ export function cubeFaceOf(direction: Node): CubeFace {
   return { axis: axis as unknown as Node, sAxis, tAxis, st, index };
 }
 
-/** The bilinear footprint of `st` on `face` of `size` texels: its corner texel, its weights, its centres. */
-export function footprintOf(face: CubeFace, size: Node) {
-  const at = TSL.sub(TSL.mul(untyped(face.st), untyped(size)), 0.5);
+/** The bilinear footprint of `st` on a face of `size` texels: its corner texel, its weights, its centres. */
+export function footprintOf(st: Node, size: Node) {
+  const at = TSL.sub(TSL.mul(untyped(st), untyped(size)), 0.5);
   const corner = TSL.floor(at);
   return {
     corner: corner as unknown as Node,

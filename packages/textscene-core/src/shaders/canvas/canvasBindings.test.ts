@@ -3,7 +3,6 @@ import type { UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import { TRANSFORM2D_IDENTITY } from '../../godot/math/transform2d.js';
 import {
-  bindCanvasData,
   type CanvasFrame,
   canvasDataBlock,
   transformInViewportInto,
@@ -149,24 +148,6 @@ describe('writeCanvasData', () => {
       canvasModulation,
     ]);
     expect(through(block.canvasTransform, 3, 5)).toEqual([3, 5]);
-  });
-});
-
-describe('bindCanvasData', () => {
-  it('binds one block to the draws of two items, so one write reaches both', () => {
-    const block = canvasDataBlock();
-    const draws = [1, 2].map(() => transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad'));
-    for (const draw of draws) bindCanvasData(draw, block);
-
-    writeCanvasData(block, FRAME);
-
-    const transforms = draws.map(
-      (draw) => (draw.uniforms.get('canvas_data.canvas_transform') as UniformNode<unknown>).value
-    );
-    expect(transforms.map((matrix) => through(matrix, 3, 5))).toEqual([
-      [16, 6],
-      [16, 6],
-    ]);
   });
 });
 

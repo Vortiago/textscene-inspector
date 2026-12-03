@@ -54,6 +54,9 @@ export function textureKindOf(sampler: ValueType): TextureKind {
   return 'flat';
 }
 
+/** A depth-compare sampler, which a colour read cannot stand in for. */
+export const isShadowSampler = (sampler: ValueType): boolean => sampler.endsWith('Shadow');
+
 /** The type of `lanes` lanes of `scalar`: `float` for one, `vec3` for three. */
 export function vectorType(scalar: ScalarKind, lanes: number): ValueType {
   return lanes === 1 ? scalar : `${VECTOR_PREFIX[scalar]}${lanes}`;

@@ -8,6 +8,11 @@ const nearest = (copy: Texture) => {
   copy.flipY = false;
 };
 
+let keys = 0;
+
+/** Copies of a key no other test holds, so each test runs alone. */
+const ownCopies = () => new TextureCopies(`test ${++keys}`, nearest);
+
 const disposals = (texture: Texture) => {
   const count = { value: 0 };
   texture.addEventListener('dispose', () => count.value++);
@@ -18,7 +23,7 @@ describe('TextureCopies', () => {
   // three keeps one upload version per `Source` (`WebGLTextures.js:976`), so a shared one skips an upload.
   it('gives a copy a source of its own over the same image', () => {
     const source = imageTexture();
-    const copy = new TextureCopies(nearest).copyOf(source);
+    const copy = ownCopies().copyOf(source);
     expect([copy.source === source.source, copy.image === source.image]).toEqual([false, true]);
   });
 
@@ -27,22 +32,22 @@ describe('TextureCopies', () => {
     shared.clone = () => shared as never;
     shared.flipY = true;
     const source = shared.source;
-    const copy = new TextureCopies(nearest).copyOf(shared);
+    const copy = ownCopies().copyOf(shared);
     expect([copy === shared, shared.source === source, shared.flipY]).toEqual([false, true, true]);
   });
 
   it('keeps one copy while the material texture stays the same', () => {
-    const copies = new TextureCopies(nearest);
+    const copies = ownCopies();
     const source = imageTexture();
     expect(copies.copyOf(source)).toBe(copies.copyOf(source));
   });
 
   it('gives the copy the sampler state of the binding', () => {
-    expect(new TextureCopies(nearest).copyOf(imageTexture()).flipY).toBe(false);
+    expect(ownCopies().copyOf(imageTexture()).flipY).toBe(false);
   });
 
   it('frees each copy that no node binds any more', () => {
-    const copies = new TextureCopies(nearest);
+    const copies = ownCopies();
     const [replaced, kept] = [copies.copyOf(imageTexture()), copies.copyOf(imageTexture())];
     const [replacedDisposals, keptDisposals] = [disposals(replaced), disposals(kept)];
     copies.release([kept]);
@@ -50,7 +55,7 @@ describe('TextureCopies', () => {
   });
 
   it('makes a new copy of a texture after its copy is freed', () => {
-    const copies = new TextureCopies(nearest);
+    const copies = ownCopies();
     const source = imageTexture();
     const first = copies.copyOf(source);
     copies.release([]);
@@ -59,9 +64,39 @@ describe('TextureCopies', () => {
 
   it('frees the copy when the material texture is disposed', () => {
     const source = imageTexture();
-    const copyDisposals = disposals(new TextureCopies(nearest).copyOf(source));
+    const copyDisposals = disposals(ownCopies().copyOf(source));
     source.dispose();
     expect(copyDisposals.value).toBe(1);
+  });
+
+  it('hands the holders of one key one copy, and the holders of another key their own', () => {
+    const source = imageTexture();
+    const [first, second] = [new TextureCopies('shared', nearest), new TextureCopies('shared', nearest)];
+    expect([
+      first.copyOf(source) === second.copyOf(source),
+      ownCopies().copyOf(source) === first.copyOf(source),
+    ]).toEqual([true, false]);
+  });
+
+  it('keeps a shared copy while another holder binds it', () => {
+    const source = imageTexture();
+    const [first, second] = [new TextureCopies('kept', nearest), new TextureCopies('kept', nearest)];
+    const count = disposals(first.copyOf(source));
+    second.copyOf(source);
+    first.release([]);
+    const whileHeld = count.value;
+    second.release([]);
+    expect([whileHeld, count.value]).toEqual([0, 1]);
+  });
+
+  it('shares a copy with a holder of its key made after the key held nothing', () => {
+    const source = imageTexture();
+    const first = new TextureCopies('drained', nearest);
+    first.copyOf(source);
+    first.release([]);
+    const second = new TextureCopies('drained', nearest);
+
+    expect(first.copyOf(source)).toBe(second.copyOf(source));
   });
 
   it('binds the host copy of a render target and releases it once no node binds it', () => {
@@ -71,7 +106,7 @@ describe('TextureCopies', () => {
       configure(host);
       return { copy: host, release: () => releases++ };
     });
-    const copies = new TextureCopies(nearest);
+    const copies = ownCopies();
     const copy = copies.copyOf(new WebGLRenderTarget(2, 2).texture);
     copies.release([]);
     installTargetCopies(() => null);
@@ -130,7 +165,7 @@ describe('SharedCopies', () => {
 describe('followSource', () => {
   it('updates the copy once after each update of the material texture', () => {
     const source = imageTexture();
-    const copy = new TextureCopies(nearest).copyOf(source);
+    const copy = ownCopies().copyOf(source);
     const before = copy.version;
     source.needsUpdate = true;
     followSource(copy);
@@ -140,7 +175,7 @@ describe('followSource', () => {
 
   it('reads the image and the levels the material texture holds after the update', () => {
     const source = imageTexture();
-    const copy = new TextureCopies(nearest).copyOf(source);
+    const copy = ownCopies().copyOf(source);
     source.image = { data: new Uint8Array(4), width: 1, height: 1 };
     source.mipmaps = [{ data: new Uint8Array(4), width: 1, height: 1 }];
     source.needsUpdate = true;
@@ -150,7 +185,7 @@ describe('followSource', () => {
 
   it("drops the copy's storage when the material texture changes size: three allocates it once", () => {
     const source = imageTexture();
-    const copy = new TextureCopies(nearest).copyOf(source);
+    const copy = ownCopies().copyOf(source);
     const count = disposals(copy);
     source.image = { data: new Uint8Array(64), width: 4, height: 4 };
     source.needsUpdate = true;
@@ -160,7 +195,7 @@ describe('followSource', () => {
 
   it("keeps the copy's storage for new pixels of the same size", () => {
     const source = imageTexture();
-    const copy = new TextureCopies(nearest).copyOf(source);
+    const copy = ownCopies().copyOf(source);
     const count = disposals(copy);
     source.image = { data: new Uint8Array(16), width: 2, height: 2 };
     source.needsUpdate = true;

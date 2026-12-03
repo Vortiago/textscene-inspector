@@ -97,6 +97,27 @@ describe('CanvasTextureBinding', () => {
     expect([texture('color_texture').magFilter, isFreed]).toEqual([THREE.LinearFilter, true]);
   });
 
+  it('shares one copy of a texture between the bindings of one sampler state', () => {
+    const [first, second] = [bound(), bound()];
+    const source = texture8x4();
+
+    first.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+    second.binding.bind(source, GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(first.texture('color_texture')).toBe(second.texture('color_texture'));
+  });
+
+  it("shares Godot's default normal and specular textures between bindings", () => {
+    const [first, second] = [bound(), bound()];
+
+    first.binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE);
+    second.binding.bind(texture8x4(), GODOT_CANVAS_TEXTURE_STATE);
+
+    expect(
+      ['normal_texture', 'specular_texture'].map((name) => first.texture(name) === second.texture(name))
+    ).toEqual([true, true]);
+  });
+
   it('brings the bound copy up to date with its source before a draw', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     const source = texture8x4();

@@ -158,6 +158,8 @@ export const LIGHTING_2D_SCENES = [
   { name: 'pointlight2d-gradient-no-gradient', file: 'unit-pointlight2d-gradient-no-gradient.tscn', mode: '2d' },
   // The lit template: ADD and SUB rows scaled by alpha, over plain, normal-mapped and specular sprites.
   { name: 'pointlight2d-color-alpha-translated', file: 'unit-pointlight2d-color-alpha.tscn', canvasItem: 'translated' },
+  // The one variable: a light that is hidden, or under a hidden node, lights nothing (light_2d.cpp:59).
+  { name: 'pointlight2d-hidden-translated', file: 'unit-pointlight2d-hidden.tscn', canvasItem: 'translated' },
   // The lit template: each item's first 15 positional lights, as Godot's loop takes them.
   {
     name: 'pointlight2d-item-light-cap-translated',

@@ -19,6 +19,7 @@ import type { TemplateShadows } from './templateShadows.js';
 import { decalAtlasRect, holdDecalTexture, releaseDecalTexture } from '../../nodes/3d/decal/decalAtlas.js';
 import { onScreenInto, type CanvasLightView, type TargetView } from '../canvasShader/targetView.js';
 import { canvasTransformInto } from '../node2dTransform.js';
+import { visibleInTree } from '../visibleInTree.js';
 import type { DirectionalLightTerm, LightTerm, PointLightTerm } from './CanvasLight2D.js';
 import type { CanvasLightDeclaration } from './itemLightList.js';
 import type { Quad2 } from './shadowCasterEdges.js';
@@ -92,7 +93,7 @@ class LightTermRow implements OwnedLightRow {
 
   listedRow(view: CanvasLightView, shadow: LightShadowRow | null): CanvasLightRow | null {
     const { origin, term } = this;
-    if (!origin) return null;
+    if (!isLit(origin)) return null;
     onScreenInto(this.onScreen, view, origin);
     if (term.kind === 'point' && !this.meetsViewport(term, view)) return null;
     this.writeKey(origin, term, view);
@@ -108,7 +109,7 @@ class LightTermRow implements OwnedLightRow {
 
   shadowedLight(view: TargetView): ShadowedLight | null {
     const { origin, term } = this;
-    if (!origin || !term.shadow.enabled) return null;
+    if (!isLit(origin) || !term.shadow.enabled) return null;
     const onScreen = { ...onScreenInto(this.onScreen, view, origin) };
     if (term.kind === 'directional')
       return { kind: 'directional', onScreen: { ...onScreen, tx: 0, ty: 0 }, term };
@@ -226,4 +227,9 @@ export function useLightRowSource(term: LightTerm): OwnedLightRow {
     return () => releaseDecalTexture(cookie);
   }, [cookie]);
   return source.current;
+}
+
+/** Whether a light at `origin` lights: mounted, and visible in the tree (light_2d.cpp:59). */
+function isLit(origin: THREE.Object3D | null): origin is THREE.Object3D {
+  return origin !== null && visibleInTree(origin);
 }

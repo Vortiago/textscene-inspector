@@ -244,9 +244,6 @@ const ATTRIBUTES_BINDINGS: readonly Binding<AttributesParams>[] = [
   },
 ];
 
-/** The uniform every attributes vertex stage reads, so its object update runs before each draw. */
-const DRAW_HOOK = 'params.world_x';
-
 /** The `userData` key of an object's constants: `Object3D.copy` copies it, so a clone draws as its source. */
 const CONSTANTS_KEY = 'attributesConstants';
 
@@ -289,15 +286,10 @@ export function attributesObject(
 /** Writes each object's push constants and instances before it draws: a mesh is a batch of its own. */
 function writeEachDraw(draw: CanvasDraw): void {
   if (hookedDraws.has(draw)) return;
-  const hook = draw.uniforms.get(DRAW_HOOK);
-  if (!hook || !('onObjectUpdate' in hook))
-    throw new Error(
-      `expected an attributes draw to read the uniform ${DRAW_HOOK}, found ${hook ? 'an array' : 'none'}`
-    );
   hookedDraws.add(draw);
   const params = newParams();
   const batchFlags = draw.uniforms.get(BATCH_FLAGS);
-  hook.onObjectUpdate(({ object }) => {
+  draw.drawHooks.add(({ object }) => {
     const textureFlags = batchFlags && 'value' in batchFlags ? (batchFlags.value as number) : 0;
     setParams(params, constantsOf(object!), textureFlags);
     writeBindings(ATTRIBUTES_BINDINGS, draw.uniforms, params);
