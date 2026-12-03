@@ -191,7 +191,7 @@ export function fileFloatArgument(raw: string | undefined): number | undefined {
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
-export function stringLiteralToFloat(literal: string): number {
+function stringLiteralToFloat(literal: string): number {
   const token = new Tokens(literal).next();
   return token.kind === 'string' ? stringToFloat(token.text) : 0;
 }
