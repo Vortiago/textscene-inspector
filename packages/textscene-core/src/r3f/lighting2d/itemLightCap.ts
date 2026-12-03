@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { computeWorldBoundingBox } from '../bounds.js';
+import { visibleInTree } from '../visibleInTree.js';
 import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
@@ -100,6 +101,9 @@ const REACH_ROLES = new Set<PassMesh['role']>(['lit', 'unshadowed']);
 /** Scratch for `worldRect`, read back into a `Rect2` before the next item writes it. */
 const box = new THREE.Box3();
 
+/** Godot enables a light only while visible in the tree (light_2d.cpp:59). The pass hides the quad itself. */
+const isLightShown = (quad: THREE.Object3D) => quad.parent === null || visibleInTree(quad.parent);
+
 /** A `Box3` as a `Rect2`. An empty box gives an inverted rect, which meets none. */
 function boxRect({ min, max }: THREE.Box3): Rect2 {
   return { x: min.x, y: min.y, w: max.x - min.x, h: max.y - min.y };
@@ -124,7 +128,7 @@ function worldRect(object: THREE.Object3D | null): Rect2 {
 function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): Map<number, Rect2> {
   const boxes = new Map<number, THREE.Box3>();
   for (const { mesh, ordinal, role } of passMeshes) {
-    if (!REACH_ROLES.has(role)) continue;
+    if (!REACH_ROLES.has(role) || !isLightShown(mesh)) continue;
     const quad = computeWorldBoundingBox(mesh);
     const previous = boxes.get(ordinal);
     boxes.set(ordinal, previous ? previous.union(quad) : quad);

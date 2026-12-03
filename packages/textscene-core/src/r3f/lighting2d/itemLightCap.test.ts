@@ -310,6 +310,18 @@ describe("capItemLights's list for the canvas template", () => {
     expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
   });
 
+  it('hands no light under a hidden node, as Godot disables it (light_2d.cpp:59)', () => {
+    const lit = item();
+    const quads = litQuads(3);
+    const hidden = new THREE.Object3D();
+    hidden.visible = false;
+    hidden.add([...quads][0]!.mesh);
+
+    step(lights(3), [lit], quads);
+
+    expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
+  });
+
   it('measures no item a template draw does not read while 15 or fewer lights reach its placement', () => {
     const classic = { ...item(), readsGodotLights: () => false };
     step(lights(3), [classic], litQuads(3));
