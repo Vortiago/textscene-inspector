@@ -16,6 +16,7 @@ import {
   stringToFloat,
 } from '../string/string.js';
 import { boolLiteralAsNumber, scalarSlotValue } from './variantBool.js';
+import { Tokens } from './tokens.js';
 
 const WS = '\\s*';
 
@@ -169,11 +170,19 @@ export type NumberEntry = readonly [key: number | string, value: number];
 /** The text of a string literal, less the `&` or `@` sigil of a StringName. */
 const stringContent = (literal: string): string => literalText(literal.replace(/^@/, ''));
 
+/** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
+export function stringLiteralToFloat(literal: string): number {
+  const token = new Tokens(literal).next();
+  return token.kind === 'string' ? stringToFloat(token.text) : 0;
+}
+
 /** `Variant::operator double` (`variant.h:380-396`): nil, bool, int, float and string convert, any other type is 0. */
 function variantAsDouble(raw: string): number {
   const text = raw.trim();
   if (isNilLiteral(text)) return 0;
-  if (JACKETED_STRING_RE.test(text)) return stringToFloat(stringContent(text));
+  if (JACKETED_STRING_RE.test(text)) {
+    return text.startsWith('"') ? stringLiteralToFloat(text) : stringToFloat(stringContent(text));
+  }
   return scalarSlotValue(text) ?? 0;
 }
 
