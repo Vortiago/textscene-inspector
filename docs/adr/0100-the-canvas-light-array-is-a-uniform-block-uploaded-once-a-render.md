@@ -27,3 +27,4 @@ Godot's RD canvas batches the instances of several items in one draw, so each in
 - The light count follows the context, so the program key holds it.
 - A lit rect draw binds one more uniform block, which takes one of the 12 a fragment stage may read and uploads only when the item's lights change.
 - On a context whose uniform block holds less than 32 KiB, a render takes fewer lights than Godot's 256. The lights past them draw nothing.
+- On lavapipe with one thread, the translated dungeon at 1275x856 draws in a median 669 ms against Godot's 638 ms. WebGL 2 has no `textureGather`, so each shadow tap of `texture_shadow` (`canvas.glsl:392-397`) takes two `textureLod` fetches where Godot takes one gather. With one fetch a tap, the draw takes 606 to 635 ms. WebGPU (#1788) removes this cost.
