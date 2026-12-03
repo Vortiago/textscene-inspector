@@ -10,7 +10,7 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { measureText } from '../../../../r3f/controls/native/text/measurer';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { CheckBoxProperties } from './types';
 import {
   checkBoxCheckColor,

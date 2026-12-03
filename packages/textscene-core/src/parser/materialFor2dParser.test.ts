@@ -1,7 +1,7 @@
 /** The `get_material_for_2d` fields Label3D and Sprite3D both store, parsed once for both. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseMaterialFor2dFields } from './materialFor2dParser';
 import { AlphaCutMode } from '../godot/rendering/materials/alphaCut';
 import { TextureFilter } from '../godot/rendering/materials/textureFilter';

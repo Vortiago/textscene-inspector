@@ -6,7 +6,7 @@
 
 import { variantTupleRegex, parseGodotFloat, allFinite } from '../../../godot/variant/number.js';
 import { storedInt } from '../../../godot/variant/intSlots.js';
-import { info } from '../../../logger';
+import { info } from '@textscene/utils/logger';
 
 /** One keyframe's decoded value: a composite's components, a scalar, or a flag. */
 export type GodotKeyframeValue = number[] | number | boolean;

@@ -18,6 +18,7 @@ function sceneWithCurrentCameras(cameras3D: CurrentCameraPaths, cameras2D: Curre
     parse: () => NO_PARSE,
     getNodeOrNull: () => null,
     observe: subscribe,
+    revision: () => 0,
     currentCamera3D: (viewport: string | null) => cameras3D.get(viewport) ?? null,
     currentCamera2D: (viewport: string | null) => cameras2D.get(viewport) ?? null,
   } as Partial<Scene> as Scene;

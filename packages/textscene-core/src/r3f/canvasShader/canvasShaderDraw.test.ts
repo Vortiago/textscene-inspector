@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from '../../shaders/canvas/canvasTexture';
 import { canvasInstances } from '../../shaders/canvas/canvasMultiMesh';

@@ -20,7 +20,7 @@ import { seedGlbInstance } from '../../../resources/testing/seedGlbInstance';
 import { settleLoads } from '../../testing/settleLoads';
 import { lineOpacities } from '../../testing/GizmoScene';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../../nodes/physics/shared/debugColor';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { INSTANTIABLE_SCENE } from '../../../parser/sceneDefaults.testkit';
 
 import '../../nodes/index';

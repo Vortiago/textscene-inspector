@@ -11,8 +11,10 @@ import { entryPointsOf, testOnlyExports } from './testOnlyExports.mjs';
 
 const CORE = resolve(REPO_ROOT, 'packages/textscene-core');
 
-/** Every place outside core that imports it: the apps, the dev kit and the scripts. */
-const OUTSIDE_CORE = ['apps', 'packages/textscene-dev-kit', 'scripts'].map((dir) => resolve(REPO_ROOT, dir));
+/** Every place outside core that imports it: the apps, the dev kit, the previewer and the scripts. */
+const OUTSIDE_CORE = ['apps', 'packages/textscene-dev-kit', 'packages/textscene-previewer', 'scripts'].map(
+  (dir) => resolve(REPO_ROOT, dir)
+);
 
 /** The value exports kept although only tests import them, each with the reason a test needs it. */
 export const KEPT_TEST_ONLY_EXPORTS = [

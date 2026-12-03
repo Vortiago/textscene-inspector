@@ -5,7 +5,7 @@ import { nodeRegistry } from '../../../core/NodeRegistry';
 import { nodeComponentRegistry } from '../../../r3f/NodeComponentRegistry';
 import { TscnParser } from '../../../parser/TscnParser';
 import { readFixture } from '../../../linter/testing/fixtureCheck';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { Skeleton2D } from './Component';
 import { parseSkeleton2D } from './parser';
 import './index';

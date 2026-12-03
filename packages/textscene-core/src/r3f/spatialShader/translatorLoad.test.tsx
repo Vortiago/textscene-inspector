@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { TscnInternalResource } from '../../parser/types';
 import type { ScopedReference } from '../../resources/reading';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';

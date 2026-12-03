@@ -3,7 +3,7 @@
  * expectations are hand-computed from the TileSet::map_to_local switch (tile_set.cpp).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { mapToLocalPx } from './tilePlacement';
 import type { TileGrid } from './types';
 import { TileShape } from '../../godot/scene/tileSet';

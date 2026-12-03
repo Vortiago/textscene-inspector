@@ -21,7 +21,7 @@ import type { RootScale } from '../types';
 import { parseUnwrapCache, type UnwrapCacheEntry } from './unwrapCache';
 import { unwrapInput, type UnwrapPlacement } from './unwrapInput';
 import { rebuildSurfaces } from './rebuild';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 
 /** What the asset's import says about its lightmap UV2. */
 export interface LightmapUvImport {

@@ -1,4 +1,4 @@
-import { warn } from '../../../logger.js';
+import { warn } from '@textscene/utils/logger';
 import { stripToTriangles } from '../../../godot/math/triangulate.js';
 import type { TscnInternalResource } from '../../../parser/types.js';
 import { materialPathInFile } from '../../materials/materialPathInFile.js';

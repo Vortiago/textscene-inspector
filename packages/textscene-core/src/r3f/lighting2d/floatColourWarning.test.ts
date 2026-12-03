@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { warnWithoutFloatColour } from './floatColourWarning.js';
 
 const renderer = (drawsFloatColour: boolean) =>

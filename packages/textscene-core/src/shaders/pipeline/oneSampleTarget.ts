@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { perObject } from './perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 type GlContext = WebGLRenderingContext | WebGL2RenderingContext;
 

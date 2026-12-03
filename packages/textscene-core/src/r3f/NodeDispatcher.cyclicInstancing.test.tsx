@@ -10,7 +10,7 @@ import { NodeDispatcher } from './NodeDispatcher';
 import { SceneStack } from './testing/SceneStack';
 import { groupNames, magentaCount } from './testing/failedLoadPlaceholders';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
-import { setLogAdapter, type LogAdapter } from '../logger';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 
 import './nodes/index';
 // The Instance root merge parses a sub-scene root with the Node parser when its type has none.

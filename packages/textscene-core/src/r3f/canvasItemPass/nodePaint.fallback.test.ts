@@ -4,7 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TscnNode } from '../../parser/types';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { installDetachedPaint, installedDetachedPaint, type DetachedPaint } from './detachedPaintSlot';
 import { detachedPaint, IN_TREE_ORDER } from './nodePaint';
 

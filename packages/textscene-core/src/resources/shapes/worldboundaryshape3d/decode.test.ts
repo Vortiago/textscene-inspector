@@ -1,7 +1,7 @@
 /** Tests for the WorldBoundaryShape3D decode: the canonical parsePlane contract. */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { decodeWorldBoundaryShape3D } from './decode';
 
 const DEFAULT_PLANE = { normal: { x: 0, y: 1, z: 0 }, d: 0 };

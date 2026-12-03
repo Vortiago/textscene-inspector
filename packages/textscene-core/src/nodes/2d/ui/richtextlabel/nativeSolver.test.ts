@@ -19,7 +19,7 @@ import {
 import { OPEN_SANS_FONT_METRICS } from '../../../../r3f/controls/native/text/openSansFontMetrics';
 import type { FontResource } from '../../../../resources/fonts/font/types';
 import type { ThemeResource } from '../../../../resources/styles/theme/types';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import * as resolveNodeFontMetricsModule from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import type { RichTextLabelProperties } from './types';
 import {

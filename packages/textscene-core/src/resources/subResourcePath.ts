@@ -7,7 +7,7 @@
  */
 
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
-import { warn } from '../logger.js';
+import { warn } from '@textscene/utils/logger';
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { findSubResource, parseResourceReference } from './SubResourceResolver.js';
 

@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { heading } from '../../../../parser/testing/parserKit';
 import { parseBoneAttachment3D } from './parser';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 
 describe('parseBoneAttachment3D', () => {
   it('parses the base transform and name (happy path)', () => {

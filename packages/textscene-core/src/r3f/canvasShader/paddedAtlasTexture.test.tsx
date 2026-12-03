@@ -11,7 +11,7 @@ import { ResourceLoader } from '../../resources/ResourceLoader';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { inThreadJobRunner } from '../../workers/WorkerJobRunner';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
-import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import { useRuntimeAtlasTexture, type RuntimeAtlas } from './paddedAtlasTexture';
 
 const SOURCE: AtlasSourceModel = {

@@ -15,7 +15,7 @@ vi.mock('@react-three/fiber', async (importOriginal) => ({
 vi.mock('../../viewStatus/CanvasViewReport', () => ({ CanvasViewReport: () => null }));
 vi.mock('../../world2D/World2DContents', async () => {
   const { useSyncExternalStore } = await import('react');
-  type Source = import('../../../utils/externalStore').ExternalStore<
+  type Source = import('@textscene/utils/externalStore').ExternalStore<
     import('../../world2D/stageView').StageView
   >;
   function ViewReader({ view }: { view: Source }) {
@@ -57,15 +57,11 @@ import { Canvas2DStage } from './Canvas2DStage';
 import { createEditorCameras, type EditorCameras } from '../editorCamera/editorCameras';
 import { EditorCamerasProvider } from '../editorCamera/EditorCamerasContext';
 import { variant } from '../../../scene/variant';
-import { FIT_ON_OPEN_2D_STORAGE_KEY } from '../../world2D/viewport2d';
 import type { TscnNode } from '../../../parser/types';
 
 /** happy-dom reports a zero-sized rect, and `fit()` returns early on one. */
 afterEach(() => {
   vi.restoreAllMocks();
-  // Read once at mount, so a leaked value silently changes the next test's
-  // opening view.
-  window.localStorage.removeItem(FIT_ON_OPEN_2D_STORAGE_KEY);
   projectViewport.size = { width: 1152, height: 648 };
 });
 
@@ -84,6 +80,13 @@ function renderStage(nodes: TscnNode[] = []) {
   // class-name query brittle.
   const frame = screen.getByText('1152 × 648').parentElement as HTMLElement;
   return { ...utils, stage, frame };
+}
+
+/** Mounted before layout, so the fit finds no area: zoom 1, the world origin at the stage origin. */
+function renderUnfitted(width: number, height: number) {
+  const rendered = renderStage();
+  sizeEveryElement(width, height);
+  return rendered;
 }
 
 function zoomLabel(): string {
@@ -229,11 +232,8 @@ describe('<Canvas2DStage>', () => {
   });
 
   it('anchors wheel zoom to the cursor: what is under it stays under it', () => {
-    // Opening pinned (fit off) so the arithmetic is about the anchor alone:
-    // world origin at the stage origin, one canvas pixel per screen pixel.
-    window.localStorage.setItem(FIT_ON_OPEN_2D_STORAGE_KEY, 'false');
-    sizeEveryElement(800, 600);
-    const { stage, frame } = renderStage();
+    // Unfitted, so the arithmetic is about the anchor alone: one canvas pixel per screen pixel.
+    const { stage, frame } = renderUnfitted(800, 600);
     expect(frame.style.transform).toBe('translate(0px, 0px) scale(1)');
 
     // The stage origin is already the frame origin, so it is a fixed point:
@@ -316,9 +316,7 @@ describe('<Canvas2DStage>', () => {
     // Both fingers slide 200px left, and between the two per-pointer moves the
     // span reads 300px instead of 100px. Accumulated, that 3x clamps at
     // ZOOM_MAX = 4, and the 1/3 back leaves the stage at 133%.
-    window.localStorage.setItem(FIT_ON_OPEN_2D_STORAGE_KEY, 'false');
-    sizeEveryElement(800, 600);
-    const { stage } = renderStage();
+    const { stage } = renderUnfitted(800, 600);
     wheelAt(stage, { deltaY: -400 });
     wheelAt(stage, { deltaY: -400 });
     const before = zoomLabel();
@@ -456,13 +454,13 @@ describe('<Canvas2DStage>', () => {
   });
 
   it('gives the view centre as the editor camera’s position, and its magnification as zoom', async () => {
-    window.localStorage.setItem(FIT_ON_OPEN_2D_STORAGE_KEY, 'false');
-    sizeEveryElement(800, 600);
+    // Sized after the mount, so the view stays unfitted at zoom 1 on the origin.
     render(
       <ViewCameras>
         <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
       </ViewCameras>
     );
+    sizeEveryElement(800, 600);
     const camera = cameras.of('2D')!;
 
     expect(await camera.get('position')).toMatchObject({ text: 'Vector2(400, 300)' });
@@ -485,6 +483,36 @@ describe('<Canvas2DStage>', () => {
     await act(async () => void (await cameras.of('2D')!.call('reset')));
 
     expect(screen.getByTestId('canvas-2d-frame').style.transform).toBe(fitted);
+  });
+
+  // canvas_item_editor_plugin.cpp:5170-5172, :5211
+  it('centres the origin for a node the stage cannot place, as Godot does for no CanvasItem', async () => {
+    render(
+      <ViewCameras>
+        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+      </ViewCameras>
+    );
+    sizeEveryElement(800, 600);
+
+    await act(async () => void (await cameras.of('2D')!.call('center', '/root/Missing')));
+
+    expect(screen.getByTestId('canvas-2d-frame').style.transform).toBe('translate(400px, 300px) scale(1)');
+  });
+
+  it('tells an observer of the 2D camera node when a drag pans the view', async () => {
+    render(
+      <ViewCameras>
+        <Canvas2DStage nodes={[]} internalResources={[]} externalResources={[]} scenePath={SCENE_PATH} />
+      </ViewCameras>
+    );
+    let moves = 0;
+    cameras.of('2D')!.observe(() => (moves += 1));
+    const stage = screen.getByLabelText('2D canvas');
+
+    fireEvent.pointerDown(stage, { button: 0, clientX: 10, clientY: 20, pointerId: 1 });
+    fireEvent.pointerMove(stage, { clientX: 45, clientY: 80, pointerId: 1 });
+
+    expect(moves).toBe(1);
   });
 
   it('refuses a method the 2D editor camera lacks', async () => {
@@ -542,17 +570,6 @@ describe('<Canvas2DStage>', () => {
     // zoom = min((800−56)/1152, (600−56)/648) = 0.6458…, centred in the stage.
     expect(zoomLabel()).toBe('64.6%');
     expect(frame.style.transform).toMatch(/scale\(0\.645/);
-  });
-
-  it('opens at zoom 1 with world origin at the stage origin when fit-on-open is off', () => {
-    // The pinned opening view a parity capture clips to: one canvas pixel per
-    // screen pixel, at the same place every run, so the frame is directly
-    // comparable with a Godot render of the same scene.
-    window.localStorage.setItem(FIT_ON_OPEN_2D_STORAGE_KEY, 'false');
-    sizeEveryElement(1600, 900);
-    const { frame } = renderStage();
-    expect(zoomLabel()).toBe('100%');
-    expect(frame.style.transform).toBe('translate(0px, 0px) scale(1)');
   });
 
   it('renders the capture frame regardless of scene content — the parity-capture contract', () => {
@@ -794,10 +811,14 @@ describe('<Canvas2DStage> fit on open: load time', () => {
     expect(frameTransform()).toBe('translate(-200px, -100px) scale(2)');
   });
 
-  it('leaves a pinned view where it opened when the project viewport resolves', () => {
-    window.localStorage.setItem(FIT_ON_OPEN_2D_STORAGE_KEY, 'false');
+  it('keeps the pose a host opens the scene at when the project viewport resolves', async () => {
     sizeEveryElement(800, 600);
     const { rerender } = render(stageAt(SCENE_PATH));
+    const camera = cameras.of('2D')!;
+    await act(async () => {
+      await camera.set('zoom', variant('Vector2(1, 1)'));
+      await camera.set('position', variant('Vector2(400, 300)'));
+    });
 
     projectViewportResolves(rerender);
 

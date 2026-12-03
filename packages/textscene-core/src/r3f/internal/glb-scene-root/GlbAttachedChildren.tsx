@@ -23,7 +23,7 @@ import type { GlbRoot } from './GlbInstanceContext';
 import { glbChildrenBelow, glbSubtreeEnd, type GlbObjectEntry } from './glbHierarchy';
 import type { GlbNodeLink } from './glbNodeLinks';
 import { isApplicableGlbOverride, resolveGlbAttachments, type GlbAttachment } from './glbNodeOverrides';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 
 /** A GLB object is a Node3D in Godot, so a child of another family escapes it as it escapes a Node3D. */
 const GLB_OBJECT_TYPE = 'Node3D';

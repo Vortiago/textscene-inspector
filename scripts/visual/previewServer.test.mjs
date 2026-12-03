@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { PNG } from 'pngjs';
 import {
   CANVAS_2D_CAPTURE,
+  EDITOR_POSE_STORAGE_PREFIX,
   CANVAS_CAPTURE,
   SHELL_CHROME,
   canvas2DViewportFor,
@@ -232,8 +233,7 @@ describe('sceneStillLoading', () => {
 
 describe('the app ids and keys a harness copies match the app', () => {
   it('match the ids the shell renders', async () => {
-    const shell =
-      await import('../../packages/textscene-core/src/r3f/components/TscnPreviewShell/statusTestIds.ts');
+    const shell = await import('../../packages/textscene-previewer/src/TscnPreviewShell/statusTestIds.ts');
     expect({ SCENE_LOAD_STATUS_TESTID, TEXTURE_WORK_STATUS_TESTID }).toEqual({ ...shell });
   });
 
@@ -249,14 +249,20 @@ describe('the app ids and keys a harness copies match the app', () => {
 
   it('matches the storage key that turns the Gizmos toggle on', async () => {
     const viewport =
-      await import('../../packages/textscene-core/src/r3f/components/ViewportMode/ViewportModeContext.tsx');
+      await import('../../packages/textscene-previewer/src/ViewportMode/ViewportModeContext.tsx');
     expect(SHOW_GIZMOS_STORAGE_KEY).toBe(viewport.SHOW_STORAGE_KEYS.gizmos);
   });
 
   it('matches the storage key that turns the Performance overlay on', async () => {
     const viewport =
-      await import('../../packages/textscene-core/src/r3f/components/ViewportMode/ViewportModeContext.tsx');
+      await import('../../packages/textscene-previewer/src/ViewportMode/ViewportModeContext.tsx');
     expect(SHOW_PERFORMANCE_STORAGE_KEY).toBe(viewport.SHOW_STORAGE_KEYS.performance);
+  });
+
+  it('matches the start of the key each scene’s editor pose is stored under', async () => {
+    const poses = await import('../../packages/textscene-previewer/src/SceneOpening/editorPoses.ts');
+    const scene = { project: 'fixtures:', rootScenePath: 'res://level.tscn' };
+    expect(poses.editorPoseStorageKey(scene).startsWith(EDITOR_POSE_STORAGE_PREFIX)).toBe(true);
   });
 });
 

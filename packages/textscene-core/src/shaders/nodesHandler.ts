@@ -11,7 +11,7 @@ import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.
 import { boundMaterials } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
 import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
-import { perObject } from './pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * What a node material writes. `display` is the handler's own form: the renderer's tone mapping,

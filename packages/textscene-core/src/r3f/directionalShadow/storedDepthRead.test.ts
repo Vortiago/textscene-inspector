@@ -55,7 +55,7 @@ describe('decideStoredDepthRead', () => {
 
   it('follows the probe, and warns, where a forced float colour cannot draw (error case)', async () => {
     const { decideStoredDepthRead } = await moduleOnPageAt('/?storedDepthRead=float');
-    const warn = vi.spyOn(await import('../../logger.js'), 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(await import('@textscene/utils/logger'), 'warn').mockImplementation(() => {});
 
     expect(decideStoredDepthRead(renderer)).toBe('fetched');
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('so the page reads fetched'));
@@ -65,7 +65,7 @@ describe('decideStoredDepthRead', () => {
     gpu.filtersFloat = true;
     window.history.replaceState(null, '', '/?storedDepthRead=other');
     vi.resetModules();
-    const warn = vi.spyOn(await import('../../logger.js'), 'warn').mockImplementation(() => {});
+    const warn = vi.spyOn(await import('@textscene/utils/logger'), 'warn').mockImplementation(() => {});
     const { decideStoredDepthRead } = await import('./storedDepthRead.js');
 
     expect(decideStoredDepthRead(renderer)).toBe('float');

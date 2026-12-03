@@ -10,7 +10,7 @@ import { createLoadLane } from './resourceProcessorLoad';
 import { createClearCache } from './resourceProcessorClear';
 import { CachedFailure, DEFAULT_MAX_ENTRIES, type CacheEntry } from './resourceProcessorTypes';
 import type { ResourceProcessor, ResourceProcessorConfig } from './resourceProcessorTypes';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 /**
  * Ceiling on waiting for a peer processor's address (a material's texture, a font's

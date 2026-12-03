@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene } from './openScene';
 import type { ResourceProvider } from '../resources/ResourceProvider';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 const provider: ResourceProvider = { loadResource: async () => null };
 

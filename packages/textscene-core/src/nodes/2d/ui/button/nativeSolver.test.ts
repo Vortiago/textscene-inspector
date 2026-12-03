@@ -16,7 +16,7 @@ import { measureText } from '../../../../r3f/controls/native/text/measurer';
 import type { TextLayoutResult } from '../../../../r3f/controls/native/text/textLayout';
 import type { StyleBoxFlatData } from '../../../../r3f/controls/native/styleBoxFlat';
 import { contentMarginSize } from '../../../../r3f/controls/native/styleBoxFlat';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import type { ButtonProperties } from './types';
 import {
   buttonMinimumSize,

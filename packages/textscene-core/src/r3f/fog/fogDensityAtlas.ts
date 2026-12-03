@@ -4,7 +4,7 @@
  */
 
 import * as THREE from 'three';
-import * as logger from '../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import { dataTexture3D } from '../../resources/textures/dataTexture3D.js';
 import { MAX_3D_TEXTURE_EXTENT } from '../webglLimits.js';
 

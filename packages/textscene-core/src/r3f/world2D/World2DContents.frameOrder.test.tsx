@@ -20,7 +20,7 @@ vi.mock('../NodeDispatcher.js', async () => {
 });
 
 import { World2DContents } from './World2DContents';
-import { createExternalStore } from '../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 
 const noScene = {
   nodes: [],

@@ -19,7 +19,7 @@ import { fontFile } from './sfntOutlines.testkit';
 import { fontResourceFromBitmap } from '../../../../resources/fonts/font/loadFont';
 import { testBitmapFont } from './bitmapFontMetrics.testkit';
 import { withVariation, type FontMetrics } from './fontMetrics';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import * as themeLookup from '../../../../resources/styles/theme/lookup';
 import * as sceneFontLoader from './sceneFontLoader';
 import { NO_PROJECT_FONTS } from '../../../../resources/fonts/font/projectFonts';

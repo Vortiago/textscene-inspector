@@ -14,7 +14,7 @@ import { writeBindings } from '../../shaders/uniforms/bindingTable';
 import type { BlockWords } from '../../shaders/uniforms/uniformBlock';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
 import { canvasFrameOf } from '../canvasFrame';
-import { perObject } from '../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { renderTargetSize } from '../renderTargetSize';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
 import { canvasDataTransformInto, targetViewportInto } from './canvasTransforms';

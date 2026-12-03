@@ -5,13 +5,8 @@
  */
 import { StrictMode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  PENDING_CAPTURE,
-  TscnPreviewShell,
-  setLogAdapter,
-  type LogAdapter,
-  type PreviewCaptureState,
-} from '@textscene/core';
+import { PENDING_CAPTURE, TscnPreviewShell, type PreviewCaptureState } from '@textscene/previewer';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 import { openScene, type Scene } from '@textscene/renderer';
 import { isHostToWebviewMessage, type WebviewToHostMessage } from '../protocol';
 import { looseDeclaredPath } from '@textscene/core/resources/resPath';
@@ -74,6 +69,8 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
   /** Written only by the `loadTscn` handler, which disposes the scene it replaces. */
   const sceneRef = useRef(firstScene);
   const documentPath = useRef<string | null>(null);
+  /** Written only by the `loadTscn` handler, with the scene it opens. */
+  const [project, setProject] = useState<string | null>(null);
   const [content, setContent] = useState<string>('');
   /** Written by the host's `previewVisibility`. Undefined until it posts one, and the shell then shows the preview. */
   const [isVisible, setIsVisible] = useState<boolean>();
@@ -109,6 +106,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
         const scenePath = message.scenePath;
         const provider = scenePath && message.hasProjectFile === false ? looseFiles : firstScene.provider;
         const isNewScene = scenePath !== documentPath.current || provider !== sceneRef.current.provider;
+        setProject(message.project ?? null);
         if (isNewScene) {
           documentPath.current = scenePath;
           sceneRef.current.dispose();
@@ -164,6 +162,7 @@ function R3FWebviewApp({ vscode, firstScene }: WebviewAppProps) {
     <TscnPreviewShell
       panelId={panelId}
       scene={scene}
+      project={project ?? undefined}
       onNodeReveal={handleNodeReveal}
       onCopyNodePath={handleCopyNodePath}
       initialViewportMode={INITIAL_VIEWPORT_MODE}

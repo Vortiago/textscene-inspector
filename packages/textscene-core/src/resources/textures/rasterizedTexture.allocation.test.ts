@@ -4,7 +4,7 @@
  * forced in each rasteriser, since a real one needs gigabytes.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import type * as THREE from 'three';
 import { WorkerJobRunner } from '../../workers/WorkerJobRunner';
 import { resetProceduralTextures } from './proceduralBuilds';

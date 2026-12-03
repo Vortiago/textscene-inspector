@@ -2,6 +2,7 @@ import { readVariant } from '../godot/variant/strToVar.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
 import type { VariantValue } from '../godot/variant/variantValue.js';
+import { variantValueOfPrimitive } from '../godot/variant/primitiveValue.js';
 
 /** A Godot value of any type, as a `.tscn` file spells it. */
 export interface Variant {
@@ -37,11 +38,10 @@ function isVariant(value: unknown): value is Variant {
   return typeof value === 'object' && value !== null && values.has(value as Variant);
 }
 
-/** The Godot value of what a host passed: a whole number is an int, as GDScript reads `1`. */
+/** The Godot value of what a host passed. */
 export function valueOfSceneValue(value: SceneValue): VariantValue {
-  if (typeof value === 'boolean') return { type: T.BOOL, value };
-  if (typeof value === 'number') return { type: Number.isInteger(value) ? T.INT : T.FLOAT, value };
-  if (typeof value === 'string') return { type: T.STRING, value };
+  if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string')
+    return variantValueOfPrimitive(value);
   if (isVariant(value)) return values.get(value)!;
   throw new Error(`expected a boolean, a number, a string or variant(text), got ${String(value)}`);
 }

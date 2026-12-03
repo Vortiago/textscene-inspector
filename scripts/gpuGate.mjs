@@ -23,6 +23,8 @@ export async function runGpuGate({ name, harness, root, entry, failuresOf }) {
   const server = await createServer({
     root,
     logLevel: 'error',
+    // The source condition: the gate builds no workspace package (vitest.shared.ts).
+    resolve: { conditions: ['@textscene/source', 'module', 'browser', 'development|production'] },
     server: { port, strictPort: true, fs: { allow: [REPO_ROOT] } },
   });
   await server.listen();

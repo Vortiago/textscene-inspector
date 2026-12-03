@@ -6,7 +6,7 @@
 
 import { extResourcePathIn } from '@textscene/core/resources/resPath';
 import { fixtureFileToRes } from './corpusRoot';
-import { info, warn } from '@textscene/core/logger';
+import { info, warn } from '@textscene/utils/logger';
 import { pickRootMostTscn, matchResourceFiles, extResourcePaths, type MatchResult } from './multiFileUpload';
 
 export interface FileIngestDeps {

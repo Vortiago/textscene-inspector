@@ -15,12 +15,6 @@ export interface UndrawnNode {
   hasNoComponent: boolean;
 }
 
-/** The entry of the node at the live path `livePath`, or null. */
-export function undrawnNodeAt(undrawn: readonly UndrawnNode[], livePath: string): UndrawnNode | null {
-  const path = absolutePathOf(livePath);
-  return undrawn.find((node) => node.path === path) ?? null;
-}
-
 /** Why a node is undrawn: an undrawn mesh type, an empty CSG shape, a shader error or no component. */
 export type UndrawnReason = { meshType: string } | 'empty-shape' | 'no-component' | { shaderError: string };
 

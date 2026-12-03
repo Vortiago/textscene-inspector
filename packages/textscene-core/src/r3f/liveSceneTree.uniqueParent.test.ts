@@ -4,7 +4,7 @@
  * so the heading lands under the claimant inside the sub-scene.
  */
 import { describe, expect, it, vi } from 'vitest';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { TscnParser } from '../parser/TscnParser';
 import type { TscnNode, TscnScene } from '../parser/types';
 import { scopeOf } from '../resources/liveNode';

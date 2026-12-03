@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import * as logger from '../../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { StoredDepthRead } from '../../shaders/spatial/directionalShadowDepth.js';
 import { filtersTwoBytesExactly } from './twoByteFilterProbe.js';
 

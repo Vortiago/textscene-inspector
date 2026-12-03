@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Linter, type Diagnostic, type ResourceProvider } from '@textscene/core/linter';
-import { error as logError } from '@textscene/core/logger';
+import { error as logError } from '@textscene/utils/logger';
 import {
   groupDiagnostics,
   summarizeDiagnostics,

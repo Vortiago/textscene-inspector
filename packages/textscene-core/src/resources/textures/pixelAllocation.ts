@@ -4,7 +4,7 @@
  * large throws `RangeError` instead of returning.
  */
 
-import { warn } from '../../logger.js';
+import { warn } from '@textscene/utils/logger';
 
 /**
  * `build()`'s result, or null when the tab cannot allocate its pixels, so the previewer draws no

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import * as logger from '../../logger.js';
+import * as logger from '@textscene/utils/logger';
 
 /** Written only by `warnWithoutFloatColour`; a renderer leaves it when it is collected. */
 const warnedRenderers = new WeakSet<THREE.WebGLRenderer>();

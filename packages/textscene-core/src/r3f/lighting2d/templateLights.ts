@@ -1,4 +1,4 @@
-import { perObject } from '../../shaders/pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,

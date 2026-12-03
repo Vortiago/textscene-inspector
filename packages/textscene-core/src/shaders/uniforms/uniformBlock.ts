@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { int } from 'three/tsl';
 import { Node, NodeUpdateType, UniformArrayNode, type NodeFrame } from 'three/webgpu';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
 export class BlockWords {

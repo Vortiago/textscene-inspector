@@ -7,7 +7,7 @@
 
 import { boolOr, enumOr, floatOr, intOr } from '../../../parser/valueParsers';
 import { parseVector3 } from '../../../parser/vectors';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import type { ResourceKind } from '../../reading';
 import { type FastNoiseLiteData } from './types';
 import {
