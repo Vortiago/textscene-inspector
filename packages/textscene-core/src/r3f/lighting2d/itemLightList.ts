@@ -108,11 +108,24 @@ export function itemPositionalLights(
   itemRect: Rect2,
   lightRects: ReadonlyMap<number, Rect2>
 ): ItemPositionalLights {
-  const meeting = candidates.filter((ordinal) => meetsItem(ordinal, itemRect, lightRects));
+  const meeting = meetingLightsInto([], candidates, itemRect, lightRects);
   if (meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return { positional: null, godot: meeting };
   const godot = meeting.slice(0, MAX_POSITIONAL_LIGHTS_PER_ITEM);
   const dropped = new Set(meeting.slice(MAX_POSITIONAL_LIGHTS_PER_ITEM));
   return { positional: candidates.filter((ordinal) => !dropped.has(ordinal)), godot };
+}
+
+/** Fills `into` with the `candidates` whose light rect meets `itemRect`, in order, and answers it. */
+export function meetingLightsInto(
+  into: number[],
+  candidates: readonly number[],
+  itemRect: Rect2,
+  lightRects: ReadonlyMap<number, Rect2>
+): number[] {
+  into.length = 0;
+  for (let index = 0; index < candidates.length; index++)
+    if (meetsItem(candidates[index]!, itemRect, lightRects)) into.push(candidates[index]!);
+  return into;
 }
 
 function meetsItem(ordinal: number, itemRect: Rect2, lightRects: ReadonlyMap<number, Rect2>): boolean {
