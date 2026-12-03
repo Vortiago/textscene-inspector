@@ -26,6 +26,8 @@ export type DrawHook = (frame: NodeFrame) => void;
 /** The hooks a program runs once before each draw, ahead of the upload of the blocks they write. */
 export class DrawHooks {
   private readonly hooks: DrawHook[] = [];
+  /** Each renderer has a frame of its own, whose `renderId` counts its draws apart from the others. */
+  private ranFrame: NodeFrame | null = null;
   private ranFor = Number.NaN;
 
   add(hook: DrawHook): void {
@@ -34,7 +36,8 @@ export class DrawHooks {
 
   /** Runs each hook, once for the draw `frame.renderId` counts. */
   run(frame: NodeFrame): void {
-    if (frame.renderId === this.ranFor) return;
+    if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
+    this.ranFrame = frame;
     this.ranFor = frame.renderId;
     for (const hook of this.hooks) hook(frame);
   }

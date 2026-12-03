@@ -157,6 +157,21 @@ describe('UniformBlockNode', () => {
     expect([whileBound, gl.deleteBuffer.mock.calls.length]).toEqual([0, 1]);
   });
 
+  it('binds again for the same draw number of another renderer', () => {
+    const gl = contextOf();
+    const [material, program] = [materialOf(), {} as WebGLProgram];
+    const [first, second] = [new BlockWords(1), new BlockWords(1)];
+    let words = first;
+    const node = nodeIn(program, ['NodeBuffer_object_0'], null);
+    node.wordsOf = () => words;
+
+    draw(node, rendererOf(gl, material, program), material);
+    words = second;
+    draw(node, rendererOf(gl, material, program), material);
+
+    expect(gl.bindBufferBase).toHaveBeenCalledTimes(2);
+  });
+
   it('binds nothing before the handler names its blocks in the program', () => {
     const gl = contextOf();
     const [material, program] = [materialOf(), {} as WebGLProgram];

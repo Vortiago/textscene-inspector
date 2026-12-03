@@ -50,6 +50,7 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   /** Written only by the nodes handler (`nodesHandler.ts`): the node's block names in each program built. */
   readonly namesIn = new WeakMap<WebGLProgram, readonly string[]>();
   /** The draw whose binding has run: the handler updates a node again when a draw changes program. */
+  private boundFrame: NodeFrame | null = null;
   private boundRenderId = Number.NaN;
   private boundProgram: WebGLProgram | null = null;
   /** Written only by `pointsIn`, at a program's first draw. */
@@ -84,7 +85,10 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
 
   /** Binds this draw's words to the program's blocks, uploading them when they changed. */
   bind(gl: WebGL2RenderingContext, context: ContextBlocks, program: WebGLProgram, frame: NodeFrame): void {
-    if (frame.renderId === this.boundRenderId && program === this.boundProgram) return;
+    // Each renderer has a frame of its own, whose `renderId` counts its draws apart from the others.
+    if (frame === this.boundFrame && frame.renderId === this.boundRenderId && program === this.boundProgram)
+      return;
+    this.boundFrame = frame;
     this.boundRenderId = frame.renderId;
     this.boundProgram = program;
     const words = this.wordsOf(frame);
