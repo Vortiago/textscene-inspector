@@ -1,7 +1,7 @@
 # A program's storage buffers share one row texture
 
 - Status: Accepted.
-- Related: ADR-0076 (Godot's shaders run through one transpiler), ADR-0088 (a specialisation constant folds into its own program).
+- Related: ADR-0076 (Godot's shaders run through one transpiler), ADR-0088 (a specialisation constant folds into its own program), ADR-0100 (the canvas light array is a uniform block uploaded once a render).
 
 ## Context
 
@@ -9,7 +9,7 @@ Godot's scene shaders read storage buffers: `buffer` blocks such as the omni and
 
 ## Decision
 
-**Every storage buffer of a program is one region of one `RGBA32UI` texture, `RowStore`, read with `texelFetch`.**
+**Every storage buffer of a program but the canvas `light_array` (ADR-0100) is one region of one `RGBA32UI` texture, `RowStore`, read with `texelFetch`.**
 
 - A row holds 1,024 texels of four 32-bit words. A region starts at the row in its `firstRow` int uniform, and the store moves the regions after a region that grows.
 - The stages of one program share the store, so a block that both stages declare is one region.

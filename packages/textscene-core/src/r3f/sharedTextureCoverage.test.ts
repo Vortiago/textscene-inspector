@@ -37,6 +37,10 @@ const FREED_OTHERWISE: Record<string, string> = {
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
+  'shaders/uniforms/defaultTextures.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its shared defaults.",
+  'shaders/template/rowStore.ts':
+    "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its zero rows.",
   'shaders/spatial/dfgTexture.ts':
     'The shader package holds no React, so the previewer releases the table in `spatialSurface.ts`.',
   'r3f/directionalShadow/twoByteFilterProbe.ts':

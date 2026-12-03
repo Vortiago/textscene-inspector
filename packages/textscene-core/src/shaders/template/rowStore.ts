@@ -28,15 +28,15 @@ export interface RowRegion {
 /** The words a draw of `object` writes, or null to leave the last ones. */
 export type DrawWords = (object: THREE.Object3D, frame: NodeFrame) => Uint32Array | null;
 
-/** Each fetch is a clone, which keeps the class, the shared writes and the family of clones. */
+/** Each fetch is a clone that keeps the class and the shared writes, and reads the store node's texture. */
 class RowsNode extends TextureNode {
   override updateType = NodeUpdateType.OBJECT;
   /** Written only by `RowStore.writeEachDraw` and `readEachDraw`, once for each region a draw writes. */
   drawWrites: ((frame: NodeFrame) => void)[] = [];
-  /** The node and each clone of it: `RowStore.readEachDraw` points every one at the texture a draw reads. */
-  family: RowsNode[] = [this];
-  /** Shared by the family: the draw whose writes have run. */
+  /** Shared by the clones: the draw whose writes have run. */
   written = { renderId: Number.NaN };
+  /** Written only by `RowStore`: picks the texture a draw reads once its writes have run. */
+  settle: () => void = () => {};
 
   // Rows are stored top-down, never flipped: a fetch carries no flip branch (r187 `TextureNode.js:412`).
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
@@ -48,36 +48,32 @@ class RowsNode extends TextureNode {
     if (frame.renderId === this.written.renderId) return undefined;
     this.written.renderId = frame.renderId;
     for (const write of this.drawWrites) write(frame);
+    this.settle();
     return undefined;
   }
 
   override clone(): this {
     const node = super.clone();
     node.drawWrites = this.drawWrites;
-    node.family = this.family;
     node.written = this.written;
-    this.family.push(node);
+    node.settle = this.settle;
+    // three's clone drops the reference (r187 `TextureNode.js:1026-1038`), so each would hold a texture.
+    node.referenceNode = this.referenceNode ?? this;
     return node;
   }
 }
 
 /** The storage buffer blocks of a program in one `RGBA32UI` texture: WebGL 2 guarantees 16 samplers. */
 export class RowStore {
-  readonly texture = new THREE.DataTexture(
-    new Uint32Array(ROW_WORDS),
-    ROW_TEXELS,
-    1,
-    THREE.RGBAIntegerFormat,
-    THREE.UnsignedIntType
-  );
+  readonly texture = rowTexture(1);
   readonly node: RowsNode;
   private readonly regions: RowRegion[] = [];
+  private hasWriter = false;
+  private readsOther = false;
 
   constructor() {
-    this.texture.internalFormat = 'RGBA32UI';
-    // three binds a float texture for one never uploaded, and an integer sampler of it fails the draw.
-    this.texture.needsUpdate = true;
     this.node = nodeObject(new RowsNode(this.texture)) as unknown as RowsNode;
+    this.node.settle = () => this.settle();
   }
 
   /** A region after the others, one row of zeros until a write. */
@@ -94,6 +90,7 @@ export class RowStore {
     // Never shrinks: draws of other lengths in one render would each lay out and drop the uploaded texture.
     const rows = Math.max(region.rows, Math.ceil(words.length / ROW_WORDS));
     region.words = words;
+    this.hasWriter = true;
     if (rows === region.rows) this.copy(region);
     else {
       region.rows = rows;
@@ -106,6 +103,7 @@ export class RowStore {
   writeEachDraw(region: RowRegion, wordsOf: DrawWords): void {
     // The render of the last draw that read the store, whether or not it wrote words.
     let seenFor: number | undefined;
+    this.hasWriter = true;
     this.node.drawWrites.push((frame) => {
       if (frame.renderId === seenFor) return;
       // The handler counts one render for each draw of a node material (`WebGLNodesHandler.js:598`).
@@ -125,9 +123,10 @@ export class RowStore {
       throw new Error(
         `expected a store of the one region to read another texture, found ${this.regions.length}`
       );
+    this.readsOther = true;
     this.node.drawWrites.push((frame) => {
       const texture = textureOf(frame) ?? this.texture;
-      for (const node of this.node.family) node.value = texture;
+      this.node.value = texture;
     });
   }
 
@@ -135,6 +134,13 @@ export class RowStore {
   fetch(region: RowRegion, x: Node, y: Node): Node {
     const texel = tsl(ivec2)(x, tsl(add)(y, region.firstRow as unknown as Node));
     return this.node.load(texel as never).level(intNode(0) as never) as unknown as Node;
+  }
+
+  // With no writer, a store reads one shared zero texture (renderer_canvas_render_rd.cpp:2297).
+  private settle(): void {
+    if (this.readsOther) return;
+    const texture = this.hasWriter ? this.texture : zeroRows(this.texture.image.height);
+    if (this.node.value !== texture) this.node.value = texture;
   }
 
   private layOut(): void {
@@ -154,6 +160,34 @@ export class RowStore {
     const start = region.firstRow.value * ROW_WORDS;
     data.fill(0, start + region.words.length, start + region.rows * ROW_WORDS).set(region.words, start);
   }
+}
+
+/** An unwritten texture of `rows` rows, which three uploads as zeros at its first bind. */
+function rowTexture(rows: number): THREE.DataTexture {
+  const texture = new THREE.DataTexture(
+    new Uint32Array(rows * ROW_WORDS),
+    ROW_TEXELS,
+    rows,
+    THREE.RGBAIntegerFormat,
+    THREE.UnsignedIntType
+  );
+  texture.internalFormat = 'RGBA32UI';
+  // three binds a float texture for one never uploaded, and an integer sampler of it fails the draw.
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** Written only by `zeroRows`: the zero texture of each height, which lives as long as the page. */
+const zeroTextures = new Map<number, THREE.DataTexture>();
+
+/** Each zero texture made so far, which the host frees from its renderers when a canvas unmounts. */
+export const zeroRowTextures = (): Iterable<THREE.Texture> => zeroTextures.values();
+
+/** One texture of zeros for every store of `rows` rows that no draw has written. */
+function zeroRows(rows: number): THREE.DataTexture {
+  let texture = zeroTextures.get(rows);
+  if (!texture) zeroTextures.set(rows, (texture = rowTexture(rows)));
+  return texture;
 }
 
 /** The unpack state of a plain row upload, which three's last upload may have left otherwise. */

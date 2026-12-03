@@ -23,7 +23,7 @@ import { isImageType, isSamplerType, isTextureType, type ValueType } from '../la
 import { withGlobalParameters } from './globalParameters.js';
 import { withSquareMatrices } from './squareMatrices.js';
 import { StageVaryings } from './stageVaryings.js';
-import { TemplateBuffers } from './templateBuffers.js';
+import { TemplateBuffers, type BuffersApart } from './templateBuffers.js';
 import { TemplateUniforms } from './templateUniforms.js';
 import { samplerNodeOf } from '../uniforms/samplerNodes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
@@ -68,7 +68,7 @@ export interface ResourceOptions {
   /** The block members the previewer holds for a whole frame, each folded as a specialisation constant. */
   readonly specialisedMembers?: ReadonlySet<string>;
   /** The buffers each read from a texture of their own, which the previewer can share between programs. */
-  readonly buffersApart?: ReadonlySet<string>;
+  readonly buffersApart?: BuffersApart;
 }
 
 export const programResources = ({

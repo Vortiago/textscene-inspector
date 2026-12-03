@@ -1,0 +1,44 @@
+; The one variable: a PointLight2D's visibility in the tree, through the lit template. The left
+; light is shown, the middle one sits under a hidden Node2D and the right one is hidden itself, so
+; only the left square takes light (light_2d.cpp:59). lightRows.test.tsx and itemLightCap.test.ts
+; test each list. No other golden draws a hidden light through the translated canvas item.
+
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
+
+[node name="Root" type="Node2D"]
+
+[node name="UnderShownLight" type="Polygon2D" parent="."]
+color = Color(0.72, 0.72, 0.76, 1)
+polygon = PackedVector2Array(40, 150, 360, 150, 360, 500, 40, 500)
+
+[node name="UnderHiddenParent" type="Polygon2D" parent="."]
+color = Color(0.72, 0.72, 0.76, 1)
+polygon = PackedVector2Array(400, 150, 720, 150, 720, 500, 400, 500)
+
+[node name="UnderHiddenLight" type="Polygon2D" parent="."]
+color = Color(0.72, 0.72, 0.76, 1)
+polygon = PackedVector2Array(760, 150, 1080, 150, 1080, 500, 760, 500)
+
+[node name="Shown" type="PointLight2D" parent="."]
+position = Vector2(200, 325)
+texture = ExtResource("1_light")
+color = Color(1, 0.7, 0.35, 1)
+energy = 0.9
+
+[node name="HiddenParent" type="Node2D" parent="."]
+visible = false
+
+[node name="InHiddenParent" type="PointLight2D" parent="HiddenParent"]
+position = Vector2(560, 325)
+texture = ExtResource("1_light")
+color = Color(0.4, 0.65, 1, 1)
+energy = 0.9
+
+[node name="Hidden" type="PointLight2D" parent="."]
+visible = false
+position = Vector2(920, 325)
+texture = ExtResource("1_light")
+color = Color(0.4, 1, 0.5, 1)
+energy = 0.9

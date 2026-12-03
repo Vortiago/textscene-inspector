@@ -47,6 +47,24 @@ describe('PerformanceOverlay', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('expected a view with Performance on');
   });
 
+  it('leaves the Record button as it is while new windows arrive', () => {
+    const store = renderOverlay(true);
+    act(() => store.frameMeasured(STATS));
+    const button = screen.getByRole('button', { name: 'Record run' });
+    let handlerWrites = 0;
+    Object.defineProperty(button, 'onclick', {
+      set: () => {
+        handlerWrites += 1;
+      },
+      configurable: true,
+    });
+
+    act(() => store.frameMeasured({ ...STATS, fps: 40 }));
+    act(() => store.frameMeasured({ ...STATS, fps: 30 }));
+
+    expect(handlerWrites).toBe(0);
+  });
+
   it('shows nothing while the toggle is off, whatever the store holds (edge case)', () => {
     const store = renderOverlay(false);
     act(() => store.frameMeasured(STATS));

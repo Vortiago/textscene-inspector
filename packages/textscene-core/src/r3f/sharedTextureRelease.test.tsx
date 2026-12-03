@@ -7,6 +7,7 @@ import { defaultWhiteTexture } from './materials/defaultWhiteTexture';
 import { pendingMapStandIn } from './materials/pendingMapStandIn';
 import { installLtcTextures } from './areaLight/ltcTextures';
 import { installGodotIndirectSpecular } from './godotIndirectSpecular';
+import { sharedDefaultTexture } from '../shaders/uniforms/defaultTextures';
 
 /** A canvas with the release mounted, its renderer, and the unmount that ends it. */
 async function canvas() {
@@ -45,6 +46,16 @@ describe('SharedTextureRelease', () => {
     await unmount();
 
     expect(textures.map(disposeListeners)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("leaves no listener of an unmounted canvas on a shader's shared default texture", async () => {
+    const texture = sharedDefaultTexture('flat', 'normal');
+    const { renderer, unmount } = await canvas();
+    renderer.initTexture(texture);
+
+    await unmount();
+
+    expect(disposeListeners(texture)).toBe(0);
   });
 
   it('lets a live canvas upload a shared texture again at its next draw (edge case)', async () => {

@@ -25,8 +25,11 @@ import { devicePoints, sizesPoints, type DevicePoints } from '../template/device
 import { emitTemplateStage, programResources, type WrittenBuiltIn } from '../template/emitTemplate.js';
 import { linkedProgram, type LinkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import type { RowBlock } from '../template/rowBlock.js';
+import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
+import type { TemplateBlock } from '../template/templateBlock.js';
+import { DEFAULT_CANVAS_LIGHTS } from './canvasLights.js';
 import type { Specialisation } from '../template/specialisation.js';
-import type { TemplateUniform } from '../template/templateUniforms.js';
+import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import {
   glClipPosition,
@@ -45,6 +48,7 @@ import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { canvasBlendState } from './canvasBlend.js';
+import { DrawLights } from './drawLights.js';
 
 /** In Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
 export const CANVAS_VARIANTS = [
@@ -68,6 +72,10 @@ export const CANVAS_VARIANT_DEFINES: Readonly<Record<CanvasVariant, string>> = {
   attributes_points: '#define USE_ATTRIBUTES\n#define USE_POINT_SIZE\n',
 };
 
+// Not canvas.glsl:339: a draw is one item, and an index from a flat varying makes each load a gather.
+const readsDrawLights = (variant: CanvasVariant) =>
+  !CANVAS_VARIANT_DEFINES[variant].includes('USE_ATTRIBUTES');
+
 const writesPointSize = (variant: CanvasVariant) =>
   CANVAS_VARIANT_DEFINES[variant].includes('USE_POINT_SIZE');
 
@@ -79,20 +87,23 @@ const CANVAS: ProgramTemplate = {
   memo: new TreeMemo(),
 };
 
-/** Every lit draw of a canvas reads one `light_array` texture, uploaded once a frame. */
-const SHARED_LIGHT_ARRAY: ReadonlySet<string> = new Set(['light_array']);
-
 /** One variant of a canvas item's material. */
 export interface CanvasDraw {
   readonly material: BoundNodeMaterial;
   /** The template's uniforms of both stages, by `instance.member`: `canvas_data.screen_transform`. */
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
+  /** The template's uniform blocks, by instance name: `canvas_data`. */
+  readonly blocks: ReadonlyMap<string, TemplateBlock>;
+  /** The hooks that run before each draw, ahead of the upload of the blocks they write. */
+  readonly drawHooks: DrawHooks;
   /** The template's specialisation constants, by name: `pso_sc_packed_0`. */
   readonly specialisations: ReadonlyMap<string, Specialisation>;
   /** The template's textures, by name. */
   readonly textures: ReadonlyMap<string, TextureNode>;
-  /** The template's storage buffers, by instance name. */
+  /** The template's storage buffers read from row textures, by instance name. */
   readonly buffers: ReadonlyMap<string, RowBlock>;
+  /** The template's storage buffers read from uniform blocks, by instance name: `light_array`. */
+  readonly uniformBlocks: ReadonlyMap<string, UniformBufferBlock>;
   /** Whether each point draws as two triangles, at the shader's `POINT_SIZE`: three's points are 1 px. */
   readonly emulatesPoints: boolean;
   /** The custom arrays the shader reads, which `CUSTOMn_USED` binds (`canvas.glsl:12-18`). */
@@ -101,6 +112,8 @@ export interface CanvasDraw {
   readonly viewportInTarget: UniformNode<'vec4', THREE.Vector4>;
   /** Godot's viewport in the target's texture coordinates, which a screen texture read maps through. */
   readonly screenInTarget: UniformNode<'vec4', THREE.Vector4>;
+  /** The item's light indices of an instanced variant, or null where `params.lights` holds them. */
+  readonly itemLights: DrawLights | null;
 }
 
 export interface TranspiledCanvasItem {
@@ -121,6 +134,8 @@ export interface CanvasItemOptions extends ShaderOptions {
   readonly rows?: TargetRows;
   /** Whether the draw binds a screen texture, as a canvas group binds its buffer. */
   readonly bindsScreenTexture?: boolean;
+  /** The lights `light_array` holds, as the context's uniform blocks allow: see `canvasLightsPerRender`. */
+  readonly canvasLights?: number;
 }
 
 const SCREEN_TEXTURE_BOUND: ReadonlySet<BackBufferHint> = new Set(['hint_screen_texture']);
@@ -143,6 +158,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     ...builtInUses(parsed.tree),
   };
   const rows = options.rows ?? 'flipped';
+  const lights = options.canvasLights ?? DEFAULT_CANVAS_LIGHTS;
   const draws = new Map<CanvasVariant, CanvasDraw>();
   // One for every variant: the screen textures are the item's, and each frame writes one value.
   const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
@@ -155,7 +171,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bind(texture)),
     draw(variant) {
       let draw = draws.get(variant);
-      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows }, screenInTarget)));
+      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screenInTarget)));
       return draw;
     },
   };
@@ -205,10 +221,11 @@ function builtInUses(shader: ShaderNode): Pick<ItemProgram, 'usesPointSize' | 'c
   };
 }
 
-/** The variant a draw links, and the rows of the target it draws to. */
+/** The variant a draw links, the rows of the target it draws to, and the lights one render holds. */
 interface DrawTarget {
   readonly variant: CanvasVariant;
   readonly rows: TargetRows;
+  readonly lights: number;
 }
 
 /** A variant, its device points at the shader's size or null for three's, and the POINT_SIZE use. */
@@ -226,12 +243,16 @@ function canvasDraw(
   screenInTarget: UniformNode<'vec4', THREE.Vector4>
 ): CanvasDraw {
   const emulatesPoints = usesPointSize && writesPointSize(target.variant);
-  const resources = programResources({ buffersApart: SHARED_LIGHT_ARRAY });
+  // Every lit draw of a canvas layer binds one `light_array` buffer, uploaded once a render.
+  const resources = programResources({
+    buffersApart: { uniformBlocks: new Map([['light_array', target.lights]]) },
+  });
   const viewportInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
+  const itemLights = readsDrawLights(target.variant) ? new DrawLights() : null;
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
   material.codeKey = codeKeyOf(
-    `${target.variant}|${target.rows}|${emulatesPoints}|${codeHash}`,
+    `${target.variant}|${target.rows}|${emulatesPoints}|${target.lights}|${codeHash}`,
     resources.textures,
     program
   );
@@ -248,12 +269,17 @@ function canvasDraw(
   material.stageWith(() => {
     Object.assign(
       material,
-      stages({ ...program, resources }, target.rows, {
-        variant: target.variant,
-        points: emulatesPoints ? devicePoints() : null,
-        usesPointSize,
-        viewportInTarget,
-      })
+      stages(
+        { ...program, resources },
+        target.rows,
+        {
+          variant: target.variant,
+          points: emulatesPoints ? devicePoints() : null,
+          usesPointSize,
+          viewportInTarget,
+        },
+        itemLights
+      )
     );
     readShadowAtlasAsStored(resources.textures);
   });
@@ -262,11 +288,15 @@ function canvasDraw(
     emulatesPoints,
     customsRead,
     uniforms: resources.uniforms.byName,
+    blocks: resources.uniforms.blocks,
+    drawHooks: resources.uniforms.drawHooks,
     specialisations,
     textures: resources.textures,
     buffers: resources.buffers.byName,
+    uniformBlocks: resources.buffers.uniformBlocksByName,
     viewportInTarget,
     screenInTarget,
+    itemLights,
   };
 }
 
@@ -304,7 +334,8 @@ function codeKeyOf(
 function stages(
   { linked, resources, parameterValues }: LinkedProgram,
   rows: TargetRows,
-  pointSizeUse: PointSizeUse
+  pointSizeUse: PointSizeUse,
+  itemLights: DrawLights | null
 ) {
   const { variant, points, viewportInTarget } = pointSizeUse;
   const viewport = viewportInTarget as unknown as Vec4;
@@ -323,6 +354,7 @@ function stages(
       ...parameterValues,
       ['gl_FragCoord', viewportFragCoord(vulkanFragCoord(vulkanClip, rows) as unknown as Vec4, viewport)],
       ['gl_PointCoord', points?.coord ?? vulkanPointCoord()],
+      ...(itemLights ? [['varying_C', itemLights.value] as const] : []),
     ]),
     { name: 'frag_color', type: 'vec4' },
     resources

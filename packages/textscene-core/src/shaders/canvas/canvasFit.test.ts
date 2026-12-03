@@ -48,18 +48,21 @@ describe.each(CANVAS_VARIANTS.flatMap((variant) => [[variant, 'unlit'] as const,
 describe("the lit quad, which a user's canvas_item shader adds its textures to", () => {
   const program = PROGRAMS.lit.get('quad')!;
 
-  it('leaves a material 10 of the 16 fragment units', () => {
-    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(10);
+  it('leaves a material 11 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(11);
   });
 
-  it('leaves a material 11 of the 12 fragment uniform blocks', () => {
-    expect(MIN_UNIFORM_BLOCKS - uniformBlocksOf(program.fragment)).toBe(11);
+  it("leaves a material 7 of 12 fragment uniform blocks: light_array and the item's lights take two", () => {
+    expect(MIN_UNIFORM_BLOCKS - uniformBlocksOf(program.fragment)).toBe(7);
   });
 
-  it('gathers the shadow atlas with a constant flip, so SwiftShader compiles it in seconds, not minutes', () => {
-    const gathers = program.fragment.match(/= tsl_textureGather\([^;]*;/g) ?? [];
-    expect(gathers.length).toBeGreaterThan(0);
-    expect(gathers.every((gather) => gather.endsWith(', false );'))).toBe(true);
+  it('gathers the shadow atlas behind a constant flip, so SwiftShader compiles it in seconds, not minutes', () => {
+    const atlas = /vec2\( textureSize\( (nodeUniform\d+), 0 \) \)/.exec(program.fragment)![1];
+    const flipsOfLevelReads = program.fragment.matchAll(
+      /if \( (\S+) \) \{[^}]*1\.0 - [^}]*\}\s*else\s*\{[^}]*\}\s*\w+ = textureLod\( (\w+),/g
+    );
+    const atlasFlips = [...flipsOfLevelReads].filter(([, , texture]) => texture === atlas);
+    expect(new Set(atlasFlips.map(([, condition]) => condition))).toEqual(new Set(['false']));
   });
 });
 

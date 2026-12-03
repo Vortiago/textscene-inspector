@@ -18,7 +18,7 @@ const TEXTURES: Readonly<Record<TextureKind, () => Texture>> = {
 describe('samplerNodeOf', () => {
   it.each(Object.keys(TEXTURES) as TextureKind[])('follows the copy of a %s before each render', (kind) => {
     const source = TEXTURES[kind]();
-    const copy = new TextureCopies(() => undefined).copyOf(source);
+    const copy = new TextureCopies('as stored', () => undefined).copyOf(source);
     const node = samplerNodeOf(kind, copy);
     const before = copy.version;
     source.needsUpdate = true;
@@ -28,7 +28,7 @@ describe('samplerNodeOf', () => {
 
   it('follows the copy from a node three derives for a level', () => {
     const source = TEXTURES.flat();
-    const copy = new TextureCopies(() => undefined).copyOf(source);
+    const copy = new TextureCopies('as stored', () => undefined).copyOf(source);
     const derived = samplerNodeOf('flat', copy).level(int(1));
     const before = copy.version;
     source.needsUpdate = true;
@@ -39,7 +39,7 @@ describe('samplerNodeOf', () => {
   it.each(['layers', 'volume'] as const)('uploads every level of a %s before each render', (kind) => {
     const source = TEXTURES[kind]() as DataArrayTexture | Data3DTexture;
     source.mipmaps = [1, 1].map(() => ({ data: new Uint8Array(4), width: 1, height: 1, depth: 1 })) as never;
-    const copy = new TextureCopies(() => undefined).copyOf(source);
+    const copy = new TextureCopies('as stored', () => undefined).copyOf(source);
     const { copies, renderer } = recordingRenderer();
     samplerNodeOf(kind, copy).update({ renderer } as unknown as NodeFrame);
     expect(copies.map(({ level }) => level)).toEqual([1]);

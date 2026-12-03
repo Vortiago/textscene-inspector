@@ -13,7 +13,7 @@ export {
   bindRadiance,
   CANVAS_BINDINGS,
   CANVAS_VARIANTS,
-  CanvasLightsTexture,
+  CanvasLightsBlock,
   CanvasShadowAtlas,
   CanvasTextureBinding,
   createBackBuffers,
