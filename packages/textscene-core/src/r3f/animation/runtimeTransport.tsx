@@ -31,6 +31,9 @@ class RuntimePlayers {
   readonly registrations = new Map<string, PlayerRegistration>();
   /** Written only by each player's `reportTime`: the clip time drawn last, where a kept pose holds. */
   readonly drawnTimes = new Map<string, number>();
+
+  /** `text` counts the texts the scene had shown when these players began. */
+  constructor(readonly text: number) {}
 }
 
 const RuntimePlayersContext = createContext<RuntimePlayers | null>(null);
@@ -38,12 +41,8 @@ RuntimePlayersContext.displayName = 'RuntimePlayersContext';
 
 /** The subtree's players play as the scene's calls say, as in a running game. */
 export function RuntimePlaybackScope({ children }: { children: ReactNode }) {
-  // A new text or another scene frees every node, so its players mount and ready again.
-  return <TextPlayers key={useTextCount()}>{children}</TextPlayers>;
-}
-
-function TextPlayers({ children }: { children: ReactNode }) {
-  const players = useMemo(() => new RuntimePlayers(), []);
+  const text = useTextCount();
+  const players = useMemo(() => new RuntimePlayers(text), [text]);
   return <RuntimePlayersContext.Provider value={players}>{children}</RuntimePlayersContext.Provider>;
 }
 
@@ -77,14 +76,16 @@ export function useRuntimeTransport(
     scene && path !== null ? scene.playback(path) : null
   );
 
+  // A new text frees every node, so each player readies again, as a node entering the tree does.
+  const text = players?.text;
   useEffect(() => {
     if (!scene || path === null) return;
     scene.readyPlayback(path).catch((error: unknown) => {
-      // A new text frees the node before its ready ends, and the next mount runs the ready again.
+      // A new text frees the node before its ready ends, and the effect runs the ready again.
       if (!(error instanceof FreedNodeError))
         logger.error(`[Animation] ready of ${path}: ${logger.messageOf(error)}`);
     });
-  }, [scene, path]);
+  }, [scene, path, text]);
 
   const registerPlayer = useCallback(
     (registration: PlayerRegistration) => {

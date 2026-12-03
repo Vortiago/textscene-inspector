@@ -233,9 +233,12 @@ describe('the ready of a running view', () => {
   });
 
   it('starts the playback once for two readies of one sprite', async () => {
+    const once = openPlayers();
+    await once.readyPlayback(livePathOf(once.getNode('Runner').path));
     const scene = openPlayers();
     const path = livePathOf(scene.getNode('Runner').path);
     await Promise.all([scene.readyPlayback(path), scene.readyPlayback(path)]);
-    expect(playbackOf(scene, 'Runner')!.seeks).toBe(1);
+    // Every scene counts its seeks on one counter, so the readies add one seek after `once`'s.
+    expect(playbackOf(scene, 'Runner')!.seeks).toBe(playbackOf(once, 'Runner')!.seeks + 1);
   });
 });

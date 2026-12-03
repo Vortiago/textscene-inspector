@@ -30,6 +30,9 @@ function directionOf(before: DrawnTime | undefined, seeks: number, time: number)
   return time === before.time ? before.isMovingBack : time < before.time;
 }
 
+/** Written only by `ScenePlayback.seek`: shared, so a player kept across texts or scenes sees each seek. */
+let lastSeek = 0;
+
 /** What the calls leave on each player. The view moves the playhead, so the scene keeps no clock. */
 export class ScenePlayback {
   /** Written only by `seek`, `update`, `ended` and `reset`: each player's playback, by live path. */
@@ -60,7 +63,7 @@ export class ScenePlayback {
 
   /** A call that sets the playhead: the view sets it to `move.playhead`. */
   seek(livePath: string, move: PlaybackMove): void {
-    this.set(livePath, { ...move, seeks: (this.players.get(livePath)?.seeks ?? 0) + 1 });
+    this.set(livePath, { ...move, seeks: ++lastSeek });
   }
 
   /** A call that leaves the playhead where the view draws it, such as a new speed. */
