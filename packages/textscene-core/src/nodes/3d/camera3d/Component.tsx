@@ -118,8 +118,14 @@ function SceneCamera({
   lens,
   children,
 }: SceneCameraProps) {
-  const near = Number.isFinite(lens.near) && lens.near > 0 ? lens.near : FALLBACK_NEAR;
-  const far = Number.isFinite(lens.far) && lens.far > near ? lens.far : near + FALLBACK_DEPTH_RANGE;
+  // Only set_frustum rejects a far plane before near (projection.cpp:260-275, 344-354, 367).
+  const orthogonal = lens.projection === Camera3DProjectionType.ORTHOGONAL;
+  const near = Number.isFinite(lens.near) && (orthogonal || lens.near > 0) ? lens.near : FALLBACK_NEAR;
+  const drawableFar =
+    Number.isFinite(lens.far) &&
+    (orthogonal || lens.far > 0) &&
+    (lens.projection === Camera3DProjectionType.FRUSTUM ? lens.far > near : lens.far !== near);
+  const far = drawableFar ? lens.far : near + FALLBACK_DEPTH_RANGE;
   const cameraRef = useRef<FiberCamera>(null);
   useRegisterSceneCamera(tscnPath, cameraRef);
   useGodotCameraTransform(cameraRef, hOffset, vOffset);

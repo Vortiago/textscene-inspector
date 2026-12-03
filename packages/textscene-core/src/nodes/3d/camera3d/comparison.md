@@ -65,11 +65,13 @@ camera of the game stays where it was.
 ## Physical lens
 
 A Camera3D takes its field of view and clipping planes from its CameraAttributesPhysical.
-Writing `fov`, `near` or `far` after `attributes` replaces the corresponding value.
+In a scene file or an inherited scene, writing `fov`, `near` or `far` after `attributes` replaces that value.
 The camera refuses a node `fov` outside 1 to 179 degrees (`camera_3d.cpp:725`).
 Assigning CameraAttributesPhysical again sets all three values. Assigning CameraAttributesPractical or `null` preserves them.
 The camera renders with the authored `keep_aspect` and projection mode. Orthogonal and frustum projections keep their
 `size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
+A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes.
+A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).
 
 ## Exposure and Environment
 

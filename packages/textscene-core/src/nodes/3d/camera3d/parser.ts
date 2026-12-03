@@ -10,7 +10,7 @@ import { parseNode3D } from '../../base/node3d/parser';
 import { floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { storedReal } from '../../../godot/math/real.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
-import { boolSlotValue } from '../../../godot/variant/variantBool.js';
+import { boolSlotValue, scalarSlotValue } from '../../../godot/variant/variantBool.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../../godot/scene/visualLayers.js';
 import {
   acceptsCameraFov,
@@ -79,7 +79,9 @@ function lensAssignment(
   let writtenAfterAttributes = held?.writtenAfterAttributes ?? NO_LENS_WRITES;
   for (const [key, value] of propertyWrites(override?.written ?? properties)) {
     if (key === 'fov') {
-      const valueInDegrees = floatOr(value, CAMERA_3D_DEFAULT_FOV, 'fov');
+      const scalar = scalarSlotValue(value);
+      const valueInDegrees =
+        scalar === null || Number.isNaN(scalar) ? floatOr(value, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
       if (!acceptsCameraFov(storedReal(valueInDegrees))) continue;
       fov = valueInDegrees;
     }

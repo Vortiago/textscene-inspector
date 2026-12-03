@@ -192,6 +192,11 @@ describe('the lens of CameraAttributesPhysical', () => {
     });
   });
 
+  it('keeps a drawable frustum when the physical far precedes near', async () => {
+    const renderer = await render({ projection: '2', attributes, far: '2' });
+    expect(renderer.scene.findByType('PerspectiveCamera').instance).toMatchObject({ near: 4, far: 4.1 });
+  });
+
   it('sizes and shifts the frustum at the physical near plane', async () => {
     const renderer = await render({
       projection: '2',
@@ -206,8 +211,24 @@ describe('the lens of CameraAttributesPhysical', () => {
   });
 });
 
-describe('positive clipping ranges', () => {
+describe('clipping ranges', () => {
   it.each([
+    [-2, 8, -1],
+    [0, 8, 1],
+    [8, -2, -1],
+    [-8, -2, -5],
+  ])('fits the signed orthogonal planes %s..%s', async (near, far, depth) => {
+    const renderer = await ReactThreeTestRenderer.create(
+      <Camera3DInWorld node={makeCameraNode({ projection: Camera3DProjectionType.ORTHOGONAL, near, far })} />
+    );
+    const camera = instanceAs<THREE.OrthographicCamera>(renderer.scene.findByType('OrthographicCamera'));
+    expect(camera).toMatchObject({ near, far });
+    expect(Math.abs(new THREE.Vector3(0, 0, -depth).project(camera).z)).toBeLessThan(1);
+  });
+
+  it.each([
+    [10, 8, 9, true],
+    [10, 8, 10.05, false],
     [9.9, 9.94, 9.95, false],
     [9.9, 9.97, 9.95, true],
     [0.00025, 0.0009, 0.0007, true],
