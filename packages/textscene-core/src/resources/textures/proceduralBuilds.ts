@@ -25,6 +25,8 @@ export interface ProceduralBuildPlan<Name extends WorkerJobName = WorkerJobName>
   input: WorkerJobInput<Name>;
   /** Equal for equal pixels, whatever file or id the texture came from. */
   contentKey: string;
+  /** Small enough to build in the render that first reads it, as Godot builds every first image. */
+  buildsAtOnce: boolean;
   wrap(output: WorkerJobOutput<Name>): THREE.Texture;
   /**
    * For a holder that draws more than the built texture: its own texture, over the same bytes. It is
@@ -49,8 +51,8 @@ export type ProceduralTextureLookup =
       status: 'pending';
       key: string;
       start(runner: JobRunner): ProceduralBuildHandle;
-      /** The texture built on the calling thread, or null when it could not be allocated. */
-      buildNow(jobs: WorkerJobTable): THREE.Texture | null;
+      /** Builds on the calling thread, null when it could not be allocated. Null for a build too large for it. */
+      buildNow: ((jobs: WorkerJobTable) => THREE.Texture | null) | null;
     };
 
 interface Build {
@@ -94,7 +96,7 @@ export function proceduralBuild(
     status: 'pending',
     key,
     start: (runner) => joinDerived(key, plan, label, runner),
-    buildNow: (jobs) => buildNow(key, plan, label, jobs),
+    buildNow: plan.buildsAtOnce ? (jobs) => buildNow(key, plan, label, jobs) : null,
   };
 }
 

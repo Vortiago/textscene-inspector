@@ -11,15 +11,15 @@ ADR-0042 sent every build to the worker, the first one too. Until the worker ans
 
 ## Decision
 
-**A slot that holds no image builds its first one on the calling thread, in the render that reads it.** The render sets the built texture as state, so React renders again before it commits, and the first commit holds the image. A slot that already holds an image sends the rebuild to the worker and keeps the old image until the new one lands, as Godot does.
+**A slot that holds no image builds its first one on the calling thread, in the render that reads it, when the build fits in one long task.** The render sets the built texture as state, so React renders again before it commits, and the first commit holds the image. A slot that already holds an image sends the rebuild to the worker and keeps the old image until the new one lands, as Godot does.
 
-- **The job table loads first.** The jobs bundle `fastnoise-lite`, so they stay out of the first paint. A slot that needs a first build loads the table and counts as pending module work while it loads. Once the table is in, every later first build is synchronous.
+- **The job table loads first.** The jobs bundle `fastnoise-lite`, so they stay out of the first paint. A slot that needs a first build loads the table and counts as pending module and texture work while it loads. Once the table is in, every later first build is synchronous.
 - **One job, one result.** The calling thread runs the same job the worker runs, so both give the same bytes.
-- **No size limit.** Godot builds the first image of any size on the calling thread, and so does the previewer.
+- **A large first build stays in the worker.** A NoiseTexture2D over 131,072 pixels (about 362x362) or a NoiseTexture3D over 65,536 texels (about 40x40x40) builds its first image in the worker, and its slot draws empty until it lands. This departs from Godot, which builds every first image on the calling thread. On the main thread, a 256x256x256 volume or a 4096x4096 noise would freeze the page for seconds, and the previewer keeps the page responsive (ADR-0042). Each limit is about 50 ms of noise on one desktop core, Chrome's long-task limit.
 
 ## Consequences
 
-- The first build blocks the main thread as Godot's does. A NoiseTexture3D with Godot's default FastNoiseLite at frequency 0.08 takes, on one cloud CPU in Node 24:
+- A first build within the limits blocks the main thread as Godot's does. A NoiseTexture3D with Godot's default FastNoiseLite at frequency 0.08 takes, on one cloud CPU in Node 24 (only the first row builds at once):
 
   | Size | Previewer | Godot 4.6.3 `get_image_3d` |
   | --- | --- | --- |

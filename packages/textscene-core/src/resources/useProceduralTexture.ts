@@ -51,16 +51,17 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
 
   /** Written after each commit: the texture the slot showed, kept while a new build runs. */
   const lastShown = useRef<Shown | null>(null);
-  const jobsState = useLazyModuleState(loadWorkerJobs, unbuilt !== null && lastShown.current === null);
+  const buildNow = unbuilt && lastShown.current === null ? unbuilt.buildNow : null;
+  const jobsState = useLazyModuleState(loadWorkerJobs, buildNow !== null);
   const jobs = moduleOf(jobsState);
-  if (unbuilt && jobs) {
+  if (unbuilt && buildNow && jobs) {
     // A state update in render: React renders again before it commits, so the first commit shows it.
-    const texture = unbuilt.buildNow(jobs);
+    const texture = buildNow(jobs);
     if (texture) setLanded({ lookup: unbuilt, texture });
     else setFailedKeys((keys) => withKey(keys, unbuilt.key));
   }
-  // The worker takes a build only once the calling thread cannot: the slot has an image, or no job table.
-  const build = unbuilt && (jobsState === null || jobsState === 'failed') ? unbuilt : null;
+  // The worker takes a build the calling thread does not: a rebuild, a large one, or one with no job table.
+  const build = unbuilt && (buildNow === null || jobsState === 'failed') ? unbuilt : null;
   const shown = shownTexture(lookup, hasFailed, landedTexture, lastShown.current);
   useEffect(() => {
     lastShown.current = shown;

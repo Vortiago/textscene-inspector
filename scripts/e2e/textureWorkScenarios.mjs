@@ -27,8 +27,8 @@ import {
 /* global window */
 // `window` exists only in the browser that runs the `page.evaluate` calls.
 
-/** The 256x256 noise golden's scene: small, so each capture stays quick. */
-export const DELAY_FIXTURE = 'unit-noisetexture2d.tscn';
+/** The 1024x1024 noise golden's scene: too large to build at once (ADR-0101), so the worker builds it. */
+export const DELAY_FIXTURE = 'unit-noisetexture2d-tiled.tscn';
 /** 4096x4096 seamless: a build and an upload far past 50 ms if either ran on the main thread. */
 export const LARGE_FIXTURE = 'unit-noisetexture2d-4096-seamless.tscn';
 /** The same texture inside an external `.tres` material on a 3D mesh. */

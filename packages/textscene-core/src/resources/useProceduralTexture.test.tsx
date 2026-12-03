@@ -267,6 +267,16 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect(runs).toHaveLength(0);
   });
 
+  it('builds a first image too large for one frame in the worker, drawing nothing until it lands', async () => {
+    const { runner, runs } = fakeJobRunner();
+    const large = noiseScene(1).replace('width = 4\nheight = 4', 'width = 512\nheight = 512');
+    const { result } = renderSlots(runner, large);
+    await flush();
+
+    expect(result.current[0]).toEqual({ texture: null, claimed: true, building: true });
+    expect(runs).toHaveLength(1);
+  });
+
   it('keeps the old texture while an edit rebuilds in the worker', async () => {
     const { runner } = fakeJobRunner();
     const { result, first } = renderEdited(runner);
