@@ -1189,6 +1189,10 @@ One row of the instruction table: a type, a keyword, an operator signature, a st
 One of Godot's renderer GLSL files, such as `scene_forward_clustered.glsl` or `sky.glsl`, which the compiled **Shading language** code is linked into.
 _Avoid_: "base shader".
 
+**Template edit** (`TemplateEdit`, `shaders/template/templateText.ts`, ADR-0106):
+A span of a **Template**'s text that the translator reads in another form, which draws the same pixels and costs a driver less.
+_Avoid_: "template patch", "shader hack".
+
 **Compatibility template** (`shaders/spatial/compatibility/`, ADR-0096):
 The **Template** that a spatial shader in a gl_compatibility project links into: Godot's GLES3 `scene.glsl`.
 _Avoid_: "GLES3 path", "WebGL template".
