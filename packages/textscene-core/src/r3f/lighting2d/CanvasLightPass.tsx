@@ -54,6 +54,7 @@ import { createShadowCasterRegistry } from './shadowCasterRegistry.js';
 import { useShadowAtlasSize } from './shadowMap/useShadowAtlasSize.js';
 import { TemplateShadows } from './templateShadows.js';
 import { targetViewOf } from '../canvasShader/targetView.js';
+import { contextCanvasLights } from '../../shaders/rendererShaderOptions.js';
 
 interface CanvasLightPassProps {
   /** The canvas the pass lights, and the caller that runs it. */
@@ -235,6 +236,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
   const resolution = useRef(new THREE.Vector2(1, 1)).current;
 
   const inputs = useRef(new LightPassInputs()).current;
+  const perRender = useMemo(() => contextCanvasLights(gl.getContext() as WebGL2RenderingContext), [gl]);
   // A restored context holds blank targets, which the kept inputs would not draw again.
   useEffect(() => {
     const forget = () => inputs.forget();
@@ -250,7 +252,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     camera.updateWorldMatrix(true, false);
     const clip = readClip();
     for (const step of passSteps) step(camera, clip);
-    capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows });
+    capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows, perRender });
     for (const ordinal of apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
     readBufferSize(bufferSize);
     const view = targetViewOf(camera, { width: bufferSize.x, height: bufferSize.y });
@@ -291,6 +293,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     seedModulate,
     resolution,
     inputs,
+    perRender,
   ]);
   useEffect(() => {
     host.run.current = run;

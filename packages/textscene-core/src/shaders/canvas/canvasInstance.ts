@@ -118,6 +118,16 @@ export function writeBatchRecords(
   words.needsUpdate = true;
 }
 
+/** The lights of a batch's first record, which every record of one item's batch holds alike. */
+export function batchLightsOf(geometry: THREE.BufferGeometry): Uint32Array | undefined {
+  const attribute = geometry.getAttribute(ATTRIBUTES[ATTRIBUTES.length - 1]!) as
+    THREE.InterleavedBufferAttribute | undefined;
+  if (!attribute?.isInterleavedBufferAttribute) return undefined;
+  const { array, stride } = attribute.data;
+  const lightsAt = LIGHTS - (RECORD_LANES - stride);
+  return (array as Uint32Array).subarray(lightsAt, lightsAt + 4);
+}
+
 /** Writes `record` as record `index`: its first `floatLanes` lanes into `floats`, the rest into `words`. */
 function writeRecordInto(
   { floats, words }: { floats: Float32Array; words: Uint32Array },

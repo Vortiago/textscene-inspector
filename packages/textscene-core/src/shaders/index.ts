@@ -80,7 +80,7 @@ export {
 export type { CanvasItemDraw } from './canvas/canvasInstance.js';
 export {
   bindCanvasLightsEachDraw,
-  CanvasLightsTexture,
+  CanvasLightsBlock,
   directionalLightRow,
   itemLightBitsIn,
   lightShadowRow,

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import type { UniformNode } from 'three/webgpu';
-import { describe, expect, it } from 'vitest';
+import type { NodeFrame, UniformNode } from 'three/webgpu';
+import { describe, expect, it, vi } from 'vitest';
 import type { StructNode } from '../language/shaderTree.js';
 import { parseTemplateStage } from './parseTemplate.js';
 import { preprocess } from './preprocess.js';
 import type { InterfaceBlockNode } from './templateTree.js';
-import { TemplateUniforms } from './templateUniforms.js';
+import { DrawHooks, TemplateUniforms } from './templateUniforms.js';
 import { variantLines } from './variant.js';
 
 const NO_DEFINES = { general: '', variant: '', custom: [], hasUniforms: false, codeSections: [] };
@@ -49,5 +49,27 @@ describe('TemplateUniforms', () => {
   it('starts a two-column matrix at zero', () => {
     const matrix = valueOf(uniformsOf('layout(set = 0) uniform B { mat2 m; } b;'), 'b.m') as THREE.Matrix2;
     expect(matrix.elements).toEqual([0, 0, 0, 0]);
+  });
+
+  it("gives a block member's uniform as a node a stage builds, not as the member's writer", () => {
+    const uniforms = uniformsOf(
+      'struct D { vec2 viewport_size; };\nlayout(set = 0) uniform B { D data; } b;'
+    );
+    expect(uniforms.uniformOf('b.data.viewport_size', 'vec2')).toHaveProperty('isNode', true);
+  });
+});
+
+describe('DrawHooks', () => {
+  it('runs its hooks once a draw of one frame, and again for the same draw number of another renderer', () => {
+    const hooks = new DrawHooks();
+    const hook = vi.fn();
+    hooks.add(hook);
+    const [first, second] = [{ renderId: 1 }, { renderId: 1 }] as unknown as NodeFrame[];
+
+    hooks.run(first!);
+    hooks.run(first!);
+    hooks.run(second!);
+
+    expect(hook).toHaveBeenCalledTimes(2);
   });
 });

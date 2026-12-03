@@ -5,9 +5,9 @@ import { SamplerChoice } from '../language/textureCalls.js';
 import type { UniformNode } from '../language/shaderTree.js';
 import { textureKindOf, type TextureKind } from '../language/types.js';
 import type { ParameterValue, TranspiledUniform } from './transpiledUniform.js';
-import { defaultTexture } from './defaultTextures.js';
+import { sharedDefaultTexture } from './defaultTextures.js';
 import { samplerNodeOf } from './samplerNodes.js';
-import { applySamplerState, type ProjectSampling } from './samplerState.js';
+import { applySamplerState, samplingKey, type ProjectSampling } from './samplerState.js';
 import { TextureCopies } from './textureCopies.js';
 import {
   samplerSettings,
@@ -46,8 +46,6 @@ export class SamplerBinding implements TranspiledUniform {
   private readonly copies: TextureCopies;
   /** False while an element reads no texture at all: Godot then builds no uniform set and draws nothing. */
   isDrawable = false;
-  /** Written only by `textureOf`: the binding's own default textures, collected with it. */
-  private readonly defaultTextures = new Map<DefaultTexture, Texture>();
 
   constructor(
     readonly declaration: UniformNode,
@@ -56,7 +54,8 @@ export class SamplerBinding implements TranspiledUniform {
     this.kind = textureKindOf(declaration.type);
     const settings = samplerSettings(declaration, context.defaults);
     const isSrgb = context.usesLinearColors && declaration.usesColor;
-    this.copies = new TextureCopies((copy, source) => {
+    const key = `sampler ${samplingKey(context.sampling)} ${settings.filter} ${settings.repeat} ${isSrgb}`;
+    this.copies = new TextureCopies(key, (copy, source) => {
       applySamplerState(copy, source, settings, context.sampling);
       copy.colorSpace = copyColorSpace(copy, source, isSrgb);
     });
@@ -91,9 +90,7 @@ export class SamplerBinding implements TranspiledUniform {
 
   private textureOf(chosen: Texture | DefaultTexture): Texture {
     if (typeof chosen !== 'string') return this.copies.copyOf(chosen);
-    const made = this.defaultTextures.get(chosen) ?? defaultTexture(this.kind, chosen);
-    this.defaultTextures.set(chosen, made);
-    return made;
+    return sharedDefaultTexture(this.kind, chosen);
   }
 
   private element(index: Node | number): Value {

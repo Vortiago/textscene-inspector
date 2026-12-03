@@ -5,11 +5,13 @@
 
 import type * as THREE from 'three';
 import { WebGLNodesHandler } from 'three/addons/tsl/WebGLNodesHandler.js';
-import type { Node } from 'three/webgpu';
+import type { Node, NodeFrame } from 'three/webgpu';
 import { driverLog, TranslatorFault } from './fault/translatorFault.js';
 import { shaderErrorReport, type ProgramNames } from './fault/shaderErrorReport.js';
 import { boundMaterials } from './uniforms/boundMaterial.js';
 import { hasNodesHandler, registerNodesHandler } from './pipeline/nodeObject.js';
+import { bindBlocks, UniformBlockNode } from './uniforms/uniformBlock.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /**
  * What a node material writes. `display` is the handler's own form: the renderer's tone mapping,
@@ -37,6 +39,7 @@ export function installNodesHandler(renderer: THREE.WebGLRenderer, output: NodeO
   const handler = new WebGLNodesHandler();
   if (output === 'linear') (handler as unknown as OutputHook).getOutputCallback = (outputNode) => outputNode;
   keyProgramsOnAttributes(handler as unknown as ProgramKeyHook);
+  bindUniformBlocksApart(handler as unknown as UniformGroupsHook, renderer);
   renderer.setNodesHandler(handler);
   reportTranslatorFaults(renderer);
   registerNodesHandler(renderer, handler);
@@ -61,6 +64,72 @@ function attributesKeyOf(object: THREE.Object3D | null): string {
     )
     .sort()
     .join(',');
+}
+
+/** A uniform of a build: the node it reads, and its stage's block for a buffer. */
+interface BuiltUniform {
+  readonly type: string;
+  readonly node: unknown;
+}
+
+interface UniformGroupsBuilder {
+  readonly uniforms: Record<'vertex' | 'fragment', readonly BuiltUniform[]>;
+  getUniformBufferName(uniform: BuiltUniform, stage: 'vertex' | 'fragment'): string;
+}
+
+/** The handler's hooks around a new program (r187 `WebGLNodesHandler.js:372-400`). */
+interface UniformGroupsHook {
+  collectUniformsGroups(builder: UniformGroupsBuilder): { name: string }[];
+  onUpdateProgram(material: THREE.Material, program: { program: WebGLProgram }, properties: unknown): void;
+  updateNodes(nodes: ReadonlySet<Node>): void;
+  readonly nodeFrame: NodeFrame;
+}
+
+/** Leaves each `UniformBlockNode` out of three's blocks, and names its blocks in the program built. */
+function bindUniformBlocksApart(handler: UniformGroupsHook, renderer: THREE.WebGLRenderer): void {
+  const collect = handler.collectUniformsGroups.bind(handler);
+  const update = handler.onUpdateProgram.bind(handler);
+  // Written by `onUpdateProgram` around the collection it runs: the handler updates nodes right after.
+  let building: WebGLProgram | null = null;
+  handler.collectUniformsGroups = (builder) => {
+    const blocks = blocksApart(builder);
+    for (const [node, names] of blocks) if (building) node.namesIn.set(building, names);
+    const apart = new Set([...blocks.values()].flat());
+    return collect(builder).filter((group) => !apart.has(group.name));
+  };
+  handler.onUpdateProgram = (material, program, properties) => {
+    building = program.program;
+    try {
+      update(material, program, properties);
+    } finally {
+      building = null;
+    }
+  };
+  const updateNodes = handler.updateNodes.bind(handler);
+  // After the update: any node of the draw may write a block's values.
+  handler.updateNodes = (nodes) => {
+    updateNodes(nodes);
+    const blocks = blockNodesOf(nodes);
+    if (blocks.length > 0) bindBlocks(renderer, handler.nodeFrame, blocks);
+  };
+}
+
+/** The block nodes among a program's update nodes, which a build fixes. */
+const blockNodesOf = perObject((nodes: ReadonlySet<Node>) =>
+  [...nodes].filter((node): node is UniformBlockNode => node instanceof UniformBlockNode)
+);
+
+/** Each `UniformBlockNode` of `builder`, with its block's name in each stage that reads it. */
+function blocksApart(builder: UniformGroupsBuilder): Map<UniformBlockNode, string[]> {
+  const blocks = new Map<UniformBlockNode, string[]>();
+  for (const stage of ['vertex', 'fragment'] as const)
+    for (const uniform of builder.uniforms[stage]) {
+      if (uniform.type !== 'buffer' || !(uniform.node instanceof UniformBlockNode)) continue;
+      const names = blocks.get(uniform.node) ?? [];
+      names.push(builder.getUniformBufferName(uniform, stage));
+      blocks.set(uniform.node, names);
+    }
+  return blocks;
 }
 
 type ShaderErrorHook = (

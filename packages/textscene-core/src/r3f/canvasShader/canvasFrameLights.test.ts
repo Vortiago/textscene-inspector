@@ -10,11 +10,18 @@ import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 
 const info = { render: { frame: 0 } };
 
-const gl = {
-  getRenderTarget: () => null,
-  getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
-  info,
-} as unknown as THREE.WebGLRenderer;
+/** A renderer whose context's uniform blocks hold `blockBytes`. */
+function rendererOf(blockBytes: number): THREE.WebGLRenderer {
+  const context = { MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => blockBytes };
+  return {
+    getRenderTarget: () => null,
+    getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
+    getContext: () => context,
+    info,
+  } as unknown as THREE.WebGLRenderer;
+}
+
+const gl = rendererOf(65_536);
 
 const camera = new THREE.OrthographicCamera(-32, 32, 16, -16);
 
@@ -112,6 +119,14 @@ describe('canvasLightsOf', () => {
     expect([frame.indexOf.size, frame.indexOf.get(100), frame.indexOf.has(356)]).toEqual([256, 0, false]);
   });
 
+  it("caps a render at GLES3's 64 lights when a uniform block holds less than 64 KiB", () => {
+    const rows = positionalRows(...Array.from({ length: 300 }, () => sourceOf(rowOf(0.5))));
+
+    const frame = canvasLightsOf(rendererOf(16_384), drawn(1), rows, 0);
+
+    expect([frame.indexOf.size, frame.block.words.length]).toEqual([64, 64 * 32]);
+  });
+
   it('lists the lights once for the draws of one render', () => {
     const source = sourceOf(rowOf(0.5));
     const rows = positionalRows(source);
@@ -151,14 +166,14 @@ describe('canvasLightsOf', () => {
     expect([second === first, redOf(second.words, 0)]).toEqual([false, 0.5]);
   });
 
-  it('writes every frame of a layer into one texture, which each lit draw binds', () => {
+  it('writes every frame of a layer into one block, which each lit draw binds', () => {
     const source = sourceOf(rowOf(0.25));
     const rows = positionalRows(source);
     const first = canvasLightsOf(gl, drawn(1), rows, 0);
 
     source.row = rowOf(0.5);
 
-    expect(canvasLightsOf(gl, drawn(2), rows, 0).texture).toBe(first.texture);
+    expect(canvasLightsOf(gl, drawn(2), rows, 0).block).toBe(first.block);
   });
 });
 

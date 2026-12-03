@@ -25,6 +25,10 @@ export interface ProjectSampling {
   readonly useNearestMipmapFilter: boolean;
 }
 
+/** The project sampling as a key: equal samplings are often distinct objects. */
+export const samplingKey = ({ anisotropicFilteringLevel, useNearestMipmapFilter }: ProjectSampling) =>
+  `${anisotropicFilteringLevel} ${useNearestMipmapFilter}`;
+
 /** Godot's defaults for the project settings (`rendering_server.cpp:3749`). */
 export const GODOT_SAMPLING: ProjectSampling = {
   anisotropicFilteringLevel: 2,

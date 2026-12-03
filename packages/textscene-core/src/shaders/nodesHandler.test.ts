@@ -7,6 +7,7 @@ import type { Node } from 'three/webgpu';
 import { TranslatorFault } from './fault/translatorFault';
 import { installNodesHandler } from './nodesHandler';
 import { BoundNodeMaterial } from './uniforms/boundMaterial';
+import { UniformBlockNode } from './uniforms/uniformBlock';
 
 /** A renderer that records each handler it is given: the install needs no GL context. */
 function recordingRenderer(onShaderError: unknown = null) {
@@ -217,5 +218,75 @@ describe('the program key of the installed handler', () => {
     expect(programKeyOn(new THREE.BoxGeometry(), materialOfOneCode())).toBe(
       programKeyOn(new THREE.SphereGeometry(), materialOfOneCode())
     );
+  });
+});
+
+/** The handler's hooks around a new program, as three's renderer calls them. */
+interface ProgramHooks {
+  collectUniformsGroups(builder: unknown): { name: string }[];
+  onUpdateProgram(material: object, program: object, properties: object): void;
+}
+
+/** A build whose fragment stage reads `blocks` as buffers, each named for its place. */
+function builderOf(blocks: readonly object[]) {
+  const fragment = blocks.map((node) => ({ type: 'buffer', node }));
+  return {
+    uniformGroups: {},
+    uniforms: { vertex: [], fragment },
+    updateNodes: [],
+    getUniformBufferName: (uniform: { node: object }) => `NodeBuffer_object_${blocks.indexOf(uniform.node)}`,
+  };
+}
+
+describe('the uniform blocks a UniformBlockNode binds', () => {
+  function handlerOf(): ProgramHooks {
+    const { renderer, setNodesHandler } = recordingRenderer();
+    installNodesHandler(renderer);
+    return setNodesHandler.mock.calls[0]![0] as ProgramHooks;
+  }
+
+  it("leaves the node's block out of three's blocks, and keeps the others", () => {
+    const handler = handlerOf();
+    const builder = builderOf([new UniformBlockNode(1), {}]);
+
+    expect(handler.collectUniformsGroups(builder).map((group) => group.name)).toEqual([
+      'NodeBuffer_object_1',
+    ]);
+  });
+
+  it("names the node's block in the program three builds", () => {
+    const handler = handlerOf();
+    const node = new UniformBlockNode(1);
+    const program = { program: {}, getUniforms: () => ({ seq: [] }) };
+
+    handler.onUpdateProgram({ _latestBuilder: builderOf([{}, node]) }, program, { uniforms: {} });
+
+    expect(node.namesIn.get(program.program)).toEqual(['NodeBuffer_object_1']);
+  });
+
+  it('binds each block of a draw once every node of the draw has updated', () => {
+    const { renderer, setNodesHandler, programs } = recordingRenderer();
+    const material = {};
+    programs.set(material, { currentProgram: { program: {} } });
+    Object.assign(renderer, { getContext: () => ({ canvas: new EventTarget(), getParameter: () => 24 }) });
+    installNodesHandler(renderer);
+    const handler = setNodesHandler.mock.calls[0]![0] as {
+      updateNodes(nodes: Set<object>): void;
+      nodeFrame: object;
+    };
+    Object.assign(handler.nodeFrame, { material });
+    const order: string[] = [];
+    const block = new UniformBlockNode(1);
+    block.bind = () => void order.push('bind');
+    block.beforeDraw = () => void order.push('block update');
+    const writer = {
+      getUpdateType: () => 'object',
+      updateReference: () => writer,
+      update: () => void order.push('writer update'),
+    };
+
+    handler.updateNodes(new Set([block, writer]));
+
+    expect(order).toEqual(['block update', 'writer update', 'bind']);
   });
 });

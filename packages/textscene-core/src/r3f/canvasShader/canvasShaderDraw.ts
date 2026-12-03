@@ -13,7 +13,7 @@ import {
   attributesObject,
   attributesVariant,
 } from '../../shaders/canvas/canvasAttributes';
-import { bindCanvasData } from '../../shaders/canvas/canvasBindings';
+import { bindCanvasViewport, CANVAS_DATA } from '../../shaders/canvas/canvasBindings';
 import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
 import {
   INSTANCE_BYTES,
@@ -58,8 +58,9 @@ import { warnOnce } from '../../utils/warnOnce';
 import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { canvasTransformInto } from '../node2dTransform';
+import { refreshWorld } from '../worldMatrixFrame';
 import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasCommands';
-import { canvasDataOf, type CanvasColors, type CanvasItemFrame } from './canvasFrameBlocks';
+import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 
@@ -275,7 +276,7 @@ export function canvasShaderDraw(
     },
     writeRecords: () => {
       writeLights();
-      object.updateWorldMatrix(true, false);
+      refreshWorld(object);
       canvasTransformInto(world, object);
       for (const batch of batches) batch.writeWorld(world);
     },
@@ -390,19 +391,29 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
   };
 }
 
-/** The uniform each variant's vertex stage reads, whose object update binds the canvas's block. */
-const DRAW_HOOK = 'canvas_data.canvas_transform';
+/** The canvas of the item's latest build of each draw, which the hook `bindFrameEachDraw` adds once reads. */
+const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
+  current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors } | null,
+}));
 
 /** Binds the block of the canvas each draw of `draw` lands in, written once for all its items. */
 function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: CanvasColors): void {
-  const hook = draw.uniforms.get(DRAW_HOOK);
-  if (!hook || !('onObjectUpdate' in hook))
-    throw new Error(
-      `expected a canvas draw to read the uniform ${DRAW_HOOK}, found ${hook ? 'an array' : 'none'}`
-    );
-  hook.onObjectUpdate((frame: NodeFrame) =>
-    bindCanvasData(draw, canvasDataOf(gl, itemFrameOf(frame), canvas))
-  );
+  const held = frameCanvasOf(draw);
+  const isHooked = held.current !== null;
+  held.current = { gl, canvas };
+  // A draw outlives a build: each relayout of the item builds again on the same draw.
+  if (isHooked) return;
+  const layout = draw.blocks.get(CANVAS_DATA);
+  let data: CanvasData | null = null;
+  draw.drawHooks.add((frame) => {
+    const { gl: renderer, canvas: colors } = held.current!;
+    const drawn = itemFrameOf(frame);
+    const lit = lightingOf(draw).current;
+    const lights = lit && canvasLightsOf(renderer, drawn, lit.rows, lit.layer);
+    data = canvasDataOf(renderer, drawn, colors, lights);
+    bindCanvasViewport(draw, data.block);
+  });
+  if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
 }
 
 function itemFrameOf({ frameId, object, camera }: NodeFrame): CanvasItemFrame {

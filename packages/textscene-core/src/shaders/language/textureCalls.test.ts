@@ -242,7 +242,12 @@ describe('builtInCall of a texture function', () => {
 
   it('gathers one channel of the four texels around the coordinate', () => {
     const glsl = glslOf('textureGather(sampler2D,vec2,int)', [flat(), uv(), int(2) as unknown as Node]);
-    expect(glsl).toMatch(/tsl_textureGather\( 2, /);
+    expect([glsl.match(/textureLod\( nodeUniform/g)?.length, glsl.match(/\[ 2 \]/g)?.length]).toEqual([4, 4]);
+  });
+
+  it('gathers inline, so a compiler drops each texel no swizzle reads', () => {
+    const glsl = glslOf('textureGather(sampler2D,vec2,int)', [flat(), uv(), int(2) as unknown as Node]);
+    expect(glsl).not.toContain('tsl_textureGather');
   });
 
   it('gathers a cube texture from the four texel centres of the face the direction picks', () => {

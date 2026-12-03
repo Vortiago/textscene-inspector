@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { computeWorldBoundingBox } from '../bounds.js';
-import { MAX_LIGHTS_PER_RENDER, MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
+import { computeWorldBoundingBox, currentWorldBoundingBox } from '../bounds.js';
+import { visibleInTree } from '../visibleInTree.js';
+import { refreshWorld } from '../worldMatrixFrame.js';
+import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.js';
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,
@@ -45,27 +47,29 @@ interface ItemLightCap {
    * `placementId`, so the pass clips that list's buffer to it (`lightListWindow.ts`).
    */
   readonly windows: Map<string, Rect2>;
+  /** The lights a render takes on the context: `canvasLightsPerRender`. */
+  readonly perRender: number;
 }
 
 /** What one `lights` state crowds. The state is immutable, so a new one builds a new entry. */
 interface Crowding {
-  /** Whether the lights declared can fill a render, so a placement of few can still lose one. */
-  readonly canExceedBudget: boolean;
   /** The declared positional lights in list order. */
   readonly positionalOrder: readonly number[];
   /** The declared directional lights in list order. */
   readonly directionalOrder: readonly number[];
   /** The candidates at each placement, by `placementId`. */
   readonly candidates: Map<string, readonly number[]>;
+  /** The candidates of each placement object, so a frame builds no id for a placement it has seen. */
+  readonly candidatesOf: WeakMap<ItemPlacement, readonly number[]>;
 }
 
 /** An entry clears when its `lights` state is collected. */
 const crowdingOf = perObject((lights: ReadonlyMap<number, CanvasLightDeclaration>): Crowding => {
   return {
-    canExceedBudget: lights.size > MAX_LIGHTS_PER_RENDER,
     positionalOrder: positionalListOrder(lights),
     directionalOrder: directionalListOrder(lights),
     candidates: new Map(),
+    candidatesOf: new WeakMap(),
   };
 });
 
@@ -75,17 +79,20 @@ function placementCandidates(
   crowding: Crowding,
   placement: ItemPlacement
 ): readonly number[] {
+  const known = crowding.candidatesOf.get(placement);
+  if (known) return known;
   const id = placementId(placement);
   let candidates = crowding.candidates.get(id);
   if (!candidates) {
     candidates = positionalCandidates(lights, crowding.positionalOrder, placement);
     crowding.candidates.set(id, candidates);
   }
+  crowding.candidatesOf.set(placement, candidates);
   return candidates;
 }
 
 /** Whether a light can drop from `candidates`: more than an item takes, or more lights than a render. */
-function canDrop({ canExceedBudget }: Crowding, candidates: readonly number[]): boolean {
+function canDrop(canExceedBudget: boolean, candidates: readonly number[]): boolean {
   return canExceedBudget || candidates.length > MAX_POSITIONAL_LIGHTS_PER_ITEM;
 }
 
@@ -94,6 +101,9 @@ const REACH_ROLES = new Set<PassMesh['role']>(['lit', 'unshadowed']);
 
 /** Scratch for `worldRect`, read back into a `Rect2` before the next item writes it. */
 const box = new THREE.Box3();
+
+/** Godot enables a light only while visible in the tree (light_2d.cpp:59). The pass hides the quad itself. */
+const isLightShown = (quad: THREE.Object3D) => quad.parent === null || visibleInTree(quad.parent);
 
 /** A `Box3` as a `Rect2`. An empty box gives an inverted rect, which meets none. */
 function boxRect({ min, max }: THREE.Box3): Rect2 {
@@ -107,8 +117,9 @@ const isLitItem = (object: THREE.Object3D) => object.userData.litItem === true;
 
 /** The world rect of `object`'s geometry, less that of the lit items nested inside it. */
 function worldRect(object: THREE.Object3D | null): Rect2 {
-  if (object) computeWorldBoundingBox(object, box, isLitItem);
-  else box.makeEmpty();
+  if (!object) return boxRect(box.makeEmpty());
+  refreshWorld(object);
+  currentWorldBoundingBox(object, box, isLitItem);
   return boxRect(box);
 }
 
@@ -119,7 +130,7 @@ function worldRect(object: THREE.Object3D | null): Rect2 {
 function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): Map<number, Rect2> {
   const boxes = new Map<number, THREE.Box3>();
   for (const { mesh, ordinal, role } of passMeshes) {
-    if (!REACH_ROLES.has(role)) continue;
+    if (!REACH_ROLES.has(role) || !isLightShown(mesh)) continue;
     const quad = computeWorldBoundingBox(mesh);
     const previous = boxes.get(ordinal);
     boxes.set(ordinal, previous ? previous.union(quad) : quad);
@@ -134,7 +145,7 @@ function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): Map<num
 
 /** What one canvas layer lists of the render's budget. */
 interface LayerBudget {
-  /** The directional lights on the layer's list: the first `MAX_LIGHTS_PER_RENDER` in list order. */
+  /** The directional lights on the layer's list: the first of a render's budget in list order. */
   readonly directional: readonly number[];
   /** Whether the layer reaches more directional lights than the budget lists. */
   readonly dropsDirectional: boolean;
@@ -151,13 +162,14 @@ function layerBudget(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   { positionalOrder, directionalOrder }: Crowding,
   rects: ReadonlyMap<number, Rect2>,
-  layer: number
+  layer: number,
+  perRender: number
 ): LayerBudget {
   const reached = (ordinal: number) => reachesCanvasLayer(lights.get(ordinal)!.reach, layer);
   const reachedDirectional = directionalOrder.filter(reached);
-  const directional = reachedDirectional.slice(0, MAX_LIGHTS_PER_RENDER);
+  const directional = reachedDirectional.slice(0, perRender);
   const dropsDirectional = directional.length < reachedDirectional.length;
-  const budget = MAX_LIGHTS_PER_RENDER - directional.length;
+  const budget = perRender - directional.length;
   const overBudget = new Set<number>();
   let listed = 0;
   for (const ordinal of positionalOrder) {
@@ -190,7 +202,8 @@ class FrameBudget {
   constructor(
     private readonly lights: ReadonlyMap<number, CanvasLightDeclaration>,
     private readonly crowding: Crowding,
-    private readonly rects: ReadonlyMap<number, Rect2>
+    private readonly rects: ReadonlyMap<number, Rect2>,
+    private readonly perRender: number
   ) {}
 
   /** The lists `item` takes of `candidates`: a classic `list` of null reads its placement's list. */
@@ -210,7 +223,10 @@ class FrameBudget {
   private budgetAt(layer: number): LayerBudget {
     let budget = this.budgets.get(layer);
     if (!budget)
-      this.budgets.set(layer, (budget = layerBudget(this.lights, this.crowding, this.rects, layer)));
+      this.budgets.set(
+        layer,
+        (budget = layerBudget(this.lights, this.crowding, this.rects, layer, this.perRender))
+      );
     return budget;
   }
 
@@ -244,16 +260,24 @@ function sameLights(a: readonly number[] | null, b: readonly number[] | null): b
 }
 
 /** Hands each item its light list this frame, where it changed, and records its window. */
-export function capItemLights({ lights, items, passMeshes, viewport, windows }: ItemLightCap): void {
+export function capItemLights({
+  lights,
+  items,
+  passMeshes,
+  viewport,
+  windows,
+  perRender,
+}: ItemLightCap): void {
   const crowding = crowdingOf(lights);
+  const canExceedBudget = lights.size > perRender;
   let frame: FrameBudget | null = null;
   windows.clear();
   for (const [item, handed] of items) {
     let list: readonly number[] | null = null;
     let godotLights: readonly number[] | null = null;
     const candidates = placementCandidates(lights, crowding, item.placement);
-    if (item.geometry.current && (item.readsGodotLights() || canDrop(crowding, candidates))) {
-      frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport));
+    if (item.geometry.current && (item.readsGodotLights() || canDrop(canExceedBudget, candidates))) {
+      frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport), perRender);
       const capped = frame.listOf(item, candidates);
       ({ list, godotLights } = capped);
       if (list) recordWindow(windows, placementId({ ...item.placement, takenLights: list }), capped.itemRect);

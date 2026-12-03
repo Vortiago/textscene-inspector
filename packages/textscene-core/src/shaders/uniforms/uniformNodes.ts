@@ -1,12 +1,13 @@
 import { int, notEqual, uint, uintBitsToFloat } from 'three/tsl';
 import { chained, tsl } from '../language/compositeParts.js';
-import { UniformArrayNode, type Node, type NodeBuilder } from 'three/webgpu';
+import type { Node } from 'three/webgpu';
 import { CONSTRUCTORS } from '../language/emitConstant.js';
 import type { ArrayValue, Value } from '../language/emitValue.js';
 import type { StructMember } from '../language/shaderTree.js';
 import { shapeOf, type ScalarKind, type ValueType } from '../language/types.js';
 import { blockLayout } from '../template/blockLayout.js';
 import type { Lanes } from './uniformLanes.js';
+import { BlockWords, SLOT_BYTES, UniformBlockNode } from './uniformBlock.js';
 
 /** A uniform node of the emitted shader, which takes the lanes of `uniformLanes`. */
 export interface UniformValue {
@@ -43,54 +44,22 @@ function slotOf(element: Node | number, columns: number, column: number, base: n
   return offset === 0 ? start : chained(start).add(int(offset) as unknown as Node);
 }
 
-/** Bits in a `Float32Array`: three copies a `Uint32Array` as floats (r187 `WebGLUniformsGroups.js:307`). */
-export class BitsArrayNode extends UniformArrayNode<'uvec4'> {
-  readonly bits: Uint32Array;
-  /** Written only by `setup`: the words three uploads, over the buffer of its `Float32Array`. */
-  private uploaded: Uint32Array | undefined;
-
-  /** Runs before each upload, so a writer that holds its values elsewhere writes `bits` from them. */
-  beforeUpload: (() => void) | null = null;
-
-  constructor(slots: number) {
-    super(
-      Array.from({ length: slots }, () => 0),
-      'uvec4'
-    );
-    this.bits = new Uint32Array(slots * SLOT_LANES.length);
-  }
-
-  override setup(builder: NodeBuilder): Node | null | undefined {
-    const output = super.setup(builder);
-    const { buffer } = (this as unknown as { value: Uint32Array }).value;
-    (this as unknown as { value: Float32Array }).value = new Float32Array(buffer);
-    this.uploaded = new Uint32Array(buffer);
-    // Again over the new buffer: the call inside `super.setup` ran before `uploaded` named it.
-    this.updateBuffer();
-    return output;
-  }
-
-  override updateBuffer(): void {
-    this.beforeUpload?.();
-    this.uploaded?.set(this.bits);
-  }
-}
-
-/** The bytes of one `uvec4` slot of a `BitsArrayNode`. */
-export const SLOT_BYTES = 16;
 const LANE_BYTES = 4;
 
-/** A node per uniform in one buffer at Godot's offsets (`shader_compiler.cpp:656`): WebGL 2 has 12 blocks. */
+/** A node per uniform in one block at Godot's offsets (`shader_compiler.cpp:656`), uploaded on change. */
 export function materialBits(uniforms: readonly StructMember[]): UniformValue[] {
   const { members: placed, size } = blockLayout(uniforms, 'std140', () => undefined);
   if (size === 0) return [];
-  const node = new BitsArrayNode(size / SLOT_BYTES);
-  return placed.map(({ offset, type, arraySize = 0 }) => bitsUniform(node, offset, type, arraySize));
+  const node = new UniformBlockNode(size / SLOT_BYTES);
+  const words = new BlockWords(node.slots);
+  node.wordsOf = () => words;
+  return placed.map(({ offset, type, arraySize = 0 }) => bitsUniform(node, words, offset, type, arraySize));
 }
 
 /** A uniform of `type` at byte `offset` of `node`. A matrix column and an array element start a slot. */
-export function bitsUniform(
-  node: BitsArrayNode,
+function bitsUniform(
+  node: UniformBlockNode,
+  words: BlockWords,
   offset: number,
   type: ValueType,
   arraySize: number
@@ -119,12 +88,15 @@ export function bitsUniform(
   return {
     value,
     write: (values) => {
+      let isChanged = false;
       for (let slot = 0; slot < slots; slot++)
         for (let row = 0; row < rows; row++)
-          node.bits[(first + slot) * SLOT_LANES.length + firstLane + row] = laneBits(
-            scalar,
-            values[slot * rows + row]!
-          );
+          isChanged =
+            words.setWord(
+              (first + slot) * SLOT_LANES.length + firstLane + row,
+              laneBits(scalar, values[slot * rows + row]!)
+            ) || isChanged;
+      if (isChanged) words.version += 1;
     },
   };
 }

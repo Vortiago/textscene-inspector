@@ -39,7 +39,8 @@ export const levelCountOf = (textureNode: TextureNode): Node =>
     ? textureNode.windowLevelCount()
     : (factNodeOf(textureNode, levelsOf) as unknown as Node);
 
-const sizeOf = (textureNode: TextureNode, type: string): Node =>
+/** The size of level 0, windowed or not. */
+export const sizeOf = (textureNode: TextureNode, type: string): Node =>
   isWindowed(textureNode)
     ? textureNode.windowSize(TSL.int(0) as unknown as Node)
     : (new SizeNode(textureNode, TSL.int(0) as never, type) as unknown as Node);

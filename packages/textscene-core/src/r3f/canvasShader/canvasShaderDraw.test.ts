@@ -18,10 +18,10 @@ import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
-import type { RowBlock } from '../../shaders/template/rowBlock';
 import type { CanvasVariant } from '../../shaders/canvas/transpileCanvas';
 import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
+import { DrawHooks } from '../../shaders/template/templateUniforms';
 
 const VALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = vec4(UV, 0.5, 1.0); }\n';
 const INVALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = 1; }\n';
@@ -36,9 +36,13 @@ function itemOf(code = VALID) {
   return compiled.item;
 }
 
+/** A context whose uniform blocks hold 64 KiB, so a render takes Godot's 256 lights. */
+const context = { MAX_UNIFORM_BLOCK_SIZE: 0x8a30, getParameter: () => 65_536 };
+
 const gl = {
   getRenderTarget: () => null,
   getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
+  getContext: () => context,
   info: { render: { frame: 0 } },
 } as unknown as THREE.WebGLRenderer;
 
@@ -166,16 +170,6 @@ describe('canvasShaderDraw', () => {
     expect(drawnAt(drawOf([RECT_COMMAND, meshCommand()]).object, 1000)).toEqual([false, false]);
   });
 
-  it('throws when the draw reads no canvas transform uniform', () => {
-    const item = itemOf();
-    // The uniforms are read-only to a caller: the test removes one as a shader without it would.
-    (item.draw('quad').uniforms as Map<string, unknown>).delete('canvas_data.canvas_transform');
-
-    expect(() => drawOf([RECT_COMMAND], item)).toThrow(
-      'expected a canvas draw to read the uniform canvas_data.canvas_transform'
-    );
-  });
-
   it('draws the rects setSource gives in the batches it already has', () => {
     const draw = drawOf();
     const [batch] = draw.object.children;
@@ -211,6 +205,7 @@ describe('canvasShaderDraw', () => {
   it("writes the item's position as the world of each rect when writeRecords runs", () => {
     const draw = drawOf([RECT_COMMAND, RECT_COMMAND]);
     draw.object.position.set(5, 7, 0);
+    draw.object.updateMatrixWorld();
 
     draw.writeRecords();
 
@@ -223,6 +218,7 @@ describe('canvasShaderDraw', () => {
   it("writes the item's position as the world of a mesh when writeRecords runs", () => {
     const draw = drawOf([meshCommand()]);
     draw.object.position.set(5, 7, 0);
+    draw.object.updateMatrixWorld();
 
     draw.writeRecords();
 
@@ -248,6 +244,7 @@ describe('canvasShaderDraw', () => {
   it("places a mesh by its command's transform inside the item", () => {
     const draw = drawOf([{ ...meshCommand(), transform: { a: 1, b: 0, c: 0, d: 1, tx: 3, ty: 4 } }]);
     draw.object.position.set(5, 7, 0);
+    draw.object.updateMatrixWorld();
 
     draw.writeRecords();
 
@@ -303,6 +300,17 @@ describe('disposeCanvasShader', () => {
     disposeCanvasShader(item);
 
     expect(disposed).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds no draw hook when a relayout builds the item's draw again", () => {
+    const item = itemOf();
+    drawOf([RECT_COMMAND], item).dispose();
+    const added = vi.spyOn(DrawHooks.prototype, 'add');
+
+    drawOf([RECT_COMMAND], item);
+
+    expect(added).not.toHaveBeenCalled();
+    added.mockRestore();
   });
 
   it('disposes the variants again on a second call, as a StrictMode effect makes it', () => {
@@ -431,23 +439,55 @@ describe('canvasShaderDraw lighting', () => {
   // The node handler counts one render for each draw, so each draw here takes the next.
   let renderId = 0;
 
-  /** Runs the light hook of `draw`'s `variant` as one render draws it. */
+  /** Runs `variant`'s hooks as a render draws `object`, and answers the light words it binds. */
   function render(
     item: ReturnType<typeof itemOf>,
     draw: ReturnType<typeof drawOf>,
-    variant: CanvasVariant = 'quad'
+    variant: CanvasVariant = 'quad',
+    object: THREE.Object3D = draw.object
   ) {
-    const block = item.draw(variant).buffers.get('light_array') as RowBlock;
-    const camera = new THREE.OrthographicCamera();
-    block['store'].node.update({
-      renderer: {},
-      renderId: ++renderId,
-      frameId: 1,
-      object: draw.object,
-      camera,
-    } as never);
-    return block;
+    const canvasDraw = item.draw(variant);
+    const frame = nodeFrameOf(object);
+    canvasDraw.drawHooks.run(frame);
+    return canvasDraw.uniformBlocks.get('light_array')!.node.wordsOf(frame);
   }
+
+  const nodeFrameOf = (object: THREE.Object3D, camera: THREE.Camera = new THREE.OrthographicCamera()) =>
+    ({ renderer: {}, renderId: ++renderId, frameId: 1, object, camera }) as never;
+
+  /** `directional_light_count` of std140 `CanvasData` (canvas_uniforms_inc.glsl:131), in words. */
+  const DIRECTIONAL_LIGHT_COUNT_WORD = 64;
+
+  /** Runs the quad's hooks as a render draws `draw` with `camera`, and answers the canvas words it binds. */
+  function canvasDataWords(
+    item: ReturnType<typeof itemOf>,
+    draw: ReturnType<typeof drawOf>,
+    camera?: THREE.Camera
+  ) {
+    const frame = nodeFrameOf(draw.object, camera);
+    item.draw('quad').drawHooks.run(frame);
+    return item.draw('quad').blocks.get('canvas_data')!.node.wordsOf(frame)!;
+  }
+
+  it("binds one canvas data block for the items of a canvas in a render, as Godot's one state buffer", () => {
+    const camera = new THREE.OrthographicCamera();
+    const [first, second] = [itemOf(), itemOf()];
+    const draws = [drawOf([RECT_COMMAND], first), drawOf([RECT_COMMAND], second)];
+    for (const draw of draws) draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+
+    const words = [canvasDataWords(first, draws[0]!, camera), canvasDataWords(second, draws[1]!, camera)];
+
+    expect(words[1]).toBe(words[0]);
+  });
+
+  it("writes the light frame's directional count into the canvas data the draw binds", () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    draw.setLighting(lightingOf());
+
+    expect(canvasDataWords(item, draw).words[DIRECTIONAL_LIGHT_COUNT_WORD]).toBe(1);
+  });
 
   const lightingBit = (item: ReturnType<typeof itemOf>) =>
     (item.draw('quad').specialisations.get('pso_sc_packed_0')!.value as number) & 1;
@@ -489,6 +529,19 @@ describe('canvasShaderDraw lighting', () => {
 
     const words = recordWords(draw.object.children[0]!);
     expect([words[FLAGS]! & 15, ...words.slice(28, 32)]).toEqual([2, ...BITS.lights]);
+  });
+
+  it("hands the rect draw the item's light indices, which each of its instances reads alike", () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    draw.setLighting(lightingOf());
+    render(item, draw);
+
+    draw.writeRecords();
+
+    const itemLights = item.draw('quad').itemLights!.node.wordsOf(nodeFrameOf(draw.object.children[0]!))!;
+    expect([...itemLights.words]).toEqual(BITS.lights);
   });
 
   it('writes the shadow-masked bit when only the shadowed lights change', () => {
@@ -535,7 +588,8 @@ describe('canvasShaderDraw lighting', () => {
     const draw = drawOf([meshCommand()], item);
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
     draw.setLighting(lightingOf());
-    render(item, draw, 'attributes');
+    draw.writeRecords();
+    render(item, draw, 'attributes', draw.object.children[0]);
 
     draw.writeRecords();
 
@@ -550,6 +604,24 @@ describe('canvasShaderDraw lighting', () => {
     draw.setLighting(lightingOf());
 
     expect(item.draw('quad').textures.get('atlas_texture')!.value).not.toBe(placeholder);
+  });
+
+  it('binds the shadow atlas as the light block binds, once every texture node of the draw has updated', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    const shadowAtlas = item.draw('quad').textures.get('shadow_atlas_texture')!;
+    const placeholder = shadowAtlas.value;
+    const lighting = lightingOf();
+    const texture = new THREE.Texture();
+    vi.spyOn(lighting.rows.shadows, 'atlasRead', 'get').mockImplementation(() => ({ texture, size: 2048 }));
+    draw.setLighting(lighting);
+    const frame = nodeFrameOf(draw.object);
+
+    item.draw('quad').drawHooks.run(frame);
+    const inHooks = shadowAtlas.value;
+    item.draw('quad').uniformBlocks.get('light_array')!.node.wordsOf(frame);
+
+    expect([inHooks, shadowAtlas.value]).toEqual([placeholder, texture]);
   });
 
   it('binds no shadow atlas once no light casts, as the last one may be disposed', () => {
@@ -572,18 +644,13 @@ describe('canvasShaderDraw lighting', () => {
     expect(shadowAtlas.value).toBe(placeholder);
   });
 
-  it("points a lit draw at its canvas layer's light rows, and writes the directional count", () => {
+  it("points a lit draw at its canvas layer's light rows", () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
     draw.setLighting(lightingOf());
 
-    const block = render(item, draw);
+    const words = render(item, draw)!;
 
-    const texture = block['store'].node.value as THREE.DataTexture;
-    const data = new Float32Array((texture.image as { data: Uint32Array }).data.buffer);
-    const color = Array.from(data.slice(16, 20));
-    const count = (item.draw('quad').uniforms.get('canvas_data.directional_light_count') as { value: number })
-      .value;
-    expect([count, color]).toEqual([1, [0.5, 0.25, 1, 2]]);
+    expect(Array.from(words.floats.slice(16, 20))).toEqual([0.5, 0.25, 1, 2]);
   });
 });

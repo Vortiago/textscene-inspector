@@ -101,6 +101,17 @@ describe('the row of a light term', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
+  it('lists no row for a light under a hidden node, as Godot disables it (light_2d.cpp:59)', () => {
+    const source = ownedRow(pointTerm());
+    const parent = new THREE.Object3D();
+    const origin = new THREE.Object3D();
+    parent.add(origin);
+    parent.visible = false;
+    source.setOrigin(origin);
+
+    expect([source.listedRow(VIEW, null), source.shadowedLight(VIEW)]).toEqual([null, null]);
+  });
+
   it('lists a directional light wherever its node is', () => {
     expect(mountedRow(directionalTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).not.toBeNull();
   });

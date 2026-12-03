@@ -38,8 +38,17 @@ export function computeWorldBoundingBox(
   /** A descendant whose whole subtree is left out, such as another item's geometry. */
   skipsSubtree?: (descendant: THREE.Object3D) => boolean
 ): THREE.Box3 {
-  target.makeEmpty();
   object.updateWorldMatrix(true, true);
+  return currentWorldBoundingBox(object, target, skipsSubtree);
+}
+
+/** {@link computeWorldBoundingBox} over the world matrices as they stand, which the caller keeps current. */
+export function currentWorldBoundingBox(
+  object: THREE.Object3D,
+  target: THREE.Box3,
+  skipsSubtree?: (descendant: THREE.Object3D) => boolean
+): THREE.Box3 {
+  target.makeEmpty();
   unionSubtree(object, target, skipsSubtree);
   return target;
 }
