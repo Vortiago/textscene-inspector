@@ -100,7 +100,7 @@ The texture carries them as its own levels, so the GPU builds no chain over them
 _Avoid_: "mipmaps" for a chain the GPU generates.
 
 **Noise mip chain** (`resources/textures/noisetexture2d/pixels.ts`):
-The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the worker job beside the pixels. No level is renormalised.
+The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the noise job beside the pixels. No level is renormalised.
 
 **Stored mip chain** (`resources/textures/image/decode.ts`):
 The levels below the top one that a saved `Image` holds in its bytes when its `mipmaps` is on, down to 1 × 1.

@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { parseTresFile } from '../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
-import { createFakeResourceLoader } from './testing/createFakeResourceLoader';
+import { createFakeResourceLoader, withJobRunner } from './testing/createFakeResourceLoader';
+import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
+import { loadWorkerJobs } from '../workers/loadWorkerJobs';
+import { resetProceduralTextures } from './textures/proceduralBuilds';
 import { useTexture3DState } from './useTexture3D';
 import { referenceIn } from './reading/scopedReference.testkit';
 
@@ -70,6 +73,30 @@ describe('useTexture3DState', () => {
     );
     await waitFor(() => expect(result.current.texture).toBeInstanceOf(THREE.Data3DTexture));
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('holds an inline NoiseTexture3D on its first commit, with no job', async () => {
+    await loadWorkerJobs();
+    resetProceduralTextures();
+    const { runner, runs } = fakeJobRunner();
+    const loader = withJobRunner(createFakeResourceLoader(), runner);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ResourceLoaderProvider loader={loader}>{children}</ResourceLoaderProvider>
+    );
+    const committed: (THREE.Texture | null)[] = [];
+
+    renderHook(
+      () => {
+        const { texture } = useTexture3DState(referenceIn('SubResource("volume")', [], NOISE_TEXTURE));
+        useLayoutEffect(() => {
+          committed.push(texture);
+        });
+      },
+      { wrapper }
+    );
+
+    expect(committed[0]).toBeInstanceOf(THREE.Data3DTexture);
+    expect(runs).toHaveLength(0);
   });
 
   it('builds a NoiseTexture3D saved as its own .tres, with no request to the texture3d bus', async () => {

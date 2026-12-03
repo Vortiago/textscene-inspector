@@ -7,7 +7,8 @@
 
 import type * as THREE from 'three';
 import type { WorkerJobRunner } from '../../workers/WorkerJobRunner';
-import type { WorkerJobInput, WorkerJobName, WorkerJobOutput } from '../../workers/jobs';
+import type { WorkerJob, WorkerJobInput, WorkerJobName, WorkerJobOutput } from '../../workers/jobs';
+import type { WorkerJobTable } from '../../workers/loadWorkerJobs';
 import { unlessAllocationFails } from './pixelAllocation';
 import { allocationLabel } from './rasterizedTexture';
 import {
@@ -44,7 +45,13 @@ interface ProceduralBuildHandle {
 
 export type ProceduralTextureLookup =
   | { status: 'ready'; texture: THREE.Texture; key: string }
-  | { status: 'pending'; key: string; start(runner: JobRunner): ProceduralBuildHandle };
+  | {
+      status: 'pending';
+      key: string;
+      start(runner: JobRunner): ProceduralBuildHandle;
+      /** The texture built on the calling thread, or null when it could not be allocated. */
+      buildNow(jobs: WorkerJobTable): THREE.Texture | null;
+    };
 
 interface Build {
   holders: number;
@@ -83,7 +90,32 @@ export function proceduralBuild(
   const texture = cachedProceduralTexture(key);
   if (texture) return { status: 'ready', texture, key };
   const label = allocationLabel(typeName);
-  return { status: 'pending', key, start: (runner) => joinDerived(key, plan, label, runner) };
+  return {
+    status: 'pending',
+    key,
+    start: (runner) => joinDerived(key, plan, label, runner),
+    buildNow: (jobs) => buildNow(key, plan, label, jobs),
+  };
+}
+
+/** A build that may have landed since the lookup read the cache is taken from it, not run again. */
+function buildNow(
+  key: string,
+  plan: ProceduralBuildPlan,
+  label: string,
+  jobs: WorkerJobTable
+): THREE.Texture | null {
+  const cached = cachedProceduralTexture(key);
+  if (cached) return cached;
+  const built =
+    cachedProceduralTexture(plan.contentKey) ??
+    unlessAllocationFails(label, () => {
+      const job = jobs[plan.job] as WorkerJob<WorkerJobInput<WorkerJobName>, WorkerJobOutput<WorkerJobName>>;
+      const texture = plan.wrap(job.run(plan.input));
+      cacheProceduralTexture(plan.contentKey, texture);
+      return texture;
+    });
+  return built && plan.derived ? cacheDerived(key, label, plan.derived.derive, built) : built;
 }
 
 /**
