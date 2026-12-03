@@ -38,6 +38,9 @@ An ordinary fix runs 12–22 lines; a cross-workspace feature may run longer, on
   key, with the reason of a recapture. An unmoved golden is no measurement against Godot.
 - A cause for every residual difference; where a number stays, the acceptance that lets it.
 - The touched artefacts in prose: fixtures, allowlist, comparison sheet, ADR or README updates.
+- The bundle size, from the PR's "Bundle size" comment: the bytes each bundle adds against the
+  base, and what was tried to remove them. A PR never raises a budget in `budgets.mjs` to fit its
+  growth: only the repository owner raises one (ADR-0090).
 - Follow-ups as `Follow-ups: #n <why>`, when they exist. Each part of the issue that the PR leaves
   out is one, with its owning issue.
 
