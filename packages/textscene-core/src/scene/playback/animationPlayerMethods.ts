@@ -207,14 +207,15 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     maxArguments: 1,
     run: async (target, [keepState = false], methodName) => {
       const isPoseKept = boolArgument(keepState, methodName, 1);
-      const { animation, speed } = await stateOf(target);
+      const { animation, speed, keptPose } = await stateOf(target);
       // A kept pose holds the way it was drawn: the speed reset (:802) shows only through the next play.
       if (!isPoseKept) target.playback().straighten(nodePath(target));
       target.playback().seek(nodePath(target), {
         animation,
         isPlaying: false,
         playhead: 0,
-        keptPose: isPoseKept ? positionOf(target) : null,
+        // Godot reprocesses nothing on a kept stop (:797), so a second one keeps the first one's pose.
+        keptPose: isPoseKept ? (keptPose ?? positionOf(target)) : null,
         speed: isPoseKept ? speed : 1,
         hasCurrent: false,
       });
