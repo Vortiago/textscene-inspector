@@ -321,6 +321,17 @@ describe('AnimationPlayer in a running game', () => {
     expect(scene.playback(AP_PATH)?.speed).toBe(-1);
   });
 
+  it('keeps the pose of the first stop with keep_state through a second one', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await renderer.advanceFrames(1, 0.5);
+    await call(scene, 'stop', true);
+    await call(scene, 'stop', true);
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(5, 1);
+  });
+
   it('keeps the pose on stop with keep_state, and plays again from the start', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);

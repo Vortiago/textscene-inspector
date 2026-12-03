@@ -3,6 +3,7 @@ import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../
 import type { HeadingStop } from '../../parser/headingOrder';
 import { isAbsolutePath, simplifyResPath } from '../../godot/string/string';
 import {
+  headerResourceReadsAt,
   valueReadsAt,
   valueReadsIn,
   type LiteralRead,
@@ -79,7 +80,7 @@ export function resourceFileReads(file: string, parsed: ParsedResource): FileRea
 function headingFieldReadsOf(values: readonly FileValue[] = []): ValueRead[][] {
   return values
     .filter(({ isHeadingField }) => isHeadingField)
-    .map(({ text, place }) => (place === 'header' ? valueReadsIn(text).map(headerRead) : valueReadsIn(text)));
+    .map((value) => fileValueReadsAt(value).map(({ read }) => read));
 }
 
 /** A `.tscn`'s failing reads, from its text in file order. */
@@ -90,19 +91,21 @@ export function sceneFailingReads(file: string, scene: TextSections): FailingRea
 /** A `.tres`'s failing reads, from its text in file order. */
 export function resourceFailingReads(file: string, parsed: ParsedResource): FailingReads {
   const sections = { externalResources: parsed.extResources, subResources: parsed.subResources };
-  return failingFileReads(file, readsUpToStop(sections, parsed));
+  return failingFileReads(file, readsUpToStop(sections, parsed.fileValues, parsed.headingStop ?? null));
 }
 
-/** Each read the loader makes before its parse stops, in file order, with the value it sits in. */
+/** The lenient scan's reads before a parse stop, in file order. */
 export function readsBeforeParseStop(scene: TextSections): readonly OrderedRead[] {
-  const { ordered, stop } = sceneReadsToStop(scene);
+  const headingStop = scene.headingStop?.openingValues ? null : (scene.headingStop ?? null);
+  const { ordered, stop } = sceneReadsToStop(scene, headingStop);
   return stop < 0 ? ordered : ordered.slice(0, stop);
 }
 
-function sceneReadsToStop(scene: TextSections): ReadsToStop {
+function sceneReadsToStop(scene: TextSections, headingStop = scene.headingStop ?? null): ReadsToStop {
   return readsUpToStop(
     { externalResources: scene.externalResources, subResources: scene.internalResources },
-    scene
+    scene.fileValues,
+    headingStop
   );
 }
 
@@ -156,16 +159,15 @@ interface ReadsToStop {
   readonly headingStop: HeadingStop | null;
 }
 
-/** What the scan records of a file's text as the loader parses it. */
-type ScannedValues = Pick<TscnScene, 'fileValues' | 'headingStop'>;
-
 function readsUpToStop(
   sections: Sections,
-  { fileValues = [], headingStop: stopAt }: ScannedValues
+  fileValues: readonly FileValue[] = [],
+  headingStop: HeadingStop | null
 ): ReadsToStop {
-  const headingStop = stopAt ?? null;
   // The loader reads a heading's own fields before it refuses the heading.
-  const read = headingStop ? fileValues.filter((value) => value.line <= headingStop.line) : fileValues;
+  const read =
+    headingStop?.openingValues ??
+    (headingStop ? fileValues.filter((value) => value.line <= headingStop.line) : fileValues);
   const ordered = read.flatMap((value) => orderedReadsOf(sections.externalResources, value));
   const declaredAt = new Map<string, number>();
   sections.subResources.forEach(({ id }, at) => declaredAt.has(id) || declaredAt.set(id, at));
@@ -188,6 +190,10 @@ function readStopOf({ read, value, line }: OrderedRead): ReadStop {
   return { read, place: value.place, isOpeningTag: value.isOpeningTag, line };
 }
 
+function fileValueReadsAt({ text, place }: FileValue) {
+  return place === 'header' ? headerResourceReadsAt(text) : valueReadsAt(text);
+}
+
 /** A value's reads, each with its line and the `[ext_resource]` headings before it. */
 function orderedReadsOf(externalResources: readonly TscnExternalResource[], value: FileValue): OrderedRead[] {
   const declared =
@@ -195,8 +201,8 @@ function orderedReadsOf(externalResources: readonly TscnExternalResource[], valu
       ? externalResources.slice(0, value.extResourcesBefore)
       : externalResources;
   const lineOf = lineCounter(value);
-  return valueReadsAt(value.text).map(({ read, printedAt }) => ({
-    read: value.place === 'header' ? headerRead(read) : read,
+  return fileValueReadsAt(value).map(({ read, printedAt }) => ({
+    read,
     declared,
     value,
     line: lineOf(printedAt),
@@ -270,13 +276,6 @@ function literalPathOf(path: string): string {
   return path.includes('://') || isAbsolutePath(path)
     ? simplifyResPath(path)
     : simplifyResPath(`res://${path}`);
-}
-
-/** The header has no resource parser, so a reference reads as a path (resource_format_text.cpp:1131). */
-function headerRead(read: ValueRead): ValueRead {
-  if (read.kind !== 'ExtResource' && read.kind !== 'SubResource') return read;
-  const isUid = read.id.startsWith('uid://');
-  return { kind: 'Resource', path: isUid ? null : read.id, uid: isUid ? read.id : '' };
 }
 
 /** Each node's `instance=` and properties, written ones included, as the live tree reads them. */

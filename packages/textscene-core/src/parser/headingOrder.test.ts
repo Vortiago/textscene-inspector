@@ -98,15 +98,35 @@ describe('headingOrder', () => {
     expect(order.stop()).toMatchObject({ type: 'sub_resource' });
   });
 
-  it('records no stop of a file whose first heading is no header', () => {
+  it('keeps the first-tag refusal when a later heading stops the scan', () => {
     const order = headingOrder();
     order.read('node', 1);
     order.refuse(unparsed);
 
-    expect([order.stop(), order.isStopped()]).toEqual([null, true]);
+    expect([order.stop(), order.isStopped()]).toEqual([
+      { type: 'node', line: 1, headerReason: 'unrecognized type' },
+      true,
+    ]);
   });
 
-  it('judges no heading of a file with no header line', () => {
-    expect(misplacedIn('node', 'sub_resource')).toBeNull();
+  it('refuses a first heading that is not a header and keeps recording values', () => {
+    const order = headingOrder();
+    order.read('node', 1);
+    order.read('sub_resource', 2);
+
+    expect([order.stop(), order.isStopped()]).toEqual([
+      { type: 'node', line: 1, headerReason: 'unrecognized type' },
+      false,
+    ]);
+  });
+
+  it.each(['node', 'gd_scene', 'gd_resource'])('judges the format of the first %s tag', (type) => {
+    const order = headingOrder();
+    order.read(type, 2, undefined, 5);
+
+    expect([order.stop(), order.isStopped()]).toEqual([
+      { type, line: 2, headerReason: 'newer format' },
+      false,
+    ]);
   });
 });

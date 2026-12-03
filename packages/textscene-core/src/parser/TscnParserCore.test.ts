@@ -877,6 +877,51 @@ describe('the file values and heading order of a scan', () => {
     '[gd_scene format=3]\n\n[node name="Root" instance=ExtResource("1")]\n\n' +
     '[connection signal="ready" from="." to="." method="go" binds=[Resource("res://a.tres")]]\n';
 
+  it('records a headerless heading as a section and keeps later reads, including on its line', () => {
+    const source =
+      '[node name="Root" type="Node2D" x=ExtResource("first")] y=Resource("res://body.tres")\n' +
+      '[node name="Child" parent="." instance=ExtResource("later")]';
+    const { scene } = new TscnParserCore().parse(source, () => null);
+
+    expect(scene.fileValues?.map(({ place, text }) => [place, text])).toEqual([
+      ['section', 'ExtResource("first")'],
+      ['node', 'Resource("res://body.tres")'],
+      ['node', 'ExtResource("later")'],
+    ]);
+  });
+
+  it('records later reads when only the header reading refuses a number id', () => {
+    const source =
+      '[node name="Root" instance=ExtResource(1) x=ExtResource("after")]\n' +
+      'texture = Resource("res://body.tres")';
+    const { scene } = new TscnParserCore().parse(source, () => null);
+
+    expect(scene.fileValues?.map(({ place, text }) => [place, text])).toEqual([
+      ['section', 'ExtResource(1)'],
+      ['section', 'ExtResource("after")'],
+      ['node', 'Resource("res://body.tres")'],
+    ]);
+  });
+
+  it('records the end of a file with no tag at Godot’s line', () => {
+    const { scene } = new TscnParserCore().parse('; first\n\t\n; last\n', () => null);
+
+    expect(scene.headingStop).toMatchObject({ error: '', readBy: 'header', line: 4 });
+  });
+
+  it('keeps a multiline first-tag refusal before reading a later node', () => {
+    const source =
+      '[node name="Root"\n instance=ExtResource(1)]\n' +
+      '[node name="Child" parent="." instance=ExtResource(2)]';
+    const { scene } = new TscnParserCore().parse(source, () => null);
+
+    expect(scene.headingStop).toMatchObject({
+      error: 'Expected string as argument for Resource()',
+      readBy: 'header',
+      line: 2,
+    });
+  });
+
   it('records the first heading the loader refuses for its place, with its line', () => {
     const late =
       '[gd_scene format=3]\n\n[node name="Root" type="Node2D"]\n\n[sub_resource type="Resource" id="a"]\n';
