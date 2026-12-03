@@ -68,6 +68,8 @@ export interface Scene {
   cameras(): ReadonlyMap<string, CameraState>;
   /** What the calls left on the AnimationPlayer or AnimatedSprite2D at `livePath`, null before any call. */
   playback(livePath: string): PlaybackState | null;
+  /** Where a view drew the current playback at `livePath`, else its playhead, null before any call. */
+  playbackPosition(livePath: string): number | null;
   /** A view drew the clip time `time` of the playback `seeks` names, which the calls read as its position. */
   drawPlayback(livePath: string, seeks: number, time: number): void;
   /** A view drew the end of a clip that does not loop, in the playback `seeks` names: it stops. */
@@ -202,6 +204,7 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     currentCamera2D: (viewport) => nodes.cameras.camera2D(viewport),
     cameras: () => nodes.cameras.states(),
     playback: (livePath) => nodes.playback.of(livePath),
+    playbackPosition: (livePath) => nodes.playback.position(livePath),
     drawPlayback: (livePath, seeks, time) => nodes.playback.drew(livePath, seeks, time),
     endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
     readyPlayback: (livePath) => nodes.readyPlayback(absolutePathOf(livePath)),

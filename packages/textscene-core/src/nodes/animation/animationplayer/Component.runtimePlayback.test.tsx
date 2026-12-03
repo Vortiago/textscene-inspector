@@ -290,6 +290,17 @@ describe('AnimationPlayer in a running game', () => {
     expect(targetX(renderer)).toBeCloseTo(5, 1);
   });
 
+  it('starts a view mounted during a play where the last view drew', async () => {
+    const scene = openGame();
+    const first = await mountGame(scene);
+    await call(scene, 'play', 'slide');
+    await first.advanceFrames(1, 0.5);
+    await first.unmount();
+    const second = await mountGame(scene);
+    await second.advanceFrames(1, 0.25);
+    expect(targetX(second)).toBeCloseTo(7.5, 1);
+  });
+
   it('reads the position the view drew', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);

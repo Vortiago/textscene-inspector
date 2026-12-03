@@ -91,8 +91,11 @@ export function useRuntimeTransport(
 
   // Read once per playback, so a kept pose holds where the view drew.
   const startTime = useMemo(
-    () => (playback && path !== null ? startTimeOf(playback, players?.drawnTimes.get(path) ?? 0) : 0),
-    [playback, players, path]
+    () =>
+      scene && playback && path !== null
+        ? startTimeOf(playback, scene.playbackPosition(path), players?.drawnTimes.get(path) ?? 0)
+        : 0,
+    [scene, playback, players, path]
   );
 
   return useMemo(() => {
@@ -124,9 +127,14 @@ export function useRuntimeTransport(
   }, [playback, path, startTime, registerPlayer, reportTime, isManual]);
 }
 
-/** A call sets the playhead, and a stop that keeps the pose holds where the view drew. */
-function startTimeOf({ playhead, isPoseKept, isPlaying }: PlaybackState, drawn: number): number {
-  return isPoseKept && !isPlaying ? drawn : playhead;
+/** A play goes on where any view drew it, and a stop that keeps the pose holds where this view drew. */
+function startTimeOf(
+  { playhead, isPoseKept, isPlaying }: PlaybackState,
+  position: number | null,
+  drawn: number
+): number {
+  if (isPlaying) return position ?? playhead;
+  return isPoseKept ? drawn : playhead;
 }
 
 /** A clip that does not loop ends at its end going forward, and at its start going backwards. */

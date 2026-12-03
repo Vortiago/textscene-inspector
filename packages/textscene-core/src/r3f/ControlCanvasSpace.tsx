@@ -19,6 +19,8 @@ import { useControlTransform } from './contexts/YSortContext.js';
 import { threeMatrixFromTransform2D } from './node2dTransform.js';
 import { useSceneResources } from './SceneResourcesContext.js';
 import { CanvasParentProvider, useDrawnCanvasItem } from './canvasItemPass/inheritedCanvasState.js';
+import { PushedModulatesProvider } from './canvasItemPass/pushedModulates.js';
+import { rgbaOf, useAnimatedValueAt } from './contexts/AnimatedValueContext.js';
 
 interface ControlCanvasSpaceProps {
   node: TscnNode;
@@ -35,10 +37,13 @@ function SolvedControlSpace({ node, path, children }: ControlCanvasSpaceProps) {
     useWrittenVisible(path) ?? (node.properties as ControlProperties).visible
   );
   const { handedDown } = useDrawnCanvasItem(node, path, useSceneResources());
+  const pushedModulate = useAnimatedValueAt(path, 'modulate', rgbaOf);
   // paint-order-safe: outside every keyed item group, it only moves and hides the Node2D items below.
   return (
     <group visible={isVisible} matrix={matrix ?? undefined} matrixAutoUpdate={matrix === null}>
-      <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>
+      <PushedModulatesProvider path={path} modulate={pushedModulate}>
+        <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>
+      </PushedModulatesProvider>
     </group>
   );
 }

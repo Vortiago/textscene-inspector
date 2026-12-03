@@ -49,6 +49,8 @@ import {
 } from '../../contexts/YSortContext';
 import { sortedPaintOf } from '../../canvasItemPass/ySort';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
+import { rgbaOf, useAnimatedValueAt } from '../../contexts/AnimatedValueContext';
+import { patchedNode } from '../../nodePatch';
 import {
   useCanvasItemState,
   ownAndBackSlots,
@@ -264,8 +266,22 @@ function ControlItemGroup({
   );
   // The clip this Control took, which it hands on to children that are entries of an outer sort.
   const takenClip = useInheritedControlClip();
-  const state = useControlState(solveNode, paint, props, inherited);
-  const handedDown = useHandedDownParent(solveNode.node, solveNode.path, solveNode.resources, inherited);
+  const pushedModulate = useAnimatedValueAt(live, 'modulate', rgbaOf);
+  const pushedSelfModulate = useAnimatedValueAt(live, 'self_modulate', rgbaOf);
+  const tinted = useMemo(
+    () => ({
+      ...props,
+      modulate: pushedModulate ?? props.modulate,
+      selfModulate: pushedSelfModulate ?? props.selfModulate,
+    }),
+    [props, pushedModulate, pushedSelfModulate]
+  );
+  const state = useControlState(solveNode, paint, tinted, inherited);
+  const drawnNode = useMemo(
+    () => patchedNode(solveNode.node, pushedModulate ? { modulate: pushedModulate } : undefined),
+    [solveNode.node, pushedModulate]
+  );
+  const handedDown = useHandedDownParent(drawnNode, solveNode.path, solveNode.resources, inherited);
   const { key: renderOrder, tint } = state;
   // For chrome drawn after the whole subtree (Godot's `INTERNAL_MODE_BACK`), from the
   // sequence value the allocator holds after it (`internalBackRoom`).
