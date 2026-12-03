@@ -42,6 +42,16 @@ export const GEOMETRY_SCENES = [
   { name: 'gpuparticles3d-trails', file: 'unit-gpuparticles3d-trails.tscn' },
   // The variables: a GPUParticles3D's process material, a shader in world or local space, or none.
   { name: 'gpuparticles3d-shader', file: 'unit-gpuparticles3d-shader.tscn' },
+  // The variables: a sphere attractor that pulls, a box that pushes and a vector field, on one emitter.
+  { name: 'gpuparticles3d-attractors', file: 'unit-gpuparticles3d-attractors.tscn' },
+  // The variables: a box collider and a sphere collider under a rigidly colliding emitter.
+  { name: 'gpuparticles3d-colliders', file: 'unit-gpuparticles3d-colliders.tscn' },
+  // The one variable: an SDF collider over a baked Texture3D under a rigidly colliding emitter.
+  { name: 'gpuparticles3d-sdf', file: 'unit-gpuparticles3d-sdf.tscn' },
+  // The one variable: a height field collider drawn from the meshes under it.
+  { name: 'gpuparticles3d-heightfield', file: 'unit-gpuparticles3d-heightfield.tscn' },
+  // The variables: a sub-emitter fed at a constant rate, and one fed as each parent particle ends.
+  { name: 'gpuparticles3d-sub-emitter', file: 'unit-gpuparticles3d-sub-emitter.tscn' },
   // A MultiMeshInstance3D with a buffer: four boxes in a row, each coloured by its instance colour.
   { name: 'multimeshinstance3d-instances', file: 'unit-multi-mesh-instance-3d-instances.tscn' },
   // A DIRECTED_POINTS CPUParticles3D: a column of boxes above its one point, turned into the point's
