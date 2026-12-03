@@ -29,6 +29,7 @@ function Harness({
   mixerBox,
   configureAction,
   reconfigureKey,
+  seeks,
 }: {
   playState: PlayState;
   transportTime: number;
@@ -36,6 +37,7 @@ function Harness({
   mixerBox: { mixer: THREE.AnimationMixer; actions: Map<string, THREE.AnimationAction> };
   configureAction?: PlaybackLoopParams['configureAction'];
   reconfigureKey?: unknown;
+  seeks?: number;
 }) {
   // Follows the prop, as a driver's refs follow its latest mixer build.
   const mixerRef = useRef(mixerBox.mixer);
@@ -50,6 +52,7 @@ function Harness({
     actionsRef,
     configureAction: configureAction ?? (() => {}),
     reconfigureKey,
+    seeks,
     reportTime,
     restore: () => {},
   });
@@ -237,6 +240,7 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     playState: PlayState;
     transportTime: number;
     mixerBox: ReturnType<typeof makeMixer>;
+    seeks?: number;
   }) {
     return <Harness {...props} reportTime={() => {}} />;
   }
@@ -255,6 +259,18 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     await renderer.update(<Rebuilt playState="playing" transportTime={0} mixerBox={rebuilt} />);
     await renderer.advanceFrames(1, 0.1);
     expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.4);
+  });
+
+  it('starts the new action at a playhead a call set in the frame of the rebuild', async () => {
+    const first = makeMixer();
+    const renderer = await ReactThreeTestRenderer.create(
+      <Rebuilt playState="playing" transportTime={0} mixerBox={first} />
+    );
+    await renderer.advanceFrames(3, 0.1);
+    const rebuilt = makeMixer();
+    await renderer.update(<Rebuilt playState="playing" transportTime={0.8} seeks={1} mixerBox={rebuilt} />);
+    await renderer.advanceFrames(1, 0.1);
+    expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.9);
   });
 
   it('samples the new action at the transport time while paused', async () => {

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -15,6 +16,7 @@ import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
 import * as logger from '@textscene/utils/logger';
 
 import { FreedNodeError } from '../../scene/freedNodeError.js';
+import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
 import type {
   AnimationTransport,
   PlayState,
@@ -36,8 +38,26 @@ RuntimePlayersContext.displayName = 'RuntimePlayersContext';
 
 /** The subtree's players play as the scene's calls say, as in a running game. */
 export function RuntimePlaybackScope({ children }: { children: ReactNode }) {
+  // A new text or another scene frees every node, so its players mount and ready again.
+  return <TextPlayers key={useTextCount()}>{children}</TextPlayers>;
+}
+
+function TextPlayers({ children }: { children: ReactNode }) {
   const players = useMemo(() => new RuntimePlayers(), []);
   return <RuntimePlayersContext.Provider value={players}>{children}</RuntimePlayersContext.Provider>;
+}
+
+/** How many texts the scene above has shown: its parse is the same object until a new text. */
+function useTextCount(): number {
+  const scene = useOptionalHierarchy()?.scene ?? null;
+  const subscribe = useCallback(
+    (onChange: () => void) => (scene ? scene.subscribe(onChange) : subscribeToNothing()),
+    [scene]
+  );
+  const text = useSyncExternalStore(subscribe, () => scene?.parse() ?? null);
+  const [counted, setCounted] = useState({ text, count: 0 });
+  if (counted.text !== text) setCounted({ text, count: counted.count + 1 });
+  return counted.count;
 }
 
 /** Null before any call or outside a running game, so the view's transport drives the player. */

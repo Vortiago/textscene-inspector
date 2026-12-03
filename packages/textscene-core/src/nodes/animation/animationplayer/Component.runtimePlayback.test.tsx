@@ -82,8 +82,8 @@ function openGame(source = SCENE): Scene {
 
 const AUTOPLAY_SCENE = SCENE.replace('libraries = {', 'autoplay = "slide"\nlibraries = {');
 
-async function mountGame(scene: Scene, player: Partial<AnimationPlayerProperties> = {}) {
-  const renderer = await ReactThreeTestRenderer.create(
+function game(scene: Scene, player: Partial<AnimationPlayerProperties> = {}) {
+  return (
     <HierarchyProvider value={{ sceneGraph: null, panelId: 'p', scene }}>
       <RuntimePlaybackScope>
         <SceneResourcesProvider internalResources={INTERNAL}>
@@ -105,8 +105,19 @@ async function mountGame(scene: Scene, player: Partial<AnimationPlayerProperties
       </RuntimePlaybackScope>
     </HierarchyProvider>
   );
+}
+
+async function mountGame(scene: Scene, player: Partial<AnimationPlayerProperties> = {}) {
+  const renderer = await ReactThreeTestRenderer.create(game(scene, player));
   mounted.push(renderer);
   return renderer;
+}
+
+async function waitForPlayback(scene: Scene) {
+  await ReactThreeTestRenderer.act(async () => {
+    // The ready reads the libraries' texts, which a busy test worker can take over a second for.
+    await vi.waitFor(() => expect(scene.playback(AP_PATH)).not.toBeNull(), { timeout: 5000 });
+  });
 }
 
 type Mounted = Awaited<ReturnType<typeof mountGame>>;
@@ -131,10 +142,7 @@ describe('AnimationPlayer in a running game', () => {
   it('plays its autoplay animation from the start on load, with no call', async () => {
     const scene = openGame(AUTOPLAY_SCENE);
     const renderer = await mountGame(scene);
-    await ReactThreeTestRenderer.act(async () => {
-      // The ready reads the libraries' texts, which a busy test worker can take over a second for.
-      await vi.waitFor(() => expect(scene.playback(AP_PATH)).not.toBeNull(), { timeout: 5000 });
-    });
+    await waitForPlayback(scene);
     await renderer.advanceFrames(1, 0.5);
     expect(targetX(renderer)).toBeCloseTo(5, 1);
   });
@@ -307,5 +315,27 @@ describe('AnimationPlayer in a running game', () => {
     await call(scene, 'play', 'slide');
     await renderer.advanceFrames(2, 0.25);
     expect(await scene.getNode('AnimationPlayer').get('current_animation_position')).toBeCloseTo(0.5);
+  });
+  it('plays the autoplay animation of a new text again from the start', async () => {
+    const scene = openGame(AUTOPLAY_SCENE);
+    const renderer = await mountGame(scene);
+    await waitForPlayback(scene);
+    await renderer.advanceFrames(1, 0.5);
+    await ReactThreeTestRenderer.act(async () => scene.setSource(`${AUTOPLAY_SCENE}\n`));
+    await waitForPlayback(scene);
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(2.5, 1);
+  });
+
+  it('starts the playback of a switched-to scene at its own playhead', async () => {
+    const first = openGame();
+    const second = openGame();
+    const renderer = await mountGame(first);
+    await call(first, 'play', 'slide');
+    await renderer.advanceFrames(2, 0.25);
+    await call(second, 'play', 'slide');
+    await ReactThreeTestRenderer.act(async () => renderer.update(game(second)));
+    await renderer.advanceFrames(1, 0.25);
+    expect(targetX(renderer)).toBeCloseTo(2.5, 1);
   });
 });

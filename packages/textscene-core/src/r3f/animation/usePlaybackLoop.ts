@@ -115,7 +115,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         if (action && !action.isRunning()) {
           startAction(action, { timeScale });
           // The drawn time, not the transport's: a running game's transport holds its last seek.
-          if (mixerRebuilt) action.time = drawnTimeRef.current;
+          if (mixerRebuilt && !isPlayheadSet && !clipChanged) action.time = drawnTimeRef.current;
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
         update(delta * Math.abs(speedScale));
