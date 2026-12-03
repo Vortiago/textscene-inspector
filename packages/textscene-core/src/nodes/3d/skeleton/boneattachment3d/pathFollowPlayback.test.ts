@@ -345,11 +345,7 @@ it.each(['Player', 'Tree'])(
   }
 );
 
-it('releases the follower to the latest file when the next clip drives another object', async () => {
-  const wholePosition = `tracks/1/type = "position_3d"
-tracks/1/path = NodePath("Follow")
-tracks/1/keys = PackedFloat32Array(0,1,7,8,9,1,1,7,8,9)
-`;
+function withSlide(source: string) {
   const slide = `[sub_resource type="Animation" id="Slide"]
 resource_name = "slide"
 length = 1.0
@@ -357,12 +353,22 @@ tracks/0/type = "position_3d"
 tracks/0/path = NodePath("FixedRig")
 tracks/0/keys = PackedFloat32Array(0,1,21,0,0,1,1,21,0,0)
 `;
-  const source = rotationOnly()
-    .replace(
-      '[sub_resource type="AnimationLibrary"',
-      wholePosition + slide + '[sub_resource type="AnimationLibrary"'
-    )
+  return source
+    .replace('[sub_resource type="AnimationLibrary"', slide + '[sub_resource type="AnimationLibrary"')
     .replace('&"move": SubResource("Move")', '&"move": SubResource("Move"), &"slide": SubResource("Slide")');
+}
+
+it('releases the follower to the latest file when the next clip drives another object', async () => {
+  const wholePosition = `tracks/1/type = "position_3d"
+tracks/1/path = NodePath("Follow")
+tracks/1/keys = PackedFloat32Array(0,1,7,8,9,1,1,7,8,9)
+`;
+  const source = withSlide(
+    rotationOnly().replace(
+      '[sub_resource type="AnimationLibrary"',
+      wholePosition + '[sub_resource type="AnimationLibrary"'
+    )
+  );
   const { renderer, fake } = await mountWithPlayer(source, 'Track/Player');
   const follower = objectAt(sceneRoot(renderer), 'Follow');
   await placeCurve(fake, 5);
@@ -377,5 +383,24 @@ tracks/0/keys = PackedFloat32Array(0,1,21,0,0,1,1,21,0,0)
   await pauseAt(0.25);
   await renderer.advanceFrames(2, 0);
   expect(objectAt(sceneRoot(renderer), 'FixedRig').position.x).toBe(21);
+  expect(follower.position.toArray()).toEqual([12, 4, 3]);
+});
+it('releases a paused zero-time clip when the next selection drives another object', async () => {
+  const source = withSlide(
+    externalCurve(movingFollowers())
+      .replace(/^tracks\/[01]\/.*\n/gm, '')
+      .replaceAll('tracks/2/', 'tracks/0/')
+  );
+  const { renderer, fake } = await mountWithPlayer(source, 'Track/Player');
+  const follower = objectAt(sceneRoot(renderer), 'Follow');
+  await placeCurve(fake, 5);
+  await play();
+  await renderer.advanceFrames(1, 0);
+  await pauseAt(0);
+  await renderer.advanceFrames(1, 0);
+  expect(follower.position.x).toBe(7);
+  await selectClip('slide');
+  await renderer.advanceFrames(1, 0);
+  await placeCurve(fake, 12, 4, 3);
   expect(follower.position.toArray()).toEqual([12, 4, 3]);
 });

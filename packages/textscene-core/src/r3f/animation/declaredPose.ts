@@ -11,7 +11,7 @@ interface HeldChannels {
 
 interface MountedPose {
   file: DeclaredPose;
-  held?: HeldChannels;
+  owners?: Map<object, HeldChannels>;
   presented?: boolean;
   mixer?: Object3D;
 }
@@ -19,11 +19,14 @@ interface MountedPose {
 // eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
 export const declaredPoses = new WeakMap<Object3D, MountedPose>();
 
-function applyFile(object: Object3D, pose: MountedPose) {
+/** Replay each independent player's owned channels in the order it last moved this object. */
+export function applyDeclaredPose(object: Object3D, pose: MountedPose) {
   if (pose.presented) return;
-  const held = pose.held;
-  pose.file(object, undefined, held && !held.channels.positionOnly);
-  held?.channels.copy(held.values, object);
+  const owners = pose.owners;
+  let basisKeyed = false;
+  if (owners) for (const held of owners.values()) basisKeyed ||= !held.channels.positionOnly;
+  pose.file(object, undefined, basisKeyed);
+  if (owners) for (const held of owners.values()) held.channels.copy(held.values, object);
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -31,7 +34,7 @@ export function publishDeclaredPose(object: Object3D, file: DeclaredPose) {
   const pose = declaredPoses.get(object);
   if (pose) {
     pose.file = file;
-    applyFile(object, pose);
+    applyDeclaredPose(object, pose);
   } else {
     declaredPoses.set(object, { file });
     file(object);
@@ -42,6 +45,15 @@ type BoundProperties = Map<Object3D, Set<string>>;
 // eslint-disable-next-line no-restricted-syntax -- bindClip records the resolved objects and properties of each new clip
 export const declaredTracks = new WeakMap<AnimationClip, BoundProperties>();
 
+type Actions = ReadonlyMap<string, AnimationAction>;
+// eslint-disable-next-line no-restricted-syntax -- release reads only handles published when a mixer first writes
+const sampledMixers = new WeakMap<Actions, (wrote?: boolean) => void>();
+
+/** A stop can end a contributor on a held playhead without another mixer update. */
+export function releaseStoppedChannels(actions: Actions) {
+  sampledMixers.get(actions)?.(false);
+}
+
 interface Writer {
   action: AnimationAction;
   parts: Set<string>;
@@ -49,7 +61,7 @@ interface Writer {
 }
 
 /** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
-export function declaredWrites(actions: ReadonlyMap<string, AnimationAction>) {
+export function declaredWrites(actions: Actions) {
   let writers: Map<Object3D, Writer[]> | undefined;
   for (const action of actions.values()) {
     const tracks = declaredTracks.get(action.getClip());
@@ -64,37 +76,50 @@ export function declaredWrites(actions: ReadonlyMap<string, AnimationAction>) {
   }
   if (!writers) return;
   const bound = writers;
-  return () => {
+  const owner = {};
+  const report = (wrote = true) => {
     for (const [object, sources] of bound) {
       const pose = declaredPoses.get(object)!;
       let changed = false;
       for (const source of sources) {
         const { action } = source;
-        const active = action.isScheduled() && action.enabled && action.getEffectiveWeight() > 0;
+        const active =
+          (wrote || source.active) &&
+          action.isScheduled() &&
+          action.enabled &&
+          action.getEffectiveWeight() > 0;
         if (active !== source.active) {
           source.active = active;
           changed = true;
         }
       }
-      const previous = pose.held;
+      const previous = pose.owners?.get(owner);
+      let held = previous;
       if (changed) {
         const parts = new Set(
           sources.filter((source) => source.active).flatMap((source) => [...source.parts])
         );
-        pose.held = parts.size
+        held = parts.size
           ? { channels: transformChannels(parts), values: previous?.values ?? new Object3D() }
           : undefined;
+        if (held) (pose.owners ??= new Map()).set(owner, held);
+        else pose.owners?.delete(owner);
       }
-      const held = pose.held;
-      if (held) {
+      if (wrote && held) {
         if (held.values.rotation.order !== object.rotation.order)
           held.values.rotation.order = object.rotation.order;
         held.channels.copy(pose.mixer ?? object, held.values);
+        if (pose.owners!.size > 1) {
+          pose.owners!.delete(owner);
+          pose.owners!.set(owner, held);
+        }
       }
       pose.mixer = undefined;
-      if (changed && previous) applyFile(object, pose);
-      else if (held && !held.channels.positionOnly && !pose.presented)
+      if (changed && previous) applyDeclaredPose(object, pose);
+      else if (wrote && held && !held.channels.positionOnly && !pose.presented)
         object.updateMatrix = Object3D.prototype.updateMatrix;
     }
   };
+  sampledMixers.set(actions, report);
+  return report;
 }

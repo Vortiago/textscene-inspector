@@ -4,7 +4,7 @@
  */
 
 import type { Euler, Object3D, Quaternion, Vector3 } from 'three';
-import { declaredPoses } from './declaredPose';
+import { applyDeclaredPose, declaredPoses } from './declaredPose';
 
 export interface PoseSnapshot {
   object: Object3D;
@@ -40,8 +40,7 @@ export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
     const declared = declaredPoses.get(snap.object);
     if (declared) {
       snap.object.rotation.order = snap.rotation.order;
-      declared.held = undefined;
-      declared.file(snap.object);
+      applyDeclaredPose(snap.object, declared);
       continue;
     }
     snap.object.position.copy(snap.position);

@@ -8,6 +8,7 @@ import { useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { AnimationAction, AnimationMixer } from 'three';
 import type { PlayState, ReportOptions } from '../contexts/AnimationTransportContext';
+import { releaseStoppedChannels } from './declaredPose';
 import { useWriteMixerPose } from './useWriteMixerPose';
 import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
@@ -83,7 +84,10 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const clipChanged = selectedClip !== prevClipRef.current;
     if (clipChanged) {
       const prev = prevClipRef.current ? actionsRef.current.get(prevClipRef.current) : null;
-      prev?.stop();
+      if (prev) {
+        prev.stop();
+        releaseStoppedChannels(actionsRef.current);
+      }
       prevClipRef.current = selectedClip;
     }
     // Reconfigure on a clip switch or a reconfigureKey change, without

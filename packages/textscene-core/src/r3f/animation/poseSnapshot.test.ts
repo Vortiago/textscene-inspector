@@ -77,3 +77,39 @@ it('a single bound position axis keeps its value when the other axes return to t
   wrote();
   expect(object.position.toArray()).toEqual([21, 4, 3]);
 });
+
+it('releasing one mixer preserves the other mixer’s held channels after a file replacement', () => {
+  const object = posed();
+  const file = (x: number) => (target: THREE.Object3D) => {
+    target.position.set(x, 2, 3);
+    target.quaternion.identity();
+    target.scale.setScalar(1);
+  };
+  publishDeclaredPose(object, file(5));
+  const targets = new Map([['Root', object]]);
+  function start(track: THREE.KeyframeTrack) {
+    const mixer = new THREE.AnimationMixer(object);
+    const action = mixer.clipAction(bindClip(new THREE.AnimationClip('move', 1, [track]), targets));
+    const report = declaredWrites(new Map([['move', action]]))!;
+    action.play();
+    mixer.update(0);
+    report();
+    return () => {
+      mixer.stopAllAction();
+      report(false);
+    };
+  }
+  const turn = start(
+    new THREE.QuaternionKeyframeTrack('Root.quaternion', [0], [0, 0, Math.SQRT1_2, Math.SQRT1_2])
+  );
+  const move = start(new THREE.VectorKeyframeTrack('Root.position', [0], [7, 0, 0]));
+  publishDeclaredPose(object, file(12));
+  expect(object.position.x).toBe(7);
+  expect(object.quaternion.z).toBeCloseTo(Math.SQRT1_2);
+  move();
+  expect(object.position.x).toBe(12);
+  expect(object.quaternion.z).toBeCloseTo(Math.SQRT1_2);
+  turn();
+  expect(object.position.x).toBe(12);
+  expect(object.quaternion.w).toBe(1);
+});
