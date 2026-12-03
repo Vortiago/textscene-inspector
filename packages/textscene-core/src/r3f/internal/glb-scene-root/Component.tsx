@@ -26,7 +26,7 @@ import {
 } from './glbNodeOverrides';
 import { flattenGlbObjects, GLB_ANIMATION_PLAYER_NAME, type GlbObjectEntry } from './glbHierarchy';
 import {
-  useAnimationTransport,
+  usePlayerTransport,
   useIsActivePath,
   type PlayState,
 } from '../../contexts/AnimationTransportContext';
@@ -35,6 +35,7 @@ import { useOptionalSelection } from '../../contexts/SelectionContext';
 import { usePlaybackLoop } from '../../animation/usePlaybackLoop';
 import { applyLoopOverride, loopSettingsFor } from '../../animation/loopOverride';
 import { importedLoopMode } from '../../../resources/formats/glb/importedLoopMode';
+import { AnimationLoopMode } from '../../../godot/scene/animation.js';
 import {
   restoreSnapshot,
   snapshotPose,
@@ -140,15 +141,16 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
 
   // As in Godot, a GLB's clips live on an `AnimationPlayer` child that `glbSceneRootChildren`
   // synthesises, so selecting that child, not the GLB root, activates the driver.
-  const transport = useAnimationTransport();
   const animationPlayerPath = nodePath !== null ? joinPath(nodePath, GLB_ANIMATION_PLAYER_NAME) : null;
+  const transport = usePlayerTransport(animationPlayerPath);
   const isActive = useIsActivePath(animationPlayerPath);
 
-  const { clips, durations } = useMemo(() => {
+  const { clips, durations, loops } = useMemo(() => {
     const list = object?.animations ?? [];
     return {
       clips: list,
       durations: Object.fromEntries(list.map((c) => [c.name, c.duration])),
+      loops: Object.fromEntries(list.map((c) => [c.name, importedLoopMode(c) !== AnimationLoopMode.NONE])),
     };
   }, [object]);
 
@@ -174,6 +176,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     nodePath: animationPlayerPath,
     isActive,
     durations,
+    loops,
     onMixerBuilt: useCallback((targets) => {
       snapshotRef.current = snapshotPose(targets);
     }, []),
@@ -187,6 +190,7 @@ export function GLBSceneRoot({ node, children }: NodeComponentProps) {
     playState: effectiveState,
     selectedClip: isActive ? transport.selectedClip : null,
     transportTime: transport.time,
+    seeks: transport.seeks,
     speedScale: transport.playbackSpeed,
     mixerRef,
     actionsRef,

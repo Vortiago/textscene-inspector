@@ -17,6 +17,7 @@ import {
   type InheritedCanvasItemState,
 } from './canvasItemPass';
 import type { CanvasAncestorMaterial } from './canvasItemPass';
+import { usePushedModulates, withPushedModulates, type PushedModulates } from './pushedModulates';
 
 /**
  * The drawn canvas item a subtree sits in: one of the shared live tree, by its live path, or one
@@ -46,11 +47,15 @@ function useCanvasParent(): CanvasParent {
  */
 export function useInheritedCanvasState(path: string | null): InheritedCanvasItemState {
   const above = useCanvasParent();
+  const pushed = usePushedModulates();
   const select = useMemo(
-    () => (results: ReadonlyMap<string, CanvasItemPassResult>) => inheritedAt(results, path, above),
-    [path, above]
+    () => (results: ReadonlyMap<string, CanvasItemPassResult>) => inheritedAt(results, path, above, pushed),
+    [path, above, pushed]
   );
-  return useLiveScenePassSelection(canvasItemPass, select, sameInherited) ?? handedDownBy(NO_RESULTS, above);
+  return (
+    useLiveScenePassSelection(canvasItemPass, select, sameInherited) ??
+    handedDownBy(NO_RESULTS, above, pushed)
+  );
 }
 
 /**
@@ -60,12 +65,23 @@ export function useInheritedCanvasState(path: string | null): InheritedCanvasIte
 function inheritedAt(
   results: ReadonlyMap<string, CanvasItemPassResult>,
   path: string | null,
-  above: CanvasParent
+  above: CanvasParent,
+  pushed: PushedModulates
 ): InheritedCanvasItemState {
-  if ('path' in above && above.path === path) return results.get(path)?.inherited ?? CHAIN_START;
+  if ('path' in above && above.path === path) return passHandedDown(results, path, pushed);
   const own = path === null ? undefined : results.get(path);
-  if (own) return own.parent === null ? CHAIN_START : (results.get(own.parent)?.inherited ?? CHAIN_START);
-  return handedDownBy(results, above);
+  if (own) return passHandedDown(results, own.parent, pushed);
+  return handedDownBy(results, above, pushed);
+}
+
+/** What the pass item at `giver` hands down, the chain start where there is none. */
+function passHandedDown(
+  results: ReadonlyMap<string, CanvasItemPassResult>,
+  giver: string | null,
+  pushed: PushedModulates
+): InheritedCanvasItemState {
+  const handedDown = giver === null ? undefined : results.get(giver)?.inherited;
+  return handedDown ? withPushedModulates(results, giver, handedDown, pushed) : CHAIN_START;
 }
 
 /**
@@ -74,20 +90,25 @@ function inheritedAt(
  */
 export function useEnclosingCanvasState(): InheritedCanvasItemState {
   const above = useCanvasParent();
+  const pushed = usePushedModulates();
   const select = useMemo(
-    () => (results: ReadonlyMap<string, CanvasItemPassResult>) => handedDownBy(results, above),
-    [above]
+    () => (results: ReadonlyMap<string, CanvasItemPassResult>) => handedDownBy(results, above, pushed),
+    [above, pushed]
   );
-  return useLiveScenePassSelection(canvasItemPass, select, sameInherited) ?? handedDownBy(NO_RESULTS, above);
+  return (
+    useLiveScenePassSelection(canvasItemPass, select, sameInherited) ??
+    handedDownBy(NO_RESULTS, above, pushed)
+  );
 }
 
 /** What `above` hands down in `results`. */
 function handedDownBy(
   results: ReadonlyMap<string, CanvasItemPassResult>,
-  above: CanvasParent
+  above: CanvasParent,
+  pushed: PushedModulates
 ): InheritedCanvasItemState {
   if ('state' in above) return above.state;
-  return results.get(above.path)?.inherited ?? CHAIN_START;
+  return passHandedDown(results, above.path, pushed);
 }
 
 /** What a drawn canvas item inherits, and what it publishes for its subtree. */
@@ -103,16 +124,17 @@ export interface DrawnCanvasItem {
  */
 export function useDrawnCanvasItem(node: TscnNode, path: string | null, scope: SceneScope): DrawnCanvasItem {
   const above = useCanvasParent();
+  const pushed = usePushedModulates();
   const select = useMemo(
     () => (results: ReadonlyMap<string, CanvasItemPassResult>) => ({
-      inherited: inheritedAt(results, path, above),
+      inherited: inheritedAt(results, path, above, pushed),
       isPassItem: isPassItemAt(results, path, above),
     }),
-    [path, above]
+    [path, above, pushed]
   );
   const read =
     useLiveScenePassSelection(canvasItemPass, select, sameReading) ??
-    ({ inherited: handedDownBy(NO_RESULTS, above), isPassItem: false } satisfies PassReading);
+    ({ inherited: handedDownBy(NO_RESULTS, above, pushed), isPassItem: false } satisfies PassReading);
   const { inherited, isPassItem } = read;
   const byPath = useMemo(() => (path === null ? null : { path }), [path]);
   const folded = useMemo(
@@ -197,10 +219,14 @@ export const CHAIN_START_INHERITANCE: CanvasInheritance = { links: [], startsCha
 /** What `inheritance` hands its Control, below the drawn item that hands down `enclosing`. */
 export function inheritedAlong(
   { links, startsChain }: CanvasInheritance,
-  enclosing: InheritedCanvasItemState
+  enclosing: InheritedCanvasItemState,
+  pushed: PushedModulates
 ): InheritedCanvasItemState {
   return links.reduce(
-    (above, { fields, resources, path }) => handedDownState(fields, resources, path, above),
+    (above, { fields, resources, path }) => {
+      const modulate = pushed.get(path);
+      return handedDownState(modulate ? { ...fields, modulate } : fields, resources, path, above);
+    },
     startsChain ? CHAIN_START : enclosing
   );
 }

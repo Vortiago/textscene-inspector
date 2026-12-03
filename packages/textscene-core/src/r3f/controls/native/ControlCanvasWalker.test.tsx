@@ -5,6 +5,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import {
+  AnimatedValueProvider,
+  animatedValueKey,
+  useAnimatedValueRegistry,
+  type AnimatedValueRegistry,
+} from '../../contexts/AnimatedValueContext';
 import type { TscnNode } from '../../../parser/types';
 import type { Rect2 } from '../../../godot/math/rect2';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d';
@@ -778,6 +784,32 @@ describe('<ControlCanvasWalker>', () => {
       });
       const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
       expect(tintReading(renderer)).toBe('tint:own=0.25,child=0.5');
+    });
+
+    it('tints its own pixels with the modulate and self_modulate a track pushes on it', async () => {
+      const ChildTintProbe: NativeControlComponent = ({ tint, childTint }) => (
+        <group name={`tint:own=${tint.own.r},alpha=${tint.own.a},child=${childTint.own.r}`} />
+      );
+      controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: ChildTintProbe });
+      let registry!: AnimatedValueRegistry;
+      function RegistryProbe() {
+        registry = useAnimatedValueRegistry();
+        return null;
+      }
+      const root = solveNode('Root', PROBE_TYPE, { anchorsPreset: 15 });
+      const renderer = await ReactThreeTestRenderer.create(
+        <AnimatedValueProvider>
+          <RegistryProbe />
+          {walked(linkedTree(root))}
+        </AnimatedValueProvider>
+      );
+
+      await ReactThreeTestRenderer.act(async () => {
+        registry.set(animatedValueKey('Root', 'modulate'), [0.5, 0.5, 0.5, 1]);
+        registry.set(animatedValueKey('Root', 'self_modulate'), [1, 1, 1, 0]);
+      });
+
+      expect(tintReading(renderer)).toBe('tint:own=0.5,alpha=0,child=0.5');
     });
 
     it('defaults to opaque white when neither tint property is authored', async () => {

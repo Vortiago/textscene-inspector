@@ -97,7 +97,7 @@ const TINTED_ENCLOSING = inheritedState({
 
 /** What `node` inherits with nothing drawn above the walk. */
 function inheritedAtRoot(node: SolveNode): InheritedCanvasItemState {
-  return inheritedAlong(node.inheritance, CHAIN_START);
+  return inheritedAlong(node.inheritance, CHAIN_START, new Map());
 }
 
 describe('useBuildSolveTree — instanced sub-scenes', () => {
@@ -701,7 +701,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
     const [l] = result.current.tree;
     expect(l!.skippedTransform!).toEqual({ a: 1, b: 0, c: 0, d: 1, tx: 50, ty: 60 });
-    expect(inheritedAlong(l!.inheritance, TINTED_ENCLOSING)).toMatchObject({
+    expect(inheritedAlong(l!.inheritance, TINTED_ENCLOSING, new Map())).toMatchObject({
       modulate: WHITE_MODULATE,
       zFinal: 0,
     });
@@ -882,7 +882,7 @@ describe('useBuildSolveTree — a promoted Control accumulates its skipped Node2
   it('leaves the material to the drawn item above the walk for a root ancestor that uses its parent material', async () => {
     const nodes = [node2D('N', {}, { properties: { use_parent_material: true }, children: [label('L')] })];
     const { result } = renderHook(() => useBuildSolveTree(nodes, [], []));
-    expect(inheritedAlong(result.current.tree[0]!.inheritance, TINTED_ENCLOSING).material).toBe(
+    expect(inheritedAlong(result.current.tree[0]!.inheritance, TINTED_ENCLOSING, new Map()).material).toBe(
       TINTED_ENCLOSING.material
     );
   });

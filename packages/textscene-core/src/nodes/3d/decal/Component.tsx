@@ -10,7 +10,7 @@ import { extend } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../base/node3d/Component';
 import { godotColorToLinear } from '../../../r3f/godotColor';
-import { useAnimatedValue } from '../../../r3f/contexts/AnimatedValueContext';
+import { useAnimatedRgba, useAnimatedValue } from '../../../r3f/contexts/AnimatedValueContext';
 import { useTreeOrder } from '../../../r3f/contexts/TreeOrderContext';
 import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';
 import { GizmoLine } from '../../../r3f/components/GizmoLine';
@@ -22,7 +22,6 @@ import type { DecalProperties } from './types';
 import { holdDecalTexture, releaseDecalTexture } from './decalAtlas';
 import { decalGizmoLines } from './gizmoLines';
 import { centredAabb } from '../../../godot/math/aabb';
-import type { Rgba } from '../../../godot/math/math';
 import type { Vector3 } from '../../../godot/math/vector';
 
 /** `editors/3d_gizmos/gizmo_colors/decal` (`editor_settings.cpp:884`). */
@@ -46,12 +45,7 @@ export function Decal({ node, children }: NodeComponentProps) {
 
   // An active AnimationPlayer can drive `modulate` and `size` (ADR-0017); `null`
   // means none is, so the authored value shows.
-  const animatedModulate = useAnimatedValue<Rgba>('modulate', (v) => ({
-    r: v[0] ?? 1,
-    g: v[1] ?? 1,
-    b: v[2] ?? 1,
-    a: v[3] ?? 1,
-  }));
+  const animatedModulate = useAnimatedRgba('modulate');
   const animatedSize = useAnimatedValue<Vector3>('size', (v) => ({
     x: v[0] ?? 0,
     y: v[1] ?? 0,
