@@ -1,18 +1,15 @@
 /**
- * Whether two lists hold the same elements in the same order, each pair compared with `same`,
- * which is `===` unless given.
+ * Whether two lists match in order by `same`. Indexed, not `.every`: no closure for each call.
+ * @canonical Compare two lists element by element
  */
 export function sameElements<T>(
-  a: readonly T[],
-  b: readonly T[],
-  same: (x: T, y: T) => boolean = (x, y) => x === y
+  a: ArrayLike<T>,
+  b: ArrayLike<T>,
+  same: (x: T, y: T) => boolean = isSame
 ): boolean {
-  return a.length === b.length && a.every((element, index) => same(element, b[index]!));
-}
-
-/** Whether two lists hold the same values in the same order by `===`, with no closure a call. */
-export function sameValues<T>(a: ArrayLike<T>, b: ArrayLike<T>): boolean {
   if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+  for (let index = 0; index < a.length; index++) if (!same(a[index]!, b[index]!)) return false;
   return true;
 }
+
+const isSame = <T>(x: T, y: T) => x === y;

@@ -21,9 +21,9 @@ type MemberMesh = BatchMember['object'];
 /** Written only by `joinBatches` and the leave it answers: each member by its mesh. */
 // eslint-disable-next-line no-restricted-syntax -- a registry that joins and leaves write, not a cache.
 const members = new WeakMap<THREE.Object3D, BatchMember>();
-/** Written by `sortedRun`, a leave and `restoreBatches`: each batch by its first member. */
+/** Written by `sortedRun` and a leave: each batch by its first member. A member is in one batch at most. */
 const batches = new Map<THREE.Object3D, JoinedBatch>();
-/** Written only by `sortedRun`: the batches a draw of this frame merged. */
+/** Written only by `sortedRun`, cleared when the outer frame ends: the batches this frame merged. */
 const used = new Set<JoinedBatch>();
 /** Written only by `prepareBatches`: each first member's own geometry while it draws its batch's. */
 const ownGeometries = new Map<MemberMesh, THREE.BufferGeometry>();
@@ -39,7 +39,7 @@ export function joinBatches(gl: THREE.WebGLRenderer, member: BatchMember): () =>
   members.set(member.object, member);
   return () => {
     members.delete(member.object);
-    for (const [first, batch] of batches) if (batch.members.includes(member.object)) dropBatch(first, batch);
+    batchesHolding([member.object]).forEach(([first, batch]) => dropBatch(first, batch));
   };
 }
 
@@ -59,12 +59,11 @@ function handToFirst(batch: JoinedBatch, first: THREE.Object3D): void {
   member.geometry = batch.geometry;
 }
 
-/** Gives each first member its own geometry back once the outer frame has drawn, and drops unused batches. */
+/** Gives each first member its own geometry back once the outer frame has drawn. */
 function restoreBatches(): void {
   if (--framesDrawing > 0) return;
   ownGeometries.forEach(giveBack);
   ownGeometries.clear();
-  batches.forEach(dropUnused);
   used.clear();
   dropped.forEach(dispose);
   dropped.clear();
@@ -72,10 +71,6 @@ function restoreBatches(): void {
 
 function giveBack(geometry: THREE.BufferGeometry, member: MemberMesh): void {
   member.geometry = geometry;
-}
-
-function dropUnused(batch: JoinedBatch, first: THREE.Object3D): void {
-  if (!used.has(batch)) dropBatch(first, batch);
 }
 
 const dispose = (batch: JoinedBatch) => batch.dispose();
@@ -136,12 +131,23 @@ function sortedRun(items: readonly RenderItem[], start: number, end: number): Re
     batch.drawAll();
     return first;
   }
-  if (batch) dropBatch(first.object, batch);
   const objects = items.slice(start, end).map(({ object }) => object);
+  const holding = batchesHolding(objects);
+  // A frame that draws its items in two renders lists two runs: the later one draws apart, not rebuilt.
+  if (holding.some(([, held]) => used.has(held))) return null;
+  holding.forEach(([held, joined]) => dropBatch(held, joined));
   const made = new JoinedBatch(objects, objects.map(ownGeometryOf));
   batches.set(first.object, made);
   used.add(made);
   return null;
+}
+
+/** The batches that hold any of `objects`, each with its first member. */
+function batchesHolding(objects: readonly THREE.Object3D[]): [THREE.Object3D, JoinedBatch][] {
+  const holding: [THREE.Object3D, JoinedBatch][] = [];
+  for (const [first, batch] of batches)
+    if (batch.members.some((member) => objects.includes(member))) holding.push([first, batch]);
+  return holding;
 }
 
 /** A dropped batch's first member draws its own records from it until the frame restores its geometry. */

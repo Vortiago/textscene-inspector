@@ -24,22 +24,27 @@ function fakeRenderer() {
       get: (material: THREE.Material) => ({ currentProgram: program, __version: material.version }),
     },
   } as unknown as THREE.WebGLRenderer;
-  /** One canvas frame: `inner` draws, then three lists the objects with their geometry now and sorts. */
-  const render = (objects: THREE.Mesh[], inner = () => {}) => {
-    const scene = new THREE.Scene();
-    const drawn = gl.renderLists.get(scene, 0) as unknown as typeof list;
-    runCanvasFrame(createCanvasFrameSteps(), scene, () => {
-      inner();
-      drawn.transparent = objects.map((object) => ({
-        object,
-        geometry: object.geometry,
-        material: object.material as THREE.Material,
-      }));
-      drawn.sort();
-    });
-    return drawn.transparent;
+  /** One render inside a frame: three lists the objects with their geometry now and sorts. */
+  const draw = (objects: THREE.Mesh[]) => {
+    const drawn = gl.renderLists.get(new THREE.Scene(), 0) as unknown as typeof list;
+    drawn.transparent = objects.map((object) => ({
+      object,
+      geometry: object.geometry,
+      material: object.material as THREE.Material,
+    }));
+    drawn.sort();
+    return [...drawn.transparent];
   };
-  return { gl, render };
+  /** One canvas frame: `inner` draws, then the frame draws `objects`. */
+  const render = (objects: THREE.Mesh[], inner = () => {}) => {
+    let listed: Item[] = [];
+    runCanvasFrame(createCanvasFrameSteps(), new THREE.Scene(), () => {
+      inner();
+      listed = draw(objects);
+    });
+    return listed;
+  };
+  return { gl, render, draw };
 }
 
 /** A member of one record, whose first float is `mark`. */
@@ -142,6 +147,35 @@ describe('joinBatches', () => {
     );
 
     expect(marksOf(batch!.geometry)).toEqual([1, 2]);
+  });
+
+  it('keeps a batch through a canvas frame that draws none of its members', () => {
+    const { gl, render } = fakeRenderer();
+    const members = [memberOf(), memberOf()];
+    members.forEach((member) => joinBatches(gl, member));
+    const objects = members.map(({ object }) => object);
+    render(objects);
+    const [batched] = render(objects);
+
+    render([]);
+    const [again] = render(objects);
+
+    expect(again!.geometry).toBe(batched!.geometry);
+  });
+
+  it('draws apart a later run of a batched member in the same frame, so a member is in one batch', () => {
+    const { gl, render, draw } = fakeRenderer();
+    const members = [memberOf(), memberOf(), memberOf()];
+    members.forEach((member) => joinBatches(gl, member));
+    const objects = members.map(({ object }) => object);
+    let inner: unknown[] = [];
+    const frame = () => render(objects.slice(0, 2), () => (inner = draw(objects.slice(1))));
+    frame();
+    frame();
+
+    const outer = frame();
+
+    expect([inner.length, outer.length]).toEqual([1, 2]);
   });
 
   it('draws a member alone once it leaves', () => {

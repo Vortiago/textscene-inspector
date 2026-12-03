@@ -23,7 +23,7 @@ import type { ShadowCaster } from './shadowCasterRegistry.js';
 import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
 import { drawsWithout, withFrameStep } from '../frameProfile/frameProfile.js';
 import { warnWithoutFloatColour } from './floatColourWarning.js';
-import { sameValues } from '../../utils/sameElements.js';
+import { sameElements } from '../../utils/sameElements.js';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
@@ -220,7 +220,7 @@ function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasI
 }
 
 function sameAtlasKey(a: AtlasKey, b: AtlasKey): boolean {
-  return sameValues(a.numbers, b.numbers) && sameValues(a.geometries, b.geometries);
+  return sameElements(a.numbers, b.numbers) && sameElements(a.geometries, b.geometries);
 }
 
 /** The shadowed lights of `lights` on `view`: the point lights, then the directional ones. */

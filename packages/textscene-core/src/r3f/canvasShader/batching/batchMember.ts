@@ -3,7 +3,7 @@ import { CANVAS_DATA } from '../../../shaders/canvas/canvasBindings';
 import type { CanvasDraw } from '../../../shaders/canvas/transpileCanvas';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { perObject } from '@textscene/utils/perObject';
-import { sameValues } from '../../../utils/sameElements';
+import { sameElements } from '../../../utils/sameElements';
 import { canvasFrameOf } from '../../canvasFrame';
 import { sameColors, type CanvasColors } from '../canvasFrameBlocks';
 
@@ -17,7 +17,7 @@ export interface MemberLighting {
 export interface BatchMember {
   readonly object: THREE.Mesh;
   readonly draw: CanvasDraw;
-  /** The Godot material the item draws, one object for every item that shares it. */
+  /** The item's shader text, one for each ShaderMaterial and one for each CanvasItemMaterial text. */
   readonly material: unknown;
   readonly canvas: CanvasColors;
   readonly lighting: () => MemberLighting | null;
@@ -57,8 +57,10 @@ function sameLighting(a: MemberLighting | null, b: MemberLighting | null): boole
 }
 
 /** The textures that break a batch, as an array: a Map's iterator would allocate at each compare. */
-const batchTexturesOf = perObject((draw: CanvasDraw) =>
-  [...draw.textures].filter(([name]) => name !== SHADOW_ATLAS)
+const batchTexturesOf = perObject(
+  (draw: CanvasDraw) => [...draw.textures].filter(([name]) => name !== SHADOW_ATLAS),
+  // A lit specialisation emits the stages again, which add the textures only they read.
+  { stamp: (draw) => draw.textures.size }
 );
 
 function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
@@ -71,8 +73,9 @@ function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
 }
 
 /** The canvas's own block is one for every item of the canvas, written at the draw. */
-const batchBlocksOf = perObject((draw: CanvasDraw) =>
-  [...draw.blocks].filter(([name]) => name !== CANVAS_DATA)
+const batchBlocksOf = perObject(
+  (draw: CanvasDraw) => [...draw.blocks].filter(([name]) => name !== CANVAS_DATA),
+  { stamp: (draw) => draw.blocks.size }
 );
 
 function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
@@ -80,7 +83,8 @@ function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
   for (let index = 0; index < blocks.length; index++) {
     const [name, block] = blocks[index]!;
     const other = b.blocks.get(name);
-    if (!other || !sameValues(block.packedWords, other.packedWords)) return false;
+    // Packed now, not the last draw's: a member that draws in a batch never packs its own words.
+    if (!other || !sameElements(block.words().words, other.words().words)) return false;
   }
   return true;
 }

@@ -92,4 +92,25 @@ describe('joinsBatch', () => {
       false
     );
   });
+
+  it('breaks on a batch value written since the last draw, as a CanvasTexture shininess', () => {
+    const [first, second] = [memberOf(), memberOf()];
+    const shininess = second.draw.blocks.get('params')!.writers.get('params.specular_shininess');
+
+    (shininess as { value: unknown }).value = 0x80ffffff;
+
+    expect(joinsBatch(first, second, programOf)).toBe(false);
+  });
+
+  it('breaks on a texture the draw binds after its first compare, as a lit program adds its maps', () => {
+    const [first, second] = [memberOf(), memberOf()];
+    joinsBatch(first, second, programOf);
+    const bindLitMap = (member: BatchMember, texture: THREE.Texture) =>
+      (member.draw.textures as Map<string, unknown>).set('lit_only_map', { value: texture });
+
+    bindLitMap(first, sprite);
+    bindLitMap(second, otherSprite);
+
+    expect(joinsBatch(first, second, programOf)).toBe(false);
+  });
 });
