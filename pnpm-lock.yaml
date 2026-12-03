@@ -570,7 +570,7 @@ importers:
     dependencies:
       '@react-three/fiber':
         specifier: 'catalog:'
-        version: 9.8.2(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
+        version: 9.8.2(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(three@0.187.0)
       '@textscene/renderer':
         specifier: workspace:*
         version: link:../../apps/textscene-renderer
@@ -589,7 +589,7 @@ importers:
         version: typescript@7.0.2
       vite:
         specifier: 'catalog:'
-        version: 8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(yaml@2.9.1)
+        version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(yaml@2.9.1)
 
   packages/textscene-core:
     dependencies:
