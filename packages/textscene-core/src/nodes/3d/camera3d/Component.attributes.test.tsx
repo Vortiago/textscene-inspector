@@ -126,6 +126,11 @@ it.each([
   ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = null', 37.849],
   ['Camera3D', 'fov = 60\nfov = "61suffix"', 61],
   ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = "61suffix"', 61],
+  ['Camera3D', 'fov = 60\nfov = "\\r61"', 60],
+  ['Camera3D', 'attributes = SubResource("Other")\nfov = "\u00a061"', 37.849],
+  ['Camera3D', 'attributes = SubResource("Other")\nfov = "\ufeff61"', 61],
+  ['Camera3D', 'attributes = SubResource("Other")\nfov = " \\t\\n61tail"', 61],
+  ['Camera3D', 'attributes = SubResource("Other")\nfov = "0000000000000000061tail"', 60],
   ['Camera3D', 'fov = 60\nfov = nan', 75],
   ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = nan', 75],
 ])('replays the %s lens setters in %s', async (type, writes, expected) => {

@@ -3,7 +3,8 @@
  */
 
 import type { ParsedHeading } from '../../../parser/utils';
-import { decodeStringBody } from '../../../godot/variant/stringBody.js';
+import { strToVar } from '../../../godot/variant/strToVar.js';
+import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
 import { STRING_LITERAL_RE, stringToFloat } from '../../../godot/string/string.js';
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import type { OverrideLayer } from '../../../core/NodeRegistry.js';
@@ -70,7 +71,8 @@ function cameraFovValue(raw: string): number {
   if (scalar !== null) return Number.isNaN(scalar) ? floatOr(raw, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
   const text = raw.trim();
   if (!STRING_LITERAL_RE.test(text)) return floatOr(raw, 0, 'fov');
-  return stringToFloat(decodeStringBody(text.slice(1, -1)));
+  const string = strToVar(text);
+  return string.type === VARIANT_TYPE.STRING ? stringToFloat(string.value) : 0;
 }
 
 const NO_LENS_WRITES = { fov: false, near: false, far: false };

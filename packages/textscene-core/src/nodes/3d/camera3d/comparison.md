@@ -74,6 +74,15 @@ The camera renders with the authored `keep_aspect` and projection mode. Orthogon
 A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes.
 A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).
 
+Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture.
+The preview uses the finite default of 75 degrees.
+
+## Host camera fields
+
+The details panel and the host's `get` read the last write to each camera field, its file value or its class default.
+The drawn camera also resolves its attributes. A host keeps the latest `attributes` write.
+Two host writes, Physical then Practical or null, can return the drawn camera to its file lens.
+
 ## Exposure and Environment
 
 A valid `attributes` replaces the exposure of the world while the world renders through that camera (`renderer_scene_cull.cpp`). The WorldEnvironment sheet lists what the exposure scales. A valid `environment` replaces the Environment of the world the same way (`renderer_scene_cull.cpp:3594-3597`).
@@ -85,8 +94,5 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 ## Known limitations
 
 - **Not drawn** The previewer does not render depth of field.
-- **Approximated** Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture. The preview uses its finite default of 75 degrees.
-- **Host reads** The details panel and the host's `get` read the last write to each camera field, its file value or its class default. The drawn camera also resolves its attributes.
-- **Host writes** A host keeps the latest `attributes` write. Two host writes, Physical then Practical or null, can return the drawn camera to its file lens.
 - **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.
