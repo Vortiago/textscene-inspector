@@ -20,6 +20,7 @@ import { boolLiteralAsNumber, scalarSlotValue } from './variantBool.js';
 import { Tokens } from './tokens.js';
 import { readVariant } from './strToVar.js';
 import { toFloat } from './variantCast.js';
+import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
 
 const WS = '\\s*';
@@ -178,7 +179,7 @@ const stringContent = (literal: string): string => literalText(literal.replace(/
 export function fileFloatArgument(raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
   const text = raw.trim();
-  const parsed = readVariant(text);
+  const parsed = readVariant(text, SECTION_READING);
   if ('error' in parsed) return undefined;
   const { value } = parsed;
   if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
@@ -186,7 +187,7 @@ export function fileFloatArgument(raw: string | undefined): number | undefined {
     // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).
     if (value.type === VARIANT_TYPE.FLOAT && /\d/.test(text)) return stringToDouble(text);
   }
-  return toFloat(value);
+  return toFloat(value, stringToDouble);
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */

@@ -1,6 +1,5 @@
 import { CAMERA_ATTRIBUTES_DEFAULTS, physicalFrustumFov } from '../../godot/scene/cameraAttributes';
-import { fileFloatArgument } from '../../godot/variant/variantParser';
-import { boolOr, floatOr } from '../../parser/valueParsers';
+import { boolOr, drawableFileReal, floatOr } from '../../parser/valueParsers';
 import type { AutoExposure, CameraAttributes } from './types';
 
 export function decodeCameraAttributes(type: string, data: Record<string, string>): CameraAttributes {
@@ -13,16 +12,16 @@ export function decodeCameraAttributes(type: string, data: Record<string, string
                 data.frustum_focal_length,
                 CAMERA_ATTRIBUTES_DEFAULTS.focalLength,
                 'frustum_focal_length',
-                fileFloatArgument
+                drawableFileReal
               )
             ),
             near: floatOr(
               data.frustum_near,
               CAMERA_ATTRIBUTES_DEFAULTS.near,
               'frustum_near',
-              fileFloatArgument
+              drawableFileReal
             ),
-            far: floatOr(data.frustum_far, CAMERA_ATTRIBUTES_DEFAULTS.far, 'frustum_far', fileFloatArgument),
+            far: floatOr(data.frustum_far, CAMERA_ATTRIBUTES_DEFAULTS.far, 'frustum_far', drawableFileReal),
           }
         : null,
     exposureMultiplier: readFloat(data, 'exposure_multiplier', CAMERA_ATTRIBUTES_DEFAULTS.exposureMultiplier),

@@ -8,7 +8,7 @@ import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import type { OverrideLayer } from '../../../core/NodeRegistry.js';
 import type { Camera3DProperties, CameraLensAssignment } from './types';
 import { parseNode3D } from '../../base/node3d/parser';
-import { floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
+import { drawableFileReal, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { storedReal } from '../../../godot/math/real.js';
 import { slotInt } from '../../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
@@ -32,8 +32,8 @@ export function parseCamera3D(
     ...baseProps,
     projection: parseProjectionMode(properties.projection),
     size: floatOr(properties.size, 1.0, 'size'),
-    near: floatOr(properties.near, 0.05, 'near', fileFloatArgument),
-    far: floatOr(properties.far, 4000, 'far', fileFloatArgument),
+    near: floatOr(properties.near, 0.05, 'near', drawableFileReal),
+    far: floatOr(properties.far, 4000, 'far', drawableFileReal),
     keep_aspect: parseKeepAspectMode(properties.keep_aspect),
     h_offset: floatOr(properties.h_offset, 0.0, 'h_offset'),
     v_offset: floatOr(properties.v_offset, 0.0, 'v_offset'),

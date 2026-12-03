@@ -181,7 +181,14 @@ it.each([undefined, 'SubResource("Lens")'])(
   }
 );
 
-it('keeps drawable defaults for nonfinite camera clipping planes', () => {
-  const camera = parseCamera3D(heading('Camera3D'), { near: 'nan', far: 'inf' });
-  expect(camera).toMatchObject({ near: 0.05, far: 4000 });
+it.each(['nan', 'inf', '1e39', '"1e400"'])(
+  'keeps drawable defaults for camera planes that store %s outside the finite range',
+  (raw) => {
+    const camera = parseCamera3D(heading('Camera3D'), { near: raw, far: raw });
+    expect(camera).toMatchObject({ near: 0.05, far: 4000 });
+  }
+);
+
+it('stores a file plane at zero when it underflows real_t', () => {
+  expect(parseCamera3D(heading('Camera3D'), { near: '1e-50' }).near).toBe(0);
 });

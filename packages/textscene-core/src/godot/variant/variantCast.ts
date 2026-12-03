@@ -243,7 +243,7 @@ function truthy(value: VariantValue): boolean {
 }
 
 /** @canonical Cast a decoded Variant to a FLOAT setter argument (variant.h:380-396). */
-export function toFloat(value: VariantValue): number {
+export function toFloat(value: VariantValue, readString = stringToFloat): number {
   switch (value.type) {
     case T.BOOL:
       return value.value ? 1 : 0;
@@ -251,7 +251,7 @@ export function toFloat(value: VariantValue): number {
     case T.FLOAT:
       return value.value;
     case T.STRING:
-      return stringToFloat(value.value);
+      return readString(value.value);
   }
   return 0;
 }

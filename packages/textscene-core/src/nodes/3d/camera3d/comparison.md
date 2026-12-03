@@ -77,7 +77,8 @@ A perspective camera can draw with positive near and far planes in reverse order
 A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).
 
 Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture.
-The preview uses the finite default of 75 degrees.
+The preview uses the finite default of 75 degrees. A nonfinite physical focal length or clipping plane takes its drawable default
+after conversion to the camera’s single-precision field.
 
 ## Host camera fields
 

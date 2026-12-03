@@ -173,6 +173,17 @@ describe('the physical frustum', () => {
     [{ frustum_focal_length: '""', frustum_near: 'null', frustum_far: '&"99"' }, 180, 0, 0],
     [{ frustum_focal_length: '6.1e-', frustum_near: 'Vector2(1, 2)', frustum_far: 'true' }, 22.258, 0, 1],
     [{ frustum_focal_length: '800' }, 1.719, 0.05, 4000],
+    [{ frustum_focal_length: '"1e400"', frustum_near: '1e39', frustum_far: '"-1e39"' }, 37.849, 0.05, 4000],
+    [
+      {
+        frustum_focal_length: 'SubResource(1)',
+        frustum_near: 'ExtResource(2)',
+        frustum_far: 'SubResource("1")',
+      },
+      180,
+      0,
+      0,
+    ],
     [{ frustum_focal_length: 'nan', frustum_near: 'inf', frustum_far: '-inf' }, 37.849, 0.05, 4000],
     [{ frustum_focal_length: 'bad', frustum_near: 'bad', frustum_far: 'bad' }, 37.849, 0.05, 4000],
   ] as const)('decodes %o', (data, fov, near, far) => {

@@ -12,7 +12,7 @@ import { slotTupleRegex, allFinite } from '../godot/variant/number.js';
 import { slotComponents, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
 import { type IntWidth } from '../godot/variant/intWidth.js';
 import { isEmptyAabb, type Aabb } from '../godot/math/aabb.js';
-import { nodePathLiteral } from '../godot/variant/variantParser.js';
+import { fileFloatArgument, nodePathLiteral } from '../godot/variant/variantParser.js';
 import { stringToInt } from '../godot/string/string.js';
 import { boolSlotValue, scalarSlotValue } from '../godot/variant/variantBool.js';
 import type { Vector2, Vector3 } from '../godot/math/vector.js';
@@ -111,6 +111,14 @@ export function packedOr<T>(
     warn(`${context}: ${error instanceof Error ? error.message : String(error)}, using the default`);
     return fallback;
   }
+}
+
+/** @canonical Preserve a file FLOAT's authored value within the drawable real_t range. */
+export function drawableFileReal(value: string): number | undefined {
+  const number = fileFloatArgument(value);
+  if (number === undefined) return undefined;
+  const stored = storedReal(number);
+  return Number.isFinite(stored) && stored !== 0 ? number : stored;
 }
 
 export function floatOr(
