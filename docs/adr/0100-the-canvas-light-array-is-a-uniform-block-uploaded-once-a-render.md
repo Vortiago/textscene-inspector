@@ -15,7 +15,7 @@ Each lit fragment reads several `light_array` texels for each light on its item,
 
 - The nodes handler leaves the block out of three's own uniform groups, and names it in each program it builds. The node binds the layer's buffer at a binding point above the points three binds.
 - A render takes Godot's 256 lights (`renderer_canvas_render_rd.h:108`), or as many as one uniform block holds: 128 in WebGL 2's smallest block of 16 KiB.
-- Each slot of the block loads once a scope into a variable, as three holds a texel.
+- Each slot of the block loads once a scope, as three holds a texel.
 - Every other storage buffer stays in the row texture of ADR-0093.
 - A rect or primitive draw reads its item's light indices from a one-slot uniform block of the draw, not from the instance's flat `varying_C` (`canvas.glsl:131, 339`). This departs from Godot's instanced layout, and follows Godot's own `params.lights` of a non-instanced draw (`canvas.glsl:54`). An attributes draw keeps `params.lights`.
 
