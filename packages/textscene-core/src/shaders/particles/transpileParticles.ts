@@ -74,7 +74,7 @@ export function transpileParsedParticles(
     draw,
     bindRows: rowBinding(draw, pass.target),
     element: pass.target,
-    frameWords: structWords(structLayout(stage, 'FrameParams')),
+    frameWords: structWords(stage, 'FrameParams'),
     parameters,
     particleLayout: particleLayoutOf(structLayout(stage, 'ParticleData')),
   };
