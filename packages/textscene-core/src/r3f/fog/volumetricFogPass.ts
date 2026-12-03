@@ -257,12 +257,7 @@ function samplingFor(hasChanged: boolean, temporal: number | null, isSettling: b
   return isSettling ? 'converge' : null;
 }
 
-/**
- * The jitter a draw samples and the weight of the history it blends into. A step reprojects into
- * the last draw's history (`.glsl:311-335`), and its cell that cannot reproject samples its centre,
- * so a step without history samples centres. A still view adds the 16 jitters in order, each at its
- * weight in the history Godot repeats on the frame that samples the last jitter.
- */
+/** The jitter a draw samples and the weight of the history it blends into (`.glsl:311-335`). */
 function sampleOf(
   state: ViewVolume,
   temporal: number | null,
@@ -282,10 +277,7 @@ function sampleOf(
   return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, jitter };
 }
 
-/**
- * The history amount that adds jitter `added` at its weight in Godot's repeating history. A still
- * camera blends each frame at `amount` (`.glsl:330`), so jitter k of 16 weighs `amount ** (15 - k)`.
- */
+/** Weighs jitter `added` as `amount ** (15 - added)`, as a still Godot view repeats it (`.glsl:330`). */
 function convergedHistoryAmount(added: number, amount: number): number {
   const last = JITTER_OFFSETS.length - 1;
   let before = 0;
