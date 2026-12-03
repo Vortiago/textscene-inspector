@@ -1,7 +1,7 @@
 import { act } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import { memoisedImport, type LazyImport } from '../../resources/memoisedImport';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';

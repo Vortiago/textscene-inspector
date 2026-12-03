@@ -6,7 +6,7 @@ import { cubeFaceOf, type CubeFace } from './cubeFaces.js';
 import { isWindowed, SizeNode } from './textureSize.js';
 import { textureKindOf } from './types.js';
 import { untyped } from './compositeParts.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 type TextureFact = (texture: Texture) => number;
 

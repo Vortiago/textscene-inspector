@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { nodeObject } from 'three/tsl';
 import { TextureNode } from 'three/webgpu';
 import { readAsStored } from './readAsStored.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** WebGL reads a depth compared or raw, never both (ES 3.0 §3.8.13). */
 const twinOf = perObject((_node: TextureNode): TextureNode => {

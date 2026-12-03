@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { TscnPreviewShell, useMissingRowCount } from '@textscene/core';
+import { TscnPreviewShell, useMissingRowCount } from '@textscene/previewer';
 import type { ResourceProvider, Scene } from '@textscene/renderer';
 import { exposeScene } from './sceneConsole';
 import { fixtures } from './fixturesAll';
@@ -31,7 +31,7 @@ import { createFileIngest } from './fileIngest';
 import { useFileDrop } from './useFileDrop';
 import { useUploadError } from './useUploadError';
 import { FIXTURE_LOADING_TESTID } from './fixtureLoadingTestId';
-import { warn } from '@textscene/core/logger';
+import { warn } from '@textscene/utils/logger';
 import { Toolbar } from './R3FToolbar';
 import styles from './r3f-main.module.css';
 
@@ -294,6 +294,8 @@ export function R3FApp() {
           <TscnPreviewShell
             panelId={`web-${fixtureFile || uploadedTscnName || 'empty'}`}
             scene={scene}
+            // An upload belongs to no project, so it stores no editor pose.
+            project={renderedFixtureFile ? `fixtures:${resourceRoot}` : undefined}
             onResourceUpload={handleResourceUpload}
             onResourceRemove={handleResourceRemove}
             onCopyNodePath={copyToClipboard}

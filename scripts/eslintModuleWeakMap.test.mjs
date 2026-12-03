@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { reportedOn as reportedOnFile, restrictedSyntaxFor } from './eslintGuardHarness.mjs';
 
-const CORE_SOURCE = 'packages/textscene-core/src/shaders/pipeline/perObject.ts';
+const CORE_SOURCE = 'packages/textscene-core/src/utils/keyedLookup.ts';
 const CORE_RULE_SOURCE = 'packages/textscene-core/src/nodes/2d/ui/control/linterParser.ts';
 const CORE_TEST = 'packages/textscene-core/src/linter/ValidatorRegistry.shadowCopies.test.ts';
 

@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useMemo, useState, type Rea
 import { useViewShow } from '../viewShow/ViewShowContext.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 import { useOptionalHierarchy } from '../contexts/HierarchyContext.js';
-import { useSceneAnswer } from '../sceneRead.js';
+import { useSceneAnswer } from '@textscene/utils/sceneRead';
 import { NOTHING_YIELDED, previewYieldOf } from '../../godot/project/editorPreviewYield.js';
 import { previewYield, type PreviewToggles } from './godotPreviewLighting.js';
 

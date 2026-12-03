@@ -5,7 +5,7 @@ import { loadWorkerJobs } from '../workers/loadWorkerJobs.js';
 import { moduleOf, useLazyModuleState } from './useLazyModule.js';
 import { usePendingWhile } from './usePendingWhile.js';
 import { useResourceLoader } from './ResourceLoaderContext.js';
-import { withKey } from '../utils/keySet.js';
+import { withKey } from '@textscene/utils/keySet';
 import type { ProceduralTextureLookup } from './textures/proceduralBuilds.js';
 import {
   pinProceduralTexture,

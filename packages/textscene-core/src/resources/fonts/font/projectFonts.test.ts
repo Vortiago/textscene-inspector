@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { NOTHING_CACHED, recordingReads, type CacheSource } from '../../../r3f/cacheSources';
 import type { ThemeResource } from '../../styles/theme/types';
 import { NO_PROJECT_FONTS, resolveProjectFonts } from './projectFonts';

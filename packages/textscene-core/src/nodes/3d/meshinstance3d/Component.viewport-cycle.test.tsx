@@ -10,8 +10,8 @@ import { useEffect } from 'react';
 import * as THREE from 'three';
 
 const warnCalls: unknown[][] = [];
-vi.mock('../../../logger.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../../logger.js')>();
+vi.mock('@textscene/utils/logger', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@textscene/utils/logger')>();
   return {
     ...actual,
     warn: (...args: unknown[]) => {

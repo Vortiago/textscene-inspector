@@ -10,7 +10,7 @@ import type { CanvasShaderCommand } from './canvasCommands';
 import * as imagePixels from '../../resources/formats/image/imagePixels';
 import { inThreadJobRunner } from '../../workers/WorkerJobRunner';
 import { TileShaderRun } from './TileShaderRun';
-import { ErrorBoundary } from '../components/ErrorBoundary';
+import { ErrorBoundary } from '@textscene/utils/ErrorBoundary';
 import type { AtlasPixels } from '../../resources/tileset/paddedAtlas';
 import { canvasColorSpaceOf } from '../canvasColorSpace';
 import { publishLiveTargets } from '../liveTargets';

@@ -10,7 +10,7 @@ import type { InstanceNames, UniqueNamePaths } from './instanceNameTable';
 import type { SceneScope, TscnNode } from '../parser/types';
 import { scopeOf, type LiveNode } from './liveNode';
 import { extResourcePathOf } from './testing/extResourcePathOf';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 import { NO_NAMES, NO_SCOPES } from './testing/noScopes';
 import { WAITING_FOR_SCENES } from './sceneTrail';
 import type { InstanceNameSetting } from '../parser/nodeOwner';

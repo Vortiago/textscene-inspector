@@ -1,7 +1,7 @@
 import { isAssignOperator } from './operators.js';
 import type { BlockNode, Expression } from './shaderTree.js';
 import { everyExpressionIn, isCall, subExpressions } from './treeWalk.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** The `++` and `--` operators: whether each adds or takes one, and whether it gives the new value. */
 export const STEPS: Readonly<Record<string, { readonly operator: string; readonly givesNew: boolean }>> = {

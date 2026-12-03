@@ -39,8 +39,9 @@ mode has one for the life of the view. `mountScene`'s view and the `TscnCanvas` 
   next stage of the same scene. Godot's viewport keeps its camera through a switch to the 2D
   editor and back.
 
-The previewer's Reset Camera, Freelook, Camera2D rows, F keys and frame on open use only this
-node. Frame on open frames each scene once, so a return to the 3D mode keeps the pose.
+The previewer's Reset Camera, Freelook, Camera2D rows, F keys, frame on open and **Editor pose**
+use only this node. Frame on open frames each scene once, so a return to the 3D mode keeps the
+pose. The previewer stores each scene's pose and writes it back when the scene opens.
 
 ## Consequences
 
@@ -48,9 +49,14 @@ node. Frame on open frames each scene once, so a return to the 3D mode keeps the
 - The 2D camera is our own node: Godot's 2D editor has none.
 - A `position` write on the 3D camera keeps it looking at its orbit point, as the editor cursor
   does, so the basis turns. `Node3D.position` keeps the basis. A `transform` write sets both.
+- The node is an `EditorCameraNode`: `treeEntered()` resolves once a stage binds, and
+  `observe(listener)` hears each change of the pose. A host that keeps a pose per scene writes it
+  after the first and stores it on the second, with no guess from input events or reads.
 - `isInsideTree()` is true while the mode's stage is mounted: Godot's editor camera is a child of
   its viewport, inside the editor's tree but outside the edited scene.
-- Godot saves the editor camera's pose per scene in the editor's own settings, not in the scene
-  file (`node_3d_editor_plugin.cpp:4823`, `editor_node.cpp:4816`). The view keeps no pose past its
-  own life. A host keeps one with the node's `transform` and `projection`, or `position` and
-  `zoom`, with no other surface.
+- Godot saves the editor camera's pose per scene in the project's editor settings, not in the
+  scene file (`node_3d_editor_plugin.cpp:4823`, `editor_node.cpp:4816`, `editor_paths.cpp:87`). The view keeps no pose past its
+  own life. A host keeps one with the node's `transform`, `projection`, `distance`, `near` and `far`,
+  or `position` and `zoom`, as the previewer does. The clip planes are kept because a framing
+  narrows them, where Godot's editor keeps its own. `distance` is the orbit distance Godot's editor state keeps
+  (`node_3d_editor_plugin.cpp:4828`), so a reopened scene orbits the point it orbited before.

@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 import type { Scene } from '../scene/openScene.js';
 import type { NodeHandle } from '../scene/nodeHandle.js';
 import { TscnCanvas } from './TscnCanvas.js';
@@ -10,7 +10,7 @@ import { ViewStatusProvider } from './viewStatus/ViewStatusContext.js';
 import { createViewStatusStore } from './viewStatus/viewStatus.js';
 import { viewAnswers, type ViewAnswers } from './viewStatus/viewAnswers.js';
 import type { ViewStatus } from './viewStatus/viewStatus.js';
-import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from './viewShow/viewShow.js';
+import { assertShow, DEFAULT_SHOW, withShown, type ViewShow } from '@textscene/utils/viewShow';
 import {
   createEditorCameras,
   withEditorView,

@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { FogVolumeShape } from '../../../godot/rendering/environment/fogVolume';
-import { setLogAdapter, type LogAdapter } from '../../../logger';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 import { parseShaderFile } from '../../../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../parser/types';
 import { FogVolumeObject } from '../../../r3f/fog/fogVolumeObject';

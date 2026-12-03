@@ -9,8 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import type * as THREE from 'three';
-import { createExternalStore, type ExternalStore } from '../../utils/externalStore.js';
-import { useExternalStoreValue } from '../hooks/createExternalStore.js';
+import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
+import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 
 // Paths are slash-joined node names without a leading `./` (R3F-contracts.md).
 export interface SelectionContextValue {
@@ -111,8 +111,7 @@ export function useSelection(): SelectionContextValue {
   const value = useContext(SelectionContext);
   if (value === null) {
     throw new Error(
-      'useSelection must be used inside a <TscnPreviewShell> (SelectionProvider). ' +
-        'See R3F-contracts.md §3.'
+      'useSelection must be used inside a <TscnCanvas> (SelectionProvider). ' + 'See R3F-contracts.md §3.'
     );
   }
   return value;

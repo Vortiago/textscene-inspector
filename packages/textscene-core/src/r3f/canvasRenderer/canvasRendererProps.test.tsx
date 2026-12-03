@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Canvas, useThree } from '@react-three/fiber';
 import { World2DCanvas } from '../world2D/World2DCanvas';
-import { createExternalStore } from '../../utils/externalStore';
+import { createExternalStore } from '@textscene/utils/externalStore';
 import { TscnCanvas } from '../TscnCanvas';
 import { openScene } from '../../scene/openScene';
 import { CANVAS_RENDERER_GL, CANVAS_RENDERER_PROPS } from './canvasRendererProps';

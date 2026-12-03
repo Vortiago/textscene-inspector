@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { parseTresFile } from '../../../parser/parsedResource';
 import { decodeImage, decodeMipmappedImage, savedImageSize } from './decode';
 import type { SavedImage } from './kind';

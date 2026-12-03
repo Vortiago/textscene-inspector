@@ -1,6 +1,6 @@
 /** Tests the tile-data decoders for `tile_map_data` and the legacy `tile_data`. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import * as logger from '../../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { decodeLegacyTileData, decodeTileMapData } from './tileData';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;

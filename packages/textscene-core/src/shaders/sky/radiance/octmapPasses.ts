@@ -15,7 +15,7 @@ import {
 } from '../../template/compute/scatterPasses.js';
 import { emitComputePass, type ComputeDraw } from '../../template/compute/emitComputePass.js';
 import { drawCompute, type PassValues } from '../../template/compute/drawCompute.js';
-import { perObject } from '../../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import type { FastFilter } from './layerFilter.js';
 
 /** `params.border_size`: the padding in UV, then 1 minus twice it (`oct_inc.glsl:35`). */

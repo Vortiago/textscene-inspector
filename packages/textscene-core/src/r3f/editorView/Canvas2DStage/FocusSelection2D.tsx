@@ -16,7 +16,7 @@ import { isFocusSelectionKey, isFrameSelectionKey } from '../editorKeyBindings.j
 import { useEditRects } from '../../editRect/editRects.js';
 import { selectionRect } from './selectionFrame2D.js';
 import { useEditorCameras } from '../editorCamera/EditorCamerasContext.js';
-import { warnOfCameraFailure } from '../editorCamera/editorCameras.js';
+import { warnOfCameraFailure } from '@textscene/utils/logger';
 import { absolutePathOf } from '../../../scene/nodePathWalk.js';
 
 /** What the stage hands the keys inside its canvas, where the Live scene tree holds the solved Controls. */

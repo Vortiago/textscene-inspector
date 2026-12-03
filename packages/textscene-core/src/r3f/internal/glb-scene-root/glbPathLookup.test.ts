@@ -7,7 +7,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type * as THREE from 'three';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { createGLBMesh } from '../../../resources/formats/glb/glbProcessing';
 import { RIG_GLB } from '../../../resources/formats/glb/testing/rigGlb';
 import { nodesGlb } from '../../../resources/formats/glb/testing/nodesGlb';

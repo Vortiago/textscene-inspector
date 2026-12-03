@@ -30,7 +30,7 @@ import {
 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { readAsStored } from '../../language/readAsStored.js';
-import { perObject } from '../../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { passMesh } from '../../template/compute/emitComputePass.js';
 import { drawPassMesh } from '../../template/compute/drawCompute.js';
 

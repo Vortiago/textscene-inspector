@@ -5,6 +5,7 @@
     "rootDir": "./src",
     "composite": true
   },
+  "references": [{ "path": "../textscene-utils" }],
   "include": ["src/**/*"],
   "exclude": [
     "node_modules",

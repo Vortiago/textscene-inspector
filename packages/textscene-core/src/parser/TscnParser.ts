@@ -251,7 +251,7 @@ import { observeOverrideWrites } from './overridePropertyWrites.js';
 import { TscnParserCore } from './TscnParserCore.js';
 import { orphanedNodes, type SceneSeating } from './sceneTreeBuilder.js';
 import { parseNodeWithRegistry } from '../core/NodeRegistry.js';
-import * as logger from '../logger.js';
+import * as logger from '@textscene/utils/logger';
 
 /**
  * Lenient TSCN parser used for rendering.

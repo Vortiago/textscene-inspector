@@ -1,3 +1,5 @@
+import { namesBetween } from '../godot/string/nodePath.js';
+
 /**
  * Node paths as this codebase keys its maps: joining them and listing their ancestors. Godot's own
  * walk over a NodePath is an engine fact, in `godot/string/nodePath.ts`.
@@ -32,12 +34,7 @@ export function pathUnder(parentPath: string, rootRelativePath: string): string 
 
 /** The path from the node at `from` to the node at `to`, climbing with `..` where `to` is not below. */
 export function pathBetween(from: string, to: string): string {
-  const fromSegments = from.split('/');
-  const toSegments = to.split('/');
-  let shared = 0;
-  while (shared < fromSegments.length && fromSegments[shared] === toSegments[shared]) shared++;
-  const climbs = Array<string>(fromSegments.length - shared).fill('..');
-  return [...climbs, ...toSegments.slice(shared)].join('/');
+  return namesBetween(from.split('/'), to.split('/')).join('/');
 }
 
 export function getAncestorPaths(nodePath: string): string[] {

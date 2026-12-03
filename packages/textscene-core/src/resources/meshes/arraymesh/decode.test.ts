@@ -4,7 +4,7 @@
  * decoder meets the real layout: base64 PackedByteArray and the uint64 `format`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { headlightsSurface, truncatedSurface, wallQuadSurfaces } from '../../testing/arrayMeshSurfaces';
 import { decodeArrayMeshTres } from '../../testing/decodeArrayMeshTres';
 

@@ -6,7 +6,7 @@
  */
 
 import { storedReal } from '../../../godot/math/real.js';
-import { warn } from '../../../logger';
+import { warn } from '@textscene/utils/logger';
 import { parseOptionalFloat, settableIntOr } from '../../../parser/valueParsers';
 import { flooredCount } from '../meshCounts';
 import type { CapsuleMeshProperties } from './types';

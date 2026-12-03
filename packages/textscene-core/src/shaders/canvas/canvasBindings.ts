@@ -9,7 +9,7 @@ import {
 import { normalizedVector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasDraw } from './transpileCanvas.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** Where Godot's viewport lies in a target: its top-left in target pixels, and its size in its own pixels. */
 export interface TargetViewport {

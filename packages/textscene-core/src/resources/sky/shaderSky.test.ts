@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import type { NodeMaterial } from 'three/webgpu';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 import * as parseShader from '../../shaders/language/parseShader';
 import * as transpileSky from '../../shaders/sky/transpileSky';
 import * as skyBindings from '../../shaders/sky/skyBindings';

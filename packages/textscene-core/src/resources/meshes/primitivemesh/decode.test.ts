@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { decodePrimitiveMesh } from './decode';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;

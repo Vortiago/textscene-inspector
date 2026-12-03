@@ -8,7 +8,7 @@ import {
   type ShadowAtlasRead,
 } from '../../shaders/canvas/canvasLights';
 import { TemplateShadows } from '../lighting2d/templateShadows';
-import { perObject } from '../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
 import type { CanvasLightRows } from '../lighting2d/lightRows';

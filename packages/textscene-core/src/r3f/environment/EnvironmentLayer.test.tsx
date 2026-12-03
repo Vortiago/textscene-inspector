@@ -10,7 +10,7 @@ import { ViewStatusProvider } from '../viewStatus/ViewStatusContext';
 import { createViewStatusStore } from '../viewStatus/viewStatus';
 import { decodeSky } from '../../resources/sky/decode';
 import type { AuthoredSky } from '../../resources/sky/types';
-import * as logger from '../../logger';
+import * as logger from '@textscene/utils/logger';
 
 /** `showFog` is the viewport's Fog toggle. */
 interface MountOptions {

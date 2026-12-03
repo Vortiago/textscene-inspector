@@ -2,6 +2,7 @@ import { settleCanvas } from '../visual/previewServer.mjs';
 import { openFixture } from './openFixture.mjs';
 import { checkDiagnostics } from './diagnostics.mjs';
 import { FIXTURE_2D } from './editorViewScenarios.mjs';
+import { appearsWithin } from './waits.mjs';
 
 /* global window */
 // `window` exists only in the browser that runs the `page.evaluate` callback.
@@ -28,10 +29,7 @@ export async function runParseErrorScenario(browser, baseUrl) {
   const text = await page.getByTestId('source-pane').locator('textarea').inputValue();
   await setSource(UNPARSABLE_TEXT);
   const banner = page.getByRole('alert').filter({ hasText: 'Parse error' });
-  const sawParseError = await banner.waitFor().then(
-    () => true,
-    () => false
-  );
+  const sawParseError = await appearsWithin(banner);
   await setSource(text);
   await banner.waitFor({ state: 'detached' });
   await settleCanvas(page, canvas);

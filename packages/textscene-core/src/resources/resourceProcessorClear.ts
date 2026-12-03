@@ -6,7 +6,7 @@
 
 import type { ResourceEventBus, ResourceType } from './ResourceEventBus';
 import { resourceFilePath } from './subResourcePath';
-import * as logger from '../logger';
+import * as logger from '@textscene/utils/logger';
 
 /**
  * The part of a cache a clear touches. Structural, so the test fake's plain `Map`

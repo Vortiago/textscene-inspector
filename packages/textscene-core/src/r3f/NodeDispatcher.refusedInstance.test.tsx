@@ -11,7 +11,7 @@ import { SceneStack } from './testing/SceneStack';
 import { groupNames, magentaCount } from './testing/failedLoadPlaceholders';
 import { mainInstancing, TWO_PARENTLESS_ROOTS as TWO_ROOTS } from './liveSceneTree.testkit';
 import { createFakeResourceLoader } from '../resources/testing/createFakeResourceLoader';
-import { setLogAdapter, type LogAdapter } from '../logger';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 
 import './nodes/index';
 import '../nodes/node/index';

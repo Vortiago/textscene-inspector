@@ -40,7 +40,7 @@ describe('the renderer entry guard', () => {
   it('accepts the package entry, and a name of core that is not the renderer’s', async () => {
     const code = [
       "import { openScene } from '@textscene/renderer';",
-      `import { TscnPreviewShell } from '${CORE}';`,
+      `import { parseTscnContent } from '${CORE}';`,
     ].join('\n');
     expect(await refusedIn(code, WEB)).toBe(0);
   });

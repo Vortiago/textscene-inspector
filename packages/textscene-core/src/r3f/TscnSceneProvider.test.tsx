@@ -9,7 +9,11 @@ import { useResourceLoader } from '../resources/ResourceLoaderContext';
 import { TscnSceneProvider } from './TscnSceneProvider';
 import { TscnSceneContents } from './SceneContents';
 import { useSelection, useSelectedNodePath } from './contexts/SelectionContext';
-import { useOptionalHierarchy } from './contexts/HierarchyContext';
+import {
+  useOptionalHierarchy,
+  useWrittenGraph,
+  type HierarchyContextValue,
+} from './contexts/HierarchyContext';
 import { openScene } from '../scene/openScene';
 import { resourcePipelineOf } from './sceneResourcePipeline';
 
@@ -209,6 +213,27 @@ describe('<TscnSceneProvider>', () => {
     act(() => scene.setSource(NOISE_SCENE));
 
     expect(selection.selectedNodePath).toBeNull();
+  });
+
+  it('keeps the view’s hierarchy stable across a write', async () => {
+    const scene = openScene({ source: BOX_SCENE, provider: emptyProvider() });
+    const hierarchies = new Set<HierarchyContextValue | null>();
+    const writtenGraphs = new Set<unknown>();
+    function Probe() {
+      hierarchies.add(useOptionalHierarchy());
+      writtenGraphs.add(useWrittenGraph());
+      return null;
+    }
+    render(
+      <TscnSceneProvider scene={scene}>
+        <Probe />
+      </TscnSceneProvider>
+    );
+    await act(async () => {
+      await scene.getNode('Cube').set('visible', false);
+    });
+    expect(writtenGraphs.size).toBe(2);
+    expect(hierarchies.size).toBe(1);
   });
 
   describe('given a scene', () => {

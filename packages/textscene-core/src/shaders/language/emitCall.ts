@@ -20,7 +20,7 @@ import {
 } from './emitValue.js';
 import type { Argument } from './shaderTree.js';
 import { SamplerChoice } from './textureCalls.js';
-import { perObject } from '../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 
 /** The value of a function's body, run with the values of its arguments by name. */
 export type BodyEmitter = (tree: EmittedTree, names: ReadonlyMap<string, Value>) => Value | undefined;

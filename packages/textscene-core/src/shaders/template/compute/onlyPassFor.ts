@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { perObject } from '../../pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { ownTemplateStage } from '../link.js';
 import { computePasses } from './computePasses.js';
 import { emitComputePass, type ComputeDraw } from './emitComputePass.js';

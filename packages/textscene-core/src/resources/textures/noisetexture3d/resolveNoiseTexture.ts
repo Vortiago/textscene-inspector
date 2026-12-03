@@ -1,4 +1,4 @@
-import { perObject } from '../../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { proceduralBuild, type ProceduralBuildPlan, type ProceduralTextureLookup } from '../proceduralBuilds';
 import type { NoiseTexture3DSource } from '../texture3d/types';
 import { noiseDataTexture3D, noiseTexture3DFits } from './build';

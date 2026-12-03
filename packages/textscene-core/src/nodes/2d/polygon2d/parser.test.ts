@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import * as logger from '../../../logger';
+import * as logger from '@textscene/utils/logger';
 import { parsePolygon2D } from './parser';
 import { heading } from '../../../parser/testing/parserKit';
 

@@ -1,10 +1,3 @@
-/**
- * Every degree-radian conversion in core's `src/`, each app's `src/` and the repository's `scripts/` goes
- * through `degToRad` and `radToDeg` (`godot/math/math.ts`), which round as Godot's `Math::deg_to_rad` and
- * `Math::rad_to_deg` do. A hand-rolled `(d * Math.PI) / 180`, or its half angle over 360, rounds
- * differently, and so can three's own helpers, so neither may come back.
- */
-
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -14,10 +7,12 @@ const srcDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(srcDir, '../../..');
 const scriptsDir = resolve(repoRoot, 'scripts');
 const appsDir = resolve(repoRoot, 'apps');
+const previewerSrcDir = resolve(repoRoot, 'packages/textscene-previewer/src');
 
 /** The one file that defines the conversions, so it holds the factors. */
 const DEFINITION_FILE = 'godot/math/math.ts';
 
+// degToRad and radToDeg (godot/math/math.ts) round as Godot does. A hand-rolled factor does not.
 const HAND_ROLLED_CONVERSION =
   /MathUtils\.(?:degToRad|radToDeg|DEG2RAD|RAD2DEG)|\bDEG2RAD\b|\bRAD2DEG\b|Math\.PI\s*\)?\s*\/\s*(?:180|360)\b|\b180\s*\/\s*Math\.PI|\*\s*180\s*\)\s*\/\s*Math\.PI|\*\s*\(?\s*Math\.PI\s*\/\s*(?:180|360)\b|\)\s*\*\s*\(?\s*180\b|\/\s*180\s*\)?\s*\*\s*Math\.PI/;
 
@@ -47,7 +42,12 @@ function appSourceTrees(): { label: string; dir: string }[] {
 
 /** Each scanned file as `root/relative/path`, so an offender names its tree. */
 function scannedFiles(): { label: string; path: string }[] {
-  const trees = [{ label: 'src', dir: srcDir }, { label: 'scripts', dir: scriptsDir }, ...appSourceTrees()];
+  const trees = [
+    { label: 'src', dir: srcDir },
+    { label: 'packages/textscene-previewer/src', dir: previewerSrcDir },
+    { label: 'scripts', dir: scriptsDir },
+    ...appSourceTrees(),
+  ];
   return trees.flatMap(({ label, dir }) =>
     sourceFiles(dir).map((file) => ({ label: `${label}/${file}`, path: resolve(dir, file) }))
   );
@@ -58,6 +58,7 @@ describe('degree conversions', () => {
     const labels = scannedFiles().map(({ label }) => label);
     expect(labels).toContain(`src/${DEFINITION_FILE}`);
     expect(labels).toContain('scripts/distFreshness.mjs');
+    expect(labels).toContain('packages/textscene-previewer/src/NodeDetailsPanel/formatters/index.ts');
     expect(labels.some((label) => label.startsWith('apps/textscene-web/src/'))).toBe(true);
   });
 

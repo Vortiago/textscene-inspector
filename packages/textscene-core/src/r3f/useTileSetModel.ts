@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from 'react';
-import { warn } from '../logger';
+import { warn } from '@textscene/utils/logger';
 import type { Read } from '../resources/reading';
 import { useLiveNodeResource } from './useLiveNodeResource';
 import { TILE_SET } from '../resources/tileset/kind';

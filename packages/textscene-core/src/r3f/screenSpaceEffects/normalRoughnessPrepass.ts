@@ -14,7 +14,7 @@ import {
   standardSampleLocations,
   type SampleLocation,
 } from '../../godot/rendering/msaaSampleLocations.js';
-import { perObject } from '../../shaders/pipeline/perObject.js';
+import { perObject } from '@textscene/utils/perObject';
 import { drawSurface, visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
 import { drawWithOwnDepth, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
 import { clearToZero } from '../../shaders/pipeline/clearToZero.js';

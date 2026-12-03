@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { warn } from '../../logger';
+import { warn } from '@textscene/utils/logger';
 import { warnOnce } from '../../utils/warnOnce';
 import {
   skyDraws,
@@ -9,7 +9,7 @@ import {
 } from '../../shaders/sky/transpileSky';
 import { compileSky, type SkyCompile } from '../../shaders/sky/compileSky';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
-import { perObject } from '../../shaders/pipeline/perObject';
+import { perObject } from '@textscene/utils/perObject';
 import { canvasShaderTime } from '../../r3f/shaderTime/canvasShaderTime';
 import { LRUCache } from '../LRUCache';
 import { GODOT_SAMPLING } from '../../shaders/uniforms/samplerState';

@@ -1,6 +1,6 @@
 /** Browser console logging adapter for web previewer. */
 
-import { setLogAdapter, type LogAdapter } from '@textscene/core';
+import { setLogAdapter, type LogAdapter } from '@textscene/utils/logger';
 
 class ConsoleLogAdapter implements LogAdapter {
   trace(message: string, ...args: unknown[]): void {

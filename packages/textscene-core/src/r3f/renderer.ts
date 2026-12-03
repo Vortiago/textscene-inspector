@@ -9,6 +9,7 @@ import './nodes/index.js';
 
 export { openScene, type Scene } from '../scene/openScene.js';
 export type { NodeHandle } from '../scene/nodeHandle.js';
+export type { EditorCameraNode } from './editorView/editorCamera/editorCameras.js';
 export type { CameraState } from '../scene/viewportCameras.js';
 export type { SceneFailure, SceneFile, SceneFileFailure, SceneFileState } from '../scene/sceneFiles.js';
 export { variant, type SceneValue, type Variant } from '../scene/variant.js';
@@ -16,6 +17,6 @@ export { mountScene, type View, type ViewOptions } from './mountScene.js';
 export type { ViewFreelook, ViewStatus } from './viewStatus/viewStatus.js';
 export type { UndrawnNode } from './viewStatus/undrawnNodes.js';
 export type { ViewportMode } from './viewportMode.js';
-export type { ViewShow } from './viewShow/viewShow.js';
+export type { ViewShow } from '@textscene/utils/viewShow';
 export { TscnCanvas, type CanvasView } from './TscnCanvas.js';
 export type { ResourceProvider } from '../resources/ResourceProvider.js';
