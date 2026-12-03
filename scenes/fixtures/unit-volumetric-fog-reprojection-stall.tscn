@@ -1,8 +1,9 @@
 [gd_scene format=3 uid="uid://unit_volumetric_fog_reprojection_stall"]
 
 ; unit-volumetric-fog-reprojection-amount at volumetric_fog_temporal_reprojection_amount 0.99. The variable is
-; where Godot's half-float history stops climbing, short of the weighted sum. Only an amount this high
-; shows the stop, so a regression in it shows nowhere else.
+; where Godot's half-float history stops climbing, short of the weighted sum, which the volumetricFogPass test
+; "stalls only the last jitter of a still view" checks. Only an amount this high shows the stop, so a
+; regression in it shows nowhere else.
 
 [sub_resource type="Shader" id="Shader_1"]
 code = "shader_type fog;

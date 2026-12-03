@@ -1317,8 +1317,8 @@ func _converge(source: Viewport) -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	await _await_reflection_probe_captures(source)
-	await _await_rendered(source)
-	await _await_last_fog_jitter(source)
+	if await _await_rendered(source):
+		await _await_last_fog_jitter(source)
 
 # An UPDATE_ONCE ReflectionProbe renders its faces in one frame, then filters one
 # roughness layer per frame: at most roughness_layers frames in all on Forward+
@@ -1337,11 +1337,11 @@ func _await_reflection_probe_captures(source: Viewport) -> void:
 # Draws on until the picture, the renderer's pending work and every global transform have held
 # still for RENDER_QUIET_FRAMES frames and RENDER_QUIET_MSEC milliseconds in a row. The time scale
 # stays 0 after the wait: the process quits once it has saved. The Godot source behind each kind of
-# pending work is in render-wait.md.
-func _await_rendered(source: Viewport) -> void:
+# pending work is in render-wait.md. False when the wait ends at NEVER_SETTLES_CAPTURE_FRAME.
+func _await_rendered(source: Viewport) -> bool:
 	var period := FOG_JITTER_CYCLE_FRAMES if _has_fog_history(source) else 1
 	if not (PREVIEWS or IN_GAME) and not _has_frame_history(source):
-		return
+		return true
 	Engine.time_scale = 0.0
 	var pictures: Array[PackedByteArray] = []
 	var pending := _pending_work()
@@ -1362,13 +1362,14 @@ func _await_rendered(source: Viewport) -> void:
 			quiet = 0
 			quiet_since = Time.get_ticks_msec()
 		if quiet >= RENDER_QUIET_FRAMES and Time.get_ticks_msec() - quiet_since >= RENDER_QUIET_MSEC:
-			return
+			return true
 		pending = now_pending
 		transforms = now_transforms
 		pictures.append(picture)
 		if pictures.size() > period:
 			pictures.pop_front()
 	printerr("${HARNESS_WARNING_PREFIX}the picture did not settle, so it is captured as it stands")
+	return false
 
 # Every Node3D and CanvasItem the captured viewport holds, whose global transforms the wait reads.
 func _transformed_nodes(source: Viewport) -> Array[Node]:

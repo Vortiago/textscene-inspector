@@ -1,8 +1,10 @@
 [gd_scene format=3 uid="uid://unit_volumetric_fog_reprojection_amount"]
 
 ; unit-fog-shader-emission with bright emission and volumetric_fog_temporal_reprojection_amount 0.5. The
-; variable is the weight each of the 16 jitters has in the still view's history. Bright fog with a sharp
-; edge shows that weight, and no other golden sets the amount, so a regression in it shows nowhere else.
+; variable is the weight each of the 16 jitters has in the still view's history, which the volumetricFogPass
+; test "draws the 16 jitters in order, each blended at its weight in the history Godot repeats" checks.
+; Bright fog with a sharp edge shows that weight, and no other golden sets an amount below 0.99, so a
+; regression in it shows nowhere else.
 
 [sub_resource type="Shader" id="Shader_1"]
 code = "shader_type fog;

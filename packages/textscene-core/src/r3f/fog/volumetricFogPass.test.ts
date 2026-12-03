@@ -296,6 +296,36 @@ describe('VolumetricFogPass.prepare', () => {
     );
   });
 
+  it('converges on the last jitter alone at a reprojection amount of 0', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs({ volumetric_fog_temporal_reprojection_amount: '0' });
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    renderer.take();
+
+    JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
+
+    const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
+    expect(slices.map((draw) => draw.historyAmount)).toEqual(JITTERS.map(() => 0));
+  });
+
+  it('takes no stall at a reprojection amount of 1, where the history never steps', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs({ volumetric_fog_temporal_reprojection_amount: '1' });
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    renderer.take();
+
+    JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
+
+    const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
+    expect(slices.map((draw) => draw.stallAmount)).toEqual(JITTERS.map(() => 0));
+  });
+
   it('draws nothing more for a view that has converged', () => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();

@@ -272,7 +272,7 @@ function sampleOf(state: ViewVolume, temporal: number | null, sampling: Sampling
     return {
       offset: JITTER_OFFSETS[added]!,
       historyAmount: convergedHistoryAmount(added, temporal!),
-      stallAmount: added === JITTER_OFFSETS.length - 1 ? temporal! : 0,
+      stallAmount: added === JITTER_OFFSETS.length - 1 && temporal! < 1 ? temporal! : 0,
       jitter: added,
     };
   }
@@ -287,7 +287,9 @@ function convergedHistoryAmount(added: number, amount: number): number {
   const last = JITTER_OFFSETS.length - 1;
   let before = 0;
   for (let jitter = 0; jitter < added; jitter++) before += amount ** (last - jitter);
-  return before / (before + amount ** (last - added));
+  const total = before + amount ** (last - added);
+  // Zero at amount 0, or where `amount ** 15` underflows: each jitter replaces the history.
+  return total > 0 ? before / total : 0;
 }
 
 export class VolumetricFogPass {

@@ -987,7 +987,7 @@ describe('the render wait fits inside the render pass', () => {
     expect(quitAfter).toBeGreaterThan(NEVER_SETTLES_CAPTURE_FRAME);
   });
 
-  it('cycles over the jitters the previewer averages', async () => {
+  it('cycles over the jitters the previewer weighs', async () => {
     const { VOLUMETRIC_FOG_TEMPORAL_JITTERS } =
       await import('../../packages/textscene-core/src/godot/rendering/environment/volumetricFog.ts');
 
@@ -1033,11 +1033,21 @@ describe('the render wait fits inside the render pass', () => {
     const converge = script.split('func _converge')[1].split('\nfunc ')[0];
     const lastJitter = script.split('func _await_last_fog_jitter')[1].split('\nfunc ')[0];
 
-    expect(converge).toMatch(/_await_rendered\(source\)\n\tawait _await_last_fog_jitter\(source\)/);
+    expect(converge).toMatch(
+      /if await _await_rendered\(source\):\n\t\tawait _await_last_fog_jitter\(source\)/
+    );
     expect(lastJitter).toContain('if not _has_fog_history(source):\n\t\treturn');
     expect(lastJitter).toContain(
       '(Engine.get_frames_drawn() + FOG_FRAME_NUMBER_LEAD) % FOG_JITTER_CYCLE_FRAMES != FOG_JITTER_CYCLE_FRAMES - 1'
     );
+  });
+
+  it('keeps a scene that never settles on the harness frame, with no wait for the last jitter', () => {
+    const wait = bootstrap().split('func _await_rendered')[1].split('\nfunc ')[0];
+
+    expect(wait).toMatch(/^\(source: Viewport\) -> bool:/);
+    expect(wait).toMatch(/RENDER_QUIET_MSEC:\n\t\t\treturn true/);
+    expect(wait).toMatch(/captured as it stands"\)\n\treturn false/);
   });
 
   it('holds the quiet window only while every global transform holds still', () => {
