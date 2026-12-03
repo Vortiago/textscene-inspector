@@ -5,11 +5,11 @@
  */
 
 import { nodeRegistry, type NodeTypeRegistration } from '../../../../../core/NodeRegistry';
-import { parseBoxVolume } from '../../volume/parseBoxVolume';
+import { parseBoxCollision } from '../../volume/parseCollisionFields';
 
 const gPUParticlesCollisionBox3DRegistration: NodeTypeRegistration = {
   typeName: 'GPUParticlesCollisionBox3D',
-  parser: parseBoxVolume,
+  parser: parseBoxCollision,
 };
 
 nodeRegistry.register(gPUParticlesCollisionBox3DRegistration);

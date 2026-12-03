@@ -5,11 +5,11 @@
  */
 
 import { nodeRegistry, type NodeTypeRegistration } from '../../../../../core/NodeRegistry';
-import { parseSdfVolume } from '../../volume/parseSdfVolume';
+import { parseSdfCollision } from '../../volume/parseCollisionFields';
 
 const gPUParticlesCollisionSDF3DRegistration: NodeTypeRegistration = {
   typeName: 'GPUParticlesCollisionSDF3D',
-  parser: parseSdfVolume,
+  parser: parseSdfCollision,
 };
 
 nodeRegistry.register(gPUParticlesCollisionSDF3DRegistration);
