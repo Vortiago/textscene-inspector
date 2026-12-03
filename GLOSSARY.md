@@ -129,6 +129,15 @@ _Avoid_: "texture view" for it, which is the classic path's clone.
 A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0100).
 The canvas `light_array` is one.
 
+**Global uniform buffer** (`GlobalShaderUniforms`, `shaders/uniforms/globalShaderUniforms.ts`):
+Godot's one buffer of `vec4` slots that every translated shader reads as `global_shader_uniforms`: 65536 slots in one RGBA32UI texture that every renderer shares.
+A write marks its row of 1024 slots dirty, and the next draw uploads only the dirty rows.
+
+**Instance uniforms** (`InstanceUniforms`, `shaders/uniforms/instanceUniforms.ts`):
+One node's values of the `instance uniform`s its materials declare: 16 slots of the **global uniform buffer**, whose first slot the draw's instance record holds.
+The node's `instance_shader_parameters` set the values, and a name no value sets takes the default of the first material that declares it.
+_Avoid_: "per-instance uniform" for a value a material sets, which every node that draws the material shares.
+
 **Template block** (`shaders/template/templateBlock.ts`):
 A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0101).
 
