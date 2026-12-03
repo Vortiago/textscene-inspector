@@ -126,7 +126,7 @@ Every holder of one sampler state shares the copy, and the last holder to let it
 _Avoid_: "texture view" for it, which is the classic path's clone.
 
 **Uniform block node** (`shaders/uniforms/uniformBlock.ts`):
-A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0100).
+A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0101).
 The canvas `light_array` is one.
 
 **Global uniform buffer** (`GlobalShaderUniforms`, `shaders/uniforms/globalShaderUniforms.ts`):
@@ -139,10 +139,10 @@ The node's `instance_shader_parameters` set the values, and a name no value sets
 _Avoid_: "per-instance uniform" for a value a material sets, which every node that draws the material shares.
 
 **Template block** (`shaders/template/templateBlock.ts`):
-A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0101).
+A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0102).
 
 **Draw hook** (`DrawHooks` in `shaders/template/templateUniforms.ts`):
-Work a draw does once, in the update of its block nodes, before its uniform blocks upload: for example `bindCanvasData` (ADR-0101).
+Work a draw does once, in the update of its block nodes, before its uniform blocks upload: for example `bindCanvasData` (ADR-0102).
 
 **Mipmap bias** (`r3f/materials/godotMipmapBias.ts`):
 The offset a viewport adds to the mip level that each of its 3D material samplers picks: the project's `texture_mipmap_bias`, or a SubViewport's own.
@@ -1013,7 +1013,7 @@ Godot's `density_only_map`, `emissive_only_map` and `light_only_map`, which ever
 _Avoid_: "density atlas", "fog rows".
 
 **Texel pass** (`shaders/template/compute/texelPasses.ts`):
-A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0102).
+A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0103).
 _Avoid_: "compute pass" alone, which also names a point pass.
 
 **Density texture**:
@@ -1342,6 +1342,14 @@ _Avoid_: "action time" for the mirrored value.
 The play, pause and scrub state (`AnimationTransportContext`) and its dock-tab UI, bound to the one driver selected in the scene tree.
 It starts stopped, and a change of selection stops playback and restores the authored pose.
 _Avoid_: "scene-level transport". "timeline" or "player controls" for the whole transport.
+
+**Scene playback** (`scene/playback/scenePlayback.ts`):
+What a host's playback calls leave on an AnimationPlayer or AnimatedSprite2D: the assigned animation, whether it plays, its speed, and the clip time where the next frame sets the playhead. It also keeps the clip time the view drew last, which the calls read as Godot's `pos` (ADR-0100).
+_Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
+
+**Runtime transport** (`r3f/animation/runtimeTransport.tsx`):
+The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100).
+_Avoid_: a second set of drivers for the running game.
 
 **RESET animation**:
 Godot's rest-pose animation named exactly `RESET`, which the **Animation transport** picks by default only when it is the sole clip.

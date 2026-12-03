@@ -9,6 +9,7 @@ import {
   useAnimationTransport,
   type PlayerRegistration,
 } from './AnimationTransportContext';
+import { ScenePlayback } from '../../scene/playback/scenePlayback';
 
 function wrap({ children }: { children: ReactNode }) {
   return <AnimationTransportProvider>{children}</AnimationTransportProvider>;
@@ -146,14 +147,31 @@ describe('AnimationTransportContext — controls (F2/F3)', () => {
 
   it('counts a seek to the playhead it is at, so shader TIME still follows it', () => {
     const { result } = setup();
+    const before = result.current.seeks;
     act(() => result.current.seek(0));
-    expect(result.current.seeks).toBe(1);
+    expect(result.current.seeks).not.toBe(before);
+  });
+
+  it("numbers a seek apart from a scene call's, so a switch to the scene's playback still sets the playhead", () => {
+    const { result } = setup();
+    const scene = new ScenePlayback(() => {});
+    act(() => result.current.seek(0.5));
+    scene.seek('Player', {
+      animation: 'walk',
+      isPlaying: true,
+      playhead: 0,
+      keptPose: null,
+      speed: 1,
+      hasCurrent: true,
+    });
+    expect(scene.of('Player')!.seeks).not.toBe(result.current.seeks);
   });
 
   it('counts a clip change, which moves the playhead to 0, as a seek', () => {
     const { result } = setup();
+    const before = result.current.seeks;
     act(() => result.current.selectClip('walk'));
-    expect(result.current.seeks).toBe(1);
+    expect(result.current.seeks).not.toBe(before);
   });
 
   it('reportTime updates the playhead for the scrubber readout', () => {

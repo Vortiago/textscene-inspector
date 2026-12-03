@@ -1,4 +1,4 @@
-/** A pass whose fragment at a texel runs the invocation whose own texel it is (ADR-0102). */
+/** A pass whose fragment at a texel runs the invocation whose own texel it is (ADR-0103). */
 export interface TexelTarget {
   readonly kind: 'texel';
   /** The `r32ui` images the target holds as the lanes of one texel. */

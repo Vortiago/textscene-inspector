@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import '../r3f/sceneLiveTree.js';
 import { openScene } from './openScene';
 import { variant } from './variant';
+import { FreedNodeError } from './freedNodeError';
 import type { ResourceProvider } from '../resources/ResourceProvider';
 
 const provider: ResourceProvider = { loadResource: async () => null };
@@ -92,7 +93,7 @@ describe('call', () => {
     const opened = scene();
     const call = opened.getNode('View').call('set_zoom', variant('Vector2(2, 3)'));
     opened.setSource(`${SOURCE}\n[node name="Other" type="Node2D" parent="."]\n`);
-    await expect(call).rejects.toThrow('freed by a new text');
+    await expect(call).rejects.toThrow(FreedNodeError);
   });
 
   it('throws for a count of arguments the binding does not take', async () => {

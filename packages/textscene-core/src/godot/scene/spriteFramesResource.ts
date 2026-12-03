@@ -5,3 +5,6 @@
  * each frame's `duration` at it (`sprite_frames.cpp:225`).
  */
 export const SPRITE_FRAME_MINIMUM_DURATION = 0.01;
+
+/** The SpriteFrames animation defaults, sprite_frames.h:45-48. */
+export const SPRITE_FRAMES_ANIMATION_DEFAULTS = { fps: 5, loop: true } as const;

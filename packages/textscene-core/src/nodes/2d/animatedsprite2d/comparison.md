@@ -9,7 +9,11 @@ renders_as: a textured quad
 # AnimatedSprite2D
 
 AnimatedSprite2D plays a `SpriteFrames` clip. The previewer draws the current frame as a
-textured quad, and its transport plays the clip while the node is selected (ADR-0012). With no
+textured quad. `speed_scale` scales the frame rate. A negative scale plays backwards. In the
+In-game mode, it plays its `autoplay` animation on load (ADR-0100). A host's calls drive it there:
+`play`, `play_backwards`, `pause`, `stop`, `set_frame_and_progress` and the setters of `frame`,
+`frame_progress` and `animation`. In the editor modes, its transport plays the clip while the node
+is selected (ADR-0012). With no
 `sprite_frames`, no animation or no frame texture, it draws nothing (`animated_sprite_2d.cpp:270-278`).
 A `sprite_frames` or frame texture that is set but fails to load draws nothing, as Godot does (`animated_sprite_2d.cpp:270-278`). Godot's loader leaves a property that names a missing file null (`resource_format_text.cpp:146-154`, `:288-289`).
 
@@ -61,12 +65,10 @@ Strict parsing format-checks these `AnimatedSprite2D` properties, plus 12 inheri
 
 `frame` falls back to `0` on a non-numeric value, but a negative frame passes through
 with no warning. `centered` falls back to `true`, `flip_h` and `flip_v` to `false` and
-`offset` to `(0, 0)`, each warning first when the value is malformed. `speed_scale`,
-`frame_progress` and `autoplay` are never read.
+`offset` to `(0, 0)`, each warning first when the value is malformed. `frame_progress` and
+`autoplay` are read only in the In-game mode and by the calls.
 
 ## Known limitations
 
-- **Needs runtime** An `autoplay` clip does not run on its own, so the sprite shows its
-  authored `frame` until it is selected and the transport plays it.
 - **Approximated** The scaled sprite's outline is a little sharper than Godot's, which
   shows a slightly darker fringe along the curved edge.

@@ -160,3 +160,35 @@ describe('View.update', () => {
     view.dispose();
   });
 });
+
+describe('View.update with a scene', () => {
+  const NEXT =
+    '[gd_scene format=3]\n\n[node name="Level" type="Node3D"]\n\n[node name="Rock" type="Node3D" parent="."]\n';
+
+  it('draws another scene in the same stage, so the view keeps its canvas', async () => {
+    const host = element();
+    const view = await mountedIn(host);
+    const [before] = canvasesOf(host);
+
+    await act(async () => view.update({ scene: openScene({ source: NEXT, provider: NO_FILES }) }));
+
+    expect(canvasesOf(host)).toEqual([before]);
+    view.dispose();
+  });
+
+  it('checks a camera path against the scene it switches to', async () => {
+    const view = await mountedIn(element(), { mode: '3D' });
+    const next = openScene({ source: NEXT, provider: NO_FILES });
+
+    expect(() => view.update({ scene: next, camera: 'Rock' })).toThrow('Node3D');
+    view.dispose();
+  });
+
+  it('checks a later camera path against the scene it switched to', async () => {
+    const view = await mountedIn(element(), { mode: '3D' });
+    await act(async () => view.update({ scene: openScene({ source: NEXT, provider: NO_FILES }) }));
+
+    expect(() => view.update({ camera: 'Rock' })).toThrow('Node3D');
+    view.dispose();
+  });
+});

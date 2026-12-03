@@ -1,7 +1,7 @@
 import { readVariant } from '../godot/variant/strToVar.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T, variantTypeName } from '../godot/variant/variantType.js';
-import type { VariantValue } from '../godot/variant/variantValue.js';
+import { componentsOf, type VariantValue } from '../godot/variant/variantValue.js';
 import { variantValueOfPrimitive } from '../godot/variant/primitiveValue.js';
 
 /** A Godot value of any type, as a `.tscn` file spells it. */
@@ -10,6 +10,8 @@ export interface Variant {
   readonly type: string;
   /** The value as `var_to_str` writes it. */
   readonly text: string;
+  /** The numbers of a vector, a colour or a transform, in the order its constructor takes them. */
+  readonly components?: readonly number[];
 }
 
 /** What `set` takes and `get` answers: a boolean, a number or a string, else a Variant. */
@@ -21,7 +23,12 @@ const values = new WeakMap<Variant, VariantValue>();
 
 /** The Variant of `value`, its text in the canonical spelling. */
 export function variantOf(value: VariantValue): Variant {
-  const made = Object.freeze({ type: variantTypeName(value.type) ?? 'Nil', text: varToStr(value) });
+  const components = componentsOf(value);
+  const made: Variant = Object.freeze({
+    type: variantTypeName(value.type) ?? 'Nil',
+    text: varToStr(value),
+    ...(components && { components: Object.freeze([...components]) }),
+  });
   values.set(made, value);
   return made;
 }

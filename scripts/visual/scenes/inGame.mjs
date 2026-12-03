@@ -102,4 +102,15 @@ export const IN_GAME_SCENES = [
     canvas: GAME_WINDOW,
     hostCalls: [{ path: 'Right', method: 'make_current', args: [] }],
   },
+  // The variables: a pushed modulate on a Control and the items below it, and a pushed self_modulate.
+  {
+    name: 'in-game-call-control-tint',
+    file: 'in-game/unit-in-game-call-control-tint.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+    hostCalls: [
+      { path: 'AnimationPlayer', method: 'play', args: ['"tint"'] },
+      { path: 'AnimationPlayer', method: 'advance', args: ['0.5'] },
+    ],
+  },
 ];

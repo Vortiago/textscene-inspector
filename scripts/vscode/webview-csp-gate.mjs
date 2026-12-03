@@ -42,7 +42,7 @@ const INK_FLOOR = 100;
  */
 const BLOB_WORKER_PROBE = path.join(REPO_ROOT, 'scripts/vscode/probes/blobWorkerProbe.mjs');
 
-/** A noise too large to build at once (ADR-0103), so the preview's blob-URL worker builds it. */
+/** A noise too large to build at once (ADR-0104), so the preview's blob-URL worker builds it. */
 const NOISE_FIXTURE = 'scenes/fixtures/unit-noisetexture2d-tiled.tscn';
 
 /**

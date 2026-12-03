@@ -8,7 +8,7 @@ import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import type { TscnNode } from '../../../parser/types';
 import { findMesh } from '../testing/reactThreeTestInstance';
-import { quadUvWindow } from './testing/quadUvWindow';
+import { quadUvWindow } from '../sprites/shared/testing/quadUvWindow';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
 import { patchedFragment } from '../../../r3f/testing/patchedFragment';

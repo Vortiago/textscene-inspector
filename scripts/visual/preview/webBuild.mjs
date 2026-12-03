@@ -12,6 +12,9 @@ import { REPO_ROOT, WEB_DIST_INDEX } from './paths.mjs';
 
 const SKIP_BUILD_VALUES = new Set(['1', 'true', 'yes']);
 
+/** Set by the first build in this process: only that build can see new source. */
+let isBuiltThisRun = false;
+
 /**
  * Only files that can reach the bundle count. Tests, sheets and fixtures in `src/` never reach
  * vite, and a guard that fires after a test-only edit is one people learn to bypass.
@@ -30,10 +33,10 @@ const notTesting = (name) => name !== 'testing';
 
 /** Every tree whose edits must reach `dist/`, with what counts as an input. */
 const BUNDLED_TREES = [
-  // The app bundles utils, core and the previewer from `dist/`, so an edit needs their build and the app's.
-  { dir: 'packages/textscene-utils/src', keep: isBundled, enterDir: notTesting },
+  // The app bundles workspace dependencies from `dist/`, so an edit needs their build and the app's.
   { dir: 'packages/textscene-core/src', keep: isBundled, enterDir: notTesting },
   { dir: 'packages/textscene-previewer/src', keep: isBundled, enterDir: notTesting },
+  { dir: 'packages/textscene-utils/src', keep: isBundled, enterDir: notTesting },
   { dir: 'apps/textscene-web/src', keep: isBundled, enterDir: notTesting },
   // `copy-fixtures` stages `scenes/` into `public/fixtures/` at `prebuild`. After an unbuilt edit
   // the deep link still resolves, so the old scene passes and `--update` commits it. `public/` is
@@ -93,12 +96,12 @@ export function assertWebBuildFresh() {
   }
 }
 
-/**
- * Builds the previewer every run: a reused `dist/` passes every scene against stale code, and a
- * new fixture missing from it falls back and bakes a bogus baseline. Set VISUAL_SKIP_BUILD=1 to
- * reuse `dist/` while iterating locally.
- */
+/** Once per run: a stale `dist/` passes every scene. VISUAL_SKIP_BUILD=1 reuses `dist/` locally. */
 export function ensureWebBuilt(ownerPath, log = console.log) {
+  if (isBuiltThisRun) {
+    assertWebBuildFresh();
+    return;
+  }
   const skip = process.env.VISUAL_SKIP_BUILD;
   if (skip !== undefined && !SKIP_BUILD_VALUES.has(skip.trim().toLowerCase())) {
     console.warn(`[preview] VISUAL_SKIP_BUILD="${skip}" not recognised — building anyway`);
@@ -120,4 +123,5 @@ export function ensureWebBuilt(ownerPath, log = console.log) {
   }
   // A build that exits 0 can still leave the old bundle, since an incremental step can do nothing.
   assertWebBuildFresh();
+  isBuiltThisRun = true;
 }

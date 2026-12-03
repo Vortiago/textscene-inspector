@@ -162,15 +162,17 @@ function useGeometryInstanceScope(): GeometryInstanceScope {
   return scope;
 }
 
-/** Places the enclosing node's instance for the scene cull, until the drawer unmounts. */
-export function useGeometryInstance(placement: InstancePlacement): void {
+/** Supplies the instance's placement and any resource-dependent geometry base to the scene cull. */
+export function useGeometryInstance(placement: InstancePlacement, resolvedBase?: boolean): void {
   const { instance } = useGeometryInstanceScope();
   useLayoutEffect(() => {
     instance.placement = placement;
+    instance.resolvedBase = resolvedBase;
     return () => {
       instance.placement = UNPLACED;
+      instance.resolvedBase = undefined;
     };
-  }, [instance, placement]);
+  }, [instance, placement, resolvedBase]);
 }
 
 /** What the enclosing node's base hands each draw of its instance. */

@@ -21,8 +21,10 @@ export interface SpriteFramesAnimation {
   loop: boolean;
 }
 
-/** A decoded SpriteFrames resource: every animation it declares, by name. */
+/** A decoded SpriteFrames resource with its animations by name. */
 export interface SpriteFramesData {
   /** Animation name to its parsed frames and timing. */
   animations: Map<string, SpriteFramesAnimation>;
+  /** False for the constructor's default animation. */
+  hasAuthoredAnimations: boolean;
 }

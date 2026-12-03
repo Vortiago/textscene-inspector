@@ -13,14 +13,12 @@ const GODOT_IGNORES_ANTIALIASED =
 export const nodes2dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   AnimatedSprite2D: {
     linterOnly: [
-      // Playback state: the renderer reads the initial frame directly, and
-      // runtime playback is not modelled.
+      // The scene's playback calls read these, not the node parser.
       'autoplay',
       'frame_progress',
-      'speed_scale',
     ],
     reason:
-      'AnimatedSprite2D linter validates runtime playback properties (autoplay, speed_scale, frame_progress) that the static renderer ignores.',
+      'AnimatedSprite2D linter validates playback properties (autoplay, frame_progress) that only the scene playback reads.',
   },
 
   Camera2D: {

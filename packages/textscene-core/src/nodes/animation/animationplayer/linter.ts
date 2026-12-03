@@ -51,17 +51,9 @@ function checkAnimationPlayer(context: RuleContext): Diagnostic[] {
     (key) => key === 'libraries' || key.startsWith('libraries/')
   );
 
-  // Build the set of known clip names. Godot references a clip in the default
-  // (empty-name) library bare ("walk") but a clip in a named library prefixed
-  // ("combat/walk"), so resolve each library separately and prefix accordingly
-  // (resolveAnimations flattens the library name away, hence the per-ref loop).
-  const knownClips = new Set<string>();
-  for (const ref of extractLibraries(rawProps)) {
-    const prefix = ref.name ? `${ref.name}/` : '';
-    for (const anim of resolveAnimations([ref], scene.internalResources)) {
-      knownClips.add(prefix + anim.name);
-    }
-  }
+  const knownClips = new Set(
+    resolveAnimations(extractLibraries(rawProps), scene.internalResources).map((anim) => anim.name)
+  );
   // Legacy anims/ clips (pre-4.0): `anims/<clipname> = SubResource(...)`.
   for (const key of Object.keys(rawProps)) {
     if (key.startsWith('anims/')) knownClips.add(key.slice('anims/'.length));

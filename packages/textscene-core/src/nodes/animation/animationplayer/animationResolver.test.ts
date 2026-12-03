@@ -27,6 +27,15 @@ describe('resolveAnimations — library resolution (B1)', () => {
     expect(anims.map((a) => a.name).sort()).toEqual(['idle', 'walk']);
   });
 
+  it('names a clip of a named library library/clip, as animation_set does', () => {
+    const internal = [
+      subResource('AnimationLibrary', 'Lib', { _data: '{\n"walk": SubResource("A")\n}' }),
+      subResource('Animation', 'A', {}),
+    ];
+    const anims = resolveAnimations([{ name: 'movement', subResourceId: 'Lib' }], internal);
+    expect(anims.map((anim) => anim.name)).toEqual(['movement/walk']);
+  });
+
   it('returns [] when the referenced library is absent', () => {
     expect(resolveAnimations(DEFAULT_LIB, [])).toEqual([]);
   });
@@ -56,6 +65,14 @@ describe('resolveAnimations — animation scalars (B2)', () => {
     ];
     const anim = resolveAnimations(DEFAULT_LIB, internal)[0]!;
     expect(anim).toMatchObject({ length: 1.0, loopMode: 0, step: 0.1 });
+  });
+
+  it('reads a length below the least an animation holds as that least', () => {
+    const internal = [
+      subResource('AnimationLibrary', 'Lib', { _data: '{\n"idle": SubResource("A")\n}' }),
+      subResource('Animation', 'A', { length: '0.0' }),
+    ];
+    expect(resolveAnimations(DEFAULT_LIB, internal)[0]!.length).toBe(0.001);
   });
 });
 

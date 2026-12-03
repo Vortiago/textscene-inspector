@@ -92,34 +92,11 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'MeshInstance3D linter uses a wildcard pattern for surface_material_override/N and instance_shader_parameters/N; the parser reads both through Object.keys loops the scrape cannot capture. blend_shapes/<name> is a real, unimplemented morph-target rendering gap.',
   },
 
-  // Undrawn GeometryInstance3D leaves: each parses only what its scene-cull box reads, so every
-  // key that shapes the drawn result is a gap until the type draws.
   AnimatedSprite3D: {
-    renderGap: [
-      'alpha_antialiasing_edge',
-      'alpha_antialiasing_mode',
-      'alpha_cut',
-      'alpha_hash_scale',
-      'alpha_scissor_threshold',
-      'animation',
-      'autoplay',
-      'double_sided',
-      'fixed_size',
-      'flip_h',
-      'flip_v',
-      'frame',
-      'frame_progress',
-      'modulate',
-      'no_depth_test',
-      'render_priority',
-      'shaded',
-      'speed_scale',
-      'sprite_frames',
-      'texture_filter',
-      'transparent',
-    ],
+    linterOnly: ['animation', 'frame', 'sprite_frames'],
+    renderGap: ['autoplay', 'frame_progress', 'speed_scale'],
     reason:
-      'AnimatedSprite3D draws no quad yet. Its parser reads only what places the quad, and the box hook reads sprite_frames, animation and frame raw, in file order, which the scrape cannot see; every key that colours or plays the frame waits on the drawing.',
+      'Frame selection reads sprite_frames, animation and frame in file order, outside the parser. Playback properties have no effect on the still frame.',
   },
 
   CPUParticles3D: {
