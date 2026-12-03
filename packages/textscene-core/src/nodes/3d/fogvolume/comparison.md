@@ -54,6 +54,6 @@ The lenient parser clamps each negative `size` component to 0, as `set_size` doe
 - **Approximated** A fog shader whose `shader_type` comes from an `#include` or a macro draws the default fog, where Godot runs its fog shader.
 - **Resource gap** An ImageTexture3D saved in a BPTC, ETC, EAC, ASTC or integer format leaves the density even.
 - **Approximated** An imported 3D texture reads its source image, so its density differs slightly from Godot's Lossy or VRAM-compressed copy.
-- **Approximated** A NoiseTexture3D `density_texture` over 65,536 texels (about 40x40x40) adds no fog until its first build lands in the worker, where Godot shapes the fog on its first frame (ADR-0101).
+- **Approximated** A NoiseTexture3D `density_texture` over 65,536 texels (about 40x40x40) adds no fog until its first build lands in the worker, where Godot shapes the fog on its first frame (ADR-0101, #2328).
 - **Shader missing** A fog `VisualShader` adds no fog, where Godot runs it.
 - **Approximated** A fog shader that uses a feature the translator does not support draws Godot's default fog and logs a warning, where Godot runs the shader.

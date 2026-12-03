@@ -15,7 +15,7 @@ ADR-0042 sent every build to the worker, the first one too. Until the worker ans
 
 - **The job table loads first.** The jobs bundle `fastnoise-lite`, so they stay out of the first paint. A slot that needs a first build loads the table and counts as pending module and texture work while it loads. Once the table is in, every later first build is synchronous.
 - **One job, one result.** The calling thread runs the same job the worker runs, so both give the same bytes.
-- **A large first build stays in the worker.** A NoiseTexture2D over 131,072 pixels (about 362x362) or a NoiseTexture3D over 65,536 texels (about 40x40x40) builds its first image in the worker, and its slot draws empty until it lands. This departs from Godot, which builds every first image on the calling thread. On the main thread, a 256x256x256 volume or a 4096x4096 noise would freeze the page for seconds, and the previewer keeps the page responsive (ADR-0042). Each limit is about 50 ms of noise on one desktop core, Chrome's long-task limit.
+- **A large first build stays in the worker.** A NoiseTexture2D over 131,072 pixels (about 362x362) or a NoiseTexture3D over 65,536 texels (about 40x40x40) builds its first image in the worker, and its slot draws empty until it lands. This departs from Godot, which builds every first image on the calling thread. On the main thread, a 256x256x256 volume or a 4096x4096 noise would freeze the page for seconds, and the previewer keeps the page responsive (ADR-0042). Each limit is about 50 ms of noise on one desktop core, Chrome's long-task limit. A loading screen that holds the view until scene work settles would close the gap (#2328).
 
 ## Consequences
 
