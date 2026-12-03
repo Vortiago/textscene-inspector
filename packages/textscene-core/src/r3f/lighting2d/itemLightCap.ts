@@ -6,8 +6,8 @@ import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,
-  itemPositionalLights,
   meetingLightsInto,
+  positionalLightsOf,
   positionalListOrder,
   placementId,
   positionalCandidates,
@@ -224,10 +224,7 @@ class FrameBudget {
     const dropsLight = taken !== candidates || dropsDirectional;
     const itemRect = worldRectInto(this.itemRect, item.geometry.current);
     const meeting = meetingLightsInto(this.meeting, taken, itemRect, this.rects);
-    const lists =
-      meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM
-        ? { positional: null, godot: meeting }
-        : itemPositionalLights(taken, itemRect, this.rects);
+    const lists = positionalLightsOf(taken, meeting);
     const godotLights = lists.godot;
     const positional = lists.positional ?? (dropsLight ? taken : null);
     if (!positional) return { list: null, godotLights, itemRect };

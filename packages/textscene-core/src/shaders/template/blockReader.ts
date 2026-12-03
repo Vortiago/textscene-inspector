@@ -21,8 +21,6 @@ import { elementOf, glslShapeOf } from './glslTypes.js';
 type SlotIndex = { readonly row?: BlockRow; readonly slots?: Node; readonly words: number };
 type Index = SlotIndex | { readonly dynamicWords: Node };
 
-export { flatSlot, type Element } from '../uniforms/uniformBlock.js';
-
 /** A member of a block, which may be the array of no size that ends a `buffer` block. */
 export type BlockMember = StructMember & { readonly isRuntimeSized?: boolean };
 

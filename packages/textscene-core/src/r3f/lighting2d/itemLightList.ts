@@ -102,13 +102,8 @@ export interface ItemPositionalLights {
   readonly godot: number[];
 }
 
-/** Godot's per-item loop (`renderer_canvas_render_rd.cpp:2366-2385`): a light with no rect meets no item. */
-export function itemPositionalLights(
-  candidates: readonly number[],
-  itemRect: Rect2,
-  lightRects: ReadonlyMap<number, Rect2>
-): ItemPositionalLights {
-  const meeting = meetingLightsInto([], candidates, itemRect, lightRects);
+/** Godot's per-item loop over the `meeting` lights of `candidates` (renderer_canvas_render_rd.cpp:2366). */
+export function positionalLightsOf(candidates: readonly number[], meeting: number[]): ItemPositionalLights {
   if (meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return { positional: null, godot: meeting };
   const godot = meeting.slice(0, MAX_POSITIONAL_LIGHTS_PER_ITEM);
   const dropped = new Set(meeting.slice(MAX_POSITIONAL_LIGHTS_PER_ITEM));

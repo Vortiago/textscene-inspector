@@ -3,6 +3,7 @@ import { CANVAS_DATA } from '../../../shaders/canvas/canvasBindings';
 import type { CanvasDraw } from '../../../shaders/canvas/transpileCanvas';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { perObject } from '@textscene/utils/perObject';
+import { sameValues } from '../../../utils/sameElements';
 import { canvasFrameOf } from '../../canvasFrame';
 import { sameColors, type CanvasColors } from '../canvasFrameBlocks';
 
@@ -21,6 +22,9 @@ export interface BatchMember {
   readonly canvas: CanvasColors;
   readonly lighting: () => MemberLighting | null;
 }
+
+/** What a rect batch knows of itself; its item adds the material, the canvas and the lighting. */
+export type BatchMemberDraw = Pick<BatchMember, 'object' | 'draw'>;
 
 /** The program a material drew with last, or undefined before its first. */
 export type ProgramOf = (material: THREE.Material) => unknown;
@@ -76,13 +80,7 @@ function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
   for (let index = 0; index < blocks.length; index++) {
     const [name, block] = blocks[index]!;
     const other = b.blocks.get(name);
-    if (!other || !sameWords(block.words().words, other.words().words)) return false;
+    if (!other || !sameValues(block.words().words, other.words().words)) return false;
   }
-  return true;
-}
-
-function sameWords(a: Uint32Array, b: Uint32Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
   return true;
 }

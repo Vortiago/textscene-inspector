@@ -63,7 +63,7 @@ import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasComma
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
-import type { BatchMember } from './batching/batchMember';
+import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
@@ -200,7 +200,7 @@ export function canvasShaderDraw(
   };
   // Written by `setLighting`, and read by the next record write, which runs before the render.
   let lighting: ItemLighting | null = null;
-  const join = (member: Omit<BatchMember, 'material' | 'canvas' | 'lighting'>) =>
+  const join = (member: BatchMemberDraw) =>
     joinBatches(gl, { ...member, material: bound.material ?? item, canvas, lighting: () => lighting });
   const batches = commandRuns(layout).map((run) =>
     run.kind === 'rect' ? rectBatch(variantOf('quad'), run.commands, join) : meshBatch(variantOf, run.command)
@@ -324,7 +324,7 @@ function commandRuns(commands: readonly CanvasShaderCommand[]): CommandRun[] {
 const NOTHING_TO_TAKE_BACK = () => {};
 
 /** Joins `member` to Godot's batching, and answers the step that takes it out. */
-type JoinBatches = (member: Omit<BatchMember, 'material' | 'canvas' | 'lighting'>) => () => void;
+type JoinBatches = (member: BatchMemberDraw) => () => void;
 
 function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: JoinBatches): Batch {
   const count = layout.length;
