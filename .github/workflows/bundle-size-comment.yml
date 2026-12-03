@@ -75,7 +75,7 @@ jobs:
           while read -r id sha; do
             [ -n "$id" ] || continue
             # A newer base commit holds changes the pull request lacks, and maybe a raised budget.
-            ahead=$(gh api "repos/$REPOSITORY/compare/$sha...$BASE_SHA" --jq .status)
+            ahead=$(gh api "repos/$REPOSITORY/compare/$sha...$BASE_SHA" --jq .status) || continue
             [ "$ahead" = ahead ] || [ "$ahead" = identical ] || continue
             if gh run download "$id" --repo "$REPOSITORY" --name bundle-sizes --dir base; then
               echo "sha=$sha" >> "$GITHUB_OUTPUT"
@@ -89,7 +89,7 @@ jobs:
           BASE_SHA: ${{ steps.base.outputs.sha }}
           BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
         run: >-
-          node scripts/ci/bundleSizeComment.mjs head/sizes.json base/sizes.json "$BASE_SHA" "$BASE_REF"
+          node scripts/ci/bundleSizeComment.mjs head/sizes.json "$HEAD_SHA" base/sizes.json "$BASE_SHA" "$BASE_REF"
           "$RUNNER_TEMP/bundle-size.md"
 
       - name: Post or update the comment

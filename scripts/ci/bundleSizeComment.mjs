@@ -13,13 +13,14 @@ const TITLES = {
 // Twelve hex digits name a commit in this repository without a clash, and fit a table cell.
 const SHORT_SHA_LENGTH = 12;
 
+const short = (sha) => sha.slice(0, SHORT_SHA_LENGTH);
 const bytes = (n) => n.toLocaleString('en-US');
 const signed = (n) => (n > 0 ? `+${bytes(n)}` : bytes(n));
 
 /** @typedef {{ sizes: Record<string, number>, budgets: Record<string, number> }} Measure */
 
 /**
- * @param {Measure} head the pull request's measure (measures.mjs)
+ * @param {Measure & { sha: string }} head the pull request's measure (measures.mjs) and its head commit
  * @param {(Measure & { sha: string }) | null} base the base branch's last measure, or null when none exists
  * @param {string} baseRef the base branch
  * @returns {string} the comment body
@@ -36,8 +37,8 @@ export function bundleSizeComment(head, base, baseRef) {
     '## Bundle size',
     '',
     base
-      ? `Gzipped bytes against \`${baseRef}\` at ${base.sha.slice(0, SHORT_SHA_LENGTH)}.`
-      : `No measure of \`${baseRef}\` exists yet, so the change is unknown.`,
+      ? `Gzipped bytes of ${short(head.sha)} against \`${baseRef}\` at ${short(base.sha)}.`
+      : `No measure of \`${baseRef}\` at or before the base commit was found, so the change of ${short(head.sha)} is unknown.`,
     '',
     '| Bundle | Base | This pull request | Change | Budget | Headroom |',
     '| --- | ---: | ---: | ---: | ---: | ---: |',
@@ -77,8 +78,8 @@ function row(name, head, base) {
 }
 
 /** Reads the head and base measures CI wrote, and writes the comment to `out`. */
-function main([headPath, basePath, baseSha, baseRef, out]) {
-  const head = JSON.parse(readFileSync(headPath, 'utf8'));
+function main([headPath, headSha, basePath, baseSha, baseRef, out]) {
+  const head = { ...JSON.parse(readFileSync(headPath, 'utf8')), sha: headSha };
   const base =
     baseSha && existsSync(basePath) ? { ...JSON.parse(readFileSync(basePath, 'utf8')), sha: baseSha } : null;
   writeFileSync(out, bundleSizeComment(head, base, baseRef));

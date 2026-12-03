@@ -40,6 +40,8 @@ held only the canvas-paint closure of the split build.
   the bytes each bundle adds against its base, the budget and the headroom. The base's measures come
   from `.github/workflows/bundle-size-base.yml`, which runs on each push to `main` and
   `feature/shader-translator`. The comment works for a pull request from a fork.
+- The comment reads the budgets from the pull request's own CI run, which a fork controls. The
+  change to `budgets.mjs` in the diff is what shows a raised budget.
 - A pull request that adds bytes says in its description what it tried to remove them. A review
   fails growth that has no reason.
 - Each branch keeps its own budgets. A merge between the branches keeps the budgets of the branch
@@ -51,9 +53,9 @@ the budgets cover the 25 planned shader slices to T23 and two weeks of `main`, a
 
 | Bundle | `main` | `feature/shader-translator` |
 | --- | ---: | ---: |
-| Webview script, measured | 1,821,082 B | 2,458,514 B |
+| Webview script, measured | 1,821,423 B | 2,458,514 B |
 | Webview script, budget | 1,883,000 B | 2,631,000 B |
-| Public first paint, measured | 1,317,364 B | 1,484,828 B |
+| Public first paint, measured | 1,317,598 B | 1,484,828 B |
 | Public first paint, budget | 1,361,000 B | 1,563,000 B |
 
 `main` grew 30 KB a week in the webview script and 21 KB a week in the public first paint (24

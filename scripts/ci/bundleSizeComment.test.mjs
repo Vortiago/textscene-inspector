@@ -7,6 +7,7 @@ const BASE = {
   budgets: { webview: 1_900_000, webPublicFirstPaint: 1_350_000 },
 };
 const HEAD = {
+  sha: 'fedcba9876543210',
   sizes: { webview: 1_802_048, webPublicFirstPaint: 1_299_000 },
   budgets: BASE.budgets,
 };
@@ -28,8 +29,8 @@ describe('bundleSizeComment', () => {
     );
   });
 
-  it('names the base branch and commit it compares with', () => {
-    expect(bundleSizeComment(HEAD, BASE, 'main')).toContain('against `main` at 0123456789ab');
+  it('names the head commit it measured and the base commit it compares with', () => {
+    expect(bundleSizeComment(HEAD, BASE, 'main')).toContain('of fedcba987654 against `main` at 0123456789ab');
   });
 
   it('flags a raised budget as one only the owner approves', () => {
@@ -64,11 +65,13 @@ describe('bundleSizeComment', () => {
   });
 
   it('leaves out every bundle of a measure with no budgets', () => {
-    expect(bundleSizeComment({ sizes: HEAD.sizes }, BASE, 'main')).not.toContain('| VS Code');
+    expect(bundleSizeComment({ sha: HEAD.sha, sizes: HEAD.sizes }, BASE, 'main')).not.toContain('| VS Code');
   });
 
   it('leaves out every bundle of a measure with no sizes', () => {
-    expect(bundleSizeComment({ budgets: HEAD.budgets }, BASE, 'main')).not.toContain('| VS Code');
+    expect(bundleSizeComment({ sha: HEAD.sha, budgets: HEAD.budgets }, BASE, 'main')).not.toContain(
+      '| VS Code'
+    );
   });
 
   it('says nothing about budgets when none changed', () => {
@@ -85,6 +88,6 @@ describe('bundleSizeComment', () => {
     const comment = bundleSizeComment(HEAD, null, 'main');
 
     expect(comment).toContain('| VS Code webview script | none | 1,802,048 | unknown | 1,900,000 | 97,952 |');
-    expect(comment).toContain('No measure of `main` exists yet');
+    expect(comment).toContain('No measure of `main` at or before the base commit was found');
   });
 });
