@@ -1,15 +1,15 @@
 ---
 type: GPUParticlesCollisionBox3D
 category: 3D
-status: unimplemented
-fixture: unit-gpu-particles-collision-box-3d.tscn
+status: done
+fixture: unit-gpuparticles3d-colliders.tscn
 # image: unit-gpu-particles-collision-box-3d
-renders_as: nothing yet, not implemented
+renders_as: a collider for the particles
 ---
 
 # GPUParticlesCollisionBox3D
 
-A box that particles from nearby `GPUParticles3D` nodes collide with. The previewer draws its editor gizmo. It does not apply the collision yet, so the node draws no volume and its children still show.
+A box that particles from nearby `GPUParticles3D` nodes collide with. The previewer draws its editor gizmo. It acts on each GPUParticles3D whose `visibility_aabb` it overlaps, when their cull masks share a layer (`renderer_scene_cull.cpp:283-288`). It stops or bounces each colliding particle at the box. The node draws no volume of its own.
 
 ## Gizmo
 
@@ -31,7 +31,3 @@ Strict parsing format-checks these `GPUParticlesCollisionBox3D` properties, plus
 <!-- lint:end -->
 
 The lenient parser reads `size` for the gizmo. A malformed `Vector3` keeps Godot's default. A `size` below `0.01` stays as Godot's setter keeps it, and only strict reports it.
-
-## Known limitations
-
-- **Needs runtime** Godot stops a live particle cloud at the box, but here there is no cloud to stop.

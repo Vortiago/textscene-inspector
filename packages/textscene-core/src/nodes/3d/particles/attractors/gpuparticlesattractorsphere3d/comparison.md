@@ -1,15 +1,15 @@
 ---
 type: GPUParticlesAttractorSphere3D
 category: 3D
-status: unimplemented
-fixture: unit-gpu-particles-attractor-sphere-3d.tscn
+status: done
+fixture: unit-gpuparticles3d-attractors.tscn
 # image: unit-gpu-particles-attractor-sphere-3d
-renders_as: nothing yet, not implemented
+renders_as: a force on the particles inside its sphere
 ---
 
 # GPUParticlesAttractorSphere3D
 
-A spheroid attractor that pulls or pushes particles from nearby `GPUParticles3D` nodes toward or away from its origin. The previewer draws its editor gizmo. It does not apply its force yet, so the node draws no volume and its children still show.
+A spheroid attractor that pulls or pushes particles from nearby `GPUParticles3D` nodes toward or away from its origin. The previewer draws its editor gizmo. It acts on each GPUParticles3D whose `visibility_aabb` it overlaps, when their cull masks share a layer (`renderer_scene_cull.cpp:283-288`). It pulls or pushes each particle inside its sphere, by `strength`, `attenuation` and `directionality`. The node draws no volume of its own.
 
 ## Gizmo
 
@@ -31,7 +31,3 @@ Strict parsing format-checks these `GPUParticlesAttractorSphere3D` properties, p
 <!-- lint:end -->
 
 The lenient parser reads `radius` for the gizmo. A non-numeric `radius` keeps Godot's default. A `radius` below `0.01` stays as Godot's setter keeps it, and only strict reports it.
-
-## Known limitations
-
-- **Needs runtime** Godot bends a live particle cloud around the sphere, but here there is no cloud to bend.

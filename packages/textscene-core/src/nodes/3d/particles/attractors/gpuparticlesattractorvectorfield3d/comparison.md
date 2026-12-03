@@ -1,15 +1,15 @@
 ---
 type: GPUParticlesAttractorVectorField3D
 category: 3D
-status: unimplemented
-fixture: unit-gpu-particles-attractor-vector-field-3d.tscn
+status: done
+fixture: unit-gpuparticles3d-attractors.tscn
 # image: unit-gpu-particles-attractor-vector-field-3d
-renders_as: nothing yet, not implemented
+renders_as: a force on the particles inside its field
 ---
 
 # GPUParticlesAttractorVectorField3D
 
-A box-shaped attractor that samples a 3D `texture` to vary attraction strength and direction across its volume. The previewer draws its editor gizmo. It does not sample the texture yet, so the node draws no volume and its children still show.
+A box-shaped attractor that samples a 3D `texture` to vary attraction strength and direction across its volume. The previewer draws its editor gizmo. It acts on each GPUParticles3D whose `visibility_aabb` it overlaps, when their cull masks share a layer (`renderer_scene_cull.cpp:283-288`). It steers each particle inside its box by the field texture, by `strength`, `attenuation` and `directionality`. The node draws no volume of its own.
 
 ## Gizmo
 
@@ -32,7 +32,3 @@ Strict parsing format-checks these `GPUParticlesAttractorVectorField3D` properti
 <!-- lint:end -->
 
 The lenient parser reads `size` for the gizmo. A malformed `Vector3` keeps Godot's default. A `size` below `0.01` or a `texture` that is not a `Texture3D` parses with no warning. Strict checks only that `texture` is a resource reference.
-
-## Known limitations
-
-- **Needs runtime** Godot steers a live particle cloud by the field texture, but here there is no cloud to steer.
