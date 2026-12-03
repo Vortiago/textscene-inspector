@@ -28,6 +28,7 @@ type VolumetricFogInputs = Parameters<VolumetricFogPass['prepare']>[3];
 interface LightDraw {
   sampleOffset: THREE.Vector3;
   historyAmount: number;
+  stallAmount: number;
   frustumBegin: THREE.Vector2;
   frustumEnd: THREE.Vector2;
   directionalShadowAtlas: THREE.Texture | null;
@@ -76,6 +77,7 @@ class RecordingRenderer {
     this.lightDraws.push({
       sampleOffset: (uniforms['sampleOffset']!.value as THREE.Vector3).clone(),
       historyAmount: uniforms['historyAmount']!.value as number,
+      stallAmount: uniforms['stallAmount']!.value as number,
       frustumBegin: (uniforms['frustumBegin']!.value as THREE.Vector2).clone(),
       frustumEnd: (uniforms['frustumEnd']!.value as THREE.Vector2).clone(),
       directionalShadowAtlas: uniforms['directionalShadowAtlas']!.value as THREE.Texture | null,
@@ -274,6 +276,24 @@ describe('VolumetricFogPass.prepare', () => {
     weights.forEach((weight, jitter) => {
       expect(weight).toBeCloseTo(((1 - amount) * amount ** (JITTERS.length - 1 - jitter)) / cycle, 6);
     });
+  });
+
+  it('stalls only the last jitter of a still view, as the half-float history of Godot does', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs();
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    renderer.take();
+
+    JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
+
+    const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
+    const amount = fog.fog.temporalReprojection!;
+    expect(slices.map((draw) => draw.stallAmount)).toEqual(
+      JITTERS.map((_, i) => (i === JITTERS.length - 1 ? amount : 0))
+    );
   });
 
   it('draws nothing more for a view that has converged', () => {

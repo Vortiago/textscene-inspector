@@ -258,23 +258,28 @@ function samplingFor(hasChanged: boolean, temporal: number | null, isSettling: b
 }
 
 /** The jitter a draw samples and the weight of the history it blends into (`.glsl:311-335`). */
-function sampleOf(
-  state: ViewVolume,
-  temporal: number | null,
-  sampling: Sampling
-): { offset: THREE.Vector3; historyAmount: number; jitter: number | null } {
+interface Sample {
+  offset: THREE.Vector3;
+  historyAmount: number;
+  /** The amount whose half-float stall the last converged jitter takes, or 0 for none. */
+  stallAmount: number;
+  jitter: number | null;
+}
+
+function sampleOf(state: ViewVolume, temporal: number | null, sampling: Sampling): Sample {
   if (sampling === 'converge') {
     const added = JITTER_OFFSETS.length - state.jittersToConverge;
     return {
       offset: JITTER_OFFSETS[added]!,
       historyAmount: convergedHistoryAmount(added, temporal!),
+      stallAmount: added === JITTER_OFFSETS.length - 1 ? temporal! : 0,
       jitter: added,
     };
   }
   const reprojects = sampling === 'step' && state.hasHistory && temporal !== null;
-  if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0, jitter: null };
+  if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0, stallAmount: 0, jitter: null };
   const jitter = state.frame % JITTER_OFFSETS.length;
-  return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, jitter };
+  return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, stallAmount: 0, jitter };
 }
 
 /** Weighs jitter `added` as `amount ** (15 - added)`, as a still Godot view repeats it (`.glsl:330`). */
@@ -324,6 +329,7 @@ export class VolumetricFogPass {
     history: { value: null },
     toPreviousView: { value: new THREE.Matrix4() },
     historyAmount: { value: 0 },
+    stallAmount: { value: 0 },
   });
   private readonly filterMaterial = sliceMaterial('Filter', FOG_FILTER_FRAGMENT, {
     source: { value: null },
@@ -592,9 +598,10 @@ export class VolumetricFogPass {
     sampling: Sampling
   ): number | null {
     const uniforms = this.lightMaterial.uniforms;
-    const { offset, historyAmount, jitter } = sampleOf(state, temporal, sampling);
+    const { offset, historyAmount, stallAmount, jitter } = sampleOf(state, temporal, sampling);
     (uniforms['sampleOffset']!.value as THREE.Vector3).copy(offset);
     uniforms['historyAmount']!.value = historyAmount;
+    uniforms['stallAmount']!.value = stallAmount;
     uniforms['history']!.value = historyAmount > 0 ? state.history.texture : null;
     (uniforms['toPreviousView']!.value as THREE.Matrix4)
       .copy(state.previousCamera)
