@@ -28,6 +28,7 @@ type VolumetricFogInputs = Parameters<VolumetricFogPass['prepare']>[3];
 interface LightDraw {
   sampleOffset: THREE.Vector3;
   historyAmount: number;
+  stallAmount: number;
   frustumBegin: THREE.Vector2;
   frustumEnd: THREE.Vector2;
   directionalShadowAtlas: THREE.Texture | null;
@@ -76,6 +77,7 @@ class RecordingRenderer {
     this.lightDraws.push({
       sampleOffset: (uniforms['sampleOffset']!.value as THREE.Vector3).clone(),
       historyAmount: uniforms['historyAmount']!.value as number,
+      stallAmount: uniforms['stallAmount']!.value as number,
       frustumBegin: (uniforms['frustumBegin']!.value as THREE.Vector2).clone(),
       frustumEnd: (uniforms['frustumEnd']!.value as THREE.Vector2).clone(),
       directionalShadowAtlas: uniforms['directionalShadowAtlas']!.value as THREE.Texture | null,
@@ -253,7 +255,7 @@ describe('VolumetricFogPass.prepare', () => {
     expect(settling).toEqual([...JITTERS.slice(1).map(() => true), false]);
   });
 
-  it('draws the 16 jitters in order, each blended into the mean of those before it', () => {
+  it('draws the 16 jitters in order, each blended at its weight in the history Godot repeats', () => {
     const renderer = new RecordingRenderer();
     const pass = new VolumetricFogPass();
     const scene = new THREE.Scene();
@@ -265,11 +267,63 @@ describe('VolumetricFogPass.prepare', () => {
     JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
 
     const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
-    slices.forEach((draw, jitter) => {
-      expect(draw.sampleOffset.x).toBe(JITTERS[jitter]!.x);
-      expect(draw.sampleOffset.y).toBeCloseTo(JITTERS[jitter]!.y, 6);
-      expect(draw.historyAmount).toBe(jitter / (jitter + 1));
+    expect(slices.map((draw) => draw.sampleOffset.x)).toEqual(JITTERS.map((jitter) => jitter.x));
+    const amount = fog.fog.temporalReprojection!;
+    const weights = slices.map((draw, jitter) =>
+      slices.slice(jitter + 1).reduce((weight, later) => weight * later.historyAmount, 1 - draw.historyAmount)
+    );
+    const cycle = 1 - amount ** JITTERS.length;
+    weights.forEach((weight, jitter) => {
+      expect(weight).toBeCloseTo(((1 - amount) * amount ** (JITTERS.length - 1 - jitter)) / cycle, 6);
     });
+  });
+
+  it('stalls only the last jitter of a still view, as the half-float history of Godot does', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs();
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    renderer.take();
+
+    JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
+
+    const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
+    const amount = fog.fog.temporalReprojection!;
+    expect(slices.map((draw) => draw.stallAmount)).toEqual(
+      JITTERS.map((_, i) => (i === JITTERS.length - 1 ? amount : 0))
+    );
+  });
+
+  it('converges on the last jitter alone at a reprojection amount of 0', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs({ volumetric_fog_temporal_reprojection_amount: '0' });
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    renderer.take();
+
+    JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
+
+    const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
+    expect(slices.map((draw) => draw.historyAmount)).toEqual(JITTERS.map(() => 0));
+  });
+
+  it('takes no stall at a reprojection amount of 1, where the history never steps', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = inputs({ volumetric_fog_temporal_reprojection_amount: '1' });
+    pass.prepare(renderer.asWebGL, scene, view, fog);
+    renderer.take();
+
+    JITTERS.forEach(() => pass.prepare(renderer.asWebGL, scene, view, fog));
+
+    const slices = renderer.take().lightDraws.filter((_, i) => i % PROJECT.volumeDepth === 0);
+    expect(slices.map((draw) => draw.stallAmount)).toEqual(JITTERS.map(() => 0));
   });
 
   it('draws nothing more for a view that has converged', () => {

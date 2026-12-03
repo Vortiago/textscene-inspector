@@ -223,7 +223,7 @@ class ViewVolume {
   drawnTime = 0;
   /** Each step's jitter is the next of Godot's 16 (`environment/fog.cpp:1113`). */
   frame = 0;
-  /** The jitters a still view has yet to add to its mean: all 16 after a moving camera's step. */
+  /** The jitters a still view has yet to add to its history: all 16 after a moving camera's step. */
   jittersToConverge = 0;
 
   /** Whether the view still converges, which a still render continues. */
@@ -257,26 +257,39 @@ function samplingFor(hasChanged: boolean, temporal: number | null, isSettling: b
   return isSettling ? 'converge' : null;
 }
 
-/**
- * The jitter a draw samples and the weight of the history it blends into. A step reprojects into
- * the last draw's history (`.glsl:311-335`), and its cell that cannot reproject samples its centre,
- * so a step without history samples centres. A still view adds the next jitter to the mean in its
- * history: the mean of n jitters weighs n / (n + 1) against the next. All 16 is the mean Godot's
- * history converges to.
- */
-function sampleOf(
-  state: ViewVolume,
-  temporal: number | null,
-  sampling: Sampling
-): { offset: THREE.Vector3; historyAmount: number; jitter: number | null } {
+/** The jitter a draw samples and the weight of the history it blends into (`.glsl:311-335`). */
+interface Sample {
+  offset: THREE.Vector3;
+  historyAmount: number;
+  /** The amount whose half-float stall the last converged jitter takes, or 0 for none. */
+  stallAmount: number;
+  jitter: number | null;
+}
+
+function sampleOf(state: ViewVolume, temporal: number | null, sampling: Sampling): Sample {
   if (sampling === 'converge') {
-    const averaged = JITTER_OFFSETS.length - state.jittersToConverge;
-    return { offset: JITTER_OFFSETS[averaged]!, historyAmount: averaged / (averaged + 1), jitter: averaged };
+    const added = JITTER_OFFSETS.length - state.jittersToConverge;
+    return {
+      offset: JITTER_OFFSETS[added]!,
+      historyAmount: convergedHistoryAmount(added, temporal!),
+      stallAmount: added === JITTER_OFFSETS.length - 1 && temporal! < 1 ? temporal! : 0,
+      jitter: added,
+    };
   }
   const reprojects = sampling === 'step' && state.hasHistory && temporal !== null;
-  if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0, jitter: null };
+  if (!reprojects) return { offset: CENTRE_OFFSET, historyAmount: 0, stallAmount: 0, jitter: null };
   const jitter = state.frame % JITTER_OFFSETS.length;
-  return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, jitter };
+  return { offset: JITTER_OFFSETS[jitter]!, historyAmount: temporal, stallAmount: 0, jitter };
+}
+
+/** Weighs jitter `added` as `amount ** (15 - added)`, as a still Godot view repeats it (`.glsl:330`). */
+function convergedHistoryAmount(added: number, amount: number): number {
+  const last = JITTER_OFFSETS.length - 1;
+  let before = 0;
+  for (let jitter = 0; jitter < added; jitter++) before += amount ** (last - jitter);
+  const total = before + amount ** (last - added);
+  // Zero at amount 0, or where `amount ** 15` underflows: each jitter replaces the history.
+  return total > 0 ? before / total : 0;
 }
 
 export class VolumetricFogPass {
@@ -318,6 +331,7 @@ export class VolumetricFogPass {
     history: { value: null },
     toPreviousView: { value: new THREE.Matrix4() },
     historyAmount: { value: 0 },
+    stallAmount: { value: 0 },
   });
   private readonly filterMaterial = sliceMaterial('Filter', FOG_FILTER_FRAGMENT, {
     source: { value: null },
@@ -586,9 +600,10 @@ export class VolumetricFogPass {
     sampling: Sampling
   ): number | null {
     const uniforms = this.lightMaterial.uniforms;
-    const { offset, historyAmount, jitter } = sampleOf(state, temporal, sampling);
+    const { offset, historyAmount, stallAmount, jitter } = sampleOf(state, temporal, sampling);
     (uniforms['sampleOffset']!.value as THREE.Vector3).copy(offset);
     uniforms['historyAmount']!.value = historyAmount;
+    uniforms['stallAmount']!.value = stallAmount;
     uniforms['history']!.value = historyAmount > 0 ? state.history.texture : null;
     (uniforms['toPreviousView']!.value as THREE.Matrix4)
       .copy(state.previousCamera)

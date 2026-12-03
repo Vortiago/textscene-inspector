@@ -68,6 +68,7 @@ uniform vec3 sampleOffset;
 uniform highp sampler3D history;
 uniform mat4 toPreviousView;
 uniform float historyAmount;
+uniform float stallAmount;
 
 ${HENYEY_GREENSTEIN_GLSL}
 ${FOG_DENSITY_MAPS_GLSL}
@@ -305,6 +306,37 @@ vec3 previousUnit( vec3 view ) {
 	return vec3( cell, pow( depth, 1.0 / detailSpread ) );
 }
 
+#define HALF_MANTISSA_BITS 10
+#define HALF_MIN_EXPONENT -14
+#define HALF_BINADES 30
+
+// A history climbing from zero stops where ( 1 - amount ) * ( value - history ) is under half its ulp.
+float stalledHistory( float value, float amount ) {
+	float gap = 0.5 / ( 1.0 - amount );
+	int binade = int( floor( log2( max( value, exp2( float( HALF_MIN_EXPONENT ) ) ) ) ) );
+	float ceiling = value;
+	for ( int i = 0; i < HALF_BINADES; i++ ) {
+		float history = value - gap * exp2( float( binade - HALF_MANTISSA_BITS ) );
+		float binadeFloor = binade == HALF_MIN_EXPONENT ? 0.0 : exp2( float( binade ) );
+		if ( history >= binadeFloor || binade == HALF_MIN_EXPONENT ) return clamp( history, 0.0, ceiling );
+		ceiling = binadeFloor;
+		binade--;
+	}
+	return 0.0;
+}
+
+// Godot's history is rgba16f (fog.cpp:468), so a still view stops short of the weighted sum.
+vec4 stalledHistory( vec4 value, float amount ) {
+	vec4 magnitude = abs( value );
+	vec4 history = sign( value ) * vec4(
+		stalledHistory( magnitude.r, amount ),
+		stalledHistory( magnitude.g, amount ),
+		stalledHistory( magnitude.b, amount ),
+		stalledHistory( magnitude.a, amount )
+	);
+	return vec4( unpackHalf2x16( packHalf2x16( history.rg ) ), unpackHalf2x16( packHalf2x16( history.ba ) ) );
+}
+
 void main() {
 	vec3 froxel = vec3( floor( gl_FragCoord.xy ), slice );
 	if ( historyAmount > 0.0 ) {
@@ -312,7 +344,8 @@ void main() {
 		bool reprojects = all( greaterThan( unit, vec3( 0.0 ) ) ) && all( lessThan( unit, vec3( 1.0 ) ) );
 		// A cell that cannot reproject keeps its centre and no history.
 		vec4 medium = froxelMedium( froxel, reprojects ? sampleOffset : vec3( 0.5 ) );
-		gl_FragColor = reprojects ? mix( medium, texture( history, unit ), historyAmount ) : medium;
+		vec4 blended = mix( medium, texture( history, unit ), historyAmount );
+		gl_FragColor = !reprojects ? medium : stallAmount > 0.0 ? stalledHistory( blended, stallAmount ) : blended;
 		return;
 	}
 	gl_FragColor = froxelMedium( froxel, sampleOffset );
