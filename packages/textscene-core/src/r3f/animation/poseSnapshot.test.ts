@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { bindClip } from './trackTargets';
-import { publishDeclaredPose, declaredWrites } from './declaredPose';
+import { publishDeclaredPose, declaredWrites, releaseStoppedChannels } from './declaredPose';
 import { restoreSnapshot, snapshotPose, subtreeObjects } from './poseSnapshot';
 
 function posed(): THREE.Object3D {
@@ -67,14 +67,12 @@ it('a single bound position axis keeps its value when the other axes return to t
     ])
   )!;
   all.play();
-  mixer.update(0);
-  wrote();
+  wrote(() => mixer.update(0));
   publishDeclaredPose(object, (target) => target.position.set(12, 4, 3));
   expect(object.position.toArray()).toEqual([7, 8, 9]);
   all.stop();
   x.play();
-  mixer.update(0);
-  wrote();
+  wrote(() => mixer.update(0));
   expect(object.position.toArray()).toEqual([21, 4, 3]);
 });
 
@@ -90,13 +88,13 @@ it('releasing one mixer preserves the other mixer’s held channels after a file
   function start(track: THREE.KeyframeTrack) {
     const mixer = new THREE.AnimationMixer(object);
     const action = mixer.clipAction(bindClip(new THREE.AnimationClip('move', 1, [track]), targets));
-    const report = declaredWrites(new Map([['move', action]]))!;
+    const actions = new Map([['move', action]]);
+    const write = declaredWrites(actions)!;
     action.play();
-    mixer.update(0);
-    report();
+    write(() => mixer.update(0));
     return () => {
       mixer.stopAllAction();
-      report(false);
+      releaseStoppedChannels(actions);
     };
   }
   const turn = start(
@@ -125,10 +123,9 @@ it('keeps the Euler order of a held rotation when another mixer restores an earl
   const mixer = new THREE.AnimationMixer(object);
   const clip = bindClip(new THREE.AnimationClip('turn', 1, tracks), new Map([['Root', object]]));
   const action = mixer.clipAction(clip);
-  const report = declaredWrites(new Map([['turn', action]]))!;
+  const write = declaredWrites(new Map([['turn', action]]))!;
   action.play();
-  mixer.update(0);
-  report();
+  write(() => mixer.update(0));
 
   restoreSnapshot(snapshot);
 

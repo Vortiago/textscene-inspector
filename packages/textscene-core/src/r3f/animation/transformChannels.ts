@@ -6,6 +6,7 @@ const isPositionTrack = (property: string) => property.startsWith('.position');
 export function transformChannels(properties: Set<string>) {
   const copy: ((from: Object3D, to: Object3D) => void)[] = [];
   let eulerKeyed = false;
+  let firstBasis = 0;
   for (const property of ['position', 'scale', 'rotation'] as const) {
     if (property === 'rotation' && properties.has('.quaternion')) {
       copy.push((from, to) => to.quaternion.copy(from.quaternion));
@@ -21,10 +22,18 @@ export function transformChannels(properties: Set<string>) {
         }
       }
     }
+    if (property === 'position') firstBasis = copy.length;
+  }
+  function alignEuler(from: Object3D, to: Object3D) {
+    if (eulerKeyed && to.rotation.order !== from.rotation.order) to.rotation.reorder(from.rotation.order);
   }
   return {
-    eulerKeyed,
+    alignEuler,
     positionOnly: [...properties].every(isPositionTrack),
+    copyBasis(from: Object3D, to: Object3D) {
+      alignEuler(from, to);
+      for (let i = firstBasis; i < copy.length; i++) copy[i]!(from, to);
+    },
     copy(from: Object3D, to: Object3D) {
       for (const part of copy) part(from, to);
     },

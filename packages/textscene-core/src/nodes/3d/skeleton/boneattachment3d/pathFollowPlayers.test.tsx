@@ -1,6 +1,9 @@
-import { expect, it } from 'vitest';
+import { expect, it, onTestFinished } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { Vector3 } from 'three';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { AnimatedBonePosesProvider } from '../../../../r3f/contexts/AnimatedBonePosesContext';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { openScene } from '../../../../scene/openScene';
 import { HierarchyProvider } from '../../../../r3f/contexts/HierarchyContext';
@@ -29,6 +32,45 @@ libraries = {&"": SubResource("Lib${name}")}
   };
 }
 
+async function mountPlayers(source: string) {
+  const scene = openScene({
+    source,
+    rootScenePath: 'res://main.tscn',
+    provider: { loadResource: async () => null },
+  });
+  const graph = scene.written()!;
+  const parsed = graph.scenes.get(graph.rootScene)!;
+  const { loader } = createFakeResourceLoader();
+  const renderer = await ReactThreeTestRenderer.create(
+    <HierarchyProvider value={{ scene, sceneGraph: graph, panelId: 'p' }}>
+      <RuntimePlaybackScope>
+        <AnimatedBonePosesProvider>
+          <SceneStack loader={loader} scene={parsed} workspace="3d">
+            <NodeDispatcher nodes={parsed.nodes} />
+          </SceneStack>
+        </AnimatedBonePosesProvider>
+      </RuntimePlaybackScope>
+    </HierarchyProvider>
+  );
+  onTestFinished(async () => {
+    await renderer.unmount();
+    scene.dispose();
+  });
+  const root = sceneRoot(renderer);
+  async function call(player: string, method: string, ...args: (string | number)[]) {
+    await ReactThreeTestRenderer.act(async () => {
+      await scene.getNode(player).call(method, ...args);
+    });
+    for (let frame = 0; frame < 3; frame++) {
+      await settleLoads();
+      await ReactThreeTestRenderer.act(async () => {
+        await renderer.advanceFrames(1, 0.01);
+      });
+    }
+  }
+  return { root, call };
+}
+
 it.each([
   ['Move', 'Turn'],
   ['Turn', 'Move'],
@@ -44,40 +86,55 @@ it.each([
     ) +
     '[node name="Tip" type="Node3D" parent="Follow"]\ntransform = Transform3D(1,0,0,0,1,0,0,0,1,1,0,0)\n' +
     [first, second].map((name) => players[name as keyof typeof players].node).join('');
-  const scene = openScene({
-    source,
-    rootScenePath: 'res://main.tscn',
-    provider: { loadResource: async () => null },
-  });
-  const graph = scene.written()!;
-  const parsed = graph.scenes.get(graph.rootScene)!;
-  const { loader } = createFakeResourceLoader();
-  const renderer = await ReactThreeTestRenderer.create(
-    <HierarchyProvider value={{ scene, sceneGraph: graph, panelId: 'p' }}>
-      <RuntimePlaybackScope>
-        <SceneStack loader={loader} scene={parsed} workspace="3d">
-          <NodeDispatcher nodes={parsed.nodes} />
-        </SceneStack>
-      </RuntimePlaybackScope>
-    </HierarchyProvider>
-  );
-  try {
-    for (const name of [first, second]) {
-      await ReactThreeTestRenderer.act(async () => {
-        await scene.getNode(name).call('play', 'move');
-      });
-      for (let frame = 0; frame < 3; frame++) {
-        await settleLoads();
-        await ReactThreeTestRenderer.act(async () => {
-          await renderer.advanceFrames(1, 0.01);
-        });
-      }
-    }
-    const tip = objectAt(sceneRoot(renderer), 'Tip').getWorldPosition(new Vector3());
-    expect(tip.x).toBeCloseTo(7);
-    expect(tip.y).toBeCloseTo(1);
-  } finally {
-    await renderer.unmount();
-    scene.dispose();
+  const { root, call } = await mountPlayers(source);
+  for (const name of [first, second]) await call(name, 'play', 'move');
+  const tip = objectAt(root, 'Tip').getWorldPosition(new Vector3());
+  expect(tip.x).toBeCloseTo(7);
+  expect(tip.y).toBeCloseTo(1);
+});
+
+const relayScene = readFileSync(join(import.meta.dirname, 'testing/held-relay.tscn'), 'utf8');
+
+it.each(['position', 'rotation'] as const)(
+  'keeps a second player’s %s when the first releases its carried follower relay',
+  async (channel) => {
+    const { root, call } = await mountPlayers(relayScene);
+    const follow = objectAt(root, 'Follow');
+    const tip = objectAt(root, 'Tip');
+    const value = () => (channel === 'position' ? follow.position.x : tip.getWorldPosition(new Vector3()).y);
+    const expected = channel === 'position' ? 21 : 1;
+    await call('A', 'play', 'carry');
+    await call('A', 'pause');
+    expect(follow.position.x).toBeGreaterThan(12);
+    await call('B', 'play', channel);
+    await call('B', 'pause');
+    expect(value()).toBeCloseTo(expected);
+    await call('A', 'play', 'other');
+    expect(objectAt(root, 'Other').position.x).toBe(23);
+    expect(value()).toBeCloseTo(expected);
   }
+);
+
+it.each([
+  ['rotation', [-Math.hypot(0.5, 2), 0, 0]],
+  ['straight', [0, Math.hypot(0.5, 2), 0]],
+] as const)('presents a newer sheared relay after the %s clip keys its basis', async (clip, keyedY) => {
+  const { root, call } = await mountPlayers(relayScene);
+  const follow = objectAt(root, 'Follow');
+  const drawnY = () => {
+    follow.updateMatrix();
+    return follow.matrix.elements.slice(4, 7);
+  };
+  await call('A', 'play', 'carry');
+  await call('A', 'pause');
+  await call('B', 'play', clip);
+  expect(drawnY()).toEqual(keyedY.map((value) => expect.closeTo(value, 5)));
+
+  await call('A', 'play', 'carry');
+  const shear = [0.5, 2, 0];
+  expect(drawnY()).toEqual(shear);
+  await call('A', 'pause');
+  await call('B', 'advance', 0.55);
+  const finalY = clip === 'rotation' ? [0, Math.hypot(0.5, 2), 0] : shear;
+  expect(drawnY()).toEqual(finalY.map((value) => expect.closeTo(value, 5)));
 });

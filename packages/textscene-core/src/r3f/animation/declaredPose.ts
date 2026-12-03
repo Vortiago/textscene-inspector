@@ -1,4 +1,4 @@
-import { Object3D, type AnimationAction, type AnimationClip } from 'three';
+import { Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from 'three';
 import type { Transform3D } from '../../godot/math/transform3d';
 import { transformChannels } from './transformChannels';
 
@@ -7,11 +7,38 @@ export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: 
 interface HeldChannels {
   channels: ReturnType<typeof transformChannels>;
   values: Object3D;
+  sample?: { drawn: BasisSample; before: BasisSample };
+}
+
+class BasisSample {
+  private readonly rotation = new Quaternion();
+  private readonly scale = new Vector3();
+
+  take(object: Object3D) {
+    this.rotation.copy(object.quaternion);
+    this.scale.copy(object.scale);
+  }
+
+  matches(object: Object3D) {
+    return this.rotation.equals(object.quaternion) && this.scale.equals(object.scale);
+  }
+
+  restore(object: Object3D) {
+    object.quaternion.copy(this.rotation);
+    object.scale.copy(this.scale);
+  }
+}
+
+type PresentedTargets = Map<Object3D, HeldChannels>;
+
+function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
+  if (held && !held.channels.positionOnly) targets.set(object, held);
+  else targets.delete(object);
 }
 
 interface MountedPose {
   file: DeclaredPose;
-  owners?: Map<object, HeldChannels>;
+  owners?: Map<PresentedTargets, HeldChannels>;
   presented?: boolean;
   mixer?: Object3D;
 }
@@ -20,18 +47,34 @@ interface MountedPose {
 export const declaredPoses = new WeakMap<Object3D, MountedPose>();
 
 /** Replay each independent player's owned channels in the order it last moved this object. */
-export function applyDeclaredPose(object: Object3D, pose: MountedPose) {
+export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: Transform3D) {
   if (pose.presented) return;
   const owners = pose.owners;
   let basisKeyed = false;
   if (owners) for (const held of owners.values()) basisKeyed ||= !held.channels.positionOnly;
-  pose.file(object, undefined, basisKeyed);
+  pose.file(object, local, basisKeyed);
   if (owners)
     for (const { channels, values } of owners.values()) {
-      if (channels.eulerKeyed && object.rotation.order !== values.rotation.order)
-        object.rotation.reorder(values.rotation.order);
+      channels.alignEuler(values, object);
       channels.copy(values, object);
     }
+}
+
+/** A new relay write takes precedence. A release restores the other players' contributions. */
+export function applyRelayPose(
+  object: Object3D,
+  pose: MountedPose,
+  local: Transform3D | undefined,
+  presented: boolean
+) {
+  if (presented !== !!pose.presented) {
+    pose.presented = presented;
+    if (pose.owners)
+      for (const [targets, held] of pose.owners)
+        trackPresentedBasis(targets, object, presented ? held : undefined);
+  }
+  if (presented) pose.file(object, local);
+  else applyDeclaredPose(object, pose, local);
 }
 
 /** A held mixer owns only its actual bound channels when the file pose changes. */
@@ -81,7 +124,7 @@ export function declaredWrites(actions: Actions) {
   }
   if (!writers) return;
   const bound = writers;
-  const owner = {};
+  const presented: PresentedTargets = new Map();
   const report = (wrote = true) => {
     for (const [object, sources] of bound) {
       const pose = declaredPoses.get(object)!;
@@ -98,7 +141,9 @@ export function declaredWrites(actions: Actions) {
           changed = true;
         }
       }
-      const previous = pose.owners?.get(owner);
+      const sample = wrote ? presented.get(object)?.sample : undefined;
+      const keepDrawn = !!pose.mixer || (!!sample && !changed && sample.before.matches(object));
+      const previous = pose.owners?.get(presented);
       let held = previous;
       if (changed) {
         const parts = new Set(
@@ -107,24 +152,37 @@ export function declaredWrites(actions: Actions) {
         held = parts.size
           ? { channels: transformChannels(parts), values: previous?.values ?? new Object3D() }
           : undefined;
-        if (held) (pose.owners ??= new Map()).set(owner, held);
-        else pose.owners?.delete(owner);
+        if (held) (pose.owners ??= new Map()).set(presented, held);
+        else pose.owners?.delete(presented);
+        if (pose.presented) trackPresentedBasis(presented, object, held);
       }
       if (wrote && held) {
         if (held.values.rotation.order !== object.rotation.order)
           held.values.rotation.order = object.rotation.order;
         held.channels.copy(pose.mixer ?? object, held.values);
         if (pose.owners!.size > 1) {
-          pose.owners!.delete(owner);
-          pose.owners!.set(owner, held);
+          pose.owners!.delete(presented);
+          pose.owners!.set(presented, held);
         }
       }
-      pose.mixer = undefined;
-      if (changed && previous) applyDeclaredPose(object, pose);
-      else if (wrote && held && !held.channels.positionOnly && !pose.presented)
+      if (sample && keepDrawn) sample.drawn.restore(object);
+      if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
+      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !keepDrawn))
         object.updateMatrix = Object3D.prototype.updateMatrix;
+      pose.mixer = undefined;
     }
   };
   sampledMixers.set(actions, report);
-  return report;
+  return (move: () => void) => {
+    if (presented.size)
+      for (const [object, held] of presented) {
+        const sample = (held.sample ??= { drawn: new BasisSample(), before: new BasisSample() });
+        sample.drawn.take(object);
+        // THREE compares this mixer's successive samples even if another producer has since drawn the object.
+        held.channels.copyBasis(held.values, object);
+        sample.before.take(object);
+      }
+    move();
+    report();
+  };
 }

@@ -31,8 +31,9 @@ export interface PlaybackLoopParams {
   speedScale?: number;
   mixerRef: MutableRefObject<AnimationMixer | null>;
   actionsRef: MutableRefObject<Map<string, AnimationAction>>;
-  /** Samples locals shared by a native animation track and a carried RemoteTransform3D. */
+  /** A new input resamples the mixer on a held playhead. */
   mixerInputs?: unknown;
+  /** Samples locals shared by a native animation track and a carried RemoteTransform3D. */
   moveMixer?: (action: AnimationAction, move: () => void) => void;
   /** Apply loop settings when a clip first becomes the selected action. */
   configureAction: (action: AnimationAction, clipName: string) => void;
@@ -57,8 +58,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevReconfigureKeyRef = useRef<unknown>(undefined);
   // From 0, so a playhead set before the mount counts as set on the first frame.
   const prevSeeksRef = useRef(0);
-  /** Written only by the frame below: the mixer it last drove. */
   const previousInputs = useRef(params.mixerInputs);
+  /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
   /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
   const drawnRef = useRef({ time: 0, isOnReturnPass: false });
