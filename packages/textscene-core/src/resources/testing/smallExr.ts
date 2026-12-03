@@ -33,11 +33,7 @@ export async function smallExrBytes(
   return exr.buffer.slice(exr.byteOffset, exr.byteOffset + exr.byteLength) as ArrayBuffer;
 }
 
-/**
- * A small uncompressed OpenEXR image with only a half-float red channel, the layout Godot's SDF bake
- * saves (`gpu_particles_collision_3d.cpp:516`). three's EXRExporter writes no such image.
- * `redAt` names each texel by its column and its row from the top, as the file stores them.
- */
+/** three's EXRExporter writes no lone half-float red channel (`gpu_particles_collision_3d.cpp:516`). */
 export function smallRedExrBytes(
   width: number,
   height: number,

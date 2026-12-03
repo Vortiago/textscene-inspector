@@ -5,7 +5,7 @@ import type * as THREE from 'three';
 import type { Aabb } from '../../godot/math/aabb';
 import type { CollisionInstance } from '../../shaders/particles/particleCollisions';
 
-/** A collision or attractor node as the scene cull pairs it with an emitter (`renderer_scene_cull.cpp:283`). */
+/** `renderer_scene_cull.cpp:283`. */
 export interface SceneCollision {
   /** A field that has no Texture3D samples Godot's white default (`particles_storage.cpp:1095`). */
   readonly instance: CollisionInstance<THREE.Texture | null>;
@@ -50,7 +50,7 @@ export function useSceneParticleCollisions(): readonly SceneCollision[] {
   return useSyncExternalStore(collisions.subscribe, collisions.snapshot);
 }
 
-/** Puts `collision` in the scene while the caller mounts: a hidden node pairs with nothing (`renderer_scene_cull.cpp:1068`). */
+/** A hidden node pairs with nothing (`renderer_scene_cull.cpp:1068`). */
 export function useSceneParticleCollision(collision: SceneCollision | null): void {
   const scene = useThree((state) => state.scene);
   useEffect(() => {

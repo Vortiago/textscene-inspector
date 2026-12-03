@@ -1,4 +1,4 @@
-/** The sampler each texture property of a ParticleProcessMaterial binds (`particle_process_material.cpp:1456-1672`). */
+/** `particle_process_material.cpp:1456-1672`. */
 export const SAMPLER_OF_PROPERTY: Readonly<Record<string, string>> = {
   angle_curve: 'angle_texture',
   angular_velocity_curve: 'angular_velocity_texture',

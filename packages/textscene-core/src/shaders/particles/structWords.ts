@@ -3,7 +3,7 @@ import { structLookup } from '../template/compute/elementPasses.js';
 import { glslShapeOf } from '../template/glslTypes.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
 
-/** A member's value: a scalar, the lanes of a vector or a matrix, or one `MemberValues` for each element of an array of structs. */
+/** A scalar, the lanes of a vector or a matrix, or one `MemberValues` for each struct in an array. */
 export type MemberValue = number | boolean | readonly number[] | readonly MemberValues[];
 
 /** The members of Godot's struct by name. */
@@ -19,7 +19,7 @@ export function structLayout(stage: TemplateStageNode, name: string): Layout {
   return blockLayout(struct.members, 'std430', structOf);
 }
 
-/** The words of the struct `name` with `values` by member, zero for the others and for the elements an array is not given. */
+/** Zero for a member or an array element that `values` does not give. */
 export function structWords(stage: TemplateStageNode, name: string): (values: MemberValues) => Uint32Array {
   const structOf = structLookup(stage);
   const layout = structLayout(stage, name);

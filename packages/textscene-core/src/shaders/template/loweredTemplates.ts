@@ -56,21 +56,13 @@ const MAIN_END = `	PARTICLE.flags &= ~PARTICLE_FLAG_ACTIVE;
 /** The flag a captured emission's element carries, above every `EMISSION_FLAG_*`. */
 export const EMISSION_CAPTURED = 0x80000000;
 
-/**
- * WebGL 2 has no atomics, so a step neither appends an emission nor takes one by an atomic count.
- * The step answers `can_emit` for an emission, and a sub-emitter's particle takes the emission at
- * its own index from the end: the order lavapipe's atomics run in, while every particle before it
- * is free, as in the clearing step a sub-emitter consumes in (`particles_storage.cpp:1130-1151`).
- */
+/** WebGL 2 has no atomics: a sub-emitter takes its emission by index (`particles_storage.cpp:1130-1151`). */
 const PARTICLES_STEP = lowered('particles.glsl', [
   [EMIT_SUBPARTICLE_BODY, '	return true;\n}\n'],
   [SOURCE_INDEX, 'int src_index = src_particles.particle_count - 1 - int(index);'],
 ]);
 
-/**
- * The step again, its element holding the emission of the call `params.emission_wanted` names in
- * place of the particle, flagged with `EMISSION_CAPTURED`, or no flag for no such call.
- */
+/** The step again, its element holding the emission that `params.emission_wanted` names. */
 const PARTICLES_EMISSION_CAPTURE = lowered('particles.glsl', [
   [PUSH_END, '	bool trail_pass;\n	uint emission_wanted;\n}\nparams;\n'],
   [

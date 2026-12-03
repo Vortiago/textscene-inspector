@@ -73,20 +73,17 @@ export class ParticleProcess {
     this.next = rowTarget(rows);
   }
 
-  /** The textures every later step binds: a missing one is Godot's default (`particles_storage.cpp:1094-1110`). */
+  /** A missing texture is Godot's default (`particles_storage.cpp:1094-1110`). */
   setCollisionTextures(textures: CollisionTextures): void {
     this.collisionTextures = textures;
   }
 
-  /**
-   * One step of `_particles_process` with one frame for each section (`trail_params`). A trail runs
-   * the heads, then the sections that read them (`particles_storage.cpp:1202-1212`).
-   */
-  /** The emissions a sub-emitter of this emitter takes from the next step, null for none taken. */
+  /** Null for none taken. */
   setSourceEmissions(emissions: ParticleEmissions | null): void {
     this.sourceEmissions = emissions;
   }
 
+  /** A trail runs the heads, then the sections that read them (`particles_storage.cpp:1202-1212`). */
   step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
     const { draw } = this.particles;
     this.writeInputs(draw, frames);
@@ -99,10 +96,7 @@ export class ParticleProcess {
     [this.current, this.next] = [this.next, this.current];
   }
 
-  /**
-   * The emissions the step with `frames` appends, call after call of each particle up to `max`, read
-   * before the step runs. A round captures each particle's next call, until a round captures none.
-   */
+  /** A round captures each particle's next call, until a round captures none. */
   async captureEmissions(
     renderer: THREE.WebGLRenderer,
     frames: readonly ParticleFrame[],
@@ -163,7 +157,7 @@ export class ParticleProcess {
     );
   }
 
-  /** The words of every element, as the buffer `particles.data` holds them: each particle's sections in turn. */
+  /** Each particle's sections in turn, as `particles.data` holds them. */
   read(renderer: THREE.WebGLRenderer): Uint32Array {
     const texels = this.texels();
     renderer.readRenderTargetPixels(this.current, 0, 0, this.current.width, this.current.height, texels);

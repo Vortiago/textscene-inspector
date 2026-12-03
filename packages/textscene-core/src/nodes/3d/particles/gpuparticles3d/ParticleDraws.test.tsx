@@ -1,7 +1,3 @@
-/**
- * What the draw of a GPUParticles3D hands three: each draw pass an instanced draw over the settled
- * particles, posed as the copy stage orders and aligns them, and a trail's sections.
- */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -173,7 +169,7 @@ describe('<ParticleDraws> under a turning camera', () => {
 
   it('sorts the instances along the camera again when it turns, for VIEW_DEPTH', async () => {
     const { mesh, turnQuarter } = await underCamera({ draw_order: '3' });
-    // Square on, every depth ties and the index order keeps the oldest particle, the farthest along +x, first.
+    // Square on, every depth ties: the index order keeps the oldest particle, farthest along +x, first.
     expect(xOf(mesh(), 0)).toBeGreaterThan(xOf(mesh(), 3));
     await turnQuarter();
     expect(xOf(mesh(), 0)).toBeLessThan(xOf(mesh(), 3));

@@ -87,7 +87,7 @@ export function gpuFrameTime(emitter: GpuEmitter, isTrailed: boolean): number {
 const TRAIL_FPS = 60;
 const trailFps = (emitter: GpuEmitter) => (emitter.fixedFps > 0 ? emitter.fixedFps : TRAIL_FPS);
 
-/** The steps of history a trail keeps, `H = max(1, int(trail_lifetime * fps))` (`particles_storage.cpp:1484`). */
+/** `particles_storage.cpp:1484`. */
 export function trailDepth(emitter: GpuEmitter, trail: TrailRequest): number {
   return Math.max(1, Math.trunc(trail.lifetime * trailFps(emitter)));
 }

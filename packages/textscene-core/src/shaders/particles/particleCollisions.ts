@@ -39,7 +39,7 @@ interface Placed {
   readonly transform: Transform3D;
 }
 
-/** A collision instance in the order Godot's `p_particles->collisions` lists it. `texture` is the host's handle on the field. */
+/** Listed in the order of Godot's `p_particles->collisions`. */
 export type CollisionInstance<T> = Placed &
   (
     | ({ readonly type: 'sphere-attract'; readonly radius: number } & AttractorFields)
@@ -191,7 +191,7 @@ function storedTransform(toCollider: Transform3D): number[] {
   return [n[0], n[3], n[6], 0, n[1], n[4], n[7], 0, n[2], n[5], n[8], 0, x, y, z, 1].map(f);
 }
 
-/** `particles_collision_get_aabb` (`particles_storage.cpp:1952-1971`): the collision's box in its own space. */
+/** `particles_storage.cpp:1952-1971`. */
 export function collisionAabb(instance: CollisionInstance<unknown>): Aabb {
   if ('radius' in instance) {
     const { radius } = instance;
@@ -213,11 +213,7 @@ export function worldAabbOf(transform: Transform3D, aabb: Aabb): Aabb {
   return transformAabb([x.x, x.y, x.z, origin.x, y.x, y.y, y.z, origin.y, z.x, z.y, z.z, origin.z], aabb);
 }
 
-/**
- * `renderer_scene_cull.cpp:283-288`: the BVH pairs the instances whose boxes overlap, touching included
- * (`bvh_abb.h:217-225`), and the collision's cull mask must share a bit with the system's layers.
- * An instance with no surface never enters the BVH (`renderer_scene_cull.cpp:1679`).
- */
+/** Touching boxes pair (`bvh_abb.h:217-225`); no surface, no pair (`renderer_scene_cull.cpp:1679`). */
 export function pairsWith(
   emitterWorldAabb: Aabb,
   emitterLayers: number,

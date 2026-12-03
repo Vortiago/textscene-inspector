@@ -37,10 +37,7 @@ export class SceneSubEmitters {
     this.changed();
   }
 
-  /**
-   * Undefined when no parent emits into `path`, null while the first claimant settles. With several
-   * parents, the first claimant's emissions reach the sub-emitter.
-   */
+  /** Undefined when no parent emits into `path`, null while the first claimant settles. */
   taken(path: string): ParticleEmissions | null | undefined {
     const [first] = this.claims.get(path) ?? [];
     return first && first.emissions;
@@ -68,10 +65,7 @@ export function useTakenEmissions(path: string | null): ParticleEmissions | null
   return path === null ? undefined : subEmitters.taken(path);
 }
 
-/**
- * Claims the sub-emitter at `path` while the caller mounts, before any settle starts, and answers
- * the call that hands it the caller's emissions.
- */
+/** Claims before any settle starts, so the first claimant's emissions reach the sub-emitter. */
 export function useSubEmitterClaim(path: string | null): (emissions: ParticleEmissions) => void {
   const subEmitters = sceneSubEmitters(useThree((state) => state.scene));
   const [owner] = useState(() => ({}));

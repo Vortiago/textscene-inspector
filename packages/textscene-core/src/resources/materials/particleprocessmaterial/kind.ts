@@ -1,8 +1,3 @@
-/**
- * The ParticleProcessMaterial a GPUParticles3D holds, read through the resource module (ADR-0071):
- * its emission for the gizmo, and what Godot writes its shader text from. No THREE and no React.
- */
-
 import type { ParticleProcessMaterialSource } from '../../../shaders/particles/particleProcessMaterialShader';
 import { SAMPLER_OF_PROPERTY } from '../../../shaders/particles/particleProcessMaterialSamplers';
 import type { Follow, ResourceKind, ScopedReference } from '../../reading';
@@ -18,7 +13,7 @@ export interface ProcessMaterial {
   readonly file: string;
 }
 
-/** Any class: a texture property's class is what the material's shader key reads (`particle_process_material.h:173`). */
+/** Any class: the shader key reads a texture's class (`particle_process_material.h:173`). */
 const RESOURCE_CLASS: ResourceKind<string> = {
   name: 'Resource',
   accepts: () => true,
@@ -38,7 +33,7 @@ export const PARTICLE_PROCESS_MATERIAL: ResourceKind<ProcessMaterial> = {
   }),
 };
 
-/** A texture property that names no resource Godot can load holds no texture, as a missing file loads none. */
+/** A texture property that names no loadable resource holds no texture, as a missing file does. */
 function textureSlots(
   properties: Readonly<Record<string, string>>,
   follow: Follow

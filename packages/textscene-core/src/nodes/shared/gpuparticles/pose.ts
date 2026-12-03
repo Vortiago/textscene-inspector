@@ -29,10 +29,7 @@ const HIDDEN: Transform3D = {
   origin: { x: -Infinity, y: -Infinity, z: -Infinity },
 };
 
-/**
- * The particles of `particles.data` as buffer rows in node space. A particle with a trail holds one
- * element for each section, its head first; it draws while its head is active.
- */
+/** A particle with a trail draws while its head, the first of its sections, is active. */
 export function poseOfElements(elements: readonly GpuParticle[], pose: ElementPose): SettledGpuParticles {
   const sections = pose.layout?.sections ?? 1;
   const heads = Array.from({ length: Math.floor(elements.length / sections) }, (_, index) => index).filter(

@@ -12,7 +12,7 @@ export interface SubEmitter {
   readonly amount: number;
 }
 
-/** The GPUParticles3D other than this node that `sub_emitter` names, or null (`gpu_particles_3d.cpp:483-487`). */
+/** The other GPUParticles3D that `sub_emitter` names, or null (`gpu_particles_3d.cpp:483-487`). */
 export function useSubEmitter({ subEmitter }: GPUParticles3DProperties): SubEmitter | null {
   const path = useNodePath();
   const uniquePaths = useUniqueNamePaths(path);

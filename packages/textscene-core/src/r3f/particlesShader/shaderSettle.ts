@@ -52,11 +52,7 @@ export function fitsRenderer(
   return particleRows(particles.element, elements) <= renderer.capabilities.maxTextureSize;
 }
 
-/**
- * The particles after the first frame (`particles_storage.cpp:1542`), stepped across frames, or null.
- * A sub-emitter steps after its parent: it takes the emissions of the parent's last step in its first,
- * clearing step, with its own emitting off (`particles_storage.cpp:1135-1151`).
- */
+/** A sub-emitter steps after its parent, with its own emitting off (`particles_storage.cpp:1135-1151`). */
 export async function settleShaderParticles(
   renderer: THREE.WebGLRenderer,
   particles: TranspiledParticles,

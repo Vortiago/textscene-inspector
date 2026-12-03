@@ -46,7 +46,7 @@ export function createTexture3DProcessor(
   });
 }
 
-/** The slices of the image at `path`: half-float bits for an OpenEXR, else bytes. Null when a slice is empty. */
+/** Half-float bits for an OpenEXR, else bytes. Null when a slice is empty. */
 async function decodeVolume(
   path: string,
   data: ArrayBuffer,

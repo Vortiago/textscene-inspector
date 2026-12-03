@@ -3,7 +3,7 @@ import { byteOf, channelOf } from '../../godot/project/image';
 import { lerpf } from '../../godot/math/math';
 import { mipSize, RGBA_BYTES } from './mipChain';
 
-/** One level of an RGBA volume of bytes or half-float bits: slice after slice, each slice's rows from the top. */
+/** Slice after slice, each slice's rows from the top. */
 export interface VolumeLevel {
   data: Uint8Array | Uint16Array;
   width: number;

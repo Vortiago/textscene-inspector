@@ -18,7 +18,7 @@ const CURVE_XYZ = 'CurveXYZTexture';
 const GRADIENT = 'GradientTexture1D';
 const PLACEHOLDER = 'PlaceholderTexture2D';
 
-/** Each texture property a file can set (\`particle_process_material.cpp:2220-2304\`), with each class its hint takes. */
+/** `particle_process_material.cpp:2220-2304`. */
 const TEXTURE_PROPERTIES = [
   ['angle_curve', CURVE],
   ['angular_velocity_curve', CURVE],
@@ -84,11 +84,7 @@ const TEXT_CASES = [
   })),
 ];
 
-/**
- * The values each setter uploads. A case names a factor or an offset for every stored number of the
- * material, so each property reaches its uniform with a value of its own: defaults, ordinary values,
- * 0, negative and past the hints.
- */
+/** Each case gives every stored number of the material a value of its own, so each uniform differs. */
 const PARAMETER_CASES = [
   { name: 'defaults' },
   { name: 'ordinary', offset: 0.37, step: 0.11 },

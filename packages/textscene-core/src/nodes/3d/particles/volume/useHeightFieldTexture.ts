@@ -10,11 +10,7 @@ import { TrackedObjects } from '../../../../r3f/trackedObjects';
 import { isInMask } from '../../../../r3f/visualLayers';
 import type { HeightFieldProperties } from './types';
 
-/**
- * Writes the height fraction Godot's reversed depth holds (`projection.cpp:801`): 1 at the top of the
- * box, 0 at its floor and where nothing draws. The mirrored projection turns the winding, so the back
- * face is the one Godot's shadow pass keeps.
- */
+/** The mirrored projection turns the winding, so the back face is kept (`projection.cpp:801`). */
 const HEIGHT_MATERIAL = new THREE.ShaderMaterial({
   side: THREE.BackSide,
   vertexShader: /* glsl */ `
@@ -108,17 +104,14 @@ function drawHeightField(
   return target;
 }
 
-/** `particles_collision_get_heightfield_framebuffer` (`particles_storage.cpp:1817-1824`), from the unscaled extents. */
+/** From the unscaled extents (`particles_storage.cpp:1817-1824`). */
 export function heightFieldSize(size: { x: number; z: number }, resolution: number): [number, number] {
   const texels = gpuParticlesCollisionHeightFieldTexels(resolution);
   if (size.x > size.z) return [texels, Math.trunc((size.z / size.x) * texels)];
   return [Math.trunc((size.x / size.z) * texels), texels];
 }
 
-/**
- * Godot's camera looks down the world, along the node's -Y, with -Z up. Top and bottom swap for
- * `flip_y` (`render_forward_clustered.cpp:2865`), so a texel's v runs along the node's +Z as Godot samples it.
- */
+/** Top and bottom swap for `flip_y`, so a texel's v runs along +Z (`render_forward_clustered.cpp:2865`). */
 function heightFieldCamera(size: { x: number; y: number; z: number }, transform: Transform3D): THREE.Camera {
   const [sx, sy, sz] = basisGetScale(basisOfTransform3D(transform));
   const extents = { x: (size.x / 2) * sx, y: (size.y / 2) * sy, z: (size.z / 2) * sz };

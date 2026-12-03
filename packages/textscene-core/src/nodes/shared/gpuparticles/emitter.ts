@@ -1,8 +1,3 @@
-/**
- * What the GPU simulation reads of a GPUParticles3D. Every default is the node constructor's
- * (`gpu_particles_3d.cpp:878-904`), set by the parse.
- */
-
 export interface GpuEmitter {
   emitting: boolean;
   amount: number;

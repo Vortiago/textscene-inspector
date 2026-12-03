@@ -5,7 +5,7 @@ import type { TscnNode } from '../../../../parser/types';
 import { realGlobalTransform3D } from '../../../../r3f/nodeTreeTransforms';
 import { visibleInTree } from '../../../../r3f/visibleInTree';
 
-/** The node's global transform, or null while it is hidden: a hidden collision is inactive (`renderer_scene_cull.cpp:1068`). */
+/** Null while hidden: a hidden collision is inactive (`renderer_scene_cull.cpp:1068`). */
 export function useCollisionPlacement(
   nodeRef: RefObject<THREE.Object3D | null>,
   parsed: TscnNode

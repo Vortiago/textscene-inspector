@@ -40,10 +40,7 @@ const CHANNEL_LIST = new TextEncoder().encode('chlist\0');
 /** One channel's entry: its name `R` and terminator, 16 bytes of layout, and the list's terminator. */
 const RED_ONLY_LIST_BYTES = 19;
 
-/**
- * A copy whose lone `R` channel is renamed `Y`, or null for any other channel list. three's loader
- * reads no lone `R`, and Godot reads one as `FORMAT_RH` (`image_loader_tinyexr.cpp:136-140`).
- */
+/** Null for any other channel list. three's loader reads no lone `R` (`image_loader_tinyexr.cpp:136-140`). */
 function redOnlyAsLuminance(bytes: ArrayBuffer): ArrayBuffer | null {
   const header = new Uint8Array(bytes);
   const list = indexOf(header, CHANNEL_LIST);
