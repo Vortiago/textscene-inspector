@@ -8,6 +8,8 @@ import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnInternalResource } from '../parser/types.js';
 import { peelCanvasTextures, resolveSubResourceRef, unwrapCanvasTextureRef } from './SubResourceResolver.js';
 import { atlasTextureSize, decodeAtlasTexture } from './textures/atlastexture/decode.js';
+import { curveTextureWidth } from './textures/curvetexture/decode.js';
+import { decodeGradientTexture1D } from './textures/gradienttexture1d/decode.js';
 import { decodeGradientTexture2D } from './textures/gradienttexture2d/decode.js';
 import { savedImageSize } from './textures/image/decode.js';
 import { savedImageOf } from './textures/image/kind.js';
@@ -97,6 +99,9 @@ const DECLARED_SIZES: Readonly<
 > = {
   GradientTexture2D: decodeGradientTexture2D,
   NoiseTexture2D: decodeNoiseTexture2D,
+  GradientTexture1D: (data) => ({ width: decodeGradientTexture1D(data).width, height: 1 }),
+  CurveTexture: (data) => ({ width: curveTextureWidth(data, 'CurveTexture'), height: 1 }),
+  CurveXYZTexture: (data) => ({ width: curveTextureWidth(data, 'CurveXYZTexture'), height: 1 }),
 };
 
 /**

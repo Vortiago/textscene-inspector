@@ -5,6 +5,8 @@
  * holding it. Null for a source that is no procedural texture, or one that builds nothing.
  */
 
+import { curveTexture, curveXYZTexture } from './curvetexture/resolveCurveTexture.js';
+import { gradientTexture1D } from './gradienttexture1d/resolveGradientTexture1D.js';
 import { gradientTexture2D } from './gradienttexture2d/resolveGradientTexture.js';
 import { imageTexture } from './imagetexture/resolveImageTexture.js';
 import { imageTexture3D } from './imagetexture3d/resolveImageTexture3D.js';
@@ -21,6 +23,12 @@ export function proceduralTexture2D(source: Texture2DSource | null): ProceduralT
   switch (source?.form) {
     case 'gradient':
       return ready(gradientTexture2D(source));
+    case 'gradient1D':
+      return ready(gradientTexture1D(source));
+    case 'curve':
+      return ready(curveTexture(source));
+    case 'curveXYZ':
+      return ready(curveXYZTexture(source));
     case 'image':
       return ready(imageTexture(source.image));
     case 'noise':
