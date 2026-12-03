@@ -17,10 +17,10 @@ const FOLLOW_CROSS_POSITIONS = new Float32Array([
 
 export function PathFollow3D({ node, children }: NodeComponentProps) {
   const props = node.properties as PathFollow3DProperties;
-  const sampler = useParentPath3DCurve();
+  const curve = useParentPath3DCurve();
   const gizmoVisible = useGizmoDrawn('selected-only');
 
-  const follow = useMemo(() => computeFollowTransform(sampler, props), [sampler, props]);
+  const follow = useMemo(() => computeFollowTransform(curve, props), [curve, props]);
   const dot = gizmoVisible ? <FollowCross /> : null;
 
   if (!follow) {

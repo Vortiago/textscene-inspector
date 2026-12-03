@@ -36,14 +36,14 @@ function followNode(name = 'MyFollow', props: Record<string, string> = {}): Tscn
 }
 
 async function render(
-  sampler: Curve3DData | null,
+  curve: Curve3DData | null,
   props: Record<string, string>,
   selectedPath: string | null = null,
   showGizmos = true
 ) {
   return ReactThreeTestRenderer.create(
     <NodePathProvider path="Path">
-      <Path3DCurveProvider value={sampler}>
+      <Path3DCurveProvider value={curve}>
         <GizmoScene
           nodePath="Path/MyFollow"
           selectedPath={selectedPath ? `Path/${selectedPath}` : null}

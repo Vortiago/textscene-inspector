@@ -4,6 +4,7 @@ import { storedReal as f } from '../../../godot/math/real.js';
 import {
   FLOATS_PER_VERTEX,
   vector3Add,
+  vector3EqualApprox,
   vector3Length,
   vector3Lerp,
   vector3Sub,
@@ -11,7 +12,7 @@ import {
 } from '../../../godot/math/vector.js';
 import { CURVE_3D_MAX_BAKE_DEPTH } from '../../../godot/scene/curve.js';
 import { setVector3At, vector3At } from '../../shapes/packedElements';
-import { lookingAt, near, samplePosture, transportUp, unit, UP, ZERO } from './posture';
+import { lookingAt, samplePosture, transportUp, unit, UP, ZERO } from './posture';
 import type { Curve3DData } from './types';
 
 interface Span {
@@ -47,9 +48,11 @@ function derivative(a: number, b: number, c: number, d: number, t: number): numb
 // curve.cpp:1633-1658
 function tangent(span: Span, t: number): Vector3 {
   const { start, out, into, end } = span;
-  if (t === 0 && near(out, start)) return unit(vector3Sub(near(out, into) ? end : into, start));
-  if (t === 1 && near(into, end)) return unit(vector3Sub(end, near(into, out) ? start : out));
-  if (near(out, end) && near(into, start)) return unit(vector3Sub(end, start));
+  if (t === 0 && vector3EqualApprox(out, start))
+    return unit(vector3Sub(vector3EqualApprox(out, into) ? end : into, start));
+  if (t === 1 && vector3EqualApprox(into, end))
+    return unit(vector3Sub(end, vector3EqualApprox(into, out) ? start : out));
+  if (vector3EqualApprox(out, end) && vector3EqualApprox(into, start)) return unit(vector3Sub(end, start));
   return unit(evaluate(span, t, derivative));
 }
 
@@ -94,6 +97,7 @@ export interface Curve3DPose {
 
 export interface BakedCurve3D {
   length: number;
+  /** The length of Godot's baked point array, checked against the native bake. */
   pointCount: number;
   sample(distance: number, cubic: boolean, rotate: boolean): Curve3DPose;
 }

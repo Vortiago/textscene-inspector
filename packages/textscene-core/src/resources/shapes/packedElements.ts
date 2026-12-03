@@ -28,6 +28,7 @@ export function vector3At(flat: Float32Array, index: number): Vector3 {
   return { x: flat[at]!, y: flat[at + 1]!, z: flat[at + 2]! };
 }
 
+/** @canonical Write an element of a flat PackedVector3Array */
 export function setVector3At(array: Float32Array, index: number, v: Vector3): void {
   const offset = index * VECTOR3_FLOATS;
   array[offset] = v.x;

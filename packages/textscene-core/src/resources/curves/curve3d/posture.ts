@@ -9,11 +9,12 @@ import {
   type BasisComponents,
 } from '../../../godot/math/basis.js';
 import { basisSetAxisAngle, basisXform, basisScale } from '../../../godot/math/basisFloat.js';
-import { acosClamped, isEqualApprox, lerpf, isZeroApprox, UNIT_EPSILON } from '../../../godot/math/math.js';
+import { acosClamped, lerpf, isZeroApprox, UNIT_EPSILON } from '../../../godot/math/math.js';
 import { quaternionSlerp, normalizedQuaternion } from '../../../godot/math/quaternion.js';
 import { realArcTrig } from '../../../godot/math/realArcTrig.js';
 import { storedReal as f } from '../../../godot/math/real.js';
 import {
+  vector3EqualApprox,
   vector3Length,
   vector3CrossInto,
   vector3DotComponents,
@@ -38,16 +39,12 @@ function dot(a: Vector3, b: Vector3): number {
   return vector3DotComponents(a.x, a.y, a.z, b.x, b.y, b.z);
 }
 
-export function near(a: Vector3, b: Vector3): boolean {
-  return isEqualApprox(a.x, b.x) && isEqualApprox(a.y, b.y) && isEqualApprox(a.z, b.z);
-}
-
 // basis.cpp:1033-1055
 export function lookingAt(target: Vector3, up = UP): BasisComponents {
-  if (near(target, ZERO) || near(up, ZERO)) return IDENTITY_BASIS;
+  if (vector3EqualApprox(target, ZERO) || vector3EqualApprox(up, ZERO)) return IDENTITY_BASIS;
   const z = vector3Scaled(unit(target), -1);
   let x = cross(up, z);
-  if (near(x, ZERO)) {
+  if (vector3EqualApprox(x, ZERO)) {
     const seed = Math.abs(up.x) <= Math.min(Math.abs(up.y), Math.abs(up.z)) ? RIGHT : UP;
     x = unit(cross(up, seed));
   }
@@ -108,7 +105,7 @@ function smoothLoop(
   ups: Float32Array
 ): void {
   const last = distances.length - 1;
-  if (!near(vector3At(positions, 0), vector3At(positions, last))) return;
+  if (!vector3EqualApprox(vector3At(positions, 0), vector3At(positions, last))) return;
   const firstForward = vector3At(forwards, 0);
   if (dot(firstForward, vector3At(forwards, last)) < 1 - UNIT_EPSILON) return;
   const firstUp = vector3At(ups, 0);

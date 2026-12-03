@@ -144,8 +144,11 @@ describe('the mounted PathFollow3D transform', () => {
     expect(follow({ progress: '1e39' })).toEqual(follow({ progress: '0' }));
   });
 
-  it('keeps mirrored and singular authored scales', () => {
+  it('keeps the signs of a mirrored authored scale', () => {
     expect(follow({ transform: 'Transform3D(-2,0,0,0,3,0,0,0,4,0,0,0)' }).scale).toEqual([-2, -3, -4]);
+  });
+
+  it('keeps a singular authored scale', () => {
     expect(follow({ transform: 'Transform3D(0,0,0,0,1,0,0,0,2,0,0,0)' }).scale).toEqual([0, 0, 0]);
   });
 

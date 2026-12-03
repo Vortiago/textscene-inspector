@@ -1,6 +1,14 @@
 /** The flat element readers: one element of a flat packed array, and the element count. */
 import { describe, expect, it } from 'vitest';
-import { colorAt, colorCount, vector2At, vector2Count, vector3At, vector3Count } from './packedElements';
+import {
+  colorAt,
+  colorCount,
+  vector2At,
+  vector2Count,
+  setVector3At,
+  vector3At,
+  vector3Count,
+} from './packedElements';
 
 describe('the flat element readers', () => {
   it('read the element at an index of a flat PackedVector2Array', () => {
@@ -17,4 +25,10 @@ describe('the flat element readers', () => {
     const colors = new Float32Array([1, 0, 0, 1, 0, 0.5, 1, 0.25]);
     expect([colorCount(colors), colorAt(colors, 1)]).toEqual([2, { r: 0, g: 0.5, b: 1, a: 0.25 }]);
   });
+});
+
+it('writes the three floats of one element and keeps the adjacent elements', () => {
+  const points = new Float32Array(9);
+  setVector3At(points, 1, { x: -4, y: 0.5, z: 6 });
+  expect([...points]).toEqual([0, 0, 0, -4, 0.5, 6, 0, 0, 0]);
 });

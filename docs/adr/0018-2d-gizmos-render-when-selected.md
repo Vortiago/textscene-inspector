@@ -69,9 +69,8 @@ switch.
   reusing `Node3D`. They still position children identically (the transform-only guarantee holds). They
   also draw a selection-gated gizmo and, for PathFollow3D, follow the curve. The selection gate, not
   invisibility, answers the clutter concern of ADR-0008.
-- 3D follow orientation is an approximation. It aligns the model-front axis (−Z, or +Z with
-  `use_model_front`) to the curve tangent for any non-`NONE` `rotation_mode` (the Y/XY/XYZ/ORIENTED modes
-  are not distinguished) and ignores per-point curve tilt. That is sufficient for a static preview.
+- PathFollow3D samples the baked Curve3D frame. Each rotation mode selects its axes, and
+  `tilt_enabled` applies the curve tilt in each mode except NONE.
 - The headless visual-regression harness drives no selection, so no golden capture shows the marker
   crosses or path polylines. The PathFollow **child placement** is visible, so `unit-pathfollow2d.tscn`
   (and the 3D follow fixture) carry the visual coverage for curve following. Component tests that drive
