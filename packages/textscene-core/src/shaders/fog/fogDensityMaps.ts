@@ -11,6 +11,7 @@ import {
   COMPUTE_IMAGE_SIZE,
   COMPUTE_LAYERS_ACROSS,
 } from '../template/compute/texelNames.js';
+import { clearToZero } from '../pipeline/clearToZero.js';
 import { dispatchTiles, type AtlasTile } from './dispatchTiles.js';
 import type { TranspiledFog } from './transpileFog.js';
 
@@ -200,6 +201,7 @@ function roundedUpToGroups(kernel: THREE.Vector3, [x, y, z]: readonly number[]):
 function clearTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): void {
   const previous = renderer.getRenderTarget();
   renderer.setRenderTarget(target);
-  renderer.clear(true, false, false);
+  // Not the project's clear colour: the light pass reads any value left in a map as fog.
+  clearToZero(renderer);
   renderer.setRenderTarget(previous);
 }

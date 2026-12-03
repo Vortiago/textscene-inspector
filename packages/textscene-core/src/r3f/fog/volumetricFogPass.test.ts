@@ -60,6 +60,14 @@ class RecordingRenderer {
     this.target = target;
   }
   clear(): void {}
+  getClearColor(colour: THREE.Color): THREE.Color {
+    return colour.setRGB(0, 0, 0);
+  }
+  getClearAlpha(): number {
+    return 1;
+  }
+  setClearColor(): void {}
+  readonly state = { buffers: { color: { setMask() {} }, depth: { setMask() {} } } };
   render(quad: THREE.Mesh): void {
     const material = quad.material as THREE.ShaderMaterial;
     if (material.name === 'VolumetricFog.Copy') this.copies++;
