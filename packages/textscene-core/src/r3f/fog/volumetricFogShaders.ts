@@ -24,8 +24,9 @@ const FOG_DENSITY_MAPS_GLSL = /* glsl */ `
 uniform highp usampler2D fogDensityMaps;
 uniform int fogDensityLayersAcross;
 
-// The maps count rows from the top, as Godot's do.
+// The maps count rows from the top, as Godot's do. A frame with no FogVolume has no layers.
 uvec4 densityMapsAt( vec3 froxel ) {
+	if ( fogDensityLayersAcross == 0 ) return uvec4( 0u );
 	ivec3 cell = ivec3( froxel.x, gridSize.y - 1.0 - froxel.y, froxel.z );
 	ivec2 layer = ivec2( cell.z % fogDensityLayersAcross, cell.z / fogDensityLayersAcross );
 	return texelFetch( fogDensityMaps, cell.xy + layer * ivec2( gridSize.xy ), 0 );

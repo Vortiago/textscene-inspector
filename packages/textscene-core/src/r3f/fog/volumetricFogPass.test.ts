@@ -2,7 +2,7 @@
  * What the volume pass draws for each render: the light pass's sampling and history blend, and the
  * copy into the volume every fog program reads. A recording renderer stands in for WebGL.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { VOLUMETRIC_FOG_TEMPORAL_JITTERS } from '../../godot/rendering/environment/volumetricFog';
 import { DEFAULT_CLEAR_COLOR } from '../../godot/rendering/rendering';
@@ -12,6 +12,7 @@ import { directionalShadowAtlasDepth } from '../directionalShadow/shadowAtlas';
 import { castingSun } from '../testing/castingSun';
 import { FogVolumeObject } from './fogVolumeObject';
 import { FogDensityMaps } from '../../shaders/fog/fogDensityMaps';
+import { loadFogShader } from '../fogShader/loadFogShader';
 import type { TranspiledFog } from '../../shaders/fog/transpileFog';
 import { VolumetricFogPass } from './volumetricFogPass';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
@@ -178,6 +179,8 @@ function showSky(renderer: RecordingRenderer, shown: Partial<ShownSky>): void {
 }
 
 afterEach(hideShownSky);
+// A volume's fog exists only once its module has loaded, which also brings the density maps.
+beforeAll(() => loadFogShader());
 // The recording renderer draws no node pass, so a volume's density draw only counts.
 beforeEach(() => vi.spyOn(FogDensityMaps.prototype, 'add').mockImplementation(() => undefined));
 afterEach(() => vi.restoreAllMocks());

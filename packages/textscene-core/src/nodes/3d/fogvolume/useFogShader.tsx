@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { ShaderText } from '../../../resources/materials/shadermaterial/types';
-import { memoisedImport } from '../../../resources/memoisedImport';
+import { loadFogShader, type FogShaderModule } from '../../../r3f/fogShader/loadFogShader';
 import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useShaderTextures } from '../../../r3f/shaderTextures/shaderTextures';
 import {
@@ -11,10 +11,6 @@ import {
 import { DEFAULT_FOG_SHADER } from '../../../shaders/fog/fogShaders';
 import type { TranspiledFog } from '../../../shaders/fog/transpileFog';
 import type { SamplerValue } from '../../../shaders/uniforms/samplerUniform';
-
-const loadFogShader = memoisedImport(() => import('../../../r3f/fogShader/fogShader'));
-
-type FogShaderModule = Awaited<ReturnType<typeof loadFogShader>>;
 
 const LOAD_FAILURE =
   '[material] The previewer could not load its fog shader translator, and draws no FogVolume. Reload to try again.';

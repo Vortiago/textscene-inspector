@@ -19,6 +19,7 @@ WebGL 2 has no compute shader, no image and no atomic. A fragment writes only it
 - A fragment whose invocation lies outside the dispatch, rounded up to whole groups of 4 as `compute_list_dispatch_threads` rounds, keeps its texel.
 - The pass reads a copy of its images. `FogDensityMaps` keeps two targets that hold the same texels. A volume draws only the tiles of its own froxels into one, reading the other, and then copies those tiles back.
 - A FogMaterial runs the shader text Godot generates for it (`fog_material.cpp:146`). Any other material, and a fog shader the translator refuses, runs Godot's default fog shader (`fog.cpp:265`, `fog.cpp:674-684`).
+- `FogDensityMaps` loads with the fog shader translator, so a scene with no FogVolume loads no density code. The light pass reads one empty texel and no layers in a frame with no FogVolume.
 - The previewer keeps its own light, filter and integrate GLSL in `r3f/fog/volumetricFogShaders.ts`. It reads the maps in place of the FogVolumes it summed before. Its rows count from the bottom, so it flips the maps' rows.
 
 ## Consequences

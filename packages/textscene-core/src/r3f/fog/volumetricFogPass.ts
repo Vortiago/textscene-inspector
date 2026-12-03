@@ -33,7 +33,8 @@ import { FOG_LIGHT_TEXELS, FogLightRows } from './fogLights.js';
 import { RowTexture } from '../rowTexture/rowTexture.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
 import { FogVolumeDraws, type FogVolumeView } from './fogVolumeDraws.js';
-import { FogDensityMaps, type FogSceneParams } from '../../shaders/fog/fogDensityMaps.js';
+import type { FogDensityMaps, FogSceneParams } from '../../shaders/fog/fogDensityMaps.js';
+import { loadFogShader } from '../fogShader/loadFogShader.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { shownLayers, skyEnergies, skyRadianceUniforms, skyRotation } from '../sky/skyRadiance.js';
 import { fogUniforms } from './fogUniforms.js';
@@ -92,6 +93,20 @@ function fogVolumeView(camera: THREE.Camera, fog: VolumetricFog, grid: Volumetri
 const worldToSky = new THREE.Matrix3();
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
+
+/** An empty `RGBA32UI` texel for a frame with no FogVolume: three binds a float texture for none. */
+const NO_DENSITY_MAPS = (() => {
+  const texture = new THREE.DataTexture(
+    new Uint32Array(4),
+    1,
+    1,
+    THREE.RGBAIntegerFormat,
+    THREE.UnsignedIntType
+  );
+  texture.internalFormat = 'RGBA32UI';
+  texture.needsUpdate = true;
+  return texture;
+})();
 
 /** The `VolumeUBO` a view's draw writes into, overwritten by each draw. */
 function fogSceneParams(): Writable<FogSceneParams> {
@@ -272,8 +287,8 @@ export class VolumetricFogPass {
   private readonly volume = volumeTarget('VolumetricFogVolume');
   private readonly viewport = new THREE.Vector4();
   private readonly lights = new RowTexture(FOG_LIGHT_TEXELS);
-  /** The maps each FogVolume's fog shader adds into, which the light pass reads. */
-  private readonly densityMaps = new FogDensityMaps();
+  /** The maps each FogVolume's fog shader adds into, made with the first volume's loaded fog shader. */
+  private densityMaps: FogDensityMaps | null = null;
   private readonly sceneParams = fogSceneParams();
   private readonly lightMaterial = sliceMaterial('Light', FOG_LIGHT_FRAGMENT, {
     gridSize: { value: new THREE.Vector3() },
@@ -293,8 +308,8 @@ export class VolumetricFogPass {
     ...skyRadianceUniforms(),
     fogLights: { value: null },
     lightCount: { value: 0 },
-    fogDensityMaps: { value: null },
-    fogDensityLayersAcross: { value: 1 },
+    fogDensityMaps: { value: NO_DENSITY_MAPS },
+    fogDensityLayersAcross: { value: 0 },
     directionalShadowAtlas: { value: null },
     positionalShadowAtlas: { value: null },
     [AREA_LIGHT_ATLAS_UNIFORM]: { value: areaLightAtlasTexture() },
@@ -387,7 +402,7 @@ export class VolumetricFogPass {
     this.filtered.dispose();
     this.volume.dispose();
     this.lights.dispose();
-    this.densityMaps.dispose();
+    this.densityMaps?.dispose();
     this.lightMaterial.dispose();
     this.filterMaterial.dispose();
     this.integrateMaterial.dispose();
@@ -537,11 +552,19 @@ export class VolumetricFogPass {
     scene.temporal_blend = fog.temporalReprojection ?? 0;
     scene.to_prev_view.copy(this.lightMaterial.uniforms['toPreviousView']!.value as THREE.Matrix4);
     scene.transform.copy(camera.matrixWorld);
-    this.densityMaps.begin(renderer, scene.fog_volume_size);
-    for (const { fog: shader, dispatch } of state.volumes.draws)
-      this.densityMaps.add(renderer, shader, scene, dispatch);
-    this.lightMaterial.uniforms['fogDensityMaps']!.value = this.densityMaps.texture;
-    this.lightMaterial.uniforms['fogDensityLayersAcross']!.value = this.densityMaps.layersAcross;
+    const maps = state.volumes.draws.length > 0 ? this.loadedDensityMaps() : null;
+    maps?.begin(renderer, scene.fog_volume_size);
+    for (const { fog: shader, dispatch } of state.volumes.draws) maps?.add(renderer, shader, scene, dispatch);
+    this.lightMaterial.uniforms['fogDensityMaps']!.value = maps?.texture ?? NO_DENSITY_MAPS;
+    this.lightMaterial.uniforms['fogDensityLayersAcross']!.value = maps?.layersAcross ?? 0;
+  }
+
+  /** The density maps, which a volume's fog shader can draw only once its module has loaded. */
+  private loadedDensityMaps(): FogDensityMaps | null {
+    const loaded = loadFogShader.state();
+    if (typeof loaded === 'string') return null;
+    this.densityMaps ??= new loaded.module.FogDensityMaps();
+    return this.densityMaps;
   }
 
   /** Binds the atlases the rows' shadows read, and answers them. An atlas no row reads is null. */

@@ -1,6 +1,7 @@
 import { unDrawnMessage, type ShaderUnDrawn } from '../../shaders/fault/shaderRefusal';
 
 export { compileFog } from '../../shaders/fog/compileFog';
+export { FogDensityMaps } from '../../shaders/fog/fogDensityMaps';
 export { disposeFog } from '../../shaders/fog/transpileFog';
 export { parameterVariants, setParameterValues } from '../../shaders/uniforms/materialParameters';
 
