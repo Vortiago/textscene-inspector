@@ -12,7 +12,7 @@ GLSL or WGSL operation itself, `lowered` with the name of the operations it writ
 probes run on WebGL 2. WebGPURenderer runs the same TSL nodes, and no probe runs there until the
 canvases draw on WebGPURenderer (#1788).
 
-1860 of 1889 instructions transpiled.
+1872 of 1889 instructions transpiled.
 
 ## data type
 
@@ -1789,15 +1789,15 @@ canvases draw on WebGPURenderer (#1788).
 | `sky.sky.SKY_COORDS` | transpiled (`sky-coords`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:491` |
 | `sky.sky.HALF_RES_COLOR` | transpiled (`sky-half-res`, `sky-quarter-res-alone`, `sky-half-res-unset`, `sky-alpha-half-res`, `sky-alpha-quarter-res`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:492` |
 | `sky.sky.QUARTER_RES_COLOR` | transpiled (`sky-quarter-res`, `sky-quarter-res-alone`, `sky-half-res-unset`, `sky-alpha-quarter-res`, `sky-passes-odd-size`, `sky-passes-under-4-px`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:493` |
-| `fog.global.TIME` | open, #1783 | | | `servers/rendering/shader_types.cpp:507` |
-| `fog.constants.PI` | open, #1783 | | | `servers/rendering/shader_types.cpp:508` |
-| `fog.constants.TAU` | open, #1783 | | | `servers/rendering/shader_types.cpp:509` |
-| `fog.constants.E` | open, #1783 | | | `servers/rendering/shader_types.cpp:510` |
-| `fog.fog.WORLD_POSITION` | open, #1783 | | | `servers/rendering/shader_types.cpp:512` |
-| `fog.fog.OBJECT_POSITION` | open, #1783 | | | `servers/rendering/shader_types.cpp:513` |
-| `fog.fog.UVW` | open, #1783 | | | `servers/rendering/shader_types.cpp:514` |
-| `fog.fog.SIZE` | open, #1783 | | | `servers/rendering/shader_types.cpp:515` |
-| `fog.fog.SDF` | open, #1783 | | | `servers/rendering/shader_types.cpp:516` |
+| `fog.global.TIME` | transpiled (`fog-shader-time-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:507` |
+| `fog.constants.PI` | transpiled (`fog-shader-time-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:508` |
+| `fog.constants.TAU` | transpiled (`fog-shader-time-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:509` |
+| `fog.constants.E` | transpiled (`fog-shader-time-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:510` |
+| `fog.fog.WORLD_POSITION` | transpiled (`fog-shader-positions`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:512` |
+| `fog.fog.OBJECT_POSITION` | transpiled (`fog-shader-positions`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:513` |
+| `fog.fog.UVW` | transpiled (`fog-shader-uvw-size`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:514` |
+| `fog.fog.SIZE` | transpiled (`fog-shader-uvw-size`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:515` |
+| `fog.fog.SDF` | transpiled (`fog-shader-sdf`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:516` |
 
 ## built-in
 
@@ -1895,9 +1895,9 @@ canvases draw on WebGPURenderer (#1788).
 | `sky.sky.COLOR` | transpiled (`sky-default`, `sky-fog`, `sky-fog-sun`, `sky-fog-energy-0`, `sky-fog-energy-3`, `sky-fog-affect-0`, `sky-fog-affect-half`, `sky-sun-coloured`, `sky-sun-below`, `sky-sun-energy-0`, `sky-camera-wide`, `head-writable/sky-color`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:486` |
 | `sky.sky.ALPHA` | transpiled (`sky-alpha-half-res`, `sky-alpha-quarter-res`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:487` |
 | `sky.sky.FOG` | transpiled (`sky-fog-write`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:494` |
-| `fog.fog.ALBEDO` | open, #1783 | | | `servers/rendering/shader_types.cpp:517` |
-| `fog.fog.DENSITY` | open, #1783 | | | `servers/rendering/shader_types.cpp:518` |
-| `fog.fog.EMISSION` | open, #1783 | | | `servers/rendering/shader_types.cpp:519` |
+| `fog.fog.ALBEDO` | transpiled (`fog-shader-density-albedo`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:517` |
+| `fog.fog.DENSITY` | transpiled (`fog-shader-density-albedo`, `fog-shader-emission`, `fog-shader-uvw-size`, `fog-shader-sdf`, `fog-shader-positions`, `fog-shader-time-constants`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:518` |
+| `fog.fog.EMISSION` | transpiled (`fog-shader-emission`) | native | untested (#1788) | `servers/rendering/shader_types.cpp:519` |
 
 ## stage function
 

@@ -1,15 +1,10 @@
-/**
- * The borrow half of the procedural texture cache: what a mounted consumer pins, and what it must
- * not pin. `LRUCache.pin` tolerates an absent key, so a pin for a non-procedural texture is
- * silent. These tests hold resolution and pinning to one operation. A noise texture is a build:
- * the consumer starts it, keeps the texture it had until the new one lands, and drops it on unmount.
- */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { Component, StrictMode, useLayoutEffect, type ReactNode } from 'react';
+import { Component, StrictMode, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { act, render, renderHook } from '@testing-library/react';
 import { loadedValue } from './reading/reading.testkit';
 import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
+import { loadWorkerJobs } from '../workers/loadWorkerJobs';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
 import { createPendingProbe } from './testing/pendingProbe';
 import { createFakeResourceLoader, withJobRunner } from './testing/createFakeResourceLoader';
@@ -250,126 +245,135 @@ function renderSlots(runner: JobRunner, sceneText: string, strictMode = false) {
   return { ...hook, pending, rerender: (next: string) => hook.rerender({ lookups: lookupsOf(next) }) };
 }
 
-describe('useProceduralTexture with a NoiseTexture2D', () => {
-  it('claims the slot and draws nothing in it until the build lands', () => {
-    const { runner } = fakeJobRunner();
-    const { result } = renderSlots(runner, noiseScene(1));
+/** Slots whose noise showed its first image, then an edit to `seed` that rebuilds it in the worker. */
+function renderEdited(runner: JobRunner, seed = 2, strictMode = false) {
+  const slots = renderSlots(runner, noiseScene(1), strictMode);
+  const first = slots.result.current[0]?.texture;
+  slots.rerender(noiseScene(seed));
+  return { ...slots, first };
+}
 
-    expect(result.current[0]).toEqual({ texture: null, claimed: true, building: true });
-    expect(result.current[1]).toMatchObject({ claimed: true, building: false });
-    expect(result.current[1]?.texture).toBeInstanceOf(THREE.Texture);
+describe('useProceduralTexture with a NoiseTexture2D', () => {
+  beforeAll(async () => {
+    await loadWorkerJobs();
   });
 
-  it('counts a pending build as a pending load of its view', async () => {
+  it('builds the first image on the calling thread, with no job', () => {
+    const { runner, runs } = fakeJobRunner();
+    const { result } = renderSlots(runner, noiseScene(1));
+
+    expect(result.current[0]).toMatchObject({ claimed: true, building: false });
+    expect(result.current[0]?.texture).toBeInstanceOf(THREE.DataTexture);
+    expect(runs).toHaveLength(0);
+  });
+
+  it('builds a first image too large for one frame in the worker, drawing nothing until it lands', async () => {
+    const { runner, runs } = fakeJobRunner();
+    const large = noiseScene(1).replace('width = 4\nheight = 4', 'width = 512\nheight = 512');
+    const { result } = renderSlots(runner, large);
+    await flush();
+
+    expect(result.current[0]).toEqual({ texture: null, claimed: true, building: true });
+    expect(runs).toHaveLength(1);
+  });
+
+  it('keeps the old texture while an edit rebuilds in the worker', async () => {
     const { runner } = fakeJobRunner();
-    const { pending } = renderSlots(runner, noiseScene(1));
+    const { result, first } = renderEdited(runner);
+    await flush();
+
+    expect(result.current[0]).toEqual({ texture: first, claimed: true, building: true });
+  });
+
+  it('counts a pending rebuild as a pending load of its view', async () => {
+    const { runner } = fakeJobRunner();
+    const { pending } = renderEdited(runner);
     await flush();
 
     expect(pending()).toBe(1);
   });
 
-  it('shows the built texture once the build lands, and stops counting it', async () => {
+  it('shows the rebuilt texture once it lands, stops counting it and unpins the old one', async () => {
     const { runner, runs } = fakeJobRunner();
-    const { result, pending } = renderSlots(runner, noiseScene(1));
+    const pinnedBefore = () => traffic.pinned.find((key) => key.startsWith('NoiseTexture2D:'));
+    const { result, pending, first } = renderEdited(runner);
     await flush();
     runs[0]?.complete();
     await flush();
 
     expect(result.current[0]?.texture).toBeInstanceOf(THREE.DataTexture);
+    expect(result.current[0]?.texture).not.toBe(first);
     expect(pending()).toBe(0);
+    expect(traffic.unpinned).toContain(pinnedBefore());
   });
 
-  it('keeps the texture work counted until the commit that shows the built texture', async () => {
+  it('keeps the texture work counted until the commit that shows the rebuilt texture', async () => {
     const { runner, runs } = fakeJobRunner();
     const { wrapper, textures } = withRunner(runner);
     // Marked at commit, in a layout effect: `result.current` updates later, in a passive effect.
-    let isShown = false;
-    const lookup = lookupOf(NOISE, noiseScene(1));
-    renderHook(
-      () => {
-        const slots = [useProceduralTexture(lookup)];
+    let shown: THREE.Texture | null | undefined;
+    const hook = renderHook(
+      ({ lookup }: { lookup: ProceduralTextureLookup | null }) => {
+        const slot = useProceduralTexture(lookup);
         useLayoutEffect(() => {
-          isShown = slots[0]?.texture instanceof THREE.DataTexture;
+          shown = slot.texture;
         });
-        return slots;
+        return slot;
       },
-      { wrapper }
+      { initialProps: { lookup: lookupOf(NOISE, noiseScene(1)) }, wrapper }
     );
+    const first = shown;
+    hook.rerender({ lookup: lookupOf(NOISE, noiseScene(2)) });
     await flush();
     const countsBeforeShown: number[] = [];
     const unsubscribe = textures().subscribe(() => {
-      if (!isShown) countsBeforeShown.push(textures().pending());
+      if (shown === first) countsBeforeShown.push(textures().pending());
     });
     runs[0]?.complete();
     await flush();
     unsubscribe();
 
-    expect(isShown).toBe(true);
+    expect(shown).not.toBe(first);
     expect(countsBeforeShown).not.toContain(0);
     expect(textures().pending()).toBe(0);
   });
 
-  it('keeps the old texture through an edit, then swaps and unpins it', async () => {
+  it('reuses the texture across a new decode that leaves the noise unchanged', () => {
     const { runner, runs } = fakeJobRunner();
-    const { result, rerender } = renderSlots(runner, noiseScene(1));
-    await flush();
-    runs[0]?.complete();
-    await flush();
-    const before = result.current[0]?.texture;
-    const pinnedBefore = [...traffic.pinned];
+    const { result, first } = renderEdited(runner, 1);
 
-    rerender(noiseScene(2));
-    await flush();
-    expect(result.current[0]).toEqual({ texture: before, claimed: true, building: true });
-
-    runs[1]?.complete();
-    await flush();
-    expect(result.current[0]?.texture).not.toBe(before);
-    const oldKey = pinnedBefore.find((key) => key.startsWith('NoiseTexture2D:'));
-    expect(traffic.unpinned).toContain(oldKey);
+    expect(result.current[0]).toEqual({ texture: first, claimed: true, building: false });
+    expect(runs).toHaveLength(0);
   });
 
-  it('reuses the texture across a new decode that leaves the noise unchanged', async () => {
+  it('cancels a rebuild that a later edit supersedes, and never shows its result', async () => {
     const { runner, runs } = fakeJobRunner();
-    const { result, rerender } = renderSlots(runner, noiseScene(1));
+    const { result, rerender } = renderEdited(runner);
     await flush();
-    runs[0]?.complete();
-    await flush();
-    const built = result.current[0]?.texture;
-
-    rerender(noiseScene(1));
-    expect(result.current[0]).toEqual({ texture: built, claimed: true, building: false });
-    expect(runs).toHaveLength(1);
-  });
-
-  it('cancels a build that a later edit supersedes, and never shows its result', async () => {
-    const { runner, runs } = fakeJobRunner();
-    const { result, rerender } = renderSlots(runner, noiseScene(1));
-    await flush();
-    rerender(noiseScene(2));
+    rerender(noiseScene(3));
     await flush();
 
     expect(runs[0]?.signal?.aborted).toBe(true);
     runs[1]?.complete();
     await flush();
-    const shown = result.current[0]?.texture as THREE.DataTexture;
+    const shown = result.current[0]?.texture;
     runs[0]?.complete();
     await flush();
     expect(result.current[0]?.texture).toBe(shown);
   });
 
-  it('starts one build under StrictMode, and keeps it running', async () => {
+  it('starts one rebuild under StrictMode, and keeps it running', async () => {
     const { runner, runs } = fakeJobRunner();
-    renderSlots(runner, noiseScene(1), true);
+    renderEdited(runner, 2, true);
     await flush();
 
     expect(runs).toHaveLength(1);
     expect(runs[0]?.signal?.aborted).toBe(false);
   });
 
-  it('cancels the build and releases every pin on unmount', async () => {
+  it('cancels the rebuild and releases every pin on unmount', async () => {
     const { runner, runs } = fakeJobRunner();
-    const { unmount } = renderSlots(runner, noiseScene(1));
+    const { unmount } = renderEdited(runner);
     await flush();
     unmount();
     await flush();
@@ -378,10 +382,10 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     expect([...traffic.unpinned].sort()).toEqual([...traffic.pinned].sort());
   });
 
-  it('draws nothing for a build that cannot allocate, and does not retry it', async () => {
+  it('draws nothing for a rebuild that cannot allocate, and does not retry it', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { runner, runs } = fakeJobRunner();
-    const { result } = renderSlots(runner, noiseScene(1));
+    const { result } = renderEdited(runner);
     await flush();
     runs[0]?.reject(new RangeError('Array buffer allocation failed'));
     await flush();
@@ -391,22 +395,22 @@ describe('useProceduralTexture with a NoiseTexture2D', () => {
     warn.mockRestore();
   });
 
-  it('hands any other build failure to the error boundary', async () => {
+  it('hands any other rebuild failure to the error boundary', async () => {
     const { runner, runs } = fakeJobRunner();
     const { wrapper } = withRunner(runner);
     const caught: unknown[] = [];
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const lookup = lookupOf(NOISE, noiseScene(1));
-    function Consumer(): null {
-      useProceduralTexture(lookup);
+    function Consumer({ seed }: { seed: number }): null {
+      useProceduralTexture(useMemo(() => lookupOf(NOISE, noiseScene(seed)), [seed]));
       return null;
     }
-    render(
+    const view = (seed: number) => (
       <Catch onError={(e) => caught.push(e)}>
-        <Consumer />
-      </Catch>,
-      { wrapper }
+        <Consumer seed={seed} />
+      </Catch>
     );
+    const { rerender } = render(view(1), { wrapper });
+    rerender(view(2));
     await flush();
     runs[0]?.reject(new TypeError('bad noise input'));
     await flush();

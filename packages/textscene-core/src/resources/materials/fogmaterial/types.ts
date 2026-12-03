@@ -5,6 +5,7 @@
 
 import type { Rgba } from '../../../godot/math/math';
 import type { ScopedReference } from '../../reading';
+import type { ShaderText } from '../shadermaterial/types';
 
 export interface FogMaterialData {
   /** The density the volume adds. A negative one removes fog. */
@@ -19,17 +20,10 @@ export interface FogMaterialData {
   edgeFade: number;
 }
 
-/**
- * What fills a FogVolume. Godot runs its default fog shader for anything but a FogMaterial or a
- * valid fog shader (`environment/fog.cpp:674-684`).
- */
+/** What fills a FogVolume: anything but a fog shader or FogMaterial runs the default (fog.cpp:674). */
 export type FogVolumeMaterial =
-  | {
-      kind: 'material';
-      material: FogMaterialData;
-      /** The `density_texture`, with the tables of the FogMaterial it is written in. Null when unwritten. */
-      densityTexture: ScopedReference | null;
-    }
-  /** A fog shader, which the previewer does not run. `shader` is the reference as written. */
-  | { kind: 'shader'; shader: string }
+  | { kind: 'material'; material: FogMaterialData; densityTexture: ScopedReference | null }
+  | { kind: 'shader'; shader: ShaderText }
+  /** A fog VisualShader, which the previewer does not run. `shader` is the reference as written. */
+  | { kind: 'visual'; shader: string }
   | { kind: 'default' };

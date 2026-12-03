@@ -42,11 +42,8 @@ const INK_FLOOR = 100;
  */
 const BLOB_WORKER_PROBE = path.join(REPO_ROOT, 'scripts/vscode/probes/blobWorkerProbe.mjs');
 
-/**
- * The 256x256 noise golden's scene. Its texture builds as a job in the preview's own
- * blob-URL worker, and the scene has no other ink.
- */
-const NOISE_FIXTURE = 'scenes/fixtures/unit-noisetexture2d.tscn';
+/** A noise too large to build at once (ADR-0103), so the preview's blob-URL worker builds it. */
+const NOISE_FIXTURE = 'scenes/fixtures/unit-noisetexture2d-tiled.tscn';
 
 /**
  * Ink floor for the noise scene. Before its texture lands the scene draws nothing, as
