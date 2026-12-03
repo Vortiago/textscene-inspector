@@ -2,7 +2,10 @@ import type { Object3D } from 'three';
 
 const isPositionTrack = (property: string) => property.startsWith('.position');
 
-/** Copies the selected action's actual output, including blended tracks sharing a binding. */
+/**
+ * @canonical Copying the transform channels bound by an animation action
+ * Copies the selected action's actual output, including blended tracks sharing a binding.
+ */
 export function transformChannels(properties: Set<string>) {
   const copy: ((from: Object3D, to: Object3D) => void)[] = [];
   let eulerKeyed = false;

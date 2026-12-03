@@ -112,7 +112,10 @@ export function applyNodeTransform(
   object.updateMatrix = parts.updateMatrix ?? PLAIN_UPDATE_MATRIX;
 }
 
-/** A mixer can bind rotation axes in a different order than the XYZ file decomposition. */
+/**
+ * @canonical Applying a placed transform while preserving the target's Euler order
+ * A mixer can bind rotation axes in a different order than the XYZ file decomposition.
+ */
 export function applyPlacedParts(target: THREE.Object3D, parts: NodeTransform): void {
   const order = target.rotation.order;
   target.rotation.order = 'XYZ';
@@ -139,7 +142,10 @@ export function transformFromNode3DProperties(properties: Node3DProperties): Nod
   return decomposeForR3F(properties.transform);
 }
 
-/** Keep the exact local basis when position changes independently. */
+/**
+ * @canonical Updating an object's matrix with a fixed local basis and its current position
+ * Keep the exact local basis when position changes independently.
+ */
 export function updateMatrixWithBasis(local: Transform3D): UpdateMatrix {
   return function () {
     setMatrixFromTransform3D(this.matrix, local).setPosition(this.position);
@@ -147,7 +153,10 @@ export function updateMatrixWithBasis(local: Transform3D): UpdateMatrix {
   };
 }
 
-/** A collapsed animated axis still draws its remaining columns. Keep that singular matrix directly. */
+/**
+ * @canonical Decomposing a placed local transform while preserving singular basis columns
+ * A collapsed animated axis still draws its remaining columns. Keep that singular matrix directly.
+ */
 export function placedLocalParts(local?: Transform3D) {
   const parts = decomposeForR3F(local);
   const basis = local && basisOfTransform3D(local);
