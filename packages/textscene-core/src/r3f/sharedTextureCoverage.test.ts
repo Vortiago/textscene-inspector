@@ -41,7 +41,7 @@ const FREED_OTHERWISE: Record<string, string> = {
     "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its shared defaults.",
   'shaders/template/rowStore.ts':
     "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its zero rows.",
-  'shaders/template/emitTemplate.ts':
+  'shaders/template/placeholderTextures.ts':
     "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its placeholders.",
   'shaders/spatial/dfgTexture.ts':
     'The shader package holds no React, so the previewer releases the table in `spatialSurface.ts`.',

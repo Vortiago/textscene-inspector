@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import type * as THREE from 'three';
 import { sharedDefaultTextures } from '../shaders/uniforms/defaultTextures.js';
 import { zeroRowTextures } from '../shaders/template/rowStore.js';
-import { placeholderTextures } from '../shaders/template/emitTemplate.js';
+import { placeholderTextures } from '../shaders/template/placeholderTextures.js';
 import { installedOr } from './shaderPatch/litUniform.js';
 
 // A mixin's constructor must take `...args: any[]` (TypeScript error 2545).
