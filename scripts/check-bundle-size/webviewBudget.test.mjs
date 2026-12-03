@@ -50,10 +50,17 @@ describe('checkWebviewBudget', () => {
     rmSync(root, { recursive: true });
   });
 
-  it('passes a script under its budget and records its measure under the budgeted name', () => {
+  it('passes a script under its budget', () => {
     writeFileSync(join(webview.dir, 'webview.js'), 'console.log(1);');
 
     expect(checkWebviewBudget(true)).toBe('ok');
+  });
+
+  it('records the measure under the budgeted name', () => {
+    writeFileSync(join(webview.dir, 'webview.js'), 'console.log(1);');
+
+    checkWebviewBudget(true);
+
     expect(Object.keys(JSON.parse(readFileSync(record, 'utf8')).sizes)).toEqual(['webview']);
   });
 

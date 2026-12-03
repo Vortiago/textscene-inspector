@@ -1,7 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
-/** Adds to the record at $BUNDLE_SIZES_FILE, which the size comment reads. A local run sets none. */
+/**
+ * Adds to the record at $BUNDLE_SIZES_FILE, which the size comment reads. A local run sets none.
+ *
+ * @canonical Record a bundle's gzipped size and budget for the size comment
+ */
 export function recordMeasure(name, gz, budget) {
   const path = process.env.BUNDLE_SIZES_FILE;
   if (!path) return;

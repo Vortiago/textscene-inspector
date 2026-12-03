@@ -33,12 +33,12 @@ jobs:
           persist-credentials: false
           sparse-checkout: scripts
 
-      # A run whose build job stopped before it measured has no artifact, and gets no comment.
+      # A run whose build job stopped before it named the pull request gets no comment.
       - id: head
         name: Download the pull request's measures
         run: |
           if ! gh run download "$RUN_ID" --repo "$REPOSITORY" --name bundle-sizes --dir head \
-            || [ ! -f head/sizes.json ]; then
+            || [ ! -f head/pull-request.json ]; then
             echo "measured=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -72,7 +72,7 @@ jobs:
         run: |
           runs="repos/$REPOSITORY/actions/workflows/bundle-size-base.yml/runs"
           pick='.workflow_runs[] | "\(.id) \(.head_sha)"'
-          # A failed lookup leaves fewer candidates, and the comment then says no base measure was found.
+          # A failed lookup leaves fewer candidates: the comment then names an older base commit, or none.
           candidates=$(
             gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=completed --jq "$pick" || true
             gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed -F per_page=5 --jq "$pick" \
@@ -92,11 +92,12 @@ jobs:
       - name: Write the comment
         if: steps.pull-request.outputs.number
         env:
-          BASE_SHA: ${{ steps.base.outputs.sha }}
+          MEASURED_BASE_SHA: ${{ steps.base.outputs.sha }}
+          BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
           BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
         run: >-
-          node scripts/ci/bundleSizeComment.mjs head/sizes.json "$HEAD_SHA" base/sizes.json "$BASE_SHA" "$BASE_REF"
-          "$RUNNER_TEMP/bundle-size.md"
+          node scripts/ci/bundleSizeComment.mjs head/sizes.json "$HEAD_SHA" base/sizes.json "$MEASURED_BASE_SHA"
+          "$BASE_SHA" "$BASE_REF" "$RUNNER_TEMP/bundle-size.md"
 
       - name: Post or update the comment
         if: steps.pull-request.outputs.number

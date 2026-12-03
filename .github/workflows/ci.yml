@@ -190,6 +190,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: ./.github/actions/setup
 
       # The prebuild hook builds @textscene/core.
@@ -235,8 +237,9 @@ jobs:
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # The merge commit's first parent, not the event's base.sha, which can lag the base it merged.
         run: |
+          BASE_SHA=$(git rev-parse HEAD^1)
           mkdir -p "$RUNNER_TEMP/bundle-sizes"
           echo "{\"number\":$PR_NUMBER,\"baseSha\":\"$BASE_SHA\"}" > "$RUNNER_TEMP/bundle-sizes/pull-request.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
