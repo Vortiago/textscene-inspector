@@ -6,7 +6,9 @@
 
 import * as THREE from 'three';
 import type { Node3DProperties } from '../nodes/base/node3d/types';
-import type { Transform3D } from '../godot/math/transform3d';
+import { basisOfTransform3D, type Transform3D } from '../godot/math/transform3d';
+import { basisDeterminantOf, basisGetScaleAbs } from '../godot/math/basis.js';
+import { setMatrixFromTransform3D, transform3DToMatrix } from './nodeTreeTransforms.js';
 import { decomposeTransform3D } from '../utils/transform';
 
 export type Vec3Tuple = [number, number, number];
@@ -47,10 +49,6 @@ function hasShear({ basis_x: x, basis_y: y, basis_z: z }: Transform3D): boolean 
   return isSkewed(cx, cy) || isSkewed(cx, cz) || isSkewed(cy, cz);
 }
 
-function matrixOfTransform3D({ basis_x: x, basis_y: y, basis_z: z, origin: o }: Transform3D): THREE.Matrix4 {
-  return new THREE.Matrix4().set(x.x, x.y, x.z, o.x, y.x, y.y, y.z, o.y, z.x, z.y, z.z, o.z, 0, 0, 0, 1);
-}
-
 /**
  * An `updateMatrix` for an object whose authored matrix is `matrix` at the discrete parts. The
  * shear is what the parts leave out, so the result is `parts * shear`, and an object left at its
@@ -81,7 +79,7 @@ export function decomposeForR3F(transform: Transform3D | undefined): NodeTransfo
     scale: [scale.x, scale.y, scale.z],
   };
   if (!hasShear(transform)) return parts;
-  return { ...parts, updateMatrix: updateMatrixWithShear(parts, matrixOfTransform3D(transform)) };
+  return { ...parts, updateMatrix: updateMatrixWithShear(parts, transform3DToMatrix(transform)) };
 }
 
 // The object's own compose, for a transform with no shear to hold, and always spread or assigned,
@@ -96,11 +94,30 @@ const PLAIN_UPDATE_MATRIX: UpdateMatrix = THREE.Object3D.prototype.updateMatrix;
  * @canonical Applying a NodeTransform to a THREE.Object3D
  *   The spreadable-props form is `node3dGroupSpread`; this is the in-place form beside it.
  */
-export function applyNodeTransform(object: THREE.Object3D, parts: NodeTransform): void {
-  object.position.set(parts.position[0]!, parts.position[1]!, parts.position[2]!);
-  object.rotation.set(parts.rotation[0]!, parts.rotation[1]!, parts.rotation[2]!);
-  object.scale.set(parts.scale[0]!, parts.scale[1]!, parts.scale[2]!);
+export function applyNodeTransform(
+  object: THREE.Object3D,
+  parts:
+    | NodeTransform
+    | {
+        position: readonly [number, number, number];
+        quaternion: readonly [number, number, number, number];
+        scale: readonly [number, number, number];
+        updateMatrix?: never;
+      }
+): void {
+  object.position.fromArray(parts.position);
+  if ('quaternion' in parts) object.quaternion.fromArray(parts.quaternion);
+  else object.rotation.set(...parts.rotation);
+  object.scale.fromArray(parts.scale);
   object.updateMatrix = parts.updateMatrix ?? PLAIN_UPDATE_MATRIX;
+}
+
+/** A mixer can bind rotation axes in a different order than the XYZ file decomposition. */
+export function applyPlacedParts(target: THREE.Object3D, parts: NodeTransform): void {
+  const order = target.rotation.order;
+  target.rotation.order = 'XYZ';
+  applyNodeTransform(target, parts);
+  target.rotation.reorder(order);
 }
 
 /** Spreadable `<group>` transform props: the discrete parts and the `updateMatrix` that holds them. */
@@ -120,4 +137,18 @@ export function node3dGroupSpread(t: NodeTransform): {
 
 export function transformFromNode3DProperties(properties: Node3DProperties): NodeTransform {
   return decomposeForR3F(properties.transform);
+}
+
+/** A collapsed animated axis still draws its remaining columns. Keep that singular matrix directly. */
+export function placedLocalParts(local?: Transform3D) {
+  const parts = decomposeForR3F(local);
+  const basis = local && basisOfTransform3D(local);
+  if (local && basis && basisDeterminantOf(basis) === 0) {
+    parts.scale = basisGetScaleAbs(basis);
+    parts.updateMatrix = function () {
+      setMatrixFromTransform3D(this.matrix, local).setPosition(this.position);
+      this.matrixWorldNeedsUpdate = true;
+    };
+  }
+  return parts;
 }

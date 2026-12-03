@@ -14,7 +14,7 @@ import { vector3Add } from '../../../godot/math/vector.js';
 import { PathFollow3DRotationMode as Mode } from '../../../godot/scene/pathFollow3d.js';
 import type { BakedCurve3D } from '../../../resources/curves/curve3d/bake';
 import { lookingAt, tangentOf, twistBasis } from '../../../resources/curves/curve3d/posture';
-import type { PathFollow3DProperties } from './types';
+import type { FollowPose, PathFollow3DProperties } from './types';
 
 function correctPosture(basis: BasisComponents, mode: number): BasisComponents {
   if (mode === Mode.ORIENTED) return lookingAt(tangentOf(basis));
@@ -25,7 +25,10 @@ function correctPosture(basis: BasisComponents, mode: number): BasisComponents {
   );
 }
 
-export function computeFollowTransform(curve: BakedCurve3D | null, props: PathFollow3DProperties) {
+export function computeFollowTransform(
+  curve: BakedCurve3D | null,
+  props: PathFollow3DProperties
+): FollowPose | null {
   if (!curve || curve.length === 0) return null;
   // Stored progress is set before the parent binds, so only the sampler clamps it (path_3d.cpp:451-468).
   const progress = storedReal(props.progress ?? 0);

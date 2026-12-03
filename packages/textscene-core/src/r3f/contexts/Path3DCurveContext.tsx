@@ -20,9 +20,9 @@ export function Path3DCurveProvider({
   return <Path3DCurveContext.Provider value={parent}>{children}</Path3DCurveContext.Provider>;
 }
 
-export function useParentPath3DCurve(): BakedCurve3D | null {
+export function useParentPath3DCurve(enabled = true): BakedCurve3D | null {
   const parent = useContext(Path3DCurveContext);
   const path = useNodePath();
-  if (!parent || !path || parent.path !== parentPathOf(path)) return null;
+  if (!enabled || !parent || !path || parent.path !== parentPathOf(path)) return null;
   return bakedCurve(parent.curve);
 }

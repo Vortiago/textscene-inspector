@@ -422,10 +422,11 @@ export function writeAttachmentPoses(
   const frames = new Map<string, AttachmentFrame>();
   const sampledModifiers = new Map<string, Modifiers>();
   const affectedSeats = new Map<string, NodePatch>();
+  const relayPaths = relays ? new Set<string>() : undefined;
   const effectsOf = perObject((rig: Rig) => {
     const riders = rig.connections.filter((connection) => !connection.write);
     const notifications = riders.flatMap(notificationsOf);
-    return { riders, notifications, route: relays?.route(notifications) };
+    return { riders, notifications, route: notifications.length ? relays?.route(notifications) : undefined };
   });
   if (retained.size) {
     includePlacementReaders(tree, rigs.values(), retained, (rig) => {
@@ -543,7 +544,22 @@ export function writeAttachmentPoses(
     };
   });
   for (const rig of rigs.values()) {
-    if (driven.size || retained.has(rig)) {
+    const eager = driven.size > 0 || retained.has(rig);
+    // A selected spatial track can carry a passive rider's relay without an eager frame.
+    if (
+      relayPaths &&
+      (eager ||
+        rig.connections.some((c) => c.spatialReads?.length) ||
+        rig.modifiers!.skeletonGlobal ||
+        rig.modifiers!.reads.length)
+    ) {
+      const route = effectsOf(rig).route;
+      if (route && (eager || route.targets.length)) {
+        for (const path of route.targets) relayPaths.add(path);
+        for (const path of route.observers) relayPaths.add(path);
+      }
+    }
+    if (eager) {
       const frame = frameOf(rig);
       frames.set(rig.link.path, frame);
       if (driven.has(rig.link.path) || frame.carried.length) {
@@ -555,5 +571,13 @@ export function writeAttachmentPoses(
     const rig = rigs.get(path);
     if (rig && tracks.some((path) => spatialLocals(rig).has(path))) return frameOf(rig);
   }
-  return { seats, affectedSeats, frames, spatialFrame, sampledModifiers, relays: relays?.finish() };
+  return {
+    seats,
+    affectedSeats,
+    frames,
+    spatialFrame,
+    sampledModifiers,
+    relayPaths,
+    relays: relays?.finish(),
+  };
 }

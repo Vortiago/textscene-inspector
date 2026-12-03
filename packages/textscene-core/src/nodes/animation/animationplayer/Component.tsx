@@ -8,14 +8,8 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react';
 import { useThree } from '@react-three/fiber';
 import type { AnimationClip, Object3D } from 'three';
-import type { Transform3D } from '../../../godot/math/transform3d.js';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
-import {
-  applyNodeTransform,
-  decomposeForR3F,
-  node3dGroupSpread,
-  transformFromNode3DProperties,
-} from '../../../r3f/nodeTransform';
+import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
 import {
   usePlayerTransport,
@@ -180,20 +174,9 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // Per-driver pose snapshot of the bound targets. GLBSceneRoot snapshots its whole subtree instead.
   const snapshotRef = useRef<PoseSnapshot[]>([]);
 
-  const placedRest = useRef(new Map<Object3D, Transform3D>());
-  const restore = useCallback(() => {
-    restoreSnapshot(snapshotRef.current);
-    for (const [object, local] of placedRest.current) {
-      const order = object.rotation.order;
-      object.rotation.order = 'XYZ';
-      applyNodeTransform(object, decomposeForR3F(local));
-      object.rotation.reorder(order);
-    }
-  }, []);
-
+  const restore = useCallback(() => restoreSnapshot(snapshotRef.current), []);
   const onMixerBuilt = useCallback((targets: Object3D[]) => {
     snapshotRef.current = snapshotPose(targets);
-    placedRest.current.clear();
   }, []);
 
   const { mixerRef, actionsRef } = useAnimationDriverMount({
@@ -243,13 +226,6 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => mixerPlacementInputs(frames, trackedTransforms),
     [frames, trackedTransforms]
   );
-  useLayoutEffect(() => {
-    if (!placement) return;
-    for (const [path, local] of placement.spatial) {
-      const object = boundTargets.current?.get(path);
-      if (object) placedRest.current.set(object, local);
-    }
-  }, [placement]);
   useLayoutEffect(() => () => mixerTargets.clear(), [mixerTargets, isPlaying, selectedClip]);
   // A player that is not driving is forced to the 'stopped' state so it never
   // touches the scene (and restores the authored pose when it stops driving).

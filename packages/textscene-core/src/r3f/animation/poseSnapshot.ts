@@ -5,6 +5,10 @@
 
 import type { Euler, Object3D, Quaternion, Vector3 } from 'three';
 
+/** A transform producer can replace its file pose while a bound driver is stopped or paused. */
+// eslint-disable-next-line no-restricted-syntax -- a mounted producer publishes and replaces its declared pose independently of snapshot reads
+export const declaredPoses = new WeakMap<Object3D, (target: Object3D) => void>();
+
 export interface PoseSnapshot {
   object: Object3D;
   position: Vector3;
@@ -36,6 +40,12 @@ export function snapshotPose(objects: readonly Object3D[]): PoseSnapshot[] {
 
 export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
   for (const snap of snapshots) {
+    const declared = declaredPoses.get(snap.object);
+    if (declared) {
+      snap.object.rotation.order = snap.rotation.order;
+      declared(snap.object);
+      continue;
+    }
     snap.object.position.copy(snap.position);
     snap.object.rotation.copy(snap.rotation);
     snap.object.quaternion.copy(snap.quaternion);

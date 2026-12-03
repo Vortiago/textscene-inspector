@@ -19,7 +19,7 @@ export function followPlacements(
     const baked = bakedCurve(held);
     for (const follow of children) {
       const pose = computeFollowTransform(baked, follow.step.node.properties as PathFollow3DProperties);
-      if (pose) placements.set(follow.path, { transform: pose.transform, curvePlaced: true });
+      if (pose) placements.set(follow.path, { transform: pose.transform, curvePose: pose });
     }
   }
   return placements.size ? placements : NO_PATCHES;

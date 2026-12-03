@@ -14,7 +14,7 @@ import { relayLocalKey, type BoneTransport, type SampledSkeleton } from '../../s
 import type { AttachmentFrame } from './attachmentPoseWrites.js';
 
 interface MixerTargets {
-  read: MixerLocal;
+  read(path: string, base: Transform3D, spatial?: boolean): ReturnType<MixerLocal>;
   present: (path: string) => RelayLocal['release'];
 }
 
@@ -267,7 +267,8 @@ function playAttachments(
             for (const [path, base] of placement.spatial) {
               const transform = mixer.read(
                 path,
-                (active.get(path)?.transform as Transform3D | undefined) ?? base
+                (active.get(path)?.transform as Transform3D | undefined) ?? base,
+                true
               );
               if (transform) active.set(path, { transform });
             }

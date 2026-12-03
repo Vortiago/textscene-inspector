@@ -80,10 +80,16 @@ function keptPatches(
   return patches;
 }
 
+function overlayPatch(previous: NodePatch | undefined, patch: NodePatch): NodePatch {
+  const merged = { ...previous, ...patch };
+  if (previous?.curvePose && 'transform' in patch) merged.curvePose = null;
+  return merged;
+}
+
 /** `first` with `second` laid over it, a node that both patch taking the properties of both. */
 function mergedPatches(first: NodePatches, second: NodePatches): Map<string, NodePatch> {
   const merged = new Map(first);
-  for (const [path, patch] of second) merged.set(path, { ...merged.get(path), ...patch });
+  for (const [path, patch] of second) merged.set(path, overlayPatch(merged.get(path), patch));
   return merged;
 }
 
@@ -140,11 +146,6 @@ const relayPoses: LiveTreeDerivation<
   const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved, followers);
   // Playback only carries 3D transforms. The completed entry replay can release its source snapshot.
   files = undefined;
-  const targets =
-    mixed?.updates &&
-    new Set(
-      [...mixed.updates.frames.values()].flatMap((frame) => [...frame.relayTargets, ...frame.relayObservers])
-    );
   const locals =
     followers.size && poses.placed.size
       ? mergedPatches(followers, poses.placed)
@@ -158,7 +159,7 @@ const relayPoses: LiveTreeDerivation<
   return {
     placed,
     drawn: poses.drawn,
-    targets,
+    targets: mixed?.updates?.relayPaths,
     attachments: () =>
       attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
   };
@@ -202,7 +203,7 @@ const liveDrawnPatches: LiveScenePass<NodePatch> = (tree, snapshot) => {
   const { drawn } = liveTreeResult(relayPoses, tree, snapshot);
   if (drawn.size === 0) return patches;
   const drawnOver = new Map<string, NodePatch>();
-  for (const [path, patch] of drawn) drawnOver.set(path, { ...patches.get(path), ...patch });
+  for (const [path, patch] of drawn) drawnOver.set(path, overlayPatch(patches.get(path), patch));
   return new Map([...patches, ...keptPatches(previousDrawnPatches, tree, drawnOver)]);
 };
 

@@ -9,7 +9,7 @@
  */
 
 import type { BoneAttachment3DProperties } from '../../3d/skeleton/boneattachment3d/types.js';
-import { parentPathOf, relativeTo } from '../../../utils/nodePath.js';
+import { relativeTo } from '../../../utils/nodePath.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../r3f/liveGlobalTransform.js';
@@ -377,11 +377,7 @@ function drawnTransformsOf(
   const nodePose = (link: LiveLink): Transform3D => liveGlobalTransform3D(tree, link.path, placed)!;
   const standAt = (link: LiveLink, global: Transform3D): void => {
     if (sameData(global, liveGlobalTransform3D(tree, link.path, drawnPoses))) return;
-    const local = localFromGlobal3D(
-      global,
-      parentPathOf(link.path),
-      nodesOnTheWayTo(tree, link.path, drawnPoses)
-    );
+    const local = localFromGlobal3D(global, link.path, nodesOnTheWayTo(tree, link.path, drawnPoses));
     drawn.set(link.path, { transform: local });
   };
   // Each pose is read after the nodes above it have moved, as a moved parent carries its children.
