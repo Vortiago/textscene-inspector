@@ -29,6 +29,7 @@ import { drawWithUncomparedDepth } from '../shadowFilter/uncomparedDepth.js';
 import { areaLightAtlasTexture } from '../areaLight/areaLightAtlas.js';
 import { AREA_LIGHT_ATLAS_UNIFORM } from '../areaLight/areaTextureFetch.js';
 import { CasterPose } from './casterPose.js';
+import { releasedOnUnmount } from '../sharedTexture.js';
 import { FOG_LIGHT_TEXELS, FogLightRows } from './fogLights.js';
 import { RowTexture } from '../rowTexture/rowTexture.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
@@ -105,7 +106,7 @@ const NO_DENSITY_MAPS = (() => {
   );
   texture.internalFormat = 'RGBA32UI';
   texture.needsUpdate = true;
-  return texture;
+  return releasedOnUnmount(texture);
 })();
 
 /** The `VolumeUBO` a view's draw writes into, overwritten by each draw. */
