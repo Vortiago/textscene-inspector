@@ -90,7 +90,7 @@ export function useProceduralTexture(lookup: ProceduralTextureLookup | null): Pr
 
   usePendingWhile(build !== null);
   // Ends in the commit that shows the texture, where its upload begins, so the count never reads zero.
-  usePendingWhile(build !== null, 'textures');
+  usePendingWhile(build !== null || jobsState === 'loading', 'textures');
   useProceduralTexturePins([...(shown ? [shown.key] : []), ...(build ? [build.key] : [])]);
 
   return { texture: shown?.texture ?? null, claimed: lookup !== null, building: build !== null };

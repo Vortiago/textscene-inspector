@@ -28,16 +28,19 @@ mesh = SubResource("QuadMesh_1")
 `;
 }
 
-const NOISE_SCENE = quadScene(
-  `[sub_resource type="FastNoiseLite" id="Noise_1"]
+function noiseScene(seed: number): string {
+  return quadScene(
+    `[sub_resource type="FastNoiseLite" id="Noise_1"]
+seed = ${seed}
 frequency = 0.05
 
 [sub_resource type="NoiseTexture2D" id="NoiseTexture_1"]
 width = 512
 height = 512
 noise = SubResource("Noise_1")`,
-  'SubResource("NoiseTexture_1")'
-);
+    'SubResource("NoiseTexture_1")'
+  );
+}
 
 const UNTEXTURED_SCENE = quadScene('', 'null');
 
@@ -111,10 +114,35 @@ async function capturePlain(source: string): Promise<string> {
   }
 }
 
-/** The noise the package's worker builds, and the quad with no texture, which the noise must change. */
+/** The first noise image builds on the page, and an edit rebuilds it in the package's worker. */
 async function noiseChecks() {
-  const { result: noisePng, workersStarted } = await countWorkers(() => capturePlain(NOISE_SCENE));
-  return { workersStarted, noisePng, untexturedPng: await capturePlain(UNTEXTURED_SCENE) };
+  const scene = openScene({ source: noiseScene(0), provider: new SwatchProvider() });
+  const element = elementOf(320, 240);
+  const view = mountScene(element, scene);
+  try {
+    await view.settled;
+    const noisePng = await base64Of(await view.captureImage());
+    const { result: rebuiltNoisePng, workersStarted } = await countWorkers(async () => {
+      scene.setSource(noiseScene(1));
+      return repaintedCapture(view, noisePng);
+    });
+    return { workersStarted, noisePng, rebuiltNoisePng, untexturedPng: await capturePlain(UNTEXTURED_SCENE) };
+  } finally {
+    view.dispose();
+    element.remove();
+    scene.dispose();
+  }
+}
+
+/** The view's capture once it differs from `before`, or `before` when no poll sees a change. */
+async function repaintedCapture(view: ReturnType<typeof mountScene>, before: string): Promise<string> {
+  let capture = before;
+  for (let poll = 0; poll < MAX_POLLS && capture === before; poll += 1) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    await view.settled;
+    capture = await base64Of(await view.captureImage());
+  }
+  return capture;
 }
 
 /** A view of the swatch, repainted through `watch`: the same canvas draws the new colour. */
@@ -129,12 +157,7 @@ async function watchChecks() {
     const canvas = element.querySelector('canvas');
     const redPng = await base64Of(await view.captureImage());
     provider.paint(await swatchPng('#0000ff'));
-    let repaintedPng = redPng;
-    for (let poll = 0; poll < MAX_POLLS && repaintedPng === redPng; poll += 1) {
-      await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-      await view.settled;
-      repaintedPng = await base64Of(await view.captureImage());
-    }
+    const repaintedPng = await repaintedCapture(view, redPng);
     return { redPng, repaintedPng, isSameCanvas: element.querySelector('canvas') === canvas };
   } finally {
     view.dispose();
@@ -156,9 +179,10 @@ async function freshBluePng(): Promise<string> {
 }
 
 export interface LoadCheckResults {
-  /** Workers the package started for a NoiseTexture2D. */
+  /** Workers the package started to rebuild an edited NoiseTexture2D. */
   workersStarted: number;
   noisePng: string;
+  rebuiltNoisePng: string;
   untexturedPng: string;
   redPng: string;
   repaintedPng: string;
