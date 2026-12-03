@@ -6,6 +6,9 @@ import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;
 
+/** A material as the block sees it: something that sends `dispose`. */
+const materialOf = () => new EventDispatcher<{ dispose: object }>();
+
 /** A WebGL 2 context of 24 binding points that records the uniform block calls and the words uploaded. */
 function contextOf(dropped: readonly string[] = []) {
   const uploads: number[][] = [];
@@ -57,7 +60,7 @@ function nodeIn(program: WebGLProgram, names: readonly string[], words: BlockWor
 describe('UniformBlockNode', () => {
   it('uploads its words once for every draw of one version, and again after a write', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const words = new BlockWords(1);
     const node = nodeIn(program, ['NodeBuffer_object_0'], words);
     const renderer = rendererOf(gl, material, program);
@@ -76,7 +79,7 @@ describe('UniformBlockNode', () => {
 
   it('allocates its buffer once, and uploads only the words a write filled', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const words = new BlockWords(2);
     const node = nodeIn(program, ['NodeBuffer_object_0'], words, 2);
     const renderer = rendererOf(gl, material, program);
@@ -94,7 +97,7 @@ describe('UniformBlockNode', () => {
 
   it("binds each of a program's blocks at its own point, from the top point down, once a program", () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0', 'NodeBuffer_object_12'], new BlockWords(1));
     const renderer = rendererOf(gl, material, program);
 
@@ -109,7 +112,7 @@ describe('UniformBlockNode', () => {
 
   it('binds a buffer to a point only when the point holds another', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const [first, second] = [new BlockWords(1), new BlockWords(1)];
     let words = first;
     const node = nodeIn(program, ['NodeBuffer_object_0'], null);
@@ -126,7 +129,7 @@ describe('UniformBlockNode', () => {
 
   it('makes, uploads and binds its buffer again after the context is restored', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
     const renderer = rendererOf(gl, material, program);
 
@@ -140,7 +143,7 @@ describe('UniformBlockNode', () => {
   it('deletes its buffer when the last material that binds it is disposed', () => {
     const gl = contextOf();
     const program = {} as WebGLProgram;
-    const [first, second] = [new EventDispatcher(), new EventDispatcher()];
+    const [first, second] = [materialOf(), materialOf()];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
 
     const [drawsFirst, drawsSecond] = [rendererOf(gl, first, program), rendererOf(gl, second, program)];
@@ -156,7 +159,7 @@ describe('UniformBlockNode', () => {
 
   it('binds nothing before the handler names its blocks in the program', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn({} as WebGLProgram, ['NodeBuffer_object_0'], new BlockWords(1));
 
     draw(node, rendererOf(gl, material, program), material);
@@ -166,7 +169,7 @@ describe('UniformBlockNode', () => {
 
   it('binds no point to a block the driver dropped', () => {
     const gl = contextOf(['NodeBuffer_object_0']);
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
 
     draw(node, rendererOf(gl, material, program), material);
@@ -176,7 +179,7 @@ describe('UniformBlockNode', () => {
 
   it('refuses words of another size than its block', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(2));
 
     expect(() => draw(node, rendererOf(gl, material, program), material)).toThrow(
@@ -201,7 +204,7 @@ describe('BlockWords', () => {
 describe('UniformBlockNode update', () => {
   it('runs its draw hook and binds nothing, so the nodes after it can still write', () => {
     const gl = contextOf();
-    const [material, program] = [new EventDispatcher(), {} as WebGLProgram];
+    const [material, program] = [materialOf(), {} as WebGLProgram];
     const node = nodeIn(program, ['NodeBuffer_object_0'], new BlockWords(1));
     const hook = vi.fn();
     node.beforeDraw = hook;
