@@ -49,10 +49,7 @@ describe('UniformBufferBlock', () => {
     const { data } = lightsBlock(64);
     const text = generatedFragmentShader(shown(data.element(1).members.get('flags') as Node));
     // Element 1 starts at slot 2, and flags is 16 bytes in: slot 3, lane x.
-    expect([
-      /(\w+) = nodeUniform\d+\[\s*3\s*\];[\s\S]*\1\.x/.test(text),
-      text.includes('texelFetch'),
-    ]).toEqual([true, false]);
+    expect([/nodeUniform\d+\[\s*3\s*\]\.x/.test(text), text.includes('texelFetch')]).toEqual([true, false]);
   });
 
   it('reads an element the stage computes at its first slot, two slots an element', () => {

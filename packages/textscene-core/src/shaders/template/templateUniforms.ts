@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { uniform } from 'three/tsl';
 import type { Node, NodeFrame, UniformNode } from 'three/webgpu';
-import { uniformView, type StructOf, type StructValue, type Value } from '../language/emitValue.js';
+import {
+  isArrayValue,
+  isStructValue,
+  uniformView,
+  type StructOf,
+  type StructValue,
+  type Value,
+} from '../language/emitValue.js';
 import type { StructMember } from '../language/shaderTree.js';
 import { initialValue, VECTORS } from './initialValue.js';
 import { TemplateBlock, type BlockMemberWriter } from './templateBlock.js';
@@ -146,11 +153,24 @@ export class TemplateUniforms {
     return block.value.members.get(name)!;
   }
 
+  /** The node that reads the block member `name`, or nothing when no block holds it. */
+  private memberRead(name: string): Node | undefined {
+    for (const block of this.blocks.values()) {
+      if (block.prefix && !name.startsWith(`${block.prefix}.`)) continue;
+      const path = block.prefix ? name.slice(block.prefix.length + 1) : name;
+      let value: Value | undefined = block.value;
+      for (const part of path.split('.'))
+        value = value && isStructValue(value) ? value.members.get(part) : undefined;
+      if (value && !isStructValue(value) && !isArrayValue(value)) return value;
+    }
+    return undefined;
+  }
+
   /** The uniform `name` of `type`, which a block member of that name shares once a stage declares it. */
   uniformOf(name: string, type: string): Node {
     const held = this.byName.get(name);
     if (held instanceof IntegerVectorUniform) return held.node;
-    if (held) return held as unknown as Node;
+    if (held) return this.memberRead(name) ?? (held as unknown as Node);
     const lanes = integerVectorLanes(type);
     if (lanes) {
       const vector = new IntegerVectorUniform(type, lanes);

@@ -508,7 +508,7 @@ describe('canvasShaderDraw lighting', () => {
 
     draw.writeRecords();
 
-    const itemLights = item.draw('quad').itemLights!.node.wordsOf(nodeFrameOf(draw.object))!;
+    const itemLights = item.draw('quad').itemLights!.node.wordsOf(nodeFrameOf(draw.object.children[0]!))!;
     expect([...itemLights.words]).toEqual(BITS.lights);
   });
 

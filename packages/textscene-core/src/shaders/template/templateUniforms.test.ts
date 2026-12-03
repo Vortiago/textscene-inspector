@@ -50,4 +50,11 @@ describe('TemplateUniforms', () => {
     const matrix = valueOf(uniformsOf('layout(set = 0) uniform B { mat2 m; } b;'), 'b.m') as THREE.Matrix2;
     expect(matrix.elements).toEqual([0, 0, 0, 0]);
   });
+
+  it("gives a block member's uniform as a node a stage builds, not as the member's writer", () => {
+    const uniforms = uniformsOf(
+      'struct D { vec2 viewport_size; };\nlayout(set = 0) uniform B { D data; } b;'
+    );
+    expect(uniforms.uniformOf('b.data.viewport_size', 'vec2')).toHaveProperty('isNode', true);
+  });
 });

@@ -1,7 +1,6 @@
 import type * as THREE from 'three';
 import { int } from 'three/tsl';
 import { Node, NodeUpdateType, UniformArrayNode, type NodeFrame } from 'three/webgpu';
-import { heldInVariable } from '../language/heldInVariable.js';
 import { perObject } from '../pipeline/perObject.js';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
@@ -126,15 +125,16 @@ export function bindBlocks(
   for (const block of blocks) block.bind(gl, context, program, frame);
 }
 
-/** An element held in a variable where first read, as three holds a texel (r187 TextureNode.js:683-753). */
+/** A slot node its reads share, which three loads into a constant once a scope, as it holds a texel. */
 class SlotRead extends Node {
   // Not `element`: the field would hide the `element` method a dynamic index of the slot calls.
   constructor(private readonly loaded: Node) {
     super('uvec4');
   }
 
+  // Not a variable: one made at setup sits where setup runs, before the loop that changes its index.
   override setup(): Node {
-    return heldInVariable(this.loaded);
+    return this.loaded;
   }
 }
 

@@ -34,7 +34,7 @@ export class TemplateBlock {
 
   /** An empty `prefix` names each member by its own name, as a uniform of the default block. */
   constructor(
-    prefix: string,
+    readonly prefix: string,
     readonly members: readonly StructMember[],
     private readonly structOf: (type: string) => StructNode | undefined
   ) {

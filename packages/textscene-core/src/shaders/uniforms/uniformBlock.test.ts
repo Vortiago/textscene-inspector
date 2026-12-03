@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { add, Break, Fn, If, Loop, float, int, uint, uintBitsToFloat, vec4 } from 'three/tsl';
+import { generatedProgram } from '../generatedShader.testkit.js';
 import { bindBlocks, BlockWords, UniformBlockNode } from './uniformBlock.js';
 
 const INVALID_INDEX = 0xffffffff;
@@ -176,5 +178,27 @@ describe('UniformBlockNode update', () => {
     node.update({ renderer: rendererOf(gl, material, program), material, renderId: ++renderId } as never);
 
     expect([hook.mock.calls.length, gl.bufferData.mock.calls.length]).toEqual([1, 0]);
+  });
+});
+
+describe('UniformBlockNode slot', () => {
+  it('loads a slot of a loop-changed index inside the loop, so each pass reads its own slot', () => {
+    const block = new UniformBlockNode(4);
+    const fragmentNode = Fn(() => {
+      const index = uint(0).toVar();
+      const total = float(0).toVar();
+      Loop(() => {
+        If(index.greaterThanEqual(uint(3)), () => Break());
+        const slot = block.slot(int(index)) as unknown as Record<'x' | 'y', never>;
+        total.addAssign(add(uintBitsToFloat(slot.x) as never, uintBitsToFloat(slot.y) as never) as never);
+        index.addAssign(uint(1));
+      });
+      return vec4(total);
+    })();
+
+    const { fragment } = generatedProgram({ fragmentNode });
+
+    const main = fragment.slice(fragment.indexOf('void main'));
+    expect(main.indexOf('nodeUniform0[')).toBeGreaterThan(main.indexOf('while'));
   });
 });
