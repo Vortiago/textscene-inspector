@@ -1,6 +1,3 @@
-/** GradientTexture1D property validation (`scene/resources/gradient_texture.cpp:57-59`). */
-
-// Registers Resource, so the inherited keys resolve when this module loads alone.
 import '../../resource/linterValidators.js';
 import { validatorRegistry } from '../../../linter/ValidatorRegistry.js';
 import { v } from '../../../linter/validators/index.js';
