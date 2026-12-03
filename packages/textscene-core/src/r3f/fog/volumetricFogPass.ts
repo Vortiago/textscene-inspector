@@ -370,7 +370,8 @@ export class VolumetricFogPass {
     const view = fogVolumeView(camera, inputs.fog, grid);
     const haveVolumesMoved = state.volumes.pack(inputs.volumes, camera, view);
     // After the pack, which finds the shaders that read TIME, and never skipped, so each draw records TIME.
-    const haveVolumesChanged = hasTimeMoved(renderer, state) || haveVolumesMoved;
+    const hasTimeMovedNow = hasTimeMoved(renderer, state);
+    const haveVolumesChanged = hasTimeMovedNow || haveVolumesMoved;
     const haveShadowsMoved = state.lights.readsShadowAtlas && state.casters.update(inputs.casters);
     const hasViewChanged = state.key.update(camera, this.viewport, inputs, shownLayers(renderer));
     const hasChanged = hasViewChanged || hasLightsChanged || haveVolumesChanged || haveShadowsMoved;
@@ -384,8 +385,8 @@ export class VolumetricFogPass {
     }
     this.copied = state;
     this.writeLookup(inputs);
-    // A shader that reads TIME asks for the next frame, which redraws if TIME moves.
-    return state.isSettling || state.volumes.usesTime;
+    // A paused clock holds TIME, so only a moving one asks for the next frame.
+    return state.isSettling || hasTimeMovedNow;
   }
 
   /** Drops `scene`'s volumes and histories. */

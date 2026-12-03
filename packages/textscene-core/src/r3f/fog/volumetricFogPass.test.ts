@@ -522,6 +522,29 @@ describe('VolumetricFogPass.prepare', () => {
     expect(renderer.take().lightDraws).toEqual([]);
   });
 
+  it('asks for no frame while TIME stands still under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(false);
+  });
+
+  it('asks for the next frame while TIME moves under a fog shader that reads it', () => {
+    const renderer = new RecordingRenderer();
+    const pass = new VolumetricFogPass();
+    const scene = new THREE.Scene();
+    const view = camera();
+    const fog = { ...inputs(), volumes: [timedFogVolume()] };
+    settle(pass, renderer, scene, view, fog);
+
+    canvasShaderTime(renderer.asWebGL).time += 0.5;
+    expect(pass.prepare(renderer.asWebGL, scene, view, fog)).toBe(true);
+  });
+
   it("runs each FogVolume's fog shader into the maps before the light pass reads them", () => {
     const added = vi.mocked(FogDensityMaps.prototype.add);
     const renderer = new RecordingRenderer();
