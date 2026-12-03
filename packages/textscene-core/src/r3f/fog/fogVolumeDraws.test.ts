@@ -115,6 +115,15 @@ describe('FogVolumeDraws.pack', () => {
     expect(draws.pack([changing], camera(), FRAME)).toBe(true);
   });
 
+  it("answers that a draw changed when the same shader's parameters take new values", () => {
+    const draws = new FogVolumeDraws();
+    const changing = volume([0, 1, -5]);
+    changing.fogValues = {};
+    draws.pack([changing], camera(), FRAME);
+    changing.fogValues = {};
+    expect(draws.pack([changing], camera(), FRAME)).toBe(true);
+  });
+
   it('notes a shader that reads TIME, which redraws every frame', () => {
     const draws = new FogVolumeDraws();
     draws.pack([volume([0, 1, -5], FogVolumeShape.BOX, fogShader(true))], camera(), FRAME);

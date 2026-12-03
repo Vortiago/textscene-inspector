@@ -48,7 +48,7 @@ export function FogVolume({ node, children }: NodeComponentProps) {
   const material = useNodeResource(properties.material, FOG_VOLUME_MATERIAL);
   useVisualShaderNotRunLog(material.value);
   const shader = useMemo(() => shaderOf(material), [material]);
-  const [fog, textureSlots] = useFogShader(shader);
+  const [applied, textureSlots] = useFogShader(shader);
   const animatedSize = useAnimatedValue<Vector3>('size', (v) => ({
     x: v[0] ?? 0,
     y: v[1] ?? 0,
@@ -65,7 +65,12 @@ export function FogVolume({ node, children }: NodeComponentProps) {
   return (
     <Node3D node={node}>
       <NodeAabb aabb={aabb} />
-      <FogVolumeElement size={[size.x, size.y, size.z]} shape={properties.shape} fog={fog} />
+      <FogVolumeElement
+        size={[size.x, size.y, size.z]}
+        shape={properties.shape}
+        fog={applied?.fog ?? null}
+        fogValues={applied}
+      />
       {textureSlots}
       <PluginGizmo drawnFor="every-node">
         <FogVolumeGizmo size={size} shape={properties.shape} />

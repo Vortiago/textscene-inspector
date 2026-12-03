@@ -19,9 +19,10 @@ export interface FogVolumeView extends FogVolumeFrame {
   nearCornerDistance: number;
 }
 
-/** One volume's dispatch, and the fog shader it runs. */
+/** One volume's dispatch, and the fog shader it runs with the values its parameters took. */
 export interface FogVolumeDraw {
   fog: TranspiledFog;
+  values: object | null;
   readonly dispatch: FogVolumeDispatch;
 }
 
@@ -57,25 +58,27 @@ export class FogVolumeDraws extends RowBuffer {
   pack(volumes: readonly FogVolumeObject[], camera: THREE.Camera, view: FogVolumeView): boolean {
     cameraFrustum(camera, frustum);
     this.begin();
-    let hasShaderChanged = false;
+    let hasFogChanged = false;
     let count = 0;
     this.usesTime = false;
     for (const volume of volumes) {
       if (!volume.fog || !visibleInTree(volume)) continue;
       const draw = this.slotAt(count, volume.fog);
       if (!writeDispatch(volume, camera, view, draw.dispatch)) continue;
-      if (this.draws[count] !== draw || draw.fog !== volume.fog) hasShaderChanged = true;
+      if (this.draws[count] !== draw || draw.fog !== volume.fog || draw.values !== volume.fogValues)
+        hasFogChanged = true;
       draw.fog = volume.fog;
+      draw.values = volume.fogValues;
       this.draws[count++] = draw;
       this.usesTime ||= volume.fog.usesTime;
       this.append(rowOf(draw.dispatch));
     }
     this.draws.length = count;
-    return this.finish() || hasShaderChanged;
+    return this.finish() || hasFogChanged;
   }
 
   private slotAt(index: number, fog: TranspiledFog): FogVolumeDraw {
-    this.slots[index] ??= { fog, dispatch: emptyDispatch() };
+    this.slots[index] ??= { fog, values: null, dispatch: emptyDispatch() };
     return this.slots[index];
   }
 }

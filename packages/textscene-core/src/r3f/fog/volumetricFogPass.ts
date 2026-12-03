@@ -352,8 +352,9 @@ export class VolumetricFogPass {
     const hasLightsChanged = state.lights.pack(inputs.lights, camera);
     if (hasLightsChanged) this.lights.invalidate(state.lights);
     const view = fogVolumeView(camera, inputs.fog, grid);
-    const haveVolumesChanged =
-      state.volumes.pack(inputs.volumes, camera, view) || hasTimeMoved(renderer, state);
+    const haveVolumesMoved = state.volumes.pack(inputs.volumes, camera, view);
+    // After the pack, which finds the shaders that read TIME, and never skipped, so each draw records TIME.
+    const haveVolumesChanged = hasTimeMoved(renderer, state) || haveVolumesMoved;
     const haveShadowsMoved = state.lights.readsShadowAtlas && state.casters.update(inputs.casters);
     const hasViewChanged = state.key.update(camera, this.viewport, inputs, shownLayers(renderer));
     const hasChanged = hasViewChanged || hasLightsChanged || haveVolumesChanged || haveShadowsMoved;
@@ -540,7 +541,7 @@ export class VolumetricFogPass {
     for (const { fog: shader, dispatch } of state.volumes.draws)
       this.densityMaps.add(renderer, shader, scene, dispatch);
     this.lightMaterial.uniforms['fogDensityMaps']!.value = this.densityMaps.texture;
-    this.lightMaterial.uniforms['fogDensityLayersAcross']!.value = this.densityMaps.layout.layersAcross;
+    this.lightMaterial.uniforms['fogDensityLayersAcross']!.value = this.densityMaps.layersAcross;
   }
 
   /** Binds the atlases the rows' shadows read, and answers them. An atlas no row reads is null. */

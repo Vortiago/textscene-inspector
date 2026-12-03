@@ -57,7 +57,8 @@ export class FogDensityMaps {
   private readonly copied = new THREE.Box2();
   private readonly size = new THREE.Vector3();
   private readonly dispatch = new THREE.Vector3();
-  private layersAcross = 1;
+  /** Written only by `resize`. */
+  private across = 1;
 
   constructor() {
     this.current = wordTarget(1, 1);
@@ -69,9 +70,9 @@ export class FogDensityMaps {
     return this.current.texture;
   }
 
-  /** The froxels of a layer, and the layers in an atlas row. */
-  get layout(): { readonly size: THREE.Vector3; readonly layersAcross: number } {
-    return { size: this.size, layersAcross: this.layersAcross };
+  /** The layers in an atlas row. */
+  get layersAcross(): number {
+    return this.across;
   }
 
   /** Empties the maps for a frame over a grid of `size` froxels. */
@@ -94,8 +95,8 @@ export class FogDensityMaps {
     const dispatch = roundedUpToGroups(this.dispatch.copy(volume.kernel), fog.groupSize);
     setPassUniform(draw, COMPUTE_DISPATCH, dispatch);
     setPassUniform(draw, COMPUTE_IMAGE_SIZE, this.size);
-    setPassUniform(draw, COMPUTE_LAYERS_ACROSS, this.layersAcross);
-    const tiles = dispatchTiles(this.size, this.layersAcross, volume.push.corner, dispatch);
+    setPassUniform(draw, COMPUTE_LAYERS_ACROSS, this.across);
+    const tiles = dispatchTiles(this.size, this.across, volume.push.corner, dispatch);
     if (tiles.length === 0) return;
     draw.textures.get(COMPUTE_BEFORE)!.value = this.current.texture;
     this.drawTiles(renderer, draw.mesh, tiles);
@@ -141,9 +142,9 @@ export class FogDensityMaps {
   private resize(size: THREE.Vector3): void {
     if (this.size.equals(size)) return;
     this.size.copy(size);
-    this.layersAcross = Math.ceil(Math.sqrt(size.z));
-    const width = size.x * this.layersAcross;
-    const height = size.y * Math.ceil(size.z / this.layersAcross);
+    this.across = Math.ceil(Math.sqrt(size.z));
+    const width = size.x * this.across;
+    const height = size.y * Math.ceil(size.z / this.across);
     this.current.setSize(width, height);
     this.next.setSize(width, height);
   }

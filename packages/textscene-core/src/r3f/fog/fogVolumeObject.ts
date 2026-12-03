@@ -17,6 +17,8 @@ export class FogVolumeObject extends THREE.Object3D {
   shape: EnumValue<typeof FogVolumeShape> | number = FOG_VOLUME_DEFAULT_SHAPE;
   /** Null while the shader loads, or for a fog shader the previewer does not run: the volume adds nothing. */
   fog: TranspiledFog | null = null;
+  /** The values `fog`'s parameters took. A new object redraws the fog with the same `fog`. */
+  fogValues: object | null = null;
 }
 
 export function isFogVolume(object: THREE.Object3D): object is FogVolumeObject {

@@ -10,6 +10,7 @@ import {
 } from '../../../r3f/shaderTranslator/useShaderTranslator';
 import { DEFAULT_FOG_SHADER } from '../../../shaders/fog/fogShaders';
 import type { TranspiledFog } from '../../../shaders/fog/transpileFog';
+import type { SamplerValue } from '../../../shaders/uniforms/samplerUniform';
 
 const loadFogShader = memoisedImport(() => import('../../../r3f/fogShader/fogShader'));
 
@@ -47,8 +48,15 @@ function compiledFog(translator: ShaderTranslator<FogShaderModule>, shader: Shad
   };
 }
 
+/** A density pass with the values its parameters took. A new object marks new values on the same pass. */
+export interface AppliedFog {
+  readonly fog: TranspiledFog;
+  readonly shader: ShaderText;
+  readonly textures: Readonly<Record<string, SamplerValue>>;
+}
+
 /** The density pass `shader` runs, and the texture slots the caller renders. Null while anything loads. */
-export function useFogShader(shader: ShaderText | null): [TranspiledFog | null, ReactNode] {
+export function useFogShader(shader: ShaderText | null): [AppliedFog | null, ReactNode] {
   const translator = useShaderTranslator(loadFogShader, shader?.code ?? null, LOAD_FAILURE);
   const compiled = useMemo(
     () => (translator && shader ? compiledFog(translator, shader) : null),
@@ -67,13 +75,13 @@ export function useFogShader(shader: ShaderText | null): [TranspiledFog | null, 
     )
   );
   const job = useMemo(
-    () =>
+    (): AppliedFog | null =>
       fog && compiled && slotStates.outcome !== 'arriving'
         ? { fog, shader: compiled.shader, textures }
         : null,
     [fog, compiled, slotStates.outcome, textures]
   );
-  const [applied, setApplied] = useState<typeof job>(null);
+  const [applied, setApplied] = useState<AppliedFog | null>(null);
   useEffect(() => {
     if (!job) return;
     module!.setParameterValues(job.fog.parameters, {
@@ -84,5 +92,5 @@ export function useFogShader(shader: ShaderText | null): [TranspiledFog | null, 
   }, [module, job]);
   const isApplied = job !== null && applied === job;
   usePendingWhile(job !== null && !isApplied);
-  return [isApplied ? job.fog : null, textureSlots];
+  return [isApplied ? job : null, textureSlots];
 }
