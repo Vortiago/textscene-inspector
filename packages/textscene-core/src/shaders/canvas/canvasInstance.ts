@@ -61,7 +61,7 @@ export function writeLightsOf({ words }: InstanceRecord, { lights }: CanvasItemD
 }
 
 /** `_update_transform_2d_to_mat2x3` (`renderer_canvas_render_rd.cpp:76`): the axes, then the origin. */
-export function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
+function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
   return [a, b, c, d, tx, ty];
 }
 

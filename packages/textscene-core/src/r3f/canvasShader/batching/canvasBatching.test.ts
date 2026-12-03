@@ -5,7 +5,8 @@ import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from '../../../shade
 import { transpileCanvasItem } from '../../../shaders/canvas/transpileCanvas';
 import { quadBatchGeometry } from '../../../shaders/canvas/canvasRect';
 import { WHITE } from '../../../shaders/canvas/canvasInstance';
-import { joinBatches, prepareBatches, restoreBatches } from './canvasBatching';
+import { createCanvasFrameSteps, runCanvasFrame } from '../../world2D/canvasFrameSequence';
+import { joinBatches } from './canvasBatching';
 import type { BatchMember } from './batchMember';
 
 const sprite = new THREE.DataTexture(new Uint8Array(4), 1, 1);
@@ -24,15 +25,16 @@ function fakeRenderer() {
   } as unknown as THREE.WebGLRenderer;
   /** One canvas frame: three lists the objects with their geometry now, then sorts the list. */
   const render = (objects: THREE.Mesh[]) => {
-    prepareBatches();
-    const drawn = gl.renderLists.get(new THREE.Scene(), 0) as unknown as typeof list;
-    drawn.transparent = objects.map((object) => ({
-      object,
-      geometry: object.geometry,
-      material: object.material as THREE.Material,
-    }));
-    drawn.sort();
-    restoreBatches();
+    const scene = new THREE.Scene();
+    const drawn = gl.renderLists.get(scene, 0) as unknown as typeof list;
+    runCanvasFrame(createCanvasFrameSteps(), scene, () => {
+      drawn.transparent = objects.map((object) => ({
+        object,
+        geometry: object.geometry,
+        material: object.material as THREE.Material,
+      }));
+      drawn.sort();
+    });
     return drawn.transparent;
   };
   return { gl, render };

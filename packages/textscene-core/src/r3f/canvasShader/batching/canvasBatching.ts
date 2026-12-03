@@ -44,7 +44,7 @@ export function joinBatches(gl: THREE.WebGLRenderer, member: BatchMember): () =>
 }
 
 /** Hands each batch to its first member: three uploads only a listed geometry (WebGLRenderer.js:1929). */
-export function prepareBatches(): void {
+function prepareBatches(): void {
   framesDrawing++;
   for (const [first, batch] of batches) {
     batch.copyRecords();
@@ -56,7 +56,7 @@ export function prepareBatches(): void {
 }
 
 /** Gives each first member its own geometry back once the outer frame has drawn, and drops unused batches. */
-export function restoreBatches(): void {
+function restoreBatches(): void {
   if (--framesDrawing > 0) return;
   for (const [member, geometry] of ownGeometries) member.geometry = geometry;
   ownGeometries.clear();
