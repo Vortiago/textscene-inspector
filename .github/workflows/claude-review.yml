@@ -76,13 +76,42 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      # The owner asked for a review of the code they saw, so a fork push after the comment
+      # stops the run: it could swap in text written to steer Claude. Comment again to review it.
+      - name: Check that the fork has no push after the request
+        if: github.event_name == 'issue_comment'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          pr=$(gh api "repos/$REPOSITORY/pulls/$PR_NUMBER")
+          [ "$(jq -r .head.repo.full_name <<< "$pr")" != "$REPOSITORY" ] || exit 0
+          pushed_at=$(jq -r .head.repo.pushed_at <<< "$pr")
+          commented_at=$(jq -r .comment.created_at "$GITHUB_EVENT_PATH")
+          # A deleted fork's push time is null, so `date` fails and stops the run.
+          pushed=$(date -d "$pushed_at" +%s)
+          commented=$(date -d "$commented_at" +%s)
+          # -ge: both times have whole seconds, so a push in the comment's second counts as after.
+          if [ "$pushed" -ge "$commented" ]; then
+            echo "::error::The fork has a push after the /claude-review comment. Comment again to review the new code."
+            exit 1
+          fi
+          echo "CHECKED_SHA=$(jq -r .head.sha <<< "$pr")" >> "$GITHUB_ENV"
+
       # A branch, not a checkout: Claude reads a fork's code as git objects, and no step runs
       # it. The repository is public, so the fetch needs no token.
       - name: Fetch the pull request
-        run: git fetch --no-tags origin "pull/$PR_NUMBER/head:pr-$PR_NUMBER"
+        run: |
+          git fetch --no-tags origin "pull/$PR_NUMBER/head:pr-$PR_NUMBER"
+          # A push between the check and this fetch would bring in code the check never saw.
+          fetched=$(git rev-parse "pr-$PR_NUMBER")
+          if [ -n "${CHECKED_SHA:-}" ] && [ "$fetched" != "$CHECKED_SHA" ]; then
+            echo "::error::The pull request head is $fetched, not the checked $CHECKED_SHA. Comment again to review the new code."
+            exit 1
+          fi
 
       - id: claude
-        uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
+        uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           prompt: '/code-review high --comment ${{ github.repository }}/pull/${{ env.PR_NUMBER }}'
