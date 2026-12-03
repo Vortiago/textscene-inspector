@@ -26,7 +26,8 @@ ended at its 30 s load deadline (#2075).
 `dist/webview/webview.js`. A preview closed during its load then holds at most two places.
 
 `pnpm check:bundle-size` fails when the build writes a script beside `webview.js`, and when the
-script is over its gzipped budget (`scripts/check-bundle-size/webviewBudget.mjs`).
+script is over its gzipped budget. `scripts/check-bundle-size/webviewBudget.mjs` holds the check, and
+`scripts/check-bundle-size/budgets.mjs` holds the budget.
 
 ### Size budgets
 

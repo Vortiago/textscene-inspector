@@ -6,6 +6,10 @@ on:
     workflows: [CI]
     types: [completed]
 
+# Runs for one branch queue, so an older run never overwrites a newer comment or posts a second one.
+concurrency:
+  group: bundle-size-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+
 permissions:
   actions: read
   contents: read
@@ -68,9 +72,11 @@ jobs:
         run: |
           runs="repos/$REPOSITORY/actions/workflows/bundle-size-base.yml/runs"
           pick='.workflow_runs[] | "\(.id) \(.head_sha)"'
+          # A failed lookup leaves fewer candidates, and the comment then says no base measure was found.
           candidates=$(
-            gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=completed --jq "$pick"
-            gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed -F per_page=5 --jq "$pick"
+            gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=completed --jq "$pick" || true
+            gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed -F per_page=5 --jq "$pick" \
+              || true
           )
           while read -r id sha; do
             [ -n "$id" ] || continue

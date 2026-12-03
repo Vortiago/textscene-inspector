@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 /** The first line of the comment, which the workflow searches for to update it in place. */
 const BUNDLE_SIZE_COMMENT_MARKER = '<!-- bundle-size -->';
 
-const TITLES = {
+export const TITLES = {
   webview: 'VS Code webview script',
   webPublicFirstPaint: 'Web previewer first paint, public edition',
 };
@@ -26,12 +26,11 @@ const signed = (n) => (n > 0 ? `+${bytes(n)}` : bytes(n));
  * @returns {string} the comment body
  */
 export function bundleSizeComment(head, base, baseRef) {
-  // Known names only: a fork's run writes the measures, and a name becomes comment text.
-  const names = Object.keys(TITLES).filter(
-    (name) => Number.isInteger(head?.sizes?.[name]) && Number.isInteger(head?.budgets?.[name])
-  );
-  const grows = base !== null && names.some((name) => head.sizes[name] > (base.sizes[name] ?? Infinity));
-  const raised = base !== null && names.some((name) => isRaised(head.budgets[name], base.budgets[name]));
+  // Known names only: a name becomes comment text.
+  const measured = Object.keys(TITLES).filter((name) => isMeasured(head, name));
+  const grows = base !== null && measured.some((name) => head.sizes[name] > (base.sizes[name] ?? Infinity));
+  const raised =
+    base !== null && measured.some((name) => head.budgets[name] > (base.budgets[name] ?? Infinity));
   return [
     BUNDLE_SIZE_COMMENT_MARKER,
     '## Bundle size',
@@ -42,20 +41,33 @@ export function bundleSizeComment(head, base, baseRef) {
     '',
     '| Bundle | Base | This pull request | Change | Budget | Headroom |',
     '| --- | ---: | ---: | ---: | ---: | ---: |',
-    ...names.map((name) => row(name, head, base)),
+    ...Object.keys(TITLES).map((name) =>
+      measured.includes(name) ? row(name, head, base) : unmeasuredRow(name, base)
+    ),
     ...(grows
       ? ['', 'A pull request that adds bytes says in its description what it tried to remove them.']
       : []),
     ...(raised
-      ? ['', 'This pull request changes a size budget. Only the repository owner raises a budget (ADR-0090).']
+      ? ['', 'This pull request raises a size budget. Only the repository owner raises a budget (ADR-0090).']
       : []),
     '',
   ].join('\n');
 }
 
-/** A base with no budget for the bundle has nothing to raise. */
-function isRaised(budget, baseBudget) {
-  return baseBudget !== undefined && budget !== baseBudget;
+/** A fork's run writes the measures, so only whole numbers count as measured. */
+function isMeasured(head, name) {
+  return Number.isInteger(head?.sizes?.[name]) && Number.isInteger(head?.budgets?.[name]);
+}
+
+/** A build that stopped before a bundle has no measure of it, which the table says, not hides. */
+function unmeasuredRow(name, base) {
+  const baseSize = base?.sizes[name];
+  const cells = [
+    TITLES[name],
+    baseSize === undefined ? 'none' : bytes(baseSize),
+    ...Array(4).fill('not measured'),
+  ];
+  return `| ${cells.join(' | ')} |`;
 }
 
 function row(name, head, base) {
