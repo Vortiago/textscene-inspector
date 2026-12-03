@@ -1,9 +1,7 @@
 /**
- * What the GPU simulation reads of a GPUParticles3D and of its ParticleProcessMaterial. Every
- * default is the node constructor's (`gpu_particles_3d.cpp:878-904`), set by the parse.
+ * What the GPU simulation reads of a GPUParticles3D. Every default is the node constructor's
+ * (`gpu_particles_3d.cpp:878-904`), set by the parse.
  */
-
-import type { ProcessMaterial } from '../../../resources/materials/particleprocessmaterial';
 
 export interface GpuEmitter {
   emitting: boolean;
@@ -25,5 +23,3 @@ export interface GpuEmitter {
   /** `interp_to_end`, which a shader reads as `INTERPOLATE_TO_END`. */
   interpToEnd: number;
 }
-
-export type GpuMaterial = ProcessMaterial;

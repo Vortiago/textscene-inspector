@@ -1,90 +1,123 @@
-/**
- * The particles of a GPUParticles3D: the pose the GPU steps reach (`settle.ts`), copied into the
- * draw order and the alignment of the node (`instanceCopy.ts`), drawn once for each draw pass,
- * under the node, as the server draws the passes over one particle buffer. With `trail_enabled` and
- * bind poses, each particle draws one section for each pose (`ParticleMesh.tsx`).
- */
-
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useThree } from '@react-three/fiber';
 import type { Transform3D } from '../../../../godot/math/transform3d';
-import type { GpuMaterial } from '../../../shared/gpuparticles/emitter';
-import { copyInstances, readsCamera } from '../../../shared/gpuparticles/instanceCopy';
+import { memoisedImport } from '../../../../resources/memoisedImport';
+import { usePendingWhile } from '../../../../resources/usePendingWhile';
+import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
+import { useShaderTextures } from '../../../../r3f/shaderTextures/shaderTextures';
+import { canvasShaderTime } from '../../../../r3f/shaderTime/canvasShaderTime';
 import {
-  gpuSettleSeconds,
-  settleGpuParticles,
-  type SettledGpuParticles,
-} from '../../../shared/gpuparticles/settle';
-import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
-import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
+  useShaderRefusalWarning,
+  useShaderTranslator,
+} from '../../../../r3f/shaderTranslator/useShaderTranslator';
+import { warnOnce } from '../../../../utils/warnOnce';
+import { ParticleDraws } from './ParticleDraws';
+import type { ProcessMaterialSource } from './processMaterial';
+import { processShaderText } from './processShaderText';
+import { useParticleTrailPoses } from './useTrailBindPoses';
 import type { GPUParticles3DProperties } from './types';
-import { useTrailBindPoses } from './useTrailBindPoses';
+
+const loadParticlesShader = memoisedImport(() => import('../../../../r3f/particlesShader/particlesShader'));
+
+const LOAD_FAILURE =
+  '[material] The previewer could not load its particles shader translator, and draws no particle. Reload to try again.';
+
+const TOO_MANY_PARTICLES =
+  "[GPUParticles3D] The particles of this shader need a texture larger than the GPU's largest, so the previewer draws none.";
+
+/** A settle's pose or its failure, for the inputs it ran on. */
+type SettledJob = { readonly job: object } & (
+  { readonly settled: SettledGpuParticles } | { readonly failure: unknown }
+);
 
 interface ParticleEmitterProps {
   properties: GPUParticles3DProperties;
-  material: GpuMaterial;
+  process: ProcessMaterialSource;
   emissionTransform: Transform3D;
 }
 
-export function ParticleEmitter({ properties, material, emissionTransform }: ParticleEmitterProps) {
-  const { emitter, drawPasses, trailEnabled, trailLifetime, drawSkin } = properties;
-  const poses = useTrailBindPoses(drawSkin, drawPasses);
-  // A trail needs more than one bind pose, as `particles_storage.cpp:645-647` counts sections.
-  const bindPoses = trailEnabled && poses && poses.length > 1 ? poses : undefined;
-  const sections = bindPoses?.length;
-  const settled = useMemo(
+export function ParticleEmitter({ properties, process, emissionTransform }: ParticleEmitterProps) {
+  const gl = useThree((state) => state.gl);
+  const shader = useMemo(() => processShaderText(process), [process]);
+  // A generated text calls no decoder of the project.
+  const fileCode = 'shader' in process ? shader.code : null;
+  const translator = useShaderTranslator(loadParticlesShader, fileCode, LOAD_FAILURE);
+  const module = translator?.module ?? null;
+  const compile = useMemo(
     () =>
-      settleGpuParticles(
-        {
-          emitter,
-          material,
-          emissionTransform,
-          trail: sections === undefined ? undefined : { sections, lifetime: trailLifetime },
-        },
-        gpuSettleSeconds(emitter)
-      ),
-    [emitter, material, emissionTransform, sections, trailLifetime]
-  );
-  return (
-    <ParticleDraws
-      properties={properties}
-      settled={settled}
-      emissionTransform={emissionTransform}
-      bindPoses={bindPoses}
-    />
-  );
-}
-
-interface ParticleDrawsProps {
-  properties: GPUParticles3DProperties;
-  settled: SettledGpuParticles;
-  emissionTransform: Transform3D;
-  bindPoses?: readonly Transform3D[];
-}
-
-/** The draw passes over the settled particles, as the copy stage orders and aligns them. */
-export function ParticleDraws({ properties, settled, emissionTransform, bindPoses }: ParticleDrawsProps) {
-  const { emitter, drawPasses, drawOrder, transformAlign } = properties;
-  const view = useCameraAxes(readsCamera(drawOrder, transformAlign));
-  const buffer = useMemo(
-    () =>
-      copyInstances(settled, {
-        amount: emitter.amount,
-        drawOrder,
-        transformAlign,
-        localCoords: emitter.localCoords,
-        emissionTransform,
-        view,
-        bindPoses,
+      translator &&
+      translator.module.compileParticles(shader.code, {
+        ...translator.options,
+        file: shader.file,
+        sampling: translator.sampling,
       }),
-    [settled, emitter, drawOrder, transformAlign, emissionTransform, view, bindPoses]
+    [translator, shader]
   );
-  // No live particle draws no pass: Godot draws an instance for none.
-  if (buffer.length === 0) return null;
+  const compiled = compile && 'particles' in compile ? compile : null;
+  const particles = compiled?.particles ?? null;
+  useEffect(() => (particles ? () => module!.disposeParticles(particles) : undefined), [module, particles]);
+  useShaderRefusalWarning(shader, compile && !('particles' in compile) ? module!.refusalOf(compile) : null);
+
+  const samplers = compiled?.samplers ?? null;
+  const [textures, textureSlots, slotStates] = useShaderTextures(
+    useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader])
+  );
+  const { emitter, trailLifetime } = properties;
+  const bindPoses = useParticleTrailPoses(properties);
+  const sections = bindPoses?.length;
+  const trail = useMemo(
+    () => (sections === undefined ? null : { sections, lifetime: trailLifetime }),
+    [sections, trailLifetime]
+  );
+  const isWaiting = slotStates.outcome === 'arriving';
+  const isTooLarge =
+    particles !== null && !module!.fitsRenderer(gl, particles, emitter.amount * (sections ?? 1));
+  useEffect(() => {
+    if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
+  }, [shader, isTooLarge]);
+  const job = useMemo(
+    () =>
+      particles && !isWaiting && !isTooLarge
+        ? { particles, textures, emitter, emissionTransform, trail }
+        : null,
+    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform, trail]
+  );
+  const [done, setDone] = useState<SettledJob | null>(null);
+  useEffect(() => {
+    if (!job) return undefined;
+    module!.setParameterValues(job.particles.parameters, {
+      ...module!.parameterVariants(shader.parameters),
+      ...job.textures,
+    });
+    const input = {
+      emitter: job.emitter,
+      emissionTransform: job.emissionTransform,
+      time: canvasShaderTime(gl).time,
+      trail: job.trail,
+    };
+    const controller = new AbortController();
+    module!
+      .settleShaderParticles(gl, job.particles, input, controller.signal)
+      .then((settled) => settled && setDone({ job, settled }))
+      .catch((failure: unknown) => controller.signal.aborted || setDone({ job, failure }));
+    return () => controller.abort();
+  }, [module, gl, shader, job]);
+  usePendingWhile(job !== null && done?.job !== job);
+  if (done && 'failure' in done) throw done.failure;
+  // The last pose stays while textures arrive, and goes once the inputs settle nothing.
+  const settled = job !== null || isWaiting ? (done?.settled ?? null) : null;
+
   return (
     <>
-      {drawPasses.map((mesh, pass) => (
-        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} />
-      ))}
+      {settled && (
+        <ParticleDraws
+          properties={properties}
+          settled={settled}
+          emissionTransform={emissionTransform}
+          bindPoses={bindPoses}
+        />
+      )}
+      {textureSlots}
     </>
   );
 }

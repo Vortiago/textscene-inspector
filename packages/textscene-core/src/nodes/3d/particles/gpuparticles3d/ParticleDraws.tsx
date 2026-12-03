@@ -1,0 +1,42 @@
+import { useMemo } from 'react';
+import type { Transform3D } from '../../../../godot/math/transform3d';
+import { copyInstances, readsCamera } from '../../../shared/gpuparticles/instanceCopy';
+import type { SettledGpuParticles } from '../../../shared/gpuparticles/settle';
+import { ParticleMesh } from '../../../shared/particles3d/ParticleMesh';
+import { useCameraAxes } from '../../../shared/particles3d/useCameraAxes';
+import type { GPUParticles3DProperties } from './types';
+
+interface ParticleDrawsProps {
+  properties: GPUParticles3DProperties;
+  settled: SettledGpuParticles;
+  emissionTransform: Transform3D;
+  bindPoses?: readonly Transform3D[];
+}
+
+/** The draw passes over the settled particles, as the copy stage orders and aligns them. */
+export function ParticleDraws({ properties, settled, emissionTransform, bindPoses }: ParticleDrawsProps) {
+  const { emitter, drawPasses, drawOrder, transformAlign } = properties;
+  const view = useCameraAxes(readsCamera(drawOrder, transformAlign));
+  const buffer = useMemo(
+    () =>
+      copyInstances(settled, {
+        amount: emitter.amount,
+        drawOrder,
+        transformAlign,
+        localCoords: emitter.localCoords,
+        emissionTransform,
+        view,
+        bindPoses,
+      }),
+    [settled, emitter, drawOrder, transformAlign, emissionTransform, view, bindPoses]
+  );
+  // No live particle draws no pass: Godot draws an instance for none.
+  if (buffer.length === 0) return null;
+  return (
+    <>
+      {drawPasses.map((mesh, pass) => (
+        <ParticleMesh key={pass} mesh={mesh} buffer={buffer} sections={bindPoses?.length} />
+      ))}
+    </>
+  );
+}
