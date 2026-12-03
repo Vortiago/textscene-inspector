@@ -214,7 +214,7 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
         animation,
         isPlaying: false,
         playhead: 0,
-        // Godot reprocesses nothing on a kept stop (:797), so a second one keeps the first one's pose.
+        // A second kept stop holds the first one's pose (animation_player.cpp:797).
         keptPose: isPoseKept ? (keptPose ?? positionOf(target)) : null,
         speed: isPoseKept ? speed : 1,
         hasCurrent: false,
