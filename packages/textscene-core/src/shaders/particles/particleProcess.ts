@@ -16,7 +16,7 @@ import type { TranspiledParticles } from './transpileParticles.js';
 import { setParameterValues } from '../uniforms/materialParameters.js';
 import type { ParameterValue } from '../uniforms/transpiledUniform.js';
 import { capturedEmissions, sourceBufferWords, type CapturedEmission } from './particleEmissions.js';
-import type { ParticleEmissions } from './particleEmissions.js';
+import { NO_EMISSIONS, type ParticleEmissions } from './particleEmissions.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
 export type ParticleFrame = {
@@ -53,6 +53,13 @@ export interface ProcessInputs {
   readonly sourceEmissions: ParticleEmissions;
   readonly parameters: Readonly<Record<string, ParameterValue>>;
 }
+
+/** A process that collides with nothing, takes no emissions and keeps its shader's parameter values. */
+const NO_INPUTS: ProcessInputs = {
+  collisionTextures: { textures3D: [], heightfield: null },
+  sourceEmissions: NO_EMISSIONS,
+  parameters: {},
+};
 
 /** The push constants of one dispatch, apart from the trail's (`particles_storage.cpp:1125-1153`). */
 export interface ParticlePush {
@@ -93,7 +100,7 @@ export class ParticleProcess {
     private readonly particles: TranspiledParticles,
     private readonly amount: number,
     private readonly sections: number,
-    private readonly inputs: ProcessInputs
+    private readonly inputs: ProcessInputs = NO_INPUTS
   ) {
     this.element = particles.element;
     const rows = particleRows(this.element, amount * sections);
