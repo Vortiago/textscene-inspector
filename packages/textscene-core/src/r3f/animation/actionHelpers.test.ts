@@ -1,7 +1,14 @@
 /** startAction and seekAction re-apply weight and timeScale on every play(), and clipTimeOf reads the time a loop samples. */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { clipTimeOf, startAction, seekAction, startForwardPass, switchLoopForward } from './actionHelpers';
+import {
+  clipTimeOf,
+  isMovingBack,
+  startAction,
+  seekAction,
+  startForwardPass,
+  switchLoopForward,
+} from './actionHelpers';
 
 function makeAction(weight = 1, timeScale = 1): THREE.AnimationAction {
   const target = new THREE.Object3D();
@@ -134,6 +141,17 @@ describe('startForwardPass', () => {
   });
 });
 
+describe('startAction backwards on a LoopPingPong', () => {
+  it('samples its first step at the time it runs back to', () => {
+    const action = makeAction();
+    action.setLoop(THREE.LoopPingPong, Infinity);
+    action.time = 0.8;
+    startAction(action, { timeScale: -1 });
+    action.getMixer().update(0.1);
+    expect((action.getMixer().getRoot() as THREE.Object3D).position.x).toBeCloseTo(0.7);
+  });
+});
+
 describe('seekAction on the return pass of a LoopPingPong', () => {
   it('samples the seek at the time asked for', () => {
     const { action, mixer, target } = playLooping(THREE.LoopPingPong);
@@ -187,5 +205,15 @@ describe('switchLoopForward', () => {
     action.time = 0.4;
     switchLoopForward(action, asLoop(THREE.LoopPingPong));
     expect(action.time).toBe(0.4);
+  });
+});
+
+describe('isMovingBack', () => {
+  it('keeps the direction of a backwards play while the action is paused', () => {
+    const action = makeAction();
+    startAction(action, { timeScale: -1 });
+    action.paused = true;
+    action.getMixer().update(0);
+    expect(isMovingBack(action)).toBe(true);
   });
 });

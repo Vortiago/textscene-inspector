@@ -10,6 +10,7 @@ import {
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
 import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
 import type { SceneWrites } from './sceneWrites.js';
+import { FreedNodeError } from './freedNodeError.js';
 import type { SceneTree, SceneTreeNode } from './sceneRuntime.js';
 import type { LoadedResource } from './listed/listedProperties.js';
 import { sceneValueOf, valueOfSceneValue, variantOf, type SceneValue } from './variant.js';
@@ -18,22 +19,20 @@ import { strToVar } from '../godot/variant/strToVar.js';
 import { projectViewportSize } from '../parser/projectSettingsParser.js';
 import {
   argumentCountError,
-  findPortedMethod,
-  PORTED_METHOD_NAMES,
-  findPortedAccessor,
   intArgument,
-  runPortedMethod,
   valueArguments,
   type CallArgument,
   type CallResult,
   type MethodTarget,
-} from './nodeMethods.js';
+} from './portedMethod.js';
 import { memoisedImport } from '../resources/memoisedImport.js';
 import { ViewportCameras } from './viewportCameras.js';
+import { ScenePlayback } from './playback/scenePlayback.js';
 import type { PropertyMethod } from '../godot/classdb/propertyMethod.js';
 
 /** The setter and getter names of every class are tens of kB, so they load on the first use. */
 const loadPropertyMethods = memoisedImport(() => import('../godot/classdb/propertyMethod.js'));
+const loadPortedMethods = memoisedImport(() => import('./nodeMethods.js'));
 
 /** `get_class` of the root viewport, the window above the scene's root node. */
 const ROOT_WINDOW_TYPE = 'Window';
@@ -61,6 +60,7 @@ export class SceneNodes implements HandleHost {
   /** Written only by `inWriteOrder`: the class read of the latest `set`, which the next one waits on. */
   private latestClassRead: Promise<unknown> = Promise.resolve();
   readonly cameras: ViewportCameras;
+  readonly playback: ScenePlayback;
 
   constructor(
     private readonly source: SceneNodesSource,
@@ -75,6 +75,7 @@ export class SceneNodes implements HandleHost {
       },
       (livePaths) => livePaths.forEach((livePath) => this.onWritten(absolutePathOf(livePath)))
     );
+    this.playback = new ScenePlayback((livePath) => this.onWritten(absolutePathOf(livePath)));
   }
 
   /** A new text frees every node. */
@@ -82,6 +83,7 @@ export class SceneNodes implements HandleHost {
     this.handles.clear();
     this.properties.current?.clear();
     this.cameras.reset();
+    this.playback.reset();
     this.generation++;
   }
 
@@ -150,6 +152,8 @@ export class SceneNodes implements HandleHost {
   /** `Object::get`: a getter this release ports as a method runs it. */
   async get(path: string, property: string): Promise<SceneValue | null> {
     const generation = this.generation;
+    const { findPortedAccessor, runPortedMethod } = await loadPortedMethods();
+    this.assertSameText(generation, path);
     const accessor = findPortedAccessor(this.typeOfNode(path), 'getter', property);
     if (!accessor && path === ROOT_WINDOW_PATH) return this.rootWindowProperty(property);
     if (!accessor) return this.getStored(path, property);
@@ -178,6 +182,7 @@ export class SceneNodes implements HandleHost {
   async set(path: string, property: string, written: SceneValue): Promise<boolean> {
     const generation = this.generation;
     const value = await this.inWriteOrder(this.withResourceClass(written));
+    const { findPortedAccessor, runPortedMethod } = await loadPortedMethods();
     this.assertSameText(generation, path);
     const accessor = findPortedAccessor(this.typeOfNode(path), 'setter', property);
     if (!accessor) return this.setStored(path, property, value);
@@ -210,6 +215,8 @@ export class SceneNodes implements HandleHost {
   /** `Object::callv`: a ported method, else the property a setter or a getter reaches. */
   async call(path: string, method: string, args: readonly CallArgument[]): Promise<CallResult> {
     const generation = this.generation;
+    const { findPortedMethod, runPortedMethod, PORTED_METHOD_NAMES } = await loadPortedMethods();
+    this.assertSameText(generation, path);
     const type = this.typeOfNode(path);
     const ported = findPortedMethod(type, method);
     const name = `${type}::${method}`;
@@ -225,6 +232,15 @@ export class SceneNodes implements HandleHost {
     return this.callPropertyMethod(path, name, reached, args);
   }
 
+  /** The ready of a running scene for the player at `path`, which starts its autoplay animation. */
+  async readyPlayback(path: string): Promise<void> {
+    const generation = this.generation;
+    const { findReadyPlayback } = await loadPortedMethods();
+    this.assertSameText(generation, path);
+    const ready = findReadyPlayback(this.typeOfNode(path));
+    if (ready) await ready(this.methodTarget(path, generation));
+  }
+
   /** A setter or a getter: an indexed one takes the index first (`class_db.cpp:1667-1673`). */
   private async callPropertyMethod(
     path: string,
@@ -237,7 +253,7 @@ export class SceneNodes implements HandleHost {
     // The count is checked before the index, as a bound call checks it first (`method_bind.h`).
     if (called.length !== argumentCount) throw argumentCountError(method, argumentCount, called.length);
     const args = valueArguments(called, method);
-    const index = isIndexed ? intArgument(args[0]!, method) : null;
+    const index = isIndexed ? intArgument(args[0]!, method, 1) : null;
     const values = isIndexed ? args.slice(1) : args;
     const property = properties.get(index);
     if (property === undefined) {
@@ -287,6 +303,10 @@ export class SceneNodes implements HandleHost {
         this.assertSameText(generation, path);
         return this.cameras;
       },
+      playback: () => {
+        this.assertSameText(generation, path);
+        return this.playback;
+      },
       readStored: (property) => {
         this.assertSameText(generation, path);
         return this.getStored(path, property);
@@ -334,15 +354,13 @@ export class SceneNodes implements HandleHost {
 
   /** A call that awaited still acts on the text it began in, never on a node of a newer text. */
   private assertSameText(generation: number, path: string): void {
-    if (generation !== this.generation)
-      throw new Error(`expected a node inside the tree at ${path}, found it freed by a new text`);
+    if (generation !== this.generation) throw new FreedNodeError(path, 'a new text');
   }
 
   /** The class of the node at `path`, which a handle reached inside the tree. */
   private typeOfNode(path: string): string {
     const type = this.typeOf(path);
-    if (type === null)
-      throw new Error(`expected a node inside the tree at ${path}, found it freed by a new text`);
+    if (type === null) throw new FreedNodeError(path, 'a new text');
     return type;
   }
 

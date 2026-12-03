@@ -250,6 +250,13 @@ export function cubicInterpolateInTimef(
   return lerpf(b1, b2, toT === 0 ? 0.5 : f(t / toT));
 }
 
+/** `Math::pingpong` for a double (`core/math/math_funcs.h:664-666`), as an animation's playhead folds. */
+export function pingpong(value: number, length: number): number {
+  if (length === 0) return 0;
+  const turns = (value - length) / (length * 2);
+  return Math.abs((turns - Math.floor(turns)) * length * 2 - length);
+}
+
 /**
  * `Math::pingpong` for a float (`core/math/math_funcs.h:670-672`): `value` folded back and forth
  * between 0 and `length`.

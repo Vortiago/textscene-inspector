@@ -44,8 +44,12 @@ describe('decodeSpriteFrames', () => {
     expect(data!.animations.get('up')!.fps).toBe(8);
   });
 
-  it('returns null when the section declares no animations property', () => {
-    expect(decodeSpriteFrames({})).toBeNull();
+  it('keeps the constructor’s empty default animation when the property is absent', () => {
+    const data = decodeSpriteFrames({});
+    expect(data?.hasAuthoredAnimations).toBe(false);
+    expect([...data!.animations.entries()]).toEqual([
+      ['default', { name: 'default', frames: [], durations: [], fps: 5, loop: true }],
+    ]);
   });
 
   it('returns null when the value parses to no animations at all', () => {

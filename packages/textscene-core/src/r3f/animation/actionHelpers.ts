@@ -23,18 +23,21 @@ export function startAction(action: AnimationAction, opts: ActionOpts = {}): voi
   action.setEffectiveWeight(weight);
   action.setEffectiveTimeScale(timeScale);
   action.play();
+  // THREE keeps the count at -1 on a first step back and reads -1 as a return pass (`_updateTime`).
+  if (timeScale < 0) startFirstPass(action);
 }
 
-/**
- * Seek a paused action to the clip time `time`: start it (re-applying weight/timeScale on
- * the same call as play(), so the weight invariant holds whether or not the
- * action was already running), then hold it paused at the target time, on a forward pass.
- * A seek to the clip time the action stands on keeps its pass. The flush of a pause echoes that
- * time, and a discrete track holds the key its return pass crossed, as a paused Godot player does.
- */
+function startFirstPass(action: AnimationAction): void {
+  const counted = action as unknown as CountsPasses;
+  if (counted._loopCount === -1) counted._loopCount = 0;
+}
+
+/** Holds a paused action at clip time `time`, on the pass it runs where neither time nor speed sign moves. */
 export function seekAction(action: AnimationAction, time: number, opts: ActionOpts = {}): void {
   const movesPlayhead = clipTimeOf(action) !== time;
-  if (movesPlayhead) startForwardPass(action);
+  // A turned speed stands for the return pass it replaces, so the clip keeps the way it moves.
+  const turnsSpeed = (opts.timeScale ?? 1) < 0 !== action.timeScale < 0;
+  if (movesPlayhead || turnsSpeed) startForwardPass(action);
   startAction(action, opts);
   action.paused = true;
   if (movesPlayhead) action.time = time;
@@ -52,6 +55,12 @@ interface CountsPasses {
 export function isOnReturnPass(action: AnimationAction): boolean {
   const passes = (action as unknown as CountsPasses)._loopCount;
   return action.loop === LoopPingPong && passes > 0 && (passes & 1) === 1;
+}
+
+/** Whether the clip time falls as the action plays: a backwards play, or the return pass of a ping-pong. */
+export function isMovingBack(action: AnimationAction): boolean {
+  // The set `timeScale`, not the effective one: a pause zeroes that, and Godot's pause resamples nothing.
+  return isOnReturnPass(action) !== action.timeScale < 0;
 }
 
 /**
@@ -84,6 +93,16 @@ export function switchLoopForward(
   startForwardPass(action);
   applyLoop(action);
   if (isOnReturnPass(action)) restartAt(action, action.time);
+}
+
+/** Stands a started action on the clip time a view drew, on the pass it drew it on. */
+export function standAt(action: AnimationAction, drawn: { time: number; isOnReturnPass: boolean }): void {
+  if (!drawn.isOnReturnPass) {
+    action.time = drawn.time;
+    return;
+  }
+  (action as unknown as CountsPasses)._loopCount = 1;
+  action.time = action.getClip().duration - drawn.time;
 }
 
 /** Forgets the passes the action has run, and stands it on `time` of its first pass. */

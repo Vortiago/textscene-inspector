@@ -133,7 +133,7 @@ function ViewRef({ viewRef, mode, camera }: { viewRef: Ref<CanvasView> } & ViewR
     // A new handle per mode, so a holder renders again with the camera the mode draws through.
     const drawn = () => mode;
     return withEditorView(
-      viewAnswers({ scene, store, ending: ending.current.signal, lookedThrough }),
+      viewAnswers({ scene: () => scene, store, ending: ending.current.signal, lookedThrough }),
       cameras,
       drawn
     );

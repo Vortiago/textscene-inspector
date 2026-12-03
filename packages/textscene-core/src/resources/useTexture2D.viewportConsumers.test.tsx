@@ -22,7 +22,7 @@ import { parseTextureRect } from '../nodes/2d/ui/texturerect/parser';
 import { Sprite2D } from '../nodes/2d/sprite2d/Component';
 import { parseSprite2D } from '../nodes/2d/sprite2d/parser';
 import { parseSprite3D } from '../nodes/3d/sprite3d/parser';
-import { quadUvWindow } from '../nodes/3d/sprite3d/testing/quadUvWindow';
+import { quadUvWindow } from '../nodes/3d/sprites/shared/testing/quadUvWindow';
 import { SceneStack } from '../r3f/testing/SceneStack';
 import { ControlCanvasWalker } from '../r3f/controls/native/ControlCanvasWalker';
 import { controlComponentRegistry } from '../r3f/controls/ControlComponentRegistry';

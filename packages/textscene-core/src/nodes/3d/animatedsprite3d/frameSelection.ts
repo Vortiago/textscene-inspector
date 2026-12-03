@@ -4,6 +4,7 @@
  * that lacks the animation picks its first, and `frame` clamps to the animation it lands on.
  */
 
+import { DEFAULT_ANIMATION_NAME } from '../../../godot/scene/animation';
 import { holdsResource } from '../../../godot/scene/resourceLiteral';
 import { parseOptionalInt } from '../../../parser/valueParsers';
 import { unquoteLiteral } from '../../../parser/utils';
@@ -11,12 +12,9 @@ import type { SpriteFramesAnimation } from '../../../resources/textures/spritefr
 
 type Animations = ReadonlyMap<string, SpriteFramesAnimation>;
 
-/** `AnimatedSprite3D()` starts on the animation named `default` (`sprite_3d.h:234`). */
-const DEFAULT_ANIMATION = 'default';
-
 class AnimatedSpriteState {
   frames: Animations | null = null;
-  animation = DEFAULT_ANIMATION;
+  animation = DEFAULT_ANIMATION_NAME;
   frame = 0;
 
   setSpriteFrames(frames: Animations | null): void {
@@ -49,20 +47,17 @@ class AnimatedSpriteState {
     else this.frame = frame;
   }
 
-  /** `_draw`'s frame texture (`sprite_3d.cpp:1036-1044`), or null where it draws none. */
-  frameTexture(): string | null {
-    return this.frames?.get(this.animation)?.frames[this.frame] ?? null;
+  frameTexture(): string | null | undefined {
+    const animation = this.frames?.get(this.animation);
+    return animation ? (animation.frames[this.frame] ?? null) : undefined;
   }
 }
 
-/**
- * The texture reference of the frame the node draws, from its raw properties and the animations of
- * the SpriteFrames `sprite_frames` names, or null where it draws none.
- */
+/** Null clears the geometry base. Undefined means the animation is absent, sprite_3d.cpp:1036-1043. */
 export function selectedFrameTexture(
   raw: Readonly<Record<string, string>>,
   animations: Animations | null
-): string | null {
+): string | null | undefined {
   const state = new AnimatedSpriteState();
   for (const [key, value] of Object.entries(raw)) {
     if (key === 'sprite_frames') state.setSpriteFrames(holdsResource(value) ? animations : null);

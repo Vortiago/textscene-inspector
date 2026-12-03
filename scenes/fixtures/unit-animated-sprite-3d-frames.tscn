@@ -1,0 +1,51 @@
+[gd_scene load_steps=4 format=3]
+
+; The one variable: the selected frame. Left to right: first, second, clamped, and absent.
+; frameSelection.test.ts checks all four selections. The other golden draws one authored frame.
+
+[ext_resource type="Texture2D" path="res://textures/dodge-walk1.png" id="1_walk1"]
+[ext_resource type="Texture2D" path="res://textures/dodge-walk2.png" id="2_walk2"]
+
+[sub_resource type="SpriteFrames" id="SpriteFrames_walk"]
+animations = [{
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("1_walk1")
+}, {
+"duration": 1.0,
+"texture": ExtResource("2_walk2")
+}],
+"loop": true,
+"name": &"default",
+"speed": 4.0
+}, {
+"frames": [{
+"duration": 1.0,
+"texture": ExtResource("2_walk2")
+}],
+"loop": true,
+"name": &"idle",
+"speed": 1.0
+}]
+
+[node name="Root" type="Node3D"]
+
+[node name="First" type="AnimatedSprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.8, 1, 0)
+sprite_frames = SubResource("SpriteFrames_walk")
+frame = 0
+
+[node name="Second" type="AnimatedSprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 1, 0)
+sprite_frames = SubResource("SpriteFrames_walk")
+frame = 1
+
+[node name="Clamped" type="AnimatedSprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.6, 1, 0)
+sprite_frames = SubResource("SpriteFrames_walk")
+frame = 9
+
+[node name="Missing" type="AnimatedSprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 1, 0)
+sprite_frames = SubResource("SpriteFrames_walk")
+animation = &"missing"

@@ -14,6 +14,8 @@ export interface StepPlaybackInput {
   liveTime: number | null;
   /** True when the selected clip changed this frame. */
   clipChanged: boolean;
+  /** True when a call set the playhead to `transportTime` this frame. */
+  isPlayheadSet?: boolean;
 }
 
 /**
@@ -25,7 +27,7 @@ type PlaybackCommand = 'ensure-playing' | 'seek' | 'hold-paused' | 'stop-and-res
 
 interface StepPlaybackResult {
   command: PlaybackCommand;
-  /** A start, a resume or a clip switch: the local clock re-seeds from the transport. */
+  /** A start, a resume, a clip switch or a set playhead: the playhead starts from the transport's time. */
   resume: boolean;
   /**
    * True only on the playing → paused edge, where the throttled last report can
@@ -36,12 +38,12 @@ interface StepPlaybackResult {
 }
 
 export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
-  const { prevState, state, prevTime, transportTime, clipChanged } = input;
+  const { prevState, state, prevTime, transportTime, clipChanged, isPlayheadSet = false } = input;
 
   switch (state) {
     case 'playing': {
       // Fresh entry: was not playing before, or the clip switched mid-play.
-      const resume = prevState !== 'playing' || clipChanged;
+      const resume = prevState !== 'playing' || clipChanged || isPlayheadSet;
       return { command: 'ensure-playing', resume, flushTime: false };
     }
 
@@ -50,7 +52,7 @@ export function stepPlayback(input: StepPlaybackInput): StepPlaybackResult {
       const flushTime = prevState === 'playing';
       // Seek when the scrub position changed: on a scrub, and on entry from the
       // 'stopped' sentinel 0 to another position.
-      const seeked = transportTime !== prevTime;
+      const seeked = transportTime !== prevTime || isPlayheadSet;
       const command = seeked ? 'seek' : 'hold-paused';
       return { command, resume: false, flushTime };
     }

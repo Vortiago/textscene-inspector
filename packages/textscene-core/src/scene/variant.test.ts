@@ -18,3 +18,17 @@ describe('valueOfSceneValue', () => {
     }
   );
 });
+
+describe('the components of a Variant', () => {
+  it('gives the numbers of a vector in the order its constructor takes them', () => {
+    expect(variant('Vector2(110, 45.5)').components).toEqual([110, 45.5]);
+  });
+
+  it('gives the channels of a colour', () => {
+    expect(variant('Color(1, 0.5, 0, 1)').components).toEqual([1, 0.5, 0, 1]);
+  });
+
+  it('gives none for a type that is not a run of numbers', () => {
+    expect(variant('NodePath("A")').components).toBeUndefined();
+  });
+});

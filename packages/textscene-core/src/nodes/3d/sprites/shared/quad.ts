@@ -1,19 +1,13 @@
-/**
- * The quad a SpriteBase3D draws: its rect on the sprite plane, that rect turned onto the plane
- * its `axis` faces, the frame and the modulate its vertices carry, and the AABB the scene cull
- * reads (`sprite_3d.cpp:100-273`).
- */
-
 import * as THREE from 'three';
-import type { Aabb } from '../../../godot/math/aabb';
-import { spriteBillboardAabb } from '../../../godot/scene/billboard';
-import { Vector3Axis } from '../../../godot/math/vector3Axis';
-import type { Sprite3DProperties } from './types';
-import type { EnumValue } from '../../../godot/classdb/enumNames.js';
-import type { UvWindow } from '../../../r3f/uvWindow';
-import type { Rect2 } from '../../../godot/math/rect2';
-import type { Rgba } from '../../../godot/math/math';
-import { vertexColourAttribute, writeVertexColour } from '../../../r3f/vertexColour';
+import type { Aabb } from '../../../../godot/math/aabb';
+import { spriteBillboardAabb } from '../../../../godot/scene/billboard';
+import { Vector3Axis } from '../../../../godot/math/vector3Axis';
+import type { SpriteBase3DProperties } from './types';
+import type { EnumValue } from '../../../../godot/classdb/enumNames.js';
+import type { UvWindow } from '../../../../r3f/uvWindow';
+import type { Rect2 } from '../../../../godot/math/rect2';
+import type { Rgba } from '../../../../godot/math/math';
+import { vertexColourAttribute, writeVertexColour } from '../../../../r3f/vertexColour';
 
 /** The quad's size in world units: the frame's pixels times `pixel_size`. */
 interface QuadSize {
@@ -28,7 +22,7 @@ interface QuadSize {
  */
 export function spriteQuadRect(
   { width, height }: QuadSize,
-  { centered, offset, pixel_size }: Pick<Sprite3DProperties, 'centered' | 'offset' | 'pixel_size'>
+  { centered, offset, pixel_size }: Pick<SpriteBase3DProperties, 'centered' | 'offset' | 'pixel_size'>
 ): Aabb {
   return {
     position: {
