@@ -51,7 +51,7 @@ export type ProceduralTextureLookup =
       status: 'pending';
       key: string;
       start(runner: JobRunner): ProceduralBuildHandle;
-      /** Builds on the calling thread, null when it could not be allocated. Null for a build too large for it. */
+      /** A calling-thread build, null for a plan too large for one. Its texture is null when allocation fails. */
       buildNow: ((jobs: WorkerJobTable) => THREE.Texture | null) | null;
     };
 
