@@ -92,4 +92,23 @@ describe('RowStore', () => {
     store.write(region, Uint32Array.of(3));
     expect([...(store.texture.image as { data: Uint32Array }).data.slice(0, 2)]).toEqual([3, 0]);
   });
+
+  it('reads one texture of zeros from every store no draw has written, as Godot binds its default buffer', () => {
+    const stores = [new RowStore(), new RowStore()];
+    const read = stores.map((store) => {
+      const fetch = store.fetch(store.region(), 0 as never, 0 as never) as unknown as TextureNode;
+      (fetch as unknown as { update(frame: never): void }).update({ renderId: 1, object: {} } as never);
+      return store.node.value;
+    });
+    expect(read[0]).toBe(read[1]);
+  });
+
+  it('reads its own texture once a draw has written it', () => {
+    const store = new RowStore();
+    const region = store.region();
+    store.writeEachDraw(region, () => Uint32Array.of(1));
+    const fetch = store.fetch(region, 0 as never, 0 as never);
+    (fetch as unknown as { update(frame: never): void }).update({ renderId: 1, object: {} } as never);
+    expect(store.node.value).toBe(store.texture);
+  });
 });
