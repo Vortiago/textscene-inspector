@@ -27,7 +27,7 @@ import {
 /* global window */
 // `window` exists only in the browser that runs the `page.evaluate` calls.
 
-/** The 1024x1024 noise golden's scene: too large to build at once (ADR-0103), so the worker builds it. */
+/** The 1024x1024 noise golden's scene: too large to build at once (ADR-0104), so the worker builds it. */
 export const DELAY_FIXTURE = 'unit-noisetexture2d-tiled.tscn';
 /** 4096x4096 seamless: a build and an upload far past 50 ms if either ran on the main thread. */
 export const LARGE_FIXTURE = 'unit-noisetexture2d-4096-seamless.tscn';
