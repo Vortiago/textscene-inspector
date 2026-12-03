@@ -122,6 +122,12 @@ it.each([
   ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = 75', 75],
   ['XRCamera3D', 'attributes = SubResource("Other")\nfov = 61\nattributes = SubResource("Other")', 37.849],
   ['Camera3D', 'attributes = SubResource("Other")\nattributes = SubResource("Cam")', 37.849],
+  ['Camera3D', 'fov = 60\nfov = null', 60],
+  ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = null', 37.849],
+  ['Camera3D', 'fov = 60\nfov = "61suffix"', 61],
+  ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = "61suffix"', 61],
+  ['Camera3D', 'fov = 60\nfov = nan', 75],
+  ['Camera3D', 'fov = 60\nattributes = SubResource("Other")\nfov = nan', 75],
 ])('replays the %s lens setters in %s', async (type, writes, expected) => {
   const scene = new TscnParser().parse(`[gd_scene format=3]\n[node name="Camera" type="${type}"]\n${writes}`);
   const renderer = await ReactThreeTestRenderer.create(
@@ -131,31 +137,8 @@ it.each([
   );
   const camera = instanceAs<THREE.PerspectiveCamera>(renderer.scene.findByType('PerspectiveCamera'));
   expect(camera.fov).toBeCloseTo(expected, 2);
-});
-
-it.each([
-  ['null', 60, 37.849],
-  ['"61suffix"', 61, 61],
-  ['nan', 75, 75],
-] as const)('draws a later FOV of %s on ordinary and physical cameras', async (fov, ordinary, physical) => {
-  const parser = new TscnParser();
-  for (const [attributes, expected] of [
-    ['', ordinary],
-    ['attributes = SubResource("Other")', physical],
-  ] as const) {
-    const scene = parser.parse(
-      `[gd_scene format=3]\n[node name="Main" type="Camera3D"]\nfov = 60\n${attributes}\nfov = ${fov}`
-    );
-    const renderer = await ReactThreeTestRenderer.create(
-      <SceneResourcesProvider internalResources={RESOURCES}>
-        <Camera3DInWorld node={scene.nodes[0]!} />
-      </SceneResourcesProvider>
-    );
-    const camera = instanceAs<THREE.PerspectiveCamera>(renderer.scene.findByType('PerspectiveCamera'));
-    expect(camera.fov).toBeCloseTo(expected, 2);
-    expect(camera.projectionMatrix.elements.every(Number.isFinite)).toBe(true);
-    await renderer.unmount();
-  }
+  expect(camera.projectionMatrix.elements.every(Number.isFinite)).toBe(true);
+  await renderer.unmount();
 });
 
 it('keeps the physical planes across an inherited Practical with the same id and a null override', async () => {

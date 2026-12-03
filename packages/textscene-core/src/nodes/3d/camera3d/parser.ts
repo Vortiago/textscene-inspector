@@ -2,7 +2,8 @@
  * Camera3D parser: parses Camera3D TSCN properties.
  */
 
-import { unquoteString, type ParsedHeading } from '../../../parser/utils';
+import type { ParsedHeading } from '../../../parser/utils';
+import { decodeStringBody } from '../../../godot/variant/stringBody.js';
 import { STRING_LITERAL_RE, stringToFloat } from '../../../godot/string/string.js';
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
 import type { OverrideLayer } from '../../../core/NodeRegistry.js';
@@ -65,12 +66,11 @@ function parseKeepAspectMode(value: string | undefined): EnumValue<typeof Camera
 
 // A FLOAT argument takes a scalar, a String's numeric prefix, or zero (variant.h:380-396).
 function cameraFovValue(raw: string): number {
+  const scalar = scalarSlotValue(raw);
+  if (scalar !== null) return Number.isNaN(scalar) ? floatOr(raw, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
   const text = raw.trim();
-  const scalar = scalarSlotValue(text);
-  if (scalar === null) {
-    return STRING_LITERAL_RE.test(text) ? stringToFloat(unquoteString(text)) : floatOr(text, 0, 'fov');
-  }
-  return Number.isNaN(scalar) ? floatOr(text, CAMERA_3D_DEFAULT_FOV, 'fov') : scalar;
+  if (!STRING_LITERAL_RE.test(text)) return floatOr(raw, 0, 'fov');
+  return stringToFloat(decodeStringBody(text.slice(1, -1)));
 }
 
 const NO_LENS_WRITES = { fov: false, near: false, far: false };
