@@ -1,4 +1,5 @@
-import type { LiveScenePass } from '../../../../r3f/liveScenePass.js';
+import type { LiveTree } from '../../../../r3f/liveSceneTree.js';
+import type { ResourceSnapshot } from '../../../../resources/reading';
 import { sceneAttachments } from '../../../../r3f/liveNodePatches.js';
 import type { NodePatch } from '../../../../r3f/nodePatch.js';
 import type { PushedClip } from '../../../../r3f/animation/usePushedWrites.js';
@@ -19,8 +20,23 @@ interface MixerTargets {
 
 const NO_FRAMES = new Map<string, AttachmentFrame>();
 
-export const playbackFrames: LiveScenePass<AttachmentFrame> = (tree, snapshot) =>
-  sceneAttachments(tree, snapshot).updates?.frames ?? NO_FRAMES;
+export function playbackFrames(
+  tree: LiveTree,
+  snapshot: ResourceSnapshot,
+  roots?: ReadonlySet<string>,
+  tracks?: readonly string[]
+): ReadonlyMap<string, AttachmentFrame> {
+  const updates = sceneAttachments(tree, snapshot).updates;
+  const frames = updates?.frames ?? NO_FRAMES;
+  if (!updates || !roots || !tracks?.length) return frames;
+  let selected: Map<string, AttachmentFrame> | undefined;
+  for (const path of roots) {
+    if (frames.has(path)) continue;
+    const frame = updates.spatialFrame(path, tracks);
+    if (frame) (selected ??= new Map(frames)).set(path, frame);
+  }
+  return selected ?? frames;
+}
 
 /** All tracked rigs and the rigs their rider notifications can reach, in attachment tree order. */
 export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>, roots: ReadonlySet<string>) {
@@ -34,16 +50,45 @@ export function attachmentsForClip(frames: ReadonlyMap<string, AttachmentFrame>,
   return new Map([...frames].filter(([path]) => reached.has(path)));
 }
 
+export function mixerPlacementInputs(
+  frames?: ReadonlyMap<string, AttachmentFrame>,
+  tracks?: readonly string[]
+) {
+  if (!frames?.size || !tracks?.length) return null;
+  const all = [...frames.values()];
+  const relays = new Set(all.flatMap((frame) => frame.relayTargets));
+  const paths = new Set<string>();
+  const spatial = new Map<string, Transform3D>();
+  for (const path of tracks) {
+    if (relays.has(path)) paths.add(path);
+    else
+      for (const frame of all) {
+        const local = frame.spatialLocals().get(path);
+        if (local) {
+          paths.add(path);
+          spatial.set(path, local);
+          break;
+        }
+      }
+  }
+  return paths.size ? { paths, spatial } : null;
+}
+
+type MixerPlacements = ReturnType<typeof mixerPlacementInputs>;
+
 /** The clip keeps its history when a rebuilt tree supplies equivalent pose inputs. */
 export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTargets) {
   let playing: ReturnType<typeof playAttachments> | undefined;
-  return (frames?: ReadonlyMap<string, AttachmentFrame>): PushedClip<BoneTransport> => {
+  return (
+    frames?: ReadonlyMap<string, AttachmentFrame>,
+    placement: MixerPlacements = null
+  ): PushedClip<BoneTransport> => {
     if (!frames?.size) {
       playing = undefined;
       return clip;
     }
     const forTree = () => {
-      if (!playing?.useFrames(frames)) playing = playAttachments(clip, frames, mixer);
+      if (!playing?.useFrames(frames, placement)) playing = playAttachments(clip, frames, mixer, placement);
       return playing.clip;
     };
     return {
@@ -57,7 +102,8 @@ export function attachmentClips(clip: PushedClip<BoneTransport>, mixer?: MixerTa
 function playAttachments(
   clip: PushedClip<BoneTransport>,
   frames: ReadonlyMap<string, AttachmentFrame>,
-  mixer?: MixerTargets
+  mixer?: MixerTargets,
+  placement: MixerPlacements = null
 ) {
   let sampledAt: number | undefined;
   let movedBack = false;
@@ -80,7 +126,18 @@ function playAttachments(
         : undefined;
     // Carried drivers already have queued updates. A retained signal and its readers follow mixer order.
     const treeOrder = [...next.keys()].filter((path) => !next.get(path)!.followsMixerOrder);
-    return { drivers, relays, treeOrder };
+    const movedSkeletons = new Set<string>();
+    if (placement)
+      for (const [skeleton, frame] of next) {
+        if (!frame.modifiers.skeletonGlobal) continue;
+        for (const path of placement.paths) {
+          if ((path === skeleton || skeleton.startsWith(path + '/')) && frame.spatialLocals().has(path)) {
+            movedSkeletons.add(skeleton);
+            break;
+          }
+        }
+      }
+    return { drivers, relays, treeOrder, movedSkeletons };
   };
   let plan = planFor(frames);
   const signalled = new Set<string>();
@@ -100,10 +157,16 @@ function playAttachments(
   type Publish = (path: string, value: BoneTransport) => void;
   const update = (path: string, publish?: Publish) => {
     const frame = frames.get(path)!;
-    const sample = frame.sample(poseOf(path), active, poseOf, (target, bone, transform) => {
-      poseOf(target).setGlobalPose(bone, transform);
-      signalled.add(target);
-    });
+    const sample = frame.sample(
+      poseOf(path),
+      active,
+      poseOf,
+      (target, bone, transform) => {
+        poseOf(target).setGlobalPose(bone, transform);
+        signalled.add(target);
+      },
+      plan.movedSkeletons.has(path)
+    );
     if (sample.drawn.didWrite) {
       for (const rider of frame.retainedRiders) {
         held.set(rider, sample);
@@ -199,7 +262,17 @@ function playAttachments(
       if (time !== sampledAt || movesBack !== movedBack) {
         sampledAt = time;
         movedBack = movesBack;
-        if (mixer) plan.relays?.sampleTargets(mixer.read, pending);
+        if (mixer) {
+          if (placement)
+            for (const [path, base] of placement.spatial) {
+              const transform = mixer.read(
+                path,
+                (active.get(path)?.transform as Transform3D | undefined) ?? base
+              );
+              if (transform) active.set(path, { transform });
+            }
+          plan.relays?.sampleTargets(mixer.read, pending);
+        }
         advance();
         // The mixer writes every tracked bone before Skeleton3D emits its deferred update.
         tracked.length = 0;
@@ -218,7 +291,7 @@ function playAttachments(
   };
   return {
     clip: projected,
-    useFrames(next: ReadonlyMap<string, AttachmentFrame>) {
+    useFrames(next: ReadonlyMap<string, AttachmentFrame>, nextPlacement: MixerPlacements) {
       if (next === frames) return true;
       if (!sameElements([...next.keys()], [...frames.keys()])) return false;
       for (const [path, frame] of next) {
@@ -230,6 +303,7 @@ function playAttachments(
         )
           return false;
       }
+      placement = nextPlacement;
       plan = planFor(next);
       frames = next;
       return true;

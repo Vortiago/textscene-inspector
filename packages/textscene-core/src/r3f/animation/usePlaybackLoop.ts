@@ -31,6 +31,7 @@ export interface PlaybackLoopParams {
   mixerRef: MutableRefObject<AnimationMixer | null>;
   actionsRef: MutableRefObject<Map<string, AnimationAction>>;
   /** Samples locals shared by a native animation track and a carried RemoteTransform3D. */
+  mixerInputs?: unknown;
   moveMixer?: (action: AnimationAction, move: () => void) => void;
   /** Apply loop settings when a clip first becomes the selected action. */
   configureAction: (action: AnimationAction, clipName: string) => void;
@@ -56,6 +57,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   // From 0, so a playhead set before the mount counts as set on the first frame.
   const prevSeeksRef = useRef(0);
   /** Written only by the frame below: the mixer it last drove. */
+  const previousInputs = useRef(params.mixerInputs);
   const prevMixerRef = useRef<AnimationMixer | null>(null);
   /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
   const drawnRef = useRef({ time: 0, isOnReturnPass: false });
@@ -64,6 +66,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
 
   useFrame((_, delta) => {
     const { playState, selectedClip, transportTime, mixerRef, actionsRef } = params;
+    const inputsChanged = previousInputs.current !== params.mixerInputs;
+    previousInputs.current = params.mixerInputs;
     const speedScale = params.speedScale ?? 1;
     // The sign rides on the action, so a pushed discrete track reads which way the clip runs.
     const timeScale = isBackward(speedScale) ? -1 : 1;
@@ -144,6 +148,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       case 'hold-paused': {
         if (action) {
           action.paused = true;
+          if (inputsChanged) update(0);
         }
         break;
       }

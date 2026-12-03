@@ -9,7 +9,7 @@ import {
 import { storedReal } from '../../../godot/math/real.js';
 import { basisXform } from '../../../godot/math/basisFloat.js';
 import { basisFromEuler, basisGetEulerNormalized, EulerOrder } from '../../../godot/math/euler.js';
-import { basisOfTransform3D } from '../../../godot/math/transform3d.js';
+import { basisOfTransform3D, transform3DOf } from '../../../godot/math/transform3d.js';
 import { vector3Add } from '../../../godot/math/vector.js';
 import { PathFollow3DRotationMode as Mode } from '../../../godot/scene/pathFollow3d.js';
 import type { BakedCurve3D } from '../../../resources/curves/curve3d/bake';
@@ -44,6 +44,7 @@ export function computeFollowTransform(curve: BakedCurve3D | null, props: PathFo
   const origin = vector3Add(position, offset);
   const q = basisGetQuaternion(frame);
   return {
+    transform: transform3DOf(basisMultiply(frame, basisDiagonal(scale[0], scale[1], scale[2])), origin),
     position: [origin.x, origin.y, origin.z] as const,
     quaternion: [q.x, q.y, q.z, q.w] as const,
     scale,

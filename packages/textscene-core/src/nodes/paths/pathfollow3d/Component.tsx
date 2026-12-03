@@ -20,7 +20,10 @@ export function PathFollow3D({ node, children }: NodeComponentProps) {
   const curve = useParentPath3DCurve();
   const gizmoVisible = useGizmoDrawn('selected-only');
 
-  const follow = useMemo(() => computeFollowTransform(curve, props), [curve, props]);
+  const follow = useMemo(
+    () => (props.curvePlaced ? null : computeFollowTransform(curve, props)),
+    [curve, props]
+  );
   const dot = gizmoVisible ? <FollowCross /> : null;
 
   if (!follow) {

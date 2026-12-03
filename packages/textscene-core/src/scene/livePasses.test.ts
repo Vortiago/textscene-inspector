@@ -195,3 +195,42 @@ bones/0/position = Vector3(17,0,0)
     scene.dispose();
   }
 });
+
+it.each([
+  ['FromFollow', 5, 5],
+  ['Follow/UnderFollow', -5, 0],
+] as const)(
+  'reads the local and global transform of %s across a PathFollow3D',
+  async (path, local, global) => {
+    const source = readFixture('unit-bone-attachment-3d-path-follow.tscn');
+    const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+    try {
+      const seat = scene.getNode(path);
+      expect(componentsOf(await seat.get('transform'))[9]).toBe(local);
+      expect(componentsOf(await seat.get('global_transform'))[9]).toBe(global);
+    } finally {
+      scene.dispose();
+    }
+  }
+);
+
+it.each([
+  ['FromFollow', [-7, 6, 2], [-7, 6, 2]],
+  ['Follow/UnderFollow', [1.5, 2 / 3, 1], [1, 2, 3]],
+] as const)('converts a rotated and scaled external seat at %s', async (path, local, global) => {
+  const source = readFixture('unit-bone-attachment-3d-path-follow.tscn')
+    .replace('rotation_mode = 0', 'rotation_mode = 3\ntransform = Transform3D(2,0,0,0,3,0,0,0,4,88,0,0)')
+    .replaceAll('bones/0/name = "tip"', 'bones/0/name = "tip"\nbones/0/position = Vector3(1,2,3)');
+  const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+  try {
+    const seat = scene.getNode(path);
+    expect(componentsOf(await seat.get('transform')).slice(9)).toEqual(
+      local.map((x) => expect.closeTo(x, 5))
+    );
+    expect(componentsOf(await seat.get('global_transform')).slice(9)).toEqual(
+      global.map((x) => expect.closeTo(x, 5))
+    );
+  } finally {
+    scene.dispose();
+  }
+});

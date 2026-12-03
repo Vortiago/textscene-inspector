@@ -3,6 +3,7 @@
 import type { Node3DProperties } from '../../base/node3d/types';
 
 export interface PathFollow3DProperties extends Node3DProperties {
+  curvePlaced?: boolean;
   /** Absolute distance along the curve, world units. Undefined when unset. */
   progress?: number;
   /** Fraction along the curve, 0..1. Godot drops it at load, so nothing positions from it. Undefined when unset. */

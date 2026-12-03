@@ -159,7 +159,8 @@ class Attachment {
 export function loadAttachments(
   tree: LiveTree,
   patches: NodePatches,
-  prepareRelays?: Parameters<typeof writeAttachmentPoses>[6]
+  prepareRelays?: Parameters<typeof writeAttachmentPoses>[6],
+  followers: NodePatches = NO_PATCHES
 ) {
   const attachments = new Map<string, Attachment>();
   let connection = 0;
@@ -229,7 +230,7 @@ export function loadAttachments(
     driven.size || (bindings.size && readsScene)
       ? writeAttachmentPoses(
           tree,
-          driven.size ? patches : NO_PATCHES,
+          driven.size ? patches : followers,
           bindings,
           rigAt,
           driven,
@@ -250,18 +251,20 @@ export function loadAttachments(
   return { bindings, poses, updates, hasDriver: driven.size > 0 };
 }
 
-const bindingsOf = perObject((tree: LiveTree) => {
-  let independent: ReturnType<typeof loadAttachments> | undefined;
-  const byPlacement = perObject((patches: NodePatches) => {
-    const result = loadAttachments(tree, patches);
-    if (!result.hasDriver) independent = result;
-    return result;
-  });
-  return (patches: NodePatches) => independent ?? byPlacement(patches);
-});
+const bindingsOf = perObject((tree: LiveTree) =>
+  perObject((followers: NodePatches) => {
+    let independent: ReturnType<typeof loadAttachments> | undefined;
+    const byPlacement = perObject((patches: NodePatches) => {
+      const result = loadAttachments(tree, patches, undefined, followers);
+      if (!result.hasDriver) independent = result;
+      return result;
+    });
+    return (patches: NodePatches) => independent ?? byPlacement(patches);
+  })
+);
 
-export function attachmentBindings(tree: LiveTree, patches: NodePatches) {
-  return bindingsOf(tree)(patches);
+export function attachmentBindings(tree: LiveTree, patches: NodePatches, followers = NO_PATCHES) {
+  return bindingsOf(tree)(followers)(patches);
 }
 
 function pathTextOf(literal: string | undefined): string {

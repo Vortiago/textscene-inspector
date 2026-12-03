@@ -1,12 +1,20 @@
+import type { Transform3D } from '../../../../godot/math/transform3d.js';
 import { expect, it, vi } from 'vitest';
 import { readFixture } from '../../../../linter/testing/fixtureCheck';
 import { liveTreeOfText, runPass } from '../../../../r3f/liveSceneTree.testkit';
+import { staticSnapshot } from '../../../../resources/reading/staticSnapshot.testkit';
+import { treeSnapshot } from '../../../../r3f/liveSceneTree.testkit';
 import { NO_PATCHES } from '../../../../r3f/nodePatch';
 import { bindMeshesToSkeletons } from '../../skeleton3d/skeletonBindings';
 import '../copytransformmodifier3d/index.r3f';
 import { seatBoneAttachments } from './boneAttachmentSeats';
 import { attachmentBindings } from './attachmentBindings';
-import { attachmentClips, attachmentsForClip, playbackFrames } from './attachmentPlayback';
+import {
+  attachmentClips,
+  attachmentsForClip,
+  mixerPlacementInputs,
+  playbackFrames,
+} from './attachmentPlayback';
 import type { BoneTransport } from '../../skeleton3d/poseSample';
 
 const root = `[gd_scene format=3]
@@ -291,4 +299,74 @@ remote_path = NodePath("../../../Mark")
   const tree = liveTreeOfText(staleInstance, { 'res://stale-base.tscn': base });
   expect(riderPositions(tree, ['A', 'B', 'C'], 'Root/C/Tip')).toEqual([5, 25]);
   expect(riderPositions(tree, ['C', 'B', 'A'], 'Root/C/Tip')).toEqual([5, 25]);
+});
+
+it('reseats an instanced rig as its own external curve loads and changes', () => {
+  const fixture = readFixture('unit-bone-attachment-3d-path-follow.tscn');
+  const child = fixture
+    .replace(
+      /\[sub_resource type="Curve3D"[\s\S]*?point_count = 2/,
+      '[ext_resource type="Curve3D" path="res://rig-path.tres" id="Track"]'
+    )
+    .replace('curve = SubResource("Curve")', 'curve = ExtResource("Track")');
+  const main = `[gd_scene format=3]
+[ext_resource type="Curve3D" path="res://wrong.tres" id="Track"]
+[ext_resource type="PackedScene" path="res://child.tscn" id="Child"]
+[node name="Root" type="Node3D"]
+[node name="Instance" parent="." instance=ExtResource("Child")]
+`;
+  const tree = liveTreeOfText(main, { 'res://child.tscn': child });
+  const curve = (x: number) => `[gd_resource type="Curve3D" format=3]
+[resource]
+_data = {"points": PackedVector3Array(0,0,0,0,0,0,${x},0,0,0,0,0,0,0,0,20,0,0), "tilts": PackedFloat32Array(0,0)}
+point_count = 2
+`;
+  for (const [snapshot, expected] of [
+    [treeSnapshot(tree), 0],
+    [staticSnapshot({ 'res://rig-path.tres': curve(5), 'res://wrong.tres': curve(99) }), 5],
+    [staticSnapshot({ 'res://rig-path.tres': curve(11) }), 11],
+    [staticSnapshot({ 'res://rig-path.tres': curve(20) }), 0],
+  ] as const) {
+    const seats = seatBoneAttachments(tree, snapshot);
+    expect(seats.get('Root/Instance/FromFollow')!.localUnder(null).origin.x).toBe(expected);
+    expect(seats.get('Root/Instance/Follow/UnderFollow')!.localUnder(null).origin.x).toBeCloseTo(-expected);
+  }
+});
+
+it('samples only the tracked external space after a follower and a rig have bound', () => {
+  const tree = liveTreeOfText(readFixture('unit-bone-attachment-3d-path-follow.tscn'));
+  const snapshot = treeSnapshot(tree);
+  const rig = 'Track/Follow/Rig';
+  const follow = 'Track/Follow';
+  const tracks = [follow];
+  expect(playbackFrames(tree, snapshot).size).toBe(0);
+  const frames = playbackFrames(tree, snapshot, new Set([rig]), tracks);
+  expect([...frames.keys()]).toEqual([rig]);
+  let x = 5;
+  const read = vi.fn((_path: string, base: Transform3D) => ({
+    ...base,
+    origin: { x, y: 0, z: 0 },
+  }));
+  const clip = attachmentClips(
+    {
+      name: 'move',
+      sample(time, out) {
+        out.set(rig, new Map([['tip', { position: [{ x: time, y: 0, z: 0 }] }]]));
+      },
+    },
+    { read, present: () => undefined }
+  )(frames, mixerPlacementInputs(frames, tracks));
+  const out = new Map<string, BoneTransport>();
+  clip.sample(0, out, false);
+  const lookup = vi.spyOn(tree, 'at');
+  const fold = vi.spyOn(tree, 'fold');
+  for (let t = 1; t <= 240; t++) {
+    x++;
+    clip.sample(t, out, false);
+    const sample = out.get(rig)!;
+    expect('locals' in sample && sample.locals.get('Track/FromFollow')?.origin.x).toBe(x + t);
+  }
+  expect(read).toHaveBeenCalledTimes(241);
+  expect(fold).not.toHaveBeenCalled();
+  expect(lookup).not.toHaveBeenCalled();
 });

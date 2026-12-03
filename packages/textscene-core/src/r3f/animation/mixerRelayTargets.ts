@@ -127,8 +127,8 @@ export function mixerRelayTargets() {
       // THREE skips unchanged setters. Restore its keyed parts before each move, then save the new input.
       for (const { object, clean, shown, channels, sampled, presented } of selected.values()) {
         clean.rotation.order = shown.rotation.order = object.rotation.order;
-        if (sampled && presented) {
-          channels.copy(object, shown);
+        if (sampled) {
+          if (presented) channels.copy(object, shown);
           channels.copy(clean, object);
         }
       }

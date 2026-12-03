@@ -13,7 +13,7 @@ import {
 } from '../../../shared/remotetransform/remoteTransforms.js';
 import { nodesAMoveReaches, parentMoveCarries } from '../../../shared/remotetransform/relayTree.js';
 import { resolveLiteralOnLiveTree } from '../../../../r3f/nodePathUniqueNames.js';
-import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../../r3f/liveGlobalTransform.js';
+import { bindLiveGlobalTransform3D, nodesOnTheWayTo } from '../../../../r3f/liveGlobalTransform.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
 import {
   layeredPatches,
@@ -62,6 +62,7 @@ type WriteOther = (path: string, bone: number, transform: Transform3D) => void;
 
 export interface AttachmentFrame {
   playbackInputs(): unknown;
+  spatialLocals(): ReadonlyMap<string, Transform3D>;
   otherTargets: readonly string[];
   retainedRiders: readonly string[];
   followsMixerOrder: boolean;
@@ -76,7 +77,8 @@ export interface AttachmentFrame {
     persistent: BonePoses,
     active: Map<string, NodePatch>,
     readOther?: ReadOther,
-    writeOther?: WriteOther
+    writeOther?: WriteOther,
+    mixerMovesSkeleton?: boolean
   ): SampledSkeleton;
   drawn: BonePoses;
   modifiers: Modifiers;
@@ -99,10 +101,9 @@ function connectionFor(
   skeleton: string,
   binding: AttachmentBinding,
   bone: number,
-  properties: Node3DProperties
+  properties: Node3DProperties,
+  globalAt: (path: string, placed: PatchLookup) => Transform3D
 ): Connection {
-  const globalAt = (path: string, placed: PatchLookup) =>
-    liveGlobalTransform3D(tree, path, placed) ?? identityTransform3D();
   const parent = seatParent(path, properties.top_level);
   const local = properties.transform ?? identityTransform3D();
   return {
@@ -176,6 +177,26 @@ interface Rig {
   modifiers?: Modifiers;
 }
 
+function visitSpatialInputs(tree: LiveTree, rig: Rig, visit: (link: LiveLink) => void) {
+  const view = liveRelayView(tree);
+  const reads = (path: string | null) => {
+    for (let at = path; at; at = parentPathOf(at)) {
+      const node = tree.at(at);
+      if (!node) break;
+      visit(node);
+      if (!parentMoveCarries(view, node, 'Node3D')) break;
+    }
+  };
+  const modifiers = rig.modifiers!;
+  if (modifiers.skeletonGlobal) reads(rig.link.path);
+  for (const { modifierPath, target } of modifiers.reads) {
+    reads(resolveLiteralOnLiveTree(modifierPath, target, tree));
+  }
+  for (const rider of rig.connections) {
+    for (const path of rider.spatialReads ?? []) reads(path);
+  }
+}
+
 /** Include rigs whose modifier or external seat reads a transform moved by a retained signal. */
 function includePlacementReaders(
   tree: LiveTree,
@@ -184,26 +205,12 @@ function includePlacementReaders(
   movedBy: (rig: Rig) => Iterable<string>
 ): void {
   const readers = new Map<string, Set<Rig>>();
-  const view = liveRelayView(tree);
-  const reads = (rig: Rig, path: string | null) => {
-    for (let at = path; at; at = parentPathOf(at)) {
-      const node = tree.at(at);
-      if (!node) break;
-      const observing = readers.get(at);
-      if (observing) observing.add(rig);
-      else readers.set(at, new Set([rig]));
-      if (!parentMoveCarries(view, node, 'Node3D')) break;
-    }
-  };
   for (const rig of rigs) {
-    const modifiers = rig.modifiers!;
-    if (modifiers.skeletonGlobal) reads(rig, rig.link.path);
-    for (const { modifierPath, target } of modifiers.reads) {
-      reads(rig, resolveLiteralOnLiveTree(modifierPath, target, tree));
-    }
-    for (const rider of rig.connections) {
-      for (const path of rider.spatialReads ?? []) reads(rig, path);
-    }
+    visitSpatialInputs(tree, rig, ({ path }) => {
+      const observing = readers.get(path);
+      if (observing) observing.add(rig);
+      else readers.set(path, new Set([rig]));
+    });
   }
   // Set iteration includes the rigs added by earlier readers.
   for (const rig of reached) {
@@ -240,6 +247,15 @@ export function writeAttachmentPoses(
     return rig;
   };
   const drivers = new Map<string, CarriedDriver & { notify(): Rig }>();
+  const globals = new Map<string, ReturnType<typeof bindLiveGlobalTransform3D>>();
+  const globalAt = (path: string, placement: PatchLookup) => {
+    let read = globals.get(path);
+    if (!read) {
+      read = bindLiveGlobalTransform3D(tree, path);
+      globals.set(path, read);
+    }
+    return read(placement) ?? identityTransform3D();
+  };
   // A modifier on a driven rig can read a follower in a different branch.
   const modifiersAt = perObject((link: LiveLink) => modifierNodesOf(link, tree));
   let externalDriver = false;
@@ -255,7 +271,7 @@ export function writeAttachmentPoses(
     if (bone < 0 || (binding.overridePose && loaded.nameAt(bone) === undefined)) continue;
     const rig = rigFor(skeleton);
     const properties = patchedNode(tree.at(path)!.step.node, placed.get(path)).properties as Node3DProperties;
-    const connection = connectionFor(tree, path, skeleton.path, binding, bone, properties);
+    const connection = connectionFor(tree, path, skeleton.path, binding, bone, properties, globalAt);
     const { write } = connection;
     externalDriver ||= !!write && binding.external;
     if (!binding.boundBeforeEntry || binding.emitters?.has(skeleton)) rig.connections.push(connection);
@@ -417,20 +433,22 @@ export function writeAttachmentPoses(
       return riders.map((rider) => rider.path).concat(route?.targets ?? []);
     });
   }
-  for (const rig of rigs.values()) {
-    if (!driven.size && !retained.has(rig)) {
-      if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
-      continue;
-    }
+  const spatialLocals = perObject((rig: Rig) => {
+    const locals = new Map<string, Transform3D>();
+    visitSpatialInputs(tree, rig, ({ path, step }) => {
+      const props = patchedNode(step.node, placed.get(path)).properties as Node3DProperties;
+      locals.set(path, props.transform ?? identityTransform3D());
+    });
+    return locals;
+  });
+  const frameOf = perObject((rig: Rig): AttachmentFrame => {
     const nodes = modifiersAt(rig.link);
     const { riders, notifications, route } = effectsOf(rig);
     const carried = (route?.drivers ?? notifications).map((path) => drivers.get(path)!);
-    if (driven.has(rig.link.path) || carried.length) {
-      for (const rider of riders) affectedSeats.set(rider.path, seats.get(rider.path)!);
-    }
     const filePose = () => rig.loaded.afterModifiers([]);
     let inputs: unknown;
-    frames.set(rig.link.path, {
+    return {
+      spatialLocals: () => spatialLocals(rig),
       playbackInputs() {
         if (inputs) return inputs;
         const reads = this.modifiers.reads.map(({ modifierPath, target }) =>
@@ -443,6 +461,7 @@ export function writeAttachmentPoses(
           ...(route?.sources ?? []),
           ...this.relayTargets,
           ...this.relayObservers,
+          ...rig.connections.flatMap((c) => c.spatialReads ?? []),
           ...reads,
         ]);
         const transforms = new Map<string, unknown>();
@@ -491,11 +510,12 @@ export function writeAttachmentPoses(
         boneTrackModifier(rig.link, raw, rig.link.step.node).edit(persistent);
         return persistent;
       },
-      sample(persistent, active, readOther = filePoseOf, writeOther) {
+      sample(persistent, active, readOther = filePoseOf, writeOther, mixerMovesSkeleton) {
         const poses = persistent.copy();
         const sampled = layeredPatches(placed, active);
         const modifiers =
-          this.modifiers.reads.length || (this.followsMixerOrder && this.modifiers.skeletonGlobal)
+          this.modifiers.reads.length ||
+          ((this.followsMixerOrder || mixerMovesSkeleton) && this.modifiers.skeletonGlobal)
             ? modifiersOf(rig.link, tree, sampled, nodes)
             : this.modifiers;
         applyModifiers(poses, modifiers.edits);
@@ -520,7 +540,20 @@ export function writeAttachmentPoses(
         }
         return { drawn: poses, locals };
       },
-    });
+    };
+  });
+  for (const rig of rigs.values()) {
+    if (driven.size || retained.has(rig)) {
+      const frame = frameOf(rig);
+      frames.set(rig.link.path, frame);
+      if (driven.has(rig.link.path) || frame.carried.length) {
+        for (const rider of effectsOf(rig).riders) affectedSeats.set(rider.path, seats.get(rider.path)!);
+      }
+    } else if (rig.modifiers!.nodes.length) sampledModifiers.set(rig.link.path, rig.modifiers!);
   }
-  return { seats, affectedSeats, frames, sampledModifiers, relays: relays?.finish() };
+  function spatialFrame(path: string, tracks: readonly string[]) {
+    const rig = rigs.get(path);
+    if (rig && tracks.some((path) => spatialLocals(rig).has(path))) return frameOf(rig);
+  }
+  return { seats, affectedSeats, frames, spatialFrame, sampledModifiers, relays: relays?.finish() };
 }

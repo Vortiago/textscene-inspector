@@ -63,6 +63,8 @@ export const PRIMITIVE_SCENES = [
   { name: 'copy-transform-modifier-3d-ribbon', file: 'unit-copy-transform-modifier-3d-ribbon.tscn' },
   // The variables: a forward external seat and a modifier that reads a seated attachment.
   { name: 'bone-attachment-3d-entry-order', file: 'unit-bone-attachment-3d-entry-order.tscn' },
+  // The one variable: which end of an external attachment its PathFollow3D carries.
+  { name: 'bone-attachment-3d-path-follow', file: 'unit-bone-attachment-3d-path-follow.tscn' },
   { name: 'bone-attachment-3d-follow', file: 'unit-bone-attachment-3d-follow.tscn' },
   { name: 'bone-attachment-3d-override-pose', file: 'unit-bone-attachment-3d-override-pose.tscn' },
   { name: 'bone-attachment-3d-overrides', file: 'unit-bone-attachment-3d-overrides.tscn' },

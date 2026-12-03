@@ -23,6 +23,7 @@ import {
 import { parentMoveCarries } from '../nodes/shared/remotetransform/relayTree.js';
 import { modifierNodesOf } from '../nodes/3d/skeleton3d/sceneModifiers.js';
 import { resolveLiteralOnLiveTree } from './nodePathUniqueNames.js';
+import { followPlacements } from '../nodes/paths/pathfollow3d/followPlacements.js';
 import { resolveCsgPolygonPaths } from '../nodes/3d/csg/csgpolygon3d/csgPolygonPaths.js';
 import { solveSkeleton2DBones } from '../nodes/2d/skeleton2d/solvedBones.js';
 import { joinPath, parentPathOf } from '../utils/nodePath.js';
@@ -131,10 +132,12 @@ const relayPoses: LiveTreeDerivation<
   let solvedBones: NodePatches | undefined;
   const solved = () =>
     (solvedBones ??= files ? liveScenePassResults(solveSkeleton2DBones, tree, files) : NO_PATCHES);
+  const inventory = relayInventory(tree);
+  const followers = inventory.followers ? followPlacements(inventory.followers, snapshot) : NO_PATCHES;
   const mixed = sharesAttachmentTransforms(tree)
-    ? loadAttachments(tree, NO_PATCHES, (listeners) => relayRun(tree, solved, listeners))
+    ? loadAttachments(tree, followers, (listeners) => relayRun(tree, solved, listeners, followers), followers)
     : undefined;
-  const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved);
+  const poses = mixed?.updates?.relays ?? applyRemoteTransforms(tree, solved, followers);
   // Playback only carries 3D transforms. The completed entry replay can release its source snapshot.
   files = undefined;
   const targets =
@@ -142,19 +145,22 @@ const relayPoses: LiveTreeDerivation<
     new Set(
       [...mixed.updates.frames.values()].flatMap((frame) => [...frame.relayTargets, ...frame.relayObservers])
     );
+  const locals =
+    followers.size && poses.placed.size
+      ? mergedPatches(followers, poses.placed)
+      : followers.size
+        ? followers
+        : poses.placed;
   const attachments =
-    mixed ?? (relayInventory(tree).hasDriver ? attachmentBindings(tree, poses.placed) : undefined);
+    mixed ?? (inventory.hasDriver ? attachmentBindings(tree, locals, followers) : undefined);
   const seats = attachments?.updates?.affectedSeats;
-  const placed = seats?.size
-    ? poses.placed.size
-      ? mergedPatches(poses.placed, seats)
-      : seats
-    : poses.placed;
+  const placed = seats?.size ? (locals.size ? mergedPatches(locals, seats) : seats) : locals;
   return {
     placed,
     drawn: poses.drawn,
     targets,
-    attachments: () => attachments ?? attachmentBindings(tree, poses.placed),
+    attachments: () =>
+      attachments ?? attachmentBindings(tree, locals, inventory.hasAttachment ? followers : NO_PATCHES),
   };
 };
 
