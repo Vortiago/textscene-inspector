@@ -115,7 +115,7 @@ describe('CanvasItem2D', () => {
       registry = useAnimatedValueRegistry();
       return null;
     }
-    const body = (tint: { color: THREE.Color; opacity: number }) => (
+    const body = ({ tint }: { tint: { color: THREE.Color; opacity: number } }) => (
       <mesh>
         <planeGeometry />
         <meshBasicMaterial color={tint.color} opacity={tint.opacity} transparent />
