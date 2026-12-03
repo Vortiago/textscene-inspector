@@ -8,21 +8,27 @@ export class JoinedBatch {
   private readonly memberRecords: readonly BatchRecords[];
   private readonly firstCount: number;
   private readonly allCount: number;
-  /** Written only by `copyRecords`: each member's float and word versions at its last copy. */
-  private readonly copied: number[];
+  /** Written only by `uploadChanged`: each member's float and word versions at the last upload. */
+  private readonly uploadedVersions: number[];
 
-  /** `geometries` are the members' own, which the first member does not draw while it draws the batch. */
+  /** `geometries` are the members' own. Each becomes a view of the batch's buffers: no copy a write. */
   constructor(
     readonly members: readonly THREE.Object3D[],
     geometries: readonly THREE.BufferGeometry[]
   ) {
-    const counts = geometries.map((geometry) => (geometry as THREE.InstancedBufferGeometry).instanceCount);
+    this.memberRecords = geometries.map(batchRecordsOf);
+    const counts = this.memberRecords.map(({ floats }) => floats.array.length / floats.stride);
     this.firstCount = counts[0]!;
     this.allCount = counts.reduce((sum, count) => sum + count, 0);
     this.geometry = batchGeometryLike(geometries[0]!, this.allCount);
     this.records = batchRecordsOf(this.geometry);
-    this.memberRecords = geometries.map(batchRecordsOf);
-    this.copied = members.flatMap(() => [Number.NaN, Number.NaN]);
+    this.uploadedVersions = members.flatMap(() => [Number.NaN, Number.NaN]);
+    let floatStart = 0;
+    let wordStart = 0;
+    for (const { floats, words } of this.memberRecords) {
+      floatStart += shareInto(floats, this.records.floats, floatStart);
+      wordStart += shareInto(words, this.records.words, wordStart);
+    }
     this.drawFirst();
   }
 
@@ -34,14 +40,12 @@ export class JoinedBatch {
     return true;
   }
 
-  /** Copies the records of each member that changed since the last copy, and uploads only then. */
-  copyRecords(): void {
-    let floatStart = 0;
-    let wordStart = 0;
+  /** Uploads the batch's buffers when a member wrote its records since the last upload. */
+  uploadChanged(): void {
     for (let index = 0; index < this.memberRecords.length; index++) {
       const { floats, words } = this.memberRecords[index]!;
-      floatStart += this.copy(floats, this.records.floats, floatStart, 2 * index);
-      wordStart += this.copy(words, this.records.words, wordStart, 2 * index + 1);
+      if (this.moved(floats, 2 * index)) this.records.floats.needsUpdate = true;
+      if (this.moved(words, 2 * index + 1)) this.records.words.needsUpdate = true;
     }
   }
 
@@ -55,22 +59,31 @@ export class JoinedBatch {
     this.geometry.instanceCount = this.firstCount;
   }
 
+  /** Gives each member that still shares the batch's buffers a copy of its own. */
   dispose(): void {
+    for (const { floats, words } of this.memberRecords) {
+      ownCopy(floats, this.records.floats);
+      ownCopy(words, this.records.words);
+    }
     this.geometry.dispose();
   }
 
-  /** Copies `from` into `to` at `start` when its version moved, and answers its length. */
-  private copy(
-    from: THREE.InterleavedBuffer,
-    to: THREE.InterleavedBuffer,
-    start: number,
-    slot: number
-  ): number {
-    if (this.copied[slot] !== from.version) {
-      to.array.set(from.array as never, start);
-      to.needsUpdate = true;
-      this.copied[slot] = from.version;
-    }
-    return from.array.length;
+  private moved(buffer: THREE.InterleavedBuffer, slot: number): boolean {
+    if (this.uploadedVersions[slot] === buffer.version) return false;
+    this.uploadedVersions[slot] = buffer.version;
+    return true;
   }
+}
+
+/** Copies `member` into `batch` at `start`, points `member` at that part, and answers its length. */
+function shareInto(member: THREE.InterleavedBuffer, batch: THREE.InterleavedBuffer, start: number): number {
+  const { length } = member.array;
+  batch.array.set(member.array as never, start);
+  member.array = batch.array.subarray(start, start + length);
+  return length;
+}
+
+/** A newer batch may already share the member, so only a view of this batch's buffer is copied. */
+function ownCopy(member: THREE.InterleavedBuffer, batch: THREE.InterleavedBuffer): void {
+  if (member.array.buffer === batch.array.buffer) member.array = member.array.slice();
 }

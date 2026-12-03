@@ -30,35 +30,46 @@ describe('JoinedBatch', () => {
   it("draws the members' records in their order, as one instance buffer", () => {
     const batch = batchOf([memberOf(10, 2), memberOf(20, 3)]);
 
-    batch.copyRecords();
+    batch.uploadChanged();
 
     expect(firstFloats(batch.geometry)).toEqual([10, 11, 20, 21, 22]);
   });
 
-  it('copies again only the records of a member that changed, and uploads them', () => {
+  it("uploads a member's new records once, as they land in the batch with no copy", () => {
     const members = [memberOf(10, 1), memberOf(20, 1)];
     const batch = batchOf(members);
-    batch.copyRecords();
+    batch.uploadChanged();
     const { floats } = batchRecordsOf(batch.geometry);
     const uploads = floats.version;
     const memberFloats = batchRecordsOf(members[1]!.geometry).floats;
     (memberFloats.array as Float32Array)[0] = 30;
     memberFloats.needsUpdate = true;
 
-    batch.copyRecords();
+    batch.uploadChanged();
 
     expect([firstFloats(batch.geometry), floats.version - uploads]).toEqual([[10, 30], 1]);
   });
 
   it('uploads nothing while no member changes', () => {
     const batch = batchOf([memberOf(10, 1), memberOf(20, 1)]);
-    batch.copyRecords();
+    batch.uploadChanged();
     const { floats, words } = batchRecordsOf(batch.geometry);
     const uploads = [floats.version, words.version];
 
-    batch.copyRecords();
+    batch.uploadChanged();
 
     expect([floats.version, words.version]).toEqual(uploads);
+  });
+
+  it('gives each member its own records back when it goes', () => {
+    const members = [memberOf(10, 1), memberOf(20, 1)];
+    const batch = batchOf(members);
+    batch.dispose();
+    const memberFloats = batchRecordsOf(members[1]!.geometry).floats;
+
+    (memberFloats.array as Float32Array)[0] = 30;
+
+    expect([firstFloats(batch.geometry), firstFloats(members[1]!.geometry)]).toEqual([[10, 20], [30]]);
   });
 
   it("draws the first member's records alone until it draws them all", () => {

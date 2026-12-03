@@ -58,6 +58,11 @@ export class TemplateBlock {
     this.node.wordsOf = wordsOf;
   }
 
+  /** The words the last draw packed, with no new pack: draw hooks write the values only at a draw. */
+  get packedWords(): Uint32Array {
+    return this.packed.words;
+  }
+
   /** The words of the members' current values, at a new version when one changed. */
   words(): BlockWords {
     let isChanged = false;

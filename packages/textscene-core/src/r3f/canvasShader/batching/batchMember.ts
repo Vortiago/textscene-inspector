@@ -80,7 +80,7 @@ function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
   for (let index = 0; index < blocks.length; index++) {
     const [name, block] = blocks[index]!;
     const other = b.blocks.get(name);
-    if (!other || !sameValues(block.words().words, other.words().words)) return false;
+    if (!other || !sameValues(block.packedWords, other.packedWords)) return false;
   }
   return true;
 }

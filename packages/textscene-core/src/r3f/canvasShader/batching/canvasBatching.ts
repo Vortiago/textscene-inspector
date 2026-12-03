@@ -50,7 +50,7 @@ function prepareBatches(): void {
 }
 
 function handToFirst(batch: JoinedBatch, first: THREE.Object3D): void {
-  batch.copyRecords();
+  batch.uploadChanged();
   const member = first as MemberMesh;
   if (ownGeometries.has(member)) return;
   ownGeometries.set(member, member.geometry);
