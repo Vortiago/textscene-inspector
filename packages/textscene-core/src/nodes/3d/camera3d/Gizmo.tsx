@@ -10,34 +10,32 @@ import { useViewportSize } from '../../../r3f/contexts/ViewportSizeContext';
 import { godotColorToLinear } from '../../../r3f/godotColor';
 import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';
 import { cameraGizmoLines } from './gizmoLines';
-import type { CameraLens } from '../../../r3f/viewportRender/projectionFit';
+import type { SceneCameraLens } from './useCameraLens';
 
 /** `editors/3d_gizmos/gizmo_colors/camera` (`editor_settings.cpp:883`). */
 const GIZMO_COLOUR = godotColorToLinear({ r: 0.8, g: 0.4, b: 0.8 });
 
 interface CameraGizmoProps {
-  lens: CameraLens;
-  /** The `near` property, which the frustum projection reads. */
-  near: number;
+  lens: SceneCameraLens;
   position: [number, number, number];
   rotation: [number, number, number];
   scale: [number, number, number];
 }
 
-export function CameraGizmo({ lens, near, position, rotation, scale }: CameraGizmoProps) {
+export function CameraGizmo({ lens, position, rotation, scale }: CameraGizmoProps) {
   return (
     <group position={position} rotation={rotation} scale={scale}>
       <PluginGizmo drawnFor="every-node">
-        <CameraGizmoLines lens={lens} near={near} />
+        <CameraGizmoLines lens={lens} />
       </PluginGizmo>
     </group>
   );
 }
 
 /** Split from the gate, so a hidden gizmo builds no lines. */
-function CameraGizmoLines({ lens, near }: Pick<CameraGizmoProps, 'lens' | 'near'>) {
+function CameraGizmoLines({ lens }: Pick<CameraGizmoProps, 'lens'>) {
   const { x, y } = useViewportSize();
   const aspect = x / y;
-  const positions = useMemo(() => cameraGizmoLines({ lens, near, aspect }), [lens, near, aspect]);
+  const positions = useMemo(() => cameraGizmoLines({ lens, near: lens.near, aspect }), [lens, aspect]);
   return <GizmoLine positions={positions} color={GIZMO_COLOUR} />;
 }

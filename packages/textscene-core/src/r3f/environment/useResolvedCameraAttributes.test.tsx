@@ -47,11 +47,15 @@ async function resolution(
 }
 
 describe('useResolvedCameraAttributes', () => {
+  const physicalFrustum = { fov: expect.closeTo(37.849, 2), near: 0.05, far: 4000 };
   it('reads a CameraAttributesPractical sub-resource', async () => {
     const seen = await resolution('SubResource("Cam")', [
       subResource('CameraAttributesPractical', 'Cam', { exposure_multiplier: '2' }),
     ]);
-    expect(seen).toEqual({ status: 'resolved', attributes: { exposureMultiplier: 2, autoExposure: null } });
+    expect(seen).toEqual({
+      status: 'resolved',
+      attributes: { exposureMultiplier: 2, autoExposure: null, frustum: null },
+    });
   });
 
   it('reads a CameraAttributesPhysical sub-resource, whose aperture and shutter speed change nothing', async () => {
@@ -61,14 +65,20 @@ describe('useResolvedCameraAttributes', () => {
         exposure_shutter_speed: '30',
       }),
     ]);
-    expect(seen).toEqual({ status: 'resolved', attributes: { exposureMultiplier: 1, autoExposure: null } });
+    expect(seen).toEqual({
+      status: 'resolved',
+      attributes: { exposureMultiplier: 1, autoExposure: null, frustum: physicalFrustum },
+    });
   });
 
   it('reads a CameraAttributesPhysical exposure_multiplier like the Practical one', async () => {
     const seen = await resolution('SubResource("Cam")', [
       subResource('CameraAttributesPhysical', 'Cam', { exposure_multiplier: '2' }),
     ]);
-    expect(seen).toEqual({ status: 'resolved', attributes: { exposureMultiplier: 2, autoExposure: null } });
+    expect(seen).toEqual({
+      status: 'resolved',
+      attributes: { exposureMultiplier: 2, autoExposure: null, frustum: physicalFrustum },
+    });
   });
 
   it('follows an ExtResource .tres', async () => {
@@ -78,7 +88,10 @@ describe('useResolvedCameraAttributes', () => {
       [{ id: '1_cam', path: 'res://cam.tres', type: 'CameraAttributesPractical' }],
       { 'res://cam.tres': tres('CameraAttributesPractical', { exposure_multiplier: '3' }) }
     );
-    expect(seen).toEqual({ status: 'resolved', attributes: { exposureMultiplier: 3, autoExposure: null } });
+    expect(seen).toEqual({
+      status: 'resolved',
+      attributes: { exposureMultiplier: 3, autoExposure: null, frustum: null },
+    });
   });
 
   it('holds none for no reference', async () => {

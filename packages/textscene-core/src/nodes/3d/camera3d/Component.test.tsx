@@ -30,7 +30,7 @@ describe('<Camera3D>', () => {
     expect(instanceAs<THREE.PerspectiveCamera>(cam).fov).toBe(60);
   });
 
-  it('clamps near to >= 0.001', async () => {
+  it('uses a positive near plane when the authored near is zero', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <Camera3DInWorld node={makeCameraNode({ near: 0 })} />
     );

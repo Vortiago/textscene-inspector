@@ -62,6 +62,15 @@ camera of the game stays where it was.
 - `clear_current(false)` leaves the viewport with no camera, so the viewport draws the clear colour.
 - The 3D mode keeps the editor camera, unless the view's `camera` option previews a Camera3D.
 
+## Physical lens
+
+A Camera3D takes its field of view and clipping planes from its CameraAttributesPhysical.
+Writing `fov`, `near` or `far` after `attributes` replaces the corresponding value.
+The camera refuses a node `fov` outside 1 to 179 degrees (`camera_3d.cpp:725`).
+Assigning CameraAttributesPhysical again sets all three values. Assigning CameraAttributesPractical or `null` preserves them.
+The camera renders with the authored `keep_aspect` and projection mode. Orthogonal and frustum projections keep their
+`size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
+
 ## Exposure and Environment
 
 A valid `attributes` replaces the exposure of the world while the world renders through that camera (`renderer_scene_cull.cpp`). The WorldEnvironment sheet lists what the exposure scales. A valid `environment` replaces the Environment of the world the same way (`renderer_scene_cull.cpp:3594-3597`).
@@ -72,6 +81,6 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 
 ## Known limitations
 
-- **Not drawn** A CameraAttributesPhysical sets no `fov`, `near` or `far`, and no depth of field draws.
+- **Not drawn** The previewer does not render depth of field.
 - **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.

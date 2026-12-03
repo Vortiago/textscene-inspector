@@ -6,7 +6,13 @@ import type { Node3DProperties } from '../../base/node3d/types';
 import { Camera3DProjectionType, Camera3DKeepAspect } from '../../../godot/scene/camera3d';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
 
-export interface Camera3DProperties extends Node3DProperties {
+export interface CameraLensAssignment {
+  attributes?: string;
+  writtenAfterAttributes?: { fov: boolean; near: boolean; far: boolean };
+  previousLens?: CameraLensAssignment;
+}
+
+export interface Camera3DProperties extends Node3DProperties, CameraLensAssignment {
   // Projection
   projection: EnumValue<typeof Camera3DProjectionType>;
 
@@ -28,12 +34,6 @@ export interface Camera3DProperties extends Node3DProperties {
 
   // Additional properties
   current: boolean;
-  /**
-   * Reference to a CameraAttributesPractical or CameraAttributesPhysical (optional), in the
-   * `SubResource("id")` or the `ExtResource("id")` form. Its `exposure_multiplier` scales the frame
-   * while the viewport renders through this camera (`r3f/environment/worldExposure.tsx`).
-   */
-  attributes?: string;
   /**
    * Reference to an Environment (optional), in the `SubResource("id")` or the `ExtResource("id")`
    * form. It replaces the world's Environment while the viewport renders through this camera.

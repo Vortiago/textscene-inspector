@@ -128,10 +128,6 @@ export interface HeadingColumns {
   end: number;
 }
 
-/**
- * Hooks into the scanning loop for strict (linting) consumers. The observer is
- * purely additive: it never changes what the lenient loop parses or recovers.
- */
 export interface ParseObserver {
   /** A line Godot refuses: INVALID_HEADING_FORMAT, INVALID_PROPERTY_FORMAT or MISSING_HEADING_FIELD. */
   onError?(error: { message: string; line: number; column: number; code: string }): void;
@@ -139,6 +135,8 @@ export interface ParseObserver {
   onSectionStart?(heading: ParsedHeading, section: SectionType, line: number, columns: HeadingColumns): void;
   /** A property value completed. */
   onProperty?(property: ParsedProperty): void;
+  /** Runs before the node parser reads the bag, so it can see repeated setters. */
+  onNodeProperties?(properties: Record<string, string>, line: number): void;
   /**
    * An `[ext_resource]`, `[sub_resource]`, `[node]` or `[resource]` section closed, and the scan
    * built `built` from it. `line` is its heading's line. It fires after the section's last `onProperty`, so an
@@ -218,6 +216,7 @@ export class TscnParserCore {
       if (!currentHeading) return;
 
       if (currentSection === 'node') {
+        observer?.onNodeProperties?.(currentProperties, currentHeadingLine);
         const node = nodeCreator(currentHeading, currentProperties);
         if (node) {
           origins.push(

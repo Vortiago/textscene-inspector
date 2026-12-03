@@ -250,7 +250,7 @@ import type { NodeOrigin, TscnNode, TscnScene } from './types.js';
 import { observeOverrideWrites } from './overridePropertyWrites.js';
 import { TscnParserCore } from './TscnParserCore.js';
 import { orphanedNodes, type SceneSeating } from './sceneTreeBuilder.js';
-import { parseNodeWithRegistry } from '../core/NodeRegistry.js';
+import { nodeRegistry, parseNodeWithRegistry } from '../core/NodeRegistry.js';
 import * as logger from '@textscene/utils/logger';
 
 /**
@@ -271,7 +271,7 @@ export class TscnParser {
     const { scene, origins, seating } = this.core.parse(
       content,
       parseNodeWithRegistry,
-      observeOverrideWrites()
+      observeOverrideWrites((type) => nodeRegistry.getRegistration(type)?.readsRepeatedWrites === true)
     );
     warnOrphanedNodes(origins, seating);
     return scene;

@@ -162,3 +162,22 @@ describe('decodeCameraAttributes — the sensitivity the luminance range convert
     ).toEqual({ scale: 0.4, minLuminance: 0.5, maxLuminance: 1 });
   });
 });
+
+describe('the physical frustum', () => {
+  it.each([
+    [{}, 37.849, 0.05, 4000],
+    [{ frustum_focal_length: '50', frustum_near: '4', frustum_far: '250' }, 26.991, 4, 250],
+    [{ frustum_focal_length: '20' }, 61.928, 0.05, 4000],
+    [{ frustum_focal_length: '1' }, 170.473, 0.05, 4000],
+    [{ frustum_focal_length: '800' }, 1.719, 0.05, 4000],
+    [{ frustum_focal_length: 'bad', frustum_near: 'bad', frustum_far: 'bad' }, 37.849, 0.05, 4000],
+  ] as const)('decodes %o', (data, fov, near, far) => {
+    const frustum = decodeCameraAttributes(PHYSICAL, data).frustum;
+    expect(frustum?.fov).toBeCloseTo(fov, 2);
+    expect(frustum).toMatchObject({ near, far });
+  });
+
+  it('leaves a practical camera lens alone', () => {
+    expect(decodeCameraAttributes(PRACTICAL, { frustum_near: '4' }).frustum).toBeNull();
+  });
+});

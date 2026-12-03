@@ -7,7 +7,7 @@ import type { ReactNode } from 'react';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
-import type { TscnNode } from '../../../parser/types';
+import type { TscnNode, TscnInternalResource } from '../../../parser/types';
 import { identityTransform3D } from '../../../godot/math/transform3d';
 import { ViewportSizeProvider } from '../../../r3f/contexts/ViewportSizeContext';
 import { godotColorToLinear } from '../../../r3f/godotColor';
@@ -19,6 +19,8 @@ import {
   type GizmoNodeCase,
 } from '../../../r3f/testing/gizmoContract';
 import { Camera3DKeepAspect, Camera3DProjectionType } from '../../../godot/scene/camera3d';
+import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
+import { subResource } from '../../../testing/subResource';
 import { instanceAs } from '../testing/reactThreeTestInstance';
 import { makeCameraNode } from './cameraNode.testkit';
 import { Camera3DInWorld } from './Camera3DInWorld.testkit';
@@ -46,6 +48,7 @@ interface Place {
   node?: TscnNode;
   showGizmos?: boolean;
   instantiated?: boolean;
+  resources?: TscnInternalResource[];
   /** Puts the camera under a group at this position. */
   ancestorAt?: [number, number, number];
   /** Puts the camera in a viewport of this size, as a SubViewport does. */
@@ -69,6 +72,7 @@ async function render({
   instantiated = false,
   ancestorAt,
   viewportSize,
+  resources = [],
 }: Place = {}) {
   return ReactThreeTestRenderer.create(
     <GizmoScene
@@ -77,7 +81,9 @@ async function render({
       showGizmos={showGizmos}
       instantiated={instantiated}
     >
-      {camera(node, ancestorAt, viewportSize)}
+      <SceneResourcesProvider internalResources={resources}>
+        {camera(node, ancestorAt, viewportSize)}
+      </SceneResourcesProvider>
     </GizmoScene>
   );
 }
@@ -168,4 +174,19 @@ describe('<Camera3D> gizmo', () => {
       expect(await gizmoOrigin({ node })).toEqual([1, 2, 3]);
     });
   });
+});
+
+it.each([
+  [Camera3DProjectionType.PERSPECTIVE, { fov: 90 }],
+  [Camera3DProjectionType.FRUSTUM, { near: 4 }],
+])('draws the resolved physical lens in projection %i', async (projection, lens) => {
+  const resources = [
+    subResource('CameraAttributesPhysical', 'Lens', { frustum_focal_length: '12', frustum_near: '4' }),
+  ];
+  const renderer = await render({
+    node: makeCameraNode({ projection, attributes: 'SubResource("Lens")' }),
+    resources,
+  });
+  const manual = await render({ node: makeCameraNode({ projection, ...lens }) });
+  expect(positionsOf(gizmoLine(renderer))).toEqual(positionsOf(gizmoLine(manual)));
 });

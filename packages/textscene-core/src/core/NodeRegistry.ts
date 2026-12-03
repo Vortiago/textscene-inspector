@@ -47,6 +47,8 @@ export interface NodeTypeRegistration {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Generic registry supports any node property type
   ) => any;
 
+  readsRepeatedWrites?: boolean;
+
   /** The `visible` the node writes onto its children, for a container that writes one. */
   writesChildVisibility?: ChildVisibilityFn;
 

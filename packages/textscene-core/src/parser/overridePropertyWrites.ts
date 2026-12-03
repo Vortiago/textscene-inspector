@@ -59,13 +59,13 @@ export function mapPropertyWrites(
   return mapped;
 }
 
-export function observeOverrideWrites(): ParseObserver {
+export function observeOverrideWrites(readsRepeatedWrites: (type: string) => boolean): ParseObserver {
   const file = Symbol();
   let writes: Write[] | undefined;
   const observer: ParseObserver = {
     onSectionStart(heading, section) {
-      writes =
-        section === 'node' && (!heading.attributes.type || heading.attributes.instance) ? [] : undefined;
+      const { type, instance } = heading.attributes;
+      writes = section === 'node' && (!type || instance || readsRepeatedWrites(type)) ? [] : undefined;
       if (writes) {
         const current = writes;
         observer.onProperty = ({ stored }) => current.push([stored.key, stored.value]);
@@ -73,13 +73,11 @@ export function observeOverrideWrites(): ParseObserver {
         delete observer.onProperty;
       }
     },
-    onSectionBuilt(section, line) {
-      if (!('rawProperties' in section)) return;
-      const { rawProperties } = section;
-      const source = sourceOf(rawProperties);
+    onNodeProperties(raw, line) {
+      const source = sourceOf(raw);
       source.line = line;
       source.file = file;
-      if (writes && writes.length > Object.keys(rawProperties).length) source.writes = writes;
+      if (writes && writes.length > Object.keys(raw).length) source.writes = writes;
     },
   };
   return observer;

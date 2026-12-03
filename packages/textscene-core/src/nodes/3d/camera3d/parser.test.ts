@@ -130,3 +130,16 @@ describe('a projection value the tokenizer cannot read', () => {
     expect(props.keep_aspect).toBe(Camera3DKeepAspect.KEEP_HEIGHT);
   });
 });
+
+it('keeps which lens keys follow attributes, including across an override', () => {
+  const h = heading('Camera3D');
+  const raw = { fov: '60', attributes: 'SubResource("Lens")', near: '3' };
+  const base = parseCamera3D(h, raw);
+  expect(base.writtenAfterAttributes).toEqual({ fov: false, near: true, far: false });
+  const write = { fov: '45' };
+  const changed = parseCamera3D(h, { ...raw, ...write }, { held: base, written: write });
+  expect(changed.writtenAfterAttributes).toEqual({ fov: true, near: true, far: false });
+  const replacement = { attributes: 'SubResource("Other")', far: '20' };
+  const replaced = parseCamera3D(h, { ...raw, ...replacement }, { held: changed, written: replacement });
+  expect(replaced.writtenAfterAttributes).toEqual({ fov: false, near: false, far: true });
+});
