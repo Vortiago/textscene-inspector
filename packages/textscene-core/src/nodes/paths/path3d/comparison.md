@@ -34,4 +34,5 @@ Strict parsing format-checks these `Path3D` properties, plus 17 inherited from N
 ## Known limitations
 
 - **Approximated** The curve line and its followers omit the closing span of a closed Curve3D ([#1207](https://github.com/Vortiago/textscene-inspector/issues/1207)).
+- **Approximated** The gizmo uses 16 segments per curve span, so a follower can sit off the line on a tight turn.
 - **Editor only** The curve polyline draws with the Gizmos toggle on, and Godot draws no path line while running.

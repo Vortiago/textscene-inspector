@@ -99,8 +99,8 @@ export interface BakedCurve3D {
   length: number;
   /** The length of Godot's baked point array, checked against the native bake. */
   pointCount: number;
-  samplePosition(distance: number, cubic: boolean): Vector3;
-  sampleWithRotation(distance: number, cubic: boolean): Curve3DPose;
+  samplePosition(offset: number, cubic: boolean): Vector3;
+  sampleWithRotation(offset: number, cubic: boolean): Curve3DPose;
 }
 
 function positionAt(positions: Float32Array, index: number, fraction: number, cubic: boolean): Vector3 {

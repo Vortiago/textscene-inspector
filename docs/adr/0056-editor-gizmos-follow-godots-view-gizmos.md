@@ -163,9 +163,9 @@ and an icon aligned to the editor camera would draw skewed through the camera of
 
 ### What the toggle and the selection do not change
 
-PathFollow child placement is scene state. Path2D and Path3D always provide their curve to
-descendants through `Path2DCurveContext` and `Path3DCurveContext`, whatever the toggle and the
-selection hold.
+PathFollow child placement is scene state. In the preview, PathFollow2D reads the nearest Path2D
+curve through `Path2DCurveContext`. PathFollow3D reads only its direct parent’s curve through
+`Path3DCurveContext`. Both followers keep their placement when the toggle or selection changes.
 
 The visual harness seeds the toggle off. A scene that shows gizmos sets `gizmos: true` in its
 manifest entry. Every capture without that field is unchanged.

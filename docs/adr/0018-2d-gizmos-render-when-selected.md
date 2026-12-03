@@ -50,11 +50,11 @@ share it.
 
 Two behaviours are **not** gated, because they are real scene state rather than editor decoration:
 
-- **PathFollow child placement.** The follower positions its children along the parent curve at
-  `progress`/`progress_ratio` (with offsets and tangent orientation) whether or not anything is selected.
-  Path2D/Path3D therefore always provide their curve to descendants through `Path2DCurveContext` /
-  `Path3DCurveContext`, independent of selection. With no curve in scope, the follower falls back to its
-  authored transform.
+- **PathFollow child placement.** In a scene file, `progress` sets the distance along the curve in both dimensions.
+  In the preview, PathFollow2D uses the nearest ancestor Path2D curve and turns with its tangent when `rotates` is on.
+  [#2334](https://github.com/Vortiago/textscene-inspector/issues/2334) tracks the 2D direct-parent binding.
+  PathFollow3D uses only its direct Path3D parent. Its rotation mode and tilt set the frame for its offsets.
+  Both followers keep their authored transform without a usable curve. Selection does not affect placement.
 - The nodes always render a transform group that positions their children (the ADR-0008 guarantee).
 
 Rejected: a viewport toolbar toggle (the `showNavigation`/`showCollisions`/`showLabels` pattern). The
