@@ -22,5 +22,7 @@ Each translated item drew alone: the dungeon took 308 draws a frame where Godot 
 ## Consequences
 
 - The translated dungeon draws 218 times a frame instead of 308, with the same pixels. On a Galaxy S25 Ultra it draws 275 times a frame against 482 to 560, and the frame CPU time falls from 10.7 to 12.6 ms to 9.9 ms (#2305, #2308, #2340).
-- The flat-varying index costs more on a software rasteriser. On lavapipe with one thread, the dungeon at 1275x856 takes about 1,000 ms against 669 ms with ADR-0101's per-draw indices, and Godot's 638 ms.
+- The flat-varying index costs more on a software rasteriser, in Godot too. Lavapipe gathers each light-row load per lane, so the dungeon's GPU time at 1152x648 rises from about 170 to 240 ms.
+- Godot's own RenderingDevice pays the same on lavapipe: a full-screen loop of 8 lights takes 15.4 ms with the flat-varying index against 2.3 ms with a uniform one.
+- Godot reads `light_array` from a storage buffer (`canvas_uniforms_inc.glsl:167`), about 30% faster there than a uniform block. WebGL 2 has no storage buffers, so the template reads a uniform block (#1788).
 - Per-frame garbage on the dungeon falls from 508 KiB to 415 KiB.
