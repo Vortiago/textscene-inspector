@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -33,45 +33,39 @@ describe('findExtraScripts', () => {
 
 describe('checkWebviewBudget', () => {
   let root;
-  let record;
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'webview-budget-'));
     webview.dir = join(root, 'webview');
     mkdirSync(webview.dir);
-    record = join(root, 'sizes.json');
-    vi.stubEnv('BUNDLE_SIZES_FILE', record);
     vi.spyOn(console, 'log').mockImplementation(() => {});
     vi.spyOn(console, 'error').mockImplementation(() => {});
     vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
     rmSync(root, { recursive: true });
   });
 
   it('passes a script under its budget', () => {
     writeFileSync(join(webview.dir, 'webview.js'), 'console.log(1);');
 
-    expect(checkWebviewBudget(true)).toBe('ok');
+    expect(checkWebviewBudget(true).verdict).toBe('ok');
   });
 
-  it('records the measure under the budgeted name', () => {
+  it('measures the script under its budget name', () => {
     writeFileSync(join(webview.dir, 'webview.js'), 'console.log(1);');
 
-    checkWebviewBudget(true);
-
-    expect(Object.keys(JSON.parse(readFileSync(record, 'utf8')).sizes)).toEqual(['webview']);
+    expect(Object.keys(BUDGETS)).toContain(checkWebviewBudget(true).measure.name);
   });
 
   it('fails a script over its budget', () => {
     // Random bytes do not compress, so the gzipped script stays over the budget.
     writeFileSync(join(webview.dir, 'webview.js'), randomBytes(BUDGETS.webview + 1024));
 
-    expect(checkWebviewBudget(true)).toBe('over-budget');
+    expect(checkWebviewBudget(true).verdict).toBe('over-budget');
   });
 
   it('reports a build that wrote no entry', () => {
-    expect(checkWebviewBudget(true)).toBe('missing-entry');
+    expect(checkWebviewBudget(true).verdict).toBe('missing-entry');
   });
 });

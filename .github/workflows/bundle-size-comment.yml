@@ -8,7 +8,7 @@ on:
 
 # Runs for one branch queue, so an older run never overwrites a newer comment or posts a second one.
 concurrency:
-  group: bundle-size-comment-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  group: bundle-size-comment-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
 
 permissions:
   actions: read
@@ -51,6 +51,8 @@ jobs:
         run: |
           number=$(jq -er '.number | tonumber' head/pull-request.json)
           base_sha=$(jq -er '.baseSha | select(test("^[0-9a-f]{40}$"))' head/pull-request.json)
+          # The run's base, not the live one: a retargeted pull request was measured against the old base.
+          base_ref=$(jq -er '.baseRef | select(test("^[A-Za-z0-9._/-]+$"))' head/pull-request.json)
           pr=$(gh api "repos/$REPOSITORY/pulls/$number")
           if [ "$(jq -r .head.sha <<< "$pr")" != "$HEAD_SHA" ]; then
             echo "Pull request #$number has moved past $HEAD_SHA, so a newer run comments."
@@ -59,7 +61,7 @@ jobs:
           {
             echo "number=$number"
             echo "base-sha=$base_sha"
-            echo "base-ref=$(jq -r .base.ref <<< "$pr")"
+            echo "base-ref=$base_ref"
           } >> "$GITHUB_OUTPUT"
 
       # The base commit's run, else the newest older one: an over-budget base fails yet still measures.
@@ -72,11 +74,13 @@ jobs:
         run: |
           runs="repos/$REPOSITORY/actions/workflows/bundle-size-base.yml/runs"
           pick='.workflow_runs[] | "\(.id) \(.head_sha)"'
+          # Runs from before the base commit, so newer pushes do not crowd out its ancestors.
+          base_date=$(gh api "repos/$REPOSITORY/commits/$BASE_SHA" --jq .commit.committer.date || true)
           # A failed lookup leaves fewer candidates: the comment then names an older base commit, or none.
           candidates=$(
             gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=completed --jq "$pick" || true
-            gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed -F per_page=5 --jq "$pick" \
-              || true
+            gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed \
+              -f created="<=$base_date" -F per_page=5 --jq "$pick" || true
           )
           while read -r id sha; do
             [ -n "$id" ] || continue

@@ -11,17 +11,22 @@ permissions:
   contents: read
 
 jobs:
+  # A direct push can need an image that no CI run published.
   image:
     name: CI image
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     outputs:
       ref: ${{ steps.image.outputs.ref }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The CI run of the pull request that made this push published the image.
       - id: image
-        run: node scripts/ci/ciImage.mjs >> "$GITHUB_OUTPUT"
+        uses: ./.github/actions/ci-image
+        with:
+          token: ${{ github.token }}
 
   # In the image, as the shader port's core build reads Godot's template files from its source.
   measure:
@@ -38,7 +43,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
 
-      # CI's build job's builds, in the CI image: the shader branch's builds need Godot's files from it.
+      # The same builds as CI's build job.
       - run: pnpm build:linter
       - run: pnpm build:tscn
       - run: pnpm build:renderer
@@ -48,7 +53,7 @@ jobs:
       - id: bundle-size
         run: pnpm check:bundle-size
       - run: pnpm build:pages
-        if: ${{ !cancelled() && (success() || steps.bundle-size.outcome == 'failure') }}
+        if: ${{ !cancelled() && (steps.bundle-size.outcome == 'success' || steps.bundle-size.outcome == 'failure') }}
 
       # Over a budget still measures the base, so the comment shows how far.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

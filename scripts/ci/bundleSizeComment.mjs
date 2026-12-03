@@ -10,6 +10,11 @@ export const TITLES = {
   webPublicFirstPaint: 'Web previewer first paint, public edition',
 };
 
+const COLUMNS = ['Bundle', 'Base', 'This pull request', 'Change', 'Budget', 'Headroom'];
+
+// Against an older base the change also holds the base's own growth, so the note asks only.
+const GROWTH_NOTE = 'A pull request that adds bytes says in its description what it tried to remove them.';
+
 // Twelve hex digits name a commit in this repository without a clash, and fit a table cell.
 const SHORT_SHA_LENGTH = 12;
 
@@ -27,10 +32,11 @@ const signed = (n) => (n > 0 ? `+${bytes(n)}` : bytes(n));
  */
 export function bundleSizeComment(head, base, baseCommit) {
   // Known names only: a name becomes comment text.
-  const measured = Object.keys(TITLES).filter((name) => isMeasured(head, name));
-  const grows = base !== null && measured.some((name) => head.sizes[name] > (base.sizes[name] ?? Infinity));
+  const measuredNames = Object.keys(TITLES).filter((name) => isMeasured(head, name));
+  const grows =
+    base !== null && measuredNames.some((name) => head.sizes[name] > (base.sizes[name] ?? Infinity));
   const raised =
-    base !== null && measured.some((name) => head.budgets[name] > (base.budgets[name] ?? Infinity));
+    base !== null && measuredNames.some((name) => head.budgets[name] > (base.budgets[name] ?? Infinity));
   const isBaseOlder = base !== null && base.sha !== baseCommit.sha;
   return [
     BUNDLE_SIZE_COMMENT_MARKER,
@@ -38,14 +44,12 @@ export function bundleSizeComment(head, base, baseCommit) {
     '',
     intro(head, base, baseCommit),
     '',
-    '| Bundle | Base | This pull request | Change | Budget | Headroom |',
-    '| --- | ---: | ---: | ---: | ---: | ---: |',
+    `| ${COLUMNS.join(' | ')} |`,
+    `| --- |${' ---: |'.repeat(COLUMNS.length - 1)}`,
     ...Object.keys(TITLES).map((name) =>
-      measured.includes(name) ? row(name, head, base) : unmeasuredRow(name, base)
+      measuredNames.includes(name) ? row(name, head, base) : unmeasuredRow(name, base)
     ),
-    ...(grows
-      ? ['', 'A pull request that adds bytes says in its description what it tried to remove them.']
-      : []),
+    ...(grows ? ['', GROWTH_NOTE] : []),
     ...(raised ? ['', raisedNote(isBaseOlder)] : []),
     '',
   ].join('\n');
@@ -80,7 +84,7 @@ function unmeasuredRow(name, base) {
   const cells = [
     TITLES[name],
     baseSize === undefined ? 'none' : bytes(baseSize),
-    ...Array(4).fill('not measured'),
+    ...Array(COLUMNS.length - 2).fill('not measured'),
   ];
   return `| ${cells.join(' | ')} |`;
 }
@@ -114,7 +118,12 @@ function main([headPath, headSha, basePath, measuredBaseSha, baseSha, baseRef, o
 }
 
 function readMeasure(path) {
-  return existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : { sizes: {}, budgets: {} };
+  if (!existsSync(path)) return { sizes: {}, budgets: {} };
+  try {
+    return JSON.parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    throw new Error(`read measure ${path}: ${e.message}`, { cause: e });
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

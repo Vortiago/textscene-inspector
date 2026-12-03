@@ -40,7 +40,7 @@ describe('recordMeasure', () => {
     const path = join(dir, 'new', 'sizes.json');
     vi.stubEnv('BUNDLE_SIZES_FILE', path);
 
-    recordMeasure('webview', 900, 1000);
+    recordMeasure({ name: 'webview', gz: 900, budget: 1000 });
 
     expect(JSON.parse(readFileSync(path, 'utf8')).sizes).toEqual({ webview: 900 });
   });
@@ -49,8 +49,8 @@ describe('recordMeasure', () => {
     const path = join(dir, 'sizes.json');
     vi.stubEnv('BUNDLE_SIZES_FILE', path);
 
-    recordMeasure('webview', 900, 1000);
-    recordMeasure('webPublicFirstPaint', 500, 600);
+    recordMeasure({ name: 'webview', gz: 900, budget: 1000 });
+    recordMeasure({ name: 'webPublicFirstPaint', gz: 500, budget: 600 });
 
     expect(JSON.parse(readFileSync(path, 'utf8')).sizes).toEqual({ webview: 900, webPublicFirstPaint: 500 });
   });
@@ -60,13 +60,13 @@ describe('recordMeasure', () => {
     writeFileSync(path, '{');
     vi.stubEnv('BUNDLE_SIZES_FILE', path);
 
-    expect(() => recordMeasure('webview', 900, 1000)).toThrow(SyntaxError);
+    expect(() => recordMeasure({ name: 'webview', gz: 900, budget: 1000 })).toThrow(SyntaxError);
   });
 
   it('writes nothing when no record file is set, as in a local run', () => {
     vi.stubEnv('BUNDLE_SIZES_FILE', '');
 
-    recordMeasure('webview', 900, 1000);
+    recordMeasure({ name: 'webview', gz: 900, budget: 1000 });
 
     expect(readdirSync(dir)).toEqual([]);
   });
