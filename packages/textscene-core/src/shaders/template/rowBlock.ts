@@ -5,7 +5,7 @@ import { intNode, tsl } from '../language/compositeParts.js';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import type { BlockPacking } from './blockLayout.js';
-import { blockValue, type BlockMember, type Element } from './blockReader.js';
+import { blockValue, flatSlot, type BlockMember, type Element } from './blockReader.js';
 import { ROW_TEXELS, RowStore, type DrawWords, type RowRegion } from './rowStore.js';
 
 /** A storage buffer block as a region of a `RowStore`, read at its offsets: WebGL 2 has no buffers. */
@@ -21,7 +21,7 @@ export class RowBlock {
     structOf: (type: string) => StructNode | undefined,
     private readonly store = new RowStore()
   ) {
-    this.value = blockValue(members, packing, structOf, (index) => this.texel(index));
+    this.value = blockValue(members, packing, structOf, (index, row) => this.texel(flatSlot(index, row)));
   }
 
   /** The texture of the store, which every block of the program shares. */

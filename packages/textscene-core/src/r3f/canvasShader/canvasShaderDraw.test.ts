@@ -531,19 +531,6 @@ describe('canvasShaderDraw lighting', () => {
     expect([words[FLAGS]! & 15, ...words.slice(28, 32)]).toEqual([2, ...BITS.lights]);
   });
 
-  it("hands the rect draw the item's light indices, which each of its instances reads alike", () => {
-    const item = itemOf();
-    const draw = drawOf([RECT_COMMAND], item);
-    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
-    draw.setLighting(lightingOf());
-    render(item, draw);
-
-    draw.writeRecords();
-
-    const itemLights = item.draw('quad').itemLights!.node.wordsOf(nodeFrameOf(draw.object.children[0]!))!;
-    expect([...itemLights.words]).toEqual(BITS.lights);
-  });
-
   it('writes the shadow-masked bit when only the shadowed lights change', () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);

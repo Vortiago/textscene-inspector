@@ -35,26 +35,22 @@ describe('transpileCanvasItem', () => {
     expect(samplersOf(generatedMaterialProgram(draw.material).fragment)).toBe(unlit + 2);
   });
 
-  it('reads light_array from a uniform block of the lights a render holds, fetching no texel', () => {
+  it('reads light_array from a uniform block of the lights a render holds, a row a light, fetching no texel', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER, { canvasLights: 64 }).draw('quad');
     specialiseCanvasDraw(draw, { useLighting: true });
     const { fragment } = generatedMaterialProgram(draw.material);
 
-    expect([fragment.includes('texelFetch'), /uvec4 nodeUniform\d+\[512\]/.test(fragment)]).toEqual([
+    expect([fragment.includes('texelFetch'), /BlockRow8 nodeUniform\d+\[64\]/.test(fragment)]).toEqual([
       false,
       true,
     ]);
   });
 
-  it("reads a lit rect draw's light indices from the draw, not from a varying of each instance", () => {
+  it("reads a lit rect draw's light indices from each instance, as canvas.glsl:339", () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     specialiseCanvasDraw(draw, { useLighting: true });
 
-    expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/varying_C\b(?!;)/);
-  });
-
-  it("leaves an attributes draw's light indices in its params, where Godot puts them", () => {
-    expect(transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes').itemLights).toBeNull();
+    expect(generatedMaterialProgram(draw.material).fragment).toMatch(/varying_C\b(?!;)/);
   });
 
   it('keeps the msdf and lcd bits of the packed word when it sets lighting', () => {

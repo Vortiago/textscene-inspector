@@ -43,7 +43,7 @@ export class TemplateBlock {
     this.node = new UniformBlockNode(slots);
     this.packed = new BlockWords(slots);
     this.node.wordsOf = () => this.words();
-    const read = blockValue(members, PACKING, structOf, (index) => this.node.slot(index));
+    const read = blockValue(members, PACKING, structOf, (index, row) => this.node.slot(index, row));
     this.value = asUniformView(read) as StructValue;
     this.place(prefix, layout.members, 0);
   }
