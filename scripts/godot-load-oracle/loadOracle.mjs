@@ -40,12 +40,12 @@ async function main(folder) {
   const project = mkdtempSync(join(tmpdir(), 'godot-load-oracle-'));
   try {
     writeFileSync(join(project, 'project.godot'), 'config_version=5\n');
-    const names = readdirSync(folder)
-      .filter((name) => /\.(tscn|tres)$/.test(name))
-      .sort();
-    for (const name of names) copyFileSync(join(folder, name), join(project, name));
+    const names = readdirSync(folder).sort();
+    const cases = names.filter((name) => /\.(tscn|tres)$/.test(name));
+    const scripts = names.filter((name) => name.endsWith('.gd'));
+    for (const name of [...cases, ...scripts]) copyFileSync(join(folder, name), join(project, name));
     // One load at a time: each run writes the project's `.godot/` folder, which parallel runs share.
-    for (const name of names) console.log(`${name}\t${await loadOne(project, name)}`);
+    for (const name of cases) console.log(`${name}\t${await loadOne(project, name)}`);
   } finally {
     rmSync(project, { recursive: true, force: true });
   }

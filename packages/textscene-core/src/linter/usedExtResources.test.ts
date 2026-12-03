@@ -19,6 +19,18 @@ const HEADER = `[gd_scene format=3]
 `;
 
 describe('extResourceUses', () => {
+  it.each(['', '[gd_scene format=5]\n'])(
+    'keeps reading section references after first-tag refusal %j',
+    (header) => {
+      expect(
+        uses(`${header}[ext_resource type="PackedScene" path="res://tree.gltf" id="1"]
+[node name="Root" type="Node3D"]
+[node name="Tree" parent="." instance=ExtResource("1")]
+`)
+      ).toEqual({ '1': 'node' });
+    }
+  );
+
   it("reads a node heading's instance= as a node use", () => {
     expect(
       uses(`${HEADER}

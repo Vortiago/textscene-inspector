@@ -28,6 +28,23 @@ afterEach(() => {
 });
 
 describe('<R3FApp> Upload TSCN (WI-UX-7)', () => {
+  it('reports the load failure of a zero-byte upload', async () => {
+    render(<R3FApp />);
+    await screen.findByText('FixtureRoot');
+
+    const input = screen.getByTestId('upload-tscn-input');
+    const file = new File([], 'empty-upload.tscn', { type: 'text/plain' });
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [file] } });
+    });
+    await screen.findByText('empty-upload.tscn');
+    fireEvent.click(screen.getByRole('tab', { name: 'Resources' }));
+
+    const banner = await screen.findByTestId('scene-load-banner');
+    expect(banner.textContent).toContain('res://empty-upload.tscn:1 - Parse Error: .');
+    expect((await screen.findByTestId('problem-badge')).textContent).toBe('✖ 1');
+  });
+
   it('replaces the active scene with parsed nodes from an uploaded .tscn file', async () => {
     render(<R3FApp />);
 
