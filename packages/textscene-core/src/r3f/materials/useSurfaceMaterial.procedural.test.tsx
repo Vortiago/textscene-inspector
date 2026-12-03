@@ -1,9 +1,4 @@
-/**
- * A StandardMaterial3D slot that names an inline procedural texture: a gradient
- * binds at once, a noise texture binds a stand-in until its build lands and keeps its
- * old map through an edit. Neither asks the file pipeline for anything.
- */
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import type { TscnInternalResource } from '../../parser/types';
@@ -12,6 +7,7 @@ import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
 import { createFakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 import { resetProceduralTextures } from '../../resources/textures/proceduralBuilds';
 import { fakeJobRunner } from '../../workers/fakeJobRunner.testkit';
+import { loadWorkerJobs } from '../../workers/loadWorkerJobs';
 import { pendingMapStandIn } from './pendingMapStandIn';
 import { inlineSource, standardMaterialResource, unfadedProps } from './surfaceMaterial.testkit';
 import { useSurfaceMaterial } from './useSurfaceMaterial';
@@ -73,45 +69,35 @@ afterEach(() => {
 });
 
 describe('useSurfaceMaterial with procedural slots', () => {
-  it('binds a gradient at once and a stand-in in a building noise slot', () => {
-    const { result, requested } = renderMaterial();
-
-    expect(unfadedProps(result.current).emissiveMap).toBeDefined();
-    expect(unfadedProps(result.current).map).toBe(pendingMapStandIn('albedo_texture'));
-    expect(result.current.bags).not.toBeNull();
-    expect(requested).toEqual([]);
+  beforeAll(async () => {
+    await loadWorkerJobs();
   });
 
-  it('binds the noise map once its build lands', async () => {
-    const { result, runs } = renderMaterial();
-    await flush();
-    runs[0]?.complete();
-    await flush();
+  it('binds a gradient and a noise map on the first commit, with no job and no file request', () => {
+    const { result, requested, runs } = renderMaterial();
 
+    expect(unfadedProps(result.current).emissiveMap).toBeDefined();
     expect((unfadedProps(result.current).map?.image as { width: number } | undefined)?.width).toBe(4);
+    expect(result.current.bags).not.toBeNull();
+    expect(runs).toEqual([]);
+    expect(requested).toEqual([]);
   });
 
   it('keeps the old noise map through an edit until the new one lands', async () => {
     const { result, runs, edit } = renderMaterial();
-    await flush();
-    runs[0]?.complete();
-    await flush();
     const before = unfadedProps(result.current).map?.image;
 
     edit(2);
     await flush();
     expect(unfadedProps(result.current).map?.image).toBe(before);
 
-    runs[1]?.complete();
+    runs[0]?.complete();
     await flush();
     expect(unfadedProps(result.current).map?.image).not.toBe(before);
   });
 
   it('keeps drawing the old noise map while the new one uploads in bands', async () => {
     const { result, runs, edit, uploads } = renderMaterial(true);
-    await flush();
-    runs[0]?.complete();
-    await flush();
     expect(unfadedProps(result.current).map).toBe(pendingMapStandIn('albedo_texture'));
     expect(uploads.length).toBeGreaterThan(0);
     await act(async () => {
@@ -123,7 +109,7 @@ describe('useSurfaceMaterial with procedural slots', () => {
 
     edit(2);
     await flush();
-    runs[1]?.complete();
+    runs[0]?.complete();
     await flush();
     expect(unfadedProps(result.current).map).toBe(before);
 
@@ -134,8 +120,9 @@ describe('useSurfaceMaterial with procedural slots', () => {
     expect(unfadedProps(result.current).map).not.toBe(before);
   });
 
-  it('leaves the slot empty once a build cannot be allocated', async () => {
-    const { result, runs } = renderMaterial();
+  it('leaves the slot empty once a rebuild cannot be allocated', async () => {
+    const { result, runs, edit } = renderMaterial();
+    edit(2);
     await flush();
     runs[0]?.reject(new RangeError('Array buffer allocation failed'));
     await flush();

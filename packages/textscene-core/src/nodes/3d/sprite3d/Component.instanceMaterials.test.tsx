@@ -17,7 +17,7 @@ import { heading } from '../../../parser/testing/parserKit';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
 import './index.r3f';
 import { registeredComponent } from '../../../r3f/testing/registeredComponent';
-import { quadUvWindow } from './testing/quadUvWindow';
+import { quadUvWindow } from '../sprites/shared/testing/quadUvWindow';
 
 const Sprite3D = registeredComponent('Sprite3D');
 

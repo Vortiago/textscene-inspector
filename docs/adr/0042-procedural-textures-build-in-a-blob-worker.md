@@ -5,6 +5,7 @@
   runtime MSDF generator. This ADR opens `worker-src blob:` and nothing else, so their
   finding stands: MSDF generation also needs `connect-src`, which stays closed.
 - Related: ADR-0031 (resource slices: the NoiseTexture2D slice owns the job).
+- Amended by: ADR-0104 (a noise texture builds its first image on the calling thread).
 
 ## Context
 

@@ -215,8 +215,14 @@ describe('emitTemplateStage', () => {
     expect(fragmentOf('', 'color = vec4(1.0);\nmax(1.0, 2.0);')).toContain('vec4( 1.0, 1.0, 1.0, 1.0 )');
   });
 
-  it.each(['textureCubeArray', 'utexture2D'])('refuses a %s it has no node for, by its name', (type) => {
+  it.each(['textureCubeArray', 'utexture3D'])('refuses a %s it has no node for, by its name', (type) => {
     expect(() => fragmentOf(`uniform ${type} layers;`, 'color = vec4(1.0);')).toThrow(`${type} layers`);
+  });
+
+  it('fetches a utexture2D as unsigned texels', () => {
+    const globals = 'uniform utexture2D lanes;\nlayout(set = 0, binding = 2) uniform sampler lane_sampler;';
+    const fetch = 'texelFetch(usampler2D(lanes, lane_sampler), ivec2(0), 0)';
+    expect(fragmentOf(globals, `color = vec4(${fetch});`)).toMatch(/uvec4|usampler2D/);
   });
 
   it('holds a global that a function writes in main, and passes it to the function', () => {

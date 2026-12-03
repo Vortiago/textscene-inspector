@@ -8,7 +8,7 @@ import { PluginGizmo } from '../../../../r3f/gizmo/PluginGizmo';
 import { useSceneParticleCollision } from '../../../../r3f/particleCollisions/sceneParticleCollisions';
 import { useSceneResources } from '../../../../r3f/SceneResourcesContext';
 import { useNodeReference } from '../../../../resources/reading';
-import { useTexture3D } from '../../../../resources/useTexture3D';
+import { useTexture3DState } from '../../../../resources/useTexture3D';
 import {
   collisionAabb,
   worldAabbOf,
@@ -61,5 +61,5 @@ export function collisionNode<P extends CollisionCull>(kind: CollisionNodeKind<P
 
 /** The Texture3D of a vector field or an SDF. */
 export function useFieldTexture({ texture }: FieldTexture): THREE.Texture | null {
-  return useTexture3D(useNodeReference(texture, useSceneResources()));
+  return useTexture3DState(useNodeReference(texture, useSceneResources())).texture;
 }

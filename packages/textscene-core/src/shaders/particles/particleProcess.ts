@@ -3,7 +3,7 @@ import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
-import { drawPassMesh } from '../template/compute/drawCompute.js';
+import { drawPassMesh, setBlockMembers, wordTarget } from '../template/compute/drawCompute.js';
 import type { ParticleCollisions } from './particleCollisions.js';
 import { MAX_3D_TEXTURES } from './particleCollisions.js';
 import type { TranspiledParticles } from './transpileParticles.js';
@@ -227,18 +227,8 @@ function concatenated(parts: readonly Uint32Array[]): Uint32Array {
   return words;
 }
 
-/** A row texture of `rows` rows of four 32-bit words a texel, which a point pass draws into. */
-function rowTarget(rows: number): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(ROW_TEXELS, rows, {
-    type: THREE.UnsignedIntType,
-    format: THREE.RGBAIntegerFormat,
-    depthBuffer: false,
-    minFilter: THREE.NearestFilter,
-    magFilter: THREE.NearestFilter,
-  });
-  target.texture.internalFormat = 'RGBA32UI';
-  return target;
-}
+/** A row texture of `rows` rows, which a point pass draws into. */
+const rowTarget = (rows: number) => wordTarget(ROW_TEXELS, rows);
 
 interface TrailPush {
   readonly trail_size: number;
@@ -247,9 +237,5 @@ interface TrailPush {
 }
 
 function setPush(draw: ComputeDraw, push: ParticlePush & TrailPush): void {
-  for (const [name, value] of Object.entries(push)) {
-    // A member that no reachable statement reads has no uniform.
-    const uniform = draw.uniforms.get(`params.${name}`) as { value: unknown } | undefined;
-    if (uniform) uniform.value = value;
-  }
+  setBlockMembers(draw, 'params', push);
 }

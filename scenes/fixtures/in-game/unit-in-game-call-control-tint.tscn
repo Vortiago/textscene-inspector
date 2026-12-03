@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+; The variables: a pushed `modulate` on a Control, which reaches its own pixels, the ColorRect below it
+; (ControlCanvasWalker.test.tsx) and the Polygon2D below it (drawnInheritance.test.tsx); and a pushed
+; `self_modulate`, which fades only `Inner` (ControlCanvasWalker.test.tsx). The player processes
+; manually (`callback_mode_process = 2`), so `play` then `advance(0.5)` holds one frame.
+; No other golden pushes a colour track on a Control, so no other scene shows a regression in them.
+
+[sub_resource type="Animation" id="Tint"]
+length = 1.0
+tracks/0/type = "value"
+tracks/0/path = NodePath("Box:modulate")
+tracks/0/interp = 1
+tracks/0/update = 0
+tracks/0/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 1), Color(1, 0.2, 0.2, 0.2)]
+}
+tracks/1/type = "value"
+tracks/1/path = NodePath("Box/Inner:self_modulate")
+tracks/1/interp = 1
+tracks/1/update = 0
+tracks/1/keys = {
+"times": PackedFloat32Array(0, 1),
+"transitions": PackedFloat32Array(1, 1),
+"update": 0,
+"values": [Color(1, 1, 1, 1), Color(0.2, 0.4, 1, 0)]
+}
+
+[sub_resource type="AnimationLibrary" id="Lib"]
+_data = {
+&"tint": SubResource("Tint")
+}
+
+[node name="Main" type="Node2D"]
+
+[node name="Back" type="ColorRect" parent="."]
+offset_right = 320.0
+offset_bottom = 180.0
+color = Color(0.1, 0.1, 0.1, 1)
+
+[node name="Box" type="ColorRect" parent="."]
+offset_left = 30.0
+offset_top = 20.0
+offset_right = 290.0
+offset_bottom = 160.0
+color = Color(0.9, 0.8, 0.2, 1)
+
+[node name="Inner" type="ColorRect" parent="Box"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 120.0
+offset_bottom = 100.0
+color = Color(0.2, 0.9, 0.5, 1)
+
+[node name="Dot" type="Polygon2D" parent="Box"]
+position = Vector2(190, 70)
+color = Color(0.9, 0.3, 0.9, 1)
+polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+callback_mode_process = 2
+libraries = {
+&"": SubResource("Lib")
+}

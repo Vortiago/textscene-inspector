@@ -1,16 +1,15 @@
-/**
- * `useTexture3D`: the texture a Texture3D slot holds, a NoiseTexture3D inline or saved as its own
- * `.tres`, or an image its Import sidecar imports as a 3D texture.
- */
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { renderHook, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { parseTresFile } from '../parser/parsedResource';
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types';
 import { ResourceLoaderProvider } from './ResourceLoaderContext';
-import { createFakeResourceLoader } from './testing/createFakeResourceLoader';
-import { useTexture3D } from './useTexture3D';
+import { createFakeResourceLoader, withJobRunner } from './testing/createFakeResourceLoader';
+import { fakeJobRunner } from '../workers/fakeJobRunner.testkit';
+import { loadWorkerJobs } from '../workers/loadWorkerJobs';
+import { resetProceduralTextures } from './textures/proceduralBuilds';
+import { useTexture3DState } from './useTexture3D';
 import { referenceIn } from './reading/scopedReference.testkit';
 
 const NOISE_TEXTURE: TscnInternalResource[] = [
@@ -50,17 +49,17 @@ function withLoader() {
   };
 }
 
-describe('useTexture3D', () => {
+describe('useTexture3DState', () => {
   it('loads an ExtResource image through the texture3d bus', () => {
     const { fake, wrapper } = withLoader();
     const texture = new THREE.Data3DTexture(new Uint8Array(8), 1, 2, 1);
     fake.textures3D.seed('res://fog/density.png', texture);
 
-    const { result } = renderHook(() => useTexture3D(referenceIn('ExtResource("1")', IMAGE, [])), {
+    const { result } = renderHook(() => useTexture3DState(referenceIn('ExtResource("1")', IMAGE, [])), {
       wrapper,
     });
 
-    expect(result.current).toBe(texture);
+    expect(result.current.texture).toBe(texture);
   });
 
   it('builds an inline NoiseTexture3D with no file round trip', async () => {
@@ -69,11 +68,35 @@ describe('useTexture3D', () => {
     fake.textures3D.setRequestImpl(request);
 
     const { result } = renderHook(
-      () => useTexture3D(referenceIn('SubResource("volume")', [], NOISE_TEXTURE)),
+      () => useTexture3DState(referenceIn('SubResource("volume")', [], NOISE_TEXTURE)),
       { wrapper }
     );
-    await waitFor(() => expect(result.current).toBeInstanceOf(THREE.Data3DTexture));
+    await waitFor(() => expect(result.current.texture).toBeInstanceOf(THREE.Data3DTexture));
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it('holds an inline NoiseTexture3D on its first commit, with no job', async () => {
+    await loadWorkerJobs();
+    resetProceduralTextures();
+    const { runner, runs } = fakeJobRunner();
+    const loader = withJobRunner(createFakeResourceLoader(), runner);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ResourceLoaderProvider loader={loader}>{children}</ResourceLoaderProvider>
+    );
+    const committed: (THREE.Texture | null)[] = [];
+
+    renderHook(
+      () => {
+        const { texture } = useTexture3DState(referenceIn('SubResource("volume")', [], NOISE_TEXTURE));
+        useLayoutEffect(() => {
+          committed.push(texture);
+        });
+      },
+      { wrapper }
+    );
+
+    expect(committed[0]).toBeInstanceOf(THREE.Data3DTexture);
+    expect(runs).toHaveLength(0);
   });
 
   it('builds a NoiseTexture3D saved as its own .tres, with no request to the texture3d bus', async () => {
@@ -82,10 +105,13 @@ describe('useTexture3D', () => {
     fake.textures3D.setRequestImpl(request);
     fake.resources.seed('res://fog/noise.tres', parseTresFile(NOISE_TRES));
 
-    const { result } = renderHook(() => useTexture3D(referenceIn('ExtResource("1")', TEXT_RESOURCE, [])), {
-      wrapper,
-    });
-    await waitFor(() => expect(result.current).toBeInstanceOf(THREE.Data3DTexture));
+    const { result } = renderHook(
+      () => useTexture3DState(referenceIn('ExtResource("1")', TEXT_RESOURCE, [])),
+      {
+        wrapper,
+      }
+    );
+    await waitFor(() => expect(result.current.texture).toBeInstanceOf(THREE.Data3DTexture));
     expect(request).not.toHaveBeenCalled();
   });
 
@@ -109,11 +135,14 @@ _images = Array[Image]([SubResource("Image_a")])
 `)
     );
 
-    const { result } = renderHook(() => useTexture3D(referenceIn('ExtResource("1")', TEXT_RESOURCE, [])), {
-      wrapper,
-    });
+    const { result } = renderHook(
+      () => useTexture3DState(referenceIn('ExtResource("1")', TEXT_RESOURCE, [])),
+      {
+        wrapper,
+      }
+    );
 
-    expect(result.current?.image).toMatchObject({ width: 1, height: 1, depth: 1 });
+    expect(result.current.texture?.image).toMatchObject({ width: 1, height: 1, depth: 1 });
   });
 
   it('holds nothing for a .tres of a type the previewer cannot build (edge case)', () => {
@@ -123,18 +152,21 @@ _images = Array[Image]([SubResource("Image_a")])
       parseTresFile('[gd_resource type="CompressedTexture3D" format=3]\n\n[resource]\n')
     );
 
-    const { result } = renderHook(() => useTexture3D(referenceIn('ExtResource("1")', TEXT_RESOURCE, [])), {
-      wrapper,
-    });
+    const { result } = renderHook(
+      () => useTexture3DState(referenceIn('ExtResource("1")', TEXT_RESOURCE, [])),
+      {
+        wrapper,
+      }
+    );
 
-    expect(result.current).toBeNull();
+    expect(result.current.texture).toBeNull();
   });
 
   it('holds nothing for no reference', () => {
     const { wrapper } = withLoader();
-    const { result } = renderHook(() => useTexture3D(referenceIn(undefined, [], [])), {
+    const { result } = renderHook(() => useTexture3DState(referenceIn(undefined, [], [])), {
       wrapper,
     });
-    expect(result.current).toBeNull();
+    expect(result.current.texture).toBeNull();
   });
 });

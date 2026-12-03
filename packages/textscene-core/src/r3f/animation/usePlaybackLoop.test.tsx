@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { usePlaybackLoop, type PlaybackLoopParams } from './usePlaybackLoop';
+import { isMovingBack } from './actionHelpers';
 import type { PlayState } from '../contexts/AnimationTransportContext';
 
 /** A mixer + single 1s clip on a movable object, matching the driver shape. */
@@ -29,6 +30,8 @@ function Harness({
   mixerBox,
   configureAction,
   reconfigureKey,
+  seeks,
+  speedScale,
 }: {
   playState: PlayState;
   transportTime: number;
@@ -36,6 +39,8 @@ function Harness({
   mixerBox: { mixer: THREE.AnimationMixer; actions: Map<string, THREE.AnimationAction> };
   configureAction?: PlaybackLoopParams['configureAction'];
   reconfigureKey?: unknown;
+  seeks?: number;
+  speedScale?: number;
 }) {
   // Follows the prop, as a driver's refs follow its latest mixer build.
   const mixerRef = useRef(mixerBox.mixer);
@@ -50,6 +55,8 @@ function Harness({
     actionsRef,
     configureAction: configureAction ?? (() => {}),
     reconfigureKey,
+    seeks,
+    speedScale,
     reportTime,
     restore: () => {},
   });
@@ -155,6 +162,29 @@ describe('usePlaybackLoop — the return pass of a ping-pong loop', () => {
     expect((mixerBox.mixer.getRoot() as THREE.Object3D).position.x).toBeCloseTo(8);
   });
 
+  it('keeps the way a return pass moves when a pause turns its speed', async () => {
+    const reportTime = vi.fn();
+    const mixerBox = makeMixer();
+    const view = (playState: PlayState, transportTime: number, seeks: number, speedScale: number) => (
+      <Harness
+        playState={playState}
+        transportTime={transportTime}
+        seeks={seeks}
+        speedScale={speedScale}
+        reportTime={reportTime}
+        mixerBox={mixerBox}
+        configureAction={asPingPong}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view('playing', 0, 0, 1));
+    await renderer.advanceFrames(4, 0.3);
+    const drawn = reportTime.mock.lastCall![0] as number;
+    await renderer.update(view('paused', drawn, 1, -1));
+    await renderer.advanceFrames(1, 0.1);
+
+    expect(isMovingBack(mixerBox.actions.get('clip')!)).toBe(true);
+  });
+
   it('samples a paused seek at the time asked for', async () => {
     const mixerBox = makeMixer();
     const view = (playState: PlayState, transportTime: number) => (
@@ -237,6 +267,7 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     playState: PlayState;
     transportTime: number;
     mixerBox: ReturnType<typeof makeMixer>;
+    seeks?: number;
   }) {
     return <Harness {...props} reportTime={() => {}} />;
   }
@@ -245,16 +276,28 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     return mixerBox.mixer.getRoot() as THREE.Object3D;
   }
 
-  it('starts the new action at the transport time while playing', async () => {
+  it('starts the new action where the old one drew while playing, past the transport time', async () => {
     const first = makeMixer();
     const renderer = await ReactThreeTestRenderer.create(
-      <Rebuilt playState="playing" transportTime={0.4} mixerBox={first} />
+      <Rebuilt playState="playing" transportTime={0} mixerBox={first} />
     );
-    await renderer.advanceFrames(1, 0.1);
+    await renderer.advanceFrames(3, 0.1);
     const rebuilt = makeMixer();
-    await renderer.update(<Rebuilt playState="playing" transportTime={0.4} mixerBox={rebuilt} />);
+    await renderer.update(<Rebuilt playState="playing" transportTime={0} mixerBox={rebuilt} />);
     await renderer.advanceFrames(1, 0.1);
-    expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.5);
+    expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.4);
+  });
+
+  it('starts the new action at a playhead a call set in the frame of the rebuild', async () => {
+    const first = makeMixer();
+    const renderer = await ReactThreeTestRenderer.create(
+      <Rebuilt playState="playing" transportTime={0} mixerBox={first} />
+    );
+    await renderer.advanceFrames(3, 0.1);
+    const rebuilt = makeMixer();
+    await renderer.update(<Rebuilt playState="playing" transportTime={0.8} seeks={1} mixerBox={rebuilt} />);
+    await renderer.advanceFrames(1, 0.1);
+    expect(rebuilt.actions.get('clip')!.time).toBeCloseTo(0.9);
   });
 
   it('samples the new action at the transport time while paused', async () => {
@@ -267,6 +310,26 @@ describe('usePlaybackLoop — a mixer rebuilt under a running transport', () => 
     await renderer.update(<Rebuilt playState="paused" transportTime={0.3} mixerBox={rebuilt} />);
     await renderer.advanceFrames(1, 0.1);
     expect(moverOf(rebuilt).position.x).toBeCloseTo(3);
+  });
+
+  it('runs the new action on the return pass of a ping-pong the old one drew', async () => {
+    const asPingPong: PlaybackLoopParams['configureAction'] = (action) =>
+      action.setLoop(THREE.LoopPingPong, Infinity);
+    const view = (mixerBox: ReturnType<typeof makeMixer>) => (
+      <Harness
+        playState="playing"
+        transportTime={0}
+        reportTime={() => {}}
+        mixerBox={mixerBox}
+        configureAction={asPingPong}
+      />
+    );
+    const renderer = await ReactThreeTestRenderer.create(view(makeMixer()));
+    await renderer.advanceFrames(4, 0.3);
+    const rebuilt = makeMixer();
+    await renderer.update(view(rebuilt));
+    await renderer.advanceFrames(1, 0.1);
+    expect(moverOf(rebuilt).position.x).toBeCloseTo(7);
   });
 
   it('configures the new action as it configured the old one', async () => {

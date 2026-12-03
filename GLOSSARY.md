@@ -100,7 +100,7 @@ The texture carries them as its own levels, so the GPU builds no chain over them
 _Avoid_: "mipmaps" for a chain the GPU generates.
 
 **Noise mip chain** (`resources/textures/noisetexture2d/pixels.ts`):
-The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the worker job beside the pixels. No level is renormalised.
+The **Imported mip chain** of a NoiseTexture2D whose `generate_mipmaps` is on, built in the noise job beside the pixels. No level is renormalised.
 
 **Stored mip chain** (`resources/textures/image/decode.ts`):
 The levels below the top one that a saved `Image` holds in its bytes when its `mipmaps` is on, down to 1 × 1.
@@ -126,14 +126,14 @@ Every holder of one sampler state shares the copy, and the last holder to let it
 _Avoid_: "texture view" for it, which is the classic path's clone.
 
 **Uniform block node** (`shaders/uniforms/uniformBlock.ts`):
-A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0100).
+A `uvec4` array in a uniform block of its own, bound before each draw to a buffer that uploads only when its words change (ADR-0101).
 The canvas `light_array` is one.
 
 **Template block** (`shaders/template/templateBlock.ts`):
-A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0101).
+A template's interface block, or a plain array uniform, held as a uniform block node at std140, with a writer for each member a binding writes (ADR-0102).
 
 **Draw hook** (`DrawHooks` in `shaders/template/templateUniforms.ts`):
-Work a draw does once, in the update of its block nodes, before its uniform blocks upload: for example `bindCanvasData` (ADR-0101).
+Work a draw does once, in the update of its block nodes, before its uniform blocks upload: for example `bindCanvasData` (ADR-0102).
 
 **Mipmap bias** (`r3f/materials/godotMipmapBias.ts`):
 The offset a viewport adds to the mip level that each of its 3D material samplers picks: the project's `texture_mipmap_bias`, or a SubViewport's own.
@@ -992,8 +992,20 @@ One cell of the volume that **volumetric fog** fills: a screen tile at one depth
 _Avoid_: "voxel", which names a cube in world space.
 
 **Fog volume**:
-A FogVolume node's shape, which adds the density, albedo and emission of its FogMaterial to every **froxel** it covers. A negative density removes fog.
+A FogVolume node's shape, which runs its **fog shader** over every **froxel** it covers and adds the density, albedo and emission the shader writes. A negative density removes fog.
 _Avoid_: "local fog", "fog area".
+
+**Fog shader**:
+A shader of `shader_type fog`, which a **fog volume** runs once for each **froxel** it covers. A FogMaterial runs the fog shader Godot generates for it, and any other material runs Godot's default fog shader.
+_Avoid_: "fog material", which names the FogMaterial resource.
+
+**Fog density maps** (`shaders/fog/fogDensityMaps.ts`):
+Godot's `density_only_map`, `emissive_only_map` and `light_only_map`, which every **fog shader** of a frame adds into. They are the three lanes of one texel of an atlas of the **froxel** grid's layers, and the **volumetric fog**'s light pass reads them.
+_Avoid_: "density atlas", "fog rows".
+
+**Texel pass** (`shaders/template/compute/texelPasses.ts`):
+A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0103).
+_Avoid_: "compute pass" alone, which also names a point pass.
 
 **Density texture**:
 The 3D texture a FogMaterial multiplies a **fog volume**'s density by, sampled across the volume's size.
@@ -1321,6 +1333,14 @@ _Avoid_: "action time" for the mirrored value.
 The play, pause and scrub state (`AnimationTransportContext`) and its dock-tab UI, bound to the one driver selected in the scene tree.
 It starts stopped, and a change of selection stops playback and restores the authored pose.
 _Avoid_: "scene-level transport". "timeline" or "player controls" for the whole transport.
+
+**Scene playback** (`scene/playback/scenePlayback.ts`):
+What a host's playback calls leave on an AnimationPlayer or AnimatedSprite2D: the assigned animation, whether it plays, its speed, and the clip time where the next frame sets the playhead. It also keeps the clip time the view drew last, which the calls read as Godot's `pos` (ADR-0100).
+_Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
+
+**Runtime transport** (`r3f/animation/runtimeTransport.tsx`):
+The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100).
+_Avoid_: a second set of drivers for the running game.
 
 **RESET animation**:
 Godot's rest-pose animation named exactly `RESET`, which the **Animation transport** picks by default only when it is the sole clip.

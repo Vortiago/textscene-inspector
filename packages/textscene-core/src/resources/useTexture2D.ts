@@ -46,6 +46,8 @@ export interface Texture2DResult {
    * a ViewportTexture whose target sits in an unrenderable pass cycle.
    */
   missing: boolean;
+  /** The slot names a missing file or unknown resource ID. An existing texture can lack pixels. */
+  referenceMissing?: boolean;
   /** True when `missing` is for a ViewportTexture whose target sits in an unrenderable pass cycle. */
   isCyclic?: boolean;
   /** True while the texture, or a file or build it waits on, is still on its way. */
@@ -252,10 +254,13 @@ function useTexture2DSlot(reference: ScopedReference | null, view: ViewportTextu
   const slot = { atlas, source, namesCanvasTexture, canvasTexture };
 
   if (peeled.status !== 'loaded') {
+    const referenceMissing =
+      read.status === 'unavailable' && (read.reason === 'missing-file' || read.reason === 'unknown-id');
     const result = {
       texture: null,
       missing: peeled.status === 'missing',
       isArriving: peeled.status === 'pending',
+      ...(referenceMissing && { referenceMissing }),
     };
     return { ...slot, result };
   }
@@ -279,5 +284,14 @@ function useTexture2DSlot(reference: ScopedReference | null, view: ViewportTextu
     };
   const sourceMissing = !procedural.claimed && (!path || loaded.status === 'unavailable');
   const isArriving = procedural.claimed ? procedural.building : loaded.status === 'pending' && path !== null;
-  return { ...slot, result: { texture: source, missing: sourceMissing, isArriving } };
+  const referenceMissing = sourceMissing && read.value?.form === 'file';
+  return {
+    ...slot,
+    result: {
+      texture: source,
+      missing: sourceMissing,
+      isArriving,
+      ...(referenceMissing && { referenceMissing }),
+    },
+  };
 }

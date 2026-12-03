@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useFrame, type RootState } from '@react-three/fiber';
-import { act, useState, type ReactNode } from 'react';
-import type * as THREE from 'three';
+import { act, useEffect, useState, type ReactNode } from 'react';
+import * as THREE from 'three';
 import { TscnSceneContents } from '../SceneContents';
 import { TscnSceneProvider } from '../TscnSceneProvider';
 import { openScene } from '../../scene/openScene';
@@ -70,15 +70,23 @@ function PendingLoad(): null {
 
 const NEVER = new Promise<never>(() => {});
 
-/** A procedural texture whose build never lands. */
+/** A procedural texture whose rebuild never lands. */
 const UNBUILT_TEXTURE: ProceduralTextureLookup = {
   status: 'pending',
   key: 'unbuilt',
   start: () => ({ settled: NEVER, release: () => {} }),
+  buildNow: () => null,
 };
 
+/** A slot that shows a texture, then an edit whose rebuild runs in the worker. */
 function PendingTextureBuild(): null {
-  useProceduralTexture(UNBUILT_TEXTURE);
+  const [lookup, setLookup] = useState<ProceduralTextureLookup>(() => ({
+    status: 'ready',
+    texture: new THREE.Texture(),
+    key: 'built',
+  }));
+  useEffect(() => setLookup(UNBUILT_TEXTURE), []);
+  useProceduralTexture(lookup);
   return null;
 }
 

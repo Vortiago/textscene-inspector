@@ -12,7 +12,7 @@ import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { node3dGroupSpread, transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
 import {
-  useAnimationTransport,
+  usePlayerTransport,
   useIsActivePath,
   type PlayState,
 } from '../../../r3f/contexts/AnimationTransportContext';
@@ -48,7 +48,7 @@ import { resolveLiveEntry } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
-import { AnimationLoopMode } from '../../../godot/scene/animation.js';
+import { AnimationCallbackModeProcess, AnimationLoopMode } from '../../../godot/scene/animation.js';
 import { buildClip } from './clipBuilder';
 import {
   boneCandidatePaths,
@@ -66,8 +66,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const properties = node.properties as AnimationPlayerProperties;
   const { internalResources } = useSceneResources();
 
-  // Selection-driven (ADR-0012): this player owns the transport only while it
-  // is the node selected in the tree.
+  // Selection-driven in the editor (ADR-0012), and driven by the scene's calls in a running game.
   const nodePath = useNodePath();
   const isDriven = useIsActivePath(nodePath);
 
@@ -77,7 +76,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   // and builds no mixer.
   const isDriving = isDriven && properties.active;
 
-  const transport = useAnimationTransport();
+  const transport = usePlayerTransport(
+    nodePath,
+    properties.callback_mode_process === AnimationCallbackModeProcess.MANUAL
+  );
 
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
@@ -140,6 +142,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => new Map<string, number>(animations.map((a) => [a.name, a.loopMode])),
     [animations]
   );
+  const loops = useMemo(
+    () => Object.fromEntries(animations.map((a) => [a.name, a.loopMode !== AnimationLoopMode.NONE])),
+    [animations]
+  );
 
   // `bind` reads the scene as it stands when a driver builds a mixer, this player's or an
   // AnimationTree's (ADR-0019). A target that mounts later makes the binding stale.
@@ -185,6 +191,8 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     buildMixer: isDriving,
     autoplay: properties.autoplay || undefined,
     durations,
+    loops,
+    speedScale: properties.speed_scale ?? 1,
     onMixerBuilt,
     restore,
   });
@@ -222,6 +230,7 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     playState: effectiveState,
     selectedClip: isDriving ? transport.selectedClip : null,
     transportTime: transport.time,
+    seeks: transport.seeks,
     // The preview speed multiplier stacks on top of the authored
     // speed_scale: it never replaces it.
     speedScale: (properties.speed_scale ?? 1) * transport.playbackSpeed,

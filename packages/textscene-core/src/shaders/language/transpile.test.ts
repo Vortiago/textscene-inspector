@@ -152,12 +152,10 @@ describe('transpileShadingLanguage', () => {
     expect([...shader.functions.keys()]).toEqual(['half']);
   });
 
-  it("refuses a built-in at the row of its type's template", () => {
-    expect(() => transpileShadingLanguage('shader_type fog;\nvoid fog() {\n\tDENSITY = 1.0;\n}')).toThrow(
-      expect.objectContaining({
-        message: expect.stringContaining("'fog.fog.DENSITY' is not transpiled yet (#1783)"),
-        position: expect.objectContaining({ line: 3 }),
-      })
+  it('refuses a row at the line that writes it', () => {
+    const source = 'shader_type spatial;\n\nrender_mode particle_trails;';
+    expect(() => transpileShadingLanguage(source)).toThrow(
+      expect.objectContaining({ position: expect.objectContaining({ line: 3 }) })
     );
   });
 

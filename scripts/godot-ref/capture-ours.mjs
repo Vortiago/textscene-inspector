@@ -14,6 +14,7 @@ import { parseCall, parseSet, probePixels, vec3 } from './run.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
+import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
 import {
   createCaptureContext,
   openScene,
@@ -97,52 +98,65 @@ export function parseArgs(argv) {
   return args;
 }
 
-export function captureOurs({
-  fixture,
-  frame = false,
-  canvas2D = false,
-  canvas2DFrame = null,
-  camera = null,
-  lookAt = null,
-  sceneCamera = null,
-  showCollisions = false,
-  litSurface = null,
-  canvasItem = null,
-  storedDepthRead = null,
-  inGameFrame = null,
-  hostCalls = [],
-}) {
-  return withPreviewBrowser(
-    { ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser },
-    async (browser, baseUrl) => {
-      // Godot's editor orbit (ADR-0025) on both sides, so a probe at (x, y)
-      // addresses one surface point. `--frame` opts both into fit-the-bounds for
-      // a scene too large to read at distance 4.
-      const context = await createCaptureContext(browser, {
-        frameOnOpen: frame,
-        canvas2D,
-        canvas2DFrame,
-        inGameFrame,
-      });
-      const page = await context.newPage();
-      const cameraPath = await cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamera });
-      const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
-        canvas2D,
-        camera: cameraPath,
-        litSurface: litSurface ?? undefined,
-        canvasItem: canvasItem ?? undefined,
-        storedDepthRead: storedDepthRead ?? undefined,
-        onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
-      });
-      if (!target) throw new Error(targetReason);
-      await applySceneWrites(page, hostCalls);
-      const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
-      if (collisionsReason) throw new Error(collisionsReason);
-      const { buffer, reason } = await settleCanvas(page, target);
-      if (!buffer) throw new Error(reason);
-      return buffer;
-    }
-  );
+export function captureOurs(capture) {
+  return withParitySession((browser, baseUrl) => captureOursIn(browser, baseUrl, capture));
+}
+
+/** A preview and a browser for captures that measure against Godot, shared by every capture in `work`. */
+export function withParitySession(work) {
+  return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser }, work);
+}
+
+/** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
+export async function captureOursIn(
+  browser,
+  baseUrl,
+  {
+    fixture,
+    frame = false,
+    canvas = CANVAS_CAPTURE,
+    canvas2D = false,
+    canvas2DFrame = null,
+    camera = null,
+    lookAt = null,
+    sceneCamera = null,
+    showCollisions = false,
+    litSurface = null,
+    canvasItem = null,
+    storedDepthRead = null,
+    inGameFrame = null,
+    hostCalls = [],
+  }
+) {
+  // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
+  const context = await createCaptureContext(browser, {
+    frameOnOpen: frame,
+    viewport: windowForCanvas(canvas),
+    canvas2D,
+    canvas2DFrame,
+    inGameFrame,
+  });
+  try {
+    const page = await context.newPage();
+    const cameraPath = await cameraPathOf(page, baseUrl, fixture, { camera, lookAt, sceneCamera });
+    const { target, reason: targetReason } = await openScene(page, baseUrl, fixture, {
+      canvas2D,
+      camera: cameraPath,
+      litSurface: litSurface ?? undefined,
+      canvasItem: canvasItem ?? undefined,
+      storedDepthRead: storedDepthRead ?? undefined,
+      onSlow: (ms) => console.log(`[ours] no network idle within ${ms}ms`),
+    });
+    if (!target) throw new Error(targetReason);
+    await applySceneWrites(page, hostCalls);
+    const collisionsReason = showCollisions ? await showDisplayOverlay(page, 'Collisions') : null;
+    if (collisionsReason) throw new Error(collisionsReason);
+    const { buffer, reason } = await settleCanvas(page, target);
+    if (!buffer) throw new Error(reason);
+    return buffer;
+  } finally {
+    await context.close();
+  }
 }
 
 /**

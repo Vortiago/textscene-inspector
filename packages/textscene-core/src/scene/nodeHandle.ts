@@ -1,5 +1,6 @@
 import type { SceneValue } from './variant.js';
-import type { CallArgument, CallResult } from './nodeMethods.js';
+import type { CallArgument, CallResult } from './portedMethod.js';
+import { FreedNodeError } from './freedNodeError.js';
 
 /** A node of the open scene, as a script holds it: by identity, for the life of the text. */
 export interface NodeHandle {
@@ -98,10 +99,6 @@ export class SceneNodeHandle implements NodeHandle {
   }
 
   private assertInsideTree(): void {
-    if (!this.isInsideTree()) {
-      throw new Error(
-        `expected a node inside the tree at ${this.path}, found it freed by a new text or a load`
-      );
-    }
+    if (!this.isInsideTree()) throw new FreedNodeError(this.path, 'a new text or a load');
   }
 }

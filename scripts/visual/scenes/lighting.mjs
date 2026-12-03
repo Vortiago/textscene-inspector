@@ -100,6 +100,13 @@ export const LIGHTING_SCENES = [
   // A FogVolume whose ShaderMaterial holds a null shader. The header states why no other golden
   // shows it.
   { name: 'fog-volume-shader-null', file: 'unit-fog-volume-shader-null.tscn' },
+  // FogVolumes whose fog shaders write each fog row (FOG_SCENES). Each header states why no other golden shows it.
+  { name: 'fog-shader-density-albedo', file: 'unit-fog-shader-density-albedo.tscn' },
+  { name: 'fog-shader-emission', file: 'unit-fog-shader-emission.tscn' },
+  { name: 'fog-shader-uvw-size', file: 'unit-fog-shader-uvw-size.tscn' },
+  { name: 'fog-shader-sdf', file: 'unit-fog-shader-sdf.tscn' },
+  { name: 'fog-shader-positions', file: 'unit-fog-shader-positions.tscn' },
+  { name: 'fog-shader-time-constants', file: 'unit-fog-shader-time-constants.tscn', select: 'Root/Clock' },
   // Godot's editor preview sun and environment on a scene that declares neither
   // (ADR-0025). Godot's render of it is at
   // scripts/godot-ref/reference/preview-lighting.png. Shadow-bearing.

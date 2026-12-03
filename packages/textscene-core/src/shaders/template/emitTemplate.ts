@@ -18,7 +18,7 @@ import {
   type StructValue,
   type Value,
 } from '../language/emitValue.js';
-import type { FunctionNode, StructNode } from '../language/shaderTree.js';
+import type { Expression, FunctionNode, StructNode } from '../language/shaderTree.js';
 import { isImageType, isSamplerType, isTextureType, type ValueType } from '../language/types.js';
 import { withGlobalParameters } from './globalParameters.js';
 import { withSquareMatrices } from './squareMatrices.js';
@@ -123,7 +123,7 @@ export function emitTemplateStage(
     } else if (declaration.kind === 'global') {
       uniformGlobals(declaration, globals, resources);
       stageVaryings(stage.stage, declaration, result, resources.varyings, globals, written);
-      if (isPlain(stage.stage, declaration)) plain.push(declaration);
+      if (isPlain(stage.stage, declaration) || isConstantArray(declaration)) plain.push(declaration);
     }
   }
   for (const [name, value] of [...subgroupVariables(), ...inputs]) globals.set(name, value);
@@ -197,7 +197,11 @@ function plainVariables(
       .filter(({ name }) => name !== result.name)
       .map(({ name, arraySize, value }): [string, Value] => {
         const variable = declareVariables(global.type, arraySize ?? 0, structOf);
-        if (value) copyInto(variable, constantGlobal(global, { name, value, position: value.position }));
+        if (value)
+          copyInto(
+            variable,
+            constantGlobal(global, { name, value, position: value.position, ...(arraySize && { arraySize }) })
+          );
         return [name, variable];
       })
   );
@@ -268,7 +272,7 @@ function uniformGlobals(
     } else if (words.includes('uniform') && !isImageType(global.type)) {
       // A compute pass turns each image store into a draw, so no stage reads an image as a value.
       values.set(declarator.name, uniforms.plain(declarator.name, global.type, declarator.arraySize));
-    } else if (words.includes('const')) {
+    } else if (words.includes('const') && !declarator.arraySize) {
       values.set(declarator.name, constantGlobal(global, declarator));
     }
   }
@@ -279,9 +283,29 @@ const isSpecialisationConstant = (global: GlobalNode) =>
   global.qualifiers.words.includes('const') &&
   global.qualifiers.layout.some(({ name }) => name === 'constant_id');
 
-/** The value glslang folds a `const` global to, or a refusal that names it. */
-function constantGlobal(global: GlobalNode, declarator: GlobalNode['declarators'][number]): Node {
-  const lanes = declarator.value && !declarator.arraySize && FOLDING.lanesOf(declarator.value);
+/** A `const` array a computed index may read, so `main` holds it in a variable: `halton_map`. */
+const isConstantArray = (global: GlobalNode) =>
+  global.qualifiers.words.includes('const') && global.declarators.some(({ arraySize }) => arraySize);
+
+/** The value glslang folds a `const` global to, each element of an array, or a refusal that names it. */
+function constantGlobal(global: GlobalNode, declarator: GlobalNode['declarators'][number]): Value {
+  const { value, arraySize } = declarator;
+  if (!arraySize) return foldedConstant(global, declarator, value);
+  if (value?.kind !== 'array construct')
+    throw new Error(`expected a const array the emitter folds, got ${global.type} ${declarator.name}`);
+  return {
+    kind: 'array',
+    count: arraySize,
+    element: (index) => foldedConstant(global, declarator, value.elements[index as number]),
+  };
+}
+
+function foldedConstant(
+  global: GlobalNode,
+  declarator: GlobalNode['declarators'][number],
+  value: Expression | undefined
+): Node {
+  const lanes = value && FOLDING.lanesOf(value);
   if (!lanes)
     throw new Error(`expected a const global the emitter folds, got ${global.type} ${declarator.name}`);
   return constantNode(global.type as ValueType, lanes);
@@ -324,6 +348,21 @@ function textureValue(
   };
 }
 
+/** An `RGBA32UI` texel of zeros, which an unsigned sampler reads until its texture is bound. */
+function unsignedPlaceholder(): THREE.DataTexture {
+  const placeholder = new THREE.DataTexture(
+    new Uint32Array(4),
+    1,
+    1,
+    THREE.RGBAIntegerFormat,
+    THREE.UnsignedIntType
+  );
+  placeholder.internalFormat = 'RGBA32UI';
+  // three binds a float texture for one never uploaded, and an integer sampler of it fails the draw.
+  placeholder.needsUpdate = true;
+  return placeholder;
+}
+
 /** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
 function textureNode(declared: string, name: string): TextureNode {
   const type = textureTypeOf(declared);
@@ -334,5 +373,6 @@ function textureNode(declared: string, name: string): TextureNode {
   if (type === 'textureCube') return cubeTexture(new THREE.CubeTexture()) as unknown as TextureNode;
   // A following node: a bound copy takes its source's new pixels before each draw.
   if (type === 'texture2D') return samplerNodeOf('flat', new THREE.DataTexture(new Uint8Array(4), 1, 1));
+  if (type === 'utexture2D') return samplerNodeOf('flat', unsignedPlaceholder());
   throw new Error(`expected a texture type the emitter has a node for, got ${declared} ${name}`);
 }
