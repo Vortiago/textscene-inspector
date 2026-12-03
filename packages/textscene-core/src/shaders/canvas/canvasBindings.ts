@@ -206,7 +206,7 @@ export const CANVAS_BINDINGS: readonly Binding<CanvasDataBlock>[] = [
 ];
 
 /** Points the `CanvasData` uniforms of `draw` at `block`. Numbers are copied: bind before each draw. */
-export function bindCanvasData(draw: CanvasDraw, block: CanvasDataBlock): void {
+function bindCanvasData(draw: CanvasDraw, block: CanvasDataBlock): void {
   writeBindings(CANVAS_BINDINGS, draw.uniforms, block);
   bindCanvasViewport(draw, block);
 }
