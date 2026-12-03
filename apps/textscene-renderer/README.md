@@ -131,7 +131,9 @@ const visible = await scene.getNode('Enemy').get('visible');
   Godot reports the write valid. A name the class does not have answers `false` and warns once.
 - **Values.** A boolean, a number and a string pass as they are, and convert to the type of the
   property as Godot converts them. A whole number is an `int`. Any other type is `variant(text)`,
-  with the text as a `.tscn` file spells it. `get` answers in the same forms.
+  with the text as a `.tscn` file spells it. `get` answers in the same forms. A Variant of a vector,
+  a colour or a transform also has `components`, its numbers in the order its constructor takes
+  them: `variant('Vector2(1, 2)').components` is `[1, 2]`.
 - **Resources.** `await scene.load('res://icon.png')` gives a value that a property of a resource
   type takes, so you can swap a texture, a mesh, a material or a theme. A missing file draws as a
   missing resource.
@@ -183,13 +185,58 @@ The limits of this release:
   is not possible: swap the whole resource.
 - A property that Godot computes from the layout, such as the `size` and `position` of a `Control`,
   throws with the name of the property. So do a running property, such as `playing`, and the global
-  transform of a `Node2D` under a `Control` (#2003).
+  transform of a `Node2D` under a `Control` (#2003). See "Play an animation" for `play`.
 - Most setters store the value as Godot casts it, and run none of their own checks. The global
   transforms, the anchors of a `Control`, `frame_coords` and `volume_linear` run Godot's setter
   (#2002).
 - `get` of a property that a scene pass drives, such as the target of a `RemoteTransform3D`, answers
   the value under the pass.
 - Scripts do not run, no signal reaches your code, and no input reaches the scene.
+
+### Play an animation
+
+A host's code starts and stops the animations of an AnimationPlayer or an AnimatedSprite2D with
+`call`, as a script does:
+
+```ts
+const player = scene.getNode('Door/AnimationPlayer');
+await player.call('play', 'open');
+await player.call('play_backwards', 'open');
+await player.call('pause');
+await player.call('stop', true);
+const isPlaying = await player.call('is_playing');
+const position = await player.get('current_animation_position');
+```
+
+- **AnimationPlayer.** `play(name = "", custom_blend = -1, custom_speed = 1, from_end = false)`,
+  `play_backwards(name = "", custom_blend = -1)`, `pause`, `stop(keep_state = false)`,
+  `advance(delta)`, `is_playing`, and the getters of `current_animation`, `assigned_animation`,
+  `current_animation_position` and `current_animation_length`. An empty name plays the assigned
+  animation, else `autoplay`.
+- **AnimatedSprite2D.** `play(name = "", custom_speed = 1, from_end = false)`,
+  `play_backwards(name = "")`, `pause`, `stop`, `is_playing` and `set_frame_and_progress`. `get` and
+  `set` of `frame`, `frame_progress` and `animation` run Godot's getters and setters. `play` writes
+  `animation`, and an empty name plays the current one.
+- **Backwards.** A negative speed plays backwards, from `custom_speed` or from the node's
+  `speed_scale`. `from_end` starts a new animation at its end.
+- **Where it stands.** `current_animation_position`, `frame` and `frame_progress` answer where the
+  In-game view drew the animation last. With no view, they answer where the last call set it.
+- **Errors.** A name no library holds throws Godot's text: `Animation not found: name.` for a
+  player, and `There is no animation with name 'name'.` for a sprite.
+- **The end.** An animation that does not loop stops at its end, or at its start when it plays
+  backwards, and `is_playing` answers `false`. No signal reaches your code, so poll `is_playing` to
+  learn of the end.
+
+The In-game mode draws what the calls leave. It plays each `autoplay` animation from its start when
+it loads, as a running game does on ready. The 3D and 2D modes keep the editor's playback, which
+plays the animation of the selected node.
+
+The limits of this release:
+
+- A play that Godot would blend, from `custom_blend`, `blend_times` or
+  `playback_default_blend_time`, switches at once and logs a warning (#1225).
+- An AnimatedSprite3D (#2302) and an AnimationTree (#2303) take no call, and `play` does not find
+  the animations of an imported GLB (#2304).
 
 ### Know when the scene is whole
 
@@ -410,6 +457,21 @@ view.update({ visible: false });
 view.update({ visible: true });
 ```
 
+`update({ scene })` shows another open scene in the same canvas, as Godot's `change_scene_to_file`
+does. The view keeps its mode, its WebGL context and its other options. It drops `camera` and
+`selected`, which name nodes of the old scene, unless the same call gives them again. The old scene
+stays open: dispose it when no view shows it.
+
+```ts
+const next = openScene({ source: level2Text, provider, rootScenePath: 'res://level_2.tscn' });
+view.update({ scene: next });
+current.dispose();
+await view.settled;
+```
+
+[examples/glow-garden](../../examples/glow-garden) is a small game that moves nodes, plays
+animations and switches scene files with this API.
+
 A change of mode replaces the canvas and loses the WebGL context of the old one. A `settled`
 promise read before a switch resolves once the new mode settles. `update` throws once the view is disposed. A
 view that failed to mount stays failed: dispose it and mount again.
@@ -458,9 +520,10 @@ await view.editorCamera?.set('fov', 50);
 await view.editorCamera?.call('reset');
 ```
 
-- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far` and `projection` (`0`
-  perspective, `1` orthogonal, the two that Godot's editor viewport has). `set` takes `transform`,
-  `position`, `fov`, `projection` and `freelook`. A new `transform` puts the eye at its origin,
+- **3D.** `get` gives `transform`, `position`, `fov`, `near`, `far`, `projection` (`0`
+  perspective, `1` orthogonal, the two that Godot's editor viewport has) and `distance`, the orbit
+  distance from the eye to its focus point. `set` takes `transform`, `position`, `fov`,
+  `near`, `far`, `projection`, `distance` and `freelook`. A new `distance` keeps the focus point and moves the eye. A new `transform` puts the eye at its origin,
   looking along its basis, and keeps the orbit distance. A new `position` moves the eye, and the
   camera keeps looking at its focus point. A `fov` outside 1 to 179 keeps the old one, as Godot
   does. `call('focus', path)` frames the node at an absolute path, as F does, and `call('focus')`
@@ -472,11 +535,18 @@ await view.editorCamera?.call('reset');
   path, both go to the origin, as Godot does with nothing selected. `call('frame_camera_view',
   path)` shows what the Camera2D at that path shows on the project's screen: its centre after the
   anchor, the limits and the offset, at its zoom. Godot answers that centre only for the current
-  camera, so this call frames any Camera2D. `call('reset')` returns the view to the one the scene
-  opened at.
+  camera, so this call frames any Camera2D. `call('reset')` fits the frame to the view, as each scene
+  opens.
 
-To keep a pose per scene, as Godot does in its editor settings, read `transform` and `projection`,
-or `position` and `zoom`, and write them back when the scene opens again.
+`view.editorCamera` is an `EditorCameraNode`: a `NodeHandle` with two more members.
+`treeEntered()` resolves once the stage of its mode is mounted, as Godot's `tree_entered`, so a
+write after it lands on the stage's own opening view. `observe(listener)` calls `listener` after
+each change of the pose, from a gesture, a key or a write, and returns the removal.
+
+To keep a pose per scene, as Godot does in its editor settings, read `transform`, `projection`,
+`distance`, `near` and `far`, or `position` and `zoom`, and write them back when the scene opens
+again. In 3D, call `reset` first, so a pose with no clip planes gets Godot's, as a framing narrows
+them. Write `projection` and `distance` before `transform`, which keeps the orbit distance.
 
 `view.status().freelook` gives `{ isToggled, isAvailable }` in the 3D mode and `null` in the
 others, and `onStatusChange` tells you when it changes, as on Shift+F or Escape. It is the one read
@@ -649,6 +719,8 @@ The package exports these names.
   `update`: `mode` (default `'in-game'`), `visible` (default `true`), `camera` (default `null`),
   `selected`, `onSelect`, `show` and `onStatusChange`. See "Learn which node a click picked", "Turn
   the editor helpers on and off" and "Read the view's status".
+- `ViewUpdate` (a type): what `update` takes, the `ViewOptions` and `scene`. See "Change a mounted
+  view".
 
 Version 0.6.0 exported `TscnSceneProvider`, `useSelection` and `useGameViewSettled`, and later
 versions do not. Pass `scene` to `TscnCanvas`, use `selected` and `onSelect`, and read `settled`

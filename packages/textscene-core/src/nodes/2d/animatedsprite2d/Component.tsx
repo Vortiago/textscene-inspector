@@ -1,10 +1,3 @@
-/**
- * <AnimatedSprite2D> draws a SpriteFrames animation as a textured quad, like a
- * Sprite2D. It is a selection-driven transport driver (ADR-0012), not an autonomous
- * loop: it shows the authored `frame` until the node is selected and the transport
- * plays. The pure `stepPlayback` reducer decides each frame's transport action.
- */
-
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
@@ -12,12 +5,13 @@ import { CanvasMeshBody } from '../../../r3f/canvasMesh/CanvasMeshBody';
 import { useCanvasMeshTexture } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import { useSpriteQuad } from '../../../r3f/canvasMesh/spriteQuad';
 import { frameSizePx, WHOLE_FRAME } from '../../../r3f/spriteFrame';
-import { useAnimationTransport, useIsActivePath } from '../../../r3f/contexts/AnimationTransportContext';
+import { useIsActivePath, usePlayerTransport } from '../../../r3f/contexts/AnimationTransportContext';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { stepPlayback } from '../../../r3f/animation/stepPlayback';
 import { loopsUnderOverride } from '../../../r3f/animation/loopOverride';
 import { useFrameReference, useSpriteFrames } from '../../../resources/textures/spriteframes/useSpriteFrames';
-import { frameAtTime, clipDuration } from '../../../resources/textures/spriteframes/playback';
+import { clipDuration, frameAtTime, loopedTime } from '../../../resources/textures/spriteframes/playback';
+import { isBackward } from '../../../scene/playback/playbackTarget';
 import type { SpriteFramesAnimation } from '../../../resources/textures/spriteframes/types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { animatedSprite2DEditRect } from './editRect';
@@ -29,7 +23,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   // Every animation the SpriteFrames declares, not only the authored one: the
   // transport lets the user pick any clip.
   const { spriteFrames: resolved } = useSpriteFrames(props.sprite_frames);
-  const spriteFrames = resolved?.animations ?? null;
+  const spriteFrames = resolved?.hasAuthoredAnimations ? resolved.animations : null;
   const clipNames = useMemo(() => (spriteFrames ? [...spriteFrames.keys()] : []), [spriteFrames]);
   const durations = useMemo(
     () =>
@@ -38,18 +32,25 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         : {},
     [spriteFrames]
   );
+  const loops = useMemo(
+    () => (spriteFrames ? Object.fromEntries([...spriteFrames.values()].map((a) => [a.name, a.loop])) : {}),
+    [spriteFrames]
+  );
 
-  // This sprite owns the transport only while it is the node selected in the tree.
-  const transport = useAnimationTransport();
-  const isActive = useIsActivePath(useNodePath());
+  // In the editor, this sprite owns the transport only while it is the node selected in the tree.
+  const nodePath = useNodePath();
+  const transport = usePlayerTransport(nodePath);
+  const isActive = useIsActivePath(nodePath);
 
   // Register this sprite's clips with the transport while selected, so the
   // Animation tab lists them (the authored `animation` pre-selects).
   const { registerPlayer } = transport;
+  const { speed_scale: speedScale } = props;
   useEffect(() => {
     if (!isActive || !spriteFrames) return;
-    return registerPlayer({ clips: clipNames, durations, autoplay: props.animation || undefined });
-  }, [isActive, spriteFrames, clipNames, durations, props.animation, registerPlayer]);
+    const autoplay = props.animation || undefined;
+    return registerPlayer({ clips: clipNames, durations, loops, autoplay, speedScale });
+  }, [isActive, spriteFrames, clipNames, durations, loops, props.animation, speedScale, registerPlayer]);
 
   // The clip to display: the transport's selected clip while active, else the
   // authored `animation` (so an unselected/static sprite shows its own clip).
@@ -66,6 +67,7 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
   const prevStateRef = useRef(effectiveState);
   const prevAnimRef = useRef<string | null>(null);
   const prevTimeRef = useRef(0);
+  const prevSeeksRef = useRef(transport.seeks);
   const lastPlayingTimeRef = useRef(0);
 
   useFrame((_, delta) => {
@@ -79,7 +81,9 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
       liveTime: lastPlayingTimeRef.current,
       // Treat an animation change as a "clip changed" so resume fires.
       clipChanged: currentAnim.name !== prevAnimRef.current,
+      isPlayheadSet: transport.seeks !== prevSeeksRef.current,
     });
+    prevSeeksRef.current = transport.seeks;
 
     // Pause-edge flush. `liveTime` is always a number here, though
     // `stepPlayback` also accepts null.
@@ -92,26 +96,26 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
         const dur = clipDuration(currentAnim);
         // Re-seed the local clock on a fresh entry into playing or a clip switch.
         const base = step.resume ? transportTime : lastPlayingTimeRef.current;
-        // The preview Speed multiplier and Loop override apply as in the mixer
-        // drivers (loopsUnderOverride mirrors applyLoopOverride). A repeating clip
-        // wraps past its end, and a non-repeating one holds its last frame.
-        const s = delta * transport.playbackSpeed;
+        // A negative speed runs back (animated_sprite_2d.cpp:201), and a loop wraps past either end.
+        const speed = transport.playbackSpeed * speedScale;
         const loops = loopsUnderOverride(transport.loopOverride, currentAnim.loop);
-        const t = dur > 0 && loops ? (base + s) % dur : Math.min(base + s, dur);
+        const t =
+          dur > 0 && loops
+            ? loopedTime(base + delta * speed, dur, isBackward(speed))
+            : Math.min(Math.max(base + delta * speed, 0), dur);
         reportTime(t);
         lastPlayingTimeRef.current = t;
         // frameAtTime reads the animation's own loop flag, so it gets the
         // override-effective flag, not the authored one.
         const effectiveAnim = loops === currentAnim.loop ? currentAnim : { ...currentAnim, loop: loops };
-        const next = frameAtTime(effectiveAnim, t);
+        const next = frameAtTime(effectiveAnim, t, isBackward(speed));
         setPlaybackFrame((prev) => (prev === next ? prev : next));
         break;
       }
       case 'seek':
       case 'hold-paused': {
-        // Paused: with no THREE action to hold, "hold" and "seek" are the same
-        // frame lookup at the transport time.
-        const next = frameAtTime(currentAnim, transportTime);
+        // Paused, no playing speed, so a boundary starts the next frame (animated_sprite_2d.cpp:394).
+        const next = frameAtTime(currentAnim, transportTime, false);
         setPlaybackFrame((prev) => (prev === next ? prev : next));
         break;
       }

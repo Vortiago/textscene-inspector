@@ -8,6 +8,9 @@ packages:
   # Application projects
   - 'apps/*'
 
+  # Examples that use the published packages as an npm user does
+  - 'examples/*'
+
 # Catalog: Central dependency version management
 # Use "catalog:" in package.json to reference these versions
 catalog:
@@ -22,8 +25,8 @@ catalog:
   '@vscode/test-web': ^0.0.81
   '@vitest/ui': ^5.1.1
   '@vitest/coverage-v8': ^5.1.1
-  '@types/node': ^26.6.6
-  vite: ^8.3.6
+  '@types/node': ^26.6.11
+  vite: ^8.4.0
   esbuild: ^0.28.2
   happy-dom: ^21.0.3
   jsdom: ^31.0.1
@@ -36,7 +39,7 @@ catalog:
 
   # Language Server Protocol (tscn-lsp). The VS Code extension uses the editor's
   # own API, so only the standalone server depends on these.
-  vscode-languageserver: ^11.0.1
+  vscode-languageserver: ^11.0.2
   vscode-languageserver-textdocument: ^1.0.16
 
   # R3F migration (Phase 14, WI-R3F-1) — spike-validated pins
@@ -67,7 +70,7 @@ catalog:
 
   # Brotli decoding for the tables of a .woff2 scene font. Pure JS, as the VS Code webview's
   # policy allows no WebAssembly, and `DecompressionStream` has no brotli format. MIT.
-  brotli: 2.1.0
+  brotli: 2.2.0
 
   # PNG decoding: the visual and Godot-reference scripts, and the capture checks in the
   # VS Code integration suite.
@@ -82,8 +85,8 @@ catalog:
   # than via @react-three/csg, whose latest release hard-pins three-bvh-csg ^0.0.16
   # and three-mesh-bvh ^0.6.8, both below what three-bvh-csg requires of the pinned three.
   # three-mesh-bvh is a direct dependency, since three-bvh-csg names it as a peer.
-  three-bvh-csg: ^0.0.18
-  three-mesh-bvh: ^0.9.18
+  three-bvh-csg: ^0.0.19
+  three-mesh-bvh: ^0.10.0
 
   # React Testing Library (WI-R3F-4) — DOM-level UI tests under jsdom
   '@testing-library/react': ^16.3.3

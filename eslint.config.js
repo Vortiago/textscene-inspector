@@ -52,6 +52,7 @@ const CORE_DIRECTORIES_OUTSIDE_SHADERS = [
 export const RENDERER_ENTRY_NAMES = [
   'CameraState',
   'CanvasView',
+  'EditorCameraNode',
   'NodeHandle',
   'ResourceProvider',
   'Scene',
@@ -66,6 +67,7 @@ export const RENDERER_ENTRY_NAMES = [
   'View',
   'ViewFreelook',
   'ViewOptions',
+  'ViewUpdate',
   'ViewShow',
   'ViewStatus',
   'ViewportMode',
@@ -503,11 +505,32 @@ export default [
       '**/scripts/**/*.js',
       '**/scripts/**/*.mjs',
       'githooks/*.mjs',
+      'examples/*/e2e/*.mjs',
     ],
     languageOptions: {
       globals: {
         ...globals.node,
       },
+    },
+  },
+
+  // An example game uses the renderer as an npm user does: its package entry and nothing else.
+  {
+    files: ['examples/*/src/**/*.ts'],
+    languageOptions: {
+      parser: tsparser,
+      parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
+      globals: { ...globals.browser },
+    },
+    plugins: { '@typescript-eslint': tseslint },
+    rules: {
+      ...tseslint.configs.recommended.rules,
+      'no-restricted-imports': restrictedImports([
+        {
+          group: ['@textscene/*', '!@textscene/renderer', '**/packages/**', '**/apps/**'],
+          message: 'An example imports only @textscene/renderer, as an npm user does.',
+        },
+      ]),
     },
   },
 

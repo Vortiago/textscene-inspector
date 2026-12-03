@@ -42,6 +42,12 @@ const EXTENSION_HOST_SUITE = /^apps\/textscene-vscode\/src\/test\//;
 const CORE_SOURCE = /^packages\/textscene-core\/src\/.*\.tsx?$/;
 const TEST_ONLY_EXPORT_SCAN = 'scripts/testOnlyExports.test.mjs';
 
+const WEB_BUILD_FRESHNESS_IMPORTS = new Set([
+  'scripts/visual/preview/paths.mjs',
+  'scripts/newestMtime.mjs',
+  'scripts/repoRoot.mjs',
+]);
+
 /** Takes about 6 minutes on 4 cores, so it runs last and only for a change it can catch. */
 const ENGINE_TESTS = ['pnpm', 'test:godot-ref'];
 
@@ -127,7 +133,10 @@ export function planChecks({
   const all = [...changed, ...deleted];
   const besideChanged = changed.filter((path) => TESTABLE.test(path)).flatMap(testsBeside);
   const exportScan = all.some((path) => CORE_SOURCE.test(path)) ? [TEST_ONLY_EXPORT_SCAN] : [];
-  const tests = [...new Set([...besideChanged, ...exportScan])].filter(
+  const webBuildTest = all.some((path) => WEB_BUILD_FRESHNESS_IMPORTS.has(path))
+    ? ['scripts/visual/preview/webBuild.test.mjs']
+    : [];
+  const tests = [...new Set([...besideChanged, ...exportScan, ...webBuildTest])].filter(
     (path) => !EXTENSION_HOST_SUITE.test(path) && !ENGINE_TEST_FILE.test(path)
   );
   const runTests = tests.length > 0 ? [['pnpm', 'exec', 'vitest', 'run', ...tests]] : [];

@@ -36,7 +36,7 @@ async function checkDisplayToggle(page, label) {
   return null;
 }
 
-/** Past FrameOnOpen's last fit timer (1100 ms), with margin for a busy host's render loop. */
+/** Past useFrameOnOpen's last fit timer (1100 ms), with margin for a busy host's render loop. */
 export const FIT_QUIESCENCE_MS = 1500;
 
 /**

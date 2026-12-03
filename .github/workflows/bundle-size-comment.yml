@@ -1,0 +1,120 @@
+name: Bundle size comment
+
+# A workflow_run, as a fork's own CI run holds only a read-only token (ADR-0090).
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+# Runs for one branch queue, so an older run never overwrites a newer comment or posts a second one.
+concurrency:
+  group: bundle-size-comment-${{ github.event.workflow_run.event }}-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  comment:
+    name: Bundle size comment
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPOSITORY: ${{ github.repository }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      # The default branch's script: the pull request's measures are data, never code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
+      # A run whose build job stopped before it named the pull request gets no comment.
+      - id: head
+        name: Download the pull request's measures
+        run: |
+          if ! gh run download "$RUN_ID" --repo "$REPOSITORY" --name bundle-sizes --dir head \
+            || [ ! -f head/pull-request.json ]; then
+            echo "measured=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "measured=true" >> "$GITHUB_OUTPUT"
+
+      # A fork writes the artifact, so the pull request it names must have this run's head.
+      - id: pull-request
+        if: steps.head.outputs.measured == 'true'
+        name: Check the pull request the measures name
+        run: |
+          number=$(jq -er '.number | tonumber' head/pull-request.json)
+          base_sha=$(jq -er '.baseSha | select(test("^[0-9a-f]{40}$"))' head/pull-request.json)
+          # The run's base, not the live one: a retargeted pull request was measured against the old base.
+          base_ref=$(jq -er '.baseRef | select(test("^[A-Za-z0-9._/-]+$"))' head/pull-request.json)
+          pr=$(gh api "repos/$REPOSITORY/pulls/$number")
+          if [ "$(jq -r .head.sha <<< "$pr")" != "$HEAD_SHA" ]; then
+            echo "Pull request #$number has moved past $HEAD_SHA, so a newer run comments."
+            exit 0
+          fi
+          {
+            echo "number=$number"
+            echo "base-sha=$base_sha"
+            echo "base-ref=$base_ref"
+          } >> "$GITHUB_OUTPUT"
+
+      # The base commit's run, else the newest older one: an over-budget base fails yet still measures.
+      - id: base
+        if: steps.pull-request.outputs.number
+        name: Download the base's measures
+        env:
+          BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
+          BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
+        run: |
+          runs="repos/$REPOSITORY/actions/workflows/bundle-size-base.yml/runs"
+          pick='.workflow_runs[] | "\(.id) \(.head_sha)"'
+          # Runs from before the base commit, so newer pushes do not crowd out its ancestors.
+          base_date=$(gh api "repos/$REPOSITORY/commits/$BASE_SHA" --jq .commit.committer.date || true)
+          # A failed lookup leaves fewer candidates: the comment then names an older base commit, or none.
+          candidates=$(
+            gh api -X GET "$runs" -f head_sha="$BASE_SHA" -f status=completed --jq "$pick" || true
+            gh api -X GET "$runs" -f branch="$BASE_REF" -f event=push -f status=completed \
+              -f created="<=$base_date" -F per_page=5 --jq "$pick" || true
+          )
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            # A newer base commit holds changes the pull request lacks, and maybe a raised budget.
+            ahead=$(gh api "repos/$REPOSITORY/compare/$sha...$BASE_SHA" --jq .status) || continue
+            [ "$ahead" = ahead ] || [ "$ahead" = identical ] || continue
+            if gh run download "$id" --repo "$REPOSITORY" --name bundle-sizes --dir base; then
+              echo "sha=$sha" >> "$GITHUB_OUTPUT"
+              break
+            fi
+          done <<< "$candidates"
+
+      - name: Write the comment
+        if: steps.pull-request.outputs.number
+        env:
+          MEASURED_BASE_SHA: ${{ steps.base.outputs.sha }}
+          BASE_SHA: ${{ steps.pull-request.outputs.base-sha }}
+          BASE_REF: ${{ steps.pull-request.outputs.base-ref }}
+        run: >-
+          node scripts/ci/bundleSizeComment.mjs head/sizes.json "$HEAD_SHA" base/sizes.json "$MEASURED_BASE_SHA"
+          "$BASE_SHA" "$BASE_REF" "$RUNNER_TEMP/bundle-size.md"
+
+      - name: Post or update the comment
+        if: steps.pull-request.outputs.number
+        env:
+          PR_NUMBER: ${{ steps.pull-request.outputs.number }}
+        run: |
+          comments="repos/$REPOSITORY/issues/$PR_NUMBER/comments"
+          # No pipe: a failed lookup then fails the step, where an empty id would post a duplicate.
+          ids=$(gh api --paginate "$comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- bundle-size -->"))) | .id')
+          existing=${ids%%$'\n'*}
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPOSITORY/issues/comments/$existing" -F "body=@$RUNNER_TEMP/bundle-size.md"
+          else
+            gh api -X POST "$comments" -F "body=@$RUNNER_TEMP/bundle-size.md"
+          fi

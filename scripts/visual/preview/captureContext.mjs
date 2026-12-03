@@ -8,6 +8,7 @@
 import {
   canvas2DViewportFor,
   CANVAS_2D_TESTIDS,
+  EDITOR_POSE_STORAGE_PREFIX,
   FIT_ON_OPEN_2D_STORAGE_KEY,
   FRAME_ON_OPEN_STORAGE_KEY,
   PERFORMANCE_TESTIDS,
@@ -49,6 +50,12 @@ export async function createCaptureContext(
     viewport: contextViewport({ canvas2D, canvas2DFrame, inGameFrame, viewport }),
     deviceScaleFactor: 1,
   });
+  // Each open is the scene's first, so a pose an earlier scene of the run left changes no capture.
+  await context.addInitScript((prefix) => {
+    for (const key of Object.keys(window.localStorage)) {
+      if (key.startsWith(prefix)) window.localStorage.removeItem(key);
+    }
+  }, EDITOR_POSE_STORAGE_PREFIX);
   await context.addInitScript(
     ([key, value]) => window.localStorage.setItem(key, value),
     [SOURCE_PANE_STORAGE_KEY, JSON.stringify({ visible: false, width: 320 })]
@@ -102,7 +109,7 @@ function contextViewport({ canvas2D, canvas2DFrame, inGameFrame, viewport }) {
 /** The "switch to 2D" hint carries no testid, so a capture finds it by its title. */
 const SWITCH_TO_2D_HINT = 'button[title*="switch to the 2D view"]';
 
-/** A capture holds the DOM over the canvas, so this hides the chrome, and the 2D stage's for `canvas2D`. */
+/** A capture holds the DOM over the canvas: this hides the chrome, the 2D stage's too, and focus rings. */
 export function paintedOutChromeCss({ canvas2D }) {
   const hidden = [
     'viewport-toolbar-overlay',
@@ -120,7 +127,7 @@ export function paintedOutChromeCss({ canvas2D }) {
     );
   }
   const selectors = [...hidden.map((id) => `[data-testid="${id}"]`), SWITCH_TO_2D_HINT];
-  return `${selectors.join(',')}{display:none !important}`;
+  return `${selectors.join(',')}{display:none !important}*:focus{outline:none !important}`;
 }
 
 /**

@@ -41,6 +41,7 @@ import { checkWorkspace, runWorkspaceScenario, WORKSPACE_FIXTURE } from './works
 import { checkSceneStats, runSceneStatsScenario } from './sceneStatsScenario.mjs';
 import { checkTreeRows, runTreeRowsScenario, TREE_ROWS_FIXTURE } from './treeRowsScenario.mjs';
 import { checkPanels, PANELS_FIXTURE, runPanelsScenario } from './panelsScenario.mjs';
+import { checkReopen, runReopenScenario } from './reopenScenario.mjs';
 import {
   CAMERA_FRAME_2D_FIXTURE,
   checkCameraFrame2D,
@@ -202,6 +203,13 @@ export const SCENARIOS = [
     seconds: 5,
     run: runPanelsScenario,
     check: checkPanels,
+  },
+  {
+    name: 'reopen',
+    title: `each scene reopens at the pose it was left at: ${FIXTURE_3D} and ${FIXTURE_2D}`,
+    seconds: 8,
+    run: runReopenScenario,
+    check: checkReopen,
   },
   {
     name: 'camera frame 2D',

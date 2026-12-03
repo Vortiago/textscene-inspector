@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import {
+  FIT_ON_OPEN_2D_STORAGE_KEY,
+  readPersistedViewport,
   SHOW_STORAGE_KEYS,
   ViewportModeProvider,
   useViewportMode,
@@ -13,6 +15,10 @@ function wrapper(props: Omit<ViewportModeProviderProps, 'children'> = {}) {
     <ViewportModeProvider {...props}>{children}</ViewportModeProvider>
   );
 }
+
+afterEach(() => {
+  window.localStorage.clear();
+});
 
 describe('ViewportModeContext', () => {
   it('defaults to 3D with collisions hidden when no provider is mounted', () => {
@@ -57,5 +63,15 @@ describe('ViewportModeContext', () => {
       fog: 'tsi.showFog',
       performance: 'tsi.showPerformance',
     });
+  });
+
+  it('opens the 2D mode fitted to the frame unless a session pinned it', () => {
+    expect(readPersistedViewport().fitOnOpen2D).toBe(true);
+  });
+
+  it('reads the 2D pin a parity capture seeds', () => {
+    window.localStorage.setItem(FIT_ON_OPEN_2D_STORAGE_KEY, 'false');
+
+    expect(readPersistedViewport().fitOnOpen2D).toBe(false);
   });
 });

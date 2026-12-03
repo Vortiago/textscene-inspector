@@ -85,6 +85,22 @@ describe('TscnPreviewPanel res:// root', () => {
     expect(latest()).toMatchObject({ scenePath: 'res://scene.tscn', hasProjectFile: false });
   });
 
+  it('names the res:// root as the project, which keeps its editor poses apart', async () => {
+    projectFilesIn('/workspace/game');
+    (vscode.workspace.getWorkspaceFolder as Mock).mockReturnValue({ uri: createMockUri('/workspace') });
+    const { webview } = await openReadyPreviewPanel(
+      '[gd_scene format=3]\n[node name="Root" type="Node2D"]',
+      SCENE
+    );
+
+    const load = webview.postMessage.mock.calls
+      .map(([msg]) => msg)
+      .filter((msg) => msg.type === 'loadTscn')
+      .at(-1);
+
+    expect(load.project).toMatch(/\/workspace\/game$/);
+  });
+
   it("reads a loose scene's res:// path under the scene's own directory, not the workspace root", async () => {
     projectFilesIn();
     const { triggerMessage } = await openPanelServingTexture();

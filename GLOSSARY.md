@@ -833,6 +833,10 @@ _Avoid_: "camera state". "orbit target" for the whole cursor.
 The view's own camera node in an editor mode: a Camera3D in 3D, which the **Editor cursor** drives, and a Camera2D in 2D. It is never in the scene, so no gesture moves an authored camera. A host reaches it as `view.editorCamera` (ADR-0091).
 _Avoid_: "default camera", "orbit camera".
 
+**Editor pose** (`packages/textscene-previewer/src/SceneOpening/`):
+The pose an **Editor camera** was left at in one scene: `transform`, `projection`, the orbit `distance` and the clip planes a framing narrowed in 3D, `position` and `zoom` in 2D. The previewer stores it per scene of each project and writes it back when the scene opens, as Godot's editor state does (`editor_paths.cpp:87`, `editor_node.cpp:4816`). A scene with none, or an upload, which has no project, opens at Godot's fixed orbit in 3D, and fitted to the frame in 2D.
+_Avoid_: "camera state", "saved view".
+
 **Freelook** (`r3f/editorView/freelook.ts`):
 Godot's flight navigation of the 3D viewport: the mouse turns the **Editor camera** in place and keys move it, at a speed the wheel changes. It is on while the right button is held, or from the Shift+F toggle until the pointer lock ends.
 _Avoid_: "fly mode", "first-person camera", "WASD mode".
@@ -1211,6 +1215,14 @@ _Avoid_: "action time" for the mirrored value.
 The play, pause and scrub state (`AnimationTransportContext`) and its dock-tab UI, bound to the one driver selected in the scene tree.
 It starts stopped, and a change of selection stops playback and restores the authored pose.
 _Avoid_: "scene-level transport". "timeline" or "player controls" for the whole transport.
+
+**Scene playback** (`scene/playback/scenePlayback.ts`):
+What a host's playback calls leave on an AnimationPlayer or AnimatedSprite2D: the assigned animation, whether it plays, its speed, and the clip time where the next frame sets the playhead. It also keeps the clip time the view drew last, which the calls read as Godot's `pos` (ADR-0100).
+_Avoid_: **Animation transport** for this state. It belongs to the scene, not to a view.
+
+**Runtime transport** (`r3f/animation/runtimeTransport.tsx`):
+The transport the In-game view gives each driver, read from the **Scene playback** in place of the **Animation transport** (ADR-0100).
+_Avoid_: a second set of drivers for the running game.
 
 **RESET animation**:
 Godot's rest-pose animation named exactly `RESET`, which the **Animation transport** picks by default only when it is the sole clip.

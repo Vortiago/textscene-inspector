@@ -37,7 +37,7 @@ import { PreviewCameraProvider } from './previewCamera.js';
 import { HoverReleasesViewFocus, PreviewSelectionProvider } from './previewSelection.js';
 import { ExpandedRowsProvider } from './expandedRows.js';
 import { useViewSettle } from './viewSettle.js';
-import { FrameOnOpen } from './FrameOnOpen.js';
+import { SceneOpening } from '../SceneOpening/SceneOpening.js';
 import { PreviewViewProvider } from './previewView.js';
 import {
   PreviewViewStatusProvider,
@@ -62,6 +62,7 @@ function isFiniteNumber(value: unknown): value is number {
 export function TscnPreviewShell({
   panelId,
   scene,
+  project,
   onNodeReveal,
   onOpenSubScene,
   toolbar,
@@ -128,10 +129,13 @@ export function TscnPreviewShell({
               <ExpandedRowsProvider>
                 <PreviewSelectionProvider scene={scene} selected={selected} onSelect={onSelect}>
                   <HoverReleasesViewFocus viewArea={viewArea} />
-                  <FrameOnOpen
+                  <SceneOpening
                     rootScenePath={scene.rootScenePath}
+                    project={project ?? null}
                     hasScene={hasScene}
                     view={view}
+                    viewArea={viewArea}
+                    fitOnOpen2D={initialViewport.fitOnOpen2D}
                     heard={heard}
                   />
                   {/* A host-forced mode turns auto-select off, or the root's claim overrides it. */}
