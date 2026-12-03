@@ -43,5 +43,5 @@ Strict parsing format-checks these `PathFollow3D` properties, plus 17 inherited 
 
 ## Known limitations
 
-- **Approximated** A closed Curve3D follows the open spans. The closing span and its frame are tracked in [#1207](https://github.com/Vortiago/textscene-inspector/issues/1207).
+- **Approximated** The follower skips the closing span and its frame on a closed Curve3D ([#1207](https://github.com/Vortiago/textscene-inspector/issues/1207)).
 - **Editor only** The follow-point gizmo is a previewer addition that draws for the selected node when the Gizmos toggle is on.
