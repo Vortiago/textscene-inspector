@@ -1193,3 +1193,32 @@ each corpus's README.md, so it carries the copyright line below. It is not deriv
 Code is MIT under the same copyright as Godot Engine above. **Per-demo asset licences
 vary and are frequently CC-BY**. Each project keeps its own `README.md` with the specific
 attribution, and the vendoring script keeps those files.
+
+---
+
+## Arm optimized-routines
+
+Curve3D frame transport uses the sine and cosine polynomials from `math/sincosf.h`
+and `math/sincosf_data.c`. [Arm optimized-routines v21.02](https://github.com/ARM-software/optimized-routines/tree/v21.02/math)
+
+MIT License
+
+Copyright (c) 1999-2019, Arm Limited.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

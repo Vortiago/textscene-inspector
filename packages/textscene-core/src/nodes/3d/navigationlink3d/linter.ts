@@ -8,9 +8,8 @@
 import type { LintRule, Diagnostic, RuleContext } from '../../../linter/types.js';
 import { ruleRegistry } from '../../../linter/RuleRegistry.js';
 import { matchVector3 } from '../../../linter/validators/vectorValidators.js';
-import { isEqualApprox } from '../../../godot/math/math.js';
 import { armDiagnostic, armEmits, groundedArm, type RuleArms } from '../../../linter/ruleArms.js';
-import type { Vector3 } from '../../../godot/math/vector.js';
+import { vector3EqualApprox, type Vector3 } from '../../../godot/math/vector.js';
 
 const arms = {
   startEqualsEnd: groundedArm('navigationlink3d-start-position-equals-end-position', {
@@ -31,11 +30,6 @@ function readPosition(properties: Record<string, string>, key: string): Vector3 
   const raw = properties[key];
   if (raw === undefined) return DEFAULT_POSITION;
   return matchVector3(raw);
-}
-
-/** `Vector3::is_equal_approx` (core/math/vector3.cpp:141-143): each component by `isEqualApprox`. */
-function vector3EqualApprox(a: Vector3, b: Vector3): boolean {
-  return isEqualApprox(a.x, b.x) && isEqualApprox(a.y, b.y) && isEqualApprox(a.z, b.z);
 }
 
 function checkNavigationLink3D(context: RuleContext): Diagnostic[] {
