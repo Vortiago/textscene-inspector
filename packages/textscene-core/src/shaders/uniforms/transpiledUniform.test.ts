@@ -33,7 +33,8 @@ describe('bindParameters', () => {
   });
 
   it('keeps an instance uniform out of the material block', () => {
-    expect(sharesBuffer('shader_type spatial;\nuniform float a;\ninstance uniform float b;')).toBe(false);
+    const parameters = parametersOf('shader_type spatial;\nuniform float a;\ninstance uniform float b;');
+    expect(parameters.get('b')!.value).toBeUndefined();
   });
 
   it('keeps a global uniform out of the material block', () => {

@@ -1,8 +1,8 @@
-import type { UniformNode } from '../../shaders/language/shaderTree';
-import { parameterVariants } from '../../shaders/uniforms/materialParameters';
-import type { GlobalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
-import { InstanceUniforms } from '../../shaders/uniforms/instanceUniforms';
-import type { Variant } from '../../godot/variant/value/variant';
+import type { UniformNode } from '../language/shaderTree.js';
+import { parameterVariants } from './materialParameters.js';
+import type { GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { InstanceUniforms } from './instanceUniforms.js';
+import type { Variant } from '../../godot/variant/value/variant.js';
 
 /** One node's instance uniforms over the materials its surfaces draw, in the order they mount. */
 export class NodeInstanceUniforms {

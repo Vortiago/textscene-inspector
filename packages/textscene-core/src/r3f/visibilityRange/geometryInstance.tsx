@@ -35,7 +35,7 @@ import { useVisibilityParent } from './VisibilityParentContext';
 import { UNPLACED, type InstancePlacement } from './placements';
 import { CulledInstance } from './culledInstance';
 import { useNodeInstanceUniforms } from '../instanceUniforms/useNodeInstanceUniforms';
-import type { NodeInstanceUniforms } from '../instanceUniforms/nodeInstanceUniforms';
+import type { NodeInstanceUniforms } from '../../shaders/uniforms/nodeInstanceUniforms';
 
 /** What the base hands every draw of its instance. */
 export interface InstanceDraw {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { parsedShader } from '../../shaders/language/parseShader';
-import { GlobalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
-import { NodeInstanceUniforms } from './nodeInstanceUniforms';
+import { parsedShader } from '../language/parseShader.js';
+import { GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { NodeInstanceUniforms } from './nodeInstanceUniforms.js';
 
 const uniformsOf = (head: string) => parsedShader(`shader_type spatial;\n${head}\n`).tree.uniforms;
 
