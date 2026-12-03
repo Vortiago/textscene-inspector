@@ -91,7 +91,7 @@ function resolvedPathOf(
 
   // The Path3D's `curve` resolves in the file that wrote the Path3D, built in or in a file of its own.
   const curveRef = (target.step.node.properties as Path3DProperties).curve;
-  const curvePoints = snapshot.read(nodeReference(curveRef, target.step.scope), CURVE_3D).value;
+  const curvePoints = snapshot.read(nodeReference(curveRef, target.step.scope), CURVE_3D).value?.points;
   if (!curvePoints || curvePoints.length < MIN_CURVE_POINTS) return undefined;
 
   // `path_local` builds the sweep in the polygon's own space. Otherwise Godot uses the Path3D's

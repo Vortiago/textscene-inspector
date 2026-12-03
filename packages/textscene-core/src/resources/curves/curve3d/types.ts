@@ -26,3 +26,10 @@ export interface Curve3DSampler {
   /** Sample position + unit tangent at an absolute distance, clamped to [0, length]. */
   sampleAt(distance: number): Curve3DSample;
 }
+
+export interface Curve3DData {
+  points: Curve3DControlPoint[];
+  tilts: number[];
+  bakeInterval: number;
+  upVectorEnabled: boolean;
+}

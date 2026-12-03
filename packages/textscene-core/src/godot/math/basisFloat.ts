@@ -23,15 +23,20 @@ export function basisXform(n: BasisComponents, v: Vector3): Vector3 {
  * radians about the unit `axis`, built from the axis-angle formula, not through a quaternion. A
  * non-normalised axis fails the editor build's `MATH_CHECKS` and leaves the identity.
  */
-export function basisSetAxisAngle(n: MutableBasis, axis: Vector3, angle: number): MutableBasis {
+export function basisSetAxisAngle(
+  n: MutableBasis,
+  axis: Vector3,
+  angle: number,
+  trig?: { sine: number; cosine: number }
+): MutableBasis {
   const { x, y, z } = axis;
   const lengthSquared = vector3LengthSquared(x, y, z);
   // `Vector3::is_normalized` (`vector3.h:566-569`): within `UNIT_EPSILON` of 1, squared.
   if (lengthSquared !== 1 && !(Math.abs(lengthSquared - 1) < UNIT_EPSILON)) {
     return basisCopy(n, IDENTITY_BASIS);
   }
-  const cosine = f(Math.cos(angle));
-  const sine = f(Math.sin(angle));
+  const cosine = trig?.cosine ?? f(Math.cos(angle));
+  const sine = trig?.sine ?? f(Math.sin(angle));
   const t = f(1 - cosine);
   // `xyzt ± zyxs`: the product of two axis components and `t`, then one component and `sine`.
   const xy = f(f(x * y) * t);

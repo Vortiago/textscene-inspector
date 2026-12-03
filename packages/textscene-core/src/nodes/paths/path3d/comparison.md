@@ -9,7 +9,7 @@ renders_as: a curve gizmo for every node
 
 # Path3D
 
-Holds a `Curve3D` that its descendants can ride. Its only visual is the curve polyline, an editor gizmo drawn for every node, faint while unselected (ADR-0056). A capture keeps the Gizmos toggle off, so a plain capture draws nothing for the path itself. The fixture's marker spheres trace the arch in both frames.
+Holds a `Curve3D` that its direct PathFollow3D children can ride. Its only visual is the curve polyline, an editor gizmo drawn for every node, faint while unselected (ADR-0056). A capture keeps the Gizmos toggle off, so a plain capture draws nothing for the path itself. The fixture's marker spheres trace the arch in both frames.
 
 ## Linting
 

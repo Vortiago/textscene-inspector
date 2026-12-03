@@ -39,12 +39,19 @@ export function bezierCurveKind<P>(reader: BezierCurveReader<P>): ResourceKind<P
  * or that does not parse, loads no points.
  */
 function decodeBezierCurve<P>(data: Readonly<Record<string, string>>, reader: BezierCurveReader<P>): P[] {
-  const points = readControlPoints(data._data, reader);
-  const count = data.point_count === undefined ? null : slotInt(data.point_count);
-  return count === null ? points : resizeBezierPoints(points, count, reader.origin);
+  return resizeLoadedBezierPoints(readControlPoints(data._data, reader), data.point_count, reader.origin);
 }
 
-function readControlPoints<P>(value: string | undefined, reader: BezierCurveReader<P>): P[] {
+export function resizeLoadedBezierPoints<P>(
+  points: P[],
+  countText: string | undefined,
+  origin: () => P
+): P[] {
+  const count = countText === undefined ? null : slotInt(countText);
+  return count === null ? points : resizeBezierPoints(points, count, origin);
+}
+
+export function readControlPoints<P>(value: string | undefined, reader: BezierCurveReader<P>): P[] {
   if (value === undefined) return [];
   const read = readBezierData(value, reader.format);
   if (read.refusal !== null) return [];

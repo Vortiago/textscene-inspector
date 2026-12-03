@@ -17,7 +17,7 @@ export interface PathFollow3DProperties extends Node3DProperties {
   cubic_interp: boolean;
   /** Wrap progress past the curve ends (Godot default true). */
   loop: boolean;
-  /** Apply the curve's tilt (roll) in ORIENTED mode (Godot default true). */
+  /** Apply the curve's tilt (roll) after posture correction in rotating modes (Godot default true). */
   tilt_enabled: boolean;
   /** Treat the model's front as +Z instead of -Z (Godot default false). */
   use_model_front: boolean;

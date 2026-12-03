@@ -193,6 +193,3 @@ Open divergences:
 
 - Godot draws edit handles for the selected, editable node (`node_3d_editor_gizmos.cpp:405`). The
   previewer edits nothing and draws none.
-- 3D follow orientation of a PathFollow3D is an approximation: ADR-0018 aligned the model-front
-  axis to the curve tangent for every `rotation_mode` except `NONE` and ignored curve tilt. Issue
-  #743 holds the fix.
