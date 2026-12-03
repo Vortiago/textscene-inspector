@@ -72,7 +72,7 @@ export const CANVAS_VARIANT_DEFINES: Readonly<Record<CanvasVariant, string>> = {
 };
 
 // Not canvas.glsl:339: a draw is one item, and an index from a flat varying makes each load a gather.
-const readsInstanceLights = (variant: CanvasVariant) =>
+const readsDrawLights = (variant: CanvasVariant) =>
   !CANVAS_VARIANT_DEFINES[variant].includes('USE_ATTRIBUTES');
 
 const writesPointSize = (variant: CanvasVariant) =>
@@ -245,7 +245,7 @@ function canvasDraw(
     buffersApart: { uniformBlocks: new Map([['light_array', target.lights]]) },
   });
   const viewportInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
-  const itemLights = readsInstanceLights(target.variant) ? new DrawLights() : null;
+  const itemLights = readsDrawLights(target.variant) ? new DrawLights() : null;
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
   material.codeKey = codeKeyOf(
