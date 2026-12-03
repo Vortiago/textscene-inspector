@@ -45,7 +45,7 @@ function* frames(emitter, time) {
 
 /** The particles after the first frame's steps, one row a particle. */
 function settledParticles(particles, emitter, time) {
-  const process = new ParticleProcess(particles, emitter.amount);
+  const process = new ParticleProcess(particles, emitter.amount, 1);
   let clear = true;
   for (const frame of frames(emitter, time)) {
     const push = {
@@ -54,7 +54,7 @@ function settledParticles(particles, emitter, time) {
       total_particles: emitter.amount,
       use_fractional_delta: true,
     };
-    process.step(displayRenderer, frame, push);
+    process.step(displayRenderer, [frame], push);
     clear = false;
   }
   const words = process.read(displayRenderer);

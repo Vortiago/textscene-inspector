@@ -21,9 +21,6 @@ const loadParticlesShader = memoisedImport(() => import('../../../../r3f/particl
 const LOAD_FAILURE =
   '[material] The previewer could not load its particles shader translator, and draws no particle. Reload to try again.';
 
-const TRAIL_UNSUPPORTED =
-  '[GPUParticles3D] The previewer does not draw the trails of a particles shader yet (#1726), and draws each particle without one.';
-
 const TOO_MANY_PARTICLES =
   "[GPUParticles3D] The particles of this shader need a texture larger than the GPU's largest, so the previewer draws none.";
 
@@ -61,24 +58,27 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
   const [textures, textureSlots, slotStates] = useShaderTextures(
     useMemo(() => samplers && { references: shader.textures, samplers }, [samplers, shader])
   );
-  const { emitter, trailEnabled, drawSkin, drawPasses } = properties;
+  const { emitter, trailEnabled, trailLifetime, drawSkin, drawPasses } = properties;
   const poses = useTrailBindPoses(drawSkin, drawPasses);
   // A trail needs more than one bind pose, as `particles_storage.cpp:645-647` counts sections.
-  const isTrailed = trailEnabled && poses !== null && poses.length > 1;
-  useEffect(() => {
-    if (trailEnabled) warnOnce(shader, 'trail', TRAIL_UNSUPPORTED);
-  }, [shader, trailEnabled]);
+  const bindPoses = trailEnabled && poses && poses.length > 1 ? poses : undefined;
+  const sections = bindPoses?.length;
+  const trail = useMemo(
+    () => (sections === undefined ? null : { sections, lifetime: trailLifetime }),
+    [sections, trailLifetime]
+  );
   const isWaiting = slotStates.outcome === 'arriving';
-  const isTooLarge = particles !== null && !module!.fitsRenderer(gl, particles, emitter.amount);
+  const isTooLarge =
+    particles !== null && !module!.fitsRenderer(gl, particles, emitter.amount * (sections ?? 1));
   useEffect(() => {
     if (isTooLarge) warnOnce(shader, 'amount', TOO_MANY_PARTICLES);
   }, [shader, isTooLarge]);
   const job = useMemo(
     () =>
       particles && !isWaiting && !isTooLarge
-        ? { particles, textures, emitter, emissionTransform, isTrailed }
+        ? { particles, textures, emitter, emissionTransform, trail }
         : null,
-    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform, isTrailed]
+    [particles, isWaiting, isTooLarge, textures, emitter, emissionTransform, trail]
   );
   const [done, setDone] = useState<SettledJob | null>(null);
   useEffect(() => {
@@ -91,7 +91,7 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
       emitter: job.emitter,
       emissionTransform: job.emissionTransform,
       time: canvasShaderTime(gl).time,
-      isTrailed: job.isTrailed,
+      trail: job.trail,
     };
     const controller = new AbortController();
     module!
@@ -108,7 +108,12 @@ export function ShaderParticleEmitter({ properties, shader, emissionTransform }:
   return (
     <>
       {settled && (
-        <ParticleDraws properties={properties} settled={settled} emissionTransform={emissionTransform} />
+        <ParticleDraws
+          properties={properties}
+          settled={settled}
+          emissionTransform={emissionTransform}
+          bindPoses={bindPoses}
+        />
       )}
       {textureSlots}
     </>

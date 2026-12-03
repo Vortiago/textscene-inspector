@@ -1,5 +1,9 @@
 import type { Transform3D } from '../../godot/math/transform3d';
-import { PARTICLE_FLAG_ACTIVE, PARTICLE_FRAME_SHIFT } from '../../godot/rendering/particleFlags';
+import {
+  PARTICLE_FLAG_ACTIVE,
+  PARTICLE_FLAG_TRAILED,
+  PARTICLE_FRAME_SHIFT,
+} from '../../godot/rendering/particleFlags';
 import { DEFAULT_PREVIEW_SEED } from '../../nodes/shared/cpuparticles/process';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import type { FrameParams } from '../../nodes/shared/gpuparticles/frames';
@@ -42,7 +46,7 @@ function storedTransform({ basis_x: x, basis_y: y, basis_z: z, origin }: Transfo
   return [x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, origin.x, origin.y, origin.z, 1];
 }
 
-/** Each particle of `words`, the buffer `particles.data` holds. */
+/** Each element of `words`, the buffer `particles.data` holds. */
 export function particlesOfWords(words: Uint32Array, { stride, offsets }: ParticleLayout): GpuParticle[] {
   const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
   const at = (member: string) => {
@@ -59,6 +63,7 @@ export function particlesOfWords(words: Uint32Array, { stride, offsets }: Partic
     const flagWord = words[start + flags!]!;
     return {
       active: (flagWord & PARTICLE_FLAG_ACTIVE) !== 0,
+      isTrailed: (flagWord & PARTICLE_FLAG_TRAILED) !== 0,
       cycle: flagWord >>> PARTICLE_FRAME_SHIFT,
       columns: [column(0), column(1), column(2)],
       origin: column(3),

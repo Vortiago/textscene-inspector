@@ -39,19 +39,35 @@ export class ParticleProcess {
   private next: THREE.WebGLRenderTarget;
   private readonly element: ElementTarget;
 
+  /** A trail gives each particle `sections` elements, its head and the sections that replay it. */
   constructor(
     private readonly particles: TranspiledParticles,
-    private readonly amount: number
+    private readonly amount: number,
+    private readonly sections: number
   ) {
     this.element = particles.element;
-    const rows = particleRows(this.element, amount);
+    const rows = particleRows(this.element, amount * sections);
     this.current = rowTarget(rows);
     this.next = rowTarget(rows);
   }
 
-  /** One dispatch of the process shader over every particle, as `_particles_process` runs it. */
-  step(renderer: THREE.WebGLRenderer, frame: ParticleFrame, push: ParticlePush): void {
-    const frameWords = this.particles.frameWords(frame);
+  /**
+   * One step of `_particles_process` with one frame for each section (`trail_params`). A trail runs
+   * the heads, then the sections that read them (`particles_storage.cpp:1202-1212`).
+   */
+  step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
+    const { draw } = this.particles;
+    draw.buffers
+      .get('frame_history')
+      ?.write(concatenated(frames.map((frame) => this.particles.frameWords(frame))));
+    setPush(draw, { ...push, trail_size: this.sections, trail_pass: false });
+    this.dispatch(renderer, this.amount);
+    if (this.sections === 1) return;
+    setPush(draw, { ...push, trail_size: this.sections, trail_pass: true });
+    this.dispatch(renderer, this.amount * (this.sections - 1));
+  }
+
+  private dispatch(renderer: THREE.WebGLRenderer, invocations: number): void {
     // A target three has not drawn into has no storage yet, and three would bind it as a plain texture.
     for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
@@ -62,9 +78,7 @@ export class ParticleProcess {
     renderer.autoClear = false;
     const { draw } = this.particles;
     this.bindRows(draw);
-    draw.buffers.get('frame_history')?.write(frameWords);
-    setPush(draw, push);
-    draw.dispatch!([this.amount, 1, 1]);
+    draw.dispatch!([invocations, 1, 1]);
     const texel = draw.uniforms.get(COMPUTE_TEXEL) as { value: number };
     try {
       for (texel.value = 0; texel.value < this.element.texels; texel.value += 1)
@@ -85,7 +99,7 @@ export class ParticleProcess {
     );
   }
 
-  /** The words of every particle, as the buffer `particles.data` holds them. */
+  /** The words of every element, as the buffer `particles.data` holds them: each particle's sections in turn. */
   read(renderer: THREE.WebGLRenderer): Uint32Array {
     const texels = this.texels();
     renderer.readRenderTargetPixels(this.current, 0, 0, this.current.width, this.current.height, texels);
@@ -106,7 +120,7 @@ export class ParticleProcess {
 
   private particleWords(texels: Uint32Array): Uint32Array {
     const first = this.element.firstTexel * TEXEL_WORDS;
-    return texels.subarray(first, first + this.amount * this.element.texels * TEXEL_WORDS);
+    return texels.subarray(first, first + this.amount * this.sections * this.element.texels * TEXEL_WORDS);
   }
 
   dispose(): void {
@@ -118,6 +132,16 @@ export class ParticleProcess {
 /** The rows of the row texture that holds `amount` particles. */
 export function particleRows(element: ElementTarget, amount: number): number {
   return Math.max(1, Math.ceil((element.firstTexel + amount * element.texels) / ROW_TEXELS));
+}
+
+function concatenated(parts: readonly Uint32Array[]): Uint32Array {
+  const words = new Uint32Array(parts.reduce((length, part) => length + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    words.set(part, offset);
+    offset += part.length;
+  }
+  return words;
 }
 
 /** A row texture of `rows` rows of four 32-bit words a texel, which a point pass draws into. */
@@ -133,10 +157,13 @@ function rowTarget(rows: number): THREE.WebGLRenderTarget {
   return target;
 }
 
-function setPush(draw: ComputeDraw, push: ParticlePush): void {
-  // No trail: one section and no trail pass (`particles_storage.cpp:1128`, `:1131`).
-  const values: Record<string, number | boolean> = { ...push, trail_size: 1, trail_pass: false };
-  for (const [name, value] of Object.entries(values)) {
+interface TrailPush {
+  readonly trail_size: number;
+  readonly trail_pass: boolean;
+}
+
+function setPush(draw: ComputeDraw, push: ParticlePush & TrailPush): void {
+  for (const [name, value] of Object.entries(push)) {
     // A member that no reachable statement reads has no uniform.
     const uniform = draw.uniforms.get(`params.${name}`) as { value: unknown } | undefined;
     if (uniform) uniform.value = value;

@@ -5,6 +5,8 @@ import type { DrawnParameters } from './parameters';
 
 export interface GpuParticle {
   active: boolean;
+  /** A trail section that waits for the frame its particle started in (`particles.glsl:293`). */
+  isTrailed: boolean;
   /** `FRAME.cycle` at the restart, the `flags >> 16` that numbers the particle (`particles.glsl:445`). */
   cycle: number;
   /** `TRANSFORM[0..2]`, the columns of the basis. */
@@ -29,6 +31,7 @@ export interface EmissionFrame {
 export function inactiveParticle(): GpuParticle {
   return {
     active: false,
+    isTrailed: false,
     cycle: 0,
     columns: [
       [1, 0, 0],
