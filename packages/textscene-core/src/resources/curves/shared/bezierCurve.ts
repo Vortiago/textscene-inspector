@@ -27,7 +27,7 @@ export function bezierCurveKind<P>(reader: BezierCurveReader<P>): ResourceKind<P
   };
 }
 
-/** A Curve2D body loads no control points if its `_data` fails to parse or `_set_data` refuses it. */
+/** Refused Curve2D `_data` contributes no points before `point_count` resizes the array. */
 function decodeBezierCurve<P>(data: Readonly<Record<string, string>>, reader: BezierCurveReader<P>): P[] {
   return resizeLoadedBezierPoints(readControlPoints(data._data, reader), data.point_count, reader.origin);
 }
