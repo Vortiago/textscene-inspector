@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { CANVAS_DATA } from '../../../shaders/canvas/canvasBindings';
 import type { CanvasDraw } from '../../../shaders/canvas/transpileCanvas';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
+import { perObject } from '@textscene/utils/perObject';
 import { canvasFrameOf } from '../../canvasFrame';
 import { sameColors, type CanvasColors } from '../canvasFrameBlocks';
 
@@ -51,16 +52,29 @@ function sameLighting(a: MemberLighting | null, b: MemberLighting | null): boole
   return a === b || (a !== null && b !== null && a.rows === b.rows && a.layer === b.layer);
 }
 
+/** The textures that break a batch, as an array: a Map's iterator would allocate at each compare. */
+const batchTexturesOf = perObject((draw: CanvasDraw) =>
+  [...draw.textures].filter(([name]) => name !== SHADOW_ATLAS)
+);
+
 function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
-  for (const [name, node] of a.textures)
-    if (name !== SHADOW_ATLAS && node.value !== b.textures.get(name)?.value) return false;
+  const textures = batchTexturesOf(a);
+  for (let index = 0; index < textures.length; index++) {
+    const [name, node] = textures[index]!;
+    if (node.value !== b.textures.get(name)?.value) return false;
+  }
   return true;
 }
 
 /** The canvas's own block is one for every item of the canvas, written at the draw. */
+const batchBlocksOf = perObject((draw: CanvasDraw) =>
+  [...draw.blocks].filter(([name]) => name !== CANVAS_DATA)
+);
+
 function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
-  for (const [name, block] of a.blocks) {
-    if (name === CANVAS_DATA) continue;
+  const blocks = batchBlocksOf(a);
+  for (let index = 0; index < blocks.length; index++) {
+    const [name, block] = blocks[index]!;
     const other = b.blocks.get(name);
     if (!other || !sameWords(block.words().words, other.words().words)) return false;
   }

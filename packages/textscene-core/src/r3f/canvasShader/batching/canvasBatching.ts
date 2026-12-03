@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { aroundCanvasDraws } from '../../world2D/canvasFrameSequence';
-import { joinsBatch, type BatchMember } from './batchMember';
+import { joinsBatch, type BatchMember, type ProgramOf } from './batchMember';
 import { mergeRuns } from './batchRuns';
 import { JoinedBatch } from './joinedBatch';
 
@@ -46,25 +46,42 @@ export function joinBatches(gl: THREE.WebGLRenderer, member: BatchMember): () =>
 /** Hands each batch to its first member: three uploads only a listed geometry (WebGLRenderer.js:1929). */
 function prepareBatches(): void {
   framesDrawing++;
-  for (const [first, batch] of batches) {
-    batch.copyRecords();
-    const member = first as MemberMesh;
-    if (ownGeometries.has(member)) continue;
-    ownGeometries.set(member, member.geometry);
-    member.geometry = batch.geometry;
-  }
+  batches.forEach(handToFirst);
+}
+
+function handToFirst(batch: JoinedBatch, first: THREE.Object3D): void {
+  batch.copyRecords();
+  const member = first as MemberMesh;
+  if (ownGeometries.has(member)) return;
+  ownGeometries.set(member, member.geometry);
+  member.geometry = batch.geometry;
 }
 
 /** Gives each first member its own geometry back once the outer frame has drawn, and drops unused batches. */
 function restoreBatches(): void {
   if (--framesDrawing > 0) return;
-  for (const [member, geometry] of ownGeometries) member.geometry = geometry;
+  ownGeometries.forEach(giveBack);
   ownGeometries.clear();
-  for (const [first, batch] of batches) if (!used.has(batch)) dropBatch(first, batch);
+  batches.forEach(dropUnused);
   used.clear();
-  for (const batch of dropped) batch.dispose();
+  dropped.forEach(dispose);
   dropped.clear();
 }
+
+function giveBack(geometry: THREE.BufferGeometry, member: MemberMesh): void {
+  member.geometry = geometry;
+}
+
+function dropUnused(batch: JoinedBatch, first: THREE.Object3D): void {
+  if (!used.has(batch)) dropBatch(first, batch);
+}
+
+const dispose = (batch: JoinedBatch) => batch.dispose();
+const drawFirst = (batch: JoinedBatch) => batch.drawFirst();
+
+/** A member's own geometry, which three does not draw while the member draws its batch. */
+const ownGeometryOf = (member: THREE.Object3D) =>
+  ownGeometries.get(member as MemberMesh) ?? (member as MemberMesh).geometry;
 
 const AROUND_DRAWS = { before: prepareBatches, after: restoreBatches };
 
@@ -76,7 +93,8 @@ function installBatching(gl: THREE.WebGLRenderer): void {
   const lists = gl.renderLists;
   const get = lists.get.bind(lists);
   const merging = new WeakSet<RenderList>();
-  const joins = (before: RenderItem, item: RenderItem) => joinsAsItems(gl, before, item);
+  const programs = programOf(gl);
+  const joins = (before: RenderItem, item: RenderItem) => joinsAsItems(programs, before, item);
   lists.get = (scene, depth) => {
     const list = get(scene, depth) as unknown as RenderList;
     if (merging.has(list)) return list as never;
@@ -84,22 +102,22 @@ function installBatching(gl: THREE.WebGLRenderer): void {
     const sort = list.sort.bind(list);
     list.sort = (opaqueSort, transparentSort) => {
       sort(opaqueSort, transparentSort);
-      for (const batch of batches.values()) batch.drawFirst();
+      batches.forEach(drawFirst);
       mergeRuns(list.transparent, joins, sortedRun);
     };
     return list as never;
   };
 }
 
-function joinsAsItems(gl: THREE.WebGLRenderer, before: RenderItem, item: RenderItem): boolean {
+function joinsAsItems(programs: ProgramOf, before: RenderItem, item: RenderItem): boolean {
   if (before.group !== item.group || before.object.layers.mask !== item.object.layers.mask) return false;
   const member = members.get(item.object);
   const last = members.get(before.object);
-  return member !== undefined && last !== undefined && joinsBatch(last, member, programOf(gl));
+  return member !== undefined && last !== undefined && joinsBatch(last, member, programs);
 }
 
 /** The program three built for a material's current version, or undefined while it must build one. */
-function programOf(gl: THREE.WebGLRenderer): (material: THREE.Material) => unknown {
+function programOf(gl: THREE.WebGLRenderer): ProgramOf {
   return (material) => {
     const properties = gl.properties.get(material) as { currentProgram?: unknown; __version?: number };
     return properties.__version === material.version ? properties.currentProgram : undefined;
@@ -107,18 +125,18 @@ function programOf(gl: THREE.WebGLRenderer): (material: THREE.Material) => unkno
 }
 
 /** The run's first item drawing its batch, or null: a new run draws apart until the next frame's upload. */
-function sortedRun(run: readonly RenderItem[]): RenderItem | null {
-  const first = run[0]!;
-  const objects = run.map(({ object }) => object as MemberMesh);
+function sortedRun(items: readonly RenderItem[], start: number, end: number): RenderItem | null {
+  const first = items[start]!;
   const batch = batches.get(first.object);
-  if (batch?.holds(objects)) {
+  if (batch?.holds(items, start, end)) {
     used.add(batch);
     if (first.geometry !== batch.geometry) return null;
     batch.drawAll();
     return first;
   }
   if (batch) dropBatch(first.object, batch);
-  const made = new JoinedBatch(objects);
+  const objects = items.slice(start, end).map(({ object }) => object);
+  const made = new JoinedBatch(objects, objects.map(ownGeometryOf));
   batches.set(first.object, made);
   used.add(made);
   return null;

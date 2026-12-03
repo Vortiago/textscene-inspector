@@ -3,7 +3,7 @@ import { mergeRuns } from './batchRuns';
 
 /** An item that joins a neighbour of the same `state`, and a run that names its items. */
 const joins = (a: string, b: string) => a[0] === b[0];
-const merged = (run: readonly string[]) => run.join('');
+const merged = (items: readonly string[], start: number, end: number) => items.slice(start, end).join('');
 
 describe('mergeRuns', () => {
   it('draws each run of joining items as one item, in their order', () => {
@@ -25,7 +25,9 @@ describe('mergeRuns', () => {
   it('keeps the items of a run that the merge leaves', () => {
     const items = ['a1', 'a2', 'b1', 'b2'];
 
-    mergeRuns(items, joins, (run) => (run[0] === 'a1' ? null : merged(run)));
+    mergeRuns(items, joins, (items, start, end) =>
+      items[start] === 'a1' ? null : merged(items, start, end)
+    );
 
     expect(items).toEqual(['a1', 'a2', 'b1b2']);
   });

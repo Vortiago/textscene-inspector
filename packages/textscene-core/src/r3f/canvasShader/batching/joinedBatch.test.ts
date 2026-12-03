@@ -14,6 +14,12 @@ function memberOf(first: number, count: number): THREE.Mesh {
   return new THREE.Mesh(quadBatchGeometry(records), new THREE.MeshBasicMaterial());
 }
 
+const batchOf = (members: readonly THREE.Mesh[]) =>
+  new JoinedBatch(
+    members,
+    members.map(({ geometry }) => geometry)
+  );
+
 /** The first float of each record a batch holds. */
 const firstFloats = (geometry: THREE.BufferGeometry) => {
   const { floats } = batchRecordsOf(geometry);
@@ -22,7 +28,7 @@ const firstFloats = (geometry: THREE.BufferGeometry) => {
 
 describe('JoinedBatch', () => {
   it("draws the members' records in their order, as one instance buffer", () => {
-    const batch = new JoinedBatch([memberOf(10, 2), memberOf(20, 3)]);
+    const batch = batchOf([memberOf(10, 2), memberOf(20, 3)]);
 
     batch.copyRecords();
 
@@ -31,7 +37,7 @@ describe('JoinedBatch', () => {
 
   it('copies again only the records of a member that changed, and uploads them', () => {
     const members = [memberOf(10, 1), memberOf(20, 1)];
-    const batch = new JoinedBatch(members);
+    const batch = batchOf(members);
     batch.copyRecords();
     const { floats } = batchRecordsOf(batch.geometry);
     const uploads = floats.version;
@@ -45,7 +51,7 @@ describe('JoinedBatch', () => {
   });
 
   it('uploads nothing while no member changes', () => {
-    const batch = new JoinedBatch([memberOf(10, 1), memberOf(20, 1)]);
+    const batch = batchOf([memberOf(10, 1), memberOf(20, 1)]);
     batch.copyRecords();
     const { floats, words } = batchRecordsOf(batch.geometry);
     const uploads = [floats.version, words.version];
@@ -56,7 +62,7 @@ describe('JoinedBatch', () => {
   });
 
   it("draws the first member's records alone until it draws them all", () => {
-    const batch = new JoinedBatch([memberOf(10, 2), memberOf(20, 3)]);
+    const batch = batchOf([memberOf(10, 2), memberOf(20, 3)]);
     const counts = [batch.geometry.instanceCount];
 
     batch.drawAll();
@@ -68,12 +74,13 @@ describe('JoinedBatch', () => {
 
   it('holds a run of the same members in the same order, and no other', () => {
     const members = [memberOf(10, 1), memberOf(20, 1)];
-    const batch = new JoinedBatch(members);
+    const batch = batchOf(members);
 
-    expect([
-      batch.holds(members),
-      batch.holds([...members].reverse()),
-      batch.holds(members.slice(1)),
-    ]).toEqual([true, false, false]);
+    const run = members.map((object) => ({ object }));
+    expect([batch.holds(run, 0, 2), batch.holds([...run].reverse(), 0, 2), batch.holds(run, 1, 2)]).toEqual([
+      true,
+      false,
+      false,
+    ]);
   });
 });
