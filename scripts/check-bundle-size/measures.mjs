@@ -1,12 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+/** @typedef {{ name: string, gz: number, budget: number }} Measure */
+
 /**
  * Adds to the record at $BUNDLE_SIZES_FILE, which the size comment reads. A local run sets none.
  *
  * @canonical Record a bundle's gzipped size and budget for the size comment
+ * @param {Measure} measure
  */
-export function recordMeasure(name, gz, budget) {
+export function recordMeasure({ name, gz, budget }) {
   const path = process.env.BUNDLE_SIZES_FILE;
   if (!path) return;
   mkdirSync(dirname(path), { recursive: true });

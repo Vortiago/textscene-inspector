@@ -32,7 +32,8 @@ script is over its gzipped budget. `scripts/check-bundle-size/webviewBudget.mjs`
 ### Size budgets
 
 `scripts/check-bundle-size/budgets.mjs` holds a fixed gzipped budget for each gated bundle: the
-webview script and the public web previewer's first paint.
+webview script and the public web previewer's first paint. These budgets replace ADR-0055's
+1,150,000 B.
 
 - A pull request does not raise a budget to fit its own growth. Only the repository owner raises a
   budget, as a change to `budgets.mjs` alone, at most once per milestone.
@@ -48,9 +49,9 @@ webview script and the public web previewer's first paint.
 - Each branch keeps its own budgets. A merge between the branches keeps the budgets of the branch
   it merges into, and the owner sets new budgets when the shader port reaches `main`.
 
-A budget holds the measured size at the time it is set, plus the growth of the planned work of the
-milestone: the planned changes times the median measured growth of one change. On 2 December 2026
-the budgets cover the 25 planned shader slices to T23 and two weeks of `main`, at the rates below.
+A budget is the measured size when the owner sets it, plus the planned growth of the milestone. The
+planned growth is the number of planned changes times the median growth of one change. On
+2 December 2026 the budgets cover the 25 planned shader slices to T23 and two weeks of `main`, at the rates below.
 
 | Bundle | `main` | `feature/shader-translator` |
 | --- | ---: | ---: |

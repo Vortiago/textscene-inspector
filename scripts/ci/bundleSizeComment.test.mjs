@@ -54,13 +54,16 @@ describe('bundleSizeComment', () => {
     expect(comment).toContain('The diff of `budgets.mjs` shows whether this pull request raises it');
   });
 
+  it('gives a raised budget beside the base budget', () => {
+    const raised = { ...HEAD, budgets: { ...HEAD.budgets, webview: 2_000_000 } };
+
+    expect(bundleSizeComment(raised, BASE, MAIN)).toContain('| 2,000,000 (was 1,900,000) |');
+  });
+
   it('flags a raised budget as one only the owner approves', () => {
     const raised = { ...HEAD, budgets: { ...HEAD.budgets, webview: 2_000_000 } };
 
-    const comment = bundleSizeComment(raised, BASE, MAIN);
-
-    expect(comment).toContain('| 2,000,000 (was 1,900,000) |');
-    expect(comment).toContain('raises a size budget');
+    expect(bundleSizeComment(raised, BASE, MAIN)).toContain('This pull request raises a size budget');
   });
 
   it('asks a pull request that adds bytes for what it tried to remove them', () => {
@@ -127,9 +130,14 @@ describe('bundleSizeComment', () => {
   });
 
   it('leaves the change open when the base has no measure', () => {
-    const comment = bundleSizeComment(HEAD, null, MAIN);
+    expect(bundleSizeComment(HEAD, null, MAIN)).toContain(
+      '| VS Code webview script | none | 1,802,048 | unknown | 1,900,000 | 97,952 |'
+    );
+  });
 
-    expect(comment).toContain('| VS Code webview script | none | 1,802,048 | unknown | 1,900,000 | 97,952 |');
-    expect(comment).toContain('No measure of `main` at or before that commit was found.');
+  it('says when the base has no measure', () => {
+    expect(bundleSizeComment(HEAD, null, MAIN)).toContain(
+      'No measure of `main` at or before that commit was found.'
+    );
   });
 });
