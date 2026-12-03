@@ -28,18 +28,16 @@ function correctPosture(basis: BasisComponents, mode: number): BasisComponents {
 export function computeFollowTransform(curve: BakedCurve3D | null, props: PathFollow3DProperties) {
   if (!curve || curve.length === 0) return null;
   // Stored progress is set before the parent binds, so only the sampler clamps it (path_3d.cpp:451-468).
-  const rotates = props.rotation_mode !== Mode.NONE;
   const progress = storedReal(props.progress ?? 0);
-  const { position, basis, tilt } = curve.sample(
-    Number.isFinite(progress) ? progress : 0,
-    props.cubic_interp,
-    rotates
-  );
+  const distance = Number.isFinite(progress) ? progress : 0;
+  const pose =
+    props.rotation_mode === Mode.NONE ? null : curve.sampleWithRotation(distance, props.cubic_interp);
+  const position = pose?.position ?? curve.samplePosition(distance, props.cubic_interp);
   let frame = IDENTITY_BASIS;
-  if (rotates) {
-    frame = correctPosture(basis, props.rotation_mode);
+  if (pose) {
+    frame = correctPosture(pose.basis, props.rotation_mode);
     if (props.use_model_front) frame = basisMultiply(frame, basisDiagonal(-1, 1, -1));
-    if (props.tilt_enabled) frame = basisMultiply(twistBasis(tangentOf(basis), tilt), frame);
+    if (props.tilt_enabled) frame = basisMultiply(twistBasis(tangentOf(pose.basis), pose.tilt), frame);
   }
   const offset = basisXform(frame, { x: props.h_offset, y: props.v_offset, z: 0 });
   const scale = props.transform ? basisGetScale(basisOfTransform3D(props.transform)) : ([1, 1, 1] as const);

@@ -39,7 +39,10 @@ function dot(a: Vector3, b: Vector3): number {
   return vector3DotComponents(a.x, a.y, a.z, b.x, b.y, b.z);
 }
 
-// basis.cpp:1033-1055
+/**
+ * `Basis::looking_at` (basis.cpp:1033-1055), with the up vector and collinear fallback of the curve.
+ * @canonical Build a Curve3D frame from a target and up vector
+ */
 export function lookingAt(target: Vector3, up = UP): BasisComponents {
   if (vector3EqualApprox(target, ZERO) || vector3EqualApprox(up, ZERO)) return IDENTITY_BASIS;
   const z = vector3Scaled(unit(target), -1);

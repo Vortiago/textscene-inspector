@@ -9,7 +9,7 @@ renders_as: a curve-positioned transform group
 
 # PathFollow3D
 
-Positions its children a set distance along its parent Path3D's curve. Only a direct Path3D parent drives the follower. It samples the baked curve at the stored progress with cubic or linear interpolation. NONE keeps the model axes. Y keeps yaw, XY keeps yaw and pitch, XYZ follows the transported frame, and ORIENTED uses world up. In each rotating mode the curve tilt can roll the model about the sampled tangent. The orange box lands at the bottom of the U in both frames.
+Positions its children a set distance along its parent Path3D's curve. Only a direct Path3D parent drives the follower. It samples the baked curve at the stored progress with cubic or linear interpolation. NONE drops the authored rotation and keeps its scale. Y keeps yaw, XY keeps yaw and pitch, XYZ follows the transported frame, and ORIENTED uses world up. In each rotating mode the curve tilt can roll the model about the sampled tangent. The orange box lands at the bottom of the U in both frames.
 
 ## Linting
 
@@ -43,4 +43,5 @@ Strict parsing format-checks these `PathFollow3D` properties, plus 17 inherited 
 
 ## Known limitations
 
+- **Approximated** A closed Curve3D follows the open spans. The closing span and its frame are tracked in [#1207](https://github.com/Vortiago/textscene-inspector/issues/1207).
 - **Editor only** The follow-point gizmo is a previewer addition that draws for the selected node when the Gizmos toggle is on.

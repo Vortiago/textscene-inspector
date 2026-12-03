@@ -14,27 +14,29 @@ describe('Godot 4.6.3 baked Curve3D', () => {
     [false, [-1.015283, 0.459537, -0.520538]],
   ] as const)('samples the native origin with cubic interpolation %s', (cubic, expected) => {
     const curve = bakeCurve3D(bankedCurve());
-    expect(Object.values(curve.sample(1.7, cubic, true).position)).toEqual(
+    expect(Object.values(curve.samplePosition(1.7, cubic))).toEqual(
       expected.map((x) => expect.closeTo(x, 4))
     );
   });
 
   it('samples the transported up vector', () => {
     const curve = bakeCurve3D(bankedCurve());
-    expect(basisColumn(curve.sample(1.7, true, true).basis, 1)).toEqual(
+    expect(basisColumn(curve.sampleWithRotation(1.7, true).basis, 1)).toEqual(
       [0.065462, 0.979579, 0.190106].map((x) => expect.closeTo(x, 4))
     );
   });
 
-  it('bounds depth and respects the stored interval', () => {
-    for (const bake_interval of ['20', 'nan', 'inf'])
-      expect(bakeCurve3D(bankedCurve({ bake_interval })).pointCount).toBe(3);
+  it.each(['20', 'nan', 'inf'])('does not subdivide at the stored interval %s', (bake_interval) => {
+    expect(bakeCurve3D(bankedCurve({ bake_interval })).pointCount).toBe(3);
+  });
+
+  it('stops subdivision at the native depth bound for a zero interval', () => {
     expect(bakeCurve3D(bankedCurve({ bake_interval: '0' })).pointCount).toBe(2049);
   });
   it('clamps the distance at the two ends', () => {
     const curve = bakeCurve3D(bankedCurve());
-    expect(curve.sample(-3, false, true)).toEqual(curve.sample(0, false, true));
-    expect(curve.sample(100, false, true)).toEqual(curve.sample(curve.length, false, true));
+    expect(curve.sampleWithRotation(-3, false)).toEqual(curve.sampleWithRotation(0, false));
+    expect(curve.sampleWithRotation(100, false)).toEqual(curve.sampleWithRotation(curve.length, false));
   });
   const v = (x: number, y: number, z: number) => ({ x, y, z });
   const zero = v(0, 0, 0);
@@ -46,7 +48,7 @@ describe('Godot 4.6.3 baked Curve3D', () => {
       tilts: [],
       points: [start, { in: zero, out: zero, position: v(0, 2, 0) }],
     });
-    expect(basisColumn(vertical.sample(0, true, true).basis, 1)).toEqual(
+    expect(basisColumn(vertical.sampleWithRotation(0, true).basis, 1)).toEqual(
       [1, 0, 0].map((x) => expect.closeTo(x, 4))
     );
   });
@@ -63,7 +65,7 @@ describe('Godot 4.6.3 baked Curve3D', () => {
       ],
     });
     expect(loop.pointCount).toBe(68);
-    expect(basisColumn(loop.sample(2.3, true, true).basis, 1)).toEqual(
+    expect(basisColumn(loop.sampleWithRotation(2.3, true).basis, 1)).toEqual(
       [0.557043, -0.667557, -0.494036].map((x) => expect.closeTo(x, 4))
     );
   });
@@ -72,7 +74,7 @@ describe('Godot 4.6.3 baked Curve3D', () => {
     for (const points of [[], curve.points.slice(0, 1)]) {
       const b = bakeCurve3D({ ...curve, points });
       expect(b.length).toBe(0);
-      expect(b.sample(3, true, true).position).toEqual(points[0]?.position ?? { x: 0, y: 0, z: 0 });
+      expect(b.samplePosition(3, true)).toEqual(points[0]?.position ?? { x: 0, y: 0, z: 0 });
     }
   });
 });
