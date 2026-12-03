@@ -1,7 +1,7 @@
 # A template uniform block uploads only when its words change
 
 - Status: Accepted
-- Related: ADR-0093 (a program's storage buffers share one row texture), ADR-0100 (the canvas light
+- Related: ADR-0093 (a program's storage buffers share one row texture), ADR-0101 (the canvas light
   array is a uniform block uploaded once a render), ADR-0095 (the 2D light
   pass keeps its buffers while its inputs hold), #2273, #2249, #2259.
 
@@ -38,7 +38,7 @@ The per-draw work a draw does before its blocks bind, such as `bindCanvasData`, 
 hook** (`DrawHooks` in `templateUniforms.ts`): it runs once a draw, in the update of the draw's
 block nodes, so every value is written before the upload.
 
-The canvas `light_array` is a uniform block node of the same kind (ADR-0100).
+The canvas `light_array` is a uniform block node of the same kind (ADR-0101).
 
 ## Considered Options
 
