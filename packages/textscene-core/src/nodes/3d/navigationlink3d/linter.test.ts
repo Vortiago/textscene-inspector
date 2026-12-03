@@ -83,6 +83,11 @@ describe('NavigationLink3D position rule', () => {
     ).toHaveLength(1);
   });
 
+  it('stays quiet at the exact single-precision tolerance', () => {
+    const source = scene('end_position = Vector3(0.000009999999747378752, 0, 0)\n');
+    expect(reportsOf(linter.lint(source), RULE, 'warning')).toEqual([]);
+  });
+
   it('stays quiet on a component difference outside tolerance', () => {
     expect(
       reportsOf(

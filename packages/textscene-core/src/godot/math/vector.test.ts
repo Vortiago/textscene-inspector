@@ -191,6 +191,15 @@ describe('vector3EqualApprox', () => {
     expect(vector3EqualApprox(point, { x: 1.000001, y: 2.000001, z: 3.000001 })).toBe(true);
   });
 
+  it.each([
+    [0, 0.00000999999883788405, true],
+    [0, 0.000009999999747378752, false],
+    [2.0742416381835938, 2.0742623805999756, false],
+    [2.0742623805999756, 2.0742416381835938, true],
+  ] as const)('uses the strict stored float tolerance from %s to %s', (left, right, expected) => {
+    expect(vector3EqualApprox({ ...point, x: left }, { ...point, x: right })).toBe(expected);
+  });
+
   it.each(['x', 'y', 'z'])('rejects one separated component on %s', (axis) => {
     expect(vector3EqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
   });

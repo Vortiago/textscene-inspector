@@ -1,7 +1,7 @@
 /** Godot's vector types as plain components, for engine facts that import nothing. */
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
-import { cubicInterpolateInTimef, isEqualApprox, lerpf, type KeyTimes } from './math.js';
+import { CMP_EPSILON, cubicInterpolateInTimef, lerpf, type KeyTimes } from './math.js';
 import { storedReal as f } from './real.js';
 
 /** A point, a size or a direction: two components, as Godot's `Vector2` and `Vector2i` hold them. */
@@ -20,12 +20,23 @@ export interface Vector3 {
   z: number;
 }
 
+const FLOAT_CMP_EPSILON = f(CMP_EPSILON);
+
+/** `Math::is_equal_approx(float, float)` (math_funcs.h:541–552) compares stored Vector3 components. */
+function isEqualApproxf(a: number, b: number): boolean {
+  const left = f(a);
+  const right = f(b);
+  if (left === right) return true;
+  const tolerance = Math.max(FLOAT_CMP_EPSILON, f(FLOAT_CMP_EPSILON * Math.abs(left)));
+  return Math.abs(f(left - right)) < tolerance;
+}
+
 /**
  * `Vector3::is_equal_approx` (core/math/vector3.cpp:141–143).
  * @canonical Compare two Vector3 values with Godot's component tolerance
  */
 export function vector3EqualApprox(a: Vector3, b: Vector3): boolean {
-  return isEqualApprox(a.x, b.x) && isEqualApprox(a.y, b.y) && isEqualApprox(a.z, b.z);
+  return isEqualApproxf(a.x, b.x) && isEqualApproxf(a.y, b.y) && isEqualApproxf(a.z, b.z);
 }
 
 /** The components of a `Vector3`, in the order Godot indexes them (`v[0]`, `v[1]`, `v[2]`). */

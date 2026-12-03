@@ -73,6 +73,23 @@ const frames: [number, boolean, boolean, number[]][] = [
 ];
 
 describe('the mounted PathFollow3D transform', () => {
+  it('takes the first handle as its tangent at the exact float tolerance', () => {
+    const zero = { x: 0, y: 0, z: 0 };
+    const curve = bakeCurve3D({
+      points: [
+        { in: zero, out: { x: Math.fround(0.00001), y: 0, z: 0 }, position: zero },
+        { in: zero, out: zero, position: { x: 0, y: 1, z: 0 } },
+      ],
+      tilts: [],
+      bakeInterval: 0.2,
+      upVectorEnabled: true,
+    });
+    const props = parsePathFollow3D(heading, { rotation_mode: '3', progress: '0' });
+    expect(columns(computeFollowTransform(curve, props)!)).toEqual(
+      [0, 0, 1, 0, 1, 0, -1, 0, 0].map((v) => expect.closeTo(v, 5))
+    );
+  });
+
   it('takes the native arc halfway between frames 180 degrees apart', () => {
     const zero = { x: 0, y: 0, z: 0 };
     const diagonal = { x: 0, y: 1, z: 1 };
