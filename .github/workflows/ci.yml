@@ -78,38 +78,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: image
-        run: node scripts/ci/ciImage.mjs >> "$GITHUB_OUTPUT"
-      - name: Sign in to ghcr.io
-        env:
-          TOKEN: ${{ github.token }}
-        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
-      - id: registry
-        env:
-          REF: ${{ steps.image.outputs.ref }}
-        run: |
-          if ! docker manifest inspect "$REF" > /dev/null; then
-            echo "lacks-image=true" >> "$GITHUB_OUTPUT"
-          fi
-      # A run for a Dependabot pull request publishes too: the permissions above raise its token,
-      # which is read-only by default. No setting raises the token of a fork's pull request.
-      - name: Refuse to build an image that a fork's token cannot publish
-        if: steps.registry.outputs.lacks-image && github.event.pull_request.head.repo.fork
-        env:
-          REF: ${{ steps.image.outputs.ref }}
-        run: |
-          echo "::error::This pull request changes .github/ci-image/Dockerfile or the locked Playwright version, so its jobs need the image $REF, which a fork cannot publish to ghcr.io. A maintainer pushes this branch to the repository itself, where this job publishes the image."
-          exit 1
-      - name: Build and publish the image
-        if: steps.registry.outputs.lacks-image
-        env:
-          REF: ${{ steps.image.outputs.ref }}
-          PLAYWRIGHT_VERSION: ${{ steps.image.outputs.playwright-version }}
-        # The label links the package to this repository, which gives the repository's runs access.
-        run: |
-          docker build --build-arg PLAYWRIGHT_VERSION --tag "$REF" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            .github/ci-image
-          docker push "$REF"
+        uses: ./.github/actions/ci-image
+        with:
+          token: ${{ github.token }}
 
   static:
     name: Lint, type check and generated files
@@ -190,6 +161,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
       - uses: ./.github/actions/setup
 
       # The prebuild hook builds @textscene/core.
@@ -208,7 +181,10 @@ jobs:
       - run: pnpm vsc:package
 
       # Reads the webview and extension host bundles from the packaging step.
-      - run: pnpm check:bundle-size
+      - id: bundle-size
+        run: pnpm check:bundle-size
+        env:
+          BUNDLE_SIZES_FILE: ${{ runner.temp }}/bundle-sizes/sizes.json
       - run: pnpm check:package
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -221,8 +197,29 @@ jobs:
           name: tscn-linter-cli
           path: apps/textscene-linter/dist/cli.js
 
-      # Builds the public edition and checks it for dev-edition content.
+      # Builds and checks the public edition whenever the webview was measured, for the size comment.
       - run: pnpm build:pages
+        if: ${{ !cancelled() && (steps.bundle-size.outcome == 'success' || steps.bundle-size.outcome == 'failure') }}
+        env:
+          BUNDLE_SIZES_FILE: ${{ runner.temp }}/bundle-sizes/sizes.json
+
+      # bundle-size-comment.yml compares these measures with the base's, also over a budget.
+      - name: Name the pull request the measures belong to
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.base_ref }}
+        # The merge commit's first parent, not the event's base.sha, which can lag the base it merged.
+        run: |
+          BASE_SHA=$(git rev-parse HEAD^1)
+          mkdir -p "$RUNNER_TEMP/bundle-sizes"
+          jq -n --argjson number "$PR_NUMBER" --arg baseSha "$BASE_SHA" --arg baseRef "$BASE_REF" \
+            '{$number, $baseSha, $baseRef}' > "$RUNNER_TEMP/bundle-sizes/pull-request.json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && github.event_name == 'pull_request' }}
+        with:
+          name: bundle-sizes
+          path: ${{ runner.temp }}/bundle-sizes/
 
   # Only the dev edition of the web previewer, which the golden and E2E runs serve. A job of its
   # own, so they start as soon as it is built rather than after the whole build job.
