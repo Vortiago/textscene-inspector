@@ -155,6 +155,16 @@ func templates() -> Array[ParticleProcessMaterial]:
 		materials.append(material_of(each))
 	return materials
 
+## A material of the same key may still be alive and share its shader (\`particle_process_material.cpp:175\`).
+func text_of(each: Dictionary) -> String:
+	var material := material_of(each)
+	var code: String = await shader_of(material)
+	if code == "":
+		material = null
+		await get_tree().process_frame
+		code = await shader_of(material_of(each))
+	return code
+
 func uniform_names(code: String) -> PackedStringArray:
 	var names := PackedStringArray()
 	for found in RegEx.create_from_string("uniform +[a-z0-9]+ +([a-z_0-9]+)").search_all(code):
@@ -172,7 +182,7 @@ func parameters_of(material: Material, names: PackedStringArray) -> Dictionary:
 func _ready() -> void:
 	var names := PackedStringArray()
 	for each in ${JSON.stringify(TEXT_CASES)}:
-		var code: String = await shader_of(material_of(each))
+		var code: String = await text_of(each)
 		for name in uniform_names(code):
 			if not names.has(name):
 				names.append(name)
