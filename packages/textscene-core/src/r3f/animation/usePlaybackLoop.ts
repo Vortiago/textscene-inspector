@@ -13,7 +13,7 @@ import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
 import {
   clipTimeOf,
-  isMovingBack,
+  isOnReturnPass,
   seekAction,
   startAction,
   startForwardPass,
@@ -128,7 +128,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
         update(delta * Math.abs(speedScale));
         if (action) {
           drawnTimeRef.current = clipTimeOf(action);
-          params.reportTime(drawnTimeRef.current, { isMovingBack: isMovingBack(action) });
+          params.reportTime(drawnTimeRef.current, { isOnReturnPass: isOnReturnPass(action) });
         }
         break;
       }

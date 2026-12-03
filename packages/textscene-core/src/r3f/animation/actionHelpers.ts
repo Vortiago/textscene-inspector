@@ -23,6 +23,13 @@ export function startAction(action: AnimationAction, opts: ActionOpts = {}): voi
   action.setEffectiveWeight(weight);
   action.setEffectiveTimeScale(timeScale);
   action.play();
+  // THREE keeps the count at -1 on a first step back and reads -1 as a return pass (`_updateTime`).
+  if (timeScale < 0) startFirstPass(action);
+}
+
+function startFirstPass(action: AnimationAction): void {
+  const counted = action as unknown as CountsPasses;
+  if (counted._loopCount === -1) counted._loopCount = 0;
 }
 
 /**
@@ -49,7 +56,7 @@ interface CountsPasses {
  * Whether the action runs the return pass of a `LoopPingPong`. The private count, not a count
  * kept beside it: a second count drifts on any `reset` or `stop` it does not see.
  */
-function isOnReturnPass(action: AnimationAction): boolean {
+export function isOnReturnPass(action: AnimationAction): boolean {
   const passes = (action as unknown as CountsPasses)._loopCount;
   return action.loop === LoopPingPong && passes > 0 && (passes & 1) === 1;
 }

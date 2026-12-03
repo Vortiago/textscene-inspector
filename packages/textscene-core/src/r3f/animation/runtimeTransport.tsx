@@ -24,6 +24,7 @@ import type {
 } from '../contexts/AnimationTransportContext.js';
 
 const IGNORED = () => {};
+const NOT_STARTED = { time: 0, isTurned: false };
 
 /** Per live path, what a running game's view keeps of each player: one player mounts several hooks. */
 class RuntimePlayers {
@@ -93,21 +94,28 @@ export function useRuntimeTransport(
     [players, path]
   );
 
+  // Read once per playback, so a view goes on from where and the way any view drew it.
+  const start = useMemo(
+    () =>
+      scene && playback && path !== null
+        ? {
+            time: startTimeOf(playback, scene.playbackPosition(path)),
+            isTurned: scene.isPlaybackTurned(path),
+          }
+        : NOT_STARTED,
+    [scene, playback, path]
+  );
+
   const reportTime = useCallback(
     (time: number, options?: ReportOptions) => {
       if (!scene || !players || path === null) return;
       // A held playback stands where its call set it: a stop that keeps the pose is at the start.
       if (!playback?.isPlaying) return;
-      scene.drawPlayback(path, playback.seeks, time, options?.isMovingBack);
+      // The view plays a turned playback at the turned speed, so its own return pass turns it back.
+      scene.drawPlayback(path, playback.seeks, time, (options?.isOnReturnPass ?? false) !== start.isTurned);
       if (isAtEnd(playback, players.registrations.get(path), time)) scene.endPlayback(path, playback.seeks);
     },
-    [scene, players, path, playback]
-  );
-
-  // Read once per playback, so a view goes on from where any view drew it.
-  const startTime = useMemo(
-    () => (scene && playback && path !== null ? startTimeOf(playback, scene.playbackPosition(path)) : 0),
-    [scene, playback, path]
+    [scene, players, path, playback, start]
   );
 
   return useMemo(() => {
@@ -121,10 +129,10 @@ export function useRuntimeTransport(
       hasPlayer: true,
       // A manual player has no process of its own, so only a call moves it (animation_mixer.cpp:458).
       playState: (playback.isPlaying && !isManual ? 'playing' : 'paused') satisfies PlayState,
-      time: startTime,
+      time: start.time,
       seeks: playback.seeks,
       duration: 0,
-      playbackSpeed: playback.speed,
+      playbackSpeed: start.isTurned ? -playback.speed : playback.speed,
       setPlaybackSpeed: IGNORED,
       loopOverride: 'auto',
       setLoopOverride: IGNORED,
@@ -136,7 +144,7 @@ export function useRuntimeTransport(
       selectClip: IGNORED,
       reportTime,
     };
-  }, [playback, path, startTime, registerPlayer, reportTime, isManual]);
+  }, [playback, path, start, registerPlayer, reportTime, isManual]);
 }
 
 /** A play goes on where any view drew it, and a stop that keeps the pose holds that pose. */

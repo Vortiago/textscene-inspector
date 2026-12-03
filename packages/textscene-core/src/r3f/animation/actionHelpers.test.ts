@@ -141,6 +141,17 @@ describe('startForwardPass', () => {
   });
 });
 
+describe('startAction backwards on a LoopPingPong', () => {
+  it('samples its first step at the time it runs back to', () => {
+    const action = makeAction();
+    action.setLoop(THREE.LoopPingPong, Infinity);
+    action.time = 0.8;
+    startAction(action, { timeScale: -1 });
+    action.getMixer().update(0.1);
+    expect((action.getMixer().getRoot() as THREE.Object3D).position.x).toBeCloseTo(0.7);
+  });
+});
+
 describe('seekAction on the return pass of a LoopPingPong', () => {
   it('samples the seek at the time asked for', () => {
     const { action, mixer, target } = playLooping(THREE.LoopPingPong);

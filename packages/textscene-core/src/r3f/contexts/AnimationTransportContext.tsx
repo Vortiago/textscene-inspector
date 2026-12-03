@@ -26,7 +26,7 @@ export interface PlayerRegistration {
 
 export interface ReportOptions {
   readonly immediate?: boolean;
-  readonly isMovingBack?: boolean;
+  readonly isOnReturnPass?: boolean;
 }
 
 export interface AnimationTransport {

@@ -124,10 +124,10 @@ export function playbackOf(scene: Scene, path: string) {
   return scene.playback(livePathOf(scene.getNode(path).path));
 }
 
-/** A view draws `time` of the node's current playback, moving the way `isMovingBack` says. */
-export function draw(scene: Scene, path: string, time: number, isMovingBack = false): void {
+/** A view draws `time` of the node's current playback, after a ping-pong end turned it where `isTurned`. */
+export function draw(scene: Scene, path: string, time: number, isTurned = false): void {
   const livePath = livePathOf(scene.getNode(path).path);
-  scene.drawPlayback(livePath, scene.playback(livePath)!.seeks, time, isMovingBack);
+  scene.drawPlayback(livePath, scene.playback(livePath)!.seeks, time, isTurned);
 }
 
 /** A view draws the end of the node's current playback, which does not loop. */

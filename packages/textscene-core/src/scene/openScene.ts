@@ -71,7 +71,9 @@ export interface Scene {
   /** Where a view drew the current playback at `livePath`, else its playhead, null before any call. */
   playbackPosition(livePath: string): number | null;
   /** A view drew the clip time `time` of the playback `seeks` names, which the calls read as its position. */
-  drawPlayback(livePath: string, seeks: number, time: number, isMovingBack?: boolean): void;
+  drawPlayback(livePath: string, seeks: number, time: number, isTurned?: boolean): void;
+  /** Whether a ping-pong end turned the playback at `livePath`, so it runs against its speed. */
+  isPlaybackTurned(livePath: string): boolean;
   /** A view drew the end of a clip that does not loop, in the playback `seeks` names: it stops. */
   endPlayback(livePath: string, seeks: number): void;
   /** A running view mounted the player at `livePath`: it plays its `autoplay`, as Godot's ready does. */
@@ -205,8 +207,9 @@ export function openScene({ source, provider, rootScenePath: file }: OpenSceneOp
     cameras: () => nodes.cameras.states(),
     playback: (livePath) => nodes.playback.of(livePath),
     playbackPosition: (livePath) => nodes.playback.position(livePath),
-    drawPlayback: (livePath, seeks, time, isMovingBack) =>
-      nodes.playback.drew(livePath, { seeks, time, isMovingBack: isMovingBack ?? null }),
+    drawPlayback: (livePath, seeks, time, isTurned) =>
+      nodes.playback.drew(livePath, { seeks, time }, isTurned ?? false),
+    isPlaybackTurned: (livePath) => nodes.playback.isTurned(livePath),
     endPlayback: (livePath, seeks) => nodes.playback.ended(livePath, seeks),
     readyPlayback: (livePath) => nodes.readyPlayback(absolutePathOf(livePath)),
   };

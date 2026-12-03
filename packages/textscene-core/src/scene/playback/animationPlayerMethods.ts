@@ -131,6 +131,7 @@ async function play(
   const { length: end } = await timingOf(target, animations.get(animation));
   const playing = { animation, isPlaying: true, keptPose: null, speed, hasCurrent: true };
   const path = nodePath(target);
+  target.playback().straighten(path);
   if (before.animation !== animation) {
     target.playback().seek(path, { ...playing, playhead: fromEnd ? end : 0 });
     return;
@@ -142,11 +143,9 @@ async function play(
   else target.playback().seek(path, { ...playing, playhead: position });
 }
 
-/** A ping-pong runs the way the view drew it last, since each end turns it (animation_player.cpp:189-198). */
-function playingSpeed(target: MethodTarget, speed: number, { loopMode }: ClipTiming): number {
-  const isMovingBack =
-    loopMode === AnimationLoopMode.PINGPONG ? target.playback().isDrawnMovingBack(nodePath(target)) : null;
-  return isMovingBack === null ? speed : isMovingBack ? -Math.abs(speed) : Math.abs(speed);
+/** Godot's `cd.speed_scale`: the custom speed, which each ping-pong end the view drew turned (:191-198). */
+function playingSpeed(target: MethodTarget, speed: number): number {
+  return target.playback().isTurned(nodePath(target)) ? -speed : speed;
 }
 
 /** `get_current_animation_position` and its length fail with no current animation (:717-725). */
@@ -244,12 +243,14 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
       if (!before.hasCurrent) return null;
       const timing = await timingOf(target, (await animationSet(target)).get(before.animation));
       const speedScale = numberOf(await target.readStored('speed_scale'), 1);
-      const speed = playingSpeed(target, speedScale * before.speed, timing);
+      const speed = playingSpeed(target, speedScale * before.speed);
       const step = processPlayback(
         { position: positionOf(target), speed },
         timing,
         floatArgument(delta!, methodName, 1)
       );
+      // The stored speed takes the direction over from the turn.
+      target.playback().straighten(nodePath(target));
       target.playback().seek(nodePath(target), {
         ...before,
         playhead: step.position,

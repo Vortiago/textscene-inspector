@@ -17,11 +17,9 @@ export interface PlaybackState {
 /** A playback a call leaves, before the scene counts its seek. */
 export type PlaybackMove = Omit<PlaybackState, 'seeks'>;
 
-export interface DrawnTime {
+interface DrawnTime {
   readonly seeks: number;
   readonly time: number;
-  /** Whether the clip time falls as the view plays it, null where the view does not say. */
-  readonly isMovingBack: boolean | null;
 }
 
 /** Written only by `ScenePlayback.seek`: shared, so a player kept across texts or scenes sees each seek. */
@@ -33,6 +31,8 @@ export class ScenePlayback {
   private readonly players = new Map<string, PlaybackState>();
   /** Written only by `drew` and `reset`: the clip time a view drew last, and the playback it drew. */
   private readonly drawn = new Map<string, DrawnTime>();
+  /** Written only by `drew`, `straighten` and `reset`: the players a ping-pong end turned. */
+  private readonly turned = new Set<string>();
 
   constructor(private readonly onMoved: (livePath: string) => void) {}
 
@@ -40,6 +40,7 @@ export class ScenePlayback {
   reset(): void {
     this.players.clear();
     this.drawn.clear();
+    this.turned.clear();
   }
 
   /** Null before any call reached the player at `livePath`. */
@@ -65,15 +66,21 @@ export class ScenePlayback {
     this.set(livePath, state);
   }
 
-  /** Whether the view drew the current playback's clip time falling, null before it moved. */
-  isDrawnMovingBack(livePath: string): boolean | null {
-    const drawn = this.drawn.get(livePath);
-    return drawn?.seeks === this.players.get(livePath)?.seeks ? (drawn?.isMovingBack ?? null) : null;
+  /** Whether a ping-pong end turned the playback, which then runs against its speed. */
+  isTurned(livePath: string): boolean {
+    return this.turned.has(livePath);
+  }
+
+  /** A play runs at its own speed again (animation_player.cpp:509). */
+  straighten(livePath: string): void {
+    this.turned.delete(livePath);
   }
 
   /** A view drew `time` of the playback `seeks` names. A view draws each frame, so no observer hears it. */
-  drew(livePath: string, drawn: DrawnTime): void {
+  drew(livePath: string, drawn: DrawnTime, isTurned: boolean): void {
     this.drawn.set(livePath, drawn);
+    if (isTurned) this.turned.add(livePath);
+    else this.turned.delete(livePath);
   }
 
   /** A view drew the end of a clip that does not loop, which stops the playback `seeks` names there. */

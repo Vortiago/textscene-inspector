@@ -223,6 +223,29 @@ describe('AnimationPlayer in a running game', () => {
     expect(await scene.getNode('AnimationPlayer').get('current_animation_position')).toBeCloseTo(0.985, 3);
   });
 
+  it('advances a paused ping-pong the way it ran before the pause', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await call(scene, 'pause');
+    await call(scene, 'advance', 0.1);
+    expect(await scene.getNode('AnimationPlayer').get('current_animation_position')).toBeCloseTo(0.7, 3);
+  });
+
+  it('runs a ping-pong on its return pass in a view mounted during it', async () => {
+    const scene = openGame();
+    const first = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await first.advanceFrames(1, 0.9);
+    await first.advanceFrames(1, 0.3);
+    await first.unmount();
+    const second = await mountGame(scene);
+    await second.advanceFrames(1, 0.1);
+    expect(targetX(second)).toBeCloseTo(7, 1);
+  });
+
   it('keeps the pose on stop with keep_state, and plays again from the start', async () => {
     const scene = openGame();
     const renderer = await mountGame(scene);
