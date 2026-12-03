@@ -35,7 +35,7 @@ export function chunkGraphOf(bundle, moduleInfo, { root, edition, moduleIds }) {
 }
 
 /**
- * @param {string} edition the site edition the graph names, so the gate reads that edition's ceiling
+ * @param {string} edition the site edition the graph names, so the gate reads that edition's budget
  * @returns {import('vite').Plugin}
  */
 export function chunkGraph(edition) {
