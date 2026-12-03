@@ -69,6 +69,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-polygons', file: 'unit-canvas-shader-polygons.tscn' },
   { name: 'canvas-shader-lines-meshes', file: 'unit-canvas-shader-lines-meshes.tscn' },
   { name: 'canvas-shader-tiles', file: 'unit-canvas-shader-tiles.tscn' },
+  // The variables: a flipped shaded sprite across the left and the top edge. Godot 4.6.3: 0 px over 2/255.
+  { name: 'canvas-shader-edge-flips', file: 'unit-canvas-shader-edge-flips.tscn' },
   // A user's light() under a PointLight2D and a DirectionalLight2D. Godot 4.6.3: 0 px over 2/255.
   { name: 'canvas-shader-light', file: 'unit-canvas-shader-light.tscn' },
   // Shadowed lights on shaded items, each filter and cull mode. Godot 4.6.3: 0 px over 2/255.
