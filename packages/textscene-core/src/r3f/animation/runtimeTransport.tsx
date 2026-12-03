@@ -4,7 +4,6 @@ import {
   useContext,
   useEffect,
   useMemo,
-  useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
@@ -32,8 +31,8 @@ class RuntimePlayers {
   /** Written only by each player's `reportTime`: the clip time drawn last, where a kept pose holds. */
   readonly drawnTimes = new Map<string, number>();
 
-  /** `text` counts the texts the scene had shown when these players began. */
-  constructor(readonly text: number) {}
+  /** `text` is the scene's parse when these players began: the same object until a new text. */
+  constructor(readonly text: unknown) {}
 }
 
 const RuntimePlayersContext = createContext<RuntimePlayers | null>(null);
@@ -41,22 +40,19 @@ RuntimePlayersContext.displayName = 'RuntimePlayersContext';
 
 /** The subtree's players play as the scene's calls say, as in a running game. */
 export function RuntimePlaybackScope({ children }: { children: ReactNode }) {
-  const text = useTextCount();
+  const text = useSceneText();
   const players = useMemo(() => new RuntimePlayers(text), [text]);
   return <RuntimePlayersContext.Provider value={players}>{children}</RuntimePlayersContext.Provider>;
 }
 
-/** How many texts the scene above has shown: its parse is the same object until a new text. */
-function useTextCount(): number {
+/** The parse of the scene above, which a new text or another scene replaces. */
+function useSceneText() {
   const scene = useOptionalHierarchy()?.scene ?? null;
   const subscribe = useCallback(
     (onChange: () => void) => (scene ? scene.subscribe(onChange) : subscribeToNothing()),
     [scene]
   );
-  const text = useSyncExternalStore(subscribe, () => scene?.parse() ?? null);
-  const [counted, setCounted] = useState({ text, count: 0 });
-  if (counted.text !== text) setCounted({ text, count: counted.count + 1 });
-  return counted.count;
+  return useSyncExternalStore(subscribe, () => scene?.parse() ?? null);
 }
 
 /** Null before any call or outside a running game, so the view's transport drives the player. */
