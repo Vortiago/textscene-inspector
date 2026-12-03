@@ -207,14 +207,15 @@ export const ANIMATION_PLAYER_PLAYBACK_METHODS: Readonly<Record<string, PortedMe
     maxArguments: 1,
     run: async (target, [keepState = false], methodName) => {
       const isPoseKept = boolArgument(keepState, methodName, 1);
-      const { animation } = await stateOf(target);
-      target.playback().straighten(nodePath(target));
+      const { animation, speed } = await stateOf(target);
+      // A kept pose holds the way it was drawn: the speed reset (:802) shows only through the next play.
+      if (!isPoseKept) target.playback().straighten(nodePath(target));
       target.playback().seek(nodePath(target), {
         animation,
         isPlaying: false,
         playhead: 0,
         keptPose: isPoseKept ? positionOf(target) : null,
-        speed: 1,
+        speed: isPoseKept ? speed : 1,
         hasCurrent: false,
       });
       return null;

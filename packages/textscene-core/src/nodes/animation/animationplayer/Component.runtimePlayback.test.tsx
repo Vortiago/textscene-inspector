@@ -298,8 +298,27 @@ describe('AnimationPlayer in a running game', () => {
     await call(scene, 'play', 'bounce');
     await renderer.advanceFrames(1, 0.9);
     await renderer.advanceFrames(1, 0.3);
-    await call(scene, 'stop', true);
+    await call(scene, 'stop');
     expect(scene.isPlaybackTurned(AP_PATH)).toBe(false);
+  });
+
+  it('holds a pose kept on a return pass the way it was drawn', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play', 'bounce');
+    await renderer.advanceFrames(1, 0.9);
+    await renderer.advanceFrames(1, 0.3);
+    await call(scene, 'stop', true);
+    expect(scene.isPlaybackTurned(AP_PATH)).toBe(true);
+  });
+
+  it('holds a pose kept during a backwards play the way it was drawn', async () => {
+    const scene = openGame();
+    const renderer = await mountGame(scene);
+    await call(scene, 'play_backwards', 'slide');
+    await renderer.advanceFrames(1, 0.5);
+    await call(scene, 'stop', true);
+    expect(scene.playback(AP_PATH)?.speed).toBe(-1);
   });
 
   it('keeps the pose on stop with keep_state, and plays again from the start', async () => {
