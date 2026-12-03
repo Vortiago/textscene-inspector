@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bundleSizeComment } from './bundleSizeComment.mjs';
+import { BUDGETS } from '../check-bundle-size/budgets.mjs';
+import { bundleSizeComment, TITLES } from './bundleSizeComment.mjs';
 
 const BASE = {
   sha: '0123456789abcdef',
@@ -39,7 +40,7 @@ describe('bundleSizeComment', () => {
     const comment = bundleSizeComment(raised, BASE, 'main');
 
     expect(comment).toContain('| 2,000,000 (was 1,900,000) |');
-    expect(comment).toContain('changes a size budget');
+    expect(comment).toContain('raises a size budget');
   });
 
   it('asks a pull request that adds bytes for what it tried to remove them', () => {
@@ -55,27 +56,41 @@ describe('bundleSizeComment', () => {
   it('raises nothing for a bundle the base has no budget for', () => {
     const base = { ...BASE, budgets: { webview: BASE.budgets.webview } };
 
-    expect(bundleSizeComment(HEAD, base, 'main')).not.toContain('changes a size budget');
+    expect(bundleSizeComment(HEAD, base, 'main')).not.toContain('raises a size budget');
   });
 
-  it('leaves out a bundle whose budget is not a number', () => {
+  it('writes no budget that is not a number into the comment', () => {
     const forged = { ...HEAD, budgets: { ...HEAD.budgets, webview: '[link](https://example.com)' } };
 
-    expect(bundleSizeComment(forged, BASE, 'main')).not.toContain('VS Code webview script');
+    expect(bundleSizeComment(forged, BASE, 'main')).not.toContain('example.com');
   });
 
-  it('leaves out every bundle of a measure with no budgets', () => {
-    expect(bundleSizeComment({ sha: HEAD.sha, sizes: HEAD.sizes }, BASE, 'main')).not.toContain('| VS Code');
-  });
+  it('says which bundle the head did not measure', () => {
+    const sizes = { webview: HEAD.sizes.webview };
 
-  it('leaves out every bundle of a measure with no sizes', () => {
-    expect(bundleSizeComment({ sha: HEAD.sha, budgets: HEAD.budgets }, BASE, 'main')).not.toContain(
-      '| VS Code'
+    expect(bundleSizeComment({ ...HEAD, sizes }, BASE, 'main')).toContain(
+      `| Web previewer first paint, public edition | 1,300,000 | ${Array(4).fill('not measured').join(' | ')} |`
     );
   });
 
+  it('says every bundle of a measure with no budgets is not measured', () => {
+    const comment = bundleSizeComment({ sha: HEAD.sha, sizes: HEAD.sizes }, BASE, 'main');
+
+    expect(comment).toContain('| VS Code webview script | 1,800,000 | not measured |');
+  });
+
+  it('raises nothing for a lower budget', () => {
+    const lowered = { ...HEAD, budgets: { ...HEAD.budgets, webview: 1_850_000 } };
+
+    expect(bundleSizeComment(lowered, BASE, 'main')).not.toContain('raises a size budget');
+  });
+
+  it('has a title for each budgeted bundle', () => {
+    expect(Object.keys(TITLES).sort()).toEqual(Object.keys(BUDGETS).sort());
+  });
+
   it('says nothing about budgets when none changed', () => {
-    expect(bundleSizeComment(HEAD, BASE, 'main')).not.toContain('changes a size budget');
+    expect(bundleSizeComment(HEAD, BASE, 'main')).not.toContain('raises a size budget');
   });
 
   it('flags a bundle over its budget', () => {

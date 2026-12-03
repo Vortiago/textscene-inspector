@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,6 +53,14 @@ describe('recordMeasure', () => {
     recordMeasure('webPublicFirstPaint', 500, 600);
 
     expect(JSON.parse(readFileSync(path, 'utf8')).sizes).toEqual({ webview: 900, webPublicFirstPaint: 500 });
+  });
+
+  it('throws on a record that is not JSON', () => {
+    const path = join(dir, 'sizes.json');
+    writeFileSync(path, '{');
+    vi.stubEnv('BUNDLE_SIZES_FILE', path);
+
+    expect(() => recordMeasure('webview', 900, 1000)).toThrow(SyntaxError);
   });
 
   it('writes nothing when no record file is set, as in a local run', () => {
