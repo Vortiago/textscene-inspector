@@ -24,15 +24,18 @@ export interface CapturedEmission {
   readonly element: Uint32Array;
 }
 
-/** Each particle of one capture round that emitted, in particle order. */
+/** Each particle of one capture round that emitted, in particle order, read from its head element. */
 export function capturedEmissions(
   elements: Uint32Array,
   particle: ParticleLayout,
-  emission: ParticleLayout
+  emission: ParticleLayout,
+  sections: number
 ): CapturedEmission[] {
   const flags = particle.offsets.get('flags')!;
+  // A trail gives each particle `sections` elements, and the capture writes only the head of each.
+  const particleWords = particle.stride * sections;
   const captured: CapturedEmission[] = [];
-  for (let start = 0; start < elements.length; start += particle.stride) {
+  for (let start = 0; start < elements.length; start += particleWords) {
     if ((elements[start + flags]! & EMISSION_CAPTURED) === 0) continue;
     const element = new Uint32Array(emission.stride);
     for (const [member, words] of EMISSION_MEMBERS) {
@@ -40,7 +43,7 @@ export function capturedEmissions(
       element.set(elements.subarray(from, from + words), emission.offsets.get(member)!);
     }
     element[emission.offsets.get('flags')!]! &= ~EMISSION_CAPTURED;
-    captured.push({ particle: start / particle.stride, element });
+    captured.push({ particle: start / particleWords, element });
   }
   return captured;
 }

@@ -66,9 +66,8 @@ export function useHeightFieldTexture(
     if (drawn.tracked.version === drawn.drawnAt) return;
     drawn.drawnAt = drawn.tracked.version;
     const [width, height] = heightFieldSize(properties.size, properties.resolution);
-    // A new target is a new texture to every consumer, which restarts each paired emitter's settle.
-    const reused = target?.width === width && target.height === height ? target : null;
-    const drawnTarget = reused ?? createHeightTarget(width, height);
+    // A new texture each draw: the field changed, so each paired emitter settles again.
+    const drawnTarget = createHeightTarget(width, height);
     drawHeightField(
       gl,
       scene,
@@ -76,7 +75,7 @@ export function useHeightFieldTexture(
       properties.heightfieldMask,
       heightFieldCamera(properties.size, transform)
     );
-    if (!reused) setTarget(drawnTarget);
+    setTarget(drawnTarget);
   });
   return target?.texture ?? null;
 }

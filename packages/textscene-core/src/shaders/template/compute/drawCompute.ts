@@ -69,11 +69,14 @@ export function compilePassMesh(
     throw new Error('expected a nodes handler on the renderer before a node pass compiles');
   const previousTarget = gl.getRenderTarget();
   let linked: Promise<unknown> = Promise.resolve();
-  withStoredOutput(gl, () => {
-    gl.setRenderTarget(target);
-    linked = gl.compileAsync(mesh, CAMERA);
-  });
-  gl.setRenderTarget(previousTarget);
+  try {
+    withStoredOutput(gl, () => {
+      gl.setRenderTarget(target);
+      linked = gl.compileAsync(mesh, CAMERA);
+    });
+  } finally {
+    gl.setRenderTarget(previousTarget);
+  }
   return linked;
 }
 

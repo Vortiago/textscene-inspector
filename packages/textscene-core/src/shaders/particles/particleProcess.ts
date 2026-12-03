@@ -98,16 +98,15 @@ export class ParticleProcess {
   /** How many calls of each particle's next step `emit_subparticle` answers true. */
   setEmissionLimits(limits: Uint32Array): void {
     this.limits = limits;
-    for (const draw of [this.particles.draw, this.particles.emissionCapture])
-      if (draw) lastBound.delete(draw);
+    const { draw } = this.particles;
+    if (lastBound.get(draw) === this) draw.buffers.get('emission_limits')?.write(limits);
   }
 
   /** Links every draw's program before the first step, so no step waits on the driver. */
   async compile(renderer: THREE.WebGLRenderer): Promise<void> {
     renderer.initRenderTarget(this.next);
-    const draws = [this.particles.draw, this.particles.emissionCapture].filter((draw) => draw !== null);
     await Promise.all(
-      draws.map((draw) => {
+      this.draws().map((draw) => {
         this.bindInputs(draw);
         this.bindRows(draw);
         draw.dispatch!([this.amount, 1, 1]);
@@ -148,7 +147,8 @@ export class ParticleProcess {
       });
       this.dispatch(renderer, capture, this.amount);
       const elements = await this.readTarget(renderer, this.next);
-      const round = capturedEmissions(elements, this.particles.particleLayout, this.particles.emissionLayout);
+      const { particleLayout, emissionLayout } = this.particles;
+      const round = capturedEmissions(elements, particleLayout, emissionLayout, this.sections);
       if (round.length === 0) break;
       rounds.push(round);
       captured += round.length;
@@ -193,11 +193,18 @@ export class ParticleProcess {
   /** The inputs that hold through a settle, bound again only after another process used the draw. */
   private bindInputs(draw: ComputeDraw): void {
     if (lastBound.get(draw) === this) return;
+    // The draws share the parameter uniforms, so this binding leaves another process's of the other stale.
+    for (const each of this.draws()) if (lastBound.get(each) !== this) lastBound.delete(each);
     lastBound.set(draw, this);
     setParameterValues(this.particles.parameters, this.inputs.parameters);
     bindCollisionTextures(draw, this.inputs.collisionTextures);
     draw.buffers.get('src_particles')?.write(this.sourceWords);
     draw.buffers.get('emission_limits')?.write(this.limits);
+  }
+
+  private draws(): ComputeDraw[] {
+    const { draw, emissionCapture } = this.particles;
+    return emissionCapture ? [draw, emissionCapture] : [draw];
   }
 
   private bindRows(draw: ComputeDraw): void {
@@ -252,8 +259,7 @@ export class ParticleProcess {
   }
 
   dispose(): void {
-    for (const draw of [this.particles.draw, this.particles.emissionCapture])
-      if (draw && lastBound.get(draw) === this) lastBound.delete(draw);
+    for (const draw of this.draws()) if (lastBound.get(draw) === this) lastBound.delete(draw);
     this.current.dispose();
     this.next.dispose();
   }

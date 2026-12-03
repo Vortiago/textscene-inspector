@@ -20,6 +20,10 @@ describe('readsEmitResult', () => {
     expect(readsEmitResult(treeOf(`\tfor (int i = 0; i < 3; i++) { bool kept = ${EMIT}; }`))).toBe(true);
   });
 
+  it('is true for a call a `for` reads as its condition (edge case)', () => {
+    expect(readsEmitResult(treeOf(`\tfor (int i = 0; ${EMIT}; i++) { break; }`))).toBe(true);
+  });
+
   it('is false for a shader that never emits', () => {
     expect(readsEmitResult(treeOf('\tCOLOR = vec4(1.0);'))).toBe(false);
   });

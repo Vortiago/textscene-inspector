@@ -33,7 +33,7 @@ function elements(isCaptured: readonly boolean[]): Uint32Array {
 
 describe('capturedEmissions', () => {
   it('keeps each captured particle in particle order, as its emission element', () => {
-    const round = capturedEmissions(elements([false, true, true]), PARTICLE, EMISSION);
+    const round = capturedEmissions(elements([false, true, true]), PARTICLE, EMISSION, 1);
     expect(round.map(({ particle, element }) => [particle, element[0], element[19], element.length])).toEqual(
       [
         [1, 1, 5, 28],
@@ -42,28 +42,33 @@ describe('capturedEmissions', () => {
     );
   });
 
+  it("counts a trail's particles by their head elements, as `particle / trail_size` does", () => {
+    const round = capturedEmissions(elements([false, false, true, false]), PARTICLE, EMISSION, 2);
+    expect(round.map(({ particle, element }) => [particle, element[0]])).toEqual([[1, 2]]);
+  });
+
   it('keeps none from a round no particle emits in (edge case)', () => {
-    expect(capturedEmissions(elements([false, false]), PARTICLE, EMISSION)).toEqual([]);
+    expect(capturedEmissions(elements([false, false]), PARTICLE, EMISSION, 1)).toEqual([]);
   });
 });
 
 describe('appendedEmissions', () => {
   it("appends round after round, as one call site's atomics run before the next one's", () => {
-    const first = capturedEmissions(elements([true, true]), PARTICLE, EMISSION);
-    const second = capturedEmissions(elements([true, false]), PARTICLE, EMISSION);
+    const first = capturedEmissions(elements([true, true]), PARTICLE, EMISSION, 1);
+    const second = capturedEmissions(elements([true, false]), PARTICLE, EMISSION, 1);
     const { words, count } = appendedEmissions([first, second], 8);
     expect([count, words[0], words[28], words[56]]).toEqual([3, 0, 1, 0]);
   });
 
   it('drops the emissions past the sub-emitter amount, as `particle_max` refuses them (edge case)', () => {
-    const round = capturedEmissions(elements([true, true, true]), PARTICLE, EMISSION);
+    const round = capturedEmissions(elements([true, true, true]), PARTICLE, EMISSION, 1);
     expect(appendedEmissions([round], 2).count).toBe(2);
   });
 });
 
 describe('emissionLimits', () => {
   const rounds = (...emitting: boolean[][]) =>
-    emitting.map((round) => capturedEmissions(elements(round), PARTICLE, EMISSION));
+    emitting.map((round) => capturedEmissions(elements(round), PARTICLE, EMISSION, 1));
 
   it('lets every call succeed while the buffer has room', () => {
     expect([...emissionLimits(rounds([true, true], [true, false]), 2, 8)]).toEqual([2, 1]);
@@ -80,7 +85,7 @@ describe('emissionLimits', () => {
 
 describe('sourceBufferWords', () => {
   it('starts the buffer with the count and three words of padding', () => {
-    const round = capturedEmissions(elements([true]), PARTICLE, EMISSION);
+    const round = capturedEmissions(elements([true]), PARTICLE, EMISSION, 1);
     const words = sourceBufferWords(appendedEmissions([round], 4));
     expect([...words.subarray(0, 4), words.length]).toEqual([1, 0, 0, 0, 32]);
   });
