@@ -5,33 +5,7 @@ import {
 } from '../../godot/scene/particles3d.js';
 import { VARIANT_TYPE } from '../../godot/variant/variantType.js';
 import { flagOf, numberOf, readSlot } from './particleProcessMaterialProperties.js';
-
-/** The texture properties the key reads (`particle_process_material.cpp:2220-2304`). */
-const TEXTURE_PROPERTIES = [
-  'angle_curve',
-  'angular_velocity_curve',
-  'directional_velocity_curve',
-  'orbit_velocity_curve',
-  'radial_velocity_curve',
-  'velocity_limit_curve',
-  'linear_accel_curve',
-  'radial_accel_curve',
-  'tangential_accel_curve',
-  'damping_curve',
-  'scale_curve',
-  'scale_over_velocity_curve',
-  'color_ramp',
-  'color_initial_ramp',
-  'alpha_curve',
-  'emission_curve',
-  'hue_variation_curve',
-  'anim_speed_curve',
-  'anim_offset_curve',
-  'turbulence_influence_over_life',
-  'emission_color_texture',
-] as const;
-
-export type TextureProperty = (typeof TEXTURE_PROPERTIES)[number];
+import { TEXTURE_PROPERTIES, type TextureProperty } from './particleProcessMaterialSamplers.js';
 
 export interface ParticleFlags {
   readonly alignYToVelocity: boolean;

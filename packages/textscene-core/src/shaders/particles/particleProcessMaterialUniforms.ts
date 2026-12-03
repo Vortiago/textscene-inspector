@@ -1,4 +1,5 @@
 import type { ParticleProcessKey } from './particleProcessMaterialKey.js';
+import { CURVE_SAMPLERS } from './particleProcessMaterialSamplers.js';
 import { EmissionShape } from '../../godot/scene/particles3d.js';
 
 export function uniformBlock(key: ParticleProcessKey): string {
@@ -107,64 +108,8 @@ export function uniformBlock(key: ParticleProcessKey): string {
 
   code += 'uniform vec3 gravity;\n';
 
-  if (textures.has('color_ramp')) {
-    code += 'uniform sampler2D color_ramp : repeat_disable;\n';
-  }
-
-  if (textures.has('color_initial_ramp')) {
-    code += 'uniform sampler2D color_initial_ramp : repeat_disable;\n';
-  }
-  if (textures.has('alpha_curve')) {
-    code += 'uniform sampler2D alpha_curve : repeat_disable;\n';
-  }
-  if (textures.has('emission_curve')) {
-    code += 'uniform sampler2D emission_curve : repeat_disable;\n';
-  }
-
-  if (textures.has('orbit_velocity_curve')) {
-    code += 'uniform sampler2D orbit_velocity_curve : repeat_disable;\n';
-  }
-  if (textures.has('angular_velocity_curve')) {
-    code += 'uniform sampler2D angular_velocity_texture : repeat_disable;\n';
-  }
-  if (textures.has('linear_accel_curve')) {
-    code += 'uniform sampler2D linear_accel_texture : repeat_disable;\n';
-  }
-  if (textures.has('radial_accel_curve')) {
-    code += 'uniform sampler2D radial_accel_texture : repeat_disable;\n';
-  }
-  if (textures.has('tangential_accel_curve')) {
-    code += 'uniform sampler2D tangent_accel_texture : repeat_disable;\n';
-  }
-  if (textures.has('damping_curve')) {
-    code += 'uniform sampler2D damping_texture : repeat_disable;\n';
-  }
-  if (textures.has('angle_curve')) {
-    code += 'uniform sampler2D angle_texture : repeat_disable;\n';
-  }
-  if (textures.has('scale_curve')) {
-    code += 'uniform sampler2D scale_curve : repeat_disable;\n';
-  }
-  if (textures.has('hue_variation_curve')) {
-    code += 'uniform sampler2D hue_rot_curve : repeat_disable;\n';
-  }
-  if (textures.has('anim_speed_curve')) {
-    code += 'uniform sampler2D animation_speed_curve : repeat_disable;\n';
-  }
-  if (textures.has('anim_offset_curve')) {
-    code += 'uniform sampler2D animation_offset_curve : repeat_disable;\n';
-  }
-  if (textures.has('radial_velocity_curve')) {
-    code += 'uniform sampler2D radial_velocity_curve : repeat_disable;\n';
-  }
-  if (textures.has('scale_over_velocity_curve')) {
-    code += 'uniform sampler2D scale_over_velocity_curve : repeat_disable;\n';
-  }
-  if (textures.has('directional_velocity_curve')) {
-    code += 'uniform sampler2D directional_velocity_curve : repeat_disable;\n';
-  }
-  if (textures.has('velocity_limit_curve')) {
-    code += 'uniform sampler2D velocity_limit_curve : repeat_disable;\n';
+  for (const { property, sampler } of CURVE_SAMPLERS) {
+    if (textures.has(property)) code += `uniform sampler2D ${sampler} : repeat_disable;\n`;
   }
 
   if (collision === 'RIGID') {

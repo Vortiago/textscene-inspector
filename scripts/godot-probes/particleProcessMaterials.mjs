@@ -19,7 +19,7 @@ const GRADIENT = 'GradientTexture1D';
 const PLACEHOLDER = 'PlaceholderTexture2D';
 
 /** `particle_process_material.cpp:2220-2304`. */
-const TEXTURE_PROPERTIES = [
+export const TEXTURE_PROPERTIES = [
   ['angle_curve', CURVE],
   ['angular_velocity_curve', CURVE],
   ['directional_velocity_curve', CURVE_XYZ],

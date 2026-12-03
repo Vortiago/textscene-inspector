@@ -176,29 +176,31 @@ interface PropertySetter {
   readonly apply: (uploads: MaterialUploads, value: VariantValue) => void;
 }
 
-const realSetter = (property: string, uniform = property): PropertySetter => ({
-  property,
-  slot: VARIANT_TYPE.FLOAT,
-  apply: (uploads, value) => uploads.real(uniform, numberOf(value)),
-});
+/** Each kind reads its value and uploads it; `target` is the uniform, or the stem of a range. */
+const UPLOAD_KINDS = {
+  real: { slot: VARIANT_TYPE.FLOAT, apply: (u, target, v) => u.real(target, numberOf(v)) },
+  double: { slot: VARIANT_TYPE.FLOAT, apply: (u, target, v) => u.double(target, numberOf(v)) },
+  int: { slot: VARIANT_TYPE.INT, apply: (u, target, v) => u.int(target, numberOf(v)) },
+  bool: { slot: VARIANT_TYPE.BOOL, apply: (u, target, v) => u.bool(target, flagOf(v)) },
+  vector3: { slot: VARIANT_TYPE.VECTOR3, apply: (u, target, v) => u.vector3(target, componentsOfValue(v)) },
+  color: { slot: VARIANT_TYPE.COLOR, apply: (u, target, v) => u.color(target, componentsOfValue(v)) },
+  minimum: { slot: VARIANT_TYPE.FLOAT, apply: (u, target, v) => u.setParameterMinimum(target, numberOf(v)) },
+  maximum: { slot: VARIANT_TYPE.FLOAT, apply: (u, target, v) => u.setParameterMaximum(target, numberOf(v)) },
+  gravity: { slot: VARIANT_TYPE.VECTOR3, apply: (u, _target, v) => u.setGravity(componentsOfValue(v)) },
+  noiseScale: { slot: VARIANT_TYPE.FLOAT, apply: (u, _target, v) => u.setTurbulenceNoiseScale(numberOf(v)) },
+  subEmitterFrequency: {
+    slot: VARIANT_TYPE.FLOAT,
+    apply: (u, _target, v) => u.setSubEmitterFrequency(numberOf(v)),
+  },
+} satisfies Record<
+  string,
+  { slot: number; apply: (uploads: MaterialUploads, target: string, value: VariantValue) => void }
+>;
 
-const doubleSetter = (property: string, uniform = property): PropertySetter => ({
-  property,
-  slot: VARIANT_TYPE.FLOAT,
-  apply: (uploads, value) => uploads.double(uniform, numberOf(value)),
-});
-
-const intSetter = (property: string, uniform = property): PropertySetter => ({
-  property,
-  slot: VARIANT_TYPE.INT,
-  apply: (uploads, value) => uploads.int(uniform, numberOf(value)),
-});
-
-const vector3Setter = (property: string): PropertySetter => ({
-  property,
-  slot: VARIANT_TYPE.VECTOR3,
-  apply: (uploads, value) => uploads.vector3(property, componentsOfValue(value)),
-});
+function setter(kind: keyof typeof UPLOAD_KINDS, property: string, target = property): PropertySetter {
+  const { slot, apply } = UPLOAD_KINDS[kind];
+  return { property, slot, apply: (uploads, value) => apply(uploads, target, value) };
+}
 
 function componentsOfValue(value: VariantValue): readonly number[] {
   if (value.type === VARIANT_TYPE.VECTOR3 || value.type === VARIANT_TYPE.COLOR) return value.value;
@@ -209,87 +211,59 @@ function parameterSetters(propertyStem: string): PropertySetter[] {
   const uniformStem = PARAMETER_UNIFORM_STEMS.get(propertyStem);
   if (uniformStem === undefined) throw new Error(`expected a parameter stem, got ${propertyStem}`);
   return [
-    {
-      property: `${propertyStem}_min`,
-      slot: VARIANT_TYPE.FLOAT,
-      apply: (uploads, value) => uploads.setParameterMinimum(uniformStem, numberOf(value)),
-    },
-    {
-      property: `${propertyStem}_max`,
-      slot: VARIANT_TYPE.FLOAT,
-      apply: (uploads, value) => uploads.setParameterMaximum(uniformStem, numberOf(value)),
-    },
+    setter('minimum', `${propertyStem}_min`, uniformStem),
+    setter('maximum', `${propertyStem}_max`, uniformStem),
   ];
 }
 
 /** Each uploading property in `_bind_methods` order (`particle_process_material.cpp:2220`). */
 const SETTERS: readonly PropertySetter[] = [
-  doubleSetter('lifetime_randomness'),
-  vector3Setter('emission_shape_offset'),
-  vector3Setter('emission_shape_scale'),
-  realSetter('emission_sphere_radius'),
-  vector3Setter('emission_box_extents'),
-  intSetter('emission_point_count', 'emission_texture_point_count'),
-  vector3Setter('emission_ring_axis'),
-  realSetter('emission_ring_height'),
-  realSetter('emission_ring_radius'),
-  realSetter('emission_ring_inner_radius'),
-  realSetter('emission_ring_cone_angle'),
+  setter('double', 'lifetime_randomness'),
+  setter('vector3', 'emission_shape_offset'),
+  setter('vector3', 'emission_shape_scale'),
+  setter('real', 'emission_sphere_radius'),
+  setter('vector3', 'emission_box_extents'),
+  setter('int', 'emission_point_count', 'emission_texture_point_count'),
+  setter('vector3', 'emission_ring_axis'),
+  setter('real', 'emission_ring_height'),
+  setter('real', 'emission_ring_radius'),
+  setter('real', 'emission_ring_inner_radius'),
+  setter('real', 'emission_ring_cone_angle'),
   ...parameterSetters('angle'),
-  doubleSetter('inherit_velocity_ratio', 'inherit_emitter_velocity_ratio'),
-  vector3Setter('velocity_pivot'),
-  vector3Setter('direction'),
-  realSetter('spread'),
-  realSetter('flatness'),
+  setter('double', 'inherit_velocity_ratio', 'inherit_emitter_velocity_ratio'),
+  setter('vector3', 'velocity_pivot'),
+  setter('vector3', 'direction'),
+  setter('real', 'spread'),
+  setter('real', 'flatness'),
   ...parameterSetters('initial_velocity'),
   ...parameterSetters('angular_velocity'),
   ...parameterSetters('directional_velocity'),
   ...parameterSetters('orbit_velocity'),
   ...parameterSetters('radial_velocity'),
-  {
-    property: 'gravity',
-    slot: VARIANT_TYPE.VECTOR3,
-    apply: (uploads, value) => uploads.setGravity(componentsOfValue(value)),
-  },
+  setter('gravity', 'gravity'),
   ...parameterSetters('linear_accel'),
   ...parameterSetters('radial_accel'),
   ...parameterSetters('tangential_accel'),
   ...parameterSetters('damping'),
   ...parameterSetters('scale'),
   ...parameterSetters('scale_over_velocity'),
-  {
-    property: 'color',
-    slot: VARIANT_TYPE.COLOR,
-    apply: (uploads, value) => uploads.color('color_value', componentsOfValue(value)),
-  },
+  setter('color', 'color', 'color_value'),
   ...parameterSetters('hue_variation'),
   ...parameterSetters('anim_speed'),
   ...parameterSetters('anim_offset'),
-  realSetter('turbulence_noise_strength'),
-  {
-    property: 'turbulence_noise_scale',
-    slot: VARIANT_TYPE.FLOAT,
-    apply: (uploads, value) => uploads.setTurbulenceNoiseScale(numberOf(value)),
-  },
-  vector3Setter('turbulence_noise_speed'),
-  realSetter('turbulence_noise_speed_random'),
+  setter('real', 'turbulence_noise_strength'),
+  setter('noiseScale', 'turbulence_noise_scale'),
+  setter('vector3', 'turbulence_noise_speed'),
+  setter('real', 'turbulence_noise_speed_random'),
   ...parameterSetters('turbulence_influence'),
   ...parameterSetters('turbulence_initial_displacement'),
-  realSetter('collision_friction'),
-  realSetter('collision_bounce'),
-  {
-    property: 'sub_emitter_frequency',
-    slot: VARIANT_TYPE.FLOAT,
-    apply: (uploads, value) => uploads.setSubEmitterFrequency(numberOf(value)),
-  },
-  intSetter('sub_emitter_amount_at_end'),
-  intSetter('sub_emitter_amount_at_collision'),
-  intSetter('sub_emitter_amount_at_start'),
-  {
-    property: 'sub_emitter_keep_velocity',
-    slot: VARIANT_TYPE.BOOL,
-    apply: (uploads, value) => uploads.bool('sub_emitter_keep_velocity', flagOf(value)),
-  },
+  setter('real', 'collision_friction'),
+  setter('real', 'collision_bounce'),
+  setter('subEmitterFrequency', 'sub_emitter_frequency'),
+  setter('int', 'sub_emitter_amount_at_end'),
+  setter('int', 'sub_emitter_amount_at_collision'),
+  setter('int', 'sub_emitter_amount_at_start'),
+  setter('bool', 'sub_emitter_keep_velocity'),
 ];
 
 /** What `material_get_param` returns for each uniform the file's setters upload. */
