@@ -1,0 +1,64 @@
+name: Bundle size of the base
+
+# Measures each push to a branch that pull requests target, for bundle-size-comment.yml (ADR-0090).
+on:
+  push:
+    branches: [main, feature/shader-translator]
+
+# No concurrency group: a pull request compares with its own base commit, so each push keeps its measure.
+
+permissions:
+  contents: read
+
+jobs:
+  # A direct push can need an image that no CI run published.
+  image:
+    name: CI image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ref: ${{ steps.image.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: image
+        uses: ./.github/actions/ci-image
+        with:
+          token: ${{ github.token }}
+
+  # In the image, as the shader port's core build reads Godot's template files from its source.
+  measure:
+    name: Measure the bundles
+    runs-on: ubuntu-latest
+    needs: image
+    container:
+      image: ${{ needs.image.outputs.ref }}
+    timeout-minutes: 20
+    env:
+      # Relative: in a container job, github.workspace is the host's path.
+      BUNDLE_SIZES_FILE: bundle-sizes/sizes.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup
+
+      # The same builds as CI's build job.
+      - run: pnpm build:linter
+      - run: pnpm build:tscn
+      - run: pnpm build:renderer
+      - run: pnpm build:shaders
+      - run: pnpm build:lsp
+      - run: pnpm vsc:package
+      - id: bundle-size
+        run: pnpm check:bundle-size
+      - run: pnpm build:pages
+        if: ${{ !cancelled() && (steps.bundle-size.outcome == 'success' || steps.bundle-size.outcome == 'failure') }}
+
+      # Over a budget still measures the base, so the comment shows how far.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: bundle-sizes
+          path: bundle-sizes/
+          if-no-files-found: error
