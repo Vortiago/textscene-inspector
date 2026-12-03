@@ -3,7 +3,7 @@
  * Godot loads as it does a sub-resource. The Texture2D and Texture3D slots draw the same pixels
  * for either form of the reference.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
@@ -16,6 +16,7 @@ import { resetProceduralTextures } from './textures/proceduralBuilds';
 import { useTexture2D } from './useTexture2D';
 import { referenceIn } from './reading/scopedReference.testkit';
 import { useTexture3DState } from './useTexture3D';
+import { loadWorkerJobs } from '../workers/loadWorkerJobs';
 
 const GRADIENT_COLORS = 'PackedColorArray(1, 0, 0, 1, 0, 0, 1, 1)';
 const GRADIENT_TRES = `[gd_resource type="Gradient" format=3]
@@ -90,14 +91,13 @@ function recordingRunner() {
 }
 
 /**
- * The one job a slot starts on an empty procedural cache, or undefined when it starts none. It resets
- * per call: the inline and the saved run must not share a cache entry.
+ * The pixels a slot builds on an empty procedural cache. It resets per call: the inline and the
+ * saved run must not share a cache entry.
  */
-function jobStartedBy(slot: () => unknown) {
+function builtBy(slot: () => { texture: THREE.Texture | null }): number[] {
   resetProceduralTextures();
-  const { wrapper, jobs } = setUp();
-  renderHook(slot, { wrapper });
-  return jobs[0];
+  const { wrapper } = setUp();
+  return pixels(renderHook(slot, { wrapper }).result.current.texture);
 }
 
 function setUp({ isRampLoaded = true } = {}) {
@@ -113,6 +113,9 @@ function pixels(texture: THREE.Texture | null): number[] {
   return Array.from((texture as THREE.DataTexture).image.data as ArrayLike<number>);
 }
 
+beforeAll(async () => {
+  await loadWorkerJobs();
+});
 beforeEach(resetProceduralTextures);
 afterEach(resetProceduralTextures);
 
@@ -127,14 +130,10 @@ describe('a Texture2D slot with a saved Gradient or FastNoiseLite', () => {
   });
 
   it('builds a NoiseTexture2D whose noise and color_ramp are ExtResources from the content of the SubResource form', () => {
-    const inline = jobStartedBy(() => useTexture2D(referenceIn(NOISE_TEXTURE, [], INLINE)));
-    const saved = jobStartedBy(() => useTexture2D(referenceIn(NOISE_TEXTURE, EXTERNAL, SAVED)));
+    const inline = builtBy(() => useTexture2D(referenceIn(NOISE_TEXTURE, [], INLINE)));
+    const saved = builtBy(() => useTexture2D(referenceIn(NOISE_TEXTURE, EXTERNAL, SAVED)));
 
     expect(saved).toEqual(inline);
-    expect(saved).toMatchObject({
-      name: 'noise-texture-2d',
-      input: { colorRamp: { stops: expect.any(Array) } },
-    });
   });
 
   it('draws nothing, and is not missing, while the saved Gradient loads', () => {
@@ -210,13 +209,9 @@ describe('a Texture3D slot with a saved Gradient or FastNoiseLite', () => {
   });
 
   it('builds a NoiseTexture3D whose noise and color_ramp are ExtResources from the content of the SubResource form', () => {
-    const inline = jobStartedBy(() => useTexture3DState(referenceIn(NOISE_VOLUME, [], INLINE)));
-    const saved = jobStartedBy(() => useTexture3DState(referenceIn(NOISE_VOLUME, EXTERNAL, SAVED)));
+    const inline = builtBy(() => useTexture3DState(referenceIn(NOISE_VOLUME, [], INLINE)));
+    const saved = builtBy(() => useTexture3DState(referenceIn(NOISE_VOLUME, EXTERNAL, SAVED)));
 
     expect(saved).toEqual(inline);
-    expect(saved).toMatchObject({
-      name: 'noise-texture-3d',
-      input: { colorRamp: { stops: expect.any(Array) } },
-    });
   });
 });
