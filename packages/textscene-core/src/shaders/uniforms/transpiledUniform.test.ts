@@ -24,7 +24,7 @@ const sampledTexture = (source: string) => {
 
 const sharesBuffer = (source: string) => {
   const parameters = parametersOf(source);
-  return wordsOf(parameters.get('a')!.value) === wordsOf(parameters.get('b')!.value);
+  return wordsOf(parameters.get('a')!.value!) === wordsOf(parameters.get('b')!.value!);
 };
 
 describe('bindParameters', () => {
