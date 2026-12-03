@@ -374,6 +374,9 @@ function textureNode(declared: string, name: string): TextureNode {
 /** Written only by `placeholderOf`: one texture a type, so an unset texture never breaks a batch. */
 const placeholders = new Map<string, THREE.Texture>();
 
+/** Each placeholder made so far, which the host frees from its renderers when a canvas unmounts. */
+export const placeholderTextures = (): Iterable<THREE.Texture> => placeholders.values();
+
 function placeholderOf(type: string): THREE.Texture {
   let held = placeholders.get(type);
   if (!held) placeholders.set(type, (held = newPlaceholder(type)));
