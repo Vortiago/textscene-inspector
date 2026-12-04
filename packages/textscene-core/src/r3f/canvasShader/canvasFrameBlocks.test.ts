@@ -21,8 +21,11 @@ function cameraOf(): THREE.OrthographicCamera {
 }
 
 const blockOf = (colors: { canvasModulate: typeof RED }, frameId: number, camera: THREE.Camera) =>
-  canvasDataOf(gl, { frameId, object: new THREE.Object3D(), camera }, { ...colors, usesLinearColors: false })
-    .block;
+  canvasDataOf(
+    gl,
+    { frameId, object: new THREE.Object3D(), camera, canvas: null },
+    { ...colors, usesLinearColors: false }
+  ).block;
 
 const modulationOf = (colors: { canvasModulate: typeof RED }, frameId: number, camera: THREE.Camera) =>
   blockOf(colors, frameId, camera).canvasModulation.toArray();
@@ -47,7 +50,7 @@ describe('canvasDataOf', () => {
     const words = vi.fn(() => new BlockWords(1));
     const packed = { writers: new Map(), words } as unknown as TemplateBlock;
     const layout = { sameLayout: () => packed } as unknown as TemplateBlock;
-    const data = canvasDataOf(gl, { frameId: 1, object: new THREE.Object3D(), camera }, COLORS);
+    const data = canvasDataOf(gl, { frameId: 1, object: new THREE.Object3D(), camera, canvas: null }, COLORS);
     data.wordsIn(layout);
     data.wordsIn(layout);
 

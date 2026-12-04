@@ -58,12 +58,12 @@ const positionalRows = (...sources: LightRowSource[]): CanvasLightRows => ({
   shadows: new TemplateShadows(),
 });
 
-const drawn = (frameId: number) => ({ frameId, object: new THREE.Object3D(), camera });
+const drawn = (frameId: number) => ({ frameId, object: new THREE.Object3D(), camera, canvas: null });
 
 function drawnIn(canvas: THREE.Object3D, frameId: number) {
   const object = new THREE.Object3D();
   canvas.add(object);
-  return { frameId, object, camera };
+  return { frameId, object, camera, canvas };
 }
 
 function canvasFrame(): THREE.Object3D {
@@ -186,7 +186,7 @@ describe('nextCanvasLightsOf', () => {
     const source = sourceOf(rowOf(0.25));
     const rows = positionalRows(source);
     const object = new THREE.Object3D();
-    canvasLightsOf(gl, { frameId: 1, object, camera }, rows, 0);
+    canvasLightsOf(gl, { frameId: 1, object, camera, canvas: null }, rows, 0);
 
     source.row = null;
 
@@ -197,7 +197,7 @@ describe('nextCanvasLightsOf', () => {
     const source = sourceOf(rowOf(0.25));
     const rows = positionalRows(source);
     const object = new THREE.Object3D();
-    canvasLightsOf(gl, { frameId: 1, object, camera }, rows, 0);
+    canvasLightsOf(gl, { frameId: 1, object, camera, canvas: null }, rows, 0);
     info.render.frame += 1;
 
     nextCanvasLightsOf(gl, object, rows, 0);

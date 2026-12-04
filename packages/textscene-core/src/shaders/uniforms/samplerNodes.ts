@@ -20,15 +20,12 @@ function prepare(frame: NodeFrame, texture: Texture): void {
 }
 
 // FRAME, not RENDER: the handler counts a render for each draw (r187 `WebGLNodesHandler.js:598`).
+// No UV matrix: Godot reads at the shader's UV, and three's matrix uniform updates each draw.
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
 class FollowingTextureNode extends TextureNode {
   override updateType = NodeUpdateType.FRAME;
 
-  /** three's `setUpdateMatrix`, off: Godot reads at the shader's UV, and three's matrix updates each draw. */
-  setUpdateMatrix(): this {
-    this.updateMatrix = false;
-    return this;
-  }
+  override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -39,11 +36,7 @@ class FollowingTextureNode extends TextureNode {
 class FollowingTexture3DNode extends Texture3DNode {
   override updateType = NodeUpdateType.FRAME;
 
-  /** three's `setUpdateMatrix`, off: Godot reads at the shader's UV, and three's matrix updates each draw. */
-  setUpdateMatrix(): this {
-    this.updateMatrix = false;
-    return this;
-  }
+  override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -55,11 +48,7 @@ class FollowingTexture3DNode extends Texture3DNode {
 class GodotCubeNode extends CubeTextureNode {
   override updateType = NodeUpdateType.FRAME;
 
-  /** three's `setUpdateMatrix`, off: Godot reads at the shader's UV, and three's matrix updates each draw. */
-  setUpdateMatrix(): this {
-    this.updateMatrix = false;
-    return this;
-  }
+  override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);

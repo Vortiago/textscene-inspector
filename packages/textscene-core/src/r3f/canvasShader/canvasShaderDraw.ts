@@ -466,20 +466,16 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
   if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
 }
 
-/** Written only by `itemFrameOf`: the hooks of one draw share its item frame, and so one canvas lookup. */
-let lastDrawn: {
-  readonly frame: NodeFrame;
-  readonly renderId: number;
-  readonly drawn: CanvasItemFrame;
-} | null = null;
-
-function itemFrameOf(frame: NodeFrame): CanvasItemFrame {
-  const { frameId, renderId, object, camera } = frame;
-  if (lastDrawn?.frame === frame && lastDrawn.renderId === renderId) return lastDrawn.drawn;
-  const drawn = { frameId, object: object!, camera: camera!, canvas: canvasFrameOf(object!) };
-  lastDrawn = { frame, renderId, drawn };
-  return drawn;
-}
+/** The item frame of a draw, which its hooks share, and so one canvas lookup: three counts a render a draw. */
+const itemFrameOf = perObject(
+  ({ frameId, object, camera }: NodeFrame): CanvasItemFrame => ({
+    frameId,
+    object: object!,
+    camera: camera!,
+    canvas: canvasFrameOf(object!),
+  }),
+  { stamp: (frame) => frame.renderId }
+);
 
 /** Each draw's lighting, which the light rows writer that `lightDraw` hooks once reads before each draw. */
 const lightingOf = perObject((_draw: CanvasDraw) => ({

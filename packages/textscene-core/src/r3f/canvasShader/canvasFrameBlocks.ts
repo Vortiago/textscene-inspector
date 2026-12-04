@@ -13,7 +13,6 @@ import type { TemplateBlock } from '../../shaders/template/templateBlock';
 import { writeBindings } from '../../shaders/uniforms/bindingTable';
 import type { BlockWords } from '../../shaders/uniforms/uniformBlock';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
-import { canvasFrameOf } from '../canvasFrame';
 import { perObject } from '@textscene/utils/perObject';
 import { renderTargetSize } from '../renderTargetSize';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
@@ -25,13 +24,8 @@ export interface CanvasItemFrame {
   readonly frameId: number;
   readonly object: THREE.Object3D;
   readonly camera: THREE.Camera;
-  /** The canvas frame the object draws in, null on the root canvas; looked up when left out. */
-  readonly canvas?: THREE.Object3D | null;
-}
-
-/** The canvas `drawn` lands in, found once for each draw that carries it. */
-export function canvasOf(drawn: CanvasItemFrame): THREE.Object3D | null {
-  return drawn.canvas !== undefined ? drawn.canvas : canvasFrameOf(drawn.object);
+  /** The canvas frame the object draws in, null on the root canvas. */
+  readonly canvas: THREE.Object3D | null;
 }
 
 /** The colours of a canvas that the block reads, which each of its items knows. */
@@ -108,7 +102,7 @@ export function canvasDataOf(
   colors: CanvasColors,
   lights: CanvasLightsFrame | null = null
 ): CanvasData {
-  const canvas = canvasOf(drawn);
+  const { canvas } = drawn;
   const blocks = writtenBlocksOf(canvas ?? drawn.camera);
   let free: WrittenBlock | undefined;
   // A loop, not `.find`: no closure per draw per render.
