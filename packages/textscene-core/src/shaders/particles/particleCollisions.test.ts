@@ -1,15 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { basisDiagonal } from '../../godot/math/basis';
 import { identityTransform3D, transform3DOf, type Transform3D } from '../../godot/math/transform3d';
-import {
-  particleCollisionsOf,
-  collisionAabb,
-  MAX_3D_TEXTURES,
-  pairsWith,
-  worldAabbOf,
-  type CollisionInstance,
-  type ParticleEmitter,
-} from './particleCollisions';
+import { particleCollisionsOf, MAX_3D_TEXTURES, type ParticleEmitter } from './particleCollisions';
+import { collisionAabb, pairsWith, worldAabbOf, type CollisionInstance } from './collisionInstance';
 
 const at = (x: number, y = 0, z = 0): Transform3D => transform3DOf(basisDiagonal(1, 1, 1), { x, y, z });
 const scaled = (x: number, y: number, z: number): Transform3D =>

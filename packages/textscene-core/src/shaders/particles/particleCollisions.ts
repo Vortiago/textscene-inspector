@@ -1,4 +1,3 @@
-import { centredAabb, hasSurface, transformAabb, type Aabb } from '../../godot/math/aabb.js';
 import { basisGetScale, basisOrthonormalized } from '../../godot/math/basis.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import {
@@ -9,6 +8,12 @@ import {
 } from '../../godot/math/transform3d.js';
 import type { Vector3 } from '../../godot/math/vector.js';
 import type { MemberValues } from './structWords.js';
+import {
+  ATTRACTOR_FIELD_NAMES,
+  attractorFieldsOf,
+  type AttractorFields,
+  type CollisionInstance,
+} from './collisionInstance.js';
 
 const MAX_ATTRACTORS = 32;
 const MAX_COLLIDERS = 32;
@@ -28,31 +33,6 @@ export interface ParticleEmitter {
   readonly emissionTransform: Transform3D;
   readonly collisionBaseSize: number;
 }
-
-const ATTRACTOR_FIELD_NAMES = ['strength', 'attenuation', 'directionality'] as const;
-
-/** The force shape every attractor shares. */
-export type AttractorFields = { readonly [Name in (typeof ATTRACTOR_FIELD_NAMES)[number]]: number };
-
-interface Placed {
-  readonly transform: Transform3D;
-}
-
-/** Listed in the order of Godot's `p_particles->collisions`. */
-export type CollisionInstance<T> = Placed &
-  (
-    | ({ readonly type: 'sphere-attract'; readonly radius: number } & AttractorFields)
-    | ({ readonly type: 'box-attract'; readonly extents: Vector3 } & AttractorFields)
-    | ({
-        readonly type: 'vector-field-attract';
-        readonly extents: Vector3;
-        readonly texture: T;
-      } & AttractorFields)
-    | { readonly type: 'sphere-collide'; readonly radius: number }
-    | { readonly type: 'box-collide'; readonly extents: Vector3 }
-    | { readonly type: 'sdf-collide'; readonly extents: Vector3; readonly texture: T }
-    | { readonly type: 'heightfield-collide'; readonly extents: Vector3; readonly texture: T }
-  );
 
 type AttractorInstance<T> = Extract<CollisionInstance<T>, AttractorFields>;
 
@@ -137,11 +117,6 @@ function isAttractor<T>(instance: CollisionInstance<T>): instance is AttractorIn
   return COLLISION_SPECS[instance.type].isAttractor;
 }
 
-/** The force of `source` alone, whatever else it carries. */
-export function attractorFieldsOf(source: AttractorFields): AttractorFields {
-  return Object.fromEntries(ATTRACTOR_FIELD_NAMES.map((name) => [name, source[name]])) as AttractorFields;
-}
-
 function roundedAttractorFields(source: AttractorFields): AttractorFields {
   const fields = attractorFieldsOf(source);
   return Object.fromEntries(ATTRACTOR_FIELD_NAMES.map((name) => [name, f(fields[name])])) as AttractorFields;
@@ -163,36 +138,4 @@ function storedTransform(toCollider: Transform3D): number[] {
   const n = basisOrthonormalized(basisOfTransform3D(toCollider));
   const { x, y, z } = toCollider.origin;
   return [n[0], n[3], n[6], 0, n[1], n[4], n[7], 0, n[2], n[5], n[8], 0, x, y, z, 1].map(f);
-}
-
-/** `particles_storage.cpp:1952-1971`; the position is float-rounded with the size, as Godot's member is. */
-export function collisionAabb(instance: CollisionInstance<unknown>): Aabb {
-  if ('radius' in instance) {
-    const size = f(2 * instance.radius);
-    return centredAabb({ x: size, y: size, z: size });
-  }
-  const { x, y, z } = instance.extents;
-  return centredAabb({ x: f(x * 2), y: f(y * 2), z: f(z * 2) });
-}
-
-/** `instance_xform->xform(p_instance->aabb)` (`renderer_scene_cull.cpp:1695`). */
-export function worldAabbOf(transform: Transform3D, aabb: Aabb): Aabb {
-  const { basis_x: x, basis_y: y, basis_z: z, origin } = transform;
-  return transformAabb([x.x, x.y, x.z, origin.x, y.x, y.y, y.z, origin.y, z.x, z.y, z.z, origin.z], aabb);
-}
-
-/** Touching boxes pair (`bvh_abb.h:217-225`); no surface, no pair (`renderer_scene_cull.cpp:1679`). */
-export function pairsWith(
-  emitterWorldAabb: Aabb,
-  emitterLayers: number,
-  instanceWorldAabb: Aabb,
-  cullMask: number
-): boolean {
-  if ((cullMask & emitterLayers) === 0) return false;
-  if (!hasSurface(emitterWorldAabb.size) || !hasSurface(instanceWorldAabb.size)) return false;
-  return (['x', 'y', 'z'] as const).every(
-    (axis) =>
-      emitterWorldAabb.position[axis] <= instanceWorldAabb.position[axis] + instanceWorldAabb.size[axis] &&
-      instanceWorldAabb.position[axis] <= emitterWorldAabb.position[axis] + emitterWorldAabb.size[axis]
-  );
 }

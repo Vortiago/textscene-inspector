@@ -4,11 +4,10 @@ import { sameTransform3D, type Transform3D } from '../../../../godot/math/transf
 import { useByValue } from '../../../../r3f/hooks/useByValue';
 import { useSceneParticleCollisions } from '../../../../r3f/particleCollisions/sceneParticleCollisions';
 import {
-  pairsWith,
   particleCollisionsOf,
-  worldAabbOf,
   type ParticleCollisions,
 } from '../../../../shaders/particles/particleCollisions';
+import { pairsWith, worldAabbOf } from '../../../../shaders/particles/collisionInstance';
 import { sameElements } from '../../../../utils/sameElements';
 import type { GPUParticles3DProperties } from './types';
 

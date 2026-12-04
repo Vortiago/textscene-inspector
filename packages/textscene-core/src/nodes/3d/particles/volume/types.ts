@@ -4,7 +4,7 @@
  */
 
 import type { Vector3 } from '../../../../godot/math/vector';
-import type { AttractorFields } from '../../../../shaders/particles/particleCollisions';
+import type { AttractorFields } from '../../../../shaders/particles/collisionInstance';
 import type { Node3DProperties } from '../../../base/node3d/types';
 
 export interface BoxVolumeProperties extends Node3DProperties {

@@ -19,6 +19,7 @@ import {
   type ParticleCopies,
   type ParticleMesh,
 } from './drawnParticles';
+import { canvasParticles } from './canvasParticles';
 import { canvasTrailsGeometry, trailRibbon } from './trailRibbon';
 import type { GPUParticles2DProperties } from './types';
 
@@ -54,23 +55,20 @@ export function ParticleSettle({ properties, process, emissionTransform, onCopie
     collisions,
     subEmitter,
   });
-  const copies = useMemo(
-    () =>
-      settled && {
-        copies: copyInstances(settled, {
-          amount: emitter.amount,
-          drawOrder,
-          // `set_trail_enabled` aligns a trail to its velocity (`gpu_particles_2d.cpp:184`).
-          transformAlign: trailEnabled ? GpuTransformAlign.Y_TO_VELOCITY : GpuTransformAlign.DISABLED,
-          localCoords,
-          emissionTransform,
-          view: null,
-        }),
-        // The rows of the settle that ran, which can lag a trail edit by one settle.
-        trailSize: settled.trail?.sections ?? 1,
-      },
-    [settled, emitter.amount, drawOrder, trailEnabled, localCoords, emissionTransform]
-  );
+  const copies = useMemo(() => {
+    if (!settled) return null;
+    const rows = copyInstances(settled, {
+      amount: emitter.amount,
+      drawOrder,
+      // `set_trail_enabled` aligns a trail to its velocity (`gpu_particles_2d.cpp:184`).
+      transformAlign: trailEnabled ? GpuTransformAlign.Y_TO_VELOCITY : GpuTransformAlign.DISABLED,
+      localCoords,
+      emissionTransform,
+      view: null,
+    });
+    // The rows of the settle that ran, which can lag a trail edit by one settle.
+    return { copies: rows, instances: canvasParticles(rows), trailSize: settled.trail?.sections ?? 1 };
+  }, [settled, emitter.amount, drawOrder, trailEnabled, localCoords, emissionTransform]);
   useLayoutEffect(() => {
     onCopies(copies);
     return () => onCopies(null);

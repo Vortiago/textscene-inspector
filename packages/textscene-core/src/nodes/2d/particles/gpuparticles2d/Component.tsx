@@ -14,7 +14,6 @@ import { useNodeReference, useNodeResource } from '../../../../resources/reading
 import { moduleOf, useLazyModuleState } from '../../../../resources/useLazyModule';
 import { processMaterialOf } from '../../../shared/gpuparticles/processMaterial';
 import { useCanvasTransform } from '../../../shared/particles2d/emissionTransform';
-import { canvasParticles } from './canvasParticles';
 import type { DrawnParticles, ParticleCopies } from './drawnParticles';
 import { loadParticleEmitter } from './emitterModule';
 import type { GPUParticles2DProperties } from './types';
@@ -43,18 +42,18 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
   );
   const mesh = useMemo(() => emitter && emitter.particleMesh(size, trail), [emitter, size, trail]);
   useDisposeOnRelease(mesh?.geometry);
-  const instances = useMemo(() => copied && canvasParticles(copied.copies), [copied]);
   const surfaces = useMemo(() => {
-    if (!emitter || !mesh || !copied || !instances) return null;
+    if (!emitter || !mesh || !copied) return null;
     // A trail edit rebuilds the mesh before the next settle copies rows for it.
     if (copied.trailSize !== mesh.trailSize) return null;
-    const input: DrawnParticles = { copies: copied.copies, instances, mesh };
+    const { copies, instances } = copied;
+    const input: DrawnParticles = { copies, instances, mesh };
     return {
       input,
       useSurfaces: emitter.useParticleSurfaces,
       shadedCommands: () => particleCommands(mesh.geometry, instances, mesh.trailSize),
     };
-  }, [emitter, mesh, copied, instances]);
+  }, [emitter, mesh, copied]);
   // Godot adds the particles command before any particle shows (`gpu_particles_2d.cpp:728`).
   return (
     <CanvasMeshBody

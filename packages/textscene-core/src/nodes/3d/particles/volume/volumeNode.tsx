@@ -4,7 +4,7 @@ import type { Transform3D } from '../../../../godot/math/transform3d';
 import type { Vector3 } from '../../../../godot/math/vector';
 import { ATTRACTOR_COLOR, BoxVolumeGizmo, COLLISION_COLOR, SdfVolumeGizmo, SphereVolumeGizmo } from './Gizmo';
 import { collisionNode, useFieldTexture } from './CollisionNode';
-import { attractorFieldsOf } from '../../../../shaders/particles/particleCollisions';
+import { attractorFieldsOf } from '../../../../shaders/particles/collisionInstance';
 import type {
   BoxAttractorProperties,
   BoxCollisionProperties,

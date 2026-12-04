@@ -8,10 +8,11 @@ export interface ParticleMesh {
   readonly trailSize: number;
 }
 
-/** The rows a settle copied, and the rows each particle owns in them. */
+/** The rows a settle copied, as rows and as instances, and the rows each particle owns in them. */
 export interface ParticleCopies {
   /** The copied rows in draw order, a trail's sections together. */
   readonly copies: Float32Array;
+  readonly instances: readonly MultiMeshInstance[];
   /** 1 without a trail, else the trail's bind poses. */
   readonly trailSize: number;
 }

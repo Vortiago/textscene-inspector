@@ -13,7 +13,7 @@ import {
   collisionAabb,
   worldAabbOf,
   type CollisionInstance,
-} from '../../../../shaders/particles/particleCollisions';
+} from '../../../../shaders/particles/collisionInstance';
 import { Node3D } from '../../../base/node3d/Component';
 import { useCollisionPlacement } from './useCollisionPlacement';
 import type { CollisionCull, FieldTexture } from './types';

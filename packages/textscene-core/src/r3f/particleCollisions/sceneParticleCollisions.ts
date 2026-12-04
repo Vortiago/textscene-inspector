@@ -4,7 +4,7 @@ import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Aabb } from '../../godot/math/aabb';
-import type { CollisionInstance } from '../../shaders/particles/particleCollisions';
+import type { CollisionInstance } from '../../shaders/particles/collisionInstance';
 
 /** `renderer_scene_cull.cpp:283`. */
 export interface SceneCollision {
