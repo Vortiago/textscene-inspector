@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { GlobalShaderUniforms, globalShaderUniforms } from './globalShaderUniforms.js';
+import {
+  bindGlobalShaderUniforms,
+  GlobalShaderUniforms,
+  globalShaderUniforms,
+  globalShaderUniformsOf,
+} from './globalShaderUniforms.js';
 
 describe('globalShaderUniforms', () => {
   it("makes the buffer at a project's size", () => {
@@ -13,7 +18,26 @@ describe('globalShaderUniforms', () => {
   it('keeps the buffer while the size holds', () => {
     const buffer = globalShaderUniforms(4096);
 
-    expect(globalShaderUniforms()).toBe(buffer);
+    expect(globalShaderUniforms(4096)).toBe(buffer);
+  });
+
+  it("keeps one project's buffer while a project of another size draws", () => {
+    const first = globalShaderUniforms(4096);
+    globalShaderUniforms(8192);
+
+    expect(globalShaderUniforms(4096)).toBe(first);
+  });
+
+  it('gives a renderer the buffer of the project it draws', () => {
+    const renderer = {};
+    bindGlobalShaderUniforms(renderer, globalShaderUniforms(8192));
+    globalShaderUniforms(4096);
+
+    expect(globalShaderUniformsOf(renderer).bufferSize).toBe(8192);
+  });
+
+  it('gives a renderer that drew no instance uniforms the default buffer (edge case)', () => {
+    expect(globalShaderUniformsOf({}).bufferSize).toBe(65536);
   });
 
   it('gives no slots past the end of a full buffer', () => {

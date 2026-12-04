@@ -1,7 +1,7 @@
 import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import type { BlockPacking } from './blockLayout.js';
-import { globalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
+import { globalShaderUniformsOf } from '../uniforms/globalShaderUniforms.js';
 import { RowStore } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
 import type { InterfaceBlockNode } from './templateTree.js';
@@ -47,7 +47,9 @@ export class TemplateBuffers {
     if (!rows) {
       rows = new RowBlock(members, packingOf(block), structOf, this.storeOf(name));
       if (name === GLOBAL_UNIFORMS)
-        rows.readEachDraw((frame) => frame.renderer && globalShaderUniforms().uploaded(frame.renderer));
+        rows.readEachDraw(
+          (frame) => frame.renderer && globalShaderUniformsOf(frame.renderer).uploaded(frame.renderer)
+        );
       this.byName.set(name, rows);
     }
     return rows.value;

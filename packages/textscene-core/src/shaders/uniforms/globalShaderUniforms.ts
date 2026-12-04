@@ -141,16 +141,30 @@ class DeviceBuffer {
   }
 }
 
-/** Written only by `globalShaderUniforms`: Godot's one buffer, replaced for a project of another size. */
-let storage: GlobalShaderUniforms | undefined;
+/** Written only by `globalShaderUniforms`: one buffer per project size, as each project is its own Godot. */
+const storages = new Map<number, GlobalShaderUniforms>();
 
-/** The one buffer that every instance and global uniform shares, of `bufferSize` slots. */
-export function globalShaderUniforms(bufferSize = storage?.bufferSize ?? DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
-  if (storage?.bufferSize === bufferSize) return storage;
-  storage?.dispose();
-  storage = new GlobalShaderUniforms(bufferSize);
+/** Written only by `bindGlobalShaderUniforms`: the buffer of the project each renderer draws. */
+// eslint-disable-next-line no-restricted-syntax -- a binding a shader slot writes, not a value built from its key
+const rendererStorages = new WeakMap<object, GlobalShaderUniforms>();
+
+/** The buffer of `bufferSize` slots that every instance and global uniform of a project shares. */
+export function globalShaderUniforms(bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE): GlobalShaderUniforms {
+  let storage = storages.get(bufferSize);
+  if (!storage) storages.set(bufferSize, (storage = new GlobalShaderUniforms(bufferSize)));
   return storage;
 }
 
-/** Frees the textures of whichever buffer is current, so a replaced buffer leaves no texture held. */
-export const GLOBAL_SHADER_UNIFORMS_RELEASE = { dispose: () => storage?.dispose() };
+/** Makes `storage` the buffer each draw of `renderer` reads. */
+export function bindGlobalShaderUniforms(renderer: object, storage: GlobalShaderUniforms): void {
+  rendererStorages.set(renderer, storage);
+}
+
+/** The buffer the draws of `renderer` read: its project's, or the default size before any is bound. */
+export const globalShaderUniformsOf = (renderer: object): GlobalShaderUniforms =>
+  rendererStorages.get(renderer) ?? globalShaderUniforms();
+
+/** Frees the textures of every buffer, so no buffer leaves a texture held. */
+export const GLOBAL_SHADER_UNIFORMS_RELEASE = {
+  dispose: () => storages.forEach((storage) => storage.dispose()),
+};

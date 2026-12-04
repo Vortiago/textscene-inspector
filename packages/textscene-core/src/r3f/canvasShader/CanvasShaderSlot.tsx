@@ -146,10 +146,10 @@ export function CanvasShaderSlot({
   useLayoutEffect(() => {
     if (!item) return;
     const declarations = [...item.parameters.values()].map((parameter) => parameter.declaration);
-    const remove = module!.nodeInstanceUniformsOf(instanceValues).addMaterial(declarations);
+    const remove = module!.nodeInstanceUniformsOf(instanceValues, gl).addMaterial(declarations);
     invalidate();
     return remove;
-  }, [module, item, instanceValues, invalidate]);
+  }, [module, item, instanceValues, gl, invalidate]);
   useLayoutEffect(() => {
     draw?.setInstanceUniforms(instanceValues);
     invalidate();

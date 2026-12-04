@@ -1,6 +1,7 @@
 import type { UniformNode } from '../language/shaderTree.js';
 import { parameterVariants } from './materialParameters.js';
 import {
+  bindGlobalShaderUniforms,
   globalShaderUniforms,
   type GlobalShaderUniforms,
   type InstanceUpdate,
@@ -65,10 +66,12 @@ export class NodeInstanceUniforms implements InstanceUpdate {
   }
 }
 
-/** The slots of `node`, made by the first shader module that reads them. */
-export function nodeInstanceUniformsOf(node: NodeInstanceValues): NodeInstanceUniforms {
+/** The slots of `node`, made by the first shader module that reads them, in the buffer `renderer` reads. */
+export function nodeInstanceUniformsOf(node: NodeInstanceValues, renderer: object): NodeInstanceUniforms {
+  const storage = globalShaderUniforms(node.bufferSize);
+  bindGlobalShaderUniforms(renderer, storage);
   if (node.uniforms) return node.uniforms;
-  node.uniforms = new NodeInstanceUniforms(globalShaderUniforms(node.bufferSize));
+  node.uniforms = new NodeInstanceUniforms(storage);
   node.uniforms.setValues(node.values);
   return node.uniforms;
 }

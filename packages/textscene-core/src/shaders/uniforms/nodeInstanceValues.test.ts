@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parsedShader } from '../language/parseShader.js';
-import { globalShaderUniforms } from './globalShaderUniforms.js';
+import { globalShaderUniforms, globalShaderUniformsOf } from './globalShaderUniforms.js';
 import { nodeInstanceUniformsOf } from './nodeInstanceUniforms.js';
 import { NodeInstanceValues } from './nodeInstanceValues.js';
 
@@ -21,7 +21,7 @@ describe('NodeInstanceValues', () => {
   it('writes the values it held once a shader module declares them', () => {
     const node = new NodeInstanceValues(BUFFER_SIZE);
     node.setValues({ speed: '4.0' });
-    nodeInstanceUniformsOf(node).addMaterial(SPEED);
+    nodeInstanceUniformsOf(node, {}).addMaterial(SPEED);
 
     expect(firstFloat(node)).toBe(4);
     node.free();
@@ -29,10 +29,17 @@ describe('NodeInstanceValues', () => {
 
   it('hands later values to the slots', () => {
     const node = new NodeInstanceValues(BUFFER_SIZE);
-    nodeInstanceUniformsOf(node).addMaterial(SPEED);
+    nodeInstanceUniformsOf(node, {}).addMaterial(SPEED);
     node.setValues({ speed: '2.5' });
 
     expect(firstFloat(node)).toBe(2.5);
     node.free();
+  });
+
+  it('binds the renderer that draws the node to the buffer of its project', () => {
+    const renderer = {};
+    nodeInstanceUniformsOf(new NodeInstanceValues(BUFFER_SIZE), renderer);
+
+    expect(globalShaderUniformsOf(renderer)).toBe(globalShaderUniforms(BUFFER_SIZE));
   });
 });

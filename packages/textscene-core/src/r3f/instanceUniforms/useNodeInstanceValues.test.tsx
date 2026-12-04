@@ -38,7 +38,7 @@ describe('useNodeInstanceValues', () => {
 
   it('frees the slots on unmount (edge case)', async () => {
     const { renderer, node } = await mounted({});
-    nodeInstanceUniformsOf(node).addMaterial(SPEED);
+    nodeInstanceUniformsOf(node, {}).addMaterial(SPEED);
     expect(node.location).toBeGreaterThanOrEqual(0);
     await renderer.unmount();
 

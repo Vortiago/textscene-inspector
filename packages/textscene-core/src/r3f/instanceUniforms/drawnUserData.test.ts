@@ -13,7 +13,7 @@ const objectWith = (userData: object) => Object.assign(new THREE.Object3D(), { u
 describe('drawnUserData', () => {
   it("holds the node's instance uniform slots", () => {
     const node = new NodeInstanceValues(4096);
-    nodeInstanceUniformsOf(node).addMaterial(SPEED);
+    nodeInstanceUniformsOf(node, {}).addMaterial(SPEED);
 
     expect(instanceUniformsLocationOf(objectWith(drawnUserData(1, node)))).toBe(node.location);
     node.free();
