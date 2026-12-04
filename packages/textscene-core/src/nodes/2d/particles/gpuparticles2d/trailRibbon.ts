@@ -12,6 +12,8 @@ import {
 } from '../../../../r3f/particlesFlipbook';
 import { PARTICLE_CUSTOM_OFFSET, PARTICLE_FLOATS } from '../../../shared/particles3d/particleBuffer';
 import { skinTrailGeometry } from '../../../shared/particles3d/skinTrails';
+import { sectionBones } from '../../../../resources/meshes/primitivemesh/rows';
+import { storedBoneWeight } from '../../../../godot/rendering/unorm16';
 
 /** `gpu_particles_2d.cpp:616-674` with three's V up; every vertex is at y 0: the sections place rows. */
 export function trailRibbon(width: number, sections: number, subdivisions: number): THREE.BufferGeometry {
@@ -23,13 +25,12 @@ export function trailRibbon(width: number, sections: number, subdivisions: numbe
   const indices: number[] = [];
   for (let row = 0; row <= segments; row++) {
     const v = row / segments;
-    const bone = Math.trunc(row / subdivisions);
-    const blend = 1 - (row % subdivisions) / subdivisions;
+    const rowBones = sectionBones(row, sections, subdivisions);
     positions.push(-width / 2, 0, 0, width / 2, 0, 0);
     uvs.push(0, 1 - v, 1, 1 - v);
     for (let side = 0; side < 2; side++) {
-      bones.push(bone, Math.min(sections, bone + 1), 0, 0);
-      weights.push(blend, 1 - blend, 0, 0);
+      bones.push(...rowBones.indices);
+      weights.push(...rowBones.weights.map(storedBoneWeight));
     }
     const base = row * 2 - 2;
     if (row > 0) indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);

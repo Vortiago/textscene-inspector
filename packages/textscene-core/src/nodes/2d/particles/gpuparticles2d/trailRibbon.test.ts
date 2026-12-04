@@ -34,8 +34,13 @@ describe('trailRibbon', () => {
     expect(bones.slice(0, 4)).toEqual([0, 1, 0, 0]);
     expect(weights.slice(0, 4)).toEqual([1, 0, 0, 0]);
     expect(bones.slice(8, 12)).toEqual([0, 1, 0, 0]);
-    expect(weights.slice(8, 12)).toEqual([0.5, 0.5, 0, 0]);
+    expect(weights.slice(8, 12)).toEqual([Math.fround(32767 / 65535), Math.fround(32767 / 65535), 0, 0]);
     expect(bones.slice(32, 36)).toEqual([2, 2, 0, 0]);
+  });
+
+  it('stores each weight as the unorm16 the vertex stage reads (`rendering_server.cpp:846`)', () => {
+    const weights = components(trailRibbon(4, 1, 4), VERTEX_STAGE_WEIGHTS_ATTRIBUTE);
+    expect(weights.slice(8, 10)).toEqual([Math.fround(49151 / 65535), Math.fround(16383 / 65535)]);
   });
 
   it('joins each row to the one before with two triangles', () => {
