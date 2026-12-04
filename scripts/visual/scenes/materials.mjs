@@ -148,6 +148,11 @@ export const MATERIAL_SCENES = [
   { name: 'material-spatial-shader-points', file: 'unit-spatial-shader-points.tscn' },
   // The variables: a node's instance uniform values and their defaults, on shared and override materials.
   { name: 'material-spatial-shader-instance-uniforms', file: 'unit-spatial-shader-instance-uniforms.tscn' },
+  // The variables of each: a ReflectionProbe, a Decal, a lightmap with its capture probes, and a directional lightmap.
+  { name: 'material-spatial-shader-reflection-probe', file: 'unit-spatial-shader-reflection-probe.tscn' },
+  { name: 'material-spatial-shader-decal', file: 'unit-spatial-shader-decal.tscn' },
+  { name: 'material-spatial-shader-lightmap-capture', file: 'unit-spatial-shader-lightmap-capture.tscn' },
+  { name: 'material-spatial-shader-lightmap-directional', file: 'unit-spatial-shader-lightmap-directional.tscn' },
   // VERTEX_ID counted in each surface: triangles of a shared and an own material, and points surfaces.
   { name: 'material-spatial-shader-vertex-id', file: 'unit-spatial-shader-vertex-id.tscn' },
   // CUSTOM0 to CUSTOM3 in all eight formats, and the bones and weights the vertex stage reads.
