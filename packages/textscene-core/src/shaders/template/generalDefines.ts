@@ -1,3 +1,5 @@
+import type { SceneShading } from '../../godot/rendering/sceneShading.js';
+
 const defines = (...entries: readonly string[]) => entries.map((entry) => `\n#define ${entry}\n`).join('');
 
 /** `renderer_scene_render.h:48`, and `sky.cpp:707` with `rasterizer_scene_gles3.cpp:4426`. */
@@ -26,6 +28,14 @@ const forwardDefines = (...extra: readonly string[]) =>
     'MAX_LIGHTMAPS 8',
     'MATERIAL_UNIFORM_SET 3'
   );
+
+/** The project settings both scene templates build with (`rasterizer_scene_gles3.cpp:4445-4450`). */
+export function sceneShadingDefines({ isVertexShadingForced, hasSpecularOcclusion }: SceneShading): string {
+  return defines(
+    ...(isVertexShadingForced ? ['USE_VERTEX_LIGHTING'] : []),
+    ...(hasSpecularOcclusion ? [] : ['SPECULAR_OCCLUSION_DISABLED'])
+  );
+}
 
 export const GENERAL_DEFINES: Readonly<Record<string, string>> = {
   // sky.cpp:714-715, sky.h:58.

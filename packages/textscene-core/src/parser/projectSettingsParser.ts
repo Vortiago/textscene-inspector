@@ -32,6 +32,7 @@ import { colorOr } from '../utils/colorParser.js';
 import { perObject } from '@textscene/utils/perObject';
 import { enumOr, parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../godot/rendering/roughnessLimiter.js';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../godot/rendering/sceneShading.js';
 import {
   DEFAULT_GLOBAL_SHADER_BUFFER_SIZE,
   MIN_GLES3_GLOBAL_SHADER_BUFFER_SIZE,
@@ -464,6 +465,18 @@ export function projectRoughnessLimiter(settings: ProjectSettings | null): Rough
     isEnabled: boolSlotValue(setting('enabled')) ?? GODOT_ROUGHNESS_LIMITER.isEnabled,
     amount: parseOptionalFloat(setting('amount')) ?? GODOT_ROUGHNESS_LIMITER.amount,
     limit: parseOptionalFloat(setting('limit')) ?? GODOT_ROUGHNESS_LIMITER.limit,
+  };
+}
+
+/** The settings each scene shader builds with. No feature override is read. */
+export function projectSceneShading(settings: ProjectSettings | null): SceneShading {
+  return {
+    isVertexShadingForced:
+      boolSlotValue(settings?.['rendering/shading/overrides/force_vertex_shading']) ??
+      GODOT_SCENE_SHADING.isVertexShadingForced,
+    hasSpecularOcclusion:
+      boolSlotValue(settings?.['rendering/reflections/specular_occlusion/enabled']) ??
+      GODOT_SCENE_SHADING.hasSpecularOcclusion,
   };
 }
 

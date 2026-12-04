@@ -1,0 +1,15 @@
+; A res:// root of its own: forced vertex shading and specular occlusion are PROJECT settings, which
+; no .tscn can carry. Kept in a subdirectory, so they apply to no other fixture.
+
+config_version=5
+
+[application]
+
+config/name="Scene shading overrides"
+run/main_scene="res://unit-scene-shading-overrides-lit.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+shading/overrides/force_vertex_shading=true
+reflections/specular_occlusion/enabled=false

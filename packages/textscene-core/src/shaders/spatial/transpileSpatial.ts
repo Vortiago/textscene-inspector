@@ -60,6 +60,8 @@ import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
+import { sceneShadingDefines } from '../template/generalDefines.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
@@ -104,6 +106,8 @@ export interface SpatialOptions extends ShaderOptions {
   readonly instanceLayers?: (object: THREE.Object3D) => number;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
   readonly storedDepthRead?: StoredDepthRead;
+  /** The project's scene shader settings, Godot's defaults when left out. */
+  readonly sceneShading?: SceneShading;
 }
 
 /** The parameters as a pass with no render buffers reads them (render_forward_clustered.cpp:2105). */
@@ -147,7 +151,14 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
-  const emitStages = stageEmitter(linked, resources, pipeline, template);
+  const shadingDefines = sceneShadingDefines(options.sceneShading ?? GODOT_SCENE_SHADING);
+  // In the variant's defines, not the general ones: both come before the first line that reads them.
+  const emitStages = stageEmitter(
+    (stage, defines) => linked(stage, shadingDefines + defines),
+    resources,
+    pipeline,
+    template
+  );
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
   const shader = {
@@ -242,13 +253,13 @@ function colourDefinesOf(
 /** The colour pass's code key: the text, each option that changes the code, and the textures it samples. */
 function codeKeyOf(
   { code }: ParsedShader,
-  { renderingMethod, glVaryings, sampling, storedDepthRead }: SpatialOptions,
+  { renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading }: SpatialOptions,
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched']))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched', sceneShading ?? GODOT_SCENE_SHADING]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())

@@ -1,0 +1,101 @@
+[gd_scene format=3 uid="uid://unit_spatial_shader_lit_shadow_modes"]
+
+; The variables: debug_shadow_splits tints the shadow of each of the sun's four splits, and a
+; shadow_to_opacity plane takes its alpha from the light it gets, over a red floor. No other golden
+; draws either mode, so a regression in either one shows here only.
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(12, 12)
+
+[sub_resource type="Shader" id="Shader_splits"]
+code = "shader_type spatial;
+render_mode debug_shadow_splits;
+
+void fragment() {
+	ALBEDO = vec3(0.7);
+	ROUGHNESS = 1.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_splits"]
+shader = SubResource("Shader_splits")
+
+[sub_resource type="Shader" id="Shader_catcher"]
+code = "shader_type spatial;
+render_mode shadow_to_opacity;
+
+void fragment() {
+	ALBEDO = vec3(0.0);
+	ALPHA = 1.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_catcher"]
+shader = SubResource("Shader_catcher")
+
+[sub_resource type="Shader" id="Shader_red"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.15, 0.1);
+	ROUGHNESS = 1.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_red"]
+shader = SubResource("Shader_red")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_catcher"]
+size = Vector2(2, 2)
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.2, 2, 0.2)
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.1, 0.12, 0.16, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.3, 0.3, 0.3, 1)
+
+[node name="SpatialShaderLitShadowModesRoot" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_ground")
+surface_material_override/0 = SubResource("ShaderMaterial_splits")
+
+[node name="Post1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, 1.5)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, -1)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, -4)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Post4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, -8)
+mesh = SubResource("BoxMesh_post")
+
+[node name="RedFloor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.01, 1)
+mesh = SubResource("PlaneMesh_catcher")
+surface_material_override/0 = SubResource("ShaderMaterial_red")
+
+[node name="Catcher" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0.05, 1)
+mesh = SubResource("PlaneMesh_catcher")
+surface_material_override/0 = SubResource("ShaderMaterial_catcher")
+
+[node name="CatcherPost" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0, 0, 0, 1, 1.2, 0.5, 1.4)
+mesh = SubResource("BoxMesh_post")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 2, 4, 2)
+shadow_enabled = true

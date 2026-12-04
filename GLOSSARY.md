@@ -115,6 +115,10 @@ _Avoid_: the bare name for the **Screen-space roughness limiter**.
 The shader step that raises a pixel's roughness by how far its normal differs from the normal of its pixel pair.
 Godot takes a fine derivative. WebGL 2 has none, so a pixel with a normal map reads the map one texel along its pair.
 
+**Scene shading** (`SceneShading`, `godot/rendering/sceneShading.ts`):
+The two project settings a renderer builds every scene shader with: `force_vertex_shading`, which lights each surface at its vertices as `render_mode vertex_lighting` does, and specular occlusion, whose `enabled` off acts as `specular_occlusion_disabled` on each surface.
+_Avoid_: "shading mode", which is one BaseMaterial3D's property.
+
 **Texture view** (`resources/textures/textureView.ts`):
 The texture a consumer samples: a shared source with the sampler state the consumer states laid over it.
 It is the source itself when the source already samples that way, and one clone that the consumer owns when it does not.

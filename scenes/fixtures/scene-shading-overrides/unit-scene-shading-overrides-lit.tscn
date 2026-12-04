@@ -1,0 +1,59 @@
+[gd_scene format=3 uid="uid://unit_scene_shading_overrides_lit"]
+
+; The variables: the project forces vertex shading and turns specular occlusion off, so a per-pixel
+; StandardMaterial3D and a ShaderMaterial both light at their vertices and reflect the sky through
+; AO. No other golden sets either project setting.
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("ProceduralSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+radius = 0.6
+height = 1.2
+radial_segments = 16
+rings = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_metal"]
+albedo_color = Color(0.9, 0.6, 0.3, 1)
+metallic = 1.0
+roughness = 0.3
+ao_enabled = true
+ao_light_affect = 0.0
+
+[sub_resource type="Shader" id="Shader_lit"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.3, 0.7, 0.9);
+	METALLIC = 0.6;
+	ROUGHNESS = 0.3;
+	AO = 0.2;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_lit"]
+shader = SubResource("Shader_lit")
+
+[node name="SceneShadingOverridesRoot" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Standard" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75, 0, 0)
+mesh = SubResource("SphereMesh_ball")
+surface_material_override/0 = SubResource("StandardMaterial3D_metal")
+
+[node name="Shader" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, 0, 0)
+mesh = SubResource("SphereMesh_ball")
+surface_material_override/0 = SubResource("ShaderMaterial_lit")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 2, 4, 2)

@@ -47,6 +47,21 @@ export const MATERIAL_SCENES = [
     name: 'material-spatial-shader-lit-sun-shadow-splits',
     file: 'unit-spatial-shader-lit-sun-shadow-splits.tscn',
   },
+  // vertex_lighting under a shadowed and an unshadowed sun, on a shader and a per-vertex StandardMaterial3D.
+  // Godot 4.6.3: 0 px over 2/255. Lit per pixel: 8,670 px, max 161/255.
+  {
+    name: 'material-spatial-shader-lit-vertex-lighting',
+    file: 'unit-spatial-shader-lit-vertex-lighting.tscn',
+    litSurface: 'nodes',
+  },
+  // debug_shadow_splits' tint and a shadow_to_opacity catcher. Godot 4.6.3: 0 px over 2/255.
+  { name: 'material-spatial-shader-lit-shadow-modes', file: 'unit-spatial-shader-lit-shadow-modes.tscn' },
+  // Forced vertex shading and no specular occlusion, set by the project. Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'material-scene-shading-overrides-lit',
+    file: 'scene-shading-overrides/unit-scene-shading-overrides-lit.tscn',
+    litSurface: 'nodes',
+  },
   // A sun's soft shadow and transmittance through a wall. Godot 4.6.3: 75 px over 2/255, max 7.
   {
     name: 'material-spatial-shader-lit-sun-soft-shadow',
