@@ -106,10 +106,13 @@ describe('godotSurfacesGeometry', () => {
     expect([uv.getX(2), uv.getY(2)]).toEqual([0.5, 0]);
   });
 
+  it('reads the image top-left where no surface has a UV, as Godot samples (0, 0)', () => {
+    const uv = godotSurfacesGeometry([triangle({ uvs: undefined })]).getAttribute('uv');
+
+    expect(Array.from(uv.array)).toEqual([0, 1, 0, 1, 0, 1]);
+  });
+
   it('converts a UV-less surface too, so one geometry never holds two V spaces', () => {
-    // Only some surfaces may declare TEX_UV. `hasUV` is `some`, so the merged
-    // buffer covers the UV-less ones, and Godot samples those at UV (0,0), the
-    // image top, which is V=1 here. At 0 they would point at the opposite edge.
     const uv = godotSurfacesGeometry([triangle(), triangle({ uvs: undefined })]).getAttribute('uv');
 
     expect(uv.getY(0)).toBe(1); // written 0 → image top
