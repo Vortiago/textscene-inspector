@@ -30,6 +30,12 @@ describe('RowStore', () => {
     expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(1);
   });
 
+  it('reads two unwritten stores through two samplers, as each may take its own texture at a write', () => {
+    const [first, second] = [flagsBlock(new RowStore()), flagsBlock(new RowStore())];
+    const read = vec4(flagsOf(first) as never, flagsOf(second) as never, 0, 0) as unknown as Node;
+    expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(2);
+  });
+
   it('reads its rows as stored, with no flip branch at each fetch', () => {
     const rows = flagsBlock(new RowStore());
     expect(generatedFragmentShader(vec4(flagsOf(rows) as never, 0, 0, 0) as unknown as Node)).not.toContain(
@@ -108,6 +114,12 @@ describe('RowStore', () => {
     expect(read[0]).toBe(read[1]);
   });
 
+  it('reads the texture of zeros before its first draw, so a fetch three never updates binds no texture of its own', () => {
+    const store = new RowStore();
+    store.region();
+    expect(store.node.value).toBe(new RowStore().node.value);
+  });
+
   it('reads its own texture once a draw has written it', () => {
     const store = new RowStore();
     const region = store.region();
@@ -116,11 +128,11 @@ describe('RowStore', () => {
     expect(store.node.value).toBe(store.texture);
   });
 
-  it('reads its own texture from the first draw of a store a draw writes, so no later draw rebinds it', () => {
+  it('reads the texture of zeros while its draws write no words, as a mesh of no instances binds in Godot', () => {
     const store = new RowStore();
     const region = store.region();
     store.writeEachDraw(region, () => null);
     drawOnce(store, region);
-    expect(store.node.value).toBe(store.texture);
+    expect(store.node.value).toBe(new RowStore().node.value);
   });
 });

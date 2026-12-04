@@ -9,7 +9,8 @@ import { describe, it, expect } from 'vitest';
 import { DEFAULT_LIGHT_CULL_KEY, directionalLightCullKey, type LightCullKey } from './lightCullKey';
 import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering';
 import {
-  itemPositionalLights,
+  meetingLightsInto,
+  positionalLightsOf,
   positionalCandidates,
   positionalListOrder,
   drawsInPass,
@@ -22,6 +23,13 @@ import {
   type PlacementDeclarations,
 } from './itemLightList';
 import type { Rect2 } from '../../godot/math/rect2';
+
+/** An item's lists, its meeting lights measured first as the cap does. */
+const itemPositionalLights = (
+  candidates: readonly number[],
+  itemRect: Rect2,
+  lightRects: ReadonlyMap<number, Rect2>
+) => positionalLightsOf(candidates, meetingLightsInto([], candidates, itemRect, lightRects));
 
 function key(overrides: Partial<LightCullKey> = {}): LightCullKey {
   return { ...DEFAULT_LIGHT_CULL_KEY, ...overrides };

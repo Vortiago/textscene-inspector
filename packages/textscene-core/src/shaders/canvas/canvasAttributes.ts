@@ -6,7 +6,7 @@ import type { Vector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasPrimitive } from './canvasPrimitive.js';
 import type { Drawable } from '../pipeline/drawable.js';
-import { type CanvasItemDraw, modulated, NO_INSTANCE_UNIFORMS, WHITE, worldOf } from './canvasInstance.js';
+import { type CanvasItemDraw, modulated, NO_INSTANCE_UNIFORMS, WHITE } from './canvasInstance.js';
 import { emulatedPointGeometry } from '../template/emulatedPoints.js';
 import { CUSTOM_ARRAY_LANES } from '../../godot/rendering/meshArrayFormat.js';
 import {
@@ -202,10 +202,10 @@ function setParams(
   { world, modulation: { r, g, b, a }, instances, lights = NO_ITEM_LIGHTS }: AttributesConstants,
   textureFlags: number
 ): void {
-  const [xx, xy, yx, yy, ox, oy] = worldOf(world);
-  params.worldX.set(xx!, xy!);
-  params.worldY.set(yx!, yy!);
-  params.worldOfs.set(ox!, oy!);
+  // The fields, not `worldOf`: this runs before each attributes draw.
+  params.worldX.set(world.a, world.b);
+  params.worldY.set(world.c, world.d);
+  params.worldOfs.set(world.tx, world.ty);
   params.modulation.set(r, g, b, a);
   params.flags = lights.flags;
   const [first, second, third, fourth] = lights.lights;

@@ -35,8 +35,6 @@ class RowsNode extends TextureNode {
   drawWrites: ((frame: NodeFrame) => void)[] = [];
   /** Shared by the clones: the draw whose writes have run. */
   written = { renderId: Number.NaN };
-  /** Written only by `RowStore`: picks the texture a draw reads once its writes have run. */
-  settle: () => void = () => {};
 
   // Rows are stored top-down, never flipped: a fetch carries no flip branch (r187 `TextureNode.js:412`).
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
@@ -48,7 +46,6 @@ class RowsNode extends TextureNode {
     if (frame.renderId === this.written.renderId) return undefined;
     this.written.renderId = frame.renderId;
     for (const write of this.drawWrites) write(frame);
-    this.settle();
     return undefined;
   }
 
@@ -56,7 +53,6 @@ class RowsNode extends TextureNode {
     const node = super.clone();
     node.drawWrites = this.drawWrites;
     node.written = this.written;
-    node.settle = this.settle;
     // three's clone drops the reference (r187 `TextureNode.js:1026-1038`), so each would hold a texture.
     node.referenceNode = this.referenceNode ?? this;
     return node;
@@ -73,7 +69,9 @@ export class RowStore {
 
   constructor() {
     this.node = nodeObject(new RowsNode(this.texture)) as unknown as RowsNode;
-    this.node.settle = () => this.settle();
+    // Keyed on the store: unwritten stores share a zero texture, and a region added mid-build swaps it.
+    this.node.mergeable = false;
+    this.settle();
   }
 
   /** A region after the others, one row of zeros until a write. */
@@ -91,6 +89,7 @@ export class RowStore {
     const rows = Math.max(region.rows, Math.ceil(words.length / ROW_WORDS));
     region.words = words;
     this.hasWriter = true;
+    this.settle();
     if (rows === region.rows) this.copy(region);
     else {
       region.rows = rows;
@@ -103,7 +102,6 @@ export class RowStore {
   writeEachDraw(region: RowRegion, wordsOf: DrawWords): void {
     // The render of the last draw that read the store, whether or not it wrote words.
     let seenFor: number | undefined;
-    this.hasWriter = true;
     this.node.drawWrites.push((frame) => {
       if (frame.renderId === seenFor) return;
       // The handler counts one render for each draw of a node material (`WebGLNodesHandler.js:598`).
@@ -153,6 +151,7 @@ export class RowStore {
     this.texture.dispose();
     this.texture.image = { data: new Uint32Array(firstRow * ROW_WORDS), width: ROW_TEXELS, height: firstRow };
     for (const region of this.regions) this.copy(region);
+    this.settle();
   }
 
   private copy(region: RowRegion): void {

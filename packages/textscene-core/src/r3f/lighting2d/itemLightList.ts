@@ -102,17 +102,25 @@ export interface ItemPositionalLights {
   readonly godot: number[];
 }
 
-/** Godot's per-item loop (`renderer_canvas_render_rd.cpp:2366-2385`): a light with no rect meets no item. */
-export function itemPositionalLights(
-  candidates: readonly number[],
-  itemRect: Rect2,
-  lightRects: ReadonlyMap<number, Rect2>
-): ItemPositionalLights {
-  const meeting = candidates.filter((ordinal) => meetsItem(ordinal, itemRect, lightRects));
+/** Godot's per-item loop over the `meeting` lights of `candidates` (renderer_canvas_render_rd.cpp:2366). */
+export function positionalLightsOf(candidates: readonly number[], meeting: number[]): ItemPositionalLights {
   if (meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return { positional: null, godot: meeting };
   const godot = meeting.slice(0, MAX_POSITIONAL_LIGHTS_PER_ITEM);
   const dropped = new Set(meeting.slice(MAX_POSITIONAL_LIGHTS_PER_ITEM));
   return { positional: candidates.filter((ordinal) => !dropped.has(ordinal)), godot };
+}
+
+/** Fills `into` with the `candidates` whose light rect meets `itemRect`, in order, and answers it. */
+export function meetingLightsInto(
+  into: number[],
+  candidates: readonly number[],
+  itemRect: Rect2,
+  lightRects: ReadonlyMap<number, Rect2>
+): number[] {
+  into.length = 0;
+  for (let index = 0; index < candidates.length; index++)
+    if (meetsItem(candidates[index]!, itemRect, lightRects)) into.push(candidates[index]!);
+  return into;
 }
 
 function meetsItem(ordinal: number, itemRect: Rect2, lightRects: ReadonlyMap<number, Rect2>): boolean {

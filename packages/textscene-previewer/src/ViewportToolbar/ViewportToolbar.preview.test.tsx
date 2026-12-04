@@ -49,10 +49,8 @@ async function renderAnswered(body: string) {
   await readLanded();
 }
 
-/** The read can take more than one turn of the task queue, so wait for its answer to show. */
-async function readLanded() {
-  await vi.waitFor(() => expect(titleOf(sky())).not.toMatch(/Checking the scene/));
-}
+/** The scene read takes as many turns as the scene's loads, so the wait is for its answer. */
+const readLanded = () => vi.waitFor(() => expect(titleOf(sky())).not.toMatch(/Checking the scene/));
 
 const sun = () => screen.getByLabelText('Preview Sun') as HTMLInputElement;
 const sky = () => screen.getByLabelText('Preview Sky') as HTMLInputElement;

@@ -1,7 +1,8 @@
 import { uvec4 } from 'three/tsl';
 import { describe, expect, it } from 'vitest';
 import type { ArrayValue } from '../language/emitValue.js';
-import { blockValue, type BlockMember, type Element } from './blockReader.js';
+import { blockValue, type BlockMember } from './blockReader.js';
+import type { Element } from '../uniforms/uniformBlock.js';
 
 /** The block value of `members` in std140, with the slot index of each read the stage makes. */
 function read(members: readonly BlockMember[]) {

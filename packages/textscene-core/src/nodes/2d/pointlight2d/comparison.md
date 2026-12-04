@@ -221,6 +221,8 @@ Godot does (`canvas.glsl:727-850`). The light's row in `light_array` holds its c
 height and its texture's rect in the light atlas. The item takes the first 15 positional lights that
 meet its rect. A shadowed light draws its occluders into Godot's shadow atlas, which the lit variant
 reads with the light's filter, as Godot does (`renderer_canvas_render_rd.cpp:1027-1210`).
+Lit items that Godot adds to one batch draw as one instanced draw, and each instance reads its own lights
+(`canvas.glsl:339`).
 
 ## Linting
 

@@ -104,8 +104,11 @@ export function CanvasShaderSlot({
   // A new frame of an animation keeps its draw: only a new layout builds new batches.
   const layout = useCommandLayout(commands);
   const draw = useMemo(
-    () => item && sampling && module!.canvasShaderDraw(gl, item, { maps, textureState, sampling }, layout),
-    [module, gl, item, maps, textureState, sampling, layout]
+    () =>
+      item &&
+      sampling &&
+      module!.canvasShaderDraw(gl, item, { maps, textureState, sampling, material: shader }, layout),
+    [module, gl, item, maps, textureState, sampling, shader, layout]
   );
   useEffect(() => (draw ? draw.dispose : undefined), [draw]);
   useLayoutEffect(() => {

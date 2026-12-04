@@ -308,14 +308,19 @@ describe('the item rect of one command', () => {
   const corners = (min: [number, number], max: [number, number]) =>
     new THREE.Box3(new THREE.Vector3(...min, 0), new THREE.Vector3(...max, 0));
 
-  it("takes a rect's corners with y negated, a flipped rect as the same area", () => {
-    const flipped: CanvasShaderCommand = {
+  const rectCommand = (rect: { x: number; y: number; w: number; h: number }, transpose = false) =>
+    ({
       kind: 'rect',
-      region: { rect: { x: 8, y: 6, w: -16, h: -4 }, source: { x: 0, y: 0, w: 4, h: 4 }, clipUv: false },
+      region: { rect, source: { x: 0, y: 0, w: 4, h: 4 }, clipUv: false, transpose },
       modulate: { r: 1, g: 1, b: 1, a: 1 },
-    };
+    }) satisfies CanvasShaderCommand;
 
-    expect(boxOf(flipped)).toEqual(corners([-8, -6], [8, -2]));
+  it('takes a flipped rect at its own position with its size made positive, with y negated', () => {
+    expect(boxOf(rectCommand({ x: 8, y: 6, w: -16, h: -4 }))).toEqual(corners([8, -10], [24, -6]));
+  });
+
+  it('takes a transposed rect with its width and height swapped', () => {
+    expect(boxOf(rectCommand({ x: 8, y: 6, w: 16, h: 4 }, true))).toEqual(corners([8, -22], [12, -6]));
   });
 
   it("takes a mesh's points, which Godot bounds as the surface's AABB", () => {

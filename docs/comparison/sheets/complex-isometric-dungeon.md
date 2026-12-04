@@ -21,6 +21,9 @@ jars, coins, doors, enemies, candles and lights.
 
 Draw order and the light pass match.
 
+With `?canvasItem=translated`, the canvas template draws the scene in Godot's batches
+(`renderer_canvas_render_rd.cpp:2190`), and it matches as the classic draw does.
+
 ## Known limitations
 
 - **Needs runtime** The candle sparks draw here and not in Godot (see Candle).

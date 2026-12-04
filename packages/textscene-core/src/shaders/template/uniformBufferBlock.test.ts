@@ -48,15 +48,23 @@ describe('UniformBufferBlock', () => {
   it('reads a member from its lane of the uvec4 slot its offset is in, fetching no texel', () => {
     const { data } = lightsBlock(64);
     const text = generatedFragmentShader(shown(data.element(1).members.get('flags') as Node));
-    // Element 1 starts at slot 2, and flags is 16 bytes in: slot 3, lane x.
-    expect([/nodeUniform\d+\[\s*3\s*\]\.x/.test(text), text.includes('texelFetch')]).toEqual([true, false]);
+    // Element 1, flags 16 bytes in: its second slot, lane x.
+    expect([/nodeUniform\d+\[\s*1\s*\]\.s\[\s*1\s*\]\.x/.test(text), text.includes('texelFetch')]).toEqual([
+      true,
+      false,
+    ]);
   });
 
-  it('reads an element the stage computes at its first slot, two slots an element', () => {
+  it('indexes an element the stage computes once, and its slots by constants', () => {
     const { data } = lightsBlock(64);
     const index = int(uniform(1)) as unknown as Node;
-    const text = generatedFragmentShader(shown(data.element(index).members.get('color') as Node));
-    expect(text).toMatch(/\*\s*2\s*\)?\s*\]/);
+    const light = data.element(index);
+    const text = generatedFragmentShader(
+      shown(vec4(light.members.get('color') as never).add(light.members.get('height') as never) as never)
+    );
+    // canvas.glsl reads light_array.data[light_base].color: an index per element, not per slot.
+    expect(text.match(/nodeUniform\d+\[ [^\]]+ \]\.s\[ \d \]/g)).toHaveLength(2);
+    expect(text).not.toMatch(/\*\s*2\s*\)?\s*\]/);
   });
 
   it('loads a slot once for every lane a vector reads from it', () => {
@@ -66,9 +74,12 @@ describe('UniformBufferBlock', () => {
     expect(text.match(/nodeUniform\d+\[ /g)).toHaveLength(1);
   });
 
-  it('declares the block as a uvec4 array of its slots', () => {
+  it('declares the block as an array of its elements, each a struct of its slots', () => {
     const { data } = lightsBlock(16);
     const text = generatedFragmentShader(shown(data.element(0).members.get('height') as Node));
-    expect(text).toMatch(/uvec4 nodeUniform\d+\[32\]/);
+    expect([
+      /struct BlockRow2 \{\s*uvec4 s\[2\];\s*\}/.test(text),
+      /BlockRow2 nodeUniform\d+\[16\]/.test(text),
+    ]).toEqual([true, true]);
   });
 });
