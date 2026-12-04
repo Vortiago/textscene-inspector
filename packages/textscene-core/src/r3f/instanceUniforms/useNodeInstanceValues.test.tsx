@@ -1,12 +1,17 @@
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_GLOBAL_SHADER_BUFFER_SIZE } from '../../godot/rendering/globalShaderBuffer';
-import { parsedShader } from '../../shaders/language/parseShader';
-import { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
+import {
+  nodeInstanceUniformsOf,
+  type NodeInstanceUniforms,
+} from '../../shaders/uniforms/nodeInstanceUniforms';
 import type { NodeInstanceValues } from '../../shaders/uniforms/nodeInstanceValues';
 import { useNodeInstanceValues } from './useNodeInstanceValues';
 
-const SPEED = parsedShader('shader_type spatial;\ninstance uniform float speed;\n').tree.uniforms;
+// Declared by hand: a .tsx file outside the transpiler may not import its parser (shaderScope.test.mjs).
+const SPEED = [
+  { scope: 'instance', name: 'speed', type: 'float', instanceIndex: 0 },
+] as unknown as Parameters<NodeInstanceUniforms['addMaterial']>[0];
 
 async function mounted(values: Readonly<Record<string, string>>) {
   let node: NodeInstanceValues | undefined;
