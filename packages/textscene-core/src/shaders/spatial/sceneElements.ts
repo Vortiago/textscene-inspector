@@ -7,6 +7,7 @@ import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
 import { buildCluster, ClusterElement, type Cluster, type ClusterBox } from './cluster/cluster.js';
 import { DecalBuffer, type ShownDecals } from './decals.js';
+import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
 import type { SpatialFrame } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -51,6 +52,7 @@ interface ElementKey {
   height: number;
   reflectionProbes: ReflectionProbes | undefined;
   decals: ShownDecals | undefined;
+  lightmaps: readonly LightmapSource[] | undefined;
 }
 
 /** The cluster and the rows of the elements one render shows. */
@@ -65,6 +67,7 @@ class ElementFrame {
     height: 0,
     reflectionProbes: undefined,
     decals: undefined,
+    lightmaps: undefined,
   };
 
   constructor() {
@@ -75,11 +78,22 @@ class ElementFrame {
   /** Builds the rows for `frame`, unless they were built for the same view and elements. */
   update(frame: SpatialFrame): void {
     if (this.holds(frame)) return;
-    const { camera, reflectionProbes } = frame;
-    const decalsChanged = this.decals.pack(frame.decals?.sources ?? [], camera.matrixWorld);
-    const isSameView = this.holdsView(frame) && this.key.reflectionProbes === reflectionProbes;
+    const isSameView = this.holdsView(frame);
+    const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? [], frame.camera.matrixWorld);
+    const isClusterHeld =
+      isSameView && !isDecalsChanged && this.key.reflectionProbes === frame.reflectionProbes;
+    if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
     this.remember(frame);
-    if (isSameView && !decalsChanged) return;
+    if (!isClusterHeld) this.writeClusterElements(frame);
+  }
+
+  private writeLightmaps({ lightmaps, camera }: SpatialFrame): void {
+    this.rows.write('lightmaps', lightmapWords(lightmaps ?? [], camera.matrixWorld));
+  }
+
+  /** The cluster and the rows it indexes: the probes' and the decals'. */
+  private writeClusterElements(frame: SpatialFrame): void {
+    const { camera, reflectionProbes } = frame;
     const probes = reflectionProbes?.probes ?? [];
     this.cluster = buildCluster(frame, [...probes.map(probeBox), ...this.decals.boxes]);
     this.rows.write('cluster_buffer', this.cluster.words);
@@ -94,6 +108,7 @@ class ElementFrame {
   private holds(frame: SpatialFrame): boolean {
     return (
       this.key.decals === frame.decals &&
+      this.key.lightmaps === frame.lightmaps &&
       this.key.reflectionProbes === frame.reflectionProbes &&
       this.holdsView(frame)
     );
@@ -109,7 +124,7 @@ class ElementFrame {
     );
   }
 
-  private remember({ camera, width, height, reflectionProbes, decals }: SpatialFrame): void {
+  private remember({ camera, width, height, reflectionProbes, decals, lightmaps }: SpatialFrame): void {
     const { key } = this;
     key.view.set(camera.matrixWorld.elements);
     key.projection.set(camera.projectionMatrix.elements);
@@ -117,6 +132,7 @@ class ElementFrame {
     key.height = height;
     key.reflectionProbes = reflectionProbes;
     key.decals = decals;
+    key.lightmaps = lightmaps;
   }
 }
 
@@ -144,6 +160,7 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFram
   writeBindings(CLUSTER_BINDINGS, spatial.uniforms, elementFrame.cluster);
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
   bindDecalAtlases(spatial.textures, frame.decals);
+  bindLightmapTextures(spatial.textures, frame.drawnLightmap);
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';

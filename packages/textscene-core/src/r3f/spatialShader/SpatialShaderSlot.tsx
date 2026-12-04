@@ -14,7 +14,8 @@ import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import type { SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach } from './godotSurfaceAttach';
-import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
+import { useInstanceLightmap, useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
+import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
@@ -78,6 +79,14 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     module!.setParameterValues(spatial.parameters, shader.parametersWith(textures, slotStates.byKey));
     invalidate();
   }, [module, spatial, shader, textures, slotStates, invalidate]);
+
+  const lightmap = useInstanceLightmap();
+  useLayoutEffect(() => {
+    if (!spatial) return;
+    bindLightmap(spatial.material, lightmap);
+    invalidate();
+    return () => bindLightmap(spatial.material, null);
+  }, [spatial, lightmap, invalidate]);
 
   const instanceUniforms = useInstanceUniformsOrNull();
   const materialOrder = useMaterialOrder();

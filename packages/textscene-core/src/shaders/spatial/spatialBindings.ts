@@ -23,6 +23,7 @@ import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
 import type { ShownDecals } from './decals.js';
+import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
 
@@ -56,6 +57,10 @@ export interface SpatialScene {
   readonly reflectionProbes?: ReflectionProbes;
   /** The decals the render shows, none when left out. */
   readonly decals?: ShownDecals;
+  /** The LightmapGIs the render draws, a new array for each render, none when left out. */
+  readonly lightmaps?: readonly LightmapSource[];
+  /** The textures of the draw's lightmap, none for a draw no lightmap lights. */
+  readonly drawnLightmap?: LightmapTextures;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -259,9 +264,11 @@ export interface SpatialDraw {
 /** Runs `draw` before each draw of the material or its depth materials. */
 export function beforeEachDraw(spatial: TranspiledSpatial, draw: (drawn: SpatialDraw) => void): void {
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
-  spatial.drawHooks.add(({ renderId, camera, scene, object, material }: NodeFrame) =>
-    draw({ renderId, camera: camera!, scene: scene!, object: object!, material: material! })
-  );
+  spatial.drawHooks.add((frame: NodeFrame) => draw(spatialDrawOf(frame)));
+}
+
+export function spatialDrawOf({ renderId, camera, scene, object, material }: NodeFrame): SpatialDraw {
+  return { renderId, camera: camera!, scene: scene!, object: object!, material: material! };
 }
 
 /** The camera's projection with y flipped and depth reversed into 0 to 1. */

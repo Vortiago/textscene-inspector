@@ -16,6 +16,9 @@ const SHADOW_QUALITY =
 
 const PACKED_0 = 'pso_sc_packed_0';
 
+/** Not a constant in Godot but a pass flag, which picks a variant as one does (`render_forward_clustered.cpp:436`). */
+export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
+
 /** The project settings `_update_shader_quality_settings` folds in (`render_forward_clustered.cpp:4968-4987`). */
 export interface ShaderQuality {
   /** A `rendering/textures/decals/filter` with mipmaps. */
@@ -46,6 +49,8 @@ export interface SpecialisedRender extends Pick<SpatialFrame, 'fog' | 'direction
   readonly drawsDirectionalSoftShadows: boolean;
   /** The project's shader quality, Godot's defaults when left out. */
   readonly quality?: ShaderQuality;
+  /** Whether the draw reads a lightmap, which only an opaque draw does (`render_forward_clustered.cpp:985`). */
+  readonly usesLightmap?: boolean;
 }
 
 /** The first packed specialisation constant: one program for each value. */
@@ -58,5 +63,10 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
         (drawsDirectionalSoftShadows ? PackedSpecialisationBit.USE_DIRECTIONAL_SOFT_SHADOWS : 0) |
         (fog?.mode === FogMode.DEPTH ? PackedSpecialisationBit.USE_DEPTH_FOG : 0)) >>>
       0,
+  },
+  {
+    uniform: COLOR_PASS_LIGHTMAP,
+    godot: 'render_forward_clustered.cpp:435-436',
+    value: ({ usesLightmap = false }) => usesLightmap,
   },
 ];

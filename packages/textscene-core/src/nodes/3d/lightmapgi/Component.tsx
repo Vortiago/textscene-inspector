@@ -100,6 +100,7 @@ function BakedLightmap({
     instance.order = order;
     instance.users = path === null ? new Map() : assignedUsers(path, data.users, uniquePaths);
     instance.atlas = atlas;
+    instance.shadowmask = maskedAtlas ? shadowmaskAtlas : null;
     instance.shadowmaskMode = maskedAtlas ? shadowmaskMode : ShadowmaskMode.NONE;
     instance.usesSphericalHarmonics = data.usesSphericalHarmonics;
     instance.usesBicubicFilter = usesBicubicFilter;
@@ -116,6 +117,7 @@ function BakedLightmap({
     data,
     atlas,
     maskedAtlas,
+    shadowmaskAtlas,
     shadowmaskMode,
     usesBicubicFilter,
   ]);

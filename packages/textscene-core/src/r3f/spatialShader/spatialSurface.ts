@@ -49,6 +49,8 @@ import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
+import { drawnLightmapOf } from '../lightmap/drawnLightmap.js';
+import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { surfaceShaderOf } from './surfaceShader.js';
@@ -77,6 +79,7 @@ export function spatialSurfaceOf(
     ...options,
     file: shader.file,
     instanceLayers: visualLayersOf,
+    instanceLightmap: ({ scene, material }) => drawnLightmapOf(scene, material)?.draw ?? null,
     storedDepthRead: decideStoredDepthRead(gl),
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
@@ -87,6 +90,7 @@ export function spatialSurfaceOf(
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
   // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
   let drawsSoftShadows = false;
+  let usesLightmap = false;
   const specialise = () =>
     specialiseSpatial(spatial, {
       fog: renderedEnvironmentFog(),
@@ -94,6 +98,7 @@ export function spatialSurfaceOf(
       directionalLights: renderedSuns(),
       sky: sceneSkyLight(),
       quality,
+      usesLightmap,
     });
   spatial.material.onBeforeProgram = specialise;
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
@@ -105,6 +110,7 @@ export function spatialSurfaceOf(
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
       if (drawn.material !== spatial.material) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
+      usesLightmap = scene.drawnLightmap !== undefined;
       specialise();
       followWithAddedPasses(drawn.object, spatial);
     });
@@ -139,7 +145,7 @@ const targetSize = new THREE.Vector2();
 /** What the colour pass reads from the frame `gl` draws for `drawn`. */
 function sceneOf(
   gl: THREE.WebGLRenderer,
-  { camera, scene, renderId }: SpatialDraw,
+  { camera, scene, renderId, material }: SpatialDraw,
   roughnessLimiter: RoughnessLimiter
 ): SpatialScene {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
@@ -147,6 +153,7 @@ function sceneOf(
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
   const directionalLights = sceneSuns(scene);
   const backBuffers = sceneBackBuffers(scene);
+  const drawnLightmap = drawnLightmapOf(scene, material);
   return {
     camera: camera as SpatialScene['camera'],
     width,
@@ -169,6 +176,8 @@ function sceneOf(
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
+    lightmaps: lightmapsOf(scene).shown,
+    ...(drawnLightmap && { drawnLightmap: drawnLightmap.textures }),
   };
 }
 

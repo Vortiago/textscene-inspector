@@ -17,13 +17,14 @@ import { resolveRelativePath } from '../../godot/string/nodePath';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import { perObject } from '@textscene/utils/perObject';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
+import { MAX_LIGHTMAPS, type LightmapSource } from '../../shaders/spatial/lightmaps';
 import { compareReadyOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { observeSceneCamera } from '../sceneRenderCamera';
 import { copyAabb } from '../visibilityRange/placements';
 import { visibleInTree } from '../visibleInTree';
 
 /** One LightmapGI as the surfaces it lights read it. Its component writes every field but `isDrawn`. */
-export class LightmapInstance {
+export class LightmapInstance implements LightmapSource {
   order: TreeOrder = [];
   /** Each user by {@link lightmapUserKey}. */
   users: ReadonlyMap<string, LightmapUser> = new Map();
@@ -32,6 +33,8 @@ export class LightmapInstance {
    * first layer of each slice holds that slice's shadowmask, when the bake has one.
    */
   atlas: THREE.DataArrayTexture | null = null;
+  /** The shadowmask on its own, one layer of red bytes for each slice, as a translated surface reads it. */
+  shadowmask: THREE.DataArrayTexture | null = null;
   /** None until the atlas holds the shadowmask, whatever the node says. */
   shadowmaskMode: EnumValue<typeof ShadowmaskMode> = ShadowmaskMode.NONE;
   usesSphericalHarmonics = false;
@@ -45,6 +48,22 @@ export class LightmapInstance {
 
   /** `object` is the LightmapGI's node, whose pose places the bounds and whose visibility hides it. */
   constructor(readonly object: THREE.Object3D) {}
+
+  get transform(): THREE.Matrix4 {
+    return this.object.matrixWorld;
+  }
+
+  get textureWidth(): number {
+    return this.atlas?.image.width ?? 1;
+  }
+
+  get textureHeight(): number {
+    return this.atlas?.image.height ?? 1;
+  }
+
+  get exposureNormalization(): number {
+    return this.exposureScale;
+  }
 }
 
 /** The LightmapGI that lights a node, and the node's place in its atlas. */
@@ -89,6 +108,8 @@ class SceneLightmaps {
   private readyOrder: LightmapInstance[] | null = null;
   /** Set while the scene holds an instance. */
   private stopObserving: (() => void) | null = null;
+  /** The instances the last cull kept, at most `MAX_LIGHTMAPS` in ready order: a new array for each cull. */
+  shown: readonly LightmapInstance[] = [];
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -133,8 +154,7 @@ class SceneLightmaps {
   /** The LightmapGI that assigns last wins: each assignment replaces the node's last. */
   private lastAssignmentOf(key: string): LightmapAssignment | null {
     let assignment: LightmapAssignment | null = null;
-    this.readyOrder ??= [...this.instances].sort((a, b) => compareReadyOrder(a.order, b.order));
-    for (const lightmap of this.readyOrder) {
+    for (const lightmap of this.inReadyOrder()) {
       const user = lightmap.users.get(key);
       if (user) assignment = { lightmap, user };
     }
@@ -144,6 +164,13 @@ class SceneLightmaps {
   private cull(camera: THREE.Camera): void {
     cameraFrustum(camera, frustum);
     for (const instance of this.instances) instance.isDrawn = isCulledIn(instance);
+    this.shown = this.inReadyOrder()
+      .filter((instance) => instance.isDrawn)
+      .slice(0, MAX_LIGHTMAPS);
+  }
+
+  private inReadyOrder(): readonly LightmapInstance[] {
+    return (this.readyOrder ??= [...this.instances].sort((a, b) => compareReadyOrder(a.order, b.order)));
   }
 }
 

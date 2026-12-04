@@ -58,6 +58,8 @@ import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
+import type { LightmapDraw } from './lightmaps.js';
+import type { SpatialDraw } from './spatialBindings.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
@@ -102,6 +104,8 @@ export interface SpatialOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** The render layers a light's cull mask tests, the first layer when left out. */
   readonly instanceLayers?: (object: THREE.Object3D) => number;
+  /** Where a draw reads its lightmap, none when left out. */
+  readonly instanceLightmap?: (draw: SpatialDraw) => LightmapDraw | null;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
   readonly storedDepthRead?: StoredDepthRead;
 }
