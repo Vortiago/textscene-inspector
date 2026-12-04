@@ -9,8 +9,9 @@ renders_as: a transform-only follower with a dot for the selected node
 
 # PathFollow2D
 
-PathFollow2D places its children along the parent Path2D's curve and draws nothing
-itself. Its follow-point dot is a previewer addition for the selected node (ADR-0056).
+PathFollow2D places its children along its immediate Path2D parent's curve (`path_2d.cpp:347`).
+If the parent has no usable curve, the follower keeps its authored transform.
+Its follow-point dot is a previewer addition for the selected node (ADR-0056).
 The previewer positions the children from `progress` alone, as Godot does on load.
 
 ## Linting

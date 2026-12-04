@@ -10,6 +10,7 @@ import type { TscnNode } from '../../../parser/types';
 import { PathFollow2D } from './Component';
 import { samplerProbe } from '../../../r3f/testing/samplerProbe';
 import { parsePathFollow2D } from './parser';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { Path2DCurveProvider } from '../../../r3f/contexts/Path2DCurveContext';
 import { CURVE_2D, tessellateCurve2D, type Curve2DSampler } from '../../../resources/curves/curve2d';
 import { decodedCurve } from '../../../resources/curves/shared/curveKind.testkit';
@@ -20,6 +21,8 @@ import { type CanvasItemTextureSampler } from '../../../r3f/canvasItemTextureSam
 const STRAIGHT: Curve2DSampler = tessellateCurve2D(
   decodedCurve(CURVE_2D, { _data: '{"points": PackedVector2Array(0,0,0,0,0,0, 0,0,0,0,100,0)}' })
 );
+const PATH = 'Path';
+const FOLLOW_PATH = 'Path/MyFollow';
 
 function followNode(name = 'MyFollow', props: Record<string, string> = {}): TscnNode {
   return {
@@ -38,11 +41,13 @@ async function render(
   showGizmos = true
 ) {
   return ReactThreeTestRenderer.create(
-    <Path2DCurveProvider value={sampler}>
-      <GizmoScene nodePath="MyFollow" selectedPath={selectedPath} showGizmos={showGizmos}>
-        <PathFollow2D node={followNode('MyFollow', props)} />
-      </GizmoScene>
-    </Path2DCurveProvider>
+    <NodePathProvider path={PATH}>
+      <Path2DCurveProvider value={sampler}>
+        <GizmoScene nodePath={FOLLOW_PATH} selectedPath={selectedPath} showGizmos={showGizmos}>
+          <PathFollow2D node={followNode('MyFollow', props)} />
+        </GizmoScene>
+      </Path2DCurveProvider>
+    </NodePathProvider>
   );
 }
 
@@ -101,18 +106,18 @@ describe('<PathFollow2D>', () => {
   it('hides the follow dot unless selected', async () => {
     const hidden = await render(STRAIGHT, { progress: '50' }, null);
     expect(hidden.scene.findAllByType('LineSegments')).toHaveLength(0);
-    const shown = await render(STRAIGHT, { progress: '50' }, 'MyFollow');
+    const shown = await render(STRAIGHT, { progress: '50' }, FOLLOW_PATH);
     expect(shown.scene.findAllByType('LineSegments')).toHaveLength(1);
   });
 
   it('hides the follow dot with the Gizmos toggle off, selected', async () => {
-    const off = await render(STRAIGHT, { progress: '50' }, 'MyFollow', false);
+    const off = await render(STRAIGHT, { progress: '50' }, FOLLOW_PATH, false);
     expect(off.scene.findAllByType('LineSegments')).toHaveLength(0);
   });
 
   it('places its group on the curve the same with the Gizmos toggle on and off', async () => {
-    const on = namedGroup(await render(STRAIGHT, { progress: '50' }, 'MyFollow'))!;
-    const off = namedGroup(await render(STRAIGHT, { progress: '50' }, 'MyFollow', false))!;
+    const on = namedGroup(await render(STRAIGHT, { progress: '50' }, FOLLOW_PATH))!;
+    const off = namedGroup(await render(STRAIGHT, { progress: '50' }, FOLLOW_PATH, false))!;
     expect([off.position.toArray(), off.rotation.toArray()]).toEqual([
       on.position.toArray(),
       on.rotation.toArray(),
@@ -132,11 +137,15 @@ describe('<PathFollow2D> texture sampler', () => {
   ): Promise<CanvasItemTextureSampler> {
     const { Probe, resolved } = samplerProbe();
     await ReactThreeTestRenderer.create(
-      <Path2DCurveProvider value={sampler}>
-        <PathFollow2D node={followNode('MyFollow', props)}>
-          <Probe />
-        </PathFollow2D>
-      </Path2DCurveProvider>
+      <NodePathProvider path={PATH}>
+        <Path2DCurveProvider value={sampler}>
+          <NodePathProvider path={FOLLOW_PATH}>
+            <PathFollow2D node={followNode('MyFollow', props)}>
+              <Probe />
+            </PathFollow2D>
+          </NodePathProvider>
+        </Path2DCurveProvider>
+      </NodePathProvider>
     );
     return resolved();
   }

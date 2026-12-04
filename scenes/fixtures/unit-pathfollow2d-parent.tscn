@@ -1,0 +1,34 @@
+; Varies the immediate parent of two PathFollow2D nodes on the same path branch.
+; The existing fixture covers only the direct child of a Path2D.
+[gd_scene format=3]
+
+[sub_resource type="Curve2D" id="Curve"]
+_data = {"points": PackedVector2Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 240, 0)}
+point_count = 2
+
+[node name="PathFollow2DParent" type="Node2D"]
+
+[node name="Path" type="Path2D" parent="."]
+position = Vector2(160, 100)
+curve = SubResource("Curve")
+
+[node name="Direct" type="PathFollow2D" parent="Path"]
+position = Vector2(60, 80)
+cubic_interp = false
+progress = 120.0
+
+[node name="Marker" type="Polygon2D" parent="Path/Direct"]
+color = Color(0, 1, 1, 1)
+polygon = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
+
+[node name="Plain" type="Node2D" parent="Path"]
+position = Vector2(120, 0)
+
+[node name="Indirect" type="PathFollow2D" parent="Path/Plain"]
+position = Vector2(60, 80)
+cubic_interp = false
+progress = 120.0
+
+[node name="Marker" type="Polygon2D" parent="Path/Plain/Indirect"]
+color = Color(1, 1, 0, 1)
+polygon = PackedVector2Array(-16, -16, 16, -16, 16, 16, -16, 16)
