@@ -82,6 +82,30 @@ describe('a node a RemoteTransform moves', () => {
   });
 });
 
+it.each([
+  ['top-level', 'top_level = true', 'Vector2(30, 7)'],
+  ['parent-relative', '', 'Vector2(-70, -13)'],
+])('places a %s target at the global position of its 2D relay', async (_, property, local) => {
+  const source = `[gd_scene format=3]
+[node name="Root" type="Node2D"]
+[node name="Parent" type="Node2D" parent="."]
+position = Vector2(100, 20)
+[node name="Target" type="Node2D" parent="Parent"]
+${property}
+[node name="Relay" type="RemoteTransform2D" parent="."]
+position = Vector2(30, 7)
+remote_path = NodePath("../Parent/Target")
+`;
+  const scene = openScene({ source, provider: noFiles, rootScenePath: MAIN });
+  try {
+    const target = scene.getNode('Parent/Target');
+    expect(await target.get('position')).toEqual(variant(local));
+    expect(await target.get('global_position')).toEqual(variant('Vector2(30, 7)'));
+  } finally {
+    scene.dispose();
+  }
+});
+
 const passiveRig = `[gd_scene format=3]
 [node name="Root" type="Node3D"]
 [node name="Passive" type="Skeleton3D" parent="."]
