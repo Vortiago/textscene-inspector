@@ -466,7 +466,7 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
   if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
 }
 
-/** The item frame of a draw, which its hooks share, and so one canvas lookup: three counts a render a draw. */
+/** The item frame its hooks share, one canvas lookup a draw: three counts a render for each draw. */
 const itemFrameOf = perObject(
   ({ frameId, object, camera }: NodeFrame): CanvasItemFrame => ({
     frameId,

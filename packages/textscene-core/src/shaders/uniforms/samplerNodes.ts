@@ -19,8 +19,7 @@ function prepare(frame: NodeFrame, texture: Texture): void {
   uploadLevels(frame.renderer as unknown as WebGLRenderer, texture);
 }
 
-// FRAME, not RENDER: the handler counts a render for each draw (r187 `WebGLNodesHandler.js:598`).
-// No UV matrix: Godot reads at the shader's UV, and three's matrix uniform updates each draw.
+// FRAME and no UV matrix: three counts a render a draw (`WebGLNodesHandler.js:598`), Godot has no matrix.
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
 class FollowingTextureNode extends TextureNode {
   override updateType = NodeUpdateType.FRAME;
