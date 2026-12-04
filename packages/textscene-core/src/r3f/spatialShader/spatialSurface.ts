@@ -49,6 +49,8 @@ import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
+import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
+import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
@@ -92,6 +94,7 @@ export function spatialSurfaceOf(
   // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
   let drawsSoftShadows = false;
   let usesLightmap = false;
+  let screenSpaceEffects: ScreenSpaceEffects | undefined;
   const specialise = () =>
     specialiseSpatial(spatial, {
       fog: renderedEnvironmentFog(),
@@ -100,6 +103,7 @@ export function spatialSurfaceOf(
       sky: sceneSkyLight(),
       quality,
       usesLightmap,
+      screenSpaceEffects,
     });
   spatial.material.onBeforeProgram = specialise;
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
@@ -112,6 +116,7 @@ export function spatialSurfaceOf(
       if (drawn.material !== spatial.material) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
       usesLightmap = scene.drawsLightmap === true;
+      ({ screenSpaceEffects } = scene);
       specialise();
       followWithAddedPasses(drawn.object, spatial);
     });
@@ -178,6 +183,7 @@ function sceneOf(
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
+    screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,
     drawsLightmap: drawnGi !== null,

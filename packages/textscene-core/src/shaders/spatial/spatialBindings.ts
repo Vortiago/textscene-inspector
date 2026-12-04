@@ -10,6 +10,11 @@ import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpeciali
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 import { EFFECT_SPECIALISATIONS } from './effectSpecialisations.js';
 import {
+  bindScreenSpaceBuffers,
+  SCREEN_SPACE_BINDINGS,
+  type ScreenSpaceEffects,
+} from './screenSpaceEffects.js';
+import {
   DIRECTIONAL_LIGHT_BINDINGS,
   DIRECTIONAL_SHADOW_SCENE_BINDINGS,
   bindDirectionalShadowAtlas,
@@ -59,6 +64,8 @@ export interface SpatialScene {
   readonly decals?: ShownDecals;
   /** The LightmapGIs the render draws, a new array for each render, none when left out. */
   readonly lightmaps?: readonly LightmapSource[];
+  /** What the render shows of its screen-space passes, none when left out. */
+  readonly screenSpaceEffects?: ScreenSpaceEffects;
   /** `lightmap_captures`: each captured instance's SH, a new array when any changes, none when left out. */
   readonly lightmapCaptures?: Uint32Array;
   /** Godot's `uses_lightmap` (`render_forward_clustered.cpp:1149`). */
@@ -246,13 +253,15 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   bindBackBuffers(spatial, scene.backBuffers);
   writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
+  bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
   bindSceneElements(spatial, frame);
 }
 
 /** Writes the specialisation constants of a Forward+ program. */
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
-  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, undefined);
+  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */
