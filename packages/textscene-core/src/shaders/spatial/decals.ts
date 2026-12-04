@@ -36,6 +36,7 @@ export class DecalBuffer {
     this.order.sort(decals, cameraWorld);
     const count = this.order.order.length;
     let isChanged = count * DECAL_WORDS !== this.words.length;
+    camera.copy(cameraWorld);
     viewInverse.copy(cameraWorld).invert();
     viewBasis.setFromMatrix4(viewInverse);
     this.boxes.length = 0;
@@ -64,6 +65,7 @@ export class DecalBuffer {
 /** Scratch for one `writeDecal`, overwritten by the next. */
 const slotWords = new Uint32Array(DECAL_WORDS);
 const slotFloats = new Float32Array(slotWords.buffer);
+const camera = new THREE.Matrix4();
 const viewInverse = new THREE.Matrix4();
 const viewBasis = new THREE.Matrix3();
 const toDecal = new THREE.Matrix4();
@@ -72,7 +74,7 @@ const column = new THREE.Vector3();
 function writeDecal(decal: DecalSource, fade: number): void {
   const { look, matrixWorld } = decal;
   slotWords.fill(0);
-  slotFloats.set(viewToDecalBox(decal, viewInverse, toDecal).elements, 0);
+  slotFloats.set(viewToDecalBox(decal, camera, toDecal).elements, 0);
   slotFloats[19] = look.albedo_mix;
   for (const map of DECAL_MAPS) writeRect(RECT_WORD[map], decal.mapRect(map));
   const { r, g, b, a } = look.modulate;

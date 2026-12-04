@@ -1,4 +1,13 @@
 import * as THREE from 'three';
+import { basisOfMatrix4 } from '../../godot/math/basis.js';
+import { storedVector3 } from '../../godot/math/real.js';
+import {
+  affineInverseTransform3D,
+  multiplyTransform3D,
+  storedTransform3D,
+  transform3DOf,
+  type Transform3D,
+} from '../../godot/math/transform3d.js';
 import { distanceFade } from '../../godot/rendering/distanceFade.js';
 import type { Rgba } from '../../godot/math/math.js';
 
@@ -105,19 +114,31 @@ export function hasDrawnMap(decal: DecalSource): boolean {
   return decal.mapRect('albedo') !== null || decal.mapRect('emission') !== null;
 }
 
-/** The box `[0, 1]` in x and z and `[-1, 1]` in y, as `uv_xform` maps it (`texture_storage.cpp:3319`). */
-const UV_TRANSFORM = new THREE.Matrix4().set(2, 0, 0, -1, 0, 1, 0, 0, 0, 0, 2, -1, 0, 0, 0, 1);
+/** The box `[0, 1]` in x and z and `[-1, 1]` in y: `uv_xform` (`texture_storage.cpp:3319-3321`). */
+const UV_TRANSFORM = transform3DOf([2, 0, 0, 0, 1, 0, 0, 0, 2], { x: -1, y: 0, z: -1 });
 
-/** The view-space point to box coordinate matrix (`texture_storage.cpp:3367-3372`), into `target`. */
+/** The view-space point to box matrix in float32 (`texture_storage.cpp:3389-3398`), into `target`. */
 export function viewToDecalBox(
   { matrixWorld, look }: DecalSource,
-  viewInverse: THREE.Matrix4,
+  cameraWorld: THREE.Matrix4,
   target: THREE.Matrix4
 ): THREE.Matrix4 {
-  boxScale.makeScale(...decalExtents(look, extents).toArray());
-  return target.copy(viewInverse).multiply(matrixWorld).multiply(boxScale).multiply(UV_TRANSFORM).invert();
+  const { x, y, z } = storedVector3(decalExtents(look, extents));
+  const scale = transform3DOf([x, 0, 0, 0, y, 0, 0, 0, z], { x: 0, y: 0, z: 0 });
+  const toView = affineInverseTransform3D(storedTransform3DOf(cameraWorld));
+  const toBox = [storedTransform3DOf(matrixWorld), scale, UV_TRANSFORM].reduce(multiplyTransform3D, toView);
+  return matrix4Of(affineInverseTransform3D(toBox), target);
 }
 
 /** Scratch for one `viewToDecalBox`, overwritten by the next. */
-const boxScale = new THREE.Matrix4();
 const extents = new THREE.Vector3();
+
+function storedTransform3DOf({ elements: e }: THREE.Matrix4): Transform3D {
+  return storedTransform3D(
+    transform3DOf(basisOfMatrix4({ elements: e }), { x: e[12]!, y: e[13]!, z: e[14]! })
+  );
+}
+
+function matrix4Of({ basis_x: r0, basis_y: r1, basis_z: r2, origin: o }: Transform3D, target: THREE.Matrix4) {
+  return target.set(r0.x, r0.y, r0.z, o.x, r1.x, r1.y, r1.z, o.y, r2.x, r2.y, r2.z, o.z, 0, 0, 0, 1);
+}

@@ -25,6 +25,7 @@ import {
 } from '../sceneRows/sceneRowTexels.js';
 
 /** Scratch for one `decalTexels`, overwritten by each. */
+const camera = new THREE.Matrix4();
 const viewInverse = new THREE.Matrix4();
 const toDecal = new THREE.Matrix4();
 const normal = new THREE.Vector3();
@@ -45,6 +46,7 @@ export class DecalRows extends RowBuffer {
   /** A decal with no albedo or emission texture draws nothing in Godot, so it gets no row. */
   pack(decals: readonly DecalSource[], cameraWorld: THREE.Matrix4): boolean {
     this.begin();
+    camera.copy(cameraWorld);
     viewInverse.copy(cameraWorld).invert();
     this.order.sort(decals, cameraWorld);
     for (const index of this.order.order) {
@@ -67,7 +69,7 @@ const row = new Float32Array(SCENE_ROW_TEXELS * 4);
 /** Packs `decal` and its `rects` into the row. `fade` is the distance fade, which scales the alpha and the emission energy. */
 function decalTexels(decal: DecalSource, fade: number): Float32Array {
   const { look } = decal;
-  setMatrixRows(row, DECAL_TEXEL.toDecal, viewToDecalBox(decal, viewInverse, toDecal).elements);
+  setMatrixRows(row, DECAL_TEXEL.toDecal, viewToDecalBox(decal, camera, toDecal).elements);
   const up = normal.setFromMatrixColumn(decal.matrixWorld, 1).normalize().transformDirection(viewInverse);
   setTexel(row, DECAL_TEXEL.up, up.x, up.y, up.z, look.normal_fade);
   for (const map of DECAL_MAPS) setRect(map, rects[map]);
