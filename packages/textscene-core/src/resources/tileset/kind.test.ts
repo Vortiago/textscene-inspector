@@ -4,6 +4,7 @@
  * the file that holds the source.
  */
 import { describe, expect, it } from 'vitest';
+import { TEXTURE_FILES } from '../fileKinds';
 import { referenceKey, snapshotOver } from '../reading';
 import { loaderSnapshots } from '../reading/loaderSnapshots';
 import { nodeReference } from '../reading/scopedReference';
@@ -279,6 +280,43 @@ texture = ExtResource("texture")
 sources/0 = SubResource("atlas")`;
     const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
     expect([...model.sources.get(0)!.tiles.keys()]).toEqual(['0:0']);
+  });
+
+  it.each([
+    ['', 'ExtResource("texture")'],
+    [
+      '[sub_resource type="AtlasTexture" id="wrapper"]\natlas = ExtResource("texture")',
+      'SubResource("wrapper")',
+    ],
+  ])('checks imported atlas extents before reserving any tile room (%s)', (wrapper, texture) => {
+    const path = 'res://atlas.png';
+    const tables = sceneTables(`[ext_resource type="Texture2D" path="${path}" id="texture"]
+${wrapper}
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ${texture}
+texture_region_size = Vector2i(8, 8)
+0:0/size_in_atlas = Vector2i(2, 1)
+0:0/size_in_atlas = Vector2i(9, 1)
+4:0/size_in_atlas = Vector2i(1, 1)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`);
+    const ref = nodeReference('SubResource("ts")', tables);
+    let image: { image: { width: number; height: number } } | undefined;
+    const snapshot = snapshotOver({
+      getCached: () => null,
+      loaded: (kind, address) => (kind === TEXTURE_FILES && address === path ? image : null),
+    });
+
+    expect(snapshot.read(ref, TILE_SET).status).toBe('pending');
+    image = { image: { width: 64, height: 64 } };
+    const tiles = loaded(snapshot.read(ref, TILE_SET)).sources.get(0)!.tiles;
+    expect(tiles.get('0:0')?.sizeInAtlas).toEqual({ x: 2, y: 1 });
+    expect(tiles.has('4:0')).toBe(true);
+
+    image = { image: { width: 80, height: 64 } };
+    const resizedTiles = loaded(snapshot.read(ref, TILE_SET)).sources.get(0)!.tiles;
+    expect(resizedTiles.get('0:0')?.sizeInAtlas).toEqual({ x: 9, y: 1 });
+    expect(resizedTiles.has('4:0')).toBe(false);
   });
 
   it('keeps alternative data after a placement is refused by another tile', () => {

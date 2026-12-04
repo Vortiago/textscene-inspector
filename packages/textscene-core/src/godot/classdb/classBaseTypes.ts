@@ -94,3 +94,7 @@ export function classInheritanceChain(className: string): readonly string[] {
   for (let base = rootBaseOf(chain.at(-1)!); base !== undefined; base = rootBaseOf(base)) chain.push(base);
   return chain;
 }
+
+export function classExists(className: string): boolean {
+  return classInheritanceChain(className).at(-1) === 'Object';
+}

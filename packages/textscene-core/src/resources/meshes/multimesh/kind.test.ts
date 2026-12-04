@@ -74,6 +74,48 @@ ${writes.join('\n')}`);
     expect(read.value?.drawn.buffer?.subarray(12)).toEqual(new Float32Array([0.5, 0.25, 0.125, 1]));
   });
 
+  it.each([
+    'Array[float]([1, "x"])',
+    'Array[SphereMesh]([SubResource("box")])',
+    'Dictionary[String, int]({"key": "x"})',
+  ])('keeps the buffer when the typed color flag %s loads empty', (value) => {
+    const read = readWrites([finite], `transform_format = 1\nuse_colors = ${value}`);
+    expect(read.value?.drawn.usesColors).toBe(false);
+    expect(read.value?.drawn.buffer).toEqual(transform);
+  });
+
+  it.each(['Array[float]([1])', 'Array[Variant]([1])', 'Dictionary[String, int]({"key": "x", &"key": 1})'])(
+    'keeps the color layout when the typed flag %s loads with a valid element',
+    (value) => {
+      const buffer = new Float32Array([...transform, 0.5, 0.25, 0.125, 1]);
+      const read = readWrites(
+        [`buffer = PackedFloat32Array(${buffer.join(', ')})`],
+        `transform_format = 1\nuse_colors = ${value}`
+      );
+      expect(read.value?.drawn.usesColors).toBe(true);
+      expect(read.value?.drawn.buffer).toEqual(buffer);
+    }
+  );
+
+  it('uses the class of the loaded file for a typed color flag', () => {
+    const file = 'res://mesh.tres';
+    const colored = new Float32Array([...transform, 0.5, 0.25, 0.125, 1]);
+    const scene = sceneTables(`[ext_resource type="Resource" path="${file}" id="ext"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+use_colors = Array[BoxMesh]([ExtResource("ext")])
+instance_count = 1
+mesh = ExtResource("ext")
+buffer = PackedFloat32Array(${colored.join(', ')})`);
+    const ref = nodeReference('SubResource("mm")', scene);
+    const read = staticSnapshot({ [file]: '[gd_resource type="BoxMesh" format=3]\n[resource]' }).read(
+      ref,
+      MULTI_MESH
+    );
+    expect(read.value?.drawn.usesColors).toBe(true);
+    expect(read.value?.drawn.buffer).toEqual(colored);
+  });
+
   it('uses a finite buffer that overwrites a non-finite buffer', () => {
     const read = readWrites([nonFinite, finite]);
     expect(read.value?.drawn.buffer).toEqual(transform);

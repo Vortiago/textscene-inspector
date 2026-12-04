@@ -3,6 +3,7 @@
  * reader names a kind to read a file's value, a hook or a snapshot alike. No React.
  */
 
+import type { Texture } from 'three';
 import type { ParsedResource } from '../parser/parsedResource';
 import type { ResourceProcessor } from './createResourceProcessor';
 import type { FontResource } from './fonts/font/types';
@@ -32,6 +33,11 @@ export const THEME_FILES: FileKind<ThemeResource> = {
   cacheOf: (loader) => loader.themes,
 };
 
+export const TEXTURE_FILES: FileKind<Texture> = {
+  busTypes: ['texture'],
+  cacheOf: (loader) => loader.textures,
+};
+
 /** Whether a file loads in Godot, on the load outcome bus. */
 export const LOAD_OUTCOMES: FileKind<LoadOutcome> = {
   busTypes: ['loadoutcome'],
@@ -43,5 +49,6 @@ export const FILE_KIND_BUSES: readonly ResourceType[] = [
   PARSED_RESOURCES,
   FONT_FILES,
   THEME_FILES,
+  TEXTURE_FILES,
   LOAD_OUTCOMES,
 ].flatMap((kind) => kind.busTypes);

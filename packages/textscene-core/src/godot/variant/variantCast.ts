@@ -1,4 +1,5 @@
 import { VARIANT_TYPE } from './variantType.js';
+import { classInheritanceChain } from '../classdb/classBaseTypes.js';
 import {
   COMPONENT_COUNTS,
   PACKED_ELEMENT_TYPES,
@@ -7,6 +8,7 @@ import {
   isPackedNumberType,
   packedElements,
   type ComponentType,
+  type ContainerType,
   type PackedNumberType,
   type VariantValue,
 } from './variantValue.js';
@@ -69,6 +71,16 @@ export function canConvertStrict(from: number, to: number): boolean {
   if (from === to || to === T.NIL) return true;
   if (from === T.NIL) return to === T.OBJECT;
   return STRICT_SOURCES[to]?.includes(from) ?? false;
+}
+
+// array.cpp:232-266 and dictionary.cpp:466-494 validate every element before committing an assignment.
+export function canAssignTypedElement(value: VariantValue, target: ContainerType | undefined): boolean {
+  if (!target) return true;
+  if ('builtin' in target) return canConvertStrict(value.type, target.builtin);
+  if (value.type === T.NIL) return true;
+  if (value.type !== T.OBJECT) return false;
+  const className = value.className ?? value.resource?.className;
+  return className === undefined || classInheritanceChain(className).includes(target.className);
 }
 
 /** What each component type holds when default-constructed. */

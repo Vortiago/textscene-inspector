@@ -6,7 +6,7 @@ import type { ResourceKind } from '../../reading';
 import { readControlPoints, resizeLoadedBezierPoints, type BezierCurveReader } from '../shared/bezierCurve';
 import { strToVar } from '../../../godot/variant/strToVar.js';
 import type { VariantValue } from '../../../godot/variant/variantValue.js';
-import { canConvertStrict, castVariant } from '../../../godot/variant/variantCast.js';
+import { canAssignTypedElement, castVariant } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
 import { boolSlotValue, writtenScalarSlotValue } from '../../../godot/variant/variantBool.js';
 import { CURVE_3D_BAKE_INTERVAL } from '../../../godot/scene/curve.js';
@@ -31,7 +31,7 @@ const CURVE3D: BezierCurveReader<Curve3DControlPoint> = {
 function loadedTiltArray(value: VariantValue): VariantValue {
   if (value.type !== T.ARRAY || !value.elementType) return value;
   const type = 'builtin' in value.elementType ? value.elementType.builtin : T.OBJECT;
-  const elements = value.elements.every((element) => canConvertStrict(element.type, type))
+  const elements = value.elements.every((element) => canAssignTypedElement(element, value.elementType))
     ? value.elements.map((element) => castVariant(element, type))
     : [];
   return { type: T.ARRAY, elements };

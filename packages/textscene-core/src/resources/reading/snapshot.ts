@@ -56,6 +56,7 @@ interface Located {
 type FollowedRead =
   | { readonly kind: ResourceKind<unknown>; readonly ref: string | undefined; readonly answer: Read<unknown> }
   | { readonly resourceRef: string; readonly answer: Read<true> }
+  | { readonly resourceClassRef: string; readonly answer: Read<string> }
   | { readonly fileKind: FileKind<object>; readonly address: string; readonly answer: Read<unknown> };
 
 interface Decoded {
@@ -238,6 +239,13 @@ function presenceOf(found: Located | Read<never>): Read<true> {
   return 'held' in found ? PRESENT : found;
 }
 
+function resourceClassAt(files: FileSource, ref: ScopedReference): Read<string> {
+  const found = locate(files, ref);
+  if (!('held' in found)) return found;
+  const { type } = found.held;
+  return type === IMPORTED_FILE ? NONE : { status: 'loaded', value: type };
+}
+
 /** An outcome still to load, and a source with none, loads. */
 function failsToLoad(files: FileSource, filePath: string): boolean {
   if (!files.loaded || !isGodotTextResourcePath(filePath)) return false;
@@ -324,9 +332,19 @@ function decoded<T>(
   const variantReading: VariantReading = {
     resourceOf(kind, id) {
       const ref = `${kind}(${stringLiteral(id)})`;
-      const found = locate(files, nestedReference(located, ref), true);
+      const reference = nestedReference(located, ref);
+      const found = locate(files, reference, true);
       reads.push({ resourceRef: ref, answer: presenceOf(found) });
-      return 'held' in found ? { path: found.key } : null;
+      if (!('held' in found)) return null;
+      return {
+        path: found.key,
+        get className() {
+          const answer = resourceClassAt(files, reference);
+          reads.push({ resourceClassRef: ref, answer });
+          if (answer.status === 'pending') isWaiting = true;
+          return answer.value ?? undefined;
+        },
+      };
     },
   };
   const follow: Follow = {
@@ -347,8 +365,8 @@ function decoded<T>(
       handsOnReference = true;
       return nestedReference(located, ref);
     },
-    loaded(fileKind) {
-      const { address } = located.held;
+    loaded(fileKind, resolvedAddress) {
+      const address = resolvedAddress ?? located.held.address;
       if (address === null) return NONE;
       const answer = loadedAt(files, fileKind, address);
       reads.push({ fileKind: fileKind as FileKind<object>, address, answer });
@@ -421,5 +439,9 @@ function readAgain(
   if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address);
   if ('resourceRef' in read)
     return presenceOf(locate(files, nestedReference(located, read.resourceRef), true));
+  if ('resourceClassRef' in read) {
+    const answer = resourceClassAt(files, nestedReference(located, read.resourceClassRef));
+    return answer.status === read.answer.status && answer.value === read.answer.value ? read.answer : answer;
+  }
   return readAt(files, nestedReference(located, read.ref), read.kind, stack);
 }

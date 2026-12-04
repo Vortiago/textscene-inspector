@@ -1,24 +1,23 @@
-/**
- * The size a Texture2D reports while its scene loads, before Godot sets any ViewportTexture up
- * (`viewport.cpp:156-160`). Wrappers peel, an AtlasTexture reports its region, and a texture only
- * its image file sizes has no size here. No THREE.
- */
-
 import { atlasTextureSize } from '../atlastexture/decode';
 import { savedImageSize } from '../image/decode';
 import { NO_AREA, type Texture2DSize } from '../../texture2DSize';
+import { TEXTURE_FILES } from '../../fileKinds';
+import { imageSize } from '../../formats/image/imageSize';
+import type { Follow } from '../../reading';
 import type { Texture2D } from './types';
 
-/** Null for a texture only its image file sizes, which the loader imports. */
-export function texture2DSizeAtLoad(texture: Texture2D): Texture2DSize | null {
+export function texture2DSizeAtLoad(texture: Texture2D, follow: Follow): Texture2DSize | null {
   switch (texture.form) {
     case 'canvas':
-      return texture.diffuse.value && texture2DSizeAtLoad(texture.diffuse.value);
+      return texture.diffuse.value && texture2DSizeAtLoad(texture.diffuse.value, follow);
     case 'atlas': {
-      const sheet = texture.sheet.value && texture2DSizeAtLoad(texture.sheet.value);
+      const ownSize = atlasTextureSize(texture.atlas, null);
+      if (ownSize) return { x: ownSize.width, y: ownSize.height };
+      const sheet = texture.sheet.value && texture2DSizeAtLoad(texture.sheet.value, follow);
       const reported = atlasTextureSize(texture.atlas, sheet && { width: sheet.x, height: sheet.y });
       return reported && { x: reported.width, y: reported.height };
     }
+    // The viewport is still unset when setters run (viewport.cpp:156-160).
     case 'viewport':
       return NO_AREA;
     // The declared size: neither getter consults the texture's source
@@ -31,7 +30,9 @@ export function texture2DSizeAtLoad(texture: Texture2D): Texture2DSize | null {
       const size = savedImageSize(texture.image);
       return size && { x: size.width, y: size.height };
     }
-    case 'file':
-      return null;
+    case 'file': {
+      const size = imageSize(follow.loaded(TEXTURE_FILES, texture.path).value?.image);
+      return size ? { x: size.width, y: size.height } : null;
+    }
   }
 }

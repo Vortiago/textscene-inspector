@@ -59,6 +59,7 @@ export type ContainerType = { readonly builtin: number } | { readonly className:
 export interface ResourceReference {
   readonly path: string;
   readonly uid?: string;
+  readonly className?: string | undefined;
 }
 
 export type VariantValue =

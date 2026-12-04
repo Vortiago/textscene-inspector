@@ -189,7 +189,9 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (cached !== undefined) return cached;
     const texture = follow.read(TEXTURE_2D, textureRef);
     const size =
-      texture.status === 'none' ? { x: 0, y: 0 } : texture.value && texture2DSizeAtLoad(texture.value);
+      texture.status === 'none'
+        ? { x: 0, y: 0 }
+        : texture.value && texture2DSizeAtLoad(texture.value, follow);
     textureSizes.set(textureRef, size);
     return size;
   };

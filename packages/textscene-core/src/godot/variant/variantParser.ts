@@ -7,6 +7,7 @@
  * Every pattern below derives from one body string per literal, so no copy can diverge on padding.
  */
 import { TSCN_FLOAT_PATTERN_SOURCE, TSCN_FLOAT_RE } from './number.js';
+import { classExists } from '../classdb/classBaseTypes.js';
 import {
   STRING_LITERAL_SOURCE,
   dropTrailingComma,
@@ -22,9 +23,10 @@ import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
-import { castVariant, toFloat } from './variantCast.js';
+import { canAssignTypedElement, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
+import type { VariantValue } from './variantValue.js';
 import type { Vector2 } from '../math/vector.js';
 
 const WS = '\\s*';
@@ -198,10 +200,38 @@ export function fileFloatArgument(raw: string | undefined): number | undefined {
 export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_READING): boolean {
   const scalar = boolSlotValue(raw);
   if (scalar !== undefined) return scalar;
-  const parsed = readVariant(raw, reading);
+  const parsed = readVariant(raw, { classExists, ...reading });
   if ('error' in parsed) return false;
+  if (!hasAssignedElements(parsed.value)) return false;
   const converted = castVariant(parsed.value, VARIANT_TYPE.BOOL);
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
+}
+
+function hasAssignedElements(value: VariantValue): boolean {
+  if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {
+    return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
+  }
+  if (value.type !== VARIANT_TYPE.DICTIONARY || (!value.keyType && !value.valueType)) return true;
+  const entries = new Map<string | VariantValue, readonly [VariantValue, VariantValue]>();
+  for (const [key, element] of value.entries) {
+    const id = dictionaryAssignmentKey(key);
+    entries.set(id, [entries.get(id)?.[0] ?? key, element]);
+  }
+  for (const [key, element] of entries.values()) {
+    if (!canAssignTypedElement(key, value.keyType) || !canAssignTypedElement(element, value.valueType)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// variant.cpp:3396-3406 treats a String and StringName with the same text as one dictionary key.
+function dictionaryAssignmentKey(key: VariantValue): string | VariantValue {
+  if (key.type === VARIANT_TYPE.STRING || key.type === VARIANT_TYPE.STRING_NAME) return `text:${key.value}`;
+  if (key.type === VARIANT_TYPE.OBJECT) return key.resource ? `resource:${key.resource.path}` : key;
+  return JSON.stringify(key, (_name, value: unknown) =>
+    typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
+  );
 }
 
 /** @canonical The Vector2i argument a file's Variant passes to a setter (variant.cpp:1769-1785). */
