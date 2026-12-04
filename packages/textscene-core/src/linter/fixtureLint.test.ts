@@ -87,6 +87,10 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'the sub-scene whose Bone2D root joins no Skeleton2D on its own; the kite of the bone that instances it reaches this root',
   },
+  'unit-pathfollow2d-parent.tscn': {
+    rules: ['pathfollow2d-invalid-parent'],
+    reason: 'the follower beneath a plain Node2D keeps its authored position, which the golden compares',
+  },
   'unit-clip-children-nested-inert.tscn': {
     rules: ['canvasitem-ancestor-clips-children'],
     reason:
