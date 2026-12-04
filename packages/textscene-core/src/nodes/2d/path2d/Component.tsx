@@ -11,9 +11,10 @@ import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { godotPolylineToSegments } from '../../../r3f/gizmo/godotPolylineToSegments';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useNodeResource } from '../../../resources/reading';
-import { CURVE_2D, tessellateCurve2D, type Curve2DSampler } from '../../../resources/curves/curve2d';
+import { CURVE_2D, type Curve2DSampler } from '../../../resources/curves/curve2d';
 import { Path2DCurveProvider } from '../../../r3f/contexts/Path2DCurveContext';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
+import { path2DSampler } from './sampler';
 import { path2DEditRect } from './editRect';
 import type { Path2DProperties } from './types';
 
@@ -26,13 +27,7 @@ export function Path2D({ node, children }: NodeComponentProps) {
   usePublishEditRect(useMemo(() => (curve.value ? path2DEditRect(curve.value) : null), [curve.value]));
   const drawsCurve = useGizmoDrawn('every-node');
 
-  // A curve that is missing, still loading or unreadable gives a null sampler: no gizmo, and
-  // children keep their authored transform. A script often sets the curve at runtime, so absence
-  // is normal.
-  const sampler = useMemo<Curve2DSampler | null>(
-    () => (curve.value && curve.value.length >= 2 ? tessellateCurve2D(curve.value) : null),
-    [curve.value]
-  );
+  const sampler = curve.value ? path2DSampler(curve.value) : null;
 
   return (
     <Node2D node={node}>

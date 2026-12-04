@@ -10,6 +10,7 @@ import { Path2D } from './Component';
 import { parsePath2D } from './parser';
 import { SceneResourcesProvider } from '../../../r3f/SceneResourcesContext';
 import { GizmoScene, lineOpacities } from '../../../r3f/testing/GizmoScene';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { useParentPath2DCurve } from '../../../r3f/contexts/Path2DCurveContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
@@ -46,7 +47,9 @@ async function renderPath(
     <SceneResourcesProvider internalResources={internalResources} externalResources={[]}>
       <GizmoScene nodePath="MyPath" selectedPath={selectedPath} showGizmos={showGizmos}>
         <Path2D node={pathNode('MyPath', props)}>
-          <CurveReader />
+          <NodePathProvider path="MyPath/CurveReader">
+            <CurveReader />
+          </NodePathProvider>
         </Path2D>
       </GizmoScene>
     </SceneResourcesProvider>
@@ -111,7 +114,9 @@ async function renderPathFromFile() {
       <SceneResourcesProvider externalResources={[{ id: '1', type: 'Curve2D', path: 'res://curve.tres' }]}>
         <GizmoScene nodePath="MyPath" selectedPath="MyPath" showGizmos>
           <Path2D node={pathNode('MyPath', { curve: 'ExtResource("1")' })}>
-            <CurveReader />
+            <NodePathProvider path="MyPath/CurveReader">
+              <CurveReader />
+            </NodePathProvider>
           </Path2D>
         </GizmoScene>
       </SceneResourcesProvider>
