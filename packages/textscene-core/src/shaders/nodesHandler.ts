@@ -77,9 +77,13 @@ interface UniformGroupsBuilder {
   getUniformBufferName(uniform: BuiltUniform, stage: 'vertex' | 'fragment'): string;
 }
 
-/** The handler's hooks around a new program (r187 `WebGLNodesHandler.js:372-400`). */
+/** The handler's hooks around a new program (r187 `WebGLNodesHandler.js:372-400, 516-552`). */
 interface UniformGroupsHook {
   collectUniformsGroups(builder: UniformGroupsBuilder): { name: string }[];
+  updateShaderParameters(
+    builder: UniformGroupsBuilder,
+    parameters: { uniforms: Record<string, unknown> }
+  ): void;
   onUpdateProgram(material: THREE.Material, program: { program: WebGLProgram }, properties: unknown): void;
   updateNodes(nodes: ReadonlySet<Node>): void;
   readonly nodeFrame: NodeFrame;
@@ -96,6 +100,13 @@ function bindUniformBlocksApart(handler: UniformGroupsHook, renderer: THREE.WebG
     for (const [node, names] of blocks) if (building) node.namesIn.set(building, names);
     const apart = new Set([...blocks.values()].flat());
     return collect(builder).filter((group) => !apart.has(group.name));
+  };
+  const updateParameters = handler.updateShaderParameters.bind(handler);
+  // three would set each member of a block of rows as a loose uniform, and fail on the struct.
+  handler.updateShaderParameters = (builder, parameters) => {
+    updateParameters(builder, parameters);
+    for (const [name, value] of Object.entries(parameters.uniforms))
+      if (value instanceof UniformBlockNode) delete parameters.uniforms[name];
   };
   handler.onUpdateProgram = (material, program, properties) => {
     building = program.program;

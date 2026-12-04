@@ -16,7 +16,7 @@ Godot steps the particles of a GPUParticles3D with its particles template, `part
 - The settle builds every program of a step before the first step, and waits for the driver to link them on its own threads (`KHR_parallel_shader_compile`), as Godot compiles on its worker pool (`shader_rd.cpp:555`). A driver without the extension links at the first draw. Emitters of one shader text share one transpile, and a parameter edit keeps it.
 - The particles live in two row textures in turn. A step copies the current texture into the next, then draws over the copy, so a particle the shader does not touch keeps its words.
 - A write into two elements, or an element index that changes after the first read, is refused with a message.
-- The pass sets `params.sub_emitter_mode` and `params.can_emit` as Godot does (`particles_storage.cpp:1130`, `:1154`). ADR-0105 says how a sub-emitter takes the emissions.
+- The pass sets `params.sub_emitter_mode` and `params.can_emit` as Godot does (`particles_storage.cpp:1130`, `:1154`). ADR-0107 says how a sub-emitter takes the emissions.
 
 ## Consequences
 

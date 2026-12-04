@@ -24,7 +24,8 @@ made later, such as a viewport's target, moves `RENDERING_INFO_TEXTURE_MEM_USED`
 
 **Temporal volumetric fog.** The fog mixes `temporal_reprojection_amount` of a history that starts
 black (`volumetric_fog_process.glsl:683`, `fog.cpp:482`). It jitters each frame by `frame % 16`
-(`fog.cpp:1113`).
+(`fog.cpp:1113`). A settled fog scene is saved on the frame that samples the last jitter, the
+frame the previewer shows. A scene that never settles is saved at the harness frame.
 
 **Screen-space indirect lighting (SSIL).** SSIL samples mip level 5 of the previous frame
 (`ssil.glsl:211`). Godot clears the frame history to black when it creates the texture

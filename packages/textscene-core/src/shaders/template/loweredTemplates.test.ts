@@ -1,25 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import {
-  godotTemplateOf,
-  PARTICLES_EMISSION_TEMPLATE,
-  PARTICLES_STEP_TEMPLATE,
-  templateFile,
-} from './loweredTemplates';
+import { godotTemplateOf, PARTICLES_EMISSION_TEMPLATE, PARTICLES_STEP_TEMPLATE } from './loweredTemplates';
+import { templateText } from './templateText';
 
 describe('lowered particles templates', () => {
   it('step with no atomic, which WebGL 2 lacks', () => {
-    expect(templateFile(PARTICLES_STEP_TEMPLATE)).not.toContain('atomicAdd');
-    expect(templateFile(PARTICLES_EMISSION_TEMPLATE)).not.toContain('atomicAdd');
+    expect(templateText(PARTICLES_STEP_TEMPLATE)).not.toContain('atomicAdd');
+    expect(templateText(PARTICLES_EMISSION_TEMPLATE)).not.toContain('atomicAdd');
   });
 
   it('take the emission at the particle index from the end of the source buffer', () => {
-    expect(templateFile(PARTICLES_STEP_TEMPLATE)).toContain(
+    expect(templateText(PARTICLES_STEP_TEMPLATE)).toContain(
       'int src_index = src_particles.particle_count - 1 - int(index);'
     );
   });
 
   it('capture the emission of the call the host names', () => {
-    expect(templateFile(PARTICLES_EMISSION_TEMPLATE)).toContain(
+    expect(templateText(PARTICLES_EMISSION_TEMPLATE)).toContain(
       'if (emission_calls == params.emission_wanted) {'
     );
   });
@@ -30,10 +26,10 @@ describe('lowered particles templates', () => {
 
   it("hand Godot's own files on as they are (edge case)", () => {
     expect(godotTemplateOf('particles_copy.glsl')).toBe('particles_copy.glsl');
-    expect(templateFile('particles_copy.glsl')).toContain('#[compute]');
+    expect(templateText('particles_copy.glsl')).toContain('#[compute]');
   });
 
   it('reads no file that is neither a Godot template nor a lowered one (error case)', () => {
-    expect(templateFile('missing.glsl')).toBeUndefined();
+    expect(templateText('missing.glsl')).toBeUndefined();
   });
 });

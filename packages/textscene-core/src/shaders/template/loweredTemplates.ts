@@ -131,9 +131,8 @@ const LOWERED_TEMPLATES: Readonly<Record<string, LoweredTemplate>> = {
   [PARTICLES_EMISSION_TEMPLATE]: PARTICLES_EMISSION_CAPTURE,
 };
 
-export function templateFile(path: string): string | undefined {
-  return TEMPLATE_FILES[path] ?? LOWERED_TEMPLATES[path]?.text;
-}
+/** The text of the lowered template at `path`, or undefined when it lowers none. */
+export const loweredTemplateText = (path: string): string | undefined => LOWERED_TEMPLATES[path]?.text;
 
 /** The file of Godot's a template is, or lowers. */
 export function godotTemplateOf(path: string): string {

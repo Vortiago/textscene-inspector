@@ -598,6 +598,10 @@ _Avoid_: "bounds proxy".
 The cells of a tile layer that Godot draws together: a `rendering_quadrant_size` square of cells, or one tile row on a y-sorted layer (`tile_map_layer.cpp:546-554`).
 _Avoid_: "chunk", "tile batch".
 
+**Joined batch** (`JoinedBatch`, `r3f/canvasShader/batching/joinedBatch.ts`):
+A run of translated canvas rect draws that Godot would add to one batch, drawn as one instanced draw through its first member (`renderer_canvas_render_rd.cpp:2190`). The run breaks where Godot's batch breaks (ADR-0105).
+_Avoid_: "merged mesh", "draw group".
+
 **Tile canvas item** (`resources/tileset/tileCanvasItems.ts`):
 One canvas item of a **rendering quadrant**: a run of its cells that share a tile material and `z_index`, with its own light list and z.
 _Avoid_: "quadrant" for this, "sub-quadrant".
@@ -1008,11 +1012,11 @@ A compute shader that adds into `r32ui` images, lowered to a fragment pass whose
 _Avoid_: "compute pass" alone, which also names a point pass.
 
 **Lowered template** (`shaders/template/loweredTemplates.ts`):
-A Godot template file with exact spans of its text replaced, for a feature WebGL 2 lacks, such as an atomic count. A change in Godot's text fails the build (ADR-0105).
+A Godot template file with exact spans of its text replaced, for a feature WebGL 2 lacks, such as an atomic count. A change in Godot's text fails the build (ADR-0107).
 _Avoid_: "patched template", "template fork".
 
 **Emission capture** (`shaders/particles/particleEmissions.ts`):
-The pass that reads each `emit_subparticle` call of a parent's last step, one call of each particle a round, for the **sub-emitter** that takes them (ADR-0105).
+The pass that reads each `emit_subparticle` call of a parent's last step, one call of each particle a round, for the **sub-emitter** that takes them (ADR-0107).
 _Avoid_: "emission readback".
 
 **Sub-emitter** (`r3f/subEmitters/sceneSubEmitters.ts`):
@@ -1196,6 +1200,10 @@ One row of the instruction table: a type, a keyword, an operator signature, a st
 **Template** (ADR-0076):
 One of Godot's renderer GLSL files, such as `scene_forward_clustered.glsl` or `sky.glsl`, which the compiled **Shading language** code is linked into.
 _Avoid_: "base shader".
+
+**Template edit** (`TemplateEdit`, `shaders/template/templateText.ts`, ADR-0106):
+A span of a **Template**'s text that the translator reads in another form, which draws the same pixels and costs a driver less.
+_Avoid_: "template patch", "shader hack".
 
 **Compatibility template** (`shaders/spatial/compatibility/`, ADR-0096):
 The **Template** that a spatial shader in a gl_compatibility project links into: Godot's GLES3 `scene.glsl`.

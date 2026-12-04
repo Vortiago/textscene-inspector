@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+; The variables: a flipped shaded Sprite2D across the view's edge, flip_h at the left edge and flip_v at the
+; top edge. Godot keeps a flipped rect at its position with its size made positive, so the item rect the view
+; culls by covers what the sprite draws (canvasCommands.test.ts "the item rect of one command"). Each sprite
+; sits mostly outside the view, so a cull by the mirrored rect drops the part inside. No other golden puts a
+; flipped shaded item across an edge.
+
+[ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
+
+[sub_resource type="Shader" id="Shader_mix"]
+code = "shader_type canvas_item;
+
+void fragment() {
+	COLOR = mix(texture(TEXTURE, UV), vec4(UV, 0.5, 1.0), 0.5) * COLOR;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_mix"]
+shader = SubResource("Shader_mix")
+
+[node name="Root" type="Node2D"]
+
+[node name="FlipH" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_mix")
+position = Vector2(20, 200)
+texture = ExtResource("1_marker")
+flip_h = true
+
+[node name="FlipV" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_mix")
+position = Vector2(400, 20)
+texture = ExtResource("1_marker")
+flip_v = true
+
+[node name="Inside" type="Sprite2D" parent="."]
+material = SubResource("ShaderMaterial_mix")
+position = Vector2(576, 324)
+texture = ExtResource("1_marker")
+flip_h = true
+flip_v = true

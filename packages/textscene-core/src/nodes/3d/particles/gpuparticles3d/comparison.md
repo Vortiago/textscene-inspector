@@ -77,7 +77,7 @@ With `trail_enabled` a particle draws one section for each bind pose of its `dra
 
 A ParticleProcessMaterial steps the particles through the shader text Godot writes for it (`particle_process_material.cpp`), so every curve, ramp, velocity, turbulence and flag applies. A `process_material` that is a ShaderMaterial of `shader_type particles` steps the particles on the GPU too. It runs Godot's particles template with the shader's `start()` and `process()` (ADR-0098). With no `process_material`, or a material of another kind, the emitter steps Godot's default particles shader (`particles_storage.cpp:1180-1183`). Every particle then draws white at the emitter's origin. Both settle to the same moment as a ParticleProcessMaterial. The shader runs every step, spread over frames, so the page answers input meanwhile.
 
-A `sub_emitter` that names another GPUParticles3D takes the emissions of the parent's last settle step, as Godot's first frame does (`particles_storage.cpp:1130-1151`). The sub-emitter emits no particle of its own. Each attractor and collision node that pairs with the emitter acts on its particles at every step (ADR-0105).
+A `sub_emitter` that names another GPUParticles3D takes the emissions of the parent's last settle step, as Godot's first frame does (`particles_storage.cpp:1130-1151`). The sub-emitter emits no particle of its own. Each attractor and collision node that pairs with the emitter acts on its particles at every step (ADR-0107).
 
 With `local_coords` false the particles sit in world space, so gravity acts along the world axes. With `local_coords` true they follow the node.
 

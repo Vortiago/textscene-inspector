@@ -48,7 +48,6 @@ import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { canvasBlendState } from './canvasBlend.js';
-import { DrawLights } from './drawLights.js';
 
 /** In Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
 export const CANVAS_VARIANTS = [
@@ -71,10 +70,6 @@ export const CANVAS_VARIANT_DEFINES: Readonly<Record<CanvasVariant, string>> = {
   attributes: '#define USE_ATTRIBUTES\n',
   attributes_points: '#define USE_ATTRIBUTES\n#define USE_POINT_SIZE\n',
 };
-
-// Not canvas.glsl:339: a draw is one item, and an index from a flat varying makes each load a gather.
-const readsDrawLights = (variant: CanvasVariant) =>
-  !CANVAS_VARIANT_DEFINES[variant].includes('USE_ATTRIBUTES');
 
 const writesPointSize = (variant: CanvasVariant) =>
   CANVAS_VARIANT_DEFINES[variant].includes('USE_POINT_SIZE');
@@ -112,8 +107,6 @@ export interface CanvasDraw {
   readonly viewportInTarget: UniformNode<'vec4', THREE.Vector4>;
   /** Godot's viewport in the target's texture coordinates, which a screen texture read maps through. */
   readonly screenInTarget: UniformNode<'vec4', THREE.Vector4>;
-  /** The item's light indices of an instanced variant, or null where `params.lights` holds them. */
-  readonly itemLights: DrawLights | null;
 }
 
 export interface TranspiledCanvasItem {
@@ -248,7 +241,6 @@ function canvasDraw(
     buffersApart: { uniformBlocks: new Map([['light_array', target.lights]]) },
   });
   const viewportInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
-  const itemLights = readsDrawLights(target.variant) ? new DrawLights() : null;
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
   material.codeKey = codeKeyOf(
@@ -269,17 +261,12 @@ function canvasDraw(
   material.stageWith(() => {
     Object.assign(
       material,
-      stages(
-        { ...program, resources },
-        target.rows,
-        {
-          variant: target.variant,
-          points: emulatesPoints ? devicePoints() : null,
-          usesPointSize,
-          viewportInTarget,
-        },
-        itemLights
-      )
+      stages({ ...program, resources }, target.rows, {
+        variant: target.variant,
+        points: emulatesPoints ? devicePoints() : null,
+        usesPointSize,
+        viewportInTarget,
+      })
     );
     readShadowAtlasAsStored(resources.textures);
   });
@@ -296,7 +283,6 @@ function canvasDraw(
     uniformBlocks: resources.buffers.uniformBlocksByName,
     viewportInTarget,
     screenInTarget,
-    itemLights,
   };
 }
 
@@ -334,8 +320,7 @@ function codeKeyOf(
 function stages(
   { linked, resources, parameterValues }: LinkedProgram,
   rows: TargetRows,
-  pointSizeUse: PointSizeUse,
-  itemLights: DrawLights | null
+  pointSizeUse: PointSizeUse
 ) {
   const { variant, points, viewportInTarget } = pointSizeUse;
   const viewport = viewportInTarget as unknown as Vec4;
@@ -354,7 +339,6 @@ function stages(
       ...parameterValues,
       ['gl_FragCoord', viewportFragCoord(vulkanFragCoord(vulkanClip, rows) as unknown as Vec4, viewport)],
       ['gl_PointCoord', points?.coord ?? vulkanPointCoord()],
-      ...(itemLights ? [['varying_C', itemLights.value] as const] : []),
     ]),
     { name: 'frag_color', type: 'vec4' },
     resources

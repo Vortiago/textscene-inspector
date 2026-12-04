@@ -6,7 +6,7 @@ import { element } from '../language/emitOperation.js';
 import type { ArrayValue, StructValue, Value } from '../language/emitValue.js';
 import type { StructMember, StructNode } from '../language/shaderTree.js';
 import { vectorType, type ScalarKind } from '../language/types.js';
-import { SLOT_WORDS } from '../uniforms/uniformBlock.js';
+import { flatSlot, SLOT_WORDS, type BlockRow, type Element } from '../uniforms/uniformBlock.js';
 import { LANE_OF_BITS } from '../uniforms/uniformNodes.js';
 import {
   blockLayout,
@@ -17,17 +17,15 @@ import {
 } from './blockLayout.js';
 import { elementOf, glslShapeOf } from './glslTypes.js';
 
-/** A word: `4 * slots + words` while each step is whole slots, so one slot takes one read. */
-type Index = { readonly slots?: Node; readonly words: number } | { readonly dynamicWords: Node };
-
-/** An array index: a constant, or an integer node of the stage. */
-export type Element = Node | number;
+/** A word as `4 * (row + slots) + words`, the first dynamic step of whole slots kept as `row`. */
+type SlotIndex = { readonly row?: BlockRow; readonly slots?: Node; readonly words: number };
+type Index = SlotIndex | { readonly dynamicWords: Node };
 
 /** A member of a block, which may be the array of no size that ends a `buffer` block. */
 export type BlockMember = StructMember & { readonly isRuntimeSized?: boolean };
 
-/** The `uvec4` slot at `index` of the place a block's words live. */
-export type SlotRead = (index: Element) => Node;
+/** The `uvec4` slot at `index` of the place a block's words live, counted from `row` when given. */
+export type SlotRead = (index: Element, row?: BlockRow) => Node;
 
 /** A block's instance as the stage reads it: each member at its offset, from slots of four words. */
 export function blockValue(
@@ -104,7 +102,7 @@ class BlockReader {
   private word(index: Index): Node {
     if ('words' in index) {
       const lane = index.words % SLOT_WORDS;
-      return swizzles(this.slot(slotOf(index)))['xyzw'[lane]! as 'x'];
+      return swizzles(this.slot(slotOf(index), index.row))['xyzw'[lane]! as 'x'];
     }
     const slot = tsl(shiftRight)(index.dynamicWords, intNode(Math.log2(SLOT_WORDS)));
     return element(this.slot(slot), tsl(bitAnd)(index.dynamicWords, intNode(SLOT_WORDS - 1)));
@@ -123,8 +121,10 @@ function stepped(base: Index, index: Element, stride: number): Index {
   if (typeof index === 'number') return plus(base, index * stride);
   const steps = tsl(int)(index);
   if ('words' in base && stride % SLOT_WORDS === 0) {
+    if (!base.row && !base.slots)
+      return { words: base.words, row: { index: steps, slots: stride / SLOT_WORDS } };
     const slots = tsl(mul)(steps, intNode(stride / SLOT_WORDS));
-    return { words: base.words, slots: base.slots ? tsl(add)(base.slots, slots) : slots };
+    return { ...base, slots: base.slots ? tsl(add)(base.slots, slots) : slots };
   }
   return { dynamicWords: tsl(add)(wordsOf(base), tsl(mul)(steps, intNode(stride))) };
 }
@@ -132,22 +132,24 @@ function stepped(base: Index, index: Element, stride: number): Index {
 function wordsOf(index: Index): Node {
   if (!('words' in index)) return index.dynamicWords;
   const words = intNode(index.words);
-  return index.slots ? tsl(add)(tsl(mul)(index.slots, intNode(SLOT_WORDS)), words) : words;
+  const slots = flatSlot(index.slots ?? 0, index.row);
+  if (slots === 0) return words;
+  return tsl(add)(tsl(mul)(typeof slots === 'number' ? intNode(slots) : slots, intNode(SLOT_WORDS)), words);
 }
 
-/** The slot of a word of the first form: a constant, or an `int` node. */
-function slotOf(index: { readonly slots?: Node; readonly words: number }): Element {
+/** The slot of a word of the first form past its row: a constant, or an `int` node. */
+function slotOf(index: SlotIndex): Element {
   const constant = Math.floor(index.words / SLOT_WORDS);
   if (!index.slots) return constant;
   return constant === 0 ? index.slots : tsl(add)(index.slots, intNode(constant));
 }
 
 /** The one slot `lanes` words from `word` lie in, read once, or nothing when they cross a slot. */
-function oneSlot(word: { readonly slots?: Node; readonly words: number }, lanes: number) {
+function oneSlot(word: SlotIndex, lanes: number) {
   const lane = word.words % SLOT_WORDS;
   if (lane + lanes > SLOT_WORDS) return undefined;
   let read: Node | undefined;
-  return { lane, read: (slot: SlotRead) => (read ??= slot(slotOf(word))) };
+  return { lane, read: (slot: SlotRead) => (read ??= slot(slotOf(word), word.row)) };
 }
 
 /** A non-square matrix as `withSquareMatrices` holds it: the square of its larger side, zero outside it. */

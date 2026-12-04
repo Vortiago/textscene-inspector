@@ -17,12 +17,30 @@ export function createCanvasFrameSteps(): CanvasFrameSteps {
   return { shadowSamplers: new Set(), lightPass: null, recordWriters: new Set() };
 }
 
+/** A step around each canvas frame's draw, after its records are written. */
+export interface AroundDraw {
+  readonly before: () => void;
+  readonly after: () => void;
+}
+
+/** Written only by `aroundCanvasDraws`: the batching, once a translated item joins it. */
+const aroundDraws = new Set<AroundDraw>();
+
+export function aroundCanvasDraws(step: AroundDraw): void {
+  aroundDraws.add(step);
+}
+
 /** Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`). */
 export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
   const hasHeldPose = withWorldFrame(scene, () => runSteps(steps, scene));
-  // A held pose restores its bones after the frame's walk, so the render walks again to draw them at rest.
-  if (hasHeldPose) drawItems();
-  else drawOnFrameWalk(scene, drawItems);
+  for (const step of aroundDraws) step.before();
+  try {
+    // A held pose restores its bones after the frame's walk, so the render walks again to draw them at rest.
+    if (hasHeldPose) drawItems();
+    else drawOnFrameWalk(scene, drawItems);
+  } finally {
+    for (const step of aroundDraws) step.after();
+  }
 }
 
 /** True when the record writes held a pose of the scene. */
