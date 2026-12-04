@@ -27,7 +27,7 @@ export function followInstanceUniforms(object: THREE.Object3D, source: THREE.Obj
   });
 }
 
-export function instanceUniformsOf(object: THREE.Object3D): InstanceSlots | null {
+function instanceUniformsOf(object: THREE.Object3D): InstanceSlots | null {
   const slots: unknown = object.userData[INSTANCE_UNIFORMS_KEY];
   return isInstanceSlots(slots) ? slots : null;
 }
