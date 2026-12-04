@@ -1020,7 +1020,7 @@ The pass that reads each `emit_subparticle` call of a parent's last step, one ca
 _Avoid_: "emission readback".
 
 **Sub-emitter** (`r3f/subEmitters/sceneSubEmitters.ts`):
-The GPUParticles3D a parent's `sub_emitter` names. It emits no particle of its own, and its first settle step takes the parent's emissions.
+The GPUParticles3D or GPUParticles2D that a parent of the same type names in its `sub_emitter`. It emits no particle of its own, and its first settle step takes the parent's emissions.
 _Avoid_: "child emitter", which suggests the scene tree.
 
 **Density texture**:
