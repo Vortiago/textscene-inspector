@@ -290,8 +290,7 @@ export function NextPassChain({
             source={source}
             ordinal={0}
             drawsSelf={false}
-            // The starting pass's own key lands in the set when it recurses; the set
-            // holds only what has drawn, so the pass's fate is its own to decide.
+            // The set holds only what has drawn: the starting pass's key lands when it recurses.
             visited={NOTHING_DRAWN}
             geometry={geometry}
             attach={surfaceAttach(group, groups.length)}
