@@ -5,7 +5,13 @@
  */
 
 import * as THREE from 'three';
-import { decalAtlasTexture, setDecalAtlasFilter, updateDecalAtlas } from '../../nodes/3d/decal/decalAtlas.js';
+import {
+  decalAtlasLinearView,
+  decalAtlasTexture,
+  setDecalAtlasFilter,
+  updateDecalAtlas,
+} from '../../nodes/3d/decal/decalAtlas.js';
+import type { ShownDecals } from '../../shaders/spatial/decals.js';
 import { areAtlasesUpdatedPerFrame } from '../textureAtlas/updateTextureAtlases.js';
 import {
   godotTextureFilterState,
@@ -45,6 +51,8 @@ export class SceneDecals {
   /** The visible decals in tree order, rewritten by each `show`. */
   private readonly ordered: DecalObject[] = [];
   private readonly stopObserving: (() => void)[];
+  /** The decals of the render under way, which a translated surface reads. Cleared as the render ends. */
+  shown: ShownDecals | undefined;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -92,6 +100,7 @@ export class SceneDecals {
     writeViewportAnisotropy(this.renderer, atlas);
     showInSlot(this.renderer, decalAtlasSlot, atlas);
     this.sceneRows.show();
+    this.shown = { sources: this.ordered, atlas, linearAtlas: decalAtlasLinearView() };
   }
 
   private orderVisibleDecals(): void {
@@ -103,5 +112,6 @@ export class SceneDecals {
   /** Leaves later renders, of this scene or another, without decals. */
   private endRender(): void {
     shownDecals[SHOWN_COUNT] = 0;
+    this.shown = undefined;
   }
 }

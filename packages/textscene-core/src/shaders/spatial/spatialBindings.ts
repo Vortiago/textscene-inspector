@@ -22,6 +22,7 @@ import { SCENE_DATA } from './sceneDataBlock.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
+import type { ShownDecals } from './decals.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
 
@@ -53,6 +54,8 @@ export interface SpatialScene {
   readonly backBuffers?: BackBufferTextures;
   /** The reflection probes the render shows, none when left out. */
   readonly reflectionProbes?: ReflectionProbes;
+  /** The decals the render shows, none when left out. */
+  readonly decals?: ShownDecals;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */

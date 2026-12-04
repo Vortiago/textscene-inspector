@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ShaderQuality } from './packedSpecialisation.js';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentFog } from '../pipeline/environmentFog.js';
@@ -21,6 +22,7 @@ interface WrittenScene {
   directionalLights?: readonly DirectionalLight[];
   source?: string;
   roughnessLimiter?: RoughnessLimiter;
+  quality?: ShaderQuality;
 }
 
 function written({
@@ -29,6 +31,7 @@ function written({
   source = UNSHADED,
   roughnessLimiter,
   directionalShadowAtlas,
+  quality,
 }: WrittenScene = {}) {
   const spatial = transpileSpatial(source);
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
@@ -51,6 +54,7 @@ function written({
     fog,
     drawsDirectionalSoftShadows: hasDirectionalSoftShadowAngle(directionalLights),
     directionalLights,
+    ...(quality && { quality }),
   });
   const value = (name: string) =>
     (spatial.uniforms.get(`scene_data_block.data.${name}`) as UniformNode<unknown>).value;
@@ -103,6 +107,24 @@ describe('writeSpatialBindings', () => {
 
   it("writes the camera attributes' exposure as the emission's", () => {
     expect(written().value('emissive_exposure_normalization')).toBe(0.25);
+  });
+});
+
+describe('the shader quality bits', () => {
+  const DECAL_USE_MIPMAPS = 1 << 4;
+  const USE_LIGHTMAP_BICUBIC_FILTER = 1 << 7;
+
+  it("sets the decal mipmaps and the lightmap bicubic filter at Godot's project defaults", () => {
+    const packed = written().specialisation('pso_sc_packed_0') as number;
+    expect(packed & (DECAL_USE_MIPMAPS | USE_LIGHTMAP_BICUBIC_FILTER)).toBe(
+      DECAL_USE_MIPMAPS | USE_LIGHTMAP_BICUBIC_FILTER
+    );
+  });
+
+  it('clears both for a decal filter without mipmaps and no bicubic filter', () => {
+    const quality = { decalsUseMipmaps: false, usesLightmapBicubicFilter: false };
+    const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
+    expect(packed & (DECAL_USE_MIPMAPS | USE_LIGHTMAP_BICUBIC_FILTER)).toBe(0);
   });
 });
 

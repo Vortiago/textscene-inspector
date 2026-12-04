@@ -6,10 +6,15 @@
 
 import * as THREE from 'three';
 import { basisOrthonormalized } from '../../godot/math/basis.js';
-import { distanceFade } from '../../godot/rendering/distanceFade.js';
 import { sRGBToLinearRGB } from '../../utils/colorSpace.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';
-import type { DecalProperties } from '../../nodes/3d/decal/types.js';
+import {
+  decalExtents,
+  DecalOrder,
+  hasDrawnMap,
+  type DecalLook,
+  type DecalSource,
+} from '../../shaders/spatial/decals.js';
 import { RowBuffer } from '../rowTexture/packedRows.js';
 import { DECAL_MAPS, DECAL_TEXEL, RECT_TEXEL, type DecalMap } from './decalRowLayout.js';
 import {
@@ -20,36 +25,11 @@ import {
   setTexel,
 } from '../sceneRows/sceneRowTexels.js';
 
-/** What a decal reads of its node. */
-export type DecalLook = Pick<
-  DecalProperties,
-  | 'size'
-  | 'modulate'
-  | 'albedo_mix'
-  | 'emission_energy'
-  | 'normal_fade'
-  | 'upper_fade'
-  | 'lower_fade'
-  | 'cull_mask'
-  | 'distance_fade_enabled'
-  | 'distance_fade_begin'
-  | 'distance_fade_length'
-  | 'sorting_offset'
->;
+export type { DecalLook };
+export { MAX_DECALS } from '../../shaders/spatial/decals.js';
 
 /** What the shader reads of one decal. */
-export interface DrawnDecal {
-  matrixWorld: THREE.Matrix4;
-  look: DecalLook;
-  /** Where the atlas holds the decal's texture for `map`, null for a map the decal lacks. */
-  mapRect(map: DecalMap): AtlasRect | null;
-}
-
-/** Godot's `max_decals` (`texture_storage.h:348`): the decals past it draw nothing. */
-export const MAX_DECALS = 512;
-
-/** `Decal::set_size` floors each component here (`decal.cpp:33-36`). */
-const MIN_SIZE = 0.001;
+export type DrawnDecal = DecalSource;
 
 /** The box `[0, 1]` in x and z and `[-1, 1]` in y, as `uv_xform` maps it (`texture_storage.cpp:3319-3321`). */
 const UV_TRANSFORM = new THREE.Matrix4().set(2, 0, 0, -1, 0, 1, 0, 0, 0, 0, 2, -1, 0, 0, 0, 1);
@@ -58,8 +38,7 @@ const UV_TRANSFORM = new THREE.Matrix4().set(2, 0, 0, -1, 0, 1, 0, 0, 0, 0, 2, -
 const viewInverse = new THREE.Matrix4();
 const toDecal = new THREE.Matrix4();
 const boxScale = new THREE.Matrix4();
-const decalOrigin = new THREE.Vector3();
-const cameraOrigin = new THREE.Vector3();
+const extents = new THREE.Vector3();
 const normal = new THREE.Vector3();
 /** The atlas rectangle of each map of the decal being packed, set by `readRects`. */
 const rects: Record<DecalMap, AtlasRect | null> = { albedo: null, normal: null, orm: null, emission: null };
@@ -69,78 +48,33 @@ const rects: Record<DecalMap, AtlasRect | null> = { albedo: null, normal: null, 
  * halves, as a float holds 24 bits exactly.
  */
 export class DecalRows extends RowBuffer {
-  /** The decals the distance fade keeps, with their distance and sort key, each by one index. Cleared by `pack`. */
-  private readonly candidates: DrawnDecal[] = [];
-  private readonly distances: number[] = [];
-  private readonly depths: number[] = [];
-  /** The candidates' indices, sorted by depth. Indices, so a pack allocates no entry for each decal. */
-  private readonly order: number[] = [];
-  private readonly byDepth = (a: number, b: number): number => this.depths[a]! - this.depths[b]!;
+  private readonly order = new DecalOrder<DrawnDecal>();
 
   constructor() {
     super(SCENE_ROW_TEXELS * 4);
   }
 
   /**
-   * Packs the first `MAX_DECALS` of `decals` that the distance fade keeps, for a render from
-   * `cameraWorld`, nearest first. They arrive in tree order, which a decal at one distance keeps, as
-   * `Array.prototype.sort` is stable. Answers whether any row changed.
+   * Packs the decals `DecalOrder` keeps for a render from `cameraWorld`. A decal with neither an
+   * albedo nor an emission texture takes a place in Godot and draws nothing, so it gets no row here.
+   * Answers whether any row changed.
    */
   pack(decals: readonly DrawnDecal[], cameraWorld: THREE.Matrix4): boolean {
     this.begin();
     viewInverse.copy(cameraWorld).invert();
-    cameraOrigin.setFromMatrixPosition(cameraWorld);
-    this.candidates.length = this.distances.length = this.depths.length = this.order.length = 0;
-    for (const decal of decals) {
-      if (this.candidates.length === MAX_DECALS) break;
-      const distance = cameraOrigin.distanceTo(decalOrigin.setFromMatrixPosition(decal.matrixWorld));
-      if (isPastFade(decal.look, distance) || isFlat(decal)) continue;
-      this.order.push(this.candidates.length);
-      this.candidates.push(decal);
-      this.distances.push(distance);
-      this.depths.push(distance - decal.look.sorting_offset);
-    }
-    this.order.sort(this.byDepth);
-    for (const index of this.order) {
-      const decal = this.candidates[index]!;
+    this.order.sort(decals, cameraWorld);
+    for (const index of this.order.order) {
+      const decal = this.order.decal(index);
+      if (!hasDrawnMap(decal)) continue;
       readRects(decal);
-      if (drawsNothing()) continue;
-      this.append(decalTexels(decal, fadeAt(decal.look, this.distances[index]!)));
+      this.append(decalTexels(decal, this.order.fade(index)));
     }
-    this.candidates.length = 0;
     return this.finish();
   }
 }
 
-/** Whether the node's scale has collapsed the box, whose matrix then has no inverse to project through. */
-function isFlat({ matrixWorld }: DrawnDecal): boolean {
-  return matrixWorld.determinant() === 0;
-}
-
 function readRects(decal: DrawnDecal): void {
   for (const map of DECAL_MAPS) rects[map] = decal.mapRect(map);
-}
-
-/**
- * Whether the decal in `rects` has neither an albedo nor an emission texture. Godot counts it among
- * the 512 and leaves its row unwritten (`texture_storage.cpp:3353-3356,3420`), so it takes a place
- * and draws nothing. A normal or an ORM map without an albedo changes nothing
- * (`scene_forward_clustered.glsl:1612,1627`), so it keeps the decal out as well.
- */
-function drawsNothing(): boolean {
-  return rects.albedo === null && rects.emission === null;
-}
-
-/** Whether `distance` lies past the end of the decal's fade, where Godot leaves the decal out. */
-function isPastFade(look: DecalLook, distance: number): boolean {
-  return look.distance_fade_enabled && distance > look.distance_fade_begin + look.distance_fade_length;
-}
-
-/** The factor the decal's distance fade multiplies its alpha by: 1 with the fade off. */
-function fadeAt(look: DecalLook, distance: number): number {
-  return look.distance_fade_enabled
-    ? distanceFade(look.distance_fade_begin, look.distance_fade_length, distance)
-    : 1;
 }
 
 /** The texels of the decal being packed, overwritten by each `decalTexels`. */
@@ -195,7 +129,6 @@ function setNormalBasis({ matrixWorld }: DrawnDecal): void {
 
 /** The view-space point to box coordinate matrix (`texture_storage.cpp:3367-3372`). */
 function toDecalMatrix({ matrixWorld, look }: DrawnDecal): THREE.Matrix4 {
-  const { x, y, z } = look.size;
-  boxScale.makeScale(Math.max(x, MIN_SIZE) / 2, Math.max(y, MIN_SIZE) / 2, Math.max(z, MIN_SIZE) / 2);
+  boxScale.makeScale(...decalExtents(look, extents).toArray());
   return toDecal.copy(viewInverse).multiply(matrixWorld).multiply(boxScale).multiply(UV_TRANSFORM).invert();
 }

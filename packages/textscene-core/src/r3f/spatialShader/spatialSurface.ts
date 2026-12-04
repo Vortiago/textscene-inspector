@@ -47,6 +47,8 @@ import { unboundDirectionalShadowColour } from '../../shaders/spatial/directiona
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
+import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
+import { sceneShownDecals } from '../decal/useSceneDecals.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { surfaceShaderOf } from './surfaceShader.js';
@@ -62,13 +64,14 @@ export type SpatialSurface =
 /** The options of a transpile, and the project settings each draw's scene reads. */
 export interface SurfaceOptions extends SpatialOptions {
   readonly roughnessLimiter: RoughnessLimiter;
+  readonly quality: ShaderQuality;
 }
 
 /** The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera. */
 export function spatialSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
-  { roughnessLimiter, ...options }: SurfaceOptions
+  { roughnessLimiter, quality, ...options }: SurfaceOptions
 ): SpatialSurface {
   const compile = compileSpatial(shader.code, {
     ...options,
@@ -90,6 +93,7 @@ export function spatialSurfaceOf(
       drawsDirectionalSoftShadows: drawsSoftShadows,
       directionalLights: renderedSuns(),
       sky: sceneSkyLight(),
+      quality,
     });
   spatial.material.onBeforeProgram = specialise;
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
@@ -164,6 +168,7 @@ function sceneOf(
     roughnessLimiter,
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
+    decals: sceneShownDecals(scene),
   };
 }
 

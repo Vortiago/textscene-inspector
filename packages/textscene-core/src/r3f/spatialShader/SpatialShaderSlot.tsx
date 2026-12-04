@@ -1,6 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import { projectRoughnessLimiter } from '../../parser/projectSettingsParser';
+import {
+  projectDecalFilter,
+  projectRoughnessLimiter,
+  projectUsesLightmapBicubicFilter,
+} from '../../parser/projectSettingsParser';
+import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { memoisedImport } from '../../resources/memoisedImport';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import type { MaterialAttach } from '../materials/swappedMaterials';
@@ -40,6 +45,13 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
   const roughnessLimiter = useMemo(() => projectRoughnessLimiter(settings), [settings]);
+  const quality = useMemo(
+    () => ({
+      decalsUseMipmaps: godotTextureFilterState(projectDecalFilter(settings)).generateMipmaps,
+      usesLightmapBicubicFilter: projectUsesLightmapBicubicFilter(settings),
+    }),
+    [settings]
+  );
   const surface = useMemo(
     () =>
       translator &&
@@ -48,8 +60,9 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         ...translator.options,
         sampling: translator.sampling,
         roughnessLimiter,
+        quality,
       }),
-    [translator, gl, shader, roughnessLimiter]
+    [translator, gl, shader, roughnessLimiter, quality]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

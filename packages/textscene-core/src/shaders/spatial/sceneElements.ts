@@ -6,7 +6,8 @@ import { placeholderOf } from '../template/placeholderTextures.js';
 import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
 import { buildCluster, ClusterElement, type Cluster, type ClusterBox } from './cluster/cluster.js';
-import { reflectionWords, type ReflectionProbes } from './reflectionProbes.js';
+import { DecalBuffer, type ShownDecals } from './decals.js';
+import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
 import type { SpatialFrame } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -49,11 +50,13 @@ interface ElementKey {
   width: number;
   height: number;
   reflectionProbes: ReflectionProbes | undefined;
+  decals: ShownDecals | undefined;
 }
 
 /** The cluster and the rows of the elements one render shows. */
 class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
+  private readonly decals = new DecalBuffer();
   cluster: Cluster;
   private readonly key: ElementKey = {
     view: new Float32Array(16),
@@ -61,6 +64,7 @@ class ElementFrame {
     width: 0,
     height: 0,
     reflectionProbes: undefined,
+    decals: undefined,
   };
 
   constructor() {
@@ -72,40 +76,56 @@ class ElementFrame {
   update(frame: SpatialFrame): void {
     if (this.holds(frame)) return;
     const { camera, reflectionProbes } = frame;
-    const boxes: ClusterBox[] = (reflectionProbes?.probes ?? []).map((probe) => ({
-      type: ClusterElement.REFLECTION_PROBE,
-      transform: probe.transform,
-      halfSize: probe.size.clone().multiplyScalar(0.5),
-    }));
-    this.cluster = buildCluster(frame, boxes);
-    this.rows.write('cluster_buffer', this.cluster.words);
+    const decalsChanged = this.decals.pack(frame.decals?.sources ?? [], camera.matrixWorld);
+    const isSameView = this.holdsView(frame) && this.key.reflectionProbes === reflectionProbes;
+    this.remember(frame);
+    if (isSameView && !decalsChanged) return;
     const probes = reflectionProbes?.probes ?? [];
+    this.cluster = buildCluster(frame, [...probes.map(probeBox), ...this.decals.boxes]);
+    this.rows.write('cluster_buffer', this.cluster.words);
     this.rows.write(
       'reflections',
       reflectionWords(probes, camera.matrixWorld, reflectionProbes?.renderExposure ?? null)
     );
-    this.remember(frame);
+    this.rows.write('decals', this.decals.words);
   }
 
-  private holds({ camera, width, height, reflectionProbes }: SpatialFrame): boolean {
+  /** Whether the rows were built for this render: each render shows a new set of decals. */
+  private holds(frame: SpatialFrame): boolean {
+    return (
+      this.key.decals === frame.decals &&
+      this.key.reflectionProbes === frame.reflectionProbes &&
+      this.holdsView(frame)
+    );
+  }
+
+  private holdsView({ camera, width, height }: SpatialFrame): boolean {
     const { key } = this;
     return (
       key.width === width &&
       key.height === height &&
-      key.reflectionProbes === reflectionProbes &&
       sameElements(key.view, camera.matrixWorld.elements) &&
       sameElements(key.projection, camera.projectionMatrix.elements)
     );
   }
 
-  private remember({ camera, width, height, reflectionProbes }: SpatialFrame): void {
+  private remember({ camera, width, height, reflectionProbes, decals }: SpatialFrame): void {
     const { key } = this;
     key.view.set(camera.matrixWorld.elements);
     key.projection.set(camera.projectionMatrix.elements);
     key.width = width;
     key.height = height;
     key.reflectionProbes = reflectionProbes;
+    key.decals = decals;
   }
+}
+
+function probeBox(probe: ReflectionProbe): ClusterBox {
+  return {
+    type: ClusterElement.REFLECTION_PROBE,
+    transform: probe.transform,
+    halfSize: probe.size.clone().multiplyScalar(0.5),
+  };
 }
 
 function sameElements(held: Float32Array, elements: readonly number[]): boolean {
@@ -123,6 +143,7 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFram
   elementFrame.rows.show(spatial.buffers);
   writeBindings(CLUSTER_BINDINGS, spatial.uniforms, elementFrame.cluster);
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
+  bindDecalAtlases(spatial.textures, frame.decals);
 }
 
 export const REFLECTION_ATLAS = 'reflection_atlas';
@@ -138,4 +159,14 @@ export function reflectionAtlasNode(): TextureNode {
 function bindReflectionAtlas(textures: ReadonlyMap<string, TextureNode>, probes?: ReflectionProbes): void {
   const node = textures.get(REFLECTION_ATLAS);
   if (node) node.value = probes?.atlas ?? NO_ATLAS();
+}
+
+const NO_DECAL_ATLAS = (): THREE.Texture => placeholderOf('texture2D');
+
+/** Binds both views of the decal atlas, or placeholders for a render with no decals. */
+function bindDecalAtlases(textures: ReadonlyMap<string, TextureNode>, decals?: ShownDecals): void {
+  const linear = textures.get('decal_atlas');
+  if (linear) linear.value = decals?.linearAtlas ?? NO_DECAL_ATLAS();
+  const srgb = textures.get('decal_atlas_srgb');
+  if (srgb) srgb.value = decals?.atlas ?? NO_DECAL_ATLAS();
 }
