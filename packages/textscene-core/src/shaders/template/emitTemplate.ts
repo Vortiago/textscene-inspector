@@ -356,7 +356,7 @@ function textureNode(declared: string, name: string): TextureNode {
   if (type === 'texture2DArray') return texture(placeholderOf(type)) as TextureNode;
   if (type === 'textureCube')
     return cubeTexture(placeholderOf(type) as THREE.CubeTexture) as unknown as TextureNode;
-  // A following node: a bound copy takes its source's new pixels before each draw.
+  // A following node: a bound copy takes its source's new pixels before the first draw of each render.
   if (type === 'texture2D' || type === 'utexture2D') return samplerNodeOf('flat', placeholderOf(type));
   throw new Error(`expected a texture type the emitter has a node for, got ${declared} ${name}`);
 }

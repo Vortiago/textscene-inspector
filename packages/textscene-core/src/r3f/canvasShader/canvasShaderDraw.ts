@@ -466,16 +466,21 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
   if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
 }
 
-/** The item frame its hooks share, one canvas lookup a draw: three counts a render for each draw. */
-const itemFrameOf = perObject(
-  ({ frameId, object, camera }: NodeFrame): CanvasItemFrame => ({
-    frameId,
-    object: object!,
-    camera: camera!,
-    canvas: canvasFrameOf(object!),
-  }),
-  { stamp: (frame) => frame.renderId }
-);
+/** Keyed on the drawn object, not the renderer's long-lived frame, so a closed scene can be collected. */
+// eslint-disable-next-line no-restricted-syntax -- perObject's stamp reads the key, and the draw's render id is on the frame.
+const itemFramesOf = new WeakMap<
+  THREE.Object3D,
+  { readonly renderId: number; readonly drawn: CanvasItemFrame }
+>();
+
+/** The item frame the hooks of one draw share, with one canvas lookup: three counts a render a draw. */
+function itemFrameOf({ frameId, renderId, object, camera }: NodeFrame): CanvasItemFrame {
+  const held = itemFramesOf.get(object!);
+  if (held?.renderId === renderId) return held.drawn;
+  const drawn = { frameId, object: object!, camera: camera!, canvas: canvasFrameOf(object!) };
+  itemFramesOf.set(object!, { renderId, drawn });
+  return drawn;
+}
 
 /** Each draw's lighting, which the light rows writer that `lightDraw` hooks once reads before each draw. */
 const lightingOf = perObject((_draw: CanvasDraw) => ({
