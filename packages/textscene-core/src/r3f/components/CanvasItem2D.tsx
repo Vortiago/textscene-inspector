@@ -67,7 +67,7 @@ export interface CanvasItem2DProps {
   canvasTexture?: CanvasItemTexture;
   /** What a canvas_item shader draws in place of `body`, asked only while one is in force. Null: the body. */
   shadedCommands?: (() => CanvasItemCommands | null) | null;
-  /** Whether `body` draws any pixels, true when omitted. A body that draws none declares no light read. */
+  /** Whether `body` draws lit pixels, true when omitted. False declares no light read, as for a gizmo. */
   isDrawn?: boolean;
   /**
    * Draws what this node holds that reads no light as its own pixels: a TileMapLayer's rendering

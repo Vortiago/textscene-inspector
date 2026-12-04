@@ -28,6 +28,7 @@ export function CollisionShape2D({ node, children }: NodeComponentProps) {
     <CanvasItem2D
       node={node}
       props={properties}
+      isDrawn={false}
       body={() => (showCollisions && parts.length > 0 ? <ShapeGizmo2D parts={parts} /> : null)}
     >
       {children}

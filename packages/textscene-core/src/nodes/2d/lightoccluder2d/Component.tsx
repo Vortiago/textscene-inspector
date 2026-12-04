@@ -55,6 +55,7 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
     <CanvasItem2D
       node={node}
       props={properties}
+      isDrawn={false}
       body={() => (
         <>
           {/* Empty anchor: carries no geometry, only the occluder's world matrix. */}
