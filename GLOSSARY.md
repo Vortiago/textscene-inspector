@@ -131,7 +131,7 @@ The canvas `light_array` is one.
 
 **Global uniform buffer** (`GlobalShaderUniforms`, `shaders/uniforms/globalShaderUniforms.ts`):
 Godot's one buffer of `vec4` slots that every translated shader reads as `global_shader_uniforms`: the project's `buffer_size` slots (65536 by default) in an RGBA32UI texture.
-Each renderer holds a texture of its own, as Godot gives each RenderingDevice its buffer.
+Each WebGL context holds a buffer of its own, sized by the project it draws, as Godot gives each RenderingDevice its buffer.
 A write marks its row of 1024 slots dirty. The next draw in each renderer uploads only the dirty rows, or the whole buffer when a quarter of the rows are dirty.
 
 **Instance uniforms** (`InstanceUniforms`, `shaders/uniforms/instanceUniforms.ts`):

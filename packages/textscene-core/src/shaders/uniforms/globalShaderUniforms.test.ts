@@ -1,47 +1,56 @@
 import { describe, expect, it } from 'vitest';
 import {
-  bindGlobalShaderUniforms,
   GlobalShaderUniforms,
-  globalShaderUniforms,
+  globalShaderUniformsFor,
   globalShaderUniformsOf,
 } from './globalShaderUniforms.js';
 
-describe('globalShaderUniforms', () => {
-  it("makes the buffer at a project's size", () => {
-    expect(globalShaderUniforms(8192).bufferSize).toBe(8192);
-  });
+const newContext = () => ({}) as WebGL2RenderingContext;
 
-  it.each([16, 5000])('makes a buffer of %i slots, which fills part of its last row', (bufferSize) => {
-    expect(globalShaderUniforms(bufferSize).uploaded({}).image.height).toBe(Math.ceil(bufferSize / 1024));
+describe('globalShaderUniformsFor', () => {
+  it("makes the context's buffer at its project's size", () => {
+    expect(globalShaderUniformsFor(newContext(), 8192).bufferSize).toBe(8192);
   });
 
   it('keeps the buffer while the size holds', () => {
-    const buffer = globalShaderUniforms(4096);
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, 4096);
 
-    expect(globalShaderUniforms(4096)).toBe(buffer);
+    expect(globalShaderUniformsFor(context, 4096)).toBe(buffer);
   });
 
-  it("keeps one project's buffer while a project of another size draws", () => {
-    const first = globalShaderUniforms(4096);
-    globalShaderUniforms(8192);
-
-    expect(globalShaderUniforms(4096)).toBe(first);
+  it('gives each context a buffer of its own, as Godot gives each device its own', () => {
+    expect(globalShaderUniformsFor(newContext(), 4096)).not.toBe(globalShaderUniformsFor(newContext(), 4096));
   });
 
-  it('gives a WebGL context the buffer of the project it draws', () => {
-    const context = {} as WebGL2RenderingContext;
-    bindGlobalShaderUniforms(context, globalShaderUniforms(8192));
-    globalShaderUniforms(4096);
+  it("remakes a context's buffer when its project's size changes", () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, 4096);
 
-    expect(globalShaderUniformsOf(context).bufferSize).toBe(8192);
+    expect(globalShaderUniformsFor(context, 8192).bufferSize).toBe(8192);
+  });
+});
+
+describe('globalShaderUniformsOf', () => {
+  it('gives a context the buffer of the project it draws', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, 8192);
+
+    expect(globalShaderUniformsOf(context)).toBe(buffer);
   });
 
-  it('gives a context that drew no instance uniforms the default buffer (edge case)', () => {
-    expect(globalShaderUniformsOf({} as WebGL2RenderingContext).bufferSize).toBe(65536);
+  it('gives a context that drew no instance uniforms an empty buffer of the default size (edge case)', () => {
+    expect(globalShaderUniformsOf(newContext()).bufferSize).toBe(65536);
+  });
+});
+
+describe('GlobalShaderUniforms', () => {
+  it.each([16, 5000])('makes a buffer of %i slots, which fills part of its last row', (bufferSize) => {
+    expect(new GlobalShaderUniforms(bufferSize).uploaded({}).image.height).toBe(Math.ceil(bufferSize / 1024));
   });
 
   it('gives no slots past the end of a full buffer', () => {
-    const buffer = globalShaderUniforms(4096);
+    const buffer = new GlobalShaderUniforms(4096);
     while (buffer.allocate(16) >= 0);
 
     expect(buffer.allocate(16)).toBe(-1);

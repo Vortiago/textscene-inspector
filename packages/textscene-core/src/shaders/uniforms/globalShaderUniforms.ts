@@ -144,33 +144,49 @@ class DeviceBuffer {
   }
 }
 
-/** Written only by `globalShaderUniforms`: one buffer per project size, as each project is its own Godot. */
-const storages = new Map<number, GlobalShaderUniforms>();
-
-/** Written only by `bindGlobalShaderUniforms`: the buffer of the project each WebGL context draws. */
-// eslint-disable-next-line no-restricted-syntax -- a binding a shader slot writes, not a value built from its key
+/** Written only by `globalShaderUniformsFor`: each WebGL context's buffer, as Godot gives each device one. */
+// eslint-disable-next-line no-restricted-syntax -- remade when the project's size changes, not built once per key
 const contextStorages = new WeakMap<WebGL2RenderingContext, GlobalShaderUniforms>();
 
-/** The buffer of `bufferSize` slots that every instance and global uniform of a project shares. */
-export function globalShaderUniforms(bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE): GlobalShaderUniforms {
-  let storage = storages.get(bufferSize);
-  if (!storage) storages.set(bufferSize, (storage = new GlobalShaderUniforms(bufferSize)));
+/** Written by `globalShaderUniformsFor`, cleared by the release: the bound buffers it frees. */
+const releasedStorages = new Set<GlobalShaderUniforms>();
+
+/** Written only by `globalShaderUniformsOf`: the empty buffer a context reads before a project binds one. */
+let unboundStorage: GlobalShaderUniforms | null = null;
+
+/** The buffer of `bufferSize` slots that every instance and global uniform drawn on `context` shares. */
+export function globalShaderUniformsFor(
+  context: WebGL2RenderingContext,
+  bufferSize: number
+): GlobalShaderUniforms {
+  let storage = contextStorages.get(context);
+  if (storage?.bufferSize !== bufferSize) {
+    if (storage) retire(storage);
+    storage = new GlobalShaderUniforms(bufferSize);
+    contextStorages.set(context, storage);
+  }
+  releasedStorages.add(storage);
   return storage;
 }
 
-/** Makes `storage` the buffer each draw on `context` reads, as Godot gives each device its buffer. */
-export function bindGlobalShaderUniforms(
-  context: WebGL2RenderingContext,
-  storage: GlobalShaderUniforms
-): void {
-  contextStorages.set(context, storage);
+function retire(storage: GlobalShaderUniforms): void {
+  releasedStorages.delete(storage);
+  storage.dispose();
 }
 
-/** The buffer the draws on `context` read: its project's, or the default size before any is bound. */
-export const globalShaderUniformsOf = (context: WebGL2RenderingContext): GlobalShaderUniforms =>
-  contextStorages.get(context) ?? globalShaderUniforms();
+/** The buffer the draws on `context` read: its project's, or an empty one before any project binds one. */
+export function globalShaderUniformsOf(context: WebGL2RenderingContext): GlobalShaderUniforms {
+  return (
+    contextStorages.get(context) ??
+    (unboundStorage ??= new GlobalShaderUniforms(DEFAULT_GLOBAL_SHADER_BUFFER_SIZE))
+  );
+}
 
-/** Frees the textures of every buffer, so no buffer leaves a texture held. */
+/** Frees the textures of every buffer and forgets the bound ones, as each canvas unmounts. */
 export const GLOBAL_SHADER_UNIFORMS_RELEASE = {
-  dispose: () => storages.forEach((storage) => storage.dispose()),
+  dispose: () => {
+    releasedStorages.forEach((storage) => storage.dispose());
+    releasedStorages.clear();
+    unboundStorage?.dispose();
+  },
 };

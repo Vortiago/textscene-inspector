@@ -1,8 +1,7 @@
 import type { UniformNode } from '../language/shaderTree.js';
 import { parameterVariants } from './materialParameters.js';
 import {
-  bindGlobalShaderUniforms,
-  globalShaderUniforms,
+  globalShaderUniformsFor,
   type GlobalShaderUniforms,
   type InstanceUpdate,
 } from './globalShaderUniforms.js';
@@ -27,7 +26,7 @@ export class NodeInstanceUniforms implements InstanceUpdate {
   /** Written only by `setValues`: the node's values, without a NIL, which resets a name to its default. */
   private values: ReadonlyMap<string, Variant> = new Map();
 
-  constructor(private readonly storage: GlobalShaderUniforms = globalShaderUniforms()) {
+  constructor(private readonly storage: GlobalShaderUniforms) {
     this.uniforms = new InstanceUniforms(storage);
   }
 
@@ -71,10 +70,8 @@ export function nodeInstanceUniformsOf(
   node: NodeInstanceValues,
   context: WebGL2RenderingContext
 ): NodeInstanceUniforms {
-  const storage = globalShaderUniforms(node.bufferSize);
-  bindGlobalShaderUniforms(context, storage);
   if (node.uniforms) return node.uniforms;
-  node.uniforms = new NodeInstanceUniforms(storage);
+  node.uniforms = new NodeInstanceUniforms(globalShaderUniformsFor(context, node.bufferSize));
   node.uniforms.setValues(node.values);
   return node.uniforms;
 }

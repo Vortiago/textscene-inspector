@@ -6,7 +6,8 @@ import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
 import { CanvasItemInstanceValues } from '../instanceUniforms/canvasInstanceValues';
-import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
+import { globalShaderUniformsOf } from '../../shaders/uniforms/globalShaderUniforms';
+import { useThree } from '@react-three/fiber';
 import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
 
 const nodesHandler = vi.hoisted(() => ({ state: 'ready' as 'ready' | 'loading' }));
@@ -134,15 +135,23 @@ describe('CanvasShaderSlot', () => {
       return renderer;
     }
 
+    /** Hands out the test canvas's WebGL context, whose buffer the slots allocate in. */
+    function ContextProbe({ into }: { into: { current: WebGL2RenderingContext | null } }) {
+      into.current = useThree((state) => state.gl).getContext() as WebGL2RenderingContext;
+      return null;
+    }
+
     it("writes the item's slots of the global buffer in its record, holding the item's value", async () => {
+      const context = { current: null as WebGL2RenderingContext | null };
       const renderer = await drawnSlot(
         <CanvasItemInstanceValues values={{ strength: '0.25' }}>
+          <ContextProbe into={context} />
           {slotOf(shaderOf(TINTED))}
         </CanvasItemInstanceValues>
       );
-      const location = instanceUniformsWord(renderer);
+      const words = globalShaderUniformsOf(context.current!).words;
 
-      expect(new Float32Array(globalShaderUniforms().words.buffer, location * 16, 1)[0]).toBe(0.25);
+      expect(new Float32Array(words.buffer, instanceUniformsWord(renderer) * 16, 1)[0]).toBe(0.25);
     });
 
     it("shares one canvas item's slots between its shader draws, as Godot gives an item one allocation", async () => {
