@@ -3,6 +3,8 @@
  * the three scene back, so a test reads where the tracks moved the nodes.
  */
 
+import { Fragment } from 'react';
+import { AnimationDriverProvider } from '../contexts/AnimationDriverContext';
 import { afterEach } from 'vitest';
 import type * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -68,29 +70,36 @@ export const PLAYER_BODY = 'libraries/ = SubResource("Lib")';
 export async function mountWithPlayer(
   tscn: string,
   playerPath: string,
-  { workspace = '3d', seed }: { workspace?: '2d' | '3d'; seed?: (fake: FakeResourceLoader) => void } = {}
+  {
+    workspace = '3d',
+    seed,
+    withTree = false,
+  }: { workspace?: '2d' | '3d'; seed?: (fake: FakeResourceLoader) => void; withTree?: boolean } = {}
 ) {
   const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
   seed?.(fake);
+  const Drivers = withTree ? AnimationDriverProvider : Fragment;
   const renderer = await ReactThreeTestRenderer.create(
     <AnimationTransportProvider>
-      <AnimatedValueProvider>
-        <AnimatedBonePosesProvider>
-          <DispatchedScene
-            sceneGraph={createSceneGraphFromTscnScene(parsed)}
-            loader={fake.loader}
-            workspace={workspace}
-            selectedPath={playerPath}
-            around={(nodes) => (
-              <>
-                <Capture />
-                {nodes}
-              </>
-            )}
-          />
-        </AnimatedBonePosesProvider>
-      </AnimatedValueProvider>
+      <Drivers>
+        <AnimatedValueProvider>
+          <AnimatedBonePosesProvider>
+            <DispatchedScene
+              sceneGraph={createSceneGraphFromTscnScene(parsed)}
+              loader={fake.loader}
+              workspace={workspace}
+              selectedPath={playerPath}
+              around={(nodes) => (
+                <>
+                  <Capture />
+                  {nodes}
+                </>
+              )}
+            />
+          </AnimatedBonePosesProvider>
+        </AnimatedValueProvider>
+      </Drivers>
     </AnimationTransportProvider>
   );
   mounted.push(renderer);

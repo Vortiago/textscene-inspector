@@ -10,6 +10,7 @@ import type { TscnNode } from '../parser/types.js';
 import type { TileSetModel } from '../resources/tileset/types.js';
 import { ySortRows } from '../resources/tileset/tileYSort.js';
 import { drawableCells } from '../resources/tileset/drawableCell.js';
+import { LiftedPath2DCurve } from '../nodes/2d/path2d/LiftedCurve.js';
 import {
   collectSortRootRows,
   collectYSortedItems,
@@ -38,7 +39,7 @@ import { canvasPaintPass, type CanvasItemPaint } from './canvasItemPass/canvasIt
 import type { ExtraSortItem, LiveSortY } from './canvasItemPass/ySort.js';
 import type { Vector2 } from '../godot/math/vector.js';
 import { useLiveScenePassSelection } from './liveScenePass.js';
-import { joinPath } from '../utils/nodePath.js';
+import { joinPath, parentPathOf } from '../utils/nodePath.js';
 import { sameData } from '../utils/sameData.js';
 import { TRANSFORM2D_IDENTITY, transform2DXform } from '../godot/math/transform2d.js';
 // Sorted children go back through the one dispatcher, so instances, selection,
@@ -330,10 +331,19 @@ function inCollectionRuns(
 function NodeItem({ entry: { item, frame }, basePath }: { entry: FramedItem; basePath: string }) {
   const node = item.node!;
   const path = liftedPath(basePath, item.liftedPast, node.name);
+  const parent = item.liftedPast.at(-1);
+  const drawn = <DispatchedNode node={node} path={path} />;
+  const canFollow = node.type === 'PathFollow2D' || node.instance !== undefined;
   return (
     <PaintFrameProvider value={frame}>
       <LiftedAncestors liftedPast={item.liftedPast} basePath={basePath}>
-        <DispatchedNode node={node} path={path} />
+        {canFollow && parent?.type === 'Path2D' ? (
+          <LiftedPath2DCurve ancestors={item.liftedPast} path={parentPathOf(path)!}>
+            {drawn}
+          </LiftedPath2DCurve>
+        ) : (
+          drawn
+        )}
       </LiftedAncestors>
     </PaintFrameProvider>
   );

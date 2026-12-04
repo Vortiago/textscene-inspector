@@ -9,12 +9,7 @@ import * as THREE from 'three';
 import type { ReactNode, RefObject } from 'react';
 import type { Camera as FiberCamera } from '@react-three/fiber';
 import type { Camera3DProperties } from './types';
-import {
-  fitToAspect,
-  fittedAspect,
-  setLens,
-  type CameraLens,
-} from '../../../r3f/viewportRender/projectionFit';
+import { fitToAspect, fittedAspect, setLens } from '../../../r3f/viewportRender/projectionFit';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { transformFromNode3DProperties } from '../../../r3f/nodeTransform';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
@@ -22,17 +17,21 @@ import { Camera3DProjectionType } from '../../../godot/scene/camera3d';
 import { CameraGizmo } from './Gizmo';
 import { adjustCameraTransform } from './godotCameraTransform';
 import { usePublishCamera } from '../../../r3f/environment/worldExposure';
-import { useResolvedCameraAttributes } from '../../../r3f/environment/useResolvedCameraAttributes';
+import { useCameraLens, type SceneCameraLens } from './useCameraLens';
 import { useRegisterSceneCamera } from '../../../r3f/sceneCameras';
 import { useResolvedEnvironment } from '../worldenvironment/useResolvedEnvironment';
 
 const DEFAULT_ASPECT = 16 / 9;
+// A positive near plane and a nonzero depth range keep a degenerate lens drawable in three.
+const FALLBACK_NEAR = 0.001;
+const FALLBACK_DEPTH_RANGE = 0.1;
 
 export function Camera3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as Camera3DProperties;
   const tscnPath = useNodePath() ?? node.name;
+  const { lens, gizmoLens, attributes } = useCameraLens(properties);
   usePublishCamera(tscnPath, {
-    attributes: useResolvedCameraAttributes(properties.attributes),
+    attributes,
     environment: useResolvedEnvironment(properties.environment),
   });
   const { position, rotation, scale } = useMemo(
@@ -40,26 +39,8 @@ export function Camera3D({ node, children }: NodeComponentProps) {
     [properties]
   );
 
-  const safeNear = Math.max(0.001, properties.near);
-  const safeFar = Math.max(safeNear + 0.1, properties.far);
-  const lens = useMemo<CameraLens>(
-    () => ({
-      projection: properties.projection,
-      fov: properties.fov,
-      size: properties.size,
-      keepAspect: properties.keep_aspect,
-      frustumOffset: properties.frustum_offset,
-    }),
-    [
-      properties.projection,
-      properties.fov,
-      properties.size,
-      properties.keep_aspect,
-      properties.frustum_offset,
-    ]
-  );
   const CameraElement =
-    properties.projection === Camera3DProjectionType.ORTHOGONAL ? 'orthographicCamera' : 'perspectiveCamera';
+    lens.projection === Camera3DProjectionType.ORTHOGONAL ? 'orthographicCamera' : 'perspectiveCamera';
 
   // PROJECTION_FRUSTUM draws through a perspective camera with a view offset. A new three camera
   // class remounts, through the key, the tag and the lens fit with it.
@@ -76,12 +57,10 @@ export function Camera3D({ node, children }: NodeComponentProps) {
         rotation={rotation}
         scale={scale}
         lens={lens}
-        near={safeNear}
-        far={safeFar}
       >
         {children}
       </SceneCamera>
-      <CameraGizmo lens={lens} near={properties.near} position={position} rotation={rotation} scale={scale} />
+      <CameraGizmo lens={gizmoLens} position={position} rotation={rotation} scale={scale} />
     </>
   );
 }
@@ -124,9 +103,7 @@ interface SceneCameraProps {
   scale: [number, number, number];
   hOffset: number;
   vOffset: number;
-  lens: CameraLens;
-  near: number;
-  far: number;
+  lens: SceneCameraLens;
   children?: ReactNode;
 }
 
@@ -140,10 +117,16 @@ function SceneCamera({
   hOffset,
   vOffset,
   lens,
-  near,
-  far,
   children,
 }: SceneCameraProps) {
+  // Only set_frustum rejects a far plane before near (projection.cpp:260-275, 344-354, 367).
+  const orthogonal = lens.projection === Camera3DProjectionType.ORTHOGONAL;
+  const near = Number.isFinite(lens.near) && (orthogonal || lens.near > 0) ? lens.near : FALLBACK_NEAR;
+  const drawableFar =
+    Number.isFinite(lens.far) &&
+    (orthogonal || lens.far > 0) &&
+    (lens.projection === Camera3DProjectionType.FRUSTUM ? lens.far > near : lens.far !== near);
+  const far = drawableFar ? lens.far : near + FALLBACK_DEPTH_RANGE;
   const cameraRef = useRef<FiberCamera>(null);
   useRegisterSceneCamera(tscnPath, cameraRef);
   useGodotCameraTransform(cameraRef, hOffset, vOffset);
@@ -161,7 +144,7 @@ function SceneCamera({
     camera.manual = true;
     setLens(camera, lens);
     fitToAspect(camera, fittedAspect(camera) ?? DEFAULT_ASPECT);
-  }, [lens, near, far]);
+  }, [lens]);
   return (
     <CameraElement
       ref={cameraRef}

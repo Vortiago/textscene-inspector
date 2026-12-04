@@ -49,7 +49,7 @@ vi.mock('../preview/PreviewSun', () => ({ PreviewSun: () => <group name="Preview
 type Renderer = Awaited<ReturnType<typeof ReactThreeTestRenderer.create>>;
 
 function attributes(exposureMultiplier: number): CameraAttributesResolution {
-  return { status: 'resolved', attributes: { exposureMultiplier, autoExposure: null } };
+  return { status: 'resolved', attributes: { frustum: null, exposureMultiplier, autoExposure: null } };
 }
 
 function environment(name: string): EnvironmentResolution {
@@ -497,7 +497,7 @@ describe('the exposure of a world seen through a Camera3D', () => {
 const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1 };
 
 function withAutoExposure(autoExposure: AutoExposure | null): CameraAttributesResolution {
-  return { status: 'resolved', attributes: { exposureMultiplier: 1, autoExposure } };
+  return { status: 'resolved', attributes: { frustum: null, exposureMultiplier: 1, autoExposure } };
 }
 
 /** A shared viewport of a 2D canvas, which keeps the canvas's world drawn and captures its scene. */

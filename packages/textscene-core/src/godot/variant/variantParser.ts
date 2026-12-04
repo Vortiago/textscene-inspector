@@ -14,8 +14,14 @@ import {
   splitTopLevel,
   stringLiteralBodies,
   stringToFloat,
+  stringToDouble,
 } from '../string/string.js';
 import { boolLiteralAsNumber, scalarSlotValue } from './variantBool.js';
+import { Tokens } from './tokens.js';
+import { readVariant } from './strToVar.js';
+import { toFloat } from './variantCast.js';
+import { SECTION_READING } from './tagReader.js';
+import { VARIANT_TYPE } from './variantType.js';
 
 const WS = '\\s*';
 
@@ -169,11 +175,34 @@ export type NumberEntry = readonly [key: number | string, value: number];
 /** The text of a string literal, less the `&` or `@` sigil of a StringName. */
 const stringContent = (literal: string): string => literalText(literal.replace(/^@/, ''));
 
+/** @canonical The FLOAT argument a file's Variant passes to a setter (variant.h:380-396). */
+export function fileFloatArgument(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  const text = raw.trim();
+  const parsed = readVariant(text, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const { value } = parsed;
+  if (value.type === VARIANT_TYPE.INT || value.type === VARIANT_TYPE.FLOAT) {
+    if (!TSCN_FLOAT_RE.test(text)) return undefined;
+    // Named infinities and NaN reach the setter as their Variant values (variant_parser.cpp:701-706).
+    if (value.type === VARIANT_TYPE.FLOAT && /\d/.test(text)) return stringToDouble(text);
+  }
+  return toFloat(value, stringToDouble);
+}
+
+/** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */
+function stringLiteralToFloat(literal: string): number {
+  const token = new Tokens(literal).next();
+  return token.kind === 'string' ? stringToFloat(token.text) : 0;
+}
+
 /** `Variant::operator double` (`variant.h:380-396`): nil, bool, int, float and string convert, any other type is 0. */
 function variantAsDouble(raw: string): number {
   const text = raw.trim();
   if (isNilLiteral(text)) return 0;
-  if (JACKETED_STRING_RE.test(text)) return stringToFloat(stringContent(text));
+  if (JACKETED_STRING_RE.test(text)) {
+    return text.startsWith('"') ? stringLiteralToFloat(text) : stringToFloat(stringContent(text));
+  }
   return scalarSlotValue(text) ?? 0;
 }
 

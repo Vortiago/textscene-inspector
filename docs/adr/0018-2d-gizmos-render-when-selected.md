@@ -50,11 +50,11 @@ share it.
 
 Two behaviours are **not** gated, because they are real scene state rather than editor decoration:
 
-- **PathFollow child placement.** The follower positions its children along the parent curve at
-  `progress`/`progress_ratio` (with offsets and tangent orientation) whether or not anything is selected.
-  Path2D/Path3D therefore always provide their curve to descendants through `Path2DCurveContext` /
-  `Path3DCurveContext`, independent of selection. With no curve in scope, the follower falls back to its
-  authored transform.
+- **PathFollow child placement.** In a scene file, `progress` sets the distance along the curve in both dimensions.
+  In the preview, PathFollow2D uses the nearest ancestor Path2D curve and turns with its tangent when `rotates` is on.
+  [#2334](https://github.com/Vortiago/textscene-inspector/issues/2334) tracks the 2D direct-parent binding.
+  PathFollow3D uses only its direct Path3D parent. Its rotation mode and tilt set the frame for its offsets.
+  Both followers keep their authored transform without a usable curve. Selection does not affect placement.
 - The nodes always render a transform group that positions their children (the ADR-0008 guarantee).
 
 Rejected: a viewport toolbar toggle (the `showNavigation`/`showCollisions`/`showLabels` pattern). The
@@ -69,9 +69,8 @@ switch.
   reusing `Node3D`. They still position children identically (the transform-only guarantee holds). They
   also draw a selection-gated gizmo and, for PathFollow3D, follow the curve. The selection gate, not
   invisibility, answers the clutter concern of ADR-0008.
-- 3D follow orientation is an approximation. It aligns the model-front axis (−Z, or +Z with
-  `use_model_front`) to the curve tangent for any non-`NONE` `rotation_mode` (the Y/XY/XYZ/ORIENTED modes
-  are not distinguished) and ignores per-point curve tilt. That is sufficient for a static preview.
+- PathFollow3D samples the baked Curve3D frame. Each rotation mode selects its axes, and
+  `tilt_enabled` applies the curve tilt in each mode except NONE.
 - The headless visual-regression harness drives no selection, so no golden capture shows the marker
   crosses or path polylines. The PathFollow **child placement** is visible, so `unit-pathfollow2d.tscn`
   (and the 3D follow fixture) carry the visual coverage for curve following. Component tests that drive

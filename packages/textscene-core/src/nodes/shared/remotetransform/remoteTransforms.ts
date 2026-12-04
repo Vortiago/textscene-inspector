@@ -9,7 +9,7 @@
  */
 
 import type { BoneAttachment3DProperties } from '../../3d/skeleton/boneattachment3d/types.js';
-import { parentPathOf, relativeTo } from '../../../utils/nodePath.js';
+import { relativeTo } from '../../../utils/nodePath.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import type { LiveLink, LiveTree } from '../../../r3f/liveSceneTree.js';
 import { liveGlobalTransform3D, nodesOnTheWayTo } from '../../../r3f/liveGlobalTransform.js';
@@ -74,11 +74,12 @@ const NO_POSES: RelayPoses = { placed: new Map(), drawn: new Map() };
  */
 export function applyRemoteTransforms(
   tree: LiveTree,
-  solvedBones: () => NodePatches = () => NO_PATCHES
+  solvedBones: () => NodePatches = () => NO_PATCHES,
+  followers: NodePatches = NO_PATCHES
 ): RelayPoses {
   const { relays } = relayInventory(tree);
   if (relays.length === 0) return NO_POSES;
-  const run = relayRun(tree, solvedBones);
+  const run = relayRun(tree, solvedBones, undefined, followers);
   run.flush(run.entered, harnessFlushes(tree.ctx.project.physicsClock));
   return run.finish();
 }
@@ -90,10 +91,16 @@ export interface AttachmentListeners {
 }
 
 /** A single SceneTree transform list shared by relays, visual notifications and optional bone drivers. */
-export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachments?: AttachmentListeners) {
+export function relayRun(
+  tree: LiveTree,
+  solvedBones: () => NodePatches,
+  attachments?: AttachmentListeners,
+  followers: NodePatches = NO_PATCHES
+) {
   const { relays } = relayInventory(tree);
   const placed = attachments?.seats ?? new Map<string, NodePatch>();
-  const posed = layeredPatches({ get: (path) => solvedBones().get(path) }, placed);
+  const locals = followers.size ? layeredPatches(followers, placed) : placed;
+  const posed = layeredPatches({ get: (path) => solvedBones().get(path) }, locals);
   const listenerAt = new Map<string, ListEntry>();
   for (const relay of relays) if (relay.flags.useGlobal) listenerAt.set(relay.link.path, relay);
   for (const link of attachments?.drivers ?? []) listenerAt.set(link.path, { kind: 'driver', link });
@@ -144,11 +151,11 @@ export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachm
     entered: entered.map((entry) => entry.link.path),
     moved: (link: LiveLink) => moved(link, 'Node3D').map((entry) => entry.link.path),
     visualState: () => [...notified],
-    flush: flushIn(placed, placed, notified, targetWrites),
+    flush: flushIn(placed, locals, notified, targetWrites),
     finish(): RelayPoses {
       return {
         placed: targetWrites ? new Map([...targetWrites].map((path) => [path, placed.get(path)!])) : placed,
-        drawn: drawnTransformsOf(visuals, tree, placed, notified),
+        drawn: drawnTransformsOf(visuals, tree, locals, notified),
       };
     },
     route(initial: readonly string[]) {
@@ -184,9 +191,9 @@ export function relayRun(tree: LiveTree, solvedBones: () => NodePatches, attachm
       targets: ReadonlySet<string>,
       observers: ReadonlySet<string>
     ) {
-      const reads = layeredPatches(placed, active);
+      const reads = layeredPatches(locals, active);
       const observed = visuals.filter((entry) => observers.has(entry.link.path));
-      const fileDrawn = drawnTransformsOf(observed, tree, placed, notified);
+      const fileDrawn = drawnTransformsOf(observed, tree, locals, notified);
       const transformAt = (path: string) =>
         (reads.get(path)?.transform as Transform3D | undefined) ??
         (tree.at(path)!.step.node.properties as { transform?: Transform3D }).transform ??
@@ -267,15 +274,24 @@ export const liveRelayView = perObject((tree: LiveTree): RelayTreeView<LiveLink>
   },
 }));
 
-/** Every relay of `tree` that can move its target, in tree order. */
+/** The relays, direct path followers and bone attachments that can place nodes on entry. */
 export const relayInventory = perObject((tree: LiveTree) => {
   let hasDriver = false;
+  let hasAttachment = false;
   const view = liveRelayView(tree);
   const relays: Relay[] = [];
-  tree.fold<void, void>(undefined, (link, _, descend) => {
-    hasDriver ||=
-      link.step.node.type === 'BoneAttachment3D' &&
-      (link.step.node.properties as BoneAttachment3DProperties).overridePose;
+  let followers: Map<LiveLink, LiveLink[]> | undefined;
+  tree.fold<LiveLink | undefined, void>(undefined, (link, parent, descend) => {
+    if (link.step.node.type === 'PathFollow3D' && parent?.step.node.type === 'Path3D') {
+      followers ??= new Map();
+      const children = followers.get(parent);
+      if (children) children.push(link);
+      else followers.set(parent, [link]);
+    }
+    if (link.step.node.type === 'BoneAttachment3D') {
+      hasAttachment = true;
+      hasDriver ||= (link.step.node.properties as BoneAttachment3DProperties).overridePose;
+    }
     const relay = relayOf(view, link);
     if (relay) {
       const { target, relayClass, flags } = relay;
@@ -288,9 +304,9 @@ export const relayInventory = perObject((tree: LiveTree) => {
         flags,
       });
     }
-    descend();
+    descend(link);
   });
-  return { relays, hasDriver };
+  return { relays, hasDriver, hasAttachment, followers };
 });
 
 /**
@@ -361,11 +377,7 @@ function drawnTransformsOf(
   const nodePose = (link: LiveLink): Transform3D => liveGlobalTransform3D(tree, link.path, placed)!;
   const standAt = (link: LiveLink, global: Transform3D): void => {
     if (sameData(global, liveGlobalTransform3D(tree, link.path, drawnPoses))) return;
-    const local = localFromGlobal3D(
-      global,
-      parentPathOf(link.path),
-      nodesOnTheWayTo(tree, link.path, drawnPoses)
-    );
+    const local = localFromGlobal3D(global, link.path, nodesOnTheWayTo(tree, link.path, drawnPoses));
     drawn.set(link.path, { transform: local });
   };
   // Each pose is read after the nodes above it have moved, as a moved parent carries its children.

@@ -47,7 +47,7 @@ export const BoneAttachment3D = invisibleBase(function SeatedBoneAttachment({
   useEffect(() => {
     held.current = null;
     if (!seat) return;
-    return poses.subscribe(seat.skeletonPath, (pose) => {
+    return poses.subscribe(seat.posePath, (pose) => {
       held.current = pose;
       applyPose(pose);
     });

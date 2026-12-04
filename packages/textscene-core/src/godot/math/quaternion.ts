@@ -82,5 +82,6 @@ export function quaternionSlerp(from: Quaternion, to: Quaternion, weight: number
 
 /** `Quaternion::dot` (`quaternion.h`). */
 export function quaternionDot(a: Quaternion, b: Quaternion): number {
-  return f(f(f(a.x * b.x) + f(a.y * b.y)) + f(f(a.z * b.z) + f(a.w * b.w)));
+  const xy = f(f(a.x * b.x) + f(a.y * b.y));
+  return f(f(xy + f(a.z * b.z)) + f(a.w * b.w));
 }

@@ -9,15 +9,21 @@ import type { TscnNode } from '../../../parser/types';
 import { PathFollow3D } from './Component';
 import { parsePathFollow3D } from './parser';
 import { Path3DCurveProvider } from '../../../r3f/contexts/Path3DCurveContext';
-import { tessellateCurve3D, type Curve3DSampler } from '../../../resources/curves/curve3d';
+import { type Curve3DData } from '../../../resources/curves/curve3d';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { GizmoScene } from '../../../r3f/testing/GizmoScene';
 
 // Straight curve along +X, (0,0,0) → (10,0,0), length 10.
 const NO_HANDLE = { x: 0, y: 0, z: 0 };
-const STRAIGHT: Curve3DSampler = tessellateCurve3D([
-  { in: NO_HANDLE, out: NO_HANDLE, position: { x: 0, y: 0, z: 0 } },
-  { in: NO_HANDLE, out: NO_HANDLE, position: { x: 10, y: 0, z: 0 } },
-]);
+const STRAIGHT: Curve3DData = {
+  bakeInterval: 0.2,
+  tilts: [],
+  upVectorEnabled: true,
+  points: [
+    { in: NO_HANDLE, out: NO_HANDLE, position: { x: 0, y: 0, z: 0 } },
+    { in: NO_HANDLE, out: NO_HANDLE, position: { x: 10, y: 0, z: 0 } },
+  ],
+};
 
 function followNode(name = 'MyFollow', props: Record<string, string> = {}): TscnNode {
   return {
@@ -30,17 +36,23 @@ function followNode(name = 'MyFollow', props: Record<string, string> = {}): Tscn
 }
 
 async function render(
-  sampler: Curve3DSampler | null,
+  curve: Curve3DData | null,
   props: Record<string, string>,
   selectedPath: string | null = null,
   showGizmos = true
 ) {
   return ReactThreeTestRenderer.create(
-    <Path3DCurveProvider value={sampler}>
-      <GizmoScene nodePath="MyFollow" selectedPath={selectedPath} showGizmos={showGizmos}>
-        <PathFollow3D node={followNode('MyFollow', props)} />
-      </GizmoScene>
-    </Path3DCurveProvider>
+    <NodePathProvider path="Path">
+      <Path3DCurveProvider value={curve}>
+        <GizmoScene
+          nodePath="Path/MyFollow"
+          selectedPath={selectedPath ? `Path/${selectedPath}` : null}
+          showGizmos={showGizmos}
+        >
+          <PathFollow3D node={followNode('MyFollow', props)} />
+        </GizmoScene>
+      </Path3DCurveProvider>
+    </NodePathProvider>
   );
 }
 
