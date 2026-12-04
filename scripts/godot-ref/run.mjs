@@ -846,6 +846,7 @@ export function bootstrapScript({
   fov,
   fovExplicit,
   canvas2DSize,
+  layout2DSize = canvas2DSize,
   particles = PARTICLES_PROCESS_DEFAULT,
   hostCalls = [],
   gpuTimeFrames = 0,
@@ -890,6 +891,7 @@ const SCENE_CAMERA_PATH := ${gdString(sceneCameraPath ?? '')}
 const FOV := ${fov}
 const PARTICLES_PROCESS := ${particles}
 const CANVAS_2D_SIZE := Vector2i(${canvas2DSize.width}, ${canvas2DSize.height})
+const LAYOUT_2D_SIZE := Vector2i(${layout2DSize.width}, ${layout2DSize.height})
 const FOG_JITTER_CYCLE_FRAMES := ${FOG_JITTER_CYCLE_FRAMES}
 const FOG_FRAME_NUMBER_LEAD := 2
 const FOG_HISTORY_MAX_CYCLES := ${FOG_HISTORY_MAX_CYCLES}
@@ -1037,6 +1039,9 @@ func _linear_to_srgb_value(value: float) -> float:
 func _render_2d(target: Node) -> void:
 	var vp := SubViewport.new()
 	vp.size = CANVAS_2D_SIZE
+	# A timed render's bigger target keeps the project rect for layout (viewport.cpp:1212).
+	if LAYOUT_2D_SIZE != CANVAS_2D_SIZE:
+		vp.size_2d_override = LAYOUT_2D_SIZE
 	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	# The root embeds subwindows and a SubViewport does not, so without this a Window
 	# in the scene embeds in the root, outside the capture (window.cpp:1400-1420).
@@ -1884,6 +1889,9 @@ async function renderInto(
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
   const canvas2DSize = canvas2DSizeOf(sourceIni, { onHostGpu, width, height });
+  const layout2DSize = projectViewportSizeFromIni(sourceIni);
+  const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
+  if (unrootable) throw new Error(unrootable);
   const windowSize = projectWindowSizeFromIni(sourceIni);
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
@@ -1918,6 +1926,7 @@ async function renderInto(
         fov,
         particles,
         canvas2DSize,
+        layout2DSize,
         hostCalls,
         gpuTimeFrames,
         gpuTimeOut,
@@ -2019,8 +2028,20 @@ export function untimedMethodMessage(method) {
 /** A timed 2D render draws the previewer's 2D canvas, or the asked size, so both sides time one rect. */
 export function canvas2DSizeOf(sourceIni, { onHostGpu, width, height }) {
   if (!onHostGpu) return projectViewportSizeFromIni(sourceIni);
-  const isAskedSize = width !== DEFAULT_WIDTH || height !== DEFAULT_HEIGHT;
-  return isAskedSize ? { width, height } : CANVAS_2D_CANVAS;
+  return {
+    width: width === DEFAULT_WIDTH ? CANVAS_2D_CANVAS.width : width,
+    height: height === DEFAULT_HEIGHT ? CANVAS_2D_CANVAS.height : height,
+  };
+}
+
+/** Null when the root-window arm can draw the timed rect: only a SubViewport takes `size_2d_override`. */
+export function rootWindowTimedSizeMessage(canvas2DSize, layout2DSize) {
+  if (canvas2DSize.width === layout2DSize.width && canvas2DSize.height === layout2DSize.height) return null;
+  return (
+    `--gpu-time cannot time --mode ${ROOT_WINDOW_MODE} at ${canvas2DSize.width} x ${canvas2DSize.height}: ` +
+    'the root window lays the scene out against its own size, not the project viewport of ' +
+    `${layout2DSize.width} x ${layout2DSize.height}. Time --mode 2d.`
+  );
 }
 
 /** The size a timed render draws: the 2D arms' rect, or the window for a 3D render. */
@@ -2082,7 +2103,8 @@ async function main() {
     console.error(
       `       [--gpu-time [frames]]  (after the capture, Godot's GPU time for the frame and each ` +
         `pass over ${GPU_TIME_DEFAULT_FRAMES} frames, on the host GPU and screen; a 2D render draws ` +
-        `${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height}, the 2D canvas of pnpm ref:ours --2d --gpu-time)`
+        `${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height} unless --width or --height says, the 2D canvas ` +
+        'of pnpm ref:ours --2d --gpu-time, and lays the scene out against the project viewport)'
     );
     console.error(
       '       [--particles seconds]  (advances every CPUParticles emitter that much ' +

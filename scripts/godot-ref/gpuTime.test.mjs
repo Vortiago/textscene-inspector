@@ -3,6 +3,7 @@ import {
   GPU_TIME_DEFAULT_FRAMES,
   GPU_TIME_WARMUP_FRAMES,
   formatGpuTime,
+  spreadLine,
   GPU_TIME_ARGV,
   gpuTimeScript,
   hasHostDisplay,
@@ -95,6 +96,14 @@ describe('parseGpuTime', () => {
   it('refuses a recording with no frames, naming what it found', () => {
     expect(() => parseGpuTime(JSON.stringify({ ...recorded, frames: [] }))).toThrow(
       'expected GPU frame times from Godot, got 0 frames'
+    );
+  });
+});
+
+describe('spreadLine', () => {
+  it('prints the median and both percentiles to two places', () => {
+    expect(spreadLine('frame', { medianMs: 1.234, lowMs: 1, highMs: 2.5 })).toBe(
+      '  frame: median 1.23 ms (10th 1.00, 90th 2.50)'
     );
   });
 });

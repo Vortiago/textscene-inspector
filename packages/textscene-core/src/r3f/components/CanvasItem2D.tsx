@@ -67,7 +67,7 @@ export interface CanvasItem2DProps {
   canvasTexture?: CanvasItemTexture;
   /** What a canvas_item shader draws in place of `body`, asked only while one is in force. Null: the body. */
   shadedCommands?: (() => CanvasItemCommands | null) | null;
-  /** Whether `body` draws lit pixels, true when omitted. False declares no light read, as for a gizmo. */
+  /** Whether `body` draws any pixels, true when omitted. A body that draws none declares no light read. */
   isDrawn?: boolean;
   /**
    * Draws what this node holds that reads no light as its own pixels: a TileMapLayer's rendering
@@ -76,6 +76,8 @@ export interface CanvasItem2DProps {
    * material in force, sampler, `z_final` and keys.
    */
   ownItems?: (state: CanvasItemState) => ReactNode;
+  /** An editor gizmo of the node: drawn in its place, outside its pixels, so it declares no light read. */
+  gizmo?: ReactNode;
   /** Whether Godot gives the item draw commands that the previewer does not draw, false when omitted. */
   hasUndrawnCommands?: boolean;
   children?: ReactNode;
@@ -89,6 +91,7 @@ export function CanvasItem2D({
   shadedCommands,
   isDrawn,
   ownItems,
+  gizmo,
   hasUndrawnCommands = false,
   children,
 }: CanvasItem2DProps) {
@@ -208,6 +211,7 @@ export function CanvasItem2D({
               {ownItems(state)}
             </group>
           )}
+          {gizmo}
         </OwnCanvasModulateProvider>
         {canvasTexture?.slot.normalTexture && (
           <CanvasItemSurfaceSource

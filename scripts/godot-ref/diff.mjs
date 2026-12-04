@@ -17,7 +17,7 @@ import {
   parseSet,
   renderReference,
 } from './run.mjs';
-import { CANVAS_ITEM_TRANSLATED, captureOurs } from './capture-ours.mjs';
+import { captureOurs, parseCanvasItem } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
 
@@ -90,7 +90,7 @@ export function parseArgs(argv) {
     } else if (arg === '--lit-surface') {
       args.litSurface = oneOf('--lit-surface', [LIT_SURFACE_NODES], argv[++i]);
     } else if (arg === '--canvas-item') {
-      args.canvasItem = oneOf('--canvas-item', [CANVAS_ITEM_TRANSLATED], argv[++i]);
+      args.canvasItem = parseCanvasItem(argv[++i]);
     } else if (arg === '--stored-depth-read') {
       args.storedDepthRead = oneOf('--stored-depth-read', STORED_DEPTH_READS, argv[++i]);
     } else if (arg === '--set') {

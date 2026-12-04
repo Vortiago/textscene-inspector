@@ -6,7 +6,7 @@ import { gpuTimeFramesAt, oneOf, parseCall, parseSet, probePixels, vec3 } from '
 import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
-import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
+import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
 import {
   createCaptureContext,
@@ -18,7 +18,11 @@ import {
 } from '../visual/previewServer.mjs';
 
 /** The one canvas item form beside the default that the previewer opens with `?canvasItem=`. */
-export const CANVAS_ITEM_TRANSLATED = 'translated';
+const CANVAS_ITEM_TRANSLATED = 'translated';
+
+export function parseCanvasItem(text) {
+  return oneOf('--canvas-item', [CANVAS_ITEM_TRANSLATED], text);
+}
 
 export function parseArgs(argv) {
   const args = {
@@ -76,7 +80,7 @@ export function parseArgs(argv) {
         args.hostCalls.push(parseCall(argv[++i]));
         break;
       case '--canvas-item':
-        args.canvasItem = oneOf('--canvas-item', [CANVAS_ITEM_TRANSLATED], argv[++i]);
+        args.canvasItem = parseCanvasItem(argv[++i]);
         break;
       case '--gpu-time':
         ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
@@ -111,9 +115,14 @@ export function withParitySession(work) {
   return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser }, work);
 }
 
+/** A preview and a browser on the host GPU, the one `ref:godot --gpu-time` times Godot on. */
+function withHostGpuSession(work) {
+  return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchHostVulkanBrowser }, work);
+}
+
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
 export function captureOursIn(browser, baseUrl, capture) {
-  return withSettledScene(browser, baseUrl, capture, (page, buffer) => buffer);
+  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer);
 }
 
 /** The capture and a `textscene.profile()` recording of `frames` frames after it, with the GPU timed. */
@@ -224,11 +233,10 @@ async function main() {
     process.exit(2);
   }
 
-  const { buffer, recording } = await withParitySession((browser, baseUrl) =>
+  const { buffer, recording } =
     args.gpuTimeFrames > 0
-      ? timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
-      : captureOursIn(browser, baseUrl, args).then((picture) => ({ buffer: picture, recording: null }))
-  );
+      ? await withHostGpuSession((browser, baseUrl) => timeOursIn(browser, baseUrl, args, args.gpuTimeFrames))
+      : { buffer: await captureOurs(args), recording: null };
 
   if (args.out) {
     const out = resolve(args.out);

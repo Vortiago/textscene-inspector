@@ -55,8 +55,7 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
     <CanvasItem2D
       node={node}
       props={properties}
-      isDrawn={false}
-      body={() => (
+      gizmo={
         <>
           {/* Empty anchor: carries no geometry, only the occluder's world matrix. */}
           {/* paint-order-safe: an empty anchor the shadow pass reads a world
@@ -64,7 +63,7 @@ export function LightOccluder2D({ node, children }: NodeComponentProps) {
           <group ref={setAnchor} />
           {drawsOutline && positions ? <GizmoLine positions={positions} /> : null}
         </>
-      )}
+      }
     >
       {children}
     </CanvasItem2D>

@@ -33,6 +33,8 @@ import {
   godotSpawnPlan,
   gpuTimeSizeMessage,
   canvas2DSizeOf,
+  gpuTimeFramesAt,
+  rootWindowTimedSizeMessage,
   timedSize,
   importAssets,
   missingGpuTimeMessage,
@@ -1299,12 +1301,51 @@ describe('--gpu-time measures Godot on the host GPU', () => {
       });
     });
 
+    it('takes each asked axis alone, the other from the 2D canvas (edge case)', () => {
+      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 1719, height: 756 })).toEqual({
+        width: 1719,
+        height: 856,
+      });
+    });
+
     it('is the project viewport for a reference', () => {
       expect(canvas2DSizeOf(ini, { onHostGpu: false, width: 1719, height: 1263 })).toEqual({
         width: 640,
         height: 480,
       });
     });
+  });
+
+  it('lays a timed 2D scene out against the project viewport, inside the bigger timed rect', () => {
+    const script = bootstrap({
+      canvas2DSize: { width: 1275, height: 856 },
+      layout2DSize: { width: 1152, height: 648 },
+    });
+    expect(script).toContain('const LAYOUT_2D_SIZE := Vector2i(1152, 648)');
+    expect(script).toMatch(/if LAYOUT_2D_SIZE != CANVAS_2D_SIZE:\n\t\tvp\.size_2d_override = LAYOUT_2D_SIZE/);
+  });
+
+  it('refuses to time the root-window arm at a size other than the project viewport (error case)', () => {
+    expect(rootWindowTimedSizeMessage({ width: 1275, height: 856 }, { width: 1152, height: 648 })).toBe(
+      '--gpu-time cannot time --mode 2d-root at 1275 x 856: the root window lays the scene out against ' +
+        'its own size, not the project viewport of 1152 x 648. Time --mode 2d.'
+    );
+  });
+
+  it('times the root-window arm at the project viewport size', () => {
+    expect(rootWindowTimedSizeMessage({ width: 1152, height: 648 }, { width: 1152, height: 648 })).toBeNull();
+  });
+
+  it('reads the frame count after --gpu-time, and moves past it', () => {
+    expect(gpuTimeFramesAt(['--gpu-time', '60'], 0)).toEqual({ frames: 60, index: 1 });
+  });
+
+  it('takes the default frame count when the next argument is no number (edge case)', () => {
+    expect(gpuTimeFramesAt(['--gpu-time', '--2d'], 0)).toEqual({ frames: GPU_TIME_DEFAULT_FRAMES, index: 0 });
+  });
+
+  it('refuses a frame count of zero (error case)', () => {
+    expect(() => gpuTimeFramesAt(['--gpu-time', '0'], 0)).toThrow(/--gpu-time/);
   });
 
   it('checks a 2D recording against the rect the 2D arm drew', () => {

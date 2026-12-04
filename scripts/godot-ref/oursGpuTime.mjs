@@ -1,6 +1,6 @@
 import { PRINTED_PASS_MIN_MS, spreadLine } from './gpuTime.mjs';
 
-/** The frame's spread and each render step's mean, the dearest step first. A step records no spread. */
+/** The frame's spread and each step's mean, the dearest first. A step with no GPU result yet is left out. */
 export function formatOursGpuTime({ device, gpuSpread, timings }) {
   if (!gpuSpread)
     throw new Error(`expected GPU times from the previewer, got none: ${missingTimeReason(timings)}`);
