@@ -8,7 +8,7 @@ import { GODOT_QUICK_HASH_GLSL } from '../../godot/rendering/quickHash';
 import type { ProgramInjection } from '../materialProgramInputs';
 import { editedProgram } from '../shaderPatch/chunkPatch';
 
-const FADE_VARYING = 'vGodotFadeDistance';
+const FADE_VARYING = 'vGodotFadePosition';
 
 const PROJECT_VERTEX = '#include <project_vertex>';
 const MAIN = 'void main() {';
@@ -16,7 +16,7 @@ const MAIN = 'void main() {';
 /** The hard cap at 0.001 stops a few stray pixels remaining past the fade-out distance. */
 const FRAGMENT_DISCARD = /* glsl */ `
 	{
-		float fade = smoothstep( godotFadeMin, godotFadeMax, ${FADE_VARYING} );
+		float fade = smoothstep( godotFadeMin, godotFadeMax, length( ${FADE_VARYING} ) );
 		if ( fade < 0.001 || fade < godotQuickHash( gl_FragCoord.xy ) ) discard;
 	}
 `;
@@ -34,14 +34,14 @@ export function pixelDitherFade(min: number, max: number): ProgramInjection {
           vertex: [
             {
               three: PROJECT_VERTEX,
-              godot: `${PROJECT_VERTEX}\n${FADE_VARYING} = length( mvPosition.xyz );`,
+              godot: `${PROJECT_VERTEX}\n${FADE_VARYING} = mvPosition.xyz;`,
             },
-            { three: MAIN, godot: `varying float ${FADE_VARYING};\n${MAIN}` },
+            { three: MAIN, godot: `varying vec3 ${FADE_VARYING};\n${MAIN}` },
           ],
           fragment: [
             {
               three: MAIN,
-              godot: `varying float ${FADE_VARYING};\nuniform float godotFadeMin;\nuniform float godotFadeMax;\n${GODOT_QUICK_HASH_GLSL}\n${MAIN}${FRAGMENT_DISCARD}`,
+              godot: `varying vec3 ${FADE_VARYING};\nuniform float godotFadeMin;\nuniform float godotFadeMax;\n${GODOT_QUICK_HASH_GLSL}\n${MAIN}${FRAGMENT_DISCARD}`,
             },
           ],
         },
