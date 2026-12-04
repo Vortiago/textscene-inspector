@@ -31,7 +31,7 @@ export function useShaderTranslator<Module>(
   const options = useProjectShaderOptions(fileCode);
   const { settings } = useProjectSettings();
   const sampling = useMemo(() => projectSampling(settings), [settings]);
-  const isLoadFailed = loaded === 'failed' || nodesHandler === 'failed';
+  const isLoadFailed = isFailed(loaded, nodesHandler);
   useEffect(() => {
     if (isLoadFailed) warnOnce(load, loadFailure, loadFailure);
   }, [load, isLoadFailed, loadFailure]);
@@ -40,6 +40,16 @@ export function useShaderTranslator<Module>(
     () => (isReady ? { module, options, sampling } : null),
     [isReady, module, options, sampling]
   );
+}
+
+/** Whether the translator `load` imports can never load: a sibling of {@link useShaderTranslator}. */
+export function useIsTranslatorLoadFailed<Module>(load: LazyImport<Module>): boolean {
+  const gl = useThree((state) => state.gl);
+  return isFailed(useLazyModuleState(load, true), useNodesHandler(gl));
+}
+
+function isFailed(loaded: unknown, nodesHandler: unknown): boolean {
+  return loaded === 'failed' || nodesHandler === 'failed';
 }
 
 /** Warns once for `material` with the reason its translator refuses it, while there is one. */

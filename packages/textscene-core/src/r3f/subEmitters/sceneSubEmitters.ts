@@ -1,14 +1,17 @@
 import { createExternalStore, type ExternalStore } from '@textscene/utils/externalStore';
 import { perObject } from '@textscene/utils/perObject';
-import { useCallback, useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
-import type { ParticleEmissions } from '../../shaders/particles/particleEmissions';
+import { NO_EMISSIONS, type ParticleEmissions } from '../../shaders/particles/particleEmissions';
+import { useNodePath } from '../contexts/NodePathContext';
 import { compareTreeOrder, useTreeOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 
 /** A parent's claim on a sub-emitter: its emissions, null until its settle has run. */
 interface SubEmitterClaim {
   readonly owner: object;
+  /** The claimant's own node path, null outside the dispatcher. */
+  readonly ownerPath: string | null;
   readonly order: TreeOrder;
   readonly emissions: ParticleEmissions | null;
 }
@@ -28,8 +31,15 @@ class SceneSubEmitters {
 
   readonly subscribe = this.claims.subscribe;
 
-  claim(path: string, owner: object, order: TreeOrder): void {
-    this.setClaims(path, [...this.claimsAt(path), { owner, order, emissions: null }]);
+  claim(path: string, owner: object, ownerPath: string | null, order: TreeOrder): void {
+    this.setClaims(path, [...this.claimsAt(path), { owner, ownerPath, order, emissions: null }]);
+  }
+
+  /** Moves a claim in tree order and keeps the emissions it holds. */
+  reorder(path: string, owner: object, order: TreeOrder): void {
+    const claim = this.claimsAt(path).find((each) => each.owner === owner);
+    if (!claim || compareTreeOrder(claim.order, order) === 0) return;
+    this.updateClaim(path, owner, () => ({ ...claim, order }));
   }
 
   release(path: string, owner: object): void {
@@ -40,18 +50,41 @@ class SceneSubEmitters {
   }
 
   publish(path: string, owner: object, emissions: ParticleEmissions): void {
-    const claims = this.claimsAt(path);
-    if (!claims.some((claim) => claim.owner === owner)) return;
-    this.setClaims(
-      path,
-      claims.map((claim) => (claim.owner === owner ? { ...claim, emissions } : claim))
-    );
+    this.updateClaim(path, owner, (claim) => ({ ...claim, emissions }));
   }
 
   /** Undefined when no parent emits into `path`, null while the claimant it takes from settles. */
   taken(path: string, subOrder: TreeOrder): ParticleEmissions | null | undefined {
     const claims = this.claimsAt(path);
-    return claims.length === 0 ? undefined : claimTaken(claims, subOrder).emissions;
+    if (claims.length === 0) return undefined;
+    const claimant = claimTaken(claims, subOrder);
+    return this.isInCycle(path, claimant) ? NO_EMISSIONS : claimant.emissions;
+  }
+
+  /** A cycle of sub-emitters never emits: Godot stops each one emitting (particles_storage.cpp:1143-1145). */
+  private isInCycle(path: string, claimant: SubEmitterClaim): boolean {
+    const visited = new Set<string>();
+    for (let at = claimant; at.ownerPath !== null && !visited.has(at.ownerPath);) {
+      if (at.ownerPath === path) return true;
+      visited.add(at.ownerPath);
+      const claims = this.claimsAt(at.ownerPath);
+      if (claims.length === 0) return false;
+      at = claimTaken(claims, at.order);
+    }
+    return false;
+  }
+
+  private updateClaim(
+    path: string,
+    owner: object,
+    update: (claim: SubEmitterClaim) => SubEmitterClaim
+  ): void {
+    const claims = this.claimsAt(path);
+    if (!claims.some((claim) => claim.owner === owner)) return;
+    this.setClaims(
+      path,
+      claims.map((claim) => (claim.owner === owner ? update(claim) : claim))
+    );
   }
 
   private claimsAt(path: string): readonly SubEmitterClaim[] {
@@ -83,11 +116,18 @@ export function useTakenEmissions(path: string | null): ParticleEmissions | null
 export function useSubEmitterClaim(path: string | null): (emissions: ParticleEmissions) => void {
   const subEmitters = sceneSubEmitters(useThree((state) => state.scene));
   const order = useTreeOrder();
+  const ownerPath = useNodePath();
   const [owner] = useState(() => ({}));
+  // A move in tree order keeps the claim, so the emissions it holds stay.
+  const orderAtClaim = useRef(order);
+  orderAtClaim.current = order;
   useLayoutEffect(() => {
     if (path === null) return undefined;
-    subEmitters.claim(path, owner, order);
+    subEmitters.claim(path, owner, ownerPath, orderAtClaim.current);
     return () => subEmitters.release(path, owner);
+  }, [subEmitters, path, owner, ownerPath]);
+  useLayoutEffect(() => {
+    if (path !== null) subEmitters.reorder(path, owner, order);
   }, [subEmitters, path, owner, order]);
   return useCallback(
     (emissions: ParticleEmissions) => {

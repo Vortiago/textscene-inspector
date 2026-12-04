@@ -10,10 +10,12 @@ import { usePendingWhile } from '../../../resources/usePendingWhile';
 import { useShaderTextures } from '../../../r3f/shaderTextures/shaderTextures';
 import { canvasShaderTime } from '../../../r3f/shaderTime/canvasShaderTime';
 import {
+  useIsTranslatorLoadFailed,
   useShaderRefusalWarning,
   useShaderTranslator,
   type ShaderTranslator,
 } from '../../../r3f/shaderTranslator/useShaderTranslator';
+import { NO_EMISSIONS } from '../../../shaders/particles/particleEmissions';
 import { warnOnce } from '../../../utils/warnOnce';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 import { useSubEmitterClaim, useTakenEmissions } from '../../../r3f/subEmitters/sceneSubEmitters';
@@ -77,7 +79,8 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   const compile = useSharedCompile(translator, shader, roles);
   const compiled = compile && 'particles' in compile ? compile : null;
   const particles = compiled?.particles ?? null;
-  useShaderRefusalWarning(shader, compile && !('particles' in compile) ? module!.refusalOf(compile) : null);
+  const isRefused = compile !== null && !('particles' in compile);
+  useShaderRefusalWarning(shader, isRefused ? module!.refusalOf(compile) : null);
 
   const samplers = compiled?.samplers ?? null;
   const [textures, textureSlots, slotStates] = useShaderTextures(
@@ -89,6 +92,12 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
   useEffect(() => {
     if (isTooLarge) warnOnce(shader, 'amount', tooManyParticles(type));
   }, [shader, isTooLarge, type]);
+  // A parent that settles nothing hands its sub-emitter no emissions, so the sub-emitter still settles.
+  const isLoadFailed = useIsTranslatorLoadFailed(loadParticlesShader);
+  const settlesNothing = isRefused || isTooLarge || isLoadFailed;
+  useEffect(() => {
+    if (settlesNothing) publishEmissions(NO_EMISSIONS);
+  }, [settlesNothing, publishEmissions]);
   const subEmitterAmount = subEmitter?.amount ?? null;
   const job = useMemo(
     () =>
@@ -129,7 +138,11 @@ export function useSettledParticles(request: ParticleSettleRequest): SettledEmit
         if (settle.emissions) publishEmissions(settle.emissions);
         setDone({ job, settled: settle.pose });
       })
-      .catch((failure: unknown) => controller.signal.aborted || setDone({ job, failure }));
+      .catch((failure: unknown) => {
+        if (controller.signal.aborted) return;
+        publishEmissions(NO_EMISSIONS);
+        setDone({ job, failure });
+      });
     return () => controller.abort();
   }, [module, gl, shader, job, publishEmissions]);
   usePendingWhile(taken === null || (job !== null && done?.job !== job));
@@ -146,19 +159,20 @@ function useSharedCompile(
   roles: EmissionRoles
 ): ParticlesCompile | null {
   const gl = useThree((state) => state.gl);
-  const [compile, setCompile] = useState<ParticlesCompile | null>(null);
+  const [held, setHeld] = useState<{ readonly key: string; readonly compile: ParticlesCompile } | null>(null);
   // Keyed on the text, not the shader object: a parameter edit keeps the step it compiled.
+  const key = translator && JSON.stringify([roles, translator.sampling, code]);
   useEffect(() => {
-    if (!translator) return setCompile(null);
+    if (!translator || !key) return setHeld(null);
     const { module, options, sampling } = translator;
-    const key = JSON.stringify([roles, sampling, code]);
     const { value, release } = sharedSteps(gl).hold(
       key,
       () => module.compileParticles(code, { ...options, file, sampling, roles }),
-      (held) => 'particles' in held && module.disposeParticles(held.particles)
+      (compile) => 'particles' in compile && module.disposeParticles(compile.particles)
     );
-    setCompile(value);
+    setHeld({ key, compile: value });
     return release;
-  }, [gl, translator, code, file, roles]);
-  return compile;
+  }, [gl, translator, key, code, file, roles]);
+  // A text edit releases the old step before the state holds the new one, so no settle runs on it.
+  return held?.key === key ? held.compile : null;
 }

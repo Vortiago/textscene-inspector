@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { NO_EMISSIONS, type ParticleEmissions } from '../../shaders/particles/particleEmissions';
+import { NodePathProvider } from '../contexts/NodePathContext';
 import { TreeOrderProvider, type TreeOrder } from '../contexts/TreeOrderContext';
 import { useSubEmitterClaim, useTakenEmissions } from './sceneSubEmitters';
 
@@ -119,5 +120,41 @@ describe('sub-emitter claims', () => {
     );
     await ReactThreeTestRenderer.act(async () => publish(NO_EMISSIONS));
     expect(lastOf(taken)).toBeUndefined();
+  });
+
+  it('keeps the emissions it holds when the parent moves in tree order', async () => {
+    const taken: unknown[] = [];
+    let publish: Publish = () => undefined;
+    const tree = (parentOrder: TreeOrder) => (
+      <>
+        <At order={parentOrder}>
+          <Parent path={SUB} onPublish={(each) => (publish = each)} />
+        </At>
+        <At order={[5]}>
+          <Child path={SUB} taken={taken} />
+        </At>
+      </>
+    );
+    const renderer = await ReactThreeTestRenderer.create(tree([0]));
+    await ReactThreeTestRenderer.act(async () => publish(OTHER_EMISSIONS));
+    await renderer.update(tree([1]));
+    expect(lastOf(taken)).toBe(OTHER_EMISSIONS);
+  });
+
+  it('hands no emissions to emitters that emit into each other, as neither emits on its own (edge case)', async () => {
+    const taken: unknown[] = [];
+    await ReactThreeTestRenderer.create(
+      <>
+        <NodePathProvider path="Root/A">
+          <Parent path="Root/B" onPublish={() => undefined} />
+          <Child path="Root/A" taken={[]} />
+        </NodePathProvider>
+        <NodePathProvider path="Root/B">
+          <Parent path="Root/A" onPublish={() => undefined} />
+          <Child path="Root/B" taken={taken} />
+        </NodePathProvider>
+      </>
+    );
+    expect(lastOf(taken)).toBe(NO_EMISSIONS);
   });
 });
