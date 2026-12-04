@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { variant } from '../godot/variant/value/variant';
 import { parseProjectSettings } from './projectSettingsParser';
-import { projectShaderGlobals } from './projectShaderGlobals';
+import { projectGlobalShaderBuffer } from './projectShaderGlobals';
+
+const projectShaderGlobals = (settings: Parameters<typeof projectGlobalShaderBuffer>[0]) =>
+  projectGlobalShaderBuffer(settings).globals;
 
 const globalsOf = (section: string) =>
   projectShaderGlobals(parseProjectSettings(`[shader_globals]\n\n${section}`));
 
-describe('projectShaderGlobals', () => {
+describe('projectGlobalShaderBuffer globals', () => {
   it('reads each global as Godot writes it, a type and a value over several lines', () => {
     expect(globalsOf('tint={\n"type": "color",\n"value": Color(1, 0, 0, 1)\n}\n')).toEqual([
       { name: 'tint', type: 'color', value: variant('COLOR', { r: 1, g: 0, b: 0, a: 1 }) },

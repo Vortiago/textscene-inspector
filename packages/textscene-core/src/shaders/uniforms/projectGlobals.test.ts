@@ -1,35 +1,46 @@
 import { describe, expect, it } from 'vitest';
 import { Texture } from 'three';
 import { NIL, variant } from '../../godot/variant/value/variant.js';
-import { GlobalShaderUniforms } from './globalShaderUniforms.js';
-import { applyGlobalOverrides, globalParametersOf } from './projectGlobals.js';
+import type { GlobalParameterValue } from './globalParameters.js';
+import { globalShaderUniformsOf } from './globalShaderUniforms.js';
+import { globalParametersOf } from './projectGlobals.js';
 import { ShaderGlobalsState } from './shaderGlobalsState.js';
 
-const firstFloat = (storage: GlobalShaderUniforms) => new Float32Array(storage.words.buffer, 0, 1)[0];
+const firstFloat = (context: WebGL2RenderingContext) =>
+  new Float32Array(globalShaderUniformsOf(context).words.buffer, 0, 1)[0];
 
-describe('applyGlobalOverrides', () => {
-  it('overrides each global the node sets, until the remover clears it', () => {
-    const storage = new GlobalShaderUniforms(4096);
-    storage.parameters.add('amount', 'float', variant('FLOAT', 0.25));
-    const clear = applyGlobalOverrides(storage.parameters, new Map([['amount', variant('FLOAT', 0.75)]]));
-    expect(firstFloat(storage)).toBe(0.75);
-    clear();
-    expect(firstFloat(storage)).toBe(0.25);
+const BUFFER = {
+  bufferSize: 4096,
+  globals: [
+    { name: 'amount', type: 'float' as const, value: variant('FLOAT', 0.25) },
+    { name: 'noise', type: 'sampler2D' as const, value: variant('STRING', '') },
+  ],
+};
+
+/** The parameters drawn on a new context, under a state with `overrides`. */
+function overridden(overrides: ReadonlyMap<string, GlobalParameterValue>) {
+  const context = {} as WebGL2RenderingContext;
+  const state = new ShaderGlobalsState(BUFFER);
+  state.setOverrides(overrides);
+  return { context, state, parameters: globalParametersOf(context, state) };
+}
+
+describe('the active override', () => {
+  it('overrides each global the node sets, until the node leaves', () => {
+    const { context, state } = overridden(new Map([['amount', variant('FLOAT', 0.75)]]));
+    expect(firstFloat(context)).toBe(0.75);
+    state.setOverrides(undefined);
+    expect(firstFloat(context)).toBe(0.25);
   });
 
   it('leaves a global the node sets to null as it is (shader_globals_override.cpp:73)', () => {
-    const storage = new GlobalShaderUniforms(4096);
-    storage.parameters.add('amount', 'float', variant('FLOAT', 0.25));
-    applyGlobalOverrides(storage.parameters, new Map([['amount', NIL]]));
-    expect(firstFloat(storage)).toBe(0.25);
+    const { context } = overridden(new Map([['amount', NIL]]));
+    expect(firstFloat(context)).toBe(0.25);
   });
 
   it('overrides a texture global with the texture the node names', () => {
-    const storage = new GlobalShaderUniforms(4096);
     const own = new Texture();
-    storage.parameters.add('noise', 'sampler2D', new Texture());
-    applyGlobalOverrides(storage.parameters, new Map([['noise', own]]));
-    expect(storage.parameters.textureOf('noise')).toBe(own);
+    expect(overridden(new Map([['noise', own]])).parameters.textureOf('noise')).toBe(own);
   });
 });
 

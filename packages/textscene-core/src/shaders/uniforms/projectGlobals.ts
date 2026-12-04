@@ -23,7 +23,7 @@ export interface ShaderGlobalsSource {
 }
 
 /** `_activate` (`shader_globals_override.cpp:226-246`), until the remover clears them as `:255-262` does. */
-export function applyGlobalOverrides(parameters: GlobalParameters, overrides: GlobalOverrides): () => void {
+function applyGlobalOverrides(parameters: GlobalParameters, overrides: GlobalOverrides): () => void {
   const inUse = [...overrides].filter(([, value]) => !isNil(value));
   for (const [name, value] of inUse) parameters.setOverride(name, value);
   return () => {

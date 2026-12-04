@@ -50,9 +50,19 @@ export const GLOBAL_SHADER_PARAMETER_TYPES = [
 
 export type GlobalShaderParameterType = (typeof GLOBAL_SHADER_PARAMETER_TYPES)[number];
 
+/** The texture each sampler type of a global reads, as its `sampler` uniform of the same name does. */
+export const GLOBAL_TEXTURE_KINDS = {
+  sampler2D: 'flat',
+  sampler2DArray: 'layers',
+  sampler3D: 'volume',
+  samplerCube: 'cube',
+  samplerExternalOES: 'flat',
+} as const;
+
 /** `RS::GLOBAL_VAR_TYPE_SAMPLER2D` and the types past it take a texture, not slots of the buffer. */
-export const isTextureParameterType = (type: GlobalShaderParameterType): boolean =>
-  GLOBAL_SHADER_PARAMETER_TYPES.indexOf(type) >= GLOBAL_SHADER_PARAMETER_TYPES.indexOf('sampler2D');
+export const isTextureParameterType = (
+  type: GlobalShaderParameterType
+): type is keyof typeof GLOBAL_TEXTURE_KINDS => type in GLOBAL_TEXTURE_KINDS;
 
 /** A global shader parameter as a project declares it. A sampler's value is the path of its texture. */
 export interface GlobalShaderParameter {

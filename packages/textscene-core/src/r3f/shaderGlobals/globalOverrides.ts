@@ -1,4 +1,8 @@
-import { isTextureParameterType, type GlobalShaderParameter } from '../../godot/rendering/globalShaderBuffer';
+import {
+  GLOBAL_TEXTURE_KINDS,
+  isTextureParameterType,
+  type GlobalShaderParameter,
+} from '../../godot/rendering/globalShaderBuffer';
 import { resourceRef } from '../../godot/variant/resourceRef';
 import { textToVariant } from '../../godot/variant/reader/variantReader';
 import type { Variant } from '../../godot/variant/value/variant';
@@ -9,7 +13,6 @@ import type { GlobalOverrides } from '../../shaders/uniforms/projectGlobals';
 import type { Texture } from 'three';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers';
-import { textureKindOf, type ValueType } from '../../shaders/language/types';
 import type { ShaderTextures } from '../shaderTextures/shaderTextures';
 
 /** The values of `params` that name no resource, whose texture loads apart. */
@@ -27,10 +30,12 @@ export function globalTextures(
   const references: Record<string, ShaderTextureReference> = {};
   const samplers: Record<string, ShaderSampler> = {};
   for (const global of globals) {
-    const reference = isTextureParameterType(global.type) ? pick(global) : undefined;
+    const { name, type } = global;
+    if (!isTextureParameterType(type)) continue;
+    const reference = pick(global);
     if (!reference) continue;
-    references[global.name] = reference;
-    samplers[global.name] = { kind: textureKindOf(global.type as ValueType), isColor: false };
+    references[name] = reference;
+    samplers[name] = { kind: GLOBAL_TEXTURE_KINDS[type], isColor: false };
   }
   return { references, samplers };
 }

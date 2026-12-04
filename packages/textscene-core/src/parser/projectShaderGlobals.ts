@@ -14,7 +14,7 @@ export function projectGlobalShaderBuffer(settings: ProjectSettings | null): Glo
 const SECTION = 'shader_globals/';
 
 /** `global_shader_parameters_load_settings` (`material_storage.cpp:1756-1838`), in file order. */
-export function projectShaderGlobals(settings: ProjectSettings | null): readonly GlobalShaderParameter[] {
+function projectShaderGlobals(settings: ProjectSettings | null): readonly GlobalShaderParameter[] {
   return Object.entries(settings ?? {}).flatMap(([key, text]) =>
     key.startsWith(SECTION) ? (shaderGlobal(key.slice(SECTION.length).split('/')[0]!, text) ?? []) : []
   );
