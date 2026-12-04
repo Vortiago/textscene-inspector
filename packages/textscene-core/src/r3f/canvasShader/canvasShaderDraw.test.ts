@@ -22,6 +22,7 @@ import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCa
 import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
+import { markCanvasFrame } from '../canvasFrame';
 
 const VALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = vec4(UV, 0.5, 1.0); }\n';
 const INVALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = 1; }\n';
@@ -510,6 +511,20 @@ describe('canvasShaderDraw lighting', () => {
     const words = [canvasDataWords(first, draws[0]!, camera), canvasDataWords(second, draws[1]!, camera)];
 
     expect(words[1]).toBe(words[0]);
+  });
+
+  it('binds a canvas data block of its own for an item in another canvas, as Godot does for each layer', () => {
+    const camera = new THREE.OrthographicCamera();
+    const [root, layered] = [itemOf(), itemOf()];
+    const draws = [drawOf([RECT_COMMAND], root), drawOf([RECT_COMMAND], layered)];
+    for (const draw of draws) draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const layer = new THREE.Object3D();
+    markCanvasFrame(layer);
+    layer.add(draws[1]!.object);
+
+    const words = [canvasDataWords(root, draws[0]!, camera), canvasDataWords(layered, draws[1]!, camera)];
+
+    expect(words[1]).not.toBe(words[0]);
   });
 
   it("writes the light frame's directional count into the canvas data the draw binds", () => {

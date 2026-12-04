@@ -58,6 +58,9 @@ interface PropertyReader {
 const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
 
 class ScreenTextureNode extends TextureNode {
+  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
+  override updateMatrix = false;
+
   place: ScreenPlace | null = null;
   sampling: ScreenSampling = {
     isNearest: true,

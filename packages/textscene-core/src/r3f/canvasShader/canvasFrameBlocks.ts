@@ -53,18 +53,15 @@ class WrittenBlock implements CanvasData {
   /** Kept across renders, so its words keep their buffer. */
   private packed: TemplateBlock | null = null;
   /** Written by `wordsIn` once a render, cleared by `claim`: each draw of the render binds the same words. */
-  private packedFor = Number.NaN;
-  private words: BlockWords | null = null;
+  private packedWords: { readonly frameId: number; readonly words: BlockWords } | null = null;
 
   wordsIn(layout: TemplateBlock): BlockWords {
+    if (this.packedWords?.frameId === this.frameId) return this.packedWords.words;
     this.packed ??= layout.sameLayout();
-    if (this.packedFor !== this.frameId || !this.words) {
-      this.packedFor = this.frameId;
-      writeBindings(CANVAS_BINDINGS, this.packed.writers, this.block);
-      if (this.lights) writeCanvasLightData(this.packed.writers, this.lights);
-      this.words = this.packed.words();
-    }
-    return this.words;
+    writeBindings(CANVAS_BINDINGS, this.packed.writers, this.block);
+    if (this.lights) writeCanvasLightData(this.packed.writers, this.lights);
+    this.packedWords = { frameId: this.frameId, words: this.packed.words() };
+    return this.packedWords.words;
   }
 
   /** Marks the block for a write in the render `drawn` belongs to. */
@@ -74,7 +71,7 @@ class WrittenBlock implements CanvasData {
     this.canvasModulate = colors.canvasModulate;
     this.usesLinearColors = colors.usesLinearColors;
     this.lights = lights;
-    this.packedFor = Number.NaN;
+    this.packedWords = null;
   }
 }
 

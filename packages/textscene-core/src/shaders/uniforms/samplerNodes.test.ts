@@ -54,7 +54,8 @@ describe('samplerNodeOf', () => {
     }
   );
 
-  it.each(Object.keys(TEXTURES) as TextureKind[])('reads a %s at the UV the shader gives', (kind) => {
+  // A volume or a cube ignores three's matrix (r187 `Texture3DNode.js:115`, `CubeTextureNode.js:99`).
+  it.each(['flat', 'layers', 'cubes'] as const)('reads a %s at the UV the shader gives', (kind) => {
     expect(samplerNodeOf(kind, TEXTURES[kind]()).updateMatrix).toBe(false);
   });
 

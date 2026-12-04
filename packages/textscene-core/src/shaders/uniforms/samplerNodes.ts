@@ -19,11 +19,11 @@ function prepare(frame: NodeFrame, texture: Texture): void {
   uploadLevels(frame.renderer as unknown as WebGLRenderer, texture);
 }
 
-// FRAME and no UV matrix: three counts a render a draw (`WebGLNodesHandler.js:598`), Godot has no matrix.
+// FRAME, not RENDER: three counts a render for each draw (`WebGLNodesHandler.js:598`).
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
 class FollowingTextureNode extends TextureNode {
   override updateType = NodeUpdateType.FRAME;
-
+  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
   override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
@@ -35,8 +35,6 @@ class FollowingTextureNode extends TextureNode {
 class FollowingTexture3DNode extends Texture3DNode {
   override updateType = NodeUpdateType.FRAME;
 
-  override updateMatrix = false;
-
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
     return undefined;
@@ -46,8 +44,6 @@ class FollowingTexture3DNode extends Texture3DNode {
 /** A cube read with the direction as Vulkan and GL define it: three mirrors x for its own cubes. */
 class GodotCubeNode extends CubeTextureNode {
   override updateType = NodeUpdateType.FRAME;
-
-  override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);

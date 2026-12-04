@@ -21,6 +21,9 @@ export const UNBOUND_DEPTH: THREE.DepthTexture = (() => {
 
 /** A swap of the bound depth keeps the program: three's key hashes the filters too (`TextureNode.js:274`). */
 class ComparedTextureNode extends TextureNode {
+  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
+  override updateMatrix = false;
+
   override customCacheKey(): number {
     return this.id;
   }

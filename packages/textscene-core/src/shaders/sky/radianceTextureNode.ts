@@ -7,6 +7,9 @@ const READ_LAYER = 0;
 
 /** A bake draws each texel at its Godot row, so the read keeps Godot's coordinate with no row flip. */
 class RadianceTextureNode extends TextureNode {
+  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
+  override updateMatrix = false;
+
   /** three's `TextureNode.setupUV`, which its types leave out. */
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
     return uvNode;
