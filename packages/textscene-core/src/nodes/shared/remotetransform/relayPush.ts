@@ -42,7 +42,7 @@ export interface Push {
 interface SpaceReader<T> {
   local(path: string): T | null;
   global(path: string): T | null;
-  localFromGlobal(global: T, path: string): T | null;
+  localFromGlobal(global: T, target: LiveLink): T | null;
 }
 
 /** The transform maths of one space, which a push composes the same way in both. */
@@ -65,7 +65,7 @@ function reader3D(tree: LiveTree, posed: PatchLookup): SpaceReader<Transform3D> 
   return {
     local: (path) => localTransform3D(chainTo(path).get(path)!),
     global: (path) => globalTransform3D(path, chainTo(path)),
-    localFromGlobal: (global, path) => localFromGlobal3D(global, path, chainTo(path)),
+    localFromGlobal: (global, { path }) => localFromGlobal3D(global, path, chainTo(path)),
   };
 }
 
@@ -77,11 +77,12 @@ function reader2D(tree: LiveTree, posed: PatchLookup): SpaceReader<Transform2DCo
   return {
     local: (path) => localTransform2D(chainTo(path).get(path)!, posed.get(path) as Node2DPose | undefined),
     global,
-    localFromGlobal: (target, path) => {
+    localFromGlobal: (world, { path, step }) => {
+      // A top-level target has no parent item (`node_2d.cpp:384-392`, `canvas_item.cpp:565-571`).
+      if (isTopLevelItem(step.node)) return world;
       const parentPath = parentPathOf(path);
       const parentGlobal = parentPath ? global(parentPath) : TRANSFORM2D_IDENTITY;
-      // Convert the target world transform into the parent space (`node_2d.cpp:384-392`).
-      return parentGlobal && multiplyTransform2D(affineInverseTransform2D(parentGlobal), target);
+      return parentGlobal && multiplyTransform2D(affineInverseTransform2D(parentGlobal), world);
     },
   };
 }
@@ -138,7 +139,7 @@ function newTargetLocal<T>(
   if (relayGlobal === null) return null;
   const targetGlobal = every ? relayGlobal : reads.global(target.path);
   const global = every ? relayGlobal : targetGlobal && math.compose(targetGlobal, relayGlobal, flags);
-  return global && reads.localFromGlobal(global, target.path);
+  return global && reads.localFromGlobal(global, target);
 }
 
 /** Convert a world transform into the node’s effective parent space (`node_3d.cpp:413-420`). */
