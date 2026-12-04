@@ -22,4 +22,13 @@ describe('projectGlobalTextures', () => {
       { noise: { kind: 'volume', isColor: false } },
     ]);
   });
+
+  it.each([
+    ['sampler2DArray', 'layers'],
+    ['samplerCube', 'cube'],
+    ['samplerExternalOES', 'flat'],
+  ] as const)('reads a %s global as a %s texture', (type, kind) => {
+    const shader = projectGlobalTextures([{ name: 'g', type, value: variant('STRING', 'res://g.png') }]);
+    expect(shader.samplers['g']!.kind).toBe(kind);
+  });
 });
