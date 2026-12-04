@@ -110,7 +110,7 @@ export function parseViewportOutput(stdout, linePrefix) {
   return { godot: printedField(stdout, 'GODOT '), images: printedImages(stdout, linePrefix) };
 }
 
-/** Godot runs per clock, rendering method and globals, plain scenes first: Godot holds one of each per run. */
+/** Godot runs per clock, rendering method and globals, plain scenes first: a run holds one of each. */
 export function godotRuns(scenes) {
   const runs = new Map();
   for (const scene of scenes) {

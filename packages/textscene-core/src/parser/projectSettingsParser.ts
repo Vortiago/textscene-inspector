@@ -25,7 +25,7 @@ import { fontHintingOf, type FontHinting } from '../godot/text/textServerEnums.j
 import type { LayoutDirectionEnv } from '../godot/scene/control.js';
 import { DEFAULT_CLEAR_COLOR } from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { unquoteLiteral } from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral, type ValueScanState } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
@@ -107,16 +107,15 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
       continue;
     }
 
-    // A multi-line quoted value, such as `config/description`, keeps its first line: the
-    // continuation has no `=`. No setting this previewer reads is a multi-line string.
+    // A wrapped quoted value keeps its first line: no setting this previewer reads is a multi-line string.
     const pair = KEY_VALUE.exec(line);
     if (!pair) continue;
     const [, rawKey, firstLine] = pair;
     const valueLines = [firstLine!.trim()];
-    for (let depth = bracketDepth(valueLines[0]!, 0); depth > 0 && at + 1 < lines.length;) {
+    for (let state = bracketState(valueLines[0]!); state.depth > 0 && at + 1 < lines.length;) {
       const next = lines[++at]!.trim();
       valueLines.push(next);
-      depth = bracketDepth(next, depth);
+      state = scanValueChunk(next, state);
     }
     const key = unquoteLiteral(rawKey!);
     // Godot splits a name across heading and key: `theme/default_theme_scale` under
@@ -129,20 +128,11 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
   return sawSetting ? settings : null;
 }
 
-/** The brackets open after `line`, from `depth` before it. A bracket inside a string opens none. */
-function bracketDepth(line: string, depth: number): number {
-  let isInString = false;
-  for (let at = 0; at < line.length; at++) {
-    const character = line[at]!;
-    if (isInString) {
-      if (character === '\\') at++;
-      else if (character === '"') isInString = false;
-    } else if (character === '"') isInString = true;
-    else if ('{[('.includes(character)) depth++;
-    else if ('}])'.includes(character)) depth--;
-  }
-  return depth;
-}
+/** The scan after a value's first line, whose open string is read as closed, as on one line. */
+const bracketState = (line: string): ValueScanState => ({
+  ...scanValueChunk(line, INITIAL_SCAN_STATE),
+  inString: false,
+});
 
 /** Godot's default when the project does not set the scale. */
 export const DEFAULT_THEME_SCALE = 1.0;

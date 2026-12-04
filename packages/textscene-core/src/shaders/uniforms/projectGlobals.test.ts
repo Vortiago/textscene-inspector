@@ -62,4 +62,15 @@ describe('globalParametersOf', () => {
     const drawn = context();
     expect(globalParametersOf(drawn, state)).toBe(globalParametersOf(drawn, state));
   });
+
+  it("stops following a source a new one replaces, and clears that source's overrides", () => {
+    const drawn = context();
+    const first = new ShaderGlobalsState(buffer);
+    first.setOverrides(new Map([['noise', new Texture()]]));
+    globalParametersOf(drawn, first);
+
+    const parameters = globalParametersOf(drawn, new ShaderGlobalsState(buffer));
+    first.setOverrides(new Map([['noise', new Texture()]]));
+    expect(parameters.textureOf('noise')).toBeNull();
+  });
 });

@@ -61,7 +61,7 @@ export interface GlobalShaderParameter {
   readonly value: Variant;
 }
 
-/** What a project gives its buffer: the slots, and the globals Godot adds at start (`material_storage.cpp:1756`). */
+/** A project's slots, and the globals Godot adds at start (`material_storage.cpp:1756`). */
 export interface GlobalBufferSettings {
   readonly bufferSize: number;
   readonly globals: readonly GlobalShaderParameter[];

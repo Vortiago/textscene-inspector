@@ -130,7 +130,7 @@ function vectorComponents(value: Variant, lanes: number, isFloat: boolean, isLin
   return componentsOf(castVariant(value, vectorType) as StructVariant);
 }
 
-const padded = (components: readonly number[], lanes: number): number[] => [
+export const padded = (components: readonly number[], lanes: number): number[] => [
   ...components,
   ...new Array<number>(lanes - components.length).fill(0),
 ];

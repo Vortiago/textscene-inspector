@@ -15,13 +15,16 @@ export class ShaderGlobalsState implements ShaderGlobalsSource {
   constructor(readonly buffer: GlobalBufferSettings) {}
 
   setTextures(textures: ReadonlyMap<string, Texture | null>): void {
+    if (textures.size === 0 && this.textures.size === 0) return;
     this.textures = textures;
     this.changed();
   }
 
   /** The active node's values, or none when no override node is in the tree. */
   setOverrides(overrides: GlobalOverrides | undefined): void {
-    this.overrides = overrides ?? NO_OVERRIDES;
+    const next = overrides ?? NO_OVERRIDES;
+    if (next === this.overrides) return;
+    this.overrides = next;
     this.changed();
   }
 

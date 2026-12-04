@@ -19,17 +19,27 @@ export function overrideVariants(params: Readonly<Record<string, string>>): Map<
   );
 }
 
-/** The file of each texture global, plain: a material's `source_color` decodes its own copy. */
-export function projectGlobalTextures(globals: readonly GlobalShaderParameter[]): ShaderTextures {
+/** The texture `pick` names for each texture global, plain: a `source_color` decodes its own. */
+export function globalTextures(
+  globals: readonly GlobalShaderParameter[],
+  pick: (global: GlobalShaderParameter) => ShaderTextureReference | undefined
+): ShaderTextures {
   const references: Record<string, ShaderTextureReference> = {};
   const samplers: Record<string, ShaderSampler> = {};
-  for (const { name, type, value } of globals) {
-    if (!isTextureParameterType(type) || value.type !== 'STRING' || value.value === '') continue;
-    references[name] = projectSettingReference(value.value);
-    samplers[name] = { kind: textureKindOf(type as ValueType), isColor: false };
+  for (const global of globals) {
+    const reference = isTextureParameterType(global.type) ? pick(global) : undefined;
+    if (!reference) continue;
+    references[global.name] = reference;
+    samplers[global.name] = { kind: textureKindOf(global.type as ValueType), isColor: false };
   }
   return { references, samplers };
 }
+
+/** The project's file of each texture global: an empty path names none (`material_storage.cpp:1817`). */
+export const projectGlobalTextures = (globals: readonly GlobalShaderParameter[]): ShaderTextures =>
+  globalTextures(globals, ({ value }) =>
+    value.type === 'STRING' && value.value !== '' ? projectSettingReference(value.value) : undefined
+  );
 
 /** A global's texture from a loaded sampler value: a global holds one texture, never an array. */
 export const globalTexture = (value: SamplerValue | undefined): Texture | null =>

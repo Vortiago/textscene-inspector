@@ -11,8 +11,6 @@ import {
 import { DEFAULT_FOG_SHADER } from '../../../shaders/fog/fogShaders';
 import type { TranspiledFog } from '../../../shaders/fog/transpileFog';
 import type { SamplerValue } from '../../../shaders/uniforms/samplerUniform';
-import type { GlobalParameters } from '../../../shaders/uniforms/globalParameters';
-import { useModuleGlobals } from '../../../r3f/shaderGlobals/useModuleGlobals';
 
 const LOAD_FAILURE =
   '[material] The previewer could not load its fog shader translator, and draws no FogVolume. Reload to try again.';
@@ -33,12 +31,8 @@ interface FogCompiled {
 }
 
 /** `shader`'s compile, or the default fog shader's where Godot compiles none (`fog.cpp:674-684`). */
-function compiledFog(
-  translator: ShaderTranslator<FogShaderModule>,
-  shader: ShaderText,
-  globals: GlobalParameters | undefined
-): FogCompiled {
-  const { module, options, sampling } = translator;
+function compiledFog(translator: ShaderTranslator<FogShaderModule>, shader: ShaderText): FogCompiled {
+  const { module, options, sampling, globals } = translator;
   const compileOf = (text: ShaderText) =>
     module.compileFog(text.code, { ...options, file: text.file, sampling, globals });
   const own = compileOf(shader);
@@ -60,10 +54,9 @@ export interface AppliedFog {
 /** The density pass `shader` runs, and the texture slots the caller renders. Null while anything loads. */
 export function useFogShader(shader: ShaderText | null): [AppliedFog | null, ReactNode] {
   const translator = useShaderTranslator(loadFogShader, shader?.code ?? null, LOAD_FAILURE);
-  const globals = useModuleGlobals(translator?.module);
   const compiled = useMemo(
-    () => (translator && shader ? compiledFog(translator, shader, globals) : null),
-    [translator, shader, globals]
+    () => (translator && shader ? compiledFog(translator, shader) : null),
+    [translator, shader]
   );
   useShaderRefusalWarning(shader ?? DEFAULT_FOG_SHADER_TEXT, compiled?.refusal ?? null);
   const built = compiled && 'fog' in compiled.compile ? compiled.compile : null;

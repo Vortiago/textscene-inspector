@@ -92,7 +92,7 @@ describe('compileMaterial uniforms', () => {
 });
 
 describe('compileMaterial global uniforms', () => {
-  /** The printed `stage` of `template`, with a material of `shaderType` that reads `global uniform float amount`. */
+  /** The printed `stage` of `template`, with a `shaderType` material that reads a global float. */
   const globalRead = (shaderType: string, template: string, stage: 'fragment' | 'compute', entry: string) =>
     printTemplateStage(
       linkTemplateStage(

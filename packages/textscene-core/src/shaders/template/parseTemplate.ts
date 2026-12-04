@@ -529,12 +529,12 @@ class TemplateParser implements TemplateScope {
     });
   }
 
-  /** The material's varyings this stage declares, each one in the scope of the stage. */
   /** Each `global` uniform's member, which holds its first slot of the buffer (`shader_compiler.cpp:589`). */
   private declareGlobalIndices(): void {
     for (const name of this.material!.globalIndices) this.globals.variables.set(name, { type: 'uint' });
   }
 
+  /** The material's varyings this stage declares, each one in the scope of the stage. */
   private linkedVaryings(): GlobalNode[] {
     const stage = this.stage === 'vertex' || this.stage === 'fragment' ? this.stage : undefined;
     const varyings = stage ? this.material!.varyings[stage] : [];

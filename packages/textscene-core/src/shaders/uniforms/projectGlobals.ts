@@ -1,8 +1,8 @@
 import type { Texture } from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import type { GlobalBufferSettings } from '../../godot/rendering/globalShaderBuffer.js';
-import { NIL, type Variant } from '../../godot/variant/value/variant.js';
-import type { GlobalParameterValue, GlobalParameters } from './globalParameters.js';
+import { NIL } from '../../godot/variant/value/variant.js';
+import { isNil, type GlobalParameterValue, type GlobalParameters } from './globalParameters.js';
 import { globalShaderUniformsFor } from './globalShaderUniforms.js';
 
 /** A ShaderGlobalsOverride's values by global name. */
@@ -19,8 +19,6 @@ export interface ShaderGlobalsSource {
   subscribe(changed: () => void): () => void;
 }
 
-const isNil = (value: GlobalParameterValue) => (value as Variant | null)?.type === 'NIL';
-
 /** `_activate` (`shader_globals_override.cpp:226-246`), until the remover clears them as `:255-262` does. */
 export function applyGlobalOverrides(parameters: GlobalParameters, overrides: GlobalOverrides): () => void {
   const inUse = [...overrides].filter(([, value]) => !isNil(value));
@@ -30,9 +28,10 @@ export function applyGlobalOverrides(parameters: GlobalParameters, overrides: Gl
   };
 }
 
-/** Written by `globalParametersOf`: the source each buffer's parameters follow, so each binds once. */
+/** Written by `globalParametersOf`: the source each buffer's parameters follow, and how to stop. */
 const followedBy = perObject((_parameters: GlobalParameters) => ({
   source: null as ShaderGlobalsSource | null,
+  stop: () => {},
 }));
 
 /** The parameters a material drawn on `context` reads, following `source`'s textures and overrides. */
@@ -43,13 +42,15 @@ export function globalParametersOf(
   const { parameters } = globalShaderUniformsFor(context, source.buffer);
   const followed = followedBy(parameters);
   if (followed.source !== source) {
+    followed.stop();
     followed.source = source;
-    follow(parameters, source);
+    followed.stop = follow(parameters, source);
   }
   return parameters;
 }
 
-function follow(parameters: GlobalParameters, source: ShaderGlobalsSource): void {
+/** Applies `source` until the returned stop runs, which clears its overrides. */
+function follow(parameters: GlobalParameters, source: ShaderGlobalsSource): () => void {
   let clearOverrides = () => {};
   let overrides: GlobalOverrides | null = null;
   const update = () => {
@@ -60,5 +61,9 @@ function follow(parameters: GlobalParameters, source: ShaderGlobalsSource): void
     clearOverrides = applyGlobalOverrides(parameters, overrides);
   };
   update();
-  source.subscribe(update);
+  const unsubscribe = source.subscribe(update);
+  return () => {
+    unsubscribe();
+    clearOverrides();
+  };
 }

@@ -32,7 +32,7 @@ export interface ParameterBuffer {
 const isVariant = (value: GlobalParameterValue): value is Variant =>
   value !== null && (value as Partial<Texture>).isTexture !== true;
 
-const isNil = (value: GlobalParameterValue) => isVariant(value) && value.type === 'NIL';
+export const isNil = (value: GlobalParameterValue) => isVariant(value) && value.type === 'NIL';
 
 /** A sampler reads no texture from a Variant, as an invalid RID binds none. */
 const asTexture = (value: GlobalParameterValue): Texture | null => (isVariant(value) ? null : value);
@@ -59,7 +59,7 @@ export class GlobalParameters {
   /** `global_shader_parameter_set`: an override in force stays what the shaders read. */
   set(name: string, value: GlobalParameterValue): void {
     const variable = this.variables.get(name);
-    if (!variable) return;
+    if (!variable || variable.value === value) return;
     variable.value = value;
     if (isNil(variable.override)) this.store(variable);
     if (variable.bufferIndex < 0) this.changed(name);
@@ -88,7 +88,7 @@ export class GlobalParameters {
     return this.variables.get(name)?.bufferIndex ?? 0;
   }
 
-  /** The texture a sampler of `name` reads (`material_storage.cpp:895-925`): the override's, else the value's. */
+  /** The texture a sampler of `name` reads (`material_storage.cpp:895-925`): the override's first. */
   textureOf(name: string): Texture | null {
     const variable = this.variables.get(name);
     if (!variable) return null;

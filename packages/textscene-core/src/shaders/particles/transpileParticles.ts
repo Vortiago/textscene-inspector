@@ -4,7 +4,7 @@ import { computePasses, type ComputePass } from '../template/compute/computePass
 import type { ElementTarget } from '../template/compute/elementPasses.js';
 import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { withHeldMembers } from '../template/compute/heldMembers.js';
-import { linkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
+import { linkedProgram, linkedStages, type ProgramTemplate } from '../template/linkedProgram.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import type { Layout } from '../template/blockLayout.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
@@ -104,9 +104,7 @@ export function transpileParsedParticles(
   const pass = elementPassOf(stage);
   const inputs = new Map(parameterValues);
   const draw = emitComputePass(pass, inputs);
-  const capture = roles.isParent
-    ? emissionCaptureOf(parsed, file, { sampling, globals }, roles, inputs)
-    : null;
+  const capture = roles.isParent ? emissionCaptureOf(parsed, file, roles, inputs) : null;
   return {
     draw,
     bindRows: rowBinding(draw, pass.target),
@@ -134,12 +132,10 @@ function elementPassOf(stage: TemplateStageNode): ComputePass & { readonly targe
 function emissionCaptureOf(
   parsed: ParsedShader,
   file: string,
-  options: Pick<ParticlesOptions, 'sampling' | 'globals'>,
   roles: EmissionRoles,
   inputs: StageInputs
 ): ComputeDraw {
-  const { linked, parameters } = linkedProgram(parsed, file, EMISSION_TEMPLATE, options);
-  for (const parameter of parameters.values()) parameter.dispose?.();
+  const linked = linkedStages(parsed, file, EMISSION_TEMPLATE);
   const pass = elementPassOf(withHeldMembers(linked('compute'), heldPush(roles)));
   return emitComputePass(pass, inputs);
 }

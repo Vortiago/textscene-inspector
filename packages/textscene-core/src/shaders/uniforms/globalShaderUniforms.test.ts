@@ -41,22 +41,42 @@ describe('globalShaderUniformsFor', () => {
     expect([parameters.indexOf('tint'), parameters.indexOf('amount')]).toEqual([0, 2]);
   });
 
-  it('keeps the buffer while the globals hold the same values', () => {
+  it('keeps the buffer when the globals change', () => {
     const context = newContext();
     const buffer = globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
 
-    expect(
-      globalShaderUniformsFor(context, sized(4096, [{ ...AMOUNT, value: variant('FLOAT', 0.25) }]))
-    ).toBe(buffer);
+    expect(globalShaderUniformsFor(context, sized(4096, [TINT]))).toBe(buffer);
   });
 
-  it("remakes a context's buffer when its project's globals change", () => {
+  it('keeps a global at its slot when the project adds another before it, as the editor adds it', () => {
     const context = newContext();
     globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
 
-    expect(globalShaderUniformsFor(context, sized(4096, [TINT, AMOUNT])).parameters.indexOf('amount')).toBe(
-      2
-    );
+    const { parameters } = globalShaderUniformsFor(context, sized(4096, [TINT, AMOUNT]));
+    expect([parameters.indexOf('amount'), parameters.indexOf('tint')]).toEqual([0, 1]);
+  });
+
+  it('writes the new value of a global the project changes', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+    globalShaderUniformsFor(context, sized(4096, [{ ...AMOUNT, value: variant('FLOAT', 0.5) }]));
+
+    expect(new Float32Array(buffer.words.buffer, 0, 1)[0]).toBe(0.5);
+  });
+
+  it('removes a global the project drops, so a material reads slot 0 for it', () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, sized(4096, [TINT, AMOUNT]));
+
+    expect(globalShaderUniformsFor(context, sized(4096, [TINT])).parameters.indexOf('amount')).toBe(0);
+  });
+
+  it('re-adds a global whose type changes, at the first free slots', () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+    const asColor = { ...TINT, name: 'amount' };
+
+    expect(globalShaderUniformsFor(context, sized(4096, [asColor])).parameters.indexOf('amount')).toBe(0);
   });
 
   it("remakes a context's buffer when its project's size changes", () => {

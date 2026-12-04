@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import {
   BUFFER_DIRTY_REGION_SIZE,
   DEFAULT_GLOBAL_SHADER_BUFFER_SIZE,
-  globalBufferKey,
   isTextureParameterType,
   type GlobalBufferSettings,
 } from '../../godot/rendering/globalShaderBuffer.js';
@@ -150,10 +149,10 @@ class DeviceBuffer {
   }
 }
 
-/** A context's buffer and the settings it was made with, by value. */
+/** A context's buffer and the settings it last took. */
 interface ContextStorage {
   readonly storage: GlobalShaderUniforms;
-  readonly key: string;
+  settings: GlobalBufferSettings;
 }
 
 /** Written only by `globalShaderUniformsFor`: each WebGL context's buffer, as Godot gives each device one. */
@@ -176,12 +175,14 @@ export function globalShaderUniformsFor(
   context: WebGL2RenderingContext,
   settings: GlobalBufferSettings
 ): GlobalShaderUniforms {
-  const key = globalBufferKey(settings);
   let held = contextStorages.get(context);
-  if (held?.key !== key) {
+  if (held?.storage.bufferSize !== settings.bufferSize) {
     if (held) retire(held.storage);
-    held = { storage: projectStorage(settings), key };
+    held = { storage: projectStorage(settings), settings };
     contextStorages.set(context, held);
+  } else if (held.settings !== settings) {
+    applyGlobals(held.storage.parameters, held.settings.globals, settings.globals);
+    held.settings = settings;
   }
   releasedStorages.add(held.storage);
   return held.storage;
@@ -193,6 +194,23 @@ function projectStorage({ bufferSize, globals }: GlobalBufferSettings): GlobalSh
   for (const { name, type, value } of globals)
     storage.parameters.add(name, type, isTextureParameterType(type) ? null : value);
   return storage;
+}
+
+/** The editor's add, set and remove (`shader_globals_editor.cpp:81`, `:403`, `:422`), so no slot moves. */
+function applyGlobals(
+  parameters: GlobalParameters,
+  before: GlobalBufferSettings['globals'],
+  after: GlobalBufferSettings['globals']
+): void {
+  const typeAfter = new Map(after.map(({ name, type }) => [name, type]));
+  for (const { name, type } of before) if (typeAfter.get(name) !== type) parameters.remove(name);
+  for (const { name, type, value } of after) {
+    if (isTextureParameterType(type)) parameters.add(name, type, null);
+    else {
+      parameters.add(name, type, value);
+      parameters.set(name, value);
+    }
+  }
 }
 
 function retire(storage: GlobalShaderUniforms): void {

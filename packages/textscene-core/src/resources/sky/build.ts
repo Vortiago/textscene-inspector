@@ -46,6 +46,6 @@ export interface SkyEnvironmentInput {
   fastFilterQuality?: FastFilterQuality;
   /** The environment's tone mapping, which a gl_compatibility project bakes into its radiance cube. */
   toneMapping?: CubemapToneMapping;
-  /** The project's globals as the tree sets them, which a `global uniform` reads; the default buffer's without. */
+  /** The project's globals as the tree sets them, the default buffer's when left out. */
   globals?: ShaderGlobalsSource;
 }

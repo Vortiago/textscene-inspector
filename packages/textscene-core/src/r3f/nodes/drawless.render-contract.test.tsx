@@ -9,6 +9,7 @@ import ReactThreeTestRenderer from '@react-three/test-renderer';
 import type { TscnNode } from '../../parser/types';
 import { NodeDispatcher } from '../NodeDispatcher';
 import { SelectionProvider } from '../contexts/SelectionContext';
+import { ShaderGlobalsScope } from '../shaderGlobals/ShaderGlobalsScope';
 import { CanvasWorkspaceProvider, type CanvasWorkspace } from '../contexts/CanvasWorkspaceContext';
 import { nodeComponentRegistry } from '../NodeComponentRegistry';
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes.js';
@@ -102,7 +103,9 @@ async function renderedKid(subject: TscnNode, workspace: CanvasWorkspace) {
   const renderer = await ReactThreeTestRenderer.create(
     <CanvasWorkspaceProvider workspace={workspace}>
       <SelectionProvider>
-        <NodeDispatcher nodes={[subject]} />
+        <ShaderGlobalsScope>
+          <NodeDispatcher nodes={[subject]} />
+        </ShaderGlobalsScope>
       </SelectionProvider>
     </CanvasWorkspaceProvider>
   );

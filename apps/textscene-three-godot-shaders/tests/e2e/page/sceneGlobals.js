@@ -1,15 +1,12 @@
-import * as THREE from 'three';
 import { defaultGlobalShaderUniforms, textToVariant } from '@textscene/three-godot-shaders';
+import { dataTexture } from './dataTexture.js';
 
 /** A scene's global as the page draws it: a texture from its texels, else the Variant of its text. */
 function globalValue({ texture, value }) {
-  if (!texture) return textToVariant(value);
-  const drawn = new THREE.DataTexture(Uint8Array.from(texture.texels.flat()), texture.width, texture.height);
-  drawn.needsUpdate = true;
-  return drawn;
+  return texture ? dataTexture(texture) : textToVariant(value);
 }
 
-/** `draw(spec)` with the scene's globals and overrides added to the buffer the page draws with, then removed. */
+/** `draw(spec)` with the scene's globals and overrides in the page's buffer, removed after. */
 export function withSceneGlobals(draw) {
   return (spec) => {
     const { parameters } = defaultGlobalShaderUniforms();

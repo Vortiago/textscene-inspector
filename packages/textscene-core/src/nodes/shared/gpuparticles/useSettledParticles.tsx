@@ -26,7 +26,6 @@ import { processShaderText } from './processShaderText';
 import type { SettledGpuParticles, TrailRequest } from './settle';
 import { SharedCompiles } from './sharedCompiles';
 import { identityKey } from '../../../utils/identityKey';
-import { useModuleGlobals } from '../../../r3f/shaderGlobals/useModuleGlobals';
 import { useSubEmitter, type GpuParticlesType } from './useSubEmitter';
 
 /** One step for each key on a renderer: emitters of one shader text share its transpile and its programs. */
@@ -161,14 +160,14 @@ function useSharedCompile(
   roles: EmissionRoles
 ): ParticlesCompile | null {
   const gl = useThree((state) => state.gl);
-  const globals = useModuleGlobals(translator?.module);
   const [held, setHeld] = useState<{ readonly key: string; readonly compile: ParticlesCompile } | null>(null);
   // Keyed on the text, not the shader object: a parameter edit keeps the step it compiled.
   const key =
-    translator && JSON.stringify([roles, translator.sampling, code, globals && identityKey(globals)]);
+    translator &&
+    JSON.stringify([roles, translator.sampling, code, translator.globals && identityKey(translator.globals)]);
   useEffect(() => {
     if (!translator || !key) return setHeld(null);
-    const { module, options, sampling } = translator;
+    const { module, options, sampling, globals } = translator;
     const { value, release } = sharedSteps(gl).hold(
       key,
       () => module.compileParticles(code, { ...options, file, sampling, roles, globals }),
@@ -176,7 +175,7 @@ function useSharedCompile(
     );
     setHeld({ key, compile: value });
     return release;
-  }, [gl, translator, key, code, file, roles, globals]);
+  }, [gl, translator, key, code, file, roles]);
   // A text edit releases the old step before the state holds the new one, so no settle runs on it.
   return held?.key === key ? held.compile : null;
 }

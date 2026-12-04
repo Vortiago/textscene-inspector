@@ -1,11 +1,10 @@
 import { srgbToLinear } from '../../godot/math/color.js';
 import type { GlobalShaderParameterType } from '../../godot/rendering/globalShaderBuffer.js';
-import { booleanize } from '../../godot/variant/compare.js';
-import { castVariant, toUint32 } from '../../godot/variant/construct/variantCast.js';
+import { castVariant } from '../../godot/variant/construct/variantCast.js';
 import { componentsOf, type StructVariant } from '../../godot/variant/value/mathLayout.js';
 import type { Variant, VariantTypeName } from '../../godot/variant/value/variant.js';
 import { shapeOf, type ScalarKind, type ValueType } from '../language/types.js';
-import { basisColumns, valueLanes, type Lanes } from './uniformLanes.js';
+import { basisColumns, padded, valueLanes, type Lanes } from './uniformLanes.js';
 
 /** The lanes of a global's slots, four a slot, and how the buffer holds them. */
 export interface GlobalSlots {
@@ -21,35 +20,35 @@ export function globalSlotCount(type: GlobalShaderParameterType): number {
   return 1;
 }
 
-/** The vector types `convert_to_vector` writes into one slot, by the shader type that reads them alike. */
-const VECTOR_SLOTS: Partial<Record<GlobalShaderParameterType, ValueType>> = {
-  int: 'int',
-  ivec2: 'ivec2',
-  ivec3: 'ivec3',
-  ivec4: 'ivec4',
-  uint: 'uint',
-  uvec2: 'uvec2',
-  uvec3: 'uvec3',
-  uvec4: 'uvec4',
-  float: 'float',
-  vec2: 'vec2',
-  vec3: 'vec3',
-  vec4: 'vec4',
-};
+/** The types `convert_to_vector` writes into one slot, read as the shader type of the same name. */
+const ONE_SLOT_TYPES: ReadonlySet<GlobalShaderParameterType> = new Set([
+  'bool',
+  'bvec2',
+  'bvec3',
+  'bvec4',
+  'int',
+  'ivec2',
+  'ivec3',
+  'ivec4',
+  'uint',
+  'uvec2',
+  'uvec3',
+  'uvec4',
+  'float',
+  'vec2',
+  'vec3',
+  'vec4',
+]);
 
 /** `_global_shader_uniform_store_in_buffer` (`material_storage.cpp:1383-1590`). */
 export function globalSlots(type: GlobalShaderParameterType, value: Variant): GlobalSlots {
-  const vector = VECTOR_SLOTS[type];
-  if (vector) {
-    return { scalar: shapeOf(vector)!.scalar, lanes: padded(valueLanes(vector, 0, value, false), 4) };
+  if (ONE_SLOT_TYPES.has(type)) {
+    const vector = type as ValueType;
+    const lanes = valueLanes(vector, 0, value, false);
+    const { scalar } = shapeOf(vector)!;
+    return scalar === 'bool' ? floats(lanes) : { scalar, lanes: padded(lanes, 4) };
   }
   switch (type) {
-    case 'bool':
-      return floats([booleanize(value) ? 1 : 0]);
-    case 'bvec2':
-    case 'bvec3':
-    case 'bvec4':
-      return floats(bits(toUint32(value), Number(type.at(-1))));
     case 'rect2i':
       return { scalar: 'int', lanes: components(value, 'RECT2I') };
     case 'rect2':
@@ -87,14 +86,6 @@ const floats = (lanes: Lanes): GlobalSlots => ({
 const components = (value: Variant, type: VariantTypeName): number[] =>
   componentsOf(castVariant(value, type) as StructVariant).map(Math.fround);
 
-const bits = (mask: number, count: number): Lanes =>
-  Array.from({ length: count }, (_, bit) => (mask >>> bit) & 1);
-
 /** Three columns of three, each padded to a slot. */
 const columns = (lanes: readonly number[]): Lanes =>
   [0, 1, 2].flatMap((column) => [...lanes.slice(column * 3, column * 3 + 3), 0]);
-
-const padded = (lanes: readonly number[], length: number): Lanes => [
-  ...lanes,
-  ...new Array<number>(length - lanes.length).fill(0),
-];

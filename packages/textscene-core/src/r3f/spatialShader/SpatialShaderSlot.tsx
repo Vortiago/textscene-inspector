@@ -11,7 +11,6 @@ import type { SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach } from './godotSurfaceAttach';
 import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
-import { useModuleGlobals } from '../shaderGlobals/useModuleGlobals';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
 const loadSpatialSurface = memoisedImport(() => import('./spatialSurface'));
@@ -48,7 +47,6 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     () => ({ isVertexShadingForced, hasSpecularOcclusion }),
     [isVertexShadingForced, hasSpecularOcclusion]
   );
-  const globals = useModuleGlobals(module);
   const surface = useMemo(
     () =>
       translator &&
@@ -58,9 +56,9 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         sampling: translator.sampling,
         roughnessLimiter,
         sceneShading,
-        globals,
+        globals: translator.globals,
       }),
-    [translator, gl, shader, roughnessLimiter, sceneShading, globals]
+    [translator, gl, shader, roughnessLimiter, sceneShading]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

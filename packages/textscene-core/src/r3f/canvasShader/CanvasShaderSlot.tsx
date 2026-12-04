@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from 'react';
-import { useModuleGlobals } from '../shaderGlobals/useModuleGlobals';
 import { useThree } from '@react-three/fiber';
 import type * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math';
@@ -75,7 +74,6 @@ export function CanvasShaderSlot({
   const sampling = translator?.sampling;
   const usesLinearColors = useCanvasColorSpace().isLinear;
   const bindsScreenTexture = screenTexture !== undefined;
-  const globals = useModuleGlobals(module);
   const compiled = useMemo(
     () =>
       translator &&
@@ -84,9 +82,9 @@ export function CanvasShaderSlot({
         sampling: translator.sampling,
         usesLinearColors,
         bindsScreenTexture,
-        globals,
+        globals: translator.globals,
       }),
-    [translator, shader, usesLinearColors, bindsScreenTexture, globals]
+    [translator, shader, usesLinearColors, bindsScreenTexture]
   );
   const shaded = compiled && 'item' in compiled ? compiled : null;
   const item = shaded?.item ?? null;
