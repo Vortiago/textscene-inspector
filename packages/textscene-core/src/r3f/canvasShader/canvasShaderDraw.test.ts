@@ -18,7 +18,7 @@ import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
-import type { CanvasVariant } from '../../shaders/canvas/transpileCanvas';
+import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCanvas';
 import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
@@ -290,6 +290,26 @@ describe('canvasShaderDraw', () => {
   });
 });
 
+describe('canvasShaderDraw textures', () => {
+  const colorTexture = (draw: CanvasDraw) => draw.textures.get('color_texture')!.value as THREE.Texture;
+
+  it("binds the item's texture for its commands", () => {
+    const item = itemOf();
+    drawOf([meshCommand()], item);
+
+    expect(colorTexture(item.draw('attributes')).image).toBe(TEXTURE.image);
+  });
+
+  it("draws an untextured mesh through a second material that binds Godot's white texture", () => {
+    const item = itemOf();
+    const { object } = drawOf([meshCommand(), { ...meshCommand(), isUntextured: true }], item);
+    const untextured = item.untexturedDraw('attributes');
+
+    expect((object.children[1] as THREE.Mesh).material).toBe(untextured.material);
+    expect(colorTexture(untextured).image).not.toBe(TEXTURE.image);
+  });
+});
+
 describe('disposeCanvasShader', () => {
   it('disposes the material of each variant its draws use', () => {
     const item = itemOf();
@@ -301,6 +321,17 @@ describe('disposeCanvasShader', () => {
     disposeCanvasShader(item);
 
     expect(disposed).toHaveBeenCalledTimes(2);
+  });
+
+  it('disposes the material that draws an untextured mesh', () => {
+    const item = itemOf();
+    drawOf([{ ...meshCommand(), isUntextured: true }], item);
+    const disposed = vi.fn();
+    item.untexturedDraw('attributes').material.addEventListener('dispose', disposed);
+
+    disposeCanvasShader(item);
+
+    expect(disposed).toHaveBeenCalledOnce();
   });
 
   it("adds no draw hook when a relayout builds the item's draw again", () => {

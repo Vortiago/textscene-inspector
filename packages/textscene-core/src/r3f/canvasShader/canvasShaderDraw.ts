@@ -41,6 +41,7 @@ import {
 } from '../../shaders/canvas/canvasRect';
 import {
   CanvasTextureBinding,
+  DEFAULT_CANVAS_MAPS,
   type CanvasMaps,
   type CanvasTextureState,
   type TexelSize,
@@ -89,23 +90,22 @@ export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): 
 
 type BoundFault = NonNullable<CanvasDraw['material']['onTranslatorFault']>;
 
-/** Each item's drawn variants, written by `variantDraw`, and its warning, by `warnOnTranslatorFault`. */
+/** Each item's drawn materials, written by `listedDraw`, and its warning, by `warnOnTranslatorFault`. */
 const drawnOf = perObject((_item: TranspiledCanvasItem) => ({
-  variants: new Set<CanvasVariant>(),
+  draws: new Set<CanvasDraw>(),
   warning: null as BoundFault | null,
 }));
 
-function variantDraw(item: TranspiledCanvasItem, variant: CanvasVariant): CanvasDraw {
-  const draw = item.draw(variant);
+function listedDraw(item: TranspiledCanvasItem, draw: CanvasDraw): CanvasDraw {
   const drawn = drawnOf(item);
-  drawn.variants.add(variant);
+  drawn.draws.add(draw);
   if (drawn.warning) draw.material.onTranslatorFault = drawn.warning;
   return draw;
 }
 
-/** Frees what `item`'s draws hold. The variants stay listed: StrictMode reruns the effect with this item. */
+/** Frees what `item`'s draws hold. The draws stay listed: StrictMode reruns the effect with this item. */
 export function disposeCanvasShader(item: TranspiledCanvasItem): void {
-  for (const variant of drawnOf(item).variants) item.draw(variant).material.dispose();
+  for (const draw of drawnOf(item).draws) draw.material.dispose();
   for (const parameter of item.parameters.values()) parameter.dispose?.();
 }
 
@@ -119,7 +119,7 @@ export function warnOnTranslatorFault(shader: ShaderText, item: TranspiledCanvas
     );
   const drawn = drawnOf(item);
   drawn.warning = warning;
-  for (const variant of drawn.variants) item.draw(variant).material.onTranslatorFault = warning;
+  for (const draw of drawn.draws) draw.material.onTranslatorFault = warning;
 }
 
 /** What an item's draws bind for as long as they live: its CanvasTexture's maps and its sampler state. */
@@ -184,8 +184,13 @@ interface Batch {
 interface BoundVariant {
   readonly draw: CanvasDraw;
   readonly binding: CanvasTextureBinding;
+  /** Whether it binds Godot's white texture and default maps, not the item's. */
+  readonly isUntextured: boolean;
   texelSize: TexelSize | undefined;
 }
+
+/** The bound draw of a variant: the item's texture, or Godot's white one for an untextured command. */
+type VariantOf = (variant: CanvasVariant, isUntextured?: boolean) => BoundVariant;
 
 /** An item's draw through Godot's canvas template, with the batches of `layout`. */
 export function canvasShaderDraw(
@@ -198,15 +203,17 @@ export function canvasShaderDraw(
   const object = new THREE.Object3D();
   const usesLinearColors = bound.textureState.usesLinearColors ?? false;
   const canvas = { canvasModulate: WHITE, usesLinearColors };
-  const variants = new Map<CanvasVariant, BoundVariant>();
-  const variantOf = (variant: CanvasVariant): BoundVariant => {
-    const held = variants.get(variant);
+  const variants = new Map<CanvasDraw, BoundVariant>();
+  const mapsOf = ({ isUntextured }: BoundVariant) => (isUntextured ? DEFAULT_CANVAS_MAPS : bound.maps);
+  const variantOf: VariantOf = (variant, isUntextured = false) => {
+    const draw = isUntextured ? item.untexturedDraw(variant) : item.draw(variant);
+    const held = variants.get(draw);
     if (held) return held;
-    const draw = variantDraw(item, variant);
-    const binding = new CanvasTextureBinding(draw, bound.sampling);
-    const made = { draw, binding, texelSize: binding.bind(undefined, bound.textureState, bound.maps) };
+    const binding = new CanvasTextureBinding(listedDraw(item, draw), bound.sampling);
+    const made: BoundVariant = { draw, binding, isUntextured, texelSize: undefined };
+    made.texelSize = binding.bind(undefined, bound.textureState, mapsOf(made));
     bindFrameEachDraw(gl, draw, canvas);
-    variants.set(variant, made);
+    variants.set(draw, made);
     return made;
   };
   // Written by `setLighting`, and read by the next record write, which runs before the render.
@@ -232,8 +239,10 @@ export function canvasShaderDraw(
   let isLit = false;
   const bindSource = () => {
     const lightAtlas = isLit ? decalAtlasTexture() : null;
-    for (const variant of variants.values())
-      variant.texelSize = variant.binding.bind(source, bound.textureState, bound.maps, lightAtlas);
+    for (const variant of variants.values()) {
+      const texture = variant.isUntextured ? undefined : source;
+      variant.texelSize = variant.binding.bind(texture, bound.textureState, mapsOf(variant), lightAtlas);
+    }
     holdAnisotropy();
   };
   const world = mutableTransform2D();
@@ -390,9 +399,9 @@ function rectRegionOf({
   return textureRectRegion(rect, source, modulate, { clipUv, transpose });
 }
 
-function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command: MeshCommand): Batch {
-  const { arrays, transform = TRANSFORM2D_IDENTITY, meshRef } = command;
-  const { draw } = variantOf(attributesVariant(arrays.primitive));
+function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
+  const { arrays, transform = TRANSFORM2D_IDENTITY, meshRef, isUntextured } = command;
+  const { draw } = variantOf(attributesVariant(arrays.primitive), isUntextured);
   const geometry = attributesGeometry(arrays, draw);
   // Written in place by this batch, and read by the attributes draw before each draw.
   const constants = {

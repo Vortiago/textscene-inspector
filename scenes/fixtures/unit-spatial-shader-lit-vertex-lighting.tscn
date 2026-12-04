@@ -1,0 +1,89 @@
+[gd_scene format=3 uid="uid://unit_spatial_shader_lit_vertex_lighting"]
+
+; The variables: vertex_lighting under a shadowed sun and an unshadowed one, where the first sun's
+; shadow scales its share of the light the vertices sum. A StandardMaterial3D lit per vertex draws
+; the same way. No other golden lights a vertex, so a per-pixel light there changes nothing else. The
+; tests for each: the shader package's e2e scenes spatial-lit-vertex-lighting and its -smooth, -rough,
+; -suns and -lambert-wrap variants (litScenes.mjs). No e2e scene draws the sun's shadow.
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+size = Vector2(4, 4)
+subdivide_width = 7
+subdivide_depth = 7
+
+[sub_resource type="Shader" id="Shader_vertex_lit"]
+code = "shader_type spatial;
+render_mode vertex_lighting;
+
+uniform vec3 albedo = vec3(0.6);
+uniform float roughness = 0.5;
+uniform float metallic = 0.0;
+
+void fragment() {
+	ALBEDO = albedo;
+	ROUGHNESS = roughness;
+	METALLIC = metallic;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_ground"]
+shader = SubResource("Shader_vertex_lit")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_metal"]
+shader = SubResource("Shader_vertex_lit")
+shader_parameter/albedo = Vector3(0.9, 0.6, 0.3)
+shader_parameter/roughness = 0.2
+shader_parameter/metallic = 0.8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_per_vertex"]
+shading_mode = 2
+albedo_color = Color(0.3, 0.7, 0.9, 1)
+roughness = 0.35
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+radius = 0.4
+height = 0.8
+radial_segments = 16
+rings = 8
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.15, 1, 0.15)
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.1, 0.12, 0.16, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.2, 0.2, 0.25, 1)
+
+[node name="SpatialShaderLitVertexLightingRoot" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_ground")
+surface_material_override/0 = SubResource("ShaderMaterial_ground")
+
+[node name="Metal" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.4, 0.2)
+mesh = SubResource("SphereMesh_ball")
+surface_material_override/0 = SubResource("ShaderMaterial_metal")
+
+[node name="PerVertex" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.4, 0.2)
+mesh = SubResource("SphereMesh_ball")
+surface_material_override/0 = SubResource("StandardMaterial3D_per_vertex")
+
+[node name="Post" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, -0.9)
+mesh = SubResource("BoxMesh_post")
+
+[node name="SunShadowed" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 2, 4, 2)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="SunWarm" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.5, 0.612372, -0.612372, 0, 0.707107, 0.707107, 0.866025, 0.353553, -0.353553, 0, 4, 0)
+light_color = Color(1, 0.5, 0.3, 1)
+light_energy = 0.8

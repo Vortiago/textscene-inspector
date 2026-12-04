@@ -68,6 +68,8 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-sprites', file: 'unit-canvas-shader-sprites.tscn' },
   { name: 'canvas-shader-polygons', file: 'unit-canvas-shader-polygons.tscn' },
   { name: 'canvas-shader-lines-meshes', file: 'unit-canvas-shader-lines-meshes.tscn' },
+  // The one variable: 1 px line ends moved by vertex() and a MultiMesh. Godot 4.6.3: 0 px over 2/255.
+  { name: 'canvas-shader-line-ends', file: 'unit-canvas-shader-line-ends.tscn' },
   { name: 'canvas-shader-tiles', file: 'unit-canvas-shader-tiles.tscn' },
   // The variables: a flipped shaded sprite across the left and the top edge. Godot 4.6.3: 0 px over 2/255.
   { name: 'canvas-shader-edge-flips', file: 'unit-canvas-shader-edge-flips.tscn' },
@@ -766,4 +768,10 @@ export const CANVAS_2D_SCENES = [
   { name: 'collision-shapes-2d', file: 'unit-collision-shapes-2d.tscn', collisions: true },
   // The one variable: 2D lights on the shapes of collision-shapes-2d (collision_shape_2d.cpp:85-88).
   { name: 'collision-shapes-2d-lit', file: 'unit-collision-shapes-2d-lit.tscn', collisions: true },
+  // The one variable: a TouchScreenButton's shape, lit on its own canvas item. Godot 4.6.3: 0 px over 2/255.
+  {
+    name: 'touch-screen-button-lit-shape',
+    file: 'touch-screen-button/unit-touch-screen-button-lit-shape.tscn',
+    collisions: true,
+  },
 ];

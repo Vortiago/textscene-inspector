@@ -27,6 +27,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { subResource } from '../../../testing/subResource';
 import { MeshInstance2D } from './Component';
 import { parseMeshInstance2D } from './parser';
+import { rectangularLineMeshes } from '../../../r3f/canvasMesh/rectangularLines.testkit';
 
 const TEXTURE_PATH = 'res://marker.png';
 
@@ -83,8 +84,16 @@ function corners(geometry: THREE.BufferGeometry): { min: number[]; max: number[]
   return { min: min.toArray().map((v) => v + 0), max: max.toArray().map((v) => v + 0) };
 }
 
+/** What the meshes draw: triangles, points, or 1 px lines as the rectangles of their segments. */
 function drawnObjectTypes(renderer: Awaited<ReturnType<typeof render>>): string[] {
-  return ['Mesh', 'Points', 'LineSegments'].filter((type) => renderer.scene.findAllByType(type).length > 0);
+  const lineMeshes = rectangularLineMeshes(renderer.scene).length;
+  const triangleMeshes = renderer.scene.findAllByType('Mesh').length - lineMeshes;
+  const counts = {
+    Mesh: triangleMeshes,
+    Points: renderer.scene.findAllByType('Points').length,
+    Lines: lineMeshes,
+  };
+  return Object.entries(counts).flatMap(([type, count]) => (count > 0 ? [type] : []));
 }
 
 function drawn(renderer: Awaited<ReturnType<typeof render>>) {
@@ -199,19 +208,19 @@ describe('MeshInstance2D with an ArrayMesh of other primitives', () => {
     expect(drawnObjectTypes(await drawnBy(POINTS))).toEqual(['Points']);
   });
 
-  it('draws a lines surface as line segments', async () => {
-    expect(drawnObjectTypes(await drawnBy(LINES))).toEqual(['LineSegments']);
+  it('draws a lines surface as 1 px lines', async () => {
+    expect(drawnObjectTypes(await drawnBy(LINES))).toEqual(['Lines']);
   });
 
-  it('draws a line strip as line segments', async () => {
-    expect(drawnObjectTypes(await drawnBy(LINE_STRIP))).toEqual(['LineSegments']);
+  it('draws a line strip as 1 px lines', async () => {
+    expect(drawnObjectTypes(await drawnBy(LINE_STRIP))).toEqual(['Lines']);
   });
 
   it('draws every surface of a mesh that holds a triangle, a point and a line surface', async () => {
     expect(drawnObjectTypes(await drawnBy({ primitive: 3 }, POINTS, LINES))).toEqual([
       'Mesh',
       'Points',
-      'LineSegments',
+      'Lines',
     ]);
   });
 });

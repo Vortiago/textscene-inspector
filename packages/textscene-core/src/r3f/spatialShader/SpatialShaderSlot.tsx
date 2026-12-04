@@ -3,6 +3,7 @@ import { useThree } from '@react-three/fiber';
 import {
   projectDecalFilter,
   projectRoughnessLimiter,
+  projectSceneShading,
   projectUsesLightmapBicubicFilter,
 } from '../../parser/projectSettingsParser';
 import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
@@ -50,13 +51,19 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   const module = translator?.module ?? null;
   const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
-  const roughnessLimiter = useMemo(() => projectRoughnessLimiter(settings), [settings]);
+  // Keyed on the values, not `settings`: an edit to another setting must not transpile the shader again.
+  const { isEnabled, amount, limit } = projectRoughnessLimiter(settings);
+  const roughnessLimiter = useMemo(() => ({ isEnabled, amount, limit }), [isEnabled, amount, limit]);
+  const { isVertexShadingForced, hasSpecularOcclusion } = projectSceneShading(settings);
+  const sceneShading = useMemo(
+    () => ({ isVertexShadingForced, hasSpecularOcclusion }),
+    [isVertexShadingForced, hasSpecularOcclusion]
+  );
+  const decalsUseMipmaps = godotTextureFilterState(projectDecalFilter(settings)).generateMipmaps;
+  const usesLightmapBicubicFilter = projectUsesLightmapBicubicFilter(settings);
   const quality = useMemo(
-    () => ({
-      decalsUseMipmaps: godotTextureFilterState(projectDecalFilter(settings)).generateMipmaps,
-      usesLightmapBicubicFilter: projectUsesLightmapBicubicFilter(settings),
-    }),
-    [settings]
+    () => ({ decalsUseMipmaps, usesLightmapBicubicFilter }),
+    [decalsUseMipmaps, usesLightmapBicubicFilter]
   );
   const surface = useMemo(
     () =>
@@ -66,9 +73,10 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         ...translator.options,
         sampling: translator.sampling,
         roughnessLimiter,
+        sceneShading,
         quality,
       }),
-    [translator, gl, shader, roughnessLimiter, quality]
+    [translator, gl, shader, roughnessLimiter, sceneShading, quality]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

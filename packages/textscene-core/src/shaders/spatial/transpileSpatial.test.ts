@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { uniform, vec4 } from 'three/tsl';
 import { generatedMaterialProgram, generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
-import { disposeSpatial, transpileSpatial } from './transpileSpatial.js';
+import { disposeSpatial, transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
@@ -34,8 +34,8 @@ function errorOf(source: string): ShadingLanguageError {
   throw new Error('expected a ShadingLanguageError, got none');
 }
 
-function program(source = DEFAULT_UNSHADED) {
-  const material = transpileSpatial(source).material as unknown as NodeMaterial;
+function program(source = DEFAULT_UNSHADED, options: SpatialOptions = {}) {
+  const material = transpileSpatial(source, options).material as unknown as NodeMaterial;
   return generatedProgram({
     vertexNode: material.vertexNode!,
     fragmentNode: material.fragmentNode!,
@@ -56,8 +56,36 @@ describe('transpileSpatial', () => {
   });
 
   it("refuses a render mode the port does not draw yet, at the user's line", () => {
-    const source = 'shader_type spatial;\nrender_mode vertex_lighting;\nvoid fragment() {}\n';
-    expect(errorOf(source)).toMatchObject({ owner: '#1453', position: { file: 'user.gdshader', line: 2 } });
+    const source = 'shader_type spatial;\nrender_mode particle_trails;\nvoid fragment() {}\n';
+    expect(errorOf(source)).toMatchObject({ owner: '#1831', position: { file: 'user.gdshader', line: 2 } });
+  });
+
+  it('lights every surface at its vertices in a project that forces vertex shading', () => {
+    const forced = { sceneShading: { isVertexShadingForced: true, hasSpecularOcclusion: true } };
+    const lit = 'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n';
+    const vertexLit =
+      'shader_type spatial;\nrender_mode vertex_lighting;\nvoid fragment() { ALBEDO = vec3(1.0); }\n';
+
+    expect(program(lit, forced).vertex).toBe(program(vertexLit).vertex);
+    expect(program(lit).vertex).not.toBe(program(vertexLit).vertex);
+  });
+
+  it('leaves out the specular occlusion of every surface in a project that turns it off', () => {
+    const off = { sceneShading: { isVertexShadingForced: false, hasSpecularOcclusion: false } };
+    const lit = 'shader_type spatial;\nvoid fragment() { METALLIC = 1.0; }\n';
+    const unoccluded =
+      'shader_type spatial;\nrender_mode specular_occlusion_disabled;\nvoid fragment() { METALLIC = 1.0; }\n';
+
+    expect(program(lit, off).fragment).toBe(program(unoccluded).fragment);
+    expect(program(lit).fragment).not.toBe(program(unoccluded).fragment);
+  });
+
+  it('gives a project that forces vertex shading a program of its own', () => {
+    const lit = 'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n';
+    const forced = { isVertexShadingForced: true, hasSpecularOcclusion: true };
+    const keyOf = (options: SpatialOptions) => transpileSpatial(lit, options).material.codeKey?.source;
+
+    expect(keyOf({ sceneShading: forced })).not.toBe(keyOf({}));
   });
 
   it("draws a lit shader through the scene template's light loop", () => {

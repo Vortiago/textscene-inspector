@@ -36,6 +36,7 @@ import {
   projectRenderingMethod,
   projectSampling,
   projectRoughnessLimiter,
+  projectSceneShading,
   projectGlobalShaderBufferSize,
   projectDecalFilter,
   projectDefaultFontGeneratesMipmaps,
@@ -831,6 +832,27 @@ describe('projectRoughnessLimiter', () => {
 
   it("takes Godot's defaults with no project", () => {
     expect(projectRoughnessLimiter(null)).toEqual({ isEnabled: true, amount: 0.25, limit: 0.18 });
+  });
+});
+
+describe('projectSceneShading', () => {
+  it('reads the forced vertex shading and the specular occlusion', () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nshading/overrides/force_vertex_shading=true\nreflections/specular_occlusion/enabled=false\n'
+    );
+    expect(projectSceneShading(settings)).toEqual({
+      isVertexShadingForced: true,
+      hasSpecularOcclusion: false,
+    });
+  });
+
+  it("takes Godot's defaults with no project", () => {
+    expect(projectSceneShading(null)).toEqual({ isVertexShadingForced: false, hasSpecularOcclusion: true });
+  });
+
+  it("takes Godot's default for a value that is not a bool", () => {
+    const settings = parseProjectSettings('[rendering]\n\nshading/overrides/force_vertex_shading="yes"\n');
+    expect(projectSceneShading(settings).isVertexShadingForced).toBe(false);
   });
 });
 

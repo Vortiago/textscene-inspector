@@ -1874,14 +1874,14 @@ spatial render_mode world_vertex_coords	render mode	servers/rendering/shader_typ
 spatial render_mode ensure_correct_normals	render mode	servers/rendering/shader_types.cpp:245	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode shadows_disabled	render mode	servers/rendering/shader_types.cpp:246	#1453	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode ambient_light_disabled	render mode	servers/rendering/shader_types.cpp:247	#1453	forward_clustered/scene_forward_clustered.glsl				native	native
-spatial render_mode shadow_to_opacity	render mode	servers/rendering/shader_types.cpp:248	#1453	forward_clustered/scene_forward_clustered.glsl					
-spatial render_mode vertex_lighting	render mode	servers/rendering/shader_types.cpp:249	#1453	forward_clustered/scene_forward_clustered.glsl					
+spatial render_mode shadow_to_opacity	render mode	servers/rendering/shader_types.cpp:248	#1453	forward_clustered/scene_forward_clustered.glsl				native	native
+spatial render_mode vertex_lighting	render mode	servers/rendering/shader_types.cpp:249	#1453	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode particle_trails	render mode	servers/rendering/shader_types.cpp:250	#1831	forward_clustered/scene_forward_clustered.glsl					
 spatial render_mode alpha_to_coverage	render mode	servers/rendering/shader_types.cpp:251	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode alpha_to_coverage_and_one	render mode	servers/rendering/shader_types.cpp:252	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
-spatial render_mode debug_shadow_splits	render mode	servers/rendering/shader_types.cpp:253	#1453	forward_clustered/scene_forward_clustered.glsl					
+spatial render_mode debug_shadow_splits	render mode	servers/rendering/shader_types.cpp:253	#1453	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial render_mode fog_disabled	render mode	servers/rendering/shader_types.cpp:254	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
-spatial render_mode specular_occlusion_disabled	render mode	servers/rendering/shader_types.cpp:255	#1453	forward_clustered/scene_forward_clustered.glsl					
+spatial render_mode specular_occlusion_disabled	render mode	servers/rendering/shader_types.cpp:255	#1453	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial stencil_mode read	stencil mode	servers/rendering/shader_types.cpp:256	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial stencil_mode write	stencil mode	servers/rendering/shader_types.cpp:257	#1831	forward_clustered/scene_forward_clustered.glsl				native	native
 spatial stencil_mode write_depth_fail	stencil mode	servers/rendering/shader_types.cpp:258	#1831	forward_clustered/scene_forward_clustered.glsl				native	native

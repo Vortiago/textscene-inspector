@@ -15,12 +15,6 @@ export type ShapeLayer =
   | { kind: 'mesh'; geometry: THREE.BufferGeometry }
   | { kind: 'hairline'; positions: Float32Array; colour: Rgba };
 
-/** The colour a layer draws for a role colour: the numbers its material reads. */
-export type ColourEncoding = (colour: Rgba) => Rgba;
-
-/** The sRGB numbers as authored, which a canvas material decodes as its colour space does. */
-export const storedColour: ColourEncoding = (colour) => colour;
-
 /** A layer before its meshes merge: the buffers of a mesh, not yet a geometry. */
 const FLOATS_PER_COLOUR = 4;
 
@@ -31,15 +25,10 @@ function meshOf(positions: number[], colors: number[], indices: number[]): Piece
 }
 
 /** Null when the polygon does not triangulate: Godot draws nothing then (`renderer_canvas_cull.cpp:1727`). */
-function fillLayer(
-  points: readonly Vector2[],
-  role: ColourRole,
-  colour: Rgba,
-  encode: ColourEncoding
-): Piece | null {
+function fillLayer(points: readonly Vector2[], role: ColourRole, colour: Rgba): Piece | null {
   const indices = triangulatePolygon(points);
   if (indices.length === 0) return null;
-  const { r, g, b, a } = encode(roleColour(role, colour));
+  const { r, g, b, a } = roleColour(role, colour);
   return meshOf(
     points.flatMap(({ x, y }) => [x, -y, 0]),
     points.flatMap(() => [r, g, b, a]),
@@ -47,30 +36,24 @@ function fillLayer(
   );
 }
 
-function hairlineLayer(
-  points: readonly Vector2[],
-  role: ColourRole,
-  colour: Rgba,
-  encode: ColourEncoding
-): Piece | null {
+function hairlineLayer(points: readonly Vector2[], role: ColourRole, colour: Rgba): Piece | null {
   const positions = godotPolylineToSegments(
     points.flatMap(({ x, y }) => [x, y]),
     false
   );
   if (!positions) return null;
-  return { kind: 'hairline', positions, colour: encode(roleColour(role, colour)) };
+  return { kind: 'hairline', positions, colour: roleColour(role, colour) };
 }
 
 function strokeLayer(
   points: readonly Vector2[],
   width: number,
   roles: readonly ColourRole[],
-  colour: Rgba,
-  encode: ColourEncoding
+  colour: Rgba
 ): Piece | null {
   const stroke = polylineStrokeGeometry(
     points,
-    roles.map((role) => encode(roleColour(role, colour))),
+    roles.map((role) => roleColour(role, colour)),
     width,
     false
   );
@@ -78,14 +61,14 @@ function strokeLayer(
   return { kind: 'mesh', buffers: stroke };
 }
 
-function pieceOf(command: ShapeCommand, colour: Rgba, encode: ColourEncoding): Piece | null {
+function pieceOf(command: ShapeCommand, colour: Rgba): Piece | null {
   switch (command.kind) {
     case 'fill':
-      return fillLayer(command.points, command.role, colour, encode);
+      return fillLayer(command.points, command.role, colour);
     case 'hairline':
-      return hairlineLayer(command.points, command.role, colour, encode);
+      return hairlineLayer(command.points, command.role, colour);
     case 'stroke':
-      return strokeLayer(command.points, command.width, command.roles, colour, encode);
+      return strokeLayer(command.points, command.width, command.roles, colour);
   }
 }
 
@@ -120,7 +103,7 @@ function mergedLayers(pieces: readonly Piece[]): ShapeLayer[] {
   return layers;
 }
 
-/** The layers of `drawing` in the sRGB `colour` the node draws it in. */
-export function shapeLayers(drawing: ShapeDrawing, colour: Rgba, encode: ColourEncoding): ShapeLayer[] {
-  return mergedLayers(drawing.flatMap((command) => pieceOf(command, colour, encode) ?? []));
+/** The layers of `drawing` in the sRGB `colour` the node draws it in, as the numbers its material decodes. */
+export function shapeLayers(drawing: ShapeDrawing, colour: Rgba): ShapeLayer[] {
+  return mergedLayers(drawing.flatMap((command) => pieceOf(command, colour) ?? []));
 }

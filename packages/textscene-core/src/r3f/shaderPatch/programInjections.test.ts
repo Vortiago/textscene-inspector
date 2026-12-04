@@ -45,6 +45,7 @@ import {
   SunAtlasDepthMaterial,
 } from '../positionalShadow/atlasDepthMaterials';
 import { createClipMasking } from '../canvasGroup/clipMask';
+import { RECTANGULAR_LINES } from '../canvasMesh/rectangularLineDraw';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
 import { LIGHTMAP_PROGRAM } from '../lightmap/lightmapProgram';
 import { TILE_TEXTURE_PADDING } from '../tileTexturePadding';
@@ -268,6 +269,7 @@ const INJECTIONS: readonly InjectionCase[] = [
     ['basic'],
     () => createClipMasking().maskOf('clipOnly', new THREE.Texture()).injection
   ),
+  injected('canvasMesh/rectangularLineDraw.ts', 'rectangular lines', ['basic'], () => RECTANGULAR_LINES),
   injected('lightmap/lightmapProgram.ts', 'lightmap read', LIT, () => LIGHTMAP_PROGRAM),
   injected('tileTexturePadding.ts', 'tile texture padding', COLOUR, () => TILE_TEXTURE_PADDING),
   injected('tileNormalOrientation.ts', 'tile normal orientation', COLOUR, () => TILE_NORMAL_ORIENTATION),

@@ -37,12 +37,16 @@ export class StageVaryings {
   of(type: string, name: string, isFlat: boolean): Node {
     let varying = this.byName.get(name);
     if (!varying) {
-      varying = (isFlat
-        ? new FlatVarying(type, name, true)
-        : new PropertyBase(type, name, true)) as unknown as Node;
+      varying = this.made(type, name, isFlat);
       this.byName.set(name, varying);
     }
     return varying;
+  }
+
+  protected made(type: string, name: string, isFlat: boolean): Node {
+    return (isFlat
+      ? new FlatVarying(type, name, true)
+      : new PropertyBase(type, name, true)) as unknown as Node;
   }
 
   /** An array varying as one varying for each element, as three declares no array varying. */
@@ -55,6 +59,13 @@ export class StageVaryings {
       count,
       element: (index) => (typeof index === 'number' ? elements[index]! : selected(elements, index)),
     };
+  }
+}
+
+/** The varyings of a vertex stage emitted again, as locals: the first emission writes the varyings. */
+export class StageLocals extends StageVaryings {
+  protected override made(type: string, name: string): Node {
+    return new PropertyBase(type, `again_${name}`, false) as unknown as Node;
   }
 }
 

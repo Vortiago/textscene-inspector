@@ -1,0 +1,69 @@
+[gd_scene format=3 uid="uid://unit_specular_occlusion_off"]
+
+; The variables: the project turns specular occlusion off, so four StandardMaterial3D spheres under a
+; dim ambient reflect the whole sky. They draw on the default lit surface, which the other override
+; golden does not. The test: materialBag.sceneShading.test.ts.
+
+[sub_resource type="ProceduralSkyMaterial" id="P"]
+
+[sub_resource type="Sky" id="S"]
+sky_material = SubResource("P")
+
+[sub_resource type="Environment" id="E"]
+background_mode = 2
+sky = SubResource("S")
+ambient_light_source = 2
+ambient_light_color = Color(0.02, 0.02, 0.02, 1)
+reflected_light_source = 2
+
+[sub_resource type="SphereMesh" id="M"]
+radius = 0.45
+height = 0.9
+
+[sub_resource type="StandardMaterial3D" id="A"]
+albedo_color = Color(0.9, 0.6, 0.3, 1)
+metallic = 1.0
+roughness = 0.3
+
+[sub_resource type="StandardMaterial3D" id="B"]
+albedo_color = Color(0.3, 0.7, 0.9, 1)
+metallic = 0.0
+roughness = 0.8
+
+[sub_resource type="StandardMaterial3D" id="C"]
+albedo_color = Color(0.8, 0.8, 0.8, 1)
+metallic = 0.5
+roughness = 0.05
+
+[sub_resource type="StandardMaterial3D" id="D"]
+albedo_color = Color(0.2, 0.9, 0.2, 1)
+metallic = 1.0
+roughness = 1.0
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("E")
+
+[node name="A" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 0, 0)
+mesh = SubResource("M")
+surface_material_override/0 = SubResource("A")
+
+[node name="B" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.5, 0, 0)
+mesh = SubResource("M")
+surface_material_override/0 = SubResource("B")
+
+[node name="C" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 0)
+mesh = SubResource("M")
+surface_material_override/0 = SubResource("C")
+
+[node name="D" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, 0, 0)
+mesh = SubResource("M")
+surface_material_override/0 = SubResource("D")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.866025, -0.433013, 0.25, 0, 0.5, 0.866025, -0.5, -0.75, 0.433013, 2, 4, 2)

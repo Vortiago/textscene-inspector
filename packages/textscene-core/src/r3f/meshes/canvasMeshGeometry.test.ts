@@ -45,14 +45,13 @@ describe('canvasMeshGeometry', () => {
     expect(canvas.hasAttribute('tangent')).toBe(false);
   });
 
-  it('adds no colour or UV to a surface with none', () => {
+  it('adds no colour to a surface with none', () => {
     const bare = godotSurfacesGeometry([
       { positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), indices: [0, 1, 2] },
     ]);
     const canvas = canvasMeshGeometry(bare);
 
     expect(canvas.hasAttribute('color')).toBe(false);
-    expect(canvas.hasAttribute('uv')).toBe(false);
   });
 
   it('stays a points geometry or a lines geometry, for the object that draws it', () => {

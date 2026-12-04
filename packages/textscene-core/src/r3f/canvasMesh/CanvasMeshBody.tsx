@@ -16,7 +16,9 @@ import { useArrayColorOf, type CanvasItemTint } from '../canvasItemModulate';
 import { CanvasItem2D } from '../components/CanvasItem2D';
 import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels';
 import { MissingResourcePlaceholder } from '../components/MissingResourcePlaceholder';
-import { CanvasSurfaceMaterial } from './CanvasSurfaceMaterial';
+import { CanvasSurfaceMaterial, type CanvasSurfaceMaterialProps } from './CanvasSurfaceMaterial';
+import { RECTANGULAR_LINES, useRectangularLines, writeLineViewport } from './rectangularLineDraw';
+import { lineQuadsRaycast } from '../../shaders/canvas/rectangularLines';
 import type { CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import {
   atlasRectRegion,
@@ -58,7 +60,7 @@ interface CanvasMeshBodyProps<Input> {
   withoutTexture: 'white' | 'nothing';
   /** The surfaces in draw order, or null to draw nothing and load no maps. Its children still draw. */
   surfaces: CanvasSurfaces | MaterialSurfaces<Input>;
-  /** The rect Godot draws the texture with, which a canvas_item shader draws through the template. */
+  /** The texture's rect, which a canvas_item shader draws in place of the textured surfaces. */
   shaderRegion?: CanvasRectRegion;
   /** Whether Godot gives the item a command while it draws no surface, false when omitted. */
   hasUndrawnCommands?: boolean;
@@ -77,19 +79,25 @@ export function CanvasMeshBody<Input>({
   children,
 }: CanvasMeshBodyProps<Input>) {
   const { view, canvasTexture, source, sampler, atlasCell } = texture[DRAWN_TEXTURE];
+  const untextured = useMemo(() => untexturedOf(surfaces), [surfaces]);
+  // A texture that is not here yet draws nothing, whatever the item draws with no image.
+  const isArriving = texture.state === 'arriving';
+  const permitsTextured = texture.state === 'ready' || (!isArriving && withoutTexture === 'white');
+  const drawn = isArriving ? null : permitsTextured ? surfaces : untextured;
+  const hasShaderRegion = shaderRegion !== undefined;
   // Kept per surfaces: a texture swap keeps the mesh arrays, so the slot keeps its draw.
-  const surfaceLayout = useMemo(() => lazySurfaceCommands(surfaces), [surfaces]);
+  const meshLayout = useMemo(
+    () => lazySurfaceCommands(hasShaderRegion ? untextured : drawn),
+    [hasShaderRegion, untextured, drawn]
+  );
   const shadedCommands = useCallback(
-    () => shadedCommandsOf({ shaderRegion, surfaceLayout, source, atlasCell, canvasTexture, sampler }),
-    [shaderRegion, surfaceLayout, source, atlasCell, canvasTexture, sampler]
+    () => shadedCommandsOf({ shaderRegion, meshLayout, source, atlasCell, canvasTexture, sampler }),
+    [shaderRegion, meshLayout, source, atlasCell, canvasTexture, sampler]
   );
   // Godot draws a cycle's viewports in tree order, each sampling the other's last frame
   // (`renderer_viewport.cpp:91-126`). The previewer cannot, so it shows the placeholder.
   const isCyclic = texture.state === 'cyclic';
-  // A texture that is not here yet draws nothing, whatever the item draws with no image.
-  const texturePermitsDraw =
-    texture.state === 'ready' || (texture.state !== 'arriving' && withoutTexture === 'white');
-  const isDrawn = !isCyclic && texturePermitsDraw && surfaces !== null;
+  const isDrawn = !isCyclic && drawn !== null;
   return (
     <CanvasItem2D
       node={node}
@@ -101,11 +109,11 @@ export function CanvasMeshBody<Input>({
       body={({ tint, material, pixelMaterial }) => {
         if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
         if (!isDrawn) return null;
-        const drawn = { map: view, tint, pixelMaterial };
-        return isMaterialSurfaces(surfaces) ? (
-          <SurfacesOfMaterial surfaces={surfaces} material={material} {...drawn} />
+        const look = { map: view, tint, pixelMaterial };
+        return isMaterialSurfaces(drawn) ? (
+          <SurfacesOfMaterial surfaces={drawn} material={material} {...look} />
         ) : (
-          <SurfaceMeshes surfaces={surfaces} {...drawn} />
+          <SurfaceMeshes surfaces={drawn} {...look} />
         );
       }}
     >
@@ -140,9 +148,49 @@ function SurfaceMeshes({ surfaces, ...drawn }: DrawnSurfaces & { surfaces: reado
   return surfaces.map((surface, i) => <SurfaceMesh key={i} surface={surface} {...drawn} />);
 }
 
-/** One surface: triangles, points or line segments, by the primitive its geometry draws. */
-function SurfaceMesh({ surface, map, tint, pixelMaterial }: DrawnSurfaces & { surface: CanvasSurface }) {
+/** One surface: triangles, points or 1 px lines, by the primitive its geometry draws. */
+function SurfaceMesh(drawn: DrawnSurfaces & { surface: CanvasSurface }) {
+  return geometryPrimitive(drawn.surface.geometry) === 'lines' ? (
+    <RectangularLinesMesh {...drawn} />
+  ) : (
+    <PrimitiveMesh {...drawn} />
+  );
+}
+
+function RectangularLinesMesh({ surface, ...drawn }: DrawnSurfaces & { surface: CanvasSurface }) {
+  const geometry = useRectangularLines(surface.geometry);
+  return (
+    <PrimitiveMesh
+      surface={{ ...surface, geometry }}
+      {...drawn}
+      injections={LINE_INJECTIONS}
+      onBeforeRender={writeLineViewport}
+      raycast={LINES_RAYCAST}
+    />
+  );
+}
+
+const LINE_INJECTIONS = [RECTANGULAR_LINES];
+const LINES_RAYCAST = lineQuadsRaycast('position');
+
+interface PrimitiveMeshProps extends DrawnSurfaces {
+  surface: CanvasSurface;
+  injections?: CanvasSurfaceMaterialProps['injections'];
+  onBeforeRender?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
+  raycast?: THREE.Mesh['raycast'];
+}
+
+function PrimitiveMesh({
+  surface,
+  map,
+  tint,
+  pixelMaterial,
+  injections,
+  onBeforeRender,
+  raycast,
+}: PrimitiveMeshProps) {
   const { geometry, arrayColor, vertexColors = 'stored', position, scale, matrix, meshRef } = surface;
+  const surfaceMap = surface.isUntextured ? null : map;
   const arrayColorOf = useArrayColorOf();
   const { color, opacity } = useMemo(
     () =>
@@ -154,15 +202,21 @@ function SurfaceMesh({ surface, map, tint, pixelMaterial }: DrawnSurfaces & { su
   const primitive = geometryPrimitive(geometry);
   const Draw = drawnTag(primitive);
   return (
-    <Draw ref={meshRef} {...(matrix ? { matrix, matrixAutoUpdate: false } : { position, scale })}>
+    <Draw
+      ref={meshRef}
+      onBeforeRender={onBeforeRender}
+      {...(raycast && { raycast })}
+      {...(matrix ? { matrix, matrixAutoUpdate: false } : { position, scale })}
+    >
       <primitive object={geometry} attach="geometry" />
       <CanvasSurfaceMaterial
-        map={map}
+        map={surfaceMap}
         color={color}
         opacity={opacity}
         vertexColors={geometry.hasAttribute('color') ? vertexColors : null}
         drawsPoints={primitive === 'points'}
         pixelMaterial={pixelMaterial}
+        injections={injections}
       />
     </Draw>
   );
@@ -170,7 +224,7 @@ function SurfaceMesh({ surface, map, tint, pixelMaterial }: DrawnSurfaces & { su
 
 interface ShadedSources {
   shaderRegion: CanvasRectRegion | undefined;
-  surfaceLayout: () => readonly CanvasShaderCommand[] | null;
+  meshLayout: () => readonly CanvasShaderCommand[] | null;
   source: THREE.Texture | null;
   atlasCell: AtlasCell | undefined;
   canvasTexture: CanvasItemCommands['canvasTexture'];
@@ -180,13 +234,15 @@ interface ShadedSources {
 /** The rect or the surfaces a shader draws, with an AtlasTexture's whole atlas, as Godot binds it. */
 function shadedCommandsOf({
   shaderRegion,
-  surfaceLayout,
+  meshLayout,
   source,
   atlasCell,
   ...sampled
 }: ShadedSources): CanvasItemCommands | null {
   const texture = atlasCell ? atlasCell.sheet : source;
-  const commands = shaderRegion ? shadedRect(shaderRegion, source, atlasCell) : surfaceLayout();
+  const commands = shaderRegion
+    ? [...shadedRect(shaderRegion, source, atlasCell), ...(meshLayout() ?? [])]
+    : meshLayout();
   return commands ? { commands, texture, ...sampled } : null;
 }
 
@@ -196,6 +252,13 @@ function lazySurfaceCommands<Input>(
 ): () => readonly CanvasShaderCommand[] | null {
   let built: readonly CanvasShaderCommand[] | null | undefined;
   return () => (built === undefined ? (built = surfaceCommandsOf(surfaces)) : built);
+}
+
+/** The surfaces that draw Godot's white texture, which need no texture of the item's, or null for none. */
+function untexturedOf<Input>(surfaces: CanvasSurfaces | MaterialSurfaces<Input>): CanvasSurfaces {
+  if (!surfaces || isMaterialSurfaces(surfaces)) return null;
+  const untextured = surfaces.filter((surface) => surface.isUntextured);
+  return untextured.length > 0 ? untextured : null;
 }
 
 function surfaceCommandsOf<Input>(

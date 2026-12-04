@@ -27,7 +27,11 @@ describe('writeSkinnedPoints', () => {
 
   it("writes the canvas template's vertex array in Godot's frame, as the skeleton pass hands it the canvas draw", () => {
     const arrays = { primitive: 'triangles' as const, points: POINTS, colors: [], uvs: [] };
-    const geometry = attributesGeometry(arrays, { customsRead: [], emulatesPoints: false });
+    const geometry = attributesGeometry(arrays, {
+      customsRead: [],
+      emulatesPoints: false,
+      drawsRectangularLines: false,
+    });
     const vertices = geometry.getAttribute('vertex_attrib');
     const version = (vertices as THREE.BufferAttribute).version;
     writeSkinnedPoints(geometry, MOVED);
@@ -40,7 +44,11 @@ describe('writeSkinnedPoints', () => {
 
   it('makes no box for a template geometry that has none', () => {
     const arrays = { primitive: 'triangles' as const, points: POINTS, colors: [], uvs: [] };
-    const geometry = attributesGeometry(arrays, { customsRead: [], emulatesPoints: false });
+    const geometry = attributesGeometry(arrays, {
+      customsRead: [],
+      emulatesPoints: false,
+      drawsRectangularLines: false,
+    });
     geometry.boundingBox = null;
     writeSkinnedPoints(geometry, MOVED);
 
