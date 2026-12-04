@@ -138,6 +138,12 @@ Godot's one buffer of `vec4` slots that every translated shader reads as `global
 Each WebGL context holds a buffer of its own, sized by the project it draws, as Godot gives each RenderingDevice its buffer.
 A write marks its row of 1024 slots dirty. The next draw in each renderer uploads only the dirty rows, or the whole buffer when a quarter of the rows are dirty.
 
+**Global shader parameter** (`GlobalParameters`, `shaders/uniforms/globalParameters.ts`):
+A name, a type and a value from the project's `[shader_globals]` section, held in slots of the **global uniform buffer** that every material with a `global uniform` of that name reads.
+A material holds only the slot index, so a name the project does not declare reads slot 0.
+The active ShaderGlobalsOverride's `params/<name>` replaces the value while it stays in the tree.
+_Avoid_: "global uniform" for the value: a `global uniform` is the declaration in a shader.
+
 **Instance uniforms** (`InstanceUniforms`, `shaders/uniforms/instanceUniforms.ts`):
 One GeometryInstance3D's or canvas item's values of the `instance uniform`s its materials declare: 16 slots of the **global uniform buffer**, whose first slot the draw's instance record holds.
 The node's `instance_shader_parameters` set the values, and a name no value sets takes the default of the first material that declares it.
