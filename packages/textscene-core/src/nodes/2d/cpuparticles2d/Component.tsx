@@ -21,8 +21,9 @@ import { multiMeshCommands, type CanvasShaderCommand } from '../../../r3f/canvas
 import type { ImageSize } from '../../../resources/formats/image/imagePixels';
 import { canvasInstancesGeometry } from '../../../r3f/meshes/canvasMeshInstances';
 import { particlesFlipbook } from '../../../r3f/particlesFlipbook';
-import { useEmissionTransform } from './emissionTransform';
-import { particleQuad, poseInstances } from './poseInstances';
+import { useEmissionTransform } from '../../shared/particles2d/emissionTransform';
+import { poseInstances } from './poseInstances';
+import { particleQuad, particleQuadSize } from '../../shared/particles2d/particleQuad';
 import {
   useParticleResources,
   type ParticleResourceReferences,
@@ -32,9 +33,6 @@ import type { RenderedParticle } from './simulate';
 import type { CPUParticles2DProperties } from './types';
 import { useDisposeOnRelease } from '../../../r3f/useDisposeOnRelease';
 import { moduleOf, useLazyModuleState } from '../../../resources/useLazyModule';
-
-/** The quad of an emitter with no texture (`cpu_particles_2d.cpp:186-192`). */
-const UNTEXTURED_QUAD: ImageSize = { width: 1, height: 1 };
 
 const NO_RESOURCES: ParticleResourceReferences = {
   params: [],
@@ -117,16 +115,14 @@ function useFrozenPose(props: CPUParticles2DProperties, anchor: THREE.Object3D |
   }, [simulate, props, curves, scaleCurves, colorRamp, colorInitialRamp, emissionTransform]);
 }
 
-/** Godot's quad is the texture's size, or 1 by 1 with none (`cpu_particles_2d.cpp:186-192`). */
-const sizeOf = (size: ImageSize | undefined): [number, number] => {
-  const { width, height } = size ?? UNTEXTURED_QUAD;
-  return [width, height];
-};
-
 /** `canvas_item_add_multimesh` of the pose, a particle an instance (`cpu_particles_2d.cpp:1293`). */
 function particleCommands({ pose, size }: ParticleInput): CanvasShaderCommand[] {
   if (!pose) return [];
-  return multiMeshCommands([particleQuad(...sizeOf(size))], poseInstances(pose.slots), pose.placement);
+  return multiMeshCommands(
+    [particleQuad(...particleQuadSize(size))],
+    poseInstances(pose.slots),
+    pose.placement
+  );
 }
 
 /** The texture quad copied for each particle in pose order, or null until the pose exists and for none. */
@@ -138,7 +134,7 @@ function useParticleSurfaces(
   // The normal map turns with the canvas basis, not the emitter's (`canvas.glsl:708`).
   const canvasPlacement = useMemo(() => pose && threeMatrixFromTransform2D(pose.placement), [pose]);
   // An unset ViewportTexture reports size 0, so its quads have no area (`viewport.cpp:156-160`).
-  const [width, height] = sizeOf(size);
+  const [width, height] = particleQuadSize(size);
   const geometry = useMemo(
     () =>
       pose && pose.particles.length > 0

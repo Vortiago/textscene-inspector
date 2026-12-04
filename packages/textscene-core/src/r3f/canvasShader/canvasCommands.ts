@@ -19,8 +19,13 @@ import {
 import { geometryPrimitive } from '../../resources/meshes/godotSurface';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import type { AtlasCellRects } from '../../resources/useTexture2D';
-import type { CanvasVertexArrays } from '../../shaders/canvas/canvasAttributes';
-import { canvasInstances, type CanvasInstances } from '../../shaders/canvas/canvasMultiMesh';
+import type { CanvasVertexArrays, CanvasVertexSkin } from '../../shaders/canvas/canvasAttributes';
+import {
+  canvasInstances,
+  particleInstances,
+  type CanvasInstances,
+} from '../../shaders/canvas/canvasMultiMesh';
+import { vertexStageBones } from '../../shaders/spatial/meshAttributes';
 import { textureRectRegion } from '../../shaders/canvas/canvasRect';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes';
 import { setGeometryBoxBound } from '../bounds';
@@ -216,6 +221,22 @@ export function multiMeshCommands(
   }));
 }
 
+/** `trailSize` copied rows a particle (`renderer_canvas_render_rd.cpp:2802-2818`). */
+export function particleCommands(
+  geometry: THREE.BufferGeometry,
+  rows: readonly MultiMeshInstance[],
+  trailSize: number
+): CanvasShaderCommand[] {
+  if (rows.length === 0) return [];
+  return [
+    {
+      kind: 'multimesh',
+      arrays: vertexArraysOf(geometry, undefined, GODOT_FRAME_Y),
+      instances: particleInstances(rows, trailSize),
+    },
+  ];
+}
+
 /** The sign that turns a geometry's y into Godot's, which runs down: three's runs up. */
 const THREE_FRAME_Y = -1;
 const GODOT_FRAME_Y = 1;
@@ -263,6 +284,7 @@ function vertexArraysOf(
   }
   const index = geometry.getIndex();
   const customs = CANVAS_CUSTOM_ARRAYS.map((custom) => customLanes(geometry, customArrayAttribute(custom)));
+  const skin = skinOf(geometry);
   return {
     primitive: geometryPrimitive(geometry),
     ...(index && { indices: Array.from(index.array) }),
@@ -270,6 +292,17 @@ function vertexArraysOf(
     colors,
     uvs,
     ...(customs.some(Boolean) && { customs }),
+    ...(skin && { skin }),
+  };
+}
+
+/** The bones and weights of `geometry`, four of each a point, or undefined for none. */
+function skinOf(geometry: THREE.BufferGeometry): CanvasVertexSkin | undefined {
+  const bones = vertexStageBones(geometry);
+  if (!bones) return undefined;
+  return {
+    bones: Uint32Array.from(bones.indices.array as ArrayLike<number>),
+    weights: Float32Array.from(bones.weights.array as ArrayLike<number>),
   };
 }
 

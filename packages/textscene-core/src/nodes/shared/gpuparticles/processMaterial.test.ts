@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PARTICLES_SHADER } from '../../../../godot/rendering/materials/defaultParticlesShader';
-import type { Read } from '../../../../resources/reading';
-import type { ProcessMaterial } from '../../../../resources/materials/particleprocessmaterial';
-import type { ShaderText } from '../../../../resources/materials/shadermaterial/types';
+import { DEFAULT_PARTICLES_SHADER } from '../../../godot/rendering/materials/defaultParticlesShader';
+import type { Read } from '../../../resources/reading';
+import type { ProcessMaterial } from '../../../resources/materials/particleprocessmaterial';
+import type { ShaderText } from '../../../resources/materials/shadermaterial/types';
 import { processMaterialOf } from './processMaterial';
 
 const BUILT_IN = { emission: {}, simulation: {} } as unknown as ProcessMaterial;

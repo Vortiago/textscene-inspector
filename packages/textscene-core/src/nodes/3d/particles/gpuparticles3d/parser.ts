@@ -5,7 +5,6 @@ import { heldResource } from '../../../../godot/scene/resourceLiteral';
 import {
   boolOr,
   enumOr,
-  floatOr,
   intOr,
   parseNodePathLiteral,
   parseOptionalAabb,
@@ -13,8 +12,7 @@ import {
   settableFloatOr,
   settableIntOr,
 } from '../../../../parser/valueParsers';
-import { parseParticleAmount } from '../../../shared/cpuparticles/params';
-import type { GpuEmitter } from '../../../shared/gpuparticles/emitter';
+import { parseGpuEmitter } from '../../../shared/gpuparticles/parseEmitter';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../../godot/scene/particles3d';
 import { GPU_PARTICLES_DEFAULT_VISIBILITY_AABB } from '../../../../godot/scene/gpuParticles';
 import { parseGeometryInstance3D } from '../../geometryinstance3d/parser';
@@ -42,7 +40,7 @@ export function parseGPUParticles3D(
     ),
     drawSkin: heldResource(properties.draw_skin),
     transformAlign: parseTransformAlign(properties.transform_align, `${name}.transform_align`),
-    emitter: parseEmitter(properties, name),
+    emitter: parseGpuEmitter(properties, name),
     collisionBaseSize: realOr(properties.collision_base_size, 0.01, `${name}.collision_base_size`),
     subEmitter: parseNodePathLiteral(properties.sub_emitter) || null,
     drawPasses: parseDrawPasses(properties, name),
@@ -53,29 +51,6 @@ export function parseGPUParticles3D(
 function parseTransformAlign(value: string | undefined, context: string): number {
   const { DISABLED, Z_BILLBOARD, Y_TO_VELOCITY, Z_BILLBOARD_Y_TO_VELOCITY } = GpuTransformAlign;
   return enumOr(value, DISABLED, [DISABLED, Z_BILLBOARD, Y_TO_VELOCITY, Z_BILLBOARD_Y_TO_VELOCITY], context);
-}
-
-function parseEmitter(properties: Record<string, string>, context: string): GpuEmitter {
-  const at = (key: string) => `${context}.${key}`;
-  return {
-    emitting: boolOr(properties.emitting, true, at('emitting')),
-    amount: parseParticleAmount(properties.amount, at('amount')),
-    amountRatio: realOr(properties.amount_ratio, 1, at('amount_ratio')),
-    // `set_lifetime` refuses a lifetime that is not above zero (`gpu_particles_3d.cpp:83`).
-    lifetime: settableFloatOr(properties.lifetime, 1, { min: Number.MIN_VALUE }, at('lifetime')),
-    oneShot: boolOr(properties.one_shot, false, at('one_shot')),
-    preprocess: floatOr(properties.preprocess, 0, at('preprocess')),
-    explosiveness: realOr(properties.explosiveness, 0, at('explosiveness')),
-    randomness: realOr(properties.randomness, 0, at('randomness')),
-    fixedFps: intOr(properties.fixed_fps, 30, at('fixed_fps')),
-    fractDelta: boolOr(properties.fract_delta, true, at('fract_delta')),
-    localCoords: boolOr(properties.local_coords, false, at('local_coords')),
-    useFixedSeed: boolOr(properties.use_fixed_seed, false, at('use_fixed_seed')),
-    // `set_seed` takes a `uint32_t`, so 4294967295 is the seed the file states, not -1.
-    seed: intOr(properties.seed, 0, at('seed'), 'uint32'),
-    // `set_interp_to_end` clamps (`gpu_particles_3d.cpp:88`).
-    interpToEnd: Math.min(Math.max(realOr(properties.interp_to_end, 0, at('interp_to_end')), 0), 1),
-  };
 }
 
 /** The mesh of each draw pass up to `draw_passes` (`set_draw_passes` refuses less than 1, `gpu_particles_3d.cpp:266`). */

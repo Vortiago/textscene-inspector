@@ -1,11 +1,4 @@
-/**
- * Where a global-coords emitter spawns from, read off its own group: its transform in its canvas,
- * Godot's `get_global_transform`. With `local_coords = false`, the default, Godot draws the item at
- * the canvas transform (`cpu_particles_2d.cpp:115`, `renderer_canvas_cull.cpp:267`), so the pose
- * draws inside the emitter's group through this transform's inverse.
- */
-
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import type * as THREE from 'three';
 import {
   TRANSFORM2D_IDENTITY,
@@ -15,27 +8,27 @@ import {
 import { transform2DFromThreeMatrix } from '../../../r3f/node2dTransform';
 import { useCanvasFrame } from '../../../r3f/canvasFrame';
 
-/**
- * The emitter's canvas transform in Godot pixel space. The identity while
- * `container` is not in the tree, and always for a `local_coords` emitter. Three
- * assembles the world transform, so it is sampled once: the pose is frozen.
- */
+/** The identity while `container` is not in the tree, and always for a `local_coords` emitter. */
 export function useEmissionTransform(
   container: THREE.Object3D | null,
   localCoords: boolean
 ): Transform2DColumns {
+  return useCanvasTransform(localCoords ? null : container) ?? TRANSFORM2D_IDENTITY;
+}
+
+/** `get_global_transform` in Godot pixels, null off the tree; sampled once, as the pose is frozen. */
+export function useCanvasTransform(container: THREE.Object3D | null): Transform2DColumns | null {
   const frame = useCanvasFrame();
-  const [transform, setTransform] = useState<Transform2DColumns>(TRANSFORM2D_IDENTITY);
-  const published = useRef(transform);
-
+  const [transform, setTransform] = useState<Transform2DColumns | null>(null);
   useLayoutEffect(() => {
-    const next = container && !localCoords ? canvasTransform(container, frame) : TRANSFORM2D_IDENTITY;
-    if (equalTransform2D(published.current, next)) return;
-    published.current = next;
-    setTransform(next);
-  }, [container, localCoords, frame]);
-
+    const next = container && canvasTransform(container, frame);
+    setTransform((published) => (sameTransform(published, next) ? published : next));
+  }, [container, frame]);
   return transform;
+}
+
+function sameTransform(p: Transform2DColumns | null, q: Transform2DColumns | null): boolean {
+  return p === q || (p !== null && q !== null && equalTransform2D(p, q));
 }
 
 /** `object`'s transform in the canvas `frame` carries into the world, or in the world for none. */

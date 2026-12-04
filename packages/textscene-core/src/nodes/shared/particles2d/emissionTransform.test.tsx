@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import type { ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
-import { useEmissionTransform } from './emissionTransform';
+import { useCanvasTransform, useEmissionTransform } from './emissionTransform';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d.js';
 import { CanvasFrameContext } from '../../../r3f/canvasFrame';
 
@@ -79,5 +79,17 @@ describe('useEmissionTransform', () => {
     const first = result.current;
     rerender({ target: emitterAt(place) });
     expect(result.current).not.toEqual(first);
+  });
+});
+
+describe('useCanvasTransform', () => {
+  it('is null while the item is not in the tree, so a settle waits for the first sample', () => {
+    const { result } = renderHook(() => useCanvasTransform(null));
+    expect(result.current).toBeNull();
+  });
+
+  it("reads the item's canvas transform once it is in the tree", () => {
+    const { result } = renderHook(() => useCanvasTransform(emitterAt((o) => o.position.set(30, 40, 0))));
+    expect(result.current).toEqual({ ...TRANSFORM2D_IDENTITY, tx: 30, ty: -40 });
   });
 });

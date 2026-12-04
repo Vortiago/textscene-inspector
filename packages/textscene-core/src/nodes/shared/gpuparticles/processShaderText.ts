@@ -1,5 +1,5 @@
-import type { ShaderText } from '../../../../resources/materials/shadermaterial/types';
-import { particleProcessMaterialShader } from '../../../../shaders/particles/particleProcessMaterialShader';
+import type { ShaderText } from '../../../resources/materials/shadermaterial/types';
+import { particleProcessMaterialShader } from '../../../shaders/particles/particleProcessMaterialShader';
 import type { ProcessMaterialSource } from './processMaterial';
 
 /** The text the server steps: a ParticleProcessMaterial's is the one Godot writes for it. */

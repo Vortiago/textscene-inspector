@@ -1,7 +1,7 @@
-import { DEFAULT_PARTICLES_SHADER } from '../../../../godot/rendering/materials/defaultParticlesShader';
-import type { ProcessMaterial } from '../../../../resources/materials/particleprocessmaterial';
-import type { ShaderText } from '../../../../resources/materials/shadermaterial/types';
-import type { Read } from '../../../../resources/reading';
+import { DEFAULT_PARTICLES_SHADER } from '../../../godot/rendering/materials/defaultParticlesShader';
+import type { ProcessMaterial } from '../../../resources/materials/particleprocessmaterial';
+import type { ShaderText } from '../../../resources/materials/shadermaterial/types';
+import type { Read } from '../../../resources/reading';
 
 export type ProcessMaterialSource = { readonly builtIn: ProcessMaterial } | { readonly shader: ShaderText };
 

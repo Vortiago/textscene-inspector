@@ -118,7 +118,7 @@ and prints exact pixels. It is a tool, not a gate.
   --width <w> --height <h>` prints Godot's GPU time for the frame and each pass, on the host GPU,
   through the previewer's camera. It times a 3D render only, and refuses `--mode in-game`.
   It refuses the 2D modes, an OpenGL driver and `--probe` too. Give it the canvas size from `textscene.profile()`.
-- `--particles <seconds>` advances every CPUParticles emitter and every GPUParticles3D, on top of its
+- `--particles <seconds>` advances every CPUParticles and GPUParticles emitter, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
   `SHEET-STANDARD.md` names it.
 - `--debug-collisions` runs the game with collision debugging, as the editor's "Visible Collision Shapes"

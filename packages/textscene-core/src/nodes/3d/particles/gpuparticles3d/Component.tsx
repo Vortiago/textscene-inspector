@@ -13,7 +13,7 @@ import { Node3D } from '../../../base/node3d/Component';
 import { useEmissionTransform } from '../../../shared/particles3d/useEmissionTransform';
 import { EmissionShapeGizmo, ParticlesBoxGizmo } from '../gizmo/ParticleGizmos';
 import { loadParticleEmitter } from './emitterModule';
-import { processMaterialOf } from './processMaterial';
+import { processMaterialOf } from '../../../shared/gpuparticles/processMaterial';
 import type { GPUParticles3DProperties } from './types';
 
 export function GPUParticles3D({ node, children }: NodeComponentProps) {

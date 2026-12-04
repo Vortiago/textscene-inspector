@@ -15,6 +15,8 @@ export interface CanvasInstances {
   readonly words: Uint32Array;
   readonly usesColors: boolean;
   readonly usesCustomData: boolean;
+  /** The rows each instance spans: a particle's trail sections, or 1. */
+  readonly trailSize?: number;
 }
 
 /** `canvas_uniforms_inc.glsl:42-46`. */
@@ -53,12 +55,19 @@ export function canvasInstances(instances: readonly CanvasInstance[]): CanvasIns
   return { count: instances.length, words: new Uint32Array(floats.buffer), usesColors, usesCustomData };
 }
 
-/** The instancing bits of a multimesh batch (`renderer_canvas_render_rd.cpp:2792-2799`). */
-export function instancingFlags({ usesColors, usesCustomData }: CanvasInstances): number {
+/** `trailSize` rows a particle, as the copy writes them (`particles_copy.glsl:216-222`). */
+export function particleInstances(rows: readonly CanvasInstance[], trailSize: number): CanvasInstances {
+  return { ...canvasInstances(rows), count: rows.length / trailSize, trailSize };
+}
+
+/** The instancing bits of a multimesh or particles batch (`renderer_canvas_render_rd.cpp:2792-2818`). */
+export function instancingFlags({
+  usesColors,
+  usesCustomData,
+  trailSize = INSTANCING_SINGLE,
+}: CanvasInstances): number {
   return (
-    INSTANCING_SINGLE |
-    (usesColors ? INSTANCING_HAS_COLORS : 0) |
-    (usesCustomData ? INSTANCING_HAS_CUSTOM_DATA : 0)
+    trailSize | (usesColors ? INSTANCING_HAS_COLORS : 0) | (usesCustomData ? INSTANCING_HAS_CUSTOM_DATA : 0)
   );
 }
 

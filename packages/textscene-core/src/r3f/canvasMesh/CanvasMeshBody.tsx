@@ -60,6 +60,8 @@ interface CanvasMeshBodyProps<Input> {
   surfaces: CanvasSurfaces | MaterialSurfaces<Input>;
   /** The rect Godot draws the texture with, which a canvas_item shader draws through the template. */
   shaderRegion?: CanvasRectRegion;
+  /** Whether Godot gives the item a command while it draws no surface, false when omitted. */
+  hasUndrawnCommands?: boolean;
   children?: ReactNode;
 }
 
@@ -71,6 +73,7 @@ export function CanvasMeshBody<Input>({
   withoutTexture,
   surfaces,
   shaderRegion,
+  hasUndrawnCommands,
   children,
 }: CanvasMeshBodyProps<Input>) {
   const { view, canvasTexture, source, sampler, atlasCell } = texture[DRAWN_TEXTURE];
@@ -93,6 +96,7 @@ export function CanvasMeshBody<Input>({
       props={props}
       canvasTexture={surfaces === null ? undefined : canvasTexture}
       isDrawn={isDrawn}
+      hasUndrawnCommands={hasUndrawnCommands}
       shadedCommands={isDrawn ? shadedCommands : null}
       body={({ tint, material, pixelMaterial }) => {
         if (isCyclic) return <MissingResourcePlaceholder shape="plane" name={node.name} />;
