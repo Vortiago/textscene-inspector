@@ -66,7 +66,7 @@ const area = (properties: Record<string, unknown> = {}) =>
 function Exposure({ multiplier }: { multiplier: number }) {
   const resolution: CameraAttributesResolution = {
     status: 'resolved',
-    attributes: { exposureMultiplier: multiplier, autoExposure: null },
+    attributes: { frustum: null, exposureMultiplier: multiplier, autoExposure: null },
   };
   usePublishCameraAttributes(resolution);
   return null;

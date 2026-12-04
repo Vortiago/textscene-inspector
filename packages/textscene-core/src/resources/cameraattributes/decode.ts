@@ -1,17 +1,29 @@
-/**
- * Reads a `CameraAttributesPractical` or `CameraAttributesPhysical` property bag as the renderer
- * does (ADR-0031). The classes share `exposure_multiplier`, which `set_exposure_multiplier` stores
- * unclamped (`scene/resources/camera_attributes.cpp:36-40`), and the auto exposure. Physical adds
- * `exposure_aperture` and `exposure_shutter_speed`, which act only with physical light units
- * (`:56-64`) and so are not read.
- */
-
-import { CAMERA_ATTRIBUTES_DEFAULTS } from '../../godot/scene/cameraAttributes';
-import { boolOr, floatOr } from '../../parser/valueParsers';
+import { CAMERA_ATTRIBUTES_DEFAULTS, physicalFrustumFov } from '../../godot/scene/cameraAttributes';
+import { boolOr, drawableFileReal, floatOr } from '../../parser/valueParsers';
 import type { AutoExposure, CameraAttributes } from './types';
 
 export function decodeCameraAttributes(type: string, data: Record<string, string>): CameraAttributes {
   return {
+    frustum:
+      type === 'CameraAttributesPhysical'
+        ? {
+            fov: physicalFrustumFov(
+              floatOr(
+                data.frustum_focal_length,
+                CAMERA_ATTRIBUTES_DEFAULTS.focalLength,
+                'frustum_focal_length',
+                drawableFileReal
+              )
+            ),
+            near: floatOr(
+              data.frustum_near,
+              CAMERA_ATTRIBUTES_DEFAULTS.near,
+              'frustum_near',
+              drawableFileReal
+            ),
+            far: floatOr(data.frustum_far, CAMERA_ATTRIBUTES_DEFAULTS.far, 'frustum_far', drawableFileReal),
+          }
+        : null,
     exposureMultiplier: readFloat(data, 'exposure_multiplier', CAMERA_ATTRIBUTES_DEFAULTS.exposureMultiplier),
     autoExposure: decodeAutoExposure(type, data),
   };

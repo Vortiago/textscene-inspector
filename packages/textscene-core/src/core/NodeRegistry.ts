@@ -47,6 +47,8 @@ export interface NodeTypeRegistration {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Generic registry supports any node property type
   ) => any;
 
+  readsRepeatedWrites?: boolean;
+
   /** The `visible` the node writes onto its children, for a container that writes one. */
   writesChildVisibility?: ChildVisibilityFn;
 
@@ -112,15 +114,14 @@ export const nodeRegistry = new NodeRegistry();
 
 export function parseNodeWithRegistry(
   heading: ParsedHeading,
-  properties: Record<string, string>
+  properties: Record<string, string>,
+  registration = nodeRegistry.findRegistration(heading)
 ): TscnNode | null {
   const instanceRef = heading.attributes.instance || properties.instance;
   // An `instance_placeholder=` heading is an InstancePlaceholder node
   // (packed_scene.cpp:255): a node of its own, not an override.
   const placeholderPath = heading.attributes.instance_placeholder;
   const hasInstanceAttribute = !!instanceRef || !!placeholderPath;
-
-  const registration = nodeRegistry.findRegistration(heading);
 
   // The base Node fallback keeps unsupported types and instance nodes in the tree.
   if (!registration) {

@@ -50,7 +50,10 @@ interface MountOptions {
 }
 
 function PublishedAutoExposure({ autoExposure }: { autoExposure: AutoExposure | null }) {
-  usePublishCameraAttributes({ status: 'resolved', attributes: { exposureMultiplier: 1, autoExposure } });
+  usePublishCameraAttributes({
+    status: 'resolved',
+    attributes: { frustum: null, exposureMultiplier: 1, autoExposure },
+  });
   return null;
 }
 
