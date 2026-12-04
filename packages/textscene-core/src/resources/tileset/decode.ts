@@ -153,7 +153,6 @@ interface WrittenProperty {
 /** A tile's keys, gathered before the decode. */
 interface WrittenTile {
   rect: Rect2;
-  cells: readonly string[] | null;
   /** Each alternative's `TileData` keys by leaf name. A bare `x:y/<altId>` key adds no leaf. */
   alternatives: Map<number, Map<string, WrittenProperty>>;
 }
@@ -194,29 +193,13 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     return grid;
   };
   const tiles = new Map<string, WrittenTile>();
-  const cellOwners = new Map<string, WrittenTile>();
-  const largeTiles = new Set<WrittenTile>();
+  const occupancy = new AtlasOccupancy();
 
-  const roomFor = (rect: Rect2, cells: readonly string[] | null, current?: WrittenTile): boolean => {
+  const roomFor = (rect: Rect2, current?: WrittenTile): boolean => {
+    if (rect.x < 0 || rect.y < 0) return false;
     const bounds = currentGrid();
-    if (bounds && (rect.x < 0 || rect.y < 0 || rect.x + rect.w > bounds.x || rect.y + rect.h > bounds.y))
-      return false;
-    if (
-      cells?.some((key) => {
-        const owner = cellOwners.get(key);
-        return owner !== undefined && owner !== current;
-      })
-    )
-      return false;
-    for (const other of cells ? largeTiles : tiles.values()) {
-      if (other !== current && rect2Intersects(rect, other.rect)) return false;
-    }
-    return true;
-  };
-
-  const occupy = (tile: WrittenTile) => {
-    if (tile.cells) tile.cells.forEach((key) => cellOwners.set(key, tile));
-    else largeTiles.add(tile);
+    if (bounds && (rect.x + rect.w > bounds.x || rect.y + rect.h > bounds.y)) return false;
+    return !occupancy.intersects(rect, current);
   };
 
   const tileAt = (x: number, y: number): WrittenTile | undefined => {
@@ -224,11 +207,11 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const existing = tiles.get(coords);
     if (existing) return existing;
     const rect = { x, y, w: 1, h: 1 };
-    const cells = [coords];
-    if (!roomFor(rect, cells)) return undefined;
-    const tile = { rect, cells, alternatives: new Map([[0, new Map()]]) };
+    const inAtlas = x >= 0 && y >= 0;
+    if (inAtlas && !roomFor(rect)) return undefined;
+    const tile = { rect, alternatives: new Map([[0, new Map()]]) };
     tiles.set(coords, tile);
-    occupy(tile);
+    if (inAtlas) occupancy.add(tile);
     return tile;
   };
 
@@ -249,34 +232,34 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     }
     const m = TILE_KEY_RE.exec(key);
     if (!m) continue;
-    const tile = tileAt(stringToInt(m[1]!), stringToInt(m[2]!));
-    if (!tile) continue;
     const rest = m[3]!;
+    const alt = ALT_KEY_RE.exec(rest);
+    const altId = alt ? stringToInt(alt[1]!) : undefined;
+    const x = stringToInt(m[1]!);
+    const y = stringToInt(m[2]!);
+    // An alternative can create TileData at a refused coordinate (tile_set.cpp:4981, 4800-4808).
+    if ((x < 0 || y < 0) && (altId === undefined || altId < 0)) continue;
+    const tile = tileAt(x, y);
+    if (!tile) continue;
     if (rest === 'size_in_atlas') {
       const { w, h } = tile.rect;
       const size = tileSetVec2i(value, { x: w, y: h }, key);
       // The current size survives a refused move or an unchanged size sentinel (tile_set.cpp:5355-5365).
       if (size.x <= 0 || size.y <= 0 || (size.x === w && size.y === h)) continue;
       const resized = { ...tile.rect, w: size.x, h: size.y };
-      const cells = indexedCells(resized);
-      if (roomFor(resized, cells, tile)) {
-        if (tile.cells) tile.cells.forEach((cell) => cellOwners.delete(cell));
-        else largeTiles.delete(tile);
+      if (roomFor(resized, tile)) {
+        occupancy.remove(tile);
         tile.rect = resized;
-        tile.cells = cells;
-        occupy(tile);
+        occupancy.add(tile);
       }
       continue;
     }
 
-    const alt = ALT_KEY_RE.exec(rest);
     if (!alt) continue;
-    // `int alternative_id = components[1].to_int()` (tile_set.cpp:4798).
-    const altId = stringToInt(alt[1]!);
     // -1 is `INVALID_TILE_ALTERNATIVE`, which `_set` refuses (tile_set.cpp:4799).
     // Below that, `create_alternative_tile` re-seats at `next_alternative_id`.
     // Neither names an alternative a cell can address.
-    if (altId < 0) continue;
+    if (altId === undefined || altId < 0) continue;
     let data = tile.alternatives.get(altId);
     if (!data) tile.alternatives.set(altId, (data = new Map()));
     if (alt[2] !== undefined) data.set(alt[2], { key, value });
@@ -285,16 +268,75 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
   return { layout, tiles };
 }
 
-// Bound the cell index per tile when the texture size is unavailable.
-const MAX_INDEXED_TILE_CELLS = 64;
+type TileBuckets = Map<string, Set<WrittenTile>>;
 
-function indexedCells({ x, y, w, h }: Rect2): string[] | null {
-  if (w * h > MAX_INDEXED_TILE_CELLS) return null;
-  const cells: string[] = [];
-  for (let row = y; row < y + h; row++) {
-    for (let col = x; col < x + w; col++) cells.push(`${col}:${row}`);
+class AtlasOccupancy {
+  private readonly levels = new Map<number, TileBuckets>();
+
+  intersects(rect: Rect2, except?: WrittenTile): boolean {
+    for (const [pitch, buckets] of this.levels) {
+      const bounds = bucketBounds(rect, pitch);
+      // A large query can cross more grid cells than the index holds.
+      const candidates = bounds.w * bounds.h > buckets.size ? buckets.values() : bucketsIn(bounds, buckets);
+      for (const group of candidates) {
+        for (const tile of group) {
+          if (tile !== except && rect2Intersects(rect, tile.rect)) return true;
+        }
+      }
+    }
+    return false;
   }
-  return cells;
+
+  add(tile: WrittenTile): void {
+    const pitch = bucketPitch(tile.rect);
+    let buckets = this.levels.get(pitch);
+    if (!buckets) this.levels.set(pitch, (buckets = new Map()));
+    for (const key of bucketKeys(bucketBounds(tile.rect, pitch))) {
+      let group = buckets.get(key);
+      if (!group) buckets.set(key, (group = new Set()));
+      group.add(tile);
+    }
+  }
+
+  remove(tile: WrittenTile): void {
+    const pitch = bucketPitch(tile.rect);
+    const buckets = this.levels.get(pitch)!;
+    for (const key of bucketKeys(bucketBounds(tile.rect, pitch))) {
+      const group = buckets.get(key)!;
+      group.delete(tile);
+      if (group.size === 0) buckets.delete(key);
+    }
+    if (buckets.size === 0) this.levels.delete(pitch);
+  }
+}
+
+function bucketPitch({ w, h }: Rect2): number {
+  // Each tile fits into at most four buckets at its own scale.
+  return 2 ** Math.ceil(Math.log2(Math.max(w, h)));
+}
+
+function bucketBounds({ x, y, w, h }: Rect2, pitch: number): Rect2 {
+  const left = Math.floor(x / pitch);
+  const top = Math.floor(y / pitch);
+  return {
+    x: left,
+    y: top,
+    w: Math.floor((x + w - 1) / pitch) - left + 1,
+    h: Math.floor((y + h - 1) / pitch) - top + 1,
+  };
+}
+
+function* bucketKeys({ x, y, w, h }: Rect2): Iterable<string> {
+  for (let row = y; row < y + h; row++) {
+    for (let col = x; col < x + w; col++) yield `${col}:${row}`;
+  }
+}
+
+function* bucketsIn(bounds: Rect2, buckets: TileBuckets): Iterable<Set<WrittenTile>> {
+  for (const key of bucketKeys(bounds)) {
+    const group = buckets.get(key);
+    if (group) yield group;
+  }
 }
 
 /** One alternative's `TileData` from its written leaves, at `TileData`'s defaults where none is written. */

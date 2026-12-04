@@ -230,6 +230,18 @@ sources/0 = SubResource("atlas")`;
     expect(source?.tiles.has('4:0')).toBe(true);
   });
 
+  it('keeps the origin tile when a resize names a negative coordinate on an imported atlas', () => {
+    const scene = `[ext_resource type="Texture2D" path="res://atlas.png" id="texture"]
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ExtResource("texture")
+-1:0/size_in_atlas = Vector2i(2, 1)
+0:0/size_in_atlas = Vector2i(1, 1)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    expect([...model.sources.get(0)!.tiles.keys()]).toEqual(['0:0']);
+  });
+
   it.each([
     ['TileSetAtlasSource', 'null'],
     ['TileSetScenesCollectionSource', 'SubResource("wrong_type")'],
