@@ -17,7 +17,6 @@ import type { SceneTreeNode } from './sceneRuntime.js';
 import type { PropertyTexts } from './sceneWrites.js';
 
 export { derivedPropertiesOf };
-export { classExists } from '../godot/classdb/classBaseTypes.js';
 export { isWritable } from './writtenScene.js';
 export { SceneProperties } from './sceneProperties.js';
 
