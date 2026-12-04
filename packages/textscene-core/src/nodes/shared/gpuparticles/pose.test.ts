@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PARTICLE_FLOATS, readTransformRows } from '../particles3d/particleBuffer';
+import { PARTICLE_FLOATS, readTransformColumn } from '../particles3d/particleBuffer';
 import type { GpuParticle } from './particle';
 import { poseOfElements } from './pose';
 
@@ -32,20 +32,22 @@ function element(state: 'active' | 'trailed' | 'idle', x: number): GpuParticle {
 const poseOf = (elements: GpuParticle[], layout: typeof LAYOUT | null = LAYOUT) =>
   poseOfElements(elements, { phase: 0, layout });
 
+const ORIGIN_COLUMN = 3;
+
 const originAt = (buffer: Float32Array, row: number) =>
-  readTransformRows(buffer, row * PARTICLE_FLOATS).origin;
+  readTransformColumn(buffer, row * PARTICLE_FLOATS, ORIGIN_COLUMN);
 
 describe('poseOfElements', () => {
   it('gives a live particle a row for each section, in section order', () => {
     const { buffer } = poseOf([element('active', 1), element('trailed', 2), element('active', 3)]);
 
-    expect([0, 1, 2].map((row) => originAt(buffer, row).x)).toEqual([1, 2, 3]);
+    expect([0, 1, 2].map((row) => originAt(buffer, row)[0])).toEqual([1, 2, 3]);
   });
 
   it('hides a section that is neither active nor trailed, at minus infinity (particles_copy.glsl:213)', () => {
     const { buffer } = poseOf([element('active', 1), element('trailed', 2), element('idle', 3)]);
 
-    expect(originAt(buffer, 2)).toEqual({ x: -Infinity, y: -Infinity, z: -Infinity });
+    expect(originAt(buffer, 2)).toEqual([-Infinity, -Infinity, -Infinity]);
   });
 
   it('draws no row for a particle whose head is not active', () => {
