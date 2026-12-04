@@ -10,9 +10,9 @@ const sun = (properties = {}, rotation = SUN_ROTATION) => ({
   properties,
 });
 
-/** A lit shader with `modes` whose `fragment()` writes `fragment`, and `light()` when given. */
-const litShader = ({ modes = [], fragment, light }) => `shader_type spatial;
-${modes.length > 0 ? `render_mode ${modes.join(', ')};\n` : ''}
+/** A lit shader with `modes` whose `fragment()` writes `fragment`, and `vertex()` and `light()` if given. */
+const litShader = ({ modes = [], vertex, fragment, light }) => `shader_type spatial;
+${modes.length > 0 ? `render_mode ${modes.join(', ')};\n` : ''}${vertex ? `void vertex() {\n\t${vertex}\n}\n` : ''}
 void fragment() {
 	${fragment}
 }
@@ -102,6 +102,17 @@ const SHADOWS_DISABLED = litScene('spatial-lit-shadows-disabled', {
   lights: [sun({ shadow_enabled: true })],
   rows: ['spatial render_mode shadows_disabled'],
 });
+
+/** The split tint shows only in the shadow, which this page draws none of: a golden measures the tint. */
+const DEBUG_SHADOW_SPLITS = {
+  ...litScene('spatial-lit-debug-shadow-splits', {
+    modes: ['debug_shadow_splits'],
+    lights: [sun({ shadow_enabled: true }, [0, 0, 0])],
+    rows: ['spatial render_mode debug_shadow_splits'],
+  }),
+  mesh: QUAD,
+  camera: { fov: 75, rotation: [0, 0, 0], position: [0, 0, 2] },
+};
 
 /** An output the light reads, written right of the highlight's left edge only, so a wrong read shows. */
 const outputScene = (builtIn, written, extra = []) =>
@@ -240,15 +251,71 @@ const SKY_SCENES = [
   litScene('spatial-lit-sky-physical', { sky: skyOf({}, 'PhysicalSkyMaterial'), fragment: METAL('0.25') }),
 ];
 
+/** A surface lit at its vertices: `scene_forward_vertex_lights_inc.glsl` in the vertex stage. */
+const vertexLit = (name, { modes = [], ...scene } = {}) =>
+  litScene(`spatial-lit-vertex-lighting${name}`, {
+    modes: ['vertex_lighting', ...modes],
+    rows: ['spatial render_mode vertex_lighting', ...modes.map((mode) => `spatial render_mode ${mode}`)],
+    ...scene,
+  });
+
+/** Each input of the vertex light: the sun, the later suns, the surface, the modes and the sky. */
+const VERTEX_LIGHTING_SCENES = [
+  vertexLit(''),
+  // The vertex stage lights with its own ROUGHNESS, which `vertex()` writes.
+  vertexLit('-smooth', { vertex: 'ROUGHNESS = 0.1;' }),
+  vertexLit('-rough', { fragment: 'ALBEDO = vec3(0.3, 0.8, 0.4);\n\tROUGHNESS = 1.0;' }),
+  vertexLit('-suns', {
+    lights: [
+      sun({ light_color: [0.2, 0.4, 1], light_energy: 0.8 }),
+      sun({ light_color: [1, 0.3, 0.2], light_energy: 1.3 }, [-20, 120, 0]),
+      sun({ light_energy: 0.4, light_specular: 2 }, [-80, 0, 0]),
+    ],
+  }),
+  vertexLit('-lambert-wrap', { modes: ['diffuse_lambert_wrap'] }),
+  vertexLit('-specular-disabled', { modes: ['specular_disabled'] }),
+  vertexLit('-sky', { sky: skyOf(), fragment: METAL('0.3') }),
+  vertexLit('-light-function', { light: 'DIFFUSE_LIGHT += vec3(1.0, 0.0, 0.0);' }),
+];
+
+/** The modes that read the ambient light: the sky's on a smooth metal, and the clear colour's. */
+const AMBIENT_MODE_SCENES = [
+  litScene('spatial-lit-specular-occlusion-disabled', {
+    sky: skyOf(),
+    modes: ['specular_occlusion_disabled'],
+    fragment: `${METAL('0.3')}\n\tAO = 0.2;`,
+    rows: ['spatial render_mode specular_occlusion_disabled', 'spatial.fragment.AO'],
+  }),
+  litScene('spatial-lit-specular-occlusion', {
+    sky: skyOf(),
+    fragment: `${METAL('0.3')}\n\tAO = 0.2;`,
+    rows: ['spatial.fragment.AO'],
+  }),
+  litScene('spatial-lit-shadow-to-opacity', {
+    modes: ['shadow_to_opacity'],
+    fragment: `${GREY}\n\tALPHA = 1.0;`,
+    rows: ['spatial render_mode shadow_to_opacity', 'spatial.fragment.ALPHA'],
+  }),
+  litScene('spatial-lit-shadow-to-opacity-sky', {
+    sky: skyOf({ energy_multiplier: '0.3' }),
+    modes: ['shadow_to_opacity'],
+    fragment: `${GREY}\n\tALPHA = 0.9;`,
+    rows: ['spatial render_mode shadow_to_opacity', 'spatial.fragment.ALPHA'],
+  }),
+];
+
 const FORWARD_SCENES = [
   ...SUN_SCENES,
   ...SKY_SCENES,
   ...SURFACE_SCENES,
   ...MODE_SCENES,
   SHADOWS_DISABLED,
+  DEBUG_SHADOW_SPLITS,
   ...OUTPUT_SCENES,
   ...LIGHT_FUNCTION_SCENES,
   ...FLAT_SCENES,
+  ...VERTEX_LIGHTING_SCENES,
+  ...AMBIENT_MODE_SCENES,
 ];
 
 /** Lit scenes again in a gl_compatibility project, which Godot lights with its GLES3 scene shader. */
@@ -258,6 +325,7 @@ const COMPATIBILITY_SCENES = [
   'spatial-lit-sun-colour',
   'spatial-lit-rough-dielectric',
   'spatial-lit-light-function',
+  'spatial-lit-vertex-lighting-suns',
 ].map((name) => ({
   ...FORWARD_SCENES.find((scene) => scene.name === name),
   name: `${name}-compatibility`,

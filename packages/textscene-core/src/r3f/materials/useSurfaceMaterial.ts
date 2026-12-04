@@ -15,6 +15,9 @@ import { litSurfaceForm } from '../litSurface/litSurfaceForm';
 import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { standardMaterial3DScalars } from '../../resources/materials/standardmaterial3d/scalars';
+import { projectSceneShading } from '../../parser/projectSettingsParser';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
+import { GODOT_SCENE_SHADING } from '../../godot/rendering/sceneShading';
 import type { StandardMaterial3DScalars } from '../../resources/materials/standardmaterial3d/types';
 import type { ScopedReference } from '../../resources/reading';
 import type { FadeVariants } from './fadeVariants';
@@ -103,7 +106,12 @@ function useSurfaceOf(loaded: LoadedMaterial, surface?: TexturedSurface): Surfac
   const scalars = useMemo(() => material && standardMaterial3DScalars(material.data), [material]);
   const textures = useSurfaceTextures(scalars, material?.textures ?? NO_TEXTURES, surface);
   // No bags while unresolved, so a late map leaves the placeholder material as it is.
-  const bags = useMemo(() => textures && standardMaterialBags(scalars, textures), [scalars, textures]);
+  const { hasSpecularOcclusion } = projectSceneShading(useProjectSettings().settings);
+  const bags = useMemo(
+    () =>
+      textures && standardMaterialBags(scalars, textures, { ...GODOT_SCENE_SHADING, hasSpecularOcclusion }),
+    [scalars, textures, hasSpecularOcclusion]
+  );
   const shader = loaded.status === 'spatial-shader' ? loaded.shader : null;
   return {
     scalars,

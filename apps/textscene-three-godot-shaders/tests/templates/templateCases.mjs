@@ -41,7 +41,7 @@ const isGodotDisabled = (text, head) =>
 export class StageVariants {
   constructor(file, stage, lines, modules) {
     Object.assign(this, { file, stage, lines, modules });
-    this.general = modules.GENERAL_DEFINES[file] ?? '';
+    this.general = modules.generalDefinesOf(file);
     this.names = testedNames(lines, definedNames(this.general));
     /** Written only by `decidedBranches`. */
     this.decided = new Map();

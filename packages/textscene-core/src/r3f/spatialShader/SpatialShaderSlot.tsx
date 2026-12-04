@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import { projectRoughnessLimiter } from '../../parser/projectSettingsParser';
+import { projectRoughnessLimiter, projectSceneShading } from '../../parser/projectSettingsParser';
 import { memoisedImport } from '../../resources/memoisedImport';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import type { MaterialAttach } from '../materials/swappedMaterials';
@@ -39,7 +39,14 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   const module = translator?.module ?? null;
   const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
-  const roughnessLimiter = useMemo(() => projectRoughnessLimiter(settings), [settings]);
+  // Keyed on the values, not `settings`: an edit to another setting must not transpile the shader again.
+  const { isEnabled, amount, limit } = projectRoughnessLimiter(settings);
+  const roughnessLimiter = useMemo(() => ({ isEnabled, amount, limit }), [isEnabled, amount, limit]);
+  const { isVertexShadingForced, hasSpecularOcclusion } = projectSceneShading(settings);
+  const sceneShading = useMemo(
+    () => ({ isVertexShadingForced, hasSpecularOcclusion }),
+    [isVertexShadingForced, hasSpecularOcclusion]
+  );
   const surface = useMemo(
     () =>
       translator &&
@@ -48,8 +55,9 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         ...translator.options,
         sampling: translator.sampling,
         roughnessLimiter,
+        sceneShading,
       }),
-    [translator, gl, shader, roughnessLimiter]
+    [translator, gl, shader, roughnessLimiter, sceneShading]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

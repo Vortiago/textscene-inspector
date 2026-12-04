@@ -14,6 +14,8 @@ export interface TreeKey {
   /** The template file, by its path under Godot's `shaders/` directory. */
   readonly template: string;
   readonly stage: StageName;
+  /** The shader class's general define text, which the project's settings change. */
+  readonly general: string;
   /** The variant's define text, `SKY_VERSION_BACKGROUND` writes none. */
   readonly defines: string;
   readonly godotVersion: string;
@@ -47,6 +49,7 @@ function keyText(key: TreeKey): string {
     key.shaderType,
     key.template,
     key.stage,
+    key.general,
     key.defines,
     key.godotVersion,
     key.transpilerVersion,
