@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { identityTransform3D } from '../../../godot/math/transform3d';
 import { PARTICLE_FLOATS, readTransformRows } from '../particles3d/particleBuffer';
 import type { GpuParticle } from './particle';
 import { poseOfElements } from './pose';
@@ -31,7 +30,7 @@ function element(state: 'active' | 'trailed' | 'idle', x: number): GpuParticle {
 }
 
 const poseOf = (elements: GpuParticle[], layout: typeof LAYOUT | null = LAYOUT) =>
-  poseOfElements(elements, { phase: 0, simulationTransform: identityTransform3D(), layout });
+  poseOfElements(elements, { phase: 0, layout });
 
 const originAt = (buffer: Float32Array, row: number) =>
   readTransformRows(buffer, row * PARTICLE_FLOATS).origin;

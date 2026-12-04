@@ -224,17 +224,7 @@ describe('copyInstances alignment', () => {
 
   it('turns a world-space particle in the world, then writes it back in the turned node', () => {
     const turned = transform3DOf([0, 0, 1, 0, 1, 0, -1, 0, 0], { x: 0, y: 0, z: 0 });
-    // The node-space columns that are the world identity.
-    const worldIdentity: [number, number, number][] = [
-      [0, 0, 1],
-      [0, 1, 0],
-      [-1, 0, 0],
-    ];
-    const copied = align(
-      GpuTransformAlign.Z_BILLBOARD,
-      { columns: worldIdentity },
-      { emissionTransform: turned, view: SIDE_VIEW }
-    );
+    const copied = align(GpuTransformAlign.Z_BILLBOARD, {}, { emissionTransform: turned, view: SIDE_VIEW });
     // The world basis turns to (0,0,-1), (0,1,0), (1,0,0), which the node sees as (1,0,0), (0,1,0), (0,0,1).
     expectVector(columnOf(copied, 0, 0), [1, 0, 0]);
     expectVector(columnOf(copied, 0, 2), [0, 0, 1]);
@@ -260,6 +250,24 @@ describe('copyInstances with nothing to copy', () => {
   it('hands back the settled buffer for INDEX and DISABLED', () => {
     const particles = settled(EIGHT);
     expect(copyInstances(particles, request({}))).toBe(particles.buffer);
+  });
+});
+
+describe('copyInstances in the node', () => {
+  const moved = transform3DOf([1, 0, 0, 0, 1, 0, 0, 0, 1], { x: 5, y: 0, z: 0 });
+  const origin = (buffer: Float32Array) => [buffer[3]!, buffer[7]!, buffer[11]!];
+
+  it('draws a world-space particle through the inverse emission transform', () => {
+    const copied = copyInstances(settled([{ origin: [6, 0, 0] }]), request({ emissionTransform: moved }));
+    expect(origin(copied)).toEqual([1, 0, 0]);
+  });
+
+  it('draws a local-coordinate particle where it simulates', () => {
+    const copied = copyInstances(
+      settled([{ origin: [6, 0, 0] }]),
+      request({ emissionTransform: moved, localCoords: true })
+    );
+    expect(origin(copied)).toEqual([6, 0, 0]);
   });
 });
 

@@ -64,7 +64,7 @@ function settledRow(count: number, sections: number) {
     flying(Math.trunc(row / sections), count)
   );
   const layout = sections > 1 ? { sections, depth: sections, frameDelta: 1 / 30 } : null;
-  return poseOfElements(elements, { phase: 0, simulationTransform: identityTransform3D(), layout });
+  return poseOfElements(elements, { phase: 0, layout });
 }
 
 /** The draw the emitter makes over `count` settled particles, with the trail its properties ask for. */

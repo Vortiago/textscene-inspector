@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import { storedReal as f } from '../../godot/math/real';
-import { identityTransform3D, type Transform3D } from '../../godot/math/transform3d';
+import type { Transform3D } from '../../godot/math/transform3d';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import { advanceClock, startClock } from '../../nodes/shared/gpuparticles/frames';
 import { poseOfElements } from '../../nodes/shared/gpuparticles/pose';
@@ -114,7 +114,6 @@ export async function settleShaderParticles(
     if (signal.aborted) return null;
     const pose = poseOfElements(particlesOfWords(words, particles.particleLayout), {
       phase: clock.phase,
-      simulationTransform: emitter.localCoords ? identityTransform3D() : emissionTransform,
       layout: trail && { sections, depth: trailDepth(emitter, trail), frameDelta: f(frameTime) },
     });
     return { pose, emissions };

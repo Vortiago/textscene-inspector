@@ -1,6 +1,6 @@
 /**
  * The pose a GPUParticles3D freezes at: the particles after the seconds the first frame spends
- * (`particles_storage.cpp:1542-1563`), as the shared particle buffer in node space.
+ * (`particles_storage.cpp:1542-1563`), as the shared particle buffer in the simulation space.
  *
  * Derived from Godot Engine (`servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` and `servers/rendering/renderer_rd/shaders/particles_copy.glsl`), used
  * under the MIT licence:
@@ -53,12 +53,9 @@ export interface TrailLayout {
 }
 
 export interface SettledGpuParticles {
-  /**
-   * The live particles in index order, each {@link PARTICLE_FLOATS} floats, in node space. With a
-   * trail, each particle holds one row for each section.
-   */
+  /** The live particles in index order, {@link PARTICLE_FLOATS} floats each, one row a trail section. */
   buffer: Float32Array;
-  /** Each row's velocity, three floats, in the space the particles simulate in (`particles.glsl` `velocity`). */
+  /** Each row's velocity, three floats (`particles.glsl` `velocity`). */
   velocity: Float32Array;
   /** Null without a trail. */
   trail: TrailLayout | null;
