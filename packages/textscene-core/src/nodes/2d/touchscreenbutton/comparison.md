@@ -11,9 +11,9 @@ renders_as: a lit textured quad
 
 TouchScreenButton is an on-screen button for touch input that draws `texture_normal` or
 `texture_pressed`. The previewer draws `texture_normal` with its top-left corner at the node
-origin, as the editor does whatever `visibility_mode` says, and never draws `texture_pressed`. Its
-collision `shape` draws after the texture on the button's own canvas item, untextured and lit like it,
-in the project's collision colour, while "Visible Collision Shapes" is on.
+origin whatever `visibility_mode` says, as the editor does. It never draws `texture_pressed`. Its
+collision `shape` draws after the texture on the button's own canvas item, untextured and lit like it.
+It draws in the project's collision colour while "Visible Collision Shapes" is on.
 
 ## Linting
 
