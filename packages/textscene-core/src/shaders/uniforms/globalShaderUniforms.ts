@@ -19,7 +19,7 @@ export class GlobalShaderUniforms {
   /** `buffer_usage`: the slots each allocation at its first slot holds, 0 for a free slot. */
   private readonly usage: Uint32Array;
   /** Each renderer's copy, as Godot gives each RenderingDevice its own buffer. Written by `uploaded`. */
-  private readonly devices = new WeakMap<object, DeviceBuffer>();
+  private devices = new WeakMap<object, DeviceBuffer>();
   /** Every copy `devices` holds, so `markDirty` and `dispose` reach them all. */
   private readonly deviceBuffers = new Set<DeviceBuffer>();
   /** `_item_update_list`: written by `queueUpdate` and `dequeue`, emptied by `updateDirty`. */
@@ -91,8 +91,11 @@ export class GlobalShaderUniforms {
     return device.uploaded();
   }
 
+  /** Forgets every renderer too, so a closed preview's texture neither stays held nor takes dirty regions. */
   dispose(): void {
     for (const device of this.deviceBuffers) device.texture.dispose();
+    this.deviceBuffers.clear();
+    this.devices = new WeakMap();
   }
 
   private firstTakenIn(start: number, end: number): number | undefined {

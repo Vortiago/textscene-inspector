@@ -74,4 +74,13 @@ describe('globalShaderUniforms', () => {
 
     expect(buffer.uploaded(second).updateRanges).toEqual([{ start: 2 * 1024 * 4, count: 1024 * 4 }]);
   });
+
+  it('forgets every renderer it held once disposed, so a closed preview is not kept', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    const renderer = {};
+    const before = buffer.uploaded(renderer);
+    buffer.dispose();
+
+    expect(buffer.uploaded(renderer)).not.toBe(before);
+  });
 });

@@ -12,7 +12,8 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import { visualLayersUserData } from '../../../visualLayers';
+import { drawnUserData } from '../../../instanceUniforms/drawnUserData';
+import { useInstanceUniformsOrNull } from '../../../visibilityRange/geometryInstance';
 import * as THREE from 'three';
 import {
   useCanvasItemPixelMaterial,
@@ -570,12 +571,13 @@ export function TextRunMesh({
     [glyphDrawer, layout, fontSizePx]
   );
   // Memoised, as R3F assigns a new `userData` object on each render and drops what it held.
+  const instanceUniforms = useInstanceUniformsOrNull();
   const userData = useMemo(
     () => ({
       ...(frameExcluded && { tscnFrameExcluded: true }),
-      ...(layers !== undefined && visualLayersUserData(layers)),
+      ...(layers !== undefined && drawnUserData(layers, instanceUniforms)),
     }),
-    [frameExcluded, layers]
+    [frameExcluded, layers, instanceUniforms]
   );
 
   return (
