@@ -17,6 +17,8 @@ import type { CachedFile } from '../useLoadedFiles';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { holdsResource } from '../../godot/scene/resourceLiteral';
 import { stringLiteral } from '../../godot/string/string';
+import { fileBoolArgument } from '../../godot/variant/variantParser';
+import type { VariantReading } from '../../godot/variant/strToVar';
 import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
@@ -319,15 +321,17 @@ function decoded<T>(
   const reads: FollowedRead[] = [];
   let handsOnReference = false;
   let isWaiting = false;
+  const variantReading: VariantReading = {
+    resourceOf(kind, id) {
+      const ref = `${kind}(${stringLiteral(id)})`;
+      const found = locate(files, nestedReference(located, ref), true);
+      reads.push({ resourceRef: ref, answer: presenceOf(found) });
+      return 'held' in found ? { path: found.key } : null;
+    },
+  };
   const follow: Follow = {
-    variantReading: {
-      resourceOf(kind, id) {
-        const ref = `${kind}(${stringLiteral(id)})`;
-        const found = locate(files, nestedReference(located, ref), true);
-        const answer = presenceOf(found);
-        reads.push({ resourceRef: ref, answer });
-        return 'held' in found ? { path: found.key } : null;
-      },
+    boolArgument(raw) {
+      return fileBoolArgument(raw, variantReading);
     },
     read(innerKind, ref) {
       const answer = follow.readWithoutWaiting(innerKind, ref);

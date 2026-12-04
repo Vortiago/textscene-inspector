@@ -6,7 +6,6 @@
 
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../godot/string/string.js';
-import { fileBoolArgument } from '../../godot/variant/variantParser.js';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { PACKED_SCENE, type SceneFile } from '../formats/packedscene/kind';
 import type { Follow } from '../reading';
@@ -45,7 +44,7 @@ export function decodeSceneCollectionSource(
     const tile = scenes.get(sceneId) ?? createTile(sceneId);
     if (match[2] === 'scene') writtenScenes.set(tile, value);
     // A negative id allocates a tile but cannot set its flag (tile_set.cpp:5844-5845).
-    else if (sceneId >= 0) tile.displayPlaceholder = fileBoolArgument(value, follow.variantReading);
+    else if (sceneId >= 0) tile.displayPlaceholder = follow.boolArgument(value);
   }
 
   // Resolving the surviving references keeps overwritten pending files out of the decode.

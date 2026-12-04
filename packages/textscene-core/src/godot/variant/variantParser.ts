@@ -18,7 +18,9 @@ import {
   stringToInt,
 } from '../string/string.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
-import { slotInt, storedVector2i } from './intSlots.js';
+import { slotInt } from './intSlots.js';
+import { storedFromFloat } from './intReader.js';
+import { INT32_MIN } from './intWidth.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
 import { castVariant, toFloat } from './variantCast.js';
@@ -205,13 +207,20 @@ export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_
 
 /** @canonical The Vector2i argument a file's Variant passes to a setter (variant.cpp:1769-1785). */
 export function fileVector2iArgument(raw: string): Vector2 | undefined {
-  const stored = storedVector2i(raw);
-  if (typeof stored !== 'string') return stored;
-  if (stored === 'unstorable') return undefined;
   const parsed = readVariant(raw, SECTION_READING);
   if ('error' in parsed) return undefined;
-  const converted = castVariant(parsed.value, VARIANT_TYPE.VECTOR2I);
-  if (converted.type === VARIANT_TYPE.VECTOR2I) return { x: converted.value[0]!, y: converted.value[1]! };
+  const value = parsed.value;
+  if (value.type === VARIANT_TYPE.VECTOR2I) return { x: value.value[0]!, y: value.value[1]! };
+  const converted = castVariant(value, VARIANT_TYPE.VECTOR2);
+  if (converted.type === VARIANT_TYPE.VECTOR2) {
+    return { x: vectorFloatToInt32(converted.value[0]!), y: vectorFloatToInt32(converted.value[1]!) };
+  }
+}
+
+function vectorFloatToInt32(value: number): number {
+  const stored = storedFromFloat(value, '', 'int32', true);
+  // Godot's x86_64 build returns INT32_MIN on a float-to-int overflow.
+  return Number.isNaN(stored) ? INT32_MIN : stored;
 }
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */

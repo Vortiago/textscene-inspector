@@ -8,12 +8,7 @@ import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { slotInt } from '../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
-import {
-  fileBoolArgument,
-  fileInt32Argument,
-  fileVector2iArgument,
-} from '../../godot/variant/variantParser.js';
-import type { VariantReading } from '../../godot/variant/strToVar.js';
+import { fileInt32Argument, fileVector2iArgument } from '../../godot/variant/variantParser.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { intOr, vec2iOr } from '../../parser/valueParsers';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
@@ -169,7 +164,7 @@ function resolveTiles(
     if (!hasTextureArea && !written.occupiesSpace) continue;
     const alternatives = new Map<number, AlternativeTileModel>();
     for (const [altId, data] of written.alternatives) {
-      alternatives.set(altId, decodeTileData(data, altId, tileMaterial, follow.variantReading));
+      alternatives.set(altId, decodeTileData(data, altId, tileMaterial, follow.boolArgument));
     }
     tiles.set(coords, {
       sizeInAtlas: { x: written.rect.w, y: written.rect.h },
@@ -358,7 +353,7 @@ function decodeTileData(
   data: ReadonlyMap<string, WrittenProperty>,
   altId: number,
   tileMaterial: TileMaterialResolver,
-  variantReading: VariantReading
+  boolArgument: (raw: string) => boolean
 ): AlternativeTileModel {
   const defaults = defaultTileData();
   const read = <T>(leaf: string, fallback: T, decode: (written: WrittenProperty) => T): T => {
@@ -367,8 +362,7 @@ function decodeTileData(
   };
   // Only an alternative tile allows a transform (tile_set.cpp:4807): the base tile's setters
   // refuse one (:6192, :6201, :6211).
-  const transform = (leaf: string) =>
-    altId > 0 && read(leaf, false, ({ value }) => fileBoolArgument(value, variantReading));
+  const transform = (leaf: string) => altId > 0 && read(leaf, false, ({ value }) => boolArgument(value));
   return {
     flipH: transform('flip_h'),
     flipV: transform('flip_v'),

@@ -251,6 +251,21 @@ sources/0 = SubResource("atlas")`;
     expect(source?.tiles.has('7:7')).toBe(true);
   });
 
+  it.each([
+    ['Vector2(0.99999999, 2)', { x: 1, y: 2 }],
+    ['Vector3(4294968320, 0, 0)', { x: 0, y: 0 }],
+    ['Vector3i(16777217, 9, 0)', { x: 16777216, y: 9 }],
+    ['Vector2i(16777217, 9)', { x: 16777217, y: 9 }],
+  ])('casts %s into atlas margins at the native slot width', (value, expected) => {
+    const scene = `[sub_resource type="TileSetAtlasSource" id="atlas"]
+margins = Vector2i(5, 5)
+margins = ${value}
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    expect(model.sources.get(0)?.margins).toEqual(expected);
+  });
+
   it('keeps the origin tile when a resize names a negative coordinate on an imported atlas', () => {
     const scene = `[ext_resource type="Texture2D" path="res://atlas.png" id="texture"]
 [sub_resource type="TileSetAtlasSource" id="atlas"]

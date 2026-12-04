@@ -22,7 +22,7 @@ export const MULTI_MESH: ResourceKind<HeldMultiMesh> = {
       const multiMesh = decodeMultiMesh(
         properties,
         (ref) => referenceKey(follow.reference(ref)),
-        follow.variantReading
+        follow.boolArgument
       );
       return { ...multiMesh, meshReference: follow.reference(multiMesh.mesh) };
     } catch (error) {

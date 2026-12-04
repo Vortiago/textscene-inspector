@@ -6,7 +6,6 @@
 
 import type { FileKind } from '../fileKinds';
 import type { ScopedReference } from './scopedReference';
-import type { VariantReading } from '../../godot/variant/strToVar';
 
 /** What a read answers. `value` is non-null only for `loaded`. */
 export type Read<T> =
@@ -57,8 +56,8 @@ export interface ResourceKind<T> {
 
 /** How a decode follows a reference written in the resource it decodes. */
 export interface Follow {
-  /** Resolves Variant references in the holder's tables and tracks whether each reference exists. */
-  readonly variantReading: VariantReading;
+  /** Reads a file Variant as BOOL and tracks whether its referenced resources are present. */
+  boolArgument(raw: string): boolean;
   /** Decodes the nested resource now. It resolves in the holder's tables, and the holder joins the chain. */
   read<U>(kind: ResourceKind<U>, ref: string | undefined): Read<U>;
   /**
