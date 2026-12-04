@@ -1,19 +1,11 @@
 #!/usr/bin/env node
-/**
- * Our side of a parity measurement, `run.mjs`'s counterpart: the previewer
- * under SwiftShader, probes printed in `run.mjs`'s format. The scene is its
- * filename in `fixtures.ts`, so run `pnpm generate:fixtures` after adding one:
- *   pnpm ref:ours unit-light-transport-direct.tscn --probe 320,200 --patch 5
- * `--camera x,y,z [--look-at x,y,z]` replaces the editor orbit, as it does for `ref:godot`.
- * `--scene-camera [path]` looks through the scene's own Camera3D, as `ref:godot --scene-camera` does.
- */
-
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { gpuTimeFramesAt, oneOf, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
-import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
+import { launchGodotComparisonBrowser, launchHostVulkanBrowser } from '../showcase/browser.mjs';
 import { CANVAS_CAPTURE, windowForCanvas } from '../visual/preview/appContract.mjs';
 import {
   createCaptureContext,
@@ -23,6 +15,13 @@ import {
   settleCanvas,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+
+/** The one canvas item form beside the default that the previewer opens with `?canvasItem=`. */
+const CANVAS_ITEM_TRANSLATED = 'translated';
+
+export function parseCanvasItem(text) {
+  return oneOf('--canvas-item', [CANVAS_ITEM_TRANSLATED], text);
+}
 
 export function parseArgs(argv) {
   const args = {
@@ -37,6 +36,8 @@ export function parseArgs(argv) {
     sceneCamera: null,
     showCollisions: false,
     hostCalls: [],
+    gpuTimeFrames: 0,
+    canvasItem: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -77,6 +78,12 @@ export function parseArgs(argv) {
       case '--call':
         args.hostCalls.push(parseCall(argv[++i]));
         break;
+      case '--canvas-item':
+        args.canvasItem = parseCanvasItem(argv[++i]);
+        break;
+      case '--gpu-time':
+        ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
+        break;
       case '--probe': {
         const raw = argv[++i];
         const parts = String(raw).split(',').map(Number);
@@ -95,6 +102,11 @@ export function parseArgs(argv) {
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
+  if (args.gpuTimeFrames > 0 && (args.probes.length > 0 || args.out)) {
+    throw new Error(
+      '--gpu-time cannot take --probe or --out: the picture comes from the host GPU, not lavapipe.'
+    );
+  }
   return args;
 }
 
@@ -107,8 +119,33 @@ export function withParitySession(work) {
   return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchGodotComparisonBrowser }, work);
 }
 
+/** A preview and a browser on the host GPU, the one `ref:godot --gpu-time` times Godot on. */
+function withHostGpuSession(work) {
+  return withPreviewBrowser({ ...previewPort('parity'), launchBrowser: launchHostVulkanBrowser }, work);
+}
+
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
-export async function captureOursIn(
+export function captureOursIn(browser, baseUrl, capture) {
+  return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer);
+}
+
+/** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
+export function timeOursIn(browser, baseUrl, capture, frames) {
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
+    onlyRecording(await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames))
+  );
+}
+
+/** `profile()` returns a recording for each timed canvas, and only one is the capture's. */
+export function onlyRecording(recordings) {
+  if (recordings.length !== 1) {
+    throw new Error(`expected one timed canvas on the page, got ${recordings.length}`);
+  }
+  return recordings[0];
+}
+
+/** Opens and settles the capture in a context of its own, and hands `read` the page and its picture. */
+async function withSettledScene(
   browser,
   baseUrl,
   {
@@ -126,7 +163,9 @@ export async function captureOursIn(
     storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
-  }
+    showPerformance = false,
+  },
+  read
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
@@ -135,6 +174,7 @@ export async function captureOursIn(
     canvas2D,
     canvas2DFrame,
     inGameFrame,
+    showPerformance,
   });
   try {
     const page = await context.newPage();
@@ -153,7 +193,7 @@ export async function captureOursIn(
     if (collisionsReason) throw new Error(collisionsReason);
     const { buffer, reason } = await settleCanvas(page, target);
     if (!buffer) throw new Error(reason);
-    return buffer;
+    return await read(page, buffer);
   } finally {
     await context.close();
   }
@@ -191,12 +231,24 @@ async function main() {
     args = parseArgs(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
-    console.error('Usage: pnpm ref:ours <fixture.tscn> [--out file.png]');
+    console.error(
+      'Usage: pnpm ref:ours <fixture.tscn> [--out file.png]   (a fixture of fixtures.ts: pnpm generate:fixtures)'
+    );
     console.error(
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
-    console.error('       [--scene-camera [path]] [--set path:property=text]');
+    console.error(
+      '       [--scene-camera [path]] [--set path:property=text] [--canvas-item translated] [--gpu-time [frames]]'
+    );
     process.exit(2);
+  }
+
+  if (args.gpuTimeFrames > 0) {
+    const recording = await withHostGpuSession((browser, baseUrl) =>
+      timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
+    );
+    console.log(formatOursGpuTime(recording));
+    return;
   }
 
   const buffer = await captureOurs(args);

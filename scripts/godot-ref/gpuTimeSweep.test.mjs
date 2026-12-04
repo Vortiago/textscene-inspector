@@ -26,8 +26,8 @@ describe('--gpu-time flags', () => {
     [['--gpu-time', '--probe', '1,2'], '--gpu-time cannot take --probe'],
     [['--gpu-time', '--mode', 'auto'], OK],
     [['--gpu-time', '--mode', '3d'], OK],
-    [['--gpu-time', '--mode', '2d'], '--gpu-time cannot take --mode 2d'],
-    [['--gpu-time', '--mode', '2d-root'], '--gpu-time cannot take --mode 2d-root'],
+    [['--gpu-time', '--mode', '2d'], OK],
+    [['--gpu-time', '--mode', '2d-root'], OK],
     [['--gpu-time', '--mode', 'in-game'], 'cannot take --gpu-time'],
     [['--gpu-time', '--rendering-driver', 'vulkan'], OK],
     [['--gpu-time', '--rendering-driver', 'd3d12'], OK],
@@ -46,8 +46,7 @@ describe('--gpu-time flags', () => {
 describe('--gpu-time render outcome', () => {
   it.each([
     ['3d', 'Godot quit before it ended. A window that is hidden'],
-    ['2d', 'times only a 3D render, got a "2d" render'],
-    ['2d-root', 'times only a 3D render, got a "2d-root" render'],
+    ['2d', 'Godot quit before it ended. A window that is hidden'],
     [null, 'Godot wrote no render mode'],
   ])('no recording after a %s render', (rendered, message) => {
     expect(missingGpuTimeMessage(rendered)).toContain(message);

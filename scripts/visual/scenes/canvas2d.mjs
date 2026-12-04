@@ -762,4 +762,6 @@ export const CANVAS_2D_SCENES = [
   // filled in its debug colour with an opaque outline, a segment, concave soup, world boundary and
   // separation ray as strokes. A disabled shape is grey at half the alpha, a one-way shape adds an arrow.
   { name: 'collision-shapes-2d', file: 'unit-collision-shapes-2d.tscn', collisions: true },
+  // The one variable: 2D lights on the shapes of collision-shapes-2d (collision_shape_2d.cpp:85-88).
+  { name: 'collision-shapes-2d-lit', file: 'unit-collision-shapes-2d-lit.tscn', collisions: true },
 ];

@@ -54,7 +54,7 @@ export function launchSwiftShaderBrowser() {
   return launchBundled(NO_GPU_ARGS);
 }
 
-const LAVAPIPE_ARGS = [
+const ANGLE_VULKAN_ARGS = [
   '--ignore-gpu-blocklist',
   '--use-gl=angle',
   '--use-angle=vulkan',
@@ -73,7 +73,7 @@ const LAVAPIPE_SUBPIXEL_BITS = 8;
 export async function launchGodotComparisonBrowser() {
   const browser = await chromium.launch({
     headless: true,
-    args: LAVAPIPE_ARGS,
+    args: ANGLE_VULKAN_ARGS,
     env: { ...process.env, ...LAVAPIPE_LOADER_ENV },
   });
   try {
@@ -83,6 +83,11 @@ export async function launchGodotComparisonBrowser() {
     throw error;
   }
   return browser;
+}
+
+/** ANGLE over the host's own Vulkan driver, as `ref:godot --gpu-time` runs Godot, so both time one GPU. */
+export function launchHostVulkanBrowser() {
+  return chromium.launch({ headless: true, args: ANGLE_VULKAN_ARGS });
 }
 
 /** The renderer string and sub-pixel bits that WebGL reports in `browser`. */

@@ -77,26 +77,26 @@ describe('<CollisionShape2D> with its shape in a file', () => {
   });
 });
 
-describe('<CollisionShape2D> gizmo', () => {
+describe('<CollisionShape2D> shape', () => {
   it('renders NO geometry when showCollisions is off (default)', async () => {
     const renderer = await render(false, [rectShape], 'SubResource("RectangleShape2D_1")');
     const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
     expect(lines).toHaveLength(0);
   });
 
-  it('renders a rectangle outline gizmo when showCollisions is on', async () => {
+  it('renders a rectangle outline when showCollisions is on', async () => {
     const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
     const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
     expect(lines).toHaveLength(1);
   });
 
-  it('renders a circle outline gizmo', async () => {
+  it('renders a circle outline', async () => {
     const renderer = await render(true, [circleShape], 'SubResource("CircleShape2D_1")');
     const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
     expect(lines).toHaveLength(1);
   });
 
-  it('renders a capsule outline gizmo', async () => {
+  it('renders a capsule outline', async () => {
     const renderer = await render(true, [capsuleShape], 'SubResource("CapsuleShape2D_1")');
     const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
     expect(lines).toHaveLength(1);
@@ -108,7 +108,7 @@ describe('<CollisionShape2D> gizmo', () => {
     expect(lines).toHaveLength(0);
   });
 
-  it('renders children regardless of the gizmo', async () => {
+  it('renders children regardless of the shape', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <ViewShowProvider show={{ collisions: false }}>
         <SceneResourcesProvider internalResources={[]}>
@@ -134,7 +134,7 @@ function firstMeshMaterial(renderer: Awaited<ReturnType<typeof render>>) {
   return (mesh.instance as THREE.Mesh).material as THREE.MeshBasicMaterial;
 }
 
-describe('<CollisionShape2D> gizmo layers', () => {
+describe('<CollisionShape2D> shape layers', () => {
   const meshes = (renderer: Awaited<ReturnType<typeof render>>) =>
     renderer.scene.findAll((n) => n.type === 'Mesh').length;
 
@@ -189,6 +189,8 @@ describe('<CollisionShape2D> gizmo layers', () => {
     const outline = renderer.scene.findAll((n) => n.type === 'LineSegments')[0]!.instance;
     const arrow = renderer.scene.findAll((n) => n.type === 'Mesh')[1]!.instance;
 
-    expect(arrow.renderOrder).toBeGreaterThan(outline.renderOrder);
+    // One item's draws share a render order and depth, so three draws them in the order of their ids.
+    expect(arrow.renderOrder).toBe(outline.renderOrder);
+    expect(arrow.id).toBeGreaterThan(outline.id);
   });
 });
