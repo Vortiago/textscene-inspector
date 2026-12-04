@@ -2,9 +2,9 @@ import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../../godot/math/transform3d';
 import { GpuTransformAlign } from '../../../../godot/scene/particles3d';
+import type { ImageSize } from '../../../../resources/formats/image/imagePixels';
 import type { CanvasItemMaterialProperties } from '../../../../resources/materials/canvasitemmaterial/types';
 import type { CanvasSurface } from '../../../../r3f/canvasMesh/canvasSurface';
-import { particleCommands, type CanvasShaderCommand } from '../../../../r3f/canvasShader/canvasCommands';
 import { canvasInstancesGeometry } from '../../../../r3f/meshes/canvasMeshInstances';
 import { particlesFlipbook } from '../../../../r3f/particlesFlipbook';
 import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
@@ -13,8 +13,7 @@ import { copyInstances } from '../../../shared/gpuparticles/instanceCopy';
 import type { ProcessMaterialSource } from '../../../shared/gpuparticles/processMaterial';
 import { useSettledParticles } from '../../../shared/gpuparticles/useSettledParticles';
 import { particleQuad, particleQuadSize } from '../../../shared/particles2d/particleQuad';
-import { canvasParticles } from './canvasParticles';
-import type { DrawnParticles } from './drawnParticles';
+import { trailBindPoses, type DrawnParticles, type ParticleMesh } from './drawnParticles';
 import { canvasTrailsGeometry, trailRibbon } from './trailRibbon';
 import type { GPUParticles2DProperties } from './types';
 
@@ -32,7 +31,7 @@ export function ParticleSettle({ properties, process, emissionTransform, onCopie
     properties;
   const { localCoords } = emitter;
   const trail = useMemo(
-    () => (trailEnabled ? { sections: trailSections + 1, lifetime: trailLifetime } : null),
+    () => (trailEnabled ? { sections: trailBindPoses(trailSections), lifetime: trailLifetime } : null),
     [trailEnabled, trailSections, trailLifetime]
   );
   // A 2D emitter pairs with no attractor or 3D collider: only the canvas SDF collides in 2D.
@@ -64,33 +63,37 @@ export function ParticleSettle({ properties, process, emissionTransform, onCopie
       }),
     [settled, emitter.amount, drawOrder, trailEnabled, localCoords, emissionTransform]
   );
-  useLayoutEffect(() => onCopies(copies), [copies, onCopies]);
-  useLayoutEffect(() => () => onCopies(null), [onCopies]);
+  useLayoutEffect(() => {
+    onCopies(copies);
+    return () => onCopies(null);
+  }, [copies, onCopies]);
   return textureSlots;
 }
 
 /** The merged geometry of every particle, a quad or a ribbon each, in the flipbook cell of its custom z. */
 export function useParticleSurfaces(
-  { copies, size, trail }: DrawnParticles,
+  { copies, instances, mesh }: DrawnParticles,
   material: CanvasItemMaterialProperties | null
 ): readonly CanvasSurface[] | null {
   const flipbook = useMemo(() => particlesFlipbook(material), [material]);
-  const [width, height] = particleQuadSize(size);
   const geometry = useMemo(() => {
     if (copies.length === 0) return null;
-    if (!trail)
-      return canvasInstancesGeometry(particleQuad(width, height), canvasParticles(copies), flipbook);
-    const ribbon = trailRibbon(width, trail.sections, trail.subdivisions);
-    return canvasTrailsGeometry(ribbon, copies, trail.sections + 1, flipbook);
-  }, [copies, width, height, trail, flipbook]);
+    if (mesh.trailSize === 1) return canvasInstancesGeometry(mesh.geometry, instances, flipbook);
+    return canvasTrailsGeometry(mesh.geometry, copies, mesh.trailSize, flipbook);
+  }, [copies, instances, mesh, flipbook]);
   useDisposeOnRelease(geometry);
   return useMemo(() => geometry && [{ geometry, vertexColors: 'instance' as const }], [geometry]);
 }
 
-/** `canvas_item_add_particles` with the quad or the trail ribbon (`gpu_particles_2d.cpp:605-728`). */
-export function particleShadedCommands({ copies, size, trail }: DrawnParticles): CanvasShaderCommand[] {
+/** The quad, or the ribbon of a trail (`gpu_particles_2d.cpp:605-722`). The caller disposes it. */
+export function particleMesh(
+  size: ImageSize | undefined,
+  trail: { readonly sections: number; readonly subdivisions: number } | null
+): ParticleMesh {
   const [width, height] = particleQuadSize(size);
-  const rows = canvasParticles(copies);
-  if (!trail) return particleCommands(particleQuad(width, height), rows, 1);
-  return particleCommands(trailRibbon(width, trail.sections, trail.subdivisions), rows, trail.sections + 1);
+  if (!trail) return { geometry: particleQuad(width, height), trailSize: 1 };
+  return {
+    geometry: trailRibbon(width, trail.sections, trail.subdivisions),
+    trailSize: trailBindPoses(trail.sections),
+  };
 }

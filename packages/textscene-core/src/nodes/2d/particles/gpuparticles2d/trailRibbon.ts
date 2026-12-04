@@ -3,12 +3,15 @@ import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
 } from '../../../../shaders/spatial/meshAttributes';
-import { flipbookCell, type ParticlesFlipbook } from '../../../../r3f/particlesFlipbook';
+import {
+  FLIPBOOK_CUSTOM_Z,
+  cellPosition,
+  cellUv,
+  flipbookCell,
+  type ParticlesFlipbook,
+} from '../../../../r3f/particlesFlipbook';
 import { PARTICLE_CUSTOM_OFFSET, PARTICLE_FLOATS } from '../../../shared/particles3d/particleBuffer';
 import { skinTrailGeometry } from '../../../shared/particles3d/skinTrails';
-
-/** The z of `INSTANCE_CUSTOM`, which picks the flipbook cell. */
-const CUSTOM_DATA_Z = 2;
 
 /** `gpu_particles_2d.cpp:616-674` with three's V up; every vertex is at y 0: the sections place rows. */
 export function trailRibbon(width: number, sections: number, subdivisions: number): THREE.BufferGeometry {
@@ -51,16 +54,13 @@ export function canvasTrailsGeometry(
   const positions = trails.getAttribute('position');
   const uvs = trails.getAttribute('uv');
   const vertexCount = ribbon.getAttribute('position').count;
-  for (let vertex = 0; vertex < positions.count; vertex++) {
-    const head = Math.trunc(vertex / vertexCount) * sections * PARTICLE_FLOATS;
-    const cell = flipbookCell(flipbook, copies[head + PARTICLE_CUSTOM_OFFSET + CUSTOM_DATA_Z]!);
-    positions.setXY(vertex, positions.getX(vertex) / cell.hFrames, -positions.getY(vertex) / cell.vFrames);
-    // three's V runs up and Godot's down: the cell is windowed in Godot's.
-    uvs.setXY(
-      vertex,
-      uvs.getX(vertex) / cell.hFrames + cell.uOffset,
-      1 - ((1 - uvs.getY(vertex)) / cell.vFrames + cell.vOffset)
-    );
+  for (let particle = 0; particle * vertexCount < positions.count; particle++) {
+    const head = particle * sections * PARTICLE_FLOATS;
+    const cell = flipbookCell(flipbook, copies[head + PARTICLE_CUSTOM_OFFSET + FLIPBOOK_CUSTOM_Z]!);
+    for (let vertex = particle * vertexCount; vertex < (particle + 1) * vertexCount; vertex++) {
+      positions.setXY(vertex, ...cellPosition(cell, positions.getX(vertex), -positions.getY(vertex)));
+      uvs.setXY(vertex, ...cellUv(cell, uvs.getX(vertex), uvs.getY(vertex)));
+    }
   }
   return trails;
 }

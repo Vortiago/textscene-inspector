@@ -49,7 +49,7 @@ export interface ParticleSettleRequest {
 }
 
 /** The settled pose, null until it exists, and the texture slots the caller mounts. */
-export interface ParticleSettle {
+export interface SettledEmitter {
   readonly settled: SettledGpuParticles | null;
   readonly textureSlots: ReactNode;
 }
@@ -60,7 +60,7 @@ type SettledJob = { readonly job: object } & (
 );
 
 /** The pose `request` settles at, which suspends the scene until it exists. */
-export function useSettledParticles(request: ParticleSettleRequest): ParticleSettle {
+export function useSettledParticles(request: ParticleSettleRequest): SettledEmitter {
   const { type, process, emitter, emissionTransform, trail, collisions } = request;
   const gl = useThree((state) => state.gl);
   const shader = useMemo(() => processShaderText(process), [process]);

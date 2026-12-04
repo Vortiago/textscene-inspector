@@ -1,8 +1,11 @@
 import { useMemo, useState } from 'react';
+import { transform3DFromTransform2D } from '../../../../godot/math/transform3d';
 import type * as THREE from 'three';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { useSceneResources } from '../../../../r3f/SceneResourcesContext';
 import { CanvasMeshBody } from '../../../../r3f/canvasMesh/CanvasMeshBody';
+import { particleCommands } from '../../../../r3f/canvasShader/canvasCommands';
+import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { useCanvasMeshTexture } from '../../../../r3f/canvasMesh/useCanvasMeshTexture';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import { PARTICLE_PROCESS_MATERIAL } from '../../../../resources/materials/particleprocessmaterial';
@@ -11,7 +14,7 @@ import { useNodeReference, useNodeResource } from '../../../../resources/reading
 import { moduleOf, useLazyModuleState } from '../../../../resources/useLazyModule';
 import { processMaterialOf } from '../../../shared/gpuparticles/processMaterial';
 import { useCanvasTransform } from '../../../shared/particles2d/emissionTransform';
-import { emissionTransform3D } from './canvasParticles';
+import { canvasParticles } from './canvasParticles';
 import type { DrawnParticles } from './drawnParticles';
 import { loadParticleEmitter } from './emitterModule';
 import type { GPUParticles2DProperties } from './types';
@@ -28,7 +31,7 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
   const canvasTransform = useCanvasTransform(anchor);
   const emissionTransform = useMemo(
-    () => canvasTransform && emissionTransform3D(canvasTransform),
+    () => canvasTransform && transform3DFromTransform2D(canvasTransform),
     [canvasTransform]
   );
   const [copies, setCopies] = useState<Float32Array | null>(null);
@@ -38,15 +41,18 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
     () => (trailEnabled ? { sections: trailSections, subdivisions: trailSectionSubdivisions } : null),
     [trailEnabled, trailSections, trailSectionSubdivisions]
   );
+  const mesh = useMemo(() => emitter && emitter.particleMesh(size, trail), [emitter, size, trail]);
+  useDisposeOnRelease(mesh?.geometry);
+  const instances = useMemo(() => copies && canvasParticles(copies), [copies]);
   const surfaces = useMemo(() => {
-    if (!emitter || !copies) return null;
-    const input: DrawnParticles = { copies, size, trail };
+    if (!emitter || !mesh || !copies || !instances) return null;
+    const input: DrawnParticles = { copies, instances, mesh };
     return {
       input,
       useSurfaces: emitter.useParticleSurfaces,
-      shadedCommands: () => emitter.particleShadedCommands(input),
+      shadedCommands: () => particleCommands(mesh.geometry, instances, mesh.trailSize),
     };
-  }, [emitter, copies, size, trail]);
+  }, [emitter, mesh, copies, instances]);
   // Godot adds the particles command before any particle shows (`gpu_particles_2d.cpp:728`).
   return (
     <CanvasMeshBody

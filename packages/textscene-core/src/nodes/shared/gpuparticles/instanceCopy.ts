@@ -103,22 +103,20 @@ function shiftBack(
 ): void {
   const spread = f(f(f(section / sections) * depth));
   const seconds = f(f(spread - Math.floor(spread)) * frameDelta);
-  const origin = readTransformColumn(copied, at, ORIGIN_COLUMN);
-  writeTransformColumn(
-    copied,
-    at,
-    ORIGIN_COLUMN,
-    origin.map((value, axis) => f(value - velocity[axis]! * seconds)) as Float3
-  );
+  for (let axis = 0; axis < 3; axis++) {
+    const origin = at + axis * 4 + ORIGIN_COLUMN;
+    copied[origin] = f(copied[origin]! - velocity[axis]! * seconds);
+  }
 }
 
-/** Null for local coordinates, and for an identity, which changes nothing (`particles_copy.glsl:204`). */
+const IDENTITY = identityTransform3D();
+
+// Godot's 2D copy (particles_copy.glsl:206-208); here a 3D emitter also draws under its node.
+/** Null for local coordinates, and for an identity, which changes nothing. */
 function nodeRows({ localCoords, emissionTransform }: InstanceCopy): Float32Array | null {
   if (localCoords || sameTransform3D(emissionTransform, IDENTITY)) return null;
   return rowsOf(affineInverseTransform3D(emissionTransform));
 }
-
-const IDENTITY = identityTransform3D();
 
 function rowsOf(transform: Transform3D): Float32Array {
   const rows = new Float32Array(ROW_FLOATS);
@@ -126,9 +124,12 @@ function rowsOf(transform: Transform3D): Float32Array {
   return rows;
 }
 
+/** Written only by productInFloat, and read before its next call. */
+const PRODUCT = new Float32Array(ROW_FLOATS);
+
 /** `left * right` of two 3×4 rows as a GPU multiplies `mat4`s: a product, then one fused add a column. */
-function productInFloat(left: ArrayLike<number>, right: ArrayLike<number>): number[] {
-  const product = new Array<number>(ROW_FLOATS);
+function productInFloat(left: ArrayLike<number>, right: ArrayLike<number>): Float32Array {
+  const product = PRODUCT;
   for (let row = 0; row < 3; row++) {
     for (let column = 0; column < 4; column++) {
       let sum = f(left[row * 4]! * right[column]!);

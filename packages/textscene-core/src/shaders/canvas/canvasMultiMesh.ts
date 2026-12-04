@@ -28,8 +28,8 @@ const INSTANCING_HAS_CUSTOM_DATA = 1 << 8;
 export const INSTANCING_BITS = 0x7f | INSTANCING_HAS_COLORS | INSTANCING_HAS_CUSTOM_DATA;
 
 /** The two rows of a `TRANSFORM_2D` instance (`mesh_storage.cpp:1927-1934`). */
-const TRANSFORM_2D_FLOATS = 8;
-const VECTOR_FLOATS = 4;
+export const TRANSFORM_2D_FLOATS = 8;
+export const VECTOR_FLOATS = 4;
 
 /** The buffer `multimesh_set_buffer` holds for `instances`, every instance in one format. */
 export function canvasInstances(instances: readonly CanvasInstance[]): CanvasInstances {
