@@ -6,6 +6,7 @@
  * parent still decides its dependants.
  */
 
+import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters';
 import { useThree } from '@react-three/fiber';
 import {
   createContext,
@@ -59,9 +60,6 @@ interface GeometryInstanceScope extends InstanceDraw {
   /** One object while the instance keeps its path, so a LightmapGI that changes re-renders no drawer. */
   lightmap: InstanceLightmap;
 }
-
-/** A type whose parser reads no `instance_shader_parameters` gives its node none. */
-const NO_VALUES: Readonly<Record<string, string>> = Object.freeze({});
 
 /** Null outside a GeometryInstance3D component, and inside the nodes it renders as its children. */
 const GeometryInstanceContext = createContext<GeometryInstanceScope | null>(null);
@@ -117,7 +115,9 @@ export function withGeometryInstance(Drawer: NodeComponent): NodeComponent {
       () => instanceLightmap(scene, path, bakedMeshIndex),
       [scene, path, bakedMeshIndex]
     );
-    const instanceUniforms = useNodeInstanceUniforms(properties.instanceShaderParameters ?? NO_VALUES);
+    const instanceUniforms = useNodeInstanceUniforms(
+      properties.instanceShaderParameters ?? NO_INSTANCE_VALUES
+    );
     const scope = useMemo(
       () => ({ shadow, override, overlay, layers, instance, lightmap, instanceUniforms }),
       [instance, shadow, override, overlay, layers, lightmap, instanceUniforms]

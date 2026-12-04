@@ -1,7 +1,7 @@
 import type * as THREE from 'three';
 import { defaultValue } from '../../godot/variant/value/defaultValue.js';
 import { structOf } from '../../godot/variant/value/mathLayout.js';
-import { NIL, variant, type Variant, type VariantTypeName } from '../../godot/variant/value/variant.js';
+import { variant, type Variant, type VariantTypeName } from '../../godot/variant/value/variant.js';
 import type { Scalar, UniformNode, ValueType } from '../language/shaderTree.js';
 import { shapeOf } from '../language/types.js';
 import { TEXEL_WORDS } from '../template/rowStore.js';
@@ -11,6 +11,7 @@ import {
   type GlobalShaderUniforms,
 } from './globalShaderUniforms.js';
 import { valueLanes } from './uniformLanes.js';
+import { laneBits } from './uniformNodes.js';
 
 /** One `instance` uniform of an instance's materials: `InstanceUniforms::Item` (`instance_uniforms.h`). */
 interface Item {
@@ -19,7 +20,6 @@ interface Item {
   /** The `bvec` lanes past the first, which `PROPERTY_HINT_FLAGS` gives an `int`. */
   flags: number;
   value: Variant;
-  defaultValue: Variant;
 }
 
 /** Godot's `InstanceUniforms` (`instance_uniforms.cpp`): one node's values of its `instance` uniforms. */
@@ -48,17 +48,14 @@ export class InstanceUniforms {
     }
   }
 
-  /** Allocates the instance's slots and writes each value. True when the location is new. */
-  materialsFinish(): boolean {
+  /** Allocates the instance's slots and writes each value. */
+  materialsFinish(): void {
     if (![...this.items.values()].some(isDeclared)) {
-      const wasAllocated = this.ownLocation >= 0;
       this.free();
-      return wasAllocated;
+      return;
     }
-    const isNew = this.ownLocation < 0;
-    if (isNew) this.ownLocation = this.storage.allocate(MAX_INSTANCE_UNIFORM_INDICES);
+    if (this.ownLocation < 0) this.ownLocation = this.storage.allocate(MAX_INSTANCE_UNIFORM_INDICES);
     for (const item of this.items.values()) if (isDeclared(item)) this.write(item);
-    return isNew;
   }
 
   /** The node's value of `name`. A name no material declares keeps it for a later material. */
@@ -66,7 +63,7 @@ export class InstanceUniforms {
     if (value.type === 'OBJECT') return;
     const item = this.items.get(name);
     if (!item) {
-      this.items.set(name, { index: -1, flags: 0, value, defaultValue: NIL });
+      this.items.set(name, { index: -1, flags: 0, value });
       return;
     }
     item.value = value;
@@ -97,9 +94,9 @@ export class InstanceUniforms {
     const slot = this.ownLocation + index;
     // Instances always use linear colour in this renderer (`material_storage.cpp:1918`).
     const lanes = valueLanes(type, 0, value, true);
-    const isFloat = shapeOf(type)!.scalar === 'float';
+    const { scalar } = shapeOf(type)!;
     const words = this.storage.words;
-    lanes.forEach((lane, at) => (words[slot * TEXEL_WORDS + at] = isFloat ? floatBits(lane) : lane >>> 0));
+    lanes.forEach((lane, at) => (words[slot * TEXEL_WORDS + at] = laneBits(scalar, lane)));
     this.storage.markDirty(slot, 1);
   }
 }
@@ -144,7 +141,6 @@ function declaredItem(uniform: UniformNode, value: Variant | undefined): Item {
     index: uniform.instanceIndex!,
     flags: BOOL_FLAGS[uniform.type] ?? 0,
     value: value && value.type !== 'NIL' ? value : fallback,
-    defaultValue: fallback,
   };
 }
 
@@ -199,12 +195,4 @@ const DATATYPE_OF_VALUE: Partial<Record<VariantTypeName, ValueType>> = {
 function datatypeOf(value: Variant, flags: number): ValueType | undefined {
   if (value.type === 'INT' && flags > 0) return `bvec${flags + 1}`;
   return DATATYPE_OF_VALUE[value.type];
-}
-
-const FLOAT_BITS = new Float32Array(1);
-const UINT_BITS = new Uint32Array(FLOAT_BITS.buffer);
-
-function floatBits(lane: number): number {
-  FLOAT_BITS[0] = lane;
-  return UINT_BITS[0]!;
 }
