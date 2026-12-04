@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { basisOfMatrix4, basisOrthonormalized } from '../../godot/math/basis.js';
 import { srgbToLinear } from '../../godot/math/color.js';
-import { ClusterElement, type ClusterBox } from './cluster/cluster.js';
+import { ClusterElement } from '../../godot/rendering/clusterElement.js';
+import type { ClusterBox } from './cluster/cluster.js';
 import {
   decalExtents,
   DecalOrder,

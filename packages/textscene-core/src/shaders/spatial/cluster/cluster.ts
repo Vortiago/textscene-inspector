@@ -1,14 +1,7 @@
 import * as THREE from 'three';
+import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
 
-/** The order of the types in `cluster_buffer` (`cluster_builder_rd.h:154-160`). */
-export const ClusterElement = {
-  OMNI_LIGHT: 0,
-  SPOT_LIGHT: 1,
-  DECAL: 2,
-  REFLECTION_PROBE: 3,
-} as const;
-
-const ELEMENT_TYPES = 4;
+const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
 /** `rendering/limits/cluster_builder/max_clustered_elements` (`rendering_server.cpp:3836`). */
 const MAX_CLUSTERED_ELEMENTS_DEFAULT = 512;

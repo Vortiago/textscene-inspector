@@ -21,6 +21,8 @@ class InstanceCapture {
   readonly current = new Float32Array(SH_FLOATS);
   readonly target = new Float32Array(SH_FLOATS);
   isSet = false;
+  /** The frame that last moved `current`: `last_frame_pass` (renderer_scene_cull.cpp:3115). */
+  lerpedFrame: number | null = null;
 
   constructor(readonly requestFrame: () => void) {}
 
@@ -30,6 +32,12 @@ class InstanceCapture {
     this.current.fill(0);
     this.target.fill(0);
   }
+}
+
+interface CapturedSubject {
+  readonly subject: CaptureSubject;
+  readonly capture: InstanceCapture;
+  readonly isInView: boolean;
 }
 
 /** Scratch for one `step`, overwritten by the next. */
@@ -47,6 +55,8 @@ export class LightmapCaptures {
   updateSpeed = PROBE_CAPTURE_UPDATE_SPEED_DEFAULT;
   /** `lightmap_captures`: each captured instance's SH. A new array when any word changes. */
   words: Uint32Array = new Uint32Array(0);
+  private frameSeconds: number | null = null;
+  private frameDelta = 0;
 
   /** `requestFrame` asks for a render while the subject's SH moves. */
   add(subject: CaptureSubject, requestFrame: () => void): () => void {
@@ -74,12 +84,12 @@ export class LightmapCaptures {
     lightmaps: readonly LightmapInstance[],
     isBaked: (path: string) => boolean,
     frustum: THREE.Frustum,
-    deltaSeconds: number
+    frameSeconds: number
   ): void {
-    const weight = Math.min(1, this.updateSpeed * deltaSeconds);
+    this.startFrame(frameSeconds);
+    const weight = Math.min(1, this.updateSpeed * this.frameDelta);
     const paired = lightmaps.filter(isPairable);
-    const words = new Float32Array(Math.min(this.captures.size, MAX_LIGHTMAP_CAPTURES) * SH_FLOATS);
-    this.indices.clear();
+    const captured: CapturedSubject[] = [];
     for (const [subject, capture] of this.captures) {
       const taps = subject.isIndexed && !isBakedSubject(subject, isBaked) ? tapsOf(subject, paired) : [];
       if (taps.length === 0) {
@@ -87,15 +97,37 @@ export class LightmapCaptures {
         continue;
       }
       captureTarget(taps, capture.target);
+      const isInView = frustum.intersectsBox(subjectBox);
       if (!capture.isSet) capture.current.set(capture.target);
-      else if (frustum.intersectsBox(subjectBox) && lerpTowardTarget(capture, weight)) capture.requestFrame();
+      else if (isInView && capture.lerpedFrame !== frameSeconds) {
+        capture.lerpedFrame = frameSeconds;
+        if (lerpTowardTarget(capture, weight)) capture.requestFrame();
+      }
       capture.isSet = true;
-      const index = this.indices.size;
-      if (index === MAX_LIGHTMAP_CAPTURES) continue;
+      captured.push({ subject, capture, isInView });
+    }
+    this.assignSlots(captured);
+  }
+
+  /** Godot gives slots to the drawn instances alone, so past the cap those in view go first. */
+  private assignSlots(captured: CapturedSubject[]): void {
+    if (captured.length > MAX_LIGHTMAP_CAPTURES)
+      captured.sort((a, b) => Number(b.isInView) - Number(a.isInView));
+    const slots = captured.slice(0, MAX_LIGHTMAP_CAPTURES);
+    const words = new Float32Array(slots.length * SH_FLOATS);
+    this.indices.clear();
+    slots.forEach(({ subject, capture }, index) => {
       this.indices.set(subject, index);
       words.set(capture.current, index * SH_FLOATS);
-    }
-    this.replaceWords(new Uint32Array(words.buffer, 0, this.indices.size * SH_FLOATS));
+    });
+    this.replaceWords(new Uint32Array(words.buffer));
+  }
+
+  /** The renders of one frame, such as a probe's faces, share its delta (renderer_scene_cull.cpp:2818). */
+  private startFrame(frameSeconds: number): void {
+    if (frameSeconds === this.frameSeconds) return;
+    this.frameDelta = this.frameSeconds === null ? 0 : frameSeconds - this.frameSeconds;
+    this.frameSeconds = frameSeconds;
   }
 
   private replaceWords(words: Uint32Array): void {

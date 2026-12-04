@@ -100,6 +100,32 @@ describe('the lightmap captures of dynamic instances (renderer_scene_cull.cpp:20
     expect(requestFrame).toHaveBeenCalled();
   });
 
+  it('moves once per frame by the frame time, whatever renders the frame holds (renderer_scene_cull.cpp:3115)', () => {
+    const captures = new LightmapCaptures();
+    const ball = subjectAt(0);
+    captures.add(ball, () => {});
+    captures.step([lightmapLit(1)], NO_LIGHTMAP, EVERYWHERE, 0);
+    captures.step([lightmapLit(2)], NO_LIGHTMAP, NOWHERE, 0.01);
+    captures.step([lightmapLit(2)], NO_LIGHTMAP, EVERYWHERE, 0.01);
+    captures.step([lightmapLit(2)], NO_LIGHTMAP, EVERYWHERE, 0.01);
+
+    expect(l0Of(captures, ball)).toBeCloseTo(1.15, 5);
+  });
+
+  it('gives the slots past the cap to the instances in view first (render_forward_clustered.cpp:1006-1017)', () => {
+    const captures = new LightmapCaptures();
+    for (let i = 0; i < 2048; i++) captures.add(subjectAt(-1, `Root/Behind${i}`), () => {});
+    const inView = subjectAt(1);
+    captures.add(inView, () => {});
+    const rightHalf = new THREE.Frustum();
+    rightHalf.planes.forEach((plane) => plane.set(new THREE.Vector3(1, 0, 0), Infinity));
+    rightHalf.planes[0]!.set(new THREE.Vector3(1, 0, 0), 0);
+
+    captures.step([lightmapLit(0.5)], NO_LIGHTMAP, rightHalf, 0);
+
+    expect(captures.indexOf(inView)).not.toBe(-1);
+  });
+
   it('holds the SH of an instance outside the view', () => {
     const captures = new LightmapCaptures();
     const ball = subjectAt(0);

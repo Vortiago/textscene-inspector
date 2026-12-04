@@ -5,13 +5,8 @@ import { FrameRows } from '../template/frameRows.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
-import {
-  buildCluster,
-  ClusterElement,
-  tilesAcross,
-  type Cluster,
-  type ClusterBox,
-} from './cluster/cluster.js';
+import { ClusterElement } from '../../godot/rendering/clusterElement.js';
+import { buildCluster, tilesAcross, type Cluster, type ClusterBox } from './cluster/cluster.js';
 import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';

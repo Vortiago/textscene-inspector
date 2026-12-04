@@ -96,11 +96,14 @@ export class SceneDecals {
     const atlas = decalAtlasTexture();
     setDecalAtlasFilter(this.filter);
     shownDecals[SHOWN_LINEAR_MAGNIFICATION] = this.filter.magFilter === THREE.LinearFilter ? 1 : 0;
-    this.renderer.initTexture(atlas);
-    writeViewportAnisotropy(this.renderer, atlas);
+    const linearAtlas = decalAtlasLinearView();
+    for (const view of [atlas, linearAtlas]) {
+      this.renderer.initTexture(view);
+      writeViewportAnisotropy(this.renderer, view);
+    }
     showInSlot(this.renderer, decalAtlasSlot, atlas);
     this.sceneRows.show();
-    this.shown = { sources: this.ordered, atlas, linearAtlas: decalAtlasLinearView() };
+    this.shown = { sources: this.ordered, atlas, linearAtlas };
   }
 
   private orderVisibleDecals(): void {

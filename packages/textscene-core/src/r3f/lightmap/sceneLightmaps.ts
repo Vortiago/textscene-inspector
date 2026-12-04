@@ -116,7 +116,6 @@ class SceneLightmaps {
   shown: readonly LightmapInstance[] = [];
   readonly captures = new LightmapCaptures();
   /** Written by each cull: the time it ran, in seconds. */
-  private lastCullSeconds = 0;
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -176,15 +175,19 @@ class SceneLightmaps {
     this.shown = this.inReadyOrder()
       .filter((instance) => instance.isDrawn)
       .slice(0, MAX_LIGHTMAPS);
-    const seconds = performance.now() / 1000;
     const isBaked = (path: string) => this.assignmentFor(path) !== null;
-    this.captures.step(this.inReadyOrder(), isBaked, frustum, seconds - this.lastCullSeconds);
-    this.lastCullSeconds = seconds;
+    this.captures.step(this.inReadyOrder(), isBaked, frustum, animationFrameSeconds());
   }
 
   private inReadyOrder(): readonly LightmapInstance[] {
     return (this.readyOrder ??= [...this.instances].sort((a, b) => compareReadyOrder(a.order, b.order)));
   }
+}
+
+/** The time every render of one animation frame shares, or the clock where no document runs frames. */
+function animationFrameSeconds(): number {
+  const frameTime = globalThis.document?.timeline?.currentTime;
+  return (typeof frameTime === 'number' ? frameTime : performance.now()) / 1000;
 }
 
 function isCulledIn(instance: LightmapInstance): boolean {

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { buildCluster, ClusterElement, type ClusterBox, type Cluster } from './cluster.js';
+import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
+import { buildCluster, type ClusterBox, type Cluster } from './cluster.js';
 
 /** A camera at the origin looking down -Z, as Godot's default camera. */
 function camera(): THREE.PerspectiveCamera {

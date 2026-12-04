@@ -193,7 +193,7 @@ describe('SceneDecals', () => {
     expect(decalAtlasTexture().minFilter).toBe(THREE.NearestFilter);
   });
 
-  it("writes the taps of Godot's nearest anisotropic filter once while the level stays", async () => {
+  it("writes the taps of Godot's nearest anisotropic filter to both atlas views once while the level stays", async () => {
     const { renderer, render, sceneDecals } = await sceneWith(decalObject());
     const ANISOTROPY_PARAMETER = 0x84fe;
     vi.spyOn(renderer.extensions, 'get').mockReturnValue({
@@ -206,7 +206,8 @@ describe('SceneDecals', () => {
     render();
     render();
 
-    expect(write).toHaveBeenCalledExactlyOnceWith(renderer.getContext().TEXTURE_2D, ANISOTROPY_PARAMETER, 4);
+    const tapWrite = [renderer.getContext().TEXTURE_2D, ANISOTROPY_PARAMETER, 4];
+    expect(write.mock.calls).toEqual([tapWrite, tapWrite]);
   });
 
   it('packs nothing once it is disposed', async () => {

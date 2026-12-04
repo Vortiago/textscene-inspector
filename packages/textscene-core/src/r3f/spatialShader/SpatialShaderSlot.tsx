@@ -96,17 +96,19 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   const lightmap = useInstanceLightmap();
   useLayoutEffect(() => {
     if (!spatial) return;
-    bindLightmap(spatial.material, lightmap);
+    const materials = module!.drawnMaterialsOf(spatial);
+    for (const material of materials) bindLightmap(material, lightmap);
     invalidate();
-    return () => bindLightmap(spatial.material, null);
-  }, [spatial, lightmap, invalidate]);
+    return () => materials.forEach((material) => bindLightmap(material, null));
+  }, [module, spatial, lightmap, invalidate]);
 
   const captureSubject = useCaptureSubject();
   useLayoutEffect(() => {
     if (!spatial) return;
-    bindCaptureSubject(spatial.material, captureSubject);
-    return () => bindCaptureSubject(spatial.material, null);
-  }, [spatial, captureSubject]);
+    const materials = module!.drawnMaterialsOf(spatial);
+    for (const material of materials) bindCaptureSubject(material, captureSubject);
+    return () => materials.forEach((material) => bindCaptureSubject(material, null));
+  }, [module, spatial, captureSubject]);
 
   const instanceUniforms = useInstanceUniformsOrNull();
   const materialOrder = useMaterialOrder();

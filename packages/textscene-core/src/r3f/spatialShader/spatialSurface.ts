@@ -112,7 +112,7 @@ export function spatialSurfaceOf(
       prepareDrawnSurface(drawn.object);
       const isSurfaceDraw = drawn.material === spatial.material;
       const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
-      const scene = sceneOf(gl, drawn, roughnessLimiter, drawsColour);
+      const scene = { ...sceneOf(gl, drawn, roughnessLimiter), drawsColour };
       writeSpatialBindings(spatial, scene);
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
       if (!isSurfaceDraw) return;
@@ -145,6 +145,11 @@ function prepareDrawnSurface(object: THREE.Object3D): void {
 
 export { disposeSpatial };
 
+/** The material and its next pass: each takes the instance's GI (render_forward_clustered.cpp:983-1019). */
+export function drawnMaterialsOf({ material, addedPassMaterial }: TranspiledSpatial): THREE.Material[] {
+  return addedPassMaterial ? [material, addedPassMaterial] : [material];
+}
+
 /** Scratch for the clear colour, ambient light and target size of one draw, overwritten by the next. */
 const clearColor = new THREE.Color();
 const ambientLight = new THREE.Color();
@@ -154,9 +159,8 @@ const targetSize = new THREE.Vector2();
 function sceneOf(
   gl: THREE.WebGLRenderer,
   { camera, scene, renderId, material }: SpatialDraw,
-  roughnessLimiter: RoughnessLimiter,
-  drawsColour: boolean
-): SpatialScene {
+  roughnessLimiter: RoughnessLimiter
+): Omit<SpatialScene, 'drawsColour'> {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
@@ -191,7 +195,6 @@ function sceneOf(
     lightmapCaptures: lightmaps.captures.words,
     drawsLightmap: drawnGi !== null,
     ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
-    drawsColour,
   };
 }
 
