@@ -162,7 +162,7 @@ function velocityAt(velocity: Float32Array, row: number): Float3 {
   return [velocity[row * 3]!, velocity[row * 3 + 1]!, velocity[row * 3 + 2]!];
 }
 
-/** The camera axes where particles simulate, the node for local coordinates (`particles_storage.cpp:1307`). */
+/** The camera where particles simulate: in the node for local coordinates (`particles_storage.cpp:1307`). */
 function simulationView({ view, localCoords, emissionTransform }: InstanceCopy): AlignView {
   const { axis, up } = view!;
   const direction: Float3 = [axis.x, axis.y, axis.z];
