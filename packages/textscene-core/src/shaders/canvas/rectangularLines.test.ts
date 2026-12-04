@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes';
-import { LINE_SIDE_ATTRIBUTE, rectangularLines, towardAttribute } from './rectangularLines';
+import { LINE_SIDE_ATTRIBUTE, raycastLineQuads, rectangularLines, towardAttribute } from './rectangularLines';
 
 /** Two segments, (0,0)-(4,0) and (4,0)-(4,3), with a colour at each vertex. */
 function twoSegments(): THREE.BufferGeometry {
@@ -56,5 +56,14 @@ describe('rectangularLines', () => {
     const lines = twoSegments().setIndex([0, 1, 2]);
 
     expect(rectangularLines(lines).getIndex()!.count).toBe(6);
+  });
+
+  it('hits the mesh of its rectangles on its segments, which have no width before the vertex stage', () => {
+    const mesh = new THREE.Mesh(rectangularLines(twoSegments()));
+    mesh.raycast = raycastLineQuads;
+    const rayAt = (x: number, y: number) =>
+      new THREE.Raycaster(new THREE.Vector3(x, y, 10), new THREE.Vector3(0, 0, -1)).intersectObject(mesh);
+
+    expect([rayAt(2, 0.05).map((hit) => hit.object), rayAt(2, 2)]).toEqual([[mesh], []]);
   });
 });

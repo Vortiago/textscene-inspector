@@ -40,7 +40,7 @@ Strict parsing format-checks these `TouchScreenButton` properties, plus 12 inher
 <!-- lint:end -->
 
 `parser.ts` reads `texture_normal`, `shape`, `shape_centered` and `shape_visible`. A `null`
-`texture_normal` or `shape` is none, so the button draws nothing. The other five keys are
+`texture_normal` draws only the shape, and a `null` `shape` draws only the texture. The other five keys are
 validated and never rendered.
 
 ## Known limitations

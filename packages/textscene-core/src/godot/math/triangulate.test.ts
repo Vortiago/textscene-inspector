@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { triangulatePolygon } from './triangulate';
+import { stripToSegments, triangulatePolygon } from './triangulate';
 
 describe('triangulatePolygon (Geometry2D::triangulate_polygon)', () => {
   it('gives two triangles for a square, whichever way it winds', () => {
@@ -54,5 +54,19 @@ describe('triangulatePolygon (Geometry2D::triangulate_polygon)', () => {
         { x: 3, y: 1 },
       ])
     ).toHaveLength(3);
+  });
+});
+
+describe('stripToSegments', () => {
+  it('makes a segment of each index and the one before it', () => {
+    expect([...stripToSegments([3, 5, 7, 9])]).toEqual([3, 5, 5, 7, 7, 9]);
+  });
+
+  it('makes no segment of a single index', () => {
+    expect([...stripToSegments([4])]).toEqual([]);
+  });
+
+  it('makes no segment of an empty strip', () => {
+    expect([...stripToSegments([])]).toEqual([]);
   });
 });

@@ -49,12 +49,8 @@ export function TouchScreenButton({ node, children }: NodeComponentProps) {
   const texture = drawsTexture ? props.texture_normal : undefined;
   // Memoised so the Sprite2D below sees one properties object per node, as it does for a parsed Sprite2D.
   const spriteNode = useMemo(() => asUncentredSprite(node, props, texture), [node, props, texture]);
-  const { texture: loaded } = useTexture2D(useNodeReference(texture, useSceneResources()));
-  const shape = useShapeOverlay(
-    props,
-    drawsTexture,
-    loaded?.image as { width: number; height: number } | undefined
-  );
+  const { size } = useTexture2D(useNodeReference(texture, useSceneResources()));
+  const shape = useShapeOverlay(props, drawsTexture, size);
 
   return (
     <Sprite2D node={spriteNode} drawsAfter={shape}>

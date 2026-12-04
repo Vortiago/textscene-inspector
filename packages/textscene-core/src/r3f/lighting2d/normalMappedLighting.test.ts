@@ -34,7 +34,31 @@ function compile(lightCount: number, isLinearCanvas = false) {
   return { props, shader, shared };
 }
 
+/** The lines of `glsl` the preprocessor keeps with only `defined` set: `#ifdef`, `#ifndef`, `#else`. */
+function preprocessed(glsl: string, defined: ReadonlySet<string>): string {
+  const kept: boolean[] = [];
+  const lines: string[] = [];
+  for (const line of glsl.split('\n')) {
+    const [directive, name = ''] = line.trim().split(/\s+/);
+    if (directive === '#ifdef' || directive === '#ifndef')
+      kept.push((directive === '#ifdef') === defined.has(name));
+    else if (directive === '#else') kept.push(!kept.pop());
+    else if (directive === '#endif') kept.pop();
+    else if (kept.every(Boolean)) lines.push(line);
+  }
+  return lines.join('\n');
+}
+
 describe('normalMappedLightingProps', () => {
+  it('lights a draw with no texture flat, reading no map, as canvas.glsl:652 with no normal map', () => {
+    const untextured = preprocessed(compile(1).shader.fragmentShader, new Set());
+
+    expect([untextured.includes('vMapUv'), untextured.includes('lightNormalCompute(lightVec')]).toEqual([
+      false,
+      false,
+    ]);
+  });
+
   it('defines the linear canvas at compile time, with a program key of its own', () => {
     const linear = compile(2, true);
     expect(linear.shader.fragmentShader).toContain('#define LINEAR_CANVAS\n');

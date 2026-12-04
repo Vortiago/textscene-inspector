@@ -1,7 +1,7 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=8 format=3]
 
-; One variable: the collision shape of a TouchScreenButton, with and without a texture, under a
-; CanvasModulate and a PointLight2D. Godot draws the shape on the button's own canvas item after the
+; One variable: the collision shape of a TouchScreenButton, with no texture, a texture and a
+; normal-mapped CanvasTexture, under a CanvasModulate and a PointLight2D. Godot draws the shape on the button's own canvas item after the
 ; texture (touch_screen_button.cpp:151-171), so the light and the modulate reach it. Shown with Visible
 ; Collision Shapes on. Godot 4.6.3: 0 px over 2/255 at light energies 0 to 16 and every blend mode.
 ; Tests: touchscreenbutton Component.test.tsx. No other golden lights a TouchScreenButton's shape.
@@ -20,6 +20,28 @@ gradient = SubResource("G")
 fill = 1
 fill_from = Vector2(0.5, 0.5)
 fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Grey"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5, 1)
+
+[sub_resource type="GradientTexture2D" id="GreyT"]
+gradient = SubResource("Grey")
+width = 64
+height = 64
+
+[sub_resource type="Gradient" id="Tilt"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.85, 0.5, 1, 1, 0.85, 0.5, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="TiltT"]
+gradient = SubResource("Tilt")
+width = 64
+height = 64
+
+[sub_resource type="CanvasTexture" id="Mapped"]
+diffuse_texture = SubResource("GreyT")
+normal_texture = SubResource("TiltT")
 
 [node name="World" type="Node2D"]
 position = Vector2(576, 324)
@@ -40,4 +62,9 @@ shape = SubResource("C")
 
 [node name="NoTex" type="TouchScreenButton" parent="."]
 position = Vector2(0, -150)
+shape = SubResource("C")
+
+[node name="MappedTex" type="TouchScreenButton" parent="."]
+position = Vector2(200, -150)
+texture_normal = SubResource("Mapped")
 shape = SubResource("C")

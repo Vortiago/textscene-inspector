@@ -21,6 +21,11 @@ const circleShape: TscnInternalResource = {
   type: 'CircleShape2D',
   data: { radius: '15' },
 };
+const marginedAtlas: TscnInternalResource = {
+  id: 'AtlasTexture_1',
+  type: 'AtlasTexture',
+  data: { atlas: 'ExtResource("1")', region: 'Rect2(0, 0, 32, 16)', margin: 'Rect2(0, 0, 8, 4)' },
+};
 
 function buttonNode(raw: Record<string, string>): TscnNode {
   return {
@@ -37,14 +42,13 @@ function scene(
   { showCollisions = false, children = null as ReactElement | null, isRunningGame = false } = {}
 ) {
   const fake = createFakeResourceLoader();
-  const texture = new THREE.Texture();
-  (texture as unknown as { image: { width: number; height: number } }).image = { width: 64, height: 32 };
+  const texture = new THREE.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32);
   fake.textures.seed(TEXTURE_PATH, texture);
   return (
     <ResourceLoaderProvider loader={fake.loader}>
       <ViewShowProvider show={{ collisions: showCollisions }}>
         <SceneResourcesProvider
-          internalResources={[circleShape]}
+          internalResources={[circleShape, marginedAtlas]}
           externalResources={[{ id: '1', type: 'Texture2D', path: TEXTURE_PATH }]}
         >
           {isRunningGame ? (
@@ -140,6 +144,14 @@ describe('TouchScreenButton collision shape overlay', () => {
 
     expect(shapeLines(r)).toHaveLength(1);
     expect(outlineCentre(r)).toEqual([32, -16]);
+  });
+
+  it("draws the outline on the centre of the texture's size, an AtlasTexture's margin included", async () => {
+    const shaped = { ...SHAPED, texture_normal: 'SubResource("AtlasTexture_1")' };
+    const r = await render(buttonNode(shaped), { showCollisions: true });
+    await ReactThreeTestRenderer.act(async () => {});
+
+    expect(outlineCentre(r)).toEqual([20, -10]);
   });
 
   it('draws the outline on the node origin when shape_centered is false', async () => {

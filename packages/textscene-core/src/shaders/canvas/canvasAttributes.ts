@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math.js';
 import { stripToSegments, stripToTriangles, triangulatePolygon } from '../../godot/math/triangulate.js';
-import { rectangularLines } from './rectangularLines.js';
+import { raycastLineQuads, rectangularLines } from './rectangularLines.js';
 import { multiplyTransform2D, type Transform2DColumns } from '../../godot/math/transform2d.js';
 import type { Vector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
@@ -292,6 +292,7 @@ export function attributesObject(
         count === undefined ? geometry : instancedGeometry(geometry, count),
         draw.material
       );
+  if (draw.drawsRectangularLines) object.raycast = raycastLineQuads;
   object.userData[CONSTANTS_KEY] = constants;
   return object;
 }

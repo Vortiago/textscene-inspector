@@ -1,6 +1,6 @@
 import { attribute, float, instanceIndex, int, length, max, vec2 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { emitTemplateStage } from '../template/emitTemplate.js';
+import { emitTemplateStage, type StageResult } from '../template/emitTemplate.js';
 import type { LinkedProgram } from '../template/linkedProgram.js';
 import { StageLocals } from '../template/stageVaryings.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
@@ -22,7 +22,8 @@ export const lineIndices = (attributeOf: (name: string) => string = (name) => na
 export function rectangularLineStep(
   { resources, parameterValues }: LinkedProgram,
   vertexStage: TemplateStageNode,
-  viewportPixels: Vec2
+  viewportPixels: Vec2,
+  position: StageResult
 ): ClipStep {
   const toward = emitTemplateStage(
     vertexStage,
@@ -31,7 +32,7 @@ export function rectangularLineStep(
       ...vertexAttributes(vertexStage, towardAttribute),
       ...lineIndices(towardAttribute),
     ]),
-    { name: 'gl_Position', type: 'vec4' },
+    position,
     { ...resources, varyings: new StageLocals() }
   ).result as unknown as Vec4;
   const side = attribute(LINE_SIDE_ATTRIBUTE, 'float') as unknown as Float;

@@ -164,6 +164,12 @@ describe('transpileCanvasItem', () => {
       ).toEqual([true, true, true, true]);
     });
 
+    it('builds the lines variant, whose other line end runs the vertex stage again', () => {
+      const draw = transpileCanvasItem(SIZED).draw('attributes_lines');
+
+      expect(generatedMaterialProgram(draw.material).vertex).toContain('gl_Position');
+    });
+
     it("sizes the emulated points from the shader's POINT_SIZE, where three's points take none", () => {
       const emulated = generatedMaterialProgram(
         transpileCanvasItem(SIZED).draw('attributes_points').material

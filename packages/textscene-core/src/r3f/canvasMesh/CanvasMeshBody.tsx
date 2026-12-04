@@ -18,6 +18,7 @@ import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels'
 import { MissingResourcePlaceholder } from '../components/MissingResourcePlaceholder';
 import { CanvasSurfaceMaterial, type CanvasSurfaceMaterialProps } from './CanvasSurfaceMaterial';
 import { RECTANGULAR_LINES, useRectangularLines, writeLineViewport } from './rectangularLineDraw';
+import { raycastLineQuads } from '../../shaders/canvas/rectangularLines';
 import type { CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import {
   atlasRectRegion,
@@ -160,6 +161,7 @@ function RectangularLinesMesh({ surface, ...drawn }: DrawnSurfaces & { surface: 
       {...drawn}
       injections={LINE_INJECTIONS}
       onBeforeRender={writeLineViewport}
+      raycast={raycastLineQuads}
     />
   );
 }
@@ -170,6 +172,7 @@ interface PrimitiveMeshProps extends DrawnSurfaces {
   surface: CanvasSurface;
   injections?: CanvasSurfaceMaterialProps['injections'];
   onBeforeRender?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
+  raycast?: THREE.Mesh['raycast'];
 }
 
 function PrimitiveMesh({
@@ -179,6 +182,7 @@ function PrimitiveMesh({
   pixelMaterial,
   injections,
   onBeforeRender,
+  raycast,
 }: PrimitiveMeshProps) {
   const { geometry, arrayColor, vertexColors = 'stored', position, scale, matrix, meshRef } = surface;
   const surfaceMap = surface.isUntextured ? null : map;
@@ -196,6 +200,7 @@ function PrimitiveMesh({
     <Draw
       ref={meshRef}
       onBeforeRender={onBeforeRender}
+      {...(raycast && { raycast })}
       {...(matrix ? { matrix, matrixAutoUpdate: false } : { position, scale })}
     >
       <primitive object={geometry} attach="geometry" />

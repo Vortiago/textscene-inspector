@@ -336,10 +336,11 @@ function stages(program: LinkedProgram, rows: TargetRows, pointSizeUse: PointSiz
   const defines = CANVAS_VARIANT_DEFINES[variant];
   const vertexStage = linked('vertex', defines);
   const vulkanClip = varyingProperty('vec4', 'godot_clip_position') as unknown as Vec4;
+  const position = { name: 'gl_Position', type: 'vec4', beside: pointSizeWrites(pointSizeUse) };
   const vertex = emitTemplateStage(
     vertexStage,
     new Map([...parameterValues, ...vertexAttributes(vertexStage), ...drawIndices(pointSizeUse)]),
-    { name: 'gl_Position', type: 'vec4', beside: pointSizeWrites(pointSizeUse) },
+    position,
     resources
   );
   const fragment = emitTemplateStage(
@@ -357,7 +358,7 @@ function stages(program: LinkedProgram, rows: TargetRows, pointSizeUse: PointSiz
   const step = points
     ? (clip: Vec4) => points.expand(clip, viewportPixels)
     : variant === 'attributes_lines'
-      ? rectangularLineStep(program, vertexStage, viewportPixels as unknown as Vec2)
+      ? rectangularLineStep(program, vertexStage, viewportPixels as unknown as Vec2, position)
       : undefined;
   return {
     vertexNode: glClipPosition(vertex.result, vulkanClip, { rows, step }),

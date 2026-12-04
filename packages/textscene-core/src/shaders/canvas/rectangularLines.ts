@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { storedLanes } from '../storedLanes.js';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 
@@ -47,6 +48,38 @@ export function rectangularLines(lines: THREE.BufferGeometry): THREE.BufferGeome
   quads.setAttribute(LINE_SIDE_ATTRIBUTE, new THREE.BufferAttribute(sides, 1));
   quads.setIndex(indices);
   return quads;
+}
+
+/** A line quad mesh's `raycast`: its quads have no width before the vertex stage, so it hits segments. */
+export function raycastLineQuads(
+  this: THREE.Mesh,
+  raycaster: THREE.Raycaster,
+  hits: THREE.Intersection[]
+): void {
+  const segments = segmentsOf(this.geometry);
+  segments.matrixWorld.copy(this.matrixWorld);
+  const found: THREE.Intersection[] = [];
+  segments.raycast(raycaster, found);
+  for (const hit of found) hits.push({ ...hit, object: this });
+}
+
+/** The segments of a line quad geometry, made at its first raycast. */
+const segmentsOf = perObject((quads: THREE.BufferGeometry) => {
+  const [ends, toward] = [quads.getAttribute('position'), quads.getAttribute(towardAttribute('position'))];
+  const points: number[] = [];
+  for (let corner = 0; corner < ends.count; corner += CORNERS.length)
+    points.push(...pointAt(ends, corner), ...pointAt(toward, corner));
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  return new THREE.LineSegments(geometry);
+});
+
+/** The point at `vertex` of a position of two or three lanes. */
+function pointAt(
+  position: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
+  vertex: number
+): number[] {
+  return [position.getX(vertex), position.getY(vertex), position.itemSize > 2 ? position.getZ(vertex) : 0];
 }
 
 /** The ends of each segment in pairs: the index, or each vertex in turn for a geometry with none. */
