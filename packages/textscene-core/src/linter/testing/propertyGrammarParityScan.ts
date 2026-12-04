@@ -65,8 +65,8 @@ export function findSliceDirs(dir: string): string[] {
 }
 
 /**
- * Scrape `properties.X`, `properties['X']` and `properties[FAMILY.countKey.key]` accesses from a
- * parser source, the last through the family `propertyListFamilies.ts` declares.
+ * Scrape `properties.X`, `properties['X']`, `properties[FAMILY.countKey.key]` and prefix accesses from
+ * a parser source, the third through the family `propertyListFamilies.ts` declares.
  */
 export function scrapeParserProps(src: string, comparesKeys = false): Set<string> {
   const props = new Set<string>();
@@ -85,6 +85,9 @@ export function scrapeParserProps(src: string, comparesKeys = false): Set<string
   while ((m = indexedRe.exec(src)) !== null) props.add(`${m[1]}#/*`);
   const countKeyRe = /\bproperties\[([A-Z][A-Z0-9_]*)\.countKey\.key\]/g;
   while ((m = countKeyRe.exec(src)) !== null) props.add(familyCountKey(m[1]!));
+  // A prefix family it tests through `key.startsWith(PARAMS)`, with `const PARAMS = 'params/'`, is `params/*`.
+  const prefixRe = /\bconst ([A-Z][A-Z0-9_]*) = '([a-z_]+\/)';/g;
+  while ((m = prefixRe.exec(src)) !== null) if (src.includes(`startsWith(${m[1]})`)) props.add(`${m[2]}*`);
   return props;
 }
 

@@ -1,3 +1,4 @@
+import { identityKey } from '../../utils/identityKey';
 import type * as THREE from 'three';
 import type { SkyEnvironmentInput, SkyLight } from '../../resources/sky/build';
 import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance';
@@ -104,8 +105,10 @@ function inputKey({
   asBackground,
   rotation,
   toneMapping,
+  globals,
 }: SkyBakeInput): string {
   return [
+    globals ? identityKey(globals) : '',
     toneMapping ? Object.values(toneMapping).join(',') : '',
     Object.entries(textures)
       .map(([name, texture]) => `${name}=${samplerKey(texture)}`)

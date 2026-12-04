@@ -1,0 +1,64 @@
+import type { Texture } from 'three';
+import { perObject } from '@textscene/utils/perObject';
+import type { GlobalBufferSettings } from '../../godot/rendering/globalShaderBuffer.js';
+import { NIL, type Variant } from '../../godot/variant/value/variant.js';
+import type { GlobalParameterValue, GlobalParameters } from './globalParameters.js';
+import { globalShaderUniformsFor } from './globalShaderUniforms.js';
+
+/** A ShaderGlobalsOverride's values by global name. */
+export type GlobalOverrides = ReadonlyMap<string, GlobalParameterValue>;
+
+/** What the tree sets of the project's globals, which the buffer takes once the shader module loads. */
+export interface ShaderGlobalsSource {
+  readonly buffer: GlobalBufferSettings;
+  /** The loaded file of each texture global, null while it loads or names none. */
+  readonly textures: ReadonlyMap<string, Texture | null>;
+  /** The active override node's values, none without one. */
+  readonly overrides: GlobalOverrides;
+  /** Calls `changed` after each change of `textures` or `overrides`, until the remover runs. */
+  subscribe(changed: () => void): () => void;
+}
+
+const isNil = (value: GlobalParameterValue) => (value as Variant | null)?.type === 'NIL';
+
+/** `_activate` (`shader_globals_override.cpp:226-246`), until the remover clears them as `:255-262` does. */
+export function applyGlobalOverrides(parameters: GlobalParameters, overrides: GlobalOverrides): () => void {
+  const inUse = [...overrides].filter(([, value]) => !isNil(value));
+  for (const [name, value] of inUse) parameters.setOverride(name, value);
+  return () => {
+    for (const [name] of inUse) parameters.setOverride(name, NIL);
+  };
+}
+
+/** Written by `globalParametersOf`: the source each buffer's parameters follow, so each binds once. */
+const followedBy = perObject((_parameters: GlobalParameters) => ({
+  source: null as ShaderGlobalsSource | null,
+}));
+
+/** The parameters a material drawn on `context` reads, following `source`'s textures and overrides. */
+export function globalParametersOf(
+  context: WebGL2RenderingContext,
+  source: ShaderGlobalsSource
+): GlobalParameters {
+  const { parameters } = globalShaderUniformsFor(context, source.buffer);
+  const followed = followedBy(parameters);
+  if (followed.source !== source) {
+    followed.source = source;
+    follow(parameters, source);
+  }
+  return parameters;
+}
+
+function follow(parameters: GlobalParameters, source: ShaderGlobalsSource): void {
+  let clearOverrides = () => {};
+  let overrides: GlobalOverrides | null = null;
+  const update = () => {
+    for (const [name, texture] of source.textures) parameters.set(name, texture);
+    if (source.overrides === overrides) return;
+    clearOverrides();
+    overrides = source.overrides;
+    clearOverrides = applyGlobalOverrides(parameters, overrides);
+  };
+  update();
+  source.subscribe(update);
+}

@@ -28,6 +28,8 @@ import { GODOT_DEFAULT_SKY } from '../../godot/rendering/environment/skyShader';
 import type { ShaderSkyProperties, ShaderSkyText } from './types';
 import type { SkyEnvironment, SkyEnvironmentInput } from './build';
 import { ENVIRONMENT_DEFAULT_TONE_MAPPING } from '../../godot/rendering/environment/toneMapping';
+import type { GlobalParameters } from '../../shaders/uniforms/globalParameters';
+import { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
 
 /** The sky shader with the built-ins it reads, which decide what draws and bakes it again. */
 export function readShaderSky(material: ShaderSkyText, options: ProjectShaderOptions): ShaderSkyProperties {
@@ -48,11 +50,13 @@ export function buildShaderSkyEnvironment(
     sampling = GODOT_SAMPLING,
     fastFilterQuality,
     toneMapping = ENVIRONMENT_DEFAULT_TONE_MAPPING,
+    globals,
   }: SkyEnvironmentInput
 ): SkyEnvironment | null {
   const { material } = sky;
+  const parameters = globals && globalParametersOf(gl.getContext() as WebGL2RenderingContext, globals);
   const transpiled = (pass: SkyPass) =>
-    transpiledShaderSky(material, { textures, shaderOptions, sampling }, pass);
+    transpiledShaderSky(material, { textures, shaderOptions, sampling, globals: parameters }, pass);
   let background: ShaderSkyBackground | null = null;
   let octmap: SkyOctmapRadiance;
   let cube: CubeRadiance | null = null;
@@ -72,7 +76,12 @@ export function buildShaderSkyEnvironment(
   }
   try {
     if (rendererOf(shaderOptions.renderingMethod ?? 'forward_plus') === 'gl_compatibility') {
-      const cubemapSky = transpiledCubemapSky(material, { textures, shaderOptions, sampling });
+      const cubemapSky = transpiledCubemapSky(material, {
+        textures,
+        shaderOptions,
+        sampling,
+        globals: parameters,
+      });
       cube = new CubeRadiance(gl, cubemapSky, bake.radianceSize, toneMapping, lights, energy);
     }
   } catch (error) {
@@ -117,17 +126,20 @@ function skyCompileOf(code: string, options: ProjectShaderOptions): SkyCompile {
   return compile;
 }
 
+/** What a sky's transpile reads of its input, with the global parameters bound for the renderer. */
+interface SkyTranspileInput extends Required<
+  Pick<SkyEnvironmentInput, 'textures' | 'shaderOptions' | 'sampling'>
+> {
+  readonly globals: GlobalParameters | undefined;
+}
+
 /** The default sky's compile, written once by the first sky that draws it. */
 let defaultSky: SkyCompile | undefined;
 
 /** The sky of `material` for `pass` with its parameters, or Godot's default sky for one it cannot draw. */
 function transpiledShaderSky(
   material: ShaderSkyProperties,
-  {
-    textures,
-    shaderOptions,
-    sampling,
-  }: Required<Pick<SkyEnvironmentInput, 'textures' | 'shaderOptions' | 'sampling'>>,
+  { textures, shaderOptions, sampling, globals }: SkyTranspileInput,
   pass: SkyPass
 ): TranspiledSky {
   const compile = skyCompileOf(material.code, shaderOptions);
@@ -135,7 +147,7 @@ function transpiledShaderSky(
     warnOnce(material, 'refused', `[Sky] ${unDrawnMessage(compile, 'sky', 'sky')}`);
     return transpiledDefaultSky(pass);
   }
-  const sky = transpileParsedSky(compile.parsed, material.file, { sampling, pass });
+  const sky = transpileParsedSky(compile.parsed, material.file, { sampling, pass, globals });
   setMaterialParameters(sky.parameters, material.parameters, textures);
   for (const draw of skyDraws(sky))
     (draw.mesh.material as BoundNodeMaterial).onTranslatorFault = (fault) =>
@@ -150,15 +162,11 @@ function transpiledShaderSky(
 /** The cubemap pass of `material` with its parameters, or of Godot's default sky for one it cannot draw. */
 function transpiledCubemapSky(
   material: ShaderSkyProperties,
-  {
-    textures,
-    shaderOptions,
-    sampling,
-  }: Required<Pick<SkyEnvironmentInput, 'textures' | 'shaderOptions' | 'sampling'>>
+  { textures, shaderOptions, sampling, globals }: SkyTranspileInput
 ): CubemapSky {
   const compile = skyCompileOf(material.code, shaderOptions);
   if (!('parsed' in compile)) return transpileCubemapSky(defaultSkyParse(), '');
-  const sky = transpileCubemapSky(compile.parsed, material.file, { sampling });
+  const sky = transpileCubemapSky(compile.parsed, material.file, { sampling, globals });
   setMaterialParameters(sky.parameters, material.parameters, textures);
   return sky;
 }

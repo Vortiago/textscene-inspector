@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { Texture } from 'three';
+import { NIL, variant } from '../../godot/variant/value/variant.js';
+import { GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { applyGlobalOverrides, globalParametersOf } from './projectGlobals.js';
+import { ShaderGlobalsState } from './shaderGlobalsState.js';
+
+const firstFloat = (storage: GlobalShaderUniforms) => new Float32Array(storage.words.buffer, 0, 1)[0];
+
+describe('applyGlobalOverrides', () => {
+  it('overrides each global the node sets, until the remover clears it', () => {
+    const storage = new GlobalShaderUniforms(4096);
+    storage.parameters.add('amount', 'float', variant('FLOAT', 0.25));
+    const clear = applyGlobalOverrides(storage.parameters, new Map([['amount', variant('FLOAT', 0.75)]]));
+    expect(firstFloat(storage)).toBe(0.75);
+    clear();
+    expect(firstFloat(storage)).toBe(0.25);
+  });
+
+  it('leaves a global the node sets to null as it is (shader_globals_override.cpp:73)', () => {
+    const storage = new GlobalShaderUniforms(4096);
+    storage.parameters.add('amount', 'float', variant('FLOAT', 0.25));
+    applyGlobalOverrides(storage.parameters, new Map([['amount', NIL]]));
+    expect(firstFloat(storage)).toBe(0.25);
+  });
+
+  it('overrides a texture global with the texture the node names', () => {
+    const storage = new GlobalShaderUniforms(4096);
+    const own = new Texture();
+    storage.parameters.add('noise', 'sampler2D', new Texture());
+    applyGlobalOverrides(storage.parameters, new Map([['noise', own]]));
+    expect(storage.parameters.textureOf('noise')).toBe(own);
+  });
+});
+
+describe('globalParametersOf', () => {
+  const buffer = {
+    bufferSize: 4096,
+    globals: [
+      { name: 'amount', type: 'float' as const, value: variant('FLOAT', 0.25) },
+      { name: 'noise', type: 'sampler2D' as const, value: variant('STRING', 'res://noise.png') },
+    ],
+  };
+  const context = () => ({}) as WebGL2RenderingContext;
+
+  it("sets the source's textures and overrides, and follows each later change", () => {
+    const state = new ShaderGlobalsState(buffer);
+    const noise = new Texture();
+    state.setTextures(new Map([['noise', noise]]));
+    const parameters = globalParametersOf(context(), state);
+    expect(parameters.textureOf('noise')).toBe(noise);
+
+    const own = new Texture();
+    state.setOverrides(new Map([['noise', own]]));
+    expect(parameters.textureOf('noise')).toBe(own);
+    state.setOverrides(undefined);
+    expect(parameters.textureOf('noise')).toBe(noise);
+  });
+
+  it('gives one context the same parameters for the same buffer', () => {
+    const state = new ShaderGlobalsState(buffer);
+    const drawn = context();
+    expect(globalParametersOf(drawn, state)).toBe(globalParametersOf(drawn, state));
+  });
+});

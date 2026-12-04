@@ -10,6 +10,7 @@
  * (`render_forward_clustered.cpp:1993`, `render_scene_data_rd.cpp:169`, `:241-246`, `sky.cpp:1086`).
  */
 
+import { useShaderGlobals } from '../shaderGlobals/ShaderGlobalsScope';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { visibleInTree } from '../visibleInTree';
@@ -152,6 +153,7 @@ export function SkyLayer({
   const { settings } = useProjectSettings();
   const sampling = useMemo(() => projectSampling(settings), [settings]);
   const fastFilterQuality = projectFastFilterQuality(settings);
+  const globals = useShaderGlobals();
 
   useEffect(() => {
     // A bake before the first frame reads the lights would bake again unseen, at the cost of a whole bake.
@@ -170,6 +172,7 @@ export function SkyLayer({
       shaderOptions,
       sampling,
       fastFilterQuality,
+      globals: globals ?? undefined,
       buildEnvironment: transpiler.buildShaderSkyEnvironment,
       asBackground,
       energyMultiplier,
@@ -285,6 +288,7 @@ export function SkyLayer({
     shaderOptions,
     sampling,
     fastFilterQuality,
+    globals,
     transpiler,
     isTranslatorReady,
     areTexturesDrawn,

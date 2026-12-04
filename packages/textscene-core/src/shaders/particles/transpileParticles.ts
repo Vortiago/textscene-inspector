@@ -104,7 +104,9 @@ export function transpileParsedParticles(
   const pass = elementPassOf(stage);
   const inputs = new Map(parameterValues);
   const draw = emitComputePass(pass, inputs);
-  const capture = roles.isParent ? emissionCaptureOf(parsed, file, sampling, roles, inputs) : null;
+  const capture = roles.isParent
+    ? emissionCaptureOf(parsed, file, { sampling, globals }, roles, inputs)
+    : null;
   return {
     draw,
     bindRows: rowBinding(draw, pass.target),
@@ -132,11 +134,12 @@ function elementPassOf(stage: TemplateStageNode): ComputePass & { readonly targe
 function emissionCaptureOf(
   parsed: ParsedShader,
   file: string,
-  sampling: ProjectSampling,
+  options: Pick<ParticlesOptions, 'sampling' | 'globals'>,
   roles: EmissionRoles,
   inputs: StageInputs
 ): ComputeDraw {
-  const { linked } = linkedProgram(parsed, file, EMISSION_TEMPLATE, { sampling });
+  const { linked, parameters } = linkedProgram(parsed, file, EMISSION_TEMPLATE, options);
+  for (const parameter of parameters.values()) parameter.dispose?.();
   const pass = elementPassOf(withHeldMembers(linked('compute'), heldPush(roles)));
   return emitComputePass(pass, inputs);
 }
