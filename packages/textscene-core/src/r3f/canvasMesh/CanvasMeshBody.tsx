@@ -59,10 +59,7 @@ interface CanvasMeshBodyProps<Input> {
   withoutTexture: 'white' | 'nothing';
   /** The surfaces in draw order, or null to draw nothing and load no maps. Its children still draw. */
   surfaces: CanvasSurfaces | MaterialSurfaces<Input>;
-  /**
-   * The rect Godot draws the texture with, which a canvas_item shader draws through the template in place
-   * of the textured surfaces, before the untextured ones.
-   */
+  /** The texture's rect, which a canvas_item shader draws in place of the textured surfaces. */
   shaderRegion?: CanvasRectRegion;
   children?: ReactNode;
 }
@@ -172,7 +169,7 @@ const LINE_INJECTIONS = [RECTANGULAR_LINES];
 interface PrimitiveMeshProps extends DrawnSurfaces {
   surface: CanvasSurface;
   injections?: CanvasSurfaceMaterialProps['injections'];
-  onBeforeRender?: (renderer: THREE.WebGLRenderer) => void;
+  onBeforeRender?: (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
 }
 
 function PrimitiveMesh({

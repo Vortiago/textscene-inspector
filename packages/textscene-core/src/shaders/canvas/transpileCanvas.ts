@@ -28,7 +28,7 @@ import type { RowBlock } from '../template/rowBlock.js';
 import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
 import type { TemplateBlock } from '../template/templateBlock.js';
 import { DEFAULT_CANVAS_LIGHTS } from './canvasLights.js';
-import { rectangularLineStep } from './rectangularLineStep.js';
+import { lineIndices, rectangularLineStep } from './rectangularLineStep.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
 import { TreeMemo } from '../template/treeMemo.js';
@@ -40,7 +40,7 @@ import {
   vulkanFragCoord,
   vulkanPointCoord,
 } from '../template/vulkanStage.js';
-import type { Vec4 } from '../tslTypes.js';
+import type { Vec2, Vec4 } from '../tslTypes.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
 import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
@@ -105,7 +105,7 @@ export interface CanvasDraw {
   readonly uniformBlocks: ReadonlyMap<string, UniformBufferBlock>;
   /** Whether each point draws as two triangles, at the shader's `POINT_SIZE`: three's points are 1 px. */
   readonly emulatesPoints: boolean;
-  /** Whether each segment of a lines surface draws as the rectangle Vulkan rasterises (`rectangularLines`). */
+  /** Whether each segment of a lines surface draws as the rectangle Vulkan rasterises. */
   readonly drawsRectangularLines: boolean;
   /** The custom arrays the shader reads, which `CUSTOMn_USED` binds (`canvas.glsl:12-18`). */
   readonly customsRead: readonly number[];
@@ -329,11 +329,8 @@ function codeKeyOf(
   };
 }
 
-function stages(
-  { linked, resources, parameterValues }: LinkedProgram,
-  rows: TargetRows,
-  pointSizeUse: PointSizeUse
-) {
+function stages(program: LinkedProgram, rows: TargetRows, pointSizeUse: PointSizeUse) {
+  const { linked, resources, parameterValues } = program;
   const { variant, points, viewportInTarget } = pointSizeUse;
   const viewport = viewportInTarget as unknown as Vec4;
   const defines = CANVAS_VARIANT_DEFINES[variant];
@@ -360,7 +357,7 @@ function stages(
   const step = points
     ? (clip: Vec4) => points.expand(clip, viewportPixels)
     : variant === 'attributes_lines'
-      ? rectangularLineStep(resources.uniforms)
+      ? rectangularLineStep(program, vertexStage, viewportPixels as unknown as Vec2)
       : undefined;
   return {
     vertexNode: glClipPosition(vertex.result, vulkanClip, { rows, step }),
@@ -386,6 +383,7 @@ function drawIndices({ variant, points }: PointSizeUse): [string, Node][] {
     ['gl_VertexIndex', vertex as Node],
     ['gl_InstanceIndex', instance as Node],
   ];
+  if (variant === 'attributes_lines') return lineIndices();
   if (!points) return indices(int(vertexIndex), int(instanceIndex));
   // An emulated point is an instance: a primitive's point is its one vertex, a mesh's point its vertex id.
   if (variant === 'primitive_points') return indices(int(0), int(instanceIndex));

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { LINE_SIDE_ATTRIBUTE, LINE_TOWARD_ATTRIBUTE, rectangularLines } from './rectangularLines';
+import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes';
+import { LINE_SIDE_ATTRIBUTE, rectangularLines, towardAttribute } from './rectangularLines';
 
 /** Two segments, (0,0)-(4,0) and (4,0)-(4,3), with a colour at each vertex. */
 function twoSegments(): THREE.BufferGeometry {
@@ -15,21 +16,32 @@ const lanes = (geometry: THREE.BufferGeometry, name: string) => Array.from(geome
 
 describe('rectangularLines', () => {
   it("gives each corner its end's attributes, two corners an end", () => {
-    const quads = rectangularLines(twoSegments(), 'position');
+    const quads = rectangularLines(twoSegments());
 
     expect(lanes(quads, 'color')).toEqual([1, 1, 2, 2, 2, 2, 3, 3]);
     expect(lanes(quads, 'position')).toEqual([0, 0, 0, 0, 4, 0, 4, 0, 4, 0, 4, 0, 4, 3, 4, 3]);
   });
 
-  it('gives each corner the other end of its segment, and its side', () => {
-    const quads = rectangularLines(twoSegments(), 'position');
+  it('gives each corner every attribute of the other end of its segment', () => {
+    const quads = rectangularLines(twoSegments());
 
-    expect(lanes(quads, LINE_TOWARD_ATTRIBUTE).slice(0, 8)).toEqual([4, 0, 4, 0, 0, 0, 0, 0]);
-    expect(lanes(quads, LINE_SIDE_ATTRIBUTE)).toEqual([1, -1, 1, -1, 1, -1, 1, -1]);
+    expect(lanes(quads, towardAttribute('position')).slice(0, 8)).toEqual([4, 0, 4, 0, 0, 0, 0, 0]);
+    expect(lanes(quads, towardAttribute('color'))).toEqual([2, 2, 1, 1, 3, 3, 2, 2]);
+  });
+
+  it("gives each corner its end's vertex id, and the other end's", () => {
+    const quads = rectangularLines(twoSegments());
+
+    expect(lanes(quads, VERTEX_ID_ATTRIBUTE)).toEqual([0, 0, 1, 1, 1, 1, 2, 2]);
+    expect(lanes(quads, towardAttribute(VERTEX_ID_ATTRIBUTE))).toEqual([1, 1, 0, 0, 2, 2, 1, 1]);
+  });
+
+  it('gives each corner its side of the segment', () => {
+    expect(lanes(rectangularLines(twoSegments()), LINE_SIDE_ATTRIBUTE)).toEqual([1, -1, 1, -1, 1, -1, 1, -1]);
   });
 
   it('draws each rectangle as two triangles around its four corners', () => {
-    const quads = rectangularLines(twoSegments(), 'position');
+    const quads = rectangularLines(twoSegments());
 
     expect(Array.from(quads.getIndex()!.array)).toEqual([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
   });
@@ -37,12 +49,12 @@ describe('rectangularLines', () => {
   it('reads the vertices of a geometry with no index in pairs', () => {
     const lines = twoSegments().setIndex(null);
 
-    expect(lanes(rectangularLines(lines, 'position'), 'color')).toEqual([1, 1, 2, 2]);
+    expect(lanes(rectangularLines(lines), 'color')).toEqual([1, 1, 2, 2]);
   });
 
   it('draws nothing for a lone vertex, as an odd index count leaves it', () => {
     const lines = twoSegments().setIndex([0, 1, 2]);
 
-    expect(rectangularLines(lines, 'position').getIndex()!.count).toBe(6);
+    expect(rectangularLines(lines).getIndex()!.count).toBe(6);
   });
 });

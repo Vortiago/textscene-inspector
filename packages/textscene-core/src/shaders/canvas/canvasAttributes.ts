@@ -129,9 +129,7 @@ export function attributesGeometry(
   const order = indices ?? points.map((_, index) => index);
   // WebGL 2 draws no strip of a three `Mesh`, so a strip draws as the triangles it makes.
   geometry.setIndex(arrays.primitive === 'triangle_strip' ? [...stripToTriangles(order)] : [...order]);
-  const drawn = drawsRectangularLines
-    ? rectangularLines(asSegments(geometry, arrays.primitive), 'vertex_attrib')
-    : geometry;
+  const drawn = drawsRectangularLines ? rectangularLines(asSegments(geometry, arrays.primitive)) : geometry;
   // The template places each vertex through the push constants, so `position` bounds nothing.
   drawn.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   return drawn;

@@ -1,33 +1,43 @@
-import { attribute, float, length, max, screenSize, vec2, vec4 } from 'three/tsl';
-import type { TemplateUniforms } from '../template/templateUniforms.js';
-import type { ClipStep } from '../template/vulkanStage.js';
+import { attribute, float, instanceIndex, int, length, max, vec2 } from 'three/tsl';
+import type { Node } from 'three/webgpu';
+import { emitTemplateStage } from '../template/emitTemplate.js';
+import type { LinkedProgram } from '../template/linkedProgram.js';
+import { StageLocals } from '../template/stageVaryings.js';
+import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
+import type { TemplateStageNode } from '../template/templateTree.js';
+import { vertexAttributes, type ClipStep } from '../template/vulkanStage.js';
 import type { Float, Stacked, Vec2, Vec4 } from '../tslTypes.js';
-import { CANVAS_DATA } from './canvasBindings.js';
-import { LINE_SIDE_ATTRIBUTE, LINE_TOWARD_ATTRIBUTE } from './rectangularLines.js';
+import { LINE_SIDE_ATTRIBUTE, towardAttribute } from './rectangularLines.js';
 
-/** The shortest line length that still has a direction, in framebuffer pixels. */
+/** The shortest line length that still has a direction, in viewport pixels. */
 const SHORTEST_ALONG = 1e-6;
 
-/**
- * Moves each corner of a `rectangularLines` quad half a framebuffer pixel across its line, after the
- * varyings, so a fragment reads the point on the line as Vulkan's does. The other end is placed by
- * the item's own transforms alone: a `vertex()` write, a skin and a multimesh instance leave it.
- */
-export function rectangularLineStep(uniforms: TemplateUniforms): ClipStep {
-  const read = <T>(name: string, type: string) => uniforms.uniformOf(name, type) as unknown as T;
-  const worldX = read<Vec2>('params.world_x', 'vec2');
-  const worldY = read<Vec2>('params.world_y', 'vec2');
-  const worldOfs = read<Vec2>('params.world_ofs', 'vec2');
-  const canvasTransform = read<Vec4>(`${CANVAS_DATA}.canvas_transform`, 'mat4');
-  const screenTransform = read<Vec4>(`${CANVAS_DATA}.screen_transform`, 'mat4');
-  const toward = attribute(LINE_TOWARD_ATTRIBUTE, 'vec2') as unknown as Vec2;
+/** `gl_VertexIndex` and `gl_InstanceIndex` of a `rectangularLines` corner's end, as Godot counts them. */
+export const lineIndices = (attributeOf: (name: string) => string = (name) => name): [string, Node][] => [
+  ['gl_VertexIndex', int(attribute(attributeOf(VERTEX_ID_ATTRIBUTE), 'float')) as unknown as Node],
+  ['gl_InstanceIndex', int(instanceIndex) as unknown as Node],
+];
+
+/** Moves each `rectangularLines` corner half a viewport pixel across the line both vertex stages place. */
+export function rectangularLineStep(
+  { resources, parameterValues }: LinkedProgram,
+  vertexStage: TemplateStageNode,
+  viewportPixels: Vec2
+): ClipStep {
+  const toward = emitTemplateStage(
+    vertexStage,
+    new Map([
+      ...parameterValues,
+      ...vertexAttributes(vertexStage, towardAttribute),
+      ...lineIndices(towardAttribute),
+    ]),
+    { name: 'gl_Position', type: 'vec4' },
+    { ...resources, varyings: new StageLocals() }
+  ).result as unknown as Vec4;
   const side = attribute(LINE_SIDE_ATTRIBUTE, 'float') as unknown as Float;
-  const pixels = screenSize as unknown as Vec2;
   return (clip) => {
-    const placed = worldX.mul(toward.x).add(worldY.mul(toward.y)).add(worldOfs);
-    const towardClip = screenTransform.mul(canvasTransform.mul(vec4(placed, 0, 1))) as unknown as Vec4;
-    const along = towardClip.xy.div(towardClip.w).sub(clip.xy.div(clip.w)).mul(pixels);
+    const along = toward.xy.div(toward.w).sub(clip.xy.div(clip.w)).mul(viewportPixels);
     const across = vec2(along.y.negate(), along.x).div(max(length(along), float(SHORTEST_ALONG)));
-    (clip.xy.addAssign(across.mul(side).div(pixels).mul(clip.w)) as unknown as Stacked).toStack();
+    (clip.xy.addAssign(across.mul(side).div(viewportPixels).mul(clip.w)) as unknown as Stacked).toStack();
   };
 }

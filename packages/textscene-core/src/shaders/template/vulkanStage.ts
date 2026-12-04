@@ -4,13 +4,16 @@ import type { Vec2, Vec4 } from '../tslTypes.js';
 import type { WrittenBuiltIn } from './emitTemplate.js';
 import type { TemplateStageNode } from './templateTree.js';
 
-/** Each `in` global of the vertex stage as the geometry attribute of its name. */
-export function vertexAttributes(stage: TemplateStageNode): [string, Node][] {
+/** Each `in` global of the vertex stage as the geometry attribute `attributeOf` names. */
+export function vertexAttributes(
+  stage: TemplateStageNode,
+  attributeOf: (name: string) => string = (name) => name
+): [string, Node][] {
   return stage.declarations.flatMap((declaration) =>
     declaration.kind === 'global' && declaration.qualifiers.words.includes('in')
       ? declaration.declarators.map(({ name }): [string, Node] => [
           name,
-          attribute(name, declaration.type) as unknown as Node,
+          attribute(attributeOf(name), declaration.type) as unknown as Node,
         ])
       : []
   );

@@ -300,7 +300,7 @@ const isFourFloatLanes = (
   attribute.array instanceof Float32Array &&
   attribute.array.length === attribute.count * CUSTOM_ARRAY_LANES;
 
-/** Whether two command lists draw the same batches: kinds, mesh arrays, places, receivers, textures, counts. */
+/** Whether two command lists draw the same batches: kinds, meshes, places, receivers, textures, counts. */
 export function sameCommandLayout(
   a: readonly CanvasShaderCommand[],
   b: readonly CanvasShaderCommand[]

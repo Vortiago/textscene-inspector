@@ -112,7 +112,7 @@ const ABOVE_UNSHADED = midpoint(CanvasItemMaterialLightMode.UNSHADED, CanvasItem
 export const LIGHT_MODE_GLSL = `bool unshaded = uLightMode > ${ABOVE_NORMAL} && uLightMode < ${ABOVE_UNSHADED};
 bool lightOnly = uLightMode > ${ABOVE_UNSHADED};`;
 
-/** The fragment's place in the light buffers in framebuffer pixels: its centre, unless a program defines it. */
+/** The fragment's place in the light buffers, in framebuffer pixels: its centre unless a program sets it. */
 export const LIGHT_POINT = 'GODOT_LIGHT_POINT';
 
 /**

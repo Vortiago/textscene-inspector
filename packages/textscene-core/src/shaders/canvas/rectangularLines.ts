@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { storedLanes } from '../storedLanes.js';
+import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 
-/** The other end of a corner's segment, in the frame of the position attribute. */
-export const LINE_TOWARD_ATTRIBUTE = 'godot_line_toward';
+/** The attribute `name` of the other end of a corner's segment. */
+export const towardAttribute = (name: string) => `godot_line_toward_${name}`;
 
 /** The side of its segment a corner lies on, 1 or -1, measured from its end toward the other. */
 export const LINE_SIDE_ATTRIBUTE = 'godot_line_side';
@@ -18,13 +19,12 @@ const CORNERS: readonly (readonly [end: 0 | 1, side: number])[] = [
 const CORNER_TRIANGLES = [0, 1, 2, 0, 2, 3];
 
 /**
- * Each segment of `lines`, index or vertex pairs, as the rectangle Vulkan rasterises a 1 px line as
- * (`strictLines`). Each corner keeps its end's attributes, with `positionName` of the other end beside.
+ * Each segment of `lines` as the rectangle Vulkan rasterises a 1 px line as, with the other end beside.
  *
  * @canonical Godot's 1 px lines as the rectangles Vulkan rasterises
  */
-export function rectangularLines(lines: THREE.BufferGeometry, positionName: string): THREE.BufferGeometry {
-  const ends = segmentEnds(lines, positionName);
+export function rectangularLines(lines: THREE.BufferGeometry): THREE.BufferGeometry {
+  const ends = segmentEnds(lines);
   const segmentCount = Math.floor(ends.length / 2);
   const cornerEnds = new Uint32Array(segmentCount * CORNERS.length);
   const towardEnds = new Uint32Array(cornerEnds.length);
@@ -40,19 +40,31 @@ export function rectangularLines(lines: THREE.BufferGeometry, positionName: stri
     for (const corner of CORNER_TRIANGLES) indices.push(first + corner);
   }
   const quads = new THREE.BufferGeometry();
-  for (const [name, attribute] of Object.entries(lines.attributes))
+  for (const [name, attribute] of Object.entries(withVertexIds(lines))) {
     quads.setAttribute(name, lanesAt(attribute, cornerEnds));
-  quads.setAttribute(LINE_TOWARD_ATTRIBUTE, lanesAt(lines.getAttribute(positionName), towardEnds));
+    quads.setAttribute(towardAttribute(name), lanesAt(attribute, towardEnds));
+  }
   quads.setAttribute(LINE_SIDE_ATTRIBUTE, new THREE.BufferAttribute(sides, 1));
   quads.setIndex(indices);
   return quads;
 }
 
 /** The ends of each segment in pairs: the index, or each vertex in turn for a geometry with none. */
-function segmentEnds(lines: THREE.BufferGeometry, positionName: string): ArrayLike<number> {
-  const index = lines.getIndex();
-  if (index) return index.array;
-  return Uint32Array.from({ length: lines.getAttribute(positionName)?.count ?? 0 }, (_, vertex) => vertex);
+function segmentEnds(lines: THREE.BufferGeometry): ArrayLike<number> {
+  return lines.getIndex()?.array ?? vertexIds(lines);
+}
+
+/** `gl_VertexIndex` of a corner is its end's, as Godot draws the line's own vertices. */
+function withVertexIds(
+  lines: THREE.BufferGeometry
+): Record<string, THREE.BufferAttribute | THREE.InterleavedBufferAttribute> {
+  const ids = new THREE.BufferAttribute(Float32Array.from(vertexIds(lines)), 1);
+  return { ...lines.attributes, [VERTEX_ID_ATTRIBUTE]: ids };
+}
+
+function vertexIds(lines: THREE.BufferGeometry): Uint32Array {
+  const count = Object.values(lines.attributes)[0]?.count ?? 0;
+  return Uint32Array.from({ length: count }, (_, vertex) => vertex);
 }
 
 function lanesAt(

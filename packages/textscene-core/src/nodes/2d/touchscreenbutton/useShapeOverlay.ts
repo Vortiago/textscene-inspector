@@ -10,10 +10,7 @@ import type { TouchScreenButtonProperties } from './types';
 
 const NO_SURFACES: readonly CanvasSurface[] = [];
 
-/**
- * The surfaces of the button's `shape`, which it draws after its texture (`touch_screen_button.cpp:157-171`),
- * centred on a texture of `textureSize` when `shape_centered` holds.
- */
+/** The `shape` drawn after the texture, centred if `shape_centered` holds (touch_screen_button.cpp:157). */
 export function useShapeOverlay(
   props: TouchScreenButtonProperties,
   textureSize: { width: number; height: number } | undefined
