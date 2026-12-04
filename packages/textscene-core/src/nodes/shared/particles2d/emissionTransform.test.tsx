@@ -5,6 +5,7 @@ import { renderHook } from '@testing-library/react';
 import { useCanvasTransform, useEmissionTransform } from './emissionTransform';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d.js';
 import { CanvasFrameContext } from '../../../r3f/canvasFrame';
+import type { TscnNode } from '../../../parser/types';
 
 function emitterAt(place: (object: THREE.Object3D) => void): THREE.Object3D {
   const emitter = new THREE.Object3D();
@@ -12,7 +13,15 @@ function emitterAt(place: (object: THREE.Object3D) => void): THREE.Object3D {
   return emitter;
 }
 
-const PARSED = {};
+/** A new parse of the emitter's node, as each live edit makes. */
+const parsed = (): TscnNode => ({
+  name: 'Emitter',
+  type: 'GPUParticles2D',
+  properties: {},
+  rawProperties: {},
+  children: [],
+});
+const PARSED = parsed();
 
 function renderEmission(container: THREE.Object3D | null, localCoords: boolean) {
   return renderHook(({ target, parsed }) => useEmissionTransform(target, localCoords, parsed), {
@@ -87,7 +96,7 @@ describe('useEmissionTransform', () => {
     const emitter = emitterAt((o) => o.position.set(30, 40, 0));
     const { result, rerender } = renderEmission(emitter, false);
     emitter.position.set(50, 40, 0);
-    rerender({ target: emitter, parsed: {} });
+    rerender({ target: emitter, parsed: parsed() });
     expect(result.current).toEqual({ ...TRANSFORM2D_IDENTITY, tx: 50, ty: -40 });
   });
 });

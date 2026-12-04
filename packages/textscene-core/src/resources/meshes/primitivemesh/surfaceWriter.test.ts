@@ -62,7 +62,7 @@ describe('SurfaceWriter', () => {
 
   it('stores each bone weight as the unorm16 the vertex stage reads (`rendering_server.cpp:846`)', () => {
     const writer = new SurfaceWriter(false);
-    writer.vertex([0, 0, 0], [0, 0, 1], [1, 0, 0, 1], [0, 0]);
+    writer.vertex([0, 0, 0], [0, 0, 1], [1, 0, 0, 1], [0, 0], [0, 0]);
     writer.bones({ indices: [0, 1, 0, 0], weights: [0.75, 0.25, 0, 0] });
 
     expect(Array.from(writer.surface().bones!.weights.slice(0, 2))).toEqual([
