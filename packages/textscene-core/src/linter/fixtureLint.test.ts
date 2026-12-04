@@ -82,6 +82,10 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'the convex and concave polygon shapes are in the fixture so their drawing shows, and the editor warns about both classes (collision_shape_2d.cpp:184-189)',
   },
+  'unit-collision-shapes-2d-lit.tscn': {
+    rules: ['collisionshape2d-polygon-shape-limited-editing'],
+    reason: 'the shapes of unit-collision-shapes-2d.tscn, under 2D lights',
+  },
   'integration-unsupported-hierarchy.tscn': {
     rules: ['collisionshape3d-invalid-parent', 'collisionobject3d-needs-collision-shape'],
     reason:
