@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { ragdollBytes } from '../../testing/ragdollBake';
+import { smallRedExrBytes } from '../../testing/smallExr';
 import { decodeExr, type HalfFloatPixels } from './exr';
 
 /**
@@ -37,6 +38,14 @@ describe('decodeExr', () => {
   it('fills alpha with 1 for an RGB image (edge case)', async () => {
     const atlas = await ragdollAtlas();
     expect(pixel(atlas, 0, 0)[3]).toBe(1);
+  });
+
+  it("reads a red-only image as Godot's FORMAT_RH: green and blue 0, alpha 1 (edge case)", async () => {
+    const image = await decodeExr(smallRedExrBytes(2, 2, (x, y) => (x === 1 && y === 0 ? -0.25 : 0.5)));
+    expect([pixel(image, 1, 0), pixel(image, 0, 1)]).toEqual([
+      [-0.25, 0, 0, 1],
+      [0.5, 0, 0, 1],
+    ]);
   });
 
   it('refuses bytes that are no OpenEXR image (error case)', async () => {

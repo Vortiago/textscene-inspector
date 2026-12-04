@@ -5,12 +5,24 @@
 
 import { useCallback } from 'react';
 import type { Transform3D } from '../../../../godot/math/transform3d';
+import type { GPUParticles3DProperties } from './types';
 import { TRAIL_MESH_BIND_POSES } from '../../../../resources/meshes/primitivemesh/trailBindPoses';
 import { useSnapshotRead, type NodeRead } from '../../../../resources/reading';
 import { SKIN_BIND_POSES } from '../../../../resources/skin/bindPosesKind';
 
+/** The poses each particle draws a section at, or undefined while the emitter draws no trail. */
+export function useParticleTrailPoses({
+  trailEnabled,
+  drawSkin,
+  drawPasses,
+}: GPUParticles3DProperties): readonly Transform3D[] | undefined {
+  const poses = useTrailBindPoses(drawSkin, drawPasses);
+  // A trail needs more than one bind pose, as `particles_storage.cpp:645-647` counts sections.
+  return trailEnabled && poses && poses.length > 1 ? poses : undefined;
+}
+
 /** Null while a skin is still loading, and when neither the skin nor a draw pass has poses. */
-export function useTrailBindPoses(
+function useTrailBindPoses(
   drawSkin: string | undefined,
   drawPasses: ReadonlyArray<string | undefined>
 ): readonly Transform3D[] | null {

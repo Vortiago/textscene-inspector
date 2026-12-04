@@ -26,6 +26,10 @@ export interface GPUParticles3DProperties extends GeometryInstance3DProperties {
   drawSkin: string | undefined;
   /** `transform_align`; one of the four 4.6.3 accepts. */
   transformAlign: number;
+  /** `collision_base_size`, the particle's size against a collider (`gpu_particles_3d.h:79`). */
+  collisionBaseSize: number;
+  /** The `sub_emitter` path, relative to the node; null for none. */
+  subEmitter: string | null;
   /** The raw mesh reference of each draw pass up to `draw_passes`; undefined for a pass with no mesh. */
   drawPasses: Array<string | undefined>;
 }

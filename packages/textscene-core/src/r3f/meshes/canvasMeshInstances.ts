@@ -7,7 +7,13 @@
 import * as THREE from 'three';
 import { copyDrawnPrimitive } from '../../resources/meshes/godotSurface';
 import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
-import { flipbookCell, type ParticlesFlipbook } from '../particlesFlipbook';
+import {
+  FLIPBOOK_CUSTOM_Z,
+  cellPosition,
+  cellUv,
+  flipbookCell,
+  type ParticlesFlipbook,
+} from '../particlesFlipbook';
 import { canvasPositions } from './canvasMeshGeometry';
 
 /** The one instance of a mesh a MeshInstance2D draws: untransformed, uncoloured, with no custom data. */
@@ -19,9 +25,6 @@ export const MESH_INSTANCE: MultiMeshInstance = {
 
 /** The vertex colour channel as stored, which an sRGB canvas multiplies. */
 const keepChannel = (channel: number) => channel;
-
-/** The z of `INSTANCE_CUSTOM`, which picks the flipbook cell (`canvas_item_material.cpp:127`). */
-const CUSTOM_DATA_Z = 2;
 
 /**
  * `geometry` copied once per instance, in canvas space (see {@link canvasPositions}): shrunk to a
@@ -48,19 +51,14 @@ export function canvasInstancesGeometry(
 
   instances.forEach((instance, i) => {
     const { transform, color, customData } = instance;
-    const cell = flipbookCell(flipbook, customData?.[CUSTOM_DATA_Z] ?? 0);
+    const cell = flipbookCell(flipbook, customData?.[FLIPBOOK_CUSTOM_Z] ?? 0);
     for (let v = 0; v < vertexCount; v++) {
       const at = i * vertexCount + v;
       // Godot's y runs down, and the canvas geometry has already turned it up for the world.
-      const x = canvasPosition[v * 3]! / cell.hFrames;
-      const y = -canvasPosition[v * 3 + 1]! / cell.vFrames;
+      const [x, y] = cellPosition(cell, canvasPosition[v * 3]!, -canvasPosition[v * 3 + 1]!);
       positions[at * 3] = transform[0]! * x + transform[1]! * y + transform[3]!;
       positions[at * 3 + 1] = -(transform[4]! * x + transform[5]! * y + transform[7]!);
-      if (uv && uvs) {
-        uvs[at * 2] = uv.getX(v) / cell.hFrames + cell.uOffset;
-        // three's V runs up and Godot's down: the cell is windowed in Godot's.
-        uvs[at * 2 + 1] = 1 - ((1 - uv.getY(v)) / cell.vFrames + cell.vOffset);
-      }
+      if (uv && uvs) uvs.set(cellUv(cell, uv.getX(v), uv.getY(v)), at * 2);
       if (colorValues) {
         colorValues[at * 4] = decodeVertexColor(vertexColor?.getX(v) ?? 1) * (color?.[0] ?? 1);
         colorValues[at * 4 + 1] = decodeVertexColor(vertexColor?.getY(v) ?? 1) * (color?.[1] ?? 1);

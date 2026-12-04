@@ -13,4 +13,3 @@ registerResourceSlice({
 });
 
 export { PARTICLE_PROCESS_MATERIAL, type ProcessMaterial } from './kind';
-export type { ProcessSimulation, ParamRange } from './simulation';

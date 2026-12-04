@@ -95,7 +95,7 @@ describe('collectSlices', () => {
   const isPending = (nodeType: string) => collectSlices().find((s) => s.nodeType === nodeType)?.isPending;
 
   it('takes pending from the component registry the previewer reads', () => {
-    expect(isPending('GPUParticlesCollisionBox3D')).toBe(true);
+    expect(isPending('VoxelGI')).toBe(true);
   });
 
   it('is not pending for a node that draws', () => {

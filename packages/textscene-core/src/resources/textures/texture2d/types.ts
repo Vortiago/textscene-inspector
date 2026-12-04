@@ -6,6 +6,9 @@
 import type { Read, ScopedReference } from '../../reading';
 import type { AtlasTextureData } from '../atlastexture/types';
 import type { CanvasTextureData } from '../canvastexture/types';
+import type { Curve } from '../../curves/curve/types';
+import type { CurveTexture, CurveTriple } from '../curvetexture/types';
+import type { GradientTexture1D } from '../gradienttexture1d/types';
 import type { GradientTexture2D, Gradient } from '../gradienttexture2d/types';
 import type { SavedImage } from '../image/kind';
 import type { NoiseSources } from '../noiseSources';
@@ -39,6 +42,9 @@ export interface AtlasTextureLayer {
 export type Texture2DSource =
   | { readonly form: 'file'; readonly path: string }
   | GradientTexture2DSource
+  | GradientTexture1DSource
+  | CurveTextureSource
+  | CurveXYZTextureSource
   | NoiseTexture2DSource
   | { readonly form: 'image'; readonly image: SavedImage }
   | ViewportTextureSource;
@@ -48,6 +54,25 @@ export interface GradientTexture2DSource {
   readonly texture: GradientTexture2D;
   /** Null when no `gradient` is set: the texture never gets an image (`gradient_texture.cpp:229-233`). */
   readonly gradient: Gradient | null;
+}
+
+/** Null `gradient`: the texture gets no image (`gradient_texture.cpp:92`). */
+export interface GradientTexture1DSource {
+  readonly form: 'gradient1D';
+  readonly texture: GradientTexture1D;
+  readonly gradient: Gradient | null;
+}
+
+export interface CurveTextureSource {
+  readonly form: 'curve';
+  readonly texture: CurveTexture;
+  readonly curve: Curve | null;
+}
+
+export interface CurveXYZTextureSource {
+  readonly form: 'curveXYZ';
+  readonly width: number;
+  readonly curves: CurveTriple;
 }
 
 export interface NoiseTexture2DSource {

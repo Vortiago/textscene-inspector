@@ -332,6 +332,10 @@ function textureValue(
   // A GLES `sampler2DShadow` compares as an RD template's `sampler2DShadow(texture, sampler)` does.
   if (type === 'sampler2DShadow') return comparedTextureOf(named(declarator.name));
   if (!declarator.arraySize) return named(declarator.name);
+  // Every element is named now, not at its first read, so a host binds it before the graph builds.
+  const elements = Array.from({ length: declarator.arraySize }, (_, index) =>
+    named(`${declarator.name}[${index}]`)
+  );
   return {
     kind: 'array',
     count: declarator.arraySize,
@@ -340,7 +344,7 @@ function textureValue(
         throw new Error(
           `expected a constant index of the texture array ${declarator.name}, got a computed one`
         );
-      return named(`${declarator.name}[${index}]`);
+      return elements[index]!;
     },
   };
 }

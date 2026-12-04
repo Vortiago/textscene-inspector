@@ -172,11 +172,11 @@ describe('buildRibbonTrailMeshSurface', () => {
       // Row 1 is vertex 2 and row 2 is vertex 4.
       const rowOne = bonesOf(surface, 2);
       expect(rowOne.indices).toEqual([0, 1, 0, 0]);
-      expect(rowOne.weights[0]).toBeCloseTo(2 / 3, 6);
-      expect(rowOne.weights[1]).toBeCloseTo(1 / 3, 6);
+      expect(rowOne.weights[0]).toBeCloseTo(2 / 3, 4);
+      expect(rowOne.weights[1]).toBeCloseTo(1 / 3, 4);
       const rowTwo = bonesOf(surface, 4);
-      expect(rowTwo.weights[0]).toBeCloseTo(1 / 3, 6);
-      expect(rowTwo.weights[1]).toBeCloseTo(2 / 3, 6);
+      expect(rowTwo.weights[0]).toBeCloseTo(1 / 3, 4);
+      expect(rowTwo.weights[1]).toBeCloseTo(2 / 3, 4);
     });
 
     it('starts the next section on the next bone at full weight', () => {

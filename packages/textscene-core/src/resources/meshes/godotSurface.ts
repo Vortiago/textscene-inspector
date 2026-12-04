@@ -15,7 +15,7 @@ import {
   withSurfaceStarts,
 } from '../../shaders/spatial/meshAttributes.js';
 
-/** A surface's `ARRAY_BONES` and `ARRAY_WEIGHTS`: four bones and four weights for every vertex. */
+/** A surface's `ARRAY_BONES` and `ARRAY_WEIGHTS`, four a vertex, each weight as its stored unorm16. */
 export interface SurfaceBones {
   indices: Uint16Array;
   weights: Float32Array;

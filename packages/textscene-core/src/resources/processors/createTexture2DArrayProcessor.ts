@@ -10,18 +10,13 @@ import type { FileEventBus } from '../FileEventBus';
 import type { ResourceEventBus } from '../ResourceEventBus';
 import { createResourceProcessor, type ResourceProcessor } from '../createResourceProcessor';
 import type { DependencyGraph } from '../dependencyGraph';
-import { resourceSliceRegistry } from '../sliceRegistration';
-// The `.exr` claim `isOpenExr` reads, registered with the processor that serves it.
-import '../formats/image2darray/index';
-import { decodeExr } from '../formats/image2darray/exr';
+import { decodeExr, isOpenExr } from '../formats/image2darray/exr';
 import { decodeImagePixels, getMimeType, isTexturePath } from '../formats/image/textureProcessing';
 import { dataArrayTexture } from '../textures/dataArrayTexture';
 import { redOnly, sliceImage, type LayeredTexels } from '../textures/layeredTexels';
 import type { ImportSlices } from '../../godot/import/layeredTextureImport';
 import { readLayeredImport } from './readLayeredImport';
 import { importTexture2DArraySlices } from '../../parser/importParser';
-
-const isOpenExr = (path: string): boolean => resourceSliceRegistry.byPath(path)?.busType === 'texture2darray';
 
 /**
  * The layers of the image at `path`: RGBA half-float bits for an OpenEXR, else the red bytes of

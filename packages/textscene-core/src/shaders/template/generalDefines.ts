@@ -1,4 +1,5 @@
 import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
+import { godotTemplateOf } from './loweredTemplates.js';
 
 const defines = (...entries: readonly string[]) => entries.map((entry) => `\n#define ${entry}\n`).join('');
 
@@ -92,5 +93,6 @@ const CLASS_DEFINES: Readonly<Record<string, string>> = {
 
 /** The general defines `file`'s shader class builds with, `initialize`'s `p_general_defines`. */
 export function generalDefinesOf(file: string, sceneShading = GODOT_SCENE_SHADING): string {
-  return SCENE_DEFINES[file]?.(sceneShading) ?? CLASS_DEFINES[file] ?? '';
+  const godotFile = godotTemplateOf(file);
+  return SCENE_DEFINES[godotFile]?.(sceneShading) ?? CLASS_DEFINES[godotFile] ?? '';
 }

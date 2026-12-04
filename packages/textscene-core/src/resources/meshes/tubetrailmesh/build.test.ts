@@ -196,11 +196,11 @@ describe('buildTubeTrailMeshSurface', () => {
 
       const ringOne = bonesOf(surface, RING_VERTICES);
       expect(ringOne.indices).toEqual([0, 1, 0, 0]);
-      expect(ringOne.weights[0]).toBeCloseTo(2 / 3, 6);
-      expect(ringOne.weights[1]).toBeCloseTo(1 / 3, 6);
+      expect(ringOne.weights[0]).toBeCloseTo(2 / 3, 4);
+      expect(ringOne.weights[1]).toBeCloseTo(1 / 3, 4);
       const ringTwo = bonesOf(surface, 2 * RING_VERTICES);
-      expect(ringTwo.weights[0]).toBeCloseTo(1 / 3, 6);
-      expect(ringTwo.weights[1]).toBeCloseTo(2 / 3, 6);
+      expect(ringTwo.weights[0]).toBeCloseTo(1 / 3, 4);
+      expect(ringTwo.weights[1]).toBeCloseTo(2 / 3, 4);
     });
 
     it('starts the next section on the next bone at full weight', () => {

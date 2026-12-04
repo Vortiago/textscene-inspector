@@ -111,6 +111,11 @@ describe('particlesOfWords', () => {
     expect(particle).toMatchObject({ active: false, cycle: 3 });
   });
 
+  it('reads a trail section that waits for its particle by its flag', () => {
+    const [particle] = particlesOfWords(wordsOf(4), LAYOUT);
+    expect(particle).toMatchObject({ active: false, isTrailed: true });
+  });
+
   it('reads one particle for each stride of words', () => {
     const words = new Uint32Array(LAYOUT.stride * 2);
     words.set(wordsOf(1), LAYOUT.stride);

@@ -10,6 +10,7 @@ import { FileEventBus } from '../FileEventBus';
 import { ResourceEventBus } from '../ResourceEventBus';
 import { DependencyGraph } from '../dependencyGraph';
 import { decodeImagePixels } from '../formats/image/textureProcessing';
+import { smallRedExrBytes } from '../testing/smallExr';
 import { createTexture3DProcessor } from './createTexture3DProcessor';
 import { volumeMipChain } from '../processing/volumeMipChain';
 
@@ -37,7 +38,7 @@ const PIXELS = {
   height: 1,
 };
 
-function harness(files: Record<string, ArrayBuffer | string>) {
+function harness(files: Record<string, ArrayBuffer | string>, imagePath = PNG_PATH) {
   const fileEventBus = new FileEventBus({
     loadResource: vi.fn(async (path: string) => files[path] ?? null),
   });
@@ -49,7 +50,7 @@ function harness(files: Record<string, ArrayBuffer | string>) {
       eventBus.on<THREE.Data3DTexture>('texture3d', 'loaded', (_path, texture) => resolve(texture!));
       eventBus.on<Error>('texture3d', 'failed', (_path, error) => reject(error!));
     });
-    processor.request(PNG_PATH);
+    processor.request(imagePath);
     return settled;
   };
   return { load, dependencies };
@@ -100,6 +101,19 @@ describe('createTexture3DProcessor', () => {
     const sidecar = `${SIDECAR}mipmaps/generate=false\n`;
     const texture = await harness({ [PNG_PATH]: bytes(), [SIDECAR_PATH]: sidecar }).load();
     expect(texture.mipmaps).toEqual([]);
+  });
+
+  it('keeps the half floats of an OpenEXR SDF bake, one slice a band of rows', async () => {
+    const sdfPath = 'res://sdf.exr';
+    const sdf = smallRedExrBytes(1, 2, (_x, y) => (y === 0 ? -0.5 : 0.75));
+    const sidecar = SIDECAR.replace(
+      'slices/horizontal=2\nslices/vertical=1',
+      'slices/horizontal=1\nslices/vertical=2'
+    );
+    const texture = await harness({ [sdfPath]: sdf, [`${sdfPath}.import`]: sidecar }, sdfPath).load();
+    expect(texture.type).toBe(THREE.HalfFloatType);
+    const reds = [...(texture.image.data as Uint16Array)].filter((_, i) => i % 4 === 0);
+    expect(reds.map(THREE.DataUtils.fromHalfFloat)).toEqual([-0.5, 0.75]);
   });
 
   it('records the sidecar read, so a change to the sidecar reloads the texture', async () => {

@@ -3,6 +3,7 @@
  * ImageTexture3D, or an image imported as a 3D texture. No THREE: the hook builds the GPU texture.
  */
 
+import { isOpenExr } from '../../formats/image2darray/exr';
 import { isTexturePath } from '../../formats/image/textureProcessing';
 import { IMPORTED_FILE, type Follow, type HeldResource, type ResourceKind } from '../../reading';
 import { IMAGE, type SavedImage } from '../image/kind';
@@ -37,5 +38,5 @@ const SOURCES: Readonly<Record<string, SourceDecode>> = {
     return images && { form: 'image', images };
   },
   [IMPORTED_FILE]: ({ address }) =>
-    address && isTexturePath(address) ? { form: 'file', path: address } : null,
+    address && (isTexturePath(address) || isOpenExr(address)) ? { form: 'file', path: address } : null,
 };

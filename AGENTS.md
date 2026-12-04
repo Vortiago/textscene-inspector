@@ -122,7 +122,7 @@ and prints exact pixels. It is a tool, not a gate.
   as `pnpm ref:ours <scene> --2d --gpu-time` times ours on the same host GPU. It refuses
   `--mode in-game`, an OpenGL driver, `--probe`, and `--mode 2d-root` at a size other than the
   project viewport. `ref:ours --gpu-time` refuses `--probe` and `--out`.
-- `--particles <seconds>` advances every CPUParticles emitter and every GPUParticles3D, on top of its
+- `--particles <seconds>` advances every CPUParticles and GPUParticles emitter, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
   `SHEET-STANDARD.md` names it.
 - `--debug-collisions` runs the game with collision debugging, as the editor's "Visible Collision Shapes"

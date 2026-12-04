@@ -3,8 +3,20 @@ import { COMPUTE_ATLAS_SIZE } from '../template/compute/scatterPasses.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { COMPUTE_TEXEL, type ElementTarget } from '../template/compute/elementPasses.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
-import { drawPassMesh, setBlockMembers, wordTarget } from '../template/compute/drawCompute.js';
+import {
+  compilePassMesh,
+  drawPassMesh,
+  setBlockMembers,
+  wordTarget,
+} from '../template/compute/drawCompute.js';
+import { DEFAULT_TEXELS } from '../uniforms/samplerTextures.js';
+import type { ParticleCollisions } from './particleCollisions.js';
+import { ParticlesFrameLimit } from '../../godot/rendering/particlesFrameParams.js';
 import type { TranspiledParticles } from './transpileParticles.js';
+import { setParameterValues } from '../uniforms/materialParameters.js';
+import type { ParameterValue } from '../uniforms/transpiledUniform.js';
+import { capturedEmissions, sourceBufferWords, type CapturedEmission } from './particleEmissions.js';
+import { NO_EMISSIONS, type ParticleEmissions } from './particleEmissions.js';
 
 /** Godot's `ParticlesFrameParams` of one step (`particles_storage.h:181`), by its member names. */
 export type ParticleFrame = {
@@ -23,35 +35,157 @@ export type ParticleFrame = {
   readonly emission_transform: readonly number[];
   readonly emitter_velocity: readonly [number, number, number];
   readonly interp_to_end: number;
+} & Partial<FrameCollisions>;
+
+/** The members of `FrameParams` that attractors and colliders fill (`particles_storage.cpp:870-1060`). */
+export type FrameCollisions = Omit<ParticleCollisions<unknown>, 'textures3D' | 'heightfield'>;
+
+/** The textures the attractors and colliders of a frame name by `texture_index`, and the height field. */
+export interface CollisionTextures {
+  readonly textures3D: readonly (THREE.Texture | null)[];
+  readonly heightfield: THREE.Texture | null;
+}
+
+/** What every step of one settle reads alongside its frames: a missing texture binds Godot's default. */
+export interface ProcessInputs {
+  readonly collisionTextures: CollisionTextures;
+  /** The emissions a sub-emitter takes, `NO_EMISSIONS` for none. */
+  readonly sourceEmissions: ParticleEmissions;
+  readonly parameters: Readonly<Record<string, ParameterValue>>;
+}
+
+/** A process that collides with nothing, takes no emissions and keeps its shader's parameter values. */
+const NO_INPUTS: ProcessInputs = {
+  collisionTextures: { textures3D: [], heightfield: null },
+  sourceEmissions: NO_EMISSIONS,
+  parameters: {},
 };
 
-/** The push constants of one dispatch, apart from the sub-emitter's (`particles_storage.cpp:1125`). */
+/** The push constants of one dispatch, apart from the trail's (`particles_storage.cpp:1125-1153`). */
 export interface ParticlePush {
   readonly lifetime: number;
   readonly clear: boolean;
   readonly total_particles: number;
   readonly use_fractional_delta: boolean;
+  readonly sub_emitter_mode: boolean;
+  readonly can_emit: boolean;
 }
+
+/** Taken in the clearing step, where every particle is inactive (`particles_storage.cpp:1130,1145`). */
+export function stepFlags(
+  frame: number,
+  takesEmissions: boolean
+): Pick<ParticlePush, 'clear' | 'sub_emitter_mode'> {
+  return { clear: frame === 0, sub_emitter_mode: frame === 0 && takesEmissions };
+}
+
+/** Every call of `emit_subparticle` succeeds while the step reads no answer of it. */
+const UNLIMITED = 0xffffffff;
+
+/** Written only by `ParticleProcess.bindInputs`: two processes of one shader share its draws. */
+// eslint-disable-next-line no-restricted-syntax -- a record of the last writer, which changes, not a cache
+const lastBound = new WeakMap<ComputeDraw, ParticleProcess>();
 
 /** The particles of one emitter, held on the GPU from step to step in two row textures in turn. */
 export class ParticleProcess {
   private current: THREE.WebGLRenderTarget;
   private next: THREE.WebGLRenderTarget;
   private readonly element: ElementTarget;
+  private readonly sourceWords: Uint32Array;
+  private limits: Uint32Array;
+  private readonly frameWords = new WeakMap<ParticleFrame, Uint32Array>();
 
+  /** A trail gives each particle `sections` elements: its head, then the sections that replay it. */
   constructor(
     private readonly particles: TranspiledParticles,
-    private readonly amount: number
+    private readonly amount: number,
+    private readonly sections: number,
+    private readonly inputs: ProcessInputs = NO_INPUTS
   ) {
     this.element = particles.element;
-    const rows = particleRows(this.element, amount);
+    const rows = particleRows(this.element, amount * sections);
     this.current = rowTarget(rows);
     this.next = rowTarget(rows);
+    this.sourceWords = sourceBufferWords(inputs.sourceEmissions);
+    this.limits = new Uint32Array(amount).fill(UNLIMITED);
   }
 
-  /** One dispatch of the process shader over every particle, as `_particles_process` runs it. */
-  step(renderer: THREE.WebGLRenderer, frame: ParticleFrame, push: ParticlePush): void {
-    const frameWords = this.particles.frameWords(frame);
+  /** How many calls of each particle's next step `emit_subparticle` answers true. */
+  setEmissionLimits(limits: Uint32Array): void {
+    this.limits = limits;
+    const { draw } = this.particles;
+    if (lastBound.get(draw) === this) draw.buffers.get('emission_limits')?.write(limits);
+  }
+
+  /** Links every draw's program before the first step, so no step waits on the driver. */
+  async compile(renderer: THREE.WebGLRenderer): Promise<void> {
+    renderer.initRenderTarget(this.next);
+    await Promise.all(
+      this.draws().map((draw) => {
+        this.bindInputs(draw);
+        this.bindRows(draw);
+        draw.dispatch!([this.amount, 1, 1]);
+        return compilePassMesh(renderer, draw.mesh, this.next);
+      })
+    );
+  }
+
+  /** A trail runs the heads, then the sections that read them (`particles_storage.cpp:1202-1212`). */
+  step(renderer: THREE.WebGLRenderer, frames: readonly ParticleFrame[], push: ParticlePush): void {
+    const { draw } = this.particles;
+    this.writeFrames(draw, frames);
+    setBlockMembers(draw, 'params', { ...push, trail_size: this.sections, trail_pass: false });
+    this.dispatch(renderer, draw, this.amount);
+    [this.current, this.next] = [this.next, this.current];
+    if (this.sections === 1) return;
+    setBlockMembers(draw, 'params', { ...push, trail_size: this.sections, trail_pass: true });
+    this.dispatch(renderer, draw, this.amount * (this.sections - 1));
+    [this.current, this.next] = [this.next, this.current];
+  }
+
+  /** Captures each particle's next call per round, until one is empty, `max` are in or `signal` aborts. */
+  async captureRounds(
+    renderer: THREE.WebGLRenderer,
+    frames: readonly ParticleFrame[],
+    push: ParticlePush,
+    max: number,
+    signal: AbortSignal
+  ): Promise<CapturedEmission[][]> {
+    const capture = this.particles.emissionCapture!;
+    const rounds: CapturedEmission[][] = [];
+    for (let wanted = 0, captured = 0; captured < max && !signal.aborted; wanted++) {
+      this.writeFrames(capture, frames);
+      setBlockMembers(capture, 'params', {
+        ...push,
+        trail_size: this.sections,
+        trail_pass: false,
+        emission_wanted: wanted,
+      });
+      this.dispatch(renderer, capture, this.amount);
+      const elements = await this.readTarget(renderer, this.next);
+      if (signal.aborted) break;
+      const { particleLayout, emissionLayout } = this.particles;
+      const round = capturedEmissions(elements, particleLayout, emissionLayout, this.sections);
+      if (round.length === 0) break;
+      rounds.push(round);
+      captured += round.length;
+    }
+    return rounds;
+  }
+
+  private writeFrames(draw: ComputeDraw, frames: readonly ParticleFrame[]): void {
+    draw.buffers.get('frame_history')?.write(concatenated(frames.map((frame) => this.wordsOf(frame))));
+  }
+
+  // A trail's frame steps `sections` times, and its words never change.
+  private wordsOf(frame: ParticleFrame): Uint32Array {
+    let words = this.frameWords.get(frame);
+    if (!words) this.frameWords.set(frame, (words = this.particles.frameWords(frame)));
+    return words;
+  }
+
+  /** Draws `draw` over a copy of the current rows into the next ones. */
+  private dispatch(renderer: THREE.WebGLRenderer, draw: ComputeDraw, invocations: number): void {
     // A target three has not drawn into has no storage yet, and three would bind it as a plain texture.
     for (const target of [this.current, this.next]) renderer.initRenderTarget(target);
     renderer.copyTextureToTexture(this.current.texture, this.next.texture);
@@ -60,11 +194,9 @@ export class ParticleProcess {
     const previousTarget = renderer.getRenderTarget();
     // Each draw writes one texel of every particle over the copy, so none clears it.
     renderer.autoClear = false;
-    const { draw } = this.particles;
+    this.bindInputs(draw);
     this.bindRows(draw);
-    draw.buffers.get('frame_history')?.write(frameWords);
-    setPush(draw, push);
-    draw.dispatch!([this.amount, 1, 1]);
+    draw.dispatch!([invocations, 1, 1]);
     const texel = draw.uniforms.get(COMPUTE_TEXEL) as { value: number };
     try {
       for (texel.value = 0; texel.value < this.element.texels; texel.value += 1)
@@ -73,46 +205,98 @@ export class ParticleProcess {
       renderer.autoClear = autoClear;
       renderer.setRenderTarget(previousTarget);
     }
-    [this.current, this.next] = [this.next, this.current];
   }
 
-  // Bound each step, as two processes of one shader share its draw.
+  /** The inputs that hold through a settle, bound again only after another process used the draw. */
+  private bindInputs(draw: ComputeDraw): void {
+    if (lastBound.get(draw) === this) return;
+    // The draws share the parameter uniforms, so this binding leaves another process's of the other stale.
+    for (const each of this.draws()) if (lastBound.get(each) !== this) lastBound.delete(each);
+    lastBound.set(draw, this);
+    setParameterValues(this.particles.parameters, this.inputs.parameters);
+    bindCollisionTextures(draw, this.inputs.collisionTextures);
+    draw.buffers.get('src_particles')?.write(this.sourceWords);
+    draw.buffers.get('emission_limits')?.write(this.limits);
+  }
+
+  private draws(): ComputeDraw[] {
+    const { draw, emissionCapture } = this.particles;
+    return emissionCapture ? [draw, emissionCapture] : [draw];
+  }
+
   private bindRows(draw: ComputeDraw): void {
-    this.particles.bindRows(this.current.texture);
+    const bind = draw === this.particles.draw ? this.particles.bindRows : this.particles.bindCaptureRows;
+    bind(this.current.texture);
     (draw.uniforms.get(COMPUTE_ATLAS_SIZE) as { value: THREE.Vector2 }).value.set(
       ROW_TEXELS,
       this.current.height
     );
   }
 
-  /** The words of every particle, as the buffer `particles.data` holds them. */
+  /** Each particle's sections in turn, as `particles.data` holds them. */
   read(renderer: THREE.WebGLRenderer): Uint32Array {
-    const texels = this.texels();
-    renderer.readRenderTargetPixels(this.current, 0, 0, this.current.width, this.current.height, texels);
-    return this.particleWords(texels);
+    const { y, rows, firstWord } = this.particleRows();
+    const texels = new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS);
+    renderer.readRenderTargetPixels(this.current, 0, y, ROW_TEXELS, rows, texels);
+    return this.particleWords(texels, firstWord);
   }
 
   /** `read` once the GPU has run every step, without holding the main thread while it does. */
-  async readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
-    const texels = this.texels();
-    const { width, height } = this.current;
-    await renderer.readRenderTargetPixelsAsync(this.current, 0, 0, width, height, texels);
-    return this.particleWords(texels);
+  readAsync(renderer: THREE.WebGLRenderer): Promise<Uint32Array> {
+    return this.readTarget(renderer, this.current);
   }
 
-  private texels(): Uint32Array {
-    return new Uint32Array(this.current.width * this.current.height * TEXEL_WORDS);
+  private async readTarget(
+    renderer: THREE.WebGLRenderer,
+    target: THREE.WebGLRenderTarget
+  ): Promise<Uint32Array> {
+    const { y, rows, firstWord } = this.particleRows();
+    const texels = new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS);
+    await renderer.readRenderTargetPixelsAsync(target, 0, y, ROW_TEXELS, rows, texels);
+    return this.particleWords(texels, firstWord);
   }
 
-  private particleWords(texels: Uint32Array): Uint32Array {
-    const first = this.element.firstTexel * TEXEL_WORDS;
-    return texels.subarray(first, first + this.amount * this.element.texels * TEXEL_WORDS);
+  /** The rows that hold the particles, and where their first word sits in a read of those rows. */
+  private particleRows(): { y: number; rows: number; firstWord: number } {
+    const { firstTexel, texels } = this.element;
+    const y = Math.floor(firstTexel / ROW_TEXELS);
+    const end = firstTexel + this.amount * this.sections * texels;
+    return {
+      y,
+      rows: Math.ceil(end / ROW_TEXELS) - y,
+      firstWord: (firstTexel - y * ROW_TEXELS) * TEXEL_WORDS,
+    };
+  }
+
+  private particleWords(texels: Uint32Array, firstWord: number): Uint32Array {
+    return texels.subarray(
+      firstWord,
+      firstWord + this.amount * this.sections * this.element.texels * TEXEL_WORDS
+    );
   }
 
   dispose(): void {
+    for (const draw of this.draws()) if (lastBound.get(draw) === this) lastBound.delete(draw);
     this.current.dispose();
     this.next.dispose();
   }
+}
+
+/** `DEFAULT_RD_TEXTURE_3D_WHITE` and `DEFAULT_RD_TEXTURE_BLACK`. */
+const WHITE_3D = Object.assign(new THREE.Data3DTexture(new Uint8Array(DEFAULT_TEXELS.white), 1, 1, 1), {
+  needsUpdate: true,
+});
+const BLACK = Object.assign(new THREE.DataTexture(new Uint8Array(DEFAULT_TEXELS.black), 1, 1), {
+  needsUpdate: true,
+});
+
+function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: CollisionTextures): void {
+  for (let index = 0; index < ParticlesFrameLimit.MAX_3D_TEXTURES; index++) {
+    const binding = draw.textures.get(`sdf_vec_textures[${index}]`);
+    if (binding) binding.value = textures3D[index] ?? WHITE_3D;
+  }
+  const height = draw.textures.get('height_field_texture');
+  if (height) height.value = heightfield ?? BLACK;
 }
 
 /** The rows of the row texture that holds `amount` particles. */
@@ -120,10 +304,16 @@ export function particleRows(element: ElementTarget, amount: number): number {
   return Math.max(1, Math.ceil((element.firstTexel + amount * element.texels) / ROW_TEXELS));
 }
 
+function concatenated(parts: readonly Uint32Array[]): Uint32Array {
+  if (parts.length === 1) return parts[0]!;
+  const words = new Uint32Array(parts.reduce((length, part) => length + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    words.set(part, offset);
+    offset += part.length;
+  }
+  return words;
+}
+
 /** A row texture of `rows` rows, which a point pass draws into. */
 const rowTarget = (rows: number) => wordTarget(ROW_TEXELS, rows);
-
-function setPush(draw: ComputeDraw, push: ParticlePush): void {
-  // No trail: one section and no trail pass (`particles_storage.cpp:1128`, `:1131`).
-  setBlockMembers(draw, 'params', { ...push, trail_size: 1, trail_pass: false });
-}

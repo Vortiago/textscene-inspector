@@ -1,15 +1,13 @@
 import type { SurfaceBones } from '../godotSurface.js';
 import { bytesView } from '../../../utils/bytesView.js';
 import type { SkinLayout } from './surfaceFormat.js';
+import { fromUnorm16 } from '../../../godot/rendering/unorm16.js';
 
 /** three skins with four bones a vertex. */
 const SKINNED_BONES = 4;
 
 /** Godot binds four 16-bit bones, then four weights, 16 bytes a vertex (`mesh_storage.cpp:1386-1397`). */
 const VERTEX_STAGE_STRIDE = 16;
-
-/** A weight is a unorm16 (`rendering_server.cpp:846`). */
-const WEIGHT_UNIT = 65535;
 
 /** A surface's bones: those that skin it, and those its vertex stage reads when the two differ. */
 export interface DecodedSkin {
@@ -53,7 +51,7 @@ function readBones(
     for (let slot = 0; slot < count; slot++) {
       const at = vertex * stride + slot * 2;
       indices[vertex * count + slot] = view.getUint16(at, true);
-      weights[vertex * count + slot] = view.getUint16(at + count * 2, true) / WEIGHT_UNIT;
+      weights[vertex * count + slot] = fromUnorm16(view.getUint16(at + count * 2, true));
     }
   }
   return { indices, weights };

@@ -1119,10 +1119,10 @@ noise = SubResource("FastNoiseLite_huop3")
     const { fake, Wrapper } = withLoader();
     fake.resources.seed(
       'res://textures/procedural.tres',
-      parseTresFile(`[gd_resource type="CurveTexture" format=3]
+      parseTresFile(`[gd_resource type="PlaceholderTexture2D" format=3]
 
 [resource]
-width = 64
+size = Vector2(64, 64)
 `)
     );
 
