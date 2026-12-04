@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
-import { int } from 'three/tsl';
-import { Node, NodeUpdateType, UniformArrayNode, type NodeFrame } from 'three/webgpu';
+import { add, div, int, mod, mul } from 'three/tsl';
+import { intNode, tsl } from '../language/compositeParts.js';
+import { Node, NodeUpdateType, UniformArrayNode, type NodeBuilder, type NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
 
 /** A uniform block's words, which a GL buffer holds until they change. */
@@ -37,6 +38,23 @@ export class BlockWords {
   }
 }
 
+/** An array index: a constant, or an integer node of the stage. */
+export type Element = Node | number;
+
+/** The element of an array of whole slots that a read starts from: its first slot is `index * slots`. */
+export interface BlockRow {
+  readonly index: Node;
+  readonly slots: number;
+}
+
+/** The slot `index` past the start of `row`, counted from the block's first slot. */
+export function flatSlot(index: Element, row?: BlockRow): Element {
+  if (!row) return index;
+  const rowStart = tsl(mul)(row.index, intNode(row.slots));
+  if (index === 0) return rowStart;
+  return tsl(add)(rowStart, typeof index === 'number' ? intNode(index) : index);
+}
+
 /** The words of a slot: a `uvec4` of a uniform block, or a texel of a row texture. */
 export const SLOT_WORDS = 4;
 export const SLOT_BYTES = SLOT_WORDS * Uint32Array.BYTES_PER_ELEMENT;
@@ -59,17 +77,50 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   /** The words each draw binds: none until a caller sets it. */
   wordsOf: BlockWordsOf = () => null;
 
-  constructor(readonly slots: number) {
+  // Rows as structs: ANGLE clamps each dynamic index, so two per read double the lit cost on lavapipe.
+  constructor(
+    readonly slots: number,
+    readonly rowSlots = 1
+  ) {
     super(
       Array.from({ length: slots }, () => 0),
       'uvec4'
     );
   }
 
-  /** The slot at `index`, loaded once a scope however many lanes the stage reads. */
-  slot(index: Node | number): Node {
-    const at = typeof index === 'number' ? int(index) : index;
-    return new SlotRead(this.element(at as never) as unknown as Node);
+  /** The slot at `index` past `row`, loaded once a scope however many lanes the stage reads. */
+  slot(index: Element, row?: BlockRow): Node {
+    if (this.rowSlots === 1) {
+      const flat = flatSlot(index, row);
+      return new SlotRead(
+        this.element((typeof flat === 'number' ? int(flat) : flat) as never) as unknown as Node
+      );
+    }
+    return new SlotRead(this.rowSlot(index, row));
+  }
+
+  /** `index` past `row` as its row and its slot in the row: constants where the reader's are. */
+  private rowSlot(index: Element, row: BlockRow | undefined): Node {
+    if (row?.slots === this.rowSlots && typeof index === 'number') {
+      const rowsPast = Math.floor(index / this.rowSlots);
+      const rowIndex = rowsPast === 0 ? row.index : tsl(add)(row.index, intNode(rowsPast));
+      return new RowSlotNode(this, rowIndex, intNode(index % this.rowSlots));
+    }
+    const flat = flatSlot(index, row);
+    if (typeof flat === 'number')
+      return new RowSlotNode(this, intNode(Math.floor(flat / this.rowSlots)), intNode(flat % this.rowSlots));
+    const rowSlots = intNode(this.rowSlots);
+    return new RowSlotNode(this, tsl(div)(flat, rowSlots), tsl(mod)(flat, rowSlots));
+  }
+
+  override setup(builder: NodeBuilder): null {
+    const setUp = super.setup(builder) as null;
+    if (this.rowSlots > 1) {
+      declareRow(builder, this.rowSlots);
+      this.bufferType = rowTypeName(this.rowSlots);
+      this.bufferCount = this.slots / this.rowSlots;
+    }
+    return setUp;
   }
 
   // The node's buffers hold the words: three's copy of `value` is never uploaded.
@@ -129,6 +180,55 @@ export function bindBlocks(
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const context = contextBlocksOf(gl);
   for (const block of blocks) block.bind(gl, context, program, frame);
+}
+
+const rowTypeName = (slots: number) => `BlockRow${slots}`;
+
+/** One key a row size, so a stage declares each row struct once whatever blocks share it. */
+const rowKeys = new Map<number, object>();
+
+/** Declares the struct of `slots` slots in each stage: three prints it before the blocks. */
+function declareRow(builder: NodeBuilder, slots: number): void {
+  let key = rowKeys.get(slots);
+  if (!key) rowKeys.set(slots, (key = {}));
+  const structs = builder as unknown as {
+    getStructTypeFromNode(node: object, members: readonly RowMember[], name: string, stage: string): unknown;
+  };
+  // three prints a member as `type name;`, so the name carries the array size.
+  const members = [{ name: `s[${slots}]`, type: 'uvec4' }];
+  for (const stage of ['vertex', 'fragment'])
+    structs.getStructTypeFromNode(key, members, rowTypeName(slots), stage);
+}
+
+interface RowMember {
+  readonly name: string;
+  readonly type: string;
+}
+
+/** Slot `slot` of row `row` of a block of rows: `block[row].s[slot]`. */
+class RowSlotNode extends Node {
+  constructor(
+    private readonly block: UniformBlockNode,
+    private readonly row: Node,
+    private readonly slotInRow: Node
+  ) {
+    super('uvec4');
+  }
+
+  override getScope(): this {
+    return this.block.getScope() as unknown as this;
+  }
+
+  override isCacheable(): boolean {
+    return false;
+  }
+
+  override generate(builder: NodeBuilder): string {
+    const block = this.block.build(builder);
+    const row = this.row.build(builder, 'int');
+    const slot = this.slotInRow.build(builder, 'int');
+    return `${block}[ ${row} ].s[ ${slot} ]`;
+  }
 }
 
 /** A slot node its reads share, which three loads into a constant once a scope, as it holds a texel. */

@@ -224,6 +224,7 @@ describe('the program key of the installed handler', () => {
 /** The handler's hooks around a new program, as three's renderer calls them. */
 interface ProgramHooks {
   collectUniformsGroups(builder: unknown): { name: string }[];
+  updateShaderParameters(builder: unknown, parameters: { uniforms: Record<string, unknown> }): void;
   onUpdateProgram(material: object, program: object, properties: object): void;
 }
 
@@ -252,6 +253,29 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
     expect(handler.collectUniformsGroups(builder).map((group) => group.name)).toEqual([
       'NodeBuffer_object_1',
     ]);
+  });
+
+  it("gives three no loose uniform for the node, whose block's members it would set one by one", () => {
+    const handler = handlerOf();
+    const node = new UniformBlockNode(16, 8);
+    const builder = {
+      ...builderOf([node]),
+      uniforms: {
+        vertex: [],
+        fragment: [
+          { type: 'buffer', node, name: 'nodeUniform0' },
+          { name: 'other', node: {} },
+        ],
+      },
+      vertexShader: '',
+      fragmentShader: '',
+      bufferAttributes: [],
+    };
+    const parameters = { uniforms: {} as Record<string, unknown> };
+
+    handler.updateShaderParameters(builder, parameters);
+
+    expect(['nodeUniform0' in parameters.uniforms, 'other' in parameters.uniforms]).toEqual([false, true]);
   });
 
   it("names the node's block in the program three builds", () => {

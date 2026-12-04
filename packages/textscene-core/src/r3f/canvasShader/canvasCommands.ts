@@ -21,6 +21,7 @@ import type { MultiMeshInstance } from '../../resources/meshes/multimesh';
 import type { AtlasCellRects } from '../../resources/useTexture2D';
 import type { CanvasVertexArrays } from '../../shaders/canvas/canvasAttributes';
 import { canvasInstances, type CanvasInstances } from '../../shaders/canvas/canvasMultiMesh';
+import { textureRectRegion } from '../../shaders/canvas/canvasRect';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes';
 import { setGeometryBoxBound } from '../bounds';
 import { transform2DFromThreeMatrix } from '../node2dTransform';
@@ -116,7 +117,9 @@ function itemBox(box: THREE.Box3, commands: readonly CanvasShaderCommand[]): THR
 /** Grows `box` by `command` as `Item::get_rect` does (`renderer_canvas_render.cpp:59-86`), with three's y. */
 function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (command.kind === 'rect') {
-    const { x, y, w, h } = command.region.rect;
+    const { rect, source, transpose } = command.region;
+    // Godot stores a flip at its position and a transpose with swapped size (renderer_canvas_cull.cpp:1638).
+    const { x, y, w, h } = textureRectRegion(rect, source, command.modulate, { transpose }).rect;
     box.expandByPoint(corner.set(x, -y, 0));
     box.expandByPoint(corner.set(x + w, -(y + h), 0));
     return;

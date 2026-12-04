@@ -1,0 +1,90 @@
+import type * as THREE from 'three';
+import { CANVAS_DATA } from '../../../shaders/canvas/canvasBindings';
+import type { CanvasDraw } from '../../../shaders/canvas/transpileCanvas';
+import type { CanvasLightRows } from '../../lighting2d/lightRows';
+import { perObject } from '@textscene/utils/perObject';
+import { sameElements } from '../../../utils/sameElements';
+import { canvasFrameOf } from '../../canvasFrame';
+import { sameColors, type CanvasColors } from '../canvasFrameBlocks';
+
+/** The lights a lit member reads: one `light_array` for each layer of one pass's rows. */
+export interface MemberLighting {
+  readonly rows: CanvasLightRows;
+  readonly layer: number;
+}
+
+/** A translated item's rect batch, which joins the batch before it when Godot would add to it. */
+export interface BatchMember {
+  readonly object: THREE.Mesh;
+  readonly draw: CanvasDraw;
+  /** The item's shader text, one for each ShaderMaterial and one for each CanvasItemMaterial text. */
+  readonly material: unknown;
+  readonly canvas: CanvasColors;
+  readonly lighting: () => MemberLighting | null;
+}
+
+/** What a rect batch knows of itself; its item adds the material, the canvas and the lighting. */
+export type BatchMemberDraw = Pick<BatchMember, 'object' | 'draw'>;
+
+/** The program a material drew with last, or undefined before its first. */
+export type ProgramOf = (material: THREE.Material) => unknown;
+
+/** The texture the light hook binds for the canvas, which the lighting compares. */
+const SHADOW_ATLAS = 'shadow_atlas_texture';
+
+/** Godot's batch breaks: material, program, canvas, textures, blocks (renderer_canvas_render_rd.cpp:2220). */
+export function joinsBatch(
+  before: BatchMember,
+  member: BatchMember,
+  programOf: ProgramOf,
+  frameOf: (object: THREE.Object3D) => THREE.Object3D | null = canvasFrameOf
+): boolean {
+  const program = programOf(member.draw.material);
+  return (
+    before.material === member.material &&
+    program !== undefined &&
+    program === programOf(before.draw.material) &&
+    frameOf(before.object) === frameOf(member.object) &&
+    sameColors(before.canvas, member.canvas) &&
+    sameLighting(before.lighting(), member.lighting()) &&
+    sameTextures(before.draw, member.draw) &&
+    sameBlocks(before.draw, member.draw)
+  );
+}
+
+function sameLighting(a: MemberLighting | null, b: MemberLighting | null): boolean {
+  return a === b || (a !== null && b !== null && a.rows === b.rows && a.layer === b.layer);
+}
+
+/** The textures that break a batch, as an array: a Map's iterator would allocate at each compare. */
+const batchTexturesOf = perObject(
+  (draw: CanvasDraw) => [...draw.textures].filter(([name]) => name !== SHADOW_ATLAS),
+  // A lit specialisation emits the stages again, which add the textures only they read.
+  { stamp: (draw) => draw.textures.size }
+);
+
+function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
+  const textures = batchTexturesOf(a);
+  for (let index = 0; index < textures.length; index++) {
+    const [name, node] = textures[index]!;
+    if (node.value !== b.textures.get(name)?.value) return false;
+  }
+  return true;
+}
+
+/** The canvas's own block is one for every item of the canvas, written at the draw. */
+const batchBlocksOf = perObject(
+  (draw: CanvasDraw) => [...draw.blocks].filter(([name]) => name !== CANVAS_DATA),
+  { stamp: (draw) => draw.blocks.size }
+);
+
+function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
+  const blocks = batchBlocksOf(a);
+  for (let index = 0; index < blocks.length; index++) {
+    const [name, block] = blocks[index]!;
+    const other = b.blocks.get(name);
+    // Packed now, not the last draw's: a member that draws in a batch never packs its own words.
+    if (!other || !sameElements(block.words().words, other.words().words)) return false;
+  }
+  return true;
+}

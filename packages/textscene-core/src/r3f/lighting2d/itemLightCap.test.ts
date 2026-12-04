@@ -322,6 +322,21 @@ describe("capItemLights's list for the canvas template", () => {
     expect(lit.takeGodotLights).toHaveBeenCalledWith([1, 2]);
   });
 
+  it('keeps the list it handed an item when a later frame hands another', () => {
+    const lit = item();
+    const declared = lights(3);
+    step(declared, [lit], litQuads(3));
+    const [handed] = lit.takeGodotLights.mock.calls[0]!;
+
+    step(
+      declared,
+      [lit],
+      litQuads(3, (ordinal) => (ordinal === 0 ? 1000 : 0))
+    );
+
+    expect(handed).toEqual([0, 1, 2]);
+  });
+
   it('measures no item a template draw does not read while 15 or fewer lights reach its placement', () => {
     const classic = { ...item(), readsGodotLights: () => false };
     step(lights(3), [classic], litQuads(3));

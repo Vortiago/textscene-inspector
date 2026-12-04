@@ -6,7 +6,8 @@ import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering.
 import { reachesCanvasLayer } from './lightCullKey.js';
 import {
   directionalListOrder,
-  itemPositionalLights,
+  meetingLightsInto,
+  positionalLightsOf,
   positionalListOrder,
   placementId,
   positionalCandidates,
@@ -106,8 +107,14 @@ const box = new THREE.Box3();
 const isLightShown = (quad: THREE.Object3D) => quad.parent === null || visibleInTree(quad.parent);
 
 /** A `Box3` as a `Rect2`. An empty box gives an inverted rect, which meets none. */
-function boxRect({ min, max }: THREE.Box3): Rect2 {
-  return { x: min.x, y: min.y, w: max.x - min.x, h: max.y - min.y };
+const boxRect = (box: THREE.Box3) => boxRectInto({ x: 0, y: 0, w: 0, h: 0 }, box);
+
+function boxRectInto(rect: Rect2, { min, max }: THREE.Box3): Rect2 {
+  rect.x = min.x;
+  rect.y = min.y;
+  rect.w = max.x - min.x;
+  rect.h = max.y - min.y;
+  return rect;
 }
 
 /** `userData` on the object of a lit item, whose geometry the item above it does not count. */
@@ -115,12 +122,12 @@ export const LIT_ITEM_USER_DATA = { litItem: true };
 
 const isLitItem = (object: THREE.Object3D) => object.userData.litItem === true;
 
-/** The world rect of `object`'s geometry, less that of the lit items nested inside it. */
-function worldRect(object: THREE.Object3D | null): Rect2 {
-  if (!object) return boxRect(box.makeEmpty());
+/** The world rect of `object`'s geometry into `rect`, less that of the lit items nested inside it. */
+function worldRectInto(rect: Rect2, object: THREE.Object3D | null): Rect2 {
+  if (!object) return boxRectInto(rect, box.makeEmpty());
   refreshWorld(object);
   currentWorldBoundingBox(object, box, isLitItem);
-  return boxRect(box);
+  return boxRectInto(rect, box);
 }
 
 /**
@@ -206,13 +213,18 @@ class FrameBudget {
     private readonly perRender: number
   ) {}
 
-  /** The lists `item` takes of `candidates`: a classic `list` of null reads its placement's list. */
+  /** Rewritten by each `listOf`: the item's rect and the lights that meet it. */
+  private readonly itemRect: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
+  private readonly meeting: number[] = [];
+
+  /** `item`'s lists of `candidates`. The next call rewrites the rect and the template list it answers. */
   listOf(item: CappedItem, candidates: readonly number[]): CappedList {
     const { directional, dropsDirectional, overBudget } = this.budgetAt(item.placement.layer);
     const taken = this.withinBudget(candidates, overBudget);
     const dropsLight = taken !== candidates || dropsDirectional;
-    const itemRect = worldRect(item.geometry.current);
-    const lists = itemPositionalLights(taken, itemRect, this.rects);
+    const itemRect = worldRectInto(this.itemRect, item.geometry.current);
+    const meeting = meetingLightsInto(this.meeting, taken, itemRect, this.rects);
+    const lists = positionalLightsOf(taken, meeting);
     const godotLights = lists.godot;
     const positional = lists.positional ?? (dropsLight ? taken : null);
     if (!positional) return { list: null, godotLights, itemRect };
@@ -292,11 +304,11 @@ export function capItemLights({
 function handGodotLights(item: CappedItem, godotLights: readonly number[] | null): void {
   const handed = handedGodotLights(item);
   if (sameLights(godotLights, handed.lights)) return;
-  handed.lights = godotLights;
-  item.takeGodotLights(godotLights);
+  handed.lights = godotLights && [...godotLights];
+  item.takeGodotLights(handed.lights);
 }
 
 function recordWindow(windows: Map<string, Rect2>, id: string, itemRect: Rect2): void {
   const window = windows.get(id);
-  windows.set(id, window ? rect2Merge(window, itemRect) : itemRect);
+  windows.set(id, window ? rect2Merge(window, itemRect) : { ...itemRect });
 }

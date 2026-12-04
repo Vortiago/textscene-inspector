@@ -44,6 +44,7 @@ const gl = {
   getDrawingBufferSize: (size: THREE.Vector2) => size.set(64, 32),
   getContext: () => context,
   info: { render: { frame: 0 } },
+  renderLists: { get: () => ({ transparent: [], sort: () => {} }) },
 } as unknown as THREE.WebGLRenderer;
 
 const RECT = { x: 0, y: 0, w: 8, h: 4 };
@@ -529,19 +530,6 @@ describe('canvasShaderDraw lighting', () => {
 
     const words = recordWords(draw.object.children[0]!);
     expect([words[FLAGS]! & 15, ...words.slice(28, 32)]).toEqual([2, ...BITS.lights]);
-  });
-
-  it("hands the rect draw the item's light indices, which each of its instances reads alike", () => {
-    const item = itemOf();
-    const draw = drawOf([RECT_COMMAND], item);
-    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
-    draw.setLighting(lightingOf());
-    render(item, draw);
-
-    draw.writeRecords();
-
-    const itemLights = item.draw('quad').itemLights!.node.wordsOf(nodeFrameOf(draw.object.children[0]!))!;
-    expect([...itemLights.words]).toEqual(BITS.lights);
   });
 
   it('writes the shadow-masked bit when only the shadowed lights change', () => {

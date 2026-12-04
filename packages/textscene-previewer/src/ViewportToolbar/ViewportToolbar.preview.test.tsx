@@ -46,8 +46,11 @@ function renderWithScene(scene: Scene) {
 /** The toggles read the scene's nodes asynchronously, as `find_children` answers. */
 async function renderAnswered(body: string) {
   renderWithScene(sceneWith(body));
-  await act(async () => {});
+  await readLanded();
 }
+
+/** The scene read takes as many turns as the scene's loads, so the wait is for its answer. */
+const readLanded = () => vi.waitFor(() => expect(titleOf(sky())).not.toMatch(/Checking the scene/));
 
 const sun = () => screen.getByLabelText('Preview Sun') as HTMLInputElement;
 const sky = () => screen.getByLabelText('Preview Sky') as HTMLInputElement;
@@ -62,7 +65,7 @@ describe('preview lighting toggles', () => {
     expect(sky().disabled).toBe(true);
     expect(titleOf(sky())).toMatch(/Checking the scene/);
 
-    await act(async () => {});
+    await readLanded();
 
     expect(titleOf(sun())).toBe(SUN_YIELDED);
     expect(sky().disabled).toBe(false);

@@ -61,7 +61,7 @@ export function writeLightsOf({ words }: InstanceRecord, { lights }: CanvasItemD
 }
 
 /** `_update_transform_2d_to_mat2x3` (`renderer_canvas_render_rd.cpp:76`): the axes, then the origin. */
-export function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
+function worldOf({ a, b, c, d, tx, ty }: Transform2DColumns): number[] {
   return [a, b, c, d, tx, ty];
 }
 
@@ -71,7 +71,7 @@ export function writeBatchWorld(
   index: number,
   { a, b, c, d, tx, ty }: Transform2DColumns
 ): void {
-  const floats = (geometry.getAttribute(ATTRIBUTES[0]!) as THREE.InterleavedBufferAttribute).data;
+  const { floats } = batchRecordsOf(geometry);
   const lanes = floats.array as Float32Array;
   const offset = index * floats.stride + WORLD;
   // Lane by lane, not through `worldOf`: this runs for each shaded item each frame.
@@ -100,10 +100,7 @@ export function writeBatchRecords(
   count: number,
   write: (record: InstanceRecord, index: number) => void
 ): void {
-  const floats = (geometry.getAttribute(ATTRIBUTES[0]!) as THREE.InterleavedBufferAttribute).data;
-  const words = (
-    geometry.getAttribute(ATTRIBUTES[ATTRIBUTES.length - 1]!) as THREE.InterleavedBufferAttribute
-  ).data;
+  const { floats, words } = batchRecordsOf(geometry);
   const floatLanes = floats.stride;
   const wordLanes = RECORD_LANES - floatLanes;
   const record = instanceRecord(item);
@@ -116,16 +113,6 @@ export function writeBatchRecords(
   }
   floats.needsUpdate = true;
   words.needsUpdate = true;
-}
-
-/** The lights of a batch's first record, which every record of one item's batch holds alike. */
-export function batchLightsOf(geometry: THREE.BufferGeometry): Uint32Array | undefined {
-  const attribute = geometry.getAttribute(ATTRIBUTES[ATTRIBUTES.length - 1]!) as
-    THREE.InterleavedBufferAttribute | undefined;
-  if (!attribute?.isInterleavedBufferAttribute) return undefined;
-  const { array, stride } = attribute.data;
-  const lightsAt = LIGHTS - (RECORD_LANES - stride);
-  return (array as Uint32Array).subarray(lightsAt, lightsAt + 4);
 }
 
 /** Writes `record` as record `index`: its first `floatLanes` lanes into `floats`, the rest into `words`. */
@@ -149,6 +136,17 @@ export function modulated(color: Rgba, item: CanvasItemDraw): Rgba {
 const ATTRIBUTES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((letter) => `attrib_${letter}`);
 const RECORD_LANES = INSTANCE_BYTES / 4;
 
+/** The float and the word lanes of a batch's records, two buffers that three uploads apart. */
+export interface BatchRecords {
+  readonly floats: THREE.InterleavedBuffer;
+  readonly words: THREE.InterleavedBuffer;
+}
+
+export function batchRecordsOf(geometry: THREE.BufferGeometry): BatchRecords {
+  const bufferOf = (name: string) => (geometry.getAttribute(name) as THREE.InterleavedBufferAttribute).data;
+  return { floats: bufferOf(ATTRIBUTES[0]!), words: bufferOf(ATTRIBUTES[ATTRIBUTES.length - 1]!) };
+}
+
 /**
  * The first `floatAttributes` read floats and the rest `R32G32B32A32_UINT`, as the vertex format says.
  * @canonical The instanced geometry of a canvas batch of instance records
@@ -158,17 +156,37 @@ export function instanceBatchGeometry(
   floatAttributes: number,
   indices: readonly number[]
 ): THREE.InstancedBufferGeometry {
+  const geometry = zeroBatchGeometry(records.length, floatAttributes, indices);
+  const { floats, words } = batchRecordsOf(geometry);
+  const lanes = { floats: floats.array as Float32Array, words: words.array as Uint32Array };
+  records.forEach((record, index) => writeRecordInto(lanes, floatAttributes * 4, index, record));
+  return geometry;
+}
+
+/** A batch of `count` zero records in the layout of `like`'s. */
+export function batchGeometryLike(like: THREE.BufferGeometry, count: number): THREE.InstancedBufferGeometry {
+  const floatAttributes = batchRecordsOf(like).floats.stride / 4;
+  return zeroBatchGeometry(count, floatAttributes, Array.from(like.index!.array));
+}
+
+function zeroBatchGeometry(
+  count: number,
+  floatAttributes: number,
+  indices: readonly number[]
+): THREE.InstancedBufferGeometry {
   const floatLanes = floatAttributes * 4;
   const wordLanes = RECORD_LANES - floatLanes;
-  // Two buffers, as three uploads one GL buffer for each interleaved buffer: each byte goes up once.
-  const floats = new Float32Array(floatLanes * records.length);
-  const words = new Uint32Array(wordLanes * records.length);
-  records.forEach((record, index) => writeRecordInto({ floats, words }, floatLanes, index, record));
   const geometry = new THREE.InstancedBufferGeometry();
   geometry.setIndex([...indices]);
-  setAttributes(geometry, ATTRIBUTES.slice(0, floatAttributes), floats, floatLanes);
-  setAttributes(geometry, ATTRIBUTES.slice(floatAttributes), words, wordLanes);
-  geometry.instanceCount = records.length;
+  // Two buffers, as three uploads one GL buffer for each interleaved buffer: each byte goes up once.
+  setAttributes(
+    geometry,
+    ATTRIBUTES.slice(0, floatAttributes),
+    new Float32Array(floatLanes * count),
+    floatLanes
+  );
+  setAttributes(geometry, ATTRIBUTES.slice(floatAttributes), new Uint32Array(wordLanes * count), wordLanes);
+  geometry.instanceCount = count;
   // The template places each vertex from its record, and the geometry has no `position` to bound.
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
   return geometry;

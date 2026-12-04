@@ -31,6 +31,8 @@ const NODE_SUBCLASSES_ALLOWED: Readonly<Record<string, string>> = {
   FlatVarying:
     "generate() asks three's builder for the varying with flat interpolation, then builds as PropertyNode",
   ScreenTextureNode: 'generate() returns the build of the TSL node its setup() returns',
+  RowSlotNode:
+    "generate() indexes a row of a block of rows, `block[row].s[slot]`: three's UniformArrayNode has no struct element",
 };
 
 /** A `gl_` name is left out: the template stages read `gl_FragCoord` and the rest as input names. */
