@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { centredAabb, EMPTY_AABB } from '../../../godot/math/aabb';
+import { loaderServing } from '../../testing/servingResourceLoader';
+import { loaderSnapshots } from '../../reading/loaderSnapshots';
 import { sceneTables } from '../../reading/reading.testkit';
 import { staticSnapshot } from '../../reading/staticSnapshot.testkit';
 import { nodeReference } from '../../reading/scopedReference';
@@ -114,6 +116,81 @@ buffer = PackedFloat32Array(${colored.join(', ')})`);
     );
     expect(read.value?.drawn.usesColors).toBe(true);
     expect(read.value?.drawn.buffer).toEqual(colored);
+  });
+
+  it.each(['use_colors', 'use_custom_data'])(
+    'rechecks a missing external %s before allocating',
+    async (flag) => {
+      const path = 'res://mesh.tres';
+      const files: Record<string, string> = {};
+      const loader = loaderServing(files);
+      const source = loaderSnapshots(loader);
+      const unsubscribe = source.subscribe(() => {});
+      const scene = sceneTables(`[ext_resource type="Resource" path="${path}" id="ext"]
+[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+mesh = SubResource("box")
+${flag} = ExtResource("ext")
+instance_count = 1
+${finite}`);
+      const ref = nodeReference('SubResource("mm")', scene);
+      const read = () => {
+        const answer = source.current().read(ref, MULTI_MESH);
+        source.request();
+        return answer.value?.drawn.buffer;
+      };
+      try {
+        await vi.waitFor(() => expect(read()).toEqual(transform));
+        files[path] = '[gd_resource type="BoxMesh" format=3]\n[resource]';
+        loader.provideFile(path);
+        await vi.waitFor(() => expect(read()).toBeNull());
+        delete files[path];
+        loader.provideFile(path);
+        await vi.waitFor(() => expect(read()).toEqual(transform));
+      } finally {
+        unsubscribe();
+      }
+    }
+  );
+
+  it.each([
+    ['Array[BoxMesh]([ExtResource("ext")])', false, false],
+    ['Array[Texture2D]([ExtResource("ext")])', true, false],
+    ['Dictionary[Resource, Image]({ExtResource("ext"): ExtResource("ext")})', false, true],
+  ])('uses the importer class in %s', async (literal, compatible, afterReimport) => {
+    const path = 'res://atlas.png';
+    const sidecar = `${path}.import`;
+    const files = { [path]: '', [sidecar]: '[remap]\nimporter="texture"\ntype="CompressedTexture2D"\n' };
+    const loader = loaderServing(files);
+    const source = loaderSnapshots(loader);
+    const unsubscribe = source.subscribe(() => {});
+    const buffer = compatible ? new Float32Array([...transform, 1, 1, 1, 1]) : transform;
+    const scene = sceneTables(`[ext_resource type="Resource" path="${path}" id="ext"]
+[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+mesh = SubResource("box")
+use_colors = ${literal}
+instance_count = 1
+buffer = PackedFloat32Array(${buffer.join(', ')})`);
+    const ref = nodeReference('SubResource("mm")', scene);
+    const read = () => {
+      const answer = source.current().read(ref, MULTI_MESH);
+      source.request();
+      return answer.value?.drawn;
+    };
+    try {
+      await vi.waitFor(() => {
+        expect(read()?.usesColors).toBe(compatible);
+        expect(read()?.buffer).toEqual(buffer);
+      });
+      files[sidecar] = '[remap]\nimporter="image"\ntype="Image"\n';
+      loader.provideFile(sidecar);
+      await vi.waitFor(() => expect(read()?.usesColors).toBe(afterReimport));
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('uses a finite buffer that overwrites a non-finite buffer', () => {

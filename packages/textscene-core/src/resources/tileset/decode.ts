@@ -233,7 +233,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     }
     const slot = LAYOUT_KEYS.get(key);
     if (slot) {
-      const size = fileVector2iArgument(value) ?? tileSetVec2i(value, layout[slot], key);
+      const size = atlasSize(value, layout[slot], key);
       // The setters clamp each component independently (tile_set.cpp:4668-4707).
       const minimum = slot === 'textureRegionSize' ? 1 : 0;
       layout[slot] = { x: Math.max(minimum, size.x), y: Math.max(minimum, size.y) };
@@ -253,7 +253,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (rest === 'size_in_atlas') {
       if (!tile.occupiesSpace) continue;
       const { w, h } = tile.rect;
-      const size = tileSetVec2i(value, { x: w, y: h }, key);
+      const size = atlasSize(value, { x: w, y: h }, key);
       // The current size survives a refused move or an unchanged size sentinel (tile_set.cpp:5355-5365).
       if (size.x <= 0 || size.y <= 0 || (size.x === w && size.y === h)) continue;
       const resized = { ...tile.rect, w: size.x, h: size.y };
@@ -277,6 +277,10 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
   const textureSize = currentTextureSize();
   const hasTextureArea = !textureSize || (textureSize.x > 0 && textureSize.y > 0);
   return { layout, tiles, hasTextureArea };
+}
+
+function atlasSize(value: string, fallback: Vector2, key: string): Vector2 {
+  return fileVector2iArgument(value) ?? tileSetVec2i(value, fallback, key);
 }
 
 type TileBuckets = Map<string, Set<WrittenTile>>;

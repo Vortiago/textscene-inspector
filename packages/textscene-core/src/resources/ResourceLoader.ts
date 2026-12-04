@@ -26,7 +26,7 @@ import { resourceFailingReads, sceneFailingReads } from './loadFailure/fileReads
 import { RES_SCHEME } from './resPath';
 import { existsInListing, folderOf, listsImportSidecar } from './loadFailure/fileExists';
 import { importSidecarPath } from '../godot/project/resourceFormats';
-import { parseImportFile } from '../parser/importParser';
+import { readImportSidecar } from './processors/readImportSidecar';
 import { UnparsedTextError } from '../parser/unparsedTextError';
 import { foldersAbove, type DirectoryListing } from './directoryListing';
 import { runProvideFileSequence } from './provideFileSequence';
@@ -173,16 +173,18 @@ export class ResourceLoader {
         const listing = await this.currentListing(dependent, folderOf(file));
         return listing === null ? this.isPresent(file) : existsInListing(file, listing);
       },
-      isImportFailed: async (file) => {
+      importFile: async (file) => {
         if (
           file.startsWith(RES_SCHEME) &&
           !listsImportSidecar(file, await this.currentListing(dependent, folderOf(file)))
         )
-          return false;
-        const sidecar = importSidecarPath(file);
-        this.dependencies.record(dependent, sidecar);
-        const text = await this._fileEventBus?.tryLoad(sidecar, 'ImportSidecar');
-        return typeof text === 'string' && parseImportFile(text)?.isValid === false;
+          return null;
+        return readImportSidecar({
+          assetPath: file,
+          dependent,
+          fileEventBus: this._fileEventBus ?? undefined,
+          dependencies: this.dependencies,
+        });
       },
     };
   }

@@ -12,12 +12,15 @@ import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
 import type { LoadOutcome } from '../loadFailure/loadOutcome';
+import { fileExtension } from '../fileExtension';
 import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
 import type { CachedFile } from '../useLoadedFiles';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { holdsResource } from '../../godot/scene/resourceLiteral';
 import { stringLiteral } from '../../godot/string/string';
 import { fileBoolArgument } from '../../godot/variant/variantParser';
+import { nativeResourceClass } from '../../godot/project/nativeResourceClass';
+import type { ResourceReference } from '../../godot/variant/variantValue';
 import type { VariantReading } from '../../godot/variant/strToVar';
 import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
@@ -55,8 +58,7 @@ interface Located {
 /** A read a decode made, with the answer it got: a nested resource, or a processor's value for the holder. */
 type FollowedRead =
   | { readonly kind: ResourceKind<unknown>; readonly ref: string | undefined; readonly answer: Read<unknown> }
-  | { readonly resourceRef: string; readonly answer: Read<true> }
-  | { readonly resourceClassRef: string; readonly answer: Read<string> }
+  | { readonly resourceRef: string; readonly answer: Read<ResourceReference> }
   | { readonly fileKind: FileKind<object>; readonly address: string; readonly answer: Read<unknown> };
 
 interface Decoded {
@@ -136,7 +138,11 @@ export interface FileSource extends CacheSource<ParsedResource> {
    * The value the processor of `fileKind` built for `address`, undefined while it loads and null once
    * it failed. A source with no processors answers each one failed.
    */
-  readonly loaded?: (fileKind: FileKind<object>, address: string) => CachedFile<object>;
+  readonly loaded?: (
+    fileKind: FileKind<object>,
+    address: string,
+    settlement?: 'required'
+  ) => CachedFile<object>;
   /** Hears each `file::id` address a read found in a loaded file: the file, or null when it declares no such id. */
   readonly onAddress?: (address: string, file: ParsedResource | null) => void;
 }
@@ -178,8 +184,13 @@ function readAt<T>(
 /** One answer object for each value, so an unchanged value keeps the identity of its answer. */
 const loadedAnswerOf = perObject((value: object): Read<object> => ({ status: 'loaded', value }));
 
-function loadedAt<U extends object>(files: FileSource, fileKind: FileKind<U>, address: string): Read<U> {
-  const value = files.loaded ? files.loaded(fileKind as FileKind<object>, address) : null;
+function loadedAt<U extends object>(
+  files: FileSource,
+  fileKind: FileKind<U>,
+  address: string,
+  settlement?: 'required'
+): Read<U> {
+  const value = files.loaded ? files.loaded(fileKind as FileKind<object>, address, settlement) : null;
   if (value === undefined) return PENDING;
   if (value === null) return UNAVAILABLE['missing-file'];
   // The source answers from the cache of `fileKind`, which holds a U.
@@ -233,17 +244,23 @@ function locate(
   };
 }
 
-const PRESENT: Read<true> = { status: 'loaded', value: true };
-
-function presenceOf(found: Located | Read<never>): Read<true> {
-  return 'held' in found ? PRESENT : found;
-}
-
-function resourceClassAt(files: FileSource, ref: ScopedReference): Read<string> {
+function variantResourceAt(
+  files: FileSource,
+  ref: ScopedReference,
+  previous?: Read<ResourceReference>
+): Read<ResourceReference> {
   const found = locate(files, ref);
   if (!('held' in found)) return found;
-  const { type } = found.held;
-  return type === IMPORTED_FILE ? NONE : { status: 'loaded', value: type };
+  const path = found.key;
+  let className = found.held.type;
+  if (className === IMPORTED_FILE) {
+    const outcome = loadedAt(files, LOAD_OUTCOMES, resourceFilePath(path), 'required');
+    if (outcome.status !== 'loaded') return outcome;
+    if (outcome.value.isFailed) return UNAVAILABLE['missing-file'];
+    className = outcome.value.resourceType ?? nativeResourceClass(fileExtension(path)) ?? 'Resource';
+  }
+  if (previous?.value?.path === path && previous.value.className === className) return previous;
+  return { status: 'loaded', value: { path, className } };
 }
 
 /** An outcome still to load, and a source with none, loads. */
@@ -332,19 +349,10 @@ function decoded<T>(
   const variantReading: VariantReading = {
     resourceOf(kind, id) {
       const ref = `${kind}(${stringLiteral(id)})`;
-      const reference = nestedReference(located, ref);
-      const found = locate(files, reference, true);
-      reads.push({ resourceRef: ref, answer: presenceOf(found) });
-      if (!('held' in found)) return null;
-      return {
-        path: found.key,
-        get className() {
-          const answer = resourceClassAt(files, reference);
-          reads.push({ resourceClassRef: ref, answer });
-          if (answer.status === 'pending') isWaiting = true;
-          return answer.value ?? undefined;
-        },
-      };
+      const answer = variantResourceAt(files, nestedReference(located, ref));
+      reads.push({ resourceRef: ref, answer });
+      if (answer.status === 'pending') isWaiting = true;
+      return answer.value;
     },
   };
   const follow: Follow = {
@@ -438,10 +446,6 @@ function readAgain(
 ): Read<unknown> {
   if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address);
   if ('resourceRef' in read)
-    return presenceOf(locate(files, nestedReference(located, read.resourceRef), true));
-  if ('resourceClassRef' in read) {
-    const answer = resourceClassAt(files, nestedReference(located, read.resourceClassRef));
-    return answer.status === read.answer.status && answer.value === read.answer.value ? read.answer : answer;
-  }
+    return variantResourceAt(files, nestedReference(located, read.resourceRef), read.answer);
   return readAt(files, nestedReference(located, read.ref), read.kind, stack);
 }

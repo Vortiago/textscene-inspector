@@ -9,7 +9,7 @@ function factsOver(
   return {
     failingReads: async (path) => textFiles[path] ?? 'unread',
     exists: async (path) => path in textFiles || otherFiles.includes(path),
-    isImportFailed: async () => false,
+    importFile: async () => null,
   };
 }
 
@@ -46,7 +46,7 @@ describe('loadOutcome', () => {
     const facts: LoadFacts = {
       failingReads: async (path) => (path === 'res://main.tscn' ? ['res://broken.tres'] : 'unparsed'),
       exists: async () => true,
-      isImportFailed: async () => false,
+      importFile: async () => null,
     };
 
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({
@@ -59,7 +59,8 @@ describe('loadOutcome', () => {
   it('fails a text file that reads an image whose import failed', async () => {
     const facts: LoadFacts = {
       ...factsOver({ 'res://main.tscn': ['res://corrupt.png'] }, ['res://corrupt.png']),
-      isImportFailed: async (path) => path === 'res://corrupt.png',
+      importFile: async (path) =>
+        path === 'res://corrupt.png' ? { isValid: false, resourceType: null } : null,
     };
 
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({
