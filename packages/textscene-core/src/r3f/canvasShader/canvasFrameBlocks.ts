@@ -52,7 +52,7 @@ class WrittenBlock implements CanvasData {
   lights: CanvasLightsFrame | null = null;
   /** Kept across renders, so its words keep their buffer. */
   private packed: TemplateBlock | null = null;
-  /** Written only by `wordsIn`, once a render: every draw of the render binds them unchanged. */
+  /** Written by `wordsIn` once a render, cleared by `claim`: each draw of the render binds the same words. */
   private packedFor = Number.NaN;
   private words: BlockWords | null = null;
 

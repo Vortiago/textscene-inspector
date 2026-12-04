@@ -19,6 +19,8 @@ const TEXTURES: Readonly<Record<TextureKind, () => Texture>> = {
 function rendering(): NodeFrame {
   const frame = new NodeFrame();
   frame.renderer = {} as never;
+  // Past the zero a node's update map starts at (`NodeFrame.js:136`), so the first update runs.
+  frame.frameId = 1;
   return frame;
 }
 
