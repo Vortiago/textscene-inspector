@@ -18,12 +18,13 @@ import {
   stringToInt,
 } from '../string/string.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
-import { slotInt } from './intSlots.js';
+import { slotInt, storedVector2i } from './intSlots.js';
 import { Tokens } from './tokens.js';
-import { readVariant } from './strToVar.js';
+import { readVariant, type VariantReading } from './strToVar.js';
 import { castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
+import type { Vector2 } from '../math/vector.js';
 
 const WS = '\\s*';
 
@@ -193,13 +194,24 @@ export function fileFloatArgument(raw: string | undefined): number | undefined {
 }
 
 /** @canonical The BOOL argument a file's Variant passes to a setter (variant_op.cpp:1114-1122). */
-export function fileBoolArgument(raw: string): boolean {
+export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_READING): boolean {
   const scalar = boolSlotValue(raw);
   if (scalar !== undefined) return scalar;
-  const parsed = readVariant(raw, SECTION_READING);
+  const parsed = readVariant(raw, reading);
   if ('error' in parsed) return false;
   const converted = castVariant(parsed.value, VARIANT_TYPE.BOOL);
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
+}
+
+/** @canonical The Vector2i argument a file's Variant passes to a setter (variant.cpp:1769-1785). */
+export function fileVector2iArgument(raw: string): Vector2 | undefined {
+  const stored = storedVector2i(raw);
+  if (typeof stored !== 'string') return stored;
+  if (stored === 'unstorable') return undefined;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  const converted = castVariant(parsed.value, VARIANT_TYPE.VECTOR2I);
+  if (converted.type === VARIANT_TYPE.VECTOR2I) return { x: converted.value[0]!, y: converted.value[1]! };
 }
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */

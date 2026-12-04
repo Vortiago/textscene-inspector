@@ -230,6 +230,27 @@ sources/0 = SubResource("atlas")`;
     expect(source?.tiles.has('4:0')).toBe(true);
   });
 
+  it('casts Nil atlas layout arguments to zero before checking tile placement', () => {
+    const scene = `[sub_resource type="GradientTexture2D" id="texture"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("texture")
+texture_region_size = Vector2i(8, 8)
+margins = Vector2i(16, 16)
+margins = null
+separation = Vector2i(2, 2)
+separation = null
+7:7/size_in_atlas = Vector2i(1, 1)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    const source = model.sources.get(0);
+    expect(source?.margins).toEqual({ x: 0, y: 0 });
+    expect(source?.separation).toEqual({ x: 0, y: 0 });
+    expect(source?.tiles.has('7:7')).toBe(true);
+  });
+
   it('keeps the origin tile when a resize names a negative coordinate on an imported atlas', () => {
     const scene = `[ext_resource type="Texture2D" path="res://atlas.png" id="texture"]
 [sub_resource type="TileSetAtlasSource" id="atlas"]
@@ -357,5 +378,26 @@ scenes/01/display_placeholder = "on"
 sources/0 = SubResource("source")`;
     const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
     expect(sceneSummary(model)?.displayPlaceholder).toBe(true);
+  });
+
+  it('checks a resource-valued scene flag again when its declaration changes', () => {
+    const snapshots = loaderSnapshots(loaderServing());
+    const read = (flagResource: string) => {
+      snapshots.restart();
+      const tables = sceneTables(`${flagResource}
+[sub_resource type="TileSetScenesCollectionSource" id="source"]
+scenes/1/display_placeholder = SubResource("flag")
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("source")`);
+      return loaded(snapshots.current().read(nodeReference('SubResource("ts")', tables), TILE_SET));
+    };
+
+    const declaration = '[sub_resource type="Resource" id="flag"]';
+    const before = read(declaration);
+    expect(sceneSummary(before)?.displayPlaceholder).toBe(true);
+    expect(read(declaration)).toBe(before);
+    const after = read('');
+    expect(sceneSummary(after)?.displayPlaceholder).toBe(false);
+    expect(read('')).toBe(after);
   });
 });

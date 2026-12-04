@@ -64,6 +64,16 @@ ${writes.join('\n')}`);
     expect(read.value?.drawn.buffer).toEqual(transform);
   });
 
+  it('locks the color layout cast from a declared resource before allocation', () => {
+    const buffer = `buffer = PackedFloat32Array(${[...transform, 0.5, 0.25, 0.125, 1].join(', ')})`;
+    const read = readWrites(
+      ['use_colors = true', buffer],
+      'transform_format = 1\nuse_colors = SubResource("box")'
+    );
+    expect(read.value?.drawn.usesColors).toBe(true);
+    expect(read.value?.drawn.buffer?.subarray(12)).toEqual(new Float32Array([0.5, 0.25, 0.125, 1]));
+  });
+
   it('uses a finite buffer that overwrites a non-finite buffer', () => {
     const read = readWrites([nonFinite, finite]);
     expect(read.value?.drawn.buffer).toEqual(transform);

@@ -16,6 +16,7 @@ import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
 import type { CachedFile } from '../useLoadedFiles';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { holdsResource } from '../../godot/scene/resourceLiteral';
+import { stringLiteral } from '../../godot/string/string';
 import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
@@ -52,6 +53,7 @@ interface Located {
 /** A read a decode made, with the answer it got: a nested resource, or a processor's value for the holder. */
 type FollowedRead =
   | { readonly kind: ResourceKind<unknown>; readonly ref: string | undefined; readonly answer: Read<unknown> }
+  | { readonly resourceRef: string; readonly answer: Read<true> }
   | { readonly fileKind: FileKind<object>; readonly address: string; readonly answer: Read<unknown> };
 
 interface Decoded {
@@ -152,7 +154,7 @@ const NOTHING_LOADED: FileSource = { getCached: () => undefined, loaded: () => u
  * resource of another class, as Godot refuses the property. A file still to load can name one.
  */
 export function mayName(reference: ScopedReference, kind: ResourceKind<unknown>): boolean {
-  const found = locate(NOTHING_LOADED, reference, kind);
+  const found = locate(NOTHING_LOADED, reference, kind.readsFilesWhole);
   if (!('held' in found)) return found.status === 'pending';
   return kind.accepts(found.held.type);
 }
@@ -163,7 +165,7 @@ function readAt<T>(
   kind: ResourceKind<T>,
   stack: readonly string[]
 ): Read<T> {
-  const found = locate(files, reference, kind);
+  const found = locate(files, reference, kind.readsFilesWhole);
   if (!('held' in found)) return found;
   if (!kind.accepts(found.held.type)) return UNAVAILABLE['wrong-type'];
   if (stack.includes(found.key)) return UNAVAILABLE.cycle;
@@ -184,7 +186,7 @@ function loadedAt<U extends object>(files: FileSource, fileKind: FileKind<U>, ad
 function locate(
   files: FileSource,
   reference: ScopedReference,
-  kind: ResourceKind<unknown>
+  readsFilesWhole = false
 ): Located | Read<never> {
   const { ref, resources } = reference;
   if (!holdsResource(ref)) return NONE;
@@ -209,7 +211,7 @@ function locate(
     : resolveExtResourcePath(ref, resources.externalResources);
   const filePath = path && resourceFilePath(path);
   if (!path || !filePath) return UNAVAILABLE['wrong-type'];
-  if (kind.readsFilesWhole) return heldWhole(path, ext?.type ?? IMPORTED_FILE, reference);
+  if (readsFilesWhole) return heldWhole(path, ext?.type ?? IMPORTED_FILE, reference);
   // The module reads no file it does not parse: an image is held with no properties, for its reader to load.
   if (!loadsAsParsedResource(filePath)) return heldWhole(path, IMPORTED_FILE, reference);
   const file = files.getCached(filePath);
@@ -226,6 +228,12 @@ function locate(
     resources: section.resources,
     origin: filePath,
   };
+}
+
+const PRESENT: Read<true> = { status: 'loaded', value: true };
+
+function presenceOf(found: Located | Read<never>): Read<true> {
+  return 'held' in found ? PRESENT : found;
 }
 
 /** An outcome still to load, and a source with none, loads. */
@@ -312,6 +320,15 @@ function decoded<T>(
   let handsOnReference = false;
   let isWaiting = false;
   const follow: Follow = {
+    variantReading: {
+      resourceOf(kind, id) {
+        const ref = `${kind}(${stringLiteral(id)})`;
+        const found = locate(files, nestedReference(located, ref), true);
+        const answer = presenceOf(found);
+        reads.push({ resourceRef: ref, answer });
+        return 'held' in found ? { path: found.key } : null;
+      },
+    },
     read(innerKind, ref) {
       const answer = follow.readWithoutWaiting(innerKind, ref);
       if (answer.status === 'pending') isWaiting = true;
@@ -398,5 +415,7 @@ function readAgain(
   stack: readonly string[]
 ): Read<unknown> {
   if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address);
+  if ('resourceRef' in read)
+    return presenceOf(locate(files, nestedReference(located, read.resourceRef), true));
   return readAt(files, nestedReference(located, read.ref), read.kind, stack);
 }

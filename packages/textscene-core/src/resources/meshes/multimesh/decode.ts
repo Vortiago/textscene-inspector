@@ -11,7 +11,7 @@ import { fileBoolArgument, fileInt32Argument } from '../../../godot/variant/vari
 import { heldResource } from '../../../godot/scene/resourceLiteral.js';
 import { MultiMeshTransformFormat } from '../../../godot/scene/multiMesh.js';
 import type { Aabb } from '../../../godot/math/aabb.js';
-import { readVariant } from '../../../godot/variant/strToVar.js';
+import { readVariant, type VariantReading } from '../../../godot/variant/strToVar.js';
 import { SECTION_READING } from '../../../godot/variant/tagReader.js';
 import { castVariant } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
@@ -43,7 +43,10 @@ class MultiMeshState {
   isBoxDirty = false;
   boundedTransforms = new Float32Array(0);
 
-  constructor(private readonly keyOfMesh: (ref: string) => string) {}
+  constructor(
+    private readonly keyOfMesh: (ref: string) => string,
+    readonly variantReading: VariantReading
+  ) {}
 
   /** `multimesh_instance_set_color` and its custom data twin read these offsets (`mesh_storage.cpp:1976-2020`). */
   get layout(): InstanceLayout {
@@ -135,10 +138,10 @@ const SETTERS: Readonly<Record<string, Setter>> = {
     if (state.instances === 0) state.format = fileInt32Argument(value) ?? state.format;
   },
   use_colors(state, value) {
-    if (state.instances === 0) state.usesColors = fileBoolArgument(value);
+    if (state.instances === 0) state.usesColors = fileBoolArgument(value, state.variantReading);
   },
   use_custom_data(state, value) {
-    if (state.instances === 0) state.usesCustomData = fileBoolArgument(value);
+    if (state.instances === 0) state.usesCustomData = fileBoolArgument(value, state.variantReading);
   },
   custom_aabb(state, value) {
     state.customAabb = parseNonEmptyAabb(value, 'MultiMesh.custom_aabb');
@@ -255,9 +258,10 @@ function setPerInstanceVec4(state: MultiMeshState, value: string, offset: number
  */
 export function decodeMultiMesh(
   properties: Readonly<Record<string, string>>,
-  meshKey: (ref: string) => string = (ref) => ref
+  meshKey: (ref: string) => string = (ref) => ref,
+  variantReading: VariantReading = SECTION_READING
 ): MultiMeshData {
-  const state = new MultiMeshState(meshKey);
+  const state = new MultiMeshState(meshKey, variantReading);
   for (const [key, value] of propertyWrites(properties)) {
     if (Object.hasOwn(SETTERS, key)) SETTERS[key]!(state, value);
   }

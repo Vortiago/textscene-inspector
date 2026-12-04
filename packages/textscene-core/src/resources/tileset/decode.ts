@@ -8,7 +8,12 @@ import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { slotInt } from '../../godot/variant/intSlots.js';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
-import { fileBoolArgument, fileInt32Argument } from '../../godot/variant/variantParser.js';
+import {
+  fileBoolArgument,
+  fileInt32Argument,
+  fileVector2iArgument,
+} from '../../godot/variant/variantParser.js';
+import type { VariantReading } from '../../godot/variant/strToVar.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { intOr, vec2iOr } from '../../parser/valueParsers';
 import { propertyWrites } from '../../parser/overridePropertyWrites.js';
@@ -99,7 +104,7 @@ export function decodeAtlasSource(
     ...layout,
     // On unless the file says `false` (`tile_set.h:673`).
     usesTexturePadding: boolSlotValue(properties.use_texture_padding) !== false,
-    tiles: resolveTiles(tiles, tileMaterialResolver(follow), hasTextureArea),
+    tiles: resolveTiles(tiles, follow, hasTextureArea),
   };
 }
 
@@ -155,15 +160,16 @@ interface WrittenTile {
 
 function resolveTiles(
   writtenTiles: ReadonlyMap<string, WrittenTile>,
-  tileMaterial: TileMaterialResolver,
+  follow: Follow,
   hasTextureArea: boolean
 ): Map<string, AtlasTileModel> {
   const tiles = new Map<string, AtlasTileModel>();
+  const tileMaterial = tileMaterialResolver(follow);
   for (const [coords, written] of writtenTiles) {
     if (!hasTextureArea && !written.occupiesSpace) continue;
     const alternatives = new Map<number, AlternativeTileModel>();
     for (const [altId, data] of written.alternatives) {
-      alternatives.set(altId, decodeTileData(data, altId, tileMaterial));
+      alternatives.set(altId, decodeTileData(data, altId, tileMaterial, follow.variantReading));
     }
     tiles.set(coords, {
       sizeInAtlas: { x: written.rect.w, y: written.rect.h },
@@ -230,7 +236,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     }
     const slot = LAYOUT_KEYS.get(key);
     if (slot) {
-      const size = tileSetVec2i(value, layout[slot], key);
+      const size = fileVector2iArgument(value) ?? tileSetVec2i(value, layout[slot], key);
       // The setters clamp each component independently (tile_set.cpp:4668-4707).
       const minimum = slot === 'textureRegionSize' ? 1 : 0;
       layout[slot] = { x: Math.max(minimum, size.x), y: Math.max(minimum, size.y) };
@@ -351,7 +357,8 @@ function* bucketsIn(bounds: Rect2, buckets: TileBuckets): Iterable<Set<WrittenTi
 function decodeTileData(
   data: ReadonlyMap<string, WrittenProperty>,
   altId: number,
-  tileMaterial: TileMaterialResolver
+  tileMaterial: TileMaterialResolver,
+  variantReading: VariantReading
 ): AlternativeTileModel {
   const defaults = defaultTileData();
   const read = <T>(leaf: string, fallback: T, decode: (written: WrittenProperty) => T): T => {
@@ -360,7 +367,8 @@ function decodeTileData(
   };
   // Only an alternative tile allows a transform (tile_set.cpp:4807): the base tile's setters
   // refuse one (:6192, :6201, :6211).
-  const transform = (leaf: string) => altId > 0 && read(leaf, false, ({ value }) => fileBoolArgument(value));
+  const transform = (leaf: string) =>
+    altId > 0 && read(leaf, false, ({ value }) => fileBoolArgument(value, variantReading));
   return {
     flipH: transform('flip_h'),
     flipV: transform('flip_v'),
