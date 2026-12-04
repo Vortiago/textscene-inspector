@@ -110,10 +110,12 @@ export function spatialSurfaceOf(
   try {
     beforeEachDraw(spatial, (drawn) => {
       prepareDrawnSurface(drawn.object);
-      const scene = sceneOf(gl, drawn, roughnessLimiter);
+      const isSurfaceDraw = drawn.material === spatial.material;
+      const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
+      const scene = sceneOf(gl, drawn, roughnessLimiter, drawsColour);
       writeSpatialBindings(spatial, scene);
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
-      if (drawn.material !== spatial.material) return;
+      if (!isSurfaceDraw) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
       usesLightmap = scene.drawsLightmap === true;
       ({ screenSpaceEffects } = scene);
@@ -152,7 +154,8 @@ const targetSize = new THREE.Vector2();
 function sceneOf(
   gl: THREE.WebGLRenderer,
   { camera, scene, renderId, material }: SpatialDraw,
-  roughnessLimiter: RoughnessLimiter
+  roughnessLimiter: RoughnessLimiter,
+  drawsColour: boolean
 ): SpatialScene {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
@@ -188,6 +191,7 @@ function sceneOf(
     lightmapCaptures: lightmaps.captures.words,
     drawsLightmap: drawnGi !== null,
     ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
+    drawsColour,
   };
 }
 

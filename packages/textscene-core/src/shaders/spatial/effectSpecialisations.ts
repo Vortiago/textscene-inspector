@@ -4,7 +4,7 @@ import { screenSpaceFlags } from './screenSpaceEffects.js';
 
 const DATA = 'implementation_data_block.data';
 
-/** Members a frame holds, folded so a program reads only the effects its render shows: no SSIL or volumetric fog. */
+/** Members folded so a program reads only the effects its render shows: no SSIL or volumetric fog. */
 export const EFFECT_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: `${DATA}.ss_effects_flags`,

@@ -65,8 +65,8 @@ export function buildCluster(
   boxes: readonly ClusterBox[],
   maxElements = MAX_CLUSTERED_ELEMENTS_DEFAULT
 ): Cluster {
-  const width = Math.floor((view.width - 1) / CLUSTER_SIZE) + 1;
-  const height = Math.floor((view.height - 1) / CLUSTER_SIZE) + 1;
+  const width = tilesAcross(view.width);
+  const height = tilesAcross(view.height);
   const maxElementsDiv32 = maxElements / 32;
   const tileWords = maxElementsDiv32 + Z_SLICES;
   const cluster: Cluster = {
@@ -88,6 +88,11 @@ export function buildCluster(
     if (extent) mark(cluster, box.type, index, extent);
   }
   return cluster;
+}
+
+/** `division_round_up(pixels, cluster_size)` (`cluster_builder_rd.cpp:338-339`). */
+export function tilesAcross(pixels: number): number {
+  return Math.floor((pixels - 1) / CLUSTER_SIZE) + 1;
 }
 
 /** `adjust_perspective_znear(0.0001)` (`cluster_builder_rd.cpp:470`). */

@@ -5,16 +5,10 @@
  */
 
 import * as THREE from 'three';
-import { basisOrthonormalized } from '../../godot/math/basis.js';
+import { basisOfMatrix4, basisOrthonormalized } from '../../godot/math/basis.js';
 import { sRGBToLinearRGB } from '../../utils/colorSpace.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';
-import {
-  decalExtents,
-  DecalOrder,
-  hasDrawnMap,
-  type DecalLook,
-  type DecalSource,
-} from '../../shaders/spatial/decals.js';
+import { DecalOrder, hasDrawnMap, viewToDecalBox, type DecalSource } from '../../shaders/spatial/decals.js';
 import { RowBuffer } from '../rowTexture/packedRows.js';
 import { DECAL_MAPS, DECAL_TEXEL, RECT_TEXEL, type DecalMap } from './decalRowLayout.js';
 import {
@@ -25,20 +19,9 @@ import {
   setTexel,
 } from '../sceneRows/sceneRowTexels.js';
 
-export type { DecalLook };
-export { MAX_DECALS } from '../../shaders/spatial/decals.js';
-
-/** What the shader reads of one decal. */
-export type DrawnDecal = DecalSource;
-
-/** The box `[0, 1]` in x and z and `[-1, 1]` in y, as `uv_xform` maps it (`texture_storage.cpp:3319-3321`). */
-const UV_TRANSFORM = new THREE.Matrix4().set(2, 0, 0, -1, 0, 1, 0, 0, 0, 0, 2, -1, 0, 0, 0, 1);
-
 /** Scratch for one `decalTexels`, overwritten by each. */
 const viewInverse = new THREE.Matrix4();
 const toDecal = new THREE.Matrix4();
-const boxScale = new THREE.Matrix4();
-const extents = new THREE.Vector3();
 const normal = new THREE.Vector3();
 /** The atlas rectangle of each map of the decal being packed, set by `readRects`. */
 const rects: Record<DecalMap, AtlasRect | null> = { albedo: null, normal: null, orm: null, emission: null };
@@ -48,14 +31,14 @@ const rects: Record<DecalMap, AtlasRect | null> = { albedo: null, normal: null, 
  * halves, as a float holds 24 bits exactly.
  */
 export class DecalRows extends RowBuffer {
-  private readonly order = new DecalOrder<DrawnDecal>();
+  private readonly order = new DecalOrder<DecalSource>();
 
   constructor() {
     super(SCENE_ROW_TEXELS * 4);
   }
 
   /** A decal with no albedo or emission texture draws nothing in Godot, so it gets no row. */
-  pack(decals: readonly DrawnDecal[], cameraWorld: THREE.Matrix4): boolean {
+  pack(decals: readonly DecalSource[], cameraWorld: THREE.Matrix4): boolean {
     this.begin();
     viewInverse.copy(cameraWorld).invert();
     this.order.sort(decals, cameraWorld);
@@ -69,7 +52,7 @@ export class DecalRows extends RowBuffer {
   }
 }
 
-function readRects(decal: DrawnDecal): void {
+function readRects(decal: DecalSource): void {
   for (const map of DECAL_MAPS) rects[map] = decal.mapRect(map);
 }
 
@@ -77,9 +60,9 @@ function readRects(decal: DrawnDecal): void {
 const row = new Float32Array(SCENE_ROW_TEXELS * 4);
 
 /** Packs `decal` and its `rects` into the row. `fade` is the distance fade, which scales the alpha and the emission energy. */
-function decalTexels(decal: DrawnDecal, fade: number): Float32Array {
+function decalTexels(decal: DecalSource, fade: number): Float32Array {
   const { look } = decal;
-  setMatrixRows(row, DECAL_TEXEL.toDecal, toDecalMatrix(decal).elements);
+  setMatrixRows(row, DECAL_TEXEL.toDecal, viewToDecalBox(decal, viewInverse, toDecal).elements);
   const up = normal.setFromMatrixColumn(decal.matrixWorld, 1).normalize().transformDirection(viewInverse);
   setTexel(row, DECAL_TEXEL.up, up.x, up.y, up.z, look.normal_fade);
   for (const map of DECAL_MAPS) setRect(map, rects[map]);
@@ -110,21 +93,14 @@ function setRect(map: DecalMap, rect: AtlasRect | null): void {
  * The scale drops, so the decal's normal map tilts the normal and does not stretch it. Godot computes
  * it only for a decal with a normal map (`texture_storage.cpp:3430-3437`), and the rest keep zero.
  */
-function setNormalBasis({ matrixWorld }: DrawnDecal): void {
+function setNormalBasis({ matrixWorld }: DecalSource): void {
   if (rects.normal === null) {
     for (let i = 0; i < 3; i++) setTexel(row, DECAL_TEXEL.normalBasis + i, 0, 0, 0, 0);
     return;
   }
-  const e = matrixWorld.elements;
-  const basis = basisOrthonormalized([e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!]);
+  const basis = basisOrthonormalized(basisOfMatrix4(matrixWorld));
   for (let i = 0; i < 3; i++) {
     const column = normal.set(basis[i]!, basis[i + 3]!, basis[i + 6]!).transformDirection(viewInverse);
     setTexel(row, DECAL_TEXEL.normalBasis + i, column.x, column.y, column.z, 0);
   }
-}
-
-/** The view-space point to box coordinate matrix (`texture_storage.cpp:3367-3372`). */
-function toDecalMatrix({ matrixWorld, look }: DrawnDecal): THREE.Matrix4 {
-  boxScale.makeScale(...decalExtents(look, extents).toArray());
-  return toDecal.copy(viewInverse).multiply(matrixWorld).multiply(boxScale).multiply(UV_TRANSFORM).invert();
 }

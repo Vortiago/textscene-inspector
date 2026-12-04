@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { basisOrthonormalized } from '../../godot/math/basis.js';
+import { basisOfMatrix4, basisOrthonormalized } from '../../godot/math/basis.js';
 import { distanceFade } from '../../godot/rendering/distanceFade.js';
 import { srgbToLinear } from '../../godot/math/color.js';
 import type { Rgba } from '../../godot/math/math.js';
@@ -24,7 +24,7 @@ export interface DecalLook {
   readonly sorting_offset: number;
 }
 
-/** A texture's place in the decal atlas, in fractions of the atlas. */
+/** A texture's place in the decal atlas, in fractions of the atlas: an `AtlasRect`. */
 export interface DecalRect {
   readonly x: number;
   readonly y: number;
@@ -150,8 +150,18 @@ export class DecalBuffer {
   }
 }
 
-/** Box coordinates from the view space `uv_xform` maps to (`texture_storage.cpp:3319-3321`). */
+/** The box `[0, 1]` in x and z and `[-1, 1]` in y, as `uv_xform` maps it (`texture_storage.cpp:3319`). */
 const UV_TRANSFORM = new THREE.Matrix4().set(2, 0, 0, -1, 0, 1, 0, 0, 0, 0, 2, -1, 0, 0, 0, 1);
+
+/** The view-space point to box coordinate matrix (`texture_storage.cpp:3367-3372`), into `target`. */
+export function viewToDecalBox(
+  { matrixWorld, look }: DecalSource,
+  viewInverse: THREE.Matrix4,
+  target: THREE.Matrix4
+): THREE.Matrix4 {
+  boxScale.makeScale(...decalExtents(look, extents).toArray());
+  return target.copy(viewInverse).multiply(matrixWorld).multiply(boxScale).multiply(UV_TRANSFORM).invert();
+}
 
 /** Scratch for one `writeDecal`, overwritten by the next. */
 const slotWords = new Uint32Array(DECAL_WORDS);
@@ -166,9 +176,7 @@ const column = new THREE.Vector3();
 function writeDecal(decal: DecalSource, fade: number): void {
   const { look, matrixWorld } = decal;
   slotWords.fill(0);
-  boxScale.makeScale(...decalExtents(look, extents).toArray());
-  toDecal.copy(viewInverse).multiply(matrixWorld).multiply(boxScale).multiply(UV_TRANSFORM).invert();
-  slotFloats.set(toDecal.elements, 0);
+  slotFloats.set(viewToDecalBox(decal, viewInverse, toDecal).elements, 0);
   slotFloats[19] = look.albedo_mix;
   for (const map of DECAL_MAPS) writeRect(RECT_WORD[map], decal.mapRect(map));
   const { r, g, b, a } = look.modulate;
@@ -190,8 +198,7 @@ function writeRect(at: number, rect: DecalRect | null): void {
 
 /** `normal_xform`: the view basis times the orthonormalised decal basis, as columns (`:3430-3437`). */
 function writeNormalBasis(matrixWorld: THREE.Matrix4): void {
-  const e = matrixWorld.elements;
-  const basis = basisOrthonormalized([e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!]);
+  const basis = basisOrthonormalized(basisOfMatrix4(matrixWorld));
   for (let index = 0; index < 3; index++)
     column
       .set(basis[index]!, basis[index + 3]!, basis[index + 6]!)

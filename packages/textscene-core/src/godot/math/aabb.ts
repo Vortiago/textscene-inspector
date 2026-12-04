@@ -139,3 +139,10 @@ export function aabbOfPoints(points: ArrayLike<number>): Aabb {
     size: { x: max[0]! - min[0]!, y: max[1]! - min[1]!, z: max[2]! - min[2]! },
   };
 }
+
+/** `AABB::has_point` (`aabb.h:328-354`): each test is negated, so a NaN coordinate is inside. */
+export function aabbHasPoint({ position, size }: Aabb, point: AabbCorner): boolean {
+  return (['x', 'y', 'z'] as const).every(
+    (axis) => !(point[axis] < position[axis]) && !(point[axis] > Math.fround(position[axis] + size[axis]))
+  );
+}

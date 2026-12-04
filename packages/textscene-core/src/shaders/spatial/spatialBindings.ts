@@ -72,6 +72,8 @@ export interface SpatialScene {
   readonly drawsLightmap?: boolean;
   /** The textures of the draw's lightmap, none for a draw no lightmap lights. */
   readonly drawnLightmap?: LightmapTextures;
+  /** False for a shadow or depth draw, which reads no scene element. */
+  readonly drawsColour?: boolean;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -255,7 +257,8 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
   bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
-  bindSceneElements(spatial, frame);
+  // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
+  if (scene.drawsColour !== false) bindSceneElements(spatial, frame);
 }
 
 /** Writes the specialisation constants of a Forward+ program. */

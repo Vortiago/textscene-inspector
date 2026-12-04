@@ -49,6 +49,10 @@ export function decalAtlasLinearView(): THREE.DataTexture {
   const atlasTexture = decalAtlasTexture();
   if (linearViewVersion === atlasTexture.version) return linearView;
   const { source } = linearView;
+  // three allocates a texture's storage once, so an atlas that grows takes new storage.
+  const held = source.data as { width?: number; height?: number } | null;
+  if (held?.width !== atlasTexture.image.width || held?.height !== atlasTexture.image.height)
+    linearView.dispose();
   linearView.copy(atlasTexture);
   linearView.source = source;
   source.data = atlasTexture.image;

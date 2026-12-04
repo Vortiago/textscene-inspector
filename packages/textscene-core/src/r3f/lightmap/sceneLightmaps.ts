@@ -6,7 +6,7 @@
  */
 
 import * as THREE from 'three';
-import { EMPTY_AABB, hasSurface, type Aabb } from '../../godot/math/aabb';
+import { EMPTY_AABB, type Aabb } from '../../godot/math/aabb';
 import type { EnumValue } from '../../godot/classdb/enumNames';
 import {
   LIGHTMAP_BICUBIC_FILTER_DEFAULT,
@@ -17,13 +17,12 @@ import { resolveRelativePath } from '../../godot/string/nodePath';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
 import type { CaptureProbes } from '../../resources/lightmapgidata/captureProbes';
 import { LightmapCaptures } from './lightmapCaptures';
+import { isIndexedLightmap, worldBoundsOf } from './lightmapCull';
 import { perObject } from '@textscene/utils/perObject';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 import { MAX_LIGHTMAPS, type LightmapSource } from '../../shaders/spatial/lightmaps';
 import { compareReadyOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { observeSceneCamera } from '../sceneRenderCamera';
-import { copyAabb } from '../visibilityRange/placements';
-import { visibleInTree } from '../visibleInTree';
 
 /** One LightmapGI as the surfaces it lights read it. Its component writes every field but `isDrawn`. */
 export class LightmapInstance implements LightmapSource {
@@ -131,7 +130,7 @@ class SceneLightmaps {
       if (this.instances.size === 0) {
         this.stopObserving?.();
         this.stopObserving = null;
-        this.captures.step([], () => false, frustum, 0);
+        this.captures.clear();
       }
       this.changed();
     };
@@ -187,12 +186,9 @@ class SceneLightmaps {
   }
 }
 
-/** An instance whose bounds have no surface is never indexed (`renderer_scene_cull.cpp:1679-1681`). */
-function isCulledIn({ atlas, bounds, object }: LightmapInstance): boolean {
-  if (!atlas || !hasSurface(bounds.size) || !visibleInTree(object)) return false;
-  copyAabb(worldBounds, bounds);
-  worldBounds.applyMatrix4(object.matrixWorld);
-  return frustum.intersectsBox(worldBounds);
+function isCulledIn(instance: LightmapInstance): boolean {
+  if (!instance.atlas || !isIndexedLightmap(instance)) return false;
+  return frustum.intersectsBox(worldBoundsOf(instance, worldBounds));
 }
 
 /** The LightmapGIs of `scene`, collected with its scene. */

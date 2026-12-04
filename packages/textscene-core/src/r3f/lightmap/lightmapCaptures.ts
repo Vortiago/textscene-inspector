@@ -1,11 +1,8 @@
 import * as THREE from 'three';
-import { hasSurface } from '../../godot/math/aabb';
-import type { BasisComponents } from '../../godot/math/basis';
-import { basisOrthonormalized } from '../../godot/math/basis';
+import { basisOfMatrix4, basisOrthonormalized } from '../../godot/math/basis';
 import { captureTarget, SH_FLOATS, type CaptureTap } from '../../godot/rendering/lightmapCapture';
 import { PROBE_CAPTURE_UPDATE_SPEED_DEFAULT } from '../../godot/scene/lightmapGi';
-import { copyAabb } from '../visibilityRange/placements';
-import { visibleInTree } from '../visibleInTree';
+import { isIndexedLightmap, worldBoundsOf } from './lightmapCull';
 import type { LightmapInstance } from './sceneLightmaps';
 
 /** A GeometryInstance3D with `gi_mode` dynamic, as the cull reads it. */
@@ -65,6 +62,13 @@ export class LightmapCaptures {
     return this.indices.get(subject) ?? -1;
   }
 
+  /** Frees every instance's SH, as a scene with no LightmapGI holds none. */
+  clear(): void {
+    for (const capture of this.captures.values()) capture.clear();
+    this.indices.clear();
+    this.replaceWords(new Uint32Array(0));
+  }
+
   /** An instance a LightmapGI bakes takes no capture (renderer_scene_cull.cpp:1709, :2818, :3115-3127). */
   step(
     lightmaps: readonly LightmapInstance[],
@@ -100,9 +104,8 @@ export class LightmapCaptures {
   }
 }
 
-/** The cull indexes a visible LightmapGI whose bounds have a surface (renderer_scene_cull.cpp:1679-1681). */
-function isPairable({ bounds, object, captureProbes }: LightmapInstance): boolean {
-  return captureProbes !== null && hasSurface(bounds.size) && visibleInTree(object);
+function isPairable(lightmap: LightmapInstance): boolean {
+  return lightmap.captureProbes !== null && isIndexedLightmap(lightmap);
 }
 
 function isBakedSubject({ links }: CaptureSubject, isBaked: (path: string) => boolean): boolean {
@@ -115,25 +118,18 @@ function tapsOf(subject: CaptureSubject, lightmaps: readonly LightmapInstance[])
   subjectBox.getCenter(centre);
   const taps: CaptureTap[] = [];
   for (const lightmap of lightmaps) {
-    copyAabb(lightmapBox, lightmap.bounds);
-    lightmapBox.applyMatrix4(lightmap.object.matrixWorld);
-    if (!lightmapBox.intersectsBox(subjectBox)) continue;
+    if (!worldBoundsOf(lightmap, lightmapBox).intersectsBox(subjectBox)) continue;
     toBounds.copy(lightmap.object.matrixWorld).invert();
     local.copy(centre).applyMatrix4(toBounds);
     taps.push({
       interior: lightmap.interior,
       bounds: lightmap.bounds,
       probes: lightmap.captureProbes!,
-      rotation: rotationOf(lightmap.object.matrixWorld),
+      rotation: basisOrthonormalized(basisOfMatrix4(lightmap.object.matrixWorld)),
       point: { x: local.x, y: local.y, z: local.z },
     });
   }
   return taps;
-}
-
-/** `transform.basis.orthonormalized()`, row-major. */
-function rotationOf({ elements: e }: THREE.Matrix4): BasisComponents {
-  return basisOrthonormalized([e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!]);
 }
 
 /** `Color::lerp` of each coefficient. Whether any value moved, which a float32 fixed point ends. */

@@ -126,6 +126,8 @@ export class SceneProbes {
   private readonly stopObserving: (() => void)[];
   /** The probes a translated surface reads, written by `pack` and at each new exposure. */
   private translated: ReflectionProbes | undefined;
+  /** The render exposure `translated` holds, null for none. */
+  private translatedExposure: number | null = null;
   /** The lights whose shadows a capture without shadows hid, put back once the render ends. */
   private readonly hiddenShadows: { shadow: THREE.LightShadow; intensity: number }[] = [];
 
@@ -141,6 +143,9 @@ export class SceneProbes {
       observeSceneCamera(scene, () => this.show()),
       followSceneExposure(scene, (exposure) => {
         shownProbes[3] = exposure ?? NO_RENDER_EXPOSURE;
+        // The follower runs each render: an unchanged exposure keeps the translated probes and their rows.
+        if (exposure === this.translatedExposure) return;
+        this.translatedExposure = exposure;
         this.translate();
       }),
       // After the observers that write each light's shadow for the render.
@@ -314,12 +319,12 @@ export class SceneProbes {
       return;
     }
     const drawn = reflectionProbeOrder(this.packed.map((object) => ({ object, size: object.probe.size })));
-    const exposure = shownProbes[3]!;
+    const exposure = this.translatedExposure;
     this.translated = {
       probes: drawn.map(({ object }) => this.translatedProbe(object)),
       atlas: atlas.target.texture,
       borderSize: atlas.layout.borderSize,
-      renderExposure: exposure === NO_RENDER_EXPOSURE ? null : exposure,
+      renderExposure: exposure,
     };
   }
 

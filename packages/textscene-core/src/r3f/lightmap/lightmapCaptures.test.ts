@@ -109,4 +109,14 @@ describe('the lightmap captures of dynamic instances (renderer_scene_cull.cpp:20
 
     expect(l0Of(captures, ball)).toBe(1);
   });
+
+  it('frees every capture once the scene holds no LightmapGI', () => {
+    const captures = new LightmapCaptures();
+    const ball = subjectAt(0);
+    captures.add(ball, () => {});
+    captures.step([lightmapLit(0.5)], NO_LIGHTMAP, EVERYWHERE, 0);
+    captures.clear();
+
+    expect([captures.indexOf(ball), captures.words.length]).toEqual([-1, 0]);
+  });
 });

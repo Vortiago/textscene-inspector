@@ -1,4 +1,4 @@
-import type { Aabb } from '../math/aabb.js';
+import { aabbHasPoint, type Aabb } from '../math/aabb.js';
 import type { BasisComponents } from '../math/basis.js';
 import { basisRotateSh } from '../math/basisRotateSh.js';
 import { floatOfWord } from '../math/floatBits.js';
@@ -106,7 +106,7 @@ export function captureTarget(taps: Iterable<CaptureTap>, out: Float32Array): bo
   accumulated.fill(0);
   for (const tap of taps) {
     if (isInside && !tap.interior) continue;
-    if (!hasPoint(tap.bounds, tap.point)) continue;
+    if (!aabbHasPoint(tap.bounds, tap.point)) continue;
     tapShLight(tap.probes, tap.point, tapped);
     rotateChannels(tap.rotation);
     const blend = boundsBlend(tap.bounds, tap.point);
@@ -124,17 +124,6 @@ export function captureTarget(taps: Iterable<CaptureTap>, out: Float32Array): bo
 }
 
 /** `AABB::has_point` (aabb.h:327-347). */
-function hasPoint({ position, size }: Aabb, { x, y, z }: Vector3): boolean {
-  return (
-    x >= position.x &&
-    y >= position.y &&
-    z >= position.z &&
-    x <= position.x + size.x &&
-    y <= position.y + size.y &&
-    z <= position.z + size.z
-  );
-}
-
 /** Each of the red, green and blue SH turned by `rotation`; alpha stays. */
 function rotateChannels(rotation: BasisComponents): void {
   for (let c = 0; c < 3; c++) {

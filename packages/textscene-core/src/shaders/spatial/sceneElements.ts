@@ -5,7 +5,13 @@ import { FrameRows } from '../template/frameRows.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { skyLayersTextureNode } from '../sky/radianceTextureNode.js';
 import type { BuffersApart } from '../template/templateBuffers.js';
-import { buildCluster, ClusterElement, type Cluster, type ClusterBox } from './cluster/cluster.js';
+import {
+  buildCluster,
+  ClusterElement,
+  tilesAcross,
+  type Cluster,
+  type ClusterBox,
+} from './cluster/cluster.js';
 import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
@@ -58,9 +64,25 @@ interface ElementKey {
 
 const NO_WORDS = new Uint32Array(0);
 
+/** The shader module imports no `utils/` (ADR-0072), so it keeps its own loops. */
+function holdsFloats(held: Float32Array, elements: readonly number[]): boolean {
+  for (let index = 0; index < held.length; index++)
+    if (held[index] !== Math.fround(elements[index]!)) return false;
+  return true;
+}
+
+function sameWords(a: Uint32Array, b: Uint32Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+  return true;
+}
+
 /** The cluster and the rows of the elements one render shows. */
 class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
+  private lightmapWords: Uint32Array = NO_WORDS;
+  /** Whether `cluster` marks any box. */
+  private hasBoxes = false;
   private readonly decals = new DecalBuffer();
   cluster: Cluster;
   private readonly key: ElementKey = {
@@ -93,21 +115,34 @@ class ElementFrame {
     if (!isClusterHeld) this.writeClusterElements(frame);
   }
 
+  /** Each cull shows a new list of lightmaps, so only new words upload the texture. */
   private writeLightmaps({ lightmaps, camera }: SpatialFrame): void {
-    this.rows.write('lightmaps', lightmapWords(lightmaps ?? [], camera.matrixWorld));
+    const words = lightmapWords(lightmaps ?? [], camera.matrixWorld);
+    if (sameWords(words, this.lightmapWords)) return;
+    this.lightmapWords = words;
+    this.rows.write('lightmaps', words);
   }
 
   /** The cluster and the rows it indexes: the probes' and the decals'. */
   private writeClusterElements(frame: SpatialFrame): void {
     const { camera, reflectionProbes } = frame;
     const probes = reflectionProbes?.probes ?? [];
-    this.cluster = buildCluster(frame, [...probes.map(probeBox), ...this.decals.boxes]);
-    this.rows.write('cluster_buffer', this.cluster.words);
+    const boxes = [...probes.map(probeBox), ...this.decals.boxes];
+    // A cluster of no box is all zeros for any view of the same tiles.
+    if (boxes.length > 0 || this.hasBoxes || !this.holdsTiles(frame)) {
+      this.cluster = buildCluster(frame, boxes);
+      this.rows.write('cluster_buffer', this.cluster.words);
+      this.hasBoxes = boxes.length > 0;
+    }
     this.rows.write(
       'reflections',
       reflectionWords(probes, camera.matrixWorld, reflectionProbes?.renderExposure ?? null)
     );
     this.rows.write('decals', this.decals.words);
+  }
+
+  private holdsTiles({ width, height }: SpatialFrame): boolean {
+    return tilesAcross(width) === this.cluster.width && tilesAcross(height) === this.cluster.height;
   }
 
   /** Whether the rows were built for this render: each render shows a new set of decals. */
@@ -126,8 +161,8 @@ class ElementFrame {
     return (
       key.width === width &&
       key.height === height &&
-      sameElements(key.view, camera.matrixWorld.elements) &&
-      sameElements(key.projection, camera.projectionMatrix.elements)
+      holdsFloats(key.view, camera.matrixWorld.elements) &&
+      holdsFloats(key.projection, camera.projectionMatrix.elements)
     );
   }
 
@@ -153,13 +188,7 @@ function probeBox(probe: ReflectionProbe): ClusterBox {
   };
 }
 
-function sameElements(held: Float32Array, elements: readonly number[]): boolean {
-  for (let index = 0; index < held.length; index++)
-    if (held[index] !== Math.fround(elements[index]!)) return false;
-  return true;
-}
-
-/** Written only by `bindSceneElements`: the elements of the last render a draw read. */
+/** Written only by `bindSceneElements`: the elements of the last colour draw's render. */
 const elementFrame = new ElementFrame();
 
 /** Points `spatial` at the cluster, the rows and the atlases of the elements `frame` shows. */
