@@ -25,7 +25,7 @@ export interface CanvasItemFrame {
   readonly frameId: number;
   readonly object: THREE.Object3D;
   readonly camera: THREE.Camera;
-  /** The frame of the canvas the object draws in, null on the root canvas; found up its ancestors when left out. */
+  /** The canvas frame the object draws in, null on the root canvas; looked up when left out. */
   readonly canvas?: THREE.Object3D | null;
 }
 
