@@ -151,8 +151,13 @@ const contextStorages = new WeakMap<WebGL2RenderingContext, GlobalShaderUniforms
 /** Written by `globalShaderUniformsFor`, cleared by the release: the bound buffers it frees. */
 const releasedStorages = new Set<GlobalShaderUniforms>();
 
-/** Written only by `globalShaderUniformsOf`: the empty buffer a context reads before a project binds one. */
-let unboundStorage: GlobalShaderUniforms | null = null;
+/** Written only by `defaultGlobalShaderUniforms`. */
+let defaultStorage: GlobalShaderUniforms | null = null;
+
+/** The buffer a context reads until a project binds one, where a package user's draws allocate. */
+export function defaultGlobalShaderUniforms(): GlobalShaderUniforms {
+  return (defaultStorage ??= new GlobalShaderUniforms(DEFAULT_GLOBAL_SHADER_BUFFER_SIZE));
+}
 
 /** The buffer of `bufferSize` slots that every instance and global uniform drawn on `context` shares. */
 export function globalShaderUniformsFor(
@@ -174,19 +179,15 @@ function retire(storage: GlobalShaderUniforms): void {
   storage.dispose();
 }
 
-/** The buffer the draws on `context` read: its project's, or an empty one before any project binds one. */
-export function globalShaderUniformsOf(context: WebGL2RenderingContext): GlobalShaderUniforms {
-  return (
-    contextStorages.get(context) ??
-    (unboundStorage ??= new GlobalShaderUniforms(DEFAULT_GLOBAL_SHADER_BUFFER_SIZE))
-  );
-}
+/** The buffer the draws on `context` read: its project's, or the default one before a project binds one. */
+export const globalShaderUniformsOf = (context: WebGL2RenderingContext): GlobalShaderUniforms =>
+  contextStorages.get(context) ?? defaultGlobalShaderUniforms();
 
 /** Frees the textures of every buffer and forgets the bound ones, as each canvas unmounts. */
 export const GLOBAL_SHADER_UNIFORMS_RELEASE = {
   dispose: () => {
     releasedStorages.forEach((storage) => storage.dispose());
     releasedStorages.clear();
-    unboundStorage?.dispose();
+    defaultStorage?.dispose();
   },
 };

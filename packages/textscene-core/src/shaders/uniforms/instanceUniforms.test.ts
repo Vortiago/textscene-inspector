@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { int, real, variant, vector3 } from '../../godot/variant/value/variant.js';
 import { parsedShader } from '../language/parseShader.js';
 import type { UniformNode } from '../language/shaderTree.js';
-import { GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { GlobalShaderUniforms, globalShaderUniformsOf } from './globalShaderUniforms.js';
 import { InstanceUniforms } from './instanceUniforms.js';
 
 /** The uniforms of a spatial shader whose head declares `uniforms`. */
@@ -26,6 +26,17 @@ function finished(storage: GlobalShaderUniforms, uniforms: string, values: Recor
 }
 
 describe('InstanceUniforms', () => {
+  it('allocates, given no buffer, in the buffer a context reads before a project binds one', () => {
+    const instance = new InstanceUniforms();
+    instance.materialsStart();
+    instance.materialsAppend(uniformsOf('instance uniform float speed = 2.5;'));
+    instance.materialsFinish();
+    const unbound = globalShaderUniformsOf({} as WebGL2RenderingContext);
+
+    expect(slotFloats(unbound, instance.location)).toEqual([2.5, 0, 0, 0]);
+    instance.free();
+  });
+
   it("writes the uniform's default where the node sets no value", () => {
     const storage = new GlobalShaderUniforms();
     const instance = finished(storage, 'instance uniform float speed = 2.5;');

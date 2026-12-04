@@ -4,7 +4,7 @@ import { variant, type Variant, type VariantTypeName } from '../../godot/variant
 import type { Scalar, UniformNode, ValueType } from '../language/shaderTree.js';
 import { shapeOf } from '../language/types.js';
 import { TEXEL_WORDS } from '../template/rowStore.js';
-import type { GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
 import { valueLanes } from './uniformLanes.js';
 import { laneBits } from './uniformNodes.js';
@@ -24,7 +24,7 @@ export class InstanceUniforms implements InstanceSlots {
   private readonly items = new Map<string, Item>();
   private ownLocation = -1;
 
-  constructor(private readonly storage: GlobalShaderUniforms) {}
+  constructor(private readonly storage: GlobalShaderUniforms = defaultGlobalShaderUniforms()) {}
 
   /** The first slot of the instance, which a draw writes as `instance_uniforms_ofs`, or -1 with none. */
   get location(): number {
