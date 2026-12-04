@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes';
-import { LINE_SIDE_ATTRIBUTE, raycastLineQuads, rectangularLines, towardAttribute } from './rectangularLines';
+import { LINE_SIDE_ATTRIBUTE, lineQuadsRaycast, rectangularLines, towardAttribute } from './rectangularLines';
 
 /** Two segments, (0,0)-(4,0) and (4,0)-(4,3), with a colour at each vertex. */
 function twoSegments(): THREE.BufferGeometry {
@@ -60,10 +60,21 @@ describe('rectangularLines', () => {
 
   it('hits the mesh of its rectangles on its segments, which have no width before the vertex stage', () => {
     const mesh = new THREE.Mesh(rectangularLines(twoSegments()));
-    mesh.raycast = raycastLineQuads;
+    mesh.raycast = lineQuadsRaycast('position');
     const rayAt = (x: number, y: number) =>
       new THREE.Raycaster(new THREE.Vector3(x, y, 10), new THREE.Vector3(0, 0, -1)).intersectObject(mesh);
 
     expect([rayAt(2, 0.05).map((hit) => hit.object), rayAt(2, 2)]).toEqual([[mesh], []]);
+  });
+
+  it("hits the segments of a template draw's quads, whose position is `vertex_attrib`", () => {
+    const lines = twoSegments();
+    lines.setAttribute('vertex_attrib', lines.getAttribute('position'));
+    lines.deleteAttribute('position');
+    const mesh = new THREE.Mesh(rectangularLines(lines));
+    mesh.raycast = lineQuadsRaycast('vertex_attrib');
+    const ray = new THREE.Raycaster(new THREE.Vector3(4.05, 2, 10), new THREE.Vector3(0, 0, -1));
+
+    expect(ray.intersectObject(mesh).map((hit) => hit.object)).toEqual([mesh]);
   });
 });

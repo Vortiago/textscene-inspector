@@ -18,7 +18,7 @@ import type { CanvasItemPixelMaterial } from '../components/LitCanvasItemPixels'
 import { MissingResourcePlaceholder } from '../components/MissingResourcePlaceholder';
 import { CanvasSurfaceMaterial, type CanvasSurfaceMaterialProps } from './CanvasSurfaceMaterial';
 import { RECTANGULAR_LINES, useRectangularLines, writeLineViewport } from './rectangularLineDraw';
-import { raycastLineQuads } from '../../shaders/canvas/rectangularLines';
+import { lineQuadsRaycast } from '../../shaders/canvas/rectangularLines';
 import type { CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
 import {
   atlasRectRegion,
@@ -161,12 +161,13 @@ function RectangularLinesMesh({ surface, ...drawn }: DrawnSurfaces & { surface: 
       {...drawn}
       injections={LINE_INJECTIONS}
       onBeforeRender={writeLineViewport}
-      raycast={raycastLineQuads}
+      raycast={LINES_RAYCAST}
     />
   );
 }
 
 const LINE_INJECTIONS = [RECTANGULAR_LINES];
+const LINES_RAYCAST = lineQuadsRaycast('position');
 
 interface PrimitiveMeshProps extends DrawnSurfaces {
   surface: CanvasSurface;

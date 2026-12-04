@@ -51,28 +51,27 @@ export function rectangularLines(lines: THREE.BufferGeometry): THREE.BufferGeome
 }
 
 /** A line quad mesh's `raycast`: its quads have no width before the vertex stage, so it hits segments. */
-export function raycastLineQuads(
-  this: THREE.Mesh,
-  raycaster: THREE.Raycaster,
-  hits: THREE.Intersection[]
-): void {
-  const segments = segmentsOf(this.geometry);
-  segments.matrixWorld.copy(this.matrixWorld);
-  const found: THREE.Intersection[] = [];
-  segments.raycast(raycaster, found);
-  for (const hit of found) hits.push({ ...hit, object: this });
+export function lineQuadsRaycast(positionName: string): THREE.Mesh['raycast'] {
+  const segmentsOf = perObject((quads: THREE.BufferGeometry) => segmentsAlong(quads, positionName));
+  return function (this: THREE.Mesh, raycaster, hits) {
+    const segments = segmentsOf(this.geometry);
+    segments.matrixWorld.copy(this.matrixWorld);
+    const found: THREE.Intersection[] = [];
+    segments.raycast(raycaster, found);
+    for (const hit of found) hits.push({ ...hit, object: this });
+  };
 }
 
-/** The segments of a line quad geometry, made at its first raycast. */
-const segmentsOf = perObject((quads: THREE.BufferGeometry) => {
-  const [ends, toward] = [quads.getAttribute('position'), quads.getAttribute(towardAttribute('position'))];
+function segmentsAlong(quads: THREE.BufferGeometry, positionName: string): THREE.LineSegments {
+  const ends = quads.getAttribute(positionName);
+  const toward = quads.getAttribute(towardAttribute(positionName));
   const points: number[] = [];
   for (let corner = 0; corner < ends.count; corner += CORNERS.length)
     points.push(...pointAt(ends, corner), ...pointAt(toward, corner));
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
   return new THREE.LineSegments(geometry);
-});
+}
 
 /** The point at `vertex` of a position of two or three lanes. */
 function pointAt(
