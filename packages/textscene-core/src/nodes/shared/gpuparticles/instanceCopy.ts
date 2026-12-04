@@ -112,7 +112,7 @@ function shiftBack(
   );
 }
 
-/** Null for local coordinates, and for an identity, whose product changes nothing (`particles_copy.glsl:204`). */
+/** Null for local coordinates, and for an identity, which changes nothing (`particles_copy.glsl:204`). */
 function nodeRows({ localCoords, emissionTransform }: InstanceCopy): Float32Array | null {
   if (localCoords || sameTransform3D(emissionTransform, IDENTITY)) return null;
   return rowsOf(affineInverseTransform3D(emissionTransform));
@@ -162,7 +162,7 @@ function velocityAt(velocity: Float32Array, row: number): Float3 {
   return [velocity[row * 3]!, velocity[row * 3 + 1]!, velocity[row * 3 + 2]!];
 }
 
-/** The camera axes where the particles simulate: in the node for local coordinates (`particles_storage.cpp:1307`). */
+/** The camera axes where particles simulate, the node for local coordinates (`particles_storage.cpp:1307`). */
 function simulationView({ view, localCoords, emissionTransform }: InstanceCopy): AlignView {
   const { axis, up } = view!;
   const direction: Float3 = [axis.x, axis.y, axis.z];
