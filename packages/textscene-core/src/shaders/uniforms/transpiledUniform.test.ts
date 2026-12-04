@@ -69,6 +69,18 @@ describe('bindParameters', () => {
     expect([...wordsOf(parameters.get('missing')!.value!).slice(0, 2)]).toEqual([0, 1]);
   });
 
+  it('reads the slot of a global the project adds after the material binds', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    buffer.parameters.add('first', 'color', NIL);
+    const parameters = bindParameters(treeOf('shader_type spatial;\nglobal uniform float late;'), {
+      ...CONTEXT,
+      globals: buffer.parameters,
+    });
+    buffer.parameters.add('late', 'float', NIL);
+
+    expect(wordsOf(parameters.get('late')!.value!)[0]).toBe(2);
+  });
+
   it("samples a global sampler's texture, the override's first, whatever the material sets", () => {
     const buffer = new GlobalShaderUniforms(4096);
     const value = new DataTexture(new Uint8Array(4), 1, 1);

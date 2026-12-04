@@ -43,10 +43,20 @@ describe('GlobalParameters', () => {
     const { parameters } = new GlobalShaderUniforms(4096);
     parameters.add('noise', 'sampler2D', new Texture());
     const changed = vi.fn();
-    parameters.onTextureChange('noise', changed);
+    parameters.onChange('noise', changed);
     parameters.remove('noise');
 
     expect([changed.mock.calls.length, parameters.textureOf('noise')]).toEqual([1, null]);
+  });
+
+  it('tells the readers of a name that it now has slots, as a material rereads its index', () => {
+    const { parameters } = new GlobalShaderUniforms(4096);
+    parameters.add('a', 'float', variant('FLOAT', 0.25));
+    const changed = vi.fn();
+    parameters.onChange('b', changed);
+    parameters.add('b', 'float', variant('FLOAT', 0.5));
+
+    expect([changed.mock.calls.length, parameters.indexOf('b')]).toEqual([1, 1]);
   });
 
   it('points a name the project lacks at slot 0, which Godot writes for it', () => {
@@ -93,11 +103,11 @@ describe('GlobalParameters', () => {
     expect(floatsAt(buffer, 0, 3)).toEqual([1, 2, 0, 0, 3, 4, 0, 0, 5, 6, 1, 0]);
   });
 
-  it('stores a Transform3D as four padded columns, the origin with a 1', () => {
+  it("stores a Transform3D's basis rows as padded columns, then the origin with a 1", () => {
     const buffer = new GlobalShaderUniforms(4096);
     buffer.parameters.add('t', 'transform', structOf('TRANSFORM3D', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]));
 
-    expect(floatsAt(buffer, 0, 4)).toEqual([1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 12, 1]);
+    expect(floatsAt(buffer, 0, 4)).toEqual([1, 4, 7, 0, 2, 5, 8, 0, 3, 6, 9, 0, 10, 11, 12, 1]);
   });
 
   it('stores a mat2 from a float array, which a shorter array fills with zeros', () => {
@@ -153,7 +163,7 @@ describe('GlobalParameters', () => {
     const { parameters } = new GlobalShaderUniforms(4096);
     parameters.add('tex', 'sampler2D', null);
     const changed = vi.fn();
-    const stop = parameters.onTextureChange('tex', changed);
+    const stop = parameters.onChange('tex', changed);
 
     parameters.set('tex', new Texture());
     stop();

@@ -33,6 +33,7 @@ import {
 import { drawShadows, SHADOW_FILTERS } from './canvasShadows.js';
 import { framePixels, linearFramePixels } from './framePixels.js';
 import { displayRenderer, shaderTime } from './godotView.js';
+import { withSceneGlobals } from './sceneGlobals.js';
 
 /** The faults of drawing `draw` once, which a program the GPU refuses to compile or link reports. */
 function drawFaults(draw) {
@@ -455,4 +456,4 @@ function drawCanvas(spec) {
 const srgbToLinear = (c) => (c < 0.04045 ? c * (1 / 12.92) : Math.pow((c + 0.055) * (1 / 1.055), 2.4));
 
 globalThis.linkCanvasVariants = linkCanvasVariants;
-globalThis.drawCanvas = drawCanvas;
+globalThis.drawCanvas = withSceneGlobals(drawCanvas);

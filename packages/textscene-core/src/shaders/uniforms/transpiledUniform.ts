@@ -94,13 +94,16 @@ class InstanceUniformBinding implements TranspiledUniform {
 /** A `global` uniform's member holds its first slot of the global buffer (`material_storage.cpp:760-775`). */
 class GlobalIndexBinding implements TranspiledUniform {
   readonly isDrawable = true;
+  private readonly stopReading: () => void;
 
   constructor(
     readonly declaration: UniformNode,
     private readonly node: UniformValue,
     globals: GlobalParameters
   ) {
-    node.write([globals.indexOf(declaration.name)]);
+    const read = () => node.write([globals.indexOf(declaration.name)]);
+    read();
+    this.stopReading = globals.onChange(declaration.name, read);
   }
 
   get value(): Value {
@@ -108,6 +111,10 @@ class GlobalIndexBinding implements TranspiledUniform {
   }
 
   set(): void {}
+
+  dispose(): void {
+    this.stopReading();
+  }
 }
 
 /** A `global` sampler reads the global's texture, never the material's (`material_storage.cpp:895-925`). */
@@ -123,7 +130,7 @@ class GlobalSamplerBinding implements TranspiledUniform {
     this.sampler = new SamplerBinding(declaration, context);
     const read = () => this.sampler.set(globals.textureOf(declaration.name) ?? undefined);
     read();
-    this.stopReading = globals.onTextureChange(declaration.name, read);
+    this.stopReading = globals.onChange(declaration.name, read);
   }
 
   get value(): Value {

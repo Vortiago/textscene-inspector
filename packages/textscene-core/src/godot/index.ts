@@ -3,6 +3,7 @@ export { SCAN_STOP_FILES, isScannedPath } from './project/editorScan.js';
 export { importSidecarPath, isGodotTextResourcePath } from './project/resourceFormats.js';
 export type { Variant } from './variant/value/variant.js';
 export type { RoughnessLimiter } from './rendering/roughnessLimiter.js';
+export type { GlobalShaderParameterType } from './rendering/globalShaderBuffer.js';
 export type { SceneShading } from './rendering/sceneShading.js';
 export { PlaybackType } from './audio/audioServer.js';
 export { indexedKeyRegex, visitIndexedKeys } from './classdb/indexedKey.js';

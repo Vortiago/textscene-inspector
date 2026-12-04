@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { FRAMES_BEFORE_READ } from '../../../../scripts/godot-probes/godotRun.mjs';
 import { SKY_MATERIALS_FILE } from '../../../../scripts/godot-probes/skyMaterials.mjs';
+import {
+  GLOBAL_CELLS,
+  GLOBAL_DECLARATIONS,
+  GLOBAL_ROWS,
+  PROJECT_GLOBALS,
+  PROJECT_OVERRIDES,
+} from './globalScenes.mjs';
 
 /** Godot's default sky shader (`sky.cpp:807`). */
 export const DEFAULT_SKY = `shader_type sky;
@@ -460,7 +467,33 @@ const SKY_MATERIAL_SCENES = [
   ...scene,
 }));
 
+/** A sky of one cell for each of the project's globals across the screen. */
+const shaderGlobalScene = (name, fields) => ({
+  name,
+  ...SIZE,
+  source: `shader_type sky;
+${GLOBAL_DECLARATIONS}
+
+${GLOBAL_CELLS}
+
+void sky() {
+	COLOR = global_cell(SCREEN_UV);
+}
+`,
+  camera: AHEAD,
+  lights: [],
+  globals: PROJECT_GLOBALS,
+  rows: ['shader_type sky', 'sky.sky.COLOR', 'sky.sky.SCREEN_UV', ...GLOBAL_ROWS],
+  ...fields,
+});
+
+const SHADER_GLOBAL_SCENES = [
+  shaderGlobalScene('sky-shader-globals', {}),
+  shaderGlobalScene('sky-shader-globals-overridden', { overrides: PROJECT_OVERRIDES }),
+];
+
 export const SKY_SCENES = [
+  ...SHADER_GLOBAL_SCENES,
   { name: 'sky-default', ...SIZE, source: DEFAULT_SKY, camera: AHEAD, lights: [], rows: DEFAULT_SKY_ROWS },
   {
     name: 'sky-fog',

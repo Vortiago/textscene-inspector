@@ -41,8 +41,8 @@ const asTexture = (value: GlobalParameterValue): Texture | null => (isVariant(va
 export class GlobalParameters {
   /** Written by `add`, `set`, `setOverride` and `remove`. */
   private readonly variables = new Map<string, Variable>();
-  /** Written by `onTextureChange` and its remover: the readers of each texture global. */
-  private readonly textureReaders = new Map<string, Set<() => void>>();
+  /** Written by `onChange` and its remover: the materials that read each global. */
+  private readonly readers = new Map<string, Set<() => void>>();
 
   constructor(private readonly buffer: ParameterBuffer) {}
 
@@ -53,6 +53,7 @@ export class GlobalParameters {
     const variable: Variable = { type, value, override: NIL, bufferIndex };
     this.variables.set(name, variable);
     this.store(variable);
+    this.changed(name);
   }
 
   /** `global_shader_parameter_set`: an override in force stays what the shaders read. */
@@ -61,7 +62,7 @@ export class GlobalParameters {
     if (!variable) return;
     variable.value = value;
     if (isNil(variable.override)) this.store(variable);
-    if (variable.bufferIndex < 0) this.textureChanged(name);
+    if (variable.bufferIndex < 0) this.changed(name);
   }
 
   /** `global_shader_parameter_set_override`: NIL clears it, and a name the project lacks is ignored. */
@@ -70,16 +71,16 @@ export class GlobalParameters {
     if (!variable) return;
     variable.override = value;
     this.store(variable);
-    if (variable.bufferIndex < 0) this.textureChanged(name);
+    if (variable.bufferIndex < 0) this.changed(name);
   }
 
-  /** `global_shader_parameter_remove`: frees its slots, and a texture's readers bind none. */
+  /** `global_shader_parameter_remove`: frees its slots, and its readers read slot 0 or no texture. */
   remove(name: string): void {
     const variable = this.variables.get(name);
     if (!variable) return;
     this.variables.delete(name);
     if (variable.bufferIndex >= 0) this.buffer.free(variable.bufferIndex);
-    else this.textureChanged(name);
+    this.changed(name);
   }
 
   /** The first slot a material writes for `name` (`material_storage.cpp:760-768`): 0 for a name not added. */
@@ -94,10 +95,10 @@ export class GlobalParameters {
     return asTexture(variable.override) ?? asTexture(variable.value);
   }
 
-  /** Calls `changed` each time the texture of `name` changes, until the returned function stops it. */
-  onTextureChange(name: string, changed: () => void): () => void {
-    let readers = this.textureReaders.get(name);
-    if (!readers) this.textureReaders.set(name, (readers = new Set()));
+  /** Calls `changed` when `name` is added or removed or its texture changes, until the remover runs. */
+  onChange(name: string, changed: () => void): () => void {
+    let readers = this.readers.get(name);
+    if (!readers) this.readers.set(name, (readers = new Set()));
     readers.add(changed);
     return () => readers.delete(changed);
   }
@@ -112,7 +113,7 @@ export class GlobalParameters {
     this.buffer.markDirty(bufferIndex, globalSlotCount(type));
   }
 
-  private textureChanged(name: string): void {
-    this.textureReaders.get(name)?.forEach((changed) => changed());
+  private changed(name: string): void {
+    this.readers.get(name)?.forEach((changed) => changed());
   }
 }

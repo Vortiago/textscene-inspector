@@ -382,9 +382,15 @@ function setColourStages(
   material.fragmentNode = alphaCovered(template.frameColour({ stages, resources, pipeline }), pipeline);
 }
 
-/** Frees what `transpileSpatial` built: the colour pass, the added pass and the row textures. */
-export function disposeSpatial({ material, addedPassMaterial, buffers }: TranspiledSpatial): void {
+/** Frees what `transpileSpatial` built: the colour pass, the added pass, the parameters and the row textures. */
+export function disposeSpatial({
+  material,
+  addedPassMaterial,
+  parameters,
+  buffers,
+}: TranspiledSpatial): void {
   material.dispose();
+  for (const parameter of parameters.values()) parameter.dispose?.();
   addedPassMaterial?.dispose();
   for (const rows of buffers.values()) rows.texture.dispose();
 }

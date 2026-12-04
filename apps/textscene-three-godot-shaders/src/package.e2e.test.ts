@@ -46,6 +46,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'bindRadiance',
   'createBackBuffers',
   'createDepthPrepass',
+  'defaultGlobalShaderUniforms',
   'directionalLightRow',
   'disposeParticles',
   'disposeSky',

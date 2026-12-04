@@ -72,7 +72,7 @@ export function globalSlots(type: GlobalShaderParameterType, value: Variant): Gl
     }
     case 'transform': {
       const parts = components(value, 'TRANSFORM3D');
-      return floats([...columns(parts.slice(0, 9)), ...parts.slice(9), 1]);
+      return floats([...columns(basisColumns(parts.slice(0, 9))), ...parts.slice(9), 1]);
     }
     default:
       throw new Error(`expected a global type the buffer holds, got ${type}`);
