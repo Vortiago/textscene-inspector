@@ -33,6 +33,7 @@ vi.mock('../spatialShader/spatialSurface', async () => {
       samplers: Object.fromEntries(declaredSamplers(shader.code)),
     }),
     disposeSpatial: () => {},
+    drawnMaterialsOf: ({ material }: { material: unknown }) => [material],
     setParameterValues: () => {},
     withGodotSurface: () => {},
   };
