@@ -6,6 +6,7 @@
 
 import type { Node2DProperties } from '../../../base/node2d/types';
 import type { Rgba } from '../../../../godot/math/math';
+import { NO_INSTANCE_VALUES } from '../../../../godot/scene/instanceShaderParameters';
 
 const WHITE: Rgba = { r: 1, g: 1, b: 1, a: 1 };
 
@@ -28,6 +29,6 @@ export function childCanvasItemProperties<T extends Node2DProperties>(parent: T)
     visible: true,
     use_parent_material: true,
     // Instance uniform values stay on the parent's own item (`canvas_item.cpp:619`).
-    instanceShaderParameters: {},
+    instanceShaderParameters: NO_INSTANCE_VALUES,
   } as T;
 }

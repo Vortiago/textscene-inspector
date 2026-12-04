@@ -6,6 +6,10 @@ describe('globalShaderUniforms', () => {
     expect(globalShaderUniforms(8192).bufferSize).toBe(8192);
   });
 
+  it.each([16, 5000])('makes a buffer of %i slots, which fills part of its last row', (bufferSize) => {
+    expect(globalShaderUniforms(bufferSize).texture.image.height).toBe(Math.ceil(bufferSize / 1024));
+  });
+
   it('keeps the buffer while the size holds', () => {
     const buffer = globalShaderUniforms(4096);
 

@@ -23,11 +23,12 @@ export class GlobalShaderUniforms {
   private isUploadWhole = true;
 
   constructor(readonly bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
-    this.words = new Uint32Array(bufferSize * TEXEL_WORDS);
-    this.usage = new Uint32Array(bufferSize);
+    // Whole rows: a size such as gl_compatibility's 16 slots fills part of the last row only.
     const rows = Math.ceil(bufferSize / ROW_TEXELS);
+    this.words = new Uint32Array(rows * ROW_TEXELS * TEXEL_WORDS);
+    this.usage = new Uint32Array(bufferSize);
     this.texture = new THREE.DataTexture(
-      new Uint32Array(this.words.buffer, 0, rows * ROW_TEXELS * TEXEL_WORDS),
+      this.words,
       ROW_TEXELS,
       rows,
       THREE.RGBAIntegerFormat,
@@ -100,3 +101,6 @@ export function globalShaderUniforms(bufferSize = storage?.bufferSize ?? DEFAULT
   storage = new GlobalShaderUniforms(bufferSize);
   return storage;
 }
+
+/** Frees the texture of whichever buffer is current, so a replaced buffer leaves no texture held. */
+export const GLOBAL_SHADER_UNIFORMS_RELEASE = { dispose: () => storage?.texture.dispose() };

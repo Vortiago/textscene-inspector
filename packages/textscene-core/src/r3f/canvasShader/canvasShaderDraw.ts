@@ -53,7 +53,7 @@ import {
   type TranspiledCanvasItem,
 } from '../../shaders/canvas/transpileCanvas';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
-import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
+import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms';
 import type { InstanceUniforms } from '../../shaders/uniforms/instanceUniforms';
 import { releasedOnUnmount } from '../sharedTexture';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
@@ -80,7 +80,7 @@ export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | 
 export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): CanvasShader {
   const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
   if ('item' in compile) {
-    releasedOnUnmount(globalShaderUniforms().texture);
+    releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
     return compile;
   }
   return { refusal: `[material] ${unDrawnMessage(compile, 'canvas_item', 'canvas shader')}` };
@@ -248,9 +248,9 @@ export function canvasShaderDraw(
   // Written by `writeColors`: a moved location writes the records again.
   let instanceUniformsLocation = -1;
   const writeColors = () => {
+    instanceUniformsLocation = instanceUniforms?.location ?? -1;
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
-    instanceUniformsLocation = instanceUniforms?.location ?? -1;
     const itemDraw = { transform, finalModulate, usesLinearColors, lights, instanceUniformsLocation };
     for (const batch of batches) batch.writeColors(itemDraw);
   };
