@@ -41,15 +41,18 @@ const asTexture = (value: GlobalParameterValue): Texture | null => (isVariant(va
 export class GlobalParameters {
   /** Written by `add`, `set`, `setOverride` and `remove`. */
   private readonly variables = new Map<string, Variable>();
-  /** Written by `onChange` and its remover: the materials that read each global. */
-  private readonly readers = new Map<string, Set<() => void>>();
+  /** Written by `onChange`, and pruned of each collected reader as `changed` runs. */
+  private readonly readers = new Map<string, Set<WeakRef<() => void>>>();
 
   constructor(private readonly buffer: ParameterBuffer) {}
 
   /** `global_shader_parameter_add`: a name already added keeps its first type and slots. */
   add(name: string, type: GlobalShaderParameterType, value: GlobalParameterValue): void {
     if (this.variables.has(name)) return;
-    const bufferIndex = isTextureParameterType(type) ? -1 : this.buffer.allocate(globalSlotCount(type));
+    const isTexture = isTextureParameterType(type);
+    const bufferIndex = isTexture ? -1 : this.buffer.allocate(globalSlotCount(type));
+    // A full buffer adds nothing, as Godot fails the add, so a reader reads slot 0, not slot -1.
+    if (!isTexture && bufferIndex < 0) return;
     const variable: Variable = { type, value, override: NIL, bufferIndex };
     this.variables.set(name, variable);
     this.store(variable);
@@ -95,12 +98,11 @@ export class GlobalParameters {
     return asTexture(variable.override) ?? asTexture(variable.value);
   }
 
-  /** Calls `changed` when `name` is added or removed or its texture changes, until the remover runs. */
-  onChange(name: string, changed: () => void): () => void {
+  /** Calls `changed` on an add, remove or texture change of `name`, held weakly: its reader keeps it. */
+  onChange(name: string, changed: () => void): void {
     let readers = this.readers.get(name);
     if (!readers) this.readers.set(name, (readers = new Set()));
-    readers.add(changed);
-    return () => readers.delete(changed);
+    readers.add(new WeakRef(changed));
   }
 
   private store({ type, value, override, bufferIndex }: Variable): void {
@@ -114,6 +116,11 @@ export class GlobalParameters {
   }
 
   private changed(name: string): void {
-    this.readers.get(name)?.forEach((changed) => changed());
+    const readers = this.readers.get(name);
+    for (const reader of readers ?? []) {
+      const changed = reader.deref();
+      if (changed) changed();
+      else readers!.delete(reader);
+    }
   }
 }

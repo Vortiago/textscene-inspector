@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   BUFFER_DIRTY_REGION_SIZE,
   DEFAULT_GLOBAL_SHADER_BUFFER_SIZE,
+  globalBufferKey,
   isTextureParameterType,
   type GlobalBufferSettings,
 } from '../../godot/rendering/globalShaderBuffer.js';
@@ -180,13 +181,17 @@ export function globalShaderUniformsFor(
     if (held) retire(held.storage);
     held = { storage: projectStorage(settings), settings };
     contextStorages.set(context, held);
-  } else if (held.settings !== settings) {
+  } else if (!isSameSettings(held.settings, settings)) {
     applyGlobals(held.storage.parameters, held.settings.globals, settings.globals);
     held.settings = settings;
   }
   releasedStorages.add(held.storage);
   return held.storage;
 }
+
+/** Each caller's hook builds its own settings object, so equal values apply nothing again. */
+const isSameSettings = (a: GlobalBufferSettings, b: GlobalBufferSettings) =>
+  a === b || globalBufferKey(a) === globalBufferKey(b);
 
 /** A sampler global starts with no texture: its file loads apart (`material_storage.cpp:1817-1822`). */
 function projectStorage({ bufferSize, globals }: GlobalBufferSettings): GlobalShaderUniforms {

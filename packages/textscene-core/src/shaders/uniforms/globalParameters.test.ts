@@ -29,6 +29,14 @@ describe('GlobalParameters', () => {
     expect(['a', 'b', 'c', 'd'].map((name) => parameters.indexOf(name))).toEqual([0, 1, 3, 7]);
   });
 
+  it('adds no global past the end of a full buffer, so its readers read slot 0', () => {
+    const { parameters } = new GlobalShaderUniforms(1);
+    parameters.add('a', 'float', variant('FLOAT', 0.25));
+    parameters.add('b', 'color', RED);
+
+    expect(parameters.indexOf('b')).toBe(0);
+  });
+
   it('frees the slots of a removed global for the next one', () => {
     const { parameters } = new GlobalShaderUniforms(4096);
     parameters.add('a', 'color', RED);
@@ -159,16 +167,15 @@ describe('GlobalParameters', () => {
     expect(parameters.textureOf('tex')).toBe(override);
   });
 
-  it('tells a reader of a texture global when the texture changes', () => {
+  it('tells a reader of a texture global each time its texture changes', () => {
     const { parameters } = new GlobalShaderUniforms(4096);
     parameters.add('tex', 'sampler2D', null);
     const changed = vi.fn();
-    const stop = parameters.onChange('tex', changed);
+    parameters.onChange('tex', changed);
 
     parameters.set('tex', new Texture());
-    stop();
     parameters.setOverride('tex', new Texture());
 
-    expect(changed).toHaveBeenCalledTimes(1);
+    expect(changed).toHaveBeenCalledTimes(2);
   });
 });

@@ -151,6 +151,14 @@ describe('parseProjectSettings', () => {
     });
   });
 
+  it('reads a string that wraps inside open brackets as a string, so the brackets close after it', () => {
+    const settings = parseProjectSettings('[application]\n\nconfig/tags=["a\nb]"]\nconfig/name="after"\n');
+    expect(settings).toEqual({
+      'application/config/tags': '["a\nb]"]',
+      'application/config/name': 'after',
+    });
+  });
+
   it('opens no bracket inside a string, so the next line stays a setting of its own', () => {
     const settings = parseProjectSettings(
       '[application]\n\nconfig/name="a { b"\nconfig/tags=PackedStringArray()\n'

@@ -25,7 +25,7 @@ import { fontHintingOf, type FontHinting } from '../godot/text/textServerEnums.j
 import type { LayoutDirectionEnv } from '../godot/scene/control.js';
 import { DEFAULT_CLEAR_COLOR } from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral, type ValueScanState } from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
@@ -112,7 +112,10 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
     if (!pair) continue;
     const [, rawKey, firstLine] = pair;
     const valueLines = [firstLine!.trim()];
-    for (let state = bracketState(valueLines[0]!); state.depth > 0 && at + 1 < lines.length;) {
+    for (
+      let state = scanValueChunk(valueLines[0]!, INITIAL_SCAN_STATE);
+      state.depth > 0 && at + 1 < lines.length;
+    ) {
       const next = lines[++at]!.trim();
       valueLines.push(next);
       state = scanValueChunk(next, state);
@@ -127,12 +130,6 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
 
   return sawSetting ? settings : null;
 }
-
-/** The scan after a value's first line, whose open string is read as closed, as on one line. */
-const bracketState = (line: string): ValueScanState => ({
-  ...scanValueChunk(line, INITIAL_SCAN_STATE),
-  inString: false,
-});
 
 /** Godot's default when the project does not set the scale. */
 export const DEFAULT_THEME_SCALE = 1.0;

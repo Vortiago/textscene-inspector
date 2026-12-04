@@ -57,6 +57,20 @@ describe('globalParametersOf', () => {
     expect(parameters.textureOf('noise')).toBe(noise);
   });
 
+  it('binds no texture for a texture global whose path the project empties', () => {
+    const drawn = context();
+    const loaded = new ShaderGlobalsState(buffer);
+    loaded.setTextures(new Map([['noise', new Texture()]]));
+    globalParametersOf(drawn, loaded);
+
+    const emptied = {
+      ...buffer,
+      globals: [buffer.globals[0]!, { ...buffer.globals[1]!, value: variant('STRING', '') }],
+    };
+    const parameters = globalParametersOf(drawn, new ShaderGlobalsState(emptied));
+    expect(parameters.textureOf('noise')).toBeNull();
+  });
+
   it('gives one context the same parameters for the same buffer', () => {
     const state = new ShaderGlobalsState(buffer);
     const drawn = context();

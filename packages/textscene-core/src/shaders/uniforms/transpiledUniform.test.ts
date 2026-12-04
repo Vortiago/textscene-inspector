@@ -98,6 +98,20 @@ describe('bindParameters', () => {
     expect(sampled()).toBe(override.image);
   });
 
+  it('keeps following a global sampler after a dispose, as a material that mounts again reads it', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    buffer.parameters.add('s', 'sampler2D', null);
+    const binding = bindParameters(treeOf('shader_type spatial;\nglobal uniform sampler2D s;'), {
+      ...CONTEXT,
+      globals: buffer.parameters,
+    }).get('s')!;
+    const override = new DataTexture(new Uint8Array(4), 1, 1);
+
+    binding.dispose!();
+    buffer.parameters.setOverride('s', override);
+    expect(((binding.value as TextureNode).value as DataTexture).image).toBe(override.image);
+  });
+
   it("samples with the shader type's filter and repeat", () => {
     const copy = sampledTexture('shader_type spatial;\nuniform sampler2D s;');
     expect([copy.minFilter, copy.wrapS]).toEqual([LinearMipmapLinearFilter, RepeatWrapping]);

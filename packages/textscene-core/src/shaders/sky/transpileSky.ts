@@ -106,15 +106,21 @@ export function transpileParsedSky(
   // Each pass reads the full pass's parameters, so one `set_shader_parameter` reaches all three.
   const shader = { parameters: [...parameters.values()], source: shaderSource(parsed, file) };
   const unsetRadianceTexture = defaultTexture('layers', 'black') as THREE.DataArrayTexture;
-  const draw = (resolution: SkyResolution, linked = program(resolution)) =>
+  const draw = (resolution: SkyResolution, linked: LinkedProgram) =>
     skyDraw(linked, parameterValues, shader, unsetRadianceTexture, isFilterInput(pass, resolution));
+  // A smaller pass's own bindings read nothing, and a global's would follow the buffer until freed.
+  const smallerDraw = (resolution: SkyResolution) => {
+    const linked = program(resolution);
+    for (const parameter of linked.parameters.values()) parameter.dispose?.();
+    return draw(resolution, linked);
+  };
   const modes = new Set(parsed.tree.renderModes.map((mode) => mode.name));
   const sky: TranspiledSky = {
     ...draw('full', full),
     pass,
     parameters,
-    ...(modes.has('use_half_res_pass') && { half: draw('half') }),
-    ...(modes.has('use_quarter_res_pass') && { quarter: draw('quarter') }),
+    ...(modes.has('use_half_res_pass') && { half: smallerDraw('half') }),
+    ...(modes.has('use_quarter_res_pass') && { quarter: smallerDraw('quarter') }),
     unsetPassTexture: unsetPassTexture(pass),
     unsetRadianceTexture,
     usage: skyUsage(parsed.tree),

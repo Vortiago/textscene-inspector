@@ -1,6 +1,9 @@
 import type { Texture } from 'three';
 import { perObject } from '@textscene/utils/perObject';
-import type { GlobalBufferSettings } from '../../godot/rendering/globalShaderBuffer.js';
+import {
+  isTextureParameterType,
+  type GlobalBufferSettings,
+} from '../../godot/rendering/globalShaderBuffer.js';
 import { NIL } from '../../godot/variant/value/variant.js';
 import { isNil, type GlobalParameterValue, type GlobalParameters } from './globalParameters.js';
 import { globalShaderUniformsFor } from './globalShaderUniforms.js';
@@ -49,12 +52,18 @@ export function globalParametersOf(
   return parameters;
 }
 
+/** Each texture global's loaded file, or none: a path the project empties loads nothing in its place. */
+function setTextures(parameters: GlobalParameters, { buffer, textures }: ShaderGlobalsSource): void {
+  for (const { name, type } of buffer.globals)
+    if (isTextureParameterType(type)) parameters.set(name, textures.get(name) ?? null);
+}
+
 /** Applies `source` until the returned stop runs, which clears its overrides. */
 function follow(parameters: GlobalParameters, source: ShaderGlobalsSource): () => void {
   let clearOverrides = () => {};
   let overrides: GlobalOverrides | null = null;
   const update = () => {
-    for (const [name, texture] of source.textures) parameters.set(name, texture);
+    setTextures(parameters, source);
     if (source.overrides === overrides) return;
     clearOverrides();
     overrides = source.overrides;
