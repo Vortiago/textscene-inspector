@@ -99,10 +99,7 @@ const tapped = new Float32Array(SH_FLOATS);
 const accumulated = new Float32Array(SH_FLOATS);
 const channel = new Array<number>(9);
 
-/**
- * `_update_instance_lightmap_captures` (renderer_scene_cull.cpp:2053-2132): the blended SH of `taps`
- * into `out`. False, with `out` untouched, when no tap's bounds hold its point.
- */
+/** False, with `out` untouched, when no tap holds its point (renderer_scene_cull.cpp:2053-2132). */
 export function captureTarget(taps: Iterable<CaptureTap>, out: Float32Array): boolean {
   let isInside = false;
   let blendSum = 0;

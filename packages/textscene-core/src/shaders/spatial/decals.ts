@@ -53,10 +53,7 @@ export function decalExtents({ size }: DecalLook, target: THREE.Vector3): THREE.
     .multiplyScalar(0.5);
 }
 
-/**
- * The first `MAX_DECALS` decals the distance fade keeps, nearest first less each sorting offset
- * (`texture_storage.cpp:3328-3365`). Reused by each `sort`, so a sort allocates no entry for each decal.
- */
+/** Nearest first less each sorting offset (`texture_storage.cpp:3328-3365`). Reused by each `sort`. */
 export class DecalOrder<D extends DecalSource> {
   private readonly candidates: D[] = [];
   private readonly distances: number[] = [];
@@ -106,7 +103,7 @@ function isFlat({ matrixWorld }: DecalSource): boolean {
   return matrixWorld.determinant() === 0;
 }
 
-/** Whether the decal has an albedo or an emission texture, without which Godot writes no row (`:3394-3399`). */
+/** Without an albedo or emission texture Godot writes no row (`:3394-3399`). */
 export function hasDrawnMap(decal: DecalSource): boolean {
   return decal.mapRect('albedo') !== null || decal.mapRect('emission') !== null;
 }
@@ -117,11 +114,7 @@ export const DECAL_WORDS = 60;
 const RECT_WORD: Readonly<Record<DecalMap, number>> = { albedo: 20, normal: 24, orm: 28, emission: 32 };
 const DECAL_MAPS = Object.keys(RECT_WORD) as readonly DecalMap[];
 
-/**
- * The `decals` buffer and the cluster boxes of one render (`texture_storage.cpp:3316-3486`). A decal
- * with no albedo nor emission keeps its place and its last words, and adds no box, so each later
- * box's cluster index names the place before its own, as in Godot.
- */
+/** A mapless decal keeps its place and adds no box, as in Godot (`texture_storage.cpp:3316-3486`). */
 export class DecalBuffer {
   private readonly order = new DecalOrder<DecalSource>();
   /** Every place's words, which a skipped place keeps from an earlier pack. */

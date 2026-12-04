@@ -54,11 +54,7 @@ export class DecalRows extends RowBuffer {
     super(SCENE_ROW_TEXELS * 4);
   }
 
-  /**
-   * Packs the decals `DecalOrder` keeps for a render from `cameraWorld`. A decal with neither an
-   * albedo nor an emission texture takes a place in Godot and draws nothing, so it gets no row here.
-   * Answers whether any row changed.
-   */
+  /** A decal with no albedo or emission texture draws nothing in Godot, so it gets no row. */
   pack(decals: readonly DrawnDecal[], cameraWorld: THREE.Matrix4): boolean {
     this.begin();
     viewInverse.copy(cameraWorld).invert();

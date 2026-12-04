@@ -51,7 +51,7 @@ export class LightmapCaptures {
   /** `lightmap_captures`: each captured instance's SH. A new array when any word changes. */
   words: Uint32Array = new Uint32Array(0);
 
-  /** Holds `subject` until the returned function runs. `requestFrame` asks for a render while its SH moves. */
+  /** `requestFrame` asks for a render while the subject's SH moves. */
   add(subject: CaptureSubject, requestFrame: () => void): () => void {
     this.captures.set(subject, new InstanceCapture(requestFrame));
     return () => {
@@ -65,11 +65,7 @@ export class LightmapCaptures {
     return this.indices.get(subject) ?? -1;
   }
 
-  /**
-   * Steps each instance's SH for a render through `frustum`, `deltaSeconds` after the last
-   * (`renderer_scene_cull.cpp:2818`, `:3115-3127`). `isBaked` answers whether a LightmapGI bakes
-   * the instance at a path, which then takes no capture (`:1709`).
-   */
+  /** An instance a LightmapGI bakes takes no capture (renderer_scene_cull.cpp:1709, :2818, :3115-3127). */
   step(
     lightmaps: readonly LightmapInstance[],
     isBaked: (path: string) => boolean,
@@ -104,7 +100,7 @@ export class LightmapCaptures {
   }
 }
 
-/** A LightmapGI the cull indexes: a visible one whose bounds have a surface (`renderer_scene_cull.cpp:1679-1681`). */
+/** The cull indexes a visible LightmapGI whose bounds have a surface (renderer_scene_cull.cpp:1679-1681). */
 function isPairable({ bounds, object, captureProbes }: LightmapInstance): boolean {
   return captureProbes !== null && hasSurface(bounds.size) && visibleInTree(object);
 }
@@ -113,7 +109,7 @@ function isBakedSubject({ links }: CaptureSubject, isBaked: (path: string) => bo
   return links.path !== null && isBaked(links.path);
 }
 
-/** The lightmaps whose box meets the instance's, as the cull pairs them, with its centre in each one's space. */
+/** The lightmaps whose box meets the instance's, as the cull pairs them. */
 function tapsOf(subject: CaptureSubject, lightmaps: readonly LightmapInstance[]): CaptureTap[] {
   subject.worldBox(subjectBox);
   subjectBox.getCenter(centre);

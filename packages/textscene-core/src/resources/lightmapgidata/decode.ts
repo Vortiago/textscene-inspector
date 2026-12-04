@@ -80,7 +80,7 @@ function bakedExposure(probeData: string | undefined, pointCount: number | null)
 
 const INTERIOR_FIELD = dictBoolField('interior');
 
-/** `lightmap_set_probe_interior`: the data's flag with probe points, else false (`lightmap_gi.cpp:228-235`). */
+/** The data's flag with probe points, else false (lightmap_gi.cpp:228-235). */
 function isInterior(probeData: string | undefined, pointCount: number | null): boolean {
   if (probeData === undefined || !pointCount) return false;
   return boolSlotValue(INTERIOR_FIELD.exec(probeData)?.[1]) ?? false;

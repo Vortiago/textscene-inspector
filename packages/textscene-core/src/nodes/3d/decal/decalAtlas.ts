@@ -44,10 +44,7 @@ export function setDecalAtlasFilter({ magFilter, minFilter, anisotropy }: Textur
 const linearView = releasedOnUnmount(new THREE.DataTexture());
 let linearViewVersion = -1;
 
-/**
- * The atlas's bytes as stored, Godot's `decal_atlas` beside the sRGB `decal_atlas_srgb`. WebGL 2 has
- * no texture views, so this is a second upload: its own source, as three uploads a shared source once.
- */
+/** Godot's `decal_atlas`. WebGL 2 has no texture views, so this is a second upload. */
 export function decalAtlasLinearView(): THREE.DataTexture {
   const atlasTexture = decalAtlasTexture();
   if (linearViewVersion === atlasTexture.version) return linearView;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-/** `ClusterBuilderRD::ElementType`, the order of the types in `cluster_buffer` (`cluster_builder_rd.h:154-160`). */
+/** The order of the types in `cluster_buffer` (`cluster_builder_rd.h:154-160`). */
 export const ClusterElement = {
   OMNI_LIGHT: 0,
   SPOT_LIGHT: 1,
@@ -35,7 +35,7 @@ export interface ClusterView {
   readonly height: number;
 }
 
-/** `cluster_buffer` and the `implementation_data` members that read it (`render_forward_clustered.cpp:711-717`). */
+/** `cluster_buffer` and the members that read it (`render_forward_clustered.cpp:711-717`). */
 export interface Cluster {
   readonly words: Uint32Array;
   /** `cluster_shift`. */
@@ -59,11 +59,7 @@ interface BoxExtent {
   toSlice: number;
 }
 
-/**
- * The cluster of `boxes` in `view`, each numbered within its type in the order given. Godot rasterises
- * each box with `atomicOr` (`cluster_render.glsl`), which WebGL 2 has not. This marks every tile and
- * slice the box's bounds reach, a superset of Godot's, and the template tests each box per pixel.
- */
+/** WebGL 2 has no `atomicOr` (`cluster_render.glsl`), so this marks a superset of Godot's tiles. */
 export function buildCluster(
   view: ClusterView,
   boxes: readonly ClusterBox[],
@@ -94,7 +90,7 @@ export function buildCluster(
   return cluster;
 }
 
-/** The view's near plane for the raster: `adjust_perspective_znear(0.0001)` (`cluster_builder_rd.cpp:470`). */
+/** `adjust_perspective_znear(0.0001)` (`cluster_builder_rd.cpp:470`). */
 function rasterNear(camera: ClusterView['camera']): number {
   return (camera as THREE.PerspectiveCamera).isPerspectiveCamera ? 0.0001 : camera.near;
 }
@@ -178,7 +174,7 @@ function sliceOf(depth: number, far: number): number {
   return Math.min(Math.max(Math.floor((depth / far) * Z_SLICES), 0), Z_SLICES - 1);
 }
 
-/** Sets the element's bit and widens each slice's index range in every tile of `extent` (`cluster_store.glsl:73-111`). */
+/** `cluster_store.glsl:73-111`. */
 function mark(cluster: Cluster, type: number, index: number, extent: BoxExtent): void {
   const { words, width, height, maxElementsDiv32 } = cluster;
   const tileWords = maxElementsDiv32 + Z_SLICES;

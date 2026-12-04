@@ -25,10 +25,7 @@ export function bindCaptureSubject(material: THREE.Material, subject: CaptureSub
   else capturedBy.delete(material);
 }
 
-/**
- * The lightmap or capture a draw of `material` in `scene` reads: none for a transparent one, which
- * only the opaque list lights, nor for a lightmap the cull left out (`render_forward_clustered.cpp:983-1019`).
- */
+/** None for a transparent material: only the opaque list lights (render_forward_clustered.cpp:983-1019). */
 export function drawnGiOf(scene: THREE.Scene, material: THREE.Material): DrawnGi | null {
   if (material.transparent) return null;
   const lightmaps = lightmapsOf(scene);

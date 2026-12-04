@@ -24,7 +24,7 @@ export interface ReflectionProbe {
 
 /** The probes a render shows, with the atlas they were captured into. */
 export interface ReflectionProbes {
-  /** In Godot's order (`light_storage.cpp:1760-1772`): each probe's index in the cluster is its place here. */
+  /** Godot's order (`light_storage.cpp:1760-1772`): a probe's cluster index is its place here. */
   readonly probes: readonly ReflectionProbe[];
   /** The octmaps of every probe, one layer each, a roughness level each mip. */
   readonly atlas: THREE.Texture;

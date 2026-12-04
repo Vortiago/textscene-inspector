@@ -3,7 +3,7 @@ import { texture } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
 import { placeholderOf } from '../template/placeholderTextures.js';
 
-/** A LightmapGI the render draws, as `_setup_lightmaps` reads it (`render_forward_clustered.cpp:1201-1239`). */
+/** As `_setup_lightmaps` reads it (`render_forward_clustered.cpp:1201-1239`). */
 export interface LightmapSource {
   /** The LightmapGI's node to world. */
   readonly transform: THREE.Matrix4;
@@ -44,7 +44,7 @@ export function lightmapWords(lightmaps: readonly LightmapSource[], cameraWorld:
   return words;
 }
 
-/** `INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE`, `_USE_LIGHTMAP` and `_USE_SH_LIGHTMAP` (`scene_forward_clustered_inc.glsl`). */
+/** The `INSTANCE_FLAGS_USE_*` bits (`scene_forward_clustered_inc.glsl`). */
 const USE_LIGHTMAP_CAPTURE = 1 << 7;
 const USE_LIGHTMAP = 1 << 8;
 const USE_SH_LIGHTMAP = 1 << 9;
@@ -59,7 +59,7 @@ export interface InstanceGi {
 /** An instance no lightmap lights: Godot's offset cache of all ones (`render_forward_clustered.cpp:1051`). */
 export const NO_GI: InstanceGi = { flags: 0, offset: 0xffffffff, lightmapUvScale: [0, 0, 0, 0] };
 
-/** Where an instance reads its lightmap: the lightmap's index in the buffer, its slice and its UV2 rectangle. */
+/** Where an instance reads its lightmap. */
 export interface LightmapDraw {
   readonly index: number;
   readonly slice: number;
@@ -81,14 +81,14 @@ export function lightmapGi({ index, slice, uvScale, usesSphericalHarmonics }: Li
   };
 }
 
-/** The instance words of a draw whose SH is entry `index` of `lightmap_captures` (`render_forward_clustered.cpp:1005-1019`). */
+/** Entry `index` of `lightmap_captures` (`render_forward_clustered.cpp:1005-1019`). */
 export function captureGi(index: number): InstanceGi {
   return { flags: USE_LIGHTMAP_CAPTURE, offset: index, lightmapUvScale: NO_GI.lightmapUvScale };
 }
 
 const LIGHTMAP_TEXTURES = 'lightmap_textures';
 
-/** The draw's lightmap and shadowmask, Godot's `lightmap_textures[ofs]` and `[MAX_LIGHTMAP_TEXTURES + ofs]`. */
+/** Godot's `lightmap_textures[ofs]` and `[MAX_LIGHTMAP_TEXTURES + ofs]`. */
 export interface LightmapTextures {
   readonly lightmap: THREE.DataArrayTexture;
   /** None for a bake without one, which the template never reads then. */
@@ -97,10 +97,7 @@ export interface LightmapTextures {
 
 const NO_LAYERS = (): THREE.Texture => placeholderOf('texture2DArray');
 
-/**
- * Binds each half of `lightmap_textures` to one node: GLSL ES 3.00 indexes a sampler array by a
- * constant only, so a draw binds its own lightmap and shadowmask, as Godot's GLES3 renderer does.
- */
+/** GLSL ES 3.00 indexes a sampler array by a constant only, so each draw binds its own textures. */
 export function prepareLightmapTextures(textures: Map<string, TextureNode>): void {
   const lightmap = unmergedLayers();
   const shadowmask = unmergedLayers();
