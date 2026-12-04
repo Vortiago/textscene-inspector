@@ -37,7 +37,7 @@ const FRAGMENT_LIGHT_POINT = `varying vec2 ${LINE_POINT_VARYING};
 `;
 
 // After every other varying: the fragment reads the attributes of the point on the line, as Vulkan's do.
-const EXTRUSION = `vec4 godotToward = projectionMatrix * modelViewMatrix * vec4(${TOWARD_POSITION}, 1.0);
+const EXTRUSION = `vec4 godotToward = projectionMatrix * (modelViewMatrix * vec4(${TOWARD_POSITION}, 1.0));
 ${LINE_POINT_VARYING} = (gl_Position.xy / gl_Position.w * 0.5 + 0.5) * ${VIEWPORT_UNIFORM}.zw + ${VIEWPORT_UNIFORM}.xy;
 vec2 godotPixels = ${VIEWPORT_UNIFORM}.zw / ${SCALE_UNIFORM};
 vec2 godotAlong = (godotToward.xy / godotToward.w - gl_Position.xy / gl_Position.w) * godotPixels;

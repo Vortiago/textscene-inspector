@@ -22,7 +22,11 @@ function boundCustom0(
   if (custom0) geometry.setAttribute('custom0', custom0);
   const [command] = meshCommands([geometry]);
   if (command?.kind !== 'mesh') throw new Error(`expected a mesh command, got ${command?.kind}`);
-  const drawn = attributesGeometry(command.arrays, { customsRead: read ? [0] : [], emulatesPoints: false });
+  const drawn = attributesGeometry(command.arrays, {
+    customsRead: read ? [0] : [],
+    emulatesPoints: false,
+    drawsRectangularLines: false,
+  });
   return drawn.getAttribute('custom0_attrib') ?? null;
 }
 

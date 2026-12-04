@@ -31,7 +31,7 @@ const SQUARE = [
 const arrayOf = (geometry: THREE.BufferGeometry, name: string) => [...geometry.getAttribute(name).array];
 
 /** What a draw of a shader that names no CUSTOM0, CUSTOM1 or POINT_SIZE reads. */
-const PLAIN_DRAW = { customsRead: [], emulatesPoints: false } as const;
+const PLAIN_DRAW = { customsRead: [], emulatesPoints: false, drawsRectangularLines: false } as const;
 
 const SIZED_POINTS = 'shader_type canvas_item;\nvoid vertex() { POINT_SIZE = 4.0; }\n';
 
