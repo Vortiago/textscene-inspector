@@ -32,6 +32,8 @@ import {
   FRAME_MARGIN,
   godotSpawnPlan,
   gpuTimeSizeMessage,
+  canvas2DSizeOf,
+  timedSize,
   importAssets,
   missingGpuTimeMessage,
   PARTICLES_PROCESS_DEFAULT,
@@ -1258,12 +1260,10 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     expect(() => parseArgs(['a.tscn', '--mode', 'in-game', '--gpu-time'])).toThrow('cannot take --gpu-time');
   });
 
-  it('refuses a 2D mode, which it never times (error case)', () => {
-    expect(() => parseArgs(['a.tscn', '--mode', '2d', '--gpu-time'])).toThrow(
-      '--gpu-time cannot take --mode 2d'
-    );
-    expect(() => parseArgs(['a.tscn', '--mode', '2d-root', '--gpu-time'])).toThrow(
-      '--gpu-time cannot take --mode 2d-root'
+  it('times either 2D arm', () => {
+    expect(parseArgs(['a.tscn', '--mode', '2d', '--gpu-time']).gpuTimeFrames).toBe(GPU_TIME_DEFAULT_FRAMES);
+    expect(parseArgs(['a.tscn', '--mode', '2d-root', '--gpu-time']).gpuTimeFrames).toBe(
+      GPU_TIME_DEFAULT_FRAMES
     );
   });
 
@@ -1273,16 +1273,44 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     );
   });
 
-  it('names a 2D render that had nothing to time', () => {
-    expect(missingGpuTimeMessage('2d')).toBe('--gpu-time times only a 3D render, got a "2d" render');
-  });
-
-  it('names a 3D render that quit before the recording ended, and the hidden window that causes it', () => {
+  it('names a render that quit before the recording ended, and the hidden window that causes it', () => {
     expect(missingGpuTimeMessage('3d')).toMatch(/Godot quit before it ended\. A window that is hidden/);
+    expect(missingGpuTimeMessage('2d')).toMatch(/Godot quit before it ended\. A window that is hidden/);
   });
 
   it('accepts a recording at the asked size', () => {
     expect(gpuTimeSizeMessage([1073, 1830], { width: 1073, height: 1830 })).toBeNull();
+  });
+
+  describe('the rect a 2D arm draws', () => {
+    const ini = '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=480';
+
+    it("is the previewer's 2D canvas for a timed render, so both times cover the same pixels", () => {
+      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 955, height: 756 })).toEqual({
+        width: 1275,
+        height: 856,
+      });
+    });
+
+    it('is the asked size for a timed render given --width and --height', () => {
+      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 1719, height: 1263 })).toEqual({
+        width: 1719,
+        height: 1263,
+      });
+    });
+
+    it('is the project viewport for a reference', () => {
+      expect(canvas2DSizeOf(ini, { onHostGpu: false, width: 1719, height: 1263 })).toEqual({
+        width: 640,
+        height: 480,
+      });
+    });
+  });
+
+  it('checks a 2D recording against the rect the 2D arm drew', () => {
+    const sizes = { width: 955, height: 756, canvas2DSize: { width: 1275, height: 856 } };
+    expect(gpuTimeSizeMessage([1275, 856], timedSize('2d', sizes))).toBeNull();
+    expect(gpuTimeSizeMessage([955, 756], timedSize('3d', sizes))).toBeNull();
   });
 
   it('refuses a recording the screen resized (error case)', () => {
@@ -1330,6 +1358,14 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
     expect(script).toContain('const GPU_TIME_FRAMES := 300');
     expect(script).toMatch(/_save_capture\(get_viewport\(\)\)\n\tawait _record_gpu_time\(get_viewport\(\)\)/);
+  });
+
+  it('records after each 2D capture, from the viewport it captured', () => {
+    const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
+    expect(script).toMatch(/_save_capture\(vp\)\n\tawait _record_gpu_time\(vp\)/);
+    expect(script).toMatch(
+      /_save_capture\(get_tree\(\)\.root\)\n\tawait _record_gpu_time\(get_tree\(\)\.root\)/
+    );
   });
 
   it('keeps the host-GPU picture of a timed run off the lavapipe reference path', () => {

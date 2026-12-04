@@ -1,16 +1,9 @@
 #!/usr/bin/env node
-/**
- * Our side of a parity measurement, `run.mjs`'s counterpart: the previewer
- * under SwiftShader, probes printed in `run.mjs`'s format. The scene is its
- * filename in `fixtures.ts`, so run `pnpm generate:fixtures` after adding one:
- *   pnpm ref:ours unit-light-transport-direct.tscn --probe 320,200 --patch 5
- * `--camera x,y,z [--look-at x,y,z]` replaces the editor orbit, as it does for `ref:godot`.
- * `--scene-camera [path]` looks through the scene's own Camera3D, as `ref:godot --scene-camera` does.
- */
 
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { gpuTimeFramesAt, oneOf, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
+import { formatOursGpuTime } from './oursGpuTime.mjs';
 import { applySceneWrites } from '../visual/sceneWrites.mjs';
 import { freeCameraPath, sceneCameraPath, withFreeCamera } from './ourCamera.mjs';
 import { launchGodotComparisonBrowser } from '../showcase/browser.mjs';
@@ -23,6 +16,9 @@ import {
   settleCanvas,
   withPreviewBrowser,
 } from '../visual/previewServer.mjs';
+
+/** The one canvas item form beside the default that the previewer opens with `?canvasItem=`. */
+export const CANVAS_ITEM_TRANSLATED = 'translated';
 
 export function parseArgs(argv) {
   const args = {
@@ -37,6 +33,8 @@ export function parseArgs(argv) {
     sceneCamera: null,
     showCollisions: false,
     hostCalls: [],
+    gpuTimeFrames: 0,
+    canvasItem: null,
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
@@ -77,6 +75,12 @@ export function parseArgs(argv) {
       case '--call':
         args.hostCalls.push(parseCall(argv[++i]));
         break;
+      case '--canvas-item':
+        args.canvasItem = oneOf('--canvas-item', [CANVAS_ITEM_TRANSLATED], argv[++i]);
+        break;
+      case '--gpu-time':
+        ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
+        break;
       case '--probe': {
         const raw = argv[++i];
         const parts = String(raw).split(',').map(Number);
@@ -108,7 +112,23 @@ export function withParitySession(work) {
 }
 
 /** One capture in a context of its own, in the session of `browser` and `baseUrl`. */
-export async function captureOursIn(
+export function captureOursIn(browser, baseUrl, capture) {
+  return withSettledScene(browser, baseUrl, capture, (page, buffer) => buffer);
+}
+
+/** The capture and a `textscene.profile()` recording of `frames` frames after it, with the GPU timed. */
+export function timeOursIn(browser, baseUrl, capture, frames) {
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page, buffer) => {
+    const [recording] = await page.evaluate(
+      (count) => globalThis.textscene.profile({ frames: count }),
+      frames
+    );
+    return { buffer, recording };
+  });
+}
+
+/** Opens and settles the capture in a context of its own, and hands `read` the page and its picture. */
+async function withSettledScene(
   browser,
   baseUrl,
   {
@@ -126,7 +146,9 @@ export async function captureOursIn(
     storedDepthRead = null,
     inGameFrame = null,
     hostCalls = [],
-  }
+    showPerformance = false,
+  },
+  read
 ) {
   // The editor orbit on both sides (ADR-0025), so a probe at (x, y) hits one point. `--frame` fits both.
   const context = await createCaptureContext(browser, {
@@ -135,6 +157,7 @@ export async function captureOursIn(
     canvas2D,
     canvas2DFrame,
     inGameFrame,
+    showPerformance,
   });
   try {
     const page = await context.newPage();
@@ -153,7 +176,7 @@ export async function captureOursIn(
     if (collisionsReason) throw new Error(collisionsReason);
     const { buffer, reason } = await settleCanvas(page, target);
     if (!buffer) throw new Error(reason);
-    return buffer;
+    return await read(page, buffer);
   } finally {
     await context.close();
   }
@@ -195,11 +218,17 @@ async function main() {
     console.error(
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
-    console.error('       [--scene-camera [path]] [--set path:property=text]');
+    console.error(
+      '       [--scene-camera [path]] [--set path:property=text] [--canvas-item translated] [--gpu-time [frames]]'
+    );
     process.exit(2);
   }
 
-  const buffer = await captureOurs(args);
+  const { buffer, recording } = await withParitySession((browser, baseUrl) =>
+    args.gpuTimeFrames > 0
+      ? timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
+      : captureOursIn(browser, baseUrl, args).then((picture) => ({ buffer: picture, recording: null }))
+  );
 
   if (args.out) {
     const out = resolve(args.out);
@@ -211,6 +240,7 @@ async function main() {
   for (const { x, y, rgb } of probePixels(buffer, args.probes, { patch: args.patch })) {
     console.log(`  probe ${x},${y} → rgb(${rgb.join(', ')})`);
   }
+  if (recording) console.log(formatOursGpuTime(recording));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {

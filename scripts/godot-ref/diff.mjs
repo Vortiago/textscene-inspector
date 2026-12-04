@@ -17,7 +17,7 @@ import {
   parseSet,
   renderReference,
 } from './run.mjs';
-import { captureOurs } from './capture-ours.mjs';
+import { CANVAS_ITEM_TRANSLATED, captureOurs } from './capture-ours.mjs';
 import { FLATTENED_CORPUS_ROOTS } from '../corpusRoots.mjs';
 import { diffViews } from './views.mjs';
 
@@ -30,8 +30,6 @@ const OUT_DIR = join(import.meta.dirname, 'output');
 const RESIDUE_MAX_DELTA = 2;
 /** The one lit surface form beside the default that the previewer opens with `?litSurface=`. */
 const LIT_SURFACE_NODES = 'nodes';
-/** The one canvas item form beside the default that the previewer opens with `?canvasItem=`. */
-const CANVAS_ITEM_TRANSLATED = 'translated';
 /** The reads of the sun's stored depth that the previewer forces with `?storedDepthRead=`. */
 const STORED_DEPTH_READS = ['sampled', 'float', 'fetched'];
 /** The trees the catalog lists from their own `res://` root, so a name drops the prefix. */

@@ -49,17 +49,20 @@ function timesPerPass(passFrames) {
 }
 
 /** The pass time `--gpu-profile`'s own print leaves out (`rendering_server_default.cpp:191`). */
-const PRINTED_PASS_MIN_MS = 0.01;
+export const PRINTED_PASS_MIN_MS = 0.01;
+
+/** One printed line of a time's median and its 10th and 90th percentiles. */
+export function spreadLine(name, { medianMs, lowMs, highMs }) {
+  return `  ${name}: median ${medianMs.toFixed(2)} ms (10th ${lowMs.toFixed(2)}, 90th ${highMs.toFixed(2)})`;
+}
 
 export function formatGpuTime({ device, frame, passes }) {
-  const line = (name, { medianMs, lowMs, highMs }) =>
-    `  ${name}: median ${medianMs.toFixed(2)} ms (10th ${lowMs.toFixed(2)}, 90th ${highMs.toFixed(2)})`;
   return [
     `Godot GPU time on ${device.adapter} (${device.driver}), ${device.size[0]} x ${device.size[1]}`,
-    line('frame', frame),
+    spreadLine('frame', frame),
     ...passes
       .filter((pass) => pass.spread.medianMs > PRINTED_PASS_MIN_MS)
-      .map((pass) => line(pass.name, pass.spread)),
+      .map((pass) => spreadLine(pass.name, pass.spread)),
   ].join('\n');
 }
 

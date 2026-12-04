@@ -17,7 +17,12 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { PNG } from 'pngjs';
-import { CANVAS_2D_CAPTURE, CANVAS_CAPTURE, SETTLE_SIM_SECONDS } from '../visual/previewServer.mjs';
+import {
+  CANVAS_2D_CANVAS,
+  CANVAS_2D_CAPTURE,
+  CANVAS_CAPTURE,
+  SETTLE_SIM_SECONDS,
+} from '../visual/previewServer.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
 import {
   formatGpuTime,
@@ -126,7 +131,7 @@ const IN_GAME_IGNORED = [
   ['--emit-bounds', 'the mode places no camera from bounds', (o) => o.boundsOut != null],
   ['--width', 'the window is the size the project sets', (o) => o.width !== DEFAULT_WIDTH],
   ['--height', 'the window is the size the project sets', (o) => o.height !== DEFAULT_HEIGHT],
-  ['--gpu-time', 'the bootstrap times only its 3D capture, not the game', (o) => o.gpuTimeFrames > 0],
+  ['--gpu-time', 'the bootstrap times only its own captures, not the game', (o) => o.gpuTimeFrames > 0],
 ];
 
 /**
@@ -342,6 +347,12 @@ function positiveNumber(flag, raw) {
   return value;
 }
 
+/** The frames of the `--gpu-time` at `argv[index]`: the count that follows it, or the default. */
+export function gpuTimeFramesAt(argv, index) {
+  if (!/^[\d.]+$/.test(argv[index + 1] ?? '')) return { frames: GPU_TIME_DEFAULT_FRAMES, index };
+  return { frames: positiveInteger('--gpu-time', argv[index + 1]), index: index + 1 };
+}
+
 function positiveInteger(flag, raw) {
   const value = positiveNumber(flag, raw);
   if (!Number.isInteger(value)) throw new Error(`${flag} needs a whole number, got "${raw}"`);
@@ -495,10 +506,8 @@ export function parseArgs(argv) {
         args.debugCollisions = true;
         break;
       case '--gpu-time':
-        // Godot's side of `textscene.profile()`, on the host GPU. An optional frame count follows.
-        args.gpuTimeFrames = /^[\d.]+$/.test(argv[i + 1] ?? '')
-          ? positiveInteger('--gpu-time', argv[++i])
-          : GPU_TIME_DEFAULT_FRAMES;
+        // Godot's side of `textscene.profile()`, on the host GPU.
+        ({ frames: args.gpuTimeFrames, index: i } = gpuTimeFramesAt(argv, i));
         break;
       case '--rendering-driver':
         args.renderingDriver = oneOf('--rendering-driver', DRIVER_NAMES, argv[++i]);
@@ -559,10 +568,8 @@ function refuseIgnoredByInGame(given) {
   }
 }
 
-/** Throws for a 2D mode or an OpenGL driver, which record no time, and a probe of the host-GPU picture. */
-function refuseUntimed({ mode, probes, renderingDriver }) {
-  if (mode === '2d' || mode === '2d-root')
-    throw new Error(`--gpu-time cannot take --mode ${mode}: it times a 3D render.`);
+/** Throws for an OpenGL driver, which records no time, and for a probe of the host-GPU picture. */
+function refuseUntimed({ probes, renderingDriver }) {
   if (RENDERING_DRIVERS[renderingDriver] === 'gl_compatibility') {
     throw new Error(
       `--gpu-time cannot take --rendering-driver ${renderingDriver}: it has no RenderingDevice to time.`
@@ -1045,7 +1052,7 @@ func _render_2d(target: Node) -> void:
 		_freeze_game_logic(target)
 	await _converge(vp)
 	_save_capture(vp)
-
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(vp)\n' : ''}
 # THE SECOND 2D ARM. Godot hands several viewport settings to SceneTree's root
 # Window and to nothing else, so nothing composed inside a SubViewport can
 # observe them and _render_2d's picture is the class default's, not the
@@ -1077,7 +1084,7 @@ func _render_2d_root(target: Node) -> void:
 		_freeze_game_logic(target)
 	await _converge(get_tree().root)
 	_save_capture(get_tree().root)
-
+${gpuTimeFrames > 0 ? '\tawait _record_gpu_time(get_tree().root)\n' : ''}
 # What the nested capture CANNOT answer, reported rather than guessed at.
 #
 # Reads both viewports' LIVE values instead of re-deriving Godot's per-property
@@ -1876,7 +1883,7 @@ async function renderInto(
     : null;
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
-  const canvas2DSize = projectViewportSizeFromIni(sourceIni);
+  const canvas2DSize = canvas2DSizeOf(sourceIni, { onHostGpu, width, height });
   const windowSize = projectWindowSizeFromIni(sourceIni);
   const stage = async () => {
     await rm(work, { recursive: true, force: true });
@@ -1986,7 +1993,8 @@ async function renderInto(
   const stall = enginePassStalled(render) ? stallReason(render) : null;
   if (onHostGpu && !existsSync(gpuTimeOut)) await refuse(missingGpuTimeMessage(rendered, stall));
   const gpuTime = onHostGpu ? await parsedGpuTime(gpuTimeOut, { refuse, stall }) : null;
-  const resized = gpuTime && gpuTimeSizeMessage(gpuTime.device.size, { width, height });
+  const resized =
+    gpuTime && gpuTimeSizeMessage(gpuTime.device.size, timedSize(rendered, { width, height, canvas2DSize }));
   if (resized) await refuse(resized);
   return { workDir: work, out: resolve(out), mode: rendered, warnings, gpuTime };
 }
@@ -2008,14 +2016,26 @@ export function untimedMethodMessage(method) {
     : null;
 }
 
+/** A timed 2D render draws the previewer's 2D canvas, or the asked size, so both sides time one rect. */
+export function canvas2DSizeOf(sourceIni, { onHostGpu, width, height }) {
+  if (!onHostGpu) return projectViewportSizeFromIni(sourceIni);
+  const isAskedSize = width !== DEFAULT_WIDTH || height !== DEFAULT_HEIGHT;
+  return isAskedSize ? { width, height } : CANVAS_2D_CANVAS;
+}
+
+/** The size a timed render draws: the 2D arms' rect, or the window for a 3D render. */
+export function timedSize(rendered, { width, height, canvas2DSize }) {
+  return rendered === '2d' ? canvas2DSize : { width, height };
+}
+
 /** Null `rendered`: no mode file. A `stall`, why the render pass ended early, outranks the mode. */
 export function missingGpuTimeMessage(rendered, stall = null) {
   if (stall) return `--gpu-time expected a recording, but the engine ${stall}`;
   if (rendered === null) return '--gpu-time expected a recording, but Godot wrote no render mode';
-  return rendered === '3d'
-    ? '--gpu-time expected a recording, but Godot quit before it ended. ' +
-        'A window that is hidden, minimised or on another workspace draws no frames.'
-    : `--gpu-time times only a 3D render, got a "${rendered}" render`;
+  return (
+    '--gpu-time expected a recording, but Godot quit before it ended. ' +
+    'A window that is hidden, minimised or on another workspace draws no frames.'
+  );
 }
 
 /** The refusal for a window the screen resized, or null: the time is for the size Godot drew. */
@@ -2061,7 +2081,8 @@ async function main() {
     );
     console.error(
       `       [--gpu-time [frames]]  (after the capture, Godot's GPU time for the frame and each ` +
-        `pass over ${GPU_TIME_DEFAULT_FRAMES} frames, on the host GPU and screen)`
+        `pass over ${GPU_TIME_DEFAULT_FRAMES} frames, on the host GPU and screen; a 2D render draws ` +
+        `${CANVAS_2D_CANVAS.width}x${CANVAS_2D_CANVAS.height}, the 2D canvas of pnpm ref:ours --2d --gpu-time)`
     );
     console.error(
       '       [--particles seconds]  (advances every CPUParticles emitter that much ' +

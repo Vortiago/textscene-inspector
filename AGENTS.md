@@ -116,8 +116,9 @@ and prints exact pixels. It is a tool, not a gate.
   `pnpm ref:godot` does, and fails without `mesa-vulkan-drivers`.
 - A frame cost compares against Godot drawing the same view. `pnpm ref:godot <scene> --gpu-time
   --width <w> --height <h>` prints Godot's GPU time for the frame and each pass, on the host GPU,
-  through the previewer's camera. It times a 3D render only, and refuses `--mode in-game`.
-  It refuses the 2D modes, an OpenGL driver and `--probe` too. Give it the canvas size from `textscene.profile()`.
+  through the previewer's camera. Give it the canvas size from `textscene.profile()`. A 2D scene
+  draws the previewer's 2D canvas at zoom 1 on the origin, as `pnpm ref:ours <scene> --2d --gpu-time`
+  times ours. It refuses `--mode in-game`, an OpenGL driver and `--probe`.
 - `--particles <seconds>` advances every CPUParticles emitter and every GPUParticles3D, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
   `SHEET-STANDARD.md` names it.
