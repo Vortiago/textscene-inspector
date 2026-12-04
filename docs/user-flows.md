@@ -108,10 +108,10 @@ Expected:
 - The tree holds `PhysicsArea`, `AnimPlayer`, `GameTimer`, `Title` and `Description`.
 - `Area3D` and `Timer` are invisible transform groups (ADR-0005, ADR-0008). `AnimationPlayer` plays through the timeline (ADR-0011, ADR-0012).
 - `Title` and `Description` render as Label3D text.
-- A type with no registration, or a `pending` one, has a **Not Implemented** chip in the tree. `GPUParticles2D` in `example-dodge-player.tscn` is one.
+- A type with no registration, or a `pending` one, has a **Not Implemented** chip in the tree. `LookAtModifier3D` in `unit-look-at-modifier-3d.tscn` is one.
 - No uncaught console error.
 
-Screenshot: WEB-08-a, the chip on `GPUParticles2D` in `example-dodge-player.tscn`.
+Screenshot: WEB-08-a, the chip on `LookAtModifier3D` in `unit-look-at-modifier-3d.tscn`.
 
 ### WEB-09: Lights and cameras have gizmos
 
