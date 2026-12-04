@@ -49,6 +49,7 @@ import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { surfaceShaderOf } from './surfaceShader.js';
+export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms.js';
 export { drawPoints } from './pointSurface.js';
 export { withGodotSurface } from './godotSurfaceWrite.js';
 

@@ -7,6 +7,7 @@ import {
 } from './globalShaderUniforms.js';
 import { InstanceUniforms } from './instanceUniforms.js';
 import type { Variant } from '../../godot/variant/value/variant.js';
+import type { NodeInstanceValues } from './nodeInstanceValues.js';
 
 interface DrawnMaterial {
   readonly declarations: readonly UniformNode[];
@@ -59,4 +60,12 @@ export class NodeInstanceUniforms implements InstanceUpdate {
     for (const { declarations } of inSurfaceOrder) this.uniforms.materialsAppend(declarations);
     this.uniforms.materialsFinish();
   }
+}
+
+/** The slots of `node`, made by the first shader module that reads them. */
+export function nodeInstanceUniformsOf(node: NodeInstanceValues): NodeInstanceUniforms {
+  if (node.uniforms) return node.uniforms;
+  node.uniforms = new NodeInstanceUniforms(globalShaderUniforms(node.bufferSize));
+  node.uniforms.setValues(node.values);
+  return node.uniforms;
 }

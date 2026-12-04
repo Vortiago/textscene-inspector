@@ -70,10 +70,12 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   useLayoutEffect(() => {
     if (!spatial || !instanceUniforms) return;
     const declarations = [...spatial.parameters.values()].map((parameter) => parameter.declaration);
-    const remove = instanceUniforms.addMaterial(declarations, surfaceIndexOf(attach));
+    const remove = module!
+      .nodeInstanceUniformsOf(instanceUniforms)
+      .addMaterial(declarations, surfaceIndexOf(attach));
     invalidate();
     return remove;
-  }, [spatial, instanceUniforms, attach, invalidate]);
+  }, [module, spatial, instanceUniforms, attach, invalidate]);
 
   const surfaceAttach = useMemo(
     () => module && spatial && godotSurfaceAttach({ attach, swap }, module, spatial.pointDraw, scene),

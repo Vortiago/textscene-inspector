@@ -35,8 +35,8 @@ import { registerVisibilityInstance } from './visibilityScene';
 import { useVisibilityParent } from './VisibilityParentContext';
 import { UNPLACED, type InstancePlacement } from './placements';
 import { CulledInstance } from './culledInstance';
-import { useNodeInstanceUniforms } from '../instanceUniforms/useNodeInstanceUniforms';
-import type { NodeInstanceUniforms } from '../../shaders/uniforms/nodeInstanceUniforms';
+import { useNodeInstanceValues } from '../instanceUniforms/useNodeInstanceValues';
+import type { NodeInstanceValues } from '../../shaders/uniforms/nodeInstanceValues';
 
 /** What the base hands every draw of its instance. */
 export interface InstanceDraw {
@@ -51,7 +51,7 @@ export interface InstanceDraw {
   /** The instance as the draw hooks read it: its cull state and the node's own pose. */
   instance: DrawnInstance;
   /** `instance_shader_parameters`: the node's values of its materials' `instance` uniforms. */
-  instanceUniforms: NodeInstanceUniforms;
+  instanceUniforms: NodeInstanceValues;
 }
 
 /** The draw, with the instance as the base places it and the lightmap its surfaces read. */
@@ -115,9 +115,7 @@ export function withGeometryInstance(Drawer: NodeComponent): NodeComponent {
       () => instanceLightmap(scene, path, bakedMeshIndex),
       [scene, path, bakedMeshIndex]
     );
-    const instanceUniforms = useNodeInstanceUniforms(
-      properties.instanceShaderParameters ?? NO_INSTANCE_VALUES
-    );
+    const instanceUniforms = useNodeInstanceValues(properties.instanceShaderParameters ?? NO_INSTANCE_VALUES);
     const scope = useMemo(
       () => ({ shadow, override, overlay, layers, instance, lightmap, instanceUniforms }),
       [instance, shadow, override, overlay, layers, lightmap, instanceUniforms]
@@ -151,7 +149,7 @@ function OutsideInstance({ children }: { children: ReactNode }) {
 const MISSING_SCOPE = 'expected a GeometryInstance3D drawer inside withGeometryInstance, got none';
 
 /** The node's instance uniforms a shader of the enclosing GeometryInstance3D reads, or null under none. */
-export function useInstanceUniformsOrNull(): NodeInstanceUniforms | null {
+export function useInstanceUniformsOrNull(): NodeInstanceValues | null {
   return useContext(GeometryInstanceContext)?.instanceUniforms ?? null;
 }
 

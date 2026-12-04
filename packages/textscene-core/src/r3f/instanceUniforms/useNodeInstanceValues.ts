@@ -1,16 +1,15 @@
 import { useThree } from '@react-three/fiber';
 import { useEffect, useLayoutEffect, useMemo } from 'react';
 import { projectGlobalShaderBufferSize } from '../../parser/projectSettingsParser';
-import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
-import { NodeInstanceUniforms } from '../../shaders/uniforms/nodeInstanceUniforms';
+import { NodeInstanceValues } from '../../shaders/uniforms/nodeInstanceValues';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 
-/** A node's instance uniforms with `values`, its `instance_shader_parameters`, freed on unmount. */
-export function useNodeInstanceUniforms(values: Readonly<Record<string, string>>): NodeInstanceUniforms {
+/** A node's `instance_shader_parameters` as `values`, its slots freed on unmount. */
+export function useNodeInstanceValues(values: Readonly<Record<string, string>>): NodeInstanceValues {
   const invalidate = useThree((state) => state.invalidate);
   const { settings } = useProjectSettings();
   const bufferSize = projectGlobalShaderBufferSize(settings);
-  const node = useMemo(() => new NodeInstanceUniforms(globalShaderUniforms(bufferSize)), [bufferSize]);
+  const node = useMemo(() => new NodeInstanceValues(bufferSize), [bufferSize]);
   useLayoutEffect(() => {
     node.setValues(values);
     invalidate();

@@ -3,7 +3,7 @@ import {
   followInstanceUniforms,
   instanceUniformsOf,
   setInstanceUniforms,
-} from '../shaders/uniforms/instanceUniforms.js';
+} from '../shaders/uniforms/instanceSlots.js';
 import { followVisualLayers, setVisualLayers, visualLayersOf } from './visualLayers.js';
 
 /** What every draw of a surface takes from its holder, with its layers and instance uniforms. */

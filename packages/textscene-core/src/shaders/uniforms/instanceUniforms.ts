@@ -1,4 +1,3 @@
-import type * as THREE from 'three';
 import { defaultValue } from '../../godot/variant/value/defaultValue.js';
 import { structOf } from '../../godot/variant/value/mathLayout.js';
 import { variant, type Variant, type VariantTypeName } from '../../godot/variant/value/variant.js';
@@ -12,6 +11,7 @@ import {
 } from './globalShaderUniforms.js';
 import { valueLanes } from './uniformLanes.js';
 import { laneBits } from './uniformNodes.js';
+import type { InstanceSlots } from './instanceSlots.js';
 
 /** One `instance` uniform of an instance's materials: `InstanceUniforms::Item` (`instance_uniforms.h`). */
 interface Item {
@@ -23,7 +23,7 @@ interface Item {
 }
 
 /** Godot's `InstanceUniforms` (`instance_uniforms.cpp`): one node's values of its `instance` uniforms. */
-export class InstanceUniforms {
+export class InstanceUniforms implements InstanceSlots {
   private readonly items = new Map<string, Item>();
   private ownLocation = -1;
 
@@ -101,36 +101,6 @@ export class InstanceUniforms {
     this.storage.markDirty(slot, 1);
   }
 }
-
-const INSTANCE_UNIFORMS_KEY = 'godotInstanceUniforms';
-
-/** The `userData` that gives each draw of an object the slots of `uniforms`, or none for null. */
-export const instanceUniformsUserData = (uniforms: InstanceUniforms | null) =>
-  uniforms ? { [INSTANCE_UNIFORMS_KEY]: uniforms } : {};
-
-/** Gives each draw of `object` the slots of `uniforms`, or none: `set_instance_shader_uniforms_offset`. */
-export function setInstanceUniforms(object: THREE.Object3D, uniforms: InstanceUniforms | null): void {
-  if (uniforms) object.userData[INSTANCE_UNIFORMS_KEY] = uniforms;
-  else delete object.userData[INSTANCE_UNIFORMS_KEY];
-}
-
-/** Gives `object` the slots of `source` at each draw, for a draw that stands in for its source's. */
-export function followInstanceUniforms(object: THREE.Object3D, source: THREE.Object3D): void {
-  Object.defineProperty(object.userData, INSTANCE_UNIFORMS_KEY, {
-    get: () => instanceUniformsOf(source),
-    set: () => {},
-    enumerable: true,
-  });
-}
-
-export function instanceUniformsOf(object: THREE.Object3D): InstanceUniforms | null {
-  const uniforms: unknown = object.userData[INSTANCE_UNIFORMS_KEY];
-  return uniforms instanceof InstanceUniforms ? uniforms : null;
-}
-
-/** The first slot of `object`'s instance uniforms, or -1 for an object with none. */
-export const instanceUniformsLocationOf = (object: THREE.Object3D): number =>
-  instanceUniformsOf(object)?.location ?? -1;
 
 const isDeclared = (item: Item) => item.index >= 0;
 

@@ -7,7 +7,7 @@ import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { instanceWords } from './instanceData.js';
-import { instanceUniformsLocationOf } from '../uniforms/instanceUniforms.js';
+import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
 import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';

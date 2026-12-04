@@ -54,7 +54,7 @@ import {
 } from '../../shaders/canvas/transpileCanvas';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms';
-import type { InstanceUniforms } from '../../shaders/uniforms/instanceUniforms';
+import type { InstanceSlots } from '../../shaders/uniforms/instanceSlots';
 import { releasedOnUnmount } from '../sharedTexture';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
 import type { NodeFrame } from 'three/webgpu';
@@ -72,6 +72,7 @@ import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
+export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
 
 /** A canvas_item shader transpiled for one item, or why the item draws Godot's default canvas shader. */
 export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | { readonly refusal: string };
@@ -162,7 +163,7 @@ export interface CanvasShaderDraw {
   /** Draws the lit variant of each program with `lighting`, or the unlit one for null. */
   readonly setLighting: (lighting: ItemLighting | null) => void;
   /** Writes `uniforms`' location in each record, and again whenever it moves. */
-  readonly setInstanceUniforms: (uniforms: InstanceUniforms) => void;
+  readonly setInstanceUniforms: (uniforms: InstanceSlots) => void;
   readonly writeRecords: () => void;
   /** Hands each mesh's object to its command's receiver, and returns the step that takes them back. */
   readonly handOver: () => () => void;
@@ -244,7 +245,7 @@ export function canvasShaderDraw(
   // The whole lighting, not its `lights`: the cap can hand the same list with a new `shadowMasked`.
   let lightsLighting: ItemLighting | null = null;
   // Written by `setInstanceUniforms`, and read by each record write.
-  let instanceUniforms: InstanceUniforms | null = null;
+  let instanceUniforms: InstanceSlots | null = null;
   // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
   let instanceUniformsLocation = -1;
   const writeColors = () => {
