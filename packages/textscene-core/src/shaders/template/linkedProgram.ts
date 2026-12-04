@@ -1,5 +1,6 @@
 import type { Value } from '../language/emitValue.js';
 import { withGlslTypes } from '../language/glslTypes.js';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
 import { GODOT_VERSION } from '../language/instructionTable.generated.js';
 import type { ParsedShader } from '../language/parseShader.js';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
@@ -7,6 +8,7 @@ import { checkTranspiled, type BoundInputs } from '../language/transpiledRows.js
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { bindParameters, type TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { programResources, type ProgramResources } from './emitTemplate.js';
+import { generalDefinesOf } from './generalDefines.js';
 import { godotId } from './godotIds.js';
 import {
   compileMaterial,
@@ -43,16 +45,24 @@ export interface LinkedProgram {
 }
 
 /** The actions of the compiler that builds `program`'s template: a Compatibility one has its own. */
-function modeTableOf({ shaderType, template }: ProgramTemplate): ModeTable {
-  return MODE_TABLES[isCompatibilityTemplate(template) ? `gles3/${shaderType}` : shaderType]!;
+function modeTableOf({ shaderType, template }: ProgramTemplate, shading: SceneShading): ModeTable {
+  const table = MODE_TABLES[isCompatibilityTemplate(template) ? `gles3/${shaderType}` : shaderType]!;
+  if (!shading.isVertexShadingForced) return table;
+  // The general defines hold it already (scene_shader_forward_clustered.cpp:880-883).
+  const modeDefines = Object.entries(table.render_mode_defines).filter(
+    ([mode]) => mode !== 'vertex_lighting'
+  );
+  return { ...table, render_mode_defines: Object.fromEntries(modeDefines) };
 }
 
-/** How a material's uniforms take their values. */
+/** How a material's uniforms take their values, and the project settings its template builds with. */
 export interface ParameterOptions extends BoundInputs {
   /** The project's texture filter settings, Godot's defaults when left out. */
   readonly sampling?: ProjectSampling;
   /** Whether a source colour converts to linear, true when left out. */
   readonly usesLinearColors?: boolean;
+  /** The project's scene shading settings, Godot's defaults when left out. */
+  readonly sceneShading?: SceneShading;
 }
 
 /**
@@ -63,7 +73,12 @@ export function linkedProgram(
   { code, tree }: ParsedShader,
   file: string,
   program: ProgramTemplate,
-  { sampling = GODOT_SAMPLING, usesLinearColors = true, boundBuffers }: ParameterOptions = {}
+  {
+    sampling = GODOT_SAMPLING,
+    usesLinearColors = true,
+    boundBuffers,
+    sceneShading = GODOT_SCENE_SHADING,
+  }: ParameterOptions = {}
 ): LinkedProgram {
   if (tree.shaderType !== program.shaderType)
     throw new ShadingLanguageError(
@@ -72,6 +87,7 @@ export function linkedProgram(
     );
   checkTranspiled(tree, { boundBuffers });
   let material: CompiledMaterial | undefined;
+  const general = generalDefinesOf(program.template, sceneShading);
   const linked = (stage: StageName, defines = program.defines): TemplateStageNode =>
     program.memo.tree(
       {
@@ -80,13 +96,14 @@ export function linkedProgram(
         shaderType: program.shaderType,
         template: program.template,
         stage,
+        general,
         defines,
         godotVersion: GODOT_VERSION,
         transpilerVersion: TRANSPILER_VERSION,
       },
       () => {
-        material ??= compileMaterial(withGlslTypes(tree), modeTableOf(program));
-        return linkTemplateStage(program.template, stage, defines, material);
+        material ??= compileMaterial(withGlslTypes(tree), modeTableOf(program, sceneShading));
+        return linkTemplateStage(program.template, stage, defines, material, general);
       }
     );
   // Sky and spatial targets are linear: `sky.cpp:193`, `scene_shader_forward_clustered.cpp:595`.

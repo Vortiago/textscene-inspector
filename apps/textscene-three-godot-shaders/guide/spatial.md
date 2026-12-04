@@ -5042,11 +5042,14 @@ Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera 
 ```glsl
 shader_type spatial;
 render_mode vertex_lighting;
+void vertex() {
+	ROUGHNESS = 0.1;
+}
 
 void fragment() {
-	ALBEDO = vec3(0.9, 0.6, 0.3);
-	ROUGHNESS = 0.0;
-	METALLIC = 1.0;
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
 }
 ```
 

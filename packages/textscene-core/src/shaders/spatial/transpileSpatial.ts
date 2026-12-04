@@ -60,8 +60,7 @@ import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
-import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
-import { sceneShadingDefines } from '../template/generalDefines.js';
+import type { SceneShading } from '../../godot/rendering/sceneShading.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
@@ -146,19 +145,13 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
       sampling: options.sampling,
       usesLinearColors: template.usesLinearColors,
       boundBuffers: BACK_BUFFER_HINTS,
+      sceneShading: options.sceneShading,
     }
   );
   template.prepare(resources, options);
   placeInWholeTarget(parameters);
   const pipeline = spatialPipeline(parsed.tree);
-  const shadingDefines = sceneShadingDefines(options.sceneShading ?? GODOT_SCENE_SHADING);
-  // In the variant's defines, not the general ones: both come before the first line that reads them.
-  const emitStages = stageEmitter(
-    (stage, defines) => linked(stage, shadingDefines + defines),
-    resources,
-    pipeline,
-    template
-  );
+  const emitStages = stageEmitter(linked, resources, pipeline, template);
   const emitColourStages = (defines: string) => emitStages(defines, parameterValues);
   const prepassValues = valuesWithoutRenderBuffers({ parameters, parameterValues });
   const shader = {
@@ -259,7 +252,7 @@ function codeKeyOf(
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched', sceneShading ?? GODOT_SCENE_SHADING]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched', sceneShading]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())

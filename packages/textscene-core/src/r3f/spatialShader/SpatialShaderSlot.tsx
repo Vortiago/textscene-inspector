@@ -39,8 +39,14 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
   const module = translator?.module ?? null;
   const shader = useMemo(() => module?.surfaceShaderOf(source) ?? null, [module, source]);
   const { settings } = useProjectSettings();
-  const roughnessLimiter = useMemo(() => projectRoughnessLimiter(settings), [settings]);
-  const sceneShading = useMemo(() => projectSceneShading(settings), [settings]);
+  // Keyed on the values, not `settings`: an edit to another setting must not transpile the shader again.
+  const { isEnabled, amount, limit } = projectRoughnessLimiter(settings);
+  const roughnessLimiter = useMemo(() => ({ isEnabled, amount, limit }), [isEnabled, amount, limit]);
+  const { isVertexShadingForced, hasSpecularOcclusion } = projectSceneShading(settings);
+  const sceneShading = useMemo(
+    () => ({ isVertexShadingForced, hasSpecularOcclusion }),
+    [isVertexShadingForced, hasSpecularOcclusion]
+  );
   const surface = useMemo(
     () =>
       translator &&

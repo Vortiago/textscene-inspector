@@ -10,7 +10,7 @@ import type {
 } from '../language/shaderTree.js';
 import { isSamplerType, shapeOf } from '../language/types.js';
 import { builtInsNamed, withConstantsFirst } from '../language/treeWalk.js';
-import { GENERAL_DEFINES } from './generalDefines.js';
+import { generalDefinesOf } from './generalDefines.js';
 import { instanceUniformText } from './globalUniformText.js';
 import { godotId, GodotIds } from './godotIds.js';
 import type { ModeTable } from './modeTable.js';
@@ -103,14 +103,15 @@ function varyingGlobals(varyings: readonly VaryingNode[]): CompiledMaterial['var
   return { vertex, fragment };
 }
 
-/** One stage of a template variant, with `material` in its slots. */
+/** One stage of a template variant, with `material` in its slots, under the class's `general` defines. */
 export function linkTemplateStage(
   file: string,
   stage: StageName,
   variant: string,
-  material: CompiledMaterial
+  material: CompiledMaterial,
+  general = generalDefinesOf(file)
 ): TemplateStageNode {
-  const preprocessed = preprocess(templateVariant(file, stage, variant, material));
+  const preprocessed = preprocess(templateVariant(file, stage, variant, material, general));
   return parseTemplateStage(stage, preprocessed, material);
 }
 
@@ -127,12 +128,13 @@ export function templateVariant(
   file: string,
   stage: StageName,
   variant: string,
-  material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>
+  material: Pick<CompiledMaterial, 'custom' | 'hasUniforms' | 'code'>,
+  general = generalDefinesOf(file)
 ): VariantLine[] {
   const lines = splitStages(file, templateText)[stage];
   if (!lines) throw new Error(`expected a ${stage} stage in ${file}, found none`);
   const defines = {
-    general: GENERAL_DEFINES[file] ?? '',
+    general,
     variant,
     custom: material.custom,
     hasUniforms: material.hasUniforms,

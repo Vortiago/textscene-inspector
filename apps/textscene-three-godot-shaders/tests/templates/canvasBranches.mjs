@@ -3,7 +3,7 @@ import { primitiveDraw } from '../../../../packages/textscene-core/src/shaders/c
 import { CANVAS_VARIANT_DEFINES } from '../../../../packages/textscene-core/src/shaders/canvas/transpileCanvas.ts';
 import { INSTRUCTION_TABLE } from '../../../../packages/textscene-core/src/shaders/language/instructionTable.generated.ts';
 import { parsedShader } from '../../../../packages/textscene-core/src/shaders/language/parseShader.ts';
-import { GENERAL_DEFINES } from '../../../../packages/textscene-core/src/shaders/template/generalDefines.ts';
+import { generalDefinesOf } from '../../../../packages/textscene-core/src/shaders/template/generalDefines.ts';
 import {
   compileMaterial,
   usageDefineOf,
@@ -36,7 +36,7 @@ const NO_MATERIAL = { custom: [], hasUniforms: false, codeSections: [] };
 function decidedBranches(stage, variant, material) {
   const lines = CANVAS_STAGES[stage];
   const defines = {
-    general: GENERAL_DEFINES[CANVAS_FILE],
+    general: generalDefinesOf(CANVAS_FILE),
     variant: CANVAS_VARIANT_DEFINES[variant],
     ...material,
   };
