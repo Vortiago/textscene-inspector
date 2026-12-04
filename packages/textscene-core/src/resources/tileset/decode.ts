@@ -203,15 +203,21 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     return !occupancy.intersects(rect, current);
   };
 
-  const tileAt = (x: number, y: number, hasAlternativeData: boolean): WrittenTile | undefined => {
+  const tileAt = (x: number, y: number, hasAlternative: boolean): WrittenTile | undefined => {
     const coords = `${x}:${y}`;
     const existing = tiles.get(coords);
     if (existing) return existing;
     const rect = { x, y, w: 1, h: 1 };
     const occupiesSpace = roomFor(rect);
     // An alternative can create TileData at a refused coordinate (tile_set.cpp:4800-4808).
-    if (!occupiesSpace && !hasAlternativeData) return undefined;
-    const tile = { rect, occupiesSpace, alternatives: new Map([[0, new Map()]]) };
+    if (!occupiesSpace) {
+      if (!hasAlternative) return undefined;
+      const bounds = x >= 0 && y >= 0 ? currentGrid() : null;
+      if (bounds && (bounds.x === 0 || bounds.y === 0)) return undefined;
+    }
+    const alternatives = new Map<number, Map<string, WrittenProperty>>();
+    if (occupiesSpace) alternatives.set(0, new Map());
+    const tile = { rect, occupiesSpace, alternatives };
     tiles.set(coords, tile);
     if (occupiesSpace) occupancy.add(tile);
     return tile;
@@ -240,7 +246,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const x = stringToInt(m[1]!);
     const y = stringToInt(m[2]!);
     if (x === -1 && y === -1) continue;
-    const tile = tileAt(x, y, altId !== undefined && altId >= 0 && alt?.[2] !== undefined);
+    const tile = tileAt(x, y, altId !== undefined && altId >= 0);
     if (!tile) continue;
     if (rest === 'size_in_atlas') {
       if (!tile.occupiesSpace) continue;
