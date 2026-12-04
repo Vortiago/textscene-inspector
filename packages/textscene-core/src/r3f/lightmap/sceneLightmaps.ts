@@ -130,6 +130,7 @@ class SceneLightmaps {
       if (this.instances.size === 0) {
         this.stopObserving?.();
         this.stopObserving = null;
+        this.shown = [];
         this.captures.clear();
       }
       this.changed();

@@ -119,6 +119,8 @@ export class DecalBuffer {
   private readonly order = new DecalOrder<DecalSource>();
   /** Every place's words, which a skipped place keeps from an earlier pack. */
   private readonly places = new Uint32Array(MAX_DECALS * DECAL_WORDS);
+  /** 1 for each place whose decal added a box in the last pack. Written only by `pack`. */
+  private readonly isDrawnAt = new Uint8Array(MAX_DECALS);
   /** The words of the sorted decals, a view of `places` that each `pack` replaces. */
   words = this.places.subarray(0, 0);
   /** The boxes of the decals with words, in order. */
@@ -134,7 +136,11 @@ export class DecalBuffer {
     this.boxes.length = 0;
     this.order.order.forEach((index, place) => {
       const decal = this.order.decal(index);
-      if (!hasDrawnMap(decal)) return;
+      const isDrawn = hasDrawnMap(decal) ? 1 : 0;
+      // A place that stops drawing keeps its words, so only the box it drops tells the cluster.
+      if (this.isDrawnAt[place] !== isDrawn) isChanged = true;
+      this.isDrawnAt[place] = isDrawn;
+      if (!isDrawn) return;
       writeDecal(decal, this.order.fade(index));
       const at = place * DECAL_WORDS;
       if (!isChanged) isChanged = slotWords.some((word, offset) => word !== this.places[at + offset]);

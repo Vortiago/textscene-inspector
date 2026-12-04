@@ -129,4 +129,13 @@ describe("the decals buffer, as Godot's DecalData (light_data_inc.glsl)", () => 
     decals[0]!.matrixWorld.makeTranslation(0, 1, -8);
     expect(buffer.pack(decals, cameraWorld)).toBe(true);
   });
+
+  it('answers a change when a decal loses its last drawn map, which drops its box and keeps its words', () => {
+    const buffer = new DecalBuffer();
+    const at = new THREE.Vector3(0, 0, -8);
+    buffer.pack([decal(at)], cameraWorld);
+
+    expect(buffer.pack([decal(at, {}, ['normal'])], cameraWorld)).toBe(true);
+    expect(buffer.boxes).toHaveLength(0);
+  });
 });

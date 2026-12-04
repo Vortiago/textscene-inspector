@@ -210,6 +210,7 @@ export class SceneProbes {
     this.atlas?.target.dispose();
     this.captures.clear();
     this.packed = [];
+    this.translated = undefined;
     this.atlas = createReflectionAtlas(reflectionAtlasLayout(hasRealTimeProbe), probes.length);
     this.atlasProbeCount = probes.length;
     this.atlasHasRealTimeProbe = hasRealTimeProbe;

@@ -123,7 +123,6 @@ export function captureTarget(taps: Iterable<CaptureTap>, out: Float32Array): bo
   return true;
 }
 
-/** `AABB::has_point` (aabb.h:327-347). */
 /** Each of the red, green and blue SH turned by `rotation`; alpha stays. */
 function rotateChannels(rotation: BasisComponents): void {
   for (let c = 0; c < 3; c++) {
