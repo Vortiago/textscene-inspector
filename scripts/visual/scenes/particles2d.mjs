@@ -1,4 +1,4 @@
-/** CPUParticles2D. */
+/** CPUParticles2D and GPUParticles2D. */
 
 export const PARTICLES_2D_SCENES = [
   // CPUParticles2D renders a frozen pose: a live emitter never gives two
@@ -39,4 +39,10 @@ export const PARTICLES_2D_SCENES = [
   // A global-coords emitter's rotation leaves the normal, a local one's turns it. Godot 4.6.3
   // `--mode 2d`: Global rgb(226) at (100,324), Local rgb(161) at (852,324) and rgb(226) at (952,224).
   { name: 'cpuparticles2d-normal-map', file: 'unit-cpuparticles2d-normal-map.tscn', mode: '2d' },
+  // The variables: global and local coordinates, a flipbook, the draw orders and the untextured quad.
+  { name: 'gpuparticles2d', file: 'unit-gpuparticles2d.tscn' },
+  // The variables: the trail's sections, its rows, its flipbook cell and a shaded ribbon.
+  { name: 'gpuparticles2d-trails', file: 'unit-gpuparticles2d-trails.tscn' },
+  // The one variable: the sub-emitter of a GPUParticles2D, at a constant frequency and at the end.
+  { name: 'gpuparticles2d-sub-emitter', file: 'unit-gpuparticles2d-sub-emitter.tscn' },
 ];

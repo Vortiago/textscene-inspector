@@ -1,0 +1,127 @@
+; The variables are how a GPUParticles2D draws its settled particles, one emitter a column. Global:
+; rotated and stretched in global coordinates, so its particles keep the canvas axes
+; (instanceCopy.test.ts, "copyInstances in the node"). Local: rotated in local coordinates, so its
+; particles turn with it (the same tests). Flipbook: a 2 by 2 sheet through a CanvasItemMaterial,
+; random angles, REVERSE_LIFETIME order (instanceCopy.test.ts by lifetime, canvasParticles.test.ts).
+; Untextured: the 1 by 1 quad scaled up, INDEX order (gpuparticles2d.test.ts). No other golden draws
+; a GPUParticles2D.
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Texture2D" path="res://textures/pong-ball.png" id="1_ball"]
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="2_sheet"]
+
+[sub_resource type="Gradient" id="Gradient_flame"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(1, 0.9, 0.4, 1, 1, 0.45, 0.05, 1, 0.6, 0.1, 0, 0)
+
+[sub_resource type="GradientTexture1D" id="Ramp"]
+gradient = SubResource("Gradient_flame")
+
+[sub_resource type="CanvasItemMaterial" id="Flip"]
+particles_animation = true
+particles_anim_h_frames = 2
+particles_anim_v_frames = 2
+particles_anim_loop = true
+
+[sub_resource type="ParticleProcessMaterial" id="Process"]
+particle_flag_disable_z = true
+emission_shape = 1
+emission_sphere_radius = 12.0
+direction = Vector3(0, -1, 0)
+spread = 20.0
+gravity = Vector3(0, -40, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 100.0
+scale_min = 1.5
+scale_max = 3.0
+angle_min = 0.0
+angle_max = 0.0
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+color_ramp = SubResource("Ramp")
+
+[sub_resource type="ParticleProcessMaterial" id="Sheet"]
+particle_flag_disable_z = true
+emission_shape = 1
+emission_sphere_radius = 12.0
+direction = Vector3(0, -1, 0)
+spread = 20.0
+gravity = Vector3(0, -40, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 100.0
+scale_min = 0.2
+scale_max = 0.35
+angle_min = -90.0
+angle_max = 90.0
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+color_ramp = SubResource("Ramp")
+
+[sub_resource type="ParticleProcessMaterial" id="Dots"]
+particle_flag_disable_z = true
+emission_shape = 1
+emission_sphere_radius = 12.0
+direction = Vector3(0, -1, 0)
+spread = 20.0
+gravity = Vector3(0, -40, 0)
+initial_velocity_min = 60.0
+initial_velocity_max = 100.0
+scale_min = 6.0
+scale_max = 12.0
+angle_min = 0.0
+angle_max = 0.0
+anim_speed_min = 1.0
+anim_speed_max = 1.0
+color_ramp = SubResource("Ramp")
+
+[node name="Root" type="Node2D"]
+
+[node name="Backdrop" type="Polygon2D" parent="."]
+color = Color(0.08, 0.08, 0.1, 1)
+polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)
+
+[node name="Global" type="GPUParticles2D" parent="."]
+position = Vector2(144, 600)
+amount = 40
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Process")
+rotation = 0.6
+scale = Vector2(1.5, 0.75)
+
+[node name="Local" type="GPUParticles2D" parent="."]
+position = Vector2(432, 600)
+amount = 40
+texture = ExtResource("1_ball")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Process")
+rotation = -0.4
+local_coords = true
+
+[node name="Flipbook" type="GPUParticles2D" parent="."]
+position = Vector2(720, 600)
+amount = 40
+texture = ExtResource("2_sheet")
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Sheet")
+material = SubResource("Flip")
+draw_order = 2
+
+[node name="Untextured" type="GPUParticles2D" parent="."]
+position = Vector2(1008, 600)
+amount = 40
+lifetime = 1.5
+preprocess = 1.5
+use_fixed_seed = true
+seed = 4242
+process_material = SubResource("Dots")
+draw_order = 0

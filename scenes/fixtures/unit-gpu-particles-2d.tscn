@@ -1,7 +1,7 @@
-; GPUParticles2D emitting upward sparks. Godot draws a particle cloud and the previewer draws
-; nothing (ADR-0008 transform-only fallback), so this fixture exercises the strict validators at
-; valid, non-default values in every property group: emission core, timing, seeding, drawing,
-; collision and trails.
+; GPUParticles2D emitting upward sparks, with valid, non-default values in every property group:
+; emission core, timing, seeding, drawing, collision and trails. The strict validators read it.
+; The emitter sits at the top-left corner and its particles rise out of the view, so the goldens
+; unit-gpuparticles2d and unit-gpuparticles2d-trails show the draw.
 [gd_scene load_steps=2 format=3]
 
 [sub_resource type="ParticleProcessMaterial" id="Process_1"]
