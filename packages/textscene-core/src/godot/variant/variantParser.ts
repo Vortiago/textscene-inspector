@@ -19,8 +19,7 @@ import {
 } from '../string/string.js';
 import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
 import { slotInt } from './intSlots.js';
-import { storedFromFloat } from './intReader.js';
-import { INT32_MIN } from './intWidth.js';
+import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
 import { castVariant, toFloat } from './variantCast.js';
@@ -213,14 +212,8 @@ export function fileVector2iArgument(raw: string): Vector2 | undefined {
   if (value.type === VARIANT_TYPE.VECTOR2I) return { x: value.value[0]!, y: value.value[1]! };
   const converted = castVariant(value, VARIANT_TYPE.VECTOR2);
   if (converted.type === VARIANT_TYPE.VECTOR2) {
-    return { x: vectorFloatToInt32(converted.value[0]!), y: vectorFloatToInt32(converted.value[1]!) };
+    return { x: narrowFloatToInt32(converted.value[0]!), y: narrowFloatToInt32(converted.value[1]!) };
   }
-}
-
-function vectorFloatToInt32(value: number): number {
-  const stored = storedFromFloat(value, '', 'int32', true);
-  // Godot's x86_64 build returns INT32_MIN on a float-to-int overflow.
-  return Number.isNaN(stored) ? INT32_MIN : stored;
 }
 
 /** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */

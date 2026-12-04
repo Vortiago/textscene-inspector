@@ -256,6 +256,9 @@ sources/0 = SubResource("atlas")`;
     ['Vector3(4294968320, 0, 0)', { x: 0, y: 0 }],
     ['Vector3i(16777217, 9, 0)', { x: 16777216, y: 9 }],
     ['Vector2i(16777217, 9)', { x: 16777217, y: 9 }],
+    ['Vector2i(4294968320.0, 0)', { x: 0, y: 0 }],
+    ['Vector3i(4294968320.0, 0, 0)', { x: 0, y: 0 }],
+    ['Vector2i(9007199254740993, 0)', { x: 1, y: 0 }],
   ])('casts %s into atlas margins at the native slot width', (value, expected) => {
     const scene = `[sub_resource type="TileSetAtlasSource" id="atlas"]
 margins = Vector2i(5, 5)
