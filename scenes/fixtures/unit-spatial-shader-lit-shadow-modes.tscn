@@ -2,7 +2,9 @@
 
 ; The variables: debug_shadow_splits tints the shadow of each of the sun's four splits, and a
 ; shadow_to_opacity plane takes its alpha from the light it gets, over a red floor. No other golden
-; draws either mode, so a regression in either one shows here only.
+; draws either mode, so a regression in either one shows here only. The tests for each: the shader
+; package's e2e scenes spatial-lit-debug-shadow-splits and spatial-lit-shadow-to-opacity (litScenes.mjs),
+; which draw no shadow, so this golden alone measures the tint and the shadow's alpha.
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 size = Vector2(12, 12)

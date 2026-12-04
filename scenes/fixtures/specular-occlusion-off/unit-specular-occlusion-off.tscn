@@ -2,7 +2,7 @@
 
 ; The variables: the project turns specular occlusion off, so four StandardMaterial3D spheres under a
 ; dim ambient reflect the whole sky. They draw on the default lit surface, which the other override
-; golden does not.
+; golden does not. The test: materialBag.sceneShading.test.ts.
 
 [sub_resource type="ProceduralSkyMaterial" id="P"]
 

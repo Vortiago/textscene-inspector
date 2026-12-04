@@ -836,6 +836,11 @@ describe('projectSceneShading', () => {
   it("takes Godot's defaults with no project", () => {
     expect(projectSceneShading(null)).toEqual({ isVertexShadingForced: false, hasSpecularOcclusion: true });
   });
+
+  it("takes Godot's default for a value that is not a bool", () => {
+    const settings = parseProjectSettings('[rendering]\n\nshading/overrides/force_vertex_shading="yes"\n');
+    expect(projectSceneShading(settings).isVertexShadingForced).toBe(false);
+  });
 });
 
 describe('projectGlobalShaderBufferSize', () => {

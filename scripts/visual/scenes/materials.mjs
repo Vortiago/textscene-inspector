@@ -47,23 +47,21 @@ export const MATERIAL_SCENES = [
     name: 'material-spatial-shader-lit-sun-shadow-splits',
     file: 'unit-spatial-shader-lit-sun-shadow-splits.tscn',
   },
-  // vertex_lighting under a shadowed and an unshadowed sun, on a shader and a per-vertex StandardMaterial3D.
-  // Godot 4.6.3: 0 px over 2/255. Lit per pixel: 8,670 px, max 161/255.
+  // The variables: vertex_lighting under a shadowed and an unshadowed sun. Godot 4.6.3: 0 px over 2/255.
   {
     name: 'material-spatial-shader-lit-vertex-lighting',
     file: 'unit-spatial-shader-lit-vertex-lighting.tscn',
     litSurface: 'nodes',
   },
-  // debug_shadow_splits' tint and a shadow_to_opacity catcher. Godot 4.6.3: 0 px over 2/255.
+  // The variables: debug_shadow_splits' tint and a shadow_to_opacity catcher. Godot 4.6.3: 0 px over 2/255.
   { name: 'material-spatial-shader-lit-shadow-modes', file: 'unit-spatial-shader-lit-shadow-modes.tscn' },
-  // Forced vertex shading and no specular occlusion, set by the project. Godot 4.6.3: 0 px over 2/255.
+  // The variables: a project's forced vertex shading and no specular occlusion. Godot 4.6.3: 0 px.
   {
     name: 'material-scene-shading-overrides-lit',
     file: 'scene-shading-overrides/unit-scene-shading-overrides-lit.tscn',
     litSurface: 'nodes',
   },
-  // No specular occlusion, set by the project, on StandardMaterial3D's default lit surface.
-  // Godot 4.6.3: 0 px over 2/255. With the occlusion: 42,006 px, max 88/255.
+  // The one variable: a project's specular occlusion off, on the default lit surface. Godot 4.6.3: 0 px.
   { name: 'material-specular-occlusion-off', file: 'specular-occlusion-off/unit-specular-occlusion-off.tscn' },
   // A sun's soft shadow and transmittance through a wall. Godot 4.6.3: 75 px over 2/255, max 7.
   {

@@ -2,7 +2,9 @@
 
 ; The variables: vertex_lighting under a shadowed sun and an unshadowed one, where the first sun's
 ; shadow scales its share of the light the vertices sum. A StandardMaterial3D lit per vertex draws
-; the same way. No other golden lights a vertex, so a per-pixel light there changes nothing else.
+; the same way. No other golden lights a vertex, so a per-pixel light there changes nothing else. The
+; tests for each: the shader package's e2e scenes spatial-lit-vertex-lighting and its -smooth, -rough,
+; -suns and -lambert-wrap variants (litScenes.mjs). No e2e scene draws the sun's shadow.
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 size = Vector2(4, 4)

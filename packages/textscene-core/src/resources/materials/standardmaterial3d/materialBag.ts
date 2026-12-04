@@ -34,6 +34,7 @@ import { billboardInjections } from '../../../r3f/surfaceBillboard';
 import { growInjectionOf } from '../../../r3f/materials/godotGrow';
 import { withDepthInjection } from '../../../r3f/materials/depthInjections';
 import { SPECULAR_OCCLUSION_DISABLED } from '../../../r3f/godotIndirectSpecular';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../../../godot/rendering/sceneShading';
 import {
   heightmapUserData,
   parallaxInjection,
@@ -334,9 +335,12 @@ export function billboardOf(material: THREE.Material): SurfaceBillboard {
  */
 export function standardMaterialBags(
   scalars: StandardMaterial3DScalars | null,
-  textures: ResolvedTextures = {}
+  textures: ResolvedTextures = {},
+  { hasSpecularOcclusion }: SceneShading = GODOT_SCENE_SHADING
 ): FadeVariants<StandardMaterialBag> {
-  const bag = scalars ? classBag(scalars, textures) : noMaterialBag();
+  const ownBag = scalars ? classBag(scalars, textures) : noMaterialBag();
+  const bag =
+    hasSpecularOcclusion || scalars?.disablesSpecularOcclusion ? ownBag : withoutSpecularOcclusion(ownBag);
   const source = scalars ?? NO_MATERIAL_ALPHA;
   const surface = {
     opacity: bag.props.opacity ?? 1,
@@ -351,6 +355,11 @@ export function standardMaterialBags(
     unfaded: withSurfaceAlpha(bag, unfaded, prepass ? DRAWN_OPAQUE_PREPASS : NO_OPAQUE_PREPASS),
     alphaPass: withSurfaceAlpha(bag, alphaPass, prepass ? FADED_OPAQUE_PREPASS : NO_OPAQUE_PREPASS),
   };
+}
+
+/** `bag` in a project that turns specular occlusion off, which Godot defines for every scene shader. */
+function withoutSpecularOcclusion(bag: StandardMaterialBag): StandardMaterialBag {
+  return { ...bag, injection: composeInjections([bag.injection, SPECULAR_OCCLUSION_DISABLED]) };
 }
 
 function withSurfaceAlpha(

@@ -2,7 +2,8 @@
 
 ; The variables: the project forces vertex shading and turns specular occlusion off, so a per-pixel
 ; StandardMaterial3D and a ShaderMaterial both light at their vertices and reflect the sky through
-; AO. No other golden sets either project setting.
+; AO. No other golden sets either project setting. The tests for each: transpileSpatial.test.ts (a forced
+; project and one without specular occlusion), generalDefines.test.ts and projectSettingsParser.test.ts.
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_1"]
 
