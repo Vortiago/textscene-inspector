@@ -7,10 +7,14 @@
 import { godotBlendState } from '../../../shaders/pipeline/blendState';
 import { textureChannelMask } from '../../../godot/rendering/materials/textureChannel';
 import { CULL_SIDES } from '../../../shaders/pipeline/cullSide';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../../../godot/rendering/sceneShading';
 import type { StandardMaterial3DData, StandardMaterial3DScalars } from './types';
 
-/** The renderer's view of a decoded StandardMaterial3D. */
-export function standardMaterial3DScalars(data: StandardMaterial3DData): StandardMaterial3DScalars {
+/** The renderer's view of a decoded StandardMaterial3D, in a project of `sceneShading`. */
+export function standardMaterial3DScalars(
+  data: StandardMaterial3DData,
+  { hasSpecularOcclusion }: SceneShading = GODOT_SCENE_SHADING
+): StandardMaterial3DScalars {
   return {
     ...godotBlendState(data.blendMode),
     color: data.albedo,
@@ -46,7 +50,7 @@ export function standardMaterial3DScalars(data: StandardMaterial3DData): Standar
     specularMode: data.specularMode,
     useVertexColors: data.useVertexColors,
     vertexColorIsSrgb: data.vertexColorIsSrgb,
-    disablesSpecularOcclusion: data.disablesSpecularOcclusion,
+    disablesSpecularOcclusion: data.disablesSpecularOcclusion || !hasSpecularOcclusion,
     aoLightAffect: data.aoLightAffect,
     aoTextureChannelMask: textureChannelMask(data.aoTextureChannel),
     roughnessTextureChannelMask: textureChannelMask(data.roughnessTextureChannel),

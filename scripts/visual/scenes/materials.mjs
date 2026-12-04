@@ -62,6 +62,9 @@ export const MATERIAL_SCENES = [
     file: 'scene-shading-overrides/unit-scene-shading-overrides-lit.tscn',
     litSurface: 'nodes',
   },
+  // No specular occlusion, set by the project, on StandardMaterial3D's default lit surface.
+  // Godot 4.6.3: 0 px over 2/255. With the occlusion: 42,006 px, max 88/255.
+  { name: 'material-specular-occlusion-off', file: 'specular-occlusion-off/unit-specular-occlusion-off.tscn' },
   // A sun's soft shadow and transmittance through a wall. Godot 4.6.3: 75 px over 2/255, max 7.
   {
     name: 'material-spatial-shader-lit-sun-soft-shadow',

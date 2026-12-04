@@ -60,7 +60,7 @@ import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
-import type { SceneShading } from '../../godot/rendering/sceneShading.js';
+import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 
@@ -246,7 +246,13 @@ function colourDefinesOf(
 /** The colour pass's code key: the text, each option that changes the code, and the textures it samples. */
 function codeKeyOf(
   { code }: ParsedShader,
-  { renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading }: SpatialOptions,
+  {
+    renderingMethod,
+    glVaryings,
+    sampling,
+    storedDepthRead,
+    sceneShading = GODOT_SCENE_SHADING,
+  }: SpatialOptions,
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {

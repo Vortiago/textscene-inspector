@@ -1238,7 +1238,7 @@ const SPATIAL_CHAPTER = {
     {
       heading: 'Lights at the vertices: `vertex_lighting`',
       rows: (row) => row.id === 'spatial render_mode vertex_lighting',
-      what: "`vertex_lighting` defines `USE_VERTEX_LIGHTING` (`scene_shader_forward_clustered.cpp:883`). The vertex stage then lights each vertex with Godot's simplified light function, `light_compute_vertex`: Lambert or Lambert wrap diffuse and a normalised Blinn-Phong specular (`scene_forward_vertex_lights_inc.glsl:13-41`). The surface's `NORMAL` and `ROUGHNESS` there are the vertex stage's. The fragment adds the interpolated light, and the first sun's shadow scales its share of it (`scene_forward_clustered.glsl:2241-2244, 2494-2497`). A `light()` function does not run. The project setting `rendering/shading/overrides/force_vertex_shading` lights every surface this way.",
+      what: "`vertex_lighting` defines `USE_VERTEX_LIGHTING` (`scene_shader_forward_clustered.cpp:883`). The vertex stage then lights each vertex with Godot's simplified light function, `light_compute_vertex`: Lambert or Lambert wrap diffuse and a normalised Blinn-Phong specular (`scene_forward_vertex_lights_inc.glsl:13-41`). The surface's `NORMAL` and `ROUGHNESS` there are the vertex stage's. The fragment adds the interpolated light, and the first sun's shadow scales its share of it (`scene_forward_clustered.glsl:2241-2244, 2494-2497`). A `light()` function does not run. The project setting `rendering/shading/overrides/force_vertex_shading` lights every surface this way. `transpileSpatial` takes it as `sceneShading.isVertexShadingForced`, false when left out.",
       tsl: "the template's vertex light loop and `scene_forward_vertex_lights_inc.glsl`",
     },
     {
@@ -1247,7 +1247,7 @@ const SPATIAL_CHAPTER = {
         ['spatial render_mode specular_occlusion_disabled', 'spatial render_mode shadow_to_opacity'].includes(
           row.id
         ),
-      what: "The template dims the sky's reflection by the luminance of the ambient light after `AO`, unless `specular_occlusion_disabled` is set (`scene_forward_clustered.glsl:2122-2164`). The project setting `rendering/reflections/specular_occlusion/enabled` off sets it for every surface. `shadow_to_opacity` takes the lesser of `ALPHA` and the length of the ambient light as the alpha, and skips the alpha scissor of the opaque pass (`scene_forward_clustered.glsl:1381-1434, 2776-2795`).",
+      what: "The template dims the sky's reflection by the luminance of the ambient light after `AO`, unless `specular_occlusion_disabled` is set (`scene_forward_clustered.glsl:2122-2164`). The project setting `rendering/reflections/specular_occlusion/enabled` off sets it for every surface. `transpileSpatial` takes it as `sceneShading.hasSpecularOcclusion`, true when left out. `shadow_to_opacity` takes the lesser of `ALPHA` and the length of the ambient light as the alpha, and skips the alpha scissor of the opaque pass (`scene_forward_clustered.glsl:1381-1434, 2776-2795`).",
       tsl: "the template's ambient light code",
     },
     {

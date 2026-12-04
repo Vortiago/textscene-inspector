@@ -15,6 +15,8 @@ import { litSurfaceForm } from '../litSurface/litSurfaceForm';
 import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { standardMaterial3DScalars } from '../../resources/materials/standardmaterial3d/scalars';
+import { projectSceneShading } from '../../parser/projectSettingsParser';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import type { StandardMaterial3DScalars } from '../../resources/materials/standardmaterial3d/types';
 import type { ScopedReference } from '../../resources/reading';
 import type { FadeVariants } from './fadeVariants';
@@ -100,7 +102,12 @@ function shadedSourceOf(loaded: LoadedMaterial): SurfaceShaderSource | null {
 function useSurfaceOf(loaded: LoadedMaterial, surface?: TexturedSurface): SurfaceMaterial {
   const material = readyMaterial(loaded);
   // A decoded material keeps its identity while its text holds, so the scalars do too.
-  const scalars = useMemo(() => material && standardMaterial3DScalars(material.data), [material]);
+  const { isVertexShadingForced, hasSpecularOcclusion } = projectSceneShading(useProjectSettings().settings);
+  const scalars = useMemo(
+    () =>
+      material && standardMaterial3DScalars(material.data, { isVertexShadingForced, hasSpecularOcclusion }),
+    [material, isVertexShadingForced, hasSpecularOcclusion]
+  );
   const textures = useSurfaceTextures(scalars, material?.textures ?? NO_TEXTURES, surface);
   // No bags while unresolved, so a late map leaves the placeholder material as it is.
   const bags = useMemo(() => textures && standardMaterialBags(scalars, textures), [scalars, textures]);

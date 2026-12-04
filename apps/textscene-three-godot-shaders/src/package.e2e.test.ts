@@ -140,6 +140,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'RendererShaderOptions',
   'RenderingMethod',
   'RoughnessLimiter',
+  'SceneShading',
   'SceneSky',
   'ShaderInclude',
   'ShaderOptions',
