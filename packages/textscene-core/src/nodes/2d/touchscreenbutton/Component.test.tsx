@@ -12,6 +12,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { heading } from '../../../parser/testing/parserKit';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
+import { rectangularLineMeshes } from '../../../r3f/canvasMesh/rectangularLines.testkit';
 
 const TEXTURE_PATH = 'res://button.png';
 const buttonHeading = heading('TouchScreenButton', { name: 'Jump' });
@@ -67,7 +68,7 @@ const TEXTURED = { texture_normal: 'ExtResource("1")' };
 const SHAPED = { ...TEXTURED, shape: 'SubResource("CircleShape2D_1")' };
 
 function shapeLines(r: Awaited<ReturnType<typeof render>>) {
-  return r.scene.findAll((n) => n.type === 'LineSegments');
+  return rectangularLineMeshes(r.scene);
 }
 
 /** Where the outline sits relative to the button node, in three's +Y-up space. */
@@ -157,6 +158,31 @@ describe('TouchScreenButton collision shape overlay', () => {
 
   it('draws no outline when shape_visible is false', async () => {
     const r = await render(buttonNode({ ...SHAPED, shape_visible: 'false' }), { showCollisions: true });
+
+    expect(shapeLines(r)).toHaveLength(0);
+  });
+
+  it("tints the outline with the button's modulate, as it draws on the button's canvas item", async () => {
+    const r = await render(buttonNode({ ...SHAPED, modulate: 'Color(1, 0, 1, 1)' }), {
+      showCollisions: true,
+    });
+    const outline = shapeLines(r)[0]!.instance as THREE.Mesh;
+
+    expect((outline.material as THREE.MeshBasicMaterial).color.g).toBeCloseTo(0, 5);
+  });
+
+  it("draws the outline with no map, as Godot's shape draw binds no texture", async () => {
+    const r = await render(buttonNode(SHAPED), { showCollisions: true });
+    const outline = shapeLines(r)[0]!.instance as THREE.Mesh;
+
+    expect((outline.material as THREE.MeshBasicMaterial).map).toBeNull();
+  });
+
+  it('draws no outline where a touch-screen-only button draws nothing', async () => {
+    const r = await render(buttonNode({ ...SHAPED, visibility_mode: '1' }), {
+      showCollisions: true,
+      isRunningGame: true,
+    });
 
     expect(shapeLines(r)).toHaveLength(0);
   });

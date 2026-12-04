@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LINE_SIDE_ATTRIBUTE } from './rectangularLines';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
 import {
@@ -132,7 +133,8 @@ describe('attributesGeometry', () => {
 describe('attributesVariant', () => {
   it.each([
     ['points', 'attributes_points'],
-    ['lines', 'attributes'],
+    ['lines', 'attributes_lines'],
+    ['line_strip', 'attributes_lines'],
     ['triangles', 'attributes'],
   ] as const)('draws %s with the %s variant', (primitive, variant) => {
     expect(attributesVariant(primitive)).toBe(variant);
@@ -305,6 +307,24 @@ describe('attributesObject', () => {
     expect(
       attributesObject(draw, attributesGeometry(points, draw), 'points', polygonConstants(ITEM))
     ).toBeInstanceOf(THREE.Points);
+  });
+
+  it('draws the segments of a lines variant as the rectangles Vulkan rasterises', () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes_lines');
+    const lines = { primitive: 'lines' as const, points: SQUARE, colors: [], uvs: [], indices: [0, 1, 2, 3] };
+    const object = attributesObject(draw, attributesGeometry(lines, draw), 'lines', polygonConstants(ITEM));
+
+    expect([(object as THREE.Mesh).isMesh, (object as THREE.Mesh).geometry.getIndex()!.count]).toEqual([
+      true,
+      2 * 6,
+    ]);
+  });
+
+  it('cuts a line strip into its segments before it draws their rectangles', () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes_lines');
+    const strip = { primitive: 'line_strip' as const, points: SQUARE, colors: [], uvs: [] };
+
+    expect(attributesGeometry(strip, draw).getAttribute(LINE_SIDE_ATTRIBUTE).count).toBe(3 * 4);
   });
 
   it("writes no vertex index for three's points, which read their own", () => {

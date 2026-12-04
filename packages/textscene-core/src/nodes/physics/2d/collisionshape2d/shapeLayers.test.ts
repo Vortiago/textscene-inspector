@@ -5,7 +5,7 @@ import {
   segmentDrawing,
   worldBoundaryDrawing,
 } from '../../../../resources/shapes/shape2d/drawings';
-import { shapeLayers, storedColour } from './shapeLayers';
+import { shapeLayers } from './shapeLayers';
 
 const TEAL = { r: 0, g: 0.6, b: 0.7, a: 0.42 };
 
@@ -18,7 +18,7 @@ function alphas(layer: ReturnType<typeof shapeLayers>[number]): number[] {
 
 describe('shapeLayers', () => {
   it('builds a filled mesh of two triangles and a closed hairline of four segments for a rectangle', () => {
-    const [fill, outline] = shapeLayers(rectangleDrawing({ size: { x: 40, y: 30 } }), TEAL, storedColour);
+    const [fill, outline] = shapeLayers(rectangleDrawing({ size: { x: 40, y: 30 } }), TEAL);
 
     expect(fill!.kind).toBe('mesh');
     expect(fill!.kind === 'mesh' && fill!.geometry.getIndex()!.count).toBe(6);
@@ -27,17 +27,13 @@ describe('shapeLayers', () => {
   });
 
   it('gives the fill the alpha of the debug colour and the outline an alpha of 1', () => {
-    const [fill] = shapeLayers(rectangleDrawing({ size: { x: 40, y: 30 } }), TEAL, storedColour);
+    const [fill] = shapeLayers(rectangleDrawing({ size: { x: 40, y: 30 } }), TEAL);
 
     for (const alpha of alphas(fill!)) expect(alpha).toBeCloseTo(0.42, 6);
   });
 
   it('flips Y into three space, so a point below the origin sits below it on screen', () => {
-    const [stroke] = shapeLayers(
-      segmentDrawing({ a: { x: 0, y: 0 }, b: { x: 0, y: 10 } }),
-      TEAL,
-      storedColour
-    );
+    const [stroke] = shapeLayers(segmentDrawing({ a: { x: 0, y: 0 }, b: { x: 0, y: 10 } }), TEAL);
     const positions = stroke!.kind === 'mesh' ? stroke!.geometry.getAttribute('position') : null;
     const ys = Array.from({ length: positions!.count }, (_, i) => positions!.getY(i));
 
@@ -46,11 +42,7 @@ describe('shapeLayers', () => {
   });
 
   it('fades the world boundary line out at both ends with a clear vertex colour', () => {
-    const [line] = shapeLayers(
-      worldBoundaryDrawing({ normal: { x: 0, y: -1 }, distance: 0 }),
-      TEAL,
-      storedColour
-    );
+    const [line] = shapeLayers(worldBoundaryDrawing({ normal: { x: 0, y: -1 }, distance: 0 }), TEAL);
 
     expect(alphas(line!).slice(0, 8)).toEqual(
       [0, 0, 0.42, 0.42, 0.42, 0.42, 0, 0].map((a) => expect.closeTo(a, 5))
@@ -63,13 +55,13 @@ describe('shapeLayers', () => {
       { x: i, y: 10 },
     ]).flat();
 
-    const layers = shapeLayers(concavePolygonDrawing({ segments: lines }), TEAL, storedColour);
+    const layers = shapeLayers(concavePolygonDrawing({ segments: lines }), TEAL);
 
     expect(layers).toHaveLength(1);
     expect(layers[0]!.kind === 'mesh' && layers[0]!.geometry.getAttribute('position').count).toBe(200);
   });
 
   it('builds no layer for a drawing of no commands', () => {
-    expect(shapeLayers([], TEAL, storedColour)).toEqual([]);
+    expect(shapeLayers([], TEAL)).toEqual([]);
   });
 });

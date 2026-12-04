@@ -112,13 +112,19 @@ const ABOVE_UNSHADED = midpoint(CanvasItemMaterialLightMode.UNSHADED, CanvasItem
 export const LIGHT_MODE_GLSL = `bool unshaded = uLightMode > ${ABOVE_NORMAL} && uLightMode < ${ABOVE_UNSHADED};
 bool lightOnly = uLightMode > ${ABOVE_UNSHADED};`;
 
+/** The fragment's place in the light buffers in framebuffer pixels: its centre, unless a program defines it. */
+export const LIGHT_POINT = 'GODOT_LIGHT_POINT';
+
 /**
  * Where `S` starts, the fragment's place in the light buffers, and the albedo. canvas.glsl:713:
  * Light Only skips the tint, and its buffers are seeded to match. Dividing by the seed is the tint
  * divide-out: Light Only seeds at 1, where the fragment already is the albedo.
  */
 export const ITEM_ALBEDO_GLSL = `vec3 lightSeed = lightOnly ? vec3(1.0) : uCanvasModulate;
-vec2 lightUv = gl_FragCoord.xy / uLightResolution;
+#ifndef ${LIGHT_POINT}
+#define ${LIGHT_POINT} gl_FragCoord.xy
+#endif
+vec2 lightUv = ${LIGHT_POINT} / uLightResolution;
 vec3 albedo = gl_FragColor.rgb / max(lightSeed, vec3(canvasModulateFloor));`;
 
 const LIGHT_INJECTION = `#include <colorspace_fragment>

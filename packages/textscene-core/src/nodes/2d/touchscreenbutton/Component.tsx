@@ -3,7 +3,10 @@ import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import type { TscnNode } from '../../../parser/types';
 import { Sprite2D } from '../sprite2d/Component';
 import type { Sprite2DProperties } from '../sprite2d/types';
-import { ShapeOverlay } from './ShapeOverlay';
+import { useShapeOverlay } from './useShapeOverlay';
+import { useSceneResources } from '../../../r3f/SceneResourcesContext';
+import { useNodeReference } from '../../../resources/reading';
+import { useTexture2D } from '../../../resources/useTexture2D';
 import { useIsEditorHint } from '../../../r3f/contexts/EditorHintContext';
 import { TouchScreenButtonVisibilityMode } from '../../../godot/scene/canvasNodes';
 import type { TouchScreenButtonProperties } from './types';
@@ -46,10 +49,11 @@ export function TouchScreenButton({ node, children }: NodeComponentProps) {
   const texture = drawsTexture ? props.texture_normal : undefined;
   // Memoised so the Sprite2D below sees one properties object per node, as it does for a parsed Sprite2D.
   const spriteNode = useMemo(() => asUncentredSprite(node, props, texture), [node, props, texture]);
+  const { texture: loaded } = useTexture2D(useNodeReference(texture, useSceneResources()));
+  const shape = useShapeOverlay(props, loaded?.image as { width: number; height: number } | undefined);
 
   return (
-    <Sprite2D node={spriteNode}>
-      <ShapeOverlay props={props} />
+    <Sprite2D node={spriteNode} drawsAfter={drawsTexture ? shape : undefined}>
       {children}
     </Sprite2D>
   );

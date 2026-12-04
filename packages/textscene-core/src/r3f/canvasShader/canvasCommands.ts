@@ -75,6 +75,7 @@ interface CanvasMeshCommand {
   readonly transform?: Transform2DColumns;
   /** Receives the object that draws the arrays, which a skin deforms before each render. */
   readonly meshRef?: CanvasSurface['meshRef'];
+  readonly isUntextured?: boolean;
 }
 
 /** An item's command that a canvas_item shader draws through Godot's canvas template. */
@@ -225,8 +226,14 @@ const placement = new THREE.Matrix4();
 const UNSCALED: [number, number, number] = [1, 1, 1];
 const ORIGIN: [number, number, number] = [0, 0, 0];
 
-/** A surface's placement in three's frame as Godot's transform, and its skin's receiver. */
-function placedCommand({ position, scale, matrix, meshRef }: CanvasSurface): Partial<CanvasMeshCommand> {
+/** A surface's placement in three's frame as Godot's transform, its skin's receiver and its texture. */
+function placedCommand({
+  position,
+  scale,
+  matrix,
+  meshRef,
+  isUntextured,
+}: CanvasSurface): Partial<CanvasMeshCommand> {
   const placed =
     matrix ??
     (position || scale
@@ -235,6 +242,7 @@ function placedCommand({ position, scale, matrix, meshRef }: CanvasSurface): Par
   return {
     ...(placed && { transform: transform2DFromThreeMatrix(placed) }),
     ...(meshRef && { meshRef }),
+    ...(isUntextured && { isUntextured }),
   };
 }
 
@@ -292,7 +300,7 @@ const isFourFloatLanes = (
   attribute.array instanceof Float32Array &&
   attribute.array.length === attribute.count * CUSTOM_ARRAY_LANES;
 
-/** Whether two command lists draw the same batches: the kinds, mesh arrays, places, receivers and counts. */
+/** Whether two command lists draw the same batches: kinds, mesh arrays, places, receivers, textures, counts. */
 export function sameCommandLayout(
   a: readonly CanvasShaderCommand[],
   b: readonly CanvasShaderCommand[]
@@ -303,7 +311,7 @@ export function sameCommandLayout(
       const other = b[index]!;
       if (command.kind === 'rect') return other.kind === 'rect';
       if (other.kind !== command.kind || other.arrays !== command.arrays) return false;
-      if (other.meshRef !== command.meshRef) return false;
+      if (other.meshRef !== command.meshRef || other.isUntextured !== command.isUntextured) return false;
       if (!samePlace(command.transform, other.transform)) return false;
       return instanceCountOf(command) === instanceCountOf(other);
     })

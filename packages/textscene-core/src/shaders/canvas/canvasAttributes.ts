@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Rgba } from '../../godot/math/math.js';
-import { stripToTriangles, triangulatePolygon } from '../../godot/math/triangulate.js';
+import { stripToSegments, stripToTriangles, triangulatePolygon } from '../../godot/math/triangulate.js';
+import { rectangularLines } from './rectangularLines.js';
 import { multiplyTransform2D, type Transform2DColumns } from '../../godot/math/transform2d.js';
 import type { Vector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
@@ -72,7 +73,8 @@ function checkedArrays(arrays: CanvasVertexArrays): CanvasVertexArrays {
 
 /** The variant of a draw of `primitive` (`renderer_canvas_render_rd.cpp:2638, 3195`). */
 export function attributesVariant(primitive: CanvasPrimitive): CanvasVariant {
-  return primitive === 'points' ? 'attributes_points' : 'attributes';
+  if (primitive === 'points') return 'attributes_points';
+  return primitive === 'lines' || primitive === 'line_strip' ? 'attributes_lines' : 'attributes';
 }
 
 /** The default vertex buffers of a missing array (`mesh_storage.cpp:86-157`). */
@@ -85,7 +87,11 @@ const DEFAULT_UV = [0, 0];
  */
 export function attributesGeometry(
   arrays: CanvasVertexArrays,
-  { customsRead, emulatesPoints }: Pick<CanvasDraw, 'customsRead' | 'emulatesPoints'>
+  {
+    customsRead,
+    emulatesPoints,
+    drawsRectangularLines,
+  }: Pick<CanvasDraw, 'customsRead' | 'emulatesPoints' | 'drawsRectangularLines'>
 ): THREE.BufferGeometry {
   const { points, colors, uvs, indices } = checkedArrays(arrays);
   const count = points.length;
@@ -123,9 +129,18 @@ export function attributesGeometry(
   const order = indices ?? points.map((_, index) => index);
   // WebGL 2 draws no strip of a three `Mesh`, so a strip draws as the triangles it makes.
   geometry.setIndex(arrays.primitive === 'triangle_strip' ? [...stripToTriangles(order)] : [...order]);
+  const drawn = drawsRectangularLines
+    ? rectangularLines(asSegments(geometry, arrays.primitive), 'vertex_attrib')
+    : geometry;
   // The template places each vertex through the push constants, so `position` bounds nothing.
-  geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
-  return geometry;
+  drawn.boundingSphere = new THREE.Sphere(new THREE.Vector3(), Infinity);
+  return drawn;
+}
+
+/** `geometry` with its index as segment pairs: a strip's cut into the segments it makes. */
+function asSegments(geometry: THREE.BufferGeometry, primitive: CanvasPrimitive): THREE.BufferGeometry {
+  if (primitive !== 'line_strip') return geometry;
+  return geometry.setIndex([...stripToSegments(geometry.getIndex()!.array)]);
 }
 
 /** The lanes of the custom array `custom`, checked only when the shader reads it. */
@@ -275,7 +290,7 @@ export function attributesObject(
         draw.material
       )
     : primitiveObject(
-        primitive,
+        draw.drawsRectangularLines ? 'triangles' : primitive,
         count === undefined ? geometry : instancedGeometry(geometry, count),
         draw.material
       );

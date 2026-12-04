@@ -128,6 +128,12 @@ describe('surfaceCommands', () => {
     expect(command?.kind === 'mesh' && command.meshRef).toBe(meshRef);
   });
 
+  it("draws an untextured surface with Godot's white texture, not the item's", () => {
+    const [command] = surfaceCommands([{ geometry: canvasSurfaceGeometry(TRIANGLE), isUntextured: true }]);
+
+    expect(command?.kind === 'mesh' && command.isUntextured).toBe(true);
+  });
+
   it('places a surface by no transform when it has no placement', () => {
     const [command] = surfaceCommands([{ geometry: canvasSurfaceGeometry(TRIANGLE) }]);
 
@@ -280,6 +286,12 @@ describe('sameCommandLayout', () => {
     const shared = mesh();
 
     expect(sameCommandLayout([shared], [{ ...shared, meshRef: () => undefined }])).toBe(false);
+  });
+
+  it('tells a mesh of the same arrays that binds the white texture apart', () => {
+    const shared = mesh();
+
+    expect(sameCommandLayout([shared], [{ ...shared, isUntextured: true }])).toBe(false);
   });
 });
 

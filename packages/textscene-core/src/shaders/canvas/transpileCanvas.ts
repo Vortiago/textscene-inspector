@@ -28,6 +28,7 @@ import type { RowBlock } from '../template/rowBlock.js';
 import type { UniformBufferBlock } from '../template/uniformBufferBlock.js';
 import type { TemplateBlock } from '../template/templateBlock.js';
 import { DEFAULT_CANVAS_LIGHTS } from './canvasLights.js';
+import { rectangularLineStep } from './rectangularLineStep.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { DrawHooks, TemplateUniform } from '../template/templateUniforms.js';
 import { TreeMemo } from '../template/treeMemo.js';
@@ -57,6 +58,8 @@ export const CANVAS_VARIANTS = [
   'primitive_points',
   'attributes',
   'attributes_points',
+  // Not Godot's: WebGL draws a 1 px line as Bresenham's, so a lines surface draws its rectangles.
+  'attributes_lines',
 ] as const;
 
 export type CanvasVariant = (typeof CANVAS_VARIANTS)[number];
@@ -69,6 +72,7 @@ export const CANVAS_VARIANT_DEFINES: Readonly<Record<CanvasVariant, string>> = {
   primitive_points: '#define USE_PRIMITIVE\n#define USE_POINT_SIZE\n',
   attributes: '#define USE_ATTRIBUTES\n',
   attributes_points: '#define USE_ATTRIBUTES\n#define USE_POINT_SIZE\n',
+  attributes_lines: '#define USE_ATTRIBUTES\n',
 };
 
 const writesPointSize = (variant: CanvasVariant) =>
@@ -101,6 +105,8 @@ export interface CanvasDraw {
   readonly uniformBlocks: ReadonlyMap<string, UniformBufferBlock>;
   /** Whether each point draws as two triangles, at the shader's `POINT_SIZE`: three's points are 1 px. */
   readonly emulatesPoints: boolean;
+  /** Whether each segment of a lines surface draws as the rectangle Vulkan rasterises (`rectangularLines`). */
+  readonly drawsRectangularLines: boolean;
   /** The custom arrays the shader reads, which `CUSTOMn_USED` binds (`canvas.glsl:12-18`). */
   readonly customsRead: readonly number[];
   /** Godot's viewport in the target: its top-left, and viewport pixels per target pixel. */
@@ -116,6 +122,8 @@ export interface TranspiledCanvasItem {
   bindScreenTexture(texture: THREE.Texture | null): void;
   /** The material of `variant`, built on the first ask and the same one after. */
   draw(variant: CanvasVariant): CanvasDraw;
+  /** A second material of `variant`, for the commands that bind Godot's white texture beside the item's. */
+  untexturedDraw(variant: CanvasVariant): CanvasDraw;
 }
 
 export interface CanvasItemOptions extends ShaderOptions {
@@ -153,20 +161,23 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   const rows = options.rows ?? 'flipped';
   const lights = options.canvasLights ?? DEFAULT_CANVAS_LIGHTS;
   const draws = new Map<CanvasVariant, CanvasDraw>();
+  const untexturedDraws = new Map<CanvasVariant, CanvasDraw>();
   // One for every variant: the screen textures are the item's, and each frame writes one value.
   const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
   const screenTextures = [...program.parameters.values()].filter(
     (parameter) => parameter instanceof BackBufferBinding
   );
   for (const binding of screenTextures) binding.place(screenInTarget, rows);
+  const drawIn = (held: Map<CanvasVariant, CanvasDraw>, variant: CanvasVariant): CanvasDraw => {
+    let draw = held.get(variant);
+    if (!draw) held.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screenInTarget)));
+    return draw;
+  };
   return {
     parameters: program.parameters,
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bind(texture)),
-    draw(variant) {
-      let draw = draws.get(variant);
-      if (!draw) draws.set(variant, (draw = canvasDraw(item, { variant, rows, lights }, screenInTarget)));
-      return draw;
-    },
+    draw: (variant) => drawIn(draws, variant),
+    untexturedDraw: (variant) => drawIn(untexturedDraws, variant),
   };
 }
 
@@ -273,6 +284,7 @@ function canvasDraw(
   return {
     material,
     emulatesPoints,
+    drawsRectangularLines: target.variant === 'attributes_lines',
     customsRead,
     uniforms: resources.uniforms.byName,
     blocks: resources.uniforms.blocks,
@@ -345,7 +357,11 @@ function stages(
   );
   // POINT_SIZE counts viewport pixels: the target's size in them turns a size into clip space.
   const viewportPixels = screenSize.mul(viewport.zw) as unknown as Node;
-  const step = points ? (clip: Vec4) => points.expand(clip, viewportPixels) : undefined;
+  const step = points
+    ? (clip: Vec4) => points.expand(clip, viewportPixels)
+    : variant === 'attributes_lines'
+      ? rectangularLineStep(resources.uniforms)
+      : undefined;
   return {
     vertexNode: glClipPosition(vertex.result, vulkanClip, { rows, step }),
     fragmentNode: fragment.result,

@@ -1,5 +1,5 @@
 import { warn } from '@textscene/utils/logger';
-import { stripToTriangles } from '../../../godot/math/triangulate.js';
+import { stripToSegments, stripToTriangles } from '../../../godot/math/triangulate.js';
 import type { TscnInternalResource } from '../../../parser/types.js';
 import { materialPathInFile } from '../../materials/materialPathInFile.js';
 import { fileResources, type LoadedSection } from '../../resourceSection.js';
@@ -84,20 +84,6 @@ function drawOrderIndices(vertexCount: number): Uint32Array {
   const indices = new Uint32Array(vertexCount);
   for (let i = 0; i < vertexCount; i++) indices[i] = i;
   return indices;
-}
-
-/**
- * A line strip as line segments: slot `j` makes the segment `(j-1, j)`. Fewer than two indices
- * make no segment.
- */
-function stripToSegments(strip: Uint32Array): Uint32Array {
-  const segmentCount = Math.max(strip.length - 1, 0);
-  const segments = new Uint32Array(segmentCount * 2);
-  for (let j = 1; j < strip.length; j++) {
-    segments[(j - 1) * 2] = strip[j - 1]!;
-    segments[(j - 1) * 2 + 1] = strip[j]!;
-  }
-  return segments;
 }
 
 /**

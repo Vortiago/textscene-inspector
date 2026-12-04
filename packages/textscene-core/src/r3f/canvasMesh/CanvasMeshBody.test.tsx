@@ -16,6 +16,8 @@ import {
   type FileLoadState,
 } from './textureLoadStates.testkit';
 import { TestDrawer, type DrawerProps } from './testDrawer.testkit';
+import { LINE_SIDE_ATTRIBUTE } from '../../shaders/canvas/rectangularLines';
+import { RECTANGULAR_LINES } from './rectangularLineDraw';
 
 const SRGB_CANVAS = canvasColorSpaceOf(false);
 const LINEAR_CANVAS = canvasColorSpaceOf(true);
@@ -67,6 +69,49 @@ describe('CanvasMeshBody texture states', () => {
     const { renderer } = await render({ texture: TEXTURE_REFERENCE, withoutTexture: 'nothing' }, 'failed');
 
     expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+});
+
+describe('CanvasMeshBody untextured surfaces', () => {
+  const maps = (renderer: Awaited<ReturnType<typeof render>>['renderer']) =>
+    renderer.scene
+      .findAllByType('Mesh')
+      .map(({ instance }) => ((instance as THREE.Mesh).material as THREE.MeshBasicMaterial).map !== null);
+
+  it("draws an untextured surface with no map beside the item's mapped one", async () => {
+    const { renderer } = await render({ texture: READY_REFERENCE, drawsUntextured: true });
+
+    expect(maps(renderer)).toEqual([true, false]);
+  });
+
+  it('draws the untextured surface alone with no texture, where withoutTexture nothing draws no other', async () => {
+    const { renderer } = await render({ withoutTexture: 'nothing', drawsUntextured: true });
+
+    expect(maps(renderer)).toEqual([false]);
+  });
+
+  it('draws nothing while the texture arrives, the untextured surface included', async () => {
+    const props = { texture: TEXTURE_REFERENCE, withoutTexture: 'nothing', drawsUntextured: true } as const;
+    const { renderer } = await render(props, 'arriving');
+
+    expect(renderer.scene.findAllByType('Mesh')).toHaveLength(0);
+  });
+});
+
+describe('CanvasMeshBody lines', () => {
+  it('draws 1 px lines as the rectangles Vulkan rasterises, two triangles a segment', async () => {
+    const { renderer } = await render({ drawsLines: true });
+    const drawn = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+
+    expect(drawn.geometry.getIndex()!.count).toBe(3 * 6);
+    expect(drawn.geometry.getAttribute(LINE_SIDE_ATTRIBUTE)).toBeDefined();
+  });
+
+  it('moves the corners across their line in the vertex shader', async () => {
+    const { renderer } = await render({ drawsLines: true });
+    const drawn = renderer.scene.findByType('Mesh').instance as THREE.Mesh;
+
+    expect((drawn.material as THREE.Material).customProgramCacheKey()).toContain(RECTANGULAR_LINES.cacheKey);
   });
 });
 

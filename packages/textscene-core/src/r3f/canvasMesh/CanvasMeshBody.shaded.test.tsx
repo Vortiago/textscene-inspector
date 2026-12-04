@@ -36,4 +36,15 @@ describe('CanvasMeshBody shaded commands', () => {
     expect(after!.texture).not.toBe(before!.texture);
     expect(after!.commands).toBe(before!.commands);
   });
+
+  it("draws the texture's rect, then the untextured surfaces in place of the textured ones", async () => {
+    const rect = { x: 0, y: 0, w: 8, h: 8 };
+    const region = { rect, source: rect, clipUv: false };
+    await renderWithTexture(<TestDrawer texture={READY_REFERENCE} drawsUntextured shaderRegion={region} />);
+
+    const commands = lastCommands()!.commands;
+
+    expect(commands.map((command) => command.kind)).toEqual(['rect', 'mesh']);
+    expect(commands[1]).toHaveProperty('isUntextured', true);
+  });
 });

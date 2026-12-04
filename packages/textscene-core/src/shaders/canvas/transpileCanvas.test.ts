@@ -128,6 +128,14 @@ describe('transpileCanvasItem', () => {
     ]).toEqual([[1], []]);
   });
 
+  it('moves the corners of the lines variant across their line, and no other variant', () => {
+    const item = transpileCanvasItem(DEFAULT_CANVAS_SHADER);
+
+    expect(
+      [item.draw('attributes_lines'), item.draw('attributes')].map((d) => d.drawsRectangularLines)
+    ).toEqual([true, false]);
+  });
+
   describe("points at the shader's POINT_SIZE", () => {
     const SIZED = 'shader_type canvas_item;\nvoid vertex() { POINT_SIZE = 6.0; }\n';
 
