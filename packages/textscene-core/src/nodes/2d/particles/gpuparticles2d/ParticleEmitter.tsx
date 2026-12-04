@@ -13,7 +13,12 @@ import { copyInstances } from '../../../shared/gpuparticles/instanceCopy';
 import type { ProcessMaterialSource } from '../../../shared/gpuparticles/processMaterial';
 import { useSettledParticles } from '../../../shared/gpuparticles/useSettledParticles';
 import { particleQuad, particleQuadSize } from '../../../shared/particles2d/particleQuad';
-import { trailBindPoses, type DrawnParticles, type ParticleMesh } from './drawnParticles';
+import {
+  trailBindPoses,
+  type DrawnParticles,
+  type ParticleCopies,
+  type ParticleMesh,
+} from './drawnParticles';
 import { canvasTrailsGeometry, trailRibbon } from './trailRibbon';
 import type { GPUParticles2DProperties } from './types';
 
@@ -22,7 +27,7 @@ interface ParticleSettleProps {
   process: ProcessMaterialSource;
   emissionTransform: Transform3D;
   /** Takes the copied rows once they settle, and null when they go. Keep it stable. */
-  onCopies: (copies: Float32Array | null) => void;
+  onCopies: (copies: ParticleCopies | null) => void;
 }
 
 /** Settles the particles and hands their copy to the caller, which draws it through its canvas item. */
@@ -51,16 +56,19 @@ export function ParticleSettle({ properties, process, emissionTransform, onCopie
   });
   const copies = useMemo(
     () =>
-      settled &&
-      copyInstances(settled, {
-        amount: emitter.amount,
-        drawOrder,
-        // `set_trail_enabled` aligns a trail to its velocity (`gpu_particles_2d.cpp:184`).
-        transformAlign: trailEnabled ? GpuTransformAlign.Y_TO_VELOCITY : GpuTransformAlign.DISABLED,
-        localCoords,
-        emissionTransform,
-        view: null,
-      }),
+      settled && {
+        copies: copyInstances(settled, {
+          amount: emitter.amount,
+          drawOrder,
+          // `set_trail_enabled` aligns a trail to its velocity (`gpu_particles_2d.cpp:184`).
+          transformAlign: trailEnabled ? GpuTransformAlign.Y_TO_VELOCITY : GpuTransformAlign.DISABLED,
+          localCoords,
+          emissionTransform,
+          view: null,
+        }),
+        // The rows of the settle that ran, which can lag a trail edit by one settle.
+        trailSize: settled.trail?.sections ?? 1,
+      },
     [settled, emitter.amount, drawOrder, trailEnabled, localCoords, emissionTransform]
   );
   useLayoutEffect(() => {

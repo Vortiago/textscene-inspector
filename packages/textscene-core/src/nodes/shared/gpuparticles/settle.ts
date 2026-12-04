@@ -1,6 +1,7 @@
 /**
- * The pose a GPUParticles3D freezes at: the particles after the seconds the first frame spends
- * (`particles_storage.cpp:1542-1563`), as the shared particle buffer in the simulation space.
+ * The pose a GPUParticles2D or GPUParticles3D freezes at: the particles after the seconds the first
+ * frame spends (`particles_storage.cpp:1542-1563`), as the shared particle buffer in the simulation
+ * space.
  *
  * Derived from Godot Engine (`servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` and `servers/rendering/renderer_rd/shaders/particles_copy.glsl`), used
  * under the MIT licence:

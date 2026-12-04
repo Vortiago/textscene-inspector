@@ -21,11 +21,13 @@ export interface CanvasInstances {
 
 /** `canvas_uniforms_inc.glsl:42-46`. */
 const INSTANCING_SINGLE = 1;
+/** A trail of 128 rows or more overflows the instancing bits (`renderer_canvas_render_rd.cpp:2817`). */
+const INSTANCING_MASK = 0x7f;
 const INSTANCING_HAS_COLORS = 1 << 7;
 const INSTANCING_HAS_CUSTOM_DATA = 1 << 8;
 
 /** Every bit of `batch_flags` the instancing of a batch sets. */
-export const INSTANCING_BITS = 0x7f | INSTANCING_HAS_COLORS | INSTANCING_HAS_CUSTOM_DATA;
+export const INSTANCING_BITS = INSTANCING_MASK | INSTANCING_HAS_COLORS | INSTANCING_HAS_CUSTOM_DATA;
 
 /** The two rows of a `TRANSFORM_2D` instance (`mesh_storage.cpp:1927-1934`). */
 export const TRANSFORM_2D_FLOATS = 8;
@@ -67,7 +69,9 @@ export function instancingFlags({
   trailSize = INSTANCING_SINGLE,
 }: CanvasInstances): number {
   return (
-    trailSize | (usesColors ? INSTANCING_HAS_COLORS : 0) | (usesCustomData ? INSTANCING_HAS_CUSTOM_DATA : 0)
+    (trailSize & INSTANCING_MASK) |
+    (usesColors ? INSTANCING_HAS_COLORS : 0) |
+    (usesCustomData ? INSTANCING_HAS_CUSTOM_DATA : 0)
   );
 }
 

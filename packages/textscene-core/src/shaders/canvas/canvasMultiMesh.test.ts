@@ -51,6 +51,11 @@ describe('particleInstances', () => {
     expect(instancingFlags(particleInstances([row, row], 2))).toBe(0b110000010);
   });
 
+  it('masks a trail of 129 rows to the 7 bits of instancing, as Godot does (`renderer_canvas_render_rd.cpp:2817`)', () => {
+    const rows = Array.from({ length: 129 }, () => ({ transform: ROWS, color: null, customData: null }));
+    expect(instancingFlags(particleInstances(rows, 129))).toBe(0b1);
+  });
+
   it('keeps instancing 1 for particles without a trail', () => {
     expect(instancingFlags(particleInstances([row], 1))).toBe(0b110000001);
   });
