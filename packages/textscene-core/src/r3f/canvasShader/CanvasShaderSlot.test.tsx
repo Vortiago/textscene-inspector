@@ -121,7 +121,7 @@ describe('CanvasShaderSlot', () => {
     }
 
     const instanceUniformsWord = (renderer: Awaited<ReturnType<typeof renderSlot>>) =>
-      instanceUniformsWords(renderer)[0];
+      instanceUniformsWords(renderer)[0] ?? Number.NaN;
 
     /** Renders `slot` in a canvas and runs the record writes the canvas runs before it draws. */
     async function drawnSlot(slot: ReactNode) {
