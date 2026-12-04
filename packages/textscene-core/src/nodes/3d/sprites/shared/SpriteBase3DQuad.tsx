@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import { visualLayersUserData } from '../../../../r3f/visualLayers';
+import { drawnUserData } from '../../../../r3f/instanceUniforms/drawnUserData';
 import * as THREE from 'three';
 import { useGodotLinearColor } from '../../../../r3f/godotColor';
 import {
@@ -74,7 +74,7 @@ export function SpriteBase3DQuad({
   const usesAuthoredFrameBounds = framing === 'authored';
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
 
-  const { override, shadow } = useInstanceDraw();
+  const { override, shadow, instanceUniforms } = useInstanceDraw();
 
   // ViewportTexture needs the decoding view for the source_color sampler, sprite_3d.cpp:306.
   const {
@@ -267,7 +267,7 @@ export function SpriteBase3DQuad({
         onBeforeShadow={shadow.onBeforeShadow}
         onAfterShadow={shadow.onAfterShadow}
         userData={{
-          ...visualLayersUserData(properties.layers),
+          ...drawnUserData(properties.layers, instanceUniforms),
           ...(usesAuthoredFrameBounds && { tscnFrameExcluded: true }),
         }}
       >

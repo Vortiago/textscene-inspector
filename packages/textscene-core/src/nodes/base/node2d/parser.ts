@@ -5,6 +5,7 @@
  * `rotation_degrees` is converted.
  */
 
+import { instanceShaderParameters } from '../../../godot/scene/instanceShaderParameters';
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseColor } from '../../../utils/colorParser';
 import { enumOr, floatOr, intOr, vec2Or, parseHeadingIndex } from '../../../parser/valueParsers';
@@ -86,6 +87,7 @@ export function parseNode2D(heading: ParsedHeading, properties: Record<string, s
     y_sort_origin: properties.y_sort_origin !== undefined ? floatOr(properties.y_sort_origin, 0) : 0,
     ...(properties.material !== undefined ? { materialPath: properties.material } : {}),
     use_parent_material: boolSlotValue(properties.use_parent_material) === true,
+    instanceShaderParameters: instanceShaderParameters(properties),
   };
 }
 

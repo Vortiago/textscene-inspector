@@ -1,0 +1,7 @@
+shader_type spatial;
+
+instance uniform vec4 my_color : source_color = vec4(1.0, 5.0e-1, 0.0, 1.0);
+
+void fragment() {
+	(ALBEDO = my_color.rgb);
+}

@@ -141,7 +141,7 @@ describe('attributesVariant', () => {
 
 describe('polygonConstants', () => {
   it("writes the item's transform and modulate", () => {
-    expect(polygonConstants(ITEM)).toEqual({ world: ITEM.transform, modulation: ITEM.finalModulate });
+    expect(polygonConstants(ITEM)).toMatchObject({ world: ITEM.transform, modulation: ITEM.finalModulate });
   });
 });
 
@@ -159,7 +159,7 @@ describe('meshConstants', () => {
       modulate: { r: 1, g: 0.5, b: 1, a: 1 },
     };
 
-    expect(meshConstants(ITEM, mesh)).toEqual({
+    expect(meshConstants(ITEM, mesh)).toMatchObject({
       world: { a: 2, b: 0, c: 0, d: 2, tx: 7, ty: 11 },
       modulation: { r: 0.5, g: 0.5, b: 1, a: 0.5 },
     });
@@ -202,6 +202,17 @@ describe('attributesObject', () => {
     expect((draw.uniforms.get('params.world_ofs') as UniformNode<unknown>).value).toEqual(
       new THREE.Vector2(5, 7)
     );
+  });
+
+  it("writes the location of the item's instance uniforms in the push constants", () => {
+    const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('attributes');
+    const geometry = attributesGeometry(polygonCommand(SQUARE, [], []), PLAIN_DRAW);
+    const item = { ...ITEM, instanceUniformsLocation: 32 };
+    const object = attributesObject(draw, geometry, 'triangles', polygonConstants(item));
+
+    drawOnce(draw, object);
+
+    expect((draw.uniforms.get('params.instance_uniforms_ofs') as UniformNode<unknown>).value).toBe(32);
   });
 
   it('writes the push constants of a clone, which shares the material', () => {

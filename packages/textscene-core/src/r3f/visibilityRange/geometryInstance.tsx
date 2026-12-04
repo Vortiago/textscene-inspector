@@ -6,6 +6,7 @@
  * parent still decides its dependants.
  */
 
+import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters';
 import { useThree } from '@react-three/fiber';
 import {
   createContext,
@@ -34,6 +35,8 @@ import { registerVisibilityInstance } from './visibilityScene';
 import { useVisibilityParent } from './VisibilityParentContext';
 import { UNPLACED, type InstancePlacement } from './placements';
 import { CulledInstance } from './culledInstance';
+import { useNodeInstanceValues } from '../instanceUniforms/useNodeInstanceValues';
+import type { NodeInstanceValues } from '../../shaders/uniforms/nodeInstanceValues';
 
 /** What the base hands every draw of its instance. */
 export interface InstanceDraw {
@@ -47,6 +50,8 @@ export interface InstanceDraw {
   layers: number;
   /** The instance as the draw hooks read it: its cull state and the node's own pose. */
   instance: DrawnInstance;
+  /** `instance_shader_parameters`: the node's values of its materials' `instance` uniforms. */
+  instanceUniforms: NodeInstanceValues;
 }
 
 /** The draw, with the instance as the base places it and the lightmap its surfaces read. */
@@ -110,9 +115,10 @@ export function withGeometryInstance(Drawer: NodeComponent): NodeComponent {
       () => instanceLightmap(scene, path, bakedMeshIndex),
       [scene, path, bakedMeshIndex]
     );
+    const instanceUniforms = useNodeInstanceValues(properties.instanceShaderParameters ?? NO_INSTANCE_VALUES);
     const scope = useMemo(
-      () => ({ shadow, override, overlay, layers, instance, lightmap }),
-      [instance, shadow, override, overlay, layers, lightmap]
+      () => ({ shadow, override, overlay, layers, instance, lightmap, instanceUniforms }),
+      [instance, shadow, override, overlay, layers, lightmap, instanceUniforms]
     );
     // The nodes it renders as children take their own scope, or none.
     return (
@@ -141,6 +147,11 @@ function OutsideInstance({ children }: { children: ReactNode }) {
 }
 
 const MISSING_SCOPE = 'expected a GeometryInstance3D drawer inside withGeometryInstance, got none';
+
+/** The node's instance uniforms a shader of the enclosing GeometryInstance3D reads, or null under none. */
+export function useInstanceUniformsOrNull(): NodeInstanceValues | null {
+  return useContext(GeometryInstanceContext)?.instanceUniforms ?? null;
+}
 
 /** The enclosing GeometryInstance3D's scope. Its drawer's tree always has one. */
 function useGeometryInstanceScope(): GeometryInstanceScope {
@@ -186,7 +197,9 @@ export type OwnInstanceDraw = Pick<InstanceDraw, 'shadow' | 'layers'>;
  *
  * @canonical The instance draw of a drawer that may sit under no GeometryInstance3D
  */
-export function useInstanceDrawOr(own: OwnInstanceDraw | undefined): Omit<InstanceDraw, 'instance'> {
+export function useInstanceDrawOr(
+  own: OwnInstanceDraw | undefined
+): Omit<InstanceDraw, 'instance' | 'instanceUniforms'> {
   const scope = useContext(GeometryInstanceContext);
   if (own) return { ...own, override: undefined, overlay: undefined };
   if (!scope) throw new Error(MISSING_SCOPE);

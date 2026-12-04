@@ -557,6 +557,9 @@ class TemplateParser implements TemplateScope {
     );
     return withExpressionsMapped(radianceRead, (expression) => {
       if (expression.kind === 'variable' && expression.builtIn) return this.builtInText(expression, macros);
+      const bufferText =
+        expression.kind === 'variable' && this.material!.bufferUniformTexts.get(expression.name);
+      if (bufferText) return this.bufferUniformRead(expression as VariableNode, bufferText, macros);
       return isCall(expression) && expression.row.family === 'stage function'
         ? this.stageFunctionCall(expression)
         : expression;
@@ -599,6 +602,14 @@ class TemplateParser implements TemplateScope {
   private textTokens(text: string, position: SourcePosition, macros: SlotMacros): TemplateCursor {
     const line = { text, file: position.file, line: position.line };
     return new TemplateCursor(preprocess([line], macros).tokens.map((token) => ({ ...token, position })));
+  }
+
+  /** A uniform the global buffer holds, read as Godot's text for it (`shader_compiler.cpp:947-954`). */
+  private bufferUniformRead(variable: VariableNode, text: string, macros: SlotMacros): Expression {
+    const tokens = this.textTokens(text, variable.position, macros);
+    const expression = new GlslExpressionParser(tokens, this).expression();
+    if (!tokens.isAtEnd()) tokens.fail(`expected the end of the text of '${variable.name}'`);
+    return expression;
   }
 
   private builtInText(variable: VariableNode, macros: SlotMacros): Expression {

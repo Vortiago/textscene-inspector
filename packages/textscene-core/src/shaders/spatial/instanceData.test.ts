@@ -25,6 +25,10 @@ describe('instanceWords', () => {
     expect([words[24], words[25], words[27]]).toEqual([0xff000000, 0xffffffff, 1]);
   });
 
+  it("writes the location of the instance's uniforms in the global buffer", () => {
+    expect(instanceWords(moved(), 1, 32)[25]).toBe(32);
+  });
+
   it('sets the non-uniform scale bit when one axis is under 0.9 of the largest', () => {
     const squashed = new THREE.Matrix4().makeScale(1, 0.8, 1);
     expect(instanceWords(squashed, 1)[24]! & (1 << 4)).toBe(1 << 4);

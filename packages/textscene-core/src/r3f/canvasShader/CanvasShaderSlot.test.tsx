@@ -1,10 +1,14 @@
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
+import { CanvasItemInstanceValues } from '../instanceUniforms/canvasInstanceValues';
+import { globalShaderUniformsOf } from '../../shaders/uniforms/globalShaderUniforms';
+import { useThree } from '@react-three/fiber';
+import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
 
 const nodesHandler = vi.hoisted(() => ({ state: 'ready' as 'ready' | 'loading' }));
 vi.mock('../canvasRenderer/canvasNodesHandler', () => ({ useNodesHandler: () => nodesHandler.state }));
@@ -100,5 +104,84 @@ describe('CanvasShaderSlot', () => {
     await settle();
 
     expect(renderer.scene.children[0]!.instance).toBe(first);
+  });
+
+  describe('instance uniforms', () => {
+    const TINTED =
+      'shader_type canvas_item;\ninstance uniform float strength = 1.0;\nvoid fragment() { COLOR = vec4(strength); }\n';
+
+    /** The word `instance_uniforms_ofs` of each slot's first record, word 27, the fourth of attrib_G. */
+    function instanceUniformsWords(renderer: Awaited<ReturnType<typeof renderSlot>>): number[] {
+      const words: number[] = [];
+      renderer.scene.instance.traverse((object) => {
+        const attribute = (object as THREE.Mesh).geometry?.getAttribute('attrib_G') as
+          THREE.InterleavedBufferAttribute | undefined;
+        if (attribute) words.push(attribute.getW(0));
+      });
+      return words;
+    }
+
+    const instanceUniformsWord = (renderer: Awaited<ReturnType<typeof renderSlot>>) =>
+      instanceUniformsWords(renderer)[0] ?? Number.NaN;
+
+    /** Renders `slot` in a canvas and runs the record writes the canvas runs before it draws. */
+    async function drawnSlot(slot: ReactNode) {
+      const steps = createCanvasFrameSteps();
+      const renderer = await ReactThreeTestRenderer.create(
+        <CanvasFrameStepsProvider steps={steps}>{slot}</CanvasFrameStepsProvider>
+      );
+      await settle();
+      for (const write of steps.recordWriters) write();
+      return renderer;
+    }
+
+    /** Hands out the test canvas's WebGL context, whose buffer the slots allocate in. */
+    function ContextProbe({ into }: { into: { current: WebGL2RenderingContext | null } }) {
+      into.current = useThree((state) => state.gl).getContext() as WebGL2RenderingContext;
+      return null;
+    }
+
+    it("writes the item's slots of the global buffer in its record, holding the item's value", async () => {
+      const context = { current: null as WebGL2RenderingContext | null };
+      const renderer = await drawnSlot(
+        <CanvasItemInstanceValues values={{ strength: '0.25' }}>
+          <ContextProbe into={context} />
+          {slotOf(shaderOf(TINTED))}
+        </CanvasItemInstanceValues>
+      );
+      const words = globalShaderUniformsOf(context.current!).words;
+
+      expect(new Float32Array(words.buffer, instanceUniformsWord(renderer) * 16, 1)[0]).toBe(0.25);
+    });
+
+    it("shares one canvas item's slots between its shader draws, as Godot gives an item one allocation", async () => {
+      const renderer = await drawnSlot(
+        <CanvasItemInstanceValues values={{ strength: '0.25' }}>
+          {slotOf(shaderOf(TINTED))}
+          {slotOf(shaderOf(TINTED), 3)}
+        </CanvasItemInstanceValues>
+      );
+      const [first, second] = instanceUniformsWords(renderer);
+
+      expect(second).toBe(first);
+    });
+
+    it('gives each draw outside a canvas item slots of its own (edge case)', async () => {
+      const renderer = await drawnSlot(
+        <>
+          {slotOf(shaderOf(TINTED))}
+          {slotOf(shaderOf(TINTED), 3)}
+        </>
+      );
+      const [first, second] = instanceUniformsWords(renderer);
+
+      expect(second).not.toBe(first);
+    });
+
+    it('writes no slots for a shader with no instance uniforms', async () => {
+      const renderer = await drawnSlot(slotOf(shaderOf(COMPILED)));
+
+      expect(instanceUniformsWord(renderer)).toBe(0xffffffff);
+    });
   });
 });

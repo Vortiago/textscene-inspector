@@ -1448,6 +1448,12 @@ Godot keeps the filter and repeat on the sampler, and three keeps them on the te
       tsl: 'a texture node over the frame copy, with filtered taps of its levels',
     },
     {
+      heading: 'Instance uniforms',
+      rows: (row) => /^instance(_index)?$/.test(row.id),
+      what: "An `instance uniform` of a spatial or canvas_item shader reads the drawn node's value, its `instance_shader_parameters/<name>`, or the uniform's default where the node sets none. Godot keeps every node's values in one global buffer of `vec4` slots, 16 slots a node, and a draw reads slot `instance_index` past its node's first (`material_storage.cpp:1844-1919`). `InstanceUniforms` holds one node's values over the materials it draws, and `setInstanceUniforms(object, uniforms)` gives each draw of a three object its node's slots. A value writes the lanes of its own Variant type, not of the uniform's, and a colour goes to linear.",
+      tsl: "a texel fetch of the global buffer texture at the instance data's `instance_uniforms_ofs`",
+    },
+    {
       heading: 'Filter and repeat',
       rows: (row) => /^(filter_|repeat_)/.test(row.id),
       what: "A filter word and a repeat word set the sampler. A sampler without one takes its shader type's default: `filter_linear_mipmap` and `repeat_enable` for spatial, sky and particles, `filter_linear_mipmap` and `repeat_disable` for fog, and `filter_linear` and `repeat_disable` for canvas_item. A filter without `_mipmap` reads level 0 only, at any level `textureLod` asks for. An anisotropic filter sets an anisotropy of 4, from the project's `anisotropic_filtering_level`. Vulkan and WebGL leave the anisotropic filter to the driver, so its texels can differ from Godot's.",

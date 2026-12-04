@@ -14,6 +14,18 @@ describe('parseGeometryInstance3D', () => {
     expect(parseGeometryInstance3D(HEADING, { layers: '2' }).layers).toBe(2);
   });
 
+  it('reads each instance_shader_parameters value as its text, by uniform name', () => {
+    const properties = { 'instance_shader_parameters/tint': 'Color(1, 0, 0, 1)', layers: '2' };
+    expect(parseGeometryInstance3D(HEADING, properties).instanceShaderParameters).toEqual({
+      tint: 'Color(1, 0, 0, 1)',
+    });
+  });
+
+  it('reads the shader_uniforms spelling as instance_shader_parameters (visual_instance_3d.cpp:301)', () => {
+    const properties = { 'shader_uniforms/speed': '2.0' };
+    expect(parseGeometryInstance3D(HEADING, properties).instanceShaderParameters).toEqual({ speed: '2.0' });
+  });
+
   it('reads transparency', () => {
     expect(parseGeometryInstance3D(HEADING, { transparency: '0.25' }).transparency).toBe(0.25);
   });

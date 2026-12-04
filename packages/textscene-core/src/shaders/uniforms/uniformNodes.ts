@@ -20,7 +20,7 @@ const FLOAT_BITS = new Float32Array(1);
 const UINT_BITS = new Uint32Array(FLOAT_BITS.buffer);
 
 /** The 32 bits of a lane, as the GPU reads the lane back. */
-function laneBits(scalar: ScalarKind, lane: number): number {
+export function laneBits(scalar: ScalarKind, lane: number): number {
   if (scalar !== 'float') return lane >>> 0;
   FLOAT_BITS[0] = lane;
   return UINT_BITS[0]!;

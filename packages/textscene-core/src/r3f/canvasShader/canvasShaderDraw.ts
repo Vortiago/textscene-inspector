@@ -17,7 +17,9 @@ import { bindCanvasViewport, CANVAS_DATA } from '../../shaders/canvas/canvasBind
 import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
 import {
   INSTANCE_BYTES,
+  instanceUniformsWord,
   modulated,
+  NO_INSTANCE_UNIFORMS,
   writeBatchRecords,
   writeBatchWorld,
   writeLightsOf,
@@ -51,6 +53,9 @@ import {
   type TranspiledCanvasItem,
 } from '../../shaders/canvas/transpileCanvas';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
+import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms';
+import type { InstanceSlots } from '../../shaders/uniforms/instanceSlots';
+import { releasedOnUnmount } from '../sharedTexture';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
 import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
@@ -67,6 +72,7 @@ import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
+export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
 
 /** A canvas_item shader transpiled for one item, or why the item draws Godot's default canvas shader. */
 export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | { readonly refusal: string };
@@ -74,7 +80,10 @@ export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | 
 /** The material of `shader` for an item of a previewer 2D frame, whose GL row 0 is Godot's top row. */
 export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): CanvasShader {
   const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
-  if ('item' in compile) return compile;
+  if ('item' in compile) {
+    releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
+    return compile;
+  }
   return { refusal: `[material] ${unDrawnMessage(compile, 'canvas_item', 'canvas shader')}` };
 }
 
@@ -153,6 +162,8 @@ export interface CanvasShaderDraw {
   readonly setColors: (colors: ItemColors) => void;
   /** Draws the lit variant of each program with `lighting`, or the unlit one for null. */
   readonly setLighting: (lighting: ItemLighting | null) => void;
+  /** Writes `uniforms`' location in each record, and again whenever it moves. */
+  readonly setInstanceUniforms: (uniforms: InstanceSlots) => void;
   readonly writeRecords: () => void;
   /** Hands each mesh's object to its command's receiver, and returns the step that takes them back. */
   readonly handOver: () => () => void;
@@ -233,11 +244,21 @@ export function canvasShaderDraw(
   let lightsFrame: CanvasLightsFrame | null = null;
   // The whole lighting, not its `lights`: the cap can hand the same list with a new `shadowMasked`.
   let lightsLighting: ItemLighting | null = null;
+  // Written by `setInstanceUniforms`, and read by each record write.
+  let instanceUniforms: InstanceSlots | null = null;
+  // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
+  let instanceUniformsLocation = -1;
   const writeColors = () => {
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
-    const itemDraw = { transform, finalModulate, usesLinearColors, lights };
+    const itemDraw = { transform, finalModulate, usesLinearColors, lights, instanceUniformsLocation };
     for (const batch of batches) batch.writeColors(itemDraw);
+  };
+  const writeInstanceUniformsLocation = () => {
+    const location = instanceUniforms?.location ?? -1;
+    if (location === instanceUniformsLocation) return;
+    instanceUniformsLocation = location;
+    writeColors();
   };
   const writeLights = () => {
     const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);
@@ -280,8 +301,12 @@ export function canvasShaderDraw(
       isLit = next !== null;
       if (isLit !== wasLit) bindSource();
     },
+    setInstanceUniforms: (uniforms) => {
+      instanceUniforms = uniforms;
+    },
     writeRecords: () => {
       writeLights();
+      writeInstanceUniformsLocation();
       refreshWorld(object);
       canvasTransformInto(world, object);
       for (const batch of batches) batch.writeWorld(world);
@@ -375,6 +400,7 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
     modulation: WHITE,
     lights: NO_ITEM_LIGHTS,
     instances: command.kind === 'multimesh' ? command.instances : undefined,
+    instanceUniforms: NO_INSTANCE_UNIFORMS,
   };
   const object = attributesObject(draw, geometry, arrays.primitive, constants);
   boundByItem(object, [command]);
@@ -390,6 +416,7 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
     writeColors: (item) => {
       constants.modulation = modulated(WHITE, item);
       constants.lights = item.lights ?? NO_ITEM_LIGHTS;
+      constants.instanceUniforms = instanceUniformsWord(item);
     },
     writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),
     handOver: () => {

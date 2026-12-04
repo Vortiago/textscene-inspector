@@ -1010,7 +1010,97 @@ const POINT_SCENES = [
   },
 ];
 
+/** Instance uniforms of each scalar and vector kind, one read in the vertex stage, one at its own index. */
+const INSTANCE_UNIFORMS = `shader_type spatial;
+render_mode unshaded;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform vec3 offset;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform uint mask = 1u;
+instance uniform bool inverted;
+instance uniform bvec2 lanes;
+instance uniform ivec2 cells = ivec2(3, 1);
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += offset;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);
+	shade.xy += shift;
+	if (lanes.x) {
+		shade.b += 0.25;
+	}
+	if (lanes.y) {
+		shade.g += 0.25;
+	}
+	ALBEDO = inverted ? vec3(1.0) - shade : shade;
+}
+`;
+
+/** A quad of `scale` at x `x`, with the instance values `instance`, as Godot's text gives each. */
+const instanceQuad = (x, instance) => ({
+  object: { position: [x, 0, 0], rotation: [0, 0, 0], scale: [0.55, 0.9, 1], instance },
+});
+
+/** Three quads that share one material: two with values of their own, and one that sets none. */
+const instanceUniformScene = {
+  name: 'spatial-instance-uniforms',
+  ...SIZE,
+  source: INSTANCE_UNIFORMS,
+  camera: BACK,
+  mesh: QUAD,
+  ...instanceQuad(-0.6, {
+    tint: 'Color(1, 0.5, 0, 1)',
+    strength: '0.25',
+    steps: '5',
+    mask: '2',
+    lanes: '1',
+    offset: 'Vector3(0, 0.2, 0)',
+  }),
+  others: [
+    instanceQuad(0, {}),
+    instanceQuad(0.6, {
+      tint: 'Color(0, 0.5, 1, 1)',
+      strength: '1.0',
+      inverted: 'true',
+      lanes: '3',
+      cells: 'Vector2i(4, 2)',
+      shift: 'Vector2(-0.1, 0.05)',
+    }),
+  ],
+  rows: [
+    'spatial render_mode unshaded',
+    'spatial.vertex.VERTEX',
+    'spatial.fragment.ALBEDO',
+    'instance',
+    'instance_index',
+  ],
+};
+
+/** Edge values: negatives, a large step, every mask bit, and an int on a float uniform (its bits). */
+const instanceUniformEdgeScene = {
+  ...instanceUniformScene,
+  name: 'spatial-instance-uniform-edges',
+  ...instanceQuad(-0.6, {
+    tint: 'Color(0.9, 0.1, 0.4, 0.5)',
+    strength: '-1.5',
+    steps: '-3',
+    mask: '4294967295',
+    offset: 'Vector3(0.1, -0.3, 0)',
+  }),
+  others: [
+    instanceQuad(0, { strength: '3', steps: '40', cells: 'Vector2i(-2, 3)', shift: 'Vector2(0.5, -0.5)' }),
+    instanceQuad(0.6, { tint: 'Color(0, 0, 0, 0)', inverted: 'false', lanes: '2', mask: '0' }),
+  ],
+};
+
 export const MESH_SCENES = [
+  instanceUniformScene,
+  instanceUniformEdgeScene,
   {
     name: 'spatial-default-unshaded',
     ...SIZE,

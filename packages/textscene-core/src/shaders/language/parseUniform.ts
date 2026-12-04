@@ -9,9 +9,7 @@ import type { Scalar, UniformHint, UniformNode, UniformScope, ValueType } from '
 import type { TokenCursor } from './tokenCursor.js';
 import { isIntegerConstant, isPrecisionToken, type Token } from './tokenizer.js';
 import { shapeOf } from './types.js';
-
-/** `MAX_INSTANCE_UNIFORM_INDICES` (`shader_language.h:348`). */
-const INSTANCE_INDICES = 16;
+import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
 
 /** The hint each hint word sets, by its token. `instance_index` and the sampler settings set none. */
 const HINT_OF_TOKEN: Readonly<Record<string, UniformHint>> = {
@@ -336,8 +334,10 @@ export class UniformParser {
     if (!isIntegerConstant(token)) this.tokens.fail('Expected an integer constant.');
     const index = Number(token.text);
     draft.instanceIndex = index;
-    if (index >= INSTANCE_INDICES)
-      this.tokens.fail(`Allowed instance uniform indices must be within [0..${INSTANCE_INDICES - 1}] range.`);
+    if (index >= MAX_INSTANCE_UNIFORM_INDICES)
+      this.tokens.fail(
+        `Allowed instance uniform indices must be within [0..${MAX_INSTANCE_UNIFORM_INDICES - 1}] range.`
+      );
     if (this.tokens.next().type !== 'TK_PARENTHESIS_CLOSE') this.tokens.fail("Expected a ')'.");
   }
 
@@ -345,8 +345,10 @@ export class UniformParser {
   private instanceIndexOf(draft: Draft): number {
     if (draft.instanceIndex !== undefined) return draft.instanceIndex;
     const index = this.nextInstanceIndex++;
-    if (this.nextInstanceIndex > INSTANCE_INDICES)
-      this.tokens.fail(`Too many 'instance' uniforms in shader, maximum supported is ${INSTANCE_INDICES}.`);
+    if (this.nextInstanceIndex > MAX_INSTANCE_UNIFORM_INDICES)
+      this.tokens.fail(
+        `Too many 'instance' uniforms in shader, maximum supported is ${MAX_INSTANCE_UNIFORM_INDICES}.`
+      );
     return index;
   }
 

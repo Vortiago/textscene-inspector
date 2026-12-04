@@ -11,6 +11,7 @@ import type {
 import { isSamplerType, shapeOf } from '../language/types.js';
 import { builtInsNamed, withConstantsFirst } from '../language/treeWalk.js';
 import { GENERAL_DEFINES } from './generalDefines.js';
+import { instanceUniformText } from './globalUniformText.js';
 import { godotId, GodotIds } from './godotIds.js';
 import type { ModeTable } from './modeTable.js';
 import { parseTemplateStage } from './parseTemplate.js';
@@ -34,6 +35,8 @@ export interface CompiledMaterial {
   readonly hasUniforms: boolean;
   /** The GLSL text of each built-in. */
   readonly renames: Readonly<Record<string, string>>;
+  /** The GLSL text of each uniform read from the global buffer, by its Godot id. */
+  readonly bufferUniformTexts: ReadonlyMap<string, string>;
   /** The sampler of each built-in texture. */
   readonly customSamplers: Readonly<Record<string, string>>;
 }
@@ -57,6 +60,11 @@ export function compileMaterial(shader: ShaderNode, table: ModeTable): CompiledM
     custom: [...renderModeDefines(shader, table), ...usageDefines(shader, table)],
     hasUniforms: shader.uniforms.some(isBlockMember),
     renames: table.renames,
+    bufferUniformTexts: new Map(
+      shader.uniforms
+        .filter(({ scope }) => scope === 'instance')
+        .map((uniform) => [godotId(uniform.name), instanceUniformText(uniform, table)])
+    ),
     customSamplers: table.custom_samplers,
   };
 }

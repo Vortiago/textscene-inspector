@@ -37,13 +37,11 @@ export const baseTypeAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
     linterOnly: [
       // A culling setting with no render equivalent: `visibility_layer` gates culling.
       'visibility_layer',
-      // canvas_item.cpp:637-656: a shader-reflected instance uniform, typed by
-      // the attached ShaderMaterial's GLSL. This previewer has no ShaderMaterial
-      // slice, so no parser has a uniform to reflect it onto.
+      // Node2D reads it in an Object.keys loop the scrape cannot see. A Control has no template draw yet.
       'instance_shader_parameters/*',
     ],
     reason:
-      'The CanvasItem base has no parser of its own; these five are culling, clipping, sampler and shader-uniform settings the r3f renderer expresses per material, has no surface for, or not at all, while the keys it DOES render (visible, modulate, z_index, top_level, material…) are read by each family parser.',
+      'The CanvasItem base has no parser of its own; these five are culling, clipping, sampler and shader-uniform settings the r3f renderer expresses per material, has no surface for, reads in a loop the scrape cannot match, or not at all, while the keys it DOES render (visible, modulate, z_index, top_level, material…) are read by each family parser.',
   },
 
   Node: {

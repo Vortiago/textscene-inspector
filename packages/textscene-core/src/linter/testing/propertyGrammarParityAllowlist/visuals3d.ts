@@ -80,8 +80,7 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       // A wildcard validator. The parser reads it in a loop over Object.keys,
       // which the properties.X scrape cannot see.
       'surface_material_override/*',
-      // canvas_item.cpp's InstanceUniforms sibling for the 3D RS surface, as in
-      // the inherited GeometryInstance3D entry.
+      // Read in a loop over Object.keys, as in the inherited GeometryInstance3D entry.
       'instance_shader_parameters/*',
     ],
     renderGap: [
@@ -90,7 +89,7 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
       'blend_shapes/*',
     ],
     reason:
-      'MeshInstance3D linter uses a wildcard pattern for surface_material_override/N and instance_shader_parameters/N; the parser reads the former via an Object.keys loop not captured by the scrape and has no rendering surface for the latter at all. blend_shapes/<name> is a real, unimplemented morph-target rendering gap.',
+      'MeshInstance3D linter uses a wildcard pattern for surface_material_override/N and instance_shader_parameters/N; the parser reads both through Object.keys loops the scrape cannot capture. blend_shapes/<name> is a real, unimplemented morph-target rendering gap.',
   },
 
   AnimatedSprite3D: {

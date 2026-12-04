@@ -32,6 +32,11 @@ import { colorOr } from '../utils/colorParser.js';
 import { perObject } from '@textscene/utils/perObject';
 import { enumOr, parseOptionalFloat, parseOptionalInt } from './valueParsers.js';
 import { GODOT_ROUGHNESS_LIMITER, type RoughnessLimiter } from '../godot/rendering/roughnessLimiter.js';
+import {
+  DEFAULT_GLOBAL_SHADER_BUFFER_SIZE,
+  MIN_GLES3_GLOBAL_SHADER_BUFFER_SIZE,
+  MIN_RD_GLOBAL_SHADER_BUFFER_SIZE,
+} from '../godot/rendering/globalShaderBuffer.js';
 import { DEFAULT_TIME_ROLLOVER_SECONDS } from '../shaders/time/shaderClock.js';
 import { DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE, primitiveMeshTexelSize } from '../godot/scene/primitiveMesh.js';
 import {
@@ -460,6 +465,14 @@ export function projectRoughnessLimiter(settings: ProjectSettings | null): Rough
     amount: parseOptionalFloat(setting('amount')) ?? GODOT_ROUGHNESS_LIMITER.amount,
     limit: parseOptionalFloat(setting('limit')) ?? GODOT_ROUGHNESS_LIMITER.limit,
   };
+}
+
+/** The slots of the global uniform buffer, at least the smallest its renderer makes. */
+export function projectGlobalShaderBufferSize(settings: ProjectSettings | null): number {
+  const size = parseOptionalInt(settings?.['rendering/limits/global_shader_variables/buffer_size']);
+  const isCompatibility = projectRenderingMethod(settings) === 'gl_compatibility';
+  const least = isCompatibility ? MIN_GLES3_GLOBAL_SHADER_BUFFER_SIZE : MIN_RD_GLOBAL_SHADER_BUFFER_SIZE;
+  return Math.max(least, size ?? DEFAULT_GLOBAL_SHADER_BUFFER_SIZE);
 }
 
 /** `rendering/renderer/rendering_method` as written, Forward+ with no key. No feature override is read. */

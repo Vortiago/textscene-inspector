@@ -6,6 +6,7 @@ import type { ScopedReference } from '../../resources/reading';
 import { SurfaceMaterialSlot, type ShaderSurface } from './SurfaceMaterialSlot';
 import type { ListedSurface } from './godotPoint';
 import type { ParticleProgram } from './godotParticles';
+import { MaterialSurface } from '../instanceUniforms/materialOrder';
 
 const DEFAULT_SURFACE: readonly (ScopedReference | undefined)[] = [undefined];
 
@@ -45,21 +46,30 @@ interface SurfaceMaterialSlotsProps {
   particles?: ParticleProgram;
   /** The draw the mesh is, which decides whether a spatial shader draws on it. */
   drawnOn: ShaderSurface;
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
 }
 
-export function SurfaceMaterialSlots({ sources, listed, particles, drawnOn }: SurfaceMaterialSlotsProps) {
+export function SurfaceMaterialSlots({
+  sources,
+  listed,
+  particles,
+  drawnOn,
+  surfaceIndices,
+}: SurfaceMaterialSlotsProps) {
   const slotSources = surfaceSources(sources);
   return (
     <>
       {slotSources.map((source, i) => (
-        <SurfaceMaterialSlot
-          key={i}
-          source={source}
-          attach={surfaceAttach(i, slotSources.length)}
-          listed={listed}
-          particles={particles}
-          drawnOn={drawnOn}
-        />
+        <MaterialSurface key={i} surface={surfaceIndices?.[i] ?? i}>
+          <SurfaceMaterialSlot
+            source={source}
+            attach={surfaceAttach(i, slotSources.length)}
+            listed={listed}
+            particles={particles}
+            drawnOn={drawnOn}
+          />
+        </MaterialSurface>
       ))}
     </>
   );

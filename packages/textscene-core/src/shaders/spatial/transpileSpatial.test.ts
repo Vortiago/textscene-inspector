@@ -94,6 +94,12 @@ describe('transpileSpatial', () => {
     expect(transpileSpatial(DEFAULT_UNSHADED).buffers.has('instances')).toBe(true);
   });
 
+  it('reads an instance uniform from the buffer that every instance shares', () => {
+    const source =
+      'shader_type spatial;\nrender_mode unshaded;\ninstance uniform vec3 tint : source_color;\nvoid fragment() {\n\tALBEDO = tint;\n}\n';
+    expect(transpileSpatial(source).buffers.has('global_shader_uniforms')).toBe(true);
+  });
+
   it('cuts at alpha 0.5 under alpha to coverage, for a target of one sample', () => {
     const source =
       'shader_type spatial;\nrender_mode unshaded, alpha_to_coverage;\nvoid fragment() {\n\tALPHA = 0.3;\n}\n';

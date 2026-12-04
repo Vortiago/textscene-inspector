@@ -7,6 +7,7 @@ import type { ParsedHeading } from '../../../parser/utils';
 import { parseNonEmptyAabb, parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers';
 import type { VisibilityRange } from '../../../godot/rendering/visibilityRange';
 import { heldResource } from '../../../godot/scene/resourceLiteral';
+import { instanceShaderParameters, LEGACY_3D_PREFIX } from '../../../godot/scene/instanceShaderParameters';
 import { parseVisualInstance3D } from '../visualinstance3d/parser';
 import { GEOMETRY_INSTANCE_DEFAULTS, type GeometryInstance3DProperties } from './types';
 
@@ -22,6 +23,7 @@ export function parseGeometryInstance3D(
     customAabb: parseNonEmptyAabb(properties.custom_aabb, 'custom_aabb'),
     materialOverride: heldResource(properties.material_override),
     materialOverlay: heldResource(properties.material_overlay),
+    instanceShaderParameters: instanceShaderParameters(properties, LEGACY_3D_PREFIX),
   };
 }
 

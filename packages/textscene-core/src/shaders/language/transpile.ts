@@ -7,7 +7,7 @@ import { parsedShader, type ParsedShader, type ShaderOptions } from './parseShad
 import { ShadingLanguageError } from './shadingLanguageError.js';
 import { checkTranspiled } from './transpiledRows.js';
 import { refuseProjectedBackBufferReads } from './projectedBackBuffer.js';
-import { BACK_BUFFER_HINTS } from './shaderTree.js';
+import { BACK_BUFFER_HINTS, type ShaderNode } from './shaderTree.js';
 
 /** The entry that draws each shader type whose shader links into a template of Godot's. */
 const TEMPLATE_ENTRIES: Readonly<Record<string, string>> = { sky: 'transpileSky' };
@@ -44,10 +44,21 @@ export function transpileParsedShader(
       `a shader of 'shader_type ${tree.shaderType}' links into Godot's ${tree.shaderType} template: draw it with ${entry}`,
       tree.headPosition!
     );
+  refuseInstanceUniforms(tree);
   const parameters = bindParameters(tree, { usesLinearColors, sampling });
   placeInWholeTarget(parameters);
-  const values = new Map([...parameters].map(([name, binding]) => [name, binding.value]));
+  const values = new Map([...parameters].flatMap(([name, { value }]) => (value ? [[name, value]] : [])));
   return { functions: emitShader(withGlslTypes(tree), values), parameters };
+}
+
+/** An instance uniform reads the drawn node's slots, which only a template's draw has. */
+function refuseInstanceUniforms(tree: ShaderNode): void {
+  const uniform = tree.uniforms.find(({ scope }) => scope === 'instance');
+  if (uniform)
+    throw new ShadingLanguageError(
+      `'instance uniform ${uniform.name}' reads the drawn node's value: draw it with transpileSpatial or transpileCanvasItem`,
+      uniform.position
+    );
 }
 
 /** A spatial template binds the frame's back buffers (render_forward_clustered.cpp:3493-3523). */

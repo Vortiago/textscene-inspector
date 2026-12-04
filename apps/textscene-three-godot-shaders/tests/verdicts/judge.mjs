@@ -3,12 +3,26 @@ import { parsedShader } from '../../../../packages/textscene-core/src/shaders/la
 import { transpileParsedShader } from '../../../../packages/textscene-core/src/shaders/language/transpile.ts';
 import { transpileParsedSky } from '../../../../packages/textscene-core/src/shaders/sky/transpileSky.ts';
 import { transpileParsedParticles } from '../../../../packages/textscene-core/src/shaders/particles/transpileParticles.ts';
+import { transpileSpatial } from '../../../../packages/textscene-core/src/shaders/spatial/transpileSpatial.ts';
+import { transpileCanvasItem } from '../../../../packages/textscene-core/src/shaders/canvas/transpileCanvas.ts';
 
 /** The entry of each shader type that links into a template of Godot's, as a user calls it. */
 const TEMPLATE_ENTRIES = {
   sky: (parsed) => transpileParsedSky(parsed, ''),
   particles: (parsed) => transpileParsedParticles(parsed, ''),
 };
+
+/** The entry of a shader with an `instance` uniform: only a template's draw binds its slots. */
+const INSTANCE_UNIFORM_ENTRIES = {
+  spatial: (_parsed, text) => transpileSpatial(text),
+  canvas_item: (_parsed, text) => transpileCanvasItem(text),
+};
+
+function entryOf({ tree }) {
+  const readsInstanceUniforms = tree.uniforms.some(({ scope }) => scope === 'instance');
+  const templateEntry = readsInstanceUniforms ? INSTANCE_UNIFORM_ENTRIES[tree.shaderType] : undefined;
+  return TEMPLATE_ENTRIES[tree.shaderType] ?? templateEntry ?? transpileParsedShader;
+}
 
 /** A throw other than a refusal is a crash, kept as its text. */
 function verdictOf(run) {
@@ -26,8 +40,7 @@ function verdictOf(run) {
 export const transpilerVerdict = (text) =>
   verdictOf(() => {
     const parsed = parsedShader(text);
-    const entry = TEMPLATE_ENTRIES[parsed.tree.shaderType] ?? transpileParsedShader;
-    entry(parsed);
+    entryOf(parsed)(parsed, text);
   });
 
 /** The verdict on `text` of the preprocessor and the parser alone. */

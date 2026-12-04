@@ -64,6 +64,13 @@ function firstVertexColourOf(mesh: THREE.Mesh): number[] {
 }
 
 describe('<LabelGlyphs> instance materials', () => {
+  it("gives each glyph mesh the node's instance uniform slots", async () => {
+    const drawn = await drawnMeshes({});
+    const slots = new Set(drawn.map((mesh) => mesh.userData.godotInstanceUniforms));
+
+    expect([...slots]).toEqual([expect.any(Object)]);
+  });
+
   it('draws the outline and the fill with their glyph rasters when the node sets neither', async () => {
     const drawn = await drawnMeshes({});
 

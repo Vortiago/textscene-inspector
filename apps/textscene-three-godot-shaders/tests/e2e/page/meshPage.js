@@ -8,8 +8,11 @@ import {
   emulatedPointGeometry,
   followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
+  InstanceUniforms,
+  setInstanceUniforms,
   SkyResolutionPasses,
   specialiseSpatial,
+  textToVariant,
   transpileSpatial,
   withGodotAttributes,
   writeSkyBindings,
@@ -205,6 +208,17 @@ function transpiledBySource(spec) {
   return new Map([...sources].map((source) => [source, transpileSpatial(source, options)]));
 }
 
+/** The instance uniforms of `mesh`, a node of `spatial`'s material, with `values` as text. */
+function instanceUniformsOf(mesh, spatial, values = {}) {
+  const instance = new InstanceUniforms();
+  for (const [name, text] of Object.entries(values)) instance.set(name, textToVariant(text));
+  instance.materialsStart();
+  instance.materialsAppend([...spatial.parameters.values()].map(({ declaration }) => declaration));
+  instance.materialsFinish();
+  setInstanceUniforms(mesh, instance);
+  return instance;
+}
+
 /** The pixels of the meshes, `{ error }` for a refused text, or `{ faults }` for a refused program. */
 function drawMesh(spec) {
   let transpiled;
@@ -240,10 +254,12 @@ function drawMesh(spec) {
   const primitive = spec.primitive ?? 'triangles';
   const geometry = geometryOf(spec.mesh, primitive);
   const objects = [{ object: spec.object, source: spec.source }, ...(spec.others ?? [])];
+  const instances = [];
   const meshes = objects.map(({ object, source = spec.source }, order) => {
     const spatial = transpiled.get(source);
     const { material } = spatial;
     const mesh = placed(drawnObject(geometry, primitive, spatial), object);
+    instances.push(instanceUniformsOf(mesh, spatial, object.instance));
     followWithAddedPasses(mesh, spatial);
     mesh.frustumCulled = false;
     // The alpha pass sorts by depth, as Godot's does (`render_forward_clustered.cpp:955`).
@@ -276,6 +292,7 @@ function drawMesh(spec) {
     samples: spec.msaa ?? 0,
   });
   for (const spatial of transpiled.values()) spatial.material.dispose();
+  for (const instance of instances) instance.free();
   sky?.dispose();
   prepass.dispose();
   backBuffers.dispose();

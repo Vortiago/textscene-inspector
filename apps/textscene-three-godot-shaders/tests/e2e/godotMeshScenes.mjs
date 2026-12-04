@@ -68,6 +68,11 @@ func light_of(entry: Dictionary) -> Light3D:
 		light.set(property, Color(value[0], value[1], value[2]) if value is Array else value)
 	return light
 
+func set_instance_values(instance: GeometryInstance3D, object: Dictionary) -> void:
+	var values: Dictionary = object.get("instance", {})
+	for name in values:
+		instance.set_instance_shader_parameter(name, str_to_var(values[name]))
+
 func mesh_of(scene: Dictionary) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -105,6 +110,7 @@ func mesh_of(scene: Dictionary) -> ArrayMesh:
 		instance.position = vector(scene.object.position)
 		instance.rotation = degrees(scene.object.rotation)
 		instance.scale = vector(scene.object.scale)
+		set_instance_values(instance, scene.object)
 		var holder: Node = viewport
 		if scene.has("parent"):
 			var parent := Node3D.new()
@@ -124,6 +130,7 @@ func mesh_of(scene: Dictionary) -> ArrayMesh:
 			drawn.position = vector(other.object.position)
 			drawn.rotation = degrees(other.object.rotation)
 			drawn.scale = vector(other.object.scale)
+			set_instance_values(drawn, other.object)
 			holder.add_child(drawn)
 		for entry in scene.get("lights", []):
 			viewport.add_child(light_of(entry))

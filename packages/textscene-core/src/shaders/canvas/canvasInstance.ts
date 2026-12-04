@@ -14,6 +14,8 @@ export interface CanvasItemDraw {
   readonly usesLinearColors?: boolean;
   /** The item's light count and light indices, none when left out. */
   readonly lights?: ItemLightBits;
+  /** The item's first slot in the global uniform buffer, `instance_allocated_shader_uniforms_offset`. */
+  readonly instanceUniformsLocation?: number;
 }
 
 export const WHITE: Rgba = Object.freeze({ r: 1, g: 1, b: 1, a: 1 });
@@ -43,14 +45,19 @@ export interface InstanceRecord {
   readonly words: Uint32Array;
 }
 
-/** `template_instance` of an item with no light (`renderer_canvas_render_rd.cpp:2351-2355`). */
+/** `template_instance` of an item with no light (`renderer_canvas_render_rd.cpp:2351-2356`). */
 export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
   const bytes = new ArrayBuffer(INSTANCE_BYTES);
   const floats = new Float32Array(bytes);
   const words = new Uint32Array(bytes);
   floats.set(worldOf(item.transform), WORLD);
-  words[INSTANCE_UNIFORMS_OFS] = NO_INSTANCE_UNIFORMS;
+  words[INSTANCE_UNIFORMS_OFS] = instanceUniformsWord(item);
   return { bytes, floats, words };
+}
+
+/** `instance_uniforms_ofs`: -1 as a uint for an item with no instance uniforms. */
+export function instanceUniformsWord({ instanceUniformsLocation = -1 }: CanvasItemDraw): number {
+  return instanceUniformsLocation >>> 0;
 }
 
 /** Adds `item`'s lights, if any, to the flags its command wrote (`renderer_canvas_render_rd.cpp:2385`). */

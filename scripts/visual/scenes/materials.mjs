@@ -146,6 +146,8 @@ export const MATERIAL_SCENES = [
   { name: 'material-spatial-shader-stencil', file: 'unit-spatial-shader-stencil.tscn' },
   // Point and line surfaces of spatial shaders: POINT_SIZE, POINT_COORD, blend_add points and a line strip.
   { name: 'material-spatial-shader-points', file: 'unit-spatial-shader-points.tscn' },
+  // The variables: a node's instance uniform values and their defaults, on shared and override materials.
+  { name: 'material-spatial-shader-instance-uniforms', file: 'unit-spatial-shader-instance-uniforms.tscn' },
   // VERTEX_ID counted in each surface: triangles of a shared and an own material, and points surfaces.
   { name: 'material-spatial-shader-vertex-id', file: 'unit-spatial-shader-vertex-id.tscn' },
   // CUSTOM0 to CUSTOM3 in all eight formats, and the bones and weights the vertex stage reads.

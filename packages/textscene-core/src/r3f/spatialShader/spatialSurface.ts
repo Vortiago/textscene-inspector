@@ -43,11 +43,13 @@ import { visualLayersOf } from '../visualLayers.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
 import { unboundDirectionalShadowColour } from '../../shaders/spatial/directionalShadowDepth.js';
+import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { surfaceShaderOf } from './surfaceShader.js';
+export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms.js';
 export { drawPoints } from './pointSurface.js';
 export { withGodotSurface } from './godotSurfaceWrite.js';
 
@@ -78,6 +80,7 @@ export function spatialSurfaceOf(
   recordCastsShadow(spatial.material, spatial.castsShadow);
   releasedOnUnmount(dfgTexture());
   releasedOnUnmount(unboundDirectionalShadowColour());
+  releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
   // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
   let drawsSoftShadows = false;
   const specialise = () =>
