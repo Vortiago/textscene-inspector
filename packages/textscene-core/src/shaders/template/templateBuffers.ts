@@ -18,6 +18,8 @@ export interface BuffersApart {
   readonly textures?: ReadonlySet<string>;
   /** The buffers read from a uniform block, by name, with the elements of their array of no size. */
   readonly uniformBlocks?: ReadonlyMap<string, number>;
+  /** The buffers a frame writes once for every program, which share one texture that `FrameRows` holds. */
+  readonly frame?: ReadonlySet<string>;
 }
 
 /** The stages of one program share them, so a buffer both stages declare is one region of one texture. */
@@ -29,6 +31,8 @@ export class TemplateBuffers {
 
   /** Written only by `block`, at the first buffer: one texture for every buffer, so one sampler for all. */
   private store: RowStore | undefined;
+  /** Written only by `block`, at the first buffer `apart.frame` names. */
+  private frameStore: RowStore | undefined;
 
   constructor(private readonly apart: BuffersApart = {}) {}
 
@@ -56,6 +60,7 @@ export class TemplateBuffers {
   }
 
   private storeOf(name: string): RowStore {
+    if (this.apart.frame?.has(name)) return (this.frameStore ??= new RowStore());
     const isApart = name === GLOBAL_UNIFORMS || this.apart.textures?.has(name);
     return isApart ? new RowStore() : (this.store ??= new RowStore());
   }

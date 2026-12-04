@@ -22,6 +22,8 @@ import { SCENE_DATA } from './sceneDataBlock.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
+import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
+import { bindSceneElements } from './sceneElements.js';
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
@@ -49,6 +51,8 @@ export interface SpatialScene {
   readonly roughnessLimiter?: RoughnessLimiter;
   /** The buffers the frame has copied for its alpha pass, none when left out. */
   readonly backBuffers?: BackBufferTextures;
+  /** The reflection probes the render shows, none when left out. */
+  readonly reflectionProbes?: ReflectionProbes;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -229,6 +233,8 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindSkyLayers(spatial.textures, scene.sky);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   bindBackBuffers(spatial, scene.backBuffers);
+  writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
+  bindSceneElements(spatial, frame);
 }
 
 /** Writes the specialisation constants of a Forward+ program. */

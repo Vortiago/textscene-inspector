@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
+import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -162,6 +163,7 @@ function sceneOf(
     }),
     roughnessLimiter,
     ...(backBuffers && { backBuffers }),
+    reflectionProbes: sceneReflectionProbes(scene),
   };
 }
 

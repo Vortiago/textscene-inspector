@@ -49,6 +49,12 @@ export class RowBlock {
     this.store.readEachDraw(this.region, textureOf);
   }
 
+  /** Reads the block from row `firstRow` of `texture`, which `FrameRows` writes once for every program. */
+  readFrom(texture: THREE.DataTexture, firstRow: number): void {
+    this.region.firstRow.value = firstRow;
+    this.store.readFrom(texture);
+  }
+
   /** The texel at `index`, a constant or an `int` node, in rows of `ROW_TEXELS` texels. */
   private texel(index: Element): Node {
     if (typeof index === 'number')

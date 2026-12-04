@@ -11,6 +11,7 @@ import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
 import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
+import { FORWARD_BUFFERS_APART, REFLECTION_ATLAS, reflectionAtlasNode } from './sceneElements.js';
 import { specialiseForward, writeForwardBindings } from './spatialBindings.js';
 import type { SpatialTemplate } from './spatialTemplate.js';
 
@@ -23,6 +24,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     defines: '',
     memo: new TreeMemo(),
     specialisedMembers: SPECIALISED_MEMBERS,
+    buffersApart: FORWARD_BUFFERS_APART,
   },
   // `SHADER_VERSION_DEPTH_PASS` (`scene_shader_forward_clustered.cpp:644`).
   depthDefines: '\n#define MODE_RENDER_DEPTH\n',
@@ -40,6 +42,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     resources.textures.set('dfg', dfgTextureNode());
     resources.textures.set('best_fit_normal_texture', bestFitNormalsNode());
     resources.textures.set('radiance_octmap', radianceOctmapNode());
+    resources.textures.set(REFLECTION_ATLAS, reflectionAtlasNode());
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).
     for (const [name, value] of PACKED_SPECIALISATION_DEFAULTS)

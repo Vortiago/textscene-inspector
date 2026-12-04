@@ -32,6 +32,8 @@ import { probeCaptureDescription, type ViewportDescription } from '../viewportRe
 import { stageCapture } from './captureStage.js';
 import { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas.js';
 import { ProbeRows, type DrawnProbe } from './probeRows.js';
+import type { ReflectionProbe, ReflectionProbes } from '../../shaders/spatial/reflectionProbes.js';
+import { sRGBToLinearRGB } from '../../utils/colorSpace.js';
 import { atlasSlot, NO_RENDER_EXPOSURE, shownProbes } from './probeSlots.js';
 import { isReflectionProbe, type ReflectionProbeObject } from './reflectionProbeObject.js';
 import { noteRealTimeProbes, realTimeSkyState } from './realTimeCaptures.js';
@@ -122,6 +124,8 @@ export class SceneProbes {
    */
   private readonly bakedExposures = new WeakMap<ReflectionProbeObject, number>();
   private readonly stopObserving: (() => void)[];
+  /** The probes a translated surface reads, written by `pack` and at each new exposure. */
+  private translated: ReflectionProbes | undefined;
   /** The lights whose shadows a capture without shadows hid, put back once the render ends. */
   private readonly hiddenShadows: { shadow: THREE.LightShadow; intensity: number }[] = [];
 
@@ -137,6 +141,7 @@ export class SceneProbes {
       observeSceneCamera(scene, () => this.show()),
       followSceneExposure(scene, (exposure) => {
         shownProbes[3] = exposure ?? NO_RENDER_EXPOSURE;
+        this.translate();
       }),
       // After the observers that write each light's shadow for the render.
       observeSceneCull(scene, () => this.hideShadows()),
@@ -294,6 +299,48 @@ export class SceneProbes {
     this.packed = probes;
     const drawn = reflectionProbeOrder(probes.map((object) => this.drawnProbe(object)));
     if (this.rows.pack(drawn)) this.sceneRows.setProbes(this.rows);
+    this.translate();
+  }
+
+  /** The probes a translated surface reads in this render: none in a capture's, as for a lit material. */
+  shownToTranslated(): ReflectionProbes | undefined {
+    return renderUnderWay()?.probeCapture ? undefined : this.translated;
+  }
+
+  private translate(): void {
+    const { atlas } = this;
+    if (!atlas || this.packed.length === 0) {
+      this.translated = undefined;
+      return;
+    }
+    const drawn = reflectionProbeOrder(this.packed.map((object) => ({ object, size: object.probe.size })));
+    const exposure = shownProbes[3]!;
+    this.translated = {
+      probes: drawn.map(({ object }) => this.translatedProbe(object)),
+      atlas: atlas.target.texture,
+      borderSize: atlas.layout.borderSize,
+      renderExposure: exposure === NO_RENDER_EXPOSURE ? null : exposure,
+    };
+  }
+
+  private translatedProbe(object: ReflectionProbeObject): ReflectionProbe {
+    const { probe } = object;
+    const [r, g, b] = sRGBToLinearRGB(probe.ambientColor.r, probe.ambientColor.g, probe.ambientColor.b);
+    const energy = probe.ambientColorEnergy;
+    return {
+      transform: probeFrame(object.matrixWorld),
+      size: new THREE.Vector3(probe.size.x, probe.size.y, probe.size.z),
+      originOffset: new THREE.Vector3(probe.originOffset.x, probe.originOffset.y, probe.originOffset.z),
+      intensity: probe.intensity,
+      blendDistance: probe.blendDistance,
+      ambientMode: probe.ambientMode,
+      ambient: new THREE.Color(r * energy, g * energy, b * energy),
+      cullMask: probe.reflectionMask,
+      isInterior: probe.interior,
+      boxProjection: probe.boxProjection,
+      atlasLayer: this.captures.get(object)!.layer,
+      capturedExposure: this.bakedExposures.get(object) ?? 1,
+    };
   }
 
   private drawnProbe(object: ReflectionProbeObject): DrawnProbe {
