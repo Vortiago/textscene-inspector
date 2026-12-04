@@ -103,6 +103,17 @@ describe('parseGeometryInstance3D', () => {
     expect(parseGeometryInstance3D(HEADING, { custom_aabb: 'AABB(0, 0, 0, 0, 0, 0)' }).customAabb).toBeNull();
   });
 
+  it.each([
+    ['2', true],
+    ['1', false],
+    ['3', false],
+  ])(
+    'reads gi_mode %s as dynamic GI %s, as set_gi_mode sets the flag only for DYNAMIC',
+    (mode, isDynamic) => {
+      expect(parseGeometryInstance3D(HEADING, { gi_mode: mode }).usesDynamicGi).toBe(isDynamic);
+    }
+  );
+
   it('defaults to no custom_aabb', () => {
     expect(parseGeometryInstance3D(HEADING, {}).customAabb).toBeNull();
   });

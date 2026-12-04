@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { lightmapGi, lightmapWords, NO_GI, type LightmapSource } from './lightmaps.js';
+import { captureGi, lightmapGi, lightmapWords, NO_GI, type LightmapSource } from './lightmaps.js';
 
 function lightmap(fields: Partial<LightmapSource> = {}): LightmapSource {
   return {
@@ -69,6 +69,10 @@ describe("an instance's lightmap words (render_forward_clustered.cpp:985-1003)",
 
   it('sets the spherical harmonics flag for a directional bake', () => {
     expect(lightmapGi({ ...draw, usesSphericalHarmonics: true }).flags).toBe((1 << 8) | (1 << 9));
+  });
+
+  it("sets the capture flag and the capture's index for a dynamic instance's SH", () => {
+    expect([captureGi(5).flags, captureGi(5).offset]).toEqual([1 << 7, 5]);
   });
 
   it('holds no flags and an offset of all ones without a lightmap', () => {

@@ -14,7 +14,12 @@ import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import type { SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach } from './godotSurfaceAttach';
-import { useInstanceLightmap, useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
+import {
+  useCaptureSubject,
+  useInstanceLightmap,
+  useInstanceUniformsOrNull,
+} from '../visibilityRange/geometryInstance';
+import { bindCaptureSubject } from '../lightmap/drawnGi';
 import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 
@@ -87,6 +92,13 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     invalidate();
     return () => bindLightmap(spatial.material, null);
   }, [spatial, lightmap, invalidate]);
+
+  const captureSubject = useCaptureSubject();
+  useLayoutEffect(() => {
+    if (!spatial) return;
+    bindCaptureSubject(spatial.material, captureSubject);
+    return () => bindCaptureSubject(spatial.material, null);
+  }, [spatial, captureSubject]);
 
   const instanceUniforms = useInstanceUniformsOrNull();
   const materialOrder = useMaterialOrder();

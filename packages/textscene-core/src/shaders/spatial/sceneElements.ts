@@ -53,7 +53,10 @@ interface ElementKey {
   reflectionProbes: ReflectionProbes | undefined;
   decals: ShownDecals | undefined;
   lightmaps: readonly LightmapSource[] | undefined;
+  lightmapCaptures: Uint32Array | undefined;
 }
+
+const NO_WORDS = new Uint32Array(0);
 
 /** The cluster and the rows of the elements one render shows. */
 class ElementFrame {
@@ -68,6 +71,7 @@ class ElementFrame {
     reflectionProbes: undefined,
     decals: undefined,
     lightmaps: undefined,
+    lightmapCaptures: undefined,
   };
 
   constructor() {
@@ -83,6 +87,8 @@ class ElementFrame {
     const isClusterHeld =
       isSameView && !isDecalsChanged && this.key.reflectionProbes === frame.reflectionProbes;
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
+    if (this.key.lightmapCaptures !== frame.lightmapCaptures)
+      this.rows.write('lightmap_captures', frame.lightmapCaptures ?? NO_WORDS);
     this.remember(frame);
     if (!isClusterHeld) this.writeClusterElements(frame);
   }
@@ -109,6 +115,7 @@ class ElementFrame {
     return (
       this.key.decals === frame.decals &&
       this.key.lightmaps === frame.lightmaps &&
+      this.key.lightmapCaptures === frame.lightmapCaptures &&
       this.key.reflectionProbes === frame.reflectionProbes &&
       this.holdsView(frame)
     );
@@ -124,7 +131,8 @@ class ElementFrame {
     );
   }
 
-  private remember({ camera, width, height, reflectionProbes, decals, lightmaps }: SpatialFrame): void {
+  private remember(frame: SpatialFrame): void {
+    const { camera, width, height, reflectionProbes, decals, lightmaps, lightmapCaptures } = frame;
     const { key } = this;
     key.view.set(camera.matrixWorld.elements);
     key.projection.set(camera.projectionMatrix.elements);
@@ -133,6 +141,7 @@ class ElementFrame {
     key.reflectionProbes = reflectionProbes;
     key.decals = decals;
     key.lightmaps = lightmaps;
+    key.lightmapCaptures = lightmapCaptures;
   }
 }
 

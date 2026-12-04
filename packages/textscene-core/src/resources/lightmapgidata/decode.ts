@@ -12,12 +12,13 @@ import { slotInt } from '../../godot/variant/intSlots';
 import { boolSlotValue } from '../../godot/variant/variantBool';
 import {
   arrayLiteralBody,
+  dictBoolField,
   dictCallField,
   dictNumberField,
   nodePathLiteral,
 } from '../../godot/variant/variantParser';
 import { LIGHTMAP_GI_DATA_DEFAULTS, LIGHTMAP_USER_FIELDS } from '../../godot/scene/lightmapGi';
-import { acceptedPointCount } from './captureProbes';
+import { acceptedPointCount, readCaptureProbes } from './captureProbes';
 import { resolveExtResourcePath } from '../SubResourceResolver';
 import type { LightmapGIData, LightmapUser } from './types';
 
@@ -44,6 +45,8 @@ export function decodeLightmapGIData(
     users: isAssignable ? lightmapUsers(properties.user_data) : [],
     bounds: captureBounds(properties.probe_data, pointCount),
     bakedExposure: bakedExposure(properties.probe_data, pointCount),
+    captureProbes: readCaptureProbes(properties.probe_data),
+    interior: isInterior(properties.probe_data, pointCount),
   };
 }
 
@@ -73,6 +76,14 @@ function bakedExposure(probeData: string | undefined, pointCount: number | null)
   const fallback = LIGHTMAP_GI_DATA_DEFAULTS.bakedExposure;
   if (probeData === undefined || pointCount === null) return fallback;
   return floatOr(BAKED_EXPOSURE_FIELD.exec(probeData)?.[1], fallback, 'LightmapGIData baked_exposure');
+}
+
+const INTERIOR_FIELD = dictBoolField('interior');
+
+/** `lightmap_set_probe_interior`: the data's flag with probe points, else false (`lightmap_gi.cpp:228-235`). */
+function isInterior(probeData: string | undefined, pointCount: number | null): boolean {
+  if (probeData === undefined || !pointCount) return false;
+  return boolSlotValue(INTERIOR_FIELD.exec(probeData)?.[1]) ?? false;
 }
 
 /** The path of each external TextureLayered the array names, in order. */

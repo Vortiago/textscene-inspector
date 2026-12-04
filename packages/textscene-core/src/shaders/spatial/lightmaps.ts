@@ -44,7 +44,8 @@ export function lightmapWords(lightmaps: readonly LightmapSource[], cameraWorld:
   return words;
 }
 
-/** `INSTANCE_FLAGS_USE_LIGHTMAP` and `INSTANCE_FLAGS_USE_SH_LIGHTMAP` (`scene_forward_clustered_inc.glsl`). */
+/** `INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE`, `_USE_LIGHTMAP` and `_USE_SH_LIGHTMAP` (`scene_forward_clustered_inc.glsl`). */
+const USE_LIGHTMAP_CAPTURE = 1 << 7;
 const USE_LIGHTMAP = 1 << 8;
 const USE_SH_LIGHTMAP = 1 << 9;
 
@@ -78,6 +79,11 @@ export function lightmapGi({ index, slice, uvScale, usesSphericalHarmonics }: Li
     offset: ((slice << 16) | index) >>> 0,
     lightmapUvScale: [uvScale.x, uvScale.y, uvScale.width, uvScale.height],
   };
+}
+
+/** The instance words of a draw whose SH is entry `index` of `lightmap_captures` (`render_forward_clustered.cpp:1005-1019`). */
+export function captureGi(index: number): InstanceGi {
+  return { flags: USE_LIGHTMAP_CAPTURE, offset: index, lightmapUvScale: NO_GI.lightmapUvScale };
 }
 
 const LIGHTMAP_TEXTURES = 'lightmap_textures';

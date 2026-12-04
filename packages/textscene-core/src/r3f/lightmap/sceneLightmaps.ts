@@ -15,6 +15,8 @@ import {
 } from '../../godot/scene/lightmapGi';
 import { resolveRelativePath } from '../../godot/string/nodePath';
 import type { LightmapUser } from '../../resources/lightmapgidata/types';
+import type { CaptureProbes } from '../../resources/lightmapgidata/captureProbes';
+import { LightmapCaptures } from './lightmapCaptures';
 import { perObject } from '@textscene/utils/perObject';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
 import { MAX_LIGHTMAPS, type LightmapSource } from '../../shaders/spatial/lightmaps';
@@ -41,6 +43,9 @@ export class LightmapInstance implements LightmapSource {
   usesBicubicFilter: boolean = LIGHTMAP_BICUBIC_FILTER_DEFAULT;
   /** The bake's capture bounds, in the LightmapGI's space (`lightmap_gi.cpp:229`). */
   bounds: Aabb = EMPTY_AABB;
+  /** The probes a dynamic instance in the bounds takes its SH from, null for a bake with none. */
+  captureProbes: CaptureProbes | null = null;
+  interior = false;
   /** The factor the atlas reads at, from {@link exposureOverBaked}. */
   exposureScale = 1;
   /** Written only by the scene's `SceneLightmaps` before each render: whether the cull keeps it. */
@@ -110,6 +115,9 @@ class SceneLightmaps {
   private stopObserving: (() => void) | null = null;
   /** The instances the last cull kept, at most `MAX_LIGHTMAPS` in ready order: a new array for each cull. */
   shown: readonly LightmapInstance[] = [];
+  readonly captures = new LightmapCaptures();
+  /** Written by each cull: the time it ran, in seconds. */
+  private lastCullSeconds = 0;
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -123,6 +131,7 @@ class SceneLightmaps {
       if (this.instances.size === 0) {
         this.stopObserving?.();
         this.stopObserving = null;
+        this.captures.step([], () => false, frustum, 0);
       }
       this.changed();
     };
@@ -167,6 +176,10 @@ class SceneLightmaps {
     this.shown = this.inReadyOrder()
       .filter((instance) => instance.isDrawn)
       .slice(0, MAX_LIGHTMAPS);
+    const seconds = performance.now() / 1000;
+    const isBaked = (path: string) => this.assignmentFor(path) !== null;
+    this.captures.step(this.inReadyOrder(), isBaked, frustum, seconds - this.lastCullSeconds);
+    this.lastCullSeconds = seconds;
   }
 
   private inReadyOrder(): readonly LightmapInstance[] {

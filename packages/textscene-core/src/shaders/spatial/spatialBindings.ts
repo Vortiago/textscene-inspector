@@ -59,6 +59,10 @@ export interface SpatialScene {
   readonly decals?: ShownDecals;
   /** The LightmapGIs the render draws, a new array for each render, none when left out. */
   readonly lightmaps?: readonly LightmapSource[];
+  /** `lightmap_captures`: each captured instance's SH, a new array when any changes, none when left out. */
+  readonly lightmapCaptures?: Uint32Array;
+  /** Whether a lightmap or a capture lights the draw, Godot's `uses_lightmap` (`render_forward_clustered.cpp:1149`). */
+  readonly drawsLightmap?: boolean;
   /** The textures of the draw's lightmap, none for a draw no lightmap lights. */
   readonly drawnLightmap?: LightmapTextures;
 }

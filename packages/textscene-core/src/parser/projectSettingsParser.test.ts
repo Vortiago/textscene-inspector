@@ -30,6 +30,7 @@ import {
   projectTracesHalfSizeReflections,
   projectGlowUsesBicubicUpscale,
   projectUsesLightmapBicubicFilter,
+  projectProbeCaptureUpdateSpeed,
   projectMsaaModes,
   projectAnisotropicFilteringLevel,
   projectRenderingMethod,
@@ -386,6 +387,18 @@ describe('projectDrawsDepthPrepass', () => {
 
   it('keeps the default for a malformed value (error path)', () => {
     expect(projectDrawsDepthPrepass({ [KEY]: 'nope' })).toBe(true);
+  });
+});
+
+describe('projectProbeCaptureUpdateSpeed', () => {
+  const KEY = 'rendering/lightmapping/probe_capture/update_speed';
+
+  it('reads the speed a project sets', () => {
+    expect(projectProbeCaptureUpdateSpeed({ [KEY]: '2.5' })).toBe(2.5);
+  });
+
+  it("takes Godot's default with no project (rendering_server.cpp:3820)", () => {
+    expect(projectProbeCaptureUpdateSpeed(null)).toBe(15);
   });
 });
 

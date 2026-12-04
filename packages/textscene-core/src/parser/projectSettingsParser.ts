@@ -54,7 +54,10 @@ import {
 } from '../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import type { Rgba } from '../godot/math/math.js';
 import { GlowUpscaleMode } from '../godot/rendering/environment/glow.js';
-import { LIGHTMAP_BICUBIC_FILTER_DEFAULT } from '../godot/scene/lightmapGi.js';
+import {
+  LIGHTMAP_BICUBIC_FILTER_DEFAULT,
+  PROBE_CAPTURE_UPDATE_SPEED_DEFAULT,
+} from '../godot/scene/lightmapGi.js';
 import {
   DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER,
@@ -293,6 +296,14 @@ export function projectTimeRolloverSeconds(settings: ProjectSettings | null): nu
   return (
     parseOptionalFloat(settings?.['rendering/limits/time/time_rollover_secs']) ??
     DEFAULT_TIME_ROLLOVER_SECONDS
+  );
+}
+
+/** `rendering/lightmapping/probe_capture/update_speed`, how fast a dynamic instance's capture follows it. */
+export function projectProbeCaptureUpdateSpeed(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalFloat(settings?.['rendering/lightmapping/probe_capture/update_speed']) ??
+    PROBE_CAPTURE_UPDATE_SPEED_DEFAULT
   );
 }
 

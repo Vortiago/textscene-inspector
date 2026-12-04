@@ -48,8 +48,9 @@ import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalSha
 import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
+import { NO_GI } from '../../shaders/spatial/lightmaps.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
-import { drawnLightmapOf } from '../lightmap/drawnLightmap.js';
+import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
@@ -79,7 +80,7 @@ export function spatialSurfaceOf(
     ...options,
     file: shader.file,
     instanceLayers: visualLayersOf,
-    instanceLightmap: ({ scene, material }) => drawnLightmapOf(scene, material)?.draw ?? null,
+    instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
@@ -110,7 +111,7 @@ export function spatialSurfaceOf(
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
       if (drawn.material !== spatial.material) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
-      usesLightmap = scene.drawnLightmap !== undefined;
+      usesLightmap = scene.drawsLightmap === true;
       specialise();
       followWithAddedPasses(drawn.object, spatial);
     });
@@ -153,7 +154,8 @@ function sceneOf(
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
   const directionalLights = sceneSuns(scene);
   const backBuffers = sceneBackBuffers(scene);
-  const drawnLightmap = drawnLightmapOf(scene, material);
+  const drawnGi = drawnGiOf(scene, material);
+  const lightmaps = lightmapsOf(scene);
   return {
     camera: camera as SpatialScene['camera'],
     width,
@@ -176,8 +178,10 @@ function sceneOf(
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
-    lightmaps: lightmapsOf(scene).shown,
-    ...(drawnLightmap && { drawnLightmap: drawnLightmap.textures }),
+    lightmaps: lightmaps.shown,
+    lightmapCaptures: lightmaps.captures.words,
+    drawsLightmap: drawnGi !== null,
+    ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
   };
 }
 

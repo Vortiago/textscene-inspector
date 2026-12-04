@@ -74,6 +74,14 @@ describe('readCaptureProbes', () => {
     expect(readCaptureProbes(probeData().replace('"bsp"', '"x"'))).toBeNull();
   });
 
+  it('reads the BSP nodes as Godot stores them, six ints each', () => {
+    const probes = readCaptureProbes(
+      probeData({ bsp: 'PackedInt32Array(1065353216, 0, 0, 0, -2147483648, -1)' })
+    );
+
+    expect([...probes!.bsp]).toEqual([1065353216, 0, 0, 0, -2147483648, -1]);
+  });
+
   it('reads none when there is no probe_data', () => {
     expect(readCaptureProbes(undefined)).toBeNull();
   });

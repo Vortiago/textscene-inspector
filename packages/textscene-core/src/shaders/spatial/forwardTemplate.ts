@@ -7,7 +7,7 @@ import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { instanceWords } from './instanceData.js';
-import { lightmapGi, prepareLightmapTextures, type InstanceGi } from './lightmaps.js';
+import { NO_GI, prepareLightmapTextures, type InstanceGi } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
 import { COLOR_PASS_LIGHTMAP, PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
@@ -56,11 +56,12 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     specialisations.get(COLOR_PASS_LIGHTMAP)?.value === true ? '\n#define USE_LIGHTMAP\n' : '',
   bindDraws(resources, options) {
     const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
-    const instanceLightmap = options.instanceLightmap ?? (() => null);
-    resources.buffers.byName.get('instances')?.writeEachDraw((object, frame) => {
-      const lightmap = instanceLightmap(spatialDrawOf(frame));
-      return instanceWordsOf(object, instanceLayers(object), lightmap ? lightmapGi(lightmap) : undefined);
-    });
+    const instanceGi = options.instanceGi ?? (() => NO_GI);
+    resources.buffers.byName
+      .get('instances')
+      ?.writeEachDraw((object, frame) =>
+        instanceWordsOf(object, instanceLayers(object), instanceGi(spatialDrawOf(frame)))
+      );
   },
   frameColour: ({ stages }) => stages.fragment(),
   bindings: {
@@ -70,7 +71,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
 };
 
 /** The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw. */
-function instanceWordsOf(object: THREE.Object3D, layers: number, gi?: InstanceGi): Uint32Array {
+function instanceWordsOf(object: THREE.Object3D, layers: number, gi: InstanceGi): Uint32Array {
   if ((object as THREE.InstancedMesh).isInstancedMesh)
     throw new Error(
       `expected a Mesh for a transpiled spatial shader, got the InstancedMesh ${object.name || object.uuid}: Godot's MultiMesh rows are not ported yet`
@@ -79,6 +80,6 @@ function instanceWordsOf(object: THREE.Object3D, layers: number, gi?: InstanceGi
     world: object.matrixWorld,
     layers,
     instanceUniforms: instanceUniformsLocationOf(object),
-    ...(gi && { gi }),
+    gi,
   });
 }
