@@ -7,23 +7,28 @@ import {
 } from '../../../godot/math/transform2d.js';
 import { transform2DFromThreeMatrix } from '../../../r3f/node2dTransform';
 import { useCanvasFrame } from '../../../r3f/canvasFrame';
+import type { TscnNode } from '../../../parser/types';
 
 /** The identity while `container` is not in the tree, and always for a `local_coords` emitter. */
 export function useEmissionTransform(
   container: THREE.Object3D | null,
-  localCoords: boolean
+  localCoords: boolean,
+  parsed: TscnNode
 ): Transform2DColumns {
-  return useCanvasTransform(localCoords ? null : container) ?? TRANSFORM2D_IDENTITY;
+  return useCanvasTransform(localCoords ? null : container, parsed) ?? TRANSFORM2D_IDENTITY;
 }
 
-/** `get_global_transform` in Godot pixels, null off the tree; sampled once, as the pose is frozen. */
-export function useCanvasTransform(container: THREE.Object3D | null): Transform2DColumns | null {
+/** `get_global_transform` in Godot pixels, null off the tree; sampled again for each parse of the node. */
+export function useCanvasTransform(
+  container: THREE.Object3D | null,
+  parsed: TscnNode
+): Transform2DColumns | null {
   const frame = useCanvasFrame();
   const [transform, setTransform] = useState<Transform2DColumns | null>(null);
   useLayoutEffect(() => {
     const next = container && canvasTransform(container, frame);
     setTransform((published) => (sameTransform(published, next) ? published : next));
-  }, [container, frame]);
+  }, [container, frame, parsed]);
   return transform;
 }
 

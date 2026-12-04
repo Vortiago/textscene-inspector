@@ -12,9 +12,11 @@ function emitterAt(place: (object: THREE.Object3D) => void): THREE.Object3D {
   return emitter;
 }
 
+const PARSED = {};
+
 function renderEmission(container: THREE.Object3D | null, localCoords: boolean) {
-  return renderHook(({ target }) => useEmissionTransform(target, localCoords), {
-    initialProps: { target: container },
+  return renderHook(({ target, parsed }) => useEmissionTransform(target, localCoords, parsed), {
+    initialProps: { target: container, parsed: PARSED },
   });
 }
 
@@ -34,7 +36,7 @@ describe('useEmissionTransform', () => {
     frame.scale.set(2, 2, 1);
     const emitter = emitterAt((o) => o.position.set(30, 40, 0));
     frame.add(emitter);
-    const { result } = renderHook(() => useEmissionTransform(emitter, false), {
+    const { result } = renderHook(() => useEmissionTransform(emitter, false, PARSED), {
       wrapper: ({ children }: { children: ReactNode }) => (
         <CanvasFrameContext.Provider value={frame}>{children}</CanvasFrameContext.Provider>
       ),
@@ -61,7 +63,7 @@ describe('useEmissionTransform', () => {
       false
     );
     const first = result.current;
-    rerender({ target: emitterAt((o) => o.position.set(30, 40, 0)) });
+    rerender({ target: emitterAt((o) => o.position.set(30, 40, 0)), parsed: PARSED });
     expect(result.current).toBe(first);
   });
 
@@ -77,19 +79,32 @@ describe('useEmissionTransform', () => {
       false
     );
     const first = result.current;
-    rerender({ target: emitterAt(place) });
+    rerender({ target: emitterAt(place), parsed: PARSED });
     expect(result.current).not.toEqual(first);
+  });
+
+  it('samples again when a live edit moves the emitter it already holds', () => {
+    const emitter = emitterAt((o) => o.position.set(30, 40, 0));
+    const { result, rerender } = renderEmission(emitter, false);
+    emitter.position.set(50, 40, 0);
+    rerender({ target: emitter, parsed: {} });
+    expect(result.current).toEqual({ ...TRANSFORM2D_IDENTITY, tx: 50, ty: -40 });
   });
 });
 
 describe('useCanvasTransform', () => {
   it('is null while the item is not in the tree, so a settle waits for the first sample', () => {
-    const { result } = renderHook(() => useCanvasTransform(null));
+    const { result } = renderHook(() => useCanvasTransform(null, PARSED));
     expect(result.current).toBeNull();
   });
 
   it("reads the item's canvas transform once it is in the tree", () => {
-    const { result } = renderHook(() => useCanvasTransform(emitterAt((o) => o.position.set(30, 40, 0))));
+    const { result } = renderHook(() =>
+      useCanvasTransform(
+        emitterAt((o) => o.position.set(30, 40, 0)),
+        PARSED
+      )
+    );
     expect(result.current).toEqual({ ...TRANSFORM2D_IDENTITY, tx: 30, ty: -40 });
   });
 });

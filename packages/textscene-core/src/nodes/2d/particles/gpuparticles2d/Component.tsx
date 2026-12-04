@@ -29,7 +29,7 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
   const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, process !== null));
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
-  const canvasTransform = useCanvasTransform(anchor);
+  const canvasTransform = useCanvasTransform(anchor, node);
   const emissionTransform = useMemo(
     () => canvasTransform && transform3DFromTransform2D(canvasTransform),
     [canvasTransform]

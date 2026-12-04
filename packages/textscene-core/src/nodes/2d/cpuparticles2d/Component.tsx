@@ -9,6 +9,7 @@ import { useMemo, useState } from 'react';
 import type * as THREE from 'three';
 import type { Transform2DColumns } from '../../../godot/math/transform2d';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
+import type { TscnNode } from '../../../parser/types';
 import { useSceneResources } from '../../../r3f/SceneResourcesContext';
 import { useNodeReference } from '../../../resources/reading';
 import { threeMatrixFromTransform2D, transform2DFromThreeMatrix } from '../../../r3f/node2dTransform';
@@ -63,7 +64,7 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
   const texture = useCanvasMeshTexture(props, { reference });
   // A callback ref, not useRef: the emission transform is sampled once the anchor has a world matrix.
   const [anchor, setAnchor] = useState<THREE.Group | null>(null);
-  const pose = useFrozenPose(props, anchor);
+  const pose = useFrozenPose(node, anchor);
   const size = texture.size;
   const surfaces = useMemo(
     () =>
@@ -88,9 +89,10 @@ export function CPUParticles2D({ node, children }: NodeComponentProps) {
 }
 
 /** The pose of an emitting emitter, null until it exists, sampled where `anchor` sits. */
-function useFrozenPose(props: CPUParticles2DProperties, anchor: THREE.Object3D | null): PlacedPose | null {
+function useFrozenPose(node: TscnNode, anchor: THREE.Object3D | null): PlacedPose | null {
+  const props = node.properties as CPUParticles2DProperties;
   // An emitter that is not emitting draws nothing, so it samples no transform and reads no curve.
-  const emissionTransform = useEmissionTransform(props.emitting ? anchor : null, props.local_coords);
+  const emissionTransform = useEmissionTransform(props.emitting ? anchor : null, props.local_coords, node);
   const { curves, scaleCurves, colorRamp, colorInitialRamp } = useParticleResources(
     props.emitting
       ? {
