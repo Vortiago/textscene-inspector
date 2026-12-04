@@ -253,7 +253,7 @@ function variantResourceAt(
   const found = locate(files, ref);
   if (!('held' in found)) return found;
   const path = found.key;
-  let className = found.held.type;
+  let className: string | undefined = found.held.type;
   if (className === IMPORTED_FILE) {
     const outcome = loadedAt(files, LOAD_OUTCOMES, resourceFilePath(path), 'required');
     if (outcome.status !== 'loaded') return outcome;
@@ -264,7 +264,7 @@ function variantResourceAt(
       importedClass = nativeResourceClass(extension) ?? defaultImportClass(extension);
     }
     if (importedClass === null) return UNAVAILABLE.undecodable;
-    className = importedClass ?? 'Resource';
+    className = importedClass;
   }
   if (previous?.value?.path === path && previous.value.className === className) return previous;
   return { status: 'loaded', value: { path, className } };

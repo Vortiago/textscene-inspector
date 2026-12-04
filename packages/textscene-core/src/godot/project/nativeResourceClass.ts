@@ -15,6 +15,10 @@ const CLASS_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   ['.key', 'CryptoKey'],
   ['.pub', 'CryptoKey'],
   ['.image', 'Image'], // `image_loader.cpp:208`
+  ['.po', 'Translation'], // translation_loader_po.cpp:42-43,361-363
+  ['.mo', 'Translation'],
+  ['.ktx', 'ImageTexture'], // texture_loader_ktx.cpp:579-582
+  ['.ktx2', 'ImageTexture'],
   ['.json', 'JSON'], // `json.cpp:1597`
 ]);
 

@@ -202,6 +202,30 @@ buffer = PackedFloat32Array(${buffer.join(', ')})`);
     }
   });
 
+  it.each([
+    ['strings.po', 'Translation', 'Translation', true],
+    ['strings.po', 'Translation', 'Mesh', false],
+    ['texture.ktx', 'Texture2D', 'ImageTexture', true],
+    ['texture.ktx2', 'Texture2D', 'Mesh', false],
+    ['texture.dds', 'Texture2D', 'ImageTexture', true],
+  ])('checks a native %s declared as %s in Array[%s]', (file, declared, actual, accepted) => {
+    const path = `res://${file}`;
+    const scene = sceneTables(`[ext_resource type="${declared}" path="${path}" id="ext"]
+[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+mesh = SubResource("box")
+use_colors = Array[${actual}]([ExtResource("ext")])
+instance_count = 1
+buffer = PackedFloat32Array(${[...transform, 1, 1, 1, 1].join(', ')})`);
+    const read = staticSnapshot({}, { [path]: { isFailed: false } }).read(
+      nodeReference('SubResource("mm")', scene),
+      MULTI_MESH
+    );
+    expect(read.value?.drawn.usesColors).toBe(accepted);
+    expect(read.value?.drawn.buffer?.length ?? 0).toBe(accepted ? 16 : 0);
+  });
+
   it('uses a finite buffer that overwrites a non-finite buffer', () => {
     const read = readWrites([nonFinite, finite]);
     expect(read.value?.drawn.buffer).toEqual(transform);
