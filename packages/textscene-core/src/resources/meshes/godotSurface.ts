@@ -77,7 +77,12 @@ export function geometryPrimitive(geometry: THREE.BufferGeometry): SurfacePrimit
 /** Marks `target` as drawing the primitive `source` draws, for a geometry rebuilt from another. */
 export function copyDrawnPrimitive(source: THREE.BufferGeometry, target: THREE.BufferGeometry): void {
   const primitive = geometryPrimitive(source);
-  if (primitive !== 'triangles') target.userData[DRAWN_PRIMITIVE] = primitive;
+  if (primitive !== 'triangles') markDrawnPrimitive(target, primitive);
+}
+
+/** Marks `geometry` as drawing `primitive`, which a canvas mesh drawer mounts as its three object. */
+export function markDrawnPrimitive(geometry: THREE.BufferGeometry, primitive: SurfacePrimitive): void {
+  geometry.userData[DRAWN_PRIMITIVE] = primitive;
 }
 
 /** The surfaces one three object draws, as one geometry with a draw group per surface, in order. */

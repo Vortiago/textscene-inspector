@@ -1,13 +1,20 @@
 import { useMemo } from 'react';
 import type { CollisionShape2DProperties } from './types';
 import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
-import { CanvasItem2D } from '../../../../r3f/components/CanvasItem2D';
+import { CanvasMeshBody } from '../../../../r3f/canvasMesh/CanvasMeshBody';
+import {
+  useCanvasMeshTexture,
+  type CanvasMeshTextureSlot,
+} from '../../../../r3f/canvasMesh/useCanvasMeshTexture';
+import { useDisposeOnRelease } from '../../../../r3f/useDisposeOnRelease';
 import { useNodeResource } from '../../../../resources/reading';
 import { SHAPE_2D } from '../../../../resources/shapes/shape2d';
 import { useViewShow } from '../../../../r3f/viewShow/ViewShowContext';
 import { DEFAULT_COLLISION_DEBUG_COLOR } from '../../shared/debugColor';
 import { drawColour, ONE_WAY_ARROW, oneWayArrowColour } from './debugDraw';
-import { ShapePixels2D } from './ShapePixels2D';
+import { shapeSurfaces } from './shapeSurfaces';
+
+const NO_TEXTURE: CanvasMeshTextureSlot = { reference: null };
 
 export function CollisionShape2D({ node, children }: NodeComponentProps) {
   const properties = node.properties as CollisionShape2DProperties;
@@ -17,22 +24,25 @@ export function CollisionShape2D({ node, children }: NodeComponentProps) {
   const debugColour = properties.debugColor ?? DEFAULT_COLLISION_DEBUG_COLOR;
   const isDisabled = properties.disabled === true;
   const isOneWay = properties.oneWayCollision === true;
-  const parts = useMemo(() => {
-    if (!shape.value) return [];
+  const drawn = useMemo(() => {
+    if (!showCollisions || !shape.value) return null;
     const shapePart = { drawing: shape.value, colour: drawColour(debugColour, isDisabled) };
-    if (!isOneWay) return [shapePart];
-    return [shapePart, { drawing: ONE_WAY_ARROW, colour: oneWayArrowColour(debugColour, isDisabled) }];
-  }, [shape.value, debugColour, isDisabled, isOneWay]);
+    if (!isOneWay) return shapeSurfaces([shapePart]);
+    const arrow = { drawing: ONE_WAY_ARROW, colour: oneWayArrowColour(debugColour, isDisabled) };
+    return shapeSurfaces([shapePart, arrow]);
+  }, [showCollisions, shape.value, debugColour, isDisabled, isOneWay]);
+  useDisposeOnRelease(drawn);
+  const texture = useCanvasMeshTexture(properties, NO_TEXTURE);
 
-  const isDrawn = showCollisions && parts.length > 0;
   return (
-    <CanvasItem2D
+    <CanvasMeshBody
       node={node}
       props={properties}
-      isDrawn={isDrawn}
-      body={(drawn) => isDrawn && <ShapePixels2D parts={parts} drawn={drawn} />}
+      texture={texture}
+      withoutTexture="white"
+      surfaces={drawn?.surfaces ?? null}
     >
       {children}
-    </CanvasItem2D>
+    </CanvasMeshBody>
   );
 }
