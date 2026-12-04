@@ -808,7 +808,7 @@ An optional wireframe of a CollisionShape3D's collision-shape resource in the 3D
 _Avoid_: "debug shape".
 
 **Shape drawing** (`resources/shapes/shape2d/drawing.ts`):
-The commands that a Shape2D class's `draw()` puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the CollisionShape2D draws the shape in, so the drawing holds no colour. The 2D collision gizmo draws it while `show.collisions` is on.
+The commands that a Shape2D class's `draw()` puts on the canvas item, in draw order: fills, one pixel lines and strokes. Each colour is a role against the colour the CollisionShape2D draws the shape in, so the drawing holds no colour. A CollisionShape2D draws it as its own lit pixels while `show.collisions` is on, and a TouchScreenButton as a gizmo.
 _Avoid_: "outline", because a polygon shape draws a fill as well.
 
 **Node icon** (`r3f/nodeIcon/`):

@@ -111,13 +111,17 @@ and prints exact pixels. It is a tool, not a gate.
   runs it. Run it after a change to a file the tests read: a module they import, a file of
   `scripts/godot-ref/`, or a fixture they render. The pre-push hook does this on a host that has
   `godot` and `xvfb-run`, and the CI job `Real-Godot reference tests` does it on a pull request.
-- Every capture that measures against Godot launches through `launchGodotComparisonBrowser`, so a
+- Every picture that measures against Godot launches through `launchGodotComparisonBrowser`, so a
   screenshot is the drawing buffer. Never launch one another way. It rasterises on lavapipe, as
-  `pnpm ref:godot` does, and fails without `mesa-vulkan-drivers`.
+  `pnpm ref:godot` does, and fails without `mesa-vulkan-drivers`. A GPU time is no picture: `pnpm
+  ref:ours --gpu-time` launches `launchHostVulkanBrowser`, on the GPU `ref:godot --gpu-time` uses.
 - A frame cost compares against Godot drawing the same view. `pnpm ref:godot <scene> --gpu-time
   --width <w> --height <h>` prints Godot's GPU time for the frame and each pass, on the host GPU,
-  through the previewer's camera. It times a 3D render only, and refuses `--mode in-game`.
-  It refuses the 2D modes, an OpenGL driver and `--probe` too. Give it the canvas size from `textscene.profile()`.
+  through the previewer's camera. Give it the canvas size from `textscene.profile()`. A 2D scene
+  draws the previewer's 2D canvas at zoom 1 on the origin and lays out against the project viewport,
+  as `pnpm ref:ours <scene> --2d --gpu-time` times ours on the same host GPU. It refuses
+  `--mode in-game`, an OpenGL driver, `--probe`, and `--mode 2d-root` at a size other than the
+  project viewport. `ref:ours --gpu-time` refuses `--probe` and `--out`.
 - `--particles <seconds>` advances every CPUParticles and GPUParticles emitter, on top of its
   authored `preprocess`. The harness never picks the instant. Pass it yourself. For a comparison sheet,
   `SHEET-STANDARD.md` names it.

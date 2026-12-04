@@ -1,12 +1,12 @@
-/**
- * A 2D light draws no pixels of its own, so neither light node asks the light pass to light it.
- */
 import { describe, expect, it } from 'vitest';
 import '../../nodes/2d/pointlight2d/index';
 import '../../nodes/2d/directionallight2d/index';
+import '../../nodes/2d/lightoccluder2d/index';
 import { PointLight2D } from '../../nodes/2d/pointlight2d/Component';
 import { DirectionalLight2D } from '../../nodes/2d/directionallight2d/Component';
+import { LightOccluder2D } from '../../nodes/2d/lightoccluder2d/Component';
 import { parsedNode } from '../../parser/testing/parserKit';
+import { subResource } from '../../testing/subResource';
 import { FLAT_GREY_REF, renderOnLitCanvas } from '../testing/canvasTextureLighting';
 import { settleLoads } from '../testing/settleLoads';
 
@@ -21,6 +21,18 @@ describe('a light node', () => {
   it('registers no light read for a DirectionalLight2D', async () => {
     const light = parsedNode({ type: 'DirectionalLight2D', name: 'L' }, {});
     const canvas = await renderOnLitCanvas(<DirectionalLight2D node={light} />, []);
+    expect(canvas.registerItem).not.toHaveBeenCalled();
+  });
+});
+
+describe('a node whose pixels are an editor gizmo', () => {
+  it('registers no light read for a LightOccluder2D', async () => {
+    const occluder = subResource('OccluderPolygon2D', 'Occ_1', {
+      polygon: 'PackedVector2Array(0, 0, 16, 0, 16, 16)',
+    });
+    const node = parsedNode({ type: 'LightOccluder2D', name: 'O' }, { occluder: 'SubResource("Occ_1")' });
+    const canvas = await renderOnLitCanvas(<LightOccluder2D node={node} />, [occluder]);
+    await settleLoads();
     expect(canvas.registerItem).not.toHaveBeenCalled();
   });
 });

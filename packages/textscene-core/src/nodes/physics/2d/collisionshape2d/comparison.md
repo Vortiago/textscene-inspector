@@ -10,7 +10,7 @@ renders_as: a toggle-gated collision shape
 
 # CollisionShape2D
 
-Attaches a 2D collision shape to a physics body. Its shape is a debug gizmo gated behind "Visible Collision Shapes" (ADR-0005, ADR-0006), so a plain capture draws nothing. The gizmo draws in `debug_color`, grey when `disabled`, with an arrow for `one_way_collision`.
+Attaches a 2D collision shape to a physics body. Its shape draws only under "Visible Collision Shapes" (ADR-0005, ADR-0006), so a plain capture draws nothing. The shape draws as the node's own pixels, so a CanvasModulate and the 2D lights reach it as in Godot. It draws in `debug_color`, grey when `disabled`, with an arrow for `one_way_collision`.
 
 ## Linting
 
