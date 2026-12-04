@@ -129,8 +129,8 @@ const IN_GAME_IGNORED = [
   ['--frame', 'the mode adds no camera', (o) => o.frame],
   ['--fov', 'the mode adds no camera', (o) => o.fovExplicit],
   ['--emit-bounds', 'the mode places no camera from bounds', (o) => o.boundsOut != null],
-  ['--width', 'the window is the size the project sets', (o) => o.width !== DEFAULT_WIDTH],
-  ['--height', 'the window is the size the project sets', (o) => o.height !== DEFAULT_HEIGHT],
+  ['--width', 'the window is the size the project sets', (o) => o.width !== null],
+  ['--height', 'the window is the size the project sets', (o) => o.height !== null],
   ['--gpu-time', 'the bootstrap times only its own captures, not the game', (o) => o.gpuTimeFrames > 0],
 ];
 
@@ -401,8 +401,8 @@ export function parseArgs(argv) {
   const args = {
     scene: null,
     out: null,
-    width: DEFAULT_WIDTH,
-    height: DEFAULT_HEIGHT,
+    width: null,
+    height: null,
     previews: true,
     // The editor viewport's fov, not a bare Camera3D's 75: the previewer draws at 70, so 75 would
     // be a silent zoom difference in every frame.
@@ -1783,8 +1783,8 @@ function runGodot(args, { display, screen = null, onHostGpu = false }) {
 export async function renderReference({
   scene,
   out,
-  width = DEFAULT_WIDTH,
-  height = DEFAULT_HEIGHT,
+  width: askedWidth = null,
+  height: askedHeight = null,
   previews = true,
   camera = null,
   lookAt = null,
@@ -1810,8 +1810,19 @@ export async function renderReference({
   if (renderingDriver !== null && !DRIVER_NAMES.includes(renderingDriver)) {
     throw new Error(`renderingDriver must be one of ${DRIVER_NAMES.join('|')}, got "${renderingDriver}"`);
   }
+  const { width, height } = frameSizeOf({ width: askedWidth, height: askedHeight });
   if (mode === IN_GAME_MODE) {
-    const options = { width, height, previews, camera, lookAt, frame, sceneCamera, boundsOut, fovExplicit };
+    const options = {
+      width: askedWidth,
+      height: askedHeight,
+      previews,
+      camera,
+      lookAt,
+      frame,
+      sceneCamera,
+      boundsOut,
+      fovExplicit,
+    };
     refuseIgnoredByInGame(
       new Set(IN_GAME_IGNORED.filter(([, , isSet]) => isSet(options)).map(([flag]) => flag))
     );
@@ -1826,6 +1837,7 @@ export async function renderReference({
       out,
       width,
       height,
+      askedSize: { width: askedWidth, height: askedHeight },
       previews,
       camera,
       lookAt,
@@ -1856,6 +1868,7 @@ async function renderInto(
     out,
     width,
     height,
+    askedSize,
     previews,
     camera,
     lookAt,
@@ -1888,7 +1901,7 @@ async function renderInto(
     : null;
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
-  const canvas2DSize = canvas2DSizeOf(sourceIni, { onHostGpu, width, height });
+  const canvas2DSize = canvas2DSizeOf(sourceIni, { onHostGpu, ...askedSize });
   const layout2DSize = projectViewportSizeFromIni(sourceIni);
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
@@ -2025,12 +2038,17 @@ export function untimedMethodMessage(method) {
     : null;
 }
 
+/** Null `width` or `height`: not asked, so the frame our own 3D capture produces. */
+export function frameSizeOf({ width, height }) {
+  return { width: width ?? DEFAULT_WIDTH, height: height ?? DEFAULT_HEIGHT };
+}
+
 /** A timed 2D render draws the previewer's 2D canvas, or the asked size, so both sides time one rect. */
 export function canvas2DSizeOf(sourceIni, { onHostGpu, width, height }) {
   if (!onHostGpu) return projectViewportSizeFromIni(sourceIni);
   return {
-    width: width === DEFAULT_WIDTH ? CANVAS_2D_CANVAS.width : width,
-    height: height === DEFAULT_HEIGHT ? CANVAS_2D_CANVAS.height : height,
+    width: width ?? CANVAS_2D_CANVAS.width,
+    height: height ?? CANVAS_2D_CANVAS.height,
   };
 }
 

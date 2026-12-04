@@ -33,6 +33,7 @@ import {
   godotSpawnPlan,
   gpuTimeSizeMessage,
   canvas2DSizeOf,
+  frameSizeOf,
   gpuTimeFramesAt,
   rootWindowTimedSizeMessage,
   timedSize,
@@ -301,8 +302,7 @@ describe('parseArgs', () => {
     // A bare `ref:godot` and a bare `ref:ours` put a probe at (x, y) on the same surface point
     // only with the same pixels and the same aspect ratio.
     const args = parseArgs(['a.tscn']);
-    expect(args.width).toBe(CANVAS_CAPTURE.width);
-    expect(args.height).toBe(CANVAS_CAPTURE.height);
+    expect(frameSizeOf(args)).toEqual({ width: CANVAS_CAPTURE.width, height: CANVAS_CAPTURE.height });
     expect(args.previews).toBe(true);
   });
 
@@ -1288,7 +1288,7 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     const ini = '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=480';
 
     it("is the previewer's 2D canvas for a timed render, so both times cover the same pixels", () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 955, height: 756 })).toEqual({
+      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: null, height: null })).toEqual({
         width: 1275,
         height: 856,
       });
@@ -1302,9 +1302,16 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     });
 
     it('takes each asked axis alone, the other from the 2D canvas (edge case)', () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 1719, height: 756 })).toEqual({
+      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 1719, height: null })).toEqual({
         width: 1719,
         height: 856,
+      });
+    });
+
+    it('keeps an asked size that equals the 3D default (edge case)', () => {
+      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 955, height: 756 })).toEqual({
+        width: 955,
+        height: 756,
       });
     });
 
