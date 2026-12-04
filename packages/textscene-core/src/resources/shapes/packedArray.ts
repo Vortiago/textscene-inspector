@@ -29,16 +29,16 @@ function packedTupleType(typeName: string, groupSize: number): PackedTupleType {
   return { typeName, forms: packedArrayForms(typeName), groupSize };
 }
 
-/**
- * Elements of a packed float body as Godot's tokenizer reads them, so `1.2.3`,
- * `+1` and `.5` throw, not `parseFloat`'s prefix. A non-finite is a legal element
- * the writer emits (`rtos_fix`) and still throws: callers catch and draw nothing,
- * where 0 would put an unasked-for vertex at the origin.
- */
-export function floatElements(inner: string, wrapper: string, value: string): number[] {
+/** Uses Godot float syntax and keeps non-finite elements when the caller can replay them. */
+export function floatElements(
+  inner: string,
+  wrapper: string,
+  value: string,
+  allowNonFinite = false
+): number[] {
   return inner.split(',').map((s) => {
     const num = parseGodotFloat(s);
-    if (num === null || !Number.isFinite(num)) {
+    if (num === null || (!allowNonFinite && !Number.isFinite(num))) {
       throw new Error(`Invalid number in ${wrapper}: ${value}`);
     }
     return num;
@@ -78,7 +78,7 @@ function packedTupleNumbers(value: string, type: PackedTupleType): number[] {
 const PACKED_FLOAT32_FORMS = packedArrayForms('PackedFloat32Array');
 
 /** Parse a `PackedFloat32Array` slot, in any of its three spellings, into a `number[]`. */
-export function parsePackedFloat32Array(value: string): number[] {
+export function parsePackedFloat32Array(value: string, { allowNonFinite = false } = {}): number[] {
   const matched = packedArrayBody(PACKED_FLOAT32_FORMS, value);
   if (!matched) {
     throw new Error(`Invalid PackedFloat32Array format: ${value}`);
@@ -86,7 +86,7 @@ export function parsePackedFloat32Array(value: string): number[] {
   // A scalar slot's bare and typed bodies are the same comma-separated numbers
   // the constructor's flat argument list holds, so one reader covers all three.
   if (matched.body === '') return [];
-  return floatElements(matched.body, 'PackedFloat32Array', value);
+  return floatElements(matched.body, 'PackedFloat32Array', value, allowNonFinite);
 }
 
 /** The float32 reader of one packed tuple type, the precision geometry callers take. */

@@ -5,10 +5,12 @@
  */
 import { describe, expect, it } from 'vitest';
 import { referenceKey, snapshotOver } from '../reading';
+import { loaderSnapshots } from '../reading/loaderSnapshots';
 import { nodeReference } from '../reading/scopedReference';
 import { sceneTables } from '../reading/reading.testkit';
 import { staticSnapshot } from '../reading/staticSnapshot.testkit';
 import type { Read } from '../reading/read';
+import { loaderServing } from '../testing/servingResourceLoader';
 import { TILE_SET } from './kind';
 import type { TileSetModel } from './types';
 
@@ -155,5 +157,58 @@ describe('a TileSetScenesCollectionSource', () => {
     expect(sceneSummary(loaded(readTileSet({ ...cases.sourceFile, scene })))?.scene).toEqual({
       path: 'res://tile.tscn',
     });
+  });
+});
+
+describe('repeated source writes', () => {
+  it.each([
+    ['TileSetAtlasSource', 'null'],
+    ['TileSetScenesCollectionSource', 'SubResource("wrong_type")'],
+  ])('clears a %s replaced by %s', (sourceType, replacement) => {
+    const scene = `[sub_resource type="${sourceType}" id="source"]
+[sub_resource type="Resource" id="wrong_type"]
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("source")
+sources/0 = ${replacement}`;
+
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    expect(model.sources.size).toBe(0);
+    expect(model.sceneSources.size).toBe(0);
+  });
+
+  it('loads the final source while an overwritten source file is pending', () => {
+    const tables =
+      sceneTables(`[ext_resource type="TileSetAtlasSource" path="res://pending.tres" id="pending"]
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture_region_size = Vector2i(32, 24)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = ExtResource("pending")
+sources/0 = SubResource("atlas")`);
+    const snapshot = snapshotOver({ getCached: () => undefined });
+    const model = loaded(snapshot.read(nodeReference('SubResource("ts")', tables), TILE_SET));
+    expect(model.sources.get(0)?.textureRegionSize).toEqual({ x: 32, y: 24 });
+  });
+
+  it('invalidates a live decode when removing a repeated write from a scene source', () => {
+    const snapshots = loaderSnapshots(loaderServing());
+    const read = (lastWrite: string) => {
+      snapshots.restart();
+      const tables = sceneTables(`[sub_resource type="TileSetScenesCollectionSource" id="source"]
+scenes/01/display_placeholder = true
+scenes/1/display_placeholder = false
+${lastWrite}
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("source")`);
+      return loaded(snapshots.current().read(nodeReference('SubResource("ts")', tables), TILE_SET));
+    };
+
+    const lastWrite = 'scenes/01/display_placeholder = true';
+    const before = read(lastWrite);
+    expect(sceneSummary(before)?.displayPlaceholder).toBe(true);
+    expect(read(lastWrite)).toBe(before);
+
+    const after = read('');
+    expect(sceneSummary(after)?.displayPlaceholder).toBe(false);
+    expect(read('')).toBe(after);
   });
 });

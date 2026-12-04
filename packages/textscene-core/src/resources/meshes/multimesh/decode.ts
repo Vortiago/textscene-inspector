@@ -62,6 +62,7 @@ class MultiMeshState {
 
   /** `multimesh_allocate_data` (`mesh_storage.cpp:1543-1598`). */
   allocate(instances: number): void {
+    if (instances === this.instances) return;
     this.instances = instances;
     this.buffer = null;
     this.dataCache = null;
@@ -167,7 +168,7 @@ function setMesh(state: MultiMeshState, value: string): void {
 /** `MultiMesh::set_buffer` (`multimesh.cpp:197-208`) and `multimesh_set_buffer` (`mesh_storage.cpp:2102-2153`). */
 function setBuffer(state: MultiMeshState, value: string): void {
   if (state.instances === 0) return;
-  const buffer = new Float32Array(parsePackedFloat32Array(value));
+  const buffer = new Float32Array(parsePackedFloat32Array(value, { allowNonFinite: true }));
   if (buffer.length !== state.stride * state.instances) return;
   state.buffer = buffer;
   if (state.dataCache) {
@@ -244,6 +245,9 @@ export function decodeMultiMesh(properties: Readonly<Record<string, string>>): M
   for (const [key, value] of propertyWrites(properties)) {
     if (Object.hasOwn(SETTERS, key)) SETTERS[key]!(state, value);
   }
+  const buffer = state.endBuffer;
+  if (buffer && !buffer.every(Number.isFinite))
+    throw new Error('MultiMesh buffer contains a non-finite number');
   state.settle();
   return {
     customAabb: state.customAabb,
@@ -254,7 +258,7 @@ export function decodeMultiMesh(properties: Readonly<Record<string, string>>): M
       usesColors: state.usesColors,
       usesCustomData: state.usesCustomData,
       count: state.visibleInstances >= 0 ? state.visibleInstances : state.instances,
-      buffer: state.endBuffer,
+      buffer,
     },
   };
 }
