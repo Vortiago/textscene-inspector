@@ -9,7 +9,7 @@ import { decalAtlasRect } from '../../nodes/3d/decal/decalAtlas.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';
 import type { TreeOrder } from '../contexts/TreeOrderContext.js';
 import type { DecalMap } from './decalRowLayout.js';
-import type { DecalLook, DecalSource } from '../../shaders/spatial/decals.js';
+import type { DecalLook, DecalSource } from '../../shaders/spatial/decalOrder.js';
 
 export class DecalObject extends THREE.Object3D implements DecalSource {
   readonly isDecal = true;

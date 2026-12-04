@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SCENE_ROW_TEXELS } from '../sceneRows/sceneRowTexels';
 import { texelOfRow } from '../rowTexture/rowTexture.testkit';
-import { MAX_DECALS, type DecalLook, type DecalSource } from '../../shaders/spatial/decals';
+import { MAX_DECALS, type DecalLook, type DecalSource } from '../../shaders/spatial/decalOrder';
 import { DecalRows } from './decalRows';
 import { DECAL_TEXEL, type DecalMap } from './decalRowLayout';
 

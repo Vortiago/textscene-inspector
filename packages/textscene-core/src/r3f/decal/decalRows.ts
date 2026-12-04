@@ -8,7 +8,12 @@ import * as THREE from 'three';
 import { basisOfMatrix4, basisOrthonormalized } from '../../godot/math/basis.js';
 import { sRGBToLinearRGB } from '../../utils/colorSpace.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';
-import { DecalOrder, hasDrawnMap, viewToDecalBox, type DecalSource } from '../../shaders/spatial/decals.js';
+import {
+  DecalOrder,
+  hasDrawnMap,
+  viewToDecalBox,
+  type DecalSource,
+} from '../../shaders/spatial/decalOrder.js';
 import { RowBuffer } from '../rowTexture/packedRows.js';
 import { DECAL_MAPS, DECAL_TEXEL, RECT_TEXEL, type DecalMap } from './decalRowLayout.js';
 import {

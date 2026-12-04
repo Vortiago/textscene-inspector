@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DecalBuffer, DECAL_WORDS, type DecalMap, type DecalSource } from './decals.js';
+import type { DecalMap, DecalSource } from './decalOrder.js';
+import { DecalBuffer, DECAL_WORDS } from './decals.js';
 
 const RECT = { x: 0.25, y: 0.5, width: 0.125, height: 0.0625 };
 
