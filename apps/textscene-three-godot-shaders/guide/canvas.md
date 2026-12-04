@@ -1507,6 +1507,134 @@ void light() {
 | --- | --- |
 | <img src="showcase/canvas-light-point-coord-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-light-point-coord-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `canvas-instance-uniforms`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform uint mask = 1u;
+instance uniform bool inverted;
+instance uniform bvec2 lanes;
+instance uniform ivec2 cells;
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += shift * 8.0;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);
+	shade.b += lanes.x ? 0.25 : 0.0;
+	shade.g += lanes.y ? 0.25 : 0.0;
+	COLOR = vec4(inverted ? vec3(1.0) - shade : shade, tint.a);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-instance-uniforms-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-instance-uniforms-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-instance-uniform-defaults`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform uint mask = 1u;
+instance uniform bool inverted;
+instance uniform bvec2 lanes;
+instance uniform ivec2 cells;
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += shift * 8.0;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);
+	shade.b += lanes.x ? 0.25 : 0.0;
+	shade.g += lanes.y ? 0.25 : 0.0;
+	COLOR = vec4(inverted ? vec3(1.0) - shade : shade, tint.a);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-instance-uniform-defaults-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-instance-uniform-defaults-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-instance-uniform-edges`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform uint mask = 1u;
+instance uniform bool inverted;
+instance uniform bvec2 lanes;
+instance uniform ivec2 cells;
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += shift * 8.0;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);
+	shade.b += lanes.x ? 0.25 : 0.0;
+	shade.g += lanes.y ? 0.25 : 0.0;
+	COLOR = vec4(inverted ? vec3(1.0) - shade : shade, tint.a);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-instance-uniform-edges-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-instance-uniform-edges-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-instance-uniforms-mesh`
+
+Godot draws an ArrayMesh of 2D vertices on a MeshInstance2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);
+instance uniform float strength = 0.5;
+instance uniform int steps : instance_index(9) = 2;
+instance uniform uint mask = 1u;
+instance uniform bool inverted;
+instance uniform bvec2 lanes;
+instance uniform ivec2 cells;
+instance uniform vec2 shift;
+
+void vertex() {
+	VERTEX += shift * 8.0;
+}
+
+void fragment() {
+	vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);
+	shade.b += lanes.x ? 0.25 : 0.0;
+	shade.g += lanes.y ? 0.25 : 0.0;
+	COLOR = vec4(inverted ? vec3(1.0) - shade : shade, tint.a);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-instance-uniforms-mesh-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-instance-uniforms-mesh-three.png" width="256" alt="Transpilation"> |
+
 ## `COLOR` and `UV` in `fragment()`
 
 `COLOR` starts as the vertex colour times the texture's texel at `UV`, and `fragment()` writes the colour the item blends. `UV` is the texture coordinate, read only: the rect's source in 0 to 1, clamped half a texel inside a region with `clipUv` (`canvas.glsl:292-297`).

@@ -171,6 +171,9 @@ func canvas_item_of(scene: Dictionary, texture: Texture2D) -> Node2D:
 			var material := ShaderMaterial.new()
 			material.shader = load(scene.shader)
 			item.material = material
+		var values: Dictionary = scene.get("instance", {})
+		for name in values:
+			item.set_instance_shader_parameter(name, str_to_var(values[name]))
 		viewport.add_child(item)
 		for light in scene.get("lights", []):
 			viewport.add_child(light_node(light))
@@ -198,6 +201,7 @@ const SCENE_FIELDS = [
   'linear',
   'lights',
   'occluders',
+  'instance',
 ];
 
 /** The files beside the main script, keyed by their names in the project. */

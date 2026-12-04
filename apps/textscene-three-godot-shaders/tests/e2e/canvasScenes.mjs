@@ -803,6 +803,65 @@ const LIT_SCENES = [
   ),
 ];
 
+const INSTANCE_UNIFORMS = shaderText({
+  head: [
+    'instance uniform vec4 tint : source_color = vec4(0.2, 0.4, 0.6, 1.0);',
+    'instance uniform float strength = 0.5;',
+    'instance uniform int steps : instance_index(9) = 2;',
+    'instance uniform uint mask = 1u;',
+    'instance uniform bool inverted;',
+    'instance uniform bvec2 lanes;',
+    'instance uniform ivec2 cells;',
+    'instance uniform vec2 shift;',
+  ].join('\n'),
+  vertex: 'VERTEX += shift * 8.0;',
+  fragment: [
+    'vec3 shade = tint.rgb * strength + vec3(float(steps) * 0.1, float(mask & 3u) * 0.2, float(cells.x - cells.y) * 0.1);',
+    'shade.b += lanes.x ? 0.25 : 0.0;',
+    'shade.g += lanes.y ? 0.25 : 0.0;',
+    'COLOR = vec4(inverted ? vec3(1.0) - shade : shade, tint.a);',
+  ].join('\n\t'),
+});
+
+const INSTANCE_ROWS = ['instance', 'instance_index'];
+
+/** The item's `instance_shader_parameters`, as Godot's text gives each. */
+const instanceRectScene = (name, instance) =>
+  shadedRectScene(name, INSTANCE_UNIFORMS, INSTANCE_ROWS, { instance });
+
+const INSTANCE_SCENES = [
+  instanceRectScene('canvas-instance-uniforms', {
+    tint: 'Color(1, 0.5, 0, 1)',
+    strength: '0.25',
+    steps: '5',
+    mask: '2',
+    lanes: '1',
+    cells: 'Vector2i(4, 2)',
+    shift: 'Vector2(0.5, -0.25)',
+  }),
+  instanceRectScene('canvas-instance-uniform-defaults', {}),
+  // Negatives, every mask bit, a false bool, and an alpha below one.
+  instanceRectScene('canvas-instance-uniform-edges', {
+    tint: 'Color(0.9, 0.1, 0.4, 0.5)',
+    strength: '-1.5',
+    steps: '-3',
+    mask: '4294967295',
+    inverted: 'true',
+    lanes: '2',
+    cells: 'Vector2i(-2, 3)',
+  }),
+  // A mesh reads its location from the push constants, not a record (`renderer_canvas_render_rd.h:574`).
+  meshScene(
+    'canvas-instance-uniforms-mesh',
+    { ...STRIP, indices: STRIP_TRIANGLES },
+    {
+      source: INSTANCE_UNIFORMS,
+      rows: INSTANCE_ROWS,
+      instance: { tint: 'Color(0, 0.5, 1, 1)', strength: '1.0', inverted: 'true', lanes: '3' },
+    }
+  ),
+];
+
 export const CANVAS_SCENES = [
   ...RECT_SCENES,
   ...PRIMITIVE_SCENES,
@@ -812,4 +871,5 @@ export const CANVAS_SCENES = [
   ...LINEAR_RECT_SCENES,
   ...SHADER_SCENES,
   ...LIT_SCENES,
+  ...INSTANCE_SCENES,
 ];

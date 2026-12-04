@@ -17,7 +17,9 @@ import { bindCanvasViewport, CANVAS_DATA } from '../../shaders/canvas/canvasBind
 import { compileCanvas, type CanvasCompile } from '../../shaders/canvas/compileCanvas';
 import {
   INSTANCE_BYTES,
+  instanceUniformsWord,
   modulated,
+  NO_INSTANCE_UNIFORMS,
   writeBatchRecords,
   writeBatchWorld,
   writeLightsOf,
@@ -51,6 +53,9 @@ import {
   type TranspiledCanvasItem,
 } from '../../shaders/canvas/transpileCanvas';
 import { unDrawnMessage } from '../../shaders/fault/shaderRefusal';
+import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
+import type { InstanceUniforms } from '../../shaders/uniforms/instanceUniforms';
+import { releasedOnUnmount } from '../sharedTexture';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
 import type { NodeFrame } from 'three/webgpu';
 import { perObject } from '@textscene/utils/perObject';
@@ -74,7 +79,10 @@ export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | 
 /** The material of `shader` for an item of a previewer 2D frame, whose GL row 0 is Godot's top row. */
 export function canvasShaderOf(shader: ShaderText, options: CanvasItemOptions): CanvasShader {
   const compile = compileCanvas(shader.code, { ...options, file: shader.file, rows: 'godot' });
-  if ('item' in compile) return compile;
+  if ('item' in compile) {
+    releasedOnUnmount(globalShaderUniforms().texture);
+    return compile;
+  }
   return { refusal: `[material] ${unDrawnMessage(compile, 'canvas_item', 'canvas shader')}` };
 }
 
@@ -153,6 +161,8 @@ export interface CanvasShaderDraw {
   readonly setColors: (colors: ItemColors) => void;
   /** Draws the lit variant of each program with `lighting`, or the unlit one for null. */
   readonly setLighting: (lighting: ItemLighting | null) => void;
+  /** Writes `uniforms`' location in each record, and again whenever it moves. */
+  readonly setInstanceUniforms: (uniforms: InstanceUniforms) => void;
   readonly writeRecords: () => void;
   /** Hands each mesh's object to its command's receiver, and returns the step that takes them back. */
   readonly handOver: () => () => void;
@@ -233,10 +243,15 @@ export function canvasShaderDraw(
   let lightsFrame: CanvasLightsFrame | null = null;
   // The whole lighting, not its `lights`: the cap can hand the same list with a new `shadowMasked`.
   let lightsLighting: ItemLighting | null = null;
+  // Written by `setInstanceUniforms`, and read by each record write.
+  let instanceUniforms: InstanceUniforms | null = null;
+  // Written by `writeColors`: a moved location writes the records again.
+  let instanceUniformsLocation = -1;
   const writeColors = () => {
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
-    const itemDraw = { transform, finalModulate, usesLinearColors, lights };
+    instanceUniformsLocation = instanceUniforms?.location ?? -1;
+    const itemDraw = { transform, finalModulate, usesLinearColors, lights, instanceUniformsLocation };
     for (const batch of batches) batch.writeColors(itemDraw);
   };
   const writeLights = () => {
@@ -280,8 +295,13 @@ export function canvasShaderDraw(
       isLit = next !== null;
       if (isLit !== wasLit) bindSource();
     },
+    setInstanceUniforms: (uniforms) => {
+      instanceUniforms = uniforms;
+      writeColors();
+    },
     writeRecords: () => {
       writeLights();
+      if ((instanceUniforms?.location ?? -1) !== instanceUniformsLocation) writeColors();
       refreshWorld(object);
       canvasTransformInto(world, object);
       for (const batch of batches) batch.writeWorld(world);
@@ -375,6 +395,7 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
     modulation: WHITE,
     lights: NO_ITEM_LIGHTS,
     instances: command.kind === 'multimesh' ? command.instances : undefined,
+    instanceUniforms: NO_INSTANCE_UNIFORMS,
   };
   const object = attributesObject(draw, geometry, arrays.primitive, constants);
   boundByItem(object, [command]);
@@ -390,6 +411,7 @@ function meshBatch(variantOf: (variant: CanvasVariant) => BoundVariant, command:
     writeColors: (item) => {
       constants.modulation = modulated(WHITE, item);
       constants.lights = item.lights ?? NO_ITEM_LIGHTS;
+      constants.instanceUniforms = instanceUniformsWord(item);
     },
     writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),
     handOver: () => {

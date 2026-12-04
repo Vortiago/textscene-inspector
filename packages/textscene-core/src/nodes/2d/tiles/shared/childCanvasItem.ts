@@ -14,11 +14,7 @@ export function withoutNode2DTransform<T extends Node2DProperties>(props: T): T 
   return { ...props, position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 }, skew: 0 };
 }
 
-/**
- * `parent`'s properties with the canvas state the group above holds reset. Self modulate, light
- * mask and sampler stay: a row takes the layer's self modulate (`tile_map_layer.cpp:358`), and the
- * parent's material through `use_parent_material` (`tile_map_layer.cpp:350`).
- */
+/** `parent`'s properties less the canvas state the group above holds (`tile_map_layer.cpp:350, 358`). */
 export function childCanvasItemProperties<T extends Node2DProperties>(parent: T): T {
   const { materialPath: _materialPath, ...inherited } = parent;
   return {
@@ -31,5 +27,7 @@ export function childCanvasItemProperties<T extends Node2DProperties>(parent: T)
     clip_children: 0,
     visible: true,
     use_parent_material: true,
+    // Instance uniform values stay on the parent's own item (`canvas_item.cpp:619`).
+    instanceShaderParameters: {},
   } as T;
 }

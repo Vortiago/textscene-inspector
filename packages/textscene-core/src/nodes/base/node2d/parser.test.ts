@@ -46,6 +46,15 @@ describe('parseNode2D', () => {
     expect(p.light_mask).toBe(1);
   });
 
+  it("reads each instance_shader_parameters/ value's text by uniform name", () => {
+    const parsed = parseNode2D(heading('Sprite2D', { name: 'N' }), {
+      'instance_shader_parameters/tint': 'Color(1, 0, 0, 1)',
+      'instance_shader_parameters/strength': '0.5',
+    });
+
+    expect(parsed.instanceShaderParameters).toEqual({ tint: 'Color(1, 0, 0, 1)', strength: '0.5' });
+  });
+
   it('parses top_level, which detaches the item from its parent item', () => {
     // `CanvasItem::get_parent_item()` short-circuits to nullptr on this flag
     // (canvas_item.cpp:565-571), so the renderer needs it, not just the linter.

@@ -35,6 +35,10 @@ import { ClipChildrenScope } from '../canvasGroup/ClipChildrenScope';
 import { childCanvasItemsTag } from '../canvasGroup/keyedScene';
 import type { PaintRange } from '../canvasPaintOrder';
 import { CanvasShaderSlot, type CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
+import {
+  CanvasInstanceValuesProvider,
+  NoCanvasInstanceValues,
+} from '../instanceUniforms/canvasInstanceValues';
 import { useUndrawnShaderWarning } from '../canvasShader/undrawnShaderWarning';
 import { ShaderInForce } from '../canvasShader/ShaderInForce';
 
@@ -153,59 +157,61 @@ export function CanvasItem2D({
     >
       <CanvasItemProvider value={key}>
         <OwnCanvasModulateProvider value={tint.canvasModulate}>
-          <ClipChildrenScope
-            mode={props.clip_children}
-            isYSorted={ysortsChildren(node)}
-            state={state}
-            behindRanges={behindRanges}
-            range={paint.range}
-            hasUndrawnCommands={hasUndrawnCommands}
-          >
-            {body && (
-              <LitCanvasItemPixels
-                material={material}
-                lightMask={state.lightMask}
-                zFinal={zFinal}
-                surface={surface}
-                isDrawn={isDrawn}
-              >
-                {(pixelMaterial) => {
-                  const pixels = body({
-                    tint,
-                    material,
-                    shader,
-                    materialShader,
-                    sampler: state.sampler,
-                    pixelMaterial,
-                  });
-                  if (!shaded) return pixels;
-                  return (
-                    <ShaderInForce
-                      shader={shader}
-                      materialShader={materialShader}
-                      hasMaterial={shader !== null || material !== null}
-                      fallback={pixels}
-                    >
-                      {(inForce, screenTexture) => (
-                        <CanvasShaderSlot
-                          shader={inForce}
-                          {...shaded}
-                          finalModulate={tint.self}
-                          firstOrder={0}
-                          screenTexture={screenTexture}
-                          fallback={pixels}
-                        />
-                      )}
-                    </ShaderInForce>
-                  );
-                }}
-              </LitCanvasItemPixels>
-            )}
-          </ClipChildrenScope>
+          <CanvasInstanceValuesProvider value={props.instanceShaderParameters}>
+            <ClipChildrenScope
+              mode={props.clip_children}
+              isYSorted={ysortsChildren(node)}
+              state={state}
+              behindRanges={behindRanges}
+              range={paint.range}
+              hasUndrawnCommands={hasUndrawnCommands}
+            >
+              {body && (
+                <LitCanvasItemPixels
+                  material={material}
+                  lightMask={state.lightMask}
+                  zFinal={zFinal}
+                  surface={surface}
+                  isDrawn={isDrawn}
+                >
+                  {(pixelMaterial) => {
+                    const pixels = body({
+                      tint,
+                      material,
+                      shader,
+                      materialShader,
+                      sampler: state.sampler,
+                      pixelMaterial,
+                    });
+                    if (!shaded) return pixels;
+                    return (
+                      <ShaderInForce
+                        shader={shader}
+                        materialShader={materialShader}
+                        hasMaterial={shader !== null || material !== null}
+                        fallback={pixels}
+                      >
+                        {(inForce, screenTexture) => (
+                          <CanvasShaderSlot
+                            shader={inForce}
+                            {...shaded}
+                            finalModulate={tint.self}
+                            firstOrder={0}
+                            screenTexture={screenTexture}
+                            fallback={pixels}
+                          />
+                        )}
+                      </ShaderInForce>
+                    );
+                  }}
+                </LitCanvasItemPixels>
+              )}
+            </ClipChildrenScope>
+          </CanvasInstanceValuesProvider>
           {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
           {ownItems && (
             <group renderOrder={key} userData={childItemsTag}>
-              {ownItems(state)}
+              <NoCanvasInstanceValues>{ownItems(state)}</NoCanvasInstanceValues>
             </group>
           )}
         </OwnCanvasModulateProvider>

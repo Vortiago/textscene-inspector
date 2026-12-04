@@ -120,6 +120,12 @@ describe('rectInstanceData', () => {
     expect(lanes(rectInstanceData(command, ITEM, TEXEL), 6).words[3]).toBe(0xffffffff);
   });
 
+  it("writes the location of the item's instance uniforms in attrib_G.w", () => {
+    const record = rectInstanceData(command, { ...ITEM, instanceUniformsLocation: 32 }, TEXEL);
+
+    expect(lanes(record, 6).words[3]).toBe(32);
+  });
+
   it('reads the whole texture and no flag for a rect with no texture', () => {
     const record = rectInstanceData(command, { ...ITEM, transform: TRANSFORM2D_IDENTITY }, undefined);
 

@@ -6,7 +6,13 @@ import type { Vector2 } from '../../godot/math/vector.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
 import type { CanvasPrimitive } from './canvasPrimitive.js';
 import type { Drawable } from '../pipeline/drawable.js';
-import { type CanvasItemDraw, modulated, NO_INSTANCE_UNIFORMS, WHITE } from './canvasInstance.js';
+import {
+  type CanvasItemDraw,
+  instanceUniformsWord,
+  modulated,
+  NO_INSTANCE_UNIFORMS,
+  WHITE,
+} from './canvasInstance.js';
 import { emulatedPointGeometry } from '../template/emulatedPoints.js';
 import { CUSTOM_ARRAY_LANES } from '../../godot/rendering/meshArrayFormat.js';
 import {
@@ -153,11 +159,18 @@ export interface AttributesConstants {
   readonly lights?: ItemLightBits;
   /** A multimesh batch's instances, which its `batch_flags` and the `transforms` buffer carry. */
   readonly instances?: CanvasInstances;
+  /** `instance_uniforms_ofs`, the item's word (`renderer_canvas_render_rd.h:574`). */
+  readonly instanceUniforms: number;
 }
 
 /** The item's transform and modulate (`renderer_canvas_render_rd.cpp:2643-2654`). */
 export function polygonConstants(item: CanvasItemDraw): AttributesConstants {
-  return { world: item.transform, modulation: modulated(WHITE, item), lights: item.lights };
+  return {
+    world: item.transform,
+    modulation: modulated(WHITE, item),
+    lights: item.lights,
+    instanceUniforms: instanceUniformsWord(item),
+  };
 }
 
 /** `Item::CommandMesh` past its mesh: `draw_mesh`'s transform and modulate. */
@@ -172,6 +185,7 @@ export function meshConstants(item: CanvasItemDraw, mesh: CanvasMeshPlacement): 
     world: multiplyTransform2D(item.transform, mesh.transform),
     modulation: modulated(mesh.modulate, item),
     lights: item.lights,
+    instanceUniforms: instanceUniformsWord(item),
   };
 }
 
@@ -185,6 +199,7 @@ interface AttributesParams {
   batchFlags: number;
   flags: number;
   readonly lights: THREE.Vector4;
+  instanceUniforms: number;
 }
 
 const newParams = (): AttributesParams => ({
@@ -195,11 +210,18 @@ const newParams = (): AttributesParams => ({
   batchFlags: 0,
   flags: 0,
   lights: new THREE.Vector4(),
+  instanceUniforms: NO_INSTANCE_UNIFORMS,
 });
 
 function setParams(
   params: AttributesParams,
-  { world, modulation: { r, g, b, a }, instances, lights = NO_ITEM_LIGHTS }: AttributesConstants,
+  {
+    world,
+    modulation: { r, g, b, a },
+    instances,
+    lights = NO_ITEM_LIGHTS,
+    instanceUniforms,
+  }: AttributesConstants,
   textureFlags: number
 ): void {
   // The fields, not `worldOf`: this runs before each attributes draw.
@@ -210,6 +232,7 @@ function setParams(
   params.flags = lights.flags;
   const [first, second, third, fourth] = lights.lights;
   params.lights.set(first, second, third, fourth);
+  params.instanceUniforms = instanceUniforms;
   // `tex_info->flags | flags` (`renderer_canvas_render_rd.h:557`).
   params.batchFlags = (textureFlags & ~INSTANCING_BITS) | (instances ? instancingFlags(instances) : 0);
 }
@@ -235,7 +258,7 @@ const ATTRIBUTES_BINDINGS: readonly Binding<AttributesParams>[] = [
   {
     uniform: 'params.instance_uniforms_ofs',
     godot: 'renderer_canvas_render_rd.cpp:574',
-    value: () => NO_INSTANCE_UNIFORMS,
+    value: ({ instanceUniforms }) => instanceUniforms,
   },
   {
     uniform: BATCH_FLAGS,

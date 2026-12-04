@@ -97,7 +97,7 @@ canvases draw on WebGPURenderer (#1788).
 
 | Instruction | State | WebGL 2 | WebGPU | Godot source |
 | --- | --- | --- | --- | --- |
-| `instance` | transpiled (`spatial-instance-uniforms`, `spatial-instance-uniform-edges`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:346` |
+| `instance` | transpiled (`spatial-instance-uniforms`, `spatial-instance-uniform-edges`, `canvas-instance-uniforms`, `canvas-instance-uniform-defaults`, `canvas-instance-uniform-edges`, `canvas-instance-uniforms-mesh`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:346` |
 | `global` | open, #1183 | | | `servers/rendering/shader_language.cpp:347` |
 
 ## statement keyword
@@ -125,7 +125,7 @@ canvases draw on WebGPURenderer (#1788).
 | `color_conversion_disabled` | transpiled (`uniform-color-disabled-default-ldr`, `uniform-color-disabled-unset-ldr`, `uniform-color-disabled-value-ldr`, `uniform-color-disabled-default-hdr`, `uniform-color-disabled-unset-hdr`, `uniform-color-disabled-value-hdr`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:373` |
 | `hint_range` | transpiled (`uniform-hint-range-float`, `uniform-hint-range-int`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:374` |
 | `hint_enum` | transpiled (`uniform-hint-enum`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:375` |
-| `instance_index` | transpiled (`spatial-instance-uniforms`, `spatial-instance-uniform-edges`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:376` |
+| `instance_index` | transpiled (`spatial-instance-uniforms`, `spatial-instance-uniform-edges`, `canvas-instance-uniforms`, `canvas-instance-uniform-defaults`, `canvas-instance-uniform-edges`, `canvas-instance-uniforms-mesh`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:376` |
 | `hint_normal` | transpiled (`texture-unset-hint_normal`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:380` |
 | `hint_default_white` | transpiled (`texture-unset-hint_default_white`, `texture-unset-cubes-hint_default_white`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:381` |
 | `hint_default_black` | transpiled (`texture-unset-hint_default_black`, `texture-unset-cubes-hint_default_black`, `texture-set-null-default-black`) | native | untested (#1788) | `servers/rendering/shader_language.cpp:382` |

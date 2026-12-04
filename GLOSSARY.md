@@ -134,7 +134,7 @@ Godot's one buffer of `vec4` slots that every translated shader reads as `global
 A write marks its row of 1024 slots dirty, and the next draw uploads only the dirty rows.
 
 **Instance uniforms** (`InstanceUniforms`, `shaders/uniforms/instanceUniforms.ts`):
-One node's values of the `instance uniform`s its materials declare: 16 slots of the **global uniform buffer**, whose first slot the draw's instance record holds.
+One GeometryInstance3D's or canvas item's values of the `instance uniform`s its materials declare: 16 slots of the **global uniform buffer**, whose first slot the draw's instance record holds.
 The node's `instance_shader_parameters` set the values, and a name no value sets takes the default of the first material that declares it.
 _Avoid_: "per-instance uniform" for a value a material sets, which every node that draws the material shares.
 

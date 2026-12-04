@@ -13,6 +13,8 @@ import { useCanvasModulate } from '../canvasModulate';
 import { useRecordWriter } from '../world2D/canvasFrameSequence';
 import { useTemplateDrawClaim, useTemplateLighting } from '../components/LitCanvasItemPixels';
 import { useShaderTextures } from '../shaderTextures/shaderTextures';
+import { useCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
+import { useNodeInstanceUniforms } from '../instanceUniforms/useNodeInstanceUniforms';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import { sameCommandLayout, type CanvasShaderCommand } from './canvasCommands';
 import type { CanvasShaderDraw } from './canvasShaderDraw';
@@ -140,6 +142,18 @@ export function CanvasShaderSlot({
     draw?.setLighting(lighting?.isLit ? lighting : null);
     invalidate();
   }, [draw, lighting, invalidate]);
+  const instanceUniforms = useNodeInstanceUniforms(useCanvasInstanceValues());
+  useLayoutEffect(() => {
+    if (!item) return;
+    const declarations = [...item.parameters.values()].map((parameter) => parameter.declaration);
+    const remove = instanceUniforms.addMaterial(declarations);
+    invalidate();
+    return remove;
+  }, [item, instanceUniforms, invalidate]);
+  useLayoutEffect(() => {
+    draw?.setInstanceUniforms(instanceUniforms.uniforms);
+    invalidate();
+  }, [draw, instanceUniforms, invalidate]);
   useRecordWriter(draw?.writeRecords ?? null);
 
   const samplers = shaded?.samplers ?? null;

@@ -80,4 +80,6 @@ export interface Node2DProperties {
    * inherited up the chain until a node supplies one (CanvasItem, default false).
    */
   use_parent_material: boolean;
+  /** `instance_shader_parameters/<name>`: the text of the node's value of each `instance` uniform. */
+  instanceShaderParameters: Readonly<Record<string, string>>;
 }

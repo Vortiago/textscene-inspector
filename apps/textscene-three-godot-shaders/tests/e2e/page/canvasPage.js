@@ -8,6 +8,7 @@ import {
   CanvasLightsBlock,
   CanvasTextureBinding,
   DEFAULT_CANVAS_SHADER,
+  InstanceUniforms,
   directionalLightRow,
   itemLightBitsIn,
   meshConstants,
@@ -23,6 +24,7 @@ import {
   quadBatchGeometry,
   rectInstanceData,
   specialiseCanvasDraw,
+  textToVariant,
   textureRectRegion,
   transpileCanvasItem,
   triangleArrayCommand,
@@ -274,11 +276,13 @@ class SceneDraws {
     };
     const { modulate, selfModulate } = spec.item;
     const finalModulate = rgba(modulate.map((channel, index) => channel * selfModulate[index]));
+    this.instanceUniforms = instanceUniformsOf(this.item, spec.instance);
     this.itemDraw = {
       transform: itemTransform(spec.item),
       finalModulate,
       usesLinearColors: spec.linear,
       lights: this.lights?.bits,
+      instanceUniformsLocation: this.instanceUniforms.location,
     };
   }
 
@@ -307,6 +311,7 @@ class SceneDraws {
   }
 
   dispose() {
+    this.instanceUniforms.free();
     this.lights?.dispose();
     for (const binding of this.bindings) binding.dispose();
     this.texture.dispose();
@@ -314,6 +319,16 @@ class SceneDraws {
     this.maps?.specular.dispose();
     for (const material of this.materials) material.dispose();
   }
+}
+
+/** The instance uniforms of the scene's item, a node of `item`'s material, with `values` as text. */
+function instanceUniformsOf(item, values = {}) {
+  const instance = new InstanceUniforms();
+  for (const [name, text] of Object.entries(values)) instance.set(name, textToVariant(text));
+  instance.materialsStart();
+  instance.materialsAppend([...item.parameters.values()].map(({ declaration }) => declaration));
+  instance.materialsFinish();
+  return instance;
 }
 
 /** The quad batch of the scene's rects. */

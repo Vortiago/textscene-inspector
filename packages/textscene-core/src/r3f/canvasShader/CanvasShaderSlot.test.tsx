@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
+import { CanvasInstanceValuesProvider } from '../instanceUniforms/canvasInstanceValues';
+import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
 
 const nodesHandler = vi.hoisted(() => ({ state: 'ready' as 'ready' | 'loading' }));
 vi.mock('../canvasRenderer/canvasNodesHandler', () => ({ useNodesHandler: () => nodesHandler.state }));
@@ -100,5 +102,40 @@ describe('CanvasShaderSlot', () => {
     await settle();
 
     expect(renderer.scene.children[0]!.instance).toBe(first);
+  });
+
+  describe('instance uniforms', () => {
+    const TINTED =
+      'shader_type canvas_item;\ninstance uniform float strength = 1.0;\nvoid fragment() { COLOR = vec4(strength); }\n';
+
+    /** The word `instance_uniforms_ofs` of the slot's first record, word 27, the fourth of attrib_G. */
+    function instanceUniformsWord(renderer: Awaited<ReturnType<typeof renderSlot>>): number {
+      let word = Number.NaN;
+      renderer.scene.instance.traverse((object) => {
+        const words = (object as THREE.Mesh).geometry?.getAttribute('attrib_G') as
+          THREE.InterleavedBufferAttribute | undefined;
+        if (words) word = words.getW(0);
+      });
+      return word;
+    }
+
+    it("writes the item's slots of the global buffer in its record, holding the item's value", async () => {
+      const renderer = await ReactThreeTestRenderer.create(
+        <CanvasInstanceValuesProvider value={{ strength: '0.25' }}>
+          {slotOf(shaderOf(TINTED))}
+        </CanvasInstanceValuesProvider>
+      );
+      await settle();
+      const location = instanceUniformsWord(renderer);
+
+      expect(new Float32Array(globalShaderUniforms().words.buffer, location * 16, 1)[0]).toBe(0.25);
+    });
+
+    it('writes no slots for a shader with no instance uniforms', async () => {
+      const renderer = await renderSlot(COMPILED);
+      await settle();
+
+      expect(instanceUniformsWord(renderer)).toBe(0xffffffff);
+    });
   });
 });
