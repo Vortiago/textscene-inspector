@@ -1901,7 +1901,7 @@ async function renderInto(
     : null;
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
-  const canvas2DSize = canvas2DSizeOf(sourceIni, { onHostGpu, ...askedSize });
+  const canvas2DSize = onHostGpu ? timedCanvas2DSize(askedSize) : projectViewportSizeFromIni(sourceIni);
   const layout2DSize = projectViewportSizeFromIni(sourceIni);
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
@@ -2043,13 +2043,9 @@ export function frameSizeOf({ width, height }) {
   return { width: width ?? DEFAULT_WIDTH, height: height ?? DEFAULT_HEIGHT };
 }
 
-/** A timed 2D render draws the previewer's 2D canvas, or the asked size, so both sides time one rect. */
-export function canvas2DSizeOf(sourceIni, { onHostGpu, width, height }) {
-  if (!onHostGpu) return projectViewportSizeFromIni(sourceIni);
-  return {
-    width: width ?? CANVAS_2D_CANVAS.width,
-    height: height ?? CANVAS_2D_CANVAS.height,
-  };
+/** A timed 2D render draws the previewer's 2D canvas on each axis not asked, so both sides time one rect. */
+export function timedCanvas2DSize({ width, height }) {
+  return { width: width ?? CANVAS_2D_CANVAS.width, height: height ?? CANVAS_2D_CANVAS.height };
 }
 
 /** Null when the root-window arm can draw the timed rect: only a SubViewport takes `size_2d_override`. */
@@ -2058,7 +2054,8 @@ export function rootWindowTimedSizeMessage(canvas2DSize, layout2DSize) {
   return (
     `--gpu-time cannot time --mode ${ROOT_WINDOW_MODE} at ${canvas2DSize.width} x ${canvas2DSize.height}: ` +
     'the root window lays the scene out against its own size, not the project viewport of ' +
-    `${layout2DSize.width} x ${layout2DSize.height}. Time --mode 2d.`
+    `${layout2DSize.width} x ${layout2DSize.height}. Pass --width ${layout2DSize.width} ` +
+    `--height ${layout2DSize.height}, or time --mode 2d.`
   );
 }
 

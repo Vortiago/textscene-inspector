@@ -32,7 +32,8 @@ import {
   FRAME_MARGIN,
   godotSpawnPlan,
   gpuTimeSizeMessage,
-  canvas2DSizeOf,
+  timedCanvas2DSize,
+  projectViewportSizeFromIni,
   frameSizeOf,
   gpuTimeFramesAt,
   rootWindowTimedSizeMessage,
@@ -1284,41 +1285,37 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     expect(gpuTimeSizeMessage([1073, 1830], { width: 1073, height: 1830 })).toBeNull();
   });
 
-  describe('the rect a 2D arm draws', () => {
+  it("draws a reference 2D arm at the project's viewport size", () => {
     const ini = '[display]\nwindow/size/viewport_width=640\nwindow/size/viewport_height=480';
+    expect(projectViewportSizeFromIni(ini)).toEqual({ width: 640, height: 480 });
+  });
 
+  describe('the rect a timed 2D arm draws', () => {
     it("is the previewer's 2D canvas for a timed render, so both times cover the same pixels", () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: null, height: null })).toEqual({
+      expect(timedCanvas2DSize({ width: null, height: null })).toEqual({
         width: 1275,
         height: 856,
       });
     });
 
     it('is the asked size for a timed render given --width and --height', () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 1719, height: 1263 })).toEqual({
+      expect(timedCanvas2DSize({ width: 1719, height: 1263 })).toEqual({
         width: 1719,
         height: 1263,
       });
     });
 
     it('takes each asked axis alone, the other from the 2D canvas (edge case)', () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 1719, height: null })).toEqual({
+      expect(timedCanvas2DSize({ width: 1719, height: null })).toEqual({
         width: 1719,
         height: 856,
       });
     });
 
     it('keeps an asked size that equals the 3D default (edge case)', () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: true, width: 955, height: 756 })).toEqual({
+      expect(timedCanvas2DSize({ width: 955, height: 756 })).toEqual({
         width: 955,
         height: 756,
-      });
-    });
-
-    it('is the project viewport for a reference', () => {
-      expect(canvas2DSizeOf(ini, { onHostGpu: false, width: 1719, height: 1263 })).toEqual({
-        width: 640,
-        height: 480,
       });
     });
   });
@@ -1335,7 +1332,7 @@ describe('--gpu-time measures Godot on the host GPU', () => {
   it('refuses to time the root-window arm at a size other than the project viewport (error case)', () => {
     expect(rootWindowTimedSizeMessage({ width: 1275, height: 856 }, { width: 1152, height: 648 })).toBe(
       '--gpu-time cannot time --mode 2d-root at 1275 x 856: the root window lays the scene out against ' +
-        'its own size, not the project viewport of 1152 x 648. Time --mode 2d.'
+        'its own size, not the project viewport of 1152 x 648. Pass --width 1152 --height 648, or time --mode 2d.'
     );
   });
 
@@ -1353,6 +1350,11 @@ describe('--gpu-time measures Godot on the host GPU', () => {
 
   it('refuses a frame count of zero (error case)', () => {
     expect(() => gpuTimeFramesAt(['--gpu-time', '0'], 0)).toThrow(/--gpu-time/);
+  });
+
+  it('checks a 3D recording against the asked window, whatever the 2D canvas is (edge case)', () => {
+    const sizes = { width: 640, height: 480, canvas2DSize: { width: 1275, height: 856 } };
+    expect(timedSize('3d', sizes)).toEqual({ width: 640, height: 480 });
   });
 
   it('checks a 2D recording against the rect the 2D arm drew', () => {

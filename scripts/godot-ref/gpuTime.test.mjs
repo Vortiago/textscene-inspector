@@ -106,6 +106,12 @@ describe('spreadLine', () => {
       '  frame: median 1.23 ms (10th 1.00, 90th 2.50)'
     );
   });
+
+  it('prints a time under half a hundredth as zero (edge case)', () => {
+    expect(spreadLine('frame', { medianMs: 0.004, lowMs: 0, highMs: 0.004 })).toBe(
+      '  frame: median 0.00 ms (10th 0.00, 90th 0.00)'
+    );
+  });
 });
 
 describe('formatGpuTime', () => {

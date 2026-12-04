@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { gpuTimeFramesAt, oneOf, parseCall, parseSet, probePixels, vec3 } from './run.mjs';
@@ -103,6 +102,11 @@ export function parseArgs(argv) {
   if (args.lookAt && !args.camera) throw new Error('--look-at needs --camera');
   // `ref:godot --2d --scene-camera` keeps the scene's Camera2D, which the previewer never looks through.
   if (args.canvas2D && args.sceneCamera) throw new Error('--scene-camera needs a 3D capture, not --2d');
+  if (args.gpuTimeFrames > 0 && (args.probes.length > 0 || args.out)) {
+    throw new Error(
+      '--gpu-time cannot take --probe or --out: the picture comes from the host GPU, not lavapipe.'
+    );
+  }
   return args;
 }
 
@@ -125,15 +129,19 @@ export function captureOursIn(browser, baseUrl, capture) {
   return withSettledScene(browser, baseUrl, capture, (_page, buffer) => buffer);
 }
 
-/** The capture and a `textscene.profile()` recording of `frames` frames after it, with the GPU timed. */
+/** A `textscene.profile()` recording of `frames` frames after the capture settles, with the GPU timed. */
 export function timeOursIn(browser, baseUrl, capture, frames) {
-  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page, buffer) => {
-    const [recording] = await page.evaluate(
-      (count) => globalThis.textscene.profile({ frames: count }),
-      frames
-    );
-    return { buffer, recording };
-  });
+  return withSettledScene(browser, baseUrl, { ...capture, showPerformance: true }, async (page) =>
+    onlyRecording(await page.evaluate((count) => globalThis.textscene.profile({ frames: count }), frames))
+  );
+}
+
+/** `profile()` returns a recording for each timed canvas, and only one is the capture's. */
+export function onlyRecording(recordings) {
+  if (recordings.length !== 1) {
+    throw new Error(`expected one timed canvas on the page, got ${recordings.length}`);
+  }
+  return recordings[0];
 }
 
 /** Opens and settles the capture in a context of its own, and hands `read` the page and its picture. */
@@ -223,7 +231,9 @@ async function main() {
     args = parseArgs(process.argv.slice(2));
   } catch (error) {
     console.error(error.message);
-    console.error('Usage: pnpm ref:ours <fixture.tscn> [--out file.png]');
+    console.error(
+      'Usage: pnpm ref:ours <fixture.tscn> [--out file.png]   (a fixture of fixtures.ts: pnpm generate:fixtures)'
+    );
     console.error(
       '       [--probe x,y] [--patch n] [--frame] [--2d] [--collisions] [--camera x,y,z] [--look-at x,y,z]'
     );
@@ -233,10 +243,15 @@ async function main() {
     process.exit(2);
   }
 
-  const { buffer, recording } =
-    args.gpuTimeFrames > 0
-      ? await withHostGpuSession((browser, baseUrl) => timeOursIn(browser, baseUrl, args, args.gpuTimeFrames))
-      : { buffer: await captureOurs(args), recording: null };
+  if (args.gpuTimeFrames > 0) {
+    const recording = await withHostGpuSession((browser, baseUrl) =>
+      timeOursIn(browser, baseUrl, args, args.gpuTimeFrames)
+    );
+    console.log(formatOursGpuTime(recording));
+    return;
+  }
+
+  const buffer = await captureOurs(args);
 
   if (args.out) {
     const out = resolve(args.out);
@@ -248,7 +263,6 @@ async function main() {
   for (const { x, y, rgb } of probePixels(buffer, args.probes, { patch: args.patch })) {
     console.log(`  probe ${x},${y} → rgb(${rgb.join(', ')})`);
   }
-  if (recording) console.log(formatOursGpuTime(recording));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(import.meta.filename)) {
