@@ -31,6 +31,7 @@ export class InstanceUniforms {
 
   /** The first slot of the instance, which a draw writes as `instance_uniforms_ofs`, or -1 with none. */
   get location(): number {
+    this.storage.updateDirty();
     return this.ownLocation;
   }
 

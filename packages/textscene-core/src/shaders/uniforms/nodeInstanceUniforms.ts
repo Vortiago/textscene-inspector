@@ -1,6 +1,10 @@
 import type { UniformNode } from '../language/shaderTree.js';
 import { parameterVariants } from './materialParameters.js';
-import type { GlobalShaderUniforms } from './globalShaderUniforms.js';
+import {
+  globalShaderUniforms,
+  type GlobalShaderUniforms,
+  type InstanceUpdate,
+} from './globalShaderUniforms.js';
 import { InstanceUniforms } from './instanceUniforms.js';
 import type { Variant } from '../../godot/variant/value/variant.js';
 
@@ -11,14 +15,14 @@ interface DrawnMaterial {
 }
 
 /** One node's instance uniforms over the materials its surfaces draw. */
-export class NodeInstanceUniforms {
+export class NodeInstanceUniforms implements InstanceUpdate {
   readonly uniforms: InstanceUniforms;
   /** Written only by `addMaterial` and its remover: an entry per add, so each surface holds its own. */
   private readonly materials = new Set<DrawnMaterial>();
   /** Written only by `setValues`: the node's values, without a NIL, which resets a name to its default. */
   private values: ReadonlyMap<string, Variant> = new Map();
 
-  constructor(storage?: GlobalShaderUniforms) {
+  constructor(private readonly storage: GlobalShaderUniforms = globalShaderUniforms()) {
     this.uniforms = new InstanceUniforms(storage);
   }
 
@@ -27,22 +31,27 @@ export class NodeInstanceUniforms {
     const values = Object.entries(parameterVariants(texts) as Record<string, Variant>);
     // A node's NIL resets the uniform to its default (`visual_instance_3d.cpp:397-400`).
     this.values = new Map(values.filter(([, value]) => value.type !== 'NIL'));
-    this.refresh();
+    this.storage.queueUpdate(this);
   }
 
   /** Adds the uniforms of the material of `surface`, until the returned function removes them. */
   addMaterial(declarations: readonly UniformNode[], surface = 0): () => void {
     const material = { declarations, surface };
     this.materials.add(material);
-    this.refresh();
+    this.storage.queueUpdate(this);
     return () => {
       this.materials.delete(material);
-      this.refresh();
+      this.storage.queueUpdate(this);
     };
   }
 
+  free(): void {
+    this.storage.dequeue(this);
+    this.uniforms.free();
+  }
+
   /** Rebuilt whole, as Godot loads a node with every material at once (`renderer_scene_cull.cpp:4062`). */
-  private refresh(): void {
+  update(): void {
     this.uniforms.clear();
     for (const [name, value] of this.values) this.uniforms.set(name, value);
     this.uniforms.materialsStart();

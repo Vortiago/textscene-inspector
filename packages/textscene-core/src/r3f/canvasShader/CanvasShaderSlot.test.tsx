@@ -1,4 +1,4 @@
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -7,6 +7,7 @@ import type { ShaderText } from '../../resources/materials/shadermaterial/types'
 import { CanvasShaderSlot } from './CanvasShaderSlot';
 import { CanvasInstanceValuesProvider } from '../instanceUniforms/canvasInstanceValues';
 import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
+import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
 
 const nodesHandler = vi.hoisted(() => ({ state: 'ready' as 'ready' | 'loading' }));
 vi.mock('../canvasRenderer/canvasNodesHandler', () => ({ useNodesHandler: () => nodesHandler.state }));
@@ -119,21 +120,30 @@ describe('CanvasShaderSlot', () => {
       return word;
     }
 
-    it("writes the item's slots of the global buffer in its record, holding the item's value", async () => {
+    /** Renders `slot` in a canvas and runs the record writes the canvas runs before it draws. */
+    async function drawnSlot(slot: ReactNode) {
+      const steps = createCanvasFrameSteps();
       const renderer = await ReactThreeTestRenderer.create(
+        <CanvasFrameStepsProvider steps={steps}>{slot}</CanvasFrameStepsProvider>
+      );
+      await settle();
+      for (const write of steps.recordWriters) write();
+      return renderer;
+    }
+
+    it("writes the item's slots of the global buffer in its record, holding the item's value", async () => {
+      const renderer = await drawnSlot(
         <CanvasInstanceValuesProvider value={{ strength: '0.25' }}>
           {slotOf(shaderOf(TINTED))}
         </CanvasInstanceValuesProvider>
       );
-      await settle();
       const location = instanceUniformsWord(renderer);
 
       expect(new Float32Array(globalShaderUniforms().words.buffer, location * 16, 1)[0]).toBe(0.25);
     });
 
     it('writes no slots for a shader with no instance uniforms', async () => {
-      const renderer = await renderSlot(COMPILED);
-      await settle();
+      const renderer = await drawnSlot(slotOf(shaderOf(COMPILED)));
 
       expect(instanceUniformsWord(renderer)).toBe(0xffffffff);
     });

@@ -245,14 +245,19 @@ export function canvasShaderDraw(
   let lightsLighting: ItemLighting | null = null;
   // Written by `setInstanceUniforms`, and read by each record write.
   let instanceUniforms: InstanceUniforms | null = null;
-  // Written by `writeColors`: a moved location writes the records again.
+  // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
   let instanceUniformsLocation = -1;
   const writeColors = () => {
-    instanceUniformsLocation = instanceUniforms?.location ?? -1;
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
     const itemDraw = { transform, finalModulate, usesLinearColors, lights, instanceUniformsLocation };
     for (const batch of batches) batch.writeColors(itemDraw);
+  };
+  const writeInstanceUniformsLocation = () => {
+    const location = instanceUniforms?.location ?? -1;
+    if (location === instanceUniformsLocation) return;
+    instanceUniformsLocation = location;
+    writeColors();
   };
   const writeLights = () => {
     const frame = lighting && nextCanvasLightsOf(gl, object, lighting.rows, lighting.layer);
@@ -297,11 +302,10 @@ export function canvasShaderDraw(
     },
     setInstanceUniforms: (uniforms) => {
       instanceUniforms = uniforms;
-      writeColors();
     },
     writeRecords: () => {
       writeLights();
-      if ((instanceUniforms?.location ?? -1) !== instanceUniformsLocation) writeColors();
+      writeInstanceUniformsLocation();
       refreshWorld(object);
       canvasTransformInto(world, object);
       for (const batch of batches) batch.writeWorld(world);

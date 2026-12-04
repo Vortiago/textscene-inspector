@@ -7,6 +7,11 @@ const DIRTY_REGION_SLOTS = ROW_TEXELS;
 
 const REGION_WORDS = DIRTY_REGION_SLOTS * TEXEL_WORDS;
 
+/** An instance whose materials changed, which allocates and writes its slots when updated. */
+export interface InstanceUpdate {
+  update(): void;
+}
+
 /** `ShaderLanguage::MAX_INSTANCE_UNIFORM_INDICES` (`shader_language.h:348`): the slots of one instance. */
 export const MAX_INSTANCE_UNIFORM_INDICES = 16;
 
@@ -21,6 +26,8 @@ export class GlobalShaderUniforms {
   private readonly dirtyRegions = new Set<number>();
   /** Set when a renderer no longer holds the texture, so the next upload writes every region. */
   private isUploadWhole = true;
+  /** `_item_update_list`: written by `queueUpdate` and `dequeue`, emptied by `updateDirty`. */
+  private readonly updateList = new Set<InstanceUpdate>();
 
   constructor(readonly bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
     // Whole rows: a size such as gl_compatibility's 16 slots fills part of the last row only.
@@ -69,8 +76,26 @@ export class GlobalShaderUniforms {
       this.dirtyRegions.add(region);
   }
 
+  /** `_item_queue_update`: an instance already queued keeps its place. */
+  queueUpdate(instance: InstanceUpdate): void {
+    this.updateList.add(instance);
+  }
+
+  dequeue(instance: InstanceUpdate): void {
+    this.updateList.delete(instance);
+  }
+
+  /** `update_dirty_items`, newest first as `SelfList::add` prepends (`self_list.h:45`). */
+  updateDirty(): void {
+    if (this.updateList.size === 0) return;
+    const newestFirst = [...this.updateList].reverse();
+    this.updateList.clear();
+    for (const instance of newestFirst) instance.update();
+  }
+
   /** `_update_global_shader_uniforms`: the texture with the dirty regions to upload. */
   uploaded(): THREE.DataTexture {
+    this.updateDirty();
     if (this.dirtyRegions.size === 0 && !this.isUploadWhole) return this.texture;
     const regions = 1 + Math.floor(this.bufferSize / DIRTY_REGION_SLOTS);
     // A quarter of the regions dirty uploads the whole buffer (`material_storage.cpp:1925`).

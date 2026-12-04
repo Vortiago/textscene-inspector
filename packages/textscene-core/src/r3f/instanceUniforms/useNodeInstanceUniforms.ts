@@ -15,6 +15,6 @@ export function useNodeInstanceUniforms(values: Readonly<Record<string, string>>
     node.setValues(values);
     invalidate();
   }, [node, values, invalidate]);
-  useEffect(() => () => node.uniforms.free(), [node]);
+  useEffect(() => () => node.free(), [node]);
   return node;
 }

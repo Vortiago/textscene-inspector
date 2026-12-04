@@ -56,4 +56,25 @@ describe('NodeInstanceUniforms', () => {
 
     expect(node.uniforms.location).toBe(-1);
   });
+
+  it('gives the slots to the node queued last when only one fits (self_list.h:45)', () => {
+    const storage = new GlobalShaderUniforms(16);
+    const first = new NodeInstanceUniforms(storage);
+    const last = new NodeInstanceUniforms(storage);
+    first.addMaterial(uniformsOf('instance uniform float speed;'));
+    last.addMaterial(uniformsOf('instance uniform float speed;'));
+
+    expect([first.uniforms.location, last.uniforms.location]).toEqual([-1, 0]);
+  });
+
+  it('leaves a freed node out of the next update', () => {
+    const storage = new GlobalShaderUniforms(16);
+    const freed = new NodeInstanceUniforms(storage);
+    const kept = new NodeInstanceUniforms(storage);
+    kept.addMaterial(uniformsOf('instance uniform float speed;'));
+    freed.addMaterial(uniformsOf('instance uniform float speed;'));
+    freed.free();
+
+    expect([freed.uniforms.location, kept.uniforms.location]).toEqual([-1, 0]);
+  });
 });
