@@ -20,6 +20,12 @@ describe('lowered particles templates', () => {
     );
   });
 
+  it('refuse every call after the one the host names, so a loop that emits until refused ends', () => {
+    expect(templateText(PARTICLES_EMISSION_TEMPLATE)).toContain(
+      'return emission_calls++ <= params.emission_wanted;'
+    );
+  });
+
   it("read Godot's defines for the file each lowers", () => {
     expect(godotTemplateOf(PARTICLES_STEP_TEMPLATE)).toBe('particles.glsl');
   });

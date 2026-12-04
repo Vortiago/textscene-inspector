@@ -83,7 +83,7 @@ ${EMIT_SUBPARTICLE_HEAD}`,
   INDEX_BY_COUNT,
 ]);
 
-/** The step again, its element holding the emission that `params.emission_wanted` names. */
+/** The step again, holding the emission `params.emission_wanted` names and refusing each later call. */
 const PARTICLES_EMISSION_CAPTURE = lowered('particles.glsl', [
   [PUSH_END, '	bool trail_pass;\n	uint emission_wanted;\n}\nparams;\n'],
   [
@@ -104,8 +104,7 @@ ${EMIT_SUBPARTICLE_HEAD}`,
 		emission.custom = p_custom;
 		emission.flags = p_flags;
 	}
-	emission_calls++;
-	return true;
+	return emission_calls++ <= params.emission_wanted;
 }
 `,
   ],
