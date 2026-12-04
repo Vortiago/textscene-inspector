@@ -1,8 +1,13 @@
 import type { Transform3D } from '../../godot/math/transform3d';
-import { PARTICLE_FLAG_ACTIVE, PARTICLE_FRAME_SHIFT } from '../../godot/rendering/particleFlags';
+import {
+  PARTICLE_FLAG_ACTIVE,
+  PARTICLE_FLAG_TRAILED,
+  PARTICLE_FRAME_SHIFT,
+} from '../../godot/rendering/particleFlags';
 import { DEFAULT_PREVIEW_SEED } from '../../nodes/shared/cpuparticles/process';
 import type { GpuEmitter } from '../../nodes/shared/gpuparticles/emitter';
 import type { FrameParams } from '../../nodes/shared/gpuparticles/frames';
+import type { Float3 } from '../../nodes/shared/gpuparticles/float3';
 import type { GpuParticle } from '../../nodes/shared/gpuparticles/particle';
 import type { ParticleFrame } from '../../shaders/particles/particleProcess';
 import type { ParticleLayout } from '../../shaders/particles/transpileParticles';
@@ -42,7 +47,7 @@ function storedTransform({ basis_x: x, basis_y: y, basis_z: z, origin }: Transfo
   return [x.x, y.x, z.x, 0, x.y, y.y, z.y, 0, x.z, y.z, z.z, 0, origin.x, origin.y, origin.z, 1];
 }
 
-/** Each particle of `words`, the buffer `particles.data` holds. */
+/** Each element of `words`, the buffer `particles.data` holds. */
 export function particlesOfWords(words: Uint32Array, { stride, offsets }: ParticleLayout): GpuParticle[] {
   const floats = new Float32Array(words.buffer, words.byteOffset, words.length);
   const at = (member: string) => {
@@ -53,18 +58,25 @@ export function particlesOfWords(words: Uint32Array, { stride, offsets }: Partic
   const [xform, velocity, flags, color, custom] = ['xform', 'velocity', 'flags', 'color', 'custom'].map(at);
   return Array.from({ length: Math.floor(words.length / stride) }, (_, index) => {
     const start = index * stride;
-    const lanes = (offset: number, count: number) =>
-      Array.from(floats.subarray(start + offset, start + offset + count));
-    const column = (lane: number) => lanes(xform! + lane * 4, 3) as [number, number, number];
+    const float3 = (offset: number): Float3 => {
+      const at = start + offset;
+      return [floats[at]!, floats[at + 1]!, floats[at + 2]!];
+    };
+    const float4 = (offset: number): [number, number, number, number] => {
+      const at = start + offset;
+      return [floats[at]!, floats[at + 1]!, floats[at + 2]!, floats[at + 3]!];
+    };
+    const column = (lane: number) => float3(xform! + lane * 4);
     const flagWord = words[start + flags!]!;
     return {
       active: (flagWord & PARTICLE_FLAG_ACTIVE) !== 0,
+      isTrailed: (flagWord & PARTICLE_FLAG_TRAILED) !== 0,
       cycle: flagWord >>> PARTICLE_FRAME_SHIFT,
       columns: [column(0), column(1), column(2)],
       origin: column(3),
-      velocity: lanes(velocity!, 3) as [number, number, number],
-      color: lanes(color!, 4) as [number, number, number, number],
-      custom: lanes(custom!, 4) as [number, number, number, number],
+      velocity: float3(velocity!),
+      color: float4(color!),
+      custom: float4(custom!),
     };
   });
 }

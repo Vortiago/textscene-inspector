@@ -238,7 +238,7 @@ const rotatedHueRows = hueRowsBuffer();
  * the angle, then applied with `Basis::xform_inv`, the transpose, in `real_t` float. It runs at
  * angle 0 too, where the basis is not quite the identity: every particle takes a slight tint.
  */
-export function rotateHueInto(out: Rgba, color: Rgba, angle: number): Rgba {
+function rotateHueInto(out: Rgba, color: Rgba, angle: number): Rgba {
   const rows = angle === 0 ? UNROTATED_HUE_ROWS : writeHueRows(rotatedHueRows, angle);
   const { r, g, b } = color;
   // `xform_inv` reads down a column of the rows, not across one.

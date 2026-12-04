@@ -1,7 +1,12 @@
 import { basisFromQuaternion, basisGetQuaternion, type BasisComponents } from '../../math/basis.js';
 import { htmlColor, namedColor } from '../../math/color.js';
 import { storedReal as f } from '../../math/real.js';
-import { basisOfTransform3D, transform3DOf, type Transform3D } from '../../math/transform3d.js';
+import {
+  basisOfTransform3D,
+  transform3DFromTransform2D,
+  transform3DOf,
+  type Transform3D,
+} from '../../math/transform3d.js';
 import { EMPTY_NODE_PATH, nodePathParts } from '../../string/nodePathParts.js';
 import { stringToInt64 } from '../../string/string.js';
 import { stringToFloat } from '../../string/strtod.js';
@@ -196,15 +201,8 @@ function transform3DFrom(value: Variant): Transform3D | undefined {
   switch (value.type) {
     case 'TRANSFORM3D':
       return value.value;
-    case 'TRANSFORM2D': {
-      const { a, b, c, d, tx, ty } = value.value;
-      return {
-        basis_x: { x: a, y: c, z: 0 },
-        basis_y: { x: b, y: d, z: 0 },
-        basis_z: { x: 0, y: 0, z: 1 },
-        origin: { x: tx, y: ty, z: 0 },
-      };
-    }
+    case 'TRANSFORM2D':
+      return transform3DFromTransform2D(value.value);
     case 'BASIS':
     case 'QUATERNION':
       return transform3DOf(basisFrom(value)!, { x: 0, y: 0, z: 0 });

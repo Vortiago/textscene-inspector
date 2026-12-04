@@ -49,7 +49,7 @@ describe('the 2D chapters', () => {
       prefix: /^(button|check|tab|item|graph|color|progress|split|spin|scroll|control)/,
     },
     { scenes: LIGHTING_2D_SCENES, prefix: /^(pointlight2d|directionallight2d|lightoccluder2d)/ },
-    { scenes: PARTICLES_2D_SCENES, prefix: /^cpuparticles2d/ },
+    { scenes: PARTICLES_2D_SCENES, prefix: /^(cpuparticles2d|gpuparticles2d)/ },
   ];
 
   it('names every golden once, so a split or a merge cannot drop or double a scene', () => {

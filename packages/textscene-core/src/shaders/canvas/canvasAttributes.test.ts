@@ -102,6 +102,22 @@ describe('attributesGeometry', () => {
     ).toEqual(['Uint32Array', 'Float32Array']);
   });
 
+  it('writes the bones and weights a surface carries, as a particle trail binds its rows', () => {
+    const skin = {
+      bones: new Uint32Array([0, 1, 0, 0, 1, 2, 0, 0, 2, 2, 0, 0]),
+      weights: new Float32Array([1, 0, 0, 0, 0.5, 0.5, 0, 0, 1, 0, 0, 0]),
+    };
+    const geometry = attributesGeometry(
+      { ...triangleArrayCommand([0, 1, 2], SQUARE.slice(0, 3), [], []), skin },
+      PLAIN_DRAW
+    );
+
+    expect([arrayOf(geometry, 'bone_attrib'), arrayOf(geometry, 'weight_attrib')]).toEqual([
+      [...skin.bones],
+      [...skin.weights],
+    ]);
+  });
+
   it('cuts a strip into its triangles, every second one turned', () => {
     const geometry = attributesGeometry(
       { primitive: 'triangle_strip', points: SQUARE, colors: [], uvs: [] },

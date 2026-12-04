@@ -22,6 +22,19 @@ export interface FlipbookCell {
   vOffset: number;
 }
 
+/** The z of `INSTANCE_CUSTOM`, which picks the flipbook cell (`canvas_item_material.cpp:127`). */
+export const FLIPBOOK_CUSTOM_Z = 2;
+
+/** A vertex position in Godot's y-down space, shrunk to `cell`. */
+export function cellPosition(cell: FlipbookCell, x: number, y: number): [number, number] {
+  return [x / cell.hFrames, y / cell.vFrames];
+}
+
+/** A UV in three's V-up space, windowed to `cell`, which Godot windows in its V-down space. */
+export function cellUv(cell: FlipbookCell, u: number, v: number): [number, number] {
+  return [u / cell.hFrames + cell.uOffset, 1 - ((1 - v) / cell.vFrames + cell.vOffset)];
+}
+
 /** What an item with no flipbook shows: the whole texture at its own size. */
 const WHOLE_TEXTURE: FlipbookCell = { hFrames: 1, vFrames: 1, uOffset: 0, vOffset: 0 };
 

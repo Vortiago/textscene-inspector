@@ -1,3 +1,4 @@
+import { loweredTemplateText } from './loweredTemplates.js';
 import { TEMPLATE_FILES } from './templateFiles.generated.js';
 
 /** Godot's text and the text that replaces it, which must draw the same pixels. */
@@ -63,5 +64,6 @@ const EDITED_FILES: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(EDITS).map(([path, edits]) => [path, editedText(path, TEMPLATE_FILES[path]!, edits)])
 );
 
-/** The template at `path` as the translator reads it, or undefined when Godot has none. */
-export const templateText = (path: string): string | undefined => EDITED_FILES[path] ?? TEMPLATE_FILES[path];
+/** The template at `path` as the translator reads it, or undefined when Godot has none and none lowers it. */
+export const templateText = (path: string): string | undefined =>
+  EDITED_FILES[path] ?? TEMPLATE_FILES[path] ?? loweredTemplateText(path);

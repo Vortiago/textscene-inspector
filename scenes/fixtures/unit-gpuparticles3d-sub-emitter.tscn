@@ -1,0 +1,104 @@
+; The variables: a sub-emitter fed at a constant rate, and one fed three times as each parent particle
+; ends. One parent particle feeds the first, since Godot orders the emissions of one step differently
+; from run to run. `sceneSubEmitters.test.ts` and `particleEmissions.test.ts` check the emissions.
+; No other golden feeds a GPUParticles3D sub-emitter.
+[gd_scene format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="Parent_1"]
+direction = Vector3(1, 0, 0)
+spread = 0.0
+initial_velocity_min = 1.0
+initial_velocity_max = 1.0
+gravity = Vector3(0, 0, 0)
+sub_emitter_mode = 1
+sub_emitter_frequency = 30.0
+
+[sub_resource type="ParticleProcessMaterial" id="Sub_1"]
+spread = 180.0
+initial_velocity_min = 0.3
+initial_velocity_max = 0.6
+gravity = Vector3(0, 0, 0)
+color = Color(0.3, 0.6, 1, 1)
+
+[sub_resource type="ParticleProcessMaterial" id="EndParent_1"]
+direction = Vector3(1, 0, 0)
+spread = 90.0
+initial_velocity_min = 1.0
+initial_velocity_max = 1.0
+gravity = Vector3(0, 0, 0)
+sub_emitter_mode = 2
+sub_emitter_amount_at_end = 3
+
+[sub_resource type="ParticleProcessMaterial" id="EndSub_1"]
+spread = 180.0
+initial_velocity_min = 0.3
+initial_velocity_max = 0.6
+gravity = Vector3(0, 0, 0)
+color = Color(0.4, 1, 0.4, 1)
+
+[sub_resource type="SphereMesh" id="Big_1"]
+radius = 0.12
+height = 0.24
+
+[sub_resource type="SphereMesh" id="Small_1"]
+radius = 0.04
+height = 0.08
+
+[sub_resource type="StandardMaterial3D" id="Red_1"]
+shading_mode = 0
+albedo_color = Color(1, 0.3, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="Blue_1"]
+shading_mode = 0
+vertex_color_use_as_albedo = true
+
+[node name="Root" type="Node3D"]
+
+[node name="Parent" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, 1, 0)
+amount = 1
+lifetime = 3.0
+preprocess = 2.0
+use_fixed_seed = true
+seed = 3
+sub_emitter = NodePath("../Sub")
+process_material = SubResource("Parent_1")
+draw_pass_1 = SubResource("Big_1")
+material_override = SubResource("Red_1")
+
+[node name="Sub" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+amount = 200
+lifetime = 1.5
+preprocess = 1.0
+use_fixed_seed = true
+seed = 7
+process_material = SubResource("Sub_1")
+draw_pass_1 = SubResource("Small_1")
+material_override = SubResource("Blue_1")
+
+[node name="EndParent" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+amount = 25
+lifetime = 0.7
+preprocess = 1.2
+use_fixed_seed = true
+seed = 5
+sub_emitter = NodePath("../EndSub")
+process_material = SubResource("EndParent_1")
+draw_pass_1 = SubResource("Big_1")
+material_override = SubResource("Red_1")
+
+[node name="EndSub" type="GPUParticles3D" parent="."]
+amount = 120
+lifetime = 0.8
+preprocess = 0.4
+use_fixed_seed = true
+seed = 9
+process_material = SubResource("EndSub_1")
+draw_pass_1 = SubResource("Small_1")
+material_override = SubResource("Blue_1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0, 6)
+current = true

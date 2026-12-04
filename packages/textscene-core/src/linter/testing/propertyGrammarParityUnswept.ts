@@ -14,7 +14,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   '2d/navigationagent2d',
   '2d/navigationlink2d',
   '2d/navigationobstacle2d',
-  '2d/particles/gpuparticles2d',
   '2d/ui/basebutton',
   '2d/ui/hflowcontainer',
   '2d/ui/hseparator',

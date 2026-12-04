@@ -7,7 +7,8 @@ import type * as THREE from 'three';
 import { canvasInstancesGeometry } from '../../../r3f/meshes/canvasMeshInstances';
 import { flipbookCell, type ParticlesFlipbook } from '../../../r3f/particlesFlipbook';
 import { TRANSFORM2D_IDENTITY } from '../../../godot/math/transform2d.js';
-import { particleQuad, poseInstances } from './poseInstances';
+import { poseInstances } from './poseInstances';
+import { particleQuad } from '../../shared/particles2d/particleQuad';
 import type { RenderedParticle } from './simulate';
 
 function particle(overrides: Partial<RenderedParticle> = {}): RenderedParticle {

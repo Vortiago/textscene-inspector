@@ -1,11 +1,6 @@
 import { octahedronEncode, octahedronTangentEncode } from '../math/octahedron.js';
 import { normalizedVector3, vector3Cross } from '../math/vector.js';
-
-const UNORM16_MAX = 65535;
-
-/** `(uint16_t)CLAMP(value * 65535, 0, 65535)`: the cast truncates. */
-const unorm16 = (value: number) =>
-  Math.trunc(Math.min(Math.max(Math.fround(value * UNORM16_MAX), 0), UNORM16_MAX));
+import { UNORM16_MAX, unorm16 } from './unorm16.js';
 
 /** An uncompressed surface's normal and tangent octahedron lanes (`rendering_server.cpp:600-700`). */
 export function encodedNormalTangent(

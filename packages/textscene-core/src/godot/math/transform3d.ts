@@ -2,6 +2,7 @@
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
 import { storedReal as f, storedVector3 } from './real.js';
+import type { Transform2DColumns } from './transform2d.js';
 import {
   basisColumnsAlong,
   basisFromQuaternionScale,
@@ -27,6 +28,16 @@ export interface Transform3D {
   origin: Vector3;
 }
 
+/** A Transform2D in the xy plane (`variant.cpp:1927-1936`). */
+export function transform3DFromTransform2D({ a, b, c, d, tx, ty }: Transform2DColumns): Transform3D {
+  return {
+    basis_x: { x: a, y: c, z: 0 },
+    basis_y: { x: b, y: d, z: 0 },
+    basis_z: { x: 0, y: 0, z: 1 },
+    origin: { x: tx, y: ty, z: 0 },
+  };
+}
+
 /**
  * A fresh `Transform3D()`: the identity rows `Basis` initialises (`core/math/basis.h:41-45`) and a
  * zero origin (`transform_3d.h:44`). Fresh, so a caller may mutate it.
@@ -40,8 +51,7 @@ export function identityTransform3D(): Transform3D {
   };
 }
 
-/** The nine row-major components of the basis. */
-/** The basis of `transform`, row by row. */
+/** The basis of `transform`: its nine components, row by row. */
 export function basisOfTransform3D({ basis_x: x, basis_y: y, basis_z: z }: Transform3D): BasisComponents {
   return [x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z];
 }

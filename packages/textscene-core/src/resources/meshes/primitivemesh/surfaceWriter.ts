@@ -4,6 +4,7 @@
  */
 
 import { storedReal } from '../../../godot/math/real.js';
+import { storedBoneWeight } from '../../../godot/rendering/unorm16.js';
 import type { GodotSurface, SurfaceBones } from '../godotSurface.js';
 
 export type Vec2 = readonly [number, number];
@@ -50,14 +51,16 @@ export class SurfaceWriter {
     if (this.hasUv2) this.uv2s.push(uv2[0], uv2[1]);
   }
 
-  /**
-   * The bones of the vertex just written, Godot's `bone_indices` and `bone_weights` pushed beside
-   * its position. Call it for every vertex or for none.
-   */
+  /** The bones of the vertex just written. Call it for every vertex or for none. */
   bones({ indices, weights }: VertexBones): void {
     // Indexed, not spread, as in `vertex`.
     this.boneIndices.push(indices[0], indices[1], indices[2], indices[3]);
-    this.boneWeights.push(weights[0], weights[1], weights[2], weights[3]);
+    this.boneWeights.push(
+      storedBoneWeight(weights[0]),
+      storedBoneWeight(weights[1]),
+      storedBoneWeight(weights[2]),
+      storedBoneWeight(weights[3])
+    );
   }
 
   /**

@@ -1,0 +1,58 @@
+; The one variable: a height field collider drawn from a tilted box and a sphere under it, which
+; a rigidly colliding emitter rains on. `particlesCollision3d.test.ts` checks the texture size and
+; `useHeightFieldTexture.test.tsx` the redraw. No other golden collides particles with a height
+; field: the other height field scenes hold no emitter.
+[gd_scene load_steps=6 format=3]
+
+[sub_resource type="ParticleProcessMaterial" id="Process_1"]
+emission_shape = 3
+emission_box_extents = Vector3(2, 0.1, 2)
+direction = Vector3(0, -1, 0)
+spread = 5.0
+initial_velocity_min = 0.5
+initial_velocity_max = 1.0
+gravity = Vector3(0, -5, 0)
+collision_mode = 1
+collision_bounce = 0.3
+
+[sub_resource type="SphereMesh" id="Sphere_1"]
+radius = 0.06
+height = 0.12
+
+[sub_resource type="StandardMaterial3D" id="Dot_1"]
+shading_mode = 0
+albedo_color = Color(0.95, 0.35, 0.35, 1)
+
+[sub_resource type="BoxMesh" id="Ground_1"]
+size = Vector3(5, 0.4, 5)
+
+[sub_resource type="SphereMesh" id="Hill_1"]
+radius = 0.9
+height = 1.8
+
+[node name="Root" type="Node3D"]
+
+[node name="Ground" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.985, -0.174, 0, 0.174, 0.985, 0, 0, 0, 1, 0, -0.5, 0)
+mesh = SubResource("Ground_1")
+
+[node name="Hill" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, -0.2, 0.5)
+mesh = SubResource("Hill_1")
+
+[node name="Emitter" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, 0)
+amount = 200
+lifetime = 3.0
+preprocess = 2.2
+use_fixed_seed = true
+seed = 9
+collision_base_size = 0.08
+visibility_aabb = AABB(-4, -5, -4, 8, 8, 8)
+process_material = SubResource("Process_1")
+draw_pass_1 = SubResource("Sphere_1")
+material_override = SubResource("Dot_1")
+
+[node name="Field" type="GPUParticlesCollisionHeightField3D" parent="."]
+size = Vector3(6, 3, 6)
+resolution = 0

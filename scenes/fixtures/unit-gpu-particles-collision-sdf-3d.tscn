@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="CompressedTexture3D" path="res://textures/gpuparticlescollisionsdf3d-baked.exr" id="1_sdf"]
+[ext_resource type="CompressedTexture3D" path="res://textures/gpuparticles3d-sdf.exr" id="1_sdf"]
 
 [node name="Root" type="Node3D"]
 

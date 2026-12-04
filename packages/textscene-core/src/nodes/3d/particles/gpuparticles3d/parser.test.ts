@@ -163,4 +163,16 @@ describe('parseGPUParticles3D', () => {
   it('keeps 0.3 for a trail_lifetime the setter refuses (edge case)', () => {
     expect(parse({ trail_lifetime: '0.005' }).trailLifetime).toBe(0.3);
   });
+  it("keeps the constructor's collision size and no sub-emitter", () => {
+    expect([parse({}).collisionBaseSize, parse({}).subEmitter]).toEqual([Math.fround(0.01), null]);
+  });
+
+  it('reads collision_base_size and the sub_emitter path', () => {
+    const parsed = parse({ collision_base_size: '0.25', sub_emitter: 'NodePath("../Sparks")' });
+    expect([parsed.collisionBaseSize, parsed.subEmitter]).toEqual([0.25, '../Sparks']);
+  });
+
+  it('names no sub-emitter for an empty path, which reaches no node (edge case)', () => {
+    expect(parse({ sub_emitter: 'NodePath("")' }).subEmitter).toBeNull();
+  });
 });

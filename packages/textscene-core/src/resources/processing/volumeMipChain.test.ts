@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { volumeMipChain, type VolumeLevel } from './volumeMipChain';
 
 /** A volume of RGBA8 texels whose red bytes are `reds`, the other channels 0 and alpha 255. */
@@ -42,13 +43,24 @@ describe('volumeMipChain', () => {
     expect(redsOf(level!)).toEqual([60]);
   });
 
+  it('averages half-float bits as the floats they hold, as an HDR import stores them', () => {
+    const halves = (values: number[]) => Uint16Array.from(values, THREE.DataUtils.toHalfFloat);
+    const reds = halves([-0.5, 1.5, 0, 0, 0, 0, 0, 0]);
+    const data = new Uint16Array(32);
+    reds.forEach((red, index) => (data[index * 4] = red));
+
+    const [level] = volumeMipChain({ data, width: 2, height: 2, depth: 2 });
+
+    expect(THREE.DataUtils.fromHalfFloat(level!.data[0]!)).toBe(0.125);
+  });
+
   it('gives a 1 × 1 × 1 volume no levels (edge case)', () => {
     expect(volumeMipChain(volume([7], 1, 1, 1))).toEqual([]);
   });
 
   it('refuses texels that do not fill the volume (error case)', () => {
     expect(() => volumeMipChain({ data: new Uint8Array(4), width: 2, height: 1, depth: 1 })).toThrow(
-      'expected 8 bytes for a 2 × 1 × 1 RGBA8 volume, got 4'
+      'expected 8 channels for a 2 × 1 × 1 RGBA volume, got 4'
     );
   });
 });

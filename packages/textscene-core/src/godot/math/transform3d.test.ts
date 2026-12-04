@@ -7,6 +7,7 @@ import {
   interpolateTransform3D,
   multiplyTransform3D,
   transform3DFromQuaternionScale,
+  transform3DFromTransform2D,
   type Transform3D,
 } from './transform3d.js';
 
@@ -208,3 +209,14 @@ function columnBits({ basis_x: x, basis_y: y, basis_z: z, origin }: Transform3D)
   const columns = [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z, origin.x, origin.y, origin.z];
   return Buffer.from(Float32Array.from(columns).buffer).toString('hex');
 }
+
+describe('transform3DFromTransform2D', () => {
+  it('places the 2D transform in a 3D one with Z untouched (`variant.cpp:1927-1936`)', () => {
+    expect(transform3DFromTransform2D({ a: 1, b: 2, c: 3, d: 4, tx: 5, ty: 6 })).toEqual({
+      basis_x: { x: 1, y: 3, z: 0 },
+      basis_y: { x: 2, y: 4, z: 0 },
+      basis_z: { x: 0, y: 0, z: 1 },
+      origin: { x: 5, y: 6, z: 0 },
+    });
+  });
+});

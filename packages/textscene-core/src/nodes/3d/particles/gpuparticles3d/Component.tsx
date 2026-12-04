@@ -12,8 +12,8 @@ import { moduleOf, useLazyModuleState } from '../../../../resources/useLazyModul
 import { Node3D } from '../../../base/node3d/Component';
 import { useEmissionTransform } from '../../../shared/particles3d/useEmissionTransform';
 import { EmissionShapeGizmo, ParticlesBoxGizmo } from '../gizmo/ParticleGizmos';
-import { loadParticleEmitter, loadShaderParticleEmitter } from './emitterModule';
-import { processMaterialOf } from './processMaterial';
+import { loadParticleEmitter } from './emitterModule';
+import { processMaterialOf } from '../../../shared/gpuparticles/processMaterial';
 import type { GPUParticles3DProperties } from './types';
 
 export function GPUParticles3D({ node, children }: NodeComponentProps) {
@@ -22,11 +22,9 @@ export function GPUParticles3D({ node, children }: NodeComponentProps) {
   const emissionTransform = useEmissionTransform(nodeRef, node);
   const builtIn = useNodeResource(properties.processMaterial, PARTICLE_PROCESS_MATERIAL);
   const shader = useNodeResource(properties.processMaterial, PARTICLES_SHADER_MATERIAL);
-  const process = processMaterialOf(builtIn, shader);
+  const process = useMemo(() => processMaterialOf(builtIn, shader), [builtIn, shader]);
   const material = process && 'builtIn' in process ? process.builtIn : null;
-  const stepShader = process && 'shader' in process ? process.shader : null;
-  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, material !== null));
-  const shaderEmitter = moduleOf(useLazyModuleState(loadShaderParticleEmitter, stepShader !== null));
+  const emitter = moduleOf(useLazyModuleState(loadParticleEmitter, process !== null));
   // The instance culls by `visibility_aabb` (`particles_storage.cpp:691-696`).
   const placement = useMemo(
     () => boxPlacement(nodeRef, properties.visibilityAabb),
@@ -38,17 +36,10 @@ export function GPUParticles3D({ node, children }: NodeComponentProps) {
     <Node3D node={node} ref={nodeRef}>
       {/* `get_aabb()` is `AABB()` (`gpu_particles_3d.cpp:40-42`), not the `visibility_aabb` it culls by. */}
       <FramePoint />
-      {emitter && emissionTransform && material && (
+      {emitter && emissionTransform && process && (
         <emitter.ParticleEmitter
           properties={properties}
-          material={material}
-          emissionTransform={emissionTransform}
-        />
-      )}
-      {shaderEmitter && emissionTransform && stepShader && (
-        <shaderEmitter.ShaderParticleEmitter
-          properties={properties}
-          shader={stepShader}
+          process={process}
           emissionTransform={emissionTransform}
         />
       )}

@@ -1,7 +1,6 @@
 /**
- * The frame loop of `ParticlesStorage::_particles_process` (`particles_storage.cpp:822-849`) and the
- * restart test of `particles.glsl:388-438`: the system phase, the cycle count, and which particle
- * restarts in a step and for how much of it.
+ * The frame loop of `ParticlesStorage::_particles_process` (`particles_storage.cpp:822-849`): the
+ * system phase and the cycle count.
  *
  * Derived from Godot Engine (`servers/rendering/renderer_rd/storage_rd/particles_storage.cpp` and `servers/rendering/renderer_rd/shaders/particles.glsl`), used
  * under the MIT licence:
@@ -32,7 +31,6 @@
  */
 
 import { storedReal as f } from '../../../godot/math/real.js';
-import { idhash } from '../cpuparticles/godotRng';
 import type { GpuEmitter } from './emitter';
 
 /** The clock of one emitter. `phase` and `cycle` persist between steps. */
@@ -49,7 +47,7 @@ export function startClock(emitter: GpuEmitter): SystemClock {
   return { phase: 0, cycle: 0, emitting: emitter.emitting, isClear: true };
 }
 
-/** What one step gives the restart test of every particle (`FRAME`). */
+/** What one step gives the shader of every particle (`FRAME`). */
 export interface FrameParams {
   emitting: boolean;
   /** Floats, as the shader reads them. */
@@ -78,42 +76,4 @@ export function advanceClock(clock: SystemClock, emitter: GpuEmitter, delta: num
     delta: f(delta),
     cycle: clock.cycle,
   };
-}
-
-/** The phase at which particle `index` is born in each cycle (`:388-405`). */
-function restartPhase(index: number, emitter: GpuEmitter, frame: FrameParams): number {
-  const total = emitter.amount;
-  let phase = f(index / total);
-  if (emitter.randomness > 0) {
-    let seed = frame.cycle >>> 0;
-    if (phase >= frame.systemPhase) seed = (seed - 1) >>> 0;
-    seed = Math.imul(seed, total) >>> 0;
-    seed = (seed + index) >>> 0;
-    const random = f((idhash(seed) % 65536) / 65536);
-    phase = f(phase + f(f(f(emitter.randomness * random) * 1) / total));
-  }
-  return f(phase * f(1 - emitter.explosiveness));
-}
-
-/**
- * The delta the first step of particle `index` takes (`local_delta`) when it restarts in `frame`, else
- * undefined. A non-emitting system restarts nothing. No object per call: the settle asks every particle on every step.
- */
-export function restartDelta(index: number, emitter: GpuEmitter, frame: FrameParams): number | undefined {
-  if (!frame.emitting) return undefined;
-  const phase = restartPhase(index, emitter, frame);
-  const { systemPhase, previousPhase } = frame;
-  if (systemPhase > previousPhase) {
-    if (phase >= previousPhase && phase < systemPhase)
-      return localDelta(f(systemPhase - phase), emitter, frame);
-  } else if (frame.delta > 0) {
-    if (phase >= previousPhase) return localDelta(f(f(1 - phase) + systemPhase), emitter, frame);
-    if (phase < systemPhase) return localDelta(f(systemPhase - phase), emitter, frame);
-  }
-  return undefined;
-}
-
-/** `fract_delta` spends the share of the lifetime since the restart, else the whole step. */
-function localDelta(span: number, emitter: GpuEmitter, frame: FrameParams): number {
-  return emitter.fractDelta ? f(span * f(emitter.lifetime)) : frame.delta;
 }

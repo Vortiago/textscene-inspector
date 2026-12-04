@@ -54,3 +54,11 @@ export const CPU_PARTICLES_2D_EMISSION_SHAPE_HINT_NAMES = labelEnumNames(CPUPart
   DIRECTED_POINTS: 'Directed Points',
   RING: 'Ring',
 });
+
+/** `collision_base_size` scaled by half the texture's mean side (`gpu_particles_2d.cpp:233-241`). */
+export function gpuParticles2DCollisionSize(
+  baseSize: number,
+  texture: { readonly width: number; readonly height: number } | undefined
+): number {
+  return texture ? baseSize * ((texture.width + texture.height) / 4) : baseSize;
+}

@@ -40,6 +40,9 @@ const SETTER_OVERRIDES_HINT = new Map([
   // `size = p_size.maxf(0.001)` raises anything under 0.001, so the altered
   // floor sits above the hint's 0.
   ['Decal.size', { end: 'min', cite: 'decal.cpp:34' }],
+  // ERR_FAIL_COND(p_width < 32 || p_width > 4096) sits above the hint's floor of 1.
+  ['CurveTexture.width', { end: 'min', cite: 'curve_texture.cpp:53' }],
+  ['CurveXYZTexture.width', { end: 'min', cite: 'curve_texture.cpp:196' }],
 ]);
 
 /**

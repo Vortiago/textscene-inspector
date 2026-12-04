@@ -42,6 +42,13 @@ export interface CanvasVertexArrays {
   readonly uvs: readonly Vector2[];
   /** CUSTOM0 and CUSTOM1 as the vertex stage reads them, four lanes per point, each undefined when absent. */
   readonly customs?: readonly (Float32Array | undefined)[];
+  /** Four bones and four weights a point, or none for zero. */
+  readonly skin?: CanvasVertexSkin;
+}
+
+export interface CanvasVertexSkin {
+  readonly bones: Uint32Array;
+  readonly weights: Float32Array;
 }
 
 /** `canvas_item_add_polygon` (`renderer_canvas_cull.cpp:1715`): the outline cut into triangles. */
@@ -123,8 +130,9 @@ export function attributesGeometry(
     );
     geometry.setAttribute(INSTANCE_ID_ATTRIBUTE, new THREE.BufferAttribute(new Float32Array(count), 1));
   }
-  geometry.setAttribute('bone_attrib', new THREE.BufferAttribute(new Uint32Array(count * 4), 4));
-  geometry.setAttribute('weight_attrib', new THREE.BufferAttribute(new Float32Array(count * 4), 4));
+  const { bones, weights } = arrays.skin ?? unbound(count);
+  geometry.setAttribute('bone_attrib', new THREE.BufferAttribute(bones, 4));
+  geometry.setAttribute('weight_attrib', new THREE.BufferAttribute(weights, 4));
   // In order without indices: three counts the vertices of an unindexed draw from `position` alone.
   const order = indices ?? points.map((_, index) => index);
   // WebGL 2 draws no strip of a three `Mesh`, so a strip draws as the triangles it makes.
@@ -146,6 +154,10 @@ function customLanesRead({ customs, points }: CanvasVertexArrays, custom: number
   return lanes;
 }
 
+const unbound = (count: number): CanvasVertexSkin => ({
+  bones: new Uint32Array(count * 4),
+  weights: new Float32Array(count * 4),
+});
 const floats = (values: number[], size: number) => new THREE.BufferAttribute(new Float32Array(values), size);
 const channels = ({ r, g, b, a }: Rgba) => [r, g, b, a];
 const repeated = (value: readonly number[], count: number) =>

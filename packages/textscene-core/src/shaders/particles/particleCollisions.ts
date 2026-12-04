@@ -1,0 +1,137 @@
+import { basisGetScale, basisOrthonormalized } from '../../godot/math/basis.js';
+import { storedReal as f } from '../../godot/math/real.js';
+import {
+  affineInverseTransform3D,
+  basisOfTransform3D,
+  multiplyTransform3D,
+  type Transform3D,
+} from '../../godot/math/transform3d.js';
+import type { Vector3 } from '../../godot/math/vector.js';
+import type { EnumValue } from '../../godot/classdb/enumNames.js';
+import {
+  AttractorType,
+  CollisionType,
+  ParticlesFrameLimit,
+} from '../../godot/rendering/particlesFrameParams.js';
+import type { MemberValues } from './structWords.js';
+import {
+  ATTRACTOR_FIELD_NAMES,
+  attractorFieldsOf,
+  type AttractorFields,
+  type CollisionInstance,
+} from './collisionInstance.js';
+
+const { MAX_ATTRACTORS, MAX_COLLIDERS, MAX_3D_TEXTURES } = ParticlesFrameLimit;
+
+/** The emitter's part of `particles_storage.cpp:858-861`. */
+export interface ParticleEmitter {
+  readonly localCoords: boolean;
+  readonly emissionTransform: Transform3D;
+  readonly collisionBaseSize: number;
+}
+
+type AttractorInstance<T> = Extract<CollisionInstance<T>, AttractorFields>;
+
+/** The members of `FrameParams` that collisions fill, and the textures its `texture_index` members name. */
+export interface ParticleCollisions<T> {
+  readonly particle_size: number;
+  readonly attractor_count: number;
+  readonly collider_count: number;
+  readonly attractors: readonly MemberValues[];
+  readonly colliders: readonly MemberValues[];
+  readonly textures3D: readonly T[];
+  readonly heightfield: T | null;
+}
+
+type Slot = 'texture3D' | 'heightfield' | null;
+
+interface CollisionSpec {
+  readonly isAttractor: boolean;
+  readonly type: EnumValue<typeof AttractorType> | EnumValue<typeof CollisionType>;
+  /** The shared resource the member takes: a 3D texture index, or the single height field. */
+  readonly slot: Slot;
+}
+
+/** Godot's caps and type ids for each instance type (`particles_storage.cpp:870-1060`). */
+const COLLISION_SPECS: Readonly<Record<CollisionInstance<unknown>['type'], CollisionSpec>> = {
+  'sphere-attract': { isAttractor: true, type: AttractorType.SPHERE, slot: null },
+  'box-attract': { isAttractor: true, type: AttractorType.BOX, slot: null },
+  'vector-field-attract': { isAttractor: true, type: AttractorType.VECTOR_FIELD, slot: 'texture3D' },
+  'sphere-collide': { isAttractor: false, type: CollisionType.SPHERE, slot: null },
+  'box-collide': { isAttractor: false, type: CollisionType.BOX, slot: null },
+  'sdf-collide': { isAttractor: false, type: CollisionType.SDF, slot: 'texture3D' },
+  'heightfield-collide': { isAttractor: false, type: CollisionType.HEIGHT_FIELD, slot: 'heightfield' },
+};
+
+/** `particles_storage.cpp:870-1060` without the 2D SDF block: the instances an emitter reads, in order. */
+export function particleCollisionsOf<T>(
+  emitter: ParticleEmitter,
+  instances: readonly CollisionInstance<T>[]
+): ParticleCollisions<T> {
+  const toParticles = emitter.localCoords ? affineInverseTransform3D(emitter.emissionTransform) : null;
+  const attractors: MemberValues[] = [];
+  const colliders: MemberValues[] = [];
+  const textures3D: T[] = [];
+  let heightfield: T | null = null;
+  for (const instance of instances) {
+    const spec = COLLISION_SPECS[instance.type];
+    const members = spec.isAttractor ? attractors : colliders;
+    if (members.length >= (spec.isAttractor ? MAX_ATTRACTORS : MAX_COLLIDERS)) continue;
+    if (spec.slot === 'texture3D' && textures3D.length >= MAX_3D_TEXTURES) continue;
+    if (spec.slot === 'heightfield' && heightfield !== null) continue;
+    const toCollider = toParticles
+      ? multiplyTransform3D(toParticles, instance.transform)
+      : instance.transform;
+    const scale = basisGetScale(basisOfTransform3D(toCollider));
+    members.push({
+      transform: storedTransform(toCollider),
+      type: spec.type,
+      extents:
+        'radius' in instance ? sphereExtents(instance.radius, scale) : scaledExtents(instance.extents, scale),
+      ...(isAttractor(instance) ? roundedAttractorFields(instance) : {}),
+      ...(spec.slot === 'texture3D' ? { texture_index: textures3D.length } : {}),
+      // Non-uniform scale is not supported: the shader gets the mean.
+      ...(instance.type === 'sdf-collide'
+        ? { scale: f(f(f(scale[0] + scale[1]) + scale[2]) * 0.333333333333) }
+        : {}),
+    });
+    if (spec.slot === 'texture3D') textures3D.push((instance as { texture: T }).texture);
+    if (spec.slot === 'heightfield') heightfield = (instance as { texture: T }).texture;
+  }
+  return {
+    particle_size: f(emitter.collisionBaseSize),
+    attractor_count: attractors.length,
+    collider_count: colliders.length,
+    attractors,
+    colliders,
+    textures3D,
+    heightfield,
+  };
+}
+
+function isAttractor<T>(instance: CollisionInstance<T>): instance is AttractorInstance<T> {
+  return COLLISION_SPECS[instance.type].isAttractor;
+}
+
+function roundedAttractorFields(source: AttractorFields): AttractorFields {
+  const fields = attractorFieldsOf(source);
+  return Object.fromEntries(ATTRACTOR_FIELD_NAMES.map((name) => [name, f(fields[name])])) as AttractorFields;
+}
+
+/** `radius *= (scale.x + scale.y + scale.z) / 3.0`: the sum is a float, the division a double. */
+function sphereExtents(radius: number, scale: readonly number[]): number[] {
+  const scaledRadius = f(f(radius) * (f(f(scale[0]! + scale[1]!) + scale[2]!) / 3.0));
+  return [scaledRadius, scaledRadius, scaledRadius];
+}
+
+/** `pc->extents * scale`: `Vector3` times `Vector3`, per axis. */
+function scaledExtents({ x, y, z }: Vector3, scale: readonly number[]): number[] {
+  return [f(f(x) * scale[0]!), f(f(y) * scale[1]!), f(f(z) * scale[2]!)];
+}
+
+/** `MaterialStorage::store_transform` (`material_storage.h:278-295`) of the transform without its scale. */
+function storedTransform(toCollider: Transform3D): number[] {
+  const n = basisOrthonormalized(basisOfTransform3D(toCollider));
+  const { x, y, z } = toCollider.origin;
+  return [n[0], n[3], n[6], 0, n[1], n[4], n[7], 0, n[2], n[5], n[8], 0, x, y, z, 1].map(f);
+}

@@ -106,18 +106,21 @@ export const visuals3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   },
 
   GPUParticles3D: {
-    renderGap: [
-      'collision_base_size',
-      'draw_pass_1',
-      'draw_pass_2',
-      'draw_pass_3',
-      'draw_pass_4',
-      'interpolate',
-      'speed_scale',
-      'sub_emitter',
-    ],
+    renderGap: ['draw_pass_1', 'draw_pass_2', 'draw_pass_3', 'draw_pass_4', 'interpolate', 'speed_scale'],
     reason:
-      'GPUParticles3D draws one simulated pose, so the keys of the draw passes (read through a table-driven lookup), the sub-emitter and interpolate are not read. Its parser reads the emitter keys, interp_to_end, the draw order, the alignment, the trail, visibility_aabb and process_material. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563).',
+      'GPUParticles3D draws one simulated pose, so the keys of the draw passes (read through a table-driven lookup) and interpolate are not read. Its parser reads the emitter keys, interp_to_end, the draw order, the alignment, the trail, visibility_aabb and process_material. speed_scale is not read: the settle of the engine runs at a speed scale of 1 (particles_storage.cpp:1555-1563).',
+  },
+
+  GPUParticlesCollisionSDF3D: {
+    linterOnly: ['bake_mask', 'thickness'],
+    reason:
+      'Both shape the editor bake of the SDF texture (gpu_particles_collision_3d.cpp:149,480), which the previewer reads from the file the scene names.',
+  },
+
+  GPUParticlesCollisionHeightField3D: {
+    linterOnly: ['follow_camera_enabled', 'update_mode'],
+    reason:
+      'Both act only in NOTIFICATION_INTERNAL_PROCESS (gpu_particles_collision_3d.cpp:667-700), after the settle, so a still frame is the same either way. Godot renders a follow_camera_enabled field that the camera is far from the same as one without it.',
   },
 
   // Lights: the shared validators and parseBaseLight* helpers are walked through

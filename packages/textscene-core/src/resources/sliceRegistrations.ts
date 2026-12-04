@@ -63,6 +63,8 @@ import './navigation/navigationpolygon/index.js';
 import './navigation/navigationmesh/index.js';
 
 // Textures
+import './textures/curvetexture/index.js';
+import './textures/gradienttexture1d/index.js';
 import './textures/gradienttexture2d/index.js';
 import './textures/spriteframes/index.js';
 import './textures/atlastexture/index.js';

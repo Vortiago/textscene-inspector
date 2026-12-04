@@ -3,6 +3,11 @@ import type { Drawable } from '../shaders/pipeline/drawable.js';
 
 export type { Drawable };
 
+/** @canonical Whether an object is a mesh */
+export function isMesh(object: THREE.Object3D): object is THREE.Mesh {
+  return (object as THREE.Mesh).isMesh === true;
+}
+
 /**
  * Whether `object` is a mesh, a line or points. Line segments and a line loop are lines.
  *
