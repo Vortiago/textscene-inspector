@@ -153,6 +153,7 @@ interface WrittenProperty {
 /** A tile's keys, gathered before the decode. */
 interface WrittenTile {
   rect: Rect2;
+  readonly occupiesSpace: boolean;
   /** Each alternative's `TileData` keys by leaf name. A bare `x:y/<altId>` key adds no leaf. */
   alternatives: Map<number, Map<string, WrittenProperty>>;
 }
@@ -202,16 +203,17 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     return !occupancy.intersects(rect, current);
   };
 
-  const tileAt = (x: number, y: number): WrittenTile | undefined => {
+  const tileAt = (x: number, y: number, hasAlternativeData: boolean): WrittenTile | undefined => {
     const coords = `${x}:${y}`;
     const existing = tiles.get(coords);
     if (existing) return existing;
     const rect = { x, y, w: 1, h: 1 };
-    const inAtlas = x >= 0 && y >= 0;
-    if (inAtlas && !roomFor(rect)) return undefined;
-    const tile = { rect, alternatives: new Map([[0, new Map()]]) };
+    const occupiesSpace = roomFor(rect);
+    // An alternative can create TileData at a refused coordinate (tile_set.cpp:4800-4808).
+    if (!occupiesSpace && !hasAlternativeData) return undefined;
+    const tile = { rect, occupiesSpace, alternatives: new Map([[0, new Map()]]) };
     tiles.set(coords, tile);
-    if (inAtlas) occupancy.add(tile);
+    if (occupiesSpace) occupancy.add(tile);
     return tile;
   };
 
@@ -237,11 +239,11 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const altId = alt ? stringToInt(alt[1]!) : undefined;
     const x = stringToInt(m[1]!);
     const y = stringToInt(m[2]!);
-    // An alternative can create TileData at a refused coordinate (tile_set.cpp:4981, 4800-4808).
-    if ((x < 0 || y < 0) && (altId === undefined || altId < 0)) continue;
-    const tile = tileAt(x, y);
+    if (x === -1 && y === -1) continue;
+    const tile = tileAt(x, y, altId !== undefined && altId >= 0 && alt?.[2] !== undefined);
     if (!tile) continue;
     if (rest === 'size_in_atlas') {
+      if (!tile.occupiesSpace) continue;
       const { w, h } = tile.rect;
       const size = tileSetVec2i(value, { x: w, y: h }, key);
       // The current size survives a refused move or an unchanged size sentinel (tile_set.cpp:5355-5365).

@@ -242,6 +242,24 @@ sources/0 = SubResource("atlas")`;
     expect([...model.sources.get(0)!.tiles.keys()]).toEqual(['0:0']);
   });
 
+  it('keeps alternative data after a placement is refused by another tile', () => {
+    const scene = `[sub_resource type="GradientTexture2D" id="texture"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("texture")
+texture_region_size = Vector2i(8, 8)
+0:0/size_in_atlas = Vector2i(2, 1)
+1:0/0/texture_origin = Vector2i(4, 4)
+0:0/size_in_atlas = Vector2i(3, 1)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    const tiles = model.sources.get(0)!.tiles;
+    expect(tiles.get('1:0')?.alternatives.get(0)?.textureOrigin).toEqual({ x: 4, y: 4 });
+    expect(tiles.get('0:0')?.sizeInAtlas).toEqual({ x: 3, y: 1 });
+  });
+
   it.each([
     ['TileSetAtlasSource', 'null'],
     ['TileSetScenesCollectionSource', 'SubResource("wrong_type")'],
