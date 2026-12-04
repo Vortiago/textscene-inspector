@@ -135,7 +135,7 @@ function transpiledShaderSky(
     warnOnce(material, 'refused', `[Sky] ${unDrawnMessage(compile, 'sky', 'sky')}`);
     return transpiledDefaultSky(pass);
   }
-  const sky = transpileParsedSky(compile.parsed, material.file, sampling, pass);
+  const sky = transpileParsedSky(compile.parsed, material.file, { sampling, pass });
   setMaterialParameters(sky.parameters, material.parameters, textures);
   for (const draw of skyDraws(sky))
     (draw.mesh.material as BoundNodeMaterial).onTranslatorFault = (fault) =>
@@ -158,7 +158,7 @@ function transpiledCubemapSky(
 ): CubemapSky {
   const compile = skyCompileOf(material.code, shaderOptions);
   if (!('parsed' in compile)) return transpileCubemapSky(defaultSkyParse(), '');
-  const sky = transpileCubemapSky(compile.parsed, material.file, sampling);
+  const sky = transpileCubemapSky(compile.parsed, material.file, { sampling });
   setMaterialParameters(sky.parameters, material.parameters, textures);
   return sky;
 }
@@ -170,7 +170,7 @@ function defaultSkyParse() {
 }
 
 function transpiledDefaultSky(pass: SkyPass): TranspiledSky {
-  return transpileParsedSky(defaultSkyParse(), '', GODOT_SAMPLING, pass);
+  return transpileParsedSky(defaultSkyParse(), '', { pass });
 }
 
 /** Why the previewer draws Godot's default sky for `material`, or null when it draws the shader. */

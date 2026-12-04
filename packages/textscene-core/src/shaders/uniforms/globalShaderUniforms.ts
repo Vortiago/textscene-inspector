@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import {
   BUFFER_DIRTY_REGION_SIZE,
   DEFAULT_GLOBAL_SHADER_BUFFER_SIZE,
+  globalBufferKey,
+  isTextureParameterType,
+  type GlobalBufferSettings,
 } from '../../godot/rendering/globalShaderBuffer.js';
 import { ROW_TEXELS, TEXEL_WORDS } from '../template/rowStore.js';
+import { GlobalParameters } from './globalParameters.js';
 
 const REGION_WORDS = BUFFER_DIRTY_REGION_SIZE * TEXEL_WORDS;
 
@@ -24,6 +28,8 @@ export class GlobalShaderUniforms {
   private readonly deviceBuffers = new Set<DeviceBuffer>();
   /** `_item_update_list`: written by `queueUpdate` and `dequeue`, emptied by `updateDirty`. */
   private readonly updateList = new Set<InstanceUpdate>();
+  /** The named globals of the buffer, which a `global uniform` reads. */
+  readonly parameters = new GlobalParameters(this);
 
   constructor(readonly bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE) {
     // Whole rows: a size such as gl_compatibility's 16 slots fills part of the last row only.
@@ -144,9 +150,15 @@ class DeviceBuffer {
   }
 }
 
+/** A context's buffer and the settings it was made with, by value. */
+interface ContextStorage {
+  readonly storage: GlobalShaderUniforms;
+  readonly key: string;
+}
+
 /** Written only by `globalShaderUniformsFor`: each WebGL context's buffer, as Godot gives each device one. */
-// eslint-disable-next-line no-restricted-syntax -- remade when the project's size changes, not built once per key
-const contextStorages = new WeakMap<WebGL2RenderingContext, GlobalShaderUniforms>();
+// eslint-disable-next-line no-restricted-syntax -- remade when the project's settings change, not built once per key
+const contextStorages = new WeakMap<WebGL2RenderingContext, ContextStorage>();
 
 /** Written by `globalShaderUniformsFor`, cleared by the release: the bound buffers it frees. */
 const releasedStorages = new Set<GlobalShaderUniforms>();
@@ -159,18 +171,27 @@ export function defaultGlobalShaderUniforms(): GlobalShaderUniforms {
   return (defaultStorage ??= new GlobalShaderUniforms(DEFAULT_GLOBAL_SHADER_BUFFER_SIZE));
 }
 
-/** The buffer of `bufferSize` slots that every instance and global uniform drawn on `context` shares. */
+/** The buffer that every instance and global uniform drawn on `context` shares, made from `settings`. */
 export function globalShaderUniformsFor(
   context: WebGL2RenderingContext,
-  bufferSize: number
+  settings: GlobalBufferSettings
 ): GlobalShaderUniforms {
-  let storage = contextStorages.get(context);
-  if (storage?.bufferSize !== bufferSize) {
-    if (storage) retire(storage);
-    storage = new GlobalShaderUniforms(bufferSize);
-    contextStorages.set(context, storage);
+  const key = globalBufferKey(settings);
+  let held = contextStorages.get(context);
+  if (held?.key !== key) {
+    if (held) retire(held.storage);
+    held = { storage: projectStorage(settings), key };
+    contextStorages.set(context, held);
   }
-  releasedStorages.add(storage);
+  releasedStorages.add(held.storage);
+  return held.storage;
+}
+
+/** A sampler global starts with no texture: its file loads apart (`material_storage.cpp:1817-1822`). */
+function projectStorage({ bufferSize, globals }: GlobalBufferSettings): GlobalShaderUniforms {
+  const storage = new GlobalShaderUniforms(bufferSize);
+  for (const { name, type, value } of globals)
+    storage.parameters.add(name, type, isTextureParameterType(type) ? null : value);
   return storage;
 }
 
@@ -181,7 +202,7 @@ function retire(storage: GlobalShaderUniforms): void {
 
 /** The buffer the draws on `context` read: its project's, or the default one before a project binds one. */
 export const globalShaderUniformsOf = (context: WebGL2RenderingContext): GlobalShaderUniforms =>
-  contextStorages.get(context) ?? defaultGlobalShaderUniforms();
+  contextStorages.get(context)?.storage ?? defaultGlobalShaderUniforms();
 
 /** Frees the textures of every buffer and forgets the bound ones, as each canvas unmounts. */
 export const GLOBAL_SHADER_UNIFORMS_RELEASE = {

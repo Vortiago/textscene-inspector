@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { GlobalBufferSettings } from '../../godot/rendering/globalShaderBuffer.js';
+import { variant } from '../../godot/variant/value/variant.js';
 import {
   GlobalShaderUniforms,
   globalShaderUniformsFor,
@@ -7,34 +9,68 @@ import {
 
 const newContext = () => ({}) as WebGL2RenderingContext;
 
+const sized = (bufferSize: number, globals: GlobalBufferSettings['globals'] = []): GlobalBufferSettings => ({
+  bufferSize,
+  globals,
+});
+
+const AMOUNT = { name: 'amount', type: 'float', value: variant('FLOAT', 0.25) } as const;
+const TINT = { name: 'tint', type: 'color', value: variant('COLOR', { r: 1, g: 0, b: 0, a: 1 }) } as const;
+
 describe('globalShaderUniformsFor', () => {
   it("makes the context's buffer at its project's size", () => {
-    expect(globalShaderUniformsFor(newContext(), 8192).bufferSize).toBe(8192);
+    expect(globalShaderUniformsFor(newContext(), sized(8192)).bufferSize).toBe(8192);
   });
 
   it('keeps the buffer while the size holds', () => {
     const context = newContext();
-    const buffer = globalShaderUniformsFor(context, 4096);
+    const buffer = globalShaderUniformsFor(context, sized(4096));
 
-    expect(globalShaderUniformsFor(context, 4096)).toBe(buffer);
+    expect(globalShaderUniformsFor(context, sized(4096))).toBe(buffer);
   });
 
   it('gives each context a buffer of its own, as Godot gives each device its own', () => {
-    expect(globalShaderUniformsFor(newContext(), 4096)).not.toBe(globalShaderUniformsFor(newContext(), 4096));
+    expect(globalShaderUniformsFor(newContext(), sized(4096))).not.toBe(
+      globalShaderUniformsFor(newContext(), sized(4096))
+    );
+  });
+
+  it("adds the project's globals before anything else, so the first takes slot 0", () => {
+    const { parameters } = globalShaderUniformsFor(newContext(), sized(4096, [TINT, AMOUNT]));
+
+    expect([parameters.indexOf('tint'), parameters.indexOf('amount')]).toEqual([0, 2]);
+  });
+
+  it('keeps the buffer while the globals hold the same values', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+
+    expect(
+      globalShaderUniformsFor(context, sized(4096, [{ ...AMOUNT, value: variant('FLOAT', 0.25) }]))
+    ).toBe(buffer);
+  });
+
+  it("remakes a context's buffer when its project's globals change", () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+
+    expect(globalShaderUniformsFor(context, sized(4096, [TINT, AMOUNT])).parameters.indexOf('amount')).toBe(
+      2
+    );
   });
 
   it("remakes a context's buffer when its project's size changes", () => {
     const context = newContext();
-    globalShaderUniformsFor(context, 4096);
+    globalShaderUniformsFor(context, sized(4096));
 
-    expect(globalShaderUniformsFor(context, 8192).bufferSize).toBe(8192);
+    expect(globalShaderUniformsFor(context, sized(8192)).bufferSize).toBe(8192);
   });
 });
 
 describe('globalShaderUniformsOf', () => {
   it('gives a context the buffer of the project it draws', () => {
     const context = newContext();
-    const buffer = globalShaderUniformsFor(context, 8192);
+    const buffer = globalShaderUniformsFor(context, sized(8192));
 
     expect(globalShaderUniformsOf(context)).toBe(buffer);
   });

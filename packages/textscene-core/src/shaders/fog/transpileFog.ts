@@ -6,6 +6,7 @@ import { TreeMemo } from '../template/treeMemo.js';
 import { builtInsNamed } from '../language/treeWalk.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** The maps in lane order, which the light pass reads as `x`, `y` and `z`. */
 const FOG_MAPS = ['density_only_map', 'emissive_only_map', 'light_only_map'];
@@ -31,6 +32,8 @@ export interface TranspiledFog {
 export interface FogOptions extends ShaderOptions {
   /** The project's texture filter settings, Godot's defaults when left out. */
   readonly sampling?: ProjectSampling;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** The density pass of `source`, a shader of `shader_type fog`, preprocessed with `options`. */
@@ -38,6 +41,7 @@ export function transpileFog(source: string, options: FogOptions = {}): Transpil
   const parsed = parsedShader(source, options);
   const { linked, parameters, parameterValues } = linkedProgram(parsed, options.file ?? '', FOG_TEMPLATE, {
     sampling: options.sampling ?? GODOT_SAMPLING,
+    globals: options.globals,
   });
   const [pass, ...rest] = computePasses(linked('compute'));
   if (pass?.target.kind !== 'texel' || rest.length > 0)

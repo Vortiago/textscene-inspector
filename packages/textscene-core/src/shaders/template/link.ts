@@ -11,7 +11,7 @@ import type {
 import { isSamplerType, shapeOf } from '../language/types.js';
 import { builtInsNamed, withConstantsFirst } from '../language/treeWalk.js';
 import { generalDefinesOf } from './generalDefines.js';
-import { instanceUniformText } from './globalUniformText.js';
+import { globalUniformText, instanceUniformText } from './globalUniformText.js';
 import { godotId, GodotIds } from './godotIds.js';
 import type { ModeTable } from './modeTable.js';
 import { parseTemplateStage } from './parseTemplate.js';
@@ -37,6 +37,8 @@ export interface CompiledMaterial {
   readonly renames: Readonly<Record<string, string>>;
   /** The GLSL text of each uniform read from the global buffer, by its Godot id. */
   readonly bufferUniformTexts: ReadonlyMap<string, string>;
+  /** The Godot id of each `global` uniform the buffer reads, whose member holds its first slot. */
+  readonly globalIndices: readonly string[];
   /** The sampler of each built-in texture. */
   readonly customSamplers: Readonly<Record<string, string>>;
 }
@@ -60,14 +62,21 @@ export function compileMaterial(shader: ShaderNode, table: ModeTable): CompiledM
     custom: [...renderModeDefines(shader, table), ...usageDefines(shader, table)],
     hasUniforms: shader.uniforms.some(isBlockMember),
     renames: table.renames,
-    bufferUniformTexts: new Map(
-      shader.uniforms
+    bufferUniformTexts: new Map([
+      ...shader.uniforms
         .filter(({ scope }) => scope === 'instance')
-        .map((uniform) => [godotId(uniform.name), instanceUniformText(uniform, table)])
-    ),
+        .map((uniform) => [godotId(uniform.name), instanceUniformText(uniform, table)] as const),
+      ...shader.uniforms
+        .filter(isBufferGlobal)
+        .map((uniform) => [godotId(uniform.name), globalUniformText(uniform, table)] as const),
+    ]),
+    globalIndices: shader.uniforms.filter(isBufferGlobal).map((uniform) => godotId(uniform.name)),
     customSamplers: table.custom_samplers,
   };
 }
+
+/** A `global` uniform that is no sampler reads the buffer (`shader_compiler.cpp:587`). */
+const isBufferGlobal = (uniform: UniformNode) => uniform.scope === 'global' && !isSamplerType(uniform.type);
 
 /** An instance uniform and a sampler take no member of the block: Godot binds them apart. */
 const isBlockMember = (uniform: UniformNode) => uniform.scope !== 'instance' && !isSamplerType(uniform.type);

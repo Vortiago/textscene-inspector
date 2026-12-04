@@ -14,6 +14,7 @@ import { structLayout, structWords, wordOffsets, type MemberValues } from './str
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { PARTICLES_EMISSION_TEMPLATE, PARTICLES_STEP_TEMPLATE } from '../template/loweredTemplates.js';
 import { readsEmitResult } from './emitResultReads.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 const particlesTemplate = (template: string): ProgramTemplate => ({
   shaderType: 'particles',
@@ -76,6 +77,8 @@ export interface ParticlesOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** Neither side of a sub-emitter pairing when left out. */
   readonly roles?: EmissionRoles;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** The step of `source`, a shader of `shader_type particles`, preprocessed with `options`. */
@@ -87,9 +90,16 @@ export function transpileParticles(source: string, options: ParticlesOptions = {
 export function transpileParsedParticles(
   parsed: ParsedShader,
   file: string,
-  { sampling = GODOT_SAMPLING, roles = NO_ROLES }: Pick<ParticlesOptions, 'sampling' | 'roles'> = {}
+  {
+    sampling = GODOT_SAMPLING,
+    roles = NO_ROLES,
+    globals,
+  }: Pick<ParticlesOptions, 'sampling' | 'roles' | 'globals'> = {}
 ): TranspiledParticles {
-  const { linked, parameters, parameterValues } = linkedProgram(parsed, file, STEP_TEMPLATE, { sampling });
+  const { linked, parameters, parameterValues } = linkedProgram(parsed, file, STEP_TEMPLATE, {
+    sampling,
+    globals,
+  });
   const stage = withHeldMembers(linked('compute'), heldPush(roles));
   const pass = elementPassOf(stage);
   const inputs = new Map(parameterValues);

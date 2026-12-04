@@ -91,6 +91,39 @@ describe('compileMaterial uniforms', () => {
   });
 });
 
+describe('compileMaterial global uniforms', () => {
+  /** The printed `stage` of `template`, with a material of `shaderType` that reads `global uniform float amount`. */
+  const globalRead = (shaderType: string, template: string, stage: 'fragment' | 'compute', entry: string) =>
+    printTemplateStage(
+      linkTemplateStage(
+        template,
+        stage,
+        '',
+        compileMaterial(
+          materialOf(
+            `shader_type ${shaderType};\nglobal uniform float amount;\nvoid ${entry}() {\n\tfloat a = amount;\n}\n`
+          ),
+          MODE_TABLES[shaderType]!
+        )
+      )
+    );
+
+  it.each([
+    ['spatial', 'forward_clustered/scene_forward_clustered.glsl', 'fragment', 'fragment'],
+    ['canvas_item', 'canvas.glsl', 'fragment', 'fragment'],
+    ['sky', 'environment/sky.glsl', 'fragment', 'sky'],
+    ['fog', 'environment/volumetric_fog.glsl', 'compute', 'fog'],
+    ['particles', 'particles.step.glsl', 'compute', 'process'],
+  ] as const)(
+    'reads a %s global from the global buffer, at the index its material holds (shader_compiler.cpp:947-950)',
+    (shaderType, template, stage, entry) => {
+      expect(globalRead(shaderType, template, stage, entry)).toMatch(
+        /global_shader_uniforms\.data\[m_amount\]\.x/
+      );
+    }
+  );
+});
+
 describe('compileMaterial varyings', () => {
   const varyingsOf = (declarations: string, vertex: string, fragment = '') => {
     const source = `shader_type spatial;\n${declarations}\nvoid vertex() {\n${vertex}\n}\nvoid fragment() {\n${fragment}\n}\n`;

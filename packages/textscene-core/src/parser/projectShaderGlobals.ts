@@ -1,0 +1,33 @@
+import {
+  GLOBAL_SHADER_PARAMETER_TYPES,
+  type GlobalBufferSettings,
+  type GlobalShaderParameter,
+} from '../godot/rendering/globalShaderBuffer.js';
+import { textToVariant } from '../godot/variant/reader/variantReader.js';
+import { projectGlobalShaderBufferSize, type ProjectSettings } from './projectSettingsParser.js';
+
+/** The project's global buffer: its size, and its globals in file order. */
+export function projectGlobalShaderBuffer(settings: ProjectSettings | null): GlobalBufferSettings {
+  return { bufferSize: projectGlobalShaderBufferSize(settings), globals: projectShaderGlobals(settings) };
+}
+
+const SECTION = 'shader_globals/';
+
+/** `global_shader_parameters_load_settings` (`material_storage.cpp:1756-1838`), in file order. */
+export function projectShaderGlobals(settings: ProjectSettings | null): readonly GlobalShaderParameter[] {
+  return Object.entries(settings ?? {}).flatMap(([key, text]) =>
+    key.startsWith(SECTION) ? (shaderGlobal(key.slice(SECTION.length).split('/')[0]!, text) ?? []) : []
+  );
+}
+
+function shaderGlobal(name: string, text: string): GlobalShaderParameter | undefined {
+  const entries = textToVariant(text);
+  if (entries.type !== 'DICTIONARY') return undefined;
+  const field = (key: string) =>
+    entries.value.find((entry) => entry.key.type === 'STRING' && entry.key.value === key)?.value;
+  const type = field('type');
+  const value = field('value');
+  if (type?.type !== 'STRING' || !value) return undefined;
+  const known = GLOBAL_SHADER_PARAMETER_TYPES.find((name) => name === type.value);
+  return known && { name, type: known, value };
+}

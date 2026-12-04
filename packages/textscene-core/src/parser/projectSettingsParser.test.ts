@@ -141,6 +141,26 @@ describe('parseProjectSettings', () => {
     );
   });
 
+  it('reads a value whose brackets stay open at the end of a line on to the line that closes them', () => {
+    const settings = parseProjectSettings(
+      '[shader_globals]\n\ntint={\n"type": "color",\n"value": Color(1, 0, 0, 1)\n}\nafter=2\n'
+    );
+    expect(settings).toEqual({
+      'shader_globals/tint': '{\n"type": "color",\n"value": Color(1, 0, 0, 1)\n}',
+      'shader_globals/after': '2',
+    });
+  });
+
+  it('opens no bracket inside a string, so the next line stays a setting of its own', () => {
+    const settings = parseProjectSettings(
+      '[application]\n\nconfig/name="a { b"\nconfig/tags=PackedStringArray()\n'
+    );
+    expect(settings).toEqual({
+      'application/config/name': 'a { b',
+      'application/config/tags': 'PackedStringArray()',
+    });
+  });
+
   it('reads a quoted key, which Godot writes for a name with a character outside printable ASCII', () => {
     const settings = parseProjectSettings(
       '[autoload]\n\n"Données"="*res://donnees.gd"\n"a\\"b"="*res://ab.gd"\n'

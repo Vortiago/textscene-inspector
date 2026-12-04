@@ -6,6 +6,7 @@ import { NodeInstanceValues } from './nodeInstanceValues.js';
 
 const SPEED = parsedShader('shader_type spatial;\ninstance uniform float speed = 1.0;\n').tree.uniforms;
 const BUFFER_SIZE = 4096;
+const BUFFER = { bufferSize: BUFFER_SIZE, globals: [] };
 
 const CONTEXT = {} as WebGL2RenderingContext;
 
@@ -14,14 +15,14 @@ const firstFloat = (node: NodeInstanceValues) =>
 
 describe('NodeInstanceValues', () => {
   it('holds no slots before a shader module reads them', () => {
-    const node = new NodeInstanceValues(BUFFER_SIZE);
+    const node = new NodeInstanceValues(BUFFER);
     node.setValues({ speed: '4.0' });
 
     expect(node.location).toBe(-1);
   });
 
   it('writes the values it held once a shader module declares them', () => {
-    const node = new NodeInstanceValues(BUFFER_SIZE);
+    const node = new NodeInstanceValues(BUFFER);
     node.setValues({ speed: '4.0' });
     nodeInstanceUniformsOf(node, CONTEXT).addMaterial(SPEED);
 
@@ -30,7 +31,7 @@ describe('NodeInstanceValues', () => {
   });
 
   it('hands later values to the slots', () => {
-    const node = new NodeInstanceValues(BUFFER_SIZE);
+    const node = new NodeInstanceValues(BUFFER);
     nodeInstanceUniformsOf(node, CONTEXT).addMaterial(SPEED);
     node.setValues({ speed: '2.5' });
 
@@ -40,7 +41,7 @@ describe('NodeInstanceValues', () => {
 
   it("allocates in the buffer of the WebGL context that draws the node, at its project's size", () => {
     const context = {} as WebGL2RenderingContext;
-    nodeInstanceUniformsOf(new NodeInstanceValues(BUFFER_SIZE), context);
+    nodeInstanceUniformsOf(new NodeInstanceValues(BUFFER), context);
 
     expect(globalShaderUniformsOf(context).bufferSize).toBe(BUFFER_SIZE);
   });

@@ -20,6 +20,7 @@ import { fogVolumeTextureNode } from './fogVolumeTextureNode.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { skyUsage, type SkyUsage } from './skyUsage.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** Where a sky draws: behind the scene, or into the radiance octmap a bake filters. */
 export type SkyPass = 'background' | 'octmap';
@@ -76,28 +77,29 @@ export interface SkyOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** The pass the sky draws in, the background when left out. */
   readonly pass?: SkyPass;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** The sky of `source`, a shader of `shader_type sky`, preprocessed with `options`. */
 export function transpileSky(source: string, options: SkyOptions = {}): TranspiledSky {
-  return transpileParsedSky(
-    parsedShader(source, options),
-    options.file ?? '',
-    options.sampling,
-    options.pass
-  );
+  return transpileParsedSky(parsedShader(source, options), options.file ?? '', options);
 }
 
 /** The sky of a parsed shader from `file` for `pass`, for a caller that has read its tree already. */
 export function transpileParsedSky(
   parsed: ParsedShader,
   file: string,
-  sampling: ProjectSampling = GODOT_SAMPLING,
-  pass: SkyPass = 'background'
+  {
+    sampling = GODOT_SAMPLING,
+    pass = 'background',
+    globals,
+  }: Pick<SkyOptions, 'sampling' | 'pass' | 'globals'> = {}
 ): TranspiledSky {
   const program = (resolution: SkyResolution) =>
     linkedProgram(parsed, file, VERSION_TEMPLATES[pass][resolution], {
       sampling: defaultSamplers(sampling),
+      globals,
     });
   const full = program('full');
   const { parameters, parameterValues } = full;

@@ -21,6 +21,7 @@ import { MODE_TABLES } from './modeTables.generated.js';
 import type { StageName } from './stages.js';
 import type { TemplateStageNode } from './templateTree.js';
 import { TRANSPILER_VERSION, type TreeMemo } from './treeMemo.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** The template variant a shader type draws with, and the memo that holds its linked stages. */
 export interface ProgramTemplate {
@@ -63,6 +64,8 @@ export interface ParameterOptions extends BoundInputs {
   readonly usesLinearColors?: boolean;
   /** The project's scene shading settings, Godot's defaults when left out. */
   readonly sceneShading?: SceneShading;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /**
@@ -78,6 +81,7 @@ export function linkedProgram(
     usesLinearColors = true,
     boundBuffers,
     sceneShading = GODOT_SCENE_SHADING,
+    globals,
   }: ParameterOptions = {}
 ): LinkedProgram {
   if (tree.shaderType !== program.shaderType)
@@ -107,7 +111,7 @@ export function linkedProgram(
       }
     );
   // Sky and spatial targets are linear: `sky.cpp:193`, `scene_shader_forward_clustered.cpp:595`.
-  const parameters = bindParameters(tree, { usesLinearColors, sampling });
+  const parameters = bindParameters(tree, { usesLinearColors, sampling, ...(globals && { globals }) });
   const parameterValues = [...parameters].flatMap(([name, { value }]) =>
     value ? [[godotId(name), value] as const] : []
   );

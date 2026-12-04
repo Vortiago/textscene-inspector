@@ -96,8 +96,9 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
   let section: string | null = null;
   let sawSetting = false;
 
-  for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim();
+  const lines = content.split('\n');
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]!.trim();
     if (line === '' || line.startsWith(';')) continue;
 
     const heading = SECTION.exec(line);
@@ -107,19 +108,40 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
     }
 
     // A multi-line quoted value, such as `config/description`, keeps its first line: the
-    // continuation has no `=`. No setting this previewer reads is multi-line.
+    // continuation has no `=`. No setting this previewer reads is a multi-line string.
     const pair = KEY_VALUE.exec(line);
     if (!pair) continue;
-    const [, rawKey, rawValue] = pair;
+    const [, rawKey, firstLine] = pair;
+    const valueLines = [firstLine!.trim()];
+    for (let depth = bracketDepth(valueLines[0]!, 0); depth > 0 && at + 1 < lines.length;) {
+      const next = lines[++at]!.trim();
+      valueLines.push(next);
+      depth = bracketDepth(next, depth);
+    }
     const key = unquoteLiteral(rawKey!);
     // Godot splits a name across heading and key: `theme/default_theme_scale` under
     // `[gui]` is `gui/theme/default_theme_scale`, as `ProjectSettings.get_setting()`
     // takes it. `config_version` above the first heading keeps its bare name.
-    settings[section ? `${section}/${key}` : key] = unquoteLiteral(rawValue!.trim());
+    settings[section ? `${section}/${key}` : key] = unquoteLiteral(valueLines.join('\n'));
     sawSetting = true;
   }
 
   return sawSetting ? settings : null;
+}
+
+/** The brackets open after `line`, from `depth` before it. A bracket inside a string opens none. */
+function bracketDepth(line: string, depth: number): number {
+  let isInString = false;
+  for (let at = 0; at < line.length; at++) {
+    const character = line[at]!;
+    if (isInString) {
+      if (character === '\\') at++;
+      else if (character === '"') isInString = false;
+    } else if (character === '"') isInString = true;
+    else if ('{[('.includes(character)) depth++;
+    else if ('}])'.includes(character)) depth--;
+  }
+  return depth;
 }
 
 /** Godot's default when the project does not set the scale. */
