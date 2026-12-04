@@ -15,6 +15,7 @@ import { createFakeResourceLoader } from '../../../../resources/testing/createFa
 import type { ParsedResource } from '../../../../parser/parsedResource';
 import { TscnParser } from '../../../../parser/TscnParser';
 import type { TscnExternalResource, TscnInternalResource, TscnNode } from '../../../../parser/types';
+import { rectangularLineMeshes } from '../../../../r3f/canvasMesh/rectangularLines.testkit';
 
 const SHAPE_PATH = 'res://robot_head_collision.tres';
 
@@ -104,6 +105,6 @@ describe('<CollisionShape2D> shape resolution', () => {
         </ViewShowProvider>
       </ResourceLoaderProvider>
     );
-    expect(renderer.scene.findAllByType('LineSegments').length).toBeGreaterThan(0);
+    expect(rectangularLineMeshes(renderer.scene).length).toBeGreaterThan(0);
   });
 });

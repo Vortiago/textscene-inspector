@@ -117,7 +117,6 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   const vertexCountOf = (surface: GodotSurface) => surface.positions.length / 3;
   const totalVertices = surfaces.reduce((n, s) => n + vertexCountOf(s), 0);
   const totalIndices = surfaces.reduce((n, s) => n + s.indices.length, 0);
-  const hasUV = surfaces.some((s) => s.uvs);
   // Godot's baked normals and tangents only when every surface has them, else three derives
   // them: mixing the two across groups looks inconsistent.
   const useDecodedNormals = surfaces.length > 0 && surfaces.every((s) => s.normals);
@@ -129,7 +128,8 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
   const positions = new Float32Array(totalVertices * 3);
   // A surface with no colour reads white beside one that has colours (`mesh_storage.cpp:86-97`).
   const colors = surfaces.some((s) => s.colors) ? new Uint8Array(totalVertices * 4).fill(255) : undefined;
-  const uvs = hasUV ? new Float32Array(totalVertices * 2) : undefined;
+  // A surface with no UV reads (0, 0), the image's top-left (`mesh_storage.cpp:103`).
+  const uvs = surfaces.length > 0 ? new Float32Array(totalVertices * 2) : undefined;
   // UV2 keeps Godot's top-down V, which the UV2 binding samples, and a surface without one keeps
   // (0, 0), where Godot samples it.
   const uv2s = surfaces.some((s) => s.uv2s) ? new Float32Array(totalVertices * 2) : undefined;
@@ -159,9 +159,7 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     if (colors && surface.colors) colors.set(surface.colors, vertexBase * 4);
     if (uvs) {
       if (surface.uvs) uvs.set(surface.uvs, vertexBase * 2);
-      // Flip the whole range, including a surface with no UVs of its own: `hasUV`
-      // is `some`, so the buffer spans it, and Godot samples it at UV (0,0), the
-      // image's top-left. Flipping only the written surfaces mixes two V spaces.
+      // Flip the whole range, a surface with no UV too: flipping only the written ones mixes two V spaces.
       for (let i = 0; i < vertexCount; i++) {
         const v = (vertexBase + i) * 2 + 1;
         uvs[v] = bottomUpV(uvs[v]!);

@@ -10,6 +10,7 @@ import { loaderServing } from '../../../../resources/testing/servingResourceLoad
 import { settleLoads } from '../../../../r3f/testing/settleLoads';
 import { resourceFileText } from '../../../../testing/subResource';
 import type { TscnInternalResource, TscnNode } from '../../../../parser/types';
+import { rectangularLineMeshes } from '../../../../r3f/canvasMesh/rectangularLines.testkit';
 
 const rectShape: TscnInternalResource = {
   id: 'RectangleShape2D_1',
@@ -67,44 +68,44 @@ describe('<CollisionShape2D> with its shape in a file', () => {
   it('renders the outline once the file loads', async () => {
     const renderer = await renderFromFile(rectShape);
 
-    expect(renderer.scene.findAll((n) => n.type === 'LineSegments')).toHaveLength(1);
+    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(1);
   });
 
   it('renders nothing for a file that is not a Shape2D', async () => {
     const renderer = await renderFromFile({ id: 'c', type: 'Curve2D', data: {} });
 
-    expect(renderer.scene.findAll((n) => n.type === 'LineSegments')).toHaveLength(0);
+    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(0);
   });
 });
 
 describe('<CollisionShape2D> shape', () => {
   it('renders NO geometry when showCollisions is off (default)', async () => {
     const renderer = await render(false, [rectShape], 'SubResource("RectangleShape2D_1")');
-    const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
+    const lines = rectangularLineMeshes(renderer.scene);
     expect(lines).toHaveLength(0);
   });
 
   it('renders a rectangle outline when showCollisions is on', async () => {
     const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
-    const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
+    const lines = rectangularLineMeshes(renderer.scene);
     expect(lines).toHaveLength(1);
   });
 
   it('renders a circle outline', async () => {
     const renderer = await render(true, [circleShape], 'SubResource("CircleShape2D_1")');
-    const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
+    const lines = rectangularLineMeshes(renderer.scene);
     expect(lines).toHaveLength(1);
   });
 
   it('renders a capsule outline', async () => {
     const renderer = await render(true, [capsuleShape], 'SubResource("CapsuleShape2D_1")');
-    const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
+    const lines = rectangularLineMeshes(renderer.scene);
     expect(lines).toHaveLength(1);
   });
 
   it('renders nothing when the shape reference is absent', async () => {
     const renderer = await render(true, [], undefined);
-    const lines = renderer.scene.findAll((n) => n.type === 'LineSegments');
+    const lines = rectangularLineMeshes(renderer.scene);
     expect(lines).toHaveLength(0);
   });
 
@@ -135,21 +136,24 @@ function firstMeshMaterial(renderer: Awaited<ReturnType<typeof render>>) {
 }
 
 describe('<CollisionShape2D> shape layers', () => {
-  const meshes = (renderer: Awaited<ReturnType<typeof render>>) =>
-    renderer.scene.findAll((n) => n.type === 'Mesh').length;
+  const triangleMeshes = (renderer: Awaited<ReturnType<typeof render>>) => {
+    const lines = new Set(rectangularLineMeshes(renderer.scene));
+    return renderer.scene.findAll((n) => n.type === 'Mesh' && !lines.has(n));
+  };
+  const meshes = (renderer: Awaited<ReturnType<typeof render>>) => triangleMeshes(renderer).length;
 
   it('fills a rectangle and outlines it, as Godot draws a polygon shape', async () => {
     const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")');
 
     expect(meshes(renderer)).toBe(1);
-    expect(renderer.scene.findAll((n) => n.type === 'LineSegments')).toHaveLength(1);
+    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(1);
   });
 
   it('draws a segment as a stroke alone, with no outline', async () => {
     const renderer = await render(true, [segmentShape], 'SubResource("SegmentShape2D_1")');
 
     expect(meshes(renderer)).toBe(1);
-    expect(renderer.scene.findAll((n) => n.type === 'LineSegments')).toHaveLength(0);
+    expect(rectangularLineMeshes(renderer.scene)).toHaveLength(0);
   });
 
   it('draws the fill at the alpha of the debug colour, 0.42 by default', async () => {
@@ -186,8 +190,8 @@ describe('<CollisionShape2D> shape layers', () => {
     const renderer = await render(true, [rectShape], 'SubResource("RectangleShape2D_1")', {
       one_way_collision: 'true',
     });
-    const outline = renderer.scene.findAll((n) => n.type === 'LineSegments')[0]!.instance;
-    const arrow = renderer.scene.findAll((n) => n.type === 'Mesh')[1]!.instance;
+    const outline = rectangularLineMeshes(renderer.scene)[0]!.instance;
+    const arrow = triangleMeshes(renderer)[1]!.instance;
 
     // One item's draws share a render order and depth, so three draws them in the order of their ids.
     expect(arrow.renderOrder).toBe(outline.renderOrder);

@@ -12,6 +12,7 @@ import { createFakeResourceLoader } from '../../../resources/testing/createFakeR
 import { heading } from '../../../parser/testing/parserKit';
 import { RunningGameScope } from '../../../r3f/contexts/EditorHintContext';
 import type { TscnInternalResource, TscnNode } from '../../../parser/types';
+import { rectangularLineMeshes } from '../../../r3f/canvasMesh/rectangularLines.testkit';
 
 const TEXTURE_PATH = 'res://button.png';
 const buttonHeading = heading('TouchScreenButton', { name: 'Jump' });
@@ -19,6 +20,11 @@ const circleShape: TscnInternalResource = {
   id: 'CircleShape2D_1',
   type: 'CircleShape2D',
   data: { radius: '15' },
+};
+const marginedAtlas: TscnInternalResource = {
+  id: 'AtlasTexture_1',
+  type: 'AtlasTexture',
+  data: { atlas: 'ExtResource("1")', region: 'Rect2(0, 0, 32, 16)', margin: 'Rect2(0, 0, 8, 4)' },
 };
 
 function buttonNode(raw: Record<string, string>): TscnNode {
@@ -36,14 +42,13 @@ function scene(
   { showCollisions = false, children = null as ReactElement | null, isRunningGame = false } = {}
 ) {
   const fake = createFakeResourceLoader();
-  const texture = new THREE.Texture();
-  (texture as unknown as { image: { width: number; height: number } }).image = { width: 64, height: 32 };
+  const texture = new THREE.DataTexture(new Uint8Array(64 * 32 * 4), 64, 32);
   fake.textures.seed(TEXTURE_PATH, texture);
   return (
     <ResourceLoaderProvider loader={fake.loader}>
       <ViewShowProvider show={{ collisions: showCollisions }}>
         <SceneResourcesProvider
-          internalResources={[circleShape]}
+          internalResources={[circleShape, marginedAtlas]}
           externalResources={[{ id: '1', type: 'Texture2D', path: TEXTURE_PATH }]}
         >
           {isRunningGame ? (
@@ -67,7 +72,7 @@ const TEXTURED = { texture_normal: 'ExtResource("1")' };
 const SHAPED = { ...TEXTURED, shape: 'SubResource("CircleShape2D_1")' };
 
 function shapeLines(r: Awaited<ReturnType<typeof render>>) {
-  return r.scene.findAll((n) => n.type === 'LineSegments');
+  return rectangularLineMeshes(r.scene);
 }
 
 /** Where the outline sits relative to the button node, in three's +Y-up space. */
@@ -141,6 +146,14 @@ describe('TouchScreenButton collision shape overlay', () => {
     expect(outlineCentre(r)).toEqual([32, -16]);
   });
 
+  it("draws the outline on the centre of the texture's size, an AtlasTexture's margin included", async () => {
+    const shaped = { ...SHAPED, texture_normal: 'SubResource("AtlasTexture_1")' };
+    const r = await render(buttonNode(shaped), { showCollisions: true });
+    await ReactThreeTestRenderer.act(async () => {});
+
+    expect(outlineCentre(r)).toEqual([20, -10]);
+  });
+
   it('draws the outline on the node origin when shape_centered is false', async () => {
     const r = await render(buttonNode({ ...SHAPED, shape_centered: 'false' }), { showCollisions: true });
 
@@ -157,6 +170,31 @@ describe('TouchScreenButton collision shape overlay', () => {
 
   it('draws no outline when shape_visible is false', async () => {
     const r = await render(buttonNode({ ...SHAPED, shape_visible: 'false' }), { showCollisions: true });
+
+    expect(shapeLines(r)).toHaveLength(0);
+  });
+
+  it("tints the outline with the button's modulate, as it draws on the button's canvas item", async () => {
+    const r = await render(buttonNode({ ...SHAPED, modulate: 'Color(1, 0, 1, 1)' }), {
+      showCollisions: true,
+    });
+    const outline = shapeLines(r)[0]!.instance as THREE.Mesh;
+
+    expect((outline.material as THREE.MeshBasicMaterial).color.g).toBeCloseTo(0, 5);
+  });
+
+  it("draws the outline with no map, as Godot's shape draw binds no texture", async () => {
+    const r = await render(buttonNode(SHAPED), { showCollisions: true });
+    const outline = shapeLines(r)[0]!.instance as THREE.Mesh;
+
+    expect((outline.material as THREE.MeshBasicMaterial).map).toBeNull();
+  });
+
+  it('draws no outline where a touch-screen-only button draws nothing', async () => {
+    const r = await render(buttonNode({ ...SHAPED, visibility_mode: '1' }), {
+      showCollisions: true,
+      isRunningGame: true,
+    });
 
     expect(shapeLines(r)).toHaveLength(0);
   });

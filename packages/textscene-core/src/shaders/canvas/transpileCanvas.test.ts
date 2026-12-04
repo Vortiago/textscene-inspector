@@ -128,6 +128,14 @@ describe('transpileCanvasItem', () => {
     ]).toEqual([[1], []]);
   });
 
+  it('moves the corners of the lines variant across their line, and no other variant', () => {
+    const item = transpileCanvasItem(DEFAULT_CANVAS_SHADER);
+
+    expect(
+      [item.draw('attributes_lines'), item.draw('attributes')].map((d) => d.drawsRectangularLines)
+    ).toEqual([true, false]);
+  });
+
   describe("points at the shader's POINT_SIZE", () => {
     const SIZED = 'shader_type canvas_item;\nvoid vertex() { POINT_SIZE = 6.0; }\n';
 
@@ -154,6 +162,12 @@ describe('transpileCanvasItem', () => {
           (variant) => generatedMaterialProgram(item.draw(variant).material).vertex.length > 0
         )
       ).toEqual([true, true, true, true]);
+    });
+
+    it('builds the lines variant, whose other line end runs the vertex stage again', () => {
+      const draw = transpileCanvasItem(SIZED).draw('attributes_lines');
+
+      expect(generatedMaterialProgram(draw.material).vertex).toContain('gl_Position');
     });
 
     it("sizes the emulated points from the shader's POINT_SIZE, where three's points take none", () => {

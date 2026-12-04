@@ -17,13 +17,19 @@ import {
   type LoadedCanvasMeshTexture,
 } from '../../../r3f/canvasMesh/useCanvasMeshTexture';
 import { useSpriteQuad } from '../../../r3f/canvasMesh/spriteQuad';
+import type { CanvasSurface } from '../../../r3f/canvasMesh/canvasSurface';
 import type { Sprite2DProperties } from './types';
 import { usePublishEditRect } from '../../../r3f/editRect/editRects';
 import { pixelSnappedRect, sprite2DEditRect } from './editRect';
 import { sprite2DRectRegion } from './rectRegion';
 import { useSnaps2DTransformsToPixel } from '../../../r3f/contexts/PixelSnapContext';
 
-export function Sprite2D({ node, children }: NodeComponentProps) {
+interface Sprite2DProps extends NodeComponentProps {
+  /** Surfaces the sprite's canvas item draws after its texture, as a TouchScreenButton draws its shape. */
+  drawsAfter?: readonly CanvasSurface[];
+}
+
+export function Sprite2D({ node, drawsAfter, children }: Sprite2DProps) {
   const props = node.properties as Sprite2DProperties;
 
   // An active AnimationPlayer can drive the sheet `frame` (ADR-0016), and `null`
@@ -45,7 +51,8 @@ export function Sprite2D({ node, children }: NodeComponentProps) {
     windowOf,
   });
   const frameSize = useMemo(() => frameSizePx(texture.size, props), [texture.size, props]);
-  const surfaces = useSpriteQuad(props, frameSize);
+  const quad = useSpriteQuad(props, frameSize);
+  const surfaces = useMemo(() => (drawsAfter ? [...quad, ...drawsAfter] : quad), [quad, drawsAfter]);
   const editRect = sprite2DEditRect(props.texture ? texture.size : undefined, props);
   usePublishEditRect(useSnaps2DTransformsToPixel() ? pixelSnappedRect(editRect) : editRect);
   const shaderRegion = useMemo(

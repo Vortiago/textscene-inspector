@@ -90,6 +90,7 @@ varying vec4 vItemAxes;
 
 // Where a tile samples its maps: the diffuse's uv, held inside the tile where the diffuse is
 // (tile_set.cpp:5622-5671, which pads every map of a CanvasTexture alike).
+#ifdef USE_MAP
 vec2 surfaceUv() {
 #ifdef TILE_UV_BOUNDS
   return clamp(vMapUv, vTileUvBounds.xy, vTileUvBounds.zw);
@@ -114,6 +115,7 @@ vec3 itemNormal() {
   normal.xy = mat2(vItemAxes.xy, vItemAxes.zw) * normal.xy;
   return normalize(normal);
 }
+#endif
 
 // canvas.glsl:739 for a directional light, :797-799 for a positional one.
 vec3 lightVector(vec3 place, bool directional) {
@@ -145,17 +147,24 @@ const FRAGMENT_INJECTION = `#include <colorspace_fragment>
 ${LIGHT_MODE_GLSL}
 if (!unshaded) {
   ${ITEM_ALBEDO_GLSL}
+#ifdef USE_MAP
   vec3 normal = itemNormal();
   bool usesSpecular = uUsesSpecular > 0.5;
   vec4 specular = usesSpecular ? texture2D(uSpecularMap, surfaceUv()) * uSpecular : vec4(1.0);
+#endif
   vec3 color = albedo * lightSeed;
   float lightOnlyAlpha = 0.0;
   for (int i = 0; i < APART_LIGHT_COUNT; i++) {
     vec4 lit = texture(uLightLayers, vec3(lightUv, float(i)));
     float tintLayer = uLightModes[i].z;
     vec3 tint = tintLayer < 0.0 ? vec3(0.0) : texture(uShadowTintLayers, vec3(lightUv, tintLayer)).rgb;
+#ifdef USE_MAP
     vec3 lightVec = lightVector(uLightPlaces[i], uLightModes[i].x > 0.5);
     vec3 term = lightNormalCompute(lightVec, normal, albedo, lit.rgb, specular, usesSpecular) + tint;
+#else
+    // A draw with no texture has no normal map, so it lights flat (canvas.glsl:742).
+    vec3 term = lit.rgb * albedo + tint;
+#endif
     color = blendLayer(color, term, lit.a, uLightModes[i].y);
     lightOnlyAlpha += lit.a;
   }

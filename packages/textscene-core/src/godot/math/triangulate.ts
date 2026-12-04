@@ -84,3 +84,17 @@ export function stripToTriangles(strip: ArrayLike<number>): Uint32Array {
   }
   return triangles;
 }
+
+/**
+ * A line strip as line segments: slot `j` makes the segment `(j-1, j)`. Fewer than two indices make none.
+ * @canonical A line strip as a segment list
+ */
+export function stripToSegments(strip: ArrayLike<number>): Uint32Array {
+  const segmentCount = Math.max(strip.length - 1, 0);
+  const segments = new Uint32Array(segmentCount * 2);
+  for (let j = 1; j < strip.length; j++) {
+    segments[(j - 1) * 2] = strip[j - 1]!;
+    segments[(j - 1) * 2 + 1] = strip[j]!;
+  }
+  return segments;
+}

@@ -4,7 +4,7 @@ category: 2D
 status: unreviewed
 fixture: unit-multi-mesh-instance-2d.tscn
 image: unit-multi-mesh-instance-2d
-renders_as: a THREE.Mesh, THREE.Points or THREE.LineSegments per surface kind, with every instance merged
+renders_as: a THREE.Mesh per surface, or THREE.Points for a points surface, with every instance merged
 ---
 
 # MultiMeshInstance2D
