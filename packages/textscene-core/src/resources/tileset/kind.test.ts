@@ -162,6 +162,75 @@ describe('a TileSetScenesCollectionSource', () => {
 
 describe('repeated source writes', () => {
   it.each([
+    ['Vector2i(-1, -1)', ''],
+    ['Vector2i(0, 1)', ''],
+    ['Vector2i(9, 1)', ''],
+    ['Vector2i(3, 1)', '2:0/0 = 0'],
+  ])('keeps the atlas size after a refused write of %s', (last, otherTile) => {
+    const model = loaded(
+      readTileSet({
+        scene: '[ext_resource type="TileSet" path="res://tile_set.tres" id="ts"]',
+        ref: 'ExtResource("ts")',
+        files: {
+          'res://tile_set.tres': `[gd_resource type="TileSet" format=3]
+[sub_resource type="GradientTexture2D" id="texture"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("texture")
+texture_region_size = Vector2i(8, 8)
+${otherTile}
+0:0/size_in_atlas = Vector2i(1, 1)
+00:0/size_in_atlas = Vector2i(2, 1)
+0:0/size_in_atlas = ${last}
+[resource]
+sources/0 = SubResource("atlas")`,
+        },
+      })
+    );
+    expect(model.sources.get(0)?.tiles.get('0:0')?.sizeInAtlas).toEqual({ x: 2, y: 1 });
+  });
+
+  it('checks tile room against the atlas layout when the tile was written', () => {
+    const model = loaded(
+      readTileSet({
+        scene: `[sub_resource type="GradientTexture2D" id="texture"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("texture")
+texture_region_size = Vector2i(8, 8)
+0:0/size_in_atlas = Vector2i(4, 2)
+texture_region_size = Vector2i(32, 32)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`,
+        ref: 'SubResource("ts")',
+        files: {},
+      })
+    );
+    const source = model.sources.get(0);
+    expect(source?.textureRegionSize).toEqual({ x: 32, y: 32 });
+    expect(source?.tiles.get('0:0')?.sizeInAtlas).toEqual({ x: 4, y: 2 });
+  });
+
+  it('uses the clamped region dimensions for later tile writes', () => {
+    const scene = `[sub_resource type="GradientTexture2D" id="texture"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("texture")
+texture_region_size = Vector2i(64, 64)
+texture_region_size = Vector2i(-1, 16)
+4:0/0 = 0
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    const source = model.sources.get(0);
+    expect(source?.textureRegionSize).toEqual({ x: 1, y: 16 });
+    expect(source?.tiles.has('4:0')).toBe(true);
+  });
+
+  it.each([
     ['TileSetAtlasSource', 'null'],
     ['TileSetScenesCollectionSource', 'SubResource("wrong_type")'],
   ])('clears a %s replaced by %s', (sourceType, replacement) => {
@@ -189,6 +258,20 @@ sources/0 = SubResource("atlas")`);
     expect(model.sources.get(0)?.textureRegionSize).toEqual({ x: 32, y: 24 });
   });
 
+  it.each(['1', '-1'])('loads the final scene after a pending scene was written at id %s', (firstId) => {
+    const tables = sceneTables(`[ext_resource type="PackedScene" path="res://pending.tres" id="pending"]
+[ext_resource type="PackedScene" path="res://current.tscn" id="current"]
+[sub_resource type="TileSetScenesCollectionSource" id="source"]
+scenes/${firstId}/scene = ExtResource("pending")
+scenes/1/display_placeholder = true
+scenes/1/scene = ExtResource("current")
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("source")`);
+    const snapshot = snapshotOver({ getCached: () => undefined });
+    const model = loaded(snapshot.read(nodeReference('SubResource("ts")', tables), TILE_SET));
+    expect(sceneSummary(model)).toEqual({ scene: { path: 'res://current.tscn' }, displayPlaceholder: true });
+  });
+
   it('invalidates a live decode when removing a repeated write from a scene source', () => {
     const snapshots = loaderSnapshots(loaderServing());
     const read = (lastWrite: string) => {
@@ -210,5 +293,16 @@ sources/0 = SubResource("source")`);
     const after = read('');
     expect(sceneSummary(after)?.displayPlaceholder).toBe(false);
     expect(read('')).toBe(after);
+  });
+
+  it('casts the last scene flag from its authored Variant', () => {
+    const scene = `[sub_resource type="TileSetScenesCollectionSource" id="source"]
+scenes/01/display_placeholder = "on"
+scenes/1/display_placeholder = true
+scenes/01/display_placeholder = "on"
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("source")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    expect(sceneSummary(model)?.displayPlaceholder).toBe(true);
   });
 });

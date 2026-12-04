@@ -15,11 +15,13 @@ import {
   stringLiteralBodies,
   stringToFloat,
   stringToDouble,
+  stringToInt,
 } from '../string/string.js';
-import { boolLiteralAsNumber, scalarSlotValue } from './variantBool.js';
+import { boolLiteralAsNumber, boolSlotValue, scalarSlotValue } from './variantBool.js';
+import { slotInt } from './intSlots.js';
 import { Tokens } from './tokens.js';
 import { readVariant } from './strToVar.js';
-import { toFloat } from './variantCast.js';
+import { castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
 
@@ -188,6 +190,27 @@ export function fileFloatArgument(raw: string | undefined): number | undefined {
     if (value.type === VARIANT_TYPE.FLOAT && /\d/.test(text)) return stringToDouble(text);
   }
   return toFloat(value, stringToDouble);
+}
+
+/** @canonical The BOOL argument a file's Variant passes to a setter (variant_op.cpp:1114-1122). */
+export function fileBoolArgument(raw: string): boolean {
+  const scalar = boolSlotValue(raw);
+  if (scalar !== undefined) return scalar;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return false;
+  const converted = castVariant(parsed.value, VARIANT_TYPE.BOOL);
+  return converted.type === VARIANT_TYPE.BOOL && converted.value;
+}
+
+/** @canonical The int32 argument a file's Variant passes to a setter (variant.h:360-377). */
+export function fileInt32Argument(raw: string): number | undefined {
+  const stored = slotInt(raw);
+  if (stored !== null) return stored;
+  const parsed = readVariant(raw, SECTION_READING);
+  if ('error' in parsed) return undefined;
+  if (parsed.value.type === VARIANT_TYPE.STRING) return stringToInt(parsed.value.value);
+  if (parsed.value.type === VARIANT_TYPE.INT || parsed.value.type === VARIANT_TYPE.FLOAT) return undefined;
+  return 0;
 }
 
 /** A file String is decoded by get_token before Variant::_to_float reads its numeric prefix. */

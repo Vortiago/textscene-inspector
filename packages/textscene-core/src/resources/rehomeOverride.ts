@@ -35,6 +35,9 @@ export function rehomeOverride(
   const addedExternal: TscnExternalResource[] = [];
   const addedInternal: TscnInternalResource[] = [];
 
+  const rehomeBag = (raw: Record<string, string>): Record<string, string> =>
+    mapPropertyWrites(raw, (key, value) => ({ key, value: renameResourceRefs(value, rehomeRef) }));
+
   const rehomeRef = (ref: ResourceRef): string => {
     const pool = ref.kind === 'ExtResource' ? external : internal;
     const known = pool.renamed.get(ref.id);
@@ -47,14 +50,12 @@ export function rehomeOverride(
       const resource = findSubResource(from.internalResources, ref.id);
       // Claimed before its data is re-homed, so a reference back to it reuses the claimed id.
       if (resource) {
-        addedInternal.push({ ...resource, id, data: mapValues(resource.data, rehomeValue) });
+        addedInternal.push({ ...resource, id, data: rehomeBag(resource.data) });
       }
     }
     return id;
   };
-  const rehomeValue = (value: string): string => renameResourceRefs(value, rehomeRef);
-
-  const rehomedRaw = mapPropertyWrites(raw, (key, value) => ({ key, value: rehomeValue(value) }));
+  const rehomedRaw = rehomeBag(raw);
   // `into` itself when nothing joins it: a caller compares scopes by identity.
   if (addedExternal.length === 0 && addedInternal.length === 0) return { raw: rehomedRaw, scope: into };
   return {
@@ -85,8 +86,4 @@ class IdPool {
     this.renamed.set(id, free);
     return free;
   }
-}
-
-function mapValues(record: Record<string, string>, map: (value: string) => string): Record<string, string> {
-  return Object.fromEntries(Object.entries(record).map(([key, value]) => [key, map(value)]));
 }

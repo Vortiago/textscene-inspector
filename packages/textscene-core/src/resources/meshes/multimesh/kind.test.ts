@@ -37,41 +37,104 @@ describe('MultiMesh setter replay', () => {
   const box = centredAabb({ x: 1, y: 1, z: 1 });
   const translatedBox = { position: { x: 7.5, y: 2.5, z: -5.5 }, size: box.size };
 
-  function readWrites(...writes: string[]) {
+  function readWrites(writes: readonly string[], layout = 'transform_format = 1', instanceCount = '1') {
     const scene = sceneTables(`[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="BoxMesh" id="replacement"]
 [sub_resource type="MultiMesh" id="mm"]
-transform_format = 1
-instance_count = 1
+${layout}
+instance_count = ${instanceCount}
 mesh = SubResource("box")
 ${writes.join('\n')}`);
     return staticSnapshot({}).read(nodeReference('SubResource("mm")', scene), MULTI_MESH);
   }
 
   it('keeps the buffer and its bounds when the instance count is set to the current count', () => {
-    const read = readWrites(finite, 'instance_count = 1');
+    const read = readWrites([finite, 'instance_count = 1']);
     expect(read.value?.drawn.buffer).toEqual(transform);
     expect(read.value && multiMeshAabb(read.value, box)).toEqual(translatedBox);
   });
 
+  it('allocates from a String instance count before the buffer write', () => {
+    const read = readWrites([finite, 'instance_count = 1'], 'transform_format = 1', '"1"');
+    expect(read.value?.drawn.buffer).toEqual(transform);
+  });
+
+  it('locks the transform format cast from a String before allocation', () => {
+    const read = readWrites([finite, 'transform_format = 1'], 'transform_format = "1"');
+    expect(read.value?.drawn.buffer).toEqual(transform);
+  });
+
   it('uses a finite buffer that overwrites a non-finite buffer', () => {
-    const read = readWrites(nonFinite, finite);
+    const read = readWrites([nonFinite, finite]);
     expect(read.value?.drawn.buffer).toEqual(transform);
     expect(read.value && multiMeshAabb(read.value, box)).toEqual(translatedBox);
   });
 
   it('declines a final non-finite buffer', () => {
-    expect(readWrites(finite, nonFinite)).toMatchObject({ status: 'unavailable', reason: 'undecodable' });
+    expect(readWrites([finite, nonFinite])).toMatchObject({ status: 'unavailable', reason: 'undecodable' });
+  });
+
+  it('keeps a finite buffer when a valid Variant has the wrong slot type', () => {
+    const wrongType = 'buffer = "ignored"';
+    expect(readWrites([wrongType, finite, wrongType]).value?.drawn.buffer).toEqual(transform);
+  });
+
+  it('loads a replacement buffer cast from another packed array type', () => {
+    const replacement = 'buffer = PackedFloat64Array(1, 0, 0, 20, 0, 1, 0, 3, 0, 0, 1, -5)';
+    const read = readWrites([finite, replacement]);
+    expect(read.value?.drawn.buffer?.[3]).toBe(20);
+  });
+
+  it.each([
+    'PackedVector3Array(1, 0, 0, 0, 1, 0, 0, 0, 1, nan, 3, -5)',
+    '[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(nan, 3, -5)]',
+    'Array[Vector3]([Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(nan, 3, -5)])',
+  ])('overwrites a non-finite legacy transform written as %s', (previous) => {
+    const transforms = 'transform_array = PackedVector3Array(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 3, -5)';
+    const read = readWrites([`transform_array = ${previous}`, transforms]);
+    expect(read.value?.drawn.buffer).toEqual(transform);
+    expect(read.value && multiMeshAabb(read.value, box)).toEqual(translatedBox);
+  });
+
+  it('overwrites a non-finite legacy 2D transform', () => {
+    const read = readWrites(
+      [
+        'transform_2d_array = PackedVector2Array(1, 0, 0, 1, nan, 3)',
+        'transform_2d_array = PackedVector2Array(1, 0, 0, 1, 8, 3)',
+      ],
+      'transform_format = 0'
+    );
+    expect(read.value?.drawn.buffer).toEqual(new Float32Array([1, 0, 0, 8, 0, 1, 0, 3]));
+  });
+
+  it.each([
+    ['color_array', 'use_colors'],
+    ['custom_data_array', 'use_custom_data'],
+  ])('overwrites a non-finite legacy %s', (property, flag) => {
+    const read = readWrites(
+      [`${property} = PackedColorArray(nan, 0, 0, 1)`, `${property} = PackedColorArray(1, 0, 0, 1)`],
+      `${flag} = true`
+    );
+    expect(read.value?.drawn.buffer?.subarray(8)).toEqual(new Float32Array([1, 0, 0, 1]));
   });
 
   it('keeps the direct buffer with an empty AABB when the override is cleared', () => {
-    const read = readWrites(customAabb, finite, clearAabb);
+    const read = readWrites([customAabb, finite, clearAabb]);
     expect(read.value?.drawn.buffer).toEqual(transform);
     expect(read.value && multiMeshAabb(read.value, box)).toEqual(EMPTY_AABB);
   });
 
+  it.each([
+    ['SubResource( "box" )', EMPTY_AABB],
+    ['SubResource("replacement")', translatedBox],
+  ])('updates bounds after clearing an override when the mesh becomes %s', (mesh, expectedAabb) => {
+    const read = readWrites([customAabb, finite, clearAabb, `mesh = ${mesh}`]);
+    expect(read.value && multiMeshAabb(read.value, box)).toEqual(expectedAabb);
+  });
+
   it('settles a CPU transform write when the AABB override is cleared', () => {
     const transforms = 'transform_array = PackedVector3Array(1, 0, 0, 0, 1, 0, 0, 0, 1, 8, 3, -5)';
-    const read = readWrites(customAabb, transforms, clearAabb);
+    const read = readWrites([customAabb, transforms, clearAabb]);
     expect(read.value?.drawn.buffer).toEqual(transform);
     expect(read.value && multiMeshAabb(read.value, box)).toEqual(translatedBox);
   });
