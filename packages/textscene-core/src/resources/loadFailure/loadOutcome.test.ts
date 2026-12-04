@@ -20,6 +20,21 @@ describe('loadOutcome', () => {
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({ isFailed: false });
   });
 
+  it.each([
+    ['model.obj', 'wavefront_obj', 'Mesh', 'ArrayMesh'],
+    ['text.csv', 'csv_translation', 'Translation', null],
+  ])(
+    'reports the resource loadable from the imported source %s',
+    async (file, importer, declared, loaded) => {
+      const path = `res://${file}`;
+      const facts: LoadFacts = {
+        ...factsOver({}, [path]),
+        importFile: async () => ({ importer, resourceType: declared, isValid: true }),
+      };
+      expect(await loadOutcome(path, facts)).toEqual({ isFailed: false, resourceType: loaded });
+    }
+  );
+
   it('fails a text file that reads a missing file, with the chain to it', async () => {
     const facts = factsOver({ 'res://main.tscn': ['res://gone.png'] });
 
@@ -60,7 +75,7 @@ describe('loadOutcome', () => {
     const facts: LoadFacts = {
       ...factsOver({ 'res://main.tscn': ['res://corrupt.png'] }, ['res://corrupt.png']),
       importFile: async (path) =>
-        path === 'res://corrupt.png' ? { isValid: false, resourceType: null } : null,
+        path === 'res://corrupt.png' ? { isValid: false, resourceType: null, importer: null } : null,
     };
 
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({

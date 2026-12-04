@@ -19,11 +19,12 @@ import type { ResourceType } from '../resources/ResourceEventBus.js';
 import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../utils/sameElements.js';
 import { subscribeToNothing } from '@textscene/utils/subscribeToNothing';
-import { cacheOwner, NOTHING_CACHED, type CacheSource } from './cacheSources.js';
-import type { ParsedResource } from '../parser/parsedResource.js';
+import { NOTHING_CACHED, type CacheSource } from './cacheSources.js';
+import { TILE_SET } from '../resources/tileset/kind.js';
+import type { TileSetModel } from '../resources/tileset/types.js';
 import { liveFilesOf, NO_LIVE_FILES, type LiveFiles } from './liveFiles.js';
 import { godotScenes, isFailedToLoad } from '../resources/loadFailure/godotScenes.js';
-import type { ResourceSnapshot } from '../resources/reading';
+import { type ResourceSnapshot, type ScopedReference } from '../resources/reading';
 import { readsCover, recording, type RecordedRead } from './recordedReads.js';
 import { useProjectSettings } from './contexts/ProjectSettingsContext.js';
 import { projectTreeSettings, type ProjectTreeSettings } from '../parser/projectSettingsParser.js';
@@ -44,7 +45,7 @@ function loaderCaches(loader: ResourceLoader | null | undefined) {
   return {
     sceneCache: treeScenesOf(loader),
     glbCache: loader?.glbMeshes,
-    parsedFiles: loader ? loadTicksOfLoader(loader).treeFiles : NO_LIVE_FILES.parsedFiles(),
+    tileSets: loadTicksOf(loader).tileSets,
   };
 }
 
@@ -86,8 +87,7 @@ interface LoadTicks {
   readonly subscribe: (onChange: () => void) => () => void;
   readonly getVersion: () => number;
   readonly files: LiveFiles;
-  /** The parsed resource files the tree reads itself, a tile layer's TileSet, each read recorded. */
-  readonly treeFiles: CacheSource<ParsedResource>;
+  readonly tileSets: CacheSource<TileSetModel, ScopedReference>;
   /** The scenes the tree instances, as Godot loads them, each outcome read recorded. */
   readonly treeScenes: CacheSource<TscnScene>;
 }
@@ -97,7 +97,7 @@ const NO_LOAD_TICKS: LoadTicks = {
   subscribe: subscribeToNothing,
   getVersion: () => 0,
   files: NO_LIVE_FILES,
-  treeFiles: NO_LIVE_FILES.parsedFiles(),
+  tileSets: { getCached: (ref) => NO_LIVE_FILES.current().read(ref, TILE_SET).value },
   treeScenes: NOTHING_CACHED,
 };
 
@@ -115,16 +115,12 @@ const loadTicksOfLoader = perObject((loader: ResourceLoader): LoadTicks => {
   let stopListening: (() => void) | undefined;
   // The token of the last time a reader listened: a change after it is a load or a cache clear that went unseen.
   let listenedUntil = loader.eventBus.changeToken();
-  /**
-   * Written only by `treeFiles` and `newTree`: each resource file the trees of this version read,
-   * with the first answer one got. Several trees share a version, and each keeps what it first read.
-   */
-  let treeReads = new Map<string, ParsedResource | null | undefined>();
+  let tileReads = new Map<ScopedReference, TileSetModel | null>();
   /** Written only by `treeScenes` and `newTree`: whether each scene this version read had failed. */
   let sceneOutcomeReads = new Map<string, boolean>();
   const newTree = () => {
     ticks.version++;
-    treeReads = new Map();
+    tileReads = new Map();
     sceneOutcomeReads = new Map();
   };
   const changed = (isTreeChanged: boolean) => {
@@ -132,8 +128,10 @@ const loadTicksOfLoader = perObject((loader: ResourceLoader): LoadTicks => {
     for (const listener of listeners) listener();
   };
   const isTreeReadChanged = () => {
-    const parsed = files.parsedFiles();
-    for (const [path, answer] of treeReads) if (parsed.getCached(path) !== answer) return true;
+    const snapshot = files.current();
+    for (const [reference, value] of tileReads) {
+      if (snapshot.read(reference, TILE_SET).value !== value) return true;
+    }
     for (const path of sceneOutcomeReads.keys()) if (isSceneOutcomeChanged(path)) return true;
     return false;
   };
@@ -142,12 +140,11 @@ const loadTicksOfLoader = perObject((loader: ResourceLoader): LoadTicks => {
   const ticks: LoadTicks = {
     version: 0,
     files,
-    treeFiles: {
-      owner: cacheOwner(loader.resources),
-      getCached(path) {
-        const answer = files.parsedFiles().getCached(path);
-        if (!treeReads.has(path)) treeReads.set(path, answer);
-        return answer;
+    tileSets: {
+      getCached(reference) {
+        const value = files.current().read(reference, TILE_SET).value;
+        if (!tileReads.has(reference)) tileReads.set(reference, value);
+        return value;
       },
     },
     treeScenes: {

@@ -28,7 +28,7 @@ async function importedResourceType(provider: ResourceProvider, path: string): P
   return (sidecar !== null && parseImportFile(sidecar)?.resourceType) || null;
 }
 
-/** The class `load` gives, or null for a missing file and for a binary `.res` or `.scn`, unread here. */
+/** The class named by the file, its import sidecar or its native loader. */
 export async function loadedResourceType(provider: ResourceProvider, path: string): Promise<string | null> {
   const extension = fileExtension(path);
   if (extension === '.tscn') return 'PackedScene';

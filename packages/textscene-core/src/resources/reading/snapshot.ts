@@ -19,7 +19,7 @@ import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { holdsResource } from '../../godot/scene/resourceLiteral';
 import { stringLiteral } from '../../godot/string/string';
 import { fileBoolArgument } from '../../godot/variant/variantParser';
-import { nativeResourceClass } from '../../godot/project/nativeResourceClass';
+import { defaultImportClass, nativeResourceClass } from '../../godot/project/nativeResourceClass';
 import type { ResourceReference } from '../../godot/variant/variantValue';
 import type { VariantReading } from '../../godot/variant/strToVar';
 import { scopedSection } from '../resourceSection';
@@ -27,6 +27,7 @@ import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
   findExtResource,
   pathOfDeclaration,
+  literalPathOf,
   findSubResource,
   parseResourceReference,
   loadsAsParsedResource,
@@ -257,7 +258,13 @@ function variantResourceAt(
     const outcome = loadedAt(files, LOAD_OUTCOMES, resourceFilePath(path), 'required');
     if (outcome.status !== 'loaded') return outcome;
     if (outcome.value.isFailed) return UNAVAILABLE['missing-file'];
-    className = outcome.value.resourceType ?? nativeResourceClass(fileExtension(path)) ?? 'Resource';
+    let importedClass = outcome.value.resourceType;
+    if (importedClass === undefined) {
+      const extension = fileExtension(path);
+      importedClass = nativeResourceClass(extension) ?? defaultImportClass(extension);
+    }
+    if (importedClass === null) return UNAVAILABLE.undecodable;
+    className = importedClass ?? 'Resource';
   }
   if (previous?.value?.path === path && previous.value.className === className) return previous;
   return { status: 'loaded', value: { path, className } };
@@ -346,14 +353,15 @@ function decoded<T>(
   const reads: FollowedRead[] = [];
   let handsOnReference = false;
   let isWaiting = false;
+  function resourceAt(ref: string) {
+    const answer = variantResourceAt(files, nestedReference(located, ref));
+    reads.push({ resourceRef: ref, answer });
+    if (answer.status === 'pending') isWaiting = true;
+    return answer.value;
+  }
   const variantReading: VariantReading = {
-    resourceOf(kind, id) {
-      const ref = `${kind}(${stringLiteral(id)})`;
-      const answer = variantResourceAt(files, nestedReference(located, ref));
-      reads.push({ resourceRef: ref, answer });
-      if (answer.status === 'pending') isWaiting = true;
-      return answer.value;
-    },
+    resourceAt: (path) => resourceAt(literalPathOf(path)),
+    resourceOf: (kind, id) => resourceAt(`${kind}(${stringLiteral(id)})`),
   };
   const follow: Follow = {
     boolArgument(raw) {

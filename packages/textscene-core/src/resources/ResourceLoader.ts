@@ -174,11 +174,10 @@ export class ResourceLoader {
         return listing === null ? this.isPresent(file) : existsInListing(file, listing);
       },
       importFile: async (file) => {
-        if (
-          file.startsWith(RES_SCHEME) &&
-          !listsImportSidecar(file, await this.currentListing(dependent, folderOf(file)))
-        )
-          return null;
+        if (file.startsWith(RES_SCHEME)) {
+          const listing = await this.currentListing(dependent, folderOf(file));
+          if (listing && !listsImportSidecar(file, listing)) return null;
+        }
         return readImportSidecar({
           assetPath: file,
           dependent,

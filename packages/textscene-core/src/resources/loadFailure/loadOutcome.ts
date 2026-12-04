@@ -10,7 +10,7 @@ export interface LoadFailure {
   readonly cause: LoadFailureCause;
 }
 
-export type LoadOutcome = { readonly isFailed: false; readonly resourceType?: string } | LoadFailure;
+export type LoadOutcome = { readonly isFailed: false; readonly resourceType?: string | null } | LoadFailure;
 
 /** The files whose failure fails a text file, or why it gave none. */
 export type FailingReads = readonly string[] | UnparsedAfterReads | 'unparsed' | 'unread';
@@ -23,13 +23,19 @@ export interface UnparsedAfterReads {
 export interface LoadFacts {
   readonly failingReads: (path: string) => Promise<FailingReads>;
   readonly exists: (path: string) => Promise<boolean>;
-  readonly importFile: (path: string) => Promise<Pick<ParsedImportFile, 'isValid' | 'resourceType'> | null>;
+  readonly importFile: (
+    path: string
+  ) => Promise<Pick<ParsedImportFile, 'isValid' | 'resourceType' | 'importer'> | null>;
 }
 
 /** One file of a walk: why it fails on its own, or the files whose failure fails it, then its parse. */
 type WalkedFile =
   | { readonly cause: LoadFailureCause }
-  | { readonly reads: readonly string[]; readonly failsToParse: boolean; readonly resourceType?: string };
+  | {
+      readonly reads: readonly string[];
+      readonly failsToParse: boolean;
+      readonly resourceType?: string | null;
+    };
 
 const LOADS: LoadOutcome = Object.freeze({ isFailed: false });
 
@@ -62,7 +68,14 @@ async function importedFile(path: string, facts: LoadFacts): Promise<WalkedFile>
   if (!(await facts.exists(path))) return { cause: 'missing' };
   const imported = await facts.importFile(path);
   if (imported?.isValid === false) return { cause: 'unimported' };
-  return { reads: [], failsToParse: false, resourceType: imported?.resourceType ?? undefined };
+  // resource_importer_obj.cpp:694 and resource_importer_csv_translation.cpp:50-56
+  const resourceType =
+    imported?.importer === 'wavefront_obj'
+      ? 'ArrayMesh'
+      : imported?.importer === 'csv_translation'
+        ? null
+        : (imported?.resourceType ?? undefined);
+  return { reads: [], failsToParse: false, resourceType };
 }
 
 // Godot refuses a cycle with its own error, which the previewer does not report, so a cycle reads as loads.
@@ -94,7 +107,7 @@ function firstFailure(
     if (outcome.isFailed) return { ...outcome, chain: [path, ...outcome.chain] };
   }
   if (file.failsToParse) return failed(path, 'unparsed');
-  return file.resourceType ? { isFailed: false, resourceType: file.resourceType } : LOADS;
+  return file.resourceType !== undefined ? { isFailed: false, resourceType: file.resourceType } : LOADS;
 }
 
 function failed(path: string, cause: LoadFailureCause): LoadFailure {

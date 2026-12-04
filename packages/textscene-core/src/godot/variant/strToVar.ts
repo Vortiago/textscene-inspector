@@ -140,6 +140,7 @@ export interface VariantReading {
   readonly classExists?: (className: string) => boolean;
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
+  readonly resourceAt?: (path: string) => ResourceReference | null;
   /** Observes a Resource path read and the offset of its closing token. */
   readonly onResourcePath?: (resource: ResourceReference, closingAt: number) => void;
   /** The stream the text comes from. Absent reads it as a file's. */
@@ -366,7 +367,8 @@ export class ValueReader {
     if (token.kind !== 'parenClose') throw new ParseError("Expected ')'");
     const resource = uid ? { path, uid } : { path };
     this.reading.onResourcePath?.(resource, this.tokens.tokenStart.offset);
-    return { type: T.OBJECT, resource };
+    const resolved = this.reading.resourceAt ? this.reading.resourceAt(path) : resource;
+    return resolved ? { type: T.OBJECT, resource: resolved } : NIL_VALUE;
   }
 
   /** `ext_func` and `sub_func` (`variant_parser.cpp:1104-1124`): an id the file declares, or null. */

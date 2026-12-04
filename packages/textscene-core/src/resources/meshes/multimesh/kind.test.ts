@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { centredAabb, EMPTY_AABB } from '../../../godot/math/aabb';
+import { createResourcePipeline } from '../../createResourcePipeline';
 import { loaderServing } from '../../testing/servingResourceLoader';
 import { loaderSnapshots } from '../../reading/loaderSnapshots';
 import { sceneTables } from '../../reading/reading.testkit';
@@ -156,13 +157,15 @@ ${finite}`);
 
   it.each([
     ['Array[BoxMesh]([ExtResource("ext")])', false, false],
+    ['Array[BoxMesh]([Resource("res://atlas.png")])', false, false],
     ['Array[Texture2D]([ExtResource("ext")])', true, false],
+    ['Array[Texture2D]([Resource("atlas.png")])', true, false],
     ['Dictionary[Resource, Image]({ExtResource("ext"): ExtResource("ext")})', false, true],
   ])('uses the importer class in %s', async (literal, compatible, afterReimport) => {
     const path = 'res://atlas.png';
     const sidecar = `${path}.import`;
-    const files = { [path]: '', [sidecar]: '[remap]\nimporter="texture"\ntype="CompressedTexture2D"\n' };
-    const loader = loaderServing(files);
+    const files: Record<string, string> = { [path]: '' };
+    const { loader } = createResourcePipeline({ loadResource: async (address) => files[address] ?? null });
     const source = loaderSnapshots(loader);
     const unsubscribe = source.subscribe(() => {});
     const buffer = compatible ? new Float32Array([...transform, 1, 1, 1, 1]) : transform;
@@ -185,6 +188,12 @@ buffer = PackedFloat32Array(${buffer.join(', ')})`);
         expect(read()?.usesColors).toBe(compatible);
         expect(read()?.buffer).toEqual(buffer);
       });
+      files[sidecar] = '[remap]\nimporter="texture"\ntype="CompressedTexture2D"\n';
+      loader.provideFile(sidecar);
+      await vi.waitFor(() =>
+        expect(loader.loadOutcomes.getCached(path)).toMatchObject({ resourceType: 'CompressedTexture2D' })
+      );
+      expect(read()?.usesColors).toBe(compatible);
       files[sidecar] = '[remap]\nimporter="image"\ntype="Image"\n';
       loader.provideFile(sidecar);
       await vi.waitFor(() => expect(read()?.usesColors).toBe(afterReimport));
