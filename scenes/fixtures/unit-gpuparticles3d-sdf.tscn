@@ -1,5 +1,6 @@
 ; The one variable: an SDF collider over the particles demo's baked Texture3D under a rigidly colliding emitter.
-; `particleCollisions.test.ts` checks the frame it writes.
+; `particleCollisions.test.ts` checks the frame it writes. No other golden collides particles with an
+; SDF: the other SDF scenes hold no emitter.
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="CompressedTexture3D" path="res://textures/gpuparticles3d-sdf.exr" id="1_sdf"]

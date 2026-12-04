@@ -11,7 +11,7 @@ import {
 } from '../template/compute/drawCompute.js';
 import { DEFAULT_TEXELS } from '../uniforms/samplerTextures.js';
 import type { ParticleCollisions } from './particleCollisions.js';
-import { MAX_3D_TEXTURES } from './particleCollisions.js';
+import { ParticlesFrameLimit } from '../../godot/rendering/particlesFrameParams.js';
 import type { TranspiledParticles } from './transpileParticles.js';
 import { setParameterValues } from '../uniforms/materialParameters.js';
 import type { ParameterValue } from '../uniforms/transpiledUniform.js';
@@ -143,16 +143,17 @@ export class ParticleProcess {
     [this.current, this.next] = [this.next, this.current];
   }
 
-  /** Each round captures each particle's next call, until a round captures none or `max` are in. */
+  /** Captures each particle's next call per round, until one is empty, `max` are in or `signal` aborts. */
   async captureRounds(
     renderer: THREE.WebGLRenderer,
     frames: readonly ParticleFrame[],
     push: ParticlePush,
-    max: number
+    max: number,
+    signal: AbortSignal
   ): Promise<CapturedEmission[][]> {
     const capture = this.particles.emissionCapture!;
     const rounds: CapturedEmission[][] = [];
-    for (let wanted = 0, captured = 0; captured < max; wanted++) {
+    for (let wanted = 0, captured = 0; captured < max && !signal.aborted; wanted++) {
       this.writeFrames(capture, frames);
       setBlockMembers(capture, 'params', {
         ...push,
@@ -162,6 +163,7 @@ export class ParticleProcess {
       });
       this.dispatch(renderer, capture, this.amount);
       const elements = await this.readTarget(renderer, this.next);
+      if (signal.aborted) break;
       const { particleLayout, emissionLayout } = this.particles;
       const round = capturedEmissions(elements, particleLayout, emissionLayout, this.sections);
       if (round.length === 0) break;
@@ -289,7 +291,7 @@ const BLACK = Object.assign(new THREE.DataTexture(new Uint8Array(DEFAULT_TEXELS.
 });
 
 function bindCollisionTextures(draw: ComputeDraw, { textures3D, heightfield }: CollisionTextures): void {
-  for (let index = 0; index < MAX_3D_TEXTURES; index++) {
+  for (let index = 0; index < ParticlesFrameLimit.MAX_3D_TEXTURES; index++) {
     const binding = draw.textures.get(`sdf_vec_textures[${index}]`);
     if (binding) binding.value = textures3D[index] ?? WHITE_3D;
   }

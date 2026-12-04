@@ -16,7 +16,7 @@ export interface GPUParticles2DProperties extends Node2DProperties {
   trailSections: number;
   /** `trail_section_subdivisions`: the rows of the ribbon in each section. */
   trailSectionSubdivisions: number;
-  /** `collision_base_size`, before the texture scales it (`gpu_particles_2d.cpp:233-241`). */
+  /** `collision_base_size`, before `gpuParticles2DCollisionSize` scales it by the texture. */
   collisionBaseSize: number;
   /** The `sub_emitter` path, relative to the node; null for none. */
   subEmitter: string | null;

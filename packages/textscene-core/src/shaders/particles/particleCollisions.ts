@@ -7,6 +7,12 @@ import {
   type Transform3D,
 } from '../../godot/math/transform3d.js';
 import type { Vector3 } from '../../godot/math/vector.js';
+import type { EnumValue } from '../../godot/classdb/enumNames.js';
+import {
+  AttractorType,
+  CollisionType,
+  ParticlesFrameLimit,
+} from '../../godot/rendering/particlesFrameParams.js';
 import type { MemberValues } from './structWords.js';
 import {
   ATTRACTOR_FIELD_NAMES,
@@ -15,17 +21,7 @@ import {
   type CollisionInstance,
 } from './collisionInstance.js';
 
-const MAX_ATTRACTORS = 32;
-const MAX_COLLIDERS = 32;
-export const MAX_3D_TEXTURES = 7;
-
-const ATTRACTOR_TYPE_SPHERE = 0;
-const ATTRACTOR_TYPE_BOX = 1;
-const ATTRACTOR_TYPE_VECTOR_FIELD = 2;
-const COLLISION_TYPE_SPHERE = 0;
-const COLLISION_TYPE_BOX = 1;
-const COLLISION_TYPE_SDF = 2;
-const COLLISION_TYPE_HEIGHT_FIELD = 3;
+const { MAX_ATTRACTORS, MAX_COLLIDERS, MAX_3D_TEXTURES } = ParticlesFrameLimit;
 
 /** The emitter's part of `particles_storage.cpp:858-861`. */
 export interface ParticleEmitter {
@@ -51,20 +47,20 @@ type Slot = 'texture3D' | 'heightfield' | null;
 
 interface CollisionSpec {
   readonly isAttractor: boolean;
-  readonly type: number;
+  readonly type: EnumValue<typeof AttractorType> | EnumValue<typeof CollisionType>;
   /** The shared resource the member takes: a 3D texture index, or the single height field. */
   readonly slot: Slot;
 }
 
 /** Godot's caps and type ids for each instance type (`particles_storage.cpp:870-1060`). */
 const COLLISION_SPECS: Readonly<Record<CollisionInstance<unknown>['type'], CollisionSpec>> = {
-  'sphere-attract': { isAttractor: true, type: ATTRACTOR_TYPE_SPHERE, slot: null },
-  'box-attract': { isAttractor: true, type: ATTRACTOR_TYPE_BOX, slot: null },
-  'vector-field-attract': { isAttractor: true, type: ATTRACTOR_TYPE_VECTOR_FIELD, slot: 'texture3D' },
-  'sphere-collide': { isAttractor: false, type: COLLISION_TYPE_SPHERE, slot: null },
-  'box-collide': { isAttractor: false, type: COLLISION_TYPE_BOX, slot: null },
-  'sdf-collide': { isAttractor: false, type: COLLISION_TYPE_SDF, slot: 'texture3D' },
-  'heightfield-collide': { isAttractor: false, type: COLLISION_TYPE_HEIGHT_FIELD, slot: 'heightfield' },
+  'sphere-attract': { isAttractor: true, type: AttractorType.SPHERE, slot: null },
+  'box-attract': { isAttractor: true, type: AttractorType.BOX, slot: null },
+  'vector-field-attract': { isAttractor: true, type: AttractorType.VECTOR_FIELD, slot: 'texture3D' },
+  'sphere-collide': { isAttractor: false, type: CollisionType.SPHERE, slot: null },
+  'box-collide': { isAttractor: false, type: CollisionType.BOX, slot: null },
+  'sdf-collide': { isAttractor: false, type: CollisionType.SDF, slot: 'texture3D' },
+  'heightfield-collide': { isAttractor: false, type: CollisionType.HEIGHT_FIELD, slot: 'heightfield' },
 };
 
 /** `particles_storage.cpp:870-1060` without the 2D SDF block: the instances an emitter reads, in order. */

@@ -1,6 +1,7 @@
 ; The variables: a sub-emitter fed at a constant rate, and one fed three times as each parent particle
 ; ends. One parent particle feeds the first, since Godot orders the emissions of one step differently
 ; from run to run. `sceneSubEmitters.test.ts` and `particleEmissions.test.ts` check the emissions.
+; No other golden feeds a GPUParticles3D sub-emitter.
 [gd_scene format=3]
 
 [sub_resource type="ParticleProcessMaterial" id="Parent_1"]

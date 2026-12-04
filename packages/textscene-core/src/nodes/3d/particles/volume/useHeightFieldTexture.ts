@@ -127,7 +127,7 @@ function drawHeightField(
 }
 
 /** From the unscaled extents (`particles_storage.cpp:1817-1824`). */
-function heightFieldSize(size: { x: number; z: number }, resolution: number): [number, number] {
+export function heightFieldSize(size: { x: number; z: number }, resolution: number): [number, number] {
   const texels = gpuParticlesCollisionHeightFieldTexels(resolution);
   if (size.x > size.z) return [texels, Math.trunc((size.z / size.x) * texels)];
   return [Math.trunc((size.x / size.z) * texels), texels];
@@ -139,6 +139,7 @@ function heightFieldCamera(size: { x: number; y: number; z: number }, transform:
   const extents = { x: (size.x / 2) * sx, y: (size.y / 2) * sy, z: (size.z / 2) * sz };
   const camera = new THREE.OrthographicCamera(-extents.x, extents.x, -extents.z, extents.z, 0, extents.y * 2);
   const { basis_x: bx, basis_y: by, basis_z: bz, origin } = transform;
+  // World Y, not the collider's own Y, as Godot offsets it (renderer_scene_render_rd.cpp:1487-1488).
   camera.position.set(origin.x, origin.y + extents.y, origin.z);
   camera.up.set(-bx.z, -by.z, -bz.z).normalize();
   camera.lookAt(camera.position.x - bx.y, camera.position.y - by.y, camera.position.z - bz.y);

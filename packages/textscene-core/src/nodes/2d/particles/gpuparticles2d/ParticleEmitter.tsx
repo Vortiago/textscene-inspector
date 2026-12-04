@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo } from 'react';
 import type * as THREE from 'three';
 import type { Transform3D } from '../../../../godot/math/transform3d';
+import { gpuParticles2DCollisionSize } from '../../../../godot/scene/particles2d';
 import { GpuTransformAlign } from '../../../../godot/scene/particles3d';
 import type { ImageSize } from '../../../../resources/formats/image/imagePixels';
 import type { CanvasItemMaterialProperties } from '../../../../resources/materials/canvasitemmaterial/types';
@@ -27,12 +28,19 @@ interface ParticleSettleProps {
   properties: GPUParticles2DProperties;
   process: ProcessMaterialSource;
   emissionTransform: Transform3D;
+  textureSize: ImageSize | undefined;
   /** Takes the copied rows once they settle, and null when they go. Keep it stable. */
   onCopies: (copies: ParticleCopies | null) => void;
 }
 
 /** Settles the particles and hands their copy to the caller, which draws it through its canvas item. */
-export function ParticleSettle({ properties, process, emissionTransform, onCopies }: ParticleSettleProps) {
+export function ParticleSettle({
+  properties,
+  process,
+  emissionTransform,
+  textureSize,
+  onCopies,
+}: ParticleSettleProps) {
   const { emitter, drawOrder, trailEnabled, trailSections, trailLifetime, collisionBaseSize, subEmitter } =
     properties;
   const { localCoords } = emitter;
@@ -41,10 +49,14 @@ export function ParticleSettle({ properties, process, emissionTransform, onCopie
     [trailEnabled, trailSections, trailLifetime]
   );
   // A 2D emitter pairs with no attractor or 3D collider: only the canvas SDF collides in 2D.
+  const collisionSize = gpuParticles2DCollisionSize(collisionBaseSize, textureSize);
   const collisions = useMemo(
     () =>
-      particleCollisionsOf<THREE.Texture | null>({ localCoords, emissionTransform, collisionBaseSize }, []),
-    [localCoords, emissionTransform, collisionBaseSize]
+      particleCollisionsOf<THREE.Texture | null>(
+        { localCoords, emissionTransform, collisionBaseSize: collisionSize },
+        []
+      ),
+    [localCoords, emissionTransform, collisionSize]
   );
   const { settled, textureSlots } = useSettledParticles({
     type: 'GPUParticles2D',

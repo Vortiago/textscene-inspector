@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { curveOf, point } from '../../curves/curve/curve.testkit';
 import { sourceColorSpace } from '../sourceColorSpace';
 import { rasterizeCurveTexture, rasterizeCurveXYZTexture } from './build';
-import { CurveTextureMode } from './types';
+import { CurveTextureMode } from '../../../godot/scene/curveTexture';
 
 /** A straight curve from 0 to 1, whose baked samples are exact. */
 const RISING = curveOf(point(0, 0, 0, 1), point(1, 1, 1, 0));

@@ -102,7 +102,8 @@ export async function settleShaderParticles(
       // Each step resets the sub-emitter's buffer, so only the last step's emissions reach it.
       const isLast = frame === steps - 1;
       if (subEmitterAmount !== null && (isLast || particles.readsEmitResult)) {
-        const rounds = await process.captureRounds(renderer, frames, stepPush, subEmitterAmount);
+        const rounds = await process.captureRounds(renderer, frames, stepPush, subEmitterAmount, signal);
+        if (signal.aborted) return null;
         if (particles.readsEmitResult)
           process.setEmissionLimits(emissionLimits(rounds, emitter.amount, subEmitterAmount));
         if (isLast) emissions = appendedEmissions(rounds, subEmitterAmount);

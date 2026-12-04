@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CurveTextureMode } from '../curvetexture/types';
+import { CurveTextureMode } from '../../../godot/scene/curveTexture';
 import { texture2DSizeAtLoad } from './sizeAtLoad';
 
 describe('texture2DSizeAtLoad', () => {

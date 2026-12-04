@@ -71,6 +71,7 @@ export function GPUParticles2D({ node, children }: NodeComponentProps) {
           properties={props}
           process={process}
           emissionTransform={emissionTransform}
+          textureSize={size}
           onCopies={setCopied}
         />
       )}

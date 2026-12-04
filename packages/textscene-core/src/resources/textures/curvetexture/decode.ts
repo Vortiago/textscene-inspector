@@ -1,5 +1,6 @@
 import { enumOr, settableIntOr, type SetterRange } from '../../../parser/valueParsers';
-import { CurveTextureMode, type CurveTexture } from './types';
+import { CurveTextureMode } from '../../../godot/scene/curveTexture';
+import type { CurveTexture } from './types';
 
 /** `_width = 256` (`curve_texture.h:47`, `:88`). */
 const DEFAULT_WIDTH = 256;

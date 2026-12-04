@@ -1,6 +1,7 @@
 ; The variables: a sphere attractor that pulls, a box attractor that pushes with some directionality,
 ; and a vector field attractor over a NoiseTexture3D, all paired with one ParticleProcessMaterial
 ; emitter. `ParticleDraws.test.tsx` and `particleCollisions.test.ts` check the frame each one writes.
+; No other golden moves particles with an attractor: the other attractor scenes hold no emitter.
 [gd_scene load_steps=6 format=3]
 
 [sub_resource type="ParticleProcessMaterial" id="Process_1"]

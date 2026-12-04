@@ -1,5 +1,7 @@
 ; The one variable: a height field collider drawn from a tilted box and a sphere under it, which
-; a rigidly colliding emitter rains on. `useHeightFieldTexture.test.ts` checks the texture size.
+; a rigidly colliding emitter rains on. `useHeightFieldTexture.test.tsx` checks the texture size and
+; the redraw. No other golden collides particles with a height field: the other height field scenes
+; hold no emitter.
 [gd_scene load_steps=6 format=3]
 
 [sub_resource type="ParticleProcessMaterial" id="Process_1"]

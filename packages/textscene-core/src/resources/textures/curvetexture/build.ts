@@ -2,7 +2,8 @@ import type * as THREE from 'three';
 import { bakedCurveSampler } from '../../curves/curve/bakedSample';
 import type { Curve } from '../../curves/curve/types';
 import { colourDataTexture } from '../colourDataTexture';
-import { CurveTextureMode, type CurveTexture, type CurveTriple } from './types';
+import { CurveTextureMode } from '../../../godot/scene/curveTexture';
+import type { CurveTexture, CurveTriple } from './types';
 
 const CHANNELS = 4;
 
