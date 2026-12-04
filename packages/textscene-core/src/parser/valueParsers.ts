@@ -12,7 +12,7 @@ import { slotTupleRegex, allFinite } from '../godot/variant/number.js';
 import { slotComponents, slotInt, storedVector2i } from '../godot/variant/intSlots.js';
 import { type IntWidth } from '../godot/variant/intWidth.js';
 import { isEmptyAabb, type Aabb } from '../godot/math/aabb.js';
-import { nodePathLiteral } from '../godot/variant/variantParser.js';
+import { fileFloatArgument, nodePathLiteral } from '../godot/variant/variantParser.js';
 import { stringToInt } from '../godot/string/string.js';
 import { boolSlotValue, scalarSlotValue } from '../godot/variant/variantBool.js';
 import type { Vector2, Vector3 } from '../godot/math/vector.js';
@@ -113,12 +113,25 @@ export function packedOr<T>(
   }
 }
 
-export function floatOr(value: string | undefined, fallback: number, context = 'value'): number {
+/** @canonical Preserve a file FLOAT's authored value within the drawable real_t range. */
+export function drawableFileReal(value: string): number | undefined {
+  const number = fileFloatArgument(value);
+  if (number === undefined) return undefined;
+  const stored = storedReal(number);
+  return Number.isFinite(stored) && stored !== 0 ? number : stored;
+}
+
+export function floatOr(
+  value: string | undefined,
+  fallback: number,
+  context = 'value',
+  read: (value: string) => number | null | undefined = scalarSlotValue
+): number {
   if (value === undefined) return fallback;
   // Anchored, so `1.2.3` and `1abc` are refused, not read as 1.2 and 1. A non-finite
   // falls back: the documented renderer/linter split.
-  const parsed = finiteScalar(value);
-  if (parsed === null) {
+  const parsed = read(value);
+  if (parsed == null || !Number.isFinite(parsed)) {
     warn(`${context}: invalid float "${value}", using ${fallback}`);
     return fallback;
   }

@@ -7,6 +7,7 @@ import { liveNodePathOf } from '../../../scene/nodePathWalk.js';
 import { variantOf, valueOfSceneValue, type SceneValue } from '../../../scene/variant.js';
 import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
 import { basisOfTransform3D, transform3DOf } from '../../../godot/math/transform3d.js';
+import { acceptsCameraFov } from '../../../godot/scene/camera3d.js';
 import type { BasisComponents } from '../../../godot/math/basis.js';
 import * as THREE from 'three';
 import type { EditorCameraBacking } from './editorCameras.js';
@@ -99,9 +100,8 @@ function setProperty(canvas: Camera3DCanvas, property: string, value: SceneValue
     }
     case 'fov': {
       if (typeof value !== 'number') return false;
-      // Godot's setter refuses it, the write still reports valid (camera_3d.cpp:725). Negated to refuse NaN.
-      if (!(value >= 1 && value <= 179))
-        logger.warn(`[EditorCamera] expected a fov from 1 to 179, got ${value}`);
+      // A refused setter still reports a valid property.
+      if (!acceptsCameraFov(value)) logger.warn(`[EditorCamera] expected a fov from 1 to 179, got ${value}`);
       else handle.setFov(value);
       return true;
     }

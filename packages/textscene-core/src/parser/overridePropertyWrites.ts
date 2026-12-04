@@ -1,4 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
+import type { ParsedHeading } from './utils.js';
 import type { ParseObserver } from './TscnParserCore.js';
 
 type PropertyBag = Record<string, string>;
@@ -59,13 +60,12 @@ export function mapPropertyWrites(
   return mapped;
 }
 
-export function observeOverrideWrites(): ParseObserver {
+export function observeOverrideWrites(keepsWrites: (heading: ParsedHeading) => boolean): ParseObserver {
   const file = Symbol();
   let writes: Write[] | undefined;
   const observer: ParseObserver = {
     onSectionStart(heading, section) {
-      writes =
-        section === 'node' && (!heading.attributes.type || heading.attributes.instance) ? [] : undefined;
+      writes = section === 'node' && keepsWrites(heading) ? [] : undefined;
       if (writes) {
         const current = writes;
         observer.onProperty = ({ stored }) => current.push([stored.key, stored.value]);
@@ -73,13 +73,11 @@ export function observeOverrideWrites(): ParseObserver {
         delete observer.onProperty;
       }
     },
-    onSectionBuilt(section, line) {
-      if (!('rawProperties' in section)) return;
-      const { rawProperties } = section;
-      const source = sourceOf(rawProperties);
+    onNodeProperties(raw, line) {
+      const source = sourceOf(raw);
       source.line = line;
       source.file = file;
-      if (writes && writes.length > Object.keys(rawProperties).length) source.writes = writes;
+      if (writes && writes.length > Object.keys(raw).length) source.writes = writes;
     },
   };
   return observer;

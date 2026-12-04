@@ -530,6 +530,32 @@ describe('the failure through which the game refuses the scene', () => {
     });
   });
 
+  it.each(['./lens.tres', 'res://sub/../lens.tres'])(
+    'reads %s through the canonical project path',
+    async (path) => {
+      const source = `[gd_scene format=3]
+[node name="Main" type="Camera3D"]
+attributes = Resource("${path}")`;
+      const scene = openScene({
+        source,
+        provider: filesOf({
+          'res://lens.tres': '[gd_resource type="CameraAttributesPhysical" format=3]\n[resource]',
+        }),
+        rootScenePath: MAIN,
+      });
+      try {
+        const rows = await whenFilesLoaded(scene);
+        expect(rows.find((file) => file.type === null && file.path.endsWith('lens.tres'))).toMatchObject({
+          path: 'res://lens.tres',
+          state: 'loaded',
+        });
+        expect(scene.sceneFailure()).toBeNull();
+      } finally {
+        scene.dispose();
+      }
+    }
+  );
+
   it('is null once each file the scene reads loads', async () => {
     const files = { 'res://atlas.tres': ATLAS_READS_GONE, 'res://gone.png': 'bytes' };
     expect(await sceneFailureOf(READS_ATLAS, files)).toBeNull();

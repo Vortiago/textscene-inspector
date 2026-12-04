@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  acceptsCameraFov,
   CAMERA_3D_KEEP_ASPECT_HINT_NAMES,
   CAMERA_3D_KEEP_ASPECT_NAMES,
   CAMERA_3D_PROJECTION_HINT_NAMES,
@@ -22,4 +23,16 @@ describe('Camera3D enum label tables', () => {
   it('labels the keep-aspect modes as the inspector hint does (camera_3d.cpp:672)', () => {
     expect(CAMERA_3D_KEEP_ASPECT_HINT_NAMES).toEqual({ 0: 'Keep Width', 1: 'Keep Height' });
   });
+});
+
+it.each([
+  [1, true],
+  [75, true],
+  [179, true],
+  [0, false],
+  [180, false],
+  [NaN, false],
+  [Infinity, false],
+] as const)('checks drawable node FOV %s', (fov, accepted) => {
+  expect(acceptsCameraFov(fov)).toBe(accepted);
 });

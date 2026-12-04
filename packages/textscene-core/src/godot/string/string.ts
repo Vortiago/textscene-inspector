@@ -245,18 +245,38 @@ export function simplifyPath(path: string): string {
   return drive + parts.join('/');
 }
 
-/**
- * `String::to_float()` (`core/string/ustring.cpp:2680-2685`): an empty string is 0, and `built_in_strtod` takes the longest
- * numeric prefix, or 0. Not {@link parseGodotFloat}, which reads an anchored TSCN float literal because unread text corrupts
- * the next assignment. `to_float` is the lenient scan a class applies to text it holds (a BBCode tag option, a split
- * component), so trailing text is ignored. Swapping the two changes what a malformed value reads as.
- */
+// built_in_strtod captures an incomplete exponent separately from a missing one (ustring.cpp:2429-2540).
+const FLOAT_PREFIX = /^[ \t\n]*([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?)(\d*))?/;
+const POWERS_OF_TEN = [10, 100, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256];
+
+/** String::to_float (ustring.cpp:2680-2685), with the renderer's zero fallback on nonfinite results. */
 export function stringToFloat(text: string): number {
-  // `built_in_strtod` skips leading whitespace, then takes the longest prefix it can read. `parseFloat` has the same
-  // prefix rule and 0-length miss, and differs only in reading JavaScript's `Infinity`, which the finite check maps to 0.
-  const trimmed = text.trimStart();
-  const parsed = Number.parseFloat(trimmed);
-  return Number.isFinite(parsed) ? parsed : 0;
+  const result = stringToDouble(text);
+  return Number.isFinite(result) ? result : 0;
+}
+
+/** @canonical Read a StringBuffer as a double, including overflow (string_buffer.h:154-156). */
+export function stringToDouble(text: string): number {
+  const [, sign, whole = '', decimals = '', exponentSign, exponent] = FLOAT_PREFIX.exec(text)!;
+  const digits = whole.slice(0, 18) + decimals.slice(0, Math.max(0, 18 - whole.length));
+  if (!digits) return 0;
+
+  // Godot combines two integers of at most nine digits each (ustring.cpp:2484-2510).
+  const high = Number(digits.slice(0, -9));
+  const low = Number(digits.slice(-9));
+  const mantissa = (sign === '-' ? -1 : 1) * (1e9 * high + low);
+  if (exponent === '') return mantissa;
+
+  // The 4.6.3 binary accumulates the exponent in an int and wraps once per digit.
+  let power = 0;
+  for (const digit of exponent ?? '') power = toInt32(10 * power + digit.charCodeAt(0) - 48);
+  const shift = toInt32(whole.length - digits.length + (exponentSign === '-' ? -power : power));
+  let magnitude = Math.min(511, Math.abs(shift));
+  let scale = 1;
+  for (let i = 0; magnitude; i++, magnitude >>= 1) {
+    if (magnitude & 1) scale *= POWERS_OF_TEN[i]!;
+  }
+  return shift < 0 ? mantissa / scale : mantissa * scale;
 }
 
 /**

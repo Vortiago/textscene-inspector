@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseTresFile } from '../../../../parser/parsedResource';
 import { fontFile, systemFont } from './sfntOutlines.testkit';
 import { testBitmapFont } from './bitmapFontMetrics.testkit';
 import {
@@ -118,6 +119,19 @@ describe('fontVariationOpentype', () => {
     expect([...axes]).toEqual([
       [2003265652, 700],
       ['custom_MONO', 1],
+    ]);
+  });
+
+  it('decodes String axis values as file tokens before converting the coordinate', () => {
+    const resource = parseTresFile(`[gd_resource type="FontVariation" format=3]
+[resource]
+variation_opentype = {"wght": "\ufeff610", "ital": "\\u0030.8x", "wdth": NodePath("75"), "opsz": &"12"}`);
+    const axes = fontVariationOpentype(variation(resource.properties));
+    expect([...axes]).toEqual([
+      ['wght', 610],
+      ['ital', 0.8],
+      ['wdth', 0],
+      ['opsz', 12],
     ]);
   });
 

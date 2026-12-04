@@ -130,3 +130,65 @@ describe('a projection value the tokenizer cannot read', () => {
     expect(props.keep_aspect).toBe(Camera3DKeepAspect.KEEP_HEIGHT);
   });
 });
+
+it('keeps which lens keys follow attributes, including across an override', () => {
+  const h = heading('Camera3D');
+  const raw = { fov: '60', attributes: 'SubResource("Lens")', near: '3' };
+  const base = parseCamera3D(h, raw);
+  expect(base.writtenAfterAttributes).toEqual({ fov: false, near: true, far: false });
+  const write = { fov: '45' };
+  const changed = parseCamera3D(h, { ...raw, ...write }, { held: base, written: write });
+  expect(changed.writtenAfterAttributes).toEqual({ fov: true, near: true, far: false });
+  const replacement = { attributes: 'SubResource("Other")', far: '20' };
+  const replaced = parseCamera3D(h, { ...raw, ...replacement }, { held: changed, written: replacement });
+  expect(replaced.writtenAfterAttributes).toEqual({ fov: false, near: false, far: true });
+});
+
+it.each(['garbage', 'inf', '-inf', 'inf_neg', '1e999', '-1e999'])(
+  'refuses a node FOV of %s after physical attributes',
+  (fov) => {
+    const properties = parseCamera3D(heading('Camera3D'), { attributes: 'SubResource("Lens")', fov });
+    expect(properties.writtenAfterAttributes?.fov).toBe(false);
+  }
+);
+
+it.each(['null', '"not a number"', 'Vector2(1, 2)', '&"63"', 'false'])(
+  'keeps the preceding FOV when the setter receives %s as zero',
+  (fov) => {
+    const properties = parseCamera3D(heading('Camera3D'), { attributes: 'SubResource("Lens")', fov });
+    expect(properties.writtenAfterAttributes?.fov).toBe(false);
+  }
+);
+
+it.each([
+  ['"60"', 60],
+  ['"61suffix"', 61],
+  [String.raw`"\u0036\u0032"`, 62],
+  ['true', 1],
+  ['179', 179],
+] as const)('applies the converted FOV %s after physical attributes', (fov, expected) => {
+  const properties = parseCamera3D(heading('Camera3D'), { attributes: 'SubResource("Lens")', fov });
+  expect(properties.fov).toBe(expected);
+  expect(properties.writtenAfterAttributes?.fov).toBe(true);
+});
+
+it.each([undefined, 'SubResource("Lens")'])(
+  'uses the drawable default for NaN with attributes %s',
+  (attributes) => {
+    const properties = parseCamera3D(heading('Camera3D'), { ...(attributes && { attributes }), fov: 'nan' });
+    expect(properties.fov).toBe(75);
+    expect(properties.writtenAfterAttributes?.fov).toBe(attributes !== undefined);
+  }
+);
+
+it.each(['nan', 'inf', '1e39', '"1e400"'])(
+  'keeps drawable defaults for camera planes that store %s outside the finite range',
+  (raw) => {
+    const camera = parseCamera3D(heading('Camera3D'), { near: raw, far: raw });
+    expect(camera).toMatchObject({ near: 0.05, far: 4000 });
+  }
+);
+
+it('stores a file plane at zero when it underflows real_t', () => {
+  expect(parseCamera3D(heading('Camera3D'), { near: '1e-50' }).near).toBe(0);
+});

@@ -1,7 +1,6 @@
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../parser/types';
 import type { HeadingStop } from '../../parser/headingOrder';
-import { isAbsolutePath, simplifyResPath } from '../../godot/string/string';
 import {
   headerResourceReadsAt,
   valueReadsAt,
@@ -9,7 +8,7 @@ import {
   type LiteralRead,
   type ValueRead,
 } from '../../godot/variant/resourceRef';
-import { findExtResource, pathOfDeclaration } from '../SubResourceResolver';
+import { findExtResource, literalPathOf, pathOfDeclaration } from '../SubResourceResolver';
 
 type Values = Readonly<Record<string, string>>;
 
@@ -269,13 +268,6 @@ function literalFailingRead(
   if (read.path === null) return null;
   const path = literalPathOf(read.path);
   return canObserve(path) ? { path, written: read.path, kind, uid: read.uid, line } : null;
-}
-
-/** Where `ResourceLoader` looks for a literal's path: relative under `res://` (resource_loader.cpp:510). */
-function literalPathOf(path: string): string {
-  return path.includes('://') || isAbsolutePath(path)
-    ? simplifyResPath(path)
-    : simplifyResPath(`res://${path}`);
 }
 
 /** Each node's `instance=` and properties, written ones included, as the live tree reads them. */
