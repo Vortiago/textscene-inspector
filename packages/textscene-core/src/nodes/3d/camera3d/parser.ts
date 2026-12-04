@@ -2,6 +2,7 @@
  * Camera3D parser: parses Camera3D TSCN properties.
  */
 
+import { warn } from '@textscene/utils/logger';
 import type { ParsedHeading } from '../../../parser/utils';
 import { fileFloatArgument } from '../../../godot/variant/variantParser.js';
 import { propertyWrites } from '../../../parser/overridePropertyWrites.js';
@@ -84,7 +85,11 @@ function lensAssignment(
   let writtenAfterAttributes = held?.writtenAfterAttributes ?? NO_LENS_WRITES;
   for (const [key, value] of propertyWrites(override?.written ?? properties)) {
     if (key === 'fov') {
-      const number = fileFloatArgument(value) ?? 0;
+      const number = fileFloatArgument(value);
+      if (number === undefined) {
+        warn(`fov: invalid float "${value}", keeping the previous field of view`);
+        continue;
+      }
       const valueInDegrees = Number.isNaN(number) ? CAMERA_3D_DEFAULT_FOV : number;
       if (!acceptsCameraFov(storedReal(valueInDegrees))) continue;
       fov = valueInDegrees;

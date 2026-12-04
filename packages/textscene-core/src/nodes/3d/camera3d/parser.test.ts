@@ -144,7 +144,7 @@ it('keeps which lens keys follow attributes, including across an override', () =
   expect(replaced.writtenAfterAttributes).toEqual({ fov: false, near: false, far: true });
 });
 
-it.each(['inf', '-inf', 'inf_neg', '1e999', '-1e999'])(
+it.each(['garbage', 'inf', '-inf', 'inf_neg', '1e999', '-1e999'])(
   'refuses a node FOV of %s after physical attributes',
   (fov) => {
     const properties = parseCamera3D(heading('Camera3D'), { attributes: 'SubResource("Lens")', fov });
