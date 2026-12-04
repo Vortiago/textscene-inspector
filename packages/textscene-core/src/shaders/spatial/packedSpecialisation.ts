@@ -28,7 +28,7 @@ export interface ShaderQuality {
 }
 
 /** Godot's project defaults: linear mipmapped decals, bicubic lightmaps. */
-export const GODOT_SHADER_QUALITY: ShaderQuality = {
+const GODOT_SHADER_QUALITY: ShaderQuality = {
   decalsUseMipmaps: true,
   usesLightmapBicubicFilter: true,
 };

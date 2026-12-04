@@ -287,7 +287,6 @@ export const nodes3dAsymmetries: Readonly<Record<string, AsymmetryEntry>> = {
   // baking, culling and draw order.
   GeometryInstance3D: {
     linterOnly: [
-      'gi_mode',
       'gi_lightmap_texel_scale',
       'lod_bias',
       'extra_cull_margin',

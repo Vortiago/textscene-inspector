@@ -8,7 +8,7 @@ import type { Vector3 } from '../math/vector.js';
 export const SH_FLOATS = 36;
 
 /** `Lightmap::BSP::EMPTY_LEAF` (light_storage.h:355). */
-export const BSP_EMPTY_LEAF = -2147483648;
+const BSP_EMPTY_LEAF = -2147483648;
 
 /** `Lightmap::BSP`: four plane floats by their bits, then `over` and `under`. */
 const BSP_NODE_INTS = 6;
@@ -23,7 +23,7 @@ export interface ProbeTetrahedra {
 }
 
 /** `LightStorage::lightmap_tap_sh_light` (light_storage.cpp:1991-2039) into `out`. */
-export function tapShLight(probes: ProbeTetrahedra, point: Vector3, out: Float32Array): void {
+function tapShLight(probes: ProbeTetrahedra, point: Vector3, out: Float32Array): void {
   out.fill(0);
   const { points, tetrahedra, bsp, sh } = probes;
   if (!points.length || !bsp.length || !tetrahedra.length) return;

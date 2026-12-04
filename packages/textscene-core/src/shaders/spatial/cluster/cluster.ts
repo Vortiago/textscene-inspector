@@ -11,7 +11,7 @@ export const ClusterElement = {
 const ELEMENT_TYPES = 4;
 
 /** `rendering/limits/cluster_builder/max_clustered_elements` (`rendering_server.cpp:3836`). */
-export const MAX_CLUSTERED_ELEMENTS_DEFAULT = 512;
+const MAX_CLUSTERED_ELEMENTS_DEFAULT = 512;
 
 /** `cluster_size` (`cluster_builder_rd.h:196`), as a shift. */
 const CLUSTER_SHIFT = 5;

@@ -47,7 +47,7 @@ export const MAX_DECALS = 512;
 const MIN_SIZE = 0.001;
 
 /** The decal's half size, `decal_extents` (`texture_storage.cpp:3367`). */
-export function decalExtents({ size }: DecalLook, target: THREE.Vector3): THREE.Vector3 {
+function decalExtents({ size }: DecalLook, target: THREE.Vector3): THREE.Vector3 {
   return target
     .set(Math.max(size.x, MIN_SIZE), Math.max(size.y, MIN_SIZE), Math.max(size.z, MIN_SIZE))
     .multiplyScalar(0.5);
