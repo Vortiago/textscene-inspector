@@ -262,6 +262,27 @@ sources/0 = SubResource("atlas")`;
     expect(tiles.get('0:0')?.sizeInAtlas).toEqual({ x: 4, y: 1 });
   });
 
+  it.each(['texture', 'viewport'])(
+    'keeps alternative data written before %s has complete cells',
+    (initial) => {
+      const scene = `[sub_resource type="GradientTexture2D" id="texture"]
+width = 64
+height = 64
+[sub_resource type="ViewportTexture" id="viewport"]
+viewport_path = NodePath("SubViewport")
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("${initial}")
+texture_region_size = Vector2i(128, 128)
+1:0/1 = 1
+texture = SubResource("texture")
+texture_region_size = Vector2i(8, 8)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+      const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+      expect([...model.sources.get(0)!.tiles.get('1:0')!.alternatives.keys()]).toEqual([1]);
+    }
+  );
+
   it.each([
     ['TileSetAtlasSource', 'null'],
     ['TileSetScenesCollectionSource', 'SubResource("wrong_type")'],

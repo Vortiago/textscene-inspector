@@ -93,13 +93,13 @@ export function decodeAtlasSource(
   properties: Readonly<Record<string, string>>,
   follow: Follow
 ): AtlasSourceModel {
-  const { layout, tiles } = readAtlasWrites(properties, follow);
+  const { layout, tiles, hasTextureArea } = readAtlasWrites(properties, follow);
   return {
     texture: optionalReference(follow, properties.texture),
     ...layout,
     // On unless the file says `false` (`tile_set.h:673`).
     usesTexturePadding: boolSlotValue(properties.use_texture_padding) !== false,
-    tiles: resolveTiles(tiles, tileMaterialResolver(follow)),
+    tiles: resolveTiles(tiles, tileMaterialResolver(follow), hasTextureArea),
   };
 }
 
@@ -112,14 +112,9 @@ const LAYOUT_KEYS = new Map<string, keyof AtlasLayout>([
 
 /** A texture with a known size sets the room available for tiles (tile_set.cpp:4729-4745). */
 function atlasGridAtLoad(
-  textureRef: string | undefined,
-  follow: Follow,
+  size: Vector2 | null,
   { margins, separation, textureRegionSize: region }: AtlasLayout
 ): Vector2 | null {
-  if (!textureRef) return null;
-  const texture = follow.read(TEXTURE_2D, textureRef);
-  if (texture.status === 'none') return { x: 0, y: 0 };
-  const size = texture.value && texture2DSizeAtLoad(texture.value);
   if (!size) return null;
   const remaining = { x: size.x - margins.x - region.x, y: size.y - margins.y - region.y };
   if (remaining.x < 0 || remaining.y < 0) return { x: 0, y: 0 };
@@ -160,10 +155,12 @@ interface WrittenTile {
 
 function resolveTiles(
   writtenTiles: ReadonlyMap<string, WrittenTile>,
-  tileMaterial: TileMaterialResolver
+  tileMaterial: TileMaterialResolver,
+  hasTextureArea: boolean
 ): Map<string, AtlasTileModel> {
   const tiles = new Map<string, AtlasTileModel>();
   for (const [coords, written] of writtenTiles) {
+    if (!hasTextureArea && !written.occupiesSpace) continue;
     const alternatives = new Map<number, AlternativeTileModel>();
     for (const [altId, data] of written.alternatives) {
       alternatives.set(altId, decodeTileData(data, altId, tileMaterial));
@@ -184,13 +181,19 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
   };
   let textureRef: string | undefined;
   let grid: Vector2 | null | undefined;
+  const textureSizes = new Map<string, Vector2 | null>();
+  const currentTextureSize = (): Vector2 | null => {
+    if (textureRef === undefined) return Object.hasOwn(properties, 'texture') ? { x: 0, y: 0 } : null;
+    const cached = textureSizes.get(textureRef);
+    if (cached !== undefined) return cached;
+    const texture = follow.read(TEXTURE_2D, textureRef);
+    const size =
+      texture.status === 'none' ? { x: 0, y: 0 } : texture.value && texture2DSizeAtLoad(texture.value);
+    textureSizes.set(textureRef, size);
+    return size;
+  };
   const currentGrid = () => {
-    if (grid === undefined) {
-      grid =
-        textureRef === undefined && Object.hasOwn(properties, 'texture')
-          ? { x: 0, y: 0 }
-          : atlasGridAtLoad(textureRef, follow, layout);
-    }
+    if (grid === undefined) grid = atlasGridAtLoad(currentTextureSize(), layout);
     return grid;
   };
   const tiles = new Map<string, WrittenTile>();
@@ -210,11 +213,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const rect = { x, y, w: 1, h: 1 };
     const occupiesSpace = roomFor(rect);
     // An alternative can create TileData at a refused coordinate (tile_set.cpp:4800-4808).
-    if (!occupiesSpace) {
-      if (!hasAlternative) return undefined;
-      const bounds = x >= 0 && y >= 0 ? currentGrid() : null;
-      if (bounds && (bounds.x === 0 || bounds.y === 0)) return undefined;
-    }
+    if (!occupiesSpace && !hasAlternative) return undefined;
     const alternatives = new Map<number, Map<string, WrittenProperty>>();
     if (occupiesSpace) alternatives.set(0, new Map());
     const tile = { rect, occupiesSpace, alternatives };
@@ -272,8 +271,9 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (!data) tile.alternatives.set(altId, (data = new Map()));
     if (alt[2] !== undefined) data.set(alt[2], { key, value });
   }
-  if (textureRef !== undefined) currentGrid();
-  return { layout, tiles };
+  const textureSize = currentTextureSize();
+  const hasTextureArea = !textureSize || (textureSize.x > 0 && textureSize.y > 0);
+  return { layout, tiles, hasTextureArea };
 }
 
 type TileBuckets = Map<string, Set<WrittenTile>>;
