@@ -13,7 +13,7 @@ import { canvasFrameOf } from '../canvasFrame';
 import { layerLightCandidates } from '../lighting2d/templateLights';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { renderTargetSize } from '../renderTargetSize';
-import type { CanvasItemFrame } from './canvasFrameBlocks';
+import { canvasOf, type CanvasItemFrame } from './canvasFrameBlocks';
 import { onScreenInto, targetViewOf, type CanvasLightView } from './targetView';
 
 /** One canvas layer's light rows as the last listing left them. */
@@ -53,7 +53,7 @@ export function canvasLightsOf(
   rows: CanvasLightRows,
   layer: number
 ): CanvasLightsFrame {
-  const canvas = canvasFrameOf(drawn.object);
+  const canvas = canvasOf(drawn);
   // The root canvas has no frame, and its light pass owns its rows for its life.
   const frames = writtenFramesOf(canvas ?? rows);
   const held = frames.get(layer) ?? newWrittenFrame(gl, frames, layer);

@@ -25,6 +25,13 @@ export interface CanvasItemFrame {
   readonly frameId: number;
   readonly object: THREE.Object3D;
   readonly camera: THREE.Camera;
+  /** The frame of the canvas the object draws in, null on the root canvas; found up its ancestors when left out. */
+  readonly canvas?: THREE.Object3D | null;
+}
+
+/** The canvas `drawn` lands in, found once for each draw that carries it. */
+export function canvasOf(drawn: CanvasItemFrame): THREE.Object3D | null {
+  return drawn.canvas !== undefined ? drawn.canvas : canvasFrameOf(drawn.object);
 }
 
 /** The colours of a canvas that the block reads, which each of its items knows. */
@@ -51,16 +58,19 @@ class WrittenBlock implements CanvasData {
   lights: CanvasLightsFrame | null = null;
   /** Kept across renders, so its words keep their buffer. */
   private packed: TemplateBlock | null = null;
+  /** Written only by `wordsIn`, once a render: every draw of the render binds them unchanged. */
   private packedFor = Number.NaN;
+  private words: BlockWords | null = null;
 
   wordsIn(layout: TemplateBlock): BlockWords {
     this.packed ??= layout.sameLayout();
-    if (this.packedFor !== this.frameId) {
+    if (this.packedFor !== this.frameId || !this.words) {
       this.packedFor = this.frameId;
       writeBindings(CANVAS_BINDINGS, this.packed.writers, this.block);
       if (this.lights) writeCanvasLightData(this.packed.writers, this.lights);
+      this.words = this.packed.words();
     }
-    return this.packed.words();
+    return this.words;
   }
 
   /** Marks the block for a write in the render `drawn` belongs to. */
@@ -98,7 +108,7 @@ export function canvasDataOf(
   colors: CanvasColors,
   lights: CanvasLightsFrame | null = null
 ): CanvasData {
-  const canvas = canvasFrameOf(drawn.object);
+  const canvas = canvasOf(drawn);
   const blocks = writtenBlocksOf(canvas ?? drawn.camera);
   let free: WrittenBlock | undefined;
   // A loop, not `.find`: no closure per draw per render.

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { TemplateBlock } from '../../shaders/template/templateBlock';
+import { BlockWords } from '../../shaders/uniforms/uniformBlock';
 import { World2DCamera, world2DCameraPose } from '../world2D/world2DCamera';
 import { canvasDataOf } from './canvasFrameBlocks';
 
@@ -9,6 +11,7 @@ const gl = {
 } as unknown as THREE.WebGLRenderer;
 
 const RED = { r: 1, g: 0, b: 0, a: 1 };
+const COLORS = { canvasModulate: { r: 0, g: 1, b: 0, a: 1 }, usesLinearColors: false };
 const BLUE = { r: 0, g: 0, b: 1, a: 1 };
 
 function cameraOf(): THREE.OrthographicCamera {
@@ -37,6 +40,32 @@ describe('canvasDataOf', () => {
     modulationOf({ canvasModulate: RED }, 1, camera);
 
     expect(modulationOf({ canvasModulate: BLUE }, 1, camera)).toEqual([0, 0, 1, 1]);
+  });
+
+  it('packs its words once a render, however many draws bind them', () => {
+    const camera = cameraOf();
+    const words = vi.fn(() => new BlockWords(1));
+    const packed = { writers: new Map(), words } as unknown as TemplateBlock;
+    const layout = { sameLayout: () => packed } as unknown as TemplateBlock;
+    const data = canvasDataOf(gl, { frameId: 1, object: new THREE.Object3D(), camera }, COLORS);
+    data.wordsIn(layout);
+    data.wordsIn(layout);
+
+    expect(words).toHaveBeenCalledTimes(1);
+  });
+
+  it('keys the block on the canvas the draw carries, without a walk up its ancestors', () => {
+    const camera = cameraOf();
+    const canvas = new THREE.Object3D();
+    const drawnIn = (frame: THREE.Object3D) => ({
+      frameId: 1,
+      object: new THREE.Object3D(),
+      camera,
+      canvas: frame,
+    });
+    const first = canvasDataOf(gl, drawnIn(canvas), COLORS);
+
+    expect(canvasDataOf(gl, drawnIn(new THREE.Object3D()), COLORS)).not.toBe(first);
   });
 
   it('reuses the blocks of the last render in the next one', () => {

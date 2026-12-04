@@ -13,15 +13,22 @@ import type { TextureKind } from '../language/types.js';
 import { uploadLevels } from './levelUpload.js';
 import { followSource } from './textureCopies.js';
 
-/** Brings the copy that `texture` reads up to date before a draw. */
+/** Brings the copy that `texture` reads up to date before the first draw of a render. */
 function prepare(frame: NodeFrame, texture: Texture): void {
   followSource(texture);
   uploadLevels(frame.renderer as unknown as WebGLRenderer, texture);
 }
 
+// FRAME, not RENDER: the handler counts a render for each draw (r187 `WebGLNodesHandler.js:598`).
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
 class FollowingTextureNode extends TextureNode {
-  override updateType = NodeUpdateType.RENDER;
+  override updateType = NodeUpdateType.FRAME;
+
+  /** three's `setUpdateMatrix`, off: Godot reads at the shader's UV, and three's matrix updates each draw. */
+  setUpdateMatrix(): this {
+    this.updateMatrix = false;
+    return this;
+  }
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -30,7 +37,13 @@ class FollowingTextureNode extends TextureNode {
 }
 
 class FollowingTexture3DNode extends Texture3DNode {
-  override updateType = NodeUpdateType.RENDER;
+  override updateType = NodeUpdateType.FRAME;
+
+  /** three's `setUpdateMatrix`, off: Godot reads at the shader's UV, and three's matrix updates each draw. */
+  setUpdateMatrix(): this {
+    this.updateMatrix = false;
+    return this;
+  }
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -40,7 +53,13 @@ class FollowingTexture3DNode extends Texture3DNode {
 
 /** A cube read with the direction as Vulkan and GL define it: three mirrors x for its own cubes. */
 class GodotCubeNode extends CubeTextureNode {
-  override updateType = NodeUpdateType.RENDER;
+  override updateType = NodeUpdateType.FRAME;
+
+  /** three's `setUpdateMatrix`, off: Godot reads at the shader's UV, and three's matrix updates each draw. */
+  setUpdateMatrix(): this {
+    this.updateMatrix = false;
+    return this;
+  }
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
