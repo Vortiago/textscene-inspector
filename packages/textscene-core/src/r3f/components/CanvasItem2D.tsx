@@ -35,10 +35,7 @@ import { ClipChildrenScope } from '../canvasGroup/ClipChildrenScope';
 import { childCanvasItemsTag } from '../canvasGroup/keyedScene';
 import type { PaintRange } from '../canvasPaintOrder';
 import { CanvasShaderSlot, type CanvasItemCommands } from '../canvasShader/CanvasShaderSlot';
-import {
-  CanvasInstanceValuesProvider,
-  NoCanvasInstanceValues,
-} from '../instanceUniforms/canvasInstanceValues';
+import { CanvasItemInstanceValues, NoCanvasInstanceValues } from '../instanceUniforms/canvasInstanceValues';
 import { useUndrawnShaderWarning } from '../canvasShader/undrawnShaderWarning';
 import { ShaderInForce } from '../canvasShader/ShaderInForce';
 
@@ -157,7 +154,7 @@ export function CanvasItem2D({
     >
       <CanvasItemProvider value={key}>
         <OwnCanvasModulateProvider value={tint.canvasModulate}>
-          <CanvasInstanceValuesProvider value={props.instanceShaderParameters}>
+          <CanvasItemInstanceValues values={props.instanceShaderParameters}>
             <ClipChildrenScope
               mode={props.clip_children}
               isYSorted={ysortsChildren(node)}
@@ -207,7 +204,7 @@ export function CanvasItem2D({
                 </LitCanvasItemPixels>
               )}
             </ClipChildrenScope>
-          </CanvasInstanceValuesProvider>
+          </CanvasItemInstanceValues>
           {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
           {ownItems && (
             <group renderOrder={key} userData={childItemsTag}>

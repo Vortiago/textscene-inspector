@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as logger from '@textscene/utils/logger';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { CanvasShaderSlot } from './CanvasShaderSlot';
-import { CanvasInstanceValuesProvider } from '../instanceUniforms/canvasInstanceValues';
+import { CanvasItemInstanceValues } from '../instanceUniforms/canvasInstanceValues';
 import { globalShaderUniforms } from '../../shaders/uniforms/globalShaderUniforms';
 import { CanvasFrameStepsProvider, createCanvasFrameSteps } from '../world2D/canvasFrameSequence';
 
@@ -109,16 +109,19 @@ describe('CanvasShaderSlot', () => {
     const TINTED =
       'shader_type canvas_item;\ninstance uniform float strength = 1.0;\nvoid fragment() { COLOR = vec4(strength); }\n';
 
-    /** The word `instance_uniforms_ofs` of the slot's first record, word 27, the fourth of attrib_G. */
-    function instanceUniformsWord(renderer: Awaited<ReturnType<typeof renderSlot>>): number {
-      let word = Number.NaN;
+    /** The word `instance_uniforms_ofs` of each slot's first record, word 27, the fourth of attrib_G. */
+    function instanceUniformsWords(renderer: Awaited<ReturnType<typeof renderSlot>>): number[] {
+      const words: number[] = [];
       renderer.scene.instance.traverse((object) => {
-        const words = (object as THREE.Mesh).geometry?.getAttribute('attrib_G') as
+        const attribute = (object as THREE.Mesh).geometry?.getAttribute('attrib_G') as
           THREE.InterleavedBufferAttribute | undefined;
-        if (words) word = words.getW(0);
+        if (attribute) words.push(attribute.getW(0));
       });
-      return word;
+      return words;
     }
+
+    const instanceUniformsWord = (renderer: Awaited<ReturnType<typeof renderSlot>>) =>
+      instanceUniformsWords(renderer)[0];
 
     /** Renders `slot` in a canvas and runs the record writes the canvas runs before it draws. */
     async function drawnSlot(slot: ReactNode) {
@@ -133,13 +136,37 @@ describe('CanvasShaderSlot', () => {
 
     it("writes the item's slots of the global buffer in its record, holding the item's value", async () => {
       const renderer = await drawnSlot(
-        <CanvasInstanceValuesProvider value={{ strength: '0.25' }}>
+        <CanvasItemInstanceValues values={{ strength: '0.25' }}>
           {slotOf(shaderOf(TINTED))}
-        </CanvasInstanceValuesProvider>
+        </CanvasItemInstanceValues>
       );
       const location = instanceUniformsWord(renderer);
 
       expect(new Float32Array(globalShaderUniforms().words.buffer, location * 16, 1)[0]).toBe(0.25);
+    });
+
+    it("shares one canvas item's slots between its shader draws, as Godot gives an item one allocation", async () => {
+      const renderer = await drawnSlot(
+        <CanvasItemInstanceValues values={{ strength: '0.25' }}>
+          {slotOf(shaderOf(TINTED))}
+          {slotOf(shaderOf(TINTED), 3)}
+        </CanvasItemInstanceValues>
+      );
+      const [first, second] = instanceUniformsWords(renderer);
+
+      expect(second).toBe(first);
+    });
+
+    it('gives each draw outside a canvas item slots of its own (edge case)', async () => {
+      const renderer = await drawnSlot(
+        <>
+          {slotOf(shaderOf(TINTED))}
+          {slotOf(shaderOf(TINTED), 3)}
+        </>
+      );
+      const [first, second] = instanceUniformsWords(renderer);
+
+      expect(second).not.toBe(first);
     });
 
     it('writes no slots for a shader with no instance uniforms', async () => {

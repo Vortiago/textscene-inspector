@@ -66,10 +66,13 @@ export class NodeInstanceUniforms implements InstanceUpdate {
   }
 }
 
-/** The slots of `node`, made by the first shader module that reads them, in the buffer `renderer` reads. */
-export function nodeInstanceUniformsOf(node: NodeInstanceValues, renderer: object): NodeInstanceUniforms {
+/** The slots of `node`, made by the first shader module that reads them, in the buffer `context` reads. */
+export function nodeInstanceUniformsOf(
+  node: NodeInstanceValues,
+  context: WebGL2RenderingContext
+): NodeInstanceUniforms {
   const storage = globalShaderUniforms(node.bufferSize);
-  bindGlobalShaderUniforms(renderer, storage);
+  bindGlobalShaderUniforms(context, storage);
   if (node.uniforms) return node.uniforms;
   node.uniforms = new NodeInstanceUniforms(storage);
   node.uniforms.setValues(node.values);

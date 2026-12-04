@@ -1,3 +1,5 @@
+import type * as THREE from 'three';
+import type { NodeFrame } from 'three/webgpu';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import type { BlockPacking } from './blockLayout.js';
@@ -47,9 +49,7 @@ export class TemplateBuffers {
     if (!rows) {
       rows = new RowBlock(members, packingOf(block), structOf, this.storeOf(name));
       if (name === GLOBAL_UNIFORMS)
-        rows.readEachDraw(
-          (frame) => frame.renderer && globalShaderUniformsOf(frame.renderer).uploaded(frame.renderer)
-        );
+        rows.readEachDraw((frame) => frame.renderer && globalUniformsTexture(frame.renderer));
       this.byName.set(name, rows);
     }
     return rows.value;
@@ -66,4 +66,10 @@ function packingOf(block: InterfaceBlockNode): BlockPacking {
   const named = block.qualifiers.layout.find((entry) => entry.name === 'std430' || entry.name === 'std140');
   if (!named) throw new Error(`expected std430 or std140 on buffer ${block.blockName}, found neither`);
   return named.name as BlockPacking;
+}
+
+// The frame's renderer proxies the WebGLRenderer (WebGLNodesHandler.js:211): the context keys the buffer.
+function globalUniformsTexture(proxy: NodeFrame['renderer']): THREE.DataTexture {
+  const renderer = proxy as unknown as THREE.WebGLRenderer;
+  return globalShaderUniformsOf(renderer.getContext() as WebGL2RenderingContext).uploaded(renderer);
 }

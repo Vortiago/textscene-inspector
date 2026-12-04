@@ -28,16 +28,16 @@ describe('globalShaderUniforms', () => {
     expect(globalShaderUniforms(4096)).toBe(first);
   });
 
-  it('gives a renderer the buffer of the project it draws', () => {
-    const renderer = {};
-    bindGlobalShaderUniforms(renderer, globalShaderUniforms(8192));
+  it('gives a WebGL context the buffer of the project it draws', () => {
+    const context = {} as WebGL2RenderingContext;
+    bindGlobalShaderUniforms(context, globalShaderUniforms(8192));
     globalShaderUniforms(4096);
 
-    expect(globalShaderUniformsOf(renderer).bufferSize).toBe(8192);
+    expect(globalShaderUniformsOf(context).bufferSize).toBe(8192);
   });
 
-  it('gives a renderer that drew no instance uniforms the default buffer (edge case)', () => {
-    expect(globalShaderUniformsOf({}).bufferSize).toBe(65536);
+  it('gives a context that drew no instance uniforms the default buffer (edge case)', () => {
+    expect(globalShaderUniformsOf({} as WebGL2RenderingContext).bufferSize).toBe(65536);
   });
 
   it('gives no slots past the end of a full buffer', () => {

@@ -21,7 +21,7 @@ describe('NodeInstanceValues', () => {
   it('writes the values it held once a shader module declares them', () => {
     const node = new NodeInstanceValues(BUFFER_SIZE);
     node.setValues({ speed: '4.0' });
-    nodeInstanceUniformsOf(node, {}).addMaterial(SPEED);
+    nodeInstanceUniformsOf(node, {} as WebGL2RenderingContext).addMaterial(SPEED);
 
     expect(firstFloat(node)).toBe(4);
     node.free();
@@ -29,17 +29,17 @@ describe('NodeInstanceValues', () => {
 
   it('hands later values to the slots', () => {
     const node = new NodeInstanceValues(BUFFER_SIZE);
-    nodeInstanceUniformsOf(node, {}).addMaterial(SPEED);
+    nodeInstanceUniformsOf(node, {} as WebGL2RenderingContext).addMaterial(SPEED);
     node.setValues({ speed: '2.5' });
 
     expect(firstFloat(node)).toBe(2.5);
     node.free();
   });
 
-  it('binds the renderer that draws the node to the buffer of its project', () => {
-    const renderer = {};
-    nodeInstanceUniformsOf(new NodeInstanceValues(BUFFER_SIZE), renderer);
+  it('binds the WebGL context that draws the node to the buffer of its project', () => {
+    const context = {} as WebGL2RenderingContext;
+    nodeInstanceUniformsOf(new NodeInstanceValues(BUFFER_SIZE), context);
 
-    expect(globalShaderUniformsOf(renderer)).toBe(globalShaderUniforms(BUFFER_SIZE));
+    expect(globalShaderUniformsOf(context)).toBe(globalShaderUniforms(BUFFER_SIZE));
   });
 });

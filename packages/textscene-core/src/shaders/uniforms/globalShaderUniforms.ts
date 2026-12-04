@@ -147,9 +147,9 @@ class DeviceBuffer {
 /** Written only by `globalShaderUniforms`: one buffer per project size, as each project is its own Godot. */
 const storages = new Map<number, GlobalShaderUniforms>();
 
-/** Written only by `bindGlobalShaderUniforms`: the buffer of the project each renderer draws. */
+/** Written only by `bindGlobalShaderUniforms`: the buffer of the project each WebGL context draws. */
 // eslint-disable-next-line no-restricted-syntax -- a binding a shader slot writes, not a value built from its key
-const rendererStorages = new WeakMap<object, GlobalShaderUniforms>();
+const contextStorages = new WeakMap<WebGL2RenderingContext, GlobalShaderUniforms>();
 
 /** The buffer of `bufferSize` slots that every instance and global uniform of a project shares. */
 export function globalShaderUniforms(bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_SIZE): GlobalShaderUniforms {
@@ -158,14 +158,17 @@ export function globalShaderUniforms(bufferSize = DEFAULT_GLOBAL_SHADER_BUFFER_S
   return storage;
 }
 
-/** Makes `storage` the buffer each draw of `renderer` reads. */
-export function bindGlobalShaderUniforms(renderer: object, storage: GlobalShaderUniforms): void {
-  rendererStorages.set(renderer, storage);
+/** Makes `storage` the buffer each draw on `context` reads, as Godot gives each device its buffer. */
+export function bindGlobalShaderUniforms(
+  context: WebGL2RenderingContext,
+  storage: GlobalShaderUniforms
+): void {
+  contextStorages.set(context, storage);
 }
 
-/** The buffer the draws of `renderer` read: its project's, or the default size before any is bound. */
-export const globalShaderUniformsOf = (renderer: object): GlobalShaderUniforms =>
-  rendererStorages.get(renderer) ?? globalShaderUniforms();
+/** The buffer the draws on `context` read: its project's, or the default size before any is bound. */
+export const globalShaderUniformsOf = (context: WebGL2RenderingContext): GlobalShaderUniforms =>
+  contextStorages.get(context) ?? globalShaderUniforms();
 
 /** Frees the textures of every buffer, so no buffer leaves a texture held. */
 export const GLOBAL_SHADER_UNIFORMS_RELEASE = {

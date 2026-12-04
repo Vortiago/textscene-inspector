@@ -72,7 +72,7 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     if (!spatial || !instanceUniforms) return;
     const declarations = [...spatial.parameters.values()].map((parameter) => parameter.declaration);
     const remove = module!
-      .nodeInstanceUniformsOf(instanceUniforms, gl)
+      .nodeInstanceUniformsOf(instanceUniforms, gl.getContext() as WebGL2RenderingContext)
       .addMaterial(declarations, materialOrder);
     invalidate();
     return remove;
