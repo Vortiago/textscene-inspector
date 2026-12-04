@@ -46,7 +46,8 @@ export class TemplateBuffers {
     let rows = this.byName.get(name);
     if (!rows) {
       rows = new RowBlock(members, packingOf(block), structOf, this.storeOf(name));
-      if (name === GLOBAL_UNIFORMS) rows.readEachDraw(() => globalShaderUniforms().uploaded());
+      if (name === GLOBAL_UNIFORMS)
+        rows.readEachDraw((frame) => frame.renderer && globalShaderUniforms().uploaded(frame.renderer));
       this.byName.set(name, rows);
     }
     return rows.value;

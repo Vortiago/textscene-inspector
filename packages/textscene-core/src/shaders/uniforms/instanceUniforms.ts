@@ -4,11 +4,8 @@ import { variant, type Variant, type VariantTypeName } from '../../godot/variant
 import type { Scalar, UniformNode, ValueType } from '../language/shaderTree.js';
 import { shapeOf } from '../language/types.js';
 import { TEXEL_WORDS } from '../template/rowStore.js';
-import {
-  globalShaderUniforms,
-  MAX_INSTANCE_UNIFORM_INDICES,
-  type GlobalShaderUniforms,
-} from './globalShaderUniforms.js';
+import { globalShaderUniforms, type GlobalShaderUniforms } from './globalShaderUniforms.js';
+import { MAX_INSTANCE_UNIFORM_INDICES } from '../../godot/rendering/globalShaderBuffer.js';
 import { valueLanes } from './uniformLanes.js';
 import { laneBits } from './uniformNodes.js';
 import type { InstanceSlots } from './instanceSlots.js';

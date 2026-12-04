@@ -144,7 +144,7 @@ function overriddenPart(part: SurfacedPart, overrides: SurfaceOverrides): MeshPa
     { length: groupCount },
     (_unused, i) => overrides.get(part.surfaceIndices[i] ?? i) ?? part.materials[i]
   );
-  return { geometry: part.geometry, materials };
+  return { geometry: part.geometry, materials, surfaceIndices: part.surfaceIndices };
 }
 
 /** `surface_material_override/N`, resolved against the scene and keyed by Godot's original surface index. */

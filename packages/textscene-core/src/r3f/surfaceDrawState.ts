@@ -1,9 +1,5 @@
 import type * as THREE from 'three';
-import {
-  followInstanceUniforms,
-  instanceUniformsOf,
-  setInstanceUniforms,
-} from '../shaders/uniforms/instanceSlots.js';
+import { followInstanceUniforms } from '../shaders/uniforms/instanceSlots.js';
 import { followVisualLayers, setVisualLayers, visualLayersOf } from './visualLayers.js';
 
 /** What every draw of a surface takes from its holder, with its layers and instance uniforms. */
@@ -26,7 +22,8 @@ type DrawStateKey = (typeof SURFACE_DRAW_STATE)[number] | 'receiveShadow' | 'ren
 export function copySurfaceDrawState(draw: THREE.Object3D, holder: THREE.Object3D): void {
   for (const key of SURFACE_DRAW_STATE) (draw as unknown as Record<string, unknown>)[key] = holder[key];
   setVisualLayers(draw, visualLayersOf(holder));
-  setInstanceUniforms(draw, instanceUniformsOf(holder));
+  // Followed, not copied: the holder takes new slots when the project's buffer size changes.
+  followInstanceUniforms(draw, holder);
 }
 
 /**

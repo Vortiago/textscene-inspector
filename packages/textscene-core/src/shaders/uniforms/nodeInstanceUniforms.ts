@@ -8,12 +8,15 @@ import {
 import { InstanceUniforms } from './instanceUniforms.js';
 import type { Variant } from '../../godot/variant/value/variant.js';
 import type { NodeInstanceValues } from './nodeInstanceValues.js';
+import { FIRST_MATERIAL, type MaterialOrder } from './materialOrder.js';
 
 interface DrawnMaterial {
   readonly declarations: readonly UniformNode[];
-  /** The index of the surface that draws it, which orders the materials as Godot appends them. */
-  readonly surface: number;
+  readonly order: MaterialOrder;
 }
+
+const byAppendOrder = ({ order: first }: DrawnMaterial, { order: second }: DrawnMaterial) =>
+  first.surface - second.surface || first.pass - second.pass;
 
 /** One node's instance uniforms over the materials its surfaces draw. */
 export class NodeInstanceUniforms implements InstanceUpdate {
@@ -35,9 +38,9 @@ export class NodeInstanceUniforms implements InstanceUpdate {
     this.storage.queueUpdate(this);
   }
 
-  /** Adds the uniforms of the material of `surface`, until the returned function removes them. */
-  addMaterial(declarations: readonly UniformNode[], surface = 0): () => void {
-    const material = { declarations, surface };
+  /** Adds the uniforms of the material at `order`, until the returned function removes them. */
+  addMaterial(declarations: readonly UniformNode[], order = FIRST_MATERIAL): () => void {
+    const material = { declarations, order };
     this.materials.add(material);
     this.storage.queueUpdate(this);
     return () => {
@@ -56,8 +59,8 @@ export class NodeInstanceUniforms implements InstanceUpdate {
     this.uniforms.clear();
     for (const [name, value] of this.values) this.uniforms.set(name, value);
     this.uniforms.materialsStart();
-    const inSurfaceOrder = [...this.materials].sort((first, second) => first.surface - second.surface);
-    for (const { declarations } of inSurfaceOrder) this.uniforms.materialsAppend(declarations);
+    const inAppendOrder = [...this.materials].sort(byAppendOrder);
+    for (const { declarations } of inAppendOrder) this.uniforms.materialsAppend(declarations);
     this.uniforms.materialsFinish();
   }
 }

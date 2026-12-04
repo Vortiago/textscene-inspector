@@ -130,8 +130,9 @@ A `uvec4` array in a uniform block of its own, bound before each draw to a buffe
 The canvas `light_array` is one.
 
 **Global uniform buffer** (`GlobalShaderUniforms`, `shaders/uniforms/globalShaderUniforms.ts`):
-Godot's one buffer of `vec4` slots that every translated shader reads as `global_shader_uniforms`: 65536 slots in one RGBA32UI texture that every renderer shares.
-A write marks its row of 1024 slots dirty, and the next draw uploads only the dirty rows.
+Godot's one buffer of `vec4` slots that every translated shader reads as `global_shader_uniforms`: the project's `buffer_size` slots (65536 by default) in an RGBA32UI texture.
+Each renderer holds a texture of its own, as Godot gives each RenderingDevice its buffer.
+A write marks its row of 1024 slots dirty. The next draw in each renderer uploads only the dirty rows, or the whole buffer when a quarter of the rows are dirty.
 
 **Instance uniforms** (`InstanceUniforms`, `shaders/uniforms/instanceUniforms.ts`):
 One GeometryInstance3D's or canvas item's values of the `instance uniform`s its materials declare: 16 slots of the **global uniform buffer**, whose first slot the draw's instance record holds.

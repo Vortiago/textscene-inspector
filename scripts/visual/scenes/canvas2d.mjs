@@ -77,8 +77,7 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-light', file: 'unit-canvas-shader-light.tscn' },
   // Shadowed lights on shaded items, each filter and cull mode. Godot 4.6.3: 0 px over 2/255.
   { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
-  // The variables: instance uniform values and defaults on batched sprites, a use_parent_material child and a
-  // Polygon2D.
+  // The variables: instance uniform values and defaults on batched sprites, a child and a Polygon2D.
   { name: 'canvas-shader-instance-uniforms', file: 'unit-canvas-shader-instance-uniforms.tscn' },
   // Captured with the switch on, as only these two are.
   {

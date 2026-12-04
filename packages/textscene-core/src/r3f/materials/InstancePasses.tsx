@@ -44,6 +44,8 @@ interface BaseDraw {
 interface InstancePassesProps extends BaseDraw {
   /** The material of each draw group, before `material_override`. A leaf that builds its own omits it. */
   sources?: readonly (ScopedReference | undefined)[];
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
   /** The material a leaf builds itself, as an element to mount while no `material_override` stands. */
   ownMaterial?: ReactNode;
 }
@@ -64,6 +66,7 @@ export function InstancePasses(props: InstancePassesProps) {
     posedRef,
     ownMaterial,
     overlayGeometry,
+    surfaceIndices,
   } = props;
   const { override, overlay, shadow, layers, instance } = useInstanceDraw();
   const site = useMemo(
@@ -87,6 +90,7 @@ export function InstancePasses(props: InstancePassesProps) {
       ) : (
         <SurfaceMaterialSlots
           sources={sources}
+          surfaceIndices={surfaceIndices}
           {...listedSlot(primitive, 'mesh')}
           drawnOn={skeleton ? 'skinned mesh' : 'mesh'}
         />
@@ -94,6 +98,7 @@ export function InstancePasses(props: InstancePassesProps) {
       <NextPassChain
         meshRef={meshRef}
         sources={drawsOwnMaterial ? NO_CHAIN : sources}
+        surfaceIndices={surfaceIndices}
         primitive={primitive}
         skeleton={skeleton}
         godotLayers={layers}

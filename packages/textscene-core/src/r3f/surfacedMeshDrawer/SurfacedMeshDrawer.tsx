@@ -24,6 +24,8 @@ export interface MeshPart {
   geometry: THREE.BufferGeometry;
   /** The material of each draw group, before `material_override`. Undefined is Godot's default surface. */
   materials: readonly (ScopedReference | undefined)[];
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
 }
 
 /** What a mesh at one place draws its triangles or its points as. */
@@ -141,6 +143,7 @@ function PartPasses({
       <InstancePasses
         meshRef={drawRef}
         sources={part.materials}
+        surfaceIndices={part.surfaceIndices}
         primitive={geometryPrimitive(part.geometry)}
         skeleton={skeleton}
       />

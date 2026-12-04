@@ -78,9 +78,15 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
   const drawExtra: ChainDrawFactory = (spec) => <ExtraInstancedDraw spec={spec} placed={placed} />;
   return (
     <>
-      <OwnInstancedDraw placed={placed} sources={sources} shadow={shadow} />
+      <OwnInstancedDraw
+        placed={placed}
+        sources={sources}
+        surfaceIndices={part.surfaceIndices}
+        shadow={shadow}
+      />
       <NextPassChain
         sources={sources}
+        surfaceIndices={part.surfaceIndices}
         geometry={geometry}
         primitive={primitive}
         godotLayers={layers}
@@ -96,10 +102,12 @@ function InstancedPart({ part, instances, owner }: { part: MeshPart } & Omit<Ins
 function OwnInstancedDraw({
   placed,
   sources,
+  surfaceIndices,
   shadow,
 }: {
   placed: PartAtInstances;
   sources: readonly (ScopedReference | undefined)[];
+  surfaceIndices?: readonly number[];
   shadow: ShadowCastingEffects;
 }) {
   const { geometry, particles } = placed;
@@ -113,6 +121,7 @@ function OwnInstancedDraw({
     >
       <SurfaceMaterialSlots
         sources={sources}
+        surfaceIndices={surfaceIndices}
         {...listedSlotOf(geometry)}
         particles={particles}
         drawnOn="MultiMesh or GridMap"

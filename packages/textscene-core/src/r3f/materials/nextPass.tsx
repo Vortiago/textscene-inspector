@@ -35,6 +35,8 @@ import { useOneSurfaceStartingMaterial } from './useOneSurfaceStartingMaterial';
 import type { ShadowCastingEffects } from '../shadowCasting';
 import { drawnUserData } from '../instanceUniforms/drawnUserData';
 import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
+import { MaterialPass, MaterialSurface } from '../instanceUniforms/materialOrder';
+import { OVERLAY_SURFACE } from '../../shaders/uniforms/materialOrder';
 
 /**
  * The element and bind props of a draw the base draws: `THREE.Points` for a points
@@ -200,7 +202,7 @@ function NextPassLink(props: PassProps) {
   };
   return (
     <>
-      {drawsSelf && (draw ?? drawAtOnePlace)(site)}
+      {drawsSelf && <MaterialPass pass={ordinal}>{(draw ?? drawAtOnePlace)(site)}</MaterialPass>}
       {continuation}
     </>
   );
@@ -213,7 +215,7 @@ function NextPassLink(props: PassProps) {
  */
 function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFactory }) {
   return (
-    <>
+    <MaterialSurface surface={OVERLAY_SURFACE}>
       {/* Mounted before its file lands, so the slot draws its own placeholder, as a surface's does. */}
       {(draw ?? drawAtOnePlace)(spec)}
       <NextPassLink
@@ -223,7 +225,7 @@ function OverlayPasses({ spec, draw }: { spec: ChainDrawSpec; draw?: ChainDrawFa
         visited={NOTHING_DRAWN}
         draw={draw}
       />
-    </>
+    </MaterialSurface>
   );
 }
 
@@ -236,6 +238,7 @@ export function NextPassChain({
   meshRef,
   geometry: ownGeometry,
   sources,
+  surfaceIndices,
   overlay,
   overlayGeometry,
   draw,
@@ -250,6 +253,8 @@ export function NextPassChain({
   geometry?: THREE.BufferGeometry | null;
   /** The per-group starting materials, override applied. */
   sources: readonly (ScopedReference | undefined)[];
+  /** Godot's index of each draw group's surface. Omitted, each group's own index. */
+  surfaceIndices?: readonly number[];
   /** `material_overlay`, drawn at the ordinal one past the surface chains. Undefined for none. */
   overlay?: ScopedReference;
   /** The geometry the overlay fills, where the base draws a stand-in. Omitted, the base's own. */
@@ -280,24 +285,25 @@ export function NextPassChain({
   return (
     <>
       {groups.map((source, group) => (
-        <NextPassLink
-          key={group}
-          source={source}
-          ordinal={0}
-          drawsSelf={false}
-          // The starting pass's own key lands in the set when it recurses; the set
-          // holds only what has drawn, so the pass's fate is its own to decide.
-          visited={NOTHING_DRAWN}
-          geometry={geometry}
-          attach={surfaceAttach(group, groups.length)}
-          surfaceCount={groups.length}
-          draw={draw}
-          onOrdinal={onOrdinal}
-          primitive={primitive}
-          skeleton={skeleton}
-          godotLayers={godotLayers}
-          shadow={shadow}
-        />
+        <MaterialSurface key={group} surface={surfaceIndices?.[group] ?? group}>
+          <NextPassLink
+            source={source}
+            ordinal={0}
+            drawsSelf={false}
+            // The starting pass's own key lands in the set when it recurses; the set
+            // holds only what has drawn, so the pass's fate is its own to decide.
+            visited={NOTHING_DRAWN}
+            geometry={geometry}
+            attach={surfaceAttach(group, groups.length)}
+            surfaceCount={groups.length}
+            draw={draw}
+            onOrdinal={onOrdinal}
+            primitive={primitive}
+            skeleton={skeleton}
+            godotLayers={godotLayers}
+            shadow={shadow}
+          />
+        </MaterialSurface>
       ))}
       {overlay && overlaid && (
         <OverlayPasses

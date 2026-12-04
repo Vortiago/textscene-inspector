@@ -3,8 +3,11 @@
 ; The variables: a canvas_item shader's instance uniform values and defaults. Three sprites share one material
 ; in one batch: two with values of their own and one with none. A child sprite draws its parent's material
 ; through use_parent_material with values of its own, and a Polygon2D reads its value from the push constants,
-; not a record. No other golden draws an `instance uniform` on a canvas item, so no other golden can regress
-; in them.
+; not a record. The tests for each: the shader package's e2e scenes canvas-instance-uniforms (values),
+; canvas-instance-uniform-defaults and -edges (defaults and each type) and canvas-instance-uniforms-mesh (the
+; push constant); canvasRect.test.ts (each batched record holds its own slots); CanvasShaderSlot.test.tsx (the
+; item's values reach its record); CanvasItem2D.material.test.tsx (the use_parent_material walk). No other
+; golden draws an `instance uniform` on a canvas item, so no other golden can regress in them.
 
 [ext_resource type="Texture2D" path="res://textures/sprite2d-marker.png" id="1_marker"]
 

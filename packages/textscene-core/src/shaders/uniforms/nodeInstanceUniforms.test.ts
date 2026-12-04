@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parsedShader } from '../language/parseShader.js';
 import { GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { NodeInstanceUniforms } from './nodeInstanceUniforms.js';
+import { OVERLAY_SURFACE } from './materialOrder.js';
 
 const uniformsOf = (head: string) => parsedShader(`shader_type spatial;\n${head}\n`).tree.uniforms;
 
@@ -31,8 +32,29 @@ describe('NodeInstanceUniforms', () => {
   it("takes the default of the first surface's material, whichever mounts first (renderer_scene_cull.cpp:4082)", () => {
     const storage = new GlobalShaderUniforms();
     const node = new NodeInstanceUniforms(storage);
-    node.addMaterial(uniformsOf('instance uniform float speed = 2.0;'), 1);
-    node.addMaterial(uniformsOf('instance uniform float speed = 1.0;'), 0);
+    node.addMaterial(uniformsOf('instance uniform float speed = 2.0;'), { surface: 1, pass: 0 });
+    node.addMaterial(uniformsOf('instance uniform float speed = 1.0;'), { surface: 0, pass: 0 });
+
+    expect(firstFloat(storage, node)).toBe(1);
+  });
+
+  it("takes a surface's own material before its next pass (material_storage.cpp:2439)", () => {
+    const storage = new GlobalShaderUniforms();
+    const node = new NodeInstanceUniforms(storage);
+    node.addMaterial(uniformsOf('instance uniform float speed = 2.0;'), { surface: 0, pass: 1 });
+    node.addMaterial(uniformsOf('instance uniform float speed = 1.0;'), { surface: 0, pass: 0 });
+
+    expect(firstFloat(storage, node)).toBe(1);
+  });
+
+  it('takes the overlay after every surface (renderer_scene_cull.cpp:4182)', () => {
+    const storage = new GlobalShaderUniforms();
+    const node = new NodeInstanceUniforms(storage);
+    node.addMaterial(uniformsOf('instance uniform float speed = 2.0;'), {
+      surface: OVERLAY_SURFACE,
+      pass: 0,
+    });
+    node.addMaterial(uniformsOf('instance uniform float speed = 1.0;'), { surface: 3, pass: 0 });
 
     expect(firstFloat(storage, node)).toBe(1);
   });

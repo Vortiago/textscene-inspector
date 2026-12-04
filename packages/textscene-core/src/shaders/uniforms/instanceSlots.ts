@@ -23,6 +23,7 @@ export function followInstanceUniforms(object: THREE.Object3D, source: THREE.Obj
     get: () => instanceUniformsOf(source),
     set: () => {},
     enumerable: true,
+    configurable: true,
   });
 }
 
