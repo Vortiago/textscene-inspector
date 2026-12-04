@@ -5,7 +5,7 @@ import { nodeRegistry } from '../../../../core/NodeRegistry';
 import { identityTransform3D } from '../../../../godot/math/transform3d';
 import { heading } from '../../../../parser/testing/parserKit';
 import type { HeightFieldProperties } from './types';
-import { heightFieldSize, useHeightFieldTexture } from './useHeightFieldTexture';
+import { useHeightFieldTexture } from './useHeightFieldTexture';
 import '../../../../parser/TscnParser';
 
 const TYPE = 'GPUParticlesCollisionHeightField3D';
@@ -25,20 +25,6 @@ function Probe({ properties, textures }: { properties: HeightFieldProperties; te
   if (texture && textures.at(-1) !== texture) textures.push(texture);
   return null;
 }
-
-describe('heightFieldSize', () => {
-  it('gives the longer side every texel of the resolution', () => {
-    expect(heightFieldSize({ x: 4, z: 2 }, 0)).toEqual([256, 128]);
-  });
-
-  it('gives the depth every texel when it is the longer side', () => {
-    expect(heightFieldSize({ x: 2, z: 8 }, 0)).toEqual([64, 256]);
-  });
-
-  it('gives a square field the same texels on both sides', () => {
-    expect(heightFieldSize({ x: 3, z: 3 }, 0)).toEqual([256, 256]);
-  });
-});
 
 describe('useHeightFieldTexture', () => {
   it('draws again when a mesh joins the scene', async () => {

@@ -65,8 +65,18 @@ export const GPU_PARTICLES_COLLISION_HEIGHT_FIELD_3D_DEFAULT_RESOLUTION =
   HeightFieldResolution.RESOLUTION_1024;
 
 /** The texels along the longest side of a height field resolution (`particles_storage.cpp:1816`). */
-export function gpuParticlesCollisionHeightFieldTexels(resolution: number): number {
+function gpuParticlesCollisionHeightFieldTexels(resolution: number): number {
   return 256 << resolution;
+}
+
+/** A height field's texture size, from the unscaled extents (`particles_storage.cpp:1817-1824`). */
+export function gpuParticlesCollisionHeightFieldSize(
+  size: { readonly x: number; readonly z: number },
+  resolution: number
+): [number, number] {
+  const texels = gpuParticlesCollisionHeightFieldTexels(resolution);
+  if (size.x > size.z) return [texels, Math.trunc((size.z / size.x) * texels)];
+  return [Math.trunc((size.x / size.z) * texels), texels];
 }
 
 /** The cells along the longest side of a resolution: 16, 32, 64, 128, 256 or 512 (`gpu_particles_collision_3d_gizmo_plugin.cpp:267-268`). */

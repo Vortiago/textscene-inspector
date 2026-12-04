@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { basisGetScale } from '../../../../godot/math/basis';
-import { gpuParticlesCollisionHeightFieldTexels } from '../../../../godot/scene/particlesCollision3d';
+import { gpuParticlesCollisionHeightFieldSize } from '../../../../godot/scene/particlesCollision3d';
 import { basisOfTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
 import { hideObjects, isEditorHelper } from '../../../../r3f/editorHelpers';
 import { isMesh } from '../../../../r3f/drawable';
@@ -65,7 +65,7 @@ export function useHeightFieldTexture(
     drawn.tracked.current();
     if (drawn.tracked.version === drawn.drawnAt) return;
     drawn.drawnAt = drawn.tracked.version;
-    const [width, height] = heightFieldSize(properties.size, properties.resolution);
+    const [width, height] = gpuParticlesCollisionHeightFieldSize(properties.size, properties.resolution);
     // A new texture each draw: the field changed, so each paired emitter settles again.
     const drawnTarget = createHeightTarget(width, height);
     drawHeightField(
@@ -124,13 +124,6 @@ function drawHeightField(
     scene.background = background;
     restore();
   }
-}
-
-/** From the unscaled extents (`particles_storage.cpp:1817-1824`). */
-export function heightFieldSize(size: { x: number; z: number }, resolution: number): [number, number] {
-  const texels = gpuParticlesCollisionHeightFieldTexels(resolution);
-  if (size.x > size.z) return [texels, Math.trunc((size.z / size.x) * texels)];
-  return [Math.trunc((size.x / size.z) * texels), texels];
 }
 
 /** Top and bottom swap for `flip_y`, so a texel's v runs along +Z (`render_forward_clustered.cpp:2865`). */

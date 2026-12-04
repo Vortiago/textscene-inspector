@@ -3,6 +3,7 @@ import {
   GPU_PARTICLES_COLLISION_HEIGHT_FIELD_3D_RESOLUTION_NAMES,
   GPU_PARTICLES_COLLISION_HEIGHT_FIELD_3D_UPDATE_MODE_NAMES,
   GPU_PARTICLES_COLLISION_SDF_3D_RESOLUTION_NAMES,
+  gpuParticlesCollisionHeightFieldSize,
 } from './particlesCollision3d.js';
 
 describe('GPU_PARTICLES_COLLISION_SDF_3D_RESOLUTION_NAMES', () => {
@@ -37,5 +38,19 @@ describe('GPU_PARTICLES_COLLISION_HEIGHT_FIELD_3D_UPDATE_MODE_NAMES', () => {
       0: 'WHEN_MOVED',
       1: 'ALWAYS',
     });
+  });
+});
+
+describe('gpuParticlesCollisionHeightFieldSize', () => {
+  it('gives the longer side every texel of the resolution', () => {
+    expect(gpuParticlesCollisionHeightFieldSize({ x: 4, z: 2 }, 0)).toEqual([256, 128]);
+  });
+
+  it('gives the depth every texel when it is the longer side', () => {
+    expect(gpuParticlesCollisionHeightFieldSize({ x: 2, z: 8 }, 0)).toEqual([64, 256]);
+  });
+
+  it('gives a square field the same texels on both sides', () => {
+    expect(gpuParticlesCollisionHeightFieldSize({ x: 3, z: 3 }, 0)).toEqual([256, 256]);
   });
 });
