@@ -160,6 +160,7 @@ export const SCENE_COMPOSITION_SCENES = [
   },
   // A PathFollow2D places a polygon along its parent's curve at the authored progress.
   { name: 'pathfollow2d-follow', file: 'unit-pathfollow2d.tscn', mode: '2d' },
+  // The one variable: a follower as a direct child or beneath a plain Node2D.
   { name: 'pathfollow2d-parent', file: 'unit-pathfollow2d-parent.tscn', mode: '2d' },
   // A BoxMesh PathFollow3D at progress_ratio 0.5 along its Path3D. The curve
   // gizmo is off in a capture without `gizmos: true` (ADR-0056), so this pins the follower's

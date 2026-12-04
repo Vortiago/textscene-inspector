@@ -1,4 +1,5 @@
 ; Varies the immediate parent of two PathFollow2D nodes on the same path branch.
+; parentBinding.test.tsx checks both followers' transforms.
 ; The existing fixture covers only the direct child of a Path2D.
 [gd_scene format=3]
 

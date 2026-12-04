@@ -338,7 +338,7 @@ function NodeItem({ entry: { item, frame }, basePath }: { entry: FramedItem; bas
     <PaintFrameProvider value={frame}>
       <LiftedAncestors liftedPast={item.liftedPast} basePath={basePath}>
         {canFollow && parent?.type === 'Path2D' ? (
-          <LiftedPath2DCurve node={parent} path={parentPathOf(path)!}>
+          <LiftedPath2DCurve ancestors={item.liftedPast} path={parentPathOf(path)!}>
             {drawn}
           </LiftedPath2DCurve>
         ) : (

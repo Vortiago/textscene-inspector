@@ -5,6 +5,7 @@ import { NodeDispatcher } from '../../../r3f/NodeDispatcher';
 import { SceneStack } from '../../../r3f/testing/SceneStack';
 import { settleLoads } from '../../../r3f/testing/settleLoads';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
+import '../../base/node2d/index.r3f';
 import '../path2d/index.r3f';
 import './index.r3f';
 
@@ -57,6 +58,49 @@ ${FOLLOWER_PROPERTIES}
   try {
     await settleLoads();
     expect(renderer.scene.findByProps({ name: 'Direct' }).instance.position.toArray()).toEqual(position);
+  } finally {
+    await renderer.unmount();
+  }
+});
+
+it('resolves the curve in the scope inherited through a lifted graft', async () => {
+  const parser = new TscnParser();
+  const host = parser.parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://track.tscn" id="Track"]
+[sub_resource type="Curve2D" id="Curve"]
+_data = {"points": PackedVector2Array(0,0,0,0,0,0, 0,0,0,0,10,0)}
+point_count = 2
+[node name="Host" type="Node2D"]
+[node name="Instance" parent="." instance=ExtResource("Track")]
+[node name="Group" type="Node2D" parent="Instance"]
+y_sort_enabled = true
+[node name="Inner" type="Path2D" parent="Instance/Group"]
+curve = SubResource("Curve")
+y_sort_enabled = true
+[node name="Direct" type="PathFollow2D" parent="Instance/Group/Inner"]
+progress = 5.0
+`);
+  const track = parser.parse(`[gd_scene format=3]
+[sub_resource type="Curve2D" id="RootCurve"]
+_data = {"points": PackedVector2Array(0,0,0,0,0,0, 0,0,0,0,10,0)}
+point_count = 2
+[sub_resource type="Curve2D" id="Curve"]
+_data = {"points": PackedVector2Array(0,0,0,0,0,0, 0,0,0,0,0,10)}
+point_count = 2
+[node name="Track" type="Path2D"]
+curve = SubResource("RootCurve")
+y_sort_enabled = true
+`);
+  const fake = createFakeResourceLoader();
+  fake.scenes.seed('res://track.tscn', track);
+  const renderer = await ReactThreeTestRenderer.create(
+    <SceneStack scene={host} loader={fake.loader} workspace="2d">
+      <NodeDispatcher nodes={host.nodes} />
+    </SceneStack>
+  );
+  try {
+    await settleLoads();
+    expect(renderer.scene.findByProps({ name: 'Direct' }).instance.position.toArray()).toEqual([5, 0, 0]);
   } finally {
     await renderer.unmount();
   }
