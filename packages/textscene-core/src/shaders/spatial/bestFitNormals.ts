@@ -5,7 +5,7 @@ import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
-import { shaderUvTexture } from '../uniforms/samplerNodes.js';
+import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import {
   BEST_FIT_NORMALS_SIZE,
   bestFitNormalsTable,

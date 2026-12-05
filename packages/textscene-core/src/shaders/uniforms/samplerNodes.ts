@@ -11,6 +11,7 @@ import {
 import { nodeObject } from 'three/tsl';
 import type { TextureKind } from '../language/types.js';
 import { uploadLevels } from './levelUpload.js';
+import { ShaderUvTextureNode } from './shaderUvTexture.js';
 import { followSource } from './textureCopies.js';
 
 /** Brings the copy that `texture` reads up to date before the first draw of a render. */
@@ -21,10 +22,8 @@ function prepare(frame: NodeFrame, texture: Texture): void {
 
 // FRAME, not RENDER: three counts a render for each draw (`WebGLNodesHandler.js:598`).
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
-class FollowingTextureNode extends TextureNode {
+class FollowingTextureNode extends ShaderUvTextureNode {
   override updateType = NodeUpdateType.FRAME;
-  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
-  override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -69,17 +68,4 @@ export function samplerNodeOf(kind: TextureKind, value: Texture): TextureNode {
   const node = nodeObject(NODE_OF_KIND[kind](value)) as unknown as TextureNode;
   node.mergeable = false;
   return node;
-}
-
-class ShaderUvTextureNode extends TextureNode {
-  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
-  override updateMatrix = false;
-}
-
-/**
- * A node over a texture the renderer owns, read at the UV the shader gives.
- * @canonical A texture node with no UV matrix, for a texture that follows no source
- */
-export function shaderUvTexture(value: Texture): TextureNode {
-  return nodeObject(new ShaderUvTextureNode(value)) as unknown as TextureNode;
 }

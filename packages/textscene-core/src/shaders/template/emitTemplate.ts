@@ -26,7 +26,8 @@ import { withSquareMatrices } from './squareMatrices.js';
 import { StageVaryings } from './stageVaryings.js';
 import { TemplateBuffers, type BuffersApart } from './templateBuffers.js';
 import { TemplateUniforms } from './templateUniforms.js';
-import { samplerNodeOf, shaderUvTexture } from '../uniforms/samplerNodes.js';
+import { samplerNodeOf } from '../uniforms/samplerNodes.js';
+import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -349,8 +350,15 @@ function textureValue(
   };
 }
 
-/** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
+/** Unmergeable: three gives one sampler to nodes of one texture, and unbound nodes share a placeholder. */
 function textureNode(declared: string, name: string): TextureNode {
+  const node = placeholderNode(declared, name);
+  node.mergeable = false;
+  return node;
+}
+
+/** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
+function placeholderNode(declared: string, name: string): TextureNode {
   const type = textureTypeOf(declared);
   if (type === 'texture3D') return texture3D(placeholderOf(type)) as TextureNode;
   if (type === 'texture2DArray') return shaderUvTexture(placeholderOf(type));

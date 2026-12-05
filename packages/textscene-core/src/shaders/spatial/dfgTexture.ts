@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import { dfgHalfFloats } from '../../godot/rendering/materials/dfg.js';
 import { DFG_SIZE } from '../../godot/rendering/materials/dfgTable.generated.js';
-import { shaderUvTexture } from '../uniforms/samplerNodes.js';
+import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 
 /** Written only by `dfgTexture`, once: every program reads the one table, as Godot binds one. */
 let table: THREE.DataTexture | undefined;

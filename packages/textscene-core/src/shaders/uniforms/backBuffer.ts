@@ -40,6 +40,7 @@ import {
   type ScreenSampling,
 } from './screenSampling.js';
 import type { TranspiledUniform } from './transpiledUniform.js';
+import { ShaderUvTextureNode } from './shaderUvTexture.js';
 
 /** Where Godot's viewport lies in the target's texture, and how the target holds its rows. */
 interface ScreenPlace {
@@ -57,10 +58,7 @@ interface PropertyReader {
 
 const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
 
-class ScreenTextureNode extends TextureNode {
-  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
-  override updateMatrix = false;
-
+class ScreenTextureNode extends ShaderUvTextureNode {
   place: ScreenPlace | null = null;
   sampling: ScreenSampling = {
     isNearest: true,

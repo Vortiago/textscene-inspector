@@ -57,6 +57,18 @@ describe('canvasDataOf', () => {
     expect(words).toHaveBeenCalledTimes(1);
   });
 
+  it('packs its words again when a later render claims the block', () => {
+    const camera = cameraOf();
+    const words = vi.fn(() => new BlockWords(1));
+    const packed = { writers: new Map(), words } as unknown as TemplateBlock;
+    const layout = { sameLayout: () => packed } as unknown as TemplateBlock;
+    const drawnAt = (frameId: number) => ({ frameId, object: new THREE.Object3D(), camera, canvas: null });
+    canvasDataOf(gl, drawnAt(1), COLORS).wordsIn(layout);
+    canvasDataOf(gl, drawnAt(2), COLORS).wordsIn(layout);
+
+    expect(words).toHaveBeenCalledTimes(2);
+  });
+
   it('keys the block on the canvas the draw carries, without a walk up its ancestors', () => {
     const camera = cameraOf();
     const canvas = new THREE.Object3D();
