@@ -8,10 +8,11 @@ import type { ParsedResource } from '../parser/parsedResource.js';
 import type { TscnInternalResource } from '../parser/types.js';
 import { peelCanvasTextures, resolveSubResourceRef, unwrapCanvasTextureRef } from './SubResourceResolver.js';
 import { atlasTextureSize, decodeAtlasTexture } from './textures/atlastexture/decode.js';
-import { decodeGradientTexture2D } from './textures/gradienttexture2d/decode.js';
+import { GRADIENT_TEXTURE_MAX_SIZE } from '../godot/scene/gradientTexture.js';
+import { fileInt32Argument } from '../godot/variant/variantParser.js';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import { savedImageSize } from './textures/image/decode.js';
 import { savedImageOf } from './textures/image/kind.js';
-import { decodeNoiseTexture2D } from './textures/noisetexture2d/decode.js';
 import { parsedResourceTexture } from './textures/parsedResourceTexture.js';
 import { isLocalToScene } from './textures/viewporttexture/localToScene.js';
 import { VIEWPORT_TEXTURE_TYPE } from './textures/viewporttexture/types.js';
@@ -85,24 +86,26 @@ function sheetSize(
   return size && { x: size.width, y: size.height };
 }
 
-/** The dimensions reported independently of the texture's source (gradient_texture.cpp, noise_texture_2d.cpp:378-384). */
+/** A procedural texture reports its dimensions before its image exists. */
 export function declaredTexture2DSize(
   type: string,
   properties: Readonly<Record<string, string>>
 ): Texture2DSize | null {
-  const decode = DECLARED_SIZES[type];
-  if (!decode) return null;
-  const { width, height } = decode(properties);
-  return { x: width, y: height };
-}
+  const strip = type === 'CurveTexture' || type === 'CurveXYZTexture' || type === 'GradientTexture1D';
+  const gradient = type === 'GradientTexture2D' || type === 'GradientTexture1D';
+  if (!strip && !gradient && type !== 'NoiseTexture2D') return null;
 
-/** The texture types whose properties state their size. */
-const DECLARED_SIZES: Readonly<
-  Record<string, (data: Record<string, string>) => { width: number; height: number }>
-> = {
-  GradientTexture2D: decodeGradientTexture2D,
-  NoiseTexture2D: decodeNoiseTexture2D,
-};
+  // curve_texture.cpp:52-64,195-207; gradient_texture.cpp:143-150,323-340; noise_texture_2d.cpp:242-259
+  const size = strip ? { x: 256, y: 1 } : gradient ? { x: 64, y: 64 } : { x: 512, y: 512 };
+  const minimum = strip && !gradient ? 32 : 1;
+  const maximum = gradient ? GRADIENT_TEXTURE_MAX_SIZE : strip ? 4096 : Infinity;
+  for (const [key, raw] of propertyWrites(properties)) {
+    if (key !== 'width' && (strip || key !== 'height')) continue;
+    const next = fileInt32Argument(raw);
+    if (next !== undefined && next >= minimum && next <= maximum) size[key === 'width' ? 'x' : 'y'] = next;
+  }
+  return size;
+}
 
 /**
  * The pixel size of an `ExtResource` slot from its parsed resource file, for a caller with a

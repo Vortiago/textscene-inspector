@@ -1,21 +1,23 @@
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
-import { narrowFloatToInt32 } from '../../../godot/variant/intReader';
 import { readVariant } from '../../../godot/variant/strToVar';
-import { castVariant } from '../../../godot/variant/variantCast';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType';
+import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { LOAD_OUTCOMES, TEXTURE_FILES } from '../../fileKinds';
+import { literalPathOf } from '../../SubResourceResolver';
 import { imageSize } from '../../formats/image/imageSize';
 import { isTexturePath } from '../../formats/image/textureProcessing';
 import { IMPORTED_FILE, type Follow, type ResourceKind } from '../../reading';
-import { declaredTexture2DSize, NO_AREA, type Texture2DSize } from '../../texture2DSize';
+import { NO_AREA, type Texture2DSize } from '../../texture2DSize';
 import { atlasTextureSize, decodeAtlasTexture } from '../atlastexture/decode';
 import { savedImageSize } from '../image/decode';
 import { IMAGE } from '../image/kind';
+import { additionalTexture2DSizeAtLoad } from './additionalSizeAtLoad';
 
+const UNKNOWN_IMAGE_SIZE = Symbol('unknown image dimensions');
 const NOT_A_TEXTURE = Symbol('not a Texture2D');
 const ONE_PIXEL = { x: 1, y: 1 };
 
-/** The size a setter sees, including textures the preview cannot draw. Null means the dimensions are unknown. */
+/** Null means the host cannot determine the dimensions at load time. */
 export function texture2DSizeAtLoad(
   ref: string | undefined,
   follow: Follow,
@@ -33,6 +35,37 @@ export function texture2DSizeAtLoad(
   return type && !descendsFromClass(type, 'Texture2D') ? empty : null;
 }
 
+function browserImageSize(follow: Follow, address: string): Texture2DSize | null {
+  if (!isTexturePath(address)) return null;
+  const size = imageSize(follow.loaded(TEXTURE_FILES, address).value?.image);
+  return size ? { x: size.width, y: size.height } : null;
+}
+
+function compressedFileSize(raw: string, follow: Follow): Texture2DSize | null | undefined {
+  if (raw === '') return undefined;
+  const outcome = follow.loaded(LOAD_OUTCOMES, literalPathOf(raw)).value;
+  if (!outcome) return null;
+  if (outcome.isFailed) return undefined;
+  if (outcome.resourceType && outcome.resourceType !== 'CompressedTexture2D') return undefined;
+  return outcome.textureSize ?? null;
+}
+
+const IMAGE_SIZE: ResourceKind<Texture2DSize | typeof UNKNOWN_IMAGE_SIZE> = {
+  name: 'Image size at load',
+  accepts: (type) => type === IMPORTED_FILE || IMAGE.accepts(type),
+  decode(held, follow) {
+    if (held.type === IMPORTED_FILE) {
+      if (!held.address) return null;
+      const outcome = follow.loaded(LOAD_OUTCOMES, held.address).value;
+      if (!outcome || outcome.isFailed || outcome.resourceType !== 'Image') return null;
+      return browserImageSize(follow, held.address) ?? UNKNOWN_IMAGE_SIZE;
+    }
+    const saved = IMAGE.decode(held, follow);
+    const size = saved && savedImageSize(saved);
+    return size && { x: size.width, y: size.height };
+  },
+};
+
 const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
   name: 'Texture2D size at load',
   accepts: (type) => type === IMPORTED_FILE || descendsFromClass(type, 'Texture2D'),
@@ -49,24 +82,18 @@ const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
         const size = atlasTextureSize(atlas, sheet && { width: sheet.x, height: sheet.y });
         return size && { x: Math.trunc(size.width), y: Math.trunc(size.height) };
       }
-      // placeholder_textures.cpp:35-46, placeholder_textures.h:38
-      case 'PlaceholderTexture2D': {
-        if (properties.size === undefined) return ONE_PIXEL;
-        const parsed = readVariant(properties.size, follow.variantReading);
-        if ('error' in parsed) return null;
-        const size = castVariant(parsed.value, VARIANT_TYPE.VECTOR2);
-        return size.type === VARIANT_TYPE.VECTOR2
-          ? { x: narrowFloatToInt32(size.value[0]!), y: narrowFloatToInt32(size.value[1]!) }
-          : null;
-      }
       // viewport.cpp:156-160
       case 'ViewportTexture':
         return NO_AREA;
-      // image_texture.cpp:74-75,122-128
+      // image_texture.cpp:66-75,122-128
       case 'ImageTexture': {
-        const image = follow.read(IMAGE, properties.image).value;
-        const size = image && savedImageSize(image);
-        return size ? { x: size.width, y: size.height } : NO_AREA;
+        let size: Texture2DSize | null = NO_AREA;
+        for (const [key, value] of propertyWrites(properties)) {
+          if (key !== 'image') continue;
+          const image = follow.read(IMAGE_SIZE, value).value;
+          if (image !== null) size = image === UNKNOWN_IMAGE_SIZE ? null : image;
+        }
+        return size;
       }
       case IMPORTED_FILE: {
         if (!address) return null;
@@ -77,12 +104,15 @@ const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
         )
           return NOT_A_TEXTURE;
         if (outcome?.textureSize) return outcome.textureSize;
-        if (!isTexturePath(address)) return null;
-        const size = imageSize(follow.loaded(TEXTURE_FILES, address).value?.image);
-        return size ? { x: size.width, y: size.height } : null;
+        return browserImageSize(follow, address);
       }
       default:
-        return declaredTexture2DSize(type, properties);
+        return additionalTexture2DSizeAtLoad(
+          type,
+          properties,
+          (ref, empty = ONE_PIXEL) => texture2DSizeAtLoad(ref, follow, empty),
+          (path) => compressedFileSize(path, follow)
+        );
     }
   },
 };

@@ -1,0 +1,140 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
+import { createResourcePipeline } from '../createResourcePipeline';
+import { loaderSnapshots } from '../reading/loaderSnapshots';
+import { sceneTables } from '../reading/reading.testkit';
+import { nodeReference } from '../reading/scopedReference';
+import { staticSnapshot } from '../reading/staticSnapshot.testkit';
+import { TILE_SET } from './kind';
+
+function tilesRef(type: string, data: string, region = 'Vector2i(8, 8)') {
+  const scene = `[sub_resource type="PlaceholderTexture2D" id="sheet"]
+size = Vector2(64, 64)
+
+[sub_resource type="${type}" id="test"]
+${data}
+
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("test")
+texture_region_size = ${region}
+0:0/size_in_atlas = Vector2i(2, 1)
+texture = SubResource("sheet")
+1:0/size_in_atlas = Vector2i(1, 1)
+
+[sub_resource type="TileSet" id="tiles"]
+sources/0 = SubResource("atlas")`;
+  return nodeReference('SubResource("tiles")', sceneTables(scene));
+}
+
+function placements(type: string, data: string, region?: string) {
+  const result = staticSnapshot({}).read(tilesRef(type, data, region), TILE_SET);
+  expect(result.status).toBe('loaded');
+  const tiles = result.value!.sources.get(0)!.tiles;
+  return [...tiles].map(([coord, tile]) => [coord, tile.sizeInAtlas.x]);
+}
+
+const LATE_TILE = [['1:0', 1]];
+const EARLY_TILE = [['0:0', 2]];
+
+describe('atlas room read through native Texture2D getters', () => {
+  it.each(['GradientTexture1D', 'CurveTexture', 'CurveXYZTexture'])(
+    'reads the %s strip dimensions',
+    (type) => {
+      const width = 'width = 64\nwidth = 0';
+      expect(placements(type, width)).toEqual(LATE_TILE);
+      expect(placements(type, width, 'Vector2i(32, 1)')).toEqual(EARLY_TILE);
+      expect(placements(type, 'width = 32', 'Vector2i(32, 1)')).toEqual([
+        ['0:0', 1],
+        ['1:0', 1],
+      ]);
+    }
+  );
+
+  it.each(['NoiseTexture2D', 'GradientTexture2D'])('retains the accepted %s dimensions', (type) => {
+    expect(placements(type, 'width = 4\nwidth = 0\nheight = 64')).toEqual(LATE_TILE);
+    expect(placements(type, 'height = 4\nheight = 0\nwidth = 64')).toEqual(LATE_TILE);
+    expect(placements(type, 'width = 64\nheight = 64\nwidth = -1\nheight = -1')).toEqual(EARLY_TILE);
+  });
+
+  it.each([
+    ['MeshTexture', 'image_size'],
+    ['ExternalTexture', 'size'],
+  ])('reads the %s pixel dimensions at each placement', (type, size) => {
+    expect(placements(type, `${size} = Vector2(4, 4)`)).toEqual(LATE_TILE);
+    expect(placements(type, `${size} = Vector2(64, 64)`)).toEqual(EARLY_TILE);
+  });
+
+  it('retains the last positive external texture size', () => {
+    expect(placements('ExternalTexture', 'size = Vector2(64, 64)\nsize = Vector2(-1, -1)')).toEqual(
+      EARLY_TILE
+    );
+  });
+
+  it.each([
+    ['', LATE_TILE],
+    ['current_frame = 1\nframes = 2', LATE_TILE],
+    ['frames = 2\ncurrent_frame = 1', EARLY_TILE],
+    ['frames = 2\ncurrent_frame = 1\nframes = 1\ncurrent_frame = 1', EARLY_TILE],
+  ] as const)('checks the accepted frame index before reading its texture (%s)', (writes, expected) => {
+    expect(placements('AnimatedTexture', `${writes}\nframe_1/texture = SubResource("sheet")`)).toEqual(
+      expected
+    );
+  });
+
+  it.each([
+    'CameraTexture',
+    'CompressedTexture2D',
+    'DPITexture',
+    'PortableCompressedTexture2D',
+    'Texture2DRD',
+  ])('reads the initial %s dimensions', (type) => expect(placements(type, '')).toEqual(LATE_TILE));
+
+  it.each([
+    ['width="4" height="4"', '', '', LATE_TILE],
+    ['width="64" height="64"', '', '', EARLY_TILE],
+    ['width="4" height="4"', '', 'base_scale = 16\nbase_scale = -1', EARLY_TILE],
+    ['viewBox="0 0 64 64"', '', '', EARLY_TILE],
+    ['width="1in" height="1in"', '', '', EARLY_TILE],
+    ['width="25%" height="25%" viewBox="0 0 64 64"', '', '', EARLY_TILE],
+    ['', '<rect width="4" height="4"/>', '', LATE_TILE],
+  ] as const)('measures an authored DPI texture (%s %s %s)', (attributes, children, scale, expected) => {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" ${attributes}>${children}</svg>`;
+    expect(placements('DPITexture', `_source = ${JSON.stringify(svg)}\n${scale}`)).toEqual(expected);
+  });
+
+  it('retains the loaded compressed size after a refused file path', async () => {
+    const bytes = readFileSync(join(import.meta.dirname, '../formats/image/testing/four.ctex'));
+    const { loader } = createResourcePipeline({
+      loadResource: async (path, _hint, maxBytes) =>
+        path === 'res://four.ctex' ? Uint8Array.from(bytes.subarray(0, maxBytes)).buffer : null,
+    });
+    const source = loaderSnapshots(loader);
+    const unsubscribe = source.subscribe(() => {});
+    try {
+      const writes = 'load_path = "./four.ctex"\nload_path = "absent.ctex"';
+      for (const [region, expected] of [
+        ['Vector2i(8, 8)', LATE_TILE],
+        ['Vector2i(2, 2)', EARLY_TILE],
+      ] as const) {
+        const ref = tilesRef('CompressedTexture2D', writes, region);
+        await vi.waitFor(() => {
+          const result = source.current().read(ref, TILE_SET);
+          source.request();
+          const tiles = result.value?.sources.get(0)?.tiles;
+          expect(tiles && [...tiles].map(([coord, tile]) => [coord, tile.sizeInAtlas.x])).toEqual(expected);
+        });
+      }
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it('reads a portable texture header and retains its dimensions after empty data', () => {
+    // portable_compressed_texture.cpp:62-74 sets the size even for a compression mode it rejects.
+    const data = (width: number) =>
+      `_data = PackedByteArray(255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ${width}, 0, 0, 0, ${width}, 0, 0, 0)\n_data = PackedByteArray()`;
+    expect(placements('PortableCompressedTexture2D', data(4))).toEqual(LATE_TILE);
+    expect(placements('PortableCompressedTexture2D', data(64))).toEqual(EARLY_TILE);
+  });
+});
