@@ -23,10 +23,11 @@ import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
-import { canAssignArrayElements, canAssignTypedElement, castVariant, toFloat } from './variantCast.js';
+import { canAssignArrayElements, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
 import type { VariantValue } from './variantValue.js';
+import { hasAssignedDictionaryEntries } from './assignedDictionary.js';
 import type { Vector2 } from '../math/vector.js';
 
 const WS = '\\s*';
@@ -202,45 +203,17 @@ export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_
   if (scalar !== undefined) return scalar;
   const parsed = readVariant(raw, { classExists, ...reading });
   if ('error' in parsed) return false;
-  if (!hasAssignedElements(parsed.value)) return false;
+  if (!hasAssignedElements(parsed.value, reading)) return false;
   const converted = castVariant(parsed.value, VARIANT_TYPE.BOOL);
   return converted.type === VARIANT_TYPE.BOOL && converted.value;
 }
 
-function hasAssignedElements(value: VariantValue): boolean {
+function hasAssignedElements(value: VariantValue, reading: VariantReading): boolean {
   if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {
     return canAssignArrayElements(value);
   }
   if (value.type !== VARIANT_TYPE.DICTIONARY || (!value.keyType && !value.valueType)) return true;
-  const entries = new Map<string | VariantValue, readonly [VariantValue, VariantValue]>();
-  for (const [key, element] of value.entries) {
-    const id = dictionaryAssignmentKey(key);
-    entries.set(id, [entries.get(id)?.[0] ?? key, element]);
-  }
-  for (const [key, element] of entries.values()) {
-    if (!canAssignTypedElement(key, value.keyType) || !canAssignTypedElement(element, value.valueType)) {
-      return false;
-    }
-  }
-  return true;
-}
-
-// variant.cpp:3396-3406 treats a String and StringName with the same text as one dictionary key.
-function dictionaryAssignmentKey(key: VariantValue): string | VariantValue {
-  if (key.type === VARIANT_TYPE.STRING || key.type === VARIANT_TYPE.STRING_NAME) return `text:${key.value}`;
-  if (key.type === VARIANT_TYPE.OBJECT) return key.resource ? `resource:${key.resource.path}` : key;
-  let hasConstructedObject = false;
-  const serialized = JSON.stringify(key, (_name, value: unknown) => {
-    if (value && typeof value === 'object' && 'type' in value && value.type === VARIANT_TYPE.OBJECT) {
-      const object = value as Extract<VariantValue, { type: typeof VARIANT_TYPE.OBJECT }>;
-      if (object.resource) return { type: object.type, path: object.resource.path };
-      hasConstructedObject = true;
-      return null;
-    }
-    return typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
-  });
-  // Each Object() constructs a distinct instance, including inside an array or dictionary key.
-  return hasConstructedObject ? key : serialized;
+  return hasAssignedDictionaryEntries(value, reading.ridSourceOf);
 }
 
 /** @canonical The Vector2i argument a file's Variant passes to a setter (variant.cpp:1769-1785). */

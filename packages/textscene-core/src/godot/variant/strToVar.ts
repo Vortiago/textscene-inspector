@@ -1,3 +1,4 @@
+import type { RidSourceReading } from './resourceRid.js';
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import {
   COMPONENT_COUNTS,
@@ -140,6 +141,7 @@ export interface VariantReading {
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
   readonly resourceAt?: (path: string) => ResourceReference | null;
+  readonly ridSourceOf?: RidSourceReading;
   readonly isScript?: (resource: ResourceReference) => boolean;
   /** Observes a Resource path read and the offset of its closing token. */
   readonly onResourcePath?: (resource: ResourceReference, closingAt: number) => void;

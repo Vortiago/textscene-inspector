@@ -118,6 +118,75 @@ ${writes.join('\n')}`);
   });
 
   it.each([
+    ['Dictionary[Dictionary, int]({{"k": 0, "k": 1}: "bad", {"k": 1}: 1})', true],
+    ['Dictionary[Dictionary, int]({{"k": 0, "b": 2, "k": 1}: "bad", {"k": 1, "b": 2}: 1})', true],
+    ['Dictionary[Dictionary, int]({{null:1,false:1}: "bad", {false:1,null:1}: 1})', true],
+    ['Dictionary[Dictionary, int]({{1:1,RID(1):1}: "bad", {RID(1):1,1:1}: 1})', true],
+    ['Dictionary[Dictionary, int]({{"Ab":1,"BA":1}: "bad", {"BA":1,"Ab":1}: 1})', true],
+    ['Dictionary[Dictionary, int]({{null:[1],false:[1.0]}: "bad", {false:[1.0],null:[1]}: 1})', false],
+    ['Dictionary[NodePath, int]({NodePath("a//b/"): "bad", NodePath("a/b"): 1})', true],
+    ['Dictionary[Array, int]({Array[int]([9007199254740992.0]): "bad", [9007199254740992]: 1})', true],
+    [
+      'Dictionary[Array, int]({Array[PackedByteArray]([[9007199254740993]]): "bad", [PackedByteArray(1)]: 1})',
+      true,
+    ],
+    [
+      'Dictionary[Array, int]({Array[Color]([9007199254740993]): "bad", [Color(0,0,0,0.00392156862745098)]: 1})',
+      true,
+    ],
+    [
+      'Dictionary[Array, int]({Array[PackedInt32Array]([[4294967297.0]]): "bad", [PackedInt32Array(-2147483648)]: 1})',
+      true,
+    ],
+    [
+      'Dictionary[Array, int]({Array[PackedInt64Array]([["9007199254740993"]]): "bad", [PackedInt64Array(9007199254740993)]: 1})',
+      true,
+    ],
+    [
+      'Dictionary[Array, int]({Array[RID]([SubResource("box")]): "bad", Array[RID]([SubResource("replacement")]): 1})',
+      false,
+    ],
+    [
+      'Dictionary[Array, int]({Array[RID]([SubResource("box")]): "bad", Array[RID]([SubResource("box")]): 1})',
+      true,
+    ],
+    ['Dictionary[Array, int]({Array[RID]([SubResource("box")]): "bad", [RID()]: 1})', false],
+    ['Dictionary[Array, int]({Array[RID]([Object(Resource,)]): "bad", [RID()]: 1})', true],
+    ['Dictionary[Array, int]({Array[RID]([null]): "bad", []: 1})', true],
+    ['Dictionary[Dictionary, int]({{"k": 0, "k": 9}: "bad", {"k": 1}: 1})', false],
+    ['Dictionary[Dictionary, int]({{"k": 1, "b": 2}: "bad", {"b": 2, "k": 1}: 1})', false],
+    ['Dictionary[Array, int]({[{"k": 0, "k": 1}]: "bad", [{"k": 1}]: 1})', true],
+    ['Dictionary[Dictionary, int]({{[{"a":0,"a":2}]:[{"b":0,"b":4}]}:"bad",{[{"a":2}]:[{"b":4}]}:1})', true],
+    ['Dictionary[Dictionary, int]({{&"k": 1}: "bad", {"k": 1}: 1})', true],
+    ['Dictionary[Dictionary, int]({{"k": &"text"}: "bad", {"k": "text"}: 1})', false],
+    ['Dictionary[Array, int]({[&"text"]: "bad", ["text"]: 1})', false],
+    ['Dictionary[Array, int]({Array[int]([7.8]): "bad", [7]: 1})', true],
+    ['Dictionary[Array, int]({Array[int](["x"]): "bad", []: 1})', true],
+    ['Dictionary[Array, int]({Array[Resource]([null]): "bad", [null]: 1})', true],
+    ['Dictionary[Dictionary, int]({Dictionary[String,int]({&"k":2.8}): "bad", {"k":2}: 1})', true],
+    ['Dictionary[Dictionary, int]({Dictionary[int,int]({1.1:5, 1.2:6}): "bad", {1:6}: 1})', true],
+    ['Dictionary[Dictionary, int]({Dictionary[int,int]({1.1:"bad", 1.2:6}): "bad", {}: 1})', true],
+    ['Dictionary[Dictionary, int]({{"k":Object(Resource,), "k":1}: "bad", {"k":1}: 1})', true],
+    ['Dictionary[Array, int]({[nan]: "bad", [nan]: 1})', false],
+    [
+      'Dictionary[Array, int]({Array[PackedInt64Array]([[9007199254740993]]): "bad", [PackedInt64Array(9007199254740993)]: 1})',
+      true,
+    ],
+    [
+      'Dictionary[Array, int]({Array[PackedInt64Array]([[9007199254740993]]): "bad", [PackedInt64Array(9007199254740992)]: 1})',
+      false,
+    ],
+  ])('uses the assigned nested dictionary key in %s', (literal, colored) => {
+    const buffer = new Float32Array([...transform, 1, 1, 1, 1]);
+    const result = readWrites(
+      ['use_colors = true', `buffer = PackedFloat32Array(${buffer.join(', ')})`],
+      `transform_format = 1\nuse_colors = ${literal}`
+    );
+    expect(result.value?.drawn.usesColors).toBe(colored);
+    expect(result.value?.drawn.buffer).toEqual(colored ? buffer : null);
+  });
+
+  it.each([
     ['Array[SubResource("s")]([1])', false],
     ['Array[SubResource("s")]([SubResource("box")])', false],
     ['Array[SubResource("s")]([null])', true],

@@ -14,7 +14,7 @@ import {
   type PackedNumberType,
   type VariantValue,
 } from './variantValue.js';
-import { stringToFloat } from '../string/string.js';
+import { stringToFloat, stringToInt64 } from '../string/string.js';
 import { colorFromString } from '../math/color.js';
 import { basisFromQuaternion, basisGetQuaternion, type BasisComponents } from '../math/basis.js';
 import { stringify } from './variantStringify.js';
@@ -91,14 +91,26 @@ export function canAssignArrayElements(value: Extract<VariantValue, { type: type
   return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
 }
 
+type ElementAssignment = (value: VariantValue, target?: ContainerType) => VariantValue;
+
 /** @canonical The elements a typed file array retains after assignment (`variant_parser.cpp:1407`). */
-export function assignedArray(value: VariantValue): VariantValue {
+export function assignedArray(
+  value: VariantValue,
+  assign: ElementAssignment = assignedElement
+): VariantValue {
   if (value.type !== T.ARRAY || !value.elementType) return value;
-  const type = 'builtin' in value.elementType ? value.elementType.builtin : T.OBJECT;
+  const type = value.elementType;
   const elements = canAssignArrayElements(value)
-    ? value.elements.map((element) => castVariant(element, type))
+    ? value.elements.map((element) => assign(element, type))
     : [];
   return { type: T.ARRAY, elements };
+}
+
+// array.cpp:232-266 preserves nil and object references when it validates a class constraint.
+export function assignedElement(value: VariantValue, target?: ContainerType): VariantValue {
+  return target && 'builtin' in target && target.builtin !== T.OBJECT
+    ? castVariant(value, target.builtin)
+    : value;
 }
 
 /** What each component type holds when default-constructed. */
@@ -226,7 +238,9 @@ function castComponents(value: VariantValue, to: ComponentType): readonly number
         const { r, g, b, a } = colorFromString(value.value);
         return [r, g, b, a];
       }
-      return value.type === T.INT ? hexColor(value.value) : undefined;
+      return value.type === T.INT
+        ? hexColor(value.exactInteger ? Number(BigInt.asUintN(32, BigInt(value.exactInteger))) : value.value)
+        : undefined;
   }
   return value.type === to ? components : undefined;
 }
@@ -281,12 +295,21 @@ export function toFloat(value: VariantValue, readString = stringToFloat): number
   return 0;
 }
 
-/** `_to_int` as `int64_t` (`variant.h:361-377`). `String::to_int` reads the leading integer of the text. */
-function toInt(value: VariantValue): number {
-  if (value.type === T.FLOAT) return narrowFloatToInt64(value.value);
-  if (value.type === T.STRING) return Number(/^\s*[+-]?\d+/.exec(value.value)?.[0] ?? 0);
-  const number = toFloat(value);
-  return Number.isFinite(number) ? Math.trunc(number) : 0;
+/** The int64 a file argument becomes under Variant::_to_int (variant.h:361-377). */
+function intArgument(value: VariantValue): Extract<VariantValue, { type: typeof T.INT }> {
+  if (value.type === T.INT) return value;
+  if (value.type === T.STRING) {
+    const exact = stringToInt64(value.value);
+    const n = Number(exact);
+    return Number.isSafeInteger(n)
+      ? { type: T.INT, value: n }
+      : { type: T.INT, value: n, exactInteger: String(exact) };
+  }
+  return {
+    type: T.INT,
+    value:
+      value.type === T.FLOAT ? narrowFloatToInt64(value.value) : Number(value.type === T.BOOL && value.value),
+  };
 }
 
 function elementsOf(value: VariantValue): readonly VariantValue[] | undefined {
@@ -300,19 +323,36 @@ function elementsOf(value: VariantValue): readonly VariantValue[] | undefined {
 function packedOf(type: number, elements: readonly VariantValue[]): VariantValue {
   if (type === T.PACKED_STRING_ARRAY) return { type, value: elements.map(stringify) };
   const elementType = PACKED_ELEMENT_TYPES[type as PackedNumberType];
+  if (elementType === T.INT) {
+    const exactIntegers: Record<number, string> = {};
+    const numbers = elements.map((element, index) => {
+      if (element.type === T.FLOAT && type !== T.PACKED_INT64_ARRAY) {
+        const n = narrowFloatToInt32(element.value);
+        return type === T.PACKED_BYTE_ARRAY ? n & 0xff : n;
+      }
+      const integer = intArgument(element);
+      if (integer.exactInteger) {
+        const exact = BigInt(integer.exactInteger);
+        if (type === T.PACKED_BYTE_ARRAY) return Number(BigInt.asUintN(8, exact));
+        if (type === T.PACKED_INT32_ARRAY) return Number(BigInt.asIntN(32, exact));
+        exactIntegers[index] = integer.exactInteger;
+      }
+      if (type === T.PACKED_BYTE_ARRAY) return integer.value & 0xff;
+      if (type === T.PACKED_INT32_ARRAY) return toInt32(integer.value);
+      return integer.value;
+    });
+    return Object.keys(exactIntegers).length
+      ? { type: T.PACKED_INT64_ARRAY, value: numbers, exactIntegers }
+      : { type: type as PackedNumberType, value: numbers };
+  }
   const numbers = elements.flatMap((element) => {
     const cast = castVariant(element, elementType) as { value: number | readonly number[] };
     return typeof cast.value === 'number' ? [cast.value] : cast.value;
   });
-  const narrowed =
-    type === T.PACKED_BYTE_ARRAY
-      ? numbers.map((n) => Number(BigInt.asUintN(8, BigInt(Math.trunc(n)))))
-      : type === T.PACKED_INT32_ARRAY
-        ? numbers.map(toInt32)
-        : type === T.PACKED_FLOAT32_ARRAY
-          ? numbers.map(real)
-          : numbers;
-  return { type, value: narrowed } as VariantValue;
+  return {
+    type: type as PackedNumberType,
+    value: type === T.PACKED_FLOAT32_ARRAY ? numbers.map(real) : numbers,
+  };
 }
 
 /** `Variant::operator T()`: what a setter of type `to` receives. A Nil argument type takes any value. */
@@ -323,7 +363,7 @@ export function castVariant(value: VariantValue, to: number): VariantValue {
     case T.BOOL:
       return { type: T.BOOL, value: truthy(value) };
     case T.INT:
-      return { type: T.INT, value: toInt(value) };
+      return intArgument(value);
     case T.FLOAT:
       return { type: T.FLOAT, value: toFloat(value) };
     case T.STRING:
