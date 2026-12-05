@@ -76,19 +76,24 @@ function sheetSize(
 ): Texture2DSize | null {
   if (!resource) return null;
   if (resource.type === VIEWPORT_TEXTURE_TYPE) return NO_AREA;
-  // The declared size: neither getter consults the texture's source
-  // (`scene/resources/gradient_texture.cpp`, `modules/noise/noise_texture_2d.cpp:378-384`), and
-  // building one here mints a cache entry no consumer pins, open to eviction.
-  const decode = DECLARED_SIZES[resource.type];
-  if (decode) {
-    const { width, height } = decode(resource.data);
-    return { x: width, y: height };
-  }
+  const declared = declaredTexture2DSize(resource.type, resource.data);
+  if (declared) return declared;
   // An ImageTexture's size is its image's (`scene/resources/image_texture.cpp:74-75`, `:122-128`).
   if (resource.type !== 'ImageTexture') return null;
   const image = resolveSubResourceRef(resource.data.image, internalResources);
   const size = image?.type === 'Image' ? savedImageSize(savedImageOf(image.data)) : null;
   return size && { x: size.width, y: size.height };
+}
+
+/** The dimensions reported independently of the texture's source (gradient_texture.cpp, noise_texture_2d.cpp:378-384). */
+export function declaredTexture2DSize(
+  type: string,
+  properties: Readonly<Record<string, string>>
+): Texture2DSize | null {
+  const decode = DECLARED_SIZES[type];
+  if (!decode) return null;
+  const { width, height } = decode(properties);
+  return { x: width, y: height };
 }
 
 /** The texture types whose properties state their size. */

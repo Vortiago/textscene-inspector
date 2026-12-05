@@ -1,38 +1,79 @@
-import { atlasTextureSize } from '../atlastexture/decode';
-import { savedImageSize } from '../image/decode';
-import { NO_AREA, type Texture2DSize } from '../../texture2DSize';
+import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
+import { narrowFloatToInt32 } from '../../../godot/variant/intReader';
+import { readVariant } from '../../../godot/variant/strToVar';
+import { castVariant } from '../../../godot/variant/variantCast';
+import { VARIANT_TYPE } from '../../../godot/variant/variantType';
 import { TEXTURE_FILES } from '../../fileKinds';
 import { imageSize } from '../../formats/image/imageSize';
-import type { Follow } from '../../reading';
-import type { Texture2D } from './types';
+import { isTexturePath } from '../../formats/image/textureProcessing';
+import { IMPORTED_FILE, type Follow, type ResourceKind } from '../../reading';
+import { declaredTexture2DSize, NO_AREA, type Texture2DSize } from '../../texture2DSize';
+import { atlasTextureSize, decodeAtlasTexture } from '../atlastexture/decode';
+import { savedImageSize } from '../image/decode';
+import { IMAGE } from '../image/kind';
 
-export function texture2DSizeAtLoad(texture: Texture2D, follow: Follow): Texture2DSize | null {
-  switch (texture.form) {
-    case 'canvas':
-      return texture.diffuse.value && texture2DSizeAtLoad(texture.diffuse.value, follow);
-    case 'atlas': {
-      const ownSize = atlasTextureSize(texture.atlas, null);
-      if (ownSize) return { x: ownSize.width, y: ownSize.height };
-      const sheet = texture.sheet.value && texture2DSizeAtLoad(texture.sheet.value, follow);
-      const reported = atlasTextureSize(texture.atlas, sheet && { width: sheet.x, height: sheet.y });
-      return reported && { x: reported.width, y: reported.height };
-    }
-    // The viewport is still unset when setters run (viewport.cpp:156-160).
-    case 'viewport':
-      return NO_AREA;
-    // The declared size: neither getter consults the texture's source
-    // (`scene/resources/gradient_texture.cpp`, `modules/noise/noise_texture_2d.cpp:378-384`).
-    case 'gradient':
-    case 'noise':
-      return { x: texture.texture.width, y: texture.texture.height };
-    // An ImageTexture's size is its image's (`scene/resources/image_texture.cpp:74-75`, `:122-128`).
-    case 'image': {
-      const size = savedImageSize(texture.image);
-      return size && { x: size.width, y: size.height };
-    }
-    case 'file': {
-      const size = imageSize(follow.loaded(TEXTURE_FILES, texture.path).value?.image);
-      return size ? { x: size.width, y: size.height } : null;
-    }
-  }
+const ONE_PIXEL = { x: 1, y: 1 };
+
+/** The size a setter sees, including textures the preview cannot draw. Null means the dimensions are unknown. */
+export function texture2DSizeAtLoad(
+  ref: string | undefined,
+  follow: Follow,
+  empty: Texture2DSize = NO_AREA
+): Texture2DSize | null {
+  const read = follow.read(SIZE_AT_LOAD, ref);
+  if (read.status === 'loaded') return read.value;
+  if (read.status === 'pending') return null;
+  if (read.status === 'none' || read.reason === 'wrong-type') return empty;
+  // A file can have a known object class before the host supplies its pixel dimensions.
+  if (!ref) return empty;
+  const parsed = readVariant(ref, follow.variantReading);
+  const type =
+    'value' in parsed && parsed.value.type === VARIANT_TYPE.OBJECT && parsed.value.resource?.className;
+  return type && !descendsFromClass(type, 'Texture2D') ? empty : null;
 }
+
+const SIZE_AT_LOAD: ResourceKind<Texture2DSize> = {
+  name: 'Texture2D size at load',
+  accepts: (type) => type === IMPORTED_FILE || descendsFromClass(type, 'Texture2D'),
+  decode({ type, properties, address }, follow) {
+    switch (type) {
+      // canvas_item.cpp:1880-1892, atlas_texture.cpp:33-52
+      case 'CanvasTexture':
+        return texture2DSizeAtLoad(properties.diffuse_texture, follow, ONE_PIXEL);
+      case 'AtlasTexture': {
+        const atlas = decodeAtlasTexture(properties);
+        const own = atlasTextureSize(atlas, null);
+        if (own) return { x: Math.trunc(own.width), y: Math.trunc(own.height) };
+        const sheet = texture2DSizeAtLoad(properties.atlas, follow, ONE_PIXEL);
+        const size = atlasTextureSize(atlas, sheet && { width: sheet.x, height: sheet.y });
+        return size && { x: Math.trunc(size.width), y: Math.trunc(size.height) };
+      }
+      // placeholder_textures.cpp:35-46, placeholder_textures.h:38
+      case 'PlaceholderTexture2D': {
+        if (properties.size === undefined) return ONE_PIXEL;
+        const parsed = readVariant(properties.size, follow.variantReading);
+        if ('error' in parsed) return null;
+        const size = castVariant(parsed.value, VARIANT_TYPE.VECTOR2);
+        return size.type === VARIANT_TYPE.VECTOR2
+          ? { x: narrowFloatToInt32(size.value[0]!), y: narrowFloatToInt32(size.value[1]!) }
+          : null;
+      }
+      // viewport.cpp:156-160
+      case 'ViewportTexture':
+        return NO_AREA;
+      // image_texture.cpp:74-75,122-128
+      case 'ImageTexture': {
+        const image = follow.read(IMAGE, properties.image).value;
+        const size = image && savedImageSize(image);
+        return size ? { x: size.width, y: size.height } : NO_AREA;
+      }
+      case IMPORTED_FILE: {
+        if (!address || !isTexturePath(address)) return null;
+        const size = imageSize(follow.loaded(TEXTURE_FILES, address).value?.image);
+        return size ? { x: size.width, y: size.height } : null;
+      }
+      default:
+        return declaredTexture2DSize(type, properties);
+    }
+  },
+};

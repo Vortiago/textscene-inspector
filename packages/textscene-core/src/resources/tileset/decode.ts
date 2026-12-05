@@ -8,6 +8,7 @@ import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { slotInt } from '../../godot/variant/intSlots.js';
 import type { VariantReading } from '../../godot/variant/strToVar.js';
+import { NO_AREA } from '../texture2DSize';
 import { boolSlotValue } from '../../godot/variant/variantBool.js';
 import {
   fileBoolArgument,
@@ -20,7 +21,6 @@ import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { parseColorOrUndefined } from '../../utils/colorParser';
 import { CANVAS_ITEM_MATERIAL } from '../materials/canvasitemmaterial/kind';
 import { optionalReference, type Follow, type Read } from '../reading';
-import { TEXTURE_2D } from '../textures/texture2d/kind';
 import { texture2DSizeAtLoad } from '../textures/texture2d/sizeAtLoad';
 import { defaultTileData } from './types';
 import { TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
@@ -189,14 +189,10 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
   let grid: Vector2 | null | undefined;
   const textureSizes = new Map<string, Vector2 | null>();
   const currentTextureSize = (): Vector2 | null => {
-    if (textureRef === undefined) return Object.hasOwn(properties, 'texture') ? { x: 0, y: 0 } : null;
+    if (textureRef === undefined) return Object.hasOwn(properties, 'texture') ? NO_AREA : null;
     const cached = textureSizes.get(textureRef);
     if (cached !== undefined) return cached;
-    const texture = follow.read(TEXTURE_2D, textureRef);
-    const size =
-      texture.status === 'none'
-        ? { x: 0, y: 0 }
-        : texture.value && texture2DSizeAtLoad(texture.value, follow);
+    const size = texture2DSizeAtLoad(textureRef, follow);
     textureSizes.set(textureRef, size);
     return size;
   };

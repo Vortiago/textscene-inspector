@@ -336,6 +336,37 @@ sources/0 = SubResource("atlas")`);
     expect(resizedTiles.has('4:0')).toBe(false);
   });
 
+  it.each([
+    ['SubResource("box")', ['1:0']],
+    ['SubResource("sheet")\ntexture = SubResource("box")', ['1:0']],
+    ['null', ['1:0']],
+    ['SubResource("sheet")', ['0:0']],
+    ['SubResource("small")', ['1:0']],
+    ['SubResource("large")', ['0:0']],
+    ['SubResource("wrapped")', ['1:0']],
+  ])('uses the atlas area of the current texture %s during a replacement', (first, coordinates) => {
+    const scene = `[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="PlaceholderTexture2D" id="small"]
+size = Vector2(4, 4)
+[sub_resource type="PlaceholderTexture2D" id="large"]
+size = Vector2(64, 64)
+[sub_resource type="AtlasTexture" id="wrapped"]
+atlas = SubResource("small")
+[sub_resource type="GradientTexture2D" id="sheet"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = ${first}
+texture_region_size = Vector2i(8, 8)
+0:0/size_in_atlas = Vector2i(2, 1)
+texture = SubResource("sheet")
+1:0/size_in_atlas = Vector2i(1, 1)
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const model = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} }));
+    expect([...model.sources.get(0)!.tiles.keys()]).toEqual(coordinates);
+  });
+
   it('keeps alternative data after a placement is refused by another tile', () => {
     const scene = `[sub_resource type="GradientTexture2D" id="texture"]
 width = 64
