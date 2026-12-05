@@ -1,3 +1,4 @@
+import { fullImageLevels, IMAGE_MAX_PIXELS } from '../../../godot/project/image';
 import type { Vector2 } from '../../../godot/math/vector';
 
 export const DDS_HEADER_BYTES = 148;
@@ -76,6 +77,27 @@ function blockCount(extent: number): number {
   return Math.max(1, Math.ceil((extent + (extent % 4)) / 4));
 }
 
+function mipBlocks(width: number, height: number, levels: number): number {
+  let blocks = 0;
+  for (let level = 0; level < levels; level++) {
+    blocks += Math.ceil(width / 4) * Math.ceil(height / 4);
+    width = Math.max(1, Math.floor(width / 2));
+    height = Math.max(1, Math.floor(height / 2));
+  }
+  return blocks;
+}
+
+function fitsImage(width: number, height: number, levels: number, compressed: boolean): boolean {
+  // image.h:69-71, image.cpp:2413-2431
+  if (!width || !height || Math.max(width, height) > 2 ** 24 || width * height > IMAGE_MAX_PIXELS)
+    return false;
+  const expected = levels > 1 ? fullImageLevels(width, height) : 1;
+  if (!compressed || (width % 4 === 0 && height % 4 === 0)) return levels === expected;
+  if (levels > expected) return false;
+  // texture_loader_dds.cpp:149-180 grows uneven block extents before halving subsequent levels.
+  return mipBlocks(width + (width % 4), height + (height % 4), levels) === mipBlocks(width, height, expected);
+}
+
 /** @canonical The native texture class selected from the DDS header (texture_loader_dds.cpp:420-475). */
 export function ddsResourceHeader(
   bytes: ArrayBuffer
@@ -104,5 +126,8 @@ export function ddsResourceHeader(
     return word(24) ? { resourceType: 'ImageTexture3D' } : null;
   if (cube) return { resourceType: array ? 'CubemapArray' : 'Cubemap' };
   if (array) return { resourceType: 'Texture2DArray' };
-  return width && height ? { resourceType: 'ImageTexture', textureSize: { x: width, y: height } } : null;
+  const levels = word(8) & 0x20000 ? Math.max(1, word(28)) : 1;
+  return fitsImage(width, height, levels, blockBytes > 0)
+    ? { resourceType: 'ImageTexture', textureSize: { x: width, y: height } }
+    : null;
 }

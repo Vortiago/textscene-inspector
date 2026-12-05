@@ -12,7 +12,7 @@ import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
 import { refusesLoadHint, type LoadOutcome } from '../loadFailure/loadOutcome';
-import { nativeDDSHint } from '../loadFailure/fileReads';
+import { nativeTextureHint } from '../loadFailure/fileReads';
 import { fileExtension } from '../fileExtension';
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes';
 import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
@@ -264,7 +264,7 @@ function variantResourceAt(
     if (outcome.value.isFailed) return UNAVAILABLE['missing-file'];
     if (
       outcome.value.requiredHintBase &&
-      refusesLoadHint(outcome.value, nativeDDSHint(path, ref.resources.externalResources, ref.origin))
+      refusesLoadHint(outcome.value, nativeTextureHint(path, ref.resources.externalResources, ref.origin))
     )
       return FAILED_SECTION_REFERENCE;
     let importedClass = outcome.value.resourceType;

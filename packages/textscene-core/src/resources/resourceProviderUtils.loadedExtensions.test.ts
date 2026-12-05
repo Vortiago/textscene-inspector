@@ -22,9 +22,9 @@ describe('LOADED_FILE_EXTENSIONS', () => {
     expect(LOADED_FILE_EXTENSIONS).toContain('.import');
   });
 
-  it('watches and offers DDS files whose headers supply a resource class', () => {
-    expect(LOADED_FILE_EXTENSIONS).toContain('.dds');
-    expect(PROVIDED_FILE_EXTENSIONS).toContain('.dds');
+  it.each(['.dds', '.ktx', '.ktx2', '.ctex'])('watches and offers native %s textures', (extension) => {
+    expect(LOADED_FILE_EXTENSIONS).toContain(extension);
+    expect(PROVIDED_FILE_EXTENSIONS).toContain(extension);
   });
 
   it('leaves out the project file, which a host watches on its own', () => {

@@ -1,3 +1,4 @@
+import { hasNativeTextureHeader } from '../formats/image/extensions';
 import { fileExtension } from '../fileExtension';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { FileValue, RawNode, TscnExternalResource, TscnScene } from '../../parser/types';
@@ -182,19 +183,19 @@ function failingFileReads(file: string, { ordered, stop, headingStop }: ReadsToS
   for (const { read, declared, value, line } of stop < 0 ? ordered : ordered.slice(0, stop)) {
     const failure = failingReadOf({ file, externalResources: declared, line }, read, value);
     if (!failure || failing.has(failure.path)) continue;
-    const typeHint = nativeDDSHint(failure.path, declared, file);
+    const typeHint = nativeTextureHint(failure.path, declared, file);
     failing.set(failure.path, typeHint ? { ...failure, typeHint } : failure);
   }
   return { failing: [...failing.values()], parseStop: stop < 0 ? headingStop : readStopOf(ordered[stop]!) };
 }
 
-/** The first external declaration starts the native DDS load (resource_format_text.cpp:519). */
-export function nativeDDSHint(
+/** The first external declaration starts the native texture load (resource_format_text.cpp:519). */
+export function nativeTextureHint(
   path: string,
   declarations: readonly TscnExternalResource[],
   origin?: string
 ): string | undefined {
-  if (fileExtension(path) !== '.dds') return undefined;
+  if (!hasNativeTextureHeader(fileExtension(path))) return undefined;
   return declarations.find((ext) => pathOfDeclaration(ext, origin) === path)?.type;
 }
 

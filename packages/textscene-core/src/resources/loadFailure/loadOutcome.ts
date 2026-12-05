@@ -1,6 +1,7 @@
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes';
 import type { Vector2 } from '../../godot/math/vector';
-import { DDS_HEADER_BYTES, ddsResourceHeader } from '../formats/image/ddsResourceClass';
+import { NATIVE_TEXTURE_HEADERS } from '../formats/image/nativeTextureHeader';
+import { hasNativeTextureHeader } from '../formats/image/extensions';
 import { fileExtension } from '../fileExtension';
 import type { ParsedImportFile } from '../../parser/importParser';
 import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
@@ -86,15 +87,17 @@ async function importedFile(path: string, facts: LoadFacts): Promise<WalkedFile>
   if (!(await facts.exists(path))) return { cause: 'missing' };
   const imported = await facts.importFile(path);
   if (imported?.isValid === false) return { cause: 'unimported' };
-  if (!imported && fileExtension(path) === '.dds' && facts.readPrefix) {
-    const bytes = await facts.readPrefix(path, DDS_HEADER_BYTES);
-    if (!bytes) throw new Error(`read ${path}: the host could not provide the DDS header`);
-    const header = ddsResourceHeader(bytes);
+  const extension = fileExtension(path);
+  if (!imported && hasNativeTextureHeader(extension) && facts.readPrefix) {
+    const reader = NATIVE_TEXTURE_HEADERS[extension];
+    const bytes = await facts.readPrefix(path, reader.bytes);
+    if (!bytes) throw new Error(`read ${path}: the host could not provide the texture header`);
+    const header = reader.read(bytes);
     return header
       ? {
           reads: [],
           failsToParse: false,
-          loaded: { isFailed: false, ...header, requiredHintBase: 'Texture' },
+          loaded: { isFailed: false, ...header, requiredHintBase: reader.hintBase },
         }
       : { cause: 'unparsed' };
   }

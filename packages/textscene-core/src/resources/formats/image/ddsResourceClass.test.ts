@@ -34,6 +34,38 @@ describe('ddsResourceHeader', () => {
   });
 
   it.each([
+    [1, 4, 'ImageTexture'],
+    [2, 4, null],
+    [3, 4, 'ImageTexture'],
+    [4, 4, null],
+  ] as const)('checks a %d-level chain against the base width %d', (levels, width, expected) => {
+    for (const compressed of [false, true]) {
+      const bytes = ddsFile(0, 0, compressed ? [3, 0, 1] : undefined, width);
+      const header = new DataView(bytes);
+      header.setUint32(8, compressed ? 0xa1007 : 0x2100f, true);
+      header.setUint32(28, levels, true);
+      if (compressed) {
+        header.setUint32(20, 8, true);
+        header.setUint32(128, 71, true);
+      }
+      expect(ddsResourceHeader(bytes)?.resourceType ?? null).toBe(expected);
+    }
+  });
+
+  it('checks compressed image storage after the native loader expands an uneven top block', () => {
+    const bytes = ddsFile(0, 0, [3, 0, 1], 4);
+    const header = new DataView(bytes);
+    header.setUint32(8, 0xa1007, true);
+    header.setUint32(16, 7, true);
+    header.setUint32(20, 24, true);
+    header.setUint32(28, 3, true);
+    header.setUint32(128, 71, true);
+    expect(ddsResourceHeader(bytes)).toBeNull();
+    header.setUint32(112, 0xfe00, true);
+    expect(ddsResourceHeader(bytes)?.resourceType).toBe('Cubemap');
+  });
+
+  it.each([
     ['empty', ddsFile().slice(0, 0), null],
     ['incomplete RGBA masks', ddsFile().slice(0, 100), null],
     ['complete RGBA masks', ddsFile().slice(0, 108), 'ImageTexture'],

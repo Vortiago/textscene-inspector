@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ddsFile } from '../formats/image/dds.testkit';
 import { loadOutcome, type LoadFacts } from './loadOutcome';
@@ -85,6 +87,32 @@ describe('loadOutcome', () => {
       cause: 'unimported',
     });
   });
+
+  it.each([
+    ['pixel.ktx', 'ImageTexture', 1, 104],
+    ['pixel.ktx2', 'ImageTexture', 1, 104],
+    ['four.ctex', 'CompressedTexture2D', 4, 52],
+  ] as const)(
+    'reads the native size of %s from one bounded request',
+    async (file, resourceType, size, cap) => {
+      const path = `res://${file}`;
+      const bytes = readFileSync(join(import.meta.dirname, '../formats/image/testing', file));
+      const requests: number[] = [];
+      const facts: LoadFacts = {
+        ...factsOver({}, [path]),
+        readPrefix: async (_path, maxBytes) => {
+          requests.push(maxBytes);
+          return Uint8Array.from(bytes.subarray(0, maxBytes)).buffer;
+        },
+      };
+      expect(await loadOutcome(path, facts)).toMatchObject({
+        isFailed: false,
+        resourceType,
+        textureSize: { x: size, y: size },
+      });
+      expect(requests).toEqual([cap]);
+    }
+  );
 
   it('fails only the referring file whose hint cannot select the native DDS loader', async () => {
     const scene = 'res://mesh.tres';
