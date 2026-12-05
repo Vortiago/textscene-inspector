@@ -2,7 +2,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PNG } from 'pngjs';
-import { requireGodotVersion, runGodotScript } from '../../../../scripts/godot-probes/godotRun.mjs';
+import {
+  eachAtOnce,
+  requireGodotVersion,
+  runGodotScript,
+} from '../../../../scripts/godot-probes/godotRun.mjs';
 import { withConsumerPage, writeJobSummary } from '../consumer.mjs';
 import { compareImages, TOLERANCE_STEPS } from './compareImages.mjs';
 import { CANVAS_MAIN_SCRIPT, canvasProjectFiles, parseCanvasOutput } from './godotCanvasScenes.mjs';
@@ -31,22 +35,28 @@ const selected = (scenes) => scenes.filter(isSelected);
 
 /** One Godot run of `script` for each group of `scenes` that Godot runs apart, with none for no scene. */
 const godotRunsOf = (scenes, script, projectFiles, parse) =>
-  godotRuns(selected(scenes)).map(({ scenes: group, options }) =>
-    runGodotScript(script, projectFiles(group), options).then(parse)
+  godotRuns(selected(scenes)).map(
+    ({ scenes: group, options }) =>
+      () =>
+        runGodotScript(script, projectFiles(group), options).then(parse)
   );
 
 /** Godot's image of each showcase and of each sky, mesh and canvas scene, by name. */
 async function godotImages() {
   const showcases = selected(SHOWCASES);
-  const runs = await Promise.all([
-    ...(showcases.length > 0
-      ? [runGodotScript(MAIN_SCRIPT, showcaseProjectFiles(showcases)).then(parseShowcaseOutput)]
-      : []),
-    ...godotRunsOf(MESH_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
-    ...godotRunsOf(SKY_SCENES, SKY_MAIN_SCRIPT, skyProjectFiles, parseSkyOutput),
-    ...godotRunsOf(CANVAS_SCENES, CANVAS_MAIN_SCRIPT, canvasProjectFiles, parseCanvasOutput),
-    ...godotRunsOf(PARTICLE_SCENES, PARTICLES_MAIN_SCRIPT, particleProjectFiles, parseParticleOutput),
-  ]);
+  // A pool, not all at once: each run's limit counts its own work, and the Godots fit in memory.
+  const runs = await eachAtOnce(
+    [
+      ...(showcases.length > 0
+        ? [() => runGodotScript(MAIN_SCRIPT, showcaseProjectFiles(showcases)).then(parseShowcaseOutput)]
+        : []),
+      ...godotRunsOf(MESH_SCENES, MESH_MAIN_SCRIPT, meshProjectFiles, parseMeshOutput),
+      ...godotRunsOf(SKY_SCENES, SKY_MAIN_SCRIPT, skyProjectFiles, parseSkyOutput),
+      ...godotRunsOf(CANVAS_SCENES, CANVAS_MAIN_SCRIPT, canvasProjectFiles, parseCanvasOutput),
+      ...godotRunsOf(PARTICLE_SCENES, PARTICLES_MAIN_SCRIPT, particleProjectFiles, parseParticleOutput),
+    ],
+    (run) => run()
+  );
   for (const run of runs) requireGodotVersion(run.godot);
   return new Map(runs.flatMap((run) => [...run.images]));
 }
