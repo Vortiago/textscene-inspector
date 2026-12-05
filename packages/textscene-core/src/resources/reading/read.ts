@@ -4,6 +4,7 @@
  * and no React.
  */
 
+import type { VariantReading } from '../../godot/variant/strToVar';
 import type { FileKind } from '../fileKinds';
 import type { ScopedReference } from './scopedReference';
 
@@ -56,8 +57,8 @@ export interface ResourceKind<T> {
 
 /** How a decode follows a reference written in the resource it decodes. */
 export interface Follow {
-  /** Reads a file Variant as BOOL and tracks whether its referenced resources are present. */
-  boolArgument(raw: string): boolean;
+  /** Resolves file Variant references against the resource currently being decoded. */
+  readonly variantReading: VariantReading;
   /** Decodes the nested resource now. It resolves in the holder's tables, and the holder joins the chain. */
   read<U>(kind: ResourceKind<U>, ref: string | undefined): Read<U>;
   /**

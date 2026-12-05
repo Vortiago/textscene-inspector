@@ -11,9 +11,10 @@ import { fileBoolArgument, fileInt32Argument } from '../../../godot/variant/vari
 import { heldResource } from '../../../godot/scene/resourceLiteral.js';
 import { MultiMeshTransformFormat } from '../../../godot/scene/multiMesh.js';
 import type { Aabb } from '../../../godot/math/aabb.js';
-import { readVariant } from '../../../godot/variant/strToVar.js';
+import { classExists } from '../../../godot/classdb/classBaseTypes.js';
+import { readVariant, type VariantReading } from '../../../godot/variant/strToVar.js';
 import { SECTION_READING } from '../../../godot/variant/tagReader.js';
-import { castVariant } from '../../../godot/variant/variantCast.js';
+import { assignedArray, castVariant } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType.js';
 import type { PackedNumberType } from '../../../godot/variant/variantValue.js';
 import { NO_FLOATS } from '../../shapes/packedArray.js';
@@ -45,7 +46,7 @@ class MultiMeshState {
 
   constructor(
     private readonly keyOfMesh: (ref: string) => string,
-    readonly boolArgument: (raw: string) => boolean
+    readonly reading: VariantReading
   ) {}
 
   /** `multimesh_instance_set_color` and its custom data twin read these offsets (`mesh_storage.cpp:1976-2020`). */
@@ -138,10 +139,10 @@ const SETTERS: Readonly<Record<string, Setter>> = {
     if (state.instances === 0) state.format = fileInt32Argument(value) ?? state.format;
   },
   use_colors(state, value) {
-    if (state.instances === 0) state.usesColors = state.boolArgument(value);
+    if (state.instances === 0) state.usesColors = fileBoolArgument(value, state.reading);
   },
   use_custom_data(state, value) {
-    if (state.instances === 0) state.usesCustomData = state.boolArgument(value);
+    if (state.instances === 0) state.usesCustomData = fileBoolArgument(value, state.reading);
   },
   custom_aabb(state, value) {
     state.customAabb = parseNonEmptyAabb(value, 'MultiMesh.custom_aabb');
@@ -174,17 +175,17 @@ function setVisibleInstances(state: MultiMeshState, value: string): void {
   state.visibleInstances = count;
 }
 
-function readPackedSlot(value: string, type: PackedNumberType): Float32Array {
-  const parsed = readVariant(value, SECTION_READING);
+function readPackedSlot(value: string, type: PackedNumberType, reading: VariantReading): Float32Array {
+  const parsed = readVariant(value, reading);
   if ('error' in parsed) throw new Error(parsed.error);
-  const packed = castVariant(parsed.value, type);
+  const packed = castVariant(assignedArray(parsed.value), type);
   return packed.type === type ? new Float32Array(packed.value) : NO_FLOATS;
 }
 
 /** `MultiMesh::set_buffer` (`multimesh.cpp:197-208`) and `multimesh_set_buffer` (`mesh_storage.cpp:2102-2153`). */
 function setBuffer(state: MultiMeshState, value: string): void {
   if (state.instances === 0) return;
-  const buffer = readPackedSlot(value, VARIANT_TYPE.PACKED_FLOAT32_ARRAY);
+  const buffer = readPackedSlot(value, VARIANT_TYPE.PACKED_FLOAT32_ARRAY, state.reading);
   if (buffer.length !== state.stride * state.instances) return;
   state.buffer = buffer;
   if (state.dataCache) {
@@ -198,7 +199,7 @@ function setBuffer(state: MultiMeshState, value: string): void {
 /** The 3.x `transform_array` (`multimesh.cpp:38-60`), through `multimesh_instance_set_transform`. */
 function setTransforms3D(state: MultiMeshState, value: string): void {
   if (state.format !== MultiMeshTransformFormat.TRANSFORM_3D) return;
-  const vectors = readPackedSlot(value, VARIANT_TYPE.PACKED_VECTOR3_ARRAY);
+  const vectors = readPackedSlot(value, VARIANT_TYPE.PACKED_VECTOR3_ARRAY, state.reading);
   const count = Math.floor(vectors.length / 3 / 4);
   if (count !== state.instances || count === 0) return;
   const cache = state.makeLocal();
@@ -219,7 +220,7 @@ function setTransforms3D(state: MultiMeshState, value: string): void {
 /** The 3.x `transform_2d_array` (`multimesh.cpp:88-108`), through `mesh_storage.cpp:1913-1938`. */
 function setTransforms2D(state: MultiMeshState, value: string): void {
   if (state.format !== MultiMeshTransformFormat.TRANSFORM_2D) return;
-  const vectors = readPackedSlot(value, VARIANT_TYPE.PACKED_VECTOR2_ARRAY);
+  const vectors = readPackedSlot(value, VARIANT_TYPE.PACKED_VECTOR2_ARRAY, state.reading);
   const count = Math.floor(vectors.length / 2 / 3);
   if (count !== state.instances || count === 0) return;
   const cache = state.makeLocal();
@@ -244,7 +245,7 @@ function setTransforms2D(state: MultiMeshState, value: string): void {
  * instance, written at `offset` of its row in the CPU copy. They never reach the box.
  */
 function setPerInstanceVec4(state: MultiMeshState, value: string, offset: number): void {
-  const vectors = readPackedSlot(value, VARIANT_TYPE.PACKED_COLOR_ARRAY);
+  const vectors = readPackedSlot(value, VARIANT_TYPE.PACKED_COLOR_ARRAY, state.reading);
   if (vectors.length === 0 || vectors.length / VEC4_FLOATS !== state.instances) return;
   const cache = state.makeLocal();
   for (let i = 0; i < state.instances; i++) {
@@ -259,9 +260,9 @@ function setPerInstanceVec4(state: MultiMeshState, value: string, offset: number
 export function decodeMultiMesh(
   properties: Readonly<Record<string, string>>,
   meshKey: (ref: string) => string = (ref) => ref,
-  boolArgument: (raw: string) => boolean = fileBoolArgument
+  reading: VariantReading = SECTION_READING
 ): MultiMeshData {
-  const state = new MultiMeshState(meshKey, boolArgument);
+  const state = new MultiMeshState(meshKey, { classExists, ...reading });
   for (const [key, value] of propertyWrites(properties)) {
     if (Object.hasOwn(SETTERS, key)) SETTERS[key]!(state, value);
   }

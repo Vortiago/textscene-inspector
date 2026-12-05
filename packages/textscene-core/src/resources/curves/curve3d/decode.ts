@@ -5,8 +5,7 @@ import { CURVE3D_DATA } from '../shared/bezierData';
 import type { ResourceKind } from '../../reading';
 import { readControlPoints, resizeLoadedBezierPoints, type BezierCurveReader } from '../shared/bezierCurve';
 import { strToVar } from '../../../godot/variant/strToVar.js';
-import type { VariantValue } from '../../../godot/variant/variantValue.js';
-import { canAssignTypedElement, castVariant } from '../../../godot/variant/variantCast.js';
+import { assignedArray, castVariant } from '../../../godot/variant/variantCast.js';
 import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
 import { boolSlotValue, writtenScalarSlotValue } from '../../../godot/variant/variantBool.js';
 import { CURVE_3D_BAKE_INTERVAL } from '../../../godot/scene/curve.js';
@@ -27,16 +26,6 @@ const CURVE3D: BezierCurveReader<Curve3DControlPoint> = {
   }),
 };
 
-// variant_parser.cpp:1407 and array.cpp:253-266
-function loadedTiltArray(value: VariantValue): VariantValue {
-  if (value.type !== T.ARRAY || !value.elementType) return value;
-  const type = 'builtin' in value.elementType ? value.elementType.builtin : T.OBJECT;
-  const elements = value.elements.every((element) => canAssignTypedElement(element, value.elementType))
-    ? value.elements.map((element) => castVariant(element, type))
-    : [];
-  return { type: T.ARRAY, elements };
-}
-
 function readTilts(data: string | undefined, count: number): number[] {
   if (!data || !count) return [];
   const dict = strToVar(data);
@@ -45,7 +34,7 @@ function readTilts(data: string | undefined, count: number): number[] {
     const [key, value] = dict.entries[i]!;
     if ((key.type === T.STRING || key.type === T.STRING_NAME) && key.value === 'tilts') {
       // curve.cpp:2291, variant.cpp:2167-2172
-      const tilts = castVariant(loadedTiltArray(value), T.PACKED_FLOAT32_ARRAY);
+      const tilts = castVariant(assignedArray(value), T.PACKED_FLOAT32_ARRAY);
       return tilts.type === T.PACKED_FLOAT32_ARRAY ? tilts.value.slice(0, count) : [];
     }
   }

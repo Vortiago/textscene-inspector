@@ -18,7 +18,6 @@ import type { CachedFile } from '../useLoadedFiles';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { holdsResource } from '../../godot/scene/resourceLiteral';
 import { stringLiteral } from '../../godot/string/string';
-import { fileBoolArgument } from '../../godot/variant/variantParser';
 import { defaultImportClass, nativeResourceClass } from '../../godot/project/nativeResourceClass';
 import type { ResourceReference } from '../../godot/variant/variantValue';
 import type { VariantReading } from '../../godot/variant/strToVar';
@@ -353,8 +352,12 @@ function decoded<T>(
   const reads: FollowedRead[] = [];
   let handsOnReference = false;
   let isWaiting = false;
+  let variantResources: Map<string, Read<ResourceReference>> | undefined;
   function resourceAt(ref: string) {
+    const known = variantResources?.get(ref);
+    if (known) return known.value;
     const answer = variantResourceAt(files, nestedReference(located, ref));
+    (variantResources ??= new Map()).set(ref, answer);
     reads.push({ resourceRef: ref, answer });
     if (answer.status === 'pending') isWaiting = true;
     return answer.value;
@@ -364,9 +367,7 @@ function decoded<T>(
     resourceOf: (kind, id) => resourceAt(`${kind}(${stringLiteral(id)})`),
   };
   const follow: Follow = {
-    boolArgument(raw) {
-      return fileBoolArgument(raw, variantReading);
-    },
+    variantReading,
     read(innerKind, ref) {
       const answer = follow.readWithoutWaiting(innerKind, ref);
       if (answer.status === 'pending') isWaiting = true;

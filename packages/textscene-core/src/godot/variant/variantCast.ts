@@ -1,3 +1,5 @@
+import { narrowFloatToInt32 } from './intReader.js';
+import { narrowFloatToInt64, toInt32 } from './intWidth.js';
 import { VARIANT_TYPE } from './variantType.js';
 import { classInheritanceChain } from '../classdb/classBaseTypes.js';
 import {
@@ -83,6 +85,21 @@ export function canAssignTypedElement(value: VariantValue, target: ContainerType
   return className === undefined || classInheritanceChain(className).includes(target.className);
 }
 
+/** @canonical Whether a file array can take all of its elements (`array.cpp:253-266`). */
+export function canAssignArrayElements(value: Extract<VariantValue, { type: typeof T.ARRAY }>): boolean {
+  return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
+}
+
+/** @canonical The elements a typed file array retains after assignment (`variant_parser.cpp:1407`). */
+export function assignedArray(value: VariantValue): VariantValue {
+  if (value.type !== T.ARRAY || !value.elementType) return value;
+  const type = 'builtin' in value.elementType ? value.elementType.builtin : T.OBJECT;
+  const elements = canAssignArrayElements(value)
+    ? value.elements.map((element) => castVariant(element, type))
+    : [];
+  return { type: T.ARRAY, elements };
+}
+
 /** What each component type holds when default-constructed. */
 const DEFAULT_COMPONENTS: Readonly<Record<ComponentType, readonly number[]>> = {
   [T.VECTOR2]: [0, 0],
@@ -114,18 +131,13 @@ const VECTORS: readonly ComponentType[] = [
 ];
 const INTEGER_TYPES: ReadonlySet<number> = new Set([T.VECTOR2I, T.VECTOR3I, T.VECTOR4I, T.RECT2I]);
 
-/** `T(value)` of a real into an `int32_t` component, which truncates. */
-function int32(value: number): number {
-  return Number.isFinite(value) ? Number(BigInt.asIntN(32, BigInt(Math.trunc(value)))) : 0;
-}
-
 /** A real component as a `real_t` field stores it. */
 function real(value: number): number {
   return Math.fround(value);
 }
 
 function componentsAs(type: ComponentType, values: readonly number[]): VariantValue {
-  return { type, value: values.map(INTEGER_TYPES.has(type) ? int32 : real) };
+  return { type, value: values.map(INTEGER_TYPES.has(type) ? narrowFloatToInt32 : real) };
 }
 
 /** `Transform3D(Basis, Vector3())` of the nine row-major components of a basis. */
@@ -220,7 +232,7 @@ function castComponents(value: VariantValue, to: ComponentType): readonly number
 
 /** `Color::hex` of an `int` (`color.cpp:89-101`): 0xRRGGBBAA. */
 function hexColor(value: number): number[] {
-  const packed = int32(value) >>> 0;
+  const packed = toInt32(value) >>> 0;
   return [packed >>> 24, (packed >>> 16) & 0xff, (packed >>> 8) & 0xff, packed & 0xff].map((c) => c / 255);
 }
 
@@ -270,6 +282,7 @@ export function toFloat(value: VariantValue, readString = stringToFloat): number
 
 /** `_to_int` as `int64_t` (`variant.h:361-377`). `String::to_int` reads the leading integer of the text. */
 function toInt(value: VariantValue): number {
+  if (value.type === T.FLOAT) return narrowFloatToInt64(value.value);
   if (value.type === T.STRING) return Number(/^\s*[+-]?\d+/.exec(value.value)?.[0] ?? 0);
   const number = toFloat(value);
   return Number.isFinite(number) ? Math.trunc(number) : 0;
@@ -294,7 +307,7 @@ function packedOf(type: number, elements: readonly VariantValue[]): VariantValue
     type === T.PACKED_BYTE_ARRAY
       ? numbers.map((n) => Number(BigInt.asUintN(8, BigInt(Math.trunc(n)))))
       : type === T.PACKED_INT32_ARRAY
-        ? numbers.map(int32)
+        ? numbers.map(toInt32)
         : type === T.PACKED_FLOAT32_ARRAY
           ? numbers.map(real)
           : numbers;

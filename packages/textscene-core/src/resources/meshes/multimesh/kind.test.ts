@@ -241,6 +241,44 @@ buffer = PackedFloat32Array(${[...transform, 1, 1, 1, 1].join(', ')})`);
     expect(readWrites([wrongType, finite, wrongType]).value?.drawn.buffer).toEqual(transform);
   });
 
+  it.each([
+    ['Array[int]([1, 0, 0, 8.75, 0, 1, 0, 3, 0, 0, 1, -5])', 8],
+    ['[1, 0, 0, 8.75, 0, 1, 0, 3, 0, 0, 1, -5]', 8.75],
+    ['Array[int]([1, 0, 0, "9", 0, 1, 0, 3, 0, 0, 1, -5])', 32],
+  ])('assigns %s before packing the buffer', (raw, x) => {
+    const previous = 'buffer = PackedFloat32Array(1, 0, 0, 32, 0, 1, 0, 3, 0, 0, 1, -5)';
+    expect(readWrites([previous, `buffer = ${raw}`]).value?.drawn.buffer?.[3]).toBe(x);
+  });
+
+  it.each(['nan', 'inf', '1e30'])('packs Godot’s int64 result for an out-of-range FLOAT %s', (number) => {
+    for (const raw of [
+      `Array[int]([1,0,0,${number},0,1,0,3,0,0,1,-5])`,
+      `PackedInt64Array(1,0,0,${number},0,1,0,3,0,0,1,-5)`,
+    ]) {
+      expect(readWrites([`buffer = ${raw}`]).value?.drawn.buffer?.[3]).toBe(-(2 ** 63));
+    }
+  });
+
+  it('casts the legacy transform vectors to the declared integer type before packing', () => {
+    const vectors = 'Vector3(1,0,0), Vector3(0,1,0), Vector3(0,0,1), Vector3(8.75,3,-5.75)';
+    const read = readWrites([`transform_array = Array[Vector3i]([${vectors}])`]);
+    expect(read.value?.drawn.buffer).toEqual(transform);
+  });
+
+  it('packs the int32 minimum for a Vector3i component beyond the signed range', () => {
+    const vectors = 'Vector3(1,0,0), Vector3(0,1,0), Vector3(0,0,1), Vector3(1e30,3,-5)';
+    expect(readWrites([`transform_array = Array[Vector3i]([${vectors}])`]).value?.drawn.buffer?.[3]).toBe(
+      -(2 ** 31)
+    );
+  });
+
+  it('retains the buffer when its typed array rejects an incompatible scene resource', () => {
+    const refs = Array<string>(12).fill('SubResource("box")').join(', ');
+    expect(readWrites([finite, `buffer = Array[SphereMesh]([${refs}])`]).value?.drawn.buffer).toEqual(
+      transform
+    );
+  });
+
   it('loads a replacement buffer cast from another packed array type', () => {
     const replacement = 'buffer = PackedFloat64Array(1, 0, 0, 20, 0, 1, 0, 3, 0, 0, 1, -5)';
     const read = readWrites([finite, replacement]);

@@ -23,7 +23,7 @@ import { slotInt } from './intSlots.js';
 import { narrowFloatToInt32 } from './intReader.js';
 import { Tokens } from './tokens.js';
 import { readVariant, type VariantReading } from './strToVar.js';
-import { canAssignTypedElement, castVariant, toFloat } from './variantCast.js';
+import { canAssignArrayElements, canAssignTypedElement, castVariant, toFloat } from './variantCast.js';
 import { SECTION_READING } from './tagReader.js';
 import { VARIANT_TYPE } from './variantType.js';
 import type { VariantValue } from './variantValue.js';
@@ -209,7 +209,7 @@ export function fileBoolArgument(raw: string, reading: VariantReading = SECTION_
 
 function hasAssignedElements(value: VariantValue): boolean {
   if (value.type === VARIANT_TYPE.ARRAY && value.elementType) {
-    return value.elements.every((element) => canAssignTypedElement(element, value.elementType));
+    return canAssignArrayElements(value);
   }
   if (value.type !== VARIANT_TYPE.DICTIONARY || (!value.keyType && !value.valueType)) return true;
   const entries = new Map<string | VariantValue, readonly [VariantValue, VariantValue]>();

@@ -101,6 +101,32 @@ const NO_LOAD_TICKS: LoadTicks = {
   treeScenes: NOTHING_CACHED,
 };
 
+/** Tile references live with their parsed resource tables. A loader can outlive many scene edits. */
+function treeTileReads() {
+  const reads = new Set<WeakRef<ScopedReference>>();
+  const expired = new FinalizationRegistry<WeakRef<ScopedReference>>((ref) => reads.delete(ref));
+  const answers = new WeakMap<ScopedReference, TileSetModel | null>();
+  return {
+    record(reference: ScopedReference, value: TileSetModel | null) {
+      if (answers.has(reference)) return;
+      const ref = new WeakRef(reference);
+      answers.set(reference, value);
+      reads.add(ref);
+      expired.register(reference, ref, ref);
+    },
+    changed(snapshot: ResourceSnapshot) {
+      for (const ref of reads) {
+        const reference = ref.deref();
+        if (!reference) {
+          reads.delete(ref);
+          expired.unregister(ref);
+        } else if (snapshot.read(reference, TILE_SET).value !== answers.get(reference)) return true;
+      }
+      return false;
+    },
+  };
+}
+
 /**
  * The one load counter of a loader, which every reader of its live tree shares. A handler sits on
  * the loader's bus and its live files only while a reader is mounted, so loads go unseen before the
@@ -115,12 +141,12 @@ const loadTicksOfLoader = perObject((loader: ResourceLoader): LoadTicks => {
   let stopListening: (() => void) | undefined;
   // The token of the last time a reader listened: a change after it is a load or a cache clear that went unseen.
   let listenedUntil = loader.eventBus.changeToken();
-  let tileReads = new Map<ScopedReference, TileSetModel | null>();
+  let tileReads = treeTileReads();
   /** Written only by `treeScenes` and `newTree`: whether each scene this version read had failed. */
   let sceneOutcomeReads = new Map<string, boolean>();
   const newTree = () => {
     ticks.version++;
-    tileReads = new Map();
+    tileReads = treeTileReads();
     sceneOutcomeReads = new Map();
   };
   const changed = (isTreeChanged: boolean) => {
@@ -128,10 +154,7 @@ const loadTicksOfLoader = perObject((loader: ResourceLoader): LoadTicks => {
     for (const listener of listeners) listener();
   };
   const isTreeReadChanged = () => {
-    const snapshot = files.current();
-    for (const [reference, value] of tileReads) {
-      if (snapshot.read(reference, TILE_SET).value !== value) return true;
-    }
+    if (tileReads.changed(files.current())) return true;
     for (const path of sceneOutcomeReads.keys()) if (isSceneOutcomeChanged(path)) return true;
     return false;
   };
@@ -143,7 +166,7 @@ const loadTicksOfLoader = perObject((loader: ResourceLoader): LoadTicks => {
     tileSets: {
       getCached(reference) {
         const value = files.current().read(reference, TILE_SET).value;
-        if (!tileReads.has(reference)) tileReads.set(reference, value);
+        tileReads.record(reference, value);
         return value;
       },
     },
