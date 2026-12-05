@@ -7,6 +7,7 @@ import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { checkTranspiled, type BoundInputs } from '../language/transpiledRows.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { bindParameters, type TranspiledUniform } from '../uniforms/transpiledUniform.js';
+import type { BuffersApart } from './templateBuffers.js';
 import { programResources, type ProgramResources } from './emitTemplate.js';
 import { generalDefinesOf } from './generalDefines.js';
 import { godotId } from './godotIds.js';
@@ -31,6 +32,8 @@ export interface ProgramTemplate {
   readonly memo: TreeMemo;
   /** The block members the previewer holds for a whole frame, each folded as a specialisation constant. */
   readonly specialisedMembers?: ReadonlySet<string>;
+  /** The buffers held apart from the program's own row texture. */
+  readonly buffersApart?: BuffersApart;
 }
 
 /** A user's shader linked into its template, before either stage is emitted. */
@@ -125,7 +128,10 @@ export function linkedProgram(
   );
   return {
     linked,
-    resources: programResources({ specialisedMembers: program.specialisedMembers }),
+    resources: programResources({
+      specialisedMembers: program.specialisedMembers,
+      buffersApart: program.buffersApart,
+    }),
     parameters,
     parameterValues,
   };

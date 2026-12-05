@@ -9,9 +9,9 @@ import { decalAtlasRect } from '../../nodes/3d/decal/decalAtlas.js';
 import type { AtlasRect } from '../../resources/textures/atlastexture/types.js';
 import type { TreeOrder } from '../contexts/TreeOrderContext.js';
 import type { DecalMap } from './decalRowLayout.js';
-import type { DecalLook, DrawnDecal } from './decalRows.js';
+import type { DecalLook, DecalSource } from '../../shaders/spatial/decalOrder.js';
 
-export class DecalObject extends THREE.Object3D implements DrawnDecal {
+export class DecalObject extends THREE.Object3D implements DecalSource {
   readonly isDecal = true;
   /** Set by the decal's component before the scene's decals first read it. */
   look!: DecalLook;

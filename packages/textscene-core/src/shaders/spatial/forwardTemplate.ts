@@ -7,11 +7,13 @@ import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { instanceWords } from './instanceData.js';
+import { NO_GI, prepareLightmapTextures, type InstanceGi } from './lightmaps.js';
 import { instanceUniformsLocationOf } from '../uniforms/instanceSlots.js';
-import { PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
+import { COLOR_PASS_LIGHTMAP, PACKED_SPECIALISATION_DEFAULTS } from './packedSpecialisation.js';
 import { radianceOctmapNode } from './sceneSky.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
-import { specialiseForward, writeForwardBindings } from './spatialBindings.js';
+import { FORWARD_BUFFERS_APART, REFLECTION_ATLAS, reflectionAtlasNode } from './sceneElements.js';
+import { spatialDrawOf, specialiseForward, writeForwardBindings } from './spatialBindings.js';
 import type { SpatialTemplate } from './spatialTemplate.js';
 
 /** The template Forward+ draws a spatial shader with, as Godot's Vulkan driver builds it. */
@@ -23,6 +25,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     defines: '',
     memo: new TreeMemo(),
     specialisedMembers: SPECIALISED_MEMBERS,
+    buffersApart: FORWARD_BUFFERS_APART,
   },
   // `SHADER_VERSION_DEPTH_PASS` (`scene_shader_forward_clustered.cpp:644`).
   depthDefines: '\n#define MODE_RENDER_DEPTH\n',
@@ -40,17 +43,25 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     resources.textures.set('dfg', dfgTextureNode());
     resources.textures.set('best_fit_normal_texture', bestFitNormalsNode());
     resources.textures.set('radiance_octmap', radianceOctmapNode());
+    resources.textures.set(REFLECTION_ATLAS, reflectionAtlasNode());
+    prepareLightmapTextures(resources.textures);
+    resources.uniforms.specialisation(COLOR_PASS_LIGHTMAP, 'bool', false);
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).
     for (const [name, value] of PACKED_SPECIALISATION_DEFAULTS)
       resources.uniforms.presetSpecialisation(name, value);
   },
-  colourDefines: () => '',
+  // `SHADER_COLOR_PASS_FLAG_LIGHTMAP` (`scene_shader_forward_clustered.cpp:658`).
+  colourDefines: (specialisations) =>
+    specialisations.get(COLOR_PASS_LIGHTMAP)?.value === true ? '\n#define USE_LIGHTMAP\n' : '',
   bindDraws(resources, options) {
     const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
+    const instanceGi = options.instanceGi ?? (() => NO_GI);
     resources.buffers.byName
       .get('instances')
-      ?.writeEachDraw((object) => instanceWordsOf(object, instanceLayers(object)));
+      ?.writeEachDraw((object, frame) =>
+        instanceWordsOf(object, instanceLayers(object), instanceGi(spatialDrawOf(frame)))
+      );
   },
   frameColour: ({ stages }) => stages.fragment(),
   bindings: {
@@ -60,10 +71,15 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
 };
 
 /** The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw. */
-function instanceWordsOf(object: THREE.Object3D, layers: number): Uint32Array {
+function instanceWordsOf(object: THREE.Object3D, layers: number, gi: InstanceGi): Uint32Array {
   if ((object as THREE.InstancedMesh).isInstancedMesh)
     throw new Error(
       `expected a Mesh for a transpiled spatial shader, got the InstancedMesh ${object.name || object.uuid}: Godot's MultiMesh rows are not ported yet`
     );
-  return instanceWords(object.matrixWorld, layers, instanceUniformsLocationOf(object));
+  return instanceWords({
+    world: object.matrixWorld,
+    layers,
+    instanceUniforms: instanceUniformsLocationOf(object),
+    gi,
+  });
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   aabbCenter,
+  aabbHasPoint,
   aabbEdges,
   aabbEndpoint,
   aabbLongestAxisSize,
@@ -184,5 +185,21 @@ describe('centredAabb', () => {
 
   it('keeps a negative size, which then puts the position above the origin (edge case)', () => {
     expect(centredAabb({ x: -2, y: 1, z: 1 })).toEqual(box(1, -0.5, -0.5, -2, 1, 1));
+  });
+});
+
+describe('AABB::has_point (aabb.h:328-354)', () => {
+  const unit = box(0, 0, 0, 1, 1, 1);
+
+  it('holds a point on the far face', () => {
+    expect(aabbHasPoint(unit, { x: 1, y: 0.5, z: 0.5 })).toBe(true);
+  });
+
+  it('refuses a point past a face', () => {
+    expect(aabbHasPoint(unit, { x: 0.5, y: -0.01, z: 0.5 })).toBe(false);
+  });
+
+  it('holds a NaN coordinate, as every test is negated (edge case)', () => {
+    expect(aabbHasPoint(unit, { x: Number.NaN, y: 0.5, z: 0.5 })).toBe(true);
   });
 });

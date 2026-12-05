@@ -16,9 +16,6 @@ export interface MeshInstance3DProperties extends GeometryInstance3DProperties {
   /** The Skin resource reference for skeletal animation. */
   skin?: string;
 
-  /** Global illumination mode (0=DISABLED, 1=STATIC, 2=DYNAMIC). */
-  giMode?: number;
-
   /** Lightmap detail scale (0=1x, 1=2x, 2=4x, 3=8x). */
   giLightmapScale?: number;
 }

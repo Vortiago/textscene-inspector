@@ -128,6 +128,12 @@ export class RowStore {
     });
   }
 
+  /** Reads `texture` from now on, a frame's rows that `FrameRows` writes once for every program. */
+  readFrom(texture: THREE.DataTexture): void {
+    this.readsOther = true;
+    if (this.node.value !== texture) this.node.value = texture;
+  }
+
   /** The texel at `x` of row `y` of `region`. */
   fetch(region: RowRegion, x: Node, y: Node): Node {
     const texel = tsl(ivec2)(x, tsl(add)(y, region.firstRow as unknown as Node));

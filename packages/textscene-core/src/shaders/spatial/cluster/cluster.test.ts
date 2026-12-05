@@ -1,0 +1,136 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
+import { buildCluster, type ClusterBox, type Cluster } from './cluster.js';
+
+/** A camera at the origin looking down -Z, as Godot's default camera. */
+function camera(): THREE.PerspectiveCamera {
+  const view = new THREE.PerspectiveCamera(90, 1, 0.05, 32);
+  view.updateMatrixWorld();
+  return view;
+}
+
+const VIEW = { camera: camera(), width: 128, height: 128 };
+
+function box(type: ClusterBox['type'], x: number, y: number, z: number, half = 1): ClusterBox {
+  return {
+    type,
+    transform: new THREE.Matrix4().makeTranslation(x, y, z),
+    halfSize: new THREE.Vector3(half, half, half),
+  };
+}
+
+/** The element bits of tile `x, y` for `type`, as `cluster_buffer` holds them. */
+function bitsAt(cluster: Cluster, type: number, x: number, y: number): number {
+  return cluster.words[tileOffset(cluster, type, x, y)]!;
+}
+
+/** The depth slice word `slice` of tile `x, y` for `type`: lowest index, and highest plus one. */
+function sliceAt(cluster: Cluster, type: number, x: number, y: number, slice: number): number {
+  return cluster.words[tileOffset(cluster, type, x, y) + cluster.maxElementsDiv32 + slice]!;
+}
+
+function tileOffset(cluster: Cluster, type: number, x: number, y: number): number {
+  const tiles = cluster.width * cluster.height;
+  return (x + cluster.width * y + type * tiles) * (cluster.maxElementsDiv32 + 32);
+}
+
+describe('the cluster buffer of a view', () => {
+  it('holds tiles of 32 pixels, four element types, and 512 elements of each by default', () => {
+    const cluster = buildCluster(VIEW, []);
+
+    expect([cluster.shift, cluster.width, cluster.height, cluster.maxElementsDiv32]).toEqual([5, 4, 4, 16]);
+    expect(cluster.typeSize).toBe(4 * 4 * (16 + 32));
+    expect(cluster.words).toHaveLength(4 * 4 * 4 * 48);
+    expect(cluster.words.every((word) => word === 0)).toBe(true);
+  });
+
+  it('marks a box ahead of the camera in the tiles it covers and no other', () => {
+    // Half size 1 at depth 8 under a 90 degree view spans 1/8 of each half: 48 to 80 px.
+    const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, -8)]);
+
+    expect(bitsAt(cluster, ClusterElement.DECAL, 1, 1)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 2, 2)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 0, 0)).toBe(0);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 3, 3)).toBe(0);
+    expect(bitsAt(cluster, ClusterElement.REFLECTION_PROBE, 1, 1)).toBe(0);
+  });
+
+  it('marks the depth slices from the nearest to the farthest corner, with the index range', () => {
+    // Depths 7 to 9 of 32: slices 7 to 9 (cluster_render.glsl, floor(depth / z_far * 32)).
+    const cluster = buildCluster(VIEW, [box(ClusterElement.REFLECTION_PROBE, 0, 0, -8)]);
+
+    const range = 0 | (1 << 16);
+    expect(sliceAt(cluster, ClusterElement.REFLECTION_PROBE, 1, 1, 6)).toBe(0);
+    expect(sliceAt(cluster, ClusterElement.REFLECTION_PROBE, 1, 1, 7)).toBe(range);
+    expect(sliceAt(cluster, ClusterElement.REFLECTION_PROBE, 1, 1, 9)).toBe(range);
+    expect(sliceAt(cluster, ClusterElement.REFLECTION_PROBE, 1, 1, 10)).toBe(0);
+  });
+
+  it('numbers each element within its type in the order given', () => {
+    const cluster = buildCluster(VIEW, [
+      box(ClusterElement.DECAL, 0, 0, -8),
+      box(ClusterElement.REFLECTION_PROBE, 0, 0, -8),
+      box(ClusterElement.DECAL, 0, 0, -8),
+    ]);
+
+    expect(bitsAt(cluster, ClusterElement.DECAL, 1, 1)).toBe(0b11);
+    expect(bitsAt(cluster, ClusterElement.REFLECTION_PROBE, 1, 1)).toBe(0b1);
+    expect(sliceAt(cluster, ClusterElement.DECAL, 1, 1, 7)).toBe(0 | (2 << 16));
+  });
+
+  it('marks nothing for a box behind the camera', () => {
+    const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, 8)]);
+
+    expect(cluster.words.every((word) => word === 0)).toBe(true);
+  });
+
+  it('marks every tile from the first slice for a box that holds the camera', () => {
+    const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, -1, 4)]);
+
+    expect(bitsAt(cluster, ClusterElement.DECAL, 0, 0)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 3, 3)).toBe(1);
+    expect(sliceAt(cluster, ClusterElement.DECAL, 0, 0, 0)).toBe(1 << 16);
+  });
+
+  it('marks a wide box that crosses the camera plane, past the 32-bit pixel range', () => {
+    // Its edges cross depth 0.0001 about 6e9 px off-centre, past what a shift by CLUSTER_SHIFT holds.
+    const half = 5000;
+    const cluster = buildCluster(VIEW, [box(ClusterElement.REFLECTION_PROBE, half + 1, 0, 0, half)]);
+
+    expect(bitsAt(cluster, ClusterElement.REFLECTION_PROBE, 3, 1)).toBe(1);
+  });
+
+  it('marks to the last slice a box past the far plane', () => {
+    const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 0, -31, 2)]);
+
+    expect(sliceAt(cluster, ClusterElement.DECAL, 1, 1, 31)).toBe(1 << 16);
+  });
+
+  it('counts tiles from the top of the view, as Vulkan places gl_FragCoord', () => {
+    const cluster = buildCluster(VIEW, [box(ClusterElement.DECAL, 0, 6, -8)]);
+
+    expect(bitsAt(cluster, ClusterElement.DECAL, 1, 0)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 1, 3)).toBe(0);
+  });
+
+  it('drops the elements of a type past the maximum, as Godot does', () => {
+    const boxes = Array.from({ length: 33 }, () => box(ClusterElement.DECAL, 0, 0, -8));
+    const cluster = buildCluster(VIEW, boxes, 32);
+
+    expect(cluster.maxElementsDiv32).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 1, 1) >>> 0).toBe(0xffffffff);
+    expect(sliceAt(cluster, ClusterElement.DECAL, 1, 1, 7)).toBe(0 | (32 << 16));
+  });
+
+  it('places an orthogonal view by its box, not by perspective', () => {
+    const orthogonal = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.05, 32);
+    orthogonal.updateMatrixWorld();
+    const cluster = buildCluster({ camera: orthogonal, width: 128, height: 128 }, [
+      box(ClusterElement.DECAL, -3, 0, -8, 0.5),
+    ]);
+
+    expect(bitsAt(cluster, ClusterElement.DECAL, 0, 1)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 1, 1)).toBe(0);
+  });
+});

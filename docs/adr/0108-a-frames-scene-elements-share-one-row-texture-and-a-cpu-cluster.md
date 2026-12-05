@@ -1,0 +1,30 @@
+# A frame's scene elements share one row texture and a CPU cluster
+
+- Status: Accepted.
+- Related: ADR-0054 (a lightmap is read from the real bake), ADR-0088 (a specialisation constant folds into its own program), ADR-0093 (a program's storage buffers share one row texture).
+
+## Context
+
+Godot's scene shader reads the lights, reflection probes, decals, lightmaps and lightmap captures of a render from storage buffers that every draw shares (`scene_forward_clustered_inc.glsl:193-250`). A fragment finds the elements that touch it through `cluster_buffer`. Godot fills that buffer on the GPU: `cluster_render.glsl` rasterises each element's box and marks the tiles with `atomicOr`, and `cluster_store.glsl` packs the marks (`cluster_builder_rd.cpp:470-620`).
+
+WebGL 2 has no storage buffer, no compute shader and no atomic. ADR-0093 gives each program one row texture for its storage buffers. A row texture per program would upload the same element words once for each program that a frame draws.
+
+## Decision
+
+**The buffers of a render's elements are one `RGBA32UI` texture, `FrameRows`, that every spatial program of the frame reads. The CPU builds `cluster_buffer` for the WebGL backend.**
+
+- `FORWARD_BUFFERS_APART` lists the frame buffers: `cluster_buffer`, `omni_lights`, `spot_lights`, `reflections`, `decals`, `lightmaps` and `lightmap_captures`. A program reads them through one sampler. Its own buffers stay in its own row texture.
+- The frame writes the rows again only when the view, the size or an element source changes.
+- `buildCluster` marks each decal and probe box over its screen rectangle past the near plane, and over each depth slice from its nearest to its farthest corner. That is a superset of the tiles Godot's raster marks. A fragment still runs Godot's inside test, so the picture is the same.
+- `Cluster` holds the words that `cluster_store.glsl` writes. A WebGPU backend can run Godot's raster and store passes into the same layout.
+- `decal_atlas` is a second upload of the `decal_atlas_srgb` bytes, because WebGL 2 has no texture views.
+- A draw binds one lightmap and one shadowmask array of the eight `lightmap_textures` slots, because GLSL ES 3.00 indexes a sampler array only by a constant.
+- `ss_effects_flags` comes from the render's SSAO and SSR. The previewer resolves SSR before the colour pass, so `RESOLVE_SSR` is never set.
+- A dynamic GeometryInstance3D takes its capture from the LightmapGI probes as Godot's `_update_dirty_instances` does. The CPU walks the BSP, blends towards the target at `probe_capture_update_speed`, and stops at a float32 fixed point.
+
+## Consequences
+
+- The lit colour pass leaves a material 5 of the 16 fragment samplers. `litFit.test.ts` counts them.
+- The CPU cluster marks about 18% more probe tiles than Godot's raster in a view of 8 probes over a floor. Each extra tile costs one inside test per fragment.
+- On lavapipe, 8 box-projected probes add 10.5 ms to a frame against 6.1 ms in Godot, and 40 decals add 3.0 ms against 1.6 ms. The same scene without them is 2.6 times Godot's cost.
+- A decal atlas change uploads the atlas twice.

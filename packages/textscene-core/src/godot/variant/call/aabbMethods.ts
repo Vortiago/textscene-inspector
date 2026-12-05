@@ -1,4 +1,4 @@
-import { hasSurface, type Aabb } from '../../math/aabb.js';
+import { aabbHasPoint, hasSurface, type Aabb } from '../../math/aabb.js';
 import { cMin } from '../../math/math.js';
 import { planeDistanceTo, type Plane } from '../../math/plane.js';
 import { isEqualApproxf } from '../../math/realMath.js';
@@ -76,14 +76,6 @@ function encloses(box: Aabb, other: Aabb): boolean {
   const [end, otherEnd] = [endOf(box), endOf(other)];
   return VECTOR3_AXES.every(
     (axis) => box.position[axis] <= other.position[axis] && end[axis] >= otherEnd[axis]
-  );
-}
-
-function hasPoint(box: Aabb, to: Vector3): boolean {
-  const end = endOf(box);
-  return (
-    VECTOR3_AXES.every((axis) => !(to[axis] < box.position[axis])) &&
-    VECTOR3_AXES.every((axis) => !(to[axis] > end[axis]))
   );
 }
 
@@ -183,7 +175,7 @@ export const AABB_METHODS: Readonly<Record<string, MethodPort>> = {
   get_volume: port([], ({ size }) => real(f(f(size.x * size.y) * size.z))),
   has_volume: port([], ({ size }) => bool(VECTOR3_AXES.every((axis) => size[axis] > 0))),
   has_surface: port([], ({ size }) => bool(hasSurface(size))),
-  has_point: port(['VECTOR3'], (box, args) => bool(hasPoint(box, pointAt(args, 0)))),
+  has_point: port(['VECTOR3'], (box, args) => bool(aabbHasPoint(box, pointAt(args, 0)))),
   is_equal_approx: port(['AABB'], (box, args) => {
     const other = aabbAt(args, 0);
     const pairs = [...componentsOf(box.position), ...sizes(box)].map(

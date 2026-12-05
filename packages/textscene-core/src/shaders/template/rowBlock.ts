@@ -13,7 +13,7 @@ import { ROW_TEXELS, RowStore, type DrawWords, type RowRegion } from './rowStore
 export class RowBlock {
   /** The block's instance as the stage reads it: each member by name. */
   readonly value: StructValue;
-  /** Written only by `region`, at the block's first read or write: a block no stage reads takes no rows. */
+  /** Written only by `region` and `place`, at the first read or write: an unread block takes no rows. */
   private placed: RowRegion | undefined;
 
   constructor(
@@ -47,6 +47,17 @@ export class RowBlock {
   /** Points each draw at the texture `textureOf` answers, or at its own for null. */
   readEachDraw(textureOf: (frame: NodeFrame) => THREE.DataTexture | null): void {
     this.store.readEachDraw(this.region, textureOf);
+  }
+
+  /** Takes the block's region now. A store lays its regions out again for each new one. */
+  place(): void {
+    this.placed ??= this.store.region();
+  }
+
+  /** Reads the block from row `firstRow` of `texture`, which `FrameRows` writes once for every program. */
+  readFrom(texture: THREE.DataTexture, firstRow: number): void {
+    this.region.firstRow.value = firstRow;
+    this.store.readFrom(texture);
   }
 
   /** The texel at `index`, a constant or an `int` node, in rows of `ROW_TEXELS` texels. */

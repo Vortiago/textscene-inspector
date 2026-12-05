@@ -14,12 +14,19 @@ import { SceneHolding } from '../sceneHolding.js';
 import { useSceneHolder } from '../useSceneHolder.js';
 import { warnOnce } from '../../utils/warnOnce.js';
 import { useProjectClearColor } from '../useProjectClearColor.js';
+import type * as THREE from 'three';
 import { SceneProbes, type ProbeFrame } from './sceneProbes.js';
+import type { ReflectionProbes } from '../../shaders/spatial/reflectionProbes.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { projectFastFilterQuality } from '../../parser/projectSettingsParser.js';
 import { useViewportDescription } from '../viewportRender/viewportDescriptionContext.js';
 
 const probesOfScenes = new SceneHolding((scene, renderer) => new SceneProbes(renderer, scene));
+
+/** The probes a translated surface of `scene` reads in this render, or none. */
+export function sceneReflectionProbes(scene: THREE.Scene): ReflectionProbes | undefined {
+  return probesOfScenes.of(scene)?.shownToTranslated();
+}
 
 /** Imported by the first probe only: its bake draws Godot's compute stages, which hold three's TSL. */
 const loadProbeBake = memoisedImport(() => import('../../shaders/sky/radiance/skyLayers.js'));

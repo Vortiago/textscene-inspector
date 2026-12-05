@@ -1,0 +1,16 @@
+import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
+import { occlusionFold, occlusionSlot, SSAO_FOLD } from '../screenSpaceAmbientOcclusion/ssaoUniforms.js';
+import { reflectionSlot } from '../screenSpaceReflection/ssrUniforms.js';
+import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
+
+/** What the render that draws now shows of its screen-space effects, read as the classic programs read it. */
+export function shownScreenSpaceEffects(): ScreenSpaceEffects {
+  const showsOcclusion = screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion] === 1;
+  return {
+    showsOcclusion,
+    occlusion: showsOcclusion && occlusionFold[SSAO_FOLD.hasOcclusion] === 1 ? occlusionSlot : null,
+    lightAffect: occlusionFold[SSAO_FOLD.lightAffect]!,
+    aoChannelAffect: occlusionFold[SSAO_FOLD.aoChannelAffect]!,
+    reflection: screenSpaceState[SCREEN_SPACE_STATE.showsReflection] === 1 ? reflectionSlot : null,
+  };
+}

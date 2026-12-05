@@ -269,6 +269,21 @@ describe('copyInstances in the node', () => {
     );
     expect(origin(copied)).toEqual([6, 0, 0]);
   });
+
+  it('keeps a hidden world-space row at minus infinity, not NaN', () => {
+    const hidden = settled([
+      {
+        origin: [-Infinity, -Infinity, -Infinity],
+        columns: [
+          [0, 0, 0],
+          [0, 0, 0],
+          [0, 0, 0],
+        ],
+      },
+    ]);
+    const copied = copyInstances(hidden, request({ emissionTransform: moved }));
+    expect(origin(copied)).toEqual([-Infinity, -Infinity, -Infinity]);
+  });
 });
 
 describe('copyInstances of a trail', () => {

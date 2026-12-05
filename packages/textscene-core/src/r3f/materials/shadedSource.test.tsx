@@ -29,6 +29,7 @@ vi.mock('../spatialShader/spatialSurface', () => ({
   })),
   spatialSurfaceOf: () => translated.surface ?? { refusal: { message: 'stub' } },
   disposeSpatial: () => {},
+  drawnMaterialsOf: ({ material }: { material: unknown }) => [material],
   setParameterValues: () => {},
   withGodotSurface: () => {},
 }));

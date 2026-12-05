@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
-import { projectRoughnessLimiter, projectSceneShading } from '../../parser/projectSettingsParser';
+import {
+  projectDecalFilter,
+  projectRoughnessLimiter,
+  projectSceneShading,
+  projectUsesLightmapBicubicFilter,
+} from '../../parser/projectSettingsParser';
+import { godotTextureFilterState } from '../../resources/textures/godotTextureFilter';
 import { memoisedImport } from '../../resources/memoisedImport';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import type { MaterialAttach } from '../materials/swappedMaterials';
@@ -9,7 +15,13 @@ import { useShaderTextures } from '../shaderTextures/shaderTextures';
 import { useShaderRefusalWarning, useShaderTranslator } from '../shaderTranslator/useShaderTranslator';
 import type { SurfaceShaderSource } from './surfaceShader';
 import { godotSurfaceAttach } from './godotSurfaceAttach';
-import { useInstanceUniformsOrNull } from '../visibilityRange/geometryInstance';
+import {
+  useCaptureSubject,
+  useInstanceLightmap,
+  useInstanceUniformsOrNull,
+} from '../visibilityRange/geometryInstance';
+import { bindCaptureSubject } from '../lightmap/drawnGi';
+import { bindLightmap } from '../lightmap/lightmapProgram';
 import { useMaterialOrder } from '../instanceUniforms/materialOrder';
 
 /** Imported by the first spatial shader only: it holds the shader parser and three's TSL. */
@@ -47,6 +59,12 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     () => ({ isVertexShadingForced, hasSpecularOcclusion }),
     [isVertexShadingForced, hasSpecularOcclusion]
   );
+  const decalsUseMipmaps = godotTextureFilterState(projectDecalFilter(settings)).generateMipmaps;
+  const usesLightmapBicubicFilter = projectUsesLightmapBicubicFilter(settings);
+  const quality = useMemo(
+    () => ({ decalsUseMipmaps, usesLightmapBicubicFilter }),
+    [decalsUseMipmaps, usesLightmapBicubicFilter]
+  );
   const surface = useMemo(
     () =>
       translator &&
@@ -57,8 +75,9 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         roughnessLimiter,
         sceneShading,
         globals: translator.globals,
+        quality,
       }),
-    [translator, gl, shader, roughnessLimiter, sceneShading]
+    [translator, gl, shader, roughnessLimiter, sceneShading, quality]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;
@@ -74,6 +93,23 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     module!.setParameterValues(spatial.parameters, shader.parametersWith(textures, slotStates.byKey));
     invalidate();
   }, [module, spatial, shader, textures, slotStates, invalidate]);
+
+  const lightmap = useInstanceLightmap();
+  useLayoutEffect(() => {
+    if (!spatial) return;
+    const materials = module!.drawnMaterialsOf(spatial);
+    for (const material of materials) bindLightmap(material, lightmap);
+    invalidate();
+    return () => materials.forEach((material) => bindLightmap(material, null));
+  }, [module, spatial, lightmap, invalidate]);
+
+  const captureSubject = useCaptureSubject();
+  useLayoutEffect(() => {
+    if (!spatial) return;
+    const materials = module!.drawnMaterialsOf(spatial);
+    for (const material of materials) bindCaptureSubject(material, captureSubject);
+    return () => materials.forEach((material) => bindCaptureSubject(material, null));
+  }, [module, spatial, captureSubject]);
 
   const instanceUniforms = useInstanceUniformsOrNull();
   const materialOrder = useMaterialOrder();
