@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { CubeTexture, Data3DTexture, DataArrayTexture, DataTexture, type Texture } from 'three';
-import { int } from 'three/tsl';
+import { int, vec2 } from 'three/tsl';
 import { NodeFrame } from 'three/webgpu';
 import type { TextureKind } from '../language/types.js';
 import { recordingRenderer } from './levelUpload.testkit.js';
-import { samplerNodeOf } from './samplerNodes.js';
+import { samplerNodeOf, shaderUvTexture } from './samplerNodes.js';
 import { TextureCopies } from './textureCopies.js';
 
 const TEXTURES: Readonly<Record<TextureKind, () => Texture>> = {
@@ -80,5 +80,11 @@ describe('samplerNodeOf', () => {
     const { copies, renderer } = recordingRenderer();
     samplerNodeOf(kind, copy).update({ renderer } as unknown as NodeFrame);
     expect(copies.map(({ level }) => level)).toEqual([1]);
+  });
+});
+
+describe('shaderUvTexture', () => {
+  it('reads a fixed texture at the UV the shader gives, with no matrix three updates each draw', () => {
+    expect(shaderUvTexture(TEXTURES.flat()).sample(vec2(0.5, 0.5)).updateMatrix).toBe(false);
   });
 });

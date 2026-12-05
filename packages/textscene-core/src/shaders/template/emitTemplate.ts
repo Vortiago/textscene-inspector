@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heldInVariable } from '../language/heldInVariable.js';
 import { comparedTextureOf } from '../language/comparedTextures.js';
 import { placeholderOf } from './placeholderTextures.js';
-import { cubeTexture, Fn, int, texture, texture3D } from 'three/tsl';
+import { cubeTexture, Fn, int, texture3D } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { type BodyEmitter, CalledFunctions } from '../language/emitCall.js';
 import { constantNode } from '../language/emitConstant.js';
@@ -26,7 +26,7 @@ import { withSquareMatrices } from './squareMatrices.js';
 import { StageVaryings } from './stageVaryings.js';
 import { TemplateBuffers, type BuffersApart } from './templateBuffers.js';
 import { TemplateUniforms } from './templateUniforms.js';
-import { samplerNodeOf } from '../uniforms/samplerNodes.js';
+import { samplerNodeOf, shaderUvTexture } from '../uniforms/samplerNodes.js';
 import type { GlobalNode, InterfaceBlockNode, TemplateStageNode } from './templateTree.js';
 import { perObject } from '@textscene/utils/perObject';
 
@@ -353,7 +353,7 @@ function textureValue(
 function textureNode(declared: string, name: string): TextureNode {
   const type = textureTypeOf(declared);
   if (type === 'texture3D') return texture3D(placeholderOf(type)) as TextureNode;
-  if (type === 'texture2DArray') return texture(placeholderOf(type)) as TextureNode;
+  if (type === 'texture2DArray') return shaderUvTexture(placeholderOf(type));
   if (type === 'textureCube')
     return cubeTexture(placeholderOf(type) as THREE.CubeTexture) as unknown as TextureNode;
   // A following node: a bound copy takes its source's new pixels before the first draw of each render.

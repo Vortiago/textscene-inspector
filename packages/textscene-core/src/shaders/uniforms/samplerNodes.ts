@@ -70,3 +70,13 @@ export function samplerNodeOf(kind: TextureKind, value: Texture): TextureNode {
   node.mergeable = false;
   return node;
 }
+
+class ShaderUvTextureNode extends TextureNode {
+  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
+  override updateMatrix = false;
+}
+
+/** A node over a texture the renderer owns, read at the UV the shader gives. */
+export function shaderUvTexture(value: Texture): TextureNode {
+  return nodeObject(new ShaderUvTextureNode(value)) as unknown as TextureNode;
+}
