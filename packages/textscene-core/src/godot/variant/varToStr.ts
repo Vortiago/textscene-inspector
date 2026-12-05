@@ -136,7 +136,7 @@ export function varToStr(value: VariantValue): string {
     case T.BOOL:
       return value.value ? 'true' : 'false';
     case T.INT:
-      return integerLiteral(value.value);
+      return value.exactInteger ?? integerLiteral(value.value);
     case T.FLOAT:
       return value.value === 0 ? '0.0' : floatLiteral(value.value);
     case T.STRING:
@@ -146,7 +146,7 @@ export function varToStr(value: VariantValue): string {
     case T.NODE_PATH:
       return `NodePath("${cEscape(value.value)}")`;
     case T.RID:
-      return value.value === 0 ? 'RID()' : `RID(${value.value})`;
+      return value.value === 0 ? 'RID()' : `RID(${value.exactInteger ?? value.value})`;
     case T.SIGNAL:
       return 'Signal()';
     case T.CALLABLE:
@@ -157,6 +157,8 @@ export function varToStr(value: VariantValue): string {
       return dictionaryText(value);
     case T.ARRAY:
       return arrayText(value);
+    case T.PACKED_INT64_ARRAY:
+      return `PackedInt64Array(${value.value.map((item, i) => value.exactIntegers?.[i] ?? integerLiteral(item)).join(', ')})`;
     case T.PACKED_BYTE_ARRAY:
       return bytesText(value.value);
     case T.PACKED_STRING_ARRAY:
@@ -165,7 +167,7 @@ export function varToStr(value: VariantValue): string {
   const components = (value as { value: readonly number[] }).value;
   const integerName = INTEGER_COMPONENT_NAMES[value.type];
   if (integerName) return `${integerName}(${components.map(integerLiteral).join(', ')})`;
-  const isWhole = value.type === T.PACKED_INT32_ARRAY || value.type === T.PACKED_INT64_ARRAY;
+  const isWhole = value.type === T.PACKED_INT32_ARRAY;
   const name = COMPONENT_NAMES[value.type] ?? PACKED_NAMES[value.type]!;
   return `${name}(${components.map(isWhole ? integerLiteral : realLiteral).join(', ')})`;
 }

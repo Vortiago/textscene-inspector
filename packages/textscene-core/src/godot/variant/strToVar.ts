@@ -14,7 +14,6 @@ import { narrowFloatToInt64, toInt32 } from './intWidth.js';
 import {
   EXPECTED_TAG_OPEN,
   expectedValue,
-  integerToken64,
   Tokens,
   UNTERMINATED_STRING,
   VALUE_STARTS,
@@ -176,6 +175,9 @@ export class ValueReader {
       case 'identifier':
         return this.identified(token.text);
       case 'number':
+        if (token.integer64 !== undefined) {
+          return { type: T.INT, value: token.value, exactInteger: String(token.integer64) };
+        }
         return { type: token.isFloat ? T.FLOAT : T.INT, value: token.value };
       case 'string':
         return { type: T.STRING, value: token.text };
@@ -196,8 +198,13 @@ export class ValueReader {
     const component = COMPONENT_CONSTRUCTORS[id];
     if (component !== undefined) return this.components(component);
     const packed = PACKED_CONSTRUCTORS[id];
-    if (packed)
-      return { type: packed.type, value: this.numbers(packed.store, 'Expected float in constructor') };
+    if (packed) {
+      const exactIntegers: Record<number, string> | undefined = packed.store === 'int64' ? {} : undefined;
+      const value = this.numbers(packed.store, 'Expected float in constructor', exactIntegers);
+      return exactIntegers && Object.keys(exactIntegers).length
+        ? { type: packed.type, value, exactIntegers }
+        : { type: packed.type, value };
+    }
     if (BYTE_ARRAY_NAMES.has(id)) return { type: T.PACKED_BYTE_ARRAY, value: this.bytes() };
     if (STRING_ARRAY_NAMES.has(id)) return { type: T.PACKED_STRING_ARRAY, value: this.strings() };
     switch (id) {
@@ -233,7 +240,7 @@ export class ValueReader {
   }
 
   /** `_parse_construct`: numbers in parentheses, `inf` and `nan` among them. */
-  private numbers(store: Store, message: string): number[] {
+  private numbers(store: Store, message: string, exactIntegers?: Record<number, string>): number[] {
     this.expect('parenOpen', "Expected '(' in constructor");
     const numbers: number[] = [];
     for (let first = true; ; first = false) {
@@ -244,15 +251,22 @@ export class ValueReader {
       }
       const token = this.tokens.next();
       if (first && token.kind === 'parenClose') break;
-      numbers.push(this.number(token, store, message));
+      const number = this.number(token, store, message);
+      if (exactIntegers && !Number.isSafeInteger(number)) {
+        const exact = token.kind === 'number' ? token.integer64 : undefined;
+        exactIntegers[numbers.length] = String(exact ?? BigInt(number));
+      }
+      numbers.push(number);
     }
     return numbers;
   }
 
   private number(token: Token, store: Store, message: string): number {
     if (token.kind === 'number') {
-      if (store === 'int32' && token.integerLiteral !== undefined)
-        return Number(BigInt.asIntN(32, integerToken64(token.integerLiteral)));
+      if (token.integer64 !== undefined) {
+        if (store === 'int32') return Number(BigInt.asIntN(32, token.integer64));
+        if (store === 'uint8') return Number(BigInt.asUintN(8, token.integer64));
+      }
       return stored(token.value, token.isFloat, store);
     }
     const named = token.kind === 'identifier' ? namedNumber(token.text) : undefined;
@@ -313,7 +327,10 @@ export class ValueReader {
     if (token.kind === 'parenClose') return { type: T.RID, value: 0 };
     if (token.kind !== 'number') throw new ParseError("Expected number as argument or ')'");
     this.expect('parenClose', "Expected ')'");
-    return { type: T.RID, value: Math.trunc(token.value) };
+    const value = Math.trunc(token.value);
+    if (Number.isSafeInteger(value) || !Number.isFinite(value)) return { type: T.RID, value };
+    const id = BigInt.asIntN(64, token.integer64 ?? BigInt(value));
+    return { type: T.RID, value: Number(id), exactInteger: String(id) };
   }
 
   /** `Object(Class, "property": value, …)` (`variant_parser.cpp:1005-1094`). */

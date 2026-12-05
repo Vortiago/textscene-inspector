@@ -67,10 +67,11 @@ export interface ResourceReference {
 export type VariantValue =
   | { readonly type: typeof T.NIL }
   | { readonly type: typeof T.BOOL; readonly value: boolean }
-  | { readonly type: typeof T.INT | typeof T.FLOAT; readonly value: number }
+  | { readonly type: typeof T.INT; readonly value: number; readonly exactInteger?: string }
+  | { readonly type: typeof T.FLOAT; readonly value: number }
   | { readonly type: typeof T.STRING | typeof T.STRING_NAME | typeof T.NODE_PATH; readonly value: string }
   | { readonly type: ComponentType; readonly value: readonly number[] }
-  | { readonly type: typeof T.RID; readonly value: number }
+  | { readonly type: typeof T.RID; readonly value: number; readonly exactInteger?: string }
   | { readonly type: typeof T.CALLABLE | typeof T.SIGNAL }
   | {
       readonly type: typeof T.OBJECT;
@@ -90,7 +91,11 @@ export type VariantValue =
       readonly keyType?: ContainerType;
       readonly valueType?: ContainerType;
     }
-  | { readonly type: PackedNumberType; readonly value: readonly number[] }
+  | {
+      readonly type: PackedNumberType;
+      readonly value: readonly number[];
+      readonly exactIntegers?: Readonly<Record<number, string>>;
+    }
   | { readonly type: typeof T.PACKED_STRING_ARRAY; readonly value: readonly string[] };
 
 export const NIL_VALUE: VariantValue = Object.freeze({ type: T.NIL });
@@ -119,7 +124,9 @@ export function packedElements(value: VariantValue): VariantValue[] {
   const elements: VariantValue[] = [];
   for (let i = 0; i + stride <= numbers.length; i += stride) {
     const slice = numbers.slice(i, i + stride);
-    elements.push((stride === 1 ? { type, value: slice[0] } : { type, value: slice }) as VariantValue);
+    const exactInteger = 'exactIntegers' in value ? value.exactIntegers?.[i] : undefined;
+    if (type === T.INT && exactInteger) elements.push({ type, value: slice[0]!, exactInteger });
+    else elements.push((stride === 1 ? { type, value: slice[0] } : { type, value: slice }) as VariantValue);
   }
   return elements;
 }

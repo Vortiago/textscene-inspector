@@ -6,7 +6,7 @@ export type Token =
   | { kind: 'colon' | 'comma' | 'period' | 'equal' | 'eof' }
   | { kind: 'identifier'; text: string }
   | { kind: 'string' | 'stringName'; text: string }
-  | { kind: 'number'; value: number; isFloat: boolean; integerLiteral?: string }
+  | { kind: 'number'; value: number; isFloat: boolean; integer64?: bigint }
   | { kind: 'color'; value: readonly number[] }
   | { kind: 'error'; message: string };
 
@@ -390,9 +390,10 @@ export class Tokens {
     }
     this.unread(c);
     if (isFloat) return { kind: 'number', value: Number.parseFloat(text), isFloat: true };
-    const value = Number(integerToken64(text));
+    const integer64 = integerToken64(text);
+    const value = Number(integer64);
     if (Number.isSafeInteger(value)) return { kind: 'number', value, isFloat: false };
-    return { kind: 'number', value, isFloat: false, integerLiteral: text };
+    return { kind: 'number', value, isFloat: false, integer64 };
   }
 
   // `saved` holds no NUL (variant_parser.cpp:166), so a NUL that ends a word or a number is dropped.

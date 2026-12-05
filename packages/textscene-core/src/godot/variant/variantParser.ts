@@ -229,9 +229,18 @@ function hasAssignedElements(value: VariantValue): boolean {
 function dictionaryAssignmentKey(key: VariantValue): string | VariantValue {
   if (key.type === VARIANT_TYPE.STRING || key.type === VARIANT_TYPE.STRING_NAME) return `text:${key.value}`;
   if (key.type === VARIANT_TYPE.OBJECT) return key.resource ? `resource:${key.resource.path}` : key;
-  return JSON.stringify(key, (_name, value: unknown) =>
-    typeof value === 'number' && !Number.isFinite(value) ? String(value) : value
-  );
+  let hasConstructedObject = false;
+  const serialized = JSON.stringify(key, (_name, value: unknown) => {
+    if (value && typeof value === 'object' && 'type' in value && value.type === VARIANT_TYPE.OBJECT) {
+      const object = value as Extract<VariantValue, { type: typeof VARIANT_TYPE.OBJECT }>;
+      if (object.resource) return { type: object.type, path: object.resource.path };
+      hasConstructedObject = true;
+      return null;
+    }
+    return typeof value === 'number' && !Number.isFinite(value) ? String(value) : value;
+  });
+  // Each Object() constructs a distinct instance, including inside an array or dictionary key.
+  return hasConstructedObject ? key : serialized;
 }
 
 /** @canonical The Vector2i argument a file's Variant passes to a setter (variant.cpp:1769-1785). */

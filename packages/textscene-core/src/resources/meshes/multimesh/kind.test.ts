@@ -81,24 +81,36 @@ ${writes.join('\n')}`);
     'Array[float]([1, "x"])',
     'Array[SphereMesh]([SubResource("box")])',
     'Dictionary[String, int]({"key": "x"})',
+    'Dictionary[int, int]({9007199254740992: Vector2(1, 2), 9007199254740993: 1})',
+    'Dictionary[Variant, int]({PackedInt64Array(9007199254740992): Vector2(1, 2), PackedInt64Array(9007199254740993): 1})',
+    'Dictionary[Variant, int]({PackedByteArray(9007199254740992): Vector2(1, 2), PackedByteArray(9007199254740993): 1})',
+    'Dictionary[Variant, int]({RID(9007199254740992): Vector2(1, 2), RID(9007199254740993): 1})',
+    'Dictionary[Variant, int]({[Object(Resource,)]: Vector2(1, 2), [Object(Resource,)]: 1})',
+    'Dictionary[Variant, int]({{"child": Object(Resource,)}: Vector2(1, 2), {"child": Object(Resource,)}: 1})',
+    'Dictionary[Variant, int]({[9007199254740992]: Vector2(1, 2), [9007199254740993]: 1})',
   ])('keeps the buffer when the typed color flag %s loads empty', (value) => {
     const read = readWrites([finite], `transform_format = 1\nuse_colors = ${value}`);
     expect(read.value?.drawn.usesColors).toBe(false);
     expect(read.value?.drawn.buffer).toEqual(transform);
   });
 
-  it.each(['Array[float]([1])', 'Array[Variant]([1])', 'Dictionary[String, int]({"key": "x", &"key": 1})'])(
-    'keeps the color layout when the typed flag %s loads with a valid element',
-    (value) => {
-      const buffer = new Float32Array([...transform, 0.5, 0.25, 0.125, 1]);
-      const read = readWrites(
-        [`buffer = PackedFloat32Array(${buffer.join(', ')})`],
-        `transform_format = 1\nuse_colors = ${value}`
-      );
-      expect(read.value?.drawn.usesColors).toBe(true);
-      expect(read.value?.drawn.buffer).toEqual(buffer);
-    }
-  );
+  it.each([
+    'Array[float]([1])',
+    'Array[Variant]([1])',
+    'Dictionary[String, int]({"key": "x", &"key": 1})',
+    'Dictionary[int, int]({9007199254740993: Vector2(1, 2), 09007199254740993: 1})',
+    'Dictionary[Variant, int]({PackedInt64Array(9007199254740993): Vector2(1, 2), PackedInt64Array(9007199254740993): 1})',
+    'Dictionary[Variant, int]({[SubResource("box")]: Vector2(1, 2), [SubResource("box")]: 1})',
+    'Dictionary[Variant, int]({[1, 2]: Vector2(1, 2), [1, 2]: 1})',
+  ])('keeps the color layout when the typed flag %s loads with a valid element', (value) => {
+    const buffer = new Float32Array([...transform, 0.5, 0.25, 0.125, 1]);
+    const read = readWrites(
+      [`buffer = PackedFloat32Array(${buffer.join(', ')})`],
+      `transform_format = 1\nuse_colors = ${value}`
+    );
+    expect(read.value?.drawn.usesColors).toBe(true);
+    expect(read.value?.drawn.buffer).toEqual(buffer);
+  });
 
   it.each([
     ['Array[SubResource("s")]([1])', false],
