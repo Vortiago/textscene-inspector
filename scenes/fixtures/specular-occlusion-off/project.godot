@@ -1,0 +1,14 @@
+; A res:// root of its own: specular occlusion is a PROJECT setting, which no .tscn can carry. Kept in
+; a subdirectory, so it applies to no other fixture.
+
+config_version=5
+
+[application]
+
+config/name="Specular occlusion off"
+run/main_scene="res://unit-specular-occlusion-off.tscn"
+config/features=PackedStringArray("4.6")
+
+[rendering]
+
+reflections/specular_occlusion/enabled=false

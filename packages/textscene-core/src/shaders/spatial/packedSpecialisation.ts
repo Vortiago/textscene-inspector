@@ -16,15 +16,44 @@ const SHADOW_QUALITY =
 
 const PACKED_0 = 'pso_sc_packed_0';
 
+/** A pass flag in Godot, not a constant (`render_forward_clustered.cpp:436`). */
+export const COLOR_PASS_LIGHTMAP = 'color_pass_lightmap';
+
+/** As `_update_shader_quality_settings` folds them in (`render_forward_clustered.cpp:4968-4987`). */
+export interface ShaderQuality {
+  /** A `rendering/textures/decals/filter` with mipmaps. */
+  readonly decalsUseMipmaps: boolean;
+  /** `rendering/lightmapping/lightmap_gi/use_bicubic_filter`. */
+  readonly usesLightmapBicubicFilter: boolean;
+}
+
+/** Godot's project defaults: linear mipmapped decals, bicubic lightmaps. */
+const GODOT_SHADER_QUALITY: ShaderQuality = {
+  decalsUseMipmaps: true,
+  usesLightmapBicubicFilter: true,
+};
+
+const qualityBits = ({ decalsUseMipmaps, usesLightmapBicubicFilter }: ShaderQuality) =>
+  SHADOW_QUALITY |
+  (decalsUseMipmaps ? PackedSpecialisationBit.DECAL_USE_MIPMAPS : 0) |
+  (usesLightmapBicubicFilter ? PackedSpecialisationBit.USE_LIGHTMAP_BICUBIC_FILTER : 0);
+
 /** The values a transpiled material starts at, before a frame writes the fog bit. */
 export const PACKED_SPECIALISATION_DEFAULTS: ReadonlyMap<string, number> = new Map([
-  [PACKED_0, SHADOW_QUALITY],
+  [PACKED_0, qualityBits(GODOT_SHADER_QUALITY) >>> 0],
 ]);
 
 /** What the packed constants read from a render. */
-export interface SpecialisedRender extends Pick<SpatialFrame, 'fog' | 'directionalLights' | 'sky'> {
+export interface SpecialisedRender extends Pick<
+  SpatialFrame,
+  'fog' | 'directionalLights' | 'sky' | 'screenSpaceEffects'
+> {
   /** Whether a directional light of the render draws a soft shadow (`light_storage.cpp:680-686`). */
   readonly drawsDirectionalSoftShadows: boolean;
+  /** The project's shader quality, Godot's defaults when left out. */
+  readonly quality?: ShaderQuality;
+  /** Only an opaque draw reads a lightmap (`render_forward_clustered.cpp:985`). */
+  readonly usesLightmap?: boolean;
 }
 
 /** The first packed specialisation constant: one program for each value. */
@@ -32,10 +61,15 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: PACKED_0,
     godot: 'render_forward_clustered.cpp:428, 2084, 4980-4983',
-    value: ({ fog, drawsDirectionalSoftShadows }) =>
-      (SHADOW_QUALITY |
+    value: ({ fog, drawsDirectionalSoftShadows, quality = GODOT_SHADER_QUALITY }) =>
+      (qualityBits(quality) |
         (drawsDirectionalSoftShadows ? PackedSpecialisationBit.USE_DIRECTIONAL_SOFT_SHADOWS : 0) |
         (fog?.mode === FogMode.DEPTH ? PackedSpecialisationBit.USE_DEPTH_FOG : 0)) >>>
       0,
+  },
+  {
+    uniform: COLOR_PASS_LIGHTMAP,
+    godot: 'render_forward_clustered.cpp:435-436',
+    value: ({ usesLightmap = false }) => usesLightmap,
   },
 ];

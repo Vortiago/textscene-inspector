@@ -30,7 +30,8 @@ import type { ScopedReference } from '../../resources/reading';
 import { useSceneResources } from '../SceneResourcesContext';
 import type { DrawnInstance } from '../surfaceDrawHooks';
 import { instanceLightmap, NO_INSTANCE_LIGHTMAP, type InstanceLightmap } from '../lightmap/instanceLightmap';
-import type { LightmapAssignment } from '../lightmap/sceneLightmaps';
+import { lightmapsOf, type LightmapAssignment } from '../lightmap/sceneLightmaps';
+import type { CaptureSubject } from '../lightmap/lightmapCaptures';
 import { registerVisibilityInstance } from './visibilityScene';
 import { useVisibilityParent } from './VisibilityParentContext';
 import { UNPLACED, type InstancePlacement } from './placements';
@@ -95,6 +96,11 @@ export function withGeometryInstance(Drawer: NodeComponent): NodeComponent {
       instance.hasBase = hasGeometryBase(node.type, node.rawProperties, parentType);
     });
     useLayoutEffect(() => registerVisibilityInstance(scene, instance), [scene, instance]);
+    const invalidate = useThree((state) => state.invalidate);
+    useLayoutEffect(
+      () => (properties.usesDynamicGi ? lightmapsOf(scene).captures.add(instance, invalidate) : undefined),
+      [scene, instance, properties.usesDynamicGi, invalidate]
+    );
 
     const shadow = useMemo(
       () => rangedShadowCastingEffects(properties.castShadow, instance),
@@ -186,6 +192,11 @@ export function useInstanceDraw(): InstanceDraw {
 export function useInstanceLightmap(): LightmapAssignment | null {
   const lightmap = useContext(GeometryInstanceContext)?.lightmap ?? NO_INSTANCE_LIGHTMAP;
   return useSyncExternalStore(lightmap.subscribe, lightmap.read);
+}
+
+/** The enclosing GeometryInstance3D, whose lightmap capture a surface reads. Null under no instance. */
+export function useCaptureSubject(): CaptureSubject | null {
+  return useContext(GeometryInstanceContext)?.instance ?? null;
 }
 
 /** What a drawer under no GeometryInstance3D owns of its draws: it holds no instance material. */

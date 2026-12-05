@@ -9,6 +9,7 @@ import type { VisibilityRange } from '../../../godot/rendering/visibilityRange';
 import { heldResource } from '../../../godot/scene/resourceLiteral';
 import { instanceShaderParameters, LEGACY_3D_PREFIX } from '../../../godot/scene/instanceShaderParameters';
 import { parseVisualInstance3D } from '../visualinstance3d/parser';
+import { GiMode } from '../../../godot/scene/geometryInstance';
 import { GEOMETRY_INSTANCE_DEFAULTS, type GeometryInstance3DProperties } from './types';
 
 export function parseGeometryInstance3D(
@@ -24,6 +25,8 @@ export function parseGeometryInstance3D(
     materialOverride: heldResource(properties.material_override),
     materialOverlay: heldResource(properties.material_overlay),
     instanceShaderParameters: instanceShaderParameters(properties, LEGACY_3D_PREFIX),
+    // `set_gi_mode` sets the flag for the three modes only (`visual_instance_3d.cpp:472-489`).
+    usesDynamicGi: parseOptionalInt(properties.gi_mode) === GiMode.DYNAMIC,
   };
 }
 

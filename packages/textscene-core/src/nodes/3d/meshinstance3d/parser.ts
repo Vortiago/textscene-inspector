@@ -50,7 +50,6 @@ export function parseMeshInstance3D(
     meshInstance3DProps.mesh = properties.mesh;
   }
 
-  assignIfDefined(meshInstance3DProps, 'giMode', parseOptionalInt(properties.gi_mode));
   assignIfDefined(meshInstance3DProps, 'giLightmapScale', parseOptionalInt(properties.gi_lightmap_scale));
 
   if (properties.skeleton) {

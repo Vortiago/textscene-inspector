@@ -133,8 +133,14 @@ export function textureCall(name: string, row: InstructionRow, operands: readonl
   const [sampler, ...rest] = operands;
   const read = readerOf(name, row, rest);
   if (!(sampler instanceof SamplerChoice)) return read(sampler as TextureNode);
-  // Each element's call, picked by the index: GLSL ES 3.0 indexes a sampler array by a constant only.
-  const { elements, index } = sampler;
+  const runs = runsOf(sampler.elements);
+  return runs.length === sampler.elements.length
+    ? eachElementPicked(sampler, read)
+    : eachRunPicked(runs, sampler.index, read);
+}
+
+// Each element's call, picked by the index: GLSL ES 3.0 indexes a sampler array by a constant only.
+function eachElementPicked({ elements, index }: SamplerChoice, read: (texture: TextureNode) => Node): Node {
   const calls = elements.map(read);
   return calls
     .slice(0, -1)
@@ -146,6 +152,38 @@ export function textureCall(name: string, row: InstructionRow, operands: readonl
           picked as never
         ) as unknown as Node,
       calls.at(-1)!
+    );
+}
+
+/** The elements one node holds in a row, and the index past the last of them. */
+interface ElementRun {
+  readonly node: TextureNode;
+  readonly end: number;
+}
+
+function runsOf(elements: readonly TextureNode[]): ElementRun[] {
+  const runs: ElementRun[] = [];
+  elements.forEach((node, index) => {
+    if (runs.at(-1)?.node === node) runs[runs.length - 1] = { node, end: index + 1 };
+    else runs.push({ node, end: index + 1 });
+  });
+  return runs;
+}
+
+/** One call for each run of elements bound to one node, picked by the range that holds the index. */
+function eachRunPicked(runs: readonly ElementRun[], index: Node, read: (texture: TextureNode) => Node): Node {
+  // A template indexes by a uint, which GLSL compares with no int.
+  const position = TSL.int(index as never);
+  return runs
+    .slice(0, -1)
+    .reduceRight<Node>(
+      (picked, run) =>
+        TSL.select(
+          TSL.lessThan(position, TSL.int(run.end)),
+          read(run.node) as never,
+          picked as never
+        ) as unknown as Node,
+      read(runs.at(-1)!.node)
     );
 }
 

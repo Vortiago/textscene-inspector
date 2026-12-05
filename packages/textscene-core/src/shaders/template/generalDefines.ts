@@ -1,3 +1,6 @@
+import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
+import { godotTemplateOf } from './loweredTemplates.js';
+
 const defines = (...entries: readonly string[]) => entries.map((entry) => `\n#define ${entry}\n`).join('');
 
 /** `renderer_scene_render.h:48`, and `sky.cpp:707` with `rasterizer_scene_gles3.cpp:4426`. */
@@ -16,18 +19,43 @@ const SH_SIZE = 16;
 const MAX_RENDERABLE_LIGHTS = 32;
 const MAX_LIGHTS_PER_OBJECT = 8;
 
+/** The project settings a scene template builds with, as Godot adds them to its general defines. */
+const sceneShadingEntries = ({ isVertexShadingForced, hasSpecularOcclusion }: SceneShading) => [
+  ...(isVertexShadingForced ? ['USE_VERTEX_LIGHTING'] : []),
+  ...(hasSpecularOcclusion ? [] : ['SPECULAR_OCCLUSION_DISABLED']),
+];
+
 /** The forward renderers' lightmaps and material set (`render_forward_clustered.h:66-72`). */
-const forwardDefines = (...extra: readonly string[]) =>
+const forwardDefines = (shading: SceneShading, ...extra: readonly string[]) =>
   defines(
     `MAX_ROUGHNESS_LOD ${MAX_ROUGHNESS_LOD}`,
     ...extra,
     `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${MAX_DIRECTIONAL_LIGHTS}`,
+    ...sceneShadingEntries(shading),
     'MAX_LIGHTMAP_TEXTURES 8',
     'MAX_LIGHTMAPS 8',
     'MATERIAL_UNIFORM_SET 3'
   );
 
-export const GENERAL_DEFINES: Readonly<Record<string, string>> = {
+/** The scene templates, whose general defines carry the project's shading settings. */
+const SCENE_DEFINES: Readonly<Record<string, (shading: SceneShading) => string>> = {
+  // render_forward_clustered.cpp:4998-5030, render_forward_mobile.cpp:3434-3466 and sky.cpp:698.
+  'forward_clustered/scene_forward_clustered.glsl': (shading) =>
+    forwardDefines(shading, 'USE_RADIANCE_OCTMAP_ARRAY', `SDFGI_OCT_SIZE ${OCT_SIZE}`),
+  'forward_mobile/scene_forward_mobile.glsl': (shading) => forwardDefines(shading),
+  // rasterizer_scene_gles3.cpp:4440-4450.
+  'gles3/scene.glsl': (shading) =>
+    '#define MAX_GLOBAL_SHADER_UNIFORMS 256\n' +
+    defines(
+      `MAX_LIGHT_DATA_STRUCTS ${MAX_RENDERABLE_LIGHTS}`,
+      `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${MAX_DIRECTIONAL_LIGHTS}`,
+      `MAX_FORWARD_LIGHTS ${MAX_LIGHTS_PER_OBJECT}u`,
+      `MAX_ROUGHNESS_LOD ${MAX_ROUGHNESS_LOD}`,
+      ...sceneShadingEntries(shading)
+    ),
+};
+
+const CLASS_DEFINES: Readonly<Record<string, string>> = {
   // sky.cpp:714-715, sky.h:58.
   'environment/sky.glsl': defines(
     `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${SKY_DIRECTIONAL_LIGHTS}`,
@@ -39,12 +67,6 @@ export const GENERAL_DEFINES: Readonly<Record<string, string>> = {
     `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${MAX_DIRECTIONAL_LIGHTS}`,
     `MAX_SKY_LOD ${MAX_ROUGHNESS_LOD}`
   ),
-  // render_forward_clustered.cpp:4998-5030, render_forward_mobile.cpp:3434-3466 and sky.cpp:698.
-  'forward_clustered/scene_forward_clustered.glsl': forwardDefines(
-    'USE_RADIANCE_OCTMAP_ARRAY',
-    `SDFGI_OCT_SIZE ${OCT_SIZE}`
-  ),
-  'forward_mobile/scene_forward_mobile.glsl': forwardDefines(),
   // gi.cpp:3445, 3502, 3512, 3526-3527, 3573, 3630 and 3639, gi.h:218.
   'environment/voxel_gi.glsl': defines('MAX_LIGHTS 32'),
   'environment/voxel_gi_debug.glsl': defines('MAX_LIGHTS 32'),
@@ -63,17 +85,14 @@ export const GENERAL_DEFINES: Readonly<Record<string, string>> = {
   'effects/octmap_downsampler.glsl': defines('OCTMAP_FORMAT rgba16f'),
   'effects/octmap_filter.glsl': defines('OCTMAP_FORMAT rgba16f'),
   'effects/octmap_roughness.glsl': defines('OCTMAP_FORMAT rgba16f'),
-  // rasterizer_scene_gles3.cpp:4440-4450, at the default project settings.
-  'gles3/scene.glsl':
-    '#define MAX_GLOBAL_SHADER_UNIFORMS 256\n' +
-    defines(
-      `MAX_LIGHT_DATA_STRUCTS ${MAX_RENDERABLE_LIGHTS}`,
-      `MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${MAX_DIRECTIONAL_LIGHTS}`,
-      `MAX_FORWARD_LIGHTS ${MAX_LIGHTS_PER_OBJECT}u`,
-      `MAX_ROUGHNESS_LOD ${MAX_ROUGHNESS_LOD}`
-    ),
   // rasterizer_scene_gles3.cpp:4507-4510.
   'gles3/sky.glsl':
     '#define MAX_GLOBAL_SHADER_UNIFORMS 256\n' +
     defines(`MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS ${SKY_DIRECTIONAL_LIGHTS}`),
 };
+
+/** The general defines `file`'s shader class builds with, `initialize`'s `p_general_defines`. */
+export function generalDefinesOf(file: string, sceneShading = GODOT_SCENE_SHADING): string {
+  const godotFile = godotTemplateOf(file);
+  return SCENE_DEFINES[godotFile]?.(sceneShading) ?? CLASS_DEFINES[godotFile] ?? '';
+}

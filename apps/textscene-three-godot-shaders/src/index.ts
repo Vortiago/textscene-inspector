@@ -160,4 +160,6 @@ export type {
 export type { Variant } from '@textscene/core/godot';
 // A scene's roughness limiter is the project's setting of that name.
 export type { RoughnessLimiter } from '@textscene/core/godot';
+// A spatial shader's scene shading is the project's two settings it builds with.
+export type { SceneShading } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';

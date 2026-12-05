@@ -115,6 +115,10 @@ _Avoid_: the bare name for the **Screen-space roughness limiter**.
 The shader step that raises a pixel's roughness by how far its normal differs from the normal of its pixel pair.
 Godot takes a fine derivative. WebGL 2 has none, so a pixel with a normal map reads the map one texel along its pair.
 
+**Scene shading** (`SceneShading`, `godot/rendering/sceneShading.ts`):
+The two project settings a renderer builds every scene shader with. `force_vertex_shading` lights each surface at its vertices, as `render_mode vertex_lighting` does. Specular occlusion `enabled` off acts as `specular_occlusion_disabled` on each surface.
+_Avoid_: "shading mode", which is one BaseMaterial3D's property.
+
 **Texture view** (`resources/textures/textureView.ts`):
 The texture a consumer samples: a shared source with the sampler state the consumer states laid over it.
 It is the source itself when the source already samples that way, and one clone that the consumer owns when it does not.
@@ -1050,6 +1054,18 @@ _Avoid_: "decal projection", which names the baked mesh the term replaced.
 The one float texture that holds the rows of a scene's Reflection probes and Decals: the probes' first, the decals' after them. Each row is one probe or decal, as the shader fetches it.
 Both share it because a fragment shader has 16 texture units.
 _Avoid_: "probe rows" and "decal rows", which name one band of it.
+
+**Frame rows** (`shaders/template/frameRows.ts`):
+The one `RGBA32UI` texture that holds Godot's element buffers for a render, which every translated spatial program of the frame reads: the element cluster, the lights, the probes, the decals, the lightmaps and the lightmap captures (ADR-0108).
+_Avoid_: "Scene rows", which is the float texture of the previewer's own 3D programs.
+
+**Element cluster** (`shaders/spatial/cluster/cluster.ts`):
+Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches it and the element range of each of 32 depth slices. The CPU builds it from each decal and probe box (ADR-0108).
+_Avoid_: "Cluster", which is a run of text characters.
+
+**Lightmap capture** (`r3f/lightmap/lightmapCaptures.ts`):
+The spherical harmonics a dynamic GeometryInstance3D takes from a LightmapGI's probes at its centre, blended towards each frame's target at `probe_capture_update_speed`.
+_Avoid_: "light probe", which is a ReflectionProbe or a LightmapProbe node.
 
 **Decal atlas** (`nodes/3d/decal/decalAtlas.ts`, `decalAtlasLayout.ts`, `decalAtlasLevels.ts`):
 The one texture that holds the albedo, normal, ORM and emission textures of every Decal, each in a cell with a border of transparent texels, as Godot builds it. Its five levels each halve the whole level above.

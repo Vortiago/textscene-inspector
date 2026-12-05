@@ -238,6 +238,11 @@ export function basisFromColumns(x: Vector3, y: Vector3, z: Vector3): BasisCompo
   return [x.x, y.x, z.x, x.y, y.y, z.y, x.z, y.z, z.z];
 }
 
+/** The basis of a column-major 4x4 matrix, such as three's `Matrix4`, in a `Transform3D` literal's order. */
+export function basisOfMatrix4({ elements: e }: { readonly elements: ArrayLike<number> }): BasisComponents {
+  return [e[0]!, e[4]!, e[8]!, e[1]!, e[5]!, e[9]!, e[2]!, e[6]!, e[10]!];
+}
+
 /** The basis whose row-major component `i` is `component(i)`. */
 export function basisFrom(component: (i: number) => number): BasisComponents {
   return [

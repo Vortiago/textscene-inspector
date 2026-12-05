@@ -74,6 +74,8 @@ export function copyInstances(settled: SettledGpuParticles, request: InstanceCop
       const row = particle * sections + section;
       const at = (slot * sections + section) * PARTICLE_FLOATS;
       copied.set(settled.buffer.subarray(row * PARTICLE_FLOATS, (row + 1) * PARTICLE_FLOATS), at);
+      // Godot hides a row after every turn and move (`particles_copy.glsl:213`): 0 * -inf would be NaN.
+      if (isHiddenRow(copied, at)) continue;
       const velocity = velocityAt(settled.velocity, row);
       if (trail) shiftBack(copied, at, velocity, section, trail);
       if (turns)
@@ -89,6 +91,11 @@ export function copyInstances(settled: SettledGpuParticles, request: InstanceCop
 const ORIGIN_COLUMN = 3;
 /** The three rows of a 3×4 transform. */
 const ROW_FLOATS = 12;
+
+/** A row the pose wrote at minus infinity, for a section that is neither active nor trailed. */
+function isHiddenRow(rows: Float32Array, at: number): boolean {
+  return rows[at + ORIGIN_COLUMN] === -Infinity;
+}
 
 /**
  * The half-step of a section: its origin goes back by `velocity * fract((k / S) * H) * (1 / fps)`,

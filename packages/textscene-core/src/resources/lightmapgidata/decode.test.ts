@@ -129,6 +129,21 @@ describe('decodeLightmapGIData on text', () => {
     expect(decodeText('uses_spherical_harmonics = true').usesSphericalHarmonics).toBe(true);
   });
 
+  it('reads the capture probes and the interior flag the dynamic instances tap', () => {
+    const data = decodeText(
+      probeData('[Vector3(0, 0, 0)]', 1).replace('"interior": false', '"interior": true')
+    );
+
+    expect(data.captureProbes?.points).toEqual(new Float32Array([0, 0, 0]));
+    expect(data.interior).toBe(true);
+  });
+
+  it('reads an exterior with no probes from data with no probe data', () => {
+    const data = decodeText('');
+
+    expect([data.captureProbes, data.interior]).toEqual([null, false]);
+  });
+
   it('reads no capture bounds from data with no probe data, as LightmapGIData starts with none', () => {
     expect(decodeText('').bounds).toEqual(EMPTY_AABB);
   });

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
+import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
 import { decideStoredDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
   generatedUnDrawnMessage,
@@ -46,6 +47,13 @@ import { unboundDirectionalShadowColour } from '../../shaders/spatial/directiona
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
+import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
+import { NO_GI } from '../../shaders/spatial/lightmaps.js';
+import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
+import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
+import { sceneShownDecals } from '../decal/useSceneDecals.js';
+import { drawnGiOf } from '../lightmap/drawnGi.js';
+import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
 export { setParameterValues } from '../../shaders/uniforms/materialParameters.js';
 export { surfaceShaderOf } from './surfaceShader.js';
@@ -61,18 +69,20 @@ export type SpatialSurface =
 /** The options of a transpile, and the project settings each draw's scene reads. */
 export interface SurfaceOptions extends SpatialOptions {
   readonly roughnessLimiter: RoughnessLimiter;
+  readonly quality: ShaderQuality;
 }
 
 /** The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera. */
 export function spatialSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
-  { roughnessLimiter, ...options }: SurfaceOptions
+  { roughnessLimiter, quality, ...options }: SurfaceOptions
 ): SpatialSurface {
   const compile = compileSpatial(shader.code, {
     ...options,
     file: shader.file,
     instanceLayers: visualLayersOf,
+    instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });
   if (!('spatial' in compile)) return { refusal: refusalOf(shader, compile) };
@@ -83,23 +93,32 @@ export function spatialSurfaceOf(
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
   // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
   let drawsSoftShadows = false;
+  let usesLightmap = false;
+  let screenSpaceEffects: ScreenSpaceEffects | undefined;
   const specialise = () =>
     specialiseSpatial(spatial, {
       fog: renderedEnvironmentFog(),
       drawsDirectionalSoftShadows: drawsSoftShadows,
       directionalLights: renderedSuns(),
       sky: sceneSkyLight(),
+      quality,
+      usesLightmap,
+      screenSpaceEffects,
     });
   spatial.material.onBeforeProgram = specialise;
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
   try {
     beforeEachDraw(spatial, (drawn) => {
       prepareDrawnSurface(drawn.object);
-      const scene = sceneOf(gl, drawn, roughnessLimiter);
+      const isSurfaceDraw = drawn.material === spatial.material;
+      const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
+      const scene = { ...sceneOf(gl, drawn, roughnessLimiter), drawsColour };
       writeSpatialBindings(spatial, scene);
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
-      if (drawn.material !== spatial.material) return;
+      if (!isSurfaceDraw) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
+      usesLightmap = scene.drawsLightmap === true;
+      ({ screenSpaceEffects } = scene);
       specialise();
       followWithAddedPasses(drawn.object, spatial);
     });
@@ -126,6 +145,11 @@ function prepareDrawnSurface(object: THREE.Object3D): void {
 
 export { disposeSpatial };
 
+/** The material and its next pass: each takes the instance's GI (render_forward_clustered.cpp:983-1019). */
+export function drawnMaterialsOf({ material, addedPassMaterial }: TranspiledSpatial): THREE.Material[] {
+  return addedPassMaterial ? [material, addedPassMaterial] : [material];
+}
+
 /** Scratch for the clear colour, ambient light and target size of one draw, overwritten by the next. */
 const clearColor = new THREE.Color();
 const ambientLight = new THREE.Color();
@@ -134,14 +158,16 @@ const targetSize = new THREE.Vector2();
 /** What the colour pass reads from the frame `gl` draws for `drawn`. */
 function sceneOf(
   gl: THREE.WebGLRenderer,
-  { camera, scene, renderId }: SpatialDraw,
+  { camera, scene, renderId, material }: SpatialDraw,
   roughnessLimiter: RoughnessLimiter
-): SpatialScene {
+): Omit<SpatialScene, 'drawsColour'> {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
   const directionalLights = sceneSuns(scene);
   const backBuffers = sceneBackBuffers(scene);
+  const drawnGi = drawnGiOf(scene, material);
+  const lightmaps = lightmapsOf(scene);
   return {
     camera: camera as SpatialScene['camera'],
     width,
@@ -162,6 +188,13 @@ function sceneOf(
     }),
     roughnessLimiter,
     ...(backBuffers && { backBuffers }),
+    reflectionProbes: sceneReflectionProbes(scene),
+    decals: sceneShownDecals(scene),
+    screenSpaceEffects: shownScreenSpaceEffects(),
+    lightmaps: lightmaps.shown,
+    lightmapCaptures: lightmaps.captures.words,
+    drawsLightmap: drawnGi !== null,
+    ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
   };
 }
 

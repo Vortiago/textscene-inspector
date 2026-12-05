@@ -3,7 +3,7 @@
 import { enumNamesByValue } from '../classdb/enumNames.js';
 
 /** `GeometryInstance3D::GIMode` (`scene/3d/visual_instance_3d.h:101-105`). */
-const GiMode = {
+export const GiMode = {
   DISABLED: 0,
   STATIC: 1,
   DYNAMIC: 2,

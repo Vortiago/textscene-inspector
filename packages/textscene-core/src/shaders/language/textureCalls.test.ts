@@ -220,6 +220,15 @@ describe('builtInCall of a texture function', () => {
     expect(glsl.match(/texture\( nodeUniform/g)).toHaveLength(2);
   });
 
+  it('reads each run of elements bound to one node once, picked by the index range', () => {
+    const [low, high] = [flat(), flat()] as unknown as TextureNode[];
+    const elements = [low!, low!, low!, high!, high!];
+    const choice = new SamplerChoice(elements, int(1).toVar() as unknown as Node) as unknown as Node;
+    const glsl = glslOf('texture(sampler2D,vec2)', [choice, uv()]);
+    expect(glsl.match(/texture\( nodeUniform/g)).toHaveLength(2);
+    expect(glsl).toMatch(/< 3/);
+  });
+
   it('compares the third lane with the depth for a shadow sampler', () => {
     const glsl = glslOf('texture(sampler2DShadow,vec3)', [depth(), vec3(0.25, 0.75, 0.5) as unknown as Node]);
     expect(glsl).toMatch(/sampler2DShadow nodeUniform\d+;/);

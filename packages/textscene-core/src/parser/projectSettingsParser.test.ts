@@ -30,11 +30,13 @@ import {
   projectTracesHalfSizeReflections,
   projectGlowUsesBicubicUpscale,
   projectUsesLightmapBicubicFilter,
+  projectProbeCaptureUpdateSpeed,
   projectMsaaModes,
   projectAnisotropicFilteringLevel,
   projectRenderingMethod,
   projectSampling,
   projectRoughnessLimiter,
+  projectSceneShading,
   projectGlobalShaderBufferSize,
   projectDecalFilter,
   projectDefaultFontGeneratesMipmaps,
@@ -386,6 +388,18 @@ describe('projectDrawsDepthPrepass', () => {
 
   it('keeps the default for a malformed value (error path)', () => {
     expect(projectDrawsDepthPrepass({ [KEY]: 'nope' })).toBe(true);
+  });
+});
+
+describe('projectProbeCaptureUpdateSpeed', () => {
+  const KEY = 'rendering/lightmapping/probe_capture/update_speed';
+
+  it('reads the speed a project sets', () => {
+    expect(projectProbeCaptureUpdateSpeed({ [KEY]: '2.5' })).toBe(2.5);
+  });
+
+  it("takes Godot's default with no project (rendering_server.cpp:3820)", () => {
+    expect(projectProbeCaptureUpdateSpeed(null)).toBe(15);
   });
 });
 
@@ -818,6 +832,27 @@ describe('projectRoughnessLimiter', () => {
 
   it("takes Godot's defaults with no project", () => {
     expect(projectRoughnessLimiter(null)).toEqual({ isEnabled: true, amount: 0.25, limit: 0.18 });
+  });
+});
+
+describe('projectSceneShading', () => {
+  it('reads the forced vertex shading and the specular occlusion', () => {
+    const settings = parseProjectSettings(
+      '[rendering]\n\nshading/overrides/force_vertex_shading=true\nreflections/specular_occlusion/enabled=false\n'
+    );
+    expect(projectSceneShading(settings)).toEqual({
+      isVertexShadingForced: true,
+      hasSpecularOcclusion: false,
+    });
+  });
+
+  it("takes Godot's defaults with no project", () => {
+    expect(projectSceneShading(null)).toEqual({ isVertexShadingForced: false, hasSpecularOcclusion: true });
+  });
+
+  it("takes Godot's default for a value that is not a bool", () => {
+    const settings = parseProjectSettings('[rendering]\n\nshading/overrides/force_vertex_shading="yes"\n');
+    expect(projectSceneShading(settings).isVertexShadingForced).toBe(false);
   });
 });
 
