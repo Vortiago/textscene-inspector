@@ -31,6 +31,8 @@ export type DrawWords = (object: THREE.Object3D, frame: NodeFrame) => Uint32Arra
 /** Each fetch is a clone that keeps the class and the shared writes, and reads the store node's texture. */
 class RowsNode extends TextureNode {
   override updateType = NodeUpdateType.OBJECT;
+  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
+  override updateMatrix = false;
   /** Written only by `RowStore.writeEachDraw` and `readEachDraw`, once for each region a draw writes. */
   drawWrites: ((frame: NodeFrame) => void)[] = [];
   /** Shared by the clones: the draw whose writes have run. */

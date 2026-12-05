@@ -58,6 +58,9 @@ interface PropertyReader {
 const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
 
 class ScreenTextureNode extends TextureNode {
+  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
+  override updateMatrix = false;
+
   place: ScreenPlace | null = null;
   sampling: ScreenSampling = {
     isNearest: true,

@@ -53,7 +53,7 @@ export function canvasLightsOf(
   rows: CanvasLightRows,
   layer: number
 ): CanvasLightsFrame {
-  const canvas = canvasFrameOf(drawn.object);
+  const { canvas } = drawn;
   // The root canvas has no frame, and its light pass owns its rows for its life.
   const frames = writtenFramesOf(canvas ?? rows);
   const held = frames.get(layer) ?? newWrittenFrame(gl, frames, layer);

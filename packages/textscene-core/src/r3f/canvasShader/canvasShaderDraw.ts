@@ -66,6 +66,7 @@ import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { canvasTransformInto } from '../node2dTransform';
 import { refreshWorld } from '../worldMatrixFrame';
 import { boundAgain, boundByItem, type CanvasShaderCommand } from './canvasCommands';
+import { canvasFrameOf } from '../canvasFrame';
 import { canvasDataOf, type CanvasColors, type CanvasData, type CanvasItemFrame } from './canvasFrameBlocks';
 import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
@@ -465,8 +466,23 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
   if (layout) layout.readEachDraw(() => data && data.wordsIn(layout));
 }
 
-function itemFrameOf({ frameId, object, camera }: NodeFrame): CanvasItemFrame {
-  return { frameId, object: object!, camera: camera! };
+/** Written only by `itemFrameOf`, once a draw. Keyed on the object, so a closed scene can be collected. */
+const lastDrawOf = perObject((_object: THREE.Object3D) => ({
+  frame: null as NodeFrame | null,
+  renderId: Number.NaN,
+  drawn: null as CanvasItemFrame | null,
+}));
+
+/** The item frame the hooks of one draw share, with one canvas lookup: three counts a render a draw. */
+function itemFrameOf(frame: NodeFrame): CanvasItemFrame {
+  const { frameId, renderId, object, camera } = frame;
+  const last = lastDrawOf(object!);
+  // The frame too: each renderer counts its own render ids.
+  if (last.frame === frame && last.renderId === renderId && last.drawn) return last.drawn;
+  last.frame = frame;
+  last.renderId = renderId;
+  last.drawn = { frameId, object: object!, camera: camera!, canvas: canvasFrameOf(object!) };
+  return last.drawn;
 }
 
 /** Each draw's lighting, which the light rows writer that `lightDraw` hooks once reads before each draw. */

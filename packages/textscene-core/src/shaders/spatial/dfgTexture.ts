@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { texture } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
 import { dfgHalfFloats } from '../../godot/rendering/materials/dfg.js';
 import { DFG_SIZE } from '../../godot/rendering/materials/dfgTable.generated.js';
+import { shaderUvTexture } from '../uniforms/samplerNodes.js';
 
 /** Written only by `dfgTexture`, once: every program reads the one table, as Godot binds one. */
 let table: THREE.DataTexture | undefined;
@@ -34,5 +34,5 @@ function godotRows(byRoughness: Uint16Array): Uint16Array {
 
 /** The node of the template's `dfg` texture. */
 export function dfgTextureNode(): TextureNode {
-  return texture(dfgTexture()) as unknown as TextureNode;
+  return shaderUvTexture(dfgTexture());
 }

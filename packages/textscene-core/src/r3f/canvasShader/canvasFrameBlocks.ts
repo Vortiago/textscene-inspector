@@ -13,7 +13,6 @@ import type { TemplateBlock } from '../../shaders/template/templateBlock';
 import { writeBindings } from '../../shaders/uniforms/bindingTable';
 import type { BlockWords } from '../../shaders/uniforms/uniformBlock';
 import { WHITE } from '../../shaders/canvas/canvasInstance';
-import { canvasFrameOf } from '../canvasFrame';
 import { perObject } from '@textscene/utils/perObject';
 import { renderTargetSize } from '../renderTargetSize';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime';
@@ -25,6 +24,8 @@ export interface CanvasItemFrame {
   readonly frameId: number;
   readonly object: THREE.Object3D;
   readonly camera: THREE.Camera;
+  /** The canvas frame the object draws in, null on the root canvas. */
+  readonly canvas: THREE.Object3D | null;
 }
 
 /** The colours of a canvas that the block reads, which each of its items knows. */
@@ -51,16 +52,16 @@ class WrittenBlock implements CanvasData {
   lights: CanvasLightsFrame | null = null;
   /** Kept across renders, so its words keep their buffer. */
   private packed: TemplateBlock | null = null;
-  private packedFor = Number.NaN;
+  /** Written by `wordsIn` once a render, cleared by `claim`: each draw of the render binds the same words. */
+  private packedWords: BlockWords | null = null;
 
   wordsIn(layout: TemplateBlock): BlockWords {
+    if (this.packedWords) return this.packedWords;
     this.packed ??= layout.sameLayout();
-    if (this.packedFor !== this.frameId) {
-      this.packedFor = this.frameId;
-      writeBindings(CANVAS_BINDINGS, this.packed.writers, this.block);
-      if (this.lights) writeCanvasLightData(this.packed.writers, this.lights);
-    }
-    return this.packed.words();
+    writeBindings(CANVAS_BINDINGS, this.packed.writers, this.block);
+    if (this.lights) writeCanvasLightData(this.packed.writers, this.lights);
+    this.packedWords = this.packed.words();
+    return this.packedWords;
   }
 
   /** Marks the block for a write in the render `drawn` belongs to. */
@@ -70,7 +71,7 @@ class WrittenBlock implements CanvasData {
     this.canvasModulate = colors.canvasModulate;
     this.usesLinearColors = colors.usesLinearColors;
     this.lights = lights;
-    this.packedFor = Number.NaN;
+    this.packedWords = null;
   }
 }
 
@@ -91,14 +92,14 @@ const frame = {
 };
 const targetSize = new THREE.Vector2();
 
-/** The data of the canvas `drawn.object` draws in with `colors` and `lights`, written once per render. */
+/** The data of the canvas `drawn.canvas` names, with `colors` and `lights`, written once per render. */
 export function canvasDataOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
   colors: CanvasColors,
   lights: CanvasLightsFrame | null = null
 ): CanvasData {
-  const canvas = canvasFrameOf(drawn.object);
+  const { canvas } = drawn;
   const blocks = writtenBlocksOf(canvas ?? drawn.camera);
   let free: WrittenBlock | undefined;
   // A loop, not `.find`: no closure per draw per render.

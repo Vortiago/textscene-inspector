@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { texture } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
+import { shaderUvTexture } from '../uniforms/samplerNodes.js';
 import {
   BEST_FIT_NORMALS_SIZE,
   bestFitNormalsTable,
@@ -16,7 +16,7 @@ const bestFitNormalPassOf = onlyPassFor('forward_clustered/best_fit_normal.glsl'
 
 /** The node of the template's `best_fit_normal_texture`, its rows as the compute pass stored them. */
 export function bestFitNormalsNode(): TextureNode {
-  const node = texture(bestFitNormalsTable.texture) as unknown as TextureNode;
+  const node = shaderUvTexture(bestFitNormalsTable.texture);
   readAsStored(node);
   return node;
 }
