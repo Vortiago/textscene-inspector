@@ -8,8 +8,9 @@ import { nodeReference } from '../reading/scopedReference';
 import { staticSnapshot } from '../reading/staticSnapshot.testkit';
 import { TILE_SET } from './kind';
 
-function tilesRef(type: string, data: string, region = 'Vector2i(8, 8)') {
-  const scene = `[sub_resource type="PlaceholderTexture2D" id="sheet"]
+function tilesRef(type: string, data: string, region = 'Vector2i(8, 8)', declarations = '') {
+  const scene = `${declarations}
+[sub_resource type="PlaceholderTexture2D" id="sheet"]
 size = Vector2(64, 64)
 
 [sub_resource type="${type}" id="test"]
@@ -27,8 +28,8 @@ sources/0 = SubResource("atlas")`;
   return nodeReference('SubResource("tiles")', sceneTables(scene));
 }
 
-function placements(type: string, data: string, region?: string) {
-  const result = staticSnapshot({}).read(tilesRef(type, data, region), TILE_SET);
+function placements(type: string, data: string, region?: string, declarations?: string) {
+  const result = staticSnapshot({}).read(tilesRef(type, data, region, declarations), TILE_SET);
   expect(result.status).toBe('loaded');
   const tiles = result.value!.sources.get(0)!.tiles;
   return [...tiles].map(([coord, tile]) => [coord, tile.sizeInAtlas.x]);
@@ -127,6 +128,66 @@ describe('atlas room read through native Texture2D getters', () => {
       }
     } finally {
       unsubscribe();
+    }
+  });
+
+  const header = (x: number, y = x) => [...Array<number>(12).fill(0), x, 0, 0, 0, y, 0, 0, 0];
+  const bytes = header(64);
+  const packed = `_data = PackedByteArray(${bytes.join(',')})`;
+  const typed = (type: string, elements: readonly (string | number)[] = bytes) =>
+    `_data = Array[${type}]([${elements.join(',')}])`;
+
+  it.each([
+    [typed('bool'), LATE_TILE],
+    [typed('int'), EARLY_TILE],
+    [typed('NoSuchGodotClass'), EARLY_TILE],
+    [typed('Object'), LATE_TILE],
+    [typed('bool', ['"bad"', ...bytes.slice(1)]), LATE_TILE],
+    [`${packed}\n${typed('bool')}`, LATE_TILE],
+    [`${typed('bool')}\n${packed}`, EARLY_TILE],
+    [`${packed}\n${typed('bool', ['"bad"', ...bytes.slice(1)])}`, EARLY_TILE],
+    [`${packed}\n${typed('int', bytes.slice(1))}`, EARLY_TILE],
+    [
+      `${packed}\n${typed('Shader', ['SubResource("sheet")', ...Array<string>(19).fill('null')])}`,
+      EARLY_TILE,
+    ],
+    [
+      `${packed}\n${typed('Texture2D', ['SubResource("sheet")', ...Array<string>(19).fill('null')])}`,
+      LATE_TILE,
+    ],
+    [typed('SubResource("sheet")'), EARLY_TILE],
+  ] as const)('checks room after assigning portable texture bytes from %s', (writes, expected) => {
+    expect(placements('PortableCompressedTexture2D', writes)).toEqual(expected);
+  });
+
+  const script = '[sub_resource type="GDScript" id="script"]';
+  const scriptBytes = (x: number, y = x) => typed('SubResource("script")', header(x, y));
+  const positions = (writes: string) => placements('PortableCompressedTexture2D', writes, undefined, script);
+
+  it('preserves possible tiles until a script-constrained portable header is known', () => {
+    expect(positions(`${packed}\n${scriptBytes(1)}`)).toEqual([...EARLY_TILE, ...LATE_TILE]);
+    expect(positions(`${packed}\n${scriptBytes(64)}`)).toEqual(EARLY_TILE);
+    expect(positions(`${packed}\n${scriptBytes(1)}\n${packed}`)).toEqual(EARLY_TILE);
+    expect(positions(`${packed}\n${scriptBytes(1)}\n${scriptBytes(64)}`)).toEqual(EARLY_TILE);
+    expect(positions(`${packed}\n${typed('SubResource("script")', Array<string>(20).fill('null'))}`)).toEqual(
+      LATE_TILE
+    );
+  });
+
+  it.each([
+    [header(4), scriptBytes(1), LATE_TILE],
+    [header(63), scriptBytes(64), EARLY_TILE],
+    [header(4, 64), scriptBytes(64, 4), LATE_TILE],
+  ] as const)('checks the tile against each possible portable header', (first, second, expected) => {
+    const writes = `_data = PackedByteArray(${first.join(',')})\n${second}`;
+    expect(positions(writes)).toEqual(expected);
+    const portable = `${script}\n[sub_resource type="PortableCompressedTexture2D" id="portable"]\n${writes}`;
+    for (const [type, key] of [
+      ['CanvasTexture', 'diffuse_texture'],
+      ['AnimatedTexture', 'frame_0/texture'],
+      ['AtlasTexture', 'atlas'],
+    ] as const) {
+      expect(placements(type, `${key} = SubResource("portable")`, undefined, portable)).toEqual(expected);
     }
   });
 

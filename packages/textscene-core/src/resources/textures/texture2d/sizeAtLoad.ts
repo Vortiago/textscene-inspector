@@ -11,6 +11,7 @@ import { NO_AREA, type Texture2DSize } from '../../texture2DSize';
 import { atlasTextureSize, decodeAtlasTexture } from '../atlastexture/decode';
 import { savedImageSize } from '../image/decode';
 import { IMAGE } from '../image/kind';
+import { TextureSizeChoices, type SizeAtLoad } from './textureSizeChoices';
 import { additionalTexture2DSizeAtLoad } from './additionalSizeAtLoad';
 
 const UNKNOWN_IMAGE_SIZE = Symbol('unknown image dimensions');
@@ -22,7 +23,7 @@ export function texture2DSizeAtLoad(
   ref: string | undefined,
   follow: Follow,
   empty: Texture2DSize = NO_AREA
-): Texture2DSize | null {
+): SizeAtLoad {
   const read = follow.read(SIZE_AT_LOAD, ref);
   if (read.status === 'loaded') return read.value === NOT_A_TEXTURE ? empty : read.value;
   if (read.status === 'pending') return null;
@@ -66,7 +67,7 @@ const IMAGE_SIZE: ResourceKind<Texture2DSize | typeof UNKNOWN_IMAGE_SIZE> = {
   },
 };
 
-const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
+const SIZE_AT_LOAD: ResourceKind<Texture2DSize | TextureSizeChoices | typeof NOT_A_TEXTURE> = {
   name: 'Texture2D size at load',
   accepts: (type) => type === IMPORTED_FILE || descendsFromClass(type, 'Texture2D'),
   decode({ type, properties, address }, follow) {
@@ -79,8 +80,14 @@ const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
         const own = atlasTextureSize(atlas, null);
         if (own) return { x: Math.trunc(own.width), y: Math.trunc(own.height) };
         const sheet = texture2DSizeAtLoad(properties.atlas, follow, ONE_PIXEL);
-        const size = atlasTextureSize(atlas, sheet && { width: sheet.x, height: sheet.y });
-        return size && { x: Math.trunc(size.width), y: Math.trunc(size.height) };
+        if (!sheet) return null;
+        const fromSheet = (pixels: Texture2DSize): Texture2DSize => {
+          const size = atlasTextureSize(atlas, { width: pixels.x, height: pixels.y })!;
+          return { x: Math.trunc(size.width), y: Math.trunc(size.height) };
+        };
+        return sheet instanceof TextureSizeChoices
+          ? new TextureSizeChoices(sheet.sizes.map(fromSheet))
+          : fromSheet(sheet);
       }
       // viewport.cpp:156-160
       case 'ViewportTexture':
@@ -111,7 +118,8 @@ const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
           type,
           properties,
           (ref, empty = ONE_PIXEL) => texture2DSizeAtLoad(ref, follow, empty),
-          (path) => compressedFileSize(path, follow)
+          (path) => compressedFileSize(path, follow),
+          follow.variantReading
         );
     }
   },

@@ -1,16 +1,18 @@
+import { classExists } from '../../../godot/classdb/classBaseTypes';
 import { narrowFloatToInt32 } from '../../../godot/variant/intReader';
-import { readVariant } from '../../../godot/variant/strToVar';
+import { readVariant, type VariantReading } from '../../../godot/variant/strToVar';
 import { SECTION_READING } from '../../../godot/variant/tagReader';
-import { castVariant } from '../../../godot/variant/variantCast';
+import { assignedArray, castVariant } from '../../../godot/variant/variantCast';
 import { fileInt32Argument } from '../../../godot/variant/variantParser';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType';
 import { propertyWrites } from '../../../parser/overridePropertyWrites';
 import { declaredTexture2DSize, NO_AREA, type Texture2DSize } from '../../texture2DSize';
+import { TextureSizeChoices, type SizeAtLoad } from './textureSizeChoices';
 import { dpiSizeAtLoad } from './dpiSizeAtLoad';
 
 type Properties = Readonly<Record<string, string>>;
 type CompressedFileSize = (path: string) => Texture2DSize | null | undefined;
-type NestedSize = (ref: string | undefined, empty?: Texture2DSize) => Texture2DSize | null;
+type NestedSize = (ref: string | undefined, empty?: Texture2DSize) => SizeAtLoad;
 
 function vectorSize(raw: string): Texture2DSize | null {
   const parsed = readVariant(raw, SECTION_READING);
@@ -33,7 +35,7 @@ function authoredSize(type: string, properties: Properties): Texture2DSize | nul
   return { x: narrowFloatToInt32(size.x), y: narrowFloatToInt32(size.y) };
 }
 
-function animatedSize(properties: Properties, nestedSize: NestedSize): Texture2DSize | null {
+function animatedSize(properties: Properties, nestedSize: NestedSize): SizeAtLoad {
   // animated_texture.cpp:89-108,132-138,177-194, animated_texture.h:43,56-57
   let count = 1;
   let current = 0;
@@ -47,22 +49,53 @@ function animatedSize(properties: Properties, nestedSize: NestedSize): Texture2D
   return nestedSize(properties[`frame_${current}/texture`], { x: 1, y: 1 });
 }
 
-function portableSize(properties: Properties): Texture2DSize {
+function portableSize(properties: Properties, reading: VariantReading): SizeAtLoad {
   let size = NO_AREA;
+  const scriptHeaders = new Map<string, Texture2DSize>();
+  let possibleObjectHeader = false;
   for (const [key, raw] of propertyWrites(properties)) {
     if (key !== '_data') continue;
-    const parsed = readVariant(raw, SECTION_READING);
+    const parsed = readVariant(raw, reading);
     if ('error' in parsed) continue;
-    const data = castVariant(parsed.value, VARIANT_TYPE.PACKED_BYTE_ARRAY);
+    const value = parsed.value;
+    const assigned = assignedArray(value);
+    // A script of unknown validity can leave the array untyped or refuse its elements.
+    const script =
+      value.type === VARIANT_TYPE.ARRAY &&
+      value.elementType &&
+      'unverifiedScript' in value.elementType &&
+      assigned.type === VARIANT_TYPE.ARRAY &&
+      assigned.elements.length === 0
+        ? value.elementType.unverifiedScript
+        : null;
+    const data = castVariant(script ? value : assigned, VARIANT_TYPE.PACKED_BYTE_ARRAY);
     if (data.type !== VARIANT_TYPE.PACKED_BYTE_ARRAY || data.value.length < 20) continue;
     // portable_compressed_texture.cpp:55-74,252-258 sets the size before decompressing the payload.
     const header = new DataView(Uint8Array.from(data.value.slice(12, 20)).buffer);
-    size = {
+    const next = {
       x: narrowFloatToInt32(Math.fround(header.getUint32(0, true))),
       y: narrowFloatToInt32(Math.fround(header.getUint32(4, true))),
     };
+    if (script) {
+      // If invalid, this same script accepts every raw header, leaving only its latest write.
+      scriptHeaders.set(script.path, next);
+      // An array of compatible objects can also be accepted by a valid script. Its bytes are zero.
+      if (
+        value.type === VARIANT_TYPE.ARRAY &&
+        value.elements.every((e) => e.type === VARIANT_TYPE.NIL || e.type === VARIANT_TYPE.OBJECT)
+      )
+        possibleObjectHeader = true;
+    } else {
+      size = next;
+      scriptHeaders.clear();
+      possibleObjectHeader = false;
+    }
   }
-  return size;
+  const choices = [...scriptHeaders.values()];
+  if (possibleObjectHeader) choices.push(NO_AREA);
+  return choices.some((other) => other.x !== size.x || other.y !== size.y)
+    ? new TextureSizeChoices([size, ...choices])
+    : size;
 }
 
 function compressedSize(properties: Properties, fileSize: CompressedFileSize): Texture2DSize | null {
@@ -84,8 +117,9 @@ export function additionalTexture2DSizeAtLoad(
   type: string,
   properties: Properties,
   nestedSize: NestedSize,
-  fileSize: CompressedFileSize
-): Texture2DSize | null {
+  fileSize: CompressedFileSize,
+  reading: VariantReading
+): SizeAtLoad {
   switch (type) {
     case 'MeshTexture':
     case 'ExternalTexture':
@@ -94,7 +128,7 @@ export function additionalTexture2DSizeAtLoad(
     case 'AnimatedTexture':
       return animatedSize(properties, nestedSize);
     case 'PortableCompressedTexture2D':
-      return portableSize(properties);
+      return portableSize(properties, { classExists, ...reading });
     case 'CompressedTexture2D':
       return compressedSize(properties, fileSize);
     case 'Texture2DRD':

@@ -22,6 +22,7 @@ import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { parseColorOrUndefined } from '../../utils/colorParser';
 import { CANVAS_ITEM_MATERIAL } from '../materials/canvasitemmaterial/kind';
 import { optionalReference, type Follow, type Read } from '../reading';
+import { sizeFits, type SizeAtLoad } from '../textures/texture2d/textureSizeChoices';
 import { texture2DSizeAtLoad } from '../textures/texture2d/sizeAtLoad';
 import { defaultTileData } from './types';
 import { TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
@@ -117,20 +118,6 @@ const LAYOUT_KEYS = new Map<string, keyof AtlasLayout>([
   ['texture_region_size', 'textureRegionSize'],
 ]);
 
-/** A texture with a known size sets the room available for tiles (tile_set.cpp:4729-4745). */
-function atlasGridAtLoad(
-  size: Vector2 | null,
-  { margins, separation, textureRegionSize: region }: AtlasLayout
-): Vector2 | null {
-  if (!size) return null;
-  const remaining = { x: size.x - margins.x - region.x, y: size.y - margins.y - region.y };
-  if (remaining.x < 0 || remaining.y < 0) return { x: 0, y: 0 };
-  return {
-    x: 1 + Math.floor(remaining.x / (region.x + separation.x)),
-    y: 1 + Math.floor(remaining.y / (region.y + separation.y)),
-  };
-}
-
 // tile_set.cpp:4752-4756 requires two signed integer coordinates.
 const TILE_KEY_RE = indexedKeyRegex('^(#):(#)/(.+)$', 'is_valid_int');
 const ALT_KEY_RE = indexedKeyRegex('^(#)(?:/(.+))?$', 'is_valid_int');
@@ -177,9 +164,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     textureRegionSize: { x: 16, y: 16 },
   };
   let textureRef: string | undefined;
-  let grid: Vector2 | null | undefined;
-  const textureSizes = new Map<string, Vector2 | null>();
-  const currentTextureSize = (): Vector2 | null => {
+  const textureSizes = new Map<string, SizeAtLoad>();
+  const currentTextureSize = (): SizeAtLoad => {
     if (textureRef === undefined) return Object.hasOwn(properties, 'texture') ? NO_AREA : null;
     const cached = textureSizes.get(textureRef);
     if (cached !== undefined) return cached;
@@ -187,19 +173,21 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     textureSizes.set(textureRef, size);
     return size;
   };
-  const currentGrid = () => {
-    if (grid === undefined) grid = atlasGridAtLoad(currentTextureSize(), layout);
-    return grid;
-  };
   const tiles = new Map<string, WrittenTile>();
   const occupancy = new AtlasOccupancy();
 
-  const roomFor = (frames: AtlasFrames, current?: AtlasFrames): boolean => {
+  const roomFor = (frames: AtlasFrames, current?: AtlasFrames): boolean | null => {
     const rect = frameBounds(frames);
     if (rect.x < 0 || rect.y < 0) return false;
-    const bounds = currentGrid();
-    if (bounds && (rect.x + rect.w > bounds.x || rect.y + rect.h > bounds.y)) return false;
-    return !occupancy.intersects(frames, bounds !== null, current);
+    // tile_set.cpp:4729-4745 leaves a separation only between adjacent regions.
+    const columns = rect.x + rect.w;
+    const rows = rect.y + rect.h;
+    const fits = sizeFits(
+      currentTextureSize(),
+      layout.margins.x + columns * layout.textureRegionSize.x + (columns - 1) * layout.separation.x,
+      layout.margins.y + rows * layout.textureRegionSize.y + (rows - 1) * layout.separation.y
+    );
+    return fits === false || occupancy.intersects(frames, fits === true, current) ? false : fits;
   };
 
   const tileAt = (x: number, y: number, hasAlternative: boolean): WrittenTile | undefined => {
@@ -208,7 +196,8 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (existing) return existing;
     const rect = { x, y, w: 1, h: 1 };
     const frames = { rect, count: 1, columns: 0, separation: NO_AREA };
-    const occupiesSpace = roomFor(frames);
+    const room = roomFor(frames);
+    const occupiesSpace = room !== false;
     // An alternative can create TileData at a refused coordinate (tile_set.cpp:4800-4808).
     if (!occupiesSpace && !hasAlternative) return undefined;
     const alternatives = new Map<number, Map<string, WrittenProperty>>();
@@ -216,14 +205,13 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (!occupiesSpace) frames.count = 0;
     const tile = { frames, alternatives };
     tiles.set(coords, tile);
-    if (occupiesSpace) occupancy.add(frames, currentGrid() !== null);
+    if (occupiesSpace) occupancy.add(frames, room === true);
     return tile;
   };
 
   for (const [key, value] of propertyWrites(properties)) {
     if (key === 'texture') {
       textureRef = value;
-      grid = undefined;
       continue;
     }
     const slot = LAYOUT_KEYS.get(key);
@@ -232,7 +220,6 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
       // The setters clamp each component independently (tile_set.cpp:4668-4707).
       const minimum = slot === 'textureRegionSize' ? 1 : 0;
       layout[slot] = { x: Math.max(minimum, size.x), y: Math.max(minimum, size.y) };
-      grid = undefined;
       continue;
     }
     const m = TILE_KEY_RE.exec(key);
@@ -247,9 +234,11 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (!tile) continue;
     if (!alt) {
       const next = writtenFrames(tile.frames, rest, value);
-      if (next && roomFor(next, tile.frames)) {
+      if (next) {
+        const room = roomFor(next, tile.frames);
+        if (room === false) continue;
         if (tile.frames.count) occupancy.remove(tile.frames);
-        occupancy.add(next, currentGrid() !== null, tile.frames);
+        occupancy.add(next, room === true, tile.frames);
         tile.frames = next;
       }
       continue;
@@ -263,8 +252,7 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (!data) tile.alternatives.set(altId, (data = new Map()));
     if (alt[2] !== undefined) data.set(alt[2], { key, value });
   }
-  const textureSize = currentTextureSize();
-  const hasTextureArea = !textureSize || (textureSize.x > 0 && textureSize.y > 0);
+  const hasTextureArea = sizeFits(currentTextureSize(), 1, 1) !== false;
   return { layout, tiles, hasTextureArea };
 }
 
