@@ -23,7 +23,7 @@ function prepare(frame: NodeFrame, texture: Texture): void {
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
 class FollowingTextureNode extends TextureNode {
   override updateType = NodeUpdateType.FRAME;
-  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
+  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
   override updateMatrix = false;
 
   override update(frame: NodeFrame): undefined {
@@ -72,11 +72,14 @@ export function samplerNodeOf(kind: TextureKind, value: Texture): TextureNode {
 }
 
 class ShaderUvTextureNode extends TextureNode {
-  // Godot samples at the shader's UV: three's matrix is a uniform it updates each draw.
+  // Off, as Godot has no UV matrix: three turns it on for a node with no UV (r187 `TextureNode.js:190`).
   override updateMatrix = false;
 }
 
-/** A node over a texture the renderer owns, read at the UV the shader gives. */
+/**
+ * A node over a texture the renderer owns, read at the UV the shader gives.
+ * @canonical A texture node with no UV matrix, for a texture that follows no source
+ */
 export function shaderUvTexture(value: Texture): TextureNode {
   return nodeObject(new ShaderUvTextureNode(value)) as unknown as TextureNode;
 }

@@ -87,4 +87,14 @@ describe('shaderUvTexture', () => {
   it('reads a fixed texture at the UV the shader gives, with no matrix three updates each draw', () => {
     expect(shaderUvTexture(TEXTURES.flat()).sample(vec2(0.5, 0.5)).updateMatrix).toBe(false);
   });
+
+  it('reads a level three derives at the UV the shader gives', () => {
+    expect(shaderUvTexture(TEXTURES.flat()).level(int(1)).updateMatrix).toBe(false);
+  });
+
+  it('keeps the texture it was given, which it never swaps for a copy', () => {
+    const value = TEXTURES.flat();
+
+    expect(shaderUvTexture(value).value).toBe(value);
+  });
 });

@@ -33,7 +33,7 @@ const sceneFilter = flagAt === -1 ? undefined : process.argv[flagAt + 1];
 const isSelected = (scene) => sceneFilter === undefined || scene.name.includes(sceneFilter);
 const selected = (scenes) => scenes.filter(isSelected);
 
-/** One Godot run of `script` for each group of `scenes` that Godot runs apart, with none for no scene. */
+/** A start of one Godot run of `script` for each group of `scenes` Godot runs apart, none for no scene. */
 const godotRunsOf = (scenes, script, projectFiles, parse) =>
   godotRuns(selected(scenes)).map(
     ({ scenes: group, options }) =>

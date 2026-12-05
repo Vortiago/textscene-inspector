@@ -92,7 +92,7 @@ const frame = {
 };
 const targetSize = new THREE.Vector2();
 
-/** The data of the canvas `drawn.object` draws in with `colors` and `lights`, written once per render. */
+/** The data of the canvas `drawn.canvas` names, with `colors` and `lights`, written once per render. */
 export function canvasDataOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
