@@ -6,6 +6,7 @@
 
 import { warn } from '@textscene/utils/logger';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
+import { toInt32 } from '../../godot/variant/intWidth.js';
 import { slotInt } from '../../godot/variant/intSlots.js';
 import type { VariantReading } from '../../godot/variant/strToVar.js';
 import { NO_AREA } from '../texture2DSize';
@@ -26,7 +27,8 @@ import { defaultTileData } from './types';
 import { TileLayout, TileOffsetAxis, TileShape } from '../../godot/scene/tileSet';
 import type { AlternativeTileModel, AtlasSourceModel, AtlasTileModel, TileGrid, TileMaterial } from './types';
 import type { Rgba } from '../../godot/math/math.js';
-import { rect2Intersects, type Rect2 } from '../../godot/math/rect2.js';
+import type { Rect2 } from '../../godot/math/rect2.js';
+import { frameBounds, framesIntersect, type AtlasFrames } from './atlasFrames.js';
 import type { Vector2 } from '../../godot/math/vector.js';
 import type { EnumValue } from '../../godot/classdb/enumNames.js';
 
@@ -129,20 +131,10 @@ function atlasGridAtLoad(
   };
 }
 
-/**
- * Per-tile keys: `x:y/size_in_atlas`, `x:y/<altId>` (0 = base) and
- * `x:y/<altId>/prop`. Others are ignored. `TileSetAtlasSource::_set` splits the
- * coordinate on `:` and gates each half on `is_valid_int()` (tile_set.cpp:4754),
- * which skips one leading sign (ustring.cpp:4752).
- */
+// tile_set.cpp:4752-4756 requires two signed integer coordinates.
 const TILE_KEY_RE = indexedKeyRegex('^(#):(#)/(.+)$', 'is_valid_int');
-
-/**
- * The alternative id below a tile coordinate, gated on `components[1]`'s
- * `is_valid_int()` (tile_set.cpp:4797). Matched after the fixed leaf names, so
- * `size_in_atlas` and `animation_frame_0/duration` never reach it.
- */
 const ALT_KEY_RE = indexedKeyRegex('^(#)(?:/(.+))?$', 'is_valid_int');
+const FRAME_DURATION_RE = indexedKeyRegex('^animation_frame_(#)/duration$', 'is_valid_int');
 
 /** One property as written: its full key, which a warning names, and its value. */
 interface WrittenProperty {
@@ -152,8 +144,7 @@ interface WrittenProperty {
 
 /** A tile's keys, gathered before the decode. */
 interface WrittenTile {
-  rect: Rect2;
-  readonly occupiesSpace: boolean;
+  frames: AtlasFrames;
   /** Each alternative's `TileData` keys by leaf name. A bare `x:y/<altId>` key adds no leaf. */
   alternatives: Map<number, Map<string, WrittenProperty>>;
 }
@@ -166,13 +157,13 @@ function resolveTiles(
   const tiles = new Map<string, AtlasTileModel>();
   const tileMaterial = tileMaterialResolver(follow);
   for (const [coords, written] of writtenTiles) {
-    if (!hasTextureArea && !written.occupiesSpace) continue;
+    if (!hasTextureArea && written.frames.count === 0) continue;
     const alternatives = new Map<number, AlternativeTileModel>();
     for (const [altId, data] of written.alternatives) {
       alternatives.set(altId, decodeTileData(data, altId, tileMaterial, follow.variantReading));
     }
     tiles.set(coords, {
-      sizeInAtlas: { x: written.rect.w, y: written.rect.h },
+      sizeInAtlas: { x: written.frames.rect.w, y: written.frames.rect.h },
       alternatives,
     });
   }
@@ -203,11 +194,12 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
   const tiles = new Map<string, WrittenTile>();
   const occupancy = new AtlasOccupancy();
 
-  const roomFor = (rect: Rect2, current?: WrittenTile): boolean => {
+  const roomFor = (frames: AtlasFrames, current?: AtlasFrames): boolean => {
+    const rect = frameBounds(frames);
     if (rect.x < 0 || rect.y < 0) return false;
     const bounds = currentGrid();
     if (bounds && (rect.x + rect.w > bounds.x || rect.y + rect.h > bounds.y)) return false;
-    return !occupancy.intersects(rect, current);
+    return !occupancy.intersects(frames, bounds !== null, current);
   };
 
   const tileAt = (x: number, y: number, hasAlternative: boolean): WrittenTile | undefined => {
@@ -215,14 +207,16 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     const existing = tiles.get(coords);
     if (existing) return existing;
     const rect = { x, y, w: 1, h: 1 };
-    const occupiesSpace = roomFor(rect);
+    const frames = { rect, count: 1, columns: 0, separation: NO_AREA };
+    const occupiesSpace = roomFor(frames);
     // An alternative can create TileData at a refused coordinate (tile_set.cpp:4800-4808).
     if (!occupiesSpace && !hasAlternative) return undefined;
     const alternatives = new Map<number, Map<string, WrittenProperty>>();
     if (occupiesSpace) alternatives.set(0, new Map());
-    const tile = { rect, occupiesSpace, alternatives };
+    if (!occupiesSpace) frames.count = 0;
+    const tile = { frames, alternatives };
     tiles.set(coords, tile);
-    if (occupiesSpace) occupancy.add(tile);
+    if (occupiesSpace) occupancy.add(frames, currentGrid() !== null);
     return tile;
   };
 
@@ -251,22 +245,16 @@ function readAtlasWrites(properties: Readonly<Record<string, string>>, follow: F
     if (x === -1 && y === -1) continue;
     const tile = tileAt(x, y, altId !== undefined && altId >= 0);
     if (!tile) continue;
-    if (rest === 'size_in_atlas') {
-      if (!tile.occupiesSpace) continue;
-      const { w, h } = tile.rect;
-      const size = atlasSize(value, { x: w, y: h }, key);
-      // The current size survives a refused move or an unchanged size sentinel (tile_set.cpp:5355-5365).
-      if (size.x <= 0 || size.y <= 0 || (size.x === w && size.y === h)) continue;
-      const resized = { ...tile.rect, w: size.x, h: size.y };
-      if (roomFor(resized, tile)) {
-        occupancy.remove(tile);
-        tile.rect = resized;
-        occupancy.add(tile);
+    if (!alt) {
+      const next = writtenFrames(tile.frames, rest, value);
+      if (next && roomFor(next, tile.frames)) {
+        if (tile.frames.count) occupancy.remove(tile.frames);
+        occupancy.add(next, currentGrid() !== null, tile.frames);
+        tile.frames = next;
       }
       continue;
     }
 
-    if (!alt) continue;
     // -1 is `INVALID_TILE_ALTERNATIVE`, which `_set` refuses (tile_set.cpp:4799).
     // Below that, `create_alternative_tile` re-seats at `next_alternative_id`.
     // Neither names an alternative a cell can address.
@@ -284,46 +272,114 @@ function atlasSize(value: string, fallback: Vector2, key: string): Vector2 {
   return fileVector2iArgument(value) ?? tileSetVec2i(value, fallback, key);
 }
 
-type TileBuckets = Map<string, Set<WrittenTile>>;
+function writtenFrames(frames: AtlasFrames, key: string, value: string): AtlasFrames | undefined {
+  // tile_set.cpp:4766-4794 takes the setter name from the second path component.
+  switch (key.split('/', 1)[0]) {
+    case 'size_in_atlas': {
+      const { w, h } = frames.rect;
+      const size = atlasSize(value, { x: w, y: h }, key);
+      if (frames.count && size.x > 0 && size.y > 0 && (size.x !== w || size.y !== h))
+        return { ...frames, rect: { ...frames.rect, w: size.x, h: size.y } };
+      break;
+    }
+    case 'animation_columns': {
+      const columns = fileInt32Argument(value);
+      if (frames.count && columns !== undefined && columns >= 0 && columns !== frames.columns)
+        return { ...frames, columns };
+      break;
+    }
+    case 'animation_separation': {
+      const separation = atlasSize(value, frames.separation, key);
+      if (frames.count && separation.x >= 0 && separation.y >= 0) return { ...frames, separation };
+      break;
+    }
+    case 'animation_frames_count': {
+      const count = fileInt32Argument(value);
+      if (count !== undefined && count > 0 && count !== frames.count) return { ...frames, count };
+      break;
+    }
+    default: {
+      const duration = FRAME_DURATION_RE.exec(key);
+      if (duration) {
+        const count = toInt32(stringToInt(duration[1]!) + 1);
+        if (count > frames.count) return { ...frames, count };
+      }
+    }
+  }
+}
+
+type TileBuckets = Map<string, Set<AtlasFrames>>;
 
 class AtlasOccupancy {
   private readonly levels = new Map<number, TileBuckets>();
 
-  intersects(rect: Rect2, except?: WrittenTile): boolean {
+  // An unknown texture size cannot prove that a new reservation fits.
+  private readonly uncertain = new WeakMap<AtlasFrames, AtlasFrames | null>();
+
+  intersects(frames: AtlasFrames, knownBounds: boolean, except?: AtlasFrames): boolean {
+    const rect = frameBounds(frames);
     for (const [pitch, buckets] of this.levels) {
       const bounds = bucketBounds(rect, pitch);
       // A large query can cross more grid cells than the index holds.
       const candidates = bounds.w * bounds.h > buckets.size ? buckets.values() : bucketsIn(bounds, buckets);
       for (const group of candidates) {
         for (const tile of group) {
-          if (tile !== except && rect2Intersects(rect, tile.rect)) return true;
+          if (tile === except) continue;
+          const occupied = knownBounds ? this.confirmedFrames(tile) : tile;
+          if (occupied && framesIntersect(frames, occupied)) return true;
         }
       }
     }
     return false;
   }
 
-  add(tile: WrittenTile): void {
-    const pitch = bucketPitch(tile.rect);
+  private confirmedFrames(tile: AtlasFrames): AtlasFrames | null {
+    const known = this.uncertain.get(tile);
+    return known === undefined ? tile : known;
+  }
+
+  add(tile: AtlasFrames, knownBounds: boolean, previous?: AtlasFrames): void {
+    if (!knownBounds) {
+      const confirmed = previous && previous.count > 0 ? this.confirmedFrames(previous) : null;
+      this.uncertain.set(tile, confirmed && sharedFrames(confirmed, tile));
+    }
+    const rect = frameBounds(tile);
+    const pitch = bucketPitch(rect);
     let buckets = this.levels.get(pitch);
     if (!buckets) this.levels.set(pitch, (buckets = new Map()));
-    for (const key of bucketKeys(bucketBounds(tile.rect, pitch))) {
+    for (const key of bucketKeys(bucketBounds(rect, pitch))) {
       let group = buckets.get(key);
       if (!group) buckets.set(key, (group = new Set()));
       group.add(tile);
     }
   }
 
-  remove(tile: WrittenTile): void {
-    const pitch = bucketPitch(tile.rect);
+  remove(tile: AtlasFrames): void {
+    const rect = frameBounds(tile);
+    const pitch = bucketPitch(rect);
     const buckets = this.levels.get(pitch)!;
-    for (const key of bucketKeys(bucketBounds(tile.rect, pitch))) {
+    for (const key of bucketKeys(bucketBounds(rect, pitch))) {
       const group = buckets.get(key)!;
       group.delete(tile);
       if (group.size === 0) buckets.delete(key);
     }
     if (buckets.size === 0) this.levels.delete(pitch);
   }
+}
+
+// A resize under unknown bounds may be refused. Only cells covered by both outcomes are certain.
+function sharedFrames(before: AtlasFrames, after: AtlasFrames): AtlasFrames {
+  if (
+    before.rect.w === after.rect.w &&
+    before.rect.h === after.rect.h &&
+    before.columns === after.columns &&
+    before.separation.x === after.separation.x &&
+    before.separation.y === after.separation.y
+  )
+    return { ...after, count: Math.min(before.count, after.count) };
+  const w = Math.min(before.rect.w, after.rect.w);
+  const h = Math.min(before.rect.h, after.rect.h);
+  return { ...after, rect: { ...after.rect, w, h }, count: 1 };
 }
 
 function bucketPitch({ w, h }: Rect2): number {
@@ -348,7 +404,7 @@ function* bucketKeys({ x, y, w, h }: Rect2): Iterable<string> {
   }
 }
 
-function* bucketsIn(bounds: Rect2, buckets: TileBuckets): Iterable<Set<WrittenTile>> {
+function* bucketsIn(bounds: Rect2, buckets: TileBuckets): Iterable<Set<AtlasFrames>> {
   for (const key of bucketKeys(bounds)) {
     const group = buckets.get(key);
     if (group) yield group;

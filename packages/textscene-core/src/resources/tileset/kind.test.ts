@@ -505,3 +505,153 @@ sources/0 = SubResource("source")`);
     expect(read('')).toBe(after);
   });
 });
+
+describe('animated atlas tile placement', () => {
+  it.each([
+    [
+      'repeated frame count',
+      `0:0/animation_frames_count = 1
+0:0/animation_frames_count = 2
+1:0/size_in_atlas = Vector2i(2, 1)
+2:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '2:0': [1, 1] },
+    ],
+    [
+      'wrapped rows with gaps',
+      `0:0/animation_frames_count = 4
+0:0/animation_columns = 2
+0:0/animation_separation = Vector2i(1, 1)
+1:0/size_in_atlas = Vector2i(1, 1)
+2:0/size_in_atlas = Vector2i(1, 1)
+0:2/size_in_atlas = Vector2i(1, 1)
+2:2/size_in_atlas = Vector2i(1, 1)
+1:1/size_in_atlas = Vector2i(1, 1)
+3:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '1:0': [1, 1], '1:1': [1, 1], '3:0': [1, 1] },
+    ],
+    [
+      'refused rewrap and out-of-bounds separation',
+      `0:0/animation_frames_count = 2
+0:1/size_in_atlas = Vector2i(1, 1)
+0:0/animation_columns = 1
+0:0/animation_separation = Vector2i(8, 0)
+1:0/size_in_atlas = Vector2i(1, 1)
+2:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '0:1': [1, 1], '2:0': [1, 1] },
+    ],
+    [
+      'shrink releases cells',
+      `0:0/animation_frames_count = 3
+0:0/animation_frames_count = 1
+1:0/size_in_atlas = Vector2i(2, 1)
+2:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '1:0': [2, 1] },
+    ],
+    [
+      'duration grows the frame count',
+      `0:0/animation_frame_+2/duration = 0.5
+2:0/size_in_atlas = Vector2i(1, 1)
+3:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '3:0': [1, 1] },
+    ],
+    [
+      'animated resize checks every frame',
+      `0:0/animation_frames_count = 2
+3:0/size_in_atlas = Vector2i(1, 1)
+0:0/size_in_atlas = Vector2i(2, 1)
+1:0/size_in_atlas = Vector2i(1, 1)
+2:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '2:0': [1, 1], '3:0': [1, 1] },
+    ],
+    [
+      'animated resize updates spacing',
+      `0:0/animation_columns = 1
+0:0/animation_frames_count = 2
+0:0/size_in_atlas = Vector2i(2, 2)
+1:3/size_in_atlas = Vector2i(1, 1)
+2:1/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [2, 2], '2:1': [1, 1] },
+    ],
+    [
+      'invalid animation setters and final partial row',
+      `0:0/animation_columns = 2
+0:0/animation_frames_count = 3
+0:0/animation_frames_count = 0
+0:0/animation_columns = -1
+0:0/animation_separation = Vector2i(-1, 0)
+1:0/size_in_atlas = Vector2i(1, 1)
+0:1/size_in_atlas = Vector2i(1, 1)
+1:1/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '1:1': [1, 1] },
+    ],
+    [
+      'two animated tiles with intersecting bounds',
+      `0:0/animation_separation = Vector2i(1, 0)
+0:0/animation_columns = 2
+0:0/animation_frames_count = 4
+1:0/animation_columns = 1
+1:0/animation_frames_count = 2
+1:0/animation_columns = 0
+1:1/size_in_atlas = Vector2i(1, 1)
+2:0/size_in_atlas = Vector2i(1, 1)
+3:0/size_in_atlas = Vector2i(1, 1)`,
+      { '0:0': [1, 1], '1:0': [1, 1], '3:0': [1, 1] },
+    ],
+  ])('%s', (_name, writes, expected) => {
+    const scene = `[sub_resource type="GradientTexture2D" id="tex"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture = SubResource("tex")
+texture_region_size = Vector2i(8, 8)
+${writes}
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const tiles = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} })).sources.get(0)!.tiles;
+    expect(
+      Object.fromEntries(
+        [...tiles].map(([coords, { sizeInAtlas }]) => [coords, [sizeInAtlas.x, sizeInAtlas.y]])
+      )
+    ).toEqual(expected);
+  });
+});
+
+describe('atlas writes with unavailable texture dimensions', () => {
+  const unknown = 'texture = SubResource("camera")';
+  const known = 'texture = SubResource("known")';
+  const early = '0:0/size_in_atlas = Vector2i(2, 1)';
+  const later = '1:0/size_in_atlas = Vector2i(2, 1)';
+
+  it.each([
+    [
+      [unknown, early, known, later, '2:0/size_in_atlas = Vector2i(1, 1)'],
+      ['0:0', '1:0'],
+    ],
+    [[unknown, early, later], ['0:0']],
+    [
+      [
+        known,
+        early,
+        unknown,
+        '0:0/size_in_atlas = Vector2i(4, 1)',
+        known,
+        later,
+        '3:0/size_in_atlas = Vector2i(1, 1)',
+      ],
+      ['0:0', '3:0'],
+    ],
+  ])('keeps the placements supported by the available dimensions', (writes, expected) => {
+    const scene = `[sub_resource type="CameraTexture" id="camera"]
+camera_feed_id = 7
+[sub_resource type="GradientTexture2D" id="known"]
+width = 64
+height = 64
+[sub_resource type="TileSetAtlasSource" id="atlas"]
+texture_region_size = Vector2i(8, 8)
+${writes.join('\n')}
+[sub_resource type="TileSet" id="ts"]
+sources/0 = SubResource("atlas")`;
+    const tiles = loaded(readTileSet({ scene, ref: 'SubResource("ts")', files: {} })).sources.get(0)!.tiles;
+    expect([...tiles.keys()]).toEqual(expected);
+  });
+});
