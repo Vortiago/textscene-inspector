@@ -100,6 +100,46 @@ ${writes.join('\n')}`);
     }
   );
 
+  it.each([
+    ['Array[SubResource("s")]([1])', false],
+    ['Array[SubResource("s")]([SubResource("box")])', false],
+    ['Array[SubResource("s")]([null])', true],
+    ['Dictionary[String, SubResource("s")]({"key": 1})', false],
+    ['Array[SubResource("box")]([1])', true],
+    ['Array[SubResource("missing")]([1])', true],
+  ])('uses the scoped container type for the color flag %s', (literal, colored) => {
+    const buffer = colored ? new Float32Array([...transform, 1, 1, 1, 1]) : transform;
+    const scene = sceneTables(`[sub_resource type="GDScript" id="s"]
+script/source = "extends Resource"
+[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+mesh = SubResource("box")
+use_colors = false
+use_colors = ${literal}
+instance_count = 1
+buffer = PackedFloat32Array(${buffer.join(', ')})`);
+    const result = staticSnapshot({}).read(nodeReference('SubResource("mm")', scene), MULTI_MESH);
+    expect(result.value?.drawn.usesColors).toBe(colored);
+    expect(result.value?.drawn.buffer).toEqual(buffer);
+  });
+
+  it('keeps the preceding packed buffer when script assignment cannot be verified', () => {
+    const scene = sceneTables(`[ext_resource type="Script" path="res://marker.gd" id="s"]
+[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+mesh = SubResource("box")
+instance_count = 1
+${finite}
+buffer = Array[ExtResource("s")]([1, 0, 0, -7.85, 0, 1, 0, 3, 0, 0, 1, -5])`);
+    const result = staticSnapshot({}, { 'res://marker.gd': { isFailed: false } }).read(
+      nodeReference('SubResource("mm")', scene),
+      MULTI_MESH
+    );
+    expect(result.value?.drawn.buffer).toEqual(transform);
+  });
+
   it('uses the class of the loaded file for a typed color flag', () => {
     const file = 'res://mesh.tres';
     const colored = new Float32Array([...transform, 0.5, 0.25, 0.125, 1]);

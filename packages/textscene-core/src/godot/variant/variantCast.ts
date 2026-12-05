@@ -80,7 +80,8 @@ export function canAssignTypedElement(value: VariantValue, target: ContainerType
   if (!target) return true;
   if ('builtin' in target) return canConvertStrict(value.type, target.builtin);
   if (value.type === T.NIL) return true;
-  if (value.type !== T.OBJECT) return false;
+  // Only nil is known to fit before the script validity and the object’s script are available.
+  if ('unverifiedScript' in target || value.type !== T.OBJECT) return false;
   const className = value.className ?? value.resource?.className;
   return className === undefined || classInheritanceChain(className).includes(target.className);
 }

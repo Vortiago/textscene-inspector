@@ -141,6 +141,7 @@ export interface VariantReading {
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
   readonly resourceAt?: (path: string) => ResourceReference | null;
+  readonly isScript?: (resource: ResourceReference) => boolean;
   /** Observes a Resource path read and the offset of its closing token. */
   readonly onResourcePath?: (resource: ResourceReference, closingAt: number) => void;
   /** The stream the text comes from. Absent reads it as a file's. */
@@ -392,9 +393,12 @@ export class ValueReader {
     return this.classExists(token.text) ? { className: token.text } : undefined;
   }
 
-  /** A script type argument read as its value (:1216-1240), untyped: no script names its class here. */
-  private scriptType(call: Token): undefined {
-    this.value(call);
+  // variant_parser.cpp:1366-1369 checks the script before using it as a type.
+  private scriptType(call: Token): ContainerType | undefined {
+    const value = this.value(call);
+    if (value.type === T.OBJECT && value.resource && this.reading.isScript?.(value.resource)) {
+      return { unverifiedScript: value.resource };
+    }
     return undefined;
   }
 

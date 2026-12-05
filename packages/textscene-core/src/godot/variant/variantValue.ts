@@ -52,8 +52,10 @@ export const PACKED_ELEMENT_TYPES = {
   [T.PACKED_VECTOR4_ARRAY]: T.VECTOR4,
 } as const satisfies Record<PackedNumberType, number>;
 
-/** A builtin `Variant::Type` or an Object class. An untyped container has none. */
-export type ContainerType = { readonly builtin: number } | { readonly className: string };
+export type ContainerType =
+  | { readonly builtin: number }
+  | { readonly className: string }
+  | { readonly unverifiedScript: ResourceReference };
 
 /** A resource a value names by file, as `Resource("res://…")` spells it. */
 export interface ResourceReference {

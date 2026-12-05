@@ -73,6 +73,7 @@ function cEscapeMultiline(text: string): string {
 
 function containerTypeName(type: ContainerType | undefined): string {
   if (!type) return 'Variant';
+  if ('unverifiedScript' in type) return resourceLiteral(type.unverifiedScript);
   return 'className' in type ? type.className : variantTypeName(type.builtin)!;
 }
 

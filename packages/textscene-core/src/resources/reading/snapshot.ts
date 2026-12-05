@@ -13,6 +13,7 @@ import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
 import type { LoadOutcome } from '../loadFailure/loadOutcome';
 import { fileExtension } from '../fileExtension';
+import { descendsFromClass } from '../../godot/classdb/classBaseTypes';
 import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
 import type { CachedFile } from '../useLoadedFiles';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
@@ -363,6 +364,7 @@ function decoded<T>(
     return answer.value;
   }
   const variantReading: VariantReading = {
+    isScript: ({ className }) => className !== undefined && descendsFromClass(className, 'Script'),
     resourceAt: (path) => resourceAt(literalPathOf(path)),
     resourceOf: (kind, id) => resourceAt(`${kind}(${stringLiteral(id)})`),
   };
