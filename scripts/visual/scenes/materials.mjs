@@ -164,13 +164,13 @@ export const MATERIAL_SCENES = [
   { name: 'material-spatial-shader-points', file: 'unit-spatial-shader-points.tscn' },
   // The variables: a node's instance uniform values and their defaults, on shared and override materials.
   { name: 'material-spatial-shader-instance-uniforms', file: 'unit-spatial-shader-instance-uniforms.tscn' },
-  // The variable: a ReflectionProbe with box projection lighting a mirror sphere.
+  // The one variable: a ReflectionProbe with box projection lighting a mirror sphere.
   { name: 'material-spatial-shader-reflection-probe', file: 'unit-spatial-shader-reflection-probe.tscn' },
   // The variables: a Decal's maps, modulate, energy and albedo mix on a floor.
   { name: 'material-spatial-shader-decal', file: 'unit-spatial-shader-decal.tscn' },
   // The variables: a baked lightmap, and three gi_mode Dynamic spheres its capture probes light.
   { name: 'material-spatial-shader-lightmap-capture', file: 'unit-spatial-shader-lightmap-capture.tscn' },
-  // The variable: a directional lightmap, whose four SH layers the template weighs by the normal.
+  // The one variable: a directional lightmap, whose four SH layers the template weighs by the normal.
   { name: 'material-spatial-shader-lightmap-directional', file: 'unit-spatial-shader-lightmap-directional.tscn' },
   // VERTEX_ID counted in each surface: triangles of a shared and an own material, and points surfaces.
   { name: 'material-spatial-shader-vertex-id', file: 'unit-spatial-shader-vertex-id.tscn' },

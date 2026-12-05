@@ -172,14 +172,19 @@ function sliceOf(depth: number, far: number): number {
   return Math.min(Math.max(Math.floor((depth / far) * Z_SLICES), 0), Z_SLICES - 1);
 }
 
+/** Division, not `>> CLUSTER_SHIFT`: an edge near the camera plane projects past 32 bits. */
+function tileOf(pixel: number, tiles: number): number {
+  return Math.min(Math.max(Math.floor(pixel / CLUSTER_SIZE), 0), tiles - 1);
+}
+
 /** `cluster_store.glsl:73-111`. */
 function mark(cluster: Cluster, type: number, index: number, extent: BoxExtent): void {
   const { words, width, height, maxElementsDiv32 } = cluster;
   const tileWords = maxElementsDiv32 + Z_SLICES;
-  const fromX = Math.max(Math.floor(extent.minX) >> CLUSTER_SHIFT, 0);
-  const toX = Math.min(Math.floor(extent.maxX) >> CLUSTER_SHIFT, width - 1);
-  const fromY = Math.max(Math.floor(extent.minY) >> CLUSTER_SHIFT, 0);
-  const toY = Math.min(Math.floor(extent.maxY) >> CLUSTER_SHIFT, height - 1);
+  const fromX = tileOf(extent.minX, width);
+  const toX = tileOf(extent.maxX, width);
+  const fromY = tileOf(extent.minY, height);
+  const toY = tileOf(extent.maxY, height);
   const bit = (1 << (index & 31)) >>> 0;
   for (let y = fromY; y <= toY; y++)
     for (let x = fromX; x <= toX; x++) {

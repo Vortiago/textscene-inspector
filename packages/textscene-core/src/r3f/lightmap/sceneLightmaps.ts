@@ -115,7 +115,6 @@ class SceneLightmaps {
   /** The instances the last cull kept, at most `MAX_LIGHTMAPS` in ready order: a new array for each cull. */
   shown: readonly LightmapInstance[] = [];
   readonly captures = new LightmapCaptures();
-  /** Written by each cull: the time it ran, in seconds. */
 
   constructor(private readonly scene: THREE.Scene) {}
 
