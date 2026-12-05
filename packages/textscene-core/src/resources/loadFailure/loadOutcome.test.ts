@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ddsFile } from '../formats/image/dds.testkit';
 import { loadOutcome, type LoadFacts } from './loadOutcome';
 
 /** Facts over text files, each with the paths whose failure fails it, and the other files that exist. */
@@ -82,6 +83,36 @@ describe('loadOutcome', () => {
       isFailed: true,
       chain: ['res://main.tscn', 'res://corrupt.png'],
       cause: 'unimported',
+    });
+  });
+
+  it('fails only the referring file whose hint cannot select the native DDS loader', async () => {
+    const scene = 'res://mesh.tres';
+    const dds = 'res://texture.dds';
+    const facts: LoadFacts = {
+      ...factsOver({}, [dds]),
+      failingReads: async () => [{ path: dds, typeHint: 'Mesh' }],
+      readPrefix: async () => ddsFile(),
+    };
+    expect(await loadOutcome(scene, facts)).toEqual({
+      isFailed: true,
+      cause: 'unparsed',
+      chain: [scene, dds],
+    });
+    expect(await loadOutcome(dds, facts)).toMatchObject({ isFailed: false, resourceType: 'ImageTexture' });
+  });
+
+  it('fails a text file that references a malformed native DDS', async () => {
+    const scene = 'res://mesh.tres';
+    const dds = 'res://texture.dds';
+    const facts: LoadFacts = {
+      ...factsOver({ [scene]: [dds] }, [dds]),
+      readPrefix: async () => new ArrayBuffer(0),
+    };
+    expect(await loadOutcome(scene, facts)).toEqual({
+      isFailed: true,
+      cause: 'unparsed',
+      chain: [scene, dds],
     });
   });
 

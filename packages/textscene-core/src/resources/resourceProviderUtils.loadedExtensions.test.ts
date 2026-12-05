@@ -22,6 +22,11 @@ describe('LOADED_FILE_EXTENSIONS', () => {
     expect(LOADED_FILE_EXTENSIONS).toContain('.import');
   });
 
+  it('watches and offers DDS files whose headers supply a resource class', () => {
+    expect(LOADED_FILE_EXTENSIONS).toContain('.dds');
+    expect(PROVIDED_FILE_EXTENSIONS).toContain('.dds');
+  });
+
   it('leaves out the project file, which a host watches on its own', () => {
     expect(LOADED_FILE_EXTENSIONS).not.toContain('.godot');
     expect(PROVIDED_FILE_EXTENSIONS).toContain('.godot');

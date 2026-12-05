@@ -157,7 +157,7 @@ export class ResourceLoader {
                   file,
                   await this.peerRequire(dependent, this.resources, 'resource', file)
                 );
-          const paths = failing.map((read) => read.path);
+          const paths = failing.map(({ path, typeHint }) => (typeHint ? { path, typeHint } : path));
           return parseStop ? { unparsedAfter: paths } : paths;
         } catch (error) {
           return error instanceof UnparsedTextError ? 'unparsed' : 'unread';
@@ -172,6 +172,10 @@ export class ResourceLoader {
         }
         const listing = await this.currentListing(dependent, folderOf(file));
         return listing === null ? this.isPresent(file) : existsInListing(file, listing);
+      },
+      readPrefix: async (file, maxBytes) => {
+        const data = await this.provider?.loadResource(file, undefined, maxBytes);
+        return data === undefined || typeof data === 'string' ? null : data;
       },
       importFile: async (file) => {
         if (file.startsWith(RES_SCHEME)) {

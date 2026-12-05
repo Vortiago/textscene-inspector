@@ -11,7 +11,8 @@ import { indexProperties, samePropertyStrings } from './propertyStrings';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
-import type { LoadOutcome } from '../loadFailure/loadOutcome';
+import { refusesLoadHint, type LoadOutcome } from '../loadFailure/loadOutcome';
+import { nativeDDSHint } from '../loadFailure/fileReads';
 import { fileExtension } from '../fileExtension';
 import { descendsFromClass } from '../../godot/classdb/classBaseTypes';
 import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
@@ -245,6 +246,9 @@ function locate(
   };
 }
 
+// A refused loader hint fails the containing section (resource_format_text.cpp:146-159).
+const FAILED_SECTION_REFERENCE: Read<never> = { status: 'unavailable', reason: 'undecodable', value: null };
+
 function variantResourceAt(
   files: FileSource,
   ref: ScopedReference,
@@ -258,6 +262,11 @@ function variantResourceAt(
     const outcome = loadedAt(files, LOAD_OUTCOMES, resourceFilePath(path), 'required');
     if (outcome.status !== 'loaded') return outcome;
     if (outcome.value.isFailed) return UNAVAILABLE['missing-file'];
+    if (
+      outcome.value.requiredHintBase &&
+      refusesLoadHint(outcome.value, nativeDDSHint(path, ref.resources.externalResources, ref.origin))
+    )
+      return FAILED_SECTION_REFERENCE;
     let importedClass = outcome.value.resourceType;
     if (importedClass === undefined) {
       const extension = fileExtension(path);
@@ -353,6 +362,7 @@ function decoded<T>(
   const reads: FollowedRead[] = [];
   let handsOnReference = false;
   let isWaiting = false;
+  let failedSection = false;
   let variantResources: Map<string, Read<ResourceReference>> | undefined;
   function resourceAt(ref: string) {
     const known = variantResources?.get(ref);
@@ -361,6 +371,7 @@ function decoded<T>(
     (variantResources ??= new Map()).set(ref, answer);
     reads.push({ resourceRef: ref, answer });
     if (answer.status === 'pending') isWaiting = true;
+    if (answer === FAILED_SECTION_REFERENCE) failedSection = true;
     return answer.value;
   }
   const variantReading: VariantReading = {
@@ -387,7 +398,7 @@ function decoded<T>(
     loaded(fileKind, resolvedAddress) {
       const address = resolvedAddress ?? located.held.address;
       if (address === null) return NONE;
-      const answer = loadedAt(files, fileKind, address);
+      const answer = loadedAt(files, fileKind, address, 'required');
       reads.push({ fileKind: fileKind as FileKind<object>, address, answer });
       if (answer.status === 'pending') isWaiting = true;
       return answer;
@@ -396,6 +407,7 @@ function decoded<T>(
   const value = decodeOnce(kind, located.held, follow);
   // Pending spreads upward: the value waits for the file a nested read named, and is not kept.
   if (isWaiting) return PENDING;
+  if (failedSection) return FAILED_SECTION_REFERENCE;
   const built = isWholeFile && reads.find((read) => 'fileKind' in read && read.answer.value === value);
   const answer: Read<T> =
     value === null ? declined(reads) : built ? (built.answer as Read<T>) : { status: 'loaded', value };
@@ -455,7 +467,7 @@ function readAgain(
   read: FollowedRead,
   stack: readonly string[]
 ): Read<unknown> {
-  if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address);
+  if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address, 'required');
   if ('resourceRef' in read)
     return variantResourceAt(files, nestedReference(located, read.resourceRef), read.answer);
   return readAt(files, nestedReference(located, read.ref), read.kind, stack);

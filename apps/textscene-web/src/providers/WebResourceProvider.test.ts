@@ -364,14 +364,11 @@ function mirrorResponse(body: string, contentType = 'application/octet-stream') 
 }
 
 describe('WebResourceProvider bounded reads', () => {
-  it('reads only the first bytes of an uploaded binary file', async () => {
+  it.each(['clip.ogv', 'atlas.dds'])('reads only the first bytes of uploaded %s', async (file) => {
     const provider = new WebResourceProvider();
-    provider.addUploadedFile(
-      'res://video/clip.ogv',
-      new File([new Uint8Array([1, 2, 3, 4, 5, 6])], 'clip.ogv')
-    );
+    provider.addUploadedFile(`res://${file}`, new File([new Uint8Array([1, 2, 3, 4, 5, 6])], file));
 
-    const head = await provider.loadResource('res://video/clip.ogv', undefined, 4);
+    const head = await provider.loadResource(`res://${file}`, undefined, 4);
 
     expect(new Uint8Array(head as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3, 4]));
   });

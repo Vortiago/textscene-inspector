@@ -14,6 +14,8 @@ import { fileExtension } from './fileExtension';
 import { GODOT_TEXT_RESOURCE_EXTENSIONS, IMPORT_SIDECAR_SUFFIX } from '../godot/project/resourceFormats.js';
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
 
+const DDS_EXTENSION = '.dds';
+
 /**
  * Every file extension a scene's resources can have, dotted: the slices' claims, Godot's
  * text resources, and the **Import sidecar** read beside an asset. A host's resource watcher
@@ -24,6 +26,7 @@ export const LOADED_FILE_EXTENSIONS: readonly string[] = [
     ...resourceSliceRegistry.all().flatMap((registration) => registration.extensions ?? []),
     ...GODOT_TEXT_RESOURCE_EXTENSIONS,
     IMPORT_SIDECAR_SUFFIX,
+    DDS_EXTENSION,
   ]),
 ];
 
@@ -39,8 +42,8 @@ const UNOWNED_BINARY_TYPES: readonly string[] = [
   'AudioStreamMP3',
 ];
 
-/** Extensions of the same unowned binary formats. */
-const UNOWNED_BINARY_EXTENSIONS: readonly string[] = ['.wav', '.ogg', '.mp3'];
+/** Audio containers and the DDS header read for its native texture class. */
+const UNOWNED_BINARY_EXTENSIONS: readonly string[] = ['.wav', '.ogg', '.mp3', DDS_EXTENSION];
 
 /**
  * Every file extension a host provider may be asked for: a scene's resources, the

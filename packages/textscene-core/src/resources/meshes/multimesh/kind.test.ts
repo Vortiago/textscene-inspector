@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { centredAabb, EMPTY_AABB } from '../../../godot/math/aabb';
+import { ddsFile } from '../../formats/image/dds.testkit';
 import { createResourcePipeline } from '../../createResourcePipeline';
 import { loaderServing } from '../../testing/servingResourceLoader';
 import { loaderSnapshots } from '../../reading/loaderSnapshots';
@@ -263,7 +264,6 @@ buffer = PackedFloat32Array(${buffer.join(', ')})`);
     ['strings.po', 'Translation', 'Mesh', false],
     ['texture.ktx', 'Texture2D', 'ImageTexture', true],
     ['texture.ktx2', 'Texture2D', 'Mesh', false],
-    ['texture.dds', 'Texture2D', 'ImageTexture', true],
   ])('checks a native %s declared as %s in Array[%s]', (file, declared, actual, accepted) => {
     const path = `res://${file}`;
     const scene = sceneTables(`[ext_resource type="${declared}" path="${path}" id="ext"]
@@ -280,6 +280,82 @@ buffer = PackedFloat32Array(${[...transform, 1, 1, 1, 1].join(', ')})`);
     );
     expect(read.value?.drawn.usesColors).toBe(accepted);
     expect(read.value?.drawn.buffer?.length ?? 0).toBe(accepted ? 16 : 0);
+  });
+
+  it('checks the native DDS class before packing a typed color flag', async () => {
+    const path = 'res://native.dds';
+    const files: Record<string, string | ArrayBuffer> = { [path]: ddsFile() };
+    const { loader } = createResourcePipeline({
+      loadResource: async (file, _type, maxBytes) => {
+        const data = files[file];
+        return data instanceof ArrayBuffer ? data.slice(0, maxBytes) : (data ?? null);
+      },
+    });
+    const source = loaderSnapshots(loader);
+    const unsubscribe = source.subscribe(() => {});
+    const readFlag = (type: string, buffer: Float32Array) => {
+      const scene = sceneTables(`[ext_resource type="Texture2D" path="${path}" id="tex"]
+[sub_resource type="BoxMesh" id="box"]
+[sub_resource type="MultiMesh" id="mm"]
+transform_format = 1
+mesh = SubResource("box")
+use_colors = Array[${type}]([ExtResource("tex")])
+instance_count = 1
+buffer = PackedFloat32Array(${buffer.join(', ')})`);
+      const ref = nodeReference('SubResource("mm")', scene);
+      return () => {
+        const read = source.current().read(ref, MULTI_MESH);
+        source.request();
+        return read.value?.drawn;
+      };
+    };
+    const colored = new Float32Array([...transform, 1, 1, 1, 1]);
+    const mesh = readFlag('Mesh', transform);
+    const image = readFlag('ImageTexture', colored);
+    try {
+      await vi.waitFor(() => expect(mesh()).toMatchObject({ usesColors: false, buffer: transform }));
+      await vi.waitFor(() => expect(image()).toMatchObject({ usesColors: true, buffer: colored }));
+      files[path] = ddsFile(0xfe00);
+      loader.provideFile(path);
+      await vi.waitFor(() => expect(image()).toMatchObject({ usesColors: false, buffer: null }));
+      const sidecar = `${path}.import`;
+      files[sidecar] = '[remap]\nimporter="texture"\ntype="ImageTexture"\n';
+      loader.provideFile(sidecar);
+      await vi.waitFor(() => expect(image()).toMatchObject({ usesColors: true, buffer: colored }));
+      delete files[sidecar];
+      loader.provideFile(sidecar);
+      await vi.waitFor(() => expect(image()).toMatchObject({ usesColors: false, buffer: null }));
+    } finally {
+      unsubscribe();
+    }
+  });
+
+  it.each([
+    ['Resource', 'Texture2D', 'ExtResource("second")', false],
+    ['Resource', 'Texture2D', 'Resource("res://flat.dds")', false],
+    ['Texture2D', 'Resource', 'ExtResource("second")', true],
+  ])('uses the first DDS loader hint %s before %s for %s', async (first, second, literal, loads) => {
+    const path = 'res://flat.dds';
+    const dds = ddsFile();
+    const { loader } = createResourcePipeline({ loadResource: async (file) => (file === path ? dds : null) });
+    const source = loaderSnapshots(loader);
+    const stop = source.subscribe(() => {});
+    const scene = sceneTables(`[ext_resource type="${first}" path="${path}" id="first"]
+[ext_resource type="${second}" path="${path}" id="second"]
+[sub_resource type="MultiMesh" id="mm"]
+use_colors = Array[ImageTexture]([${literal}])
+instance_count = 1`);
+    const ref = nodeReference('SubResource("mm")', scene);
+    try {
+      await vi.waitFor(() => {
+        const read = source.current().read(ref, MULTI_MESH);
+        source.request();
+        expect(read.status).toBe(loads ? 'loaded' : 'unavailable');
+        if (loads) expect(read.value?.drawn.usesColors).toBe(true);
+      });
+    } finally {
+      stop();
+    }
   });
 
   it('uses a finite buffer that overwrites a non-finite buffer', () => {
