@@ -3,7 +3,7 @@ import { narrowFloatToInt32 } from '../../../godot/variant/intReader';
 import { readVariant } from '../../../godot/variant/strToVar';
 import { castVariant } from '../../../godot/variant/variantCast';
 import { VARIANT_TYPE } from '../../../godot/variant/variantType';
-import { TEXTURE_FILES } from '../../fileKinds';
+import { LOAD_OUTCOMES, TEXTURE_FILES } from '../../fileKinds';
 import { imageSize } from '../../formats/image/imageSize';
 import { isTexturePath } from '../../formats/image/textureProcessing';
 import { IMPORTED_FILE, type Follow, type ResourceKind } from '../../reading';
@@ -12,6 +12,7 @@ import { atlasTextureSize, decodeAtlasTexture } from '../atlastexture/decode';
 import { savedImageSize } from '../image/decode';
 import { IMAGE } from '../image/kind';
 
+const NOT_A_TEXTURE = Symbol('not a Texture2D');
 const ONE_PIXEL = { x: 1, y: 1 };
 
 /** The size a setter sees, including textures the preview cannot draw. Null means the dimensions are unknown. */
@@ -21,7 +22,7 @@ export function texture2DSizeAtLoad(
   empty: Texture2DSize = NO_AREA
 ): Texture2DSize | null {
   const read = follow.read(SIZE_AT_LOAD, ref);
-  if (read.status === 'loaded') return read.value;
+  if (read.status === 'loaded') return read.value === NOT_A_TEXTURE ? empty : read.value;
   if (read.status === 'pending') return null;
   if (read.status === 'none' || read.reason === 'wrong-type') return empty;
   // A file can have a known object class before the host supplies its pixel dimensions.
@@ -32,7 +33,7 @@ export function texture2DSizeAtLoad(
   return type && !descendsFromClass(type, 'Texture2D') ? empty : null;
 }
 
-const SIZE_AT_LOAD: ResourceKind<Texture2DSize> = {
+const SIZE_AT_LOAD: ResourceKind<Texture2DSize | typeof NOT_A_TEXTURE> = {
   name: 'Texture2D size at load',
   accepts: (type) => type === IMPORTED_FILE || descendsFromClass(type, 'Texture2D'),
   decode({ type, properties, address }, follow) {
@@ -68,7 +69,15 @@ const SIZE_AT_LOAD: ResourceKind<Texture2DSize> = {
         return size ? { x: size.width, y: size.height } : NO_AREA;
       }
       case IMPORTED_FILE: {
-        if (!address || !isTexturePath(address)) return null;
+        if (!address) return null;
+        const outcome = follow.loaded(LOAD_OUTCOMES, address).value;
+        if (
+          outcome?.isFailed ||
+          (outcome?.resourceType && !descendsFromClass(outcome.resourceType, 'Texture2D'))
+        )
+          return NOT_A_TEXTURE;
+        if (outcome?.textureSize) return outcome.textureSize;
+        if (!isTexturePath(address)) return null;
         const size = imageSize(follow.loaded(TEXTURE_FILES, address).value?.image);
         return size ? { x: size.width, y: size.height } : null;
       }
