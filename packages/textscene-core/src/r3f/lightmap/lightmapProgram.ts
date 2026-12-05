@@ -147,6 +147,11 @@ export function bindLightmap(material: Material, assignment: LightmapAssignment 
   else assignments.delete(material);
 }
 
+/** The lightmap `material` reads, which `bindLightmap` set. */
+export function boundLightmap(material: Material): LightmapAssignment | undefined {
+  return assignments.get(material);
+}
+
 /** Scratch for one upload: three reads each value as it uploads the material. */
 const uvScale = new THREE.Vector4();
 const textureSize = new THREE.Vector2();
@@ -154,7 +159,7 @@ const normalBasis = new THREE.Matrix3();
 
 /** Uniforms that read `material`'s assignment at each upload, so a moved LightmapGI needs no remount. */
 function lightmapUniforms(material: Material): Record<string, IUniform> {
-  const bound = () => assignments.get(material);
+  const bound = () => boundLightmap(material);
   return {
     godotLightmapActive: {
       get value() {

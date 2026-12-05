@@ -61,12 +61,12 @@ describe('bool-gated enum arms through the scan', () => {
     expect(off.nodes[0]!.rawProperties).toEqual({ expand: 'false' });
   });
 
-  it('MeshInstance3D use_in_baked_light = true parses as giMode 1 through the base-class arm', () => {
+  it('MeshInstance3D use_in_baked_light and use_dynamic_gi set gi_mode through the base-class arm', () => {
     // visual_instance_3d.cpp:323-325; measured on 4.6.3.
     const scene = parse('[node name="M" type="MeshInstance3D"]\ngi_mode = 0\nuse_in_baked_light = true');
-    expect((scene.nodes[0]!.properties as { giMode?: number }).giMode).toBe(1);
+    expect(scene.nodes[0]!.rawProperties.gi_mode).toBe('1');
     const dynamic = parse('[node name="M" type="MeshInstance3D"]\nuse_dynamic_gi = true');
-    expect((dynamic.nodes[0]!.properties as { giMode?: number }).giMode).toBe(2);
+    expect((dynamic.nodes[0]!.properties as { usesDynamicGi?: boolean }).usesDynamicGi).toBe(true);
   });
 });
 

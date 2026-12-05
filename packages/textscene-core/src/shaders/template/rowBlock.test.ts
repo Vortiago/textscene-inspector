@@ -1,3 +1,4 @@
+import { DataTexture } from 'three';
 import { int, uniform, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
@@ -146,5 +147,44 @@ describe('RowBlock.writeEachDraw', () => {
     draw(rows, renderer, 1, { word: 5 });
     draw(rows, renderer, 2, { word: 9 });
     expect(uploads).toEqual([]);
+  });
+});
+
+describe('RowBlock.readFrom', () => {
+  const frameTexture = () => new DataTexture(new Uint32Array(4), 1, 1);
+
+  it("reads the rows of the texture it is given in place of its store's", () => {
+    const { rows } = instancesBlock();
+    const texture = frameTexture();
+
+    rows.readFrom(texture, 0);
+
+    expect(rows['store'].node.value).toBe(texture);
+  });
+
+  it('starts its reads at the row it is given', () => {
+    const { rows } = instancesBlock();
+
+    rows.readFrom(frameTexture(), 3);
+
+    expect(rows['region'].firstRow.value).toBe(3);
+  });
+
+  it('moves its reads to another row when it is given another (edge case)', () => {
+    const { rows } = instancesBlock();
+    rows.readFrom(frameTexture(), 3);
+
+    rows.readFrom(frameTexture(), 1);
+
+    expect(rows['region'].firstRow.value).toBe(1);
+  });
+
+  it('reads a block with no member from the texture all the same (edge case)', () => {
+    const empty = new RowBlock([], 'std430', structOf);
+    const texture = frameTexture();
+
+    empty.readFrom(texture, 2);
+
+    expect([empty['store'].node.value, empty['region'].firstRow.value]).toEqual([texture, 2]);
   });
 });

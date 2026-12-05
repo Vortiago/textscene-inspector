@@ -1,0 +1,95 @@
+; The variables: a baked lightmap on ShaderMaterial surfaces, and three gi_mode Dynamic spheres the
+; bake's capture probes light. lightmaps.test.ts, lightmapCapture.test.ts and lightmapCaptures.test.ts
+; check the rows, the tap and the blend. No other golden draws a lightmap on a translated surface.
+[gd_scene format=3]
+
+[ext_resource type="LightmapGIData" uid="uid://cq6e4ueye16gs" path="res://unit-lightmap-gi-baked.lmbake" id="1_7qjqn"]
+
+[sub_resource type="Shader" id="ground_mat_shader"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.603827, 0.603827, 0.603827);
+	ROUGHNESS = 1.0;
+	METALLIC = 0.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ground_mat"]
+shader = SubResource("ground_mat_shader")
+
+[sub_resource type="PlaneMesh" id="ground"]
+lightmap_size_hint = Vector2i(42, 42)
+material = SubResource("ground_mat")
+add_uv2 = true
+size = Vector2(8, 8)
+
+[sub_resource type="Shader" id="box_mat_shader"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.787412, 0.019607, 0.010023);
+	ROUGHNESS = 1.0;
+	METALLIC = 0.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="box_mat"]
+shader = SubResource("box_mat_shader")
+
+[sub_resource type="BoxMesh" id="box"]
+lightmap_size_hint = Vector2i(19, 28)
+material = SubResource("box_mat")
+add_uv2 = true
+size = Vector3(1.5, 1.5, 1.5)
+
+[sub_resource type="Shader" id="ball_mat_shader"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.8, 0.8);
+	ROUGHNESS = 1.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="ball_mat"]
+shader = SubResource("ball_mat_shader")
+
+[sub_resource type="SphereMesh" id="ball"]
+material = SubResource("ball_mat")
+radius = 0.4
+height = 0.8
+
+[node name="Root" type="Node3D" unique_id=225877006]
+
+[node name="Ground" type="MeshInstance3D" parent="." unique_id=1893105268]
+mesh = SubResource("ground")
+
+[node name="Box" type="MeshInstance3D" parent="." unique_id=47215891]
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, 0, 0.75, 0)
+mesh = SubResource("box")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=2079908858]
+transform = Transform3D(-0.707107, 0.5, -0.5, 0, 0.707107, 0.707107, 0.707107, 0.5, -0.5, 0, 4, 0)
+light_bake_mode = 1
+shadow_enabled = true
+
+[node name="LightmapGI" type="LightmapGI" parent="." unique_id=1844889612]
+quality = 0
+environment_mode = 0
+light_data = ExtResource("1_7qjqn")
+
+[node name="BallShade" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.2, 0.5, 1.4)
+mesh = SubResource("ball")
+gi_mode = 2
+
+[node name="BallLit" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.8, 0.5, 0.5)
+mesh = SubResource("ball")
+gi_mode = 2
+
+[node name="BallHigh" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 2.2, -1.2)
+mesh = SubResource("ball")
+gi_mode = 2

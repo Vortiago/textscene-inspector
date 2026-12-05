@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { NO_GI, type InstanceGi } from './lightmaps.js';
 
 /** `InstanceData` (`render_forward_clustered.h:328-338`), in the std430 layout the template reads. */
 const INSTANCE_WORDS = 44;
@@ -9,18 +10,34 @@ export const NON_UNIFORM_SCALE = 1 << 4;
 /** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an object that does not fade. */
 const FADE_SHIFT = 24;
 
-/** An uncompressed surface, unfaded and unlightmapped (`render_forward_clustered.cpp:820`). -1: no slots. */
-export function instanceWords(world: THREE.Matrix4, layers: number, instanceUniforms = -1): Uint32Array {
+/** What one draw's instance words hold. */
+export interface DrawnInstance {
+  readonly world: THREE.Matrix4;
+  readonly layers: number;
+  /** The location of the instance's uniforms in the global buffer, -1 for none. */
+  readonly instanceUniforms?: number;
+  readonly gi?: InstanceGi;
+}
+
+/** An uncompressed, unfaded surface (`render_forward_clustered.cpp:820-850`). */
+export function instanceWords({
+  world,
+  layers,
+  instanceUniforms = -1,
+  gi = NO_GI,
+}: DrawnInstance): Uint32Array {
   const words = new Uint32Array(INSTANCE_WORDS);
   const floats = new Float32Array(words.buffer);
   const transform = transposed3x4(world);
   floats.set(transform, 0);
   // The surface's AABB of an uncompressed surface: position 0, size 1, and a uv scale of 0.
   floats.set([1, 1, 1, 0], 16);
-  words[24] = instanceFlags(world);
+  words[24] = (instanceFlags(world) | gi.flags) >>> 0;
   words[25] = instanceUniforms >>> 0;
+  words[26] = gi.offset;
   words[27] = layers;
   floats.set(transform, 28);
+  floats.set(gi.lightmapUvScale, 40);
   return words;
 }
 

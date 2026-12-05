@@ -10,9 +10,16 @@ import { godotTextureFilterState } from '../../resources/textures/godotTextureFi
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
 import { SceneHolding } from '../sceneHolding.js';
 import { useSceneHolder } from '../useSceneHolder.js';
+import type * as THREE from 'three';
+import type { ShownDecals } from '../../shaders/spatial/decals.js';
 import { SceneDecals } from './sceneDecals.js';
 
 const decalsOfScenes = new SceneHolding((scene, renderer) => new SceneDecals(renderer, scene));
+
+/** The decals the render under way of `scene` shows, for a translated surface. */
+export function sceneShownDecals(scene: THREE.Scene): ShownDecals | undefined {
+  return decalsOfScenes.of(scene)?.shown;
+}
 
 export function useSceneDecals(): void {
   useSceneHolder(decalsOfScenes);

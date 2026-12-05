@@ -58,6 +58,8 @@ import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
 import { setBuffersRead } from './backBuffers.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
+import type { InstanceGi } from './lightmaps.js';
+import type { SpatialDraw } from './spatialBindings.js';
 import type { Specialisation } from '../template/specialisation.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
@@ -103,6 +105,8 @@ export interface SpatialOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** The render layers a light's cull mask tests, the first layer when left out. */
   readonly instanceLayers?: (object: THREE.Object3D) => number;
+  /** What a draw's instance words hold of its lightmap or its capture, none when left out. */
+  readonly instanceGi?: (draw: SpatialDraw) => InstanceGi;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
   readonly storedDepthRead?: StoredDepthRead;
   /** The project's scene shader settings, Godot's defaults when left out. */

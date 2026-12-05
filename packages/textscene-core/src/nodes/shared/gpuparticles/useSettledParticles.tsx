@@ -30,6 +30,11 @@ import { useSubEmitter, type GpuParticlesType } from './useSubEmitter';
 /** One step for each key on a renderer: emitters of one shader text share its transpile and its programs. */
 const sharedSteps = perObject((_gl: THREE.WebGLRenderer) => new SharedCompiles<ParticlesCompile>());
 
+/** Written only by `optionsIdOf`, once for each options object it numbers. */
+let optionsCount = 0;
+// One object holds equal options (`projectShaderOptionsOf`), so a new number is a changed project option.
+const optionsIdOf = perObject((_options: ShaderTranslator<ParticlesModule>['options']) => ++optionsCount);
+
 const LOAD_FAILURE =
   '[material] The previewer could not load its particles shader translator, and draws no particle. Reload to try again.';
 
@@ -161,7 +166,8 @@ function useSharedCompile(
   const gl = useThree((state) => state.gl);
   const [held, setHeld] = useState<{ readonly key: string; readonly compile: ParticlesCompile } | null>(null);
   // Keyed on the text, not the shader object: a parameter edit keeps the step it compiled.
-  const key = translator && JSON.stringify([roles, translator.sampling, code]);
+  const key =
+    translator && JSON.stringify([roles, translator.sampling, optionsIdOf(translator.options), code]);
   useEffect(() => {
     if (!translator || !key) return setHeld(null);
     const { module, options, sampling } = translator;

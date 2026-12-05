@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { withGodotSurface } from './spatialSurface';
+import { drawnMaterialsOf, withGodotSurface } from './spatialSurface';
+import type { TranspiledSpatial } from '../../shaders/spatial/transpileSpatial';
 
 /** A triangle whose first UV set holds `v` at each corner, from the bottom row as the previewer stores it. */
 function triangleWithV(...v: number[]): THREE.BufferGeometry {
@@ -60,5 +61,21 @@ describe('withGodotSurface', () => {
     const uv2 = geometry.getAttribute('uv2_attrib');
 
     expect([0, 1, 2].map((i) => uv2.getY(i))).toEqual([0, 0.25, 1]);
+  });
+});
+
+describe('drawnMaterialsOf', () => {
+  it("lists a surface's material and its next pass, which read the instance's GI (render_forward_clustered.cpp:983-1019)", () => {
+    const material = new THREE.MeshBasicMaterial();
+    const addedPassMaterial = new THREE.MeshBasicMaterial();
+    const spatial = { material, addedPassMaterial } as unknown as TranspiledSpatial;
+
+    expect(drawnMaterialsOf(spatial)).toEqual([material, addedPassMaterial]);
+  });
+
+  it('lists the material alone for a surface with no next pass', () => {
+    const material = new THREE.MeshBasicMaterial();
+
+    expect(drawnMaterialsOf({ material } as unknown as TranspiledSpatial)).toEqual([material]);
   });
 });

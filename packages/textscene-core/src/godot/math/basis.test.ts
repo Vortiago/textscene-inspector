@@ -1,5 +1,6 @@
 /** The `Basis` reads Godot's own configuration warnings run. */
 
+import * as THREE from 'three';
 import { describe, it, expect } from 'vitest';
 import {
   type BasisComponents,
@@ -18,6 +19,7 @@ import {
   basisInvert,
   basisIsOrthonormal,
   basisMultiply,
+  basisOfMatrix4,
   basisOrthonormalize,
   basisOrthonormalized,
   basisSetColumn,
@@ -344,5 +346,33 @@ describe('basisDeterminantOf', () => {
     const [xx, xy, xz, yx, yy, yz, zx, zy, zz] = columns;
     const determinant = basisDeterminantOf([xx!, yx!, zx!, xy!, yy!, zy!, xz!, yz!, zz!]);
     expect(Buffer.from(Float32Array.of(determinant).buffer).toString('hex')).toBe('bcf886c0');
+  });
+});
+
+describe('basisOfMatrix4', () => {
+  const matrixOf = (...rowMajor: number[]) => ({
+    elements: new THREE.Matrix4().set(...(rowMajor as Parameters<THREE.Matrix4['set']>)).elements,
+  });
+
+  it('reads the identity matrix as the identity basis', () => {
+    expect(basisOfMatrix4(new THREE.Matrix4())).toEqual(IDENTITY);
+  });
+
+  it('reads a quarter turn about Z as the rows (0, -1, 0), (1, 0, 0), (0, 0, 1)', () => {
+    const quarterTurn = matrixOf(0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1);
+    expect(basisOfMatrix4(quarterTurn)).toEqual([0, -1, 0, 1, 0, 0, 0, 0, 1]);
+  });
+
+  it('reads a scale as the diagonal', () => {
+    expect(basisOfMatrix4(new THREE.Matrix4().makeScale(2, 3, 4))).toEqual([2, 0, 0, 0, 3, 0, 0, 0, 4]);
+  });
+
+  it('reads the upper 3x3 in row order, so component i is row i / 3, column i % 3', () => {
+    const numbered = matrixOf(1, 2, 3, 10, 4, 5, 6, 11, 7, 8, 9, 12, 0, 0, 0, 1);
+    expect(basisOfMatrix4(numbered)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it('leaves the translation out', () => {
+    expect(basisOfMatrix4(new THREE.Matrix4().makeTranslation(5, 6, 7))).toEqual(IDENTITY);
   });
 });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { heldInVariable } from '../language/heldInVariable.js';
 import { comparedTextureOf } from '../language/comparedTextures.js';
 import { placeholderOf } from './placeholderTextures.js';
+import { SamplerChoice } from '../language/textureCalls.js';
 import { cubeTexture, Fn, int, texture, texture3D } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { type BodyEmitter, CalledFunctions } from '../language/emitCall.js';
@@ -339,13 +340,8 @@ function textureValue(
   return {
     kind: 'array',
     count: declarator.arraySize,
-    element: (index) => {
-      if (typeof index !== 'number')
-        throw new Error(
-          `expected a constant index of the texture array ${declarator.name}, got a computed one`
-        );
-      return elements[index]!;
-    },
+    element: (index) =>
+      typeof index === 'number' ? elements[index]! : (new SamplerChoice(elements, index) as unknown as Value),
   };
 }
 

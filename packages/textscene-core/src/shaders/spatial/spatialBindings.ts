@@ -10,6 +10,11 @@ import { PACKED_SPECIALISATIONS, type SpecialisedRender } from './packedSpeciali
 import { SceneDataFlag } from '../../godot/rendering/sceneDataFlags.js';
 import { EFFECT_SPECIALISATIONS } from './effectSpecialisations.js';
 import {
+  bindScreenSpaceBuffers,
+  SCREEN_SPACE_BINDINGS,
+  type ScreenSpaceEffects,
+} from './screenSpaceEffects.js';
+import {
   DIRECTIONAL_LIGHT_BINDINGS,
   DIRECTIONAL_SHADOW_SCENE_BINDINGS,
   bindDirectionalShadowAtlas,
@@ -22,6 +27,10 @@ import { SCENE_DATA } from './sceneDataBlock.js';
 import { GODOT_EDITOR_LAYERS_MASK } from '../../godot/scene/visualLayers.js';
 import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { BackBufferHint } from '../language/shaderTree.js';
+import type { ShownDecals } from './decals.js';
+import type { LightmapSource, LightmapTextures } from './lightmaps.js';
+import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
+import { bindSceneElements } from './sceneElements.js';
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
@@ -49,6 +58,22 @@ export interface SpatialScene {
   readonly roughnessLimiter?: RoughnessLimiter;
   /** The buffers the frame has copied for its alpha pass, none when left out. */
   readonly backBuffers?: BackBufferTextures;
+  /** The reflection probes the render shows, none when left out. */
+  readonly reflectionProbes?: ReflectionProbes;
+  /** The decals the render shows, none when left out. */
+  readonly decals?: ShownDecals;
+  /** The LightmapGIs the render draws, a new array for each render, none when left out. */
+  readonly lightmaps?: readonly LightmapSource[];
+  /** What the render shows of its screen-space passes, none when left out. */
+  readonly screenSpaceEffects?: ScreenSpaceEffects;
+  /** `lightmap_captures`: each captured instance's SH, a new array when any changes, none when left out. */
+  readonly lightmapCaptures?: Uint32Array;
+  /** Godot's `uses_lightmap` (`render_forward_clustered.cpp:1149`). */
+  readonly drawsLightmap?: boolean;
+  /** The textures of the draw's lightmap, none for a draw no lightmap lights. */
+  readonly drawnLightmap?: LightmapTextures;
+  /** False for a shadow or depth draw, which reads no scene element. */
+  readonly drawsColour?: boolean;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -229,12 +254,17 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   bindSkyLayers(spatial.textures, scene.sky);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
   bindBackBuffers(spatial, scene.backBuffers);
+  writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
+  writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
+  bindScreenSpaceBuffers(spatial.textures, scene.screenSpaceEffects);
+  // A shadow or depth draw reads no element, and its camera would rebuild the colour view's cluster.
+  if (scene.drawsColour !== false) bindSceneElements(spatial, frame);
 }
 
 /** Writes the specialisation constants of a Forward+ program. */
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
-  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, undefined);
+  writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
 }
 
 /** One draw of a transpiled material: its render, camera, scene, object and the material drawing it. */
@@ -250,9 +280,11 @@ export interface SpatialDraw {
 /** Runs `draw` before each draw of the material or its depth materials. */
 export function beforeEachDraw(spatial: TranspiledSpatial, draw: (drawn: SpatialDraw) => void): void {
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
-  spatial.drawHooks.add(({ renderId, camera, scene, object, material }: NodeFrame) =>
-    draw({ renderId, camera: camera!, scene: scene!, object: object!, material: material! })
-  );
+  spatial.drawHooks.add((frame: NodeFrame) => draw(spatialDrawOf(frame)));
+}
+
+export function spatialDrawOf({ renderId, camera, scene, object, material }: NodeFrame): SpatialDraw {
+  return { renderId, camera: camera!, scene: scene!, object: object!, material: material! };
 }
 
 /** The camera's projection with y flipped and depth reversed into 0 to 1. */

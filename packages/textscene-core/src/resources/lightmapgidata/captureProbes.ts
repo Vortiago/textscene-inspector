@@ -8,6 +8,7 @@ import { dictPackedField, packedFloatCount } from '../../godot/variant/packedArr
 import { packedArrayBody, packedArrayForms } from '../../godot/variant/variantParser';
 import { parsePackedColorArray, parsePackedVector3Array } from '../shapes/packedArray';
 import { missingProbeDataField } from './probeData';
+import type { ProbeTetrahedra } from '../../godot/rendering/lightmapCapture';
 
 /** The components of a Vector3 point, and of a colour. */
 const POINT_FLOATS = 3;
@@ -37,13 +38,13 @@ const INT32_FORMS = packedArrayForms('PackedInt32Array');
 const POINT_FORMS = packedArrayForms('PackedVector3Array');
 const COLOUR_FORMS = packedArrayForms('PackedColorArray');
 
-export interface CaptureProbes {
+export interface CaptureProbes extends ProbeTetrahedra {
   /** Flat `xyz` of each capture point, in the LightmapGI's local space. */
-  points: Float32Array;
+  readonly points: Float32Array;
   /** Four point indices per tetrahedron. */
-  tetrahedra: readonly number[];
+  readonly tetrahedra: readonly number[];
   /** Flat `rgba` of the nine spherical harmonics colours of each point, in point order. */
-  sh: Float32Array;
+  readonly sh: Float32Array;
 }
 
 /**
@@ -76,7 +77,9 @@ export function readCaptureProbes(probeData: string | undefined): CaptureProbes 
   const points = flatPoints(readPoints(probeData));
   const tetrahedra = int32Field(readTetrahedra(probeData));
   const sh = flatColours(readSh(probeData));
-  return points === null || tetrahedra === null || sh === null ? null : { points, tetrahedra, sh };
+  const bsp = int32Field(readBsp(probeData));
+  if (points === null || tetrahedra === null || sh === null || bsp === null) return null;
+  return { points, tetrahedra, sh, bsp: Int32Array.from(bsp) };
 }
 
 function flatPoints(value: string | null): Float32Array | null {
