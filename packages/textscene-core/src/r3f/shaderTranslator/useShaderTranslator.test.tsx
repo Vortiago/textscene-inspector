@@ -5,6 +5,7 @@ import * as logger from '@textscene/utils/logger';
 import { memoisedImport, type LazyImport } from '../../resources/memoisedImport';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
+import type { GlobalsModule } from '../shaderGlobals/useModuleGlobals';
 import { useShaderRefusalWarning, useShaderTranslator, type ShaderTranslator } from './useShaderTranslator';
 
 const stubs = vi.hoisted(() => ({ nodesHandler: 'ready' as string, options: {} as object | null }));
@@ -14,6 +15,11 @@ vi.mock('../projectShaderOptions', () => ({ useProjectShaderOptions: () => stubs
 
 const LOAD_FAILURE = 'the translator did not load';
 const OPTIONS = { stub: true } as unknown as ProjectShaderOptions;
+const MODULE: GlobalsModule = {
+  globalParametersOf: () => {
+    throw new Error('expected no globals scope');
+  },
+};
 
 function shaderOf(): ShaderText {
   return { code: 'shader_type canvas_item;\n', file: 'res://a.gdshader', parameters: {}, textures: {} };
@@ -25,14 +31,14 @@ async function settle() {
   });
 }
 
-async function renderTranslator(load: () => Promise<unknown>) {
+async function renderTranslator(load: () => Promise<GlobalsModule>) {
   return renderTranslators(memoisedImport(load), [LOAD_FAILURE]);
 }
 
 /** One probe for each of `loadFailures`, all over one `lazy` import. */
-async function renderTranslators(lazy: LazyImport<unknown>, loadFailures: readonly string[]) {
+async function renderTranslators(lazy: LazyImport<GlobalsModule>, loadFailures: readonly string[]) {
   const shader = shaderOf();
-  const seen: (ShaderTranslator<unknown> | null)[] = [];
+  const seen: (ShaderTranslator<GlobalsModule> | null)[] = [];
   function Probe({ loadFailure }: { loadFailure: string }) {
     seen.push(useShaderTranslator(lazy, shader.code, loadFailure));
     return null;
@@ -67,19 +73,24 @@ describe('useShaderTranslator', () => {
   });
 
   it('gives null on the first render, while the module loads', async () => {
-    let land: (module: object) => void = () => {};
+    let land: (module: GlobalsModule) => void = () => {};
     const seen = await renderTranslator(() => new Promise((resolve) => (land = resolve)));
     const beforeLanding = seen.length;
-    await act(async () => land({}));
+    await act(async () => land(MODULE));
 
     expect(seen.slice(0, beforeLanding).every((translator) => translator === null)).toBe(true);
   });
 
   it('gives the module with the options once everything has loaded', async () => {
-    const module = { name: 'translator' };
-    const seen = await renderTranslator(() => Promise.resolve(module));
+    const seen = await renderTranslator(() => Promise.resolve(MODULE));
 
-    expect(seen.at(-1)).toMatchObject({ module, options: OPTIONS });
+    expect(seen.at(-1)).toMatchObject({ module: MODULE, options: OPTIONS });
+  });
+
+  it('gives no global parameters outside a canvas that holds them', async () => {
+    const seen = await renderTranslator(() => Promise.resolve(MODULE));
+
+    expect(seen.at(-1)!.globals).toBeUndefined();
   });
 
   it('gives null and warns the load failure once when the import fails', async () => {
@@ -101,7 +112,7 @@ describe('useShaderTranslator', () => {
 
   it('gives null while the project options load', async () => {
     stubs.options = null;
-    const seen = await renderTranslator(() => Promise.resolve({}));
+    const seen = await renderTranslator(() => Promise.resolve(MODULE));
 
     expect(seen.at(-1)).toBeNull();
   });

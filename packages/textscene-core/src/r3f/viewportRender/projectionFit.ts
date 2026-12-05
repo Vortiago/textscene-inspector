@@ -4,7 +4,14 @@
  * (`camera_3d.cpp:268-283`).
  */
 import type * as THREE from 'three';
-import { getFovy } from '../../godot/math/projection.js';
+import {
+  frustumForAspect,
+  getFovy,
+  inverse,
+  orthogonalForAspect,
+  perspective,
+  type Matrix,
+} from '../../godot/math/projection.js';
 import { radToDeg } from '../../godot/math/math.js';
 import { Camera3DKeepAspect, Camera3DProjectionType } from '../../godot/scene/camera3d.js';
 import type { EnumValue } from '../../godot/classdb/enumNames.js';
@@ -52,6 +59,29 @@ export function fitToAspect(camera: THREE.Camera, aspect: number): void {
   if (fit.lens.projection === Camera3DProjectionType.FRUSTUM) {
     fitFrustum(camera as THREE.PerspectiveCamera, fit.lens, aspect);
   }
+  // Godot's real_t matrix, not three's double one: a position rebuilt from far depth reads the last bits.
+  const projection = lensProjection(fit.lens, aspect, camera as THREE.PerspectiveCamera);
+  camera.projectionMatrix.fromArray(projection);
+  camera.projectionMatrixInverse.fromArray(inverse(projection));
+}
+
+/** `RendererSceneCull::_render_camera` (`renderer_scene_cull.cpp:2626-2654`) builds the projection. */
+function lensProjection(
+  lens: CameraLens,
+  aspect: number,
+  { near, far }: { near: number; far: number }
+): Matrix {
+  const f = Math.fround;
+  const isFlipped = lens.keepAspect === Camera3DKeepAspect.KEEP_WIDTH;
+  const [realAspect, realNear, realFar] = [f(aspect), f(near), f(far)];
+  if (lens.projection === Camera3DProjectionType.ORTHOGONAL) {
+    return orthogonalForAspect(f(lens.size), realAspect, realNear, realFar, isFlipped);
+  }
+  if (lens.projection === Camera3DProjectionType.FRUSTUM) {
+    const offset = { x: f(lens.frustumOffset.x), y: f(lens.frustumOffset.y) };
+    return frustumForAspect(f(lens.size), realAspect, offset, realNear, realFar, isFlipped);
+  }
+  return perspective(f(lens.fov), realAspect, realNear, realFar, isFlipped);
 }
 
 /** The aspect of the last fit, or null for a camera never fitted. */
@@ -76,15 +106,11 @@ function fitPerspective(camera: THREE.PerspectiveCamera, lens: CameraLens, aspec
   camera.updateProjectionMatrix();
 }
 
-/**
- * `Projection::set_frustum` (`projection.cpp:396-402`), which `camera_3d.cpp:280` calls without
- * `keep_aspect`: `size` is the height at the near plane, the width is `size × aspect`, and
- * `frustum_offset` shifts both in near-plane units. three's view offset holds the shift, so a later
- * `updateProjectionMatrix` keeps it.
- */
+/** `Projection::set_frustum` (`projection.cpp:396-402`). three's view offset holds `frustum_offset`. */
 function fitFrustum(camera: THREE.PerspectiveCamera, lens: CameraLens, aspect: number): void {
-  const height = lens.size;
-  const width = lens.size * aspect;
+  const isWidthKept = lens.keepAspect === Camera3DKeepAspect.KEEP_WIDTH;
+  const height = isWidthKept ? lens.size / aspect : lens.size;
+  const width = height * aspect;
   camera.fov = radToDeg(2 * Math.atan(height / 2 / camera.near));
   camera.setViewOffset(width, height, lens.frustumOffset.x, -lens.frustumOffset.y, width, height);
 }

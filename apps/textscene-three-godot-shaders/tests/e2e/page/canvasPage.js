@@ -31,8 +31,10 @@ import {
   writeCanvasBindings,
 } from '@textscene/three-godot-shaders';
 import { drawShadows, SHADOW_FILTERS } from './canvasShadows.js';
+import { dataTexture } from './dataTexture.js';
 import { framePixels, linearFramePixels } from './framePixels.js';
 import { displayRenderer, shaderTime } from './godotView.js';
+import { withSceneGlobals } from './sceneGlobals.js';
 
 /** The faults of drawing `draw` once, which a program the GPU refuses to compile or link reports. */
 function drawFaults(draw) {
@@ -94,12 +96,6 @@ function itemTransform({ position: [tx, ty], rotation, scale: [sx, sy] }) {
 
 const IDENTITY = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
-
-function dataTexture({ width, height, texels }) {
-  const texture = new THREE.DataTexture(Uint8Array.from(texels.flat()), width, height);
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /** A CanvasTexture's maps, with `specular_shininess` as the specular colour's alpha. */
 function canvasMaps({ normal, specular, specularColor: [r, g, b], shininess }) {
@@ -455,4 +451,4 @@ function drawCanvas(spec) {
 const srgbToLinear = (c) => (c < 0.04045 ? c * (1 / 12.92) : Math.pow((c + 0.055) * (1 / 1.055), 2.4));
 
 globalThis.linkCanvasVariants = linkCanvasVariants;
-globalThis.drawCanvas = drawCanvas;
+globalThis.drawCanvas = withSceneGlobals(drawCanvas);

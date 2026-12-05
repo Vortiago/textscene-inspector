@@ -10,6 +10,7 @@ import {
 import { framePixels } from './framePixels.js';
 import { displayRenderer, godotCamera, linear, shaderTime } from './godotView.js';
 import { skyLight, skyOfMaterial } from './skyDraw.js';
+import { withSceneGlobals } from './sceneGlobals.js';
 
 /** The sky's own radiance, baked from its octmap pass as Godot bakes it (`sky.cpp:1273`), lit by `lights`. */
 const radianceOf = (source, lights) =>
@@ -68,4 +69,4 @@ function opaque(pixels) {
   return pixels;
 }
 
-globalThis.drawSky = drawSky;
+globalThis.drawSky = withSceneGlobals(drawSky);

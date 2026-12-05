@@ -1,3 +1,4 @@
+import { identityKey } from '../../utils/identityKey';
 import type * as THREE from 'three';
 import type { SkyEnvironmentInput, SkyLight } from '../../resources/sky/build';
 import type { RadianceInPlace } from '../../shaders/sky/radiance/octmapRadiance';
@@ -59,6 +60,8 @@ interface SkyBakeInput extends Omit<SkyEnvironmentInput, 'energy' | 'lights'> {
   /** `background_energy_multiplier`, which the build bakes the layers at, times the exposure. */
   energyMultiplier: number;
   rotation: THREE.Euler;
+  /** The textures the sky's `global` samplers read, whose change bakes it again (`sky.cpp:1042`). */
+  globalTextures?: string;
 }
 
 /** How `sky`'s radiance updates in a scene whose fog does or does not scatter the sun. */
@@ -104,8 +107,12 @@ function inputKey({
   asBackground,
   rotation,
   toneMapping,
+  globals,
+  globalTextures = '',
 }: SkyBakeInput): string {
   return [
+    globals ? identityKey(globals) : '',
+    globalTextures,
     toneMapping ? Object.values(toneMapping).join(',') : '',
     Object.entries(textures)
       .map(([name, texture]) => `${name}=${samplerKey(texture)}`)

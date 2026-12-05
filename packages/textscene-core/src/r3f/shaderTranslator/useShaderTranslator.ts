@@ -4,21 +4,25 @@ import { projectSampling } from '../../parser/projectSettingsParser';
 import type { LazyImport } from '../../resources/memoisedImport';
 import { useLazyModuleState } from '../../resources/useLazyModule';
 import type { ProjectShaderOptions } from '../../shaders/rendererShaderOptions';
+import type { GlobalParameters } from '../../shaders/uniforms/globalParameters';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
 import { warnOnce } from '../../utils/warnOnce';
 import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext';
 import { useProjectShaderOptions } from '../projectShaderOptions';
+import { useModuleGlobals, type GlobalsModule } from '../shaderGlobals/useModuleGlobals';
 
 /** A loaded translator module, and the project's options it translates `shader` with. */
 export interface ShaderTranslator<Module> {
   readonly module: Module;
   readonly options: ProjectShaderOptions;
   readonly sampling: ProjectSampling;
+  /** The canvas's global parameters, none outside a canvas that holds them. */
+  readonly globals: GlobalParameters | undefined;
 }
 
 /** The translator `load` imports, null while anything loads; a failed load warns `loadFailure` once. */
-export function useShaderTranslator<Module>(
+export function useShaderTranslator<Module extends GlobalsModule>(
   load: LazyImport<Module>,
   /** The text a decoder call is read from, or null for a text Godot generates, which calls none. */
   fileCode: string | null,
@@ -31,14 +35,15 @@ export function useShaderTranslator<Module>(
   const options = useProjectShaderOptions(fileCode);
   const { settings } = useProjectSettings();
   const sampling = useMemo(() => projectSampling(settings), [settings]);
+  const globals = useModuleGlobals(module);
   const isLoadFailed = isFailed(loaded, nodesHandler);
   useEffect(() => {
     if (isLoadFailed) warnOnce(load, loadFailure, loadFailure);
   }, [load, isLoadFailed, loadFailure]);
   const isReady = module !== null && options !== null && nodesHandler === 'ready';
   return useMemo(
-    () => (isReady ? { module, options, sampling } : null),
-    [isReady, module, options, sampling]
+    () => (isReady ? { module, options, sampling, globals } : null),
+    [isReady, module, options, sampling, globals]
   );
 }
 

@@ -56,6 +56,7 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         sampling: translator.sampling,
         roughnessLimiter,
         sceneShading,
+        globals: translator.globals,
       }),
     [translator, gl, shader, roughnessLimiter, sceneShading]
   );

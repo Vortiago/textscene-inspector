@@ -5,11 +5,13 @@ import { textToVariant } from '../../godot/variant/reader/variantReader.js';
 import { NIL } from '../../godot/variant/value/variant.js';
 import { treeOf } from '../language/parsedTree.testkit.js';
 import { GODOT_SAMPLING } from './samplerState.js';
+import { GlobalShaderUniforms } from './globalShaderUniforms.js';
 import { bindParameters } from './transpiledUniform.js';
 import { wordsOf } from './uniformNodes.testkit.js';
 
-const parametersOf = (source: string) =>
-  bindParameters(treeOf(source), { usesLinearColors: false, sampling: GODOT_SAMPLING });
+const CONTEXT = { usesLinearColors: false, sampling: GODOT_SAMPLING };
+
+const parametersOf = (source: string) => bindParameters(treeOf(source), CONTEXT);
 
 const sampledTexture = (source: string) => {
   const binding = parametersOf(source).get('s')!;
@@ -22,14 +24,12 @@ const sampledTexture = (source: string) => {
   return (binding.value as TextureNode).value;
 };
 
-const sharesBuffer = (source: string) => {
-  const parameters = parametersOf(source);
-  return wordsOf(parameters.get('a')!.value!) === wordsOf(parameters.get('b')!.value!);
-};
+const sharesBuffer = (parameters: ReturnType<typeof parametersOf>) =>
+  wordsOf(parameters.get('a')!.value!) === wordsOf(parameters.get('b')!.value!);
 
 describe('bindParameters', () => {
   it("holds two local uniforms in Godot's one material block", () => {
-    expect(sharesBuffer('shader_type spatial;\nuniform float a;\nuniform vec3 b;')).toBe(true);
+    expect(sharesBuffer(parametersOf('shader_type spatial;\nuniform float a;\nuniform vec3 b;'))).toBe(true);
   });
 
   it('keeps an instance uniform out of the material block', () => {
@@ -37,8 +37,79 @@ describe('bindParameters', () => {
     expect(parameters.get('b')!.value).toBeUndefined();
   });
 
-  it('keeps a global uniform out of the material block', () => {
-    expect(sharesBuffer('shader_type spatial;\nuniform float a;\nglobal uniform float b;')).toBe(false);
+  it('holds a global uniform in the material block as its first slot of the global buffer', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    buffer.parameters.add('first', 'color', NIL);
+    buffer.parameters.add('b', 'vec3', NIL);
+    const parameters = bindParameters(
+      treeOf('shader_type spatial;\nuniform float a;\nglobal uniform vec3 b;'),
+      {
+        ...CONTEXT,
+        globals: buffer.parameters,
+      }
+    );
+
+    expect(sharesBuffer(parameters)).toBe(true);
+    expect(wordsOf(parameters.get('b')!.value!)[1]).toBe(2);
+  });
+
+  it('holds slot 0 for a global the project does not name, and keeps it whatever the material sets', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    buffer.parameters.add('first', 'float', NIL);
+    buffer.parameters.add('second', 'float', NIL);
+    const parameters = bindParameters(
+      treeOf('shader_type spatial;\nglobal uniform float missing;\nglobal uniform float second;'),
+      {
+        ...CONTEXT,
+        globals: buffer.parameters,
+      }
+    );
+    parameters.get('second')!.set(textToVariant('7.0'));
+
+    expect([...wordsOf(parameters.get('missing')!.value!).slice(0, 2)]).toEqual([0, 1]);
+  });
+
+  it('reads the slot of a global the project adds after the material binds', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    buffer.parameters.add('first', 'color', NIL);
+    const parameters = bindParameters(treeOf('shader_type spatial;\nglobal uniform float late;'), {
+      ...CONTEXT,
+      globals: buffer.parameters,
+    });
+    buffer.parameters.add('late', 'float', NIL);
+
+    expect(wordsOf(parameters.get('late')!.value!)[0]).toBe(2);
+  });
+
+  it("samples a global sampler's texture, the override's first, whatever the material sets", () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    const value = new DataTexture(new Uint8Array(4), 1, 1);
+    const override = new DataTexture(new Uint8Array(4), 1, 1);
+    buffer.parameters.add('s', 'sampler2D', value);
+    const binding = bindParameters(treeOf('shader_type spatial;\nglobal uniform sampler2D s;'), {
+      ...CONTEXT,
+      globals: buffer.parameters,
+    }).get('s')!;
+    const sampled = () => ((binding.value as TextureNode).value as DataTexture).image;
+
+    binding.set(new DataTexture(new Uint8Array(4), 1, 1));
+    expect(sampled()).toBe(value.image);
+    buffer.parameters.setOverride('s', override);
+    expect(sampled()).toBe(override.image);
+  });
+
+  it('keeps following a global sampler after a dispose, as a material that mounts again reads it', () => {
+    const buffer = new GlobalShaderUniforms(4096);
+    buffer.parameters.add('s', 'sampler2D', null);
+    const binding = bindParameters(treeOf('shader_type spatial;\nglobal uniform sampler2D s;'), {
+      ...CONTEXT,
+      globals: buffer.parameters,
+    }).get('s')!;
+    const override = new DataTexture(new Uint8Array(4), 1, 1);
+
+    binding.dispose!();
+    buffer.parameters.setOverride('s', override);
+    expect(((binding.value as TextureNode).value as DataTexture).image).toBe(override.image);
   });
 
   it("samples with the shader type's filter and repeat", () => {
@@ -97,7 +168,9 @@ describe('bindParameters', () => {
     );
   });
 
-  it('counts only the local uniforms toward the material block', () => {
-    expect(() => parametersOf('uniform vec4 u[4096];\nglobal uniform float g;')).not.toThrow();
+  it("counts a global uniform's slot index toward the material block, as Godot sizes it", () => {
+    expect(() => parametersOf('uniform vec4 u[4096];\nglobal uniform float g;')).toThrow(
+      "the material's uniforms take 65552 bytes"
+    );
   });
 });

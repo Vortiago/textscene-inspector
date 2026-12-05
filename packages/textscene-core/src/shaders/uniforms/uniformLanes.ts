@@ -93,7 +93,7 @@ function matrixLanes(type: ValueType, value: Variant): Lanes {
 }
 
 /** A Basis holds its rows, and std140 its columns. */
-const basisColumns = (rows: readonly number[]): Lanes =>
+export const basisColumns = (rows: readonly number[]): Lanes =>
   Array.from({ length: 9 }, (_, lane) => rows[(lane % 3) * 3 + Math.floor(lane / 3)]!);
 
 /** The Variant types `convert_to_vector` reads component by component (`variant_converters.h:196`). */
@@ -130,7 +130,7 @@ function vectorComponents(value: Variant, lanes: number, isFloat: boolean, isLin
   return componentsOf(castVariant(value, vectorType) as StructVariant);
 }
 
-const padded = (components: readonly number[], lanes: number): number[] => [
+export const padded = (components: readonly number[], lanes: number): number[] => [
   ...components,
   ...new Array<number>(lanes - components.length).fill(0),
 ];

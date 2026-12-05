@@ -10,6 +10,8 @@
  * (`render_forward_clustered.cpp:1993`, `render_scene_data_rd.cpp:169`, `:241-246`, `sky.cpp:1086`).
  */
 
+import { useGlobalTexturesKey } from '../shaderGlobals/useGlobalTexturesKey';
+import { useShaderGlobals } from '../shaderGlobals/ShaderGlobalsScope';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { visibleInTree } from '../visibleInTree';
@@ -152,6 +154,8 @@ export function SkyLayer({
   const { settings } = useProjectSettings();
   const sampling = useMemo(() => projectSampling(settings), [settings]);
   const fastFilterQuality = projectFastFilterQuality(settings);
+  const globals = useShaderGlobals();
+  const globalTextures = useGlobalTexturesKey(globals, skyMaterial?.usage.globalSamplers ?? NO_NAMES);
 
   useEffect(() => {
     // A bake before the first frame reads the lights would bake again unseen, at the cost of a whole bake.
@@ -170,6 +174,8 @@ export function SkyLayer({
       shaderOptions,
       sampling,
       fastFilterQuality,
+      globals: globals ?? undefined,
+      globalTextures,
       buildEnvironment: transpiler.buildShaderSkyEnvironment,
       asBackground,
       energyMultiplier,
@@ -285,6 +291,8 @@ export function SkyLayer({
     shaderOptions,
     sampling,
     fastFilterQuality,
+    globals,
+    globalTextures,
     transpiler,
     isTranslatorReady,
     areTexturesDrawn,
@@ -306,6 +314,7 @@ export function SkyLayer({
 }
 
 const NO_TEXTURES_DRAWN: ReadonlySet<THREE.Texture> = new Set();
+const NO_NAMES: readonly string[] = [];
 
 /** A bake samples a live target once, so it waits for the target's first draw. */
 function useAreLiveTexturesDrawn(textures: Readonly<Record<string, SamplerValue>>): boolean {

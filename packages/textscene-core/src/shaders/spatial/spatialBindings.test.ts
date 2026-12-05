@@ -84,7 +84,7 @@ describe('writeSpatialBindings', () => {
     const far = new THREE.Vector4(0, 0, -camera.far, 1).applyMatrix4(projection);
     expect(near.z / near.w).toBeCloseTo(1, 6);
     expect(far.z / far.w).toBeCloseTo(0, 6);
-    expect(projection.elements[5]).toBeCloseTo(-camera.projectionMatrix.elements[5]!, 12);
+    expect(projection.elements[5]).toBe(Math.fround(-camera.projectionMatrix.elements[5]!));
   });
 
   it("writes the camera's transform as rows, with the origin in the last lane", () => {

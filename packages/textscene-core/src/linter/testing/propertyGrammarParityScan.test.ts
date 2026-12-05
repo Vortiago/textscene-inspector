@@ -201,4 +201,8 @@ describe('scrapeParserReads of a replaying parser', () => {
       'option_#/*'
     );
   });
+
+  it('reads a key prefix a parser tests with startsWith as its `/*` key', () => {
+    expect(scrape("const PARAMS = 'params/';\nif (key.startsWith(PARAMS)) take(key);")).toContain('params/*');
+  });
 });

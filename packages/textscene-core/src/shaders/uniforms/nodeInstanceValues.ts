@@ -1,3 +1,4 @@
+import type { GlobalBufferSettings } from '../../godot/rendering/globalShaderBuffer.js';
 import { NO_INSTANCE_VALUES } from '../../godot/scene/instanceShaderParameters.js';
 import type { InstanceSlots } from './instanceSlots.js';
 import type { NodeInstanceUniforms } from './nodeInstanceUniforms.js';
@@ -9,7 +10,7 @@ export class NodeInstanceValues implements InstanceSlots {
 
   values: Readonly<Record<string, string>> = NO_INSTANCE_VALUES;
 
-  constructor(readonly bufferSize: number) {}
+  constructor(readonly buffer: GlobalBufferSettings) {}
 
   get location(): number {
     return this.uniforms?.uniforms.location ?? -1;

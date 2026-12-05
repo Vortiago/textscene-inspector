@@ -21,6 +21,7 @@ import { MODE_TABLES } from './modeTables.generated.js';
 import type { StageName } from './stages.js';
 import type { TemplateStageNode } from './templateTree.js';
 import { TRANSPILER_VERSION, type TreeMemo } from './treeMemo.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** The template variant a shader type draws with, and the memo that holds its linked stages. */
 export interface ProgramTemplate {
@@ -63,23 +64,20 @@ export interface ParameterOptions extends BoundInputs {
   readonly usesLinearColors?: boolean;
   /** The project's scene shading settings, Godot's defaults when left out. */
   readonly sceneShading?: SceneShading;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
-/**
- * Links a parsed shader from `file` into `program`'s template.
- * @canonical link a user's shader into a Godot template
- */
-export function linkedProgram(
+/** Each stage of `program` with the shader linked in, whose uniforms the caller binds apart. */
+export function linkedStages(
   { code, tree }: ParsedShader,
   file: string,
   program: ProgramTemplate,
   {
-    sampling = GODOT_SAMPLING,
-    usesLinearColors = true,
     boundBuffers,
     sceneShading = GODOT_SCENE_SHADING,
-  }: ParameterOptions = {}
-): LinkedProgram {
+  }: Pick<ParameterOptions, 'boundBuffers' | 'sceneShading'> = {}
+): LinkedProgram['linked'] {
   if (tree.shaderType !== program.shaderType)
     throw new ShadingLanguageError(
       `expected a shader of 'shader_type ${program.shaderType}', found ${tree.shaderType ?? 'none'}`,
@@ -88,7 +86,7 @@ export function linkedProgram(
   checkTranspiled(tree, { boundBuffers });
   let material: CompiledMaterial | undefined;
   const general = generalDefinesOf(program.template, sceneShading);
-  const linked = (stage: StageName, defines = program.defines): TemplateStageNode =>
+  return (stage, defines = program.defines) =>
     program.memo.tree(
       {
         source: code,
@@ -106,8 +104,22 @@ export function linkedProgram(
         return linkTemplateStage(program.template, stage, defines, material, general);
       }
     );
+}
+
+/**
+ * Links a parsed shader from `file` into `program`'s template.
+ * @canonical link a user's shader into a Godot template
+ */
+export function linkedProgram(
+  parsed: ParsedShader,
+  file: string,
+  program: ProgramTemplate,
+  { sampling = GODOT_SAMPLING, usesLinearColors = true, globals, ...stageOptions }: ParameterOptions = {}
+): LinkedProgram {
+  const linked = linkedStages(parsed, file, program, stageOptions);
+  const { tree } = parsed;
   // Sky and spatial targets are linear: `sky.cpp:193`, `scene_shader_forward_clustered.cpp:595`.
-  const parameters = bindParameters(tree, { usesLinearColors, sampling });
+  const parameters = bindParameters(tree, { usesLinearColors, sampling, ...(globals && { globals }) });
   const parameterValues = [...parameters].flatMap(([name, { value }]) =>
     value ? [[godotId(name), value] as const] : []
   );

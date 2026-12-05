@@ -93,6 +93,7 @@ describe('skyUpdateMode — the mode Godot picks for an Automatic sky', () => {
     hasBufferUniforms: false,
     passColors: [],
     samplers: {},
+    globalSamplers: [],
   };
   const shaderSky = (usage: Partial<SkyUsage>, data: Record<string, string> = {}): Sky =>
     decodeSky(data, {
@@ -158,6 +159,7 @@ describe('compatibilitySkyUpdateMode — the mode GLES3 picks for an Automatic s
         hasBufferUniforms: false,
         passColors: [],
         samplers: {},
+        globalSamplers: [],
         ...usage,
       },
     });
@@ -190,7 +192,15 @@ describe('withAutomaticBake — the filter of an Automatic shader sky', () => {
       file: 'res://sky.gdshader',
       parameters: {},
       textures: {},
-      usage: { light: false, time, position: false, hasBufferUniforms: false, passColors: [], samplers: {} },
+      usage: {
+        light: false,
+        time,
+        position: false,
+        hasBufferUniforms: false,
+        passColors: [],
+        samplers: {},
+        globalSamplers: [],
+      },
     });
 
   it('bakes a sky that Automatic runs in real time with the fast filter', () => {

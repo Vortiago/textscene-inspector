@@ -25,7 +25,7 @@ import { fontHintingOf, type FontHinting } from '../godot/text/textServerEnums.j
 import type { LayoutDirectionEnv } from '../godot/scene/control.js';
 import { DEFAULT_CLEAR_COLOR } from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
-import { unquoteLiteral } from './utils.js';
+import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
 import type { ContentScale } from '../nodes/windows/window/contentScale.js';
 import { colorOr } from '../utils/colorParser.js';
@@ -96,8 +96,9 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
   let section: string | null = null;
   let sawSetting = false;
 
-  for (const rawLine of content.split('\n')) {
-    const line = rawLine.trim();
+  const lines = content.split('\n');
+  for (let at = 0; at < lines.length; at++) {
+    const line = lines[at]!.trim();
     if (line === '' || line.startsWith(';')) continue;
 
     const heading = SECTION.exec(line);
@@ -106,16 +107,24 @@ export function parseProjectSettings(content: string): ProjectSettings | null {
       continue;
     }
 
-    // A multi-line quoted value, such as `config/description`, keeps its first line: the
-    // continuation has no `=`. No setting this previewer reads is multi-line.
+    // A wrapped quoted value keeps its first line: no setting this previewer reads is a multi-line string.
     const pair = KEY_VALUE.exec(line);
     if (!pair) continue;
-    const [, rawKey, rawValue] = pair;
+    const [, rawKey, firstLine] = pair;
+    const valueLines = [firstLine!.trim()];
+    for (
+      let state = scanValueChunk(valueLines[0]!, INITIAL_SCAN_STATE);
+      state.depth > 0 && at + 1 < lines.length;
+    ) {
+      const next = lines[++at]!.trim();
+      valueLines.push(next);
+      state = scanValueChunk(next, state);
+    }
     const key = unquoteLiteral(rawKey!);
     // Godot splits a name across heading and key: `theme/default_theme_scale` under
     // `[gui]` is `gui/theme/default_theme_scale`, as `ProjectSettings.get_setting()`
     // takes it. `config_version` above the first heading keeps its bare name.
-    settings[section ? `${section}/${key}` : key] = unquoteLiteral(rawValue!.trim());
+    settings[section ? `${section}/${key}` : key] = unquoteLiteral(valueLines.join('\n'));
     sawSetting = true;
   }
 

@@ -103,7 +103,6 @@ export const UNSWEPT_SLICES: readonly string[] = [
   'physics/3d/vehiclebody3d',
   'physics/joints/shared',
   'physics/shared',
-  'rendering/shaderglobalsoverride',
   'resources/resourcepreloader',
   'windows/popuppanel',
   'windows/scriptcreatedialog',
