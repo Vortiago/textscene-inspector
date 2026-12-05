@@ -26,6 +26,8 @@ export class FrameRows {
 
   /** Points each frame buffer of `buffers` at its rows in this texture. */
   show(buffers: ReadonlyMap<string, RowBlock>): void {
+    // Placed first: placing a block lays out its store again, which resets the rows of blocks read before it.
+    for (const name of this.regions.keys()) buffers.get(name)?.place();
     for (const [name, region] of this.regions)
       buffers.get(name)?.readFrom(this.texture, region.firstRow.value);
   }
