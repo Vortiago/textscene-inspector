@@ -1,9 +1,19 @@
-/** Seeds a 64 by 64 atlas texture at `res://tiles.png`, which a tile row needs to draw a mesh. */
 import * as THREE from 'three';
 import type { FakeResourceLoader } from '../../resources/testing/createFakeResourceLoader';
 
-export function seedAtlasTexture(fake: FakeResourceLoader): void {
+export function seedAtlasTexture(
+  fake: FakeResourceLoader,
+  path = 'res://tiles.png',
+  side: number | null = 64
+): void {
+  if (side === null) {
+    fake.loadOutcomes.seed(path, { isFailed: true, chain: [path], cause: 'missing' });
+    fake.textures.seed(path, null);
+    return;
+  }
+
   const atlas = new THREE.Texture();
-  (atlas as unknown as { image: { width: number; height: number } }).image = { width: 64, height: 64 };
-  fake.textures.seed('res://tiles.png', atlas);
+  atlas.image = { width: side, height: side };
+  fake.loadOutcomes.seed(path, { isFailed: false, resourceType: 'CompressedTexture2D' });
+  fake.textures.seed(path, atlas);
 }

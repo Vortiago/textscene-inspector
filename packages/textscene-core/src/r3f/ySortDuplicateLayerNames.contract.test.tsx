@@ -3,6 +3,7 @@
  * Godot makes a name unique among siblings only, so two rooms may each hold a
  * `Floor`, and a shared React key inside one `.map()` would keep a single child.
  */
+import { seedAtlasTexture } from './testing/seedAtlasTexture';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -66,12 +67,7 @@ y_sort_enabled = true
 
   const fake = createFakeResourceLoader();
   fake.resources.seed('res://tileset/tileset.tres', parseTresFile(tilesetContent));
-  const atlasTex = new THREE.Texture();
-  (atlasTex as unknown as { image: { width: number; height: number } }).image = {
-    width: 1024,
-    height: 1024,
-  };
-  fake.textures.seed('res://tileset/isotiles.png', atlasTex);
+  seedAtlasTexture(fake, 'res://tileset/isotiles.png', 1024);
 
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack workspace="2d" loader={fake.loader} scene={scene}>

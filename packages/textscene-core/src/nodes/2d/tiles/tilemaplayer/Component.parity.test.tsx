@@ -3,6 +3,7 @@
  * source: geometry attributes from the pure builder, Sprite2D's unlit
  * material recipe, and modulate converted from sRGB to linear.
  */
+import { seedAtlasTexture } from '../../../../r3f/testing/seedAtlasTexture';
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -61,17 +62,10 @@ function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
-function seededTexture(): THREE.Texture {
-  const tex = new THREE.Texture();
-  (tex as unknown as { image: { width: number; height: number } }).image = { width: 32, height: 32 };
-  return tex;
-}
-
 async function render(node: TscnNode, options: { missingTextures?: string[]; child?: boolean } = {}) {
   const fake = createFakeResourceLoader();
   for (const path of [TEX, TEX2]) {
-    if (options.missingTextures?.includes(path)) fake.textures.seed(path, null);
-    else fake.textures.seed(path, seededTexture());
+    seedAtlasTexture(fake, path, options.missingTextures?.includes(path) ? null : 32);
   }
   return ReactThreeTestRenderer.create(
     <ResourceLoaderProvider loader={fake.loader}>
@@ -148,8 +142,8 @@ describe('TileMapLayer render parity', () => {
 
   it('keeps the batched geometry stable across re-renders and disposes replaced geometries', async () => {
     const fake = createFakeResourceLoader();
-    fake.textures.seed(TEX, seededTexture());
-    fake.textures.seed(TEX2, seededTexture());
+    seedAtlasTexture(fake, TEX, 32);
+    seedAtlasTexture(fake, TEX2, 32);
     const node = makeNode({});
     const tree = (n: TscnNode) => (
       <ResourceLoaderProvider loader={fake.loader}>
@@ -193,7 +187,7 @@ describe('TileMapLayer render parity', () => {
     const oneCell = 'PackedByteArray(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)';
     const node = makeNode({ tile_map_data: oneCell });
     const fake = createFakeResourceLoader();
-    fake.textures.seed(TEX, seededTexture());
+    seedAtlasTexture(fake, TEX, 32);
     const r = await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider internalResources={isoInternals} externalResources={externals}>
@@ -227,7 +221,7 @@ describe('TileMapLayer render parity', () => {
     const oneCell = 'PackedByteArray(0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)';
     const node = makeNode({ tile_map_data: oneCell });
     const fake = createFakeResourceLoader();
-    fake.textures.seed(TEX, seededTexture());
+    seedAtlasTexture(fake, TEX, 32);
     const r = await ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider internalResources={hexInternals} externalResources={externals}>
@@ -276,7 +270,7 @@ sources/0 = SubResource("Atlas_a")
   }
 
   function renderTres(fake: ReturnType<typeof createFakeResourceLoader>) {
-    fake.textures.seed(TEX, seededTexture());
+    seedAtlasTexture(fake, TEX, 32);
     return ReactThreeTestRenderer.create(
       <ResourceLoaderProvider loader={fake.loader}>
         <SceneResourcesProvider internalResources={[]} externalResources={tresExternals}>
@@ -317,7 +311,7 @@ sources/0 = SubResource("Atlas_a")
     const fake = createFakeResourceLoader();
     const requested: string[] = [];
     fake.resources.setRequestImpl((path) => requested.push(path));
-    fake.textures.seed(TEX, seededTexture());
+    seedAtlasTexture(fake, TEX, 32);
     const node: TscnNode = {
       rawProperties: {},
       name: 'Layer0',
