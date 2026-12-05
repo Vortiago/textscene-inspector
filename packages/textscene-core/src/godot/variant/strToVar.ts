@@ -3,6 +3,7 @@ import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import {
   COMPONENT_COUNTS,
   NIL_VALUE,
+  nodePathValue,
   type ComponentType,
   type ContainerType,
   type PackedNumberType,
@@ -211,7 +212,7 @@ export class ValueReader {
     if (STRING_ARRAY_NAMES.has(id)) return { type: T.PACKED_STRING_ARRAY, value: this.strings() };
     switch (id) {
       case 'NodePath':
-        return { type: T.NODE_PATH, value: this.oneString('Expected string as argument for NodePath()') };
+        return nodePathValue(this.oneString('Expected string as argument for NodePath()'));
       case 'RID':
         return this.rid();
       case 'Signal':

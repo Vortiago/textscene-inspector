@@ -100,6 +100,18 @@ export type VariantValue =
 
 export const NIL_VALUE: VariantValue = Object.freeze({ type: T.NIL });
 
+/** The names and subnames stored by NodePath(String) (node_path.cpp:394-456). */
+export function nodePathValue(path: string): VariantValue {
+  const [names = '', ...subnames] = path.split(':');
+  if (subnames.at(-1) === '') subnames.pop();
+  if (subnames.includes('')) return { type: T.NODE_PATH, value: '' };
+  const absolute = names.startsWith('/') ? '/' : '';
+  return {
+    type: T.NODE_PATH,
+    value: [absolute + names.split('/').filter(Boolean).join('/'), ...subnames].join(':'),
+  };
+}
+
 export function isComponentType(type: number): type is ComponentType {
   return Object.hasOwn(COMPONENT_COUNTS, type);
 }

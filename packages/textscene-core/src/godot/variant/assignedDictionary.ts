@@ -8,15 +8,6 @@ import type { ContainerType, VariantValue } from './variantValue.js';
 type Dictionary = Extract<VariantValue, { type: typeof T.DICTIONARY }>;
 type Entry = [VariantValue, VariantValue];
 
-// node_path.cpp:394-456 stores names and subnames, dropping redundant separators.
-function storedPath(path: string): string {
-  const [names = '', ...subnames] = path.split(':');
-  if (subnames.at(-1) === '') subnames.pop();
-  if (subnames.includes('')) return '';
-  const absolute = names.startsWith('/') ? '/' : '';
-  return [absolute + names.split('/').filter(Boolean).join('/'), ...subnames].join(':');
-}
-
 class FileDictionary {
   private readonly signatures = new Map<string, number>();
   private readonly instances = new WeakMap<VariantValue, number>();
@@ -122,22 +113,18 @@ class FileDictionary {
     else entries.set(id, [key, value]);
   }
 
-  private path(value: VariantValue): VariantValue {
-    return value.type === T.NODE_PATH ? { type: T.NODE_PATH, value: storedPath(value.value) } : value;
-  }
-
   private readonly element = (value: VariantValue, target?: ContainerType): VariantValue => {
     const stored = assignedElement(value, target);
     if (stored.type === T.RID && value.type === T.OBJECT) {
       const owner = ridOwner(value, this.ridSourceOf);
       if (owner) this.resourceRids.set(stored, -this.id(['rid-hash', this.instance(owner)]));
     }
-    return this.path(stored);
+    return stored;
   };
 
   private assigned(value: VariantValue): VariantValue {
     if (value.type === T.DICTIONARY) return this.dictionary(value);
-    if (value.type !== T.ARRAY) return this.path(value);
+    if (value.type !== T.ARRAY) return value;
     const elements = value.elements.map((item) => this.assigned(item));
     return assignedArray({ ...value, elements }, this.element);
   }

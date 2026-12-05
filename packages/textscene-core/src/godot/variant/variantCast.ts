@@ -8,6 +8,7 @@ import {
   componentsOf,
   isComponentType,
   isPackedNumberType,
+  nodePathValue,
   packedElements,
   type ComponentType,
   type ContainerType,
@@ -369,8 +370,9 @@ export function castVariant(value: VariantValue, to: number): VariantValue {
     case T.STRING:
       return { type: T.STRING, value: stringify(value) };
     case T.STRING_NAME:
+      return { type: to, value: value.type === T.STRING ? value.value : '' };
     case T.NODE_PATH:
-      return { type: to, value: value.type === T.STRING || value.type === T.STRING_NAME ? value.value : '' };
+      return nodePathValue(value.type === T.STRING ? value.value : '');
     case T.RID:
       return { type: T.RID, value: 0 };
     case T.OBJECT:

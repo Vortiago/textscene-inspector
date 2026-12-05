@@ -42,6 +42,17 @@ describe('strToVar', () => {
     expect(roundTrip('NodePath("a/b:c")')).toBe('NodePath("a/b:c")');
   });
 
+  it.each([
+    ['a::b', ''],
+    [':', ''],
+    ['a//b///:c:', 'a/b:c'],
+    ['//:property', '/:property'],
+    [':property:sub', ':property:sub'],
+    ['./a/../b', './a/../b'],
+  ])('stores the names and subnames of NodePath("%s")', (path, stored) => {
+    expect(strToVar(`NodePath("${path}")`)).toEqual({ type: T.NODE_PATH, value: stored });
+  });
+
   it('keeps a character past U+FFFF whole in a string with an escape', () => {
     expect(strToVar('"😀\\n"')).toEqual({ type: T.STRING, value: '😀\n' });
     expect(strToVar('"\\😀"')).toEqual({ type: T.STRING, value: '😀' });

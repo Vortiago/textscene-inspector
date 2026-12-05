@@ -68,6 +68,15 @@ ${writes.join('\n')}`);
     expect(read.value?.drawn.buffer).toEqual(transform);
   });
 
+  it('keeps a 12-float buffer after a NodePath with an empty subname sets the color flag', () => {
+    const read = readWrites(
+      ['use_colors = false', finite],
+      'transform_format = 1\nuse_colors = NodePath("a::b")'
+    );
+    expect(read.value?.drawn.usesColors).toBe(false);
+    expect(read.value?.drawn.buffer).toEqual(transform);
+  });
+
   it('locks the color layout cast from a declared resource before allocation', () => {
     const buffer = `buffer = PackedFloat32Array(${[...transform, 0.5, 0.25, 0.125, 1].join(', ')})`;
     const read = readWrites(
