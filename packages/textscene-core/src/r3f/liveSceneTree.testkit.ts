@@ -1,5 +1,6 @@
 /** Builds and reads the live scene tree, for tests over a main scene and the scenes it instances. */
 import type * as THREE from 'three';
+import { LOAD_OUTCOMES } from '../resources/fileKinds.js';
 import { TscnParser } from '../parser/TscnParser';
 import { parseTresFile } from '../parser/parsedResource';
 import type { TscnNode, TscnScene } from '../parser/types';
@@ -64,7 +65,10 @@ export function contextOver(
     internalResources: main.internalResources,
     ...sourcesOver(sceneCacheOver(scenes)),
     ...(glbs ? { glbCache: { getCached: (path: string) => glbs[path] } } : {}),
-    parsedFiles: { getCached: (path: string) => resources[path] },
+    parsedFiles: {
+      getCached: (path) => resources[path],
+      loaded: (kind, path) => (kind === LOAD_OUTCOMES && scenes[path] ? { isFailed: false } : null),
+    },
   };
 }
 

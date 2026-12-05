@@ -4,6 +4,7 @@
  * DIAMOND_DOWN 128×64), known cells decode to hand-computed `map_to_local`
  * centres, and a layer renders batched meshes, one lit item per rendering quadrant.
  */
+import { seedAtlasTexture } from '../../../../r3f/testing/seedAtlasTexture';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -82,12 +83,7 @@ describe('isometric dungeon integration', () => {
   async function renderLayer(layer: (typeof layers)[number]) {
     const fake = createFakeResourceLoader();
     fake.resources.seed('res://tileset/tileset.tres', parseTresFile(tilesetContent));
-    const atlasTex = new THREE.Texture();
-    (atlasTex as unknown as { image: { width: number; height: number } }).image = {
-      width: 1024,
-      height: 1024,
-    };
-    fake.textures.seed('res://tileset/isotiles.png', atlasTex);
+    seedAtlasTexture(fake, 'res://tileset/isotiles.png', 1024);
     const registerCappedItem = vi.fn((_item: CappedItem) => () => {});
 
     const renderer = await ReactThreeTestRenderer.create(

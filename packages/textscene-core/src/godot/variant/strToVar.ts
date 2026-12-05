@@ -1,7 +1,9 @@
+import type { RidSourceReading } from './resourceRid.js';
 import { VARIANT_TYPE, variantTypeName } from './variantType.js';
 import {
   COMPONENT_COUNTS,
   NIL_VALUE,
+  nodePathValue,
   type ComponentType,
   type ContainerType,
   type PackedNumberType,
@@ -9,6 +11,8 @@ import {
   type VariantValue,
 } from './variantValue.js';
 import { GodotError, ParseError, refusalOf } from './parseError.js';
+import { narrowFloatToInt32 } from './intReader.js';
+import { narrowFloatToInt64, toInt32 } from './intWidth.js';
 import {
   EXPECTED_TAG_OPEN,
   expectedValue,
@@ -32,7 +36,7 @@ function namedNumber(text: string): number | undefined {
 /** How a constructor argument is stored: `real_t` and `float` are single precision. */
 type Store = 'real' | 'int32' | 'int64' | 'uint8' | 'double';
 
-/** `(int64_t)` of an infinity or a NaN is INT64_MIN on x86, whose low 32 and 8 bits are 0. */
+/** `(int64_t)` of an infinity or a NaN is INT64_MIN on x86, whose low 8 bits are 0. */
 function truncated(value: number): bigint {
   return Number.isFinite(value) ? BigInt(Math.trunc(value)) : 0n;
 }
@@ -44,9 +48,9 @@ function stored(value: number, isFloat: boolean, store: Store): number {
     case 'double':
       return value;
     case 'int64':
-      return isFloat ? Math.trunc(value) : value;
+      return isFloat ? narrowFloatToInt64(value) : value;
     case 'int32':
-      return Number(BigInt.asIntN(32, truncated(value)));
+      return isFloat ? narrowFloatToInt32(value) : toInt32(value);
     case 'uint8':
       return Number(BigInt.asUintN(8, truncated(value)));
   }
@@ -137,6 +141,9 @@ export interface VariantReading {
   readonly classExists?: (className: string) => boolean;
   /** The file an `ExtResource` or a `SubResource` id names. Absent reads the id as a path. */
   readonly resourceOf?: (kind: 'ExtResource' | 'SubResource', id: string) => ResourceReference | null;
+  readonly resourceAt?: (path: string) => ResourceReference | null;
+  readonly ridSourceOf?: RidSourceReading;
+  readonly isScript?: (resource: ResourceReference) => boolean;
   /** Observes a Resource path read and the offset of its closing token. */
   readonly onResourcePath?: (resource: ResourceReference, closingAt: number) => void;
   /** The stream the text comes from. Absent reads it as a file's. */
@@ -171,6 +178,9 @@ export class ValueReader {
       case 'identifier':
         return this.identified(token.text);
       case 'number':
+        if (token.integer64 !== undefined) {
+          return { type: T.INT, value: token.value, exactInteger: String(token.integer64) };
+        }
         return { type: token.isFloat ? T.FLOAT : T.INT, value: token.value };
       case 'string':
         return { type: T.STRING, value: token.text };
@@ -191,13 +201,18 @@ export class ValueReader {
     const component = COMPONENT_CONSTRUCTORS[id];
     if (component !== undefined) return this.components(component);
     const packed = PACKED_CONSTRUCTORS[id];
-    if (packed)
-      return { type: packed.type, value: this.numbers(packed.store, 'Expected float in constructor') };
+    if (packed) {
+      const exactIntegers: Record<number, string> | undefined = packed.store === 'int64' ? {} : undefined;
+      const value = this.numbers(packed.store, 'Expected float in constructor', exactIntegers);
+      return exactIntegers && Object.keys(exactIntegers).length
+        ? { type: packed.type, value, exactIntegers }
+        : { type: packed.type, value };
+    }
     if (BYTE_ARRAY_NAMES.has(id)) return { type: T.PACKED_BYTE_ARRAY, value: this.bytes() };
     if (STRING_ARRAY_NAMES.has(id)) return { type: T.PACKED_STRING_ARRAY, value: this.strings() };
     switch (id) {
       case 'NodePath':
-        return { type: T.NODE_PATH, value: this.oneString('Expected string as argument for NodePath()') };
+        return nodePathValue(this.oneString('Expected string as argument for NodePath()'));
       case 'RID':
         return this.rid();
       case 'Signal':
@@ -228,7 +243,7 @@ export class ValueReader {
   }
 
   /** `_parse_construct`: numbers in parentheses, `inf` and `nan` among them. */
-  private numbers(store: Store, message: string): number[] {
+  private numbers(store: Store, message: string, exactIntegers?: Record<number, string>): number[] {
     this.expect('parenOpen', "Expected '(' in constructor");
     const numbers: number[] = [];
     for (let first = true; ; first = false) {
@@ -239,13 +254,24 @@ export class ValueReader {
       }
       const token = this.tokens.next();
       if (first && token.kind === 'parenClose') break;
-      numbers.push(this.number(token, store, message));
+      const number = this.number(token, store, message);
+      if (exactIntegers && !Number.isSafeInteger(number)) {
+        const exact = token.kind === 'number' ? token.integer64 : undefined;
+        exactIntegers[numbers.length] = String(exact ?? BigInt(number));
+      }
+      numbers.push(number);
     }
     return numbers;
   }
 
   private number(token: Token, store: Store, message: string): number {
-    if (token.kind === 'number') return stored(token.value, token.isFloat, store);
+    if (token.kind === 'number') {
+      if (token.integer64 !== undefined) {
+        if (store === 'int32') return Number(BigInt.asIntN(32, token.integer64));
+        if (store === 'uint8') return Number(BigInt.asUintN(8, token.integer64));
+      }
+      return stored(token.value, token.isFloat, store);
+    }
     const named = token.kind === 'identifier' ? namedNumber(token.text) : undefined;
     if (named === undefined) throw new ParseError(message);
     return stored(named, true, store);
@@ -304,7 +330,13 @@ export class ValueReader {
     if (token.kind === 'parenClose') return { type: T.RID, value: 0 };
     if (token.kind !== 'number') throw new ParseError("Expected number as argument or ')'");
     this.expect('parenClose', "Expected ')'");
-    return { type: T.RID, value: Math.trunc(token.value) };
+    // variant_parser.cpp:957 reads a uint64; on x86_64 a FLOAT above its range produces zero.
+    const narrowed = token.value >= 2 ** 64 ? 0 : Math.max(-(2 ** 63), Math.trunc(token.value));
+    const id = BigInt.asIntN(64, token.integer64 ?? BigInt(narrowed));
+    const value = Number(id);
+    return Number.isSafeInteger(value)
+      ? { type: T.RID, value }
+      : { type: T.RID, value, exactInteger: String(id) };
   }
 
   /** `Object(Class, "property": value, …)` (`variant_parser.cpp:1005-1094`). */
@@ -359,7 +391,8 @@ export class ValueReader {
     if (token.kind !== 'parenClose') throw new ParseError("Expected ')'");
     const resource = uid ? { path, uid } : { path };
     this.reading.onResourcePath?.(resource, this.tokens.tokenStart.offset);
-    return { type: T.OBJECT, resource };
+    const resolved = this.reading.resourceAt ? this.reading.resourceAt(path) : resource;
+    return resolved ? { type: T.OBJECT, resource: resolved } : NIL_VALUE;
   }
 
   /** `ext_func` and `sub_func` (`variant_parser.cpp:1104-1124`): an id the file declares, or null. */
@@ -383,9 +416,12 @@ export class ValueReader {
     return this.classExists(token.text) ? { className: token.text } : undefined;
   }
 
-  /** A script type argument read as its value (:1216-1240), untyped: no script names its class here. */
-  private scriptType(call: Token): undefined {
-    this.value(call);
+  // variant_parser.cpp:1366-1369 checks the script before using it as a type.
+  private scriptType(call: Token): ContainerType | undefined {
+    const value = this.value(call);
+    if (value.type === T.OBJECT && value.resource && this.reading.isScript?.(value.resource)) {
+      return { unverifiedScript: value.resource };
+    }
     return undefined;
   }
 

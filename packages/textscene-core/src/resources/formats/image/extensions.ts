@@ -5,6 +5,15 @@ import { fileExtension } from '../../fileExtension';
 /** The image formats the browser's decoder reads, dotted: the image slice's claim and the texture processor's gate. */
 export const IMAGE_EXTENSIONS: readonly string[] = ['.png', '.jpg', '.jpeg', '.webp', '.svg'];
 
+/** Native texture loaders whose headers supply class or dimensions to resource reads. */
+export const NATIVE_TEXTURE_EXTENSIONS = ['.dds', '.ktx', '.ktx2', '.ctex'] as const;
+
+export function hasNativeTextureHeader(
+  extension: string | null
+): extension is (typeof NATIVE_TEXTURE_EXTENSIONS)[number] {
+  return NATIVE_TEXTURE_EXTENSIONS.some((native) => extension === native);
+}
+
 export const SVG_MIME_TYPE = 'image/svg+xml';
 
 /**

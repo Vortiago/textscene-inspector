@@ -52,22 +52,26 @@ export const PACKED_ELEMENT_TYPES = {
   [T.PACKED_VECTOR4_ARRAY]: T.VECTOR4,
 } as const satisfies Record<PackedNumberType, number>;
 
-/** A builtin `Variant::Type` or an Object class. An untyped container has none. */
-export type ContainerType = { readonly builtin: number } | { readonly className: string };
+export type ContainerType =
+  | { readonly builtin: number }
+  | { readonly className: string }
+  | { readonly unverifiedScript: ResourceReference };
 
 /** A resource a value names by file, as `Resource("res://…")` spells it. */
 export interface ResourceReference {
   readonly path: string;
   readonly uid?: string;
+  readonly className?: string | undefined;
 }
 
 export type VariantValue =
   | { readonly type: typeof T.NIL }
   | { readonly type: typeof T.BOOL; readonly value: boolean }
-  | { readonly type: typeof T.INT | typeof T.FLOAT; readonly value: number }
+  | { readonly type: typeof T.INT; readonly value: number; readonly exactInteger?: string }
+  | { readonly type: typeof T.FLOAT; readonly value: number }
   | { readonly type: typeof T.STRING | typeof T.STRING_NAME | typeof T.NODE_PATH; readonly value: string }
   | { readonly type: ComponentType; readonly value: readonly number[] }
-  | { readonly type: typeof T.RID; readonly value: number }
+  | { readonly type: typeof T.RID; readonly value: number; readonly exactInteger?: string }
   | { readonly type: typeof T.CALLABLE | typeof T.SIGNAL }
   | {
       readonly type: typeof T.OBJECT;
@@ -87,10 +91,26 @@ export type VariantValue =
       readonly keyType?: ContainerType;
       readonly valueType?: ContainerType;
     }
-  | { readonly type: PackedNumberType; readonly value: readonly number[] }
+  | {
+      readonly type: PackedNumberType;
+      readonly value: readonly number[];
+      readonly exactIntegers?: Readonly<Record<number, string>>;
+    }
   | { readonly type: typeof T.PACKED_STRING_ARRAY; readonly value: readonly string[] };
 
 export const NIL_VALUE: VariantValue = Object.freeze({ type: T.NIL });
+
+/** The names and subnames stored by NodePath(String) (node_path.cpp:394-456). */
+export function nodePathValue(path: string): VariantValue {
+  const [names = '', ...subnames] = path.split(':');
+  if (subnames.at(-1) === '') subnames.pop();
+  if (subnames.includes('')) return { type: T.NODE_PATH, value: '' };
+  const absolute = names.startsWith('/') ? '/' : '';
+  return {
+    type: T.NODE_PATH,
+    value: [absolute + names.split('/').filter(Boolean).join('/'), ...subnames].join(':'),
+  };
+}
 
 export function isComponentType(type: number): type is ComponentType {
   return Object.hasOwn(COMPONENT_COUNTS, type);
@@ -116,7 +136,9 @@ export function packedElements(value: VariantValue): VariantValue[] {
   const elements: VariantValue[] = [];
   for (let i = 0; i + stride <= numbers.length; i += stride) {
     const slice = numbers.slice(i, i + stride);
-    elements.push((stride === 1 ? { type, value: slice[0] } : { type, value: slice }) as VariantValue);
+    const exactInteger = 'exactIntegers' in value ? value.exactIntegers?.[i] : undefined;
+    if (type === T.INT && exactInteger) elements.push({ type, value: slice[0]!, exactInteger });
+    else elements.push((stride === 1 ? { type, value: slice[0] } : { type, value: slice }) as VariantValue);
   }
   return elements;
 }

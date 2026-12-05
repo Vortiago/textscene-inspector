@@ -4,6 +4,7 @@
  * and no React.
  */
 
+import type { VariantReading } from '../../godot/variant/strToVar';
 import type { FileKind } from '../fileKinds';
 import type { ScopedReference } from './scopedReference';
 
@@ -56,6 +57,8 @@ export interface ResourceKind<T> {
 
 /** How a decode follows a reference written in the resource it decodes. */
 export interface Follow {
+  /** Resolves file Variant references against the resource currently being decoded. */
+  readonly variantReading: VariantReading;
   /** Decodes the nested resource now. It resolves in the holder's tables, and the holder joins the chain. */
   read<U>(kind: ResourceKind<U>, ref: string | undefined): Read<U>;
   /**
@@ -65,8 +68,8 @@ export interface Follow {
   readWithoutWaiting<U>(kind: ResourceKind<U>, ref: string | undefined): Read<U>;
   /** The same reference, not read: for a value a consumer reads later (a surface's material). */
   reference(ref: string | undefined): ScopedReference;
-  /** The value a loader processor built for the holder's own address. `none` for a holder with no address. */
-  loaded<U extends object>(fileKind: FileKind<U>): Read<U>;
+  /** The value a loader processor built for a resolved address, defaulting to the holder's own. */
+  loaded<U extends object>(fileKind: FileKind<U>, address?: string): Read<U>;
 }
 
 /**

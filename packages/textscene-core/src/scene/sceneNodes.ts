@@ -8,6 +8,7 @@ import {
   type WalkedTree,
 } from './nodePathWalk.js';
 import { ROOT_WINDOW_PATH } from '../godot/scene/window.js';
+import { classExists } from '../godot/classdb/classBaseTypes.js';
 import { loadPropertyAccess, type PropertyAccess, type ScenePropertyState } from './loadPropertyAccess.js';
 import type { SceneWrites } from './sceneWrites.js';
 import { FreedNodeError } from './freedNodeError.js';
@@ -329,9 +330,9 @@ export class SceneNodes implements HandleHost {
           : false;
       },
       ownTexts: async () => {
-        const { access, node } = await this.propertyTarget(path);
+        const { node } = await this.propertyTarget(path);
         this.assertSameText(generation, path);
-        const reading = { classExists: access.classExists, resourceOf: node.resourceOf.bind(node) };
+        const reading = { classExists, resourceOf: node.resourceOf.bind(node) };
         const texts = Object.entries(node.rawProperties).map(
           ([key, text]) => [key, strToVar(text, reading)] as const
         );

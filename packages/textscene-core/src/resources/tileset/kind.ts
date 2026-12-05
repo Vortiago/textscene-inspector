@@ -8,6 +8,7 @@
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../godot/string/string.js';
 import { warn } from '@textscene/utils/logger';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import type { Follow, HeldResource, ResourceKind, UnavailableReason } from '../reading';
 import { decodeAtlasSource, decodeTileGrid } from './decode';
 import { decodeSceneCollectionSource } from './sceneCollection';
@@ -60,22 +61,12 @@ function decodeSources(
 ): Pick<TileSetModel, 'sources' | 'sceneSources'> {
   const sources = new Map<number, AtlasSourceModel>();
   const sceneSources = new Map<number, SceneCollectionSourceModel>();
-  const add = (id: number, source: TileSetSource) => {
-    if (source.form === 'atlas') {
-      sceneSources.delete(id);
-      sources.set(id, source.atlas);
-    } else {
-      sources.delete(id);
-      sceneSources.set(id, source.scenes);
-    }
-  };
-  // `sources/1`, `sources/01` and `sources/+1` are one source: `_set` drops the id before
-  // re-adding (tile_set.cpp:3965-3968), so the last value wins, as `Map.set` does. One id names
-  // one source, so a source of the other kind under it goes.
-  for (const { key, id, ref } of writtenSources(properties)) {
+  for (const [id, { key, ref }] of finalSourceWrites(properties)) {
     const read = follow.read(TILE_SET_SOURCE, ref);
-    if (read.status === 'loaded') add(id, read.value);
-    else if (read.status === 'unavailable')
+    if (read.status === 'loaded') {
+      if (read.value.form === 'atlas') sources.set(id, read.value.atlas);
+      else sceneSources.set(id, read.value.scenes);
+    } else if (read.status === 'unavailable')
       warn(`[TileSet] source ${key}: ${UNREAD_REASONS[read.reason]} "${ref}", skipped`);
   }
   return { sources, sceneSources };
@@ -92,17 +83,14 @@ const UNREAD_REASONS: Readonly<Record<UnavailableReason, string>> = {
   undecodable: 'undecodable source',
 };
 
-/** One `sources/<n>` as written: its key, the id it adds and the reference it names. */
 interface WrittenSource {
   key: string;
-  id: number;
   ref: string;
 }
 
-/** Each `sources/<n>` of a TileSet with the id it adds, in the order `_set` adds them. */
-function writtenSources(properties: Readonly<Record<string, string>>): WrittenSource[] {
-  const sources: WrittenSource[] = [];
-  for (const [key, ref] of Object.entries(properties)) {
+function finalSourceWrites(properties: Readonly<Record<string, string>>): Map<number, WrittenSource> {
+  const sources = new Map<number, WrittenSource>();
+  for (const [key, ref] of propertyWrites(properties)) {
     const match = SOURCE_KEY_RE.exec(key);
     if (!match) continue;
     const id = stringToInt(match[1]!);
@@ -113,7 +101,8 @@ function writtenSources(properties: Readonly<Record<string, string>>): WrittenSo
       warn(`[TileSet] source ${key}: Godot re-assigns a negative source id, skipped`);
       continue;
     }
-    sources.push({ key, id, ref });
+    // An invalid last reference still clears the existing source (tile_set.cpp:3965-3968).
+    sources.set(id, { key, ref });
   }
   return sources;
 }

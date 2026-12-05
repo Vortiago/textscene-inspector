@@ -4,9 +4,10 @@
  * takes a PackedScene. Part of the TileSet slice's decode (ADR-0031).
  */
 
+import { fileBoolArgument } from '../../godot/variant/variantParser.js';
 import { indexedKeyRegex } from '../../godot/classdb/indexedKey.js';
 import { stringToInt } from '../../godot/string/string.js';
-import { boolSlotValue } from '../../godot/variant/variantBool.js';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 import { PACKED_SCENE, type SceneFile } from '../formats/packedscene/kind';
 import type { Follow } from '../reading';
 import type { SceneCollectionSourceModel, SceneTileModel } from './types';
@@ -26,37 +27,36 @@ export function decodeSceneCollectionSource(
   follow: Follow
 ): SceneCollectionSourceModel {
   const scenes = new Map<number, SceneTileModel>();
-  // One scene file per value, so the tiles that name a scene share one instance node and step.
-  const sceneByValue = new Map<string, SceneFile | null>();
-  const sharedSceneOf = (value: string): SceneFile | null => {
-    if (!sceneByValue.has(value)) sceneByValue.set(value, follow.read(PACKED_SCENE, value).value);
-    return sceneByValue.get(value)!;
-  };
+  const writtenScenes = new Map<SceneTileModel, string>();
   // `next_scene_id`, advanced past the taken ids after each created tile (`tile_set.cpp:5739-5743`).
   let nextSceneId = 1;
-  const createTile = (id: number, scene: SceneFile | null): SceneTileModel => {
+  const createTile = (id: number): SceneTileModel => {
     // `create_scene_tile` takes the override only from 0 up and otherwise `next_scene_id` (`:5781-5783`).
     const newId = id >= 0 ? id : nextSceneId;
-    const tile = { scene, displayPlaceholder: false };
+    const tile = { scene: null, displayPlaceholder: false };
     scenes.set(newId, tile);
     while (scenes.has(nextSceneId)) nextSceneId = (nextSceneId % MAX_SCENE_ID) + 1;
     return tile;
   };
-  for (const [key, value] of Object.entries(properties)) {
+  for (const [key, value] of propertyWrites(properties)) {
     const match = SCENE_KEY_RE.exec(key);
     if (!match) continue;
     const sceneId = stringToInt(match[1]!);
-    const existing = scenes.get(sceneId);
-    if (match[2] === 'scene') {
-      const scene = sharedSceneOf(value);
-      if (existing) existing.scene = scene;
-      else createTile(sceneId, scene);
-    } else {
-      // A missing tile is created empty. The flag then lands on the tile of that id, which a
-      // negative id never names, so `set_scene_tile_display_placeholder` fails (`:5844-5845`).
-      const tile = existing ?? createTile(sceneId, null);
-      if (sceneId >= 0) tile.displayPlaceholder = boolSlotValue(value) === true;
+    const tile = scenes.get(sceneId) ?? createTile(sceneId);
+    if (match[2] === 'scene') writtenScenes.set(tile, value);
+    // A negative id allocates a tile but cannot set its flag (tile_set.cpp:5844-5845).
+    else if (sceneId >= 0) tile.displayPlaceholder = fileBoolArgument(value, follow.variantReading);
+  }
+
+  // Resolving the surviving references keeps overwritten pending files out of the decode.
+  const sceneByValue = new Map<string, SceneFile | null>();
+  for (const [tile, ref] of writtenScenes) {
+    let scene = sceneByValue.get(ref);
+    if (scene === undefined) {
+      scene = follow.read(PACKED_SCENE, ref).value;
+      sceneByValue.set(ref, scene);
     }
+    tile.scene = scene;
   }
   return { scenes };
 }

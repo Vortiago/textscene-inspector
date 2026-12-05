@@ -63,9 +63,18 @@ export function mapPropertyWrites(
 export function observeOverrideWrites(keepsWrites: (heading: ParsedHeading) => boolean): ParseObserver {
   const file = Symbol();
   let writes: Write[] | undefined;
+  const remember = (raw: PropertyBag, line: number) => {
+    const source = sourceOf(raw);
+    source.line = line;
+    source.file = file;
+    if (writes && writes.length > Object.keys(raw).length) source.writes = writes;
+  };
   const observer: ParseObserver = {
     onSectionStart(heading, section) {
-      writes = section === 'node' && keepsWrites(heading) ? [] : undefined;
+      writes =
+        (section === 'node' && keepsWrites(heading)) || section === 'sub_resource' || section === 'resource'
+          ? []
+          : undefined;
       if (writes) {
         const current = writes;
         observer.onProperty = ({ stored }) => current.push([stored.key, stored.value]);
@@ -73,11 +82,9 @@ export function observeOverrideWrites(keepsWrites: (heading: ParsedHeading) => b
         delete observer.onProperty;
       }
     },
-    onNodeProperties(raw, line) {
-      const source = sourceOf(raw);
-      source.line = line;
-      source.file = file;
-      if (writes && writes.length > Object.keys(raw).length) source.writes = writes;
+    onNodeProperties: remember,
+    onSectionBuilt(section, line) {
+      if ('data' in section) remember(section.data, line);
     },
   };
   return observer;

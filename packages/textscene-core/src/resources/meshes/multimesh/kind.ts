@@ -5,6 +5,7 @@
 
 import { warn } from '@textscene/utils/logger';
 import type { ResourceKind, ScopedReference } from '../../reading';
+import { referenceKey } from '../../reading/scopedReference';
 import { decodeMultiMesh } from './decode';
 import type { MultiMeshData } from './types';
 
@@ -18,7 +19,11 @@ export const MULTI_MESH: ResourceKind<HeldMultiMesh> = {
   accepts: (type) => type === 'MultiMesh',
   decode: ({ properties }, follow) => {
     try {
-      const multiMesh = decodeMultiMesh(properties);
+      const multiMesh = decodeMultiMesh(
+        properties,
+        (ref) => referenceKey(follow.reference(ref)),
+        follow.variantReading
+      );
       return { ...multiMesh, meshReference: follow.reference(multiMesh.mesh) };
     } catch (error) {
       warn(

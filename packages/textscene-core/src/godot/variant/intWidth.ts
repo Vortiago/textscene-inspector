@@ -106,6 +106,11 @@ export const ROUND_TRIPS: Record<IntWidth, readonly [number, number]> = {
 const INT64_TRUE_MIN = -(2 ** 63);
 const INT64_TRUE_LIMIT = 2 ** 63;
 
+/** @canonical The float-to-int64 cast in Godot's x86_64 build (variant.h:369-370). */
+export function narrowFloatToInt64(value: number): number {
+  return value >= INT64_TRUE_MIN && value < INT64_TRUE_LIMIT ? Math.trunc(value) : INT64_TRUE_MIN;
+}
+
 /**
  * Whether a refusal is this reader's limit rather than an engine alteration: {@link statedFromFloat}
  * gives NaN for both. At uint8, int32 and uint32 the type is narrower than a double, so NaN means the

@@ -41,7 +41,7 @@ fetch_cursor() {
   curl -fsSL -A 'Mozilla/5.0' -o cursor.AppImage "$url"
   chmod +x cursor.AppImage
   ./cursor.AppImage --appimage-extract > /dev/null
-  find_executable "$PWD/squashfs-root" cursor
+  find_executable "$PWD/squashfs-root" cursor grokbuild
 }
 
 # Windsurf is now published as devin-desktop. The windsurf package is an empty transition

@@ -13,6 +13,7 @@ import { resourceSliceRegistry } from './sliceRegistration';
 import { fileExtension } from './fileExtension';
 import { GODOT_TEXT_RESOURCE_EXTENSIONS, IMPORT_SIDECAR_SUFFIX } from '../godot/project/resourceFormats.js';
 import { PROJECT_FILE_PATH } from '../godot/project/project.js';
+import { NATIVE_TEXTURE_EXTENSIONS } from './formats/image/extensions';
 
 /**
  * Every file extension a scene's resources can have, dotted: the slices' claims, Godot's
@@ -24,6 +25,7 @@ export const LOADED_FILE_EXTENSIONS: readonly string[] = [
     ...resourceSliceRegistry.all().flatMap((registration) => registration.extensions ?? []),
     ...GODOT_TEXT_RESOURCE_EXTENSIONS,
     IMPORT_SIDECAR_SUFFIX,
+    ...NATIVE_TEXTURE_EXTENSIONS,
   ]),
 ];
 
@@ -39,8 +41,8 @@ const UNOWNED_BINARY_TYPES: readonly string[] = [
   'AudioStreamMP3',
 ];
 
-/** Extensions of the same unowned binary formats. */
-const UNOWNED_BINARY_EXTENSIONS: readonly string[] = ['.wav', '.ogg', '.mp3'];
+/** Audio containers and the headers read for native texture metadata. */
+const UNOWNED_BINARY_EXTENSIONS: readonly string[] = ['.wav', '.ogg', '.mp3', ...NATIVE_TEXTURE_EXTENSIONS];
 
 /**
  * Every file extension a host provider may be asked for: a scene's resources, the
