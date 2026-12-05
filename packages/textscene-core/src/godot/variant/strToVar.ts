@@ -327,10 +327,13 @@ export class ValueReader {
     if (token.kind === 'parenClose') return { type: T.RID, value: 0 };
     if (token.kind !== 'number') throw new ParseError("Expected number as argument or ')'");
     this.expect('parenClose', "Expected ')'");
-    const value = Math.trunc(token.value);
-    if (Number.isSafeInteger(value) || !Number.isFinite(value)) return { type: T.RID, value };
-    const id = BigInt.asIntN(64, token.integer64 ?? BigInt(value));
-    return { type: T.RID, value: Number(id), exactInteger: String(id) };
+    // variant_parser.cpp:957 reads a uint64; on x86_64 a FLOAT above its range produces zero.
+    const narrowed = token.value >= 2 ** 64 ? 0 : Math.max(-(2 ** 63), Math.trunc(token.value));
+    const id = BigInt.asIntN(64, token.integer64 ?? BigInt(narrowed));
+    const value = Number(id);
+    return Number.isSafeInteger(value)
+      ? { type: T.RID, value }
+      : { type: T.RID, value, exactInteger: String(id) };
   }
 
   /** `Object(Class, "property": value, …)` (`variant_parser.cpp:1005-1094`). */

@@ -85,6 +85,7 @@ ${writes.join('\n')}`);
     'Dictionary[Variant, int]({PackedInt64Array(9007199254740992): Vector2(1, 2), PackedInt64Array(9007199254740993): 1})',
     'Dictionary[Variant, int]({PackedByteArray(9007199254740992): Vector2(1, 2), PackedByteArray(9007199254740993): 1})',
     'Dictionary[Variant, int]({RID(9007199254740992): Vector2(1, 2), RID(9007199254740993): 1})',
+    'Dictionary[Variant, int]({RID(18455751272964292608.0): Vector2(1, 2), RID(9007199254740992): 1})',
     'Dictionary[Variant, int]({[Object(Resource,)]: Vector2(1, 2), [Object(Resource,)]: 1})',
     'Dictionary[Variant, int]({{"child": Object(Resource,)}: Vector2(1, 2), {"child": Object(Resource,)}: 1})',
     'Dictionary[Variant, int]({[9007199254740992]: Vector2(1, 2), [9007199254740993]: 1})',
@@ -102,6 +103,9 @@ ${writes.join('\n')}`);
     'Dictionary[Variant, int]({PackedInt64Array(9007199254740993): Vector2(1, 2), PackedInt64Array(9007199254740993): 1})',
     'Dictionary[Variant, int]({[SubResource("box")]: Vector2(1, 2), [SubResource("box")]: 1})',
     'Dictionary[Variant, int]({[1, 2]: Vector2(1, 2), [1, 2]: 1})',
+    'Dictionary[Variant, int]({RID(18446744073709549568.0): Vector2(1, 2), RID(-2048): 1})',
+    'Dictionary[Variant, int]({RID(-1e400): Vector2(1, 2), RID(-9223372036854775808): 1})',
+    'Dictionary[Variant, int]({RID(1e400): Vector2(1, 2), RID(): 1})',
   ])('keeps the color layout when the typed flag %s loads with a valid element', (value) => {
     const buffer = new Float32Array([...transform, 0.5, 0.25, 0.125, 1]);
     const read = readWrites(
