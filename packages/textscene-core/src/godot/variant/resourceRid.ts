@@ -1,10 +1,13 @@
 import { descendsFromClass, findInClassChain } from '../classdb/classBaseTypes.js';
+import { shaderHasRid } from '../rendering/shaderLanguage.js';
+import { dpiSvgHeader, dpiTextureInput } from '../rendering/dpiTexture.js';
+import { stringify } from './variantStringify.js';
 import { VARIANT_TYPE as T } from './variantType.js';
 import type { ResourceReference, VariantValue } from './variantValue.js';
 
 type FileObject = Extract<VariantValue, { type: typeof T.OBJECT }>;
 export type RidSource = FileObject | 'self' | null;
-export type RidSourceReading = (value: ResourceReference) => RidSource | undefined;
+export type RidSourceReading = (value: ResourceReference | FileObject) => RidSource | undefined;
 
 // variant.cpp:2008-2027 calls get_rid() for the server handle, defaulting to RID() in resource.cpp:609.
 const OWNERS = new Set([
@@ -85,7 +88,7 @@ export function ridFromProperty(
     const name = value.className ?? value.resource?.className;
     return name && !descendsFromClass(name, 'Texture2D') ? null : ridOwner(value, reading);
   }
-  return value?.type === T.STRING && value.value ? 'self' : null;
+  return value && shaderHasRid(stringify(value)) ? 'self' : null;
 }
 
 export function ridOwner(value: FileObject, reading?: RidSourceReading): FileObject | null {
@@ -93,6 +96,11 @@ export function ridOwner(value: FileObject, reading?: RidSourceReading): FileObj
   if (!name) return value;
   const property = ridProperty(name);
   if (property) {
+    if (name === 'DPITexture' && !value.resource) {
+      if (reading) return reading(value) === null ? null : value;
+      const input = dpiTextureInput(value.properties ?? []);
+      return input && dpiSvgHeader(input) ? value : null;
+    }
     const source = value.resource
       ? reading?.(value.resource)
       : ridFromProperty(name, new Map(value.properties).get(property), reading);

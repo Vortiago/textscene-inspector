@@ -8,7 +8,7 @@
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
 import { ridProperty } from '../../godot/variant/resourceRid';
-import { RESOURCE_RID_SOURCE } from './resourceRidSource';
+import { RESOURCE_RID_SOURCE, inlineDpiRidSource } from './resourceRidSource';
 import { indexProperties, samePropertyStrings } from './propertyStrings';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
@@ -380,7 +380,10 @@ function decoded<T>(
     return answer.value;
   }
   const variantReading: VariantReading = {
-    ridSourceOf: (resource) => follow.read(RESOURCE_RID_SOURCE, ridRefs?.get(resource)).value?.owner,
+    ridSourceOf: (value) =>
+      'type' in value
+        ? inlineDpiRidSource(value.properties ?? [])
+        : follow.read(RESOURCE_RID_SOURCE, ridRefs?.get(value)).value?.owner,
     isScript: ({ className }) => className !== undefined && descendsFromClass(className, 'Script'),
     resourceAt: (path) => resourceAt(literalPathOf(path)),
     resourceOf: (kind, id) => resourceAt(`${kind}(${stringLiteral(id)})`),

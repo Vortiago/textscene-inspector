@@ -1,7 +1,19 @@
-import { dpiSizeAtLoad } from '../textures/texture2d/dpiSizeAtLoad';
+import { dpiTextureInput } from '../../godot/rendering/dpiTexture';
+import type { VariantValue } from '../../godot/variant/variantValue';
+import type { Texture2DSize } from '../texture2DSize';
+import { dpiSizeAtLoad, dpiTextureSize } from '../textures/texture2d/dpiSizeAtLoad';
 import { ridFromProperty, ridProperty, type RidSource } from '../../godot/variant/resourceRid';
 import { readVariant } from '../../godot/variant/strToVar';
 import { IMPORTED_FILE, type ResourceKind } from './read';
+
+function dpiRidSource(size: Texture2DSize | null): RidSource {
+  return size && (!size.x || !size.y) ? null : 'self';
+}
+
+export function inlineDpiRidSource(writes: readonly (readonly [string, VariantValue])[]): RidSource {
+  const input = dpiTextureInput(writes);
+  return dpiRidSource(input && dpiTextureSize(input));
+}
 
 // Resolve the handle in the holder's scope, including each AtlasTexture in a nested chain.
 export const RESOURCE_RID_SOURCE: ResourceKind<{ owner: RidSource }> = {
@@ -9,8 +21,7 @@ export const RESOURCE_RID_SOURCE: ResourceKind<{ owner: RidSource }> = {
   accepts: (type) => type === IMPORTED_FILE || ridProperty(type) !== undefined,
   decode({ type, properties }, follow) {
     if (type === 'DPITexture') {
-      const size = dpiSizeAtLoad(properties);
-      return { owner: size && (!size.x || !size.y) ? null : 'self' };
+      return { owner: dpiRidSource(dpiSizeAtLoad(properties)) };
     }
     if (type === IMPORTED_FILE) return { owner: 'self' };
     const raw = properties[ridProperty(type)!];
