@@ -31,6 +31,13 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
+import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
+import {
+  positionalShadowAtlasColour,
+  positionalShadowAtlasDepth,
+} from '../positionalShadow/shadowAtlasTarget.js';
+import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
+import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
@@ -43,7 +50,7 @@ import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import { visualLayersOf } from '../visualLayers.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
-import { unboundDirectionalShadowColour } from '../../shaders/spatial/directionalShadowDepth.js';
+import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
@@ -89,12 +96,13 @@ export function spatialSurfaceOf(
   const { spatial } = compile;
   recordCastsShadow(spatial.material, spatial.castsShadow);
   releasedOnUnmount(dfgTexture());
-  releasedOnUnmount(unboundDirectionalShadowColour());
+  releasedOnUnmount(unboundShadowAtlasColour());
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
   // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
   let drawsSoftShadows = false;
   let usesLightmap = false;
   let screenSpaceEffects: ScreenSpaceEffects | undefined;
+  let pairedLights: PairedLights | undefined;
   const specialise = () =>
     specialiseSpatial(spatial, {
       fog: renderedEnvironmentFog(),
@@ -104,6 +112,7 @@ export function spatialSurfaceOf(
       quality,
       usesLightmap,
       screenSpaceEffects,
+      pairedLights,
     });
   spatial.material.onBeforeProgram = specialise;
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
@@ -119,6 +128,7 @@ export function spatialSurfaceOf(
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
       usesLightmap = scene.drawsLightmap === true;
       ({ screenSpaceEffects } = scene);
+      pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
       specialise();
       followWithAddedPasses(drawn.object, spatial);
     });
@@ -168,6 +178,7 @@ function sceneOf(
   const backBuffers = sceneBackBuffers(scene);
   const drawnGi = drawnGiOf(scene, material);
   const lightmaps = lightmapsOf(scene);
+  const positionalLights = scenePositionalLights(scene);
   return {
     camera: camera as SpatialScene['camera'],
     width,
@@ -186,6 +197,13 @@ function sceneOf(
         colour: directionalShadowAtlasColour(),
       },
     }),
+    positionalLights,
+    ...(positionalLights.some(({ shadow }) => shadow) && {
+      positionalShadowAtlas: {
+        depth: positionalShadowAtlasDepth(),
+        colour: positionalShadowAtlasColour(),
+      },
+    }),
     roughnessLimiter,
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
@@ -196,6 +214,18 @@ function sceneOf(
     drawsLightmap: drawnGi !== null,
     ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
   };
+}
+
+/** Scratch for the world box of one draw's object, overwritten by the next. */
+const worldBox = new THREE.Box3();
+
+/** The lights the instance `object` pairs with, by its world box and render layers. */
+function pairedLightsOfObject(lights: readonly PositionalLight[], object: THREE.Object3D): PairedLights {
+  const geometry = (object as Partial<THREE.Mesh>).geometry;
+  if (!geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  worldBox.copy(geometry.boundingBox!).applyMatrix4(object.matrixWorld);
+  return pairedLightsOf(lights, worldBox, visualLayersOf(object));
 }
 
 /** The warning for a surface that draws its fallback, named for the kind of its source. */

@@ -16,6 +16,7 @@ import { lightBakeModeUserData } from '../../../../r3f/lightBakeMode/lightBakeMo
 import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
 import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 import { usePositionalShadowUserData } from './positionalShadowDeclaration';
+import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
 import { positionalShadowNear } from '../../../../godot/rendering/lights/positionalShadow';
 import { lightBufferRange } from '../../../../godot/rendering/lights/lightBufferRange';
 import type { PositionalLightProperties } from './types';
@@ -50,6 +51,7 @@ export function usePositionalLight(
       ...lightSizeUserData(size),
       ...lightBakeModeUserData(properties.light_bake_mode),
       ...visualLayersUserData(properties.layers),
+      ...surfaceLightUserData({ cullMask: properties.light_cull_mask, lightsSurfaces: true }),
     }),
     [
       shadowUserData,
@@ -59,6 +61,7 @@ export function usePositionalLight(
       size,
       properties.light_bake_mode,
       properties.layers,
+      properties.light_cull_mask,
     ]
   );
   return { intensity, shadowOpacity, userData };

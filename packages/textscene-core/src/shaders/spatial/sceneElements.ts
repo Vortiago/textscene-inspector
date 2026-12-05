@@ -10,6 +10,7 @@ import { buildCluster, tilesAcross, type Cluster, type ClusterBox } from './clus
 import { DecalBuffer, type ShownDecals } from './decals.js';
 import { bindLightmapTextures, lightmapWords, type LightmapSource } from './lightmaps.js';
 import { reflectionWords, type ReflectionProbe, type ReflectionProbes } from './reflectionProbes.js';
+import { positionalLightWords, type PositionalLight } from './positionalLights.js';
 import type { SpatialFrame } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -55,9 +56,11 @@ interface ElementKey {
   decals: ShownDecals | undefined;
   lightmaps: readonly LightmapSource[] | undefined;
   lightmapCaptures: Uint32Array | undefined;
+  positionalLights: readonly PositionalLight[] | undefined;
 }
 
 const NO_WORDS = new Uint32Array(0);
+const NO_LIGHTS: readonly PositionalLight[] = [];
 
 /** The shader module imports no `utils/` (ADR-0072), so it keeps its own loops. */
 function holdsFloats(held: Float32Array, elements: readonly number[]): boolean {
@@ -76,6 +79,9 @@ function sameWords(a: Uint32Array, b: Uint32Array): boolean {
 class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
   private lightmapWords: Uint32Array = NO_WORDS;
+  private omniWords: Uint32Array = NO_WORDS;
+  private spotWords: Uint32Array = NO_WORDS;
+  private lightBoxes: readonly ClusterBox[] = [];
   /** Whether `cluster` marks any box. */
   private hasBoxes = false;
   private readonly decals = new DecalBuffer();
@@ -89,6 +95,7 @@ class ElementFrame {
     decals: undefined,
     lightmaps: undefined,
     lightmapCaptures: undefined,
+    positionalLights: undefined,
   };
 
   constructor() {
@@ -101,8 +108,12 @@ class ElementFrame {
     if (this.holds(frame)) return;
     const isSameView = this.holdsView(frame);
     const isDecalsChanged = this.decals.pack(frame.decals?.sources ?? [], frame.camera.matrixWorld);
+    const isLightsChanged = this.writeLights(frame);
     const isClusterHeld =
-      isSameView && !isDecalsChanged && this.key.reflectionProbes === frame.reflectionProbes;
+      isSameView &&
+      !isDecalsChanged &&
+      !isLightsChanged &&
+      this.key.reflectionProbes === frame.reflectionProbes;
     if (!isSameView || this.key.lightmaps !== frame.lightmaps) this.writeLightmaps(frame);
     if (this.key.lightmapCaptures !== frame.lightmapCaptures)
       this.rows.write('lightmap_captures', frame.lightmapCaptures ?? NO_WORDS);
@@ -118,11 +129,22 @@ class ElementFrame {
     this.rows.write('lightmaps', words);
   }
 
-  /** The cluster and the rows it indexes: the probes' and the decals'. */
+  /** Each render shows a new list of lights, so only new words upload the texture. Answers whether any did. */
+  private writeLights({ positionalLights, camera }: SpatialFrame): boolean {
+    const { omni, spot, boxes } = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld);
+    this.lightBoxes = boxes;
+    const isOmniChanged = !sameWords(omni, this.omniWords);
+    const isSpotChanged = !sameWords(spot, this.spotWords);
+    if (isOmniChanged) this.rows.write('omni_lights', (this.omniWords = omni));
+    if (isSpotChanged) this.rows.write('spot_lights', (this.spotWords = spot));
+    return isOmniChanged || isSpotChanged;
+  }
+
+  /** The cluster and the rows of the probes and decals it indexes beside the lights. */
   private writeClusterElements(frame: SpatialFrame): void {
     const { camera, reflectionProbes } = frame;
     const probes = reflectionProbes?.probes ?? [];
-    const boxes = [...probes.map(probeBox), ...this.decals.boxes];
+    const boxes = [...this.lightBoxes, ...probes.map(probeBox), ...this.decals.boxes];
     // A cluster of no box is all zeros for any view of the same tiles.
     if (boxes.length > 0 || this.hasBoxes || !this.holdsTiles(frame)) {
       this.cluster = buildCluster(frame, boxes);
@@ -147,6 +169,7 @@ class ElementFrame {
       this.key.lightmaps === frame.lightmaps &&
       this.key.lightmapCaptures === frame.lightmapCaptures &&
       this.key.reflectionProbes === frame.reflectionProbes &&
+      this.key.positionalLights === frame.positionalLights &&
       this.holdsView(frame)
     );
   }
@@ -162,7 +185,8 @@ class ElementFrame {
   }
 
   private remember(frame: SpatialFrame): void {
-    const { camera, width, height, reflectionProbes, decals, lightmaps, lightmapCaptures } = frame;
+    const { camera, width, height, reflectionProbes, decals, lightmaps, lightmapCaptures, positionalLights } =
+      frame;
     const { key } = this;
     key.view.set(camera.matrixWorld.elements);
     key.projection.set(camera.projectionMatrix.elements);
@@ -172,6 +196,7 @@ class ElementFrame {
     key.decals = decals;
     key.lightmaps = lightmaps;
     key.lightmapCaptures = lightmapCaptures;
+    key.positionalLights = positionalLights;
   }
 }
 

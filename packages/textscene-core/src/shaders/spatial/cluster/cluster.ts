@@ -13,9 +13,9 @@ const CLUSTER_SIZE = 1 << CLUSTER_SHIFT;
 /** The depth slices of each tile (`cluster_store.glsl:86-104`). */
 const Z_SLICES = 32;
 
-/** A decal's or a probe's box: `add_box`'s transform and half size (`cluster_builder_rd.h:346`). */
+/** An element's box: `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or a light's around its volume. */
 export interface ClusterBox {
-  readonly type: typeof ClusterElement.DECAL | typeof ClusterElement.REFLECTION_PROBE;
+  readonly type: (typeof ClusterElement)[keyof typeof ClusterElement];
   /** Box space to world space. */
   readonly transform: THREE.Matrix4;
   readonly halfSize: THREE.Vector3;

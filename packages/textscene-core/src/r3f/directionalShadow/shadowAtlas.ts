@@ -11,7 +11,7 @@ import {
 } from '../../godot/rendering/lights/directionalShadow.js';
 import { atlasTargetOf, createShadowAtlas } from '../shadowFilter/atlasTarget.js';
 import { installedUniformValue } from '../shaderPatch/litUniform.js';
-import type { StoredDepthRead } from '../../shaders/spatial/directionalShadowDepth.js';
+import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 
 /** The uniform every lit material samples the atlas through. */
 export const DIRECTIONAL_SHADOW_ATLAS_UNIFORM = 'directionalShadowAtlas';

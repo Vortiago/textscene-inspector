@@ -1,0 +1,258 @@
+import * as THREE from 'three';
+import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
+import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
+import { ClusterElement } from '../../godot/rendering/clusterElement.js';
+import type { ClusterBox } from './cluster/cluster.js';
+import type { PairedLights } from './packedSpecialisation.js';
+
+/** An omni or spot light's shadow in its slot of the positional shadow atlas. */
+export interface PositionalShadow {
+  /** `shadow_opacity`, faded by distance as the light's energy is. */
+  readonly opacity: number;
+  /** `shadow_normal_bias`, in ten texels of the slot. */
+  readonly normalBias: number;
+  /** `shadow_bias`. */
+  readonly bias: number;
+  readonly transmittanceBias: number;
+  /** `shadow_blur`. */
+  readonly blur: number;
+  /** The slot in units of the atlas: corner in x and y, size in z and w. */
+  readonly atlasRect: THREE.Vector4;
+  /** The slot's side in texels. */
+  readonly slotTexels: number;
+  /** The space the shadow was drawn in: the light's pose, without its scale. */
+  readonly lightToWorld: THREE.Matrix4;
+  /** An omni light's step from its first paraboloid's slot to its second's, in slots. */
+  readonly paraboloidStep?: readonly [number, number];
+  /** A spot light's shadow camera projection, OpenGL style. */
+  readonly projection?: THREE.Matrix4;
+}
+
+/** An OmniLight3D or a SpotLight3D as its row reads it (`light_storage.cpp:779-1040`). */
+export interface PositionalLight {
+  readonly isSpot: boolean;
+  /** Light space to world space: the light shines down its -Z. */
+  readonly transform: THREE.Matrix4;
+  /** `light_energy` times the render's exposure and the distance fade, negative for a negative light. */
+  readonly energy: number;
+  /** `light_color`, linear. */
+  readonly color: THREE.Color;
+  readonly range: number;
+  readonly attenuation: number;
+  /** `spot_angle` in degrees. */
+  readonly spotAngle: number;
+  /** `spot_angle_attenuation`. */
+  readonly spotAttenuation: number;
+  /** `light_size`. */
+  readonly size: number;
+  readonly specular: number;
+  readonly cullMask: number;
+  readonly bakeMode: number;
+  readonly volumetricFogEnergy: number;
+  /** Nothing for a light without a slot in this render. */
+  readonly shadow?: PositionalShadow;
+  /** The projector texture in the sRGB decal atlas, nothing for none. */
+  readonly projectorRect?: THREE.Vector4;
+}
+
+/** `LightData`'s words in std430 (`light_data_inc.glsl:5-30`). */
+export const LIGHT_WORDS = 48;
+
+/** `omni_lights` and `spot_lights`, each nearest the camera first (`light_storage.cpp:818-826`). */
+export interface PositionalLightWords {
+  readonly omni: Uint32Array;
+  readonly spot: Uint32Array;
+  /** Each light's cluster box, its index within its type that of its row. */
+  readonly boxes: readonly ClusterBox[];
+}
+
+/** The light buffers of `lights` seen from a camera at `cameraWorld`. */
+export function positionalLightWords(
+  lights: readonly PositionalLight[],
+  cameraWorld: THREE.Matrix4
+): PositionalLightWords {
+  const cameraOrigin = new THREE.Vector3().setFromMatrixPosition(cameraWorld);
+  const byDistance = (kind: readonly PositionalLight[]) =>
+    kind
+      .map((light) => ({ light, distance: cameraOrigin.distanceTo(lightOrigin(light)) }))
+      .sort((a, b) => a.distance - b.distance)
+      .map(({ light }) => light);
+  const omni = byDistance(lights.filter((light) => !light.isSpot));
+  const spot = byDistance(lights.filter((light) => light.isSpot));
+  return {
+    omni: lightRows(omni, cameraWorld),
+    spot: lightRows(spot, cameraWorld),
+    boxes: [...omni, ...spot].map((light) => lightClusterBox(light, cameraWorld)),
+  };
+}
+
+/** The light's position in world space. */
+export function lightOrigin(light: PositionalLight): THREE.Vector3 {
+  return new THREE.Vector3().setFromMatrixPosition(light.transform);
+}
+
+function lightRows(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix4): Uint32Array {
+  const words = new Uint32Array(lights.length * LIGHT_WORDS);
+  const view = cameraWorld.clone().invert();
+  lights.forEach((light, index) => {
+    const row = new LightRow(words, index * LIGHT_WORDS);
+    row.writeLight(light, view);
+    if (light.shadow) row.writeShadow(light, light.shadow, cameraWorld);
+    if (light.projectorRect) row.writeProjector(light.isSpot, light.projectorRect);
+  });
+  return words;
+}
+
+/** `Projection::set_light_bias` (`projection.cpp:809-828`), by columns. */
+const LIGHT_BIAS = new THREE.Matrix4().fromArray([
+  0.5, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 0.5, 0, 0.5, 0.5, 0.5, 1,
+]);
+
+/** `set_depth_correction(false, true, false)` (`light_storage.cpp:1008-1009`). */
+const REVERSED_DEPTH = new THREE.Matrix4().fromArray(compatibilityDepthCorrection(false));
+
+/** One light's row of a buffer, written as `update_light_buffers` fills it. */
+class LightRow {
+  private readonly floats: Float32Array;
+
+  constructor(
+    private readonly words: Uint32Array,
+    private readonly at: number
+  ) {
+    this.floats = new Float32Array(words.buffer);
+  }
+
+  writeLight(light: PositionalLight, view: THREE.Matrix4): void {
+    const { at, floats, words } = this;
+    const radius = Math.max(0.001, light.range);
+    const position = lightOrigin(light).applyMatrix4(view);
+    const direction = new THREE.Vector3(0, 0, -1)
+      .transformDirection(light.transform)
+      .transformDirection(view);
+    // Without physical light units, the energy takes PI (`light_storage.cpp:865-885`).
+    const energy = light.energy * Math.PI;
+    const { r, g, b } = light.color;
+    floats.set([position.x, position.y, position.z, 1 / radius], at);
+    floats.set([direction.x, direction.y, direction.z, light.size], at + 4);
+    floats.set([r * energy, g * energy, b * energy, light.attenuation], at + 8);
+    floats.set(
+      [1 / light.spotAttenuation, Math.cos(THREE.MathUtils.degToRad(light.spotAngle)), light.specular * 2],
+      at + 12
+    );
+    words[at + 41] = light.cullMask >>> 0;
+    floats[at + 42] = light.volumetricFogEnergy;
+    words[at + 43] = light.bakeMode;
+  }
+
+  /** `light_storage.cpp:966-1036`. */
+  writeShadow(light: PositionalLight, shadow: PositionalShadow, cameraWorld: THREE.Matrix4): void {
+    const { at, floats } = this;
+    const { atlasRect } = shadow;
+    floats[at + 15] = shadow.opacity;
+    floats[at + 37] = (shadow.normalBias * 10) / shadow.slotTexels;
+    floats[at + 38] = shadow.transmittanceBias;
+    floats.set([atlasRect.x, atlasRect.y, atlasRect.z, atlasRect.w], at + 16);
+    const toLight = shadow.lightToWorld.clone().invert().multiply(cameraWorld);
+    // PCSS only with a blur: a size without one costs the search and draws the same.
+    const searches = light.size > 0 && shadow.blur > 0;
+    const scale = searches ? shadow.blur : shadow.blur * SOFT_LOW_QUALITY_RADIUS;
+    floats[at + 40] = scale;
+    if (light.isSpot) {
+      const projection = shadow.projection ?? new THREE.Matrix4();
+      const matrix = LIGHT_BIAS.clone().multiply(REVERSED_DEPTH).multiply(projection).multiply(toLight);
+      floats.set(matrix.elements, at + 20);
+      floats[at + 36] = (shadow.bias / 100) * scale;
+      floats[at + 39] = searches ? spotPenumbra(light, atlasRect.z) : 0;
+      return;
+    }
+    floats.set(toLight.elements, at + 20);
+    floats[at + 36] = shadow.bias;
+    floats[at + 39] = searches ? light.size : 0;
+    const [stepX, stepY] = shadow.paraboloidStep ?? [0, 0];
+    floats[at + 4] = stepX * atlasRect.z;
+    floats[at + 5] = stepY * atlasRect.w;
+  }
+
+  /** `light_storage.cpp:940-958`: a spot's is flipped as its shadow is, an omni's split in two. */
+  writeProjector(isSpot: boolean, rect: THREE.Vector4): void {
+    const values = isSpot
+      ? [rect.x, rect.y + rect.w, rect.z, -rect.w]
+      : [rect.x, rect.y, rect.z, rect.w * 0.5];
+    this.floats.set(values, this.at + 44);
+  }
+}
+
+/** The light's half size over its range, over the slope of its cone, in units of the atlas. */
+function spotPenumbra(light: PositionalLight, slotWidth: number): number {
+  const slope = Math.tan(THREE.MathUtils.degToRad(light.spotAngle));
+  return ((light.size * 0.5) / Math.max(0.001, light.range) / slope) * slotWidth;
+}
+
+/** `WIDE_SPOT_ANGLE_THRESHOLD_DEG` (`cluster_builder_rd.h:142`): a wider cone marks its sphere. */
+const WIDE_SPOT_ANGLE = 60;
+
+/**
+ * A box around the light's volume, as `add_light` places its sphere or cone (`cluster_builder_rd.h:245-343`).
+ * The sphere's box faces the camera, so its depth is the sphere's. A fragment past the range gets no light.
+ */
+export function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): ClusterBox {
+  const position = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
+  const scale = new THREE.Vector3();
+  light.transform.decompose(position, rotation, scale);
+  const radius = Math.max(0.001, light.range) * ((scale.x + scale.y + scale.z) / 3);
+  if (!light.isSpot || light.spotAngle > WIDE_SPOT_ANGLE) {
+    cameraWorld.decompose(new THREE.Vector3(), rotation, scale);
+    return {
+      type: light.isSpot ? ClusterElement.SPOT_LIGHT : ClusterElement.OMNI_LIGHT,
+      transform: new THREE.Matrix4().compose(position, rotation, UNIT_SCALE),
+      halfSize: new THREE.Vector3(radius, radius, radius),
+    };
+  }
+  const coneRadius = Math.tan(THREE.MathUtils.degToRad(light.spotAngle)) * radius;
+  return {
+    type: ClusterElement.SPOT_LIGHT,
+    transform: new THREE.Matrix4()
+      .compose(position, rotation, UNIT_SCALE)
+      .multiply(new THREE.Matrix4().makeTranslation(0, 0, -radius / 2)),
+    halfSize: new THREE.Vector3(coneRadius, coneRadius, radius / 2),
+  };
+}
+
+const UNIT_SCALE: Readonly<THREE.Vector3> = new THREE.Vector3(1, 1, 1);
+
+/** The light's box in its own space (`light_storage.cpp:428-455`). */
+function lightBox(light: PositionalLight): THREE.Box3 {
+  const range = light.range;
+  const angle = THREE.MathUtils.degToRad(light.spotAngle);
+  // A spot wider than 90 degrees casts backwards as well.
+  if (!light.isSpot || angle > Math.PI / 2)
+    return new THREE.Box3(new THREE.Vector3(-range, -range, -range), new THREE.Vector3(range, range, range));
+  const side = Math.sin(angle) * range;
+  return new THREE.Box3(new THREE.Vector3(-side, -side, -range), new THREE.Vector3(side, side, 0));
+}
+
+/** Whether an instance on `layers` with the world box `box` pairs with `light` (`renderer_scene_cull.cpp:166-185`). */
+export function pairsWithLight(light: PositionalLight, box: THREE.Box3, layers: number): boolean {
+  if (!(light.cullMask & layers)) return false;
+  return lightBox(light).applyMatrix4(light.transform).intersectsBox(box);
+}
+
+/** `CMP_EPSILON`: a light with a larger size pairs its instances with soft shadows (`renderer_scene_cull.cpp:1786`). */
+const SIZE_EPSILON = 0.00001;
+
+/** Whether any of `lights` that an instance on `layers` with the world box `box` pairs with has a size or a projector. */
+export function pairedLightsOf(
+  lights: readonly PositionalLight[],
+  box: THREE.Box3,
+  layers: number
+): PairedLights {
+  let hasSoftShadows = false;
+  let hasProjector = false;
+  for (const light of lights) {
+    if (!pairsWithLight(light, box, layers)) continue;
+    hasSoftShadows ||= light.size > SIZE_EPSILON;
+    hasProjector ||= light.projectorRect !== undefined;
+  }
+  return { hasSoftShadows, hasProjector };
+}

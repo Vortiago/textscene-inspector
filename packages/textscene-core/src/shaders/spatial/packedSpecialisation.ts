@@ -25,6 +25,8 @@ export interface ShaderQuality {
   readonly decalsUseMipmaps: boolean;
   /** `rendering/lightmapping/lightmap_gi/use_bicubic_filter`. */
   readonly usesLightmapBicubicFilter: boolean;
+  /** A `rendering/textures/light_projectors/filter` with mipmaps, Godot's default. */
+  readonly projectorsUseMipmaps?: boolean;
 }
 
 /** Godot's project defaults: linear mipmapped decals, bicubic lightmaps. */
@@ -33,8 +35,13 @@ const GODOT_SHADER_QUALITY: ShaderQuality = {
   usesLightmapBicubicFilter: true,
 };
 
-const qualityBits = ({ decalsUseMipmaps, usesLightmapBicubicFilter }: ShaderQuality) =>
+const qualityBits = ({
+  decalsUseMipmaps,
+  usesLightmapBicubicFilter,
+  projectorsUseMipmaps = true,
+}: ShaderQuality) =>
   SHADOW_QUALITY |
+  (projectorsUseMipmaps ? PackedSpecialisationBit.PROJECTOR_USE_MIPMAPS : 0) |
   (decalsUseMipmaps ? PackedSpecialisationBit.DECAL_USE_MIPMAPS : 0) |
   (usesLightmapBicubicFilter ? PackedSpecialisationBit.USE_LIGHTMAP_BICUBIC_FILTER : 0);
 
@@ -54,6 +61,14 @@ export interface SpecialisedRender extends Pick<
   readonly quality?: ShaderQuality;
   /** Only an opaque draw reads a lightmap (`render_forward_clustered.cpp:985`). */
   readonly usesLightmap?: boolean;
+  /** The lights the drawn instance pairs with (`render_forward_clustered.cpp:426-427`). */
+  readonly pairedLights?: PairedLights;
+}
+
+/** Whether any light an instance pairs with has a size, or a projector (`renderer_scene_cull.cpp:198-211`). */
+export interface PairedLights {
+  readonly hasSoftShadows: boolean;
+  readonly hasProjector: boolean;
 }
 
 /** The first packed specialisation constant: one program for each value. */
@@ -61,8 +76,10 @@ export const PACKED_SPECIALISATIONS: readonly Binding<SpecialisedRender>[] = [
   {
     uniform: PACKED_0,
     godot: 'render_forward_clustered.cpp:428, 2084, 4980-4983',
-    value: ({ fog, drawsDirectionalSoftShadows, quality = GODOT_SHADER_QUALITY }) =>
+    value: ({ fog, drawsDirectionalSoftShadows, quality = GODOT_SHADER_QUALITY, pairedLights }) =>
       (qualityBits(quality) |
+        (pairedLights?.hasSoftShadows ? PackedSpecialisationBit.USE_LIGHT_SOFT_SHADOWS : 0) |
+        (pairedLights?.hasProjector ? PackedSpecialisationBit.USE_LIGHT_PROJECTOR : 0) |
         (drawsDirectionalSoftShadows ? PackedSpecialisationBit.USE_DIRECTIONAL_SOFT_SHADOWS : 0) |
         (fog?.mode === FogMode.DEPTH ? PackedSpecialisationBit.USE_DEPTH_FOG : 0)) >>>
       0,

@@ -46,6 +46,7 @@ export function parsePositionalLightProperties(
   return {
     ...parseBaseLightWithNormalBias(properties),
     light_size: parseOptionalFloat(properties.light_size),
+    shadow_transmittance_bias: parseOptionalFloat(properties.shadow_transmittance_bias),
     distance_fade_enabled: parseOptionalBool(properties.distance_fade_enabled),
     distance_fade_begin: parseOptionalFloat(properties.distance_fade_begin),
     distance_fade_shadow: parseOptionalFloat(properties.distance_fade_shadow),

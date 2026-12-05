@@ -54,6 +54,8 @@ export interface PositionalLightProperties extends BaseLightWithNormalBias {
   /** The light's size in metres, which softens its shadow (optional). */
   light_size?: number;
 
+  shadow_transmittance_bias?: number;
+
   distance_fade_enabled?: boolean;
 
   /** Camera distance where the light starts to fade (optional). */

@@ -43,6 +43,10 @@ import {
   publishSceneSuns,
   releaseSceneSuns,
 } from './surfaceLight/surfaceLight.js';
+import {
+  publishScenePositionalLights,
+  releaseScenePositionalLights,
+} from './surfaceLight/positionalSurfaceLights.js';
 
 /**
  * One render's light pass, the directional fit first. It changes no omni, spot or area light, so
@@ -66,6 +70,7 @@ function prepareSceneLights(
   const drawsSoftShadows = drawsDirectionalSoftShadows(shadedLights, camera);
   setSunSoftShadowAngles(shadedLights, drawsSoftShadows);
   publishSceneSuns(scene, shadedLights);
+  publishScenePositionalLights(scene, shadedLights);
   const slotted = slottedLights(shadedLights, camera);
   writeLightSpecularUniforms(slotted);
   writeLightBakeModeUniforms(slotted);
@@ -100,6 +105,7 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
       endSunRender(scene);
       releaseSceneLights(scene);
       releaseSceneSuns(scene);
+      releaseScenePositionalLights(scene);
       releaseSoftShadowSearch(scene);
       ownAtlas.dispose();
     };

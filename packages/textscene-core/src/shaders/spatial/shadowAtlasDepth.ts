@@ -4,6 +4,11 @@ import type { Node, TextureNode } from 'three/webgpu';
 import { readAsStored } from '../language/readAsStored.js';
 import { readStoredDepth } from '../language/storedDepthReads.js';
 import type { Float, Vec2 } from '../tslTypes.js';
+import { vogelDisk } from '../../godot/rendering/lights/softShadowKernel.js';
+
+/** The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes. */
+export const softShadowKernelOf = (count: number): THREE.Vector4[] =>
+  vogelDisk(count).map(([x, y]) => new THREE.Vector4(x, y, 0, 0));
 
 /** A raw read of the stored depth: one sample of two bytes or of a float, or four texels by hand. */
 export type StoredDepthRead = 'sampled' | 'float' | 'fetched';
@@ -17,12 +22,12 @@ const NO_COLOUR = new THREE.DataTexture(new Uint8Array(4), 1, 1);
 NO_COLOUR.needsUpdate = true;
 
 /** The colour a read binds while no atlas is drawn, which the previewer releases on unmount. */
-export function unboundDirectionalShadowColour(): THREE.Texture {
+export function unboundShadowAtlasColour(): THREE.Texture {
   return NO_COLOUR;
 }
 
-/** Written only by `directionalShadowAtlasNode`: the colour each program's atlas node reads raw. */
-// eslint-disable-next-line no-restricted-syntax -- `directionalShadowAtlasNode` writes it, so no read builds a value and perObject does not fit.
+/** Written only by `shadowAtlasNode`: the colour each program's atlas node reads raw. */
+// eslint-disable-next-line no-restricted-syntax -- `shadowAtlasNode` writes it, so no read builds a value and perObject does not fit.
 const colourReads = new WeakMap<TextureNode, TextureNode>();
 
 function storedDepthAt(colour: TextureNode, texel: Node): Float {
@@ -70,8 +75,8 @@ function filteredStoredDepth(colour: TextureNode, uv: Vec2): Float {
   return TSL.mix(bottom, top, weight.y) as unknown as Float;
 }
 
-/** The template's directional atlas, whose reads take Godot's depth through the one raw read picked. */
-export function directionalShadowAtlasNode(read: StoredDepthRead): TextureNode {
+/** A template's shadow atlas, whose reads take Godot's depth through the one raw read picked. */
+export function shadowAtlasNode(read: StoredDepthRead): TextureNode {
   // Every read goes through the stored depth, so the node's own texture is never sampled.
   const atlas = TSL.texture(NO_COLOUR) as unknown as TextureNode;
   const colour = TSL.texture(NO_COLOUR) as unknown as TextureNode;
@@ -86,7 +91,7 @@ export function directionalShadowAtlasNode(read: StoredDepthRead): TextureNode {
 }
 
 /** Binds the colour of `atlas`'s raw reads. */
-export function bindDirectionalShadowColour(atlas: TextureNode, colour: THREE.Texture | undefined): void {
+export function bindShadowAtlasColour(atlas: TextureNode, colour: THREE.Texture | undefined): void {
   const read = colourReads.get(atlas);
   if (read) read.value = colour ?? NO_COLOUR;
 }
