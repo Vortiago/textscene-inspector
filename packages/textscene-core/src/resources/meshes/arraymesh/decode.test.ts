@@ -4,9 +4,12 @@
  * decoder meets the real layout: base64 PackedByteArray and the uint64 `format`.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import * as logger from '@textscene/utils/logger';
 import { headlightsSurface, truncatedSurface, wallQuadSurfaces } from '../../testing/arrayMeshSurfaces';
 import { decodeArrayMeshTres } from '../../testing/decodeArrayMeshTres';
+import { godotSurfaceParts, surfaceBoneCounts } from '../godotSurface.js';
 
 let warnSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
@@ -891,5 +894,58 @@ describe('UV2', () => {
     const surface = decodeArrayMeshTres(SAME_QUAD_UNCOMPRESSED_TRES, 'res://q.tres').surfaces[0]!;
 
     expect(surface.uv2s).toBeUndefined();
+  });
+});
+
+/** Godot 4.6.3's save of one strip skinned four ways, read whole through the shared loop. */
+const SKIN_TRES = readFileSync(join(import.meta.dirname, 'testing', 'skinFormats.tres'), 'utf8');
+const SKIN_MESH = decodeArrayMeshTres(SKIN_TRES, 'res://skinFormats.tres');
+
+describe('a surface with skin_data', () => {
+  it('decodes every surface, skinned ones carrying bones', () => {
+    expect(SKIN_MESH.surfaces).toHaveLength(9);
+    expect(SKIN_MESH.surfaces.slice(0, 8).every((surface) => surface.bones)).toBe(true);
+  });
+
+  it('keeps the surface whose format declares no skin unskinned', () => {
+    expect(SKIN_MESH.surfaces[8]!.bones).toBeUndefined();
+  });
+
+  it('reads a four-weight surface as stored', () => {
+    const bones = SKIN_MESH.surfaces[0]!.bones!;
+    expect(Array.from(bones.indices.slice(0, 4))).toEqual([0, 5, 10, 4]);
+    expect(bones.weights[0]).toBeCloseTo(31456 / 65535, 6);
+  });
+
+  it('trims an eight-weight surface to the four largest, renormalised', () => {
+    const bones = SKIN_MESH.surfaces[4]!.bones!;
+    expect(Array.from(bones.indices.slice(0, 4))).toEqual([0, 5, 10, 4]);
+    expect(bones.weights[0]).toBeCloseTo(24112 / 50233, 6);
+  });
+
+  it('warns with the byte counts and leaves the surface unskinned when skin_data is short', () => {
+    const halved = SKIN_TRES.replace(
+      /"skin_data": PackedByteArray\("([^"]*)"\)/,
+      (_match, encoded: string) => `"skin_data": PackedByteArray("${encoded.slice(0, 48)}")`
+    );
+    const mesh = decodeArrayMeshTres(halved, 'res://skinFormats.tres');
+
+    expect(mesh.surfaces[0]!.bones).toBeUndefined();
+    expect(mesh.surfaces[1]!.bones).toBeDefined();
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(warnSpy.mock.calls[0]![0]).toContain('skin_data');
+  });
+
+  it('feeds the geometry path: the skinned surfaces merge into skinIndex and skinWeight', () => {
+    const skinned = SKIN_MESH.surfaces.filter((surface) => surface.bones);
+    const part = godotSurfaceParts(skinned)[0]!;
+    expect(part.geometry.getAttribute('skinIndex')).toBeDefined();
+    expect(part.geometry.getAttribute('skinWeight')).toBeDefined();
+    // The strip references bone 10, so every skinned surface spans 11 bones.
+    expect(surfaceBoneCounts(part.geometry)).toEqual(skinned.map(() => 11));
+  });
+
+  it('logs nothing for the intact fixture', () => {
+    expect(warnSpy).not.toHaveBeenCalled();
   });
 });

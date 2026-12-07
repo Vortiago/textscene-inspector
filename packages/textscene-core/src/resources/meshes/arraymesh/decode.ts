@@ -1,15 +1,9 @@
-/**
- * Decodes an ArrayMesh's `_surfaces`, from a `.tres` or a binary file, into per-surface typed arrays:
- * the surface loop and its material resolution. Triangle, points and line surfaces decode, each flagged
- * as its primitive. Blend shapes, LODs and skins are ignored. The byte layout lives in
- * `surfaceFormat.ts`, `surfaceVersion.ts`, `vertexBuffers.ts` and `surfaceFields.ts`.
- */
-
 import { warn } from '@textscene/utils/logger';
 import type { TscnInternalResource } from '../../../parser/types.js';
 import { materialPathInFile } from '../../materials/materialPathInFile.js';
 import { fileResources, type LoadedSection } from '../../resourceSection.js';
 import { resourceFilePath } from '../../subResourcePath.js';
+import { decodeSkin } from './skinData.js';
 import {
   iterateSurfaceBlocks,
   readAabb,
@@ -205,6 +199,16 @@ function decodeSurfaces(
       continue;
     }
     const indices = drawn.listIndices(stored);
+    const skinData = readPackedBytes(block, 'skin_data');
+    const bones =
+      layout.skin &&
+      decodeSkin(layout.skin, skinData, vertexCount, (actualBytes, expectedBytes) =>
+        warn(
+          `[ArrayMesh] surface ${surfaceIndex}'s skin_data is ${actualBytes} B, not the ` +
+            `${expectedBytes} B for ${vertexCount} verts that format ${format} implies — ` +
+            'drawing the surface unskinned'
+        )
+      );
 
     surfaces.push({
       surfaceIndex,
@@ -218,6 +222,7 @@ function decodeSurfaces(
       normals,
       tangents,
       indices,
+      ...(bones && { bones }),
       ...(drawn.primitive && { primitive: drawn.primitive }),
       ...(primitive === PRIMITIVE_TRIANGLE_STRIP && { isTriangleStrip: true }),
       ...readMaterial(block),

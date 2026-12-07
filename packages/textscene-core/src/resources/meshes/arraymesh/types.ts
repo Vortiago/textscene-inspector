@@ -1,5 +1,7 @@
 /** ArrayMesh decoded data: one entry per decodable surface. */
 
+import type { SurfaceBones } from '../godotSurface.js';
+
 /**
  * One decoded mesh surface: a TRIANGLES primitive, a TRIANGLE_STRIP that `indices` already lists as
  * triangles, or POINTS or LINES or LINE_STRIP when `primitive` is set, which `indices` already
@@ -31,6 +33,8 @@ export interface ArrayMeshSurface {
   normals?: Float32Array;
   /** Per-vertex tangents `vertexCount × 4`, `w` the binormal sign, or undefined when the surface has none. */
   tangents?: Float32Array;
+  /** The bones from `skin_data`, or undefined when the format declares none or the region was unreadable. */
+  bones?: SurfaceBones;
   /**
    * Three per triangle, or one per drawn point, in one width for every surface:
    * `godotSurfacesGeometry` copies them into the width the merged mesh needs.

@@ -1,25 +1,15 @@
-/**
- * A surface's byte geometry, derived from its Godot `format` bitfield.
- * `vertex_data` is two concatenated regions, not one interleaved record: the
- * positions, then the normal/tangent frame. `attribute_data` is a third,
- * interleaved COLOR, UV1, UV2.
- */
-
-/** Godot Mesh.ArrayFormat flags. */
-export const ARRAY_FORMAT_VERTEX = 1 << 0;
-export const ARRAY_FORMAT_NORMAL = 1 << 1;
-export const ARRAY_FORMAT_TANGENT = 1 << 2;
-const ARRAY_FORMAT_COLOR = 1 << 3;
-const ARRAY_FORMAT_TEX_UV = 1 << 4;
-const ARRAY_FORMAT_TEX_UV2 = 1 << 5;
-/** Positions are 2×float32, not 3 (`rendering_server.h:339`). */
-export const ARRAY_FLAG_USE_2D_VERTICES = 1 << 25;
-/**
- * Attributes are quantised. `&` coerces to int32, so it reads only bits below 32, never
- * `ARRAY_FLAG_FORMAT_VERSION_2` (1 << 35): `surfaceVersion.ts` reads the version and upgrades an
- * older surface first.
- */
-const ARRAY_FLAG_COMPRESS_ATTRIBUTES = 1 << 29;
+import {
+  ARRAY_FLAG_COMPRESS_ATTRIBUTES,
+  ARRAY_FLAG_USE_2D_VERTICES,
+  ARRAY_FLAG_USE_8_BONE_WEIGHTS,
+  ARRAY_FORMAT_BONES,
+  ARRAY_FORMAT_COLOR,
+  ARRAY_FORMAT_NORMAL,
+  ARRAY_FORMAT_TANGENT,
+  ARRAY_FORMAT_TEX_UV,
+  ARRAY_FORMAT_TEX_UV2,
+  ARRAY_FORMAT_WEIGHTS,
+} from '../../../godot/rendering/meshArrayFormat.js';
 
 /** RGBA8 vertex colour in both layouts, which Godot writes before UV1 in the attribute record. */
 export const COLOR_BYTES = 4;
@@ -62,6 +52,16 @@ export interface SurfaceLayout {
   uvOffset: number;
   /** Byte offset of UV2 within one attribute record, or -1 when the surface has none. */
   uv2Offset: number;
+  /** The per-vertex record of `skin_data`, or undefined when the format declares no skin. */
+  skin?: SkinLayout;
+}
+
+/** One vertex's `skin_data` record: uint16 indices, then weights (`rendering_server.cpp:1134-1146`). */
+export interface SkinLayout {
+  /** Influences per vertex: 4, or 8 under `ARRAY_FLAG_USE_8_BONE_WEIGHTS`. */
+  perVertex: 4 | 8;
+  /** Bytes per vertex: `perVertex` indices plus `perVertex` weights. */
+  stride: number;
 }
 
 /**
@@ -80,6 +80,7 @@ function tangentStorage(format: {
 }
 
 export function surfaceLayout(format: number): SurfaceLayout {
+  // `&` reads bits below 32 only, never the version bit (1 << 35): `surfaceVersion.ts` upgrades first.
   const compressed = (format & ARRAY_FLAG_COMPRESS_ATTRIBUTES) !== 0;
   const isPosition2D = (format & ARRAY_FLAG_USE_2D_VERTICES) !== 0;
   const hasNormal = (format & ARRAY_FORMAT_NORMAL) !== 0;
@@ -87,6 +88,8 @@ export function surfaceLayout(format: number): SurfaceLayout {
   const hasColor = (format & ARRAY_FORMAT_COLOR) !== 0;
   const hasUV = (format & ARRAY_FORMAT_TEX_UV) !== 0;
   const hasUV2 = (format & ARRAY_FORMAT_TEX_UV2) !== 0;
+  const hasSkin = (format & ARRAY_FORMAT_BONES) !== 0 && (format & ARRAY_FORMAT_WEIGHTS) !== 0;
+  const perVertex = (format & ARRAY_FLAG_USE_8_BONE_WEIGHTS) !== 0 ? 8 : 4;
 
   // 2D: 2×float32. Else compressed: 3×uint16 spanning the surface `aabb`, plus the tangent-frame
   // angle. Else 3×float32.
@@ -107,5 +110,6 @@ export function surfaceLayout(format: number): SurfaceLayout {
     hasColor,
     uvOffset: hasUV ? (hasColor ? COLOR_BYTES : 0) : -1,
     uv2Offset: hasUV2 ? (hasColor ? COLOR_BYTES : 0) + (hasUV ? uvBytes : 0) : -1,
+    skin: hasSkin ? { perVertex, stride: perVertex * 4 } : undefined,
   };
 }
