@@ -10,8 +10,8 @@ import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { leaveSlot } from '../sharedTexture.js';
 import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
-import { OcclusionBuffers, type OcclusionShape } from './occlusionBuffers.js';
-import { generateOcclusion } from './occlusionPasses.js';
+import { OcclusionBuffers, type OcclusionShape } from '../../shaders/effects/occlusion/occlusionBuffers.js';
+import { generateOcclusion } from '../../shaders/effects/occlusion/generateOcclusion.js';
 import { occlusionSlot } from './ssaoUniforms.js';
 
 /** What a generation reads at each render. */
@@ -43,7 +43,13 @@ export class WorldOcclusion {
     const shaping = { quality, isHalfSize, ssilQuality, isSsilHalfSize };
     const buffers = this.buffers.fit(renderer, { width, height, project: shaping });
     withFrameStep(renderer, 'Screen-space ambient occlusion', () => {
-      generateOcclusion(renderer, prepass, buffers, { projection: camera.projectionMatrix, ssao, project });
+      generateOcclusion(renderer, buffers, {
+        depth: prepass.frameDepth,
+        normalRoughness: prepass.frameNormalRoughness,
+        projection: camera.projectionMatrix,
+        ssao,
+        project,
+      });
     });
   }
 

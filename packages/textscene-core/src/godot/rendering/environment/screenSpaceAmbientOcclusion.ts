@@ -227,6 +227,7 @@ export function ssaoDepthLinearize(projection: Projection): SsaoDepthLinearize {
 
 /** The gather's push constants (`ss_effects.cpp:1162-1205`), by Godot's names. */
 export interface SsaoGatherParameters {
+  screen_size: [number, number];
   quality: number;
   half_screen_pixel_size: [number, number];
   half_screen_pixel_size_x025: [number, number];
@@ -248,9 +249,10 @@ export interface SsaoGatherParameters {
   adaptive_sample_limit: number;
 }
 
-/** The Environment's own SSAO settings the gather reads. */
-interface SsaoEnvironment {
+/** The Environment's own SSAO settings the gather, the blur and the interleave read. */
+export interface SsaoEnvironment {
   radius: number;
+  sharpness: number;
   intensity: number;
   power: number;
   detail: number;
@@ -279,6 +281,7 @@ export function ssaoGatherParameters(
   const fadeRange = project.fadeoutTo - project.fadeoutFrom;
   const { half } = ssaoBufferSizes(frame, isHalfSize);
   return {
+    screen_size: [frame.width, frame.height],
     quality: Math.max(0, quality - 1),
     half_screen_pixel_size: halfScreenPixelSize,
     half_screen_pixel_size_x025: [halfScreenPixelSize[0] * 0.75, halfScreenPixelSize[1] * 0.75],

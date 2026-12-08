@@ -162,7 +162,9 @@ export class TiledDispatch {
     { target, size, layer = 0, mip = 0 }: StoredImage
   ): void {
     const placing = this.placing(draw, groups, size);
-    drawCompute(gl, draw, present(draw, { ...values, ...placing }), target, layer, mip);
+    // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
+    const storedLayer = draw.target.kind === 'image' ? (draw.target.layer ?? 0) : 0;
+    drawCompute(gl, draw, present(draw, { ...values, ...placing }), target, layer + storedLayer, mip);
   }
 
   /** A point draw's points and atlas, or a fragment draw's groups. */
