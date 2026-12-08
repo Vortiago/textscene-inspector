@@ -55,12 +55,10 @@ const PROJECTOR_SAMPLE: TemplateEdit = {
   edited: 'sampler2D(light_projector_atlas, light_projector_sampler)',
 };
 
-/** The view `PROJECTOR_SAMPLE` reads, bound with `light_projector_sampler`'s filter. */
+/** The view `PROJECTOR_SAMPLE` reads, on the sampler's line so every later line keeps Godot's number. */
 const projectorTexture = (binding: number): TemplateEdit => ({
   godot: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler;\n`,
-  edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler;
-uniform texture2D light_projector_atlas;
-`,
+  edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler; uniform texture2D light_projector_atlas;\n`,
 });
 
 const EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
