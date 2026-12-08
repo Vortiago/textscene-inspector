@@ -22,10 +22,7 @@ export const ENTRY_WRITERS = 'compute_entry_writers';
 /** The entry of the group's tile an entry fill's fragment draws. */
 export const ENTRY_INDEX = 'compute_tile_entry';
 
-/**
- * Each entry's writer in a group, its local index times `keys.length` plus its key's ordinal, or -1.
- * A condition on a write does not count, as the fill keeps the old entry where the write does not run.
- */
+/** Each entry's writer, its local index times `keys.length` plus its key's ordinal, or -1. */
 export function entryWritersOf(
   statements: readonly Statement[],
   array: SharedArray,
@@ -54,7 +51,7 @@ interface PhaseKeys {
   readonly changed: ReadonlySet<string>;
 }
 
-/** The entry and key ordinal of each write the invocation `local` can run, or nothing where one is unknown. */
+/** The entry and key ordinal of each write the invocation `local` can run, or nothing for an unknown one. */
 function writesOf(
   statements: readonly Statement[],
   { array, keys, changed }: PhaseKeys,
@@ -101,10 +98,7 @@ export interface KeyedEntry {
   readonly isWritten: Expression;
 }
 
-/**
- * `statements` run by the fragment at an entry of a group's tile, as the invocation that
- * writes it: the fragment keeps that write, or the entry's old value, `previous`, where none ran.
- */
+/** `statements` run by an entry's fragment as its writer: the write, or `previous` where none ran. */
 export function entryFillMain(
   main: FunctionNode,
   statements: readonly Statement[],

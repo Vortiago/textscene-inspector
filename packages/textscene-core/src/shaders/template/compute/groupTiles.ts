@@ -41,10 +41,7 @@ export interface TileTarget {
   readonly array: SharedArray;
   readonly phase: number;
   readonly ordinal: number;
-  /**
-   * A fragment per invocation into a layer per write (`writer`), or a fragment per entry as the invocation
-   * that writes it (`entry`), for all its writes at once. A point per invocation without one.
-   */
+  /** A fragment per invocation into a layer per write, or per entry as its writer. Without, a point. */
   readonly fill?: 'writer' | 'entry';
   /** The writes of an invocation, a layer each where the fill is writer-major. */
   readonly layers?: number;
