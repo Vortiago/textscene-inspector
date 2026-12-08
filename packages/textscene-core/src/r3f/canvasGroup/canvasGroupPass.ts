@@ -246,12 +246,25 @@ function firstGroupStartingIn(queue: readonly QueuedGroup[], span: KeySpan): num
 }
 
 /**
- * A clipping group fills its buffer where its window starts, so the copy holds what Godot has drawn.
+ * Draws the frame into the target it starts on, which it holds again when a fill throws.
  * @perFrame
  */
 function drawFrame(pass: GroupPass): void {
-  const { gl, keyed, drawn, camera, frame, clipping, queue, filled } = pass;
+  const { gl } = pass;
   pass.frameTarget = gl.getRenderTarget();
+  try {
+    drawSteps(pass);
+  } finally {
+    gl.setRenderTarget(pass.frameTarget);
+  }
+}
+
+/**
+ * A clipping group fills its buffer where its window starts, so the copy holds what Godot has drawn.
+ * @perFrame
+ */
+function drawSteps(pass: GroupPass): void {
+  const { keyed, drawn, camera, frame, clipping, queue, filled } = pass;
   const regions = clipping.length > 0 ? clipRegions(keyed, drawn, camera, frame, clipping) : [];
   for (let i = 0; i < clipping.length; i++) queue[i] = { group: clipping[i]!, region: regions[i]! };
   truncate(queue, clipping.length);

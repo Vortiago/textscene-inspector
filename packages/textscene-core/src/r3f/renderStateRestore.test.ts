@@ -24,6 +24,8 @@ function sourceFiles(dir: string, prefix = ''): string[] {
 /** What a function does to the renderer's state, in its own scope: nested functions count apart. */
 interface StateUse {
   savesTarget: boolean;
+  /** The target goes into a field, so a callee can set it again after the draw: the save owns the restore. */
+  savesTargetIntoField: boolean;
   setsTarget: boolean;
   restoresTargetInFinally: boolean;
   savesAutoClear: boolean;
@@ -35,6 +37,7 @@ interface StateUse {
 function emptyUse(): StateUse {
   return {
     savesTarget: false,
+    savesTargetIntoField: false,
     setsTarget: false,
     restoresTargetInFinally: false,
     savesAutoClear: false,
@@ -71,10 +74,21 @@ function readsAutoClear(node: ts.Node): boolean {
   return !(ts.isBinaryExpression(parent) && parent.left === node);
 }
 
+function isFieldWrite(node: ts.Node): boolean {
+  return (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isPropertyAccessExpression(node.left)
+  );
+}
+
 function recordUse(node: ts.Node, use: StateUse, isInFinally: boolean): void {
   if (ts.isCallExpression(node)) {
     const name = callName(node);
-    if (name === 'getRenderTarget') use.savesTarget = true;
+    if (name === 'getRenderTarget') {
+      use.savesTarget = true;
+      use.savesTargetIntoField ||= isFieldWrite(node.parent);
+    }
     if (name === 'drawOffscreen') use.callsDrawOffscreen = true;
     if (name === 'setRenderTarget') {
       use.setsTarget = true;
@@ -102,7 +116,8 @@ function stateOf(fn: ts.Node): StateUse {
 
 function isUnrestored(use: StateUse): boolean {
   if (use.callsDrawOffscreen) return false;
-  const target = use.savesTarget && use.setsTarget && !use.restoresTargetInFinally;
+  const target =
+    (use.savesTargetIntoField || (use.savesTarget && use.setsTarget)) && !use.restoresTargetInFinally;
   const autoClear = use.savesAutoClear && use.setsAutoClear && !use.restoresAutoClearInFinally;
   return target || autoClear;
 }
@@ -148,6 +163,14 @@ describe('the renderer state a function sets', () => {
       gl.autoClear = autoClear;
     }`;
     expect(unrestoredFunctions(bad)).toEqual(['draw']);
+  });
+
+  it('flags a target saved into a field with no restore in a finally', () => {
+    const bad = `function drawFrame(pass) {
+      pass.frameTarget = pass.gl.getRenderTarget();
+      drawSteps(pass);
+    }`;
+    expect(unrestoredFunctions(bad)).toEqual(['drawFrame']);
   });
 
   it('passes a restore in a finally', () => {
