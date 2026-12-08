@@ -48,6 +48,23 @@ describe('godotRuns', () => {
     expect(runs.map((run) => run.scenes)).toEqual([[plain], [fogged]]);
   });
 
+  it('runs each set of globals apart, in a project that declares them in order', () => {
+    const tint = { name: 'tint', type: 'color', value: 'Color(1, 0, 0, 1)' };
+    const noise = {
+      name: 'noise',
+      type: 'sampler2D',
+      texture: { width: 1, height: 1, texels: [[0, 0, 0, 255]] },
+    };
+    const tinted = { ...scene('b'), globals: [tint, noise] };
+    const overridden = { ...tinted, name: 'c', overrides: [{ name: 'tint', value: 'Color(0, 1, 0, 1)' }] };
+    const runs = godotRuns([scene('a'), tinted, overridden]);
+    expect(runs.map((run) => run.scenes)).toEqual([[scene('a')], [tinted], [overridden]]);
+    expect(runs[1].options.settings).toBe(
+      '\n[shader_globals]\n\ntint={\n"type": "color",\n"value": Color(1, 0, 0, 1)\n}\n' +
+        '\nnoise={\n"type": "sampler2D",\n"value": ""\n}\n'
+    );
+  });
+
   it('splits a group into runs of at most SCENES_PER_RUN_AT_MOST scenes, in order', () => {
     const scenes = Array.from({ length: SCENES_PER_RUN_AT_MOST + 1 }, (_, index) => scene(`s${index}`));
     const runs = godotRuns(scenes);

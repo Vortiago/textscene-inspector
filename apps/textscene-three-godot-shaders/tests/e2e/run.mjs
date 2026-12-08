@@ -33,7 +33,7 @@ const sceneFilter = flagAt === -1 ? undefined : process.argv[flagAt + 1];
 const isSelected = (scene) => sceneFilter === undefined || scene.name.includes(sceneFilter);
 const selected = (scenes) => scenes.filter(isSelected);
 
-/** A start of one Godot run of `script` for each group of `scenes` that Godot runs apart. */
+/** A start of one Godot run of `script` for each group of `scenes` Godot runs apart, none for no scene. */
 const godotRunsOf = (scenes, script, projectFiles, parse) =>
   godotRuns(selected(scenes)).map(
     ({ scenes: group, options }) =>
@@ -44,7 +44,7 @@ const godotRunsOf = (scenes, script, projectFiles, parse) =>
 /** Godot's image of each showcase and of each sky, mesh and canvas scene, by name. */
 async function godotImages() {
   const showcases = selected(SHOWCASES);
-  // Fifty Godot runs at once ran out of 16 GB, so they run as many at once as there are cores.
+  // A pool, not all at once: each run's limit counts its own work, and the Godots fit in memory.
   const runs = await eachAtOnce(
     [
       ...(showcases.length > 0

@@ -425,9 +425,9 @@ jobs:
           name: visual-diffs-${{ matrix.shard }}
           path: scripts/visual/output/
 
-  # Shards of equal seconds (scripts/e2e/gateScenarios.mjs): one slow runner took 15 min for the whole gate.
+  # Six shards of equal seconds (scripts/e2e/gateScenarios.mjs) keep a runner twice as slow under 60 %.
   e2e-web:
-    name: E2E (web previewer, ${{ matrix.shard }}/2)
+    name: E2E (web previewer, ${{ matrix.shard }}/6)
     runs-on: ubuntu-latest
     needs: [image, web-previewer]
     container: *ci-image
@@ -435,7 +435,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup
@@ -446,7 +446,7 @@ jobs:
           name: web-previewer
           path: apps/textscene-web/dist/
 
-      - run: pnpm test:e2e:web --shard ${{ matrix.shard }}/2
+      - run: pnpm test:e2e:web --shard ${{ matrix.shard }}/6
         env:
           VISUAL_SKIP_BUILD: '1'
 

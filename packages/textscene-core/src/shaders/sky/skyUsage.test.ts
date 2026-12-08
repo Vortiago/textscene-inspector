@@ -15,6 +15,7 @@ describe('skyUsage', () => {
       hasBufferUniforms: false,
       passColors: [],
       samplers: {},
+      globalSamplers: [],
     });
   });
 
@@ -36,7 +37,15 @@ describe('skyUsage', () => {
       hasBufferUniforms: false,
       passColors: [],
       samplers: {},
+      globalSamplers: [],
     });
+  });
+
+  it('names each global sampler of a sky, and no local sampler or global value', () => {
+    const source =
+      'shader_type sky;\nglobal uniform sampler2D clouds;\nglobal uniform float amount;\nuniform sampler2D own;\n' +
+      'void sky() {\n\tCOLOR = texture(clouds, SKY_COORDS).rgb * amount + texture(own, SKY_COORDS).rgb;\n}\n';
+    expect(skyUsage(source).globalSamplers).toEqual(['clouds']);
   });
 
   it('reads TIME of a sky that reads it, and not POSITION', () => {

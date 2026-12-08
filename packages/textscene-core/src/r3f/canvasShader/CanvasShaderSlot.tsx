@@ -82,6 +82,7 @@ export function CanvasShaderSlot({
         sampling: translator.sampling,
         usesLinearColors,
         bindsScreenTexture,
+        globals: translator.globals,
       }),
     [translator, shader, usesLinearColors, bindsScreenTexture]
   );

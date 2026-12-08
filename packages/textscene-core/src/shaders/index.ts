@@ -150,6 +150,8 @@ export type { PairedLights, SpecialisedRender } from './spatial/packedSpecialisa
 export type { SceneSky } from './spatial/sceneSky.js';
 export { withGodotAttributes, withSurfaceStarts, type GodotPrimitive } from './spatial/meshAttributes.js';
 export { InstanceUniforms } from './uniforms/instanceUniforms.js';
+export { defaultGlobalShaderUniforms, type GlobalShaderUniforms } from './uniforms/globalShaderUniforms.js';
+export type { GlobalParameters, GlobalParameterValue } from './uniforms/globalParameters.js';
 export { setInstanceUniforms } from './uniforms/instanceSlots.js';
 export { emulatedPointGeometry } from './template/emulatedPoints.js';
 export { createDepthPrepass, type DepthPrepass, type DepthPrepassOptions } from './pipeline/depthPrepass.js';

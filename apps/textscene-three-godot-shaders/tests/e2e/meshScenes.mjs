@@ -2,6 +2,13 @@ import { FRAMES_BEFORE_READ } from '../../../../scripts/godot-probes/godotRun.mj
 import { BACK_BUFFER_SCENES } from './backBufferScenes.mjs';
 import { LIT_SCENES } from './litScenes.mjs';
 import {
+  GLOBAL_CELLS,
+  GLOBAL_DECLARATIONS,
+  GLOBAL_ROWS,
+  PROJECT_GLOBALS,
+  PROJECT_OVERRIDES,
+} from './globalScenes.mjs';
+import {
   BACK,
   QUAD,
   SIZE,
@@ -1098,8 +1105,36 @@ const instanceUniformEdgeScene = {
   ],
 };
 
+/** An unshaded quad that fills the view with one cell for each of the project's globals. */
+const shaderGlobalScene = (name, fields) => ({
+  name,
+  ...SIZE,
+  source: `shader_type spatial;
+render_mode unshaded;
+${GLOBAL_DECLARATIONS}
+
+${GLOBAL_CELLS}
+
+void fragment() {
+	ALBEDO = global_cell(UV);
+}
+`,
+  camera: BACK,
+  mesh: QUAD,
+  object: { ...STILL, scale: [2.8, 2.8, 1] },
+  globals: PROJECT_GLOBALS,
+  rows: ['spatial render_mode unshaded', 'spatial.fragment.ALBEDO', ...GLOBAL_ROWS],
+  ...fields,
+});
+
+const SHADER_GLOBAL_SCENES = [
+  shaderGlobalScene('spatial-shader-globals', {}),
+  shaderGlobalScene('spatial-shader-globals-overridden', { overrides: PROJECT_OVERRIDES }),
+];
+
 export const MESH_SCENES = [
   instanceUniformScene,
+  ...SHADER_GLOBAL_SCENES,
   instanceUniformEdgeScene,
   {
     name: 'spatial-default-unshaded',

@@ -1,5 +1,5 @@
 import { checkDiagnostics } from './diagnostics.mjs';
-import { openFixture } from './openFixture.mjs';
+import { openFixture, shootCanvas } from './openFixture.mjs';
 import { expandAllTreeRows, selectOutlinerNode } from './outliner.mjs';
 import { appearsWithin } from './waits.mjs';
 
@@ -50,6 +50,8 @@ export async function runPanelsScenario(browser, baseUrl) {
     fixture: PANELS_FIXTURE,
     label: 'panels',
   });
+  // A click before the first draws finish waits on the compile and can outlast its timeout.
+  await shootCanvas(page, 'panels');
   const animation = await playFromAnimationTab(page);
   const helpLabel = await openControlsHelp(page);
   await context.close();

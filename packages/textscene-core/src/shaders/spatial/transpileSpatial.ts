@@ -65,6 +65,7 @@ import type { ProjectSampling } from '../uniforms/samplerState.js';
 import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sceneShading.js';
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
@@ -111,6 +112,8 @@ export interface SpatialOptions extends ShaderOptions {
   readonly storedDepthRead?: StoredDepthRead;
   /** The project's scene shader settings, Godot's defaults when left out. */
   readonly sceneShading?: SceneShading;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** The parameters as a pass with no render buffers reads them (render_forward_clustered.cpp:2105). */
@@ -150,6 +153,7 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
       usesLinearColors: template.usesLinearColors,
       boundBuffers: BACK_BUFFER_HINTS,
       sceneShading: options.sceneShading,
+      globals: options.globals,
     }
   );
   template.prepare(resources, options);
@@ -382,9 +386,15 @@ function setColourStages(
   material.fragmentNode = alphaCovered(template.frameColour({ stages, resources, pipeline }), pipeline);
 }
 
-/** Frees what `transpileSpatial` built: the colour pass, the added pass and the row textures. */
-export function disposeSpatial({ material, addedPassMaterial, buffers }: TranspiledSpatial): void {
+/** Frees what `transpileSpatial` built: both passes, the parameters and the row textures. */
+export function disposeSpatial({
+  material,
+  addedPassMaterial,
+  parameters,
+  buffers,
+}: TranspiledSpatial): void {
   material.dispose();
+  for (const parameter of parameters.values()) parameter.dispose?.();
   addedPassMaterial?.dispose();
   for (const rows of buffers.values()) rows.texture.dispose();
 }

@@ -1,12 +1,13 @@
 import type * as THREE from 'three';
 import { int } from 'three/tsl';
 import { TextureNode, type Node, type NodeBuilder } from 'three/webgpu';
+import { ShaderUvTextureNode } from '../uniforms/shaderUvTexture.js';
 
 /** The sky's radiance layer the template reads: Godot's mip 0 of layer 0 (`sky.cpp:1330`). */
 const READ_LAYER = 0;
 
 /** A bake draws each texel at its Godot row, so the read keeps Godot's coordinate with no row flip. */
-class RadianceTextureNode extends TextureNode {
+class RadianceTextureNode extends ShaderUvTextureNode {
   /** three's `TextureNode.setupUV`, which its types leave out. */
   setupUV(_builder: NodeBuilder, uvNode: Node): Node {
     return uvNode;

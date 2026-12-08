@@ -1635,6 +1635,124 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/canvas-instance-uniforms-mesh-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-instance-uniforms-mesh-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `canvas-shader-globals`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+global uniform vec4 gtint : source_color;
+global uniform float gamount;
+global uniform vec3 gvec;
+global uniform bool gflag;
+global uniform bvec3 gbits;
+global uniform int gcount;
+global uniform ivec2 gcells;
+global uniform uint gmask;
+global uniform uvec3 gsteps;
+global uniform vec2 gpair;
+global uniform vec4 gquad;
+global uniform vec4 gbox;
+global uniform ivec4 gcell;
+global uniform mat2 gturn;
+global uniform mat3 gbasis;
+global uniform mat4 gprojection;
+global uniform mat3 gplane;
+global uniform mat4 gspace;
+global uniform sampler2D gtex : filter_nearest;
+global uniform float gmissing;
+
+vec3 global_cell(vec2 uv) {
+	int cell = int(uv.x * 4.0) + 4 * int(uv.y * 4.0);
+	vec2 inner = fract(uv * 4.0);
+	if (cell == 0) return gtint.rgb;
+	if (cell == 1) return vec3(gamount);
+	if (cell == 2) return gvec;
+	if (cell == 3) return vec3(gflag ? 1.0 : 0.0, gbits.x ? 0.5 : 0.0, gbits.y ? 0.5 : 0.0) + (gbits.z ? 0.25 : 0.0);
+	if (cell == 4) return vec3(float(gcount) * -0.25, float(gcells.x) * 0.25, float(gcells.y) * -0.5);
+	if (cell == 5) return vec3(float(gmask) * 0.125, vec2(gsteps.yz) * 0.25);
+	if (cell == 6) return vec3(gpair, gquad.w);
+	if (cell == 7) return gquad.xyz;
+	if (cell == 8) return gbox.xyz + gbox.w * 0.5;
+	if (cell == 9) return vec3(gcell.xyz) * 0.25 + float(gcell.w) * 0.0625;
+	if (cell == 10) return vec3(gturn * vec2(0.25, 0.75), 0.5);
+	if (cell == 11) return gbasis * vec3(0.2, 0.5, 0.8);
+	if (cell == 12) return (gprojection * vec4(0.4, 0.8, 0.6, 1.0)).xyz;
+	if (cell == 13) return gplane * vec3(0.25, 0.25, 1.0);
+	if (cell == 14) return (gspace * vec4(0.2, 0.3, 0.4, 1.0)).xyz;
+	if (cell == 15) return texture(gtex, inner).rgb * 0.5 + vec3(gmissing) * 0.5;
+	return vec3(0.0);
+}
+
+void fragment() {
+	COLOR = vec4(global_cell(UV), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-shader-globals-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-shader-globals-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `canvas-shader-globals-overridden`
+
+Godot draws the scene's rects on a Node2D of a 2D view, with a ShaderMaterial of this shader (`tests/e2e/canvasScenes.mjs`). A plain three.js page draws the same commands through the transpiled canvas template with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type canvas_item;
+
+global uniform vec4 gtint : source_color;
+global uniform float gamount;
+global uniform vec3 gvec;
+global uniform bool gflag;
+global uniform bvec3 gbits;
+global uniform int gcount;
+global uniform ivec2 gcells;
+global uniform uint gmask;
+global uniform uvec3 gsteps;
+global uniform vec2 gpair;
+global uniform vec4 gquad;
+global uniform vec4 gbox;
+global uniform ivec4 gcell;
+global uniform mat2 gturn;
+global uniform mat3 gbasis;
+global uniform mat4 gprojection;
+global uniform mat3 gplane;
+global uniform mat4 gspace;
+global uniform sampler2D gtex : filter_nearest;
+global uniform float gmissing;
+
+vec3 global_cell(vec2 uv) {
+	int cell = int(uv.x * 4.0) + 4 * int(uv.y * 4.0);
+	vec2 inner = fract(uv * 4.0);
+	if (cell == 0) return gtint.rgb;
+	if (cell == 1) return vec3(gamount);
+	if (cell == 2) return gvec;
+	if (cell == 3) return vec3(gflag ? 1.0 : 0.0, gbits.x ? 0.5 : 0.0, gbits.y ? 0.5 : 0.0) + (gbits.z ? 0.25 : 0.0);
+	if (cell == 4) return vec3(float(gcount) * -0.25, float(gcells.x) * 0.25, float(gcells.y) * -0.5);
+	if (cell == 5) return vec3(float(gmask) * 0.125, vec2(gsteps.yz) * 0.25);
+	if (cell == 6) return vec3(gpair, gquad.w);
+	if (cell == 7) return gquad.xyz;
+	if (cell == 8) return gbox.xyz + gbox.w * 0.5;
+	if (cell == 9) return vec3(gcell.xyz) * 0.25 + float(gcell.w) * 0.0625;
+	if (cell == 10) return vec3(gturn * vec2(0.25, 0.75), 0.5);
+	if (cell == 11) return gbasis * vec3(0.2, 0.5, 0.8);
+	if (cell == 12) return (gprojection * vec4(0.4, 0.8, 0.6, 1.0)).xyz;
+	if (cell == 13) return gplane * vec3(0.25, 0.25, 1.0);
+	if (cell == 14) return (gspace * vec4(0.2, 0.3, 0.4, 1.0)).xyz;
+	if (cell == 15) return texture(gtex, inner).rgb * 0.5 + vec3(gmissing) * 0.5;
+	return vec3(0.0);
+}
+
+void fragment() {
+	COLOR = vec4(global_cell(UV), 1.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/canvas-shader-globals-overridden-godot.png" width="256" alt="Godot"> | <img src="showcase/canvas-shader-globals-overridden-three.png" width="256" alt="Transpilation"> |
+
 ## `COLOR` and `UV` in `fragment()`
 
 `COLOR` starts as the vertex colour times the texture's texel at `UV`, and `fragment()` writes the colour the item blends. `UV` is the texture coordinate, read only: the rect's source in 0 to 1, clamped half a texel inside a region with `clipUv` (`canvas.glsl:292-297`).

@@ -1,4 +1,11 @@
 import { FRAMES_BEFORE_READ } from '../../../../scripts/godot-probes/godotRun.mjs';
+import {
+  GLOBAL_CELLS,
+  GLOBAL_DECLARATIONS,
+  GLOBAL_ROWS,
+  PROJECT_GLOBALS,
+  PROJECT_OVERRIDES,
+} from './globalScenes.mjs';
 
 /** Godot's default canvas shader, for an item with no material (`renderer_canvas_render_rd.cpp:1762`). */
 export const DEFAULT_CANVAS = 'shader_type canvas_item;\n';
@@ -862,6 +869,23 @@ const INSTANCE_SCENES = [
   ),
 ];
 
+/** A rect of one cell for each of the project's globals; the colour reads as written under `source_color`. */
+const shaderGlobalScene = (name, fields) =>
+  shadedRectScene(
+    name,
+    shaderText({
+      head: `${GLOBAL_DECLARATIONS.replace('vec4 gtint;', 'vec4 gtint : source_color;')}\n\n${GLOBAL_CELLS}`,
+      fragment: 'COLOR = vec4(global_cell(UV), 1.0);',
+    }),
+    [...fragmentRows('COLOR', 'UV'), ...GLOBAL_ROWS],
+    { rects: [rect({ rect: [-32, -24, 64, 48] })], globals: PROJECT_GLOBALS, ...fields }
+  );
+
+const SHADER_GLOBAL_SCENES = [
+  shaderGlobalScene('canvas-shader-globals', {}),
+  shaderGlobalScene('canvas-shader-globals-overridden', { overrides: PROJECT_OVERRIDES }),
+];
+
 export const CANVAS_SCENES = [
   ...RECT_SCENES,
   ...PRIMITIVE_SCENES,
@@ -872,4 +896,5 @@ export const CANVAS_SCENES = [
   ...SHADER_SCENES,
   ...LIT_SCENES,
   ...INSTANCE_SCENES,
+  ...SHADER_GLOBAL_SCENES,
 ];

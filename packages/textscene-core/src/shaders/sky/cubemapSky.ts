@@ -7,9 +7,9 @@ import { emitTemplateStage } from '../template/emitTemplate.js';
 import { linkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import { defaultTexture } from '../uniforms/defaultTextures.js';
-import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
+import { GODOT_SAMPLING } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
-import { defaultSamplers, fragCoord, skyMesh, type SkyDraw } from './transpileSky.js';
+import { defaultSamplers, fragCoord, skyMesh, type SkyDraw, type SkyOptions } from './transpileSky.js';
 
 /** `mode_cubemap` at the default specialisations, which `_update_sky_radiance` binds (`sky.glsl:3-13`). */
 const CUBEMAP_TEMPLATE: ProgramTemplate = {
@@ -35,11 +35,12 @@ export interface CubemapSky extends SkyDraw {
 export function transpileCubemapSky(
   parsed: ParsedShader,
   file: string,
-  sampling: ProjectSampling = GODOT_SAMPLING
+  { sampling = GODOT_SAMPLING, globals }: Pick<SkyOptions, 'sampling' | 'globals'> = {}
 ): CubemapSky {
   const { linked, resources, parameters, parameterValues } = linkedProgram(parsed, file, CUBEMAP_TEMPLATE, {
     sampling: defaultSamplers(sampling),
     usesLinearColors: false,
+    globals,
   });
   const vertex = emitTemplateStage(
     linked('vertex'),

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { NodeFrame } from 'three/webgpu';
-import { depthCorrection } from '../../godot/math/projection.js';
+import { depthCorrection, inverse, multiply } from '../../godot/math/projection.js';
 import { transposed3x4 } from './instanceData.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 import { type Binding, writeBindings } from '../uniforms/bindingTable.js';
@@ -254,8 +254,8 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   const projection = projectionOf(scene);
   const frame = {
     ...scene,
-    projection,
-    inverseProjection: projection.clone().invert(),
+    projection: new THREE.Matrix4().fromArray(projection),
+    inverseProjection: new THREE.Matrix4().fromArray(inverse(projection)),
     isAlphaPass: spatial.material.transparent,
   };
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
@@ -301,9 +301,9 @@ export function spatialDrawOf({ renderId, camera, scene, object, material }: Nod
   return { renderId, camera: camera!, scene: scene!, object: object!, material: material! };
 }
 
-/** The camera's projection with y flipped and depth reversed into 0 to 1. */
-function projectionOf(scene: SpatialScene): THREE.Matrix4 {
-  return new THREE.Matrix4().fromArray(depthCorrection(true)).multiply(scene.camera.projectionMatrix);
+/** The projection with y flipped and depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`). */
+function projectionOf(scene: SpatialScene): number[] {
+  return multiply(depthCorrection(true), scene.camera.projectionMatrix.elements);
 }
 
 /** A matrix whose first three columns are `values`, four at a time, and whose last column is zero. */

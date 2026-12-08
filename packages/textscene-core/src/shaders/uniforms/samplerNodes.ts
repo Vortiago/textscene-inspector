@@ -11,17 +11,19 @@ import {
 import { nodeObject } from 'three/tsl';
 import type { TextureKind } from '../language/types.js';
 import { uploadLevels } from './levelUpload.js';
+import { ShaderUvTextureNode } from './shaderUvTexture.js';
 import { followSource } from './textureCopies.js';
 
-/** Brings the copy that `texture` reads up to date before a draw. */
+/** Brings the copy that `texture` reads up to date before the first draw of a render. */
 function prepare(frame: NodeFrame, texture: Texture): void {
   followSource(texture);
   uploadLevels(frame.renderer as unknown as WebGLRenderer, texture);
 }
 
+// FRAME, not RENDER: three counts a render for each draw (`WebGLNodesHandler.js:598`).
 /** A clone keeps the class, and so the update: three derives a node for each level or offset. */
-class FollowingTextureNode extends TextureNode {
-  override updateType = NodeUpdateType.RENDER;
+class FollowingTextureNode extends ShaderUvTextureNode {
+  override updateType = NodeUpdateType.FRAME;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -30,7 +32,7 @@ class FollowingTextureNode extends TextureNode {
 }
 
 class FollowingTexture3DNode extends Texture3DNode {
-  override updateType = NodeUpdateType.RENDER;
+  override updateType = NodeUpdateType.FRAME;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -40,7 +42,7 @@ class FollowingTexture3DNode extends Texture3DNode {
 
 /** A cube read with the direction as Vulkan and GL define it: three mirrors x for its own cubes. */
 class GodotCubeNode extends CubeTextureNode {
-  override updateType = NodeUpdateType.RENDER;
+  override updateType = NodeUpdateType.FRAME;
 
   override update(frame: NodeFrame): undefined {
     prepare(frame, this.value);
@@ -61,7 +63,7 @@ const NODE_OF_KIND: Readonly<Record<TextureKind, (value: Texture) => TextureNode
   cube: (value) => new GodotCubeNode(value as never),
 };
 
-/** Unmergeable: three gives one sampler to nodes of one texture, so two unset samplers would stay one. */
+/** Unmergeable, as three shares a texture's sampler. It follows the texture held at a render's first draw. */
 export function samplerNodeOf(kind: TextureKind, value: Texture): TextureNode {
   const node = nodeObject(NODE_OF_KIND[kind](value)) as unknown as TextureNode;
   node.mergeable = false;

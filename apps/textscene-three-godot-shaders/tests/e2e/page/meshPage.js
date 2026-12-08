@@ -22,6 +22,7 @@ import {
 import { framePixels } from './framePixels.js';
 import { skyLight, skyOfMaterial } from './skyDraw.js';
 import { displayRenderer, euler, godotCamera, lightAxis, linear, shaderTime } from './godotView.js';
+import { withSceneGlobals } from './sceneGlobals.js';
 
 /** A fragment whose GLSL reads a name it never declares, which every driver refuses. */
 const BROKEN_FRAGMENT = glslFn('vec4 brokenFragment() { return undeclared_in_glsl; }');
@@ -368,4 +369,4 @@ function drawMesh(spec) {
   return { pixels: Array.from(pixels) };
 }
 
-globalThis.drawMesh = drawMesh;
+globalThis.drawMesh = withSceneGlobals(drawMesh);

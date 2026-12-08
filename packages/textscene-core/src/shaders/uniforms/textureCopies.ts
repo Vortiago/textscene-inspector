@@ -25,7 +25,7 @@ type Sized = { readonly width?: number; readonly height?: number } | null | unde
 
 const sameSize = (a: Sized, b: Sized) => a?.width === b?.width && a?.height === b?.height;
 
-/** A copy of `source` that `configure` sets up, which follows the source's updates before each draw. */
+/** A copy of `source` that `configure` sets up, following the source before the first draw of a render. */
 function followingCopy(source: Texture, configure: (copy: Texture) => void): Texture {
   const copy = cloneOf(source);
   configure(copy);

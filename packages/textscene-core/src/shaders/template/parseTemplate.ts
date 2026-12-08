@@ -159,12 +159,13 @@ class TemplateParser implements TemplateScope {
       const token = this.tokens.current();
       if (token.kind === 'slot') {
         this.tokens.next();
-        if (this.material && token.slot!.kind === 'GLOBALS')
+        if (this.material && token.slot!.kind === 'GLOBALS') {
+          this.declareGlobalIndices();
           declarations.push(
             ...this.linkedVaryings(),
             ...this.material.globals.map((global) => this.linkedGlobal(global, token.macros))
           );
-        else declarations.push({ kind: 'slot', slot: token.slot!, position: token.position });
+        } else declarations.push({ kind: 'slot', slot: token.slot!, position: token.position });
         continue;
       }
       if (this.tokens.accept(';')) continue;
@@ -526,6 +527,11 @@ class TemplateParser implements TemplateScope {
       while (!this.tokens.accept('}')) statements.push(read());
       return { kind: 'block', statements, position };
     });
+  }
+
+  /** Each `global` uniform's member, which holds its first slot of the buffer (`shader_compiler.cpp:589`). */
+  private declareGlobalIndices(): void {
+    for (const name of this.material!.globalIndices) this.globals.variables.set(name, { type: 'uint' });
   }
 
   /** The material's varyings this stage declares, each one in the scope of the stage. */

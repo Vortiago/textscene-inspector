@@ -49,6 +49,7 @@ import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { canvasBlendState } from './canvasBlend.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** In Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
 export const CANVAS_VARIANTS = [
@@ -137,6 +138,8 @@ export interface CanvasItemOptions extends ShaderOptions {
   readonly bindsScreenTexture?: boolean;
   /** The lights `light_array` holds, as the context's uniform blocks allow: see `canvasLightsPerRender`. */
   readonly canvasLights?: number;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 const SCREEN_TEXTURE_BOUND: ReadonlySet<BackBufferHint> = new Set(['hint_screen_texture']);
@@ -149,6 +152,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   const program = linkedProgram(parsed, file, CANVAS, {
     sampling: options.sampling,
     usesLinearColors: options.usesLinearColors ?? false,
+    globals: options.globals,
     ...(options.bindsScreenTexture && { boundBuffers: SCREEN_TEXTURE_BOUND }),
   });
   const item: ItemProgram = {

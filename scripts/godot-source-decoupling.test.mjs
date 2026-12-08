@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { CHECKOUT_CONTROLS, ENV_CONTROLS } from './godot-source-decoupling.controls.mjs';
+import { git } from './githooks/changes.mjs';
 
 const REPO_ROOT = resolve(import.meta.dirname, '..');
 
@@ -92,14 +92,7 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Every tracked file: the guard is about the repo as shipped, not the worktree. */
 function trackedFiles() {
-  // The list outgrows execFileSync's default 1 MiB buffer.
-  return execFileSync('git', ['ls-files', '-z'], {
-    cwd: REPO_ROOT,
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
-  })
-    .split('\0')
-    .filter(Boolean);
+  return git('-C', REPO_ROOT, 'ls-files', '-z').split('\0').filter(Boolean);
 }
 
 function scannableFiles() {

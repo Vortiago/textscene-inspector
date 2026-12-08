@@ -25,6 +25,7 @@ import type { ProcessMaterialSource } from './processMaterial';
 import { processShaderText } from './processShaderText';
 import type { SettledGpuParticles, TrailRequest } from './settle';
 import { SharedCompiles } from './sharedCompiles';
+import { identityKey } from '../../../utils/identityKey';
 import { useSubEmitter, type GpuParticlesType } from './useSubEmitter';
 
 /** One step for each key on a renderer: emitters of one shader text share its transpile and its programs. */
@@ -167,13 +168,20 @@ function useSharedCompile(
   const [held, setHeld] = useState<{ readonly key: string; readonly compile: ParticlesCompile } | null>(null);
   // Keyed on the text, not the shader object: a parameter edit keeps the step it compiled.
   const key =
-    translator && JSON.stringify([roles, translator.sampling, optionsIdOf(translator.options), code]);
+    translator &&
+    JSON.stringify([
+      roles,
+      translator.sampling,
+      optionsIdOf(translator.options),
+      code,
+      translator.globals && identityKey(translator.globals),
+    ]);
   useEffect(() => {
     if (!translator || !key) return setHeld(null);
-    const { module, options, sampling } = translator;
+    const { module, options, sampling, globals } = translator;
     const { value, release } = sharedSteps(gl).hold(
       key,
-      () => module.compileParticles(code, { ...options, file, sampling, roles }),
+      () => module.compileParticles(code, { ...options, file, sampling, roles, globals }),
       (compile) => 'particles' in compile && module.disposeParticles(compile.particles)
     );
     setHeld({ key, compile: value });

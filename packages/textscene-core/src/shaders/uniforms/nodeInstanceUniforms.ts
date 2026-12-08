@@ -71,7 +71,7 @@ export function nodeInstanceUniformsOf(
   context: WebGL2RenderingContext
 ): NodeInstanceUniforms {
   if (node.uniforms) return node.uniforms;
-  node.uniforms = new NodeInstanceUniforms(globalShaderUniformsFor(context, node.bufferSize));
+  node.uniforms = new NodeInstanceUniforms(globalShaderUniformsFor(context, node.buffer));
   node.uniforms.setValues(node.values);
   return node.uniforms;
 }

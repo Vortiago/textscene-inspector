@@ -20,6 +20,7 @@ import { fogVolumeTextureNode } from './fogVolumeTextureNode.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { skyUsage, type SkyUsage } from './skyUsage.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 /** Where a sky draws: behind the scene, or into the radiance octmap a bake filters. */
 export type SkyPass = 'background' | 'octmap';
@@ -76,43 +77,50 @@ export interface SkyOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** The pass the sky draws in, the background when left out. */
   readonly pass?: SkyPass;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** The sky of `source`, a shader of `shader_type sky`, preprocessed with `options`. */
 export function transpileSky(source: string, options: SkyOptions = {}): TranspiledSky {
-  return transpileParsedSky(
-    parsedShader(source, options),
-    options.file ?? '',
-    options.sampling,
-    options.pass
-  );
+  return transpileParsedSky(parsedShader(source, options), options.file ?? '', options);
 }
 
 /** The sky of a parsed shader from `file` for `pass`, for a caller that has read its tree already. */
 export function transpileParsedSky(
   parsed: ParsedShader,
   file: string,
-  sampling: ProjectSampling = GODOT_SAMPLING,
-  pass: SkyPass = 'background'
+  {
+    sampling = GODOT_SAMPLING,
+    pass = 'background',
+    globals,
+  }: Pick<SkyOptions, 'sampling' | 'pass' | 'globals'> = {}
 ): TranspiledSky {
   const program = (resolution: SkyResolution) =>
     linkedProgram(parsed, file, VERSION_TEMPLATES[pass][resolution], {
       sampling: defaultSamplers(sampling),
+      globals,
     });
   const full = program('full');
   const { parameters, parameterValues } = full;
   // Each pass reads the full pass's parameters, so one `set_shader_parameter` reaches all three.
   const shader = { parameters: [...parameters.values()], source: shaderSource(parsed, file) };
   const unsetRadianceTexture = defaultTexture('layers', 'black') as THREE.DataArrayTexture;
-  const draw = (resolution: SkyResolution, linked = program(resolution)) =>
+  const draw = (resolution: SkyResolution, linked: LinkedProgram) =>
     skyDraw(linked, parameterValues, shader, unsetRadianceTexture, isFilterInput(pass, resolution));
+  // A smaller pass's own bindings read nothing, and a global's would follow the buffer until freed.
+  const smallerDraw = (resolution: SkyResolution) => {
+    const linked = program(resolution);
+    for (const parameter of linked.parameters.values()) parameter.dispose?.();
+    return draw(resolution, linked);
+  };
   const modes = new Set(parsed.tree.renderModes.map((mode) => mode.name));
   const sky: TranspiledSky = {
     ...draw('full', full),
     pass,
     parameters,
-    ...(modes.has('use_half_res_pass') && { half: draw('half') }),
-    ...(modes.has('use_quarter_res_pass') && { quarter: draw('quarter') }),
+    ...(modes.has('use_half_res_pass') && { half: smallerDraw('half') }),
+    ...(modes.has('use_quarter_res_pass') && { quarter: smallerDraw('quarter') }),
     unsetPassTexture: unsetPassTexture(pass),
     unsetRadianceTexture,
     usage: skyUsage(parsed.tree),
