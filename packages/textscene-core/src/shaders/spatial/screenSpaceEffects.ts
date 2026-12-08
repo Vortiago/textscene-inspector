@@ -17,7 +17,7 @@ export interface ScreenSpaceEffects {
   readonly resolvesReflection: boolean;
 }
 
-/** `SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO`, `_USE_SSR` and `_RESOLVE_SSR` (scene_forward_clustered_inc.glsl:188-191). */
+/** `SCREEN_SPACE_EFFECTS_FLAGS_*` (scene_forward_clustered_inc.glsl:188-191). */
 const USE_SSAO = 1 << 0;
 const USE_SSR = 1 << 2;
 const RESOLVE_SSR = 1 << 3;

@@ -171,7 +171,7 @@ function resolve(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers, inputs: Re
   RESOLVE(gl).run(gl, groupsOf(final), values, imageOf(final));
 }
 
-/** `copy_internal_texture_to_last_frame`: the finished `frame` for the next trace (`ss_effects.cpp:396-419`). */
+/** The finished `frame` for the next trace (`ss_effects.cpp:396`). */
 export function copyLastFrame(
   gl: THREE.WebGLRenderer,
   buffers: ReflectionBuffers,

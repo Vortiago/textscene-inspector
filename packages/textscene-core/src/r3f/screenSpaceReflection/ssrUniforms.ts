@@ -9,14 +9,11 @@ import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/scre
 
 export const SSR_UNIFORM = { reflection: 'godotSsrReflection', mipLevel: 'godotSsrMipLevel' } as const;
 
-/** Godot's `ssr_buffer` and `ssr_mip_level_buffer`. three never uploads a slot and binds whatever it holds. */
+/** `ssr_buffer` and `ssr_mip_level_buffer`: three never uploads a slot and binds whatever it holds. */
 export const reflectionSlot = installedSlot(SSR_UNIFORM.reflection, THREE.Texture);
 export const mipLevelSlot = installedSlot(SSR_UNIFORM.mipLevel, THREE.Texture);
 
-/**
- * What the colour pass reads of a trace: `resolves` where it reads `reflection`'s mips by `mipLevel` and
- * undoes the trace's tone map itself (`scene_forward_clustered.glsl:2179-2201`).
- */
+/** A trace the colour pass reads, resolved by it where `resolves` (`scene_forward_clustered.glsl:2179`). */
 export interface ShownReflection {
   readonly reflection: THREE.Texture;
   readonly mipLevel: THREE.Texture;

@@ -13,10 +13,7 @@ import { mipLevelSlot, reflectionSlot, SHOWS_RESOLVED_REFLECTION, SSR_UNIFORM } 
 
 const { reflection, mipLevel } = SSR_UNIFORM;
 
-/**
- * Godot's read of the reflection at the fragment's pixel (`:2179-2204`), in the buffers' rows. The
- * caller checks that the render shows its reflection.
- */
+/** Godot's read of the reflection at the fragment's pixel (`:2179-2204`), when the render shows one. */
 const SSR_FUNCTIONS = /* glsl */ `
 uniform highp sampler2D ${reflection};
 uniform highp sampler2D ${mipLevel};

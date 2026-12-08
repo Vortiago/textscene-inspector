@@ -26,17 +26,14 @@ export interface ReflectionShape {
   readonly isHalfSize: boolean;
 }
 
-/**
- * One world buffer's reflection buffers, top row first (`ss_effects.cpp:1432-1469`). WebGL reads no
- * level of a texture a draw writes, so each level draws into a target of its own, copied into its chain.
- */
+/** One world buffer's reflection buffers, top row first (`ss_effects.cpp:1432`). */
 export class ReflectionBuffers {
   readonly shape: ReflectionShape;
   readonly traceSize: { readonly width: number; readonly height: number };
   readonly mipCount: number;
   /** The frame's depth as Godot stores it, which the half-size downsample and resolve read. */
   readonly frameDepth: THREE.WebGLRenderTarget | null;
-  /** `RB_HIZ` with its mips, and each of its levels as a target. */
+  /** `RB_HIZ`, and each level as a target, as WebGL reads no level of a texture a draw writes. */
   readonly hiz: THREE.WebGLRenderTarget;
   readonly hizLevels: readonly THREE.WebGLRenderTarget[];
   /** `RB_NORMAL_ROUGHNESS` at half size, null at full size, where the trace reads the frame's. */
@@ -47,7 +44,7 @@ export class ReflectionBuffers {
   readonly mipLevel: THREE.WebGLRenderTarget;
   /** `RB_FINAL` at half size, null at full size, where the colour pass reads `color` itself. */
   readonly final: THREE.WebGLRenderTarget | null;
-  /** `RB_LAST_FRAME` at the size the trace reads it (`ss_effects.cpp:366-394`): WebGL zeroes a new texture. */
+  /** `RB_LAST_FRAME` at the trace's size (`ss_effects.cpp:366`): WebGL zeroes a new texture. */
   readonly lastFrame: THREE.WebGLRenderTarget;
 
   constructor(renderer: THREE.WebGLRenderer, shape: ReflectionShape) {
