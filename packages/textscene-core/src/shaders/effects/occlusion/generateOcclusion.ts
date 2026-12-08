@@ -113,8 +113,7 @@ function threeDepthLinearize(projection: THREE.Matrix4) {
 
 function downsampleDepth(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inputs: OcclusionInputs): void {
   const { mode, isHalfSize } = buffers.downsample;
-  if (mode === 'mips' || mode === 'fullMips')
-    throw new Error(`expected a downsample without mips, got ${mode}`);
+  if (mode === 'fullMips') throw new Error('expected a gather from the base level, got full mips');
   const dispatch = DOWNSAMPLES[mode][isHalfSize ? 'halfSize' : 'fullSize'](gl);
   const { width, height } = buffers.shape;
   const values = {
@@ -123,8 +122,17 @@ function downsampleDepth(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inp
     'params.pixel_size': new THREE.Vector2(1 / width, 1 / height),
     'params.radius_sq': 1,
   };
-  const image = imageOf(buffers.linearDepth);
-  dispatch.run(gl, groupsOf({ width: image.size[0], height: image.size[1] }), values, image);
+  const { width: levelWidth, height: levelHeight } = buffers.linearDepth;
+  dispatch.run(gl, groupsOf({ width: levelWidth, height: levelHeight }), values, depthLevels(buffers));
+}
+
+/** `dest_image0` and each mip's `dest_image<n>`, a level of the linear depth (`ss_effects.cpp:558-566`). */
+function depthLevels({ linearDepth, downsample }: OcclusionBuffers): Map<string, StoredImage> {
+  const levels = Array.from({ length: 1 + downsample.mipLevels }, (_, mip): [string, StoredImage] => {
+    const size = [Math.max(1, linearDepth.width >> mip), Math.max(1, linearDepth.height >> mip)] as const;
+    return [`dest_image${mip}`, { target: linearDepth, size, mip }];
+  });
+  return new Map(levels);
 }
 
 /** `gather_ssao` for each slice the quality gathers (`ss_effects.cpp:1056-1094`). */

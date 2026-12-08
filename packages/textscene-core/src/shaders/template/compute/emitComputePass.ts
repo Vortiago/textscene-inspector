@@ -37,6 +37,7 @@ import {
 } from './texelNames.js';
 import {
   COMPUTE_ATLAS_SIZE,
+  COMPUTE_LAYER,
   COMPUTE_PLACE,
   COMPUTE_VALUE,
   computeOriginName,
@@ -160,6 +161,7 @@ function emitScatterPass(
     ...placing,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
+    [COMPUTE_LAYER, uniform(0, 'int') as unknown as UniformNode<unknown>],
   ]);
   const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
   const inputs = new Map<string, Value>([

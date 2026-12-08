@@ -1,7 +1,6 @@
 import { rootName, writtenTargets } from '../../language/assignment.js';
 import { block, declaration, flow, ifStatement, operator, variable } from '../../language/lowering/nodes.js';
 import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
-import { swizzled } from '../../language/swizzle.js';
 import {
   everyExpression,
   everyStatement,
@@ -10,7 +9,7 @@ import {
 } from '../../language/treeWalk.js';
 import { isLoop } from './barrierLoops.js';
 import { constantScalar } from '../constantValue.js';
-import { constructed, expressionKey, glslCall, scalar } from './computeCalls.js';
+import { constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { COMPUTE_FRAGMENT } from './passNames.js';
 
 /** A store a fragment draws: at the invocation's texel, moved by any `offset`, in any array `layer`. */
@@ -192,10 +191,4 @@ function localIndex(local: Expression, x: number, y: number): Expression {
   const row = operator('OP_MUL', [lane(local, 'y'), uint(x)], at);
   const layer = operator('OP_MUL', [lane(local, 'z'), uint(x * y)], at);
   return operator('OP_ADD', [operator('OP_ADD', [lane(local, 'x'), row], at), layer], at);
-}
-
-function lane(value: Expression, letters: string): Expression {
-  const picked = swizzled(value, letters);
-  if (typeof picked === 'string') throw new Error(picked);
-  return picked;
 }

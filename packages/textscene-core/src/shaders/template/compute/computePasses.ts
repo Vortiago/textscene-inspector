@@ -78,6 +78,8 @@ export interface ScatterTarget {
   readonly images: readonly string[];
   readonly ordinal: number;
   readonly local?: number;
+  /** Whether a store names its array layer, which a pass draws a layer at a time. */
+  readonly isLayered?: boolean;
 }
 
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
@@ -232,8 +234,17 @@ function scatterPasses(
   storeCount: number
 ): ComputePass[] {
   const local = soleStoringLocal(main, groupSize);
+  const isLayered = [...everyStatement(main.body)].some(
+    (statement) => isStore(statement) && statement.operands[1]!.type === 'ivec3'
+  );
   return Array.from({ length: storeCount }, (_, ordinal) => ({
-    target: { kind: 'scatter', images, ordinal, ...(local !== undefined && { local }) },
+    target: {
+      kind: 'scatter',
+      images,
+      ordinal,
+      ...(local !== undefined && { local }),
+      ...(isLayered && { isLayered }),
+    },
     stage: withMain(stage, scatterMain(main, images, ordinal)),
     groupSize,
   }));

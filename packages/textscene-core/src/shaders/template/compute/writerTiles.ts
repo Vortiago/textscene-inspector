@@ -2,10 +2,9 @@ import { block, declaration, ifStatement, operator, variable } from '../../langu
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { Expression, Scalar, Statement } from '../../language/shaderTree.js';
 import type { GlobalNode } from '../templateTree.js';
-import { swizzled } from '../../language/swizzle.js';
 import { writtenNames, writtenTargets } from '../../language/assignment.js';
 import { everyExpression, everyExpressionIn } from '../../language/treeWalk.js';
-import { asTexel, constructed, expressionKey, glslCall, scalar } from './computeCalls.js';
+import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { COMPUTE_FRAGMENT } from './passNames.js';
 import { samplerGlobals, sharedArrayOf, sharedWriteOf, type SharedArray } from './sharedArrays.js';
@@ -295,10 +294,4 @@ function bitSumAt({ offset, runs }: BitSum, index: Expression): Expression {
       offset === 0 ? undefined : int(offset)
     ) ?? int(0)
   );
-}
-
-function lane(value: Expression, letters: string): Expression {
-  const picked = swizzled(value, letters);
-  if (typeof picked === 'string') throw new Error(picked);
-  return picked;
 }

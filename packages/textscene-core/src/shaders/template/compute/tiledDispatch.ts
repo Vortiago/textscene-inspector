@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { drawCompute, type PassValues } from './drawCompute.js';
+import type { ComputeTarget, ScatterTarget } from './computePasses.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
-import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from './scatterPasses.js';
+import { COMPUTE_ATLAS_SIZE, COMPUTE_LAYER, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
@@ -15,6 +16,9 @@ export interface StoredImage {
   readonly layer?: number;
   readonly mip?: number;
 }
+
+/** Where a dispatch stores: its one image, or each image by the name its template gives it. */
+export type StoredImages = StoredImage | ReadonlyMap<string, StoredImage>;
 
 /** A shared entry is a 32-bit float in Godot's group memory, so its tile is too. */
 const TILE_OPTIONS = {
@@ -38,22 +42,22 @@ export class TiledDispatch {
 
   constructor(private readonly draws: readonly ComputeDraw[]) {}
 
-  /** Runs the dispatch of `groups` with the template's inputs `values`, storing into `image`. */
+  /** Runs the dispatch of `groups` with the template's inputs `values`, storing into `images`. */
   run(
     gl: THREE.WebGLRenderer,
     groups: readonly [number, number, number],
     values: PassValues,
-    image: StoredImage
+    images: StoredImages
   ): void {
     // The passes of a phase draw into the same tile, so no draw may clear it.
-    drawOffscreen(gl, () => this.runPhases(gl, groups, values, image));
+    drawOffscreen(gl, () => this.runPhases(gl, groups, values, images));
   }
 
   private runPhases(
     gl: THREE.WebGLRenderer,
     groups: readonly [number, number, number],
     values: PassValues,
-    image: StoredImage
+    images: StoredImages
   ): void {
     const current = new Map<string, THREE.Texture>();
     const next = new Map<string, THREE.WebGLRenderTarget>();
@@ -71,7 +75,9 @@ export class TiledDispatch {
         phase = target.phase;
         const tile = next.get(target.array.name) ?? this.nextTile(gl, draw, groups, current, next);
         this.drawTile(gl, draw, groups, { ...values, ...shared }, tile);
-      } else this.drawImage(gl, draw, groups, { ...values, ...shared }, image);
+      } else if (target.kind === 'scatter')
+        this.drawScatter(gl, draw, groups, { ...values, ...shared }, images);
+      else this.drawImage(gl, draw, groups, { ...values, ...shared }, imageNamed(images, target));
     }
   }
 
@@ -125,7 +131,11 @@ export class TiledDispatch {
     const before = current.get(array.name);
     const tile = pair[0].texture === before ? pair[1] : pair[0];
     // A writer or entry fill draws every entry, so only a point fill keeps the entries before it.
-    if (before && !(draw.target as TileTarget).fill) gl.copyTextureToTexture(before, tile.texture);
+    if (before && !(draw.target as TileTarget).fill) {
+      // A copy into a target no draw has bound yet finds no storage of its size.
+      gl.initRenderTarget(tile);
+      gl.copyTextureToTexture(before, tile.texture);
+    }
     next.set(array.name, tile);
     return tile;
   }
@@ -166,6 +176,32 @@ export class TiledDispatch {
     // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
     const storedLayer = draw.target.kind === 'image' ? (draw.target.layer ?? 0) : 0;
     drawCompute(gl, draw, present(draw, { ...values, ...placing }), target, layer + storedLayer, mip);
+  }
+
+  /** A point draw per image the scatter stores into, and per array layer where its stores name one. */
+  private drawScatter(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    groups: readonly [number, number, number],
+    values: PassValues,
+    images: StoredImages
+  ): void {
+    const target = draw.target as ScatterTarget;
+    target.images.forEach((name, index) => {
+      const { target: stored, size, layer = 0, mip = 0 } = imageNamed(images, { kind: 'image', name });
+      draw.dispatch!(invocationsOf(draw, groups));
+      const atlas = { ...values, ...atlasOf(size, index, target.images.length) };
+      const layers = target.isLayered ? stored.depth : 1;
+      for (let drawn = 0; drawn < layers; drawn++)
+        drawCompute(
+          gl,
+          draw,
+          present(draw, { ...atlas, [COMPUTE_LAYER]: drawn }),
+          stored,
+          layer + drawn,
+          mip
+        );
+    });
   }
 
   /** A point draw's points and atlas, or a fragment draw's groups. */
@@ -228,14 +264,24 @@ function invocationsOf(
   return [x * sx, y * sy, z * sz];
 }
 
-/** A point pass of one image: the image is its whole atlas. */
-function atlasOf([width, height]: readonly [number, number]): PassValues {
+/** A point draw into image `index` of `count`: it is the whole atlas, and the others hold no texel. */
+function atlasOf([width, height]: readonly [number, number], index = 0, count = 1): PassValues {
   const size = new THREE.Vector2(width, height);
-  return {
-    [COMPUTE_ATLAS_SIZE]: size,
-    [computeOriginName(0)]: new THREE.Vector2(0, 0),
-    [computeSizeName(0)]: size,
-  };
+  const values: Record<string, unknown> = { [COMPUTE_ATLAS_SIZE]: size };
+  for (let image = 0; image < count; image++) {
+    values[computeOriginName(image)] = new THREE.Vector2(0, 0);
+    values[computeSizeName(image)] = image === index ? size : new THREE.Vector2(0, 0);
+  }
+  return values;
+}
+
+/** The image a draw stores into: the dispatch's one image, or the one its template names. */
+function imageNamed(images: StoredImages, target: ComputeTarget): StoredImage {
+  if (!(images instanceof Map)) return images as StoredImage;
+  const name = target.kind === 'image' ? target.name : undefined;
+  const image = name === undefined ? undefined : images.get(name);
+  if (!image) throw new Error(`expected a stored image for a ${target.kind} pass ${name ?? ''}, found none`);
+  return image;
 }
 
 /** The values a draw reads: a pass binds only what its own statements read. */

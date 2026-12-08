@@ -111,6 +111,16 @@ describe('computePasses', () => {
     ]);
   });
 
+  it('scatters a store into a layer the invocation computes, keeping the points of the layer drawn', () => {
+    const stage = stageOf(
+      'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nimageStore(depths, ivec3(pos / 2, int(pos.x % 2)), vec4(1.0));',
+      'layout(r16f) uniform restrict writeonly image2DArray depths;'
+    );
+    const [pass] = computePasses(stage);
+    expect(pass!.target).toEqual({ kind: 'scatter', images: ['depths'], ordinal: 0, isLayered: true });
+    expect(mainText(pass!.stage)).toContain('((ivec3((pos / 2), int((pos.x % 2)))).z == compute_layer)');
+  });
+
   it('takes no store at a texel a loop writes after it as direct, as the next round stores at the written one', () => {
     const stage = stageOf(
       'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nfor (int i = 0; i < 2; i++) {\nimageStore(first, pos, vec4(1.0));\npos += ivec2(1);\n}'
@@ -323,6 +333,15 @@ describe('computePasses', () => {
     expect(text).toMatch(
       /if \(\(\(compute_ordinal == 0\) && lowered_cache_written_1\)\) \{\s*\(compute_color = lowered_cache_entry_1\);/
     );
+  });
+
+  it("drops a point fill's image stores, which the image's own pass draws, as ss_effects_downsample.glsl's mips", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\ncache[id.x % 64u] = vec4(1.0);\nimageStore(second, ivec2(id), vec4(2.0));\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
+      'shared vec4 cache[64];'
+    );
+    const fill = computePasses(stage).find(({ target }) => target.kind === 'tile')!;
+    expect(mainText(fill.stage)).not.toContain('vec4(2.0)');
   });
 
   it('keeps a point per invocation for a tile whose entries the local ids do not name', () => {

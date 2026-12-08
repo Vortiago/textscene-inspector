@@ -9,9 +9,8 @@ import {
   variable,
 } from '../../language/lowering/nodes.js';
 import type { Expression, FunctionNode, Scalar, Statement } from '../../language/shaderTree.js';
-import { swizzled } from '../../language/swizzle.js';
 import { everyExpression, statementBlocks } from '../../language/treeWalk.js';
-import { asTexel, constructed, expressionKey, glslCall, scalar } from './computeCalls.js';
+import { asTexel, constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { COMPUTE_COLOR, COMPUTE_FRAGMENT } from './passNames.js';
 import { sharedArrayOf, type SharedArray } from './sharedArrays.js';
@@ -190,10 +189,4 @@ export function entryFillMain(
     block([...ids, ...statements, assign(color, asTexel(previous)), ...kept], at),
   ];
   return { ...main, body: block(body, at) };
-}
-
-function lane(value: Expression, letters: string): Expression {
-  const picked = swizzled(value, letters);
-  if (typeof picked === 'string') throw new Error(picked);
-  return picked;
 }
