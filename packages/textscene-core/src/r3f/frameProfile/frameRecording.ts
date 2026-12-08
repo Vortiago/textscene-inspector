@@ -3,7 +3,7 @@ import type { DrawSource, DrawStats, FrameRecording, GpuSpread, StepKey } from '
 import type { RecordedDevice } from './recordedDevice.js';
 import { add, NS_PER_MS, statsOf, WindowSums } from './windowSums.js';
 import { spreadOfMs } from './gpuSpread.js';
-import { bracketReplays } from '../../shaders/pipeline/passReplay.js';
+import { replayHooksOf } from '../../shaders/pipeline/passReplay.js';
 
 export interface RecordOptions {
   /** 120 by default: two seconds at 60 frames a second. */
@@ -207,9 +207,11 @@ export function timeEachDraw(renderer: THREE.WebGLRenderer, brackets: DrawBracke
   };
   renderer.renderBufferDirect = timedDraw;
   renderer.clear = timedClear;
-  const unbracketReplays = bracketReplays(renderer, brackets);
+  const replays = replayHooksOf(renderer);
+  const replayBrackets = replays.brackets;
+  replays.brackets = brackets;
   return () => {
-    unbracketReplays();
+    if (replays.brackets === brackets) replays.brackets = replayBrackets;
     // A hook installed over this one calls it, so it stays: its brackets gate themselves.
     if (renderer.renderBufferDirect === timedDraw) renderer.renderBufferDirect = draw;
     if (renderer.clear === timedClear) renderer.clear = clear;
