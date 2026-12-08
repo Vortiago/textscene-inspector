@@ -259,6 +259,16 @@ describe('computePasses', () => {
     expect(mainText(passes.at(-1)!.stage)).toContain('(7 - (int(gl_LocalInvocationIndex) & 7))');
   });
 
+  it("reads a writer-major entry from its write's layer of the tile's layers", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\ncache[gl_LocalInvocationIndex + 64u] = vec4(1.0);\nbarrier();\nimageStore(first, ivec2(id), cache[gl_LocalInvocationIndex + 64u]);',
+      'shared vec4 cache[128];'
+    );
+    const storing = computePasses(stage).at(-1)!.stage;
+    expect(printTemplateStage(storing)).toContain('uniform sampler2DArray compute_shared_cache;');
+    expect(mainText(storing)).toContain('((int((gl_LocalInvocationIndex + 64u)) >> 6) & 1))), 0)');
+  });
+
   it("reads an entry from its writer's texel through a table of each entry's writer", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[(gl_LocalInvocationIndex * 5u) % 64u] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[gl_LocalInvocationIndex]);',
@@ -268,7 +278,9 @@ describe('computePasses', () => {
     expect(printTemplateStage(computePasses(stage).at(-1)!.stage)).toContain(
       'uniform sampler2D compute_writers_cache;'
     );
-    expect(text).toContain('texelFetch(compute_writers_cache, ivec2(int(gl_LocalInvocationIndex), 0), 0).xy');
+    expect(text).toContain(
+      'texelFetch(compute_writers_cache, ivec2(int(gl_LocalInvocationIndex), 0), 0).xyz'
+    );
   });
 
   it('fills a tile a fragment per entry, from its writer, when some invocations skip their write', () => {

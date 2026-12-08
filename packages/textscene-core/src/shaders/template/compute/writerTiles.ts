@@ -163,17 +163,17 @@ const isEntryOf = (expression: Expression, array: SharedArray) =>
 /** The texture a read of `array` finds each entry's writer in: its column and row in the group's tiles. */
 export const writerTableName = (array: string) => `compute_writers_${array}`;
 
-/** Texel `j` holds entry `j`'s writer: its column in its group, and its row in the layer `rows` high. */
+/** Texel `j` holds entry `j`'s writer: its column and row in its group, and the layer of its write. */
 export function writerPlaces(
   { layers, writers }: Pick<WriterTiles, 'layers' | 'writers'>,
-  x: number,
-  rows: number
+  x: number
 ): Float32Array {
   const places = new Float32Array(writers.length * 4);
   writers.forEach((writer, entry) => {
     const local = Math.floor(writer / layers);
     places[entry * 4] = local % x;
-    places[entry * 4 + 1] = Math.floor(local / x) + (writer % layers) * rows;
+    places[entry * 4 + 1] = Math.floor(local / x);
+    places[entry * 4 + 2] = writer % layers;
   });
   return places;
 }
@@ -197,13 +197,7 @@ export function writerStores(
   ];
 }
 
-/** A layer is one row of texels per row of invocations the dispatch runs. */
-function layerRows([, y]: readonly [number, number, number], at: SourcePosition): Expression {
-  const groups = constructed('int', [lane(variable('gl_NumWorkGroups', 'uvec3', at), 'y')], at);
-  return operator('OP_MUL', [groups, scalar('int', y, at)], at);
-}
-
-/** The texel of entry `index` of `array`: its writer's, in the layer of its writer's write. */
+/** The texel of entry `index` of `array`, `ivec3`: its writer's, in the layer of its writer's write. */
 export function writerTexel(
   array: SharedArray,
   { places }: WriterTiles,
@@ -215,8 +209,9 @@ export function writerTexel(
   const group = lane(variable('gl_WorkGroupID', 'uvec3', at), 'xy');
   const size = constructed('ivec2', [scalar('int', x, at), scalar('int', y, at)], at);
   const origin = operator('OP_MUL', [constructed('ivec2', [group], at), size], at);
-  const place = places ? summedPlace(places, index, groupSize) : tablePlace(array, index);
-  return operator('OP_ADD', [origin, place], at);
+  const place = places ? summedPlace(places, index) : tablePlace(array, index);
+  const layerOrigin = constructed('ivec3', [origin, scalar('int', 0, at)], at);
+  return operator('OP_ADD', [layerOrigin, place], at);
 }
 
 function tablePlace(array: SharedArray, index: Expression): Expression {
@@ -224,20 +219,12 @@ function tablePlace(array: SharedArray, index: Expression): Expression {
   const table = variable(writerTableName(array.name), 'sampler2D', at);
   const entry = constructed('ivec2', [index, scalar('int', 0, at)], at);
   const place = glslCall('texelFetch', [table, entry, scalar('int', 0, at)], at);
-  return constructed('ivec2', [lane(place, 'xy')], at);
+  return constructed('ivec3', [lane(place, 'xyz')], at);
 }
 
-function summedPlace(
-  { column, row, layer }: PlaceSums,
-  index: Expression,
-  groupSize: readonly [number, number, number]
-): Expression {
-  const at = index.position;
-  const rowInLayer = bitSumAt(row, index);
-  const isFirstLayer = layer.offset === 0 && layer.runs.length === 0;
-  const layerStart = operator('OP_MUL', [bitSumAt(layer, index), layerRows(groupSize, at)], at);
-  const texelRow = isFirstLayer ? rowInLayer : operator('OP_ADD', [rowInLayer, layerStart], at);
-  return constructed('ivec2', [bitSumAt(column, index), texelRow], at);
+function summedPlace({ column, row, layer }: PlaceSums, index: Expression): Expression {
+  const parts = [column, row, layer].map((sum) => bitSumAt(sum, index));
+  return constructed('ivec3', parts, index.position);
 }
 
 /** `sum` at the int `index`, a negative scale subtracted. */

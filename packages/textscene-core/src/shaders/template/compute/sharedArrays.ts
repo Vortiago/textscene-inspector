@@ -45,23 +45,30 @@ export function sharedArraysOf(stage: TemplateStageNode): SharedArray[] {
   });
 }
 
-/** The sampler globals a stage reads its shared arrays from after their fill. */
-export function sharedTextureGlobals(arrays: readonly SharedArray[], position: SourcePosition): GlobalNode[] {
-  return samplerGlobals(
-    arrays.map(({ name }) => sharedTextureName(name)),
-    position
+/** The sampler globals a stage reads its shared arrays from after their fill, a layer per write in `layered`. */
+export function sharedTextureGlobals(
+  arrays: readonly SharedArray[],
+  position: SourcePosition,
+  layered: ReadonlySet<string> = new Set()
+): GlobalNode[] {
+  return arrays.map(({ name }) =>
+    samplerGlobal(sharedTextureName(name), layered.has(name) ? 'sampler2DArray' : 'sampler2D', position)
   );
 }
 
 /** A `uniform sampler2D` for each of `names`. */
 export function samplerGlobals(names: readonly string[], position: SourcePosition): GlobalNode[] {
-  return names.map((name) => ({
+  return names.map((name) => samplerGlobal(name, 'sampler2D', position));
+}
+
+function samplerGlobal(name: string, type: string, position: SourcePosition): GlobalNode {
+  return {
     kind: 'global',
     qualifiers: { layout: [], words: ['uniform'] },
-    type: 'sampler2D',
+    type,
     declarators: [{ name, position }],
     position,
-  }));
+  };
 }
 
 /** The shared array `array`, a variable, names, or nothing. */
@@ -169,10 +176,11 @@ function texelOf(array: SharedArray, index: Expression, position: SourcePosition
   return entryAt(array, constructed('ivec2', [column, scalar('int', 0, position)], position));
 }
 
-/** The entry of `array` its texture holds at `texel`, as the array's element type. */
+/** The entry of `array` its texture holds at `texel`, as the array's element type: an `ivec3` reads a layer. */
 export function entryAt(array: SharedArray, texel: Expression): Expression {
   const position = texel.position;
-  const texture = variable(sharedTextureName(array.name), 'sampler2D', position);
+  const sampler = texel.type === 'ivec3' ? 'sampler2DArray' : 'sampler2D';
+  const texture = variable(sharedTextureName(array.name), sampler, position);
   const fetched = glslCall('texelFetch', [texture, texel, scalar('int', 0, position)], position);
   const lanes = FLOAT_LANES.get(array.elementType)!;
   if (lanes === 'xyzw') return fetched;

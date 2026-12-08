@@ -111,6 +111,8 @@ export interface GroupTileMains {
   readonly storing: FunctionNode;
   /** The writer-major arrays whose reads find each entry's writer in a table. */
   readonly writerTables: readonly string[];
+  /** The writer-major arrays, each a layer per write of its writer. */
+  readonly writerMajor: ReadonlySet<string>;
 }
 
 /** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
@@ -164,7 +166,12 @@ export function groupTileMains(
   const reads = last.map((statement) => withTileReads(statement, layout, new Map()));
   const storing = block([...before, ...reads], main.position);
   const tabled = [...layout.writers].flatMap(([name, tiles]) => (tiles.places ? [] : [name]));
-  return { fills, storing: { ...main, body: storing }, writerTables: tabled };
+  return {
+    fills,
+    storing: { ...main, body: storing },
+    writerTables: tabled,
+    writerMajor: new Set(layout.writers.keys()),
+  };
 }
 
 /** `main` without its image stores: a fill draws a tile, and each image's own pass draws its stores. */

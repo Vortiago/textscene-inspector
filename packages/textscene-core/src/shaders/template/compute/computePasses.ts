@@ -155,9 +155,9 @@ function groupTilePasses(
   groupSize: readonly [number, number, number],
   source: FunctionNode
 ): ComputePass[] {
-  const { fills, storing, writerTables } = groupTileMains(main, arrays, groupSize);
+  const { fills, storing, writerTables, writerMajor } = groupTileMains(main, arrays, groupSize);
   const globals = [
-    ...sharedTextureGlobals(arrays, main.position),
+    ...sharedTextureGlobals(arrays, main.position, writerMajor),
     ...writerTableGlobals(writerTables, main.position),
   ];
   const tiledStage = withDeclarations(stage, globals);
