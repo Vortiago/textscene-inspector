@@ -151,6 +151,14 @@ const MODULE_WEAKMAP = {
     'Build a cache keyed by an object with perObject (@textscene/utils/perObject, its keeps and stamp options), or add `// eslint-disable-next-line no-restricted-syntax -- <the reason perObject does not fit>`.',
 };
 
+/** three's 2D texture helper adds a UV-matrix uniform that updates each draw: Godot has no UV matrix. */
+const THREE_TEXTURE_HELPER = {
+  selector:
+    "ImportDeclaration[source.value=/^three\\/(tsl|webgpu)$/] > ImportSpecifier[imported.name='texture'], NewExpression[callee.name='TextureNode']",
+  message:
+    'Read a texture with shaderUvTexture (shaders/uniforms/shaderUvTexture.ts), which has no UV-matrix uniform to update each draw.',
+};
+
 /** A node updated each draw repeats its work for every object a frame draws: once a frame is the default. */
 const NODE_UPDATE_PER_DRAW = {
   selector: [
@@ -395,7 +403,13 @@ export default [
     files: BROWSER_AND_NODE_SOURCES,
     ignores: ['**/*.test.ts', '**/*.test.tsx'],
     rules: {
-      'no-restricted-syntax': ['error', REGISTER_ALL_SPREAD, MODULE_WEAKMAP, NODE_UPDATE_PER_DRAW],
+      'no-restricted-syntax': [
+        'error',
+        REGISTER_ALL_SPREAD,
+        MODULE_WEAKMAP,
+        NODE_UPDATE_PER_DRAW,
+        THREE_TEXTURE_HELPER,
+      ],
     },
   },
 
@@ -463,6 +477,7 @@ export default [
         REGISTER_ALL_SPREAD,
         MODULE_WEAKMAP,
         NODE_UPDATE_PER_DRAW,
+        THREE_TEXTURE_HELPER,
         {
           selector:
             "ObjectExpression:has(> Property[key.name='ruleName']):not(:has(> Property[key.name='grounding']))",
