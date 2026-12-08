@@ -111,8 +111,8 @@ export interface GroupTileMains {
   readonly fills: readonly { readonly target: TileTarget; readonly main: FunctionNode }[];
   /** In phase order. A phase's stores read the tiles the phases before it filled. */
   readonly storing: readonly { readonly phase: number; readonly main: FunctionNode }[];
-  /** The arrays laid out writer-major, whose reads find each entry's writer in a table. */
-  readonly writerMajor: readonly string[];
+  /** The writer-major arrays whose reads find each entry's writer in a table. */
+  readonly writerTables: readonly string[];
 }
 
 /** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
@@ -142,7 +142,8 @@ export function groupTileMains(
         const image = variable(tileImageName(array.name), 'image2D', main.position);
         const values = entries.map(({ value }) => value);
         const body = block(writerLayers(image, shared, values, groupSize), main.position);
-        const fill = { fill: 'writer', layers: tiles.layers, writers: tiles.writers } as const;
+        const table = !tiles.places && { writers: tiles.writers };
+        const fill = { fill: 'writer', layers: tiles.layers, ...table } as const;
         fills.push({ target: { ...target, ordinal: 0, ...fill }, main: { ...main, body } });
         continue;
       }
@@ -161,7 +162,8 @@ export function groupTileMains(
       });
     }
   }
-  return { fills, storing, writerMajor: [...layout.writers.keys()] };
+  const tabled = [...layout.writers].flatMap(([name, tiles]) => (tiles.places ? [] : [name]));
+  return { fills, storing, writerTables: tabled };
 }
 
 const hasStore = (statements: readonly Statement[]) =>
@@ -297,7 +299,7 @@ function withTileReads<Part extends Expression | Statement>(
     if (own) return own;
     const tiles = writers.get(array.name);
     const texel = tiles
-      ? writerTexel(array, asInt(expression.index), groupSize)
+      ? writerTexel(array, tiles, asInt(expression.index), groupSize)
       : tileTexel(array, expression.index);
     return entryAt(array, texel);
   };

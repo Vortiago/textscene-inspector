@@ -264,9 +264,20 @@ describe('computePasses', () => {
     expect(fill).not.toContain('compute_place');
   });
 
-  it("reads an entry from its writer's texel through a table of each entry's writer", () => {
+  it("reads an entry's writer from its index's bits, where each part of its place is a sum over them", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[63u - gl_LocalInvocationIndex] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[gl_LocalInvocationIndex]);',
+      'shared vec4 cache[64];'
+    );
+    const passes = computePasses(stage);
+    expect(passes[0]!.target).not.toHaveProperty('writers');
+    expect(printTemplateStage(passes.at(-1)!.stage)).not.toContain('compute_writers_cache');
+    expect(mainText(passes.at(-1)!.stage)).toContain('(7 - (int(gl_LocalInvocationIndex) & 7))');
+  });
+
+  it("reads an entry from its writer's texel through a table of each entry's writer", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\ncache[(gl_LocalInvocationIndex * 5u) % 64u] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[gl_LocalInvocationIndex]);',
       'shared vec4 cache[64];'
     );
     const text = mainText(computePasses(stage).at(-1)!.stage);
@@ -330,6 +341,7 @@ describe('computePasses', () => {
       ['image', -1],
     ]);
     expect(passes.map(({ target }) => ('layers' in target ? target.layers : 0))).toEqual([4, 2, 0]);
+    expect(passes.map(({ stage }) => printTemplateStage(stage)).join('\n')).not.toContain('compute_writers_');
   });
 
   it("unrolls the barrier loop of Godot's luminance reduction into a phase for each step", () => {

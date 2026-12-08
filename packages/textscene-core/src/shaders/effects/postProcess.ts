@@ -6,7 +6,6 @@
  */
 
 import * as THREE from 'three';
-import { withMipLevels } from '../pipeline/mipLevels.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthOfField.js';
@@ -14,7 +13,13 @@ import { BokehDof, type DofView } from './bokehDof.js';
 import type { ChainSource } from './effectDispatch.js';
 import { drawGlowLevel, type GlowFirstPass } from './gaussianGlow.js';
 import { LuminanceBuffers, reduceLuminance } from './luminance.js';
-import { toneMapDraw, type ToneMapDraw, type ToneMapVariant } from './toneMapDraw.js';
+import {
+  GLOW_LEVELS,
+  glowLevelName,
+  toneMapDraw,
+  type ToneMapDraw,
+  type ToneMapVariant,
+} from './toneMapDraw.js';
 import { toneMapParams, type ToneMapSettings } from './toneMapParams.js';
 
 /** The environment's glow (`renderer_scene_render_rd.cpp:575-613`). */
@@ -89,18 +94,21 @@ type ChainFrame = Frame & ChainSource;
 /** A glow level is skipped at or below this weight (`renderer_scene_render_rd.cpp:587`). */
 const GLOW_LEVEL_CUTOFF = 0.01;
 
-/** Godot draws the blur texture in the scene buffer's RGBA16F (`render_scene_buffers_rd.cpp:531`). */
-function glowTarget(width: number, height: number, levels: number): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(Math.max(1, width >> 1), Math.max(1, height >> 1), {
-    type: THREE.HalfFloatType,
-    depthBuffer: false,
-    generateMipmaps: false,
-    // Nearest level, not linear (tone_mapper.cpp:190): every read names a whole level, so one level is read.
-    minFilter: THREE.LinearMipmapNearestFilter,
-    magFilter: THREE.LinearFilter,
+/** The blur texture's levels, a target each: a draw samples no level of the texture it writes (RGBA16F). */
+function glowLevelTargets({ width, height }: Frame): THREE.WebGLRenderTarget[] {
+  const [levelWidth, levelHeight] = [Math.max(1, width >> 1), Math.max(1, height >> 1)];
+  return Array.from({ length: glowMipCount(width, height) }, (_, level) => {
+    const target = new THREE.WebGLRenderTarget(
+      Math.max(1, levelWidth >> level),
+      Math.max(1, levelHeight >> level),
+      {
+        type: THREE.HalfFloatType,
+        depthBuffer: false,
+      }
+    );
+    target.texture.name = 'PostProcess::glow';
+    return target;
   });
-  target.texture.name = 'PostProcess::glow';
-  return withMipLevels(target, levels);
 }
 
 /** Required mipmaps less one: the blur texture is half the frame (`render_scene_buffers_rd.cpp:519-532`). */
@@ -108,12 +116,12 @@ function glowMipCount(width: number, height: number): number {
   return Math.max(1, Math.floor(Math.log2(Math.max(width, height))) - 1);
 }
 
+const sizeOf = ({ width, height }: THREE.WebGLRenderTarget): [number, number] => [width, height];
+
 /** One view's post process (`renderer_scene_render_rd.cpp:549-805`). Written only by `render`. */
 export class PostProcess {
   private luminance: LuminanceBuffers | null = null;
-  private glow: THREE.WebGLRenderTarget | null = null;
-  /** A copy of each glow level the next one blurs: WebGL samples no level of the texture a draw writes. */
-  private readonly glowSources: THREE.WebGLRenderTarget[] = [];
+  private glowLevels: THREE.WebGLRenderTarget[] = [];
   /** The auto exposure the luminance last adapted under: a new one sets the luminance outright. */
   private adaptedUnder: PostProcessAutoExposure | null = null;
   private readonly toneMaps = new Map<string, ToneMapDraw>();
@@ -180,9 +188,9 @@ export class PostProcess {
     luminance: THREE.Texture | undefined
   ): [number, number] {
     const glow = settings.glow!;
-    const target = this.glowFor(frame);
+    const levels = this.glowLevelsFor(frame);
     const weighted = glow.levels.flatMap((weight, level) => (weight > GLOW_LEVEL_CUTOFF ? [level] : []));
-    const lastLevel = Math.min(Math.max(-1, ...weighted), target.texture.mipmaps.length - 1);
+    const lastLevel = Math.min(Math.max(-1, ...weighted), levels.length - 1);
     const firstPass: GlowFirstPass = {
       luminanceCap: glow.luminanceCap,
       exposure: settings.exposure,
@@ -191,25 +199,21 @@ export class PostProcess {
       hdrBleedScale: glow.hdrBleedScale,
       ...(luminance && { autoExposure: { luminance, scale: settings.autoExposure!.scale } }),
     };
-    const sizeOf = (mip: number): [number, number] => [
-      Math.max(1, target.width >> mip),
-      Math.max(1, target.height >> mip),
-    ];
     drawGlowLevel(gl, {
       source: frame,
-      dest: { target, size: sizeOf(0) },
+      dest: { target: levels[0]!, size: sizeOf(levels[0]!) },
       strength: glow.strength,
       firstPass,
     });
     for (let level = 1; level <= lastLevel; level += 1) {
-      const source = { texture: this.glowSourceOf(gl, target, level - 1), isTopFirst: true };
+      const source = { texture: levels[level - 1]!.texture, isTopFirst: true };
       drawGlowLevel(gl, {
         source,
-        dest: { target, size: sizeOf(level), mip: level },
+        dest: { target: levels[level]!, size: sizeOf(levels[level]!) },
         strength: glow.strength,
       });
     }
-    return sizeOf(0);
+    return sizeOf(levels[0]!);
   }
 
   private toneMap(
@@ -256,7 +260,7 @@ export class PostProcess {
       ...toneMapParams(toneMap),
       source_color: frame.texture,
       ...(luminance && { source_auto_exposure: luminance }),
-      ...(glow && { source_glow: this.glow!.texture }),
+      ...(glow && this.glowLevelTextures()),
       ...(glow?.map && { glow_map: glow.map }),
       ...(adjustments &&
         colorCorrection && {
@@ -274,28 +278,28 @@ export class PostProcess {
     return (this.luminance = new LuminanceBuffers([width, height]));
   }
 
-  private glowFor({ width, height }: Frame): THREE.WebGLRenderTarget {
-    const held = this.glow;
-    if (held && held.width === Math.max(1, width >> 1) && held.height === Math.max(1, height >> 1))
-      return held;
-    held?.dispose();
-    return (this.glow = glowTarget(width, height, glowMipCount(width, height)));
+  private glowLevelsFor(frame: Frame): THREE.WebGLRenderTarget[] {
+    const first = this.glowLevels[0];
+    if (first?.width === Math.max(1, frame.width >> 1) && first.height === Math.max(1, frame.height >> 1))
+      return this.glowLevels;
+    this.disposeGlow();
+    return (this.glowLevels = glowLevelTargets(frame));
   }
 
-  private glowSourceOf(gl: THREE.WebGLRenderer, glow: THREE.WebGLRenderTarget, mip: number): THREE.Texture {
-    const [width, height] = [Math.max(1, glow.width >> mip), Math.max(1, glow.height >> mip)];
-    const held = this.glowSources[mip];
-    if (held?.width !== width || held.height !== height) {
-      held?.dispose();
-      this.glowSources[mip] = new THREE.WebGLRenderTarget(width, height, {
-        type: THREE.HalfFloatType,
-        depthBuffer: false,
-      });
-      gl.initRenderTarget(this.glowSources[mip]!);
-    }
-    const source = this.glowSources[mip]!;
-    gl.copyTextureToTexture(glow.texture, source.texture, null, null, mip, 0);
-    return source.texture;
+  /** Each glow level by its tone map name. A level past the last reads the last, as a sampler clamps. */
+  private glowLevelTextures(): Record<string, THREE.Texture> {
+    const last = this.glowLevels.length - 1;
+    return Object.fromEntries(
+      Array.from({ length: GLOW_LEVELS }, (_, level) => [
+        glowLevelName(level),
+        this.glowLevels[Math.min(level, last)]!.texture,
+      ])
+    );
+  }
+
+  private disposeGlow(): void {
+    for (const level of this.glowLevels) level.dispose();
+    this.glowLevels = [];
   }
 
   private toneMapFor(variant: ToneMapVariant): ToneMapDraw {
@@ -310,9 +314,7 @@ export class PostProcess {
   dispose(): void {
     this.dof.dispose();
     this.luminance?.dispose();
-    this.glow?.dispose();
-    for (const source of this.glowSources) source.dispose();
-    this.glowSources.length = 0;
+    this.disposeGlow();
     for (const { mesh } of this.toneMaps.values()) {
       mesh.geometry.dispose();
       mesh.material.dispose();

@@ -15,6 +15,21 @@ export interface WriterTiles {
   readonly phase: number;
   readonly layers: number;
   readonly writers: readonly number[];
+  /** Each part of an entry's place as a sum over its index's bits, which a read finds with no table. */
+  readonly places?: PlaceSums;
+}
+
+/** An entry's place: its writer's column and row in its group, and the layer of its writer's write. */
+interface PlaceSums {
+  readonly column: BitSum;
+  readonly row: BitSum;
+  readonly layer: BitSum;
+}
+
+/** `offset` plus, for each run, `((index >> shift) & mask) * scale`. */
+interface BitSum {
+  readonly offset: number;
+  readonly runs: readonly { readonly shift: number; readonly mask: number; readonly scale: number }[];
 }
 
 /** `array`'s writer tiles, when every entry has one writer that the local ids alone name. */
@@ -43,7 +58,36 @@ export function writerTilesOf(
       writers[entry] = local * firsts.size + ordinal;
     }
   }
-  return writers.includes(-1) ? undefined : { phase, layers: firsts.size, writers };
+  if (writers.includes(-1)) return undefined;
+  const places = placeSumsOf(writers, firsts.size, x);
+  return { phase, layers: firsts.size, writers, ...(places && { places }) };
+}
+
+function placeSumsOf(writers: readonly number[], layers: number, x: number): PlaceSums | undefined {
+  const locals = writers.map((writer) => Math.floor(writer / layers));
+  const column = bitSumOf(locals.map((local) => local % x));
+  const row = bitSumOf(locals.map((local) => Math.floor(local / x)));
+  const layer = bitSumOf(writers.map((writer) => writer % layers));
+  return column && row && layer && { column, row, layer };
+}
+
+/** `values[j]` as a sum over the bits of `j`, where a set bit adds the same amount whatever the others. */
+function bitSumOf(values: readonly number[]): BitSum | undefined {
+  const offset = values[0]!;
+  const bits = Math.ceil(Math.log2(values.length));
+  const weights = Array.from({ length: bits }, (_, bit) => values[1 << bit]! - offset);
+  const sumAt = (index: number) =>
+    weights.reduce((sum, weight, bit) => sum + ((index >> bit) & 1) * weight, offset);
+  if (values.some((value, index) => sumAt(index) !== value)) return undefined;
+  const runs: { shift: number; mask: number; scale: number }[] = [];
+  weights.forEach((weight, bit) => {
+    if (weight === 0) return;
+    const run = runs.at(-1);
+    const width = run && Math.log2(run.mask + 1);
+    if (run && run.shift + width! === bit && weight === run.scale * 2 ** width!) run.mask = run.mask * 2 + 1;
+    else runs.push({ shift: bit, mask: 1, scale: weight });
+  });
+  return { offset, runs };
 }
 
 /** The unconditional writes that first name each entry, when no read or write names an entry before them. */
@@ -188,17 +232,56 @@ function layerRows([, y]: readonly [number, number, number], at: SourcePosition)
 /** The texel of entry `index` of `array`: its writer's, in the layer of its writer's write. */
 export function writerTexel(
   array: SharedArray,
+  { places }: WriterTiles,
   index: Expression,
-  [x, y]: readonly [number, number, number]
+  groupSize: readonly [number, number, number]
 ): Expression {
+  const at = index.position;
+  const [x, y] = groupSize;
+  const group = lane(variable('gl_WorkGroupID', 'uvec3', at), 'xy');
+  const size = constructed('ivec2', [scalar('int', x, at), scalar('int', y, at)], at);
+  const origin = operator('OP_MUL', [constructed('ivec2', [group], at), size], at);
+  const place = places ? summedPlace(places, index, groupSize) : tablePlace(array, index);
+  return operator('OP_ADD', [origin, place], at);
+}
+
+function tablePlace(array: SharedArray, index: Expression): Expression {
   const at = index.position;
   const table = variable(writerTableName(array.name), 'sampler2D', at);
   const entry = constructed('ivec2', [index, scalar('int', 0, at)], at);
   const place = glslCall('texelFetch', [table, entry, scalar('int', 0, at)], at);
-  const group = lane(variable('gl_WorkGroupID', 'uvec3', at), 'xy');
-  const size = constructed('ivec2', [scalar('int', x, at), scalar('int', y, at)], at);
-  const origin = operator('OP_MUL', [constructed('ivec2', [group], at), size], at);
-  return operator('OP_ADD', [origin, constructed('ivec2', [lane(place, 'xy')], at)], at);
+  return constructed('ivec2', [lane(place, 'xy')], at);
+}
+
+function summedPlace(
+  { column, row, layer }: PlaceSums,
+  index: Expression,
+  groupSize: readonly [number, number, number]
+): Expression {
+  const at = index.position;
+  const rowInLayer = bitSumAt(row, index);
+  const isFirstLayer = layer.offset === 0 && layer.runs.length === 0;
+  const layerStart = operator('OP_MUL', [bitSumAt(layer, index), layerRows(groupSize, at)], at);
+  const texelRow = isFirstLayer ? rowInLayer : operator('OP_ADD', [rowInLayer, layerStart], at);
+  return constructed('ivec2', [bitSumAt(column, index), texelRow], at);
+}
+
+/** `sum` at the int `index`, a negative scale subtracted. */
+function bitSumAt({ offset, runs }: BitSum, index: Expression): Expression {
+  const at = index.position;
+  const int = (value: number) => scalar('int', value, at);
+  return (
+    runs.reduce<Expression | undefined>(
+      (sum, { shift, mask, scale }) => {
+        const shifted = shift === 0 ? index : operator('OP_SHIFT_RIGHT', [index, int(shift)], at);
+        const bits = operator('OP_BIT_AND', [shifted, int(mask)], at);
+        const term = Math.abs(scale) === 1 ? bits : operator('OP_MUL', [bits, int(Math.abs(scale))], at);
+        if (scale < 0) return operator('OP_SUB', [sum ?? int(0), term], at);
+        return sum ? operator('OP_ADD', [sum, term], at) : term;
+      },
+      offset === 0 ? undefined : int(offset)
+    ) ?? int(0)
+  );
 }
 
 function lane(value: Expression, letters: string): Expression {
