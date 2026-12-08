@@ -236,13 +236,6 @@ export const NO_ITEM_LIGHTS: ItemLightBits = Object.freeze({
   lights: Object.freeze([0, 0, 0, 0]) as unknown as readonly [number, number, number, number],
 });
 
-export function sameLightBits(a: ItemLightBits, b: ItemLightBits): boolean {
-  if (a.flags !== b.flags) return false;
-  // Indexed, not `every`: a closure a call, each frame for each lit item.
-  for (let index = 0; index < a.lights.length; index++) if (a.lights[index] !== b.lights[index]) return false;
-  return true;
-}
-
 /** The shadow atlas a render's lit draws read: its texture, or null with no shadowed light, and its width. */
 export interface ShadowAtlasRead {
   readonly texture: THREE.Texture | null;

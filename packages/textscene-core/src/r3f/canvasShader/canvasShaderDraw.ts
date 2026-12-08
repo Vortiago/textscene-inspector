@@ -29,7 +29,6 @@ import {
   bindCanvasLightsEachDraw,
   itemLightBitsIn,
   NO_ITEM_LIGHTS,
-  sameLightBits,
   writeDrawLights,
   type CanvasLightsFrame,
 } from '../../shaders/canvas/canvasLights';
@@ -208,8 +207,6 @@ export function canvasShaderDraw(
   const variants = new Map<CanvasDraw, BoundVariant>();
   // The draws of `variants` by index: a Map iterator allocates at each light change.
   const draws: CanvasDraw[] = [];
-  // Written by `writeLights`: the bits of `lighting` in the last listing, rewritten when they change.
-  let lights = NO_ITEM_LIGHTS;
   const mapsOf = ({ isUntextured }: BoundVariant) => (isUntextured ? DEFAULT_CANVAS_MAPS : bound.maps);
   const variantOf: VariantOf = (variant, isUntextured = false) => {
     const draw = isUntextured ? item.untexturedDraw(variant) : item.draw(variant);
@@ -221,7 +218,6 @@ export function canvasShaderDraw(
     bindFrameEachDraw(gl, draw, canvas);
     variants.set(draw, made);
     draws.push(draw);
-    writeDrawLights(draw, lights);
     return made;
   };
   // Written by `setLighting`, and read by the next record write, which runs before the render.
@@ -257,8 +253,8 @@ export function canvasShaderDraw(
   // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
   let finalModulate: Rgba | null = null;
   let lightsFrame: CanvasLightsFrame | null = null;
-  // The whole lighting, not its `lights`: the cap can hand the same list with a new `shadowMasked`.
-  let lightsLighting: ItemLighting | null = null;
+  // The whole lighting: the cap can hand one list with a new `shadowMasked`. Undefined forces a first write.
+  let lightsLighting: ItemLighting | null | undefined = undefined;
   // Written by `setInstanceUniforms`, and read by each record write.
   let instanceUniforms: InstanceSlots | null = null;
   // Read at the draw, as Godot allocates every queued item's slots then (`renderer_canvas_cull.cpp:2517`).
@@ -282,8 +278,6 @@ export function canvasShaderDraw(
     lightsLighting = lighting;
     const bits =
       frame && lighting ? itemLightBitsIn(frame, lighting.lights, lighting.shadowMasked) : NO_ITEM_LIGHTS;
-    if (sameLightBits(bits, lights)) return;
-    lights = bits;
     for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, bits);
   };
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {

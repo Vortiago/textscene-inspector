@@ -621,6 +621,19 @@ describe('canvasShaderDraw lighting', () => {
     expect(((paramsLights(item).flags as number) >> 13) & 1).toBe(1);
   });
 
+  it("keeps a lit build's light list while a new build of the item is made beside it", () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    draw.setLighting(lightingOf());
+    render(item, draw);
+    draw.writeRecords();
+
+    drawOf([RECT_COMMAND], item);
+
+    expect(paramsLights(item)).toEqual(BITS);
+  });
+
   it('writes no light into Params before the first render lists the lights', () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
