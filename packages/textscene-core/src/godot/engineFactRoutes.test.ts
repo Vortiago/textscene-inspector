@@ -173,10 +173,7 @@ function isLiteral(node: ts.Expression): boolean {
   );
 }
 
-/**
- * The name of each top-level constant a file declares as a literal and cites a Godot source file
- * for: in the comment above its statement, or on the same line after it.
- */
+/** Top-level literal constants with a Godot cite above the statement or after it on the line. */
 function citedLiteralConstants(source: string): string[] {
   if (!GODOT_CITE.test(source)) return [];
   const file = parse(source);

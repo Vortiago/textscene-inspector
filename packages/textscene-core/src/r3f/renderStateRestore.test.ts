@@ -1,10 +1,3 @@
-/**
- * A function that saves the renderer's target or `autoClear` and sets it again restores it in a
- * `finally`, or through `drawOffscreen`. A restore after the draw alone leaves the next frame
- * drawing into the pass's target when the draw throws. The check reads one function at a time:
- * a function that only sets the target, and leaves the restore to its caller, is out of its reach.
- */
-
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -191,6 +184,7 @@ describe('the renderer state a function sets', () => {
   });
 });
 
+// A restore after the draw alone leaves the next frame drawing into the pass's target when it throws.
 describe('the source tree', () => {
   const unrestored = sourceFiles(srcDir).flatMap((file) =>
     unrestoredFunctions(readFileSync(resolve(srcDir, file), 'utf8')).map((name) => `${file}#${name}`)
