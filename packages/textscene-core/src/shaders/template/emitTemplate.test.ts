@@ -242,6 +242,16 @@ describe('emitTemplateStage', () => {
     expect(text).not.toMatch(/\w__\w/);
   });
 
+  it.each([
+    ['texture2DArray', 'sampler2DArray', 'vec3(0.5)'],
+    ['texture3D', 'sampler3D', 'vec3(0.5)'],
+    ['textureCube', 'samplerCube', 'vec3(0.0, 0.0, 1.0)'],
+  ])('gives each unbound %s a sampler of its own', (type, sampler, at) => {
+    const globals = `uniform ${type} near;\nuniform ${type} far;\nuniform sampler s;`;
+    const body = `color = texture(${sampler}(near, s), ${at}) + texture(${sampler}(far, s), ${at});`;
+    expect(fragmentOf(globals, body).match(new RegExp(`uniform (\\w+ )?${sampler} `, 'g'))).toHaveLength(2);
+  });
+
   it('gives each texture of an array of textures its own node, by its index', () => {
     const globals = 'uniform texture2D maps[2];\nuniform sampler s;';
     const text = fragmentOf(globals, 'color = texture(sampler2D(maps[1], s), vec2(0.5));');

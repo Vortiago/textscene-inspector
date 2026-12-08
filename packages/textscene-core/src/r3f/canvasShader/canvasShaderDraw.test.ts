@@ -22,6 +22,12 @@ import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCa
 import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
+import { canvasFrameOf, markCanvasFrame } from '../canvasFrame';
+
+vi.mock('../canvasFrame', async (importOriginal) => {
+  const canvasFrame = await importOriginal<typeof import('../canvasFrame')>();
+  return { ...canvasFrame, canvasFrameOf: vi.fn(canvasFrame.canvasFrameOf) };
+});
 
 const VALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = vec4(UV, 0.5, 1.0); }\n';
 const INVALID = 'shader_type canvas_item;\nvoid fragment() { COLOR = 1; }\n';
@@ -510,6 +516,50 @@ describe('canvasShaderDraw lighting', () => {
     const words = [canvasDataWords(first, draws[0]!, camera), canvasDataWords(second, draws[1]!, camera)];
 
     expect(words[1]).toBe(words[0]);
+  });
+
+  it('binds a canvas data block of its own for an item in another canvas, as Godot does for each layer', () => {
+    const camera = new THREE.OrthographicCamera();
+    const [root, layered] = [itemOf(), itemOf()];
+    const draws = [drawOf([RECT_COMMAND], root), drawOf([RECT_COMMAND], layered)];
+    for (const draw of draws) draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const layer = new THREE.Object3D();
+    markCanvasFrame(layer);
+    layer.add(draws[1]!.object);
+
+    const words = [canvasDataWords(root, draws[0]!, camera), canvasDataWords(layered, draws[1]!, camera)];
+
+    expect(words[1]).not.toBe(words[0]);
+  });
+
+  it('looks the canvas up once a draw, which every hook of the draw shares', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    draw.setLighting(lightingOf());
+    vi.mocked(canvasFrameOf).mockClear();
+
+    item.draw('quad').drawHooks.run(nodeFrameOf(draw.object));
+
+    expect(canvasFrameOf).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks the canvas up again at the next draw, so a moved item binds the block of its new canvas', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const quad = item.draw('quad');
+    const frame = nodeFrameOf(draw.object) as { renderId: number };
+    quad.drawHooks.run(frame as never);
+    const before = quad.blocks.get('canvas_data')!.node.wordsOf(frame as never);
+    const layer = new THREE.Object3D();
+    markCanvasFrame(layer);
+    layer.add(draw.object);
+
+    frame.renderId += 1;
+    quad.drawHooks.run(frame as never);
+
+    expect(quad.blocks.get('canvas_data')!.node.wordsOf(frame as never)).not.toBe(before);
   });
 
   it("writes the light frame's directional count into the canvas data the draw binds", () => {

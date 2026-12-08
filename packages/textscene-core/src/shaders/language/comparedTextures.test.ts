@@ -16,4 +16,10 @@ describe('comparedTextureOf', () => {
     const flip = (twin as unknown as { _flipYUniform: { value: boolean; updateType: string } })._flipYUniform;
     expect([flip.value, flip.updateType]).toEqual([false, 'none']);
   });
+
+  it('reads at the UV the shader gives, with no texture matrix three updates each draw', () => {
+    const template = texture(new DataTexture(new Uint8Array(4), 1, 1)) as unknown as TextureNode;
+
+    expect(comparedTextureOf(template).sample(vec2(0.25, 0.75)).updateMatrix).toBe(false);
+  });
 });

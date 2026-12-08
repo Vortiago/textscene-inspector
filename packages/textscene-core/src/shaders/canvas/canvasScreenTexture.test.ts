@@ -32,6 +32,12 @@ describe('a canvas_item hint_screen_texture uniform', () => {
     expect(screenNodeOf(item).value).toBe(buffer);
   });
 
+  it('reads at the UV the shader gives, with no texture matrix three updates each draw', () => {
+    const item = transpileCanvasItem(CANVAS_GROUP_SHADER, { bindsScreenTexture: true });
+
+    expect(screenNodeOf(item).updateMatrix).toBe(false);
+  });
+
   it("reads Godot's white default while no texture is bound", () => {
     const item = transpileCanvasItem(CANVAS_GROUP_SHADER, { bindsScreenTexture: true });
     item.bindScreenTexture(new THREE.Texture());
