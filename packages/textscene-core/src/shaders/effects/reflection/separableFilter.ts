@@ -112,11 +112,7 @@ function withTexture(texture: TextureNode, value: THREE.Texture, draw: () => voi
   }
 }
 
-/**
- * `screen_space_reflection_filter.glsl` as a blur across, then down: Godot's shared caches hold the same
- * sums, and two draws cost less than its fill and two phases. `across` holds `dest`'s rows and the
- * `FILTER_RADIUS` past each edge, at the 32 bits of Godot's cache.
- */
+/** `screen_space_reflection_filter.glsl` as two blurs: its sums, at less cost than its lowered caches. */
 export function drawSeparableFilter(
   gl: THREE.WebGLRenderer,
   { source, across, dest, mip }: SeparableFilterLevel

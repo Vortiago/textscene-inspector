@@ -43,7 +43,7 @@ export class ReflectionBuffers {
   /** `RB_SSR` with its mips, and each of its levels as a target. */
   readonly color: THREE.WebGLRenderTarget;
   readonly colorLevels: readonly THREE.WebGLRenderTarget[];
-  /** Each level from 1 blurred across, with the rows past each edge the blur down reads. */
+  /** Each level from 1 blurred across, with the rows past each edge, at the 32 bits of Godot's cache. */
   readonly filterAcross: readonly THREE.WebGLRenderTarget[];
   readonly mipLevel: THREE.WebGLRenderTarget;
   /** `RB_FINAL` at half size, null at full size, where the colour pass reads `color` itself. */
