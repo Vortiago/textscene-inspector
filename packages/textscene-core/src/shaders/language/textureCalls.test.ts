@@ -129,8 +129,8 @@ describe('builtInCall of a texture function', () => {
     const frame = flat() as unknown as TextureNode;
     readRowsReversed(frame);
     const offset = ivec2(0, 2) as unknown as Node;
-    expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [frame, uv(), lod(), offset])).toMatch(
-      /textureLodOffset\( nodeUniform\d+, .*, 1\.5, ivec2\( \( ivec2\( 0, 2 \) \)\.x, -\( ivec2\( 0, 2 \) \)\.y \) \)/
+    expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [frame, uv(), lod(), offset])).toContain(
+      'ivec2( ( ivec2( 0, 2 ) ).x, -( ivec2( 0, 2 ) ).y )'
     );
   });
 

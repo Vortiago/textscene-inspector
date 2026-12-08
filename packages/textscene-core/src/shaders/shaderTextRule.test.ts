@@ -31,6 +31,8 @@ const NODE_SUBCLASSES_ALLOWED: Readonly<Record<string, string>> = {
   FlatVarying:
     "generate() asks three's builder for the varying with flat interpolation, then builds as PropertyNode",
   ScreenTextureNode: 'generate() returns the build of the TSL node its setup() returns',
+  RowsOffsetNode:
+    "generate() negates the row of a reversed read's constant offset, which TSL would hold in a variable",
   RowSlotNode:
     "generate() indexes a row of a block of rows, `block[row].s[slot]`: three's UniformArrayNode has no struct element",
 };

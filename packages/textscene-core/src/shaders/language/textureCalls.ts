@@ -90,6 +90,7 @@ class RowsOffsetNode extends TslNode {
     super('ivec2');
   }
 
+  // Text, not TSL: GLSL takes only a constant offset, and TSL holds a node read twice in a variable.
   override generate(builder: NodeBuilder): string {
     const offset = this.offset.build(builder, 'ivec2') as string;
     return hasRowsReversed(this.texture) ? `ivec2( ( ${offset} ).x, -( ${offset} ).y )` : offset;
