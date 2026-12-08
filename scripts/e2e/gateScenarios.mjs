@@ -40,7 +40,11 @@ import {
 } from './cameraPreviewScenario.mjs';
 import { checkInGame, IN_GAME_FIXTURE, runInGameScenario } from './inGameScenario.mjs';
 import { checkInGameStretch, runInGameStretchScenario, STRETCH_FIXTURE } from './inGameStretchScenario.mjs';
-import { checkCameraButtons, runCameraButtonsScenario } from './cameraButtonsScenario.mjs';
+import {
+  CASES as CAMERA_BUTTON_CASES,
+  checkCameraButtons,
+  runCameraButtonsCase,
+} from './cameraButtonsScenario.mjs';
 import { checkInGameToolbar, runInGameToolbarScenario } from './inGameToolbarScenario.mjs';
 import { checkModeSwitch, runModeSwitchScenario } from './modeSwitchScenario.mjs';
 import { checkWorkspace, runWorkspaceScenario, WORKSPACE_FIXTURE } from './workspaceScenario.mjs';
@@ -108,12 +112,12 @@ const measureLongTasks = ({ withWorker, fromTres, blocked, stalled }) =>
   `blocked: longest=${longest(longTasksDuringTextureWork(blocked.probe, 0))}ms | ` +
   `stalled after the reply: longest=${longest(longTasksAfterFirstReply(stalled.probe, 0))}ms`;
 
-/** In run order. CI splits them into shards of equal `seconds`, each one's time on a CI runner. */
+/** In run order. CI splits them into shards of equal `seconds`, each one's time on a fast CI runner. */
 export const SCENARIOS = [
   {
     name: '3D',
     title: `3D scenario: ${FIXTURE_3D}`,
-    seconds: 29,
+    seconds: 48,
     run: run3DScenario,
     check: check3D,
     measure: measure3D,
@@ -121,7 +125,7 @@ export const SCENARIOS = [
   {
     name: 'instance click',
     title: `instance click: ${INSTANCE_CLICK_FIXTURE}`,
-    seconds: 5,
+    seconds: 29,
     run: runInstanceClickScenario,
     check: checkInstanceClick,
     measure: measureInstanceClick,
@@ -129,7 +133,7 @@ export const SCENARIOS = [
   {
     name: 'click travel',
     title: `click travel: ${CLICK_TRAVEL_FIXTURE}`,
-    seconds: 6,
+    seconds: 50,
     run: runClickTravelScenario,
     check: checkClickTravel,
     measure: measureClickTravel,
@@ -137,7 +141,7 @@ export const SCENARIOS = [
   {
     name: 'eye and hover',
     title: `tree eye and row hover: ${EYE_AND_HOVER_FIXTURE}`,
-    seconds: 6,
+    seconds: 47,
     run: runEyeAndHoverScenario,
     check: checkEyeAndHover,
     measure: measureEyeAndHover,
@@ -145,7 +149,7 @@ export const SCENARIOS = [
   {
     name: 'view keys',
     title: `view keys: F, O and Shift+F in the 3D and 2D views`,
-    seconds: 10,
+    seconds: 60,
     run: runViewKeysScenario,
     check: checkViewKeys,
     measure: measureViewKeys,
@@ -153,7 +157,7 @@ export const SCENARIOS = [
   {
     name: 'frame fit',
     title: 'frame fit: F in a tall orthographic view, and frame on open',
-    seconds: 9,
+    seconds: 89,
     run: runFrameFitScenario,
     check: checkFrameFit,
     measure: measureFrameFit,
@@ -161,7 +165,7 @@ export const SCENARIOS = [
   {
     name: 'zoom buttons',
     title: `zoom buttons: clicks on the 2D zoom HUD reach both ends of the range`,
-    seconds: 8,
+    seconds: 21,
     run: runZoomButtonsScenario,
     check: checkZoomButtons,
     measure: measureZoomButtons,
@@ -169,7 +173,7 @@ export const SCENARIOS = [
   {
     name: 'parse error',
     title: 'parse error: a broken source text and its fix keep the 2D zoom',
-    seconds: 8,
+    seconds: 6,
     run: runParseErrorScenario,
     check: checkParseError,
     measure: measureParseError,
@@ -177,7 +181,7 @@ export const SCENARIOS = [
   {
     name: 'drag pan 2D',
     title: 'drag pan 2D: each mouse drag pans the full travel, with a text selection on the page too',
-    seconds: 8,
+    seconds: 4,
     run: runDragPan2DScenario,
     check: checkDragPan2D,
     measure: measureDragPan2D,
@@ -185,56 +189,56 @@ export const SCENARIOS = [
   {
     name: 'workspace',
     title: `workspace by the root's class: ${WORKSPACE_FIXTURE} and its .glb`,
-    seconds: 8,
+    seconds: 2,
     run: runWorkspaceScenario,
     check: checkWorkspace,
   },
   {
     name: 'scene stats',
     title: 'scene stats node count by owner: a .glb instance and an inherited root',
-    seconds: 6,
+    seconds: 9,
     run: runSceneStatsScenario,
     check: checkSceneStats,
   },
   {
     name: 'tree rows',
     title: `Scene tree rows as Godot's dock lists them: ${TREE_ROWS_FIXTURE}`,
-    seconds: 5,
+    seconds: 33,
     run: runTreeRowsScenario,
     check: checkTreeRows,
   },
   {
     name: 'panels',
     title: `Animation tab playback and the controls help: ${PANELS_FIXTURE}`,
-    seconds: 5,
+    seconds: 21,
     run: runPanelsScenario,
     check: checkPanels,
   },
   {
     name: 'reopen',
     title: `each scene reopens at the pose it was left at: ${FIXTURE_3D} and ${FIXTURE_2D}`,
-    seconds: 8,
+    seconds: 53,
     run: runReopenScenario,
     check: checkReopen,
   },
   {
     name: 'camera frame 2D',
     title: `Cameras panel frame of a Camera2D: ${CAMERA_FRAME_2D_FIXTURE}`,
-    seconds: 6,
+    seconds: 7,
     run: runCameraFrame2DScenario,
     check: checkCameraFrame2D,
   },
   {
     name: 'view status',
     title: `view status notes: ${VIEW_STATUS_FIXTURE}`,
-    seconds: 8,
+    seconds: 39,
     run: runViewStatusScenario,
     check: checkViewStatus,
   },
   {
     name: 'performance run',
     title: `performance run: Record run and Send to GitHub over ${PERFORMANCE_RUN_FIXTURE}`,
-    seconds: 33,
+    seconds: 79,
     run: runPerformanceRunScenario,
     check: checkPerformanceRun,
     measure: measurePerformanceRun,
@@ -242,7 +246,7 @@ export const SCENARIOS = [
   {
     name: '2D',
     title: `2D scenario: ${FIXTURE_2D}`,
-    seconds: 3,
+    seconds: 4,
     run: run2DScenario,
     check: check2D,
     measure: measure2D,
@@ -250,7 +254,7 @@ export const SCENARIOS = [
   {
     name: 'texture settle',
     title: `texture settle control: ${DELAY_FIXTURE}`,
-    seconds: 14,
+    seconds: 16,
     run: runSettleControl,
     check: checkSettleControl,
     measure: ({ baseline, delayed, unwaited }) =>
@@ -260,7 +264,7 @@ export const SCENARIOS = [
   {
     name: 'long tasks',
     title: `long tasks: ${LARGE_FIXTURE} with the worker, blocked and stalled, and ${LARGE_TRES_FIXTURE}`,
-    seconds: 76,
+    seconds: 101,
     run: (_browser, baseUrl) => runLongTaskArms(baseUrl),
     check: checkLongTasks,
     measure: measureLongTasks,
@@ -268,7 +272,7 @@ export const SCENARIOS = [
   {
     name: 'phone',
     title: `phone scenario: ${FIXTURE_3D}`,
-    seconds: 23,
+    seconds: 30,
     run: (browser, baseUrl) =>
       runPhoneScenario(browser, baseUrl, { fixture: FIXTURE_3D, selectPath: SELECT_A }),
     check: (gate, phone) =>
@@ -280,7 +284,7 @@ export const SCENARIOS = [
   {
     name: 'uploads',
     title: `upload scenarios: file input, drop and repeated drop over ${FIXTURE_3D}`,
-    seconds: 40,
+    seconds: 51,
     run: (browser, baseUrl) => runUploadScenarios(browser, baseUrl, FIXTURE_3D),
     check: checkUploadScenarios,
     measure: ({ fileInput, drop, repeatedDrop }) =>
@@ -291,7 +295,7 @@ export const SCENARIOS = [
   {
     name: 'camera preview',
     title: `camera preview: ${CAMERA_PREVIEW_FIXTURE}`,
-    seconds: 36,
+    seconds: 59,
     run: runCameraPreviewScenario,
     check: checkCameraPreview,
   },
@@ -307,22 +311,23 @@ export const SCENARIOS = [
   {
     name: 'In-game stretch',
     title: `In-game window stretch: ${STRETCH_FIXTURE}`,
-    seconds: 4,
+    seconds: 12,
     run: runInGameStretchScenario,
     check: checkInGameStretch,
     measure: ({ pixels }) => `in-game stretch  ${JSON.stringify(pixels)}`,
   },
-  {
-    name: 'camera buttons',
-    title: 'camera buttons: each Cameras row in the 3D, 2D and In-game views',
-    seconds: 269,
-    run: runCameraButtonsScenario,
-    check: checkCameraButtons,
-  },
+  // One scenario a case, so the shards share the cases: together they take 319 s on a CI runner.
+  ...CAMERA_BUTTON_CASES.map((testCase) => ({
+    name: `camera buttons: ${testCase.name}`,
+    title: `camera buttons: ${testCase.name}`,
+    seconds: 29,
+    run: (browser, baseUrl) => runCameraButtonsCase(browser, baseUrl, testCase),
+    check: (gate, result) => checkCameraButtons(gate, [result]),
+  })),
   {
     name: 'In-game toolbar',
     title: 'In-game toolbar: the notes, the disabled toggles and the selection',
-    seconds: 102,
+    seconds: 138,
     run: runInGameToolbarScenario,
     check: checkInGameToolbar,
     measure: ({ notes, selection }) =>
@@ -332,7 +337,7 @@ export const SCENARIOS = [
   {
     name: 'mode switch',
     title: 'mode switch: 3D, 2D, In-game and back',
-    seconds: 43,
+    seconds: 59,
     run: runModeSwitchScenario,
     check: checkModeSwitch,
     measure: ({ inGamePixels, back3DPixels }) =>
@@ -341,7 +346,7 @@ export const SCENARIOS = [
   {
     name: 'editor helpers',
     title: 'editor helpers: each Display toggle on and off in the 3D view',
-    seconds: 155,
+    seconds: 162,
     run: runEditorHelpersScenario,
     check: checkEditorHelpers,
     measure: measureEditorHelpers,
