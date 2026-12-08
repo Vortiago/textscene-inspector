@@ -8,7 +8,7 @@ import type { NodeComponentProps } from '../../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../../base/node3d/Component';
 import { useGizmoDrawn } from '../../../../r3f/hooks/useGizmoState';
 import { RayGizmo } from './RayGizmo';
-import { DEFAULT_TARGET_POSITION } from './types';
+import { DEFAULT_TARGET_POSITION } from '../../shared/castTarget';
 import { CAST_3D_DEFAULT_ENABLED } from '../../../../godot/scene/rayCast3d.js';
 import type { RayCast3DProperties } from './types';
 import { RAY_CAST_3D_DEFAULT_DEBUG_SHAPE_THICKNESS } from '../../../../godot/scene/rayCast3d.js';

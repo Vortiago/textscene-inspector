@@ -11,7 +11,7 @@ import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { cellGridLines } from '../../../r3f/gizmo/cellGrid';
 import { useGodotLinearColor } from '../../../r3f/godotColor';
 import type { VoxelGIProperties } from './types';
-import { VOXEL_GI_GIZMO_GRID_ALPHA } from '../../../godot/editors/voxelGiGizmoPlugin.js';
+import { VOXEL_GI_GIZMO_GRID_ALPHA } from '../../../godot/editors/gizmoPlugins.js';
 
 /** `editors/3d_gizmos/gizmo_colors/voxel_gi` (`editor_settings.cpp:896`). */
 const GIZMO_COLOR = Object.freeze({ r: 0.5, g: 1, b: 0.6 });

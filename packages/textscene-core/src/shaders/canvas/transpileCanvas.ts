@@ -52,19 +52,10 @@ import { readAsStored } from '../language/readAsStored.js';
 import { readFlipsFromParams } from './canvasTextureFlips.js';
 import { canvasBlendState } from './canvasBlend.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
-import { CANVAS_USE_LIGHTING_BIT } from '../../godot/rendering/canvasRenderer.js';
+import { CANVAS_SHADER_VARIANTS, CANVAS_USE_LIGHTING_BIT } from '../../godot/rendering/canvasRenderer.js';
 
-/** In Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
-export const CANVAS_VARIANTS = [
-  'quad',
-  'ninepatch',
-  'primitive',
-  'primitive_points',
-  'attributes',
-  'attributes_points',
-  // Not Godot's: WebGL draws a 1 px line as Bresenham's, so a lines surface draws its rectangles.
-  'attributes_lines',
-] as const;
+// `attributes_lines` is ours: WebGL draws a 1 px line as Bresenham's, so lines draw as rectangles.
+export const CANVAS_VARIANTS = [...CANVAS_SHADER_VARIANTS, 'attributes_lines'] as const;
 
 export type CanvasVariant = (typeof CANVAS_VARIANTS)[number];
 

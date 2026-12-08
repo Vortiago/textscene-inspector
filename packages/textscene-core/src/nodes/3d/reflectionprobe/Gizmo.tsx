@@ -8,7 +8,7 @@ import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { useGodotLinearColor } from '../../../r3f/godotColor';
 import { reflectionProbeGizmoLines } from './gizmoLines';
 import type { ReflectionProbeProperties } from './types';
-import { REFLECTION_PROBE_GIZMO_INTERNAL_LINES_ALPHA } from '../../../godot/editors/reflectionProbeGizmoPlugin.js';
+import { REFLECTION_PROBE_GIZMO_INTERNAL_LINES_ALPHA } from '../../../godot/editors/gizmoPlugins.js';
 
 /** `editors/3d_gizmos/gizmo_colors/reflection_probe` (`editor_settings.cpp:894`). */
 const GIZMO_COLOR = Object.freeze({ r: 0.6, g: 1, b: 0.5 });

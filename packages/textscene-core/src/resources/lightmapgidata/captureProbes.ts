@@ -9,7 +9,7 @@ import { packedArrayBody, packedArrayForms } from '../../godot/variant/variantPa
 import { parsePackedColorArray, parsePackedVector3Array } from '../shapes/packedArray';
 import { missingProbeDataField } from './probeData';
 import type { ProbeTetrahedra } from '../../godot/rendering/lightmapCapture';
-import { LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT } from '../../godot/editors/lightmapGiGizmoPlugin.js';
+import { LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT } from '../../godot/editors/gizmoPlugins.js';
 import { LIGHTMAP_GI_INDICES_PER_TETRAHEDRON } from '../../godot/scene/lightmapGi.js';
 
 /** The components of a Vector3 point, and of a colour. */

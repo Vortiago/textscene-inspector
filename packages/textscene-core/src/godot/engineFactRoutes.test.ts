@@ -174,6 +174,20 @@ function isLiteral(node: ts.Expression): boolean {
   );
 }
 
+/** The comments directly above a statement, up to a blank line, so a module header cites nothing. */
+function attachedComment(source: string, fullStart: number, start: number): string {
+  const ranges = ts.getLeadingCommentRanges(source, fullStart) ?? [];
+  let attached = '';
+  let next = start;
+  for (let i = ranges.length - 1; i >= 0; i--) {
+    const { pos, end } = ranges[i]!;
+    if (/\n[^\S\n]*\n/.test(source.slice(end, next))) break;
+    attached = source.slice(pos, end) + attached;
+    next = pos;
+  }
+  return attached;
+}
+
 /** Top-level literal constants with a Godot cite above the statement or after it on the line. */
 function citedLiteralConstants(source: string): string[] {
   if (!GODOT_FILE_CITE_RE.test(source)) return [];
@@ -183,7 +197,7 @@ function citedLiteralConstants(source: string): string[] {
     if (!ts.isVariableStatement(statement)) continue;
     const lineEnd = source.indexOf('\n', statement.end);
     const comments = [
-      source.slice(statement.getFullStart(), statement.getStart(file)),
+      attachedComment(source, statement.getFullStart(), statement.getStart(file)),
       source.slice(statement.end, lineEnd < 0 ? undefined : lineEnd),
     ].join('\n');
     if (!GODOT_FILE_CITE_RE.test(comments)) continue;
@@ -318,6 +332,12 @@ describe('detecting a cited engine constant', () => {
     expect(citedLiteralConstants('/** `light_storage.h:42`. */\nexport const CAP = 8;')).toEqual(['CAP']);
     expect(citedLiteralConstants("const NAME = 'font'; // button.cpp:286")).toEqual(['NAME']);
     expect(citedLiteralConstants('// sky.glsl\nconst OFF = -1 as const;')).toEqual(['OFF']);
+  });
+
+  it('skips a cite in a comment a blank line above, such as a module header (edge case)', () => {
+    expect(citedLiteralConstants('/** Ported from `sky.glsl`. */\n\nconst NAME = 1;')).toEqual([]);
+    expect(citedLiteralConstants('// sky.glsl\n\n// Ours.\nconst NAME = 1;')).toEqual([]);
+    expect(citedLiteralConstants('// Ours, after\n// `sky.glsl:3`.\nconst NAME = 1;')).toEqual(['NAME']);
   });
 
   it('names an array of literals and an expression of literals', () => {

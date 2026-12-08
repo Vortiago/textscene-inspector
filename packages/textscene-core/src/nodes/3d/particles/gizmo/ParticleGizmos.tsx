@@ -11,7 +11,7 @@ import { GizmoLine } from '../../../../r3f/components/GizmoLine';
 import { useGodotLinearColor } from '../../../../r3f/godotColor';
 import type { ParticleEmission } from '../../../../resources/materials/particleprocessmaterial/types';
 import { emissionShapeLines } from './emissionShapeLines';
-import { CPU_PARTICLES_3D_GIZMO_SOLID_BOX_ALPHA } from '../../../../godot/editors/cpuParticles3dGizmoPlugin.js';
+import { CPU_PARTICLES_3D_GIZMO_SOLID_BOX_ALPHA } from '../../../../godot/editors/gizmoPlugins.js';
 
 /** `editors/3d_gizmos/gizmo_colors/particles` (`editor_settings.cpp:886`), which both box gizmos draw in. */
 const BOX_COLOR = Object.freeze({ r: 0.8, g: 0.7, b: 0.4 });

@@ -3,7 +3,7 @@
 import { aabbEdges, aabbEndpoint, centredAabb, type Aabb } from '../../../godot/math/aabb';
 import { VECTOR3_AXES, type Vector3 } from '../../../godot/math/vector';
 import type { ReflectionProbeProperties } from './types';
-import { REFLECTION_PROBE_GIZMO_ORIGIN_CROSS_HALF_LENGTH } from '../../../godot/editors/reflectionProbeGizmoPlugin.js';
+import { REFLECTION_PROBE_GIZMO_ORIGIN_CROSS_HALF_LENGTH } from '../../../godot/editors/gizmoPlugins.js';
 
 type ReflectionProbeGizmoInput = Pick<ReflectionProbeProperties, 'size' | 'blendDistance' | 'originOffset'>;
 

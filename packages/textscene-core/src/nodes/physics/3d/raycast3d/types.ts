@@ -4,8 +4,6 @@ import type { Rgba } from '../../../../godot/math/math.js';
 import type { Vector3 } from '../../../../godot/math/vector.js';
 import type { Node3DProperties } from '../../../base/node3d/types';
 
-export { DEFAULT_TARGET_POSITION } from '../../shared/castTarget';
-
 export interface RayCast3DProperties extends Node3DProperties {
   /** Whether the ray casts each frame. Godot default true. */
   enabled?: boolean;

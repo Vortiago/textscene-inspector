@@ -4,7 +4,7 @@
  */
 
 import type { CaptureProbes } from '../../../resources/lightmapgidata/captureProbes';
-import { LIGHTMAP_GI_GIZMO_SPHERE_STACKS } from '../../../godot/editors/lightmapGiGizmoPlugin.js';
+import { LIGHTMAP_GI_GIZMO_SPHERE_STACKS } from '../../../godot/editors/gizmoPlugins.js';
 
 const SECTORS = 16;
 const VERTICES_PER_SPHERE = (LIGHTMAP_GI_GIZMO_SPHERE_STACKS + 1) * (SECTORS + 1);

@@ -25,7 +25,7 @@ import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
-import { COPY_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
+import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -326,7 +326,7 @@ function drawDepthCopy(
   dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
 }
 
-const wholeGroups = (size: number) => Math.ceil(size / COPY_GROUP_SIZE) * COPY_GROUP_SIZE;
+const wholeGroups = (size: number) => Math.ceil(size / COPY_EFFECTS_GROUP_SIZE) * COPY_EFFECTS_GROUP_SIZE;
 
 /** Draws the level after `source` into `target` (`copy_effects.cpp:950-982`). */
 function drawMipmap(

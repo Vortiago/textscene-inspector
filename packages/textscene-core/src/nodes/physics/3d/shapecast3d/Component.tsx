@@ -10,7 +10,7 @@ import { useGizmoDrawn } from '../../../../r3f/hooks/useGizmoState';
 import { useNodeResource } from '../../../../resources/reading';
 import { SHAPE_3D } from '../../../../resources/shapes/shape3d';
 import { ShapeCastGizmo } from './ShapeCastGizmo';
-import { DEFAULT_TARGET_POSITION } from './types';
+import { DEFAULT_TARGET_POSITION } from '../../shared/castTarget';
 import { CAST_3D_DEFAULT_ENABLED } from '../../../../godot/scene/rayCast3d.js';
 import type { ShapeCast3DProperties } from './types';
 

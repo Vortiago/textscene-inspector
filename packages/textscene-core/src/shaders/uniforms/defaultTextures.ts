@@ -1,13 +1,13 @@
 import { CubeTexture, Data3DTexture, DataArrayTexture, DataTexture, LinearFilter, type Texture } from 'three';
 import type { TextureKind } from '../language/types.js';
 import { DEFAULT_TEXELS, type DefaultTexture } from './samplerTextures.js';
-import { DEFAULT_TEXTURE_EDGE_TEXELS } from '../../godot/rendering/textureStorage.js';
+import { TEXTURE_STORAGE_DEFAULT_SIZE } from '../../godot/rendering/textureStorage.js';
 
 /** The texels of `count` faces or slices of 4 by 4, each texel `texel`. */
 function texels(texture: DefaultTexture, count: number): Uint8Array {
   const texel = DEFAULT_TEXELS[texture];
   return Uint8Array.from(
-    { length: DEFAULT_TEXTURE_EDGE_TEXELS * DEFAULT_TEXTURE_EDGE_TEXELS * count * 4 },
+    { length: TEXTURE_STORAGE_DEFAULT_SIZE * TEXTURE_STORAGE_DEFAULT_SIZE * count * 4 },
     (_, index) => texel[index % 4]!
   );
 }
@@ -15,33 +15,33 @@ function texels(texture: DefaultTexture, count: number): Uint8Array {
 function created(kind: TextureKind, fill: DefaultTexture): Texture {
   switch (kind) {
     case 'flat':
-      return new DataTexture(texels(fill, 1), DEFAULT_TEXTURE_EDGE_TEXELS, DEFAULT_TEXTURE_EDGE_TEXELS);
+      return new DataTexture(texels(fill, 1), TEXTURE_STORAGE_DEFAULT_SIZE, TEXTURE_STORAGE_DEFAULT_SIZE);
     case 'volume':
       return new Data3DTexture(
-        texels(fill, DEFAULT_TEXTURE_EDGE_TEXELS),
-        DEFAULT_TEXTURE_EDGE_TEXELS,
-        DEFAULT_TEXTURE_EDGE_TEXELS,
-        DEFAULT_TEXTURE_EDGE_TEXELS
+        texels(fill, TEXTURE_STORAGE_DEFAULT_SIZE),
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE
       );
     case 'layers':
       return new DataArrayTexture(
         texels(fill, 1),
-        DEFAULT_TEXTURE_EDGE_TEXELS,
-        DEFAULT_TEXTURE_EDGE_TEXELS,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
         1
       );
     case 'cubes':
       return new DataArrayTexture(
         texels(fill, 6),
-        DEFAULT_TEXTURE_EDGE_TEXELS,
-        DEFAULT_TEXTURE_EDGE_TEXELS,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
         6
       );
     case 'cube':
       return new CubeTexture(
         Array.from(
           { length: 6 },
-          () => new DataTexture(texels(fill, 1), DEFAULT_TEXTURE_EDGE_TEXELS, DEFAULT_TEXTURE_EDGE_TEXELS)
+          () => new DataTexture(texels(fill, 1), TEXTURE_STORAGE_DEFAULT_SIZE, TEXTURE_STORAGE_DEFAULT_SIZE)
         )
       );
   }

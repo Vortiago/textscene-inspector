@@ -8,10 +8,8 @@ import {
   type Transform2DColumns,
 } from '../../../godot/math/transform2d.js';
 import type { StageView } from '../../world2D/stageView.js';
-import {
-  CANVAS_ITEM_EDITOR_FRAME_FILL,
-  CANVAS_ITEM_EDITOR_MIN_FRAME_SIZE,
-} from '../../../godot/editors/canvasItemEditorPlugin.js';
+import { CANVAS_ITEM_EDITOR_FRAME_FILL } from '../../../godot/editors/canvasItemEditorPlugin.js';
+import { CMP_EPSILON } from '../../../godot/math/math.js';
 
 interface StageSize {
   width: number;
@@ -70,7 +68,7 @@ export function frameSelection(
   stage: StageSize,
   clampZoom: (zoom: number) => number
 ): StageView {
-  const isFramable = rect.w > CANVAS_ITEM_EDITOR_MIN_FRAME_SIZE && rect.h > CANVAS_ITEM_EDITOR_MIN_FRAME_SIZE;
+  const isFramable = rect.w > CMP_EPSILON && rect.h > CMP_EPSILON;
   const fit = Math.min(stage.width / rect.w, stage.height / rect.h) * CANVAS_ITEM_EDITOR_FRAME_FILL;
   return centerAt({ pan: view.pan, zoom: isFramable ? clampZoom(fit) : view.zoom }, centreOf(rect), stage);
 }

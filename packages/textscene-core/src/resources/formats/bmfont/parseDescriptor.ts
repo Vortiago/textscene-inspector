@@ -12,11 +12,8 @@
 import { stringToInt } from '../../../godot/string/string';
 import type { BitmapGlyph } from '../../fonts/font/types';
 import { hasAsciiPrefix } from '../binaryresource/byteReader';
-import {
-  BMFONT_OEM_TO_UNICODE,
-  BMFONT_DEFAULT_FIXED_SIZE,
-  BMFONT_NO_OEM_ENCODING,
-} from '../../../godot/import/fontImport.js';
+import { BMFONT_DEFAULT_FIXED_SIZE, BMFONT_NO_OEM_ENCODING } from '../../../godot/import/fontImport.js';
+import { BMFONT_OEM_TO_UNICODE } from '../../../godot/import/bmfontOemTables.js';
 
 /** The `info` charset names a text descriptor accepts, by encoding number (`font.cpp:1831-1851`). */
 const OEM_ENCODING_BY_CHARSET_NAME: Readonly<Record<string, number>> = {

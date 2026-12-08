@@ -17,7 +17,7 @@ import type { EditorIconRegistration } from './editorIconRegistration';
 import { editorIconTexture } from './editorIconTexture';
 import { iconAppearance } from './iconAppearance';
 import { iconWorldMatrix } from './iconWorldMatrix';
-import { NODE_3D_EDITOR_ICON_ALPHA_SCISSOR } from '../../godot/editors/node3dEditorGizmos.js';
+import { NODE_3D_EDITOR_ICON_ALPHA_SCISSOR } from '../../godot/editors/gizmoPlugins.js';
 
 const ICON_HALF_SIZE = 0.05;
 

@@ -23,10 +23,7 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
     'a name the previewer chose, not one Godot spells',
   'r3f/NodeDispatcher.tsx:GLB_OBJECTS': 'a name the previewer chose, not one Godot spells',
   'r3f/areaLight/areaLightChunk.ts:AREA_LIGHT': 'shader code the renderer runs, not a value',
-  'r3f/areaLight/areaTextureFetch.ts:AREA_LIGHT_ATLAS_UNIFORM':
-    'a name the previewer chose, not one Godot spells',
   'r3f/canvasGroup/clipMask.ts:MASK_GLSL': 'shader code the renderer runs, not a value',
-  'r3f/canvasGroup/groupRegion.ts:REGION_PAD': 'a previewer choice: Godot clear margin 5 plus one texel',
   'r3f/fog/volumetricFogShaders.ts:FOG_COPY_FRAGMENT': 'shader code the renderer runs, not a value',
   'r3f/godotClearcoat.ts:CLEARCOAT_BRDF': 'shader code the renderer runs, not a value',
   'r3f/godotClearcoat.ts:CLEARCOAT_RADIANCE': 'shader code the renderer runs, not a value',
@@ -40,10 +37,7 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/godotLightFunction.ts:NORMAL_DERIVATIVES': 'shader code the renderer runs, not a value',
   'r3f/godotLightFunction.ts:SPECULAR_BRDF': 'shader code the renderer runs, not a value',
   'r3f/henyeyGreenstein.ts:HENYEY_GREENSTEIN_GLSL': 'shader code the renderer runs, not a value',
-  'r3f/lighting2d/lightPassLayers.ts:LIGHT_PASS_LAYER':
-    'a previewer three.js layer; cite is for draw order only',
   'r3f/lighting2d/lightQuadShaders.ts:COOKIE_TAP': 'shader code the renderer runs, not a value',
-  'r3f/lighting2d/lightSequence.ts:UNLISTED_LIGHT_SEQUENCE': 'a previewer ranking ceiling',
   'r3f/lighting2d/normalMappedLighting.ts:VERTEX_INJECTION': 'shader code the renderer runs, not a value',
   'r3f/lighting2d/shadowMap/shadowShader.ts:SHADOWED_LIGHT_GLSL':
     'shader code the renderer runs, not a value',
@@ -82,8 +76,6 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
     'shader code the renderer runs, not a value',
   'shaders/canvas/canvasTextureFlips.ts:FLIP_WORD':
     'the spare Godot member the previewer chose to carry a flip, not a value Godot sets',
-  'shaders/canvas/transpileCanvas.ts:CANVAS_VARIANTS':
-    "array mixes Godot's variants with the previewer's own 'attributes_lines'",
   'shaders/language/instructionTable.generated.ts:FRAGMENT_ONLY_FUNCTIONS':
     'a generated table that scripts/godot-shader-language/renderTable.mjs writes beside the instruction table',
   'shaders/spatial/packedSpecialisation.ts:COLOR_PASS_LIGHTMAP':

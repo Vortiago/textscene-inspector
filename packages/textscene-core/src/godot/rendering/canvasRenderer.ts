@@ -10,7 +10,7 @@ export const CANVAS_PRIMITIVE_UVS = 14;
 export const CANVAS_PRIMITIVE_COLORS = 20;
 
 /** The points of the second triangle of a quad (`renderer_canvas_render_rd.cpp:2721`). */
-export const CANVAS_SECOND_TRIANGLE = [0, 2, 3];
+export const CANVAS_SECOND_TRIANGLE = [0, 2, 3] as const;
 
 /** `attrib_A` to `attrib_E` read floats (`renderer_canvas_render_rd.cpp:2014`). */
 export const CANVAS_PRIMITIVE_FLOAT_ATTRIBUTES = 5;
@@ -26,7 +26,7 @@ export const INSTANCE_FLAGS_CLIP_RECT_UV = 1 << 4;
 export const INSTANCE_FLAGS_TRANSPOSE_RECT = 1 << 5;
 
 /** `quad_index_buffer` (`renderer_canvas_render_rd.cpp:1945-1956`). */
-export const CANVAS_QUAD_INDICES = [0, 1, 2, 0, 2, 3];
+export const CANVAS_QUAD_INDICES = [0, 1, 2, 0, 2, 3] as const;
 
 /** `attrib_A` to `attrib_F` read floats (`renderer_canvas_render_rd.cpp:1960-2011`). */
 export const CANVAS_QUAD_FLOAT_ATTRIBUTES = 6;
@@ -69,3 +69,13 @@ export const CANVAS_DATA_INSTANCE_NAME = 'canvas_data';
 
 /** Bit 0 of `sc_packed_0`, beside `use_msdf` and `use_lcd` (`canvas_uniforms_inc.glsl:94`). */
 export const CANVAS_USE_LIGHTING_BIT = 1;
+
+/** The canvas shader's variants, in Godot's order (`renderer_canvas_render_rd.cpp:1750-1755`). */
+export const CANVAS_SHADER_VARIANTS = [
+  'quad',
+  'ninepatch',
+  'primitive',
+  'primitive_points',
+  'attributes',
+  'attributes_points',
+] as const;

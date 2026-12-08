@@ -18,7 +18,7 @@ import {
   type CaptureProbes,
 } from '../../../resources/lightmapgidata/captureProbes';
 import { probeSphereMesh } from './probeSpheres';
-import { LIGHTMAP_GI_GIZMO_LINE_ALPHA } from '../../../godot/editors/lightmapGiGizmoPlugin.js';
+import { LIGHTMAP_GI_GIZMO_LINE_ALPHA } from '../../../godot/editors/gizmoPlugins.js';
 import { EDITOR_LIGHTMAP_GI_PROBE_SIZE } from '../../../godot/editors/editorSettings.js';
 
 /** `editors/3d_gizmos/gizmo_colors/lightmap_lines` (`editor_settings.cpp:891`). */

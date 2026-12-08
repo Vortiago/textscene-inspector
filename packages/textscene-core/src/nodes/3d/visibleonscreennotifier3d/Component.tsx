@@ -10,7 +10,7 @@ import { AabbAxesGizmo } from '../../../r3f/components/AabbAxesGizmo';
 import { PluginGizmo } from '../../../r3f/gizmo/PluginGizmo';
 import { Node3D } from '../../base/node3d/Component';
 import type { VisibleOnScreenNotifier3DProperties } from './types';
-import { VISIBLE_ON_SCREEN_NOTIFIER_3D_GIZMO_SOLID_ALPHA } from '../../../godot/editors/visibleOnScreenNotifier3dGizmoPlugin.js';
+import { VISIBLE_ON_SCREEN_NOTIFIER_3D_GIZMO_SOLID_ALPHA } from '../../../godot/editors/gizmoPlugins.js';
 
 /** `editors/3d_gizmos/gizmo_colors/visibility_notifier` (`editor_settings.cpp:895`). */
 const GIZMO_COLOR = Object.freeze({ r: 0.8, g: 0.5, b: 0.7 });
