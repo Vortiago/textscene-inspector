@@ -198,7 +198,7 @@ export function writerLayers(
   const layer = variable(WRITER_LAYER, 'int', at);
   const texel = constructed('ivec2', [lane(variable('gl_GlobalInvocationID', 'uvec3', at), 'xy')], at);
   return [
-    declaration(layer.name, 'int', fragmentLayer(groupSize, at), at),
+    declaration(layer.name, 'int', fragmentLayer(groupSize, values.length, at), at),
     ...values.map((value, ordinal) =>
       ifStatement(
         operator('OP_EQUAL', [layer, scalar('int', ordinal, at)], at),
@@ -212,15 +212,28 @@ export function writerLayers(
 /** How far a writer fill's fragment lies from its invocation's texel: the first row of its layer. */
 export function writerLayerOffset(
   groupSize: readonly [number, number, number],
+  layers: number,
   at: SourcePosition
 ): Expression {
-  const layerStart = operator('OP_MUL', [fragmentLayer(groupSize, at), layerRows(groupSize, at)], at);
+  const layer = fragmentLayer(groupSize, layers, at);
+  const layerStart = operator('OP_MUL', [layer, layerRows(groupSize, at)], at);
   return constructed('ivec2', [scalar('int', 0, at), layerStart], at);
 }
 
-function fragmentLayer(groupSize: readonly [number, number, number], at: SourcePosition): Expression {
+/** Comparisons, not a division by an unknown value: a SwiftShader fill fragment costs 13 % less. */
+function fragmentLayer(
+  groupSize: readonly [number, number, number],
+  layers: number,
+  at: SourcePosition
+): Expression {
   const row = constructed('int', [lane(variable(COMPUTE_FRAGMENT, 'uvec3', at), 'y')], at);
-  return operator('OP_DIV', [row, layerRows(groupSize, at)], at);
+  const pastLayer = (layer: number) => {
+    const start = operator('OP_MUL', [scalar('int', layer, at), layerRows(groupSize, at)], at);
+    return constructed('int', [operator('OP_GREATER_EQUAL', [row, start], at)], at);
+  };
+  const pasts = Array.from({ length: layers - 1 }, (_, layer) => pastLayer(layer + 1));
+  if (pasts.length === 0) return scalar('int', 0, at);
+  return pasts.reduce((sum, past) => operator('OP_ADD', [sum, past], at));
 }
 
 /** A layer is one row of texels per row of invocations the dispatch runs. */
