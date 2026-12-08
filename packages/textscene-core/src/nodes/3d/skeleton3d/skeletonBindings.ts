@@ -141,6 +141,7 @@ const automaticSkinOf = perObject((skeleton: TscnNode): readonly Transform3D[] =
 interface KeptPosed {
   loaded: LoadedPose | undefined;
   modifiers: Modifiers;
+  sampled?: Modifiers;
   posed: PosedSkeleton;
 }
 
@@ -168,25 +169,30 @@ export function posedSkeletonOf(
   const kept = keptPoses(frame ?? skeleton.step.node);
   const previous = kept.get(skeleton.path);
   if (frame && previous) return previous.posed;
-  const beforeModifiers = bindings.updates ? layeredPatches(placed, bindings.updates.seats) : placed;
-  const modifiers = frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers);
+  const beforeModifiers = bindings.updates ? layeredPatches(bindings.updates.seats, placed) : placed;
+  const sampled = bindings.updates?.sampledModifiers.get(skeleton.path);
+  const modifiers =
+    frame?.modifiers ?? modifiersOf(skeleton, tree, beforeModifiers, undefined, sampled?.reads);
   if (
     previous &&
     sameLoadedPose(previous.loaded, loaded) &&
     sameElements(previous.modifiers.nodes, modifiers.nodes) &&
-    readsHold(previous.modifiers, modifiers, tree, beforeModifiers)
+    readsHold(previous.modifiers, modifiers, tree, beforeModifiers) &&
+    (previous.sampled === sampled ||
+      (previous.sampled && sampled && readsHold(previous.sampled, sampled, tree, beforeModifiers)))
   ) {
     previous.loaded = loaded;
     return previous.posed;
   }
-  const posed = makePosed(skeleton, modifiers, loaded, frame);
-  kept.set(skeleton.path, { loaded, modifiers, posed });
+  const posed = makePosed(skeleton, modifiers, sampled ?? modifiers, loaded, frame);
+  kept.set(skeleton.path, { loaded, modifiers, sampled, posed });
   return posed;
 }
 
 function makePosed(
   skeleton: LiveLink,
   modifiers: Modifiers,
+  fileModifiers: Modifiers,
   loaded: LoadedPose | undefined,
   frame?: AttachmentFrame
 ): PosedSkeleton {
@@ -203,11 +209,11 @@ function makePosed(
     if (pose !== preparedFor) {
       preparedFor = pose;
       if (frame) {
-        sample = pose ? frame.sample(frame.filePose(), new Map(), pose) : undefined;
+        sample = pose ? frame.sample(frame.applyTracks(pose), new Map()) : undefined;
       } else {
         poseUnder(
           poses,
-          pose ? [boneTrackModifier(skeleton, pose, poses), ...modifiers.edits] : modifiers.edits
+          pose ? [boneTrackModifier(skeleton, pose, poses), ...modifiers.edits] : fileModifiers.edits
         );
       }
     }
@@ -226,7 +232,7 @@ function makePosed(
       }
       return frame.seats.get(path)?.transform as Transform3D | undefined;
     },
-    skin: makeSkin(skeleton, loaded, poses, prepare, modifiers.edits, frame?.drawn),
+    skin: makeSkin(skeleton, loaded, poses, prepare, fileModifiers.edits, frame?.drawn),
   };
 }
 

@@ -9,7 +9,7 @@ renders_as: a curve gizmo for every node
 
 # Path3D
 
-Holds a `Curve3D` that its descendants can ride. Its only visual is the curve polyline, an editor gizmo drawn for every node, faint while unselected (ADR-0056). A capture keeps the Gizmos toggle off, so a plain capture draws nothing for the path itself. The fixture's marker spheres trace the arch in both frames.
+Holds a `Curve3D` that its direct PathFollow3D children can ride. Its only visual is the curve polyline, an editor gizmo drawn for every node, faint while unselected (ADR-0056). A capture keeps the Gizmos toggle off, so a plain capture draws nothing for the path itself. The fixture's marker spheres trace the arch in both frames.
 
 ## Linting
 
@@ -33,4 +33,6 @@ Strict parsing format-checks these `Path3D` properties, plus 17 inherited from N
 
 ## Known limitations
 
+- **Approximated** The curve line and its followers omit the closing span of a closed Curve3D ([#1207](https://github.com/Vortiago/textscene-inspector/issues/1207)).
+- **Approximated** The gizmo uses 16 segments per curved span, so a follower can sit off the line on a tight turn.
 - **Editor only** The curve polyline draws with the Gizmos toggle on, and Godot draws no path line while running.

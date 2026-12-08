@@ -1,0 +1,72 @@
+[gd_scene format=3]
+
+; The variable: a PathFollow3D carries either end of an external bone attachment.
+; livePasses.test.ts checks both conversions. Other attachment goldens use fixed parents.
+; Each marker has an offset so both seated positions fit the reference camera.
+
+[sub_resource type="StandardMaterial3D" id="Green"]
+shading_mode = 0
+albedo_color = Color(0, 1, 0, 1)
+
+[sub_resource type="BoxMesh" id="Upper"]
+material = SubResource("Green")
+size = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="Blue"]
+shading_mode = 0
+albedo_color = Color(0, 0, 1, 1)
+
+[sub_resource type="BoxMesh" id="Lower"]
+material = SubResource("Blue")
+size = Vector3(0.3, 0.3, 0.3)
+
+[sub_resource type="StandardMaterial3D" id="White"]
+shading_mode = 0
+albedo_color = Color(1, 1, 1, 1)
+
+[sub_resource type="BoxMesh" id="Rail"]
+material = SubResource("White")
+size = Vector3(1.8, 0.05, 0.15)
+
+[sub_resource type="Curve3D" id="Curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 0, 9, 0, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[node name="Track" type="Path3D"]
+curve = SubResource("Curve")
+
+[node name="Follow" type="PathFollow3D" parent="."]
+rotation_mode = 0
+
+[node name="Rig" type="Skeleton3D" parent="Follow"]
+bones/0/name = "tip"
+
+[node name="FixedRig" type="Skeleton3D" parent="."]
+bones/0/name = "tip"
+
+[node name="FromFollow" type="BoneAttachment3D" parent="."]
+use_external_skeleton = true
+external_skeleton = NodePath("../Follow/Rig")
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)
+
+[node name="Upper" type="MeshInstance3D" parent="FromFollow"]
+mesh = SubResource("Upper")
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-4.25,0.3,0)
+
+[node name="UnderFollow" type="BoneAttachment3D" parent="Follow"]
+use_external_skeleton = true
+external_skeleton = NodePath("../../FixedRig")
+bone_idx = 0
+transform = Transform3D(1,0,0,0,1,0,0,0,1,88,0,0)
+
+[node name="Lower" type="MeshInstance3D" parent="Follow/UnderFollow"]
+mesh = SubResource("Lower")
+transform = Transform3D(1,0,0,0,1,0,0,0,1,-0.75,0,0)
+
+[node name="Reference" type="MeshInstance3D" parent="."]
+mesh = SubResource("Rail")
+transform = Transform3D(1,0,0,0,1,0,0,0,1,0,-0.25,0)

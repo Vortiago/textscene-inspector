@@ -8,3 +8,9 @@ export const CurveTangentMode = {
   FREE: 0,
   LINEAR: 1,
 } as const;
+
+/** Curve3D default distance between baked samples (curve.h:298). */
+export const CURVE_3D_BAKE_INTERVAL = 0.2;
+
+/** Maximum subdivision depth in Curve3D::_bake (curve.cpp:1708). */
+export const CURVE_3D_MAX_BAKE_DEPTH = 10;

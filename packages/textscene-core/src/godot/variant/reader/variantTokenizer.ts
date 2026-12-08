@@ -1,7 +1,7 @@
 import { htmlColor } from '../../math/color.js';
 import { storedReal } from '../../math/real.js';
 import { hexDigitCodeValue, isDigitCode, isHexDigitCode } from '../../string/charUtils.js';
-import { stringToFloat } from '../../string/strtod.js';
+import { stringToDouble } from '../../string/strtod.js';
 import { INT64_MAX, INT64_MIN } from '../cInteger.js';
 import { variant, type VariantOf } from '../value/variant.js';
 
@@ -209,7 +209,7 @@ export class VariantTokenizer {
       text += character;
     }
     this.#saved = code;
-    const value = isFloat ? variant('FLOAT', stringToFloat(text)) : variant('INT', tokenInt(text));
+    const value = isFloat ? variant('FLOAT', stringToDouble(text)) : variant('INT', tokenInt(text));
     return { kind: 'number', value };
   }
 }

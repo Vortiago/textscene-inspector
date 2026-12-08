@@ -1,10 +1,3 @@
-/**
- * <Path3D>: a Node3D that holds a Curve3D. It always provides the tessellated curve through
- * Path3DCurveProvider, so a PathFollow3D child follows it whatever the selection or the Gizmos
- * toggle. It draws the curve as a white polyline gizmo for every node, faint while unselected, like
- * Godot's 3D editor (`path_3d_editor_plugin.cpp:320`, ADR-0056).
- */
-
 import { useMemo } from 'react';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { Node3D } from '../../base/node3d/Component';
@@ -23,11 +16,8 @@ export function Path3D({ node, children }: NodeComponentProps) {
   // The live files: the CSGPolygon3D pass reads the same curve, so the two share one load.
   const curve = useLiveNodeResource(props.curve, CURVE_3D);
 
-  // Godot 3D space is three.js space (right-handed Y-up), so curve points need no conjugation,
-  // unlike the 2D twin. A curve that is missing, still loading or unreadable gives a null
-  // sampler: no gizmo, and children keep their authored transform.
   const sampler = useMemo<Curve3DSampler | null>(
-    () => (curve.value && curve.value.length >= 2 ? tessellateCurve3D(curve.value) : null),
+    () => (curve.value && curve.value.points.length >= 2 ? tessellateCurve3D(curve.value.points) : null),
     [curve.value]
   );
 
@@ -38,7 +28,7 @@ export function Path3D({ node, children }: NodeComponentProps) {
           <PathCurveGizmo sampler={sampler} />
         </PluginGizmo>
       )}
-      <Path3DCurveProvider value={sampler}>{children}</Path3DCurveProvider>
+      <Path3DCurveProvider value={curve.value}>{children}</Path3DCurveProvider>
     </Node3D>
   );
 }

@@ -1,4 +1,5 @@
 import type { TscnInternalResource } from '../parser/types';
+import { propertyWrites } from '../parser/overridePropertyWrites.js';
 import { perObject } from '@textscene/utils/perObject';
 
 /**
@@ -7,5 +8,6 @@ import { perObject } from '@textscene/utils/perObject';
  * key is computed once per resource object: an inline ArrayMesh's JSON runs to megabytes.
  */
 export const resourceContentKey = perObject(
-  (resource: TscnInternalResource): string => `${resource.type}|${JSON.stringify(resource.data)}`
+  (resource: TscnInternalResource): string =>
+    `${resource.type}|${JSON.stringify(propertyWrites(resource.data))}`
 );

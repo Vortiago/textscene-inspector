@@ -1,18 +1,13 @@
-/**
- * A Path3D's tessellated curve for its PathFollow3D descendants, whatever the
- * selection. A curveless Path3D provides `null`, so PathFollow3D keeps its
- * authored transform.
- */
+import { bakedCurve } from '../../resources/curves/curve3d/bakedCurve.js';
+import type { BakedCurve3D } from '../../resources/curves/curve3d/bake';
+import type { Curve3DData } from '../../resources/curves/curve3d/types';
+import { createParentPathCurveContext } from './parentPathCurve.js';
 
-import { createContext, useContext } from 'react';
-import type { Curve3DSampler } from '../../resources/curves/curve3d';
+const { Provider: Path3DCurveProvider, useParentCurve } =
+  createParentPathCurveContext<Curve3DData>('Path3DCurveContext');
+export { Path3DCurveProvider };
 
-const Path3DCurveContext = createContext<Curve3DSampler | null>(null);
-Path3DCurveContext.displayName = 'Path3DCurveContext';
-
-export const Path3DCurveProvider = Path3DCurveContext.Provider;
-
-/** The nearest ancestor Path3D's curve sampler, or null when there is none. */
-export function useParentPath3DCurve(): Curve3DSampler | null {
-  return useContext(Path3DCurveContext);
+export function useParentPath3DCurve(enabled = true): BakedCurve3D | null {
+  const curve = useParentCurve(enabled);
+  return curve ? bakedCurve(curve) : null;
 }

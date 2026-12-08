@@ -28,7 +28,7 @@ import {
   noCaseCompare,
 } from '../../string/stringCompare.js';
 import { stringNum } from '../../string/stringNumber.js';
-import { stringToFloat } from '../../string/strtod.js';
+import { stringToDouble } from '../../string/strtod.js';
 import { codesOf, substr, textOf } from '../../string/ustring/codes.js';
 import {
   capitalize,
@@ -294,7 +294,7 @@ const STRING_NAME_SHARED_METHODS = {
     variant(
       'PACKED_FLOAT64_ARRAY',
       floatRanges(self, codesAt(args, 0), flagAt(args, 1)).map(([from, end]) =>
-        stringToFloat(textOf(self.slice(from, end)))
+        stringToDouble(textOf(self.slice(from, end)))
       )
     )
   ),
@@ -351,7 +351,7 @@ const STRING_NAME_SHARED_METHODS = {
   is_valid_ip_address: onCodes([], (self) => bool(isValidIpAddress(self))),
   is_valid_filename: onText([], (self) => bool(isValidFilename(self))),
   to_int: onText([], (self) => int(stringToInt64(self))),
-  to_float: onText([], (self) => variant('FLOAT', stringToFloat(self))),
+  to_float: onText([], (self) => variant('FLOAT', stringToDouble(self))),
   hex_to_int: onText([], (self) => int(hexToInt64(self))),
   bin_to_int: onText([], (self) => int(binToInt64(self))),
   lpad: onCodes(['int32_t', 'String'], (self, args) => textOfCodes([...padding(self, args), ...self])),

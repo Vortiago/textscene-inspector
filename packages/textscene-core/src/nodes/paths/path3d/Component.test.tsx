@@ -15,6 +15,7 @@ import {
   describeInstantiatedGizmo,
   type GizmoNodeCase,
 } from '../../../r3f/testing/gizmoContract';
+import { NodePathProvider } from '../../../r3f/contexts/NodePathContext';
 import { useParentPath3DCurve } from '../../../r3f/contexts/Path3DCurveContext';
 import { ResourceLoaderProvider } from '../../../resources/ResourceLoaderContext';
 import { loaderServing } from '../../../resources/testing/servingResourceLoader';
@@ -57,7 +58,9 @@ async function renderPath(
         instantiated={instantiated}
       >
         <Path3D node={pathNode('MyPath', props)}>
-          <CurveReader />
+          <NodePathProvider path="MyPath/CurveReader">
+            <CurveReader />
+          </NodePathProvider>
         </Path3D>
       </GizmoScene>
     </SceneResourcesProvider>
@@ -134,7 +137,9 @@ async function renderPathFromFile() {
       <SceneResourcesProvider externalResources={[{ id: '1', type: 'Curve3D', path: 'res://curve.tres' }]}>
         <GizmoScene nodePath="MyPath" selectedPath="MyPath" showGizmos>
           <Path3D node={pathNode('MyPath', { curve: 'ExtResource("1")' })}>
-            <CurveReader />
+            <NodePathProvider path="MyPath/CurveReader">
+              <CurveReader />
+            </NodePathProvider>
           </Path3D>
         </GizmoScene>
       </SceneResourcesProvider>

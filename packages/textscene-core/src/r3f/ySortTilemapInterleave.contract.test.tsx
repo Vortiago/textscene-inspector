@@ -4,6 +4,7 @@
  * the isometric tileset draws in front of the row behind it and behind the row in
  * front. Keep the tile data and the strict-between assertion.
  */
+import { seedAtlasTexture } from './testing/seedAtlasTexture';
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -63,9 +64,7 @@ polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
 
   const fake = createFakeResourceLoader();
   fake.resources.seed('res://tileset/tileset.tres', parseTresFile(tilesetContent));
-  const atlasTex = new THREE.Texture();
-  (atlasTex as unknown as { image: { width: number; height: number } }).image = { width: 1024, height: 1024 };
-  fake.textures.seed('res://tileset/isotiles.png', atlasTex);
+  seedAtlasTexture(fake, 'res://tileset/isotiles.png', 1024);
 
   const renderer = await ReactThreeTestRenderer.create(
     <DispatchedScene sceneGraph={createSceneGraphFromTscnScene(scene)} workspace="2d" loader={fake.loader} />

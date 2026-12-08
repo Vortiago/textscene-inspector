@@ -1,4 +1,5 @@
 import { perObject } from '@textscene/utils/perObject';
+import { propertyWrites } from '../../parser/overridePropertyWrites.js';
 
 type Properties = Readonly<Record<string, string>>;
 
@@ -15,17 +16,23 @@ function hashString(hash: number, text: string): number {
 }
 
 export const indexProperties = perObject((properties: Properties) => {
-  const names = Object.keys(properties);
+  const writes = propertyWrites(properties);
   let hash = 0;
-  for (const name of names) {
-    hash = hashString(hashString(hash, name), properties[name]!);
+  for (const [name, value] of writes) {
+    hash = hashString(hashString(hash, name), value);
   }
-  return { names, hash };
+  return { writes, hash };
 });
 
 export function samePropertyStrings(a: Properties, b: Properties): boolean {
   if (a === b) return true;
-  const left = indexProperties(a).names;
-  const right = indexProperties(b).names;
-  return left.length === right.length && left.every((name, i) => name === right[i] && a[name] === b[name]);
+  const left = indexProperties(a).writes;
+  const right = indexProperties(b).writes;
+  return (
+    left.length === right.length &&
+    left.every(([name, value], i) => {
+      const [rightName, rightValue] = right[i]!;
+      return name === rightName && value === rightValue;
+    })
+  );
 }

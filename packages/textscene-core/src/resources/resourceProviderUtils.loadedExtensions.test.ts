@@ -22,6 +22,11 @@ describe('LOADED_FILE_EXTENSIONS', () => {
     expect(LOADED_FILE_EXTENSIONS).toContain('.import');
   });
 
+  it.each(['.dds', '.ktx', '.ktx2', '.ctex'])('watches and offers native %s textures', (extension) => {
+    expect(LOADED_FILE_EXTENSIONS).toContain(extension);
+    expect(PROVIDED_FILE_EXTENSIONS).toContain(extension);
+  });
+
   it('leaves out the project file, which a host watches on its own', () => {
     expect(LOADED_FILE_EXTENSIONS).not.toContain('.godot');
     expect(PROVIDED_FILE_EXTENSIONS).toContain('.godot');

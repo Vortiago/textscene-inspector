@@ -10,6 +10,7 @@ import { parseCamera3D } from '../../camera3d/parser';
 const xRCamera3DRegistration: NodeTypeRegistration = {
   typeName: 'XRCamera3D',
   parser: parseCamera3D,
+  readsRepeatedWrites: true,
 };
 
 nodeRegistry.register(xRCamera3DRegistration);

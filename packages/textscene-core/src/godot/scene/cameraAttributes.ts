@@ -1,4 +1,4 @@
-/** Godot 4.6.3's CameraAttributes facts a scene's properties carry. */
+import { radToDeg } from '../math/math.js';
 
 /**
  * `CameraAttributes`'s defaults (`scene/resources/camera_attributes.h:46-54`). The auto exposure
@@ -6,6 +6,10 @@
  * EV100 for Physical (`:504-505`).
  */
 export const CAMERA_ATTRIBUTES_DEFAULTS = {
+  // camera_attributes.h:137-140
+  focalLength: 35,
+  near: 0.05,
+  far: 4000,
   exposureMultiplier: 1,
   exposureSensitivity: 100,
   autoExposureScale: 0.4,
@@ -25,3 +29,11 @@ export const CAMERA_ATTRIBUTES_TYPES: readonly string[] = [
   'CameraAttributesPractical',
   'CameraAttributesPhysical',
 ];
+
+// The sensor height that CameraAttributesPhysical uses to compute vertical FOV (camera_attributes.cpp:384).
+const SENSOR_HEIGHT_MM = 24;
+
+// camera_attributes.cpp:382-386
+export function physicalFrustumFov(focalLength: number): number {
+  return radToDeg(2 * Math.atan(SENSOR_HEIGHT_MM / (2 * focalLength)));
+}

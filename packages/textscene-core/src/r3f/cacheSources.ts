@@ -5,17 +5,17 @@
 
 import { perObject } from '@textscene/utils/perObject';
 
-export interface CacheSource<T> {
+export interface CacheSource<T, Key = string> {
   /** Snapshot views of a loader share its resource reads across scene reparses. */
   readonly owner?: object;
-  getCached: (path: string) => T | null | undefined;
+  getCached(key: Key): T | null | undefined;
 }
 
 // The identity token holds no reference to its loader.
 const identityOf = perObject((_source: object) => ({}));
 
 /** @canonical The owner shared by readers of one file cache */
-export function cacheOwner(source: CacheSource<unknown>): object {
+export function cacheOwner(source: CacheSource<unknown, unknown>): object {
   return source.owner ?? identityOf(source);
 }
 
@@ -31,10 +31,10 @@ export const NOTHING_CACHED: CacheSource<never> = { owner: {}, getCached: () => 
  *
  * @canonical A `getCached` reader for a walk
  */
-export function recordingReads<T>(
-  source: CacheSource<T>,
-  onRead: (path: string, answer: T | null | undefined) => void
-): CacheSource<T> {
+export function recordingReads<T, Key = string>(
+  source: CacheSource<T, Key>,
+  onRead: (key: Key, answer: T | null | undefined) => void
+): CacheSource<T, Key> {
   return {
     owner: cacheOwner(source),
     getCached: (path) => {
@@ -46,12 +46,12 @@ export function recordingReads<T>(
 }
 
 /** The named sources a build reads, as {@link keptWhileAnswered} hands them to it. */
-type Sources = Readonly<Record<string, CacheSource<unknown>>>;
+type Sources = Readonly<Record<string, CacheSource<unknown, unknown>>>;
 
 interface KeptValue<V, T> {
   readonly variant: V;
   /** Each source the build asked, to each path it read there and the last answer it got. */
-  readonly reads: ReadonlyMap<string, ReadonlyMap<string, unknown>>;
+  readonly reads: ReadonlyMap<string, ReadonlyMap<unknown, unknown>>;
   readonly value: T;
 }
 
@@ -83,10 +83,10 @@ export function keptWhileAnswered<K extends object, V, S extends Sources, T>({
     if (known) return known.value;
 
     const same = stored.filter((entry) => sameVariant(entry.variant, variant));
-    const reads = new Map<string, Map<string, unknown>>();
+    const reads = new Map<string, Map<unknown, unknown>>();
     const recording = Object.fromEntries(
       Object.entries(sources).map(([name, source]) => {
-        const answers = new Map<string, unknown>();
+        const answers = new Map<unknown, unknown>();
         reads.set(name, answers);
         return [name, recordingReads(source, (path, answer) => answers.set(path, answer))];
       })

@@ -1,4 +1,5 @@
 import type { EnumValue } from '../classdb/enumNames.js';
+import { stripEdges } from '../string/string.js';
 /**
  * The shader language's reading of a shader's type, which picks the shader's mode
  * (`servers/rendering/shader_language.cpp:11223-11302`, `scene/resources/shader.cpp:111-123`).
@@ -79,4 +80,50 @@ const DIRECTIVE_LINE = /^[ \t]*#.*$/gm;
  */
 export function shaderModeOf(code: string): EnumValue<typeof ShaderMode> {
   return SHADER_MODE_BY_TYPE.get(shaderTypeOf(code.replace(DIRECTIVE_LINE, ''))) ?? ShaderMode.SPATIAL;
+}
+
+const RENDERER_DEFINES = new Set([
+  'CURRENT_RENDERER',
+  'RENDERER_COMPATIBILITY',
+  'RENDERER_MOBILE',
+  'RENDERER_FORWARD_PLUS',
+]);
+// Tokenizer::get_identifier uses is_whitespace (char_utils.h:121), also recognizing U+200B.
+const DIRECTIVE =
+  /^#(define|undef|pragma)[\p{White_Space}\u200b]+([A-Za-z_]\w*)(?=[\p{White_Space}\u200b(),;]|$)([^\n]*)$/u;
+const FUNCTION_PARAMETERS =
+  /^\([\p{White_Space}\u200b]*[A-Za-z_]\w*(?:[ \t]*,[\p{White_Space}\u200b]*[A-Za-z_]\w*)*[ \t]*\)/u;
+
+// shader.cpp:54-59 allocates a handle only when the shader preprocessor leaves code.
+export function shaderHasRid(code: string): boolean {
+  let invalidComment = false;
+  const stripped = code.replace(
+    /"[^"]*"?|\/\/[^\n]*|\/\*([\s\S]*?)(\*\/|$)|\*\//g,
+    (token, body: string | undefined, end: string | undefined) => {
+      if (token.startsWith('"')) return token;
+      if (token.startsWith('//')) return '';
+      if (end !== '*/') invalidComment = true;
+      return body?.replace(/[^\n]+/g, '') ?? '';
+    }
+  );
+  if (invalidComment) return true;
+  if (!stripped.startsWith('#')) return stripped.length > 0;
+
+  // shader_preprocessor.cpp:1283-1293 emits a consumed directive newline on the next token.
+  const line = stripped.replace(/\\\n/g, '').replace(/\n$/, '');
+  const directive = DIRECTIVE.exec(line);
+  if (!directive || line.includes('\n')) return true;
+  const [, kind, label, tail] = directive;
+  if (kind === 'pragma') return label !== 'disable_preprocessor' || stripEdges(tail!) !== '';
+  if (RENDERER_DEFINES.has(label!)) return true;
+  if (kind === 'undef') return stripEdges(tail!) !== '';
+
+  let body = tail!;
+  if (body.startsWith('(')) {
+    const parameters = FUNCTION_PARAMETERS.exec(body);
+    if (!parameters) return true;
+    body = body.slice(parameters[0].length);
+  }
+  const replacement = stripEdges(body);
+  return replacement.startsWith('##') || replacement.endsWith('##');
 }

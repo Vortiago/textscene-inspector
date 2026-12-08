@@ -107,6 +107,16 @@ describe('the live tree over a TileSet file', () => {
     expect(result.current?.node.name).toBe('@SceneTile@0_0');
   });
 
+  it('uses the loaded PackedScene for its scene tile placeholder flag', async () => {
+    const file = TILE_SET_FILE.replace(
+      'scenes/1/scene = ExtResource("crate")',
+      'scenes/1/scene = ExtResource("crate")\nscenes/1/display_placeholder = ExtResource("crate")'
+    );
+    const { wrapper, main } = mount(file);
+    const { result } = renderHook(() => useLiveStepOf(main.nodes[0]!.children[0]!, main), { wrapper });
+    await vi.waitFor(() => expect(result.current.placeholderTiles).toHaveLength(1));
+  });
+
   it('loads the TileSet once for the tree and the tile component, and answers both with one model', async () => {
     const { wrapper, tileSetLoads } = mount();
 

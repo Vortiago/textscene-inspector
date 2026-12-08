@@ -4,6 +4,7 @@
  */
 
 import type { Euler, Object3D, Quaternion, Vector3 } from 'three';
+import { applyDeclaredPose, declaredPoses } from './declaredPose';
 
 export interface PoseSnapshot {
   object: Object3D;
@@ -36,6 +37,12 @@ export function snapshotPose(objects: readonly Object3D[]): PoseSnapshot[] {
 
 export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
   for (const snap of snapshots) {
+    const declared = declaredPoses.get(snap.object);
+    if (declared) {
+      snap.object.rotation.order = snap.rotation.order;
+      applyDeclaredPose(snap.object, declared);
+      continue;
+    }
     snap.object.position.copy(snap.position);
     snap.object.rotation.copy(snap.rotation);
     snap.object.quaternion.copy(snap.quaternion);

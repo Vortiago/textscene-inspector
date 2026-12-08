@@ -2,31 +2,9 @@
 
 import * as THREE from 'three';
 import { channelToByte } from '../../../utils/colorSpace';
+import { imageSize, type ImageSize } from './imageSize';
 
-/** Dimensions of a decoded image, however it reports them. */
-export interface ImageSize {
-  width: number;
-  height: number;
-}
-
-/**
- * Read the size of a decoded texture image. `HTMLImageElement` reports
- * `naturalWidth`/`naturalHeight`; `ImageBitmap`, a canvas and a `DataTexture`'s
- * raw image report `width`/`height`. Returns `undefined` when there is nothing
- * decoded yet to measure.
- */
-export function imageSize(image: unknown): ImageSize | undefined {
-  const img = image as Partial<{
-    width: number;
-    height: number;
-    naturalWidth: number;
-    naturalHeight: number;
-  }> | null;
-  if (!img) return undefined;
-  const width = img.naturalWidth || img.width || 0;
-  const height = img.naturalHeight || img.height || 0;
-  return width && height ? { width, height } : undefined;
-}
+export { imageSize, type ImageSize } from './imageSize';
 
 /**
  * RGBA8 pixels of an image, in its own row order: top row first for a decoded image, and bottom

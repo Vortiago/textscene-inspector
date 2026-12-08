@@ -140,7 +140,7 @@ export function stringify(value: VariantValue): string {
     case T.BOOL:
       return value.value ? 'true' : 'false';
     case T.INT:
-      return intText(value.value);
+      return value.exactInteger ?? intText(value.value);
     case T.FLOAT:
       return numReal(value.value, true, DOUBLE_DIGITS);
     case T.STRING:
@@ -148,7 +148,7 @@ export function stringify(value: VariantValue): string {
     case T.NODE_PATH:
       return value.value;
     case T.RID:
-      return `RID(${value.value})`;
+      return `RID(${value.exactInteger ?? value.value})`;
     case T.OBJECT:
       return value.resource || value.className ? `<${value.className ?? 'Resource'}>` : '<Object#null>';
     case T.CALLABLE:

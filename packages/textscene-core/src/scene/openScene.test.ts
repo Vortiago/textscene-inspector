@@ -18,6 +18,17 @@ describe('openScene', () => {
     expect(sceneGraph?.scenes.get('res://main.tscn')?.nodes[0]?.name).toBe('Main');
   });
 
+  it.each(['glb', 'gltf'])('opens a .%s root when the host supplies an empty source', (extension) => {
+    const rootScenePath = `res://ship.${extension}`;
+    const scene = openScene({ source: null, provider, rootScenePath });
+
+    expect(scene.parse()).toEqual({ sceneGraph: null, error: null });
+    scene.setSource('');
+    expect(scene.parse().sceneGraph?.flattenedNodes[0]?.data.type).toBe('GLBSceneRoot');
+    scene.setSource(null);
+    expect(scene.parse()).toEqual({ sceneGraph: null, error: null });
+  });
+
   it('keeps the inline graph key while using an explicitly named project file as its origin', () => {
     const source =
       '[gd_scene format=3]\n[ext_resource type="StyleBoxFlat" path="skin.tres" id="skin"]\n[node name="Panel" type="Panel"]';

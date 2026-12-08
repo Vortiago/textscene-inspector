@@ -1,7 +1,8 @@
 /** The image slice's texture decode, which `processors/createTextureProcessor.ts` calls. */
 
 import * as THREE from 'three';
-import { imageSize, readImagePixels, type ImagePixels } from './imagePixels';
+import { readImagePixels, type ImagePixels } from './imagePixels';
+import { imageSize, svgRasterDimension } from './imageSize';
 import { fixAlphaEdges } from '../../processing/fixAlphaEdges';
 import type { MipLevel } from '../../processing/mipChain';
 import { limitRoughness } from '../../processing/roughnessLimit';
@@ -178,17 +179,14 @@ function rasterisedAt(texture: THREE.Texture, scale: number): THREE.Texture {
   const canvas = globalThis.document?.createElement('canvas');
   const context = canvas?.getContext('2d');
   if (!canvas || !context) return texture;
-  canvas.width = Math.min(SVG_MAX_DIMENSION, Math.max(1, Math.round(size.width * scale)));
-  canvas.height = Math.min(SVG_MAX_DIMENSION, Math.max(1, Math.round(size.height * scale)));
+  canvas.width = svgRasterDimension(size.width, scale);
+  canvas.height = svgRasterDimension(size.height, scale);
   context.drawImage(texture.image as CanvasImageSource, 0, 0, canvas.width, canvas.height);
   const rasterised = copySampling(new THREE.CanvasTexture(canvas), texture);
   rasterised.flipY = texture.flipY;
   texture.dispose();
   return rasterised;
 }
-
-/** `max_dimension` in `image_loader_svg.cpp:94`. */
-const SVG_MAX_DIMENSION = 16384;
 
 /**
  * The RGBA8 pixels of image bytes, top row first, as Godot's layered importer reads its source:

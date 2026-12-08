@@ -6,6 +6,8 @@
 import { useMemo } from 'react';
 import { CAMERA_ATTRIBUTES } from '../../resources/cameraattributes/kind';
 import { useNodeResource } from '../../resources/reading';
+import type { Read } from '../../resources/reading';
+import type { CameraAttributes } from '../../resources/cameraattributes/types';
 import type { CameraAttributesResolution } from './worldExposure';
 import { NO_RESOLUTION, PENDING_RESOLUTION } from './worldGroup';
 
@@ -14,9 +16,11 @@ export function useResolvedCameraAttributes(
   cameraAttributesRef: string | undefined
 ): CameraAttributesResolution {
   const read = useNodeResource(cameraAttributesRef, CAMERA_ATTRIBUTES);
-  return useMemo((): CameraAttributesResolution => {
-    if (read.status === 'pending') return PENDING_RESOLUTION;
-    if (read.status !== 'loaded') return NO_RESOLUTION;
-    return { status: 'resolved', attributes: read.value };
-  }, [read]);
+  return useMemo(() => cameraAttributesResolution(read), [read]);
+}
+
+export function cameraAttributesResolution(read: Read<CameraAttributes>): CameraAttributesResolution {
+  if (read.status === 'pending') return PENDING_RESOLUTION;
+  if (read.status !== 'loaded') return NO_RESOLUTION;
+  return { status: 'resolved', attributes: read.value };
 }

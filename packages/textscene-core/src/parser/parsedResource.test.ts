@@ -3,6 +3,7 @@
  * sections and the `[resource]` body, all as raw value strings.
  */
 import { describe, it, expect } from 'vitest';
+import { propertyWrites } from './overridePropertyWrites';
 import { parseShaderFile, parseTresFile } from './parsedResource';
 
 const TILESET_TRES = `[gd_resource type="TileSet" load_steps=3 format=3 uid="uid://x"]
@@ -43,6 +44,32 @@ describe('parseTresFile', () => {
 
   it('throws on a file without a [gd_resource] header', () => {
     expect(() => parseTresFile('[gd_scene format=3]\n')).toThrow(/gd_resource/);
+  });
+
+  it('preserves repeated property writes in authored order in [sub_resource] and [resource]', () => {
+    const parsed = parseTresFile(`[gd_resource type="TileSet" format=3]
+
+[sub_resource type="TileSetAtlasSource" id="a"]
+texture_region_size = Vector2i(4, 4)
+texture_region_size = Vector2i(16, 16)
+texture_region_size = Vector2i(4, 4)
+
+[resource]
+sources/01 = SubResource("small")
+sources/1 = SubResource("large")
+sources/01 = SubResource("small")
+`);
+
+    expect(propertyWrites(parsed.subResources[0]!.data)).toEqual([
+      ['texture_region_size', 'Vector2i(4, 4)'],
+      ['texture_region_size', 'Vector2i(16, 16)'],
+      ['texture_region_size', 'Vector2i(4, 4)'],
+    ]);
+    expect(propertyWrites(parsed.properties)).toEqual([
+      ['sources/01', 'SubResource("small")'],
+      ['sources/1', 'SubResource("large")'],
+      ['sources/01', 'SubResource("small")'],
+    ]);
   });
 });
 

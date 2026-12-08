@@ -25,7 +25,6 @@ function uploadedScene(overrides = {}) {
   };
 }
 
-/** Three arms that each behaved as a healthy app does. */
 function passingRun() {
   return {
     fileInput: { ...uploadedScene(), diagnostics: CLEAN_LOAD },
@@ -40,6 +39,11 @@ function passingRun() {
       filled: uploadedScene({ resources: [{ state: 'uploaded', path: TEXTURE_PATH }] }),
       diagnostics: { ...CLEAN_LOAD, consoleWarnings: [MISSING_TEXTURE_WARNING] },
     },
+    headerless: uploadedScene({
+      line: "res://headerless-polygon.tscn:1 - Parse Error: Unrecognized file type 'node'.",
+      paths: ['Root', 'Root/Shape'],
+      diagnostics: CLEAN_LOAD,
+    }),
   };
 }
 
@@ -50,8 +54,17 @@ function failuresOf(run) {
 }
 
 describe('checkUploadScenarios', () => {
-  it('records nothing for three healthy arms', () => {
+  it('accepts a headerless upload with the load banner and a drawn tree', () => {
     expect(failuresOf(passingRun())).toEqual([]);
+  });
+
+  it('records a headerless upload that did not show its load failure', () => {
+    const run = passingRun();
+    run.headerless.line = undefined;
+
+    const failures = failuresOf(run);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toContain('[headerless upload] the load banner reads undefined');
   });
 
   it('records a Resources panel that leaves the page while the dropped texture loads', () => {

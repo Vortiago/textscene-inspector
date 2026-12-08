@@ -15,6 +15,10 @@ const CORE_SRC = resolve(findRepoRoot(), 'packages/textscene-core/src');
 /** The readers of a live node that lay no patch over it, each with why its reads need none. */
 const NEEDS_NO_OVERLAY = new Map([
   [
+    'nodes/paths/pathfollow3d/followPlacements.ts',
+    'Reads the follower and parent curve before entry signals write transforms.',
+  ],
+  [
     'nodes/3d/skeleton/boneattachment3d/attachmentBindings.ts',
     'Reads attachment setters and bone names during instantiation, before the scene passes.',
   ],
@@ -45,6 +49,10 @@ const NEEDS_NO_OVERLAY = new Map([
   [
     'nodes/shared/remotetransform/remoteTransforms.ts',
     'A pass: it reads the tree it places nodes in, and builds the placements.',
+  ],
+  [
+    'nodes/shared/remotetransform/relayPush.ts',
+    'Reads the target’s authored `top_level` directly. Transform reads use the live placements.',
   ],
   [
     'nodes/physics/3d/joint3d/useJointBodies.ts',

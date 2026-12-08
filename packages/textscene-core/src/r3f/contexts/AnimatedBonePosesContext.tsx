@@ -11,7 +11,7 @@ export type AnimatedBonePoseRegistry = PushStore<BoneSample>;
 const { Provider: AnimatedBonePosesProvider, useStore: useBoneTransport } =
   createPushStoreContext<BoneTransport>('AnimatedBonePosesContext');
 
-/** A skeleton path receives only bone samples. Relay target keys use their own namespace. */
+/** Skeletons and retargeted riders receive bone samples at their live paths. Relay keys have a prefix. */
 export const useAnimatedBonePoses = (): AnimatedBonePoseRegistry =>
   useBoneTransport() as AnimatedBonePoseRegistry;
 

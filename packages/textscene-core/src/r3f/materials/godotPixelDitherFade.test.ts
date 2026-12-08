@@ -19,15 +19,18 @@ describe('pixelDitherFade', () => {
     expect([uniforms.godotFadeMin!.value, uniforms.godotFadeMax!.value]).toEqual([0.2, 0.6]);
   });
 
-  it('measures the distance from the camera to the vertex, in the vertex shader', () => {
-    expect(compile(0.2, 0.6).vertexShader).toMatch(
-      /project_vertex>\s*vGodotFadeDistance = length\( mvPosition\.xyz \)/
+  it('measures the distance from the camera to each fragment', () => {
+    const { vertexShader, fragmentShader } = compile(0.2, 0.6);
+    expect(vertexShader).toContain('varying vec3 vGodotFadePosition;');
+    expect(vertexShader).toMatch(/project_vertex>\s*vGodotFadePosition = mvPosition\.xyz;/);
+    expect(fragmentShader).toContain('varying vec3 vGodotFadePosition;');
+    expect(fragmentShader).toContain(
+      'smoothstep( godotFadeMin, godotFadeMax, length( vGodotFadePosition ) )'
     );
   });
 
   it('discards a fragment below the interleaved gradient noise of its pixel, or below 0.001', () => {
     const { fragmentShader } = compile(0.2, 0.6);
-    expect(fragmentShader).toContain('smoothstep( godotFadeMin, godotFadeMax, vGodotFadeDistance )');
     expect(fragmentShader).toContain('fade < 0.001 || fade < godotQuickHash( gl_FragCoord.xy )');
     expect(fragmentShader).toContain('discard');
   });

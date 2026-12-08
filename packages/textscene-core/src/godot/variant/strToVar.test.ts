@@ -31,8 +31,8 @@ describe('strToVar', () => {
     );
   });
 
-  it('stores an infinity or a NaN in an integer component as 0, as the int64 cast does on x86', () => {
-    expect(roundTrip('Vector2i(inf, nan)')).toBe('Vector2i(0, 0)');
+  it('narrows non-finite values at the constructor component width on x86', () => {
+    expect(roundTrip('Vector2i(inf, nan)')).toBe('Vector2i(-2147483648, -2147483648)');
     expect(roundTrip('PackedByteArray(inf)')).toBe('PackedByteArray(0)');
   });
 
@@ -40,6 +40,17 @@ describe('strToVar', () => {
     expect(roundTrip('"tab\\there \\"q\\" é"')).toBe('"tab\there \\"q\\" é"');
     expect(roundTrip('&"name"')).toBe('&"name"');
     expect(roundTrip('NodePath("a/b:c")')).toBe('NodePath("a/b:c")');
+  });
+
+  it.each([
+    ['a::b', ''],
+    [':', ''],
+    ['a//b///:c:', 'a/b:c'],
+    ['//:property', '/:property'],
+    [':property:sub', ':property:sub'],
+    ['./a/../b', './a/../b'],
+  ])('stores the names and subnames of NodePath("%s")', (path, stored) => {
+    expect(strToVar(`NodePath("${path}")`)).toEqual({ type: T.NODE_PATH, value: stored });
   });
 
   it('keeps a character past U+FFFF whole in a string with an escape', () => {

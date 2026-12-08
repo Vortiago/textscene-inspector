@@ -6,7 +6,7 @@
 import { useCallback } from 'react';
 import type { AnimationAction } from 'three';
 import { useAnnounceMixerPose } from '../contexts/AnimatedValueContext';
-import { drivenUuids } from './drivenUuids';
+import { mixerOutputs } from './mixerOutputs';
 
 /** Answers `writePose(actions, move)`: `move` updates, seeks or restores what `actions` drive. */
 export function useWriteMixerPose(): (
@@ -16,8 +16,10 @@ export function useWriteMixerPose(): (
   const announceMixerPose = useAnnounceMixerPose();
   return useCallback(
     (actions, move) => {
-      move();
-      announceMixerPose(drivenUuids(actions));
+      const outputs = mixerOutputs(actions);
+      if (outputs.declared) outputs.declared(move);
+      else move();
+      announceMixerPose(outputs.uuids);
     },
     [announceMixerPose]
   );

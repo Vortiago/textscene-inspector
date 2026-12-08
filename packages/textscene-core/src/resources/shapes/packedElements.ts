@@ -1,7 +1,6 @@
 import type { Rgba } from '../../godot/math/math.js';
 import type { Vector2, Vector3 } from '../../godot/math/vector.js';
 
-// Apart from `packedArray.ts`: only the lazy particle simulations read elements, off the first paint.
 /** The floats of one element of each array. */
 const VECTOR2_FLOATS = 2;
 const VECTOR3_FLOATS = 3;
@@ -27,6 +26,14 @@ export function vector3Count(flat: Float32Array): number {
 export function vector3At(flat: Float32Array, index: number): Vector3 {
   const at = index * VECTOR3_FLOATS;
   return { x: flat[at]!, y: flat[at + 1]!, z: flat[at + 2]! };
+}
+
+/** @canonical Write an element of a flat PackedVector3Array */
+export function setVector3At(array: Float32Array, index: number, v: Vector3): void {
+  const offset = index * VECTOR3_FLOATS;
+  array[offset] = v.x;
+  array[offset + 1] = v.y;
+  array[offset + 2] = v.z;
 }
 
 /** @canonical Element count of a flat PackedColorArray */
