@@ -76,7 +76,7 @@ const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
 `,
 };
 
-/** The light list and count from Params, not the per-pixel varying: ANGLE clamps a dynamic index (ADR-0110). */
+/** The light list and count from Params, not the per-pixel varying: a per-pixel index gathers (ADR-0110). */
 const LIGHTS_FROM_PARAMS: readonly TemplateEdit[] = [
   {
     godot: '#define read_draw_data_lights varying_C\n',
