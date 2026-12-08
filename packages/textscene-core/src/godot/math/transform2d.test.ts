@@ -28,6 +28,7 @@ import {
   transform2DIsConformal,
   transform2DSetScale,
   transform2DXform,
+  transform2DXformInto,
   type Transform2DColumns,
 } from './transform2d.js';
 import { storedReal, storedReal as f, storedTransform2D } from './real.js';
@@ -454,6 +455,15 @@ describe('transform2DBasisXformInto', () => {
 
     transform2DBasisXformInto(v, { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 }, v);
     expect(v).toEqual({ x: 2.5, y: 1.5 });
+  });
+});
+
+describe('transform2DXformInto', () => {
+  it('reads the point before it writes, so the out point may be the input (edge case)', () => {
+    const v = { x: 1.5, y: -2.5 };
+
+    transform2DXformInto(v, { a: 0, b: 1, c: -1, d: 0, tx: 5, ty: -6 }, v);
+    expect(v).toEqual({ x: 7.5, y: -4.5 });
   });
 });
 

@@ -28,10 +28,9 @@ import { sameElements } from '../../utils/sameElements.js';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
-  readonly geometry: THREE.BufferGeometry;
   /** `aabb_cache`, in Godot's local frame. */
   readonly local: Rect2;
-  /** The caster's occluder, rewritten by each render that draws it. */
+  /** The caster's occluder and its quads, rewritten by each render that draws it. */
   readonly occluder: MutableOccluder;
   /** The last render that listed the caster: a caster unlisted since is gone. */
   listedAt: number;
@@ -66,7 +65,7 @@ export class TemplateShadows {
   private readonly held = new Map<Float32Array, HeldOccluder>();
   /** Counts the renders `listOccluders` runs, which stamp the casters they list. */
   private renders = 0;
-  /** Refilled by `listOccluders` each render; the render reads it before the next refill. */
+  /** Refilled by `listOccluders` each render. The render reads it before the next refill. */
   private readonly occluders: FrameOccluder[] = [];
 
   /** Adds a lit template draw that reads the pass, with the atlas parts it loaded. */
@@ -160,7 +159,7 @@ export class TemplateShadows {
     this.atlas = null;
     this.drawnKey = null;
     this.rows.clear();
-    for (const { geometry } of this.held.values()) geometry.dispose();
+    for (const { occluder } of this.held.values()) occluder.geometry.dispose();
     this.held.clear();
   }
 
@@ -175,15 +174,18 @@ export class TemplateShadows {
     let listed = 0;
     for (let index = 0; index < casters.length; index++) {
       const caster = casters[index]!;
+      const isVisible = visibleInTree(caster.object);
       let kept = held.get(caster.edges);
-      if (!kept) held.set(caster.edges, (kept = newHeldOccluder(caster.edges, kit)));
+      // A hidden caster keeps the quads it has, and builds none until it shows.
+      if (!kept && isVisible) held.set(caster.edges, (kept = newHeldOccluder(caster.edges, kit)));
+      if (!kept) continue;
       kept.listedAt = render;
-      if (visibleInTree(caster.object)) occluders[listed++] = frameOccluder(kept, caster, view);
+      if (isVisible) occluders[listed++] = frameOccluder(kept, caster, view);
     }
     occluders.length = listed;
     held.forEach((kept, edges) => {
       if (kept.listedAt === render) return;
-      kept.geometry.dispose();
+      kept.occluder.geometry.dispose();
       held.delete(edges);
     });
     return occluders;
@@ -337,11 +339,13 @@ function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']
   return { color: term.shadow.color, smooth: term.shadow.filterSmooth };
 }
 
-/** Each visible caster's occluder in viewport pixels (`renderer_viewport.cpp:528-548`). */
 /** Scratch of `frameOccluder`: one corner of the local bounds, read before the next. */
 const localCorner: Vector2 = { x: 0, y: 0 };
 
-/** `caster`'s occluder on `view`, written into the one its quads keep. */
+/**
+ * `caster`'s occluder in viewport pixels (`renderer_viewport.cpp:528-548`), written into the one
+ * its quads keep.
+ */
 function frameOccluder(kept: HeldOccluder, caster: ShadowCaster, view: TargetView): FrameOccluder {
   const { occluder, local } = kept;
   caster.object.updateWorldMatrix(true, false);
@@ -365,9 +369,8 @@ function boundsCorner(occluder: MutableOccluder, corner: number, x: number, y: n
 /** The quads and Godot-local bounds of a caster's `edges`. */
 function newHeldOccluder(edges: Float32Array, kit: ShadowAtlasKit): HeldOccluder {
   const local = pointBounds(edges) ?? { x: 0, y: 0, w: 0, h: 0 };
-  const geometry = kit.occluderGeometry(edges);
   const occluder: MutableOccluder = {
-    geometry,
+    geometry: kit.occluderGeometry(edges),
     cullMode: 0,
     onScreen: mutableTransform2D(),
     lightMask: 0,
@@ -378,5 +381,5 @@ function newHeldOccluder(edges: Float32Array, kit: ShadowAtlasKit): HeldOccluder
       { x: 0, y: 0 },
     ],
   };
-  return { geometry, local, occluder, listedAt: 0 };
+  return { local, occluder, listedAt: 0 };
 }

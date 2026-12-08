@@ -57,9 +57,15 @@ describe('rect2Merge', () => {
 });
 
 describe('rect2MergeInto', () => {
-  it('writes the merge into one of its own inputs', () => {
+  it('writes the merge into its first input', () => {
     const into = { ...SQUARE };
     expect(rect2MergeInto(into, into, { x: 20, y: -5, w: 5, h: 5 })).toBe(into);
+    expect(into).toEqual({ x: 0, y: -5, w: 25, h: 15 });
+  });
+
+  it('writes the merge into its second input', () => {
+    const into = { x: 20, y: -5, w: 5, h: 5 };
+    expect(rect2MergeInto(into, SQUARE, into)).toBe(into);
     expect(into).toEqual({ x: 0, y: -5, w: 25, h: 15 });
   });
 });
