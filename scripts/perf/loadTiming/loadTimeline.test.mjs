@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { eventLine, isPrinted, LoadTimeline } from './loadTimeline.mjs';
 
-const NAVIGATE = { at: 20, kind: 'navigate', search: '?fixture=lit.tscn' };
+const NAVIGATE = { at: 20, kind: 'navigate', label: '?fixture=lit.tscn' };
 const CANVAS = { at: 480, kind: 'canvas' };
 const LIT_DRAW = { at: 3000, kind: 'first-draw', ms: 650, shaderLengths: [49225, 195746] };
 const SKY_DRAW = { at: 700, kind: 'first-draw', ms: 16, shaderLengths: [1982, 10384] };
@@ -46,7 +46,7 @@ describe('LoadTimeline', () => {
     const timeline = new LoadTimeline();
     timeline.add(NAVIGATE);
     timeline.add(CANVAS);
-    const ended = timeline.add({ ...NAVIGATE, search: '?fixture=next.tscn' });
+    const ended = timeline.add({ ...NAVIGATE, label: '?fixture=next.tscn' });
     expect(ended).toMatch(/^\?fixture=lit\.tscn: canvas inserted at 480 ms/);
   });
 
@@ -54,7 +54,7 @@ describe('LoadTimeline', () => {
     const timeline = new LoadTimeline();
     timeline.add(NAVIGATE);
     timeline.add(CANVAS);
-    timeline.add({ ...NAVIGATE, search: '?fixture=next.tscn' });
+    timeline.add({ ...NAVIGATE, label: '?fixture=next.tscn' });
     expect(timeline.summary()).toMatch(/^\?fixture=next\.tscn: canvas inserted at no time, 0 programs/);
   });
 

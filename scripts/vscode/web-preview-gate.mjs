@@ -10,6 +10,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { open } from '@vscode/test-web';
+import { recordLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { launchSwiftShaderBrowser } from '../showcase/browser.mjs';
 import { preserveWebglDrawingBuffer, stabilizeCanvas, writeCanvasPng } from './canvasReadback.mjs';
 import { installFolderPicker, readFolderFiles } from './webFolder.mjs';
@@ -119,6 +120,7 @@ async function main() {
       name: path.basename(PROJECT_DIR),
       files: readFolderFiles(PROJECT_DIR),
     });
+    await recordLoadTimingWhenOn(context, process.env);
     const page = await context.newPage();
     const consoleErrors = collectConsoleErrors(page);
     // A step that times out is a failure too, so it still leaves the screenshot below.

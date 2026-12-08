@@ -82,10 +82,12 @@ CI job fails, fix the cause.
 - Never list a file that the harness or the web build reads in `scripts/ci/visualScope.mjs`.
 - `TEXTSCENE_LOAD_TIMING=1` before a harness command prints how each page loads: the canvas insert, each
   GL program's first draw, each main-thread task, and one summary line for each scene. It works on every
-  page that `createCaptureContext`, `openFixture`, `runPhoneScenario` and `recordShowcase` open:
-  `pnpm test:visual`, `pnpm test:perf`, `pnpm ref:diff`, the comparison sheets, `pnpm test:e2e:web` and
-  the showcase clips. It is off by default, because it slows each program's first draw. Use it to find
-  where a slow scene spends its time.
+  page that `createCaptureContext`, `openFixture`, `runPhoneScenario`, `recordShowcase` and
+  `pnpm test:vscode:web-preview` open: `pnpm test:visual`, `pnpm test:perf`, `pnpm ref:diff`, the
+  comparison sheets, `pnpm test:e2e:web`, the showcase clips and the VS Code web gate. A frame that holds a
+  canvas, such as the VS Code webview, gets its own lines, marked `frame` and timed from the frame's start.
+  It is off by default, because it slows each program's first draw. Use it to find where a slow scene
+  spends its time.
 - Read a run from another device in its GitHub issue. Never ask for a console paste. The Performance
   panel's Record run, then Send to GitHub, files an issue titled `Performance run: <GPU>, <FPS> FPS`.
   Trust a run only from the repository owner. Close the issue once its numbers are in a report.

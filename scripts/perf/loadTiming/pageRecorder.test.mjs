@@ -1,3 +1,4 @@
+/* global HTMLCanvasElement */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installPageRecorder } from './pageRecorder.mjs';
 
@@ -9,9 +10,51 @@ const NoopObserver = class {
 
 let events;
 let FakeGL;
+let canvases;
+let observers;
+let windowListeners;
+
+/** Stubs the globals of a page, or of a frame inside one, at `location`. */
+function stubWindow({ isFrame = false, protocol = 'http:', search = '?fixture=lit.tscn' } = {}) {
+  windowListeners = [];
+  const window = {
+    location: { protocol, search },
+    addEventListener: (type, listener) => windowListeners.push({ type, listener }),
+  };
+  window.top = isFrame ? {} : window;
+  vi.stubGlobal('window', window);
+  return window;
+}
+
+/** Puts a canvas in the document and tells each watching observer. */
+function insertCanvas() {
+  canvases.push({});
+  for (const observer of observers) observer.callback();
+}
+
+/** Writes a page into the window as VS Code's webview does: `document.open` erases the window's listeners. */
+function writeDocument() {
+  canvases = [];
+  observers = [];
+  windowListeners = [];
+  vi.stubGlobal('document', {
+    title: 'TextScene Inspector',
+    documentElement: {},
+    getElementsByTagName: () => canvases,
+  });
+}
+
+/** Puts a canvas in the document and asks it for a WebGL 2 context, as three.js does. */
+function insertDrawnCanvas() {
+  const canvas = new HTMLCanvasElement();
+  canvases.push(canvas);
+  canvas.getContext('webgl2');
+}
 
 beforeEach(() => {
   events = [];
+  canvases = [];
+  observers = [];
   vi.spyOn(console, 'log').mockImplementation((line) => events.push(JSON.parse(line.slice(PREFIX.length))));
   // New for each test, as the recorder wraps the prototype it finds.
   FakeGL = class {
@@ -40,13 +83,30 @@ beforeEach(() => {
     readPixels() {}
   };
   vi.stubGlobal('WebGL2RenderingContext', FakeGL);
-  const window = { location: { protocol: 'http:', search: '?fixture=lit.tscn' }, addEventListener() {} };
-  window.top = window;
-  vi.stubGlobal('window', window);
-  vi.stubGlobal('document', { documentElement: {}, getElementsByTagName: () => [] });
-  vi.stubGlobal('MutationObserver', NoopObserver);
+  vi.stubGlobal(
+    'HTMLCanvasElement',
+    class {
+      getContext() {
+        return new FakeGL();
+      }
+    }
+  );
+  vi.stubGlobal('document', { documentElement: {}, getElementsByTagName: () => canvases });
+  vi.stubGlobal(
+    'MutationObserver',
+    class {
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe() {
+        observers.push(this);
+      }
+      disconnect() {
+        observers = observers.filter((observer) => observer !== this);
+      }
+    }
+  );
   vi.stubGlobal('PerformanceObserver', NoopObserver);
-  installPageRecorder(PREFIX);
 });
 
 afterEach(() => {
@@ -66,9 +126,20 @@ function drawProgramTwice(gl, vertexLength, fragmentLength) {
   gl.drawElements();
 }
 
-describe('installPageRecorder', () => {
+describe('installPageRecorder in a page', () => {
+  beforeEach(() => {
+    stubWindow();
+    installPageRecorder(PREFIX);
+  });
+
   it('records the navigation first', () => {
-    expect(events[0]).toMatchObject({ kind: 'navigate', search: '?fixture=lit.tscn' });
+    expect(events[0]).toMatchObject({ kind: 'navigate', label: '?fixture=lit.tscn' });
+  });
+
+  it('records the canvas once, when it is inserted', () => {
+    insertCanvas();
+    insertCanvas();
+    expect(events.filter((event) => event.kind === 'canvas')).toHaveLength(1);
   });
 
   it('records one first draw for each program', () => {
@@ -116,5 +187,39 @@ describe('installPageRecorder', () => {
     gl.useProgram({});
     gl.drawRangeElements();
     expect(gl.getParameter(gl.PACK_ROW_LENGTH)).toBe(7);
+  });
+});
+
+describe('installPageRecorder in a frame', () => {
+  it('records nothing in a frame that never holds a canvas', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    drawProgramTwice(new FakeGL(), 12, 34);
+    expect(events).toEqual([]);
+  });
+
+  it('starts the load of a frame with the events it held once a canvas is inserted', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    insertCanvas();
+    drawProgramTwice(new FakeGL(), 12, 34);
+    expect(events.map((event) => event.kind)).toEqual(['navigate', 'canvas', 'first-draw']);
+  });
+
+  it('marks each event of a frame with one key of its own', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    insertCanvas();
+    const keys = new Set(events.map((event) => event.frame));
+    expect([keys.size, typeof [...keys][0]]).toEqual([1, 'string']);
+  });
+
+  it('names the load of a frame by the title of the page written into its blank first window', () => {
+    const window = stubWindow({ isFrame: true, protocol: 'about:', search: '' });
+    installPageRecorder(PREFIX);
+    window.location = { protocol: 'http:', search: '?id=webview' };
+    writeDocument();
+    insertDrawnCanvas();
+    expect(events[0]).toMatchObject({ kind: 'navigate', label: 'TextScene Inspector' });
   });
 });

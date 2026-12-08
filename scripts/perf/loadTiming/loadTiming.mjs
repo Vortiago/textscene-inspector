@@ -7,21 +7,27 @@ export async function recordLoadTimingWhenOn(context, env, print = console.log) 
   await context.addInitScript(installPageRecorder, LOAD_TIMING_PREFIX);
   const log = (text) => print(`[load-timing] ${text}`);
   context.on('page', (page) => {
-    const timeline = new LoadTimeline();
-    const logSummary = (summary) => summary && log(summary);
+    const timelines = new Map();
+    const logSummary = (summary, frame) => summary && log(`${frameMark(frame)}${summary}`);
     page.on('console', (message) => {
       const text = message.text();
       if (!text.startsWith(LOAD_TIMING_PREFIX)) return;
       try {
         const event = JSON.parse(text.slice(LOAD_TIMING_PREFIX.length));
         const line = eventLine(event);
-        logSummary(timeline.add(event));
-        if (isPrinted(event)) log(line);
+        if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
+        logSummary(timelines.get(event.frame).add(event), event.frame);
+        if (isPrinted(event)) log(`${frameMark(event.frame)}${line}`);
       } catch (error) {
         // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
         log(`unread line ${JSON.stringify(text)}: ${error.message}`);
       }
     });
-    page.on('close', () => logSummary(timeline.summary()));
+    page.on('close', () => timelines.forEach((timeline, frame) => logSummary(timeline.summary(), frame)));
   });
+}
+
+/** The mark of a frame's line, whose times count from the frame's own start. */
+function frameMark(frame) {
+  return frame === undefined ? '' : 'frame ';
 }
