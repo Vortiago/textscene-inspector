@@ -53,13 +53,19 @@ describe('transpileCanvasItem', () => {
     expect(generatedMaterialProgram(draw.material).fragment).toMatch(/varying_C\b(?!;)/);
   });
 
-  it.each([false, true])(
-    "reads no uniform of three's per-object group, lit %s: Godot binds nothing per draw past its push constant",
-    (useLighting) => {
-      const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+  it.each(
+    (['quad', 'attributes', 'attributes_points'] as const).flatMap((variant) => [
+      [variant, false],
+      [variant, true],
+    ])
+  )(
+    "reads no uniform of three's per-object group in the %s variant, lit %s: Godot binds nothing per draw past its push constant",
+    (variant, useLighting) => {
+      const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw(variant);
       specialiseCanvasDraw(draw, { useLighting });
 
-      expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/uniform object\b/);
+      const { vertex, fragment } = generatedMaterialProgram(draw.material);
+      expect(vertex + fragment).not.toMatch(/uniform object\b/);
     }
   );
 

@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { bitAnd, notEqual } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
 import { tsl, unsignedNode } from '../language/compositeParts.js';
+import { readFlipFrom } from '../language/readAsStored.js';
 import type { TemplateUniforms } from '../template/templateUniforms.js';
 
 /** Godot's unused `Params.pad0` (canvas_uniforms_inc.glsl:55), so no draw binds a uniform for a flip. */
@@ -19,7 +20,9 @@ const isStoredBottomUp = (texture: THREE.Texture) =>
 
 /** The flip word of `bound`: the colour, normal, specular and light atlas textures, in that order. */
 export function flipWordOf(bound: readonly THREE.Texture[]): number {
-  return bound.reduce((word, texture, index) => (isStoredBottomUp(texture) ? word | (1 << index) : word), 0);
+  let word = 0;
+  for (let index = 0; index < bound.length; index++) if (isStoredBottomUp(bound[index]!)) word |= 1 << index;
+  return word;
 }
 
 /** Each template texture a batch binds reads its flip from the draw's words. */
@@ -27,11 +30,9 @@ export function readFlipsFromParams(
   textures: ReadonlyMap<string, TextureNode>,
   uniforms: TemplateUniforms
 ): void {
+  const word = uniforms.uniformOf(FLIP_WORD, 'uint');
   FLIPPED_TEXTURES.forEach((name, index) => {
     const node = textures.get(name);
-    if (!node) return;
-    const word = uniforms.uniformOf(FLIP_WORD, 'uint');
-    const flip = tsl(notEqual)(tsl(bitAnd)(word, unsignedNode(1 << index)), unsignedNode(0));
-    (node as unknown as { _flipYUniform: unknown })._flipYUniform = flip;
+    if (node) readFlipFrom(node, tsl(notEqual)(tsl(bitAnd)(word, unsignedNode(1 << index)), unsignedNode(0)));
   });
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { FrameRows } from './frameRows.js';
 import { RowBlock } from './rowBlock.js';
-import { ROW_TEXELS, RowStore, TEXEL_WORDS, type RowRegion } from './rowStore.js';
+import { FrameRowStore, ROW_TEXELS, RowStore, TEXEL_WORDS, type RowRegion } from './rowStore.js';
 
 const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
 
@@ -9,10 +9,11 @@ const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
 const wordsOf = (rows: FrameRows) => (rows.texture.image as { data: Uint32Array }).data;
 
 /** A block with no member, which only reads the rows of a frame. */
-const emptyBlock = (store?: RowStore) => new RowBlock([], 'std430', () => undefined, store);
+const emptyBlock = (store: RowStore = new FrameRowStore()) =>
+  new RowBlock([], 'std430', () => undefined, store);
 
 /** The first row `block` reads, once a read has placed it. */
-const firstRowOf = (block: RowBlock) => (block['placed'] as RowRegion).firstRow.value;
+const firstRowOf = (block: RowBlock) => (block['placed'] as RowRegion).firstRow;
 
 describe('FrameRows.write', () => {
   it('writes the first buffer from the first texel', () => {
@@ -105,7 +106,7 @@ describe('FrameRows.show', () => {
 
   it('keeps the rows of blocks that share a store when a later block takes its place', () => {
     const rows = new FrameRows(['first', 'second', 'third']);
-    const store = new RowStore();
+    const store = new FrameRowStore();
     const blocks = [emptyBlock(store), emptyBlock(store), emptyBlock(store)];
     rows.write('first', new Uint32Array(ROW_WORDS + 1));
 

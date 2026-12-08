@@ -1,5 +1,5 @@
 import { bool } from 'three/tsl';
-import type { TextureNode } from 'three/webgpu';
+import type { Node, TextureNode } from 'three/webgpu';
 
 /**
  * @canonical read a render target's rows unflipped
@@ -7,5 +7,10 @@ import type { TextureNode } from 'three/webgpu';
  * uniform: SwiftShader takes minutes on a shader that branches on a uniform flip at each of many reads.
  */
 export function readAsStored(texture: TextureNode): void {
-  (texture as unknown as { _flipYUniform: unknown })._flipYUniform = bool(false);
+  readFlipFrom(texture, bool(false));
+}
+
+/** Reads `texture` flipped where `flip` holds, in place of three's per-object flip uniform. */
+export function readFlipFrom(texture: TextureNode, flip: Node): void {
+  (texture as unknown as { _flipYUniform: Node })._flipYUniform = flip;
 }
