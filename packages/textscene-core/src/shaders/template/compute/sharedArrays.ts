@@ -45,7 +45,7 @@ export function sharedArraysOf(stage: TemplateStageNode): SharedArray[] {
   });
 }
 
-/** The sampler globals a stage reads its shared arrays from after their fill, a layer per write in `layered`. */
+/** The samplers a stage reads its shared arrays from after their fill, a layer per write in `layered`. */
 export function sharedTextureGlobals(
   arrays: readonly SharedArray[],
   position: SourcePosition,
@@ -176,7 +176,7 @@ function texelOf(array: SharedArray, index: Expression, position: SourcePosition
   return entryAt(array, constructed('ivec2', [column, scalar('int', 0, position)], position));
 }
 
-/** The entry of `array` its texture holds at `texel`, as the array's element type: an `ivec3` reads a layer. */
+/** The entry of `array` its texture holds at `texel`, as its element type: an `ivec3` reads a layer. */
 export function entryAt(array: SharedArray, texel: Expression): Expression {
   const position = texel.position;
   const sampler = texel.type === 'ivec3' ? 'sampler2DArray' : 'sampler2D';
