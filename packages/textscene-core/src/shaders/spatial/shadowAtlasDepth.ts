@@ -7,7 +7,10 @@ import type { Float, Vec2 } from '../tslTypes.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 import { vogelDisk } from '../../godot/rendering/lights/softShadowKernel.js';
 
-/** The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes. */
+/**
+ * The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes.
+ * @canonical The soft shadow kernel of a directional or positional shadow
+ */
 export const softShadowKernelOf = (count: number): THREE.Vector4[] =>
   vogelDisk(count).map(([x, y]) => new THREE.Vector4(x, y, 0, 0));
 

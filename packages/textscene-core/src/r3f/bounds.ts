@@ -148,14 +148,20 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
     return;
   }
   if (isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
+  if (drawnWorldBox(object, _box)) target.union(_box);
+}
+
+/**
+ * Writes the world box round all `object` draws, placed as Godot places it, to `target`.
+ * @canonical The world box round all a draw shows
+ */
+export function drawnWorldBox(object: THREE.Object3D, target: THREE.Box3): THREE.Box3 | null {
   const box = drawnLocalBox(object);
-  if (!box) return;
-  _box.copy(box).applyMatrix4(godotMatrixWorld(object, _matrix));
-  target.union(_box);
+  return box ? target.copy(box).applyMatrix4(godotMatrixWorld(object, _matrix)) : null;
 }
 
 /** The box in `object`'s space round all it draws, or nothing without geometry or a known box. */
-export function drawnLocalBox(object: THREE.Object3D): THREE.Box3 | null {
+function drawnLocalBox(object: THREE.Object3D): THREE.Box3 | null {
   const bearing = object as BoundsBearing;
   const geometry = bearing.geometry;
   if (!geometry) return null;

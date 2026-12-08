@@ -48,7 +48,7 @@ import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
 import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import { visualLayersOf } from '../visualLayers.js';
-import { drawnLocalBox } from '../bounds.js';
+import { drawnWorldBox } from '../bounds.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
 import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
@@ -238,8 +238,7 @@ const EVERYWHERE = new THREE.Box3(
 /** The lights the instance `object` pairs with, by the world box of all it draws and its render layers. */
 function pairedLightsOfObject(lights: readonly PositionalLight[], object: THREE.Object3D): PairedLights {
   if (!(object as Partial<THREE.Mesh>).geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
-  const box = drawnLocalBox(object);
-  const drawn = box ? worldBox.copy(box).applyMatrix4(object.matrixWorld) : EVERYWHERE;
+  const drawn = drawnWorldBox(object, worldBox) ?? EVERYWHERE;
   return pairedLightsOf(lights, drawn, visualLayersOf(object));
 }
 

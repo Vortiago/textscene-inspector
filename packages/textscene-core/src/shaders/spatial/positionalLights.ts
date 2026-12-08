@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
-import { ClusterElement } from '../../godot/rendering/clusterElement.js';
+import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
 import type { PairedLights } from './packedSpecialisation.js';
 
@@ -185,9 +185,6 @@ function spotPenumbra(light: PositionalLight, slotWidth: number): number {
   return ((light.size * 0.5) / Math.max(0.001, light.range) / slope) * slotWidth;
 }
 
-/** `WIDE_SPOT_ANGLE_THRESHOLD_DEG` (`cluster_builder_rd.h:142`): a wider cone marks its sphere. */
-const WIDE_SPOT_ANGLE = 60;
-
 /** `add_light`'s sphere or cone, and the box around it (`cluster_builder_rd.h:245-343`). */
 function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): ClusterBox {
   const position = new THREE.Vector3();
@@ -195,7 +192,7 @@ function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): Cl
   const scale = new THREE.Vector3();
   light.transform.decompose(position, rotation, scale);
   const radius = Math.max(0.001, light.range) * ((scale.x + scale.y + scale.z) / 3);
-  if (!light.isSpot || light.spotAngle > WIDE_SPOT_ANGLE) {
+  if (!light.isSpot || light.spotAngle > WIDE_SPOT_ANGLE_THRESHOLD_DEG) {
     cameraWorld.decompose(new THREE.Vector3(), rotation, scale);
     return {
       type: light.isSpot ? ClusterElement.SPOT_LIGHT : ClusterElement.OMNI_LIGHT,

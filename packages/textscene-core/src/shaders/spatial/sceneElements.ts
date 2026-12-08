@@ -75,6 +75,16 @@ function sameWords(a: Uint32Array, b: Uint32Array): boolean {
   return true;
 }
 
+/** A light's box scales with its node, which its row does not hold. */
+function sameBoxes(a: readonly ClusterBox[], b: readonly ClusterBox[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) {
+    const [boxA, boxB] = [a[index]!, b[index]!];
+    if (!boxA.transform.equals(boxB.transform) || !boxA.halfSize.equals(boxB.halfSize)) return false;
+  }
+  return true;
+}
+
 /** The cluster and the rows of the elements one render shows. */
 class ElementFrame {
   readonly rows = new FrameRows(FRAME_BUFFERS);
@@ -129,15 +139,16 @@ class ElementFrame {
     this.rows.write('lightmaps', words);
   }
 
-  /** Only new words upload the texture, as each render shows a new list. True when any did. */
+  /** Only new words upload the texture, as each render shows a new list. True when a word or box changed. */
   private writeLights({ positionalLights, camera }: SpatialFrame): boolean {
     const { omni, spot, boxes } = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld);
+    const isBoxesChanged = !sameBoxes(boxes, this.lightBoxes);
     this.lightBoxes = boxes;
     const isOmniChanged = !sameWords(omni, this.omniWords);
     const isSpotChanged = !sameWords(spot, this.spotWords);
     if (isOmniChanged) this.rows.write('omni_lights', (this.omniWords = omni));
     if (isSpotChanged) this.rows.write('spot_lights', (this.spotWords = spot));
-    return isOmniChanged || isSpotChanged;
+    return isOmniChanged || isSpotChanged || isBoxesChanged;
   }
 
   /** The cluster and the rows of the probes and decals it indexes beside the lights. */
@@ -248,5 +259,5 @@ function bindDecalAtlases(
   const srgb = textures.get('decal_atlas_srgb');
   if (srgb) srgb.value = decals?.atlas ?? NO_DECAL_ATLAS();
   const projector = textures.get('light_projector_atlas');
-  if (projector) projector.value = lightProjectorAtlas ?? NO_DECAL_ATLAS();
+  if (projector) projector.value = lightProjectorAtlas ?? decals?.atlas ?? NO_DECAL_ATLAS();
 }

@@ -233,7 +233,7 @@ export function ViewportPassOrchestrator(): null {
   useEffect(() => clock.prune((id) => passes.has(id)), [clock, passes]);
 
   useFrame(({ gl }) => {
-    updateTextureAtlases(gl);
+    updateTextureAtlases(gl.capabilities.maxTextureSize);
     const frame = clock.begin(isLoaded);
     if (order.length === 0) return;
     withFrameStep(gl, 'SubViewports', () => {

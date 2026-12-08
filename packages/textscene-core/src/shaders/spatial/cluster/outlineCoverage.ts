@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { ClusterShape, TileCoverage, TiledView } from './tileColumns.js';
+import { CLUSTER_CONE_SIDES } from '../../../godot/rendering/clusterElement.js';
 
-/** Godot's cone mesh overfits its cone (`cluster_builder_rd.cpp:234-256`), and so do these rim points. */
-const RIM_POINTS = 16;
-const RIM_OVERFIT = 1 / Math.cos(Math.PI / RIM_POINTS);
+/** The rim points overfit the cone as Godot's cone mesh does. */
+const RIM_OVERFIT = 1 / Math.cos(Math.PI / CLUSTER_CONE_SIDES);
 
 const point = new THREE.Vector3();
 
@@ -48,8 +48,8 @@ function volumePoints(shape: Exclude<ClusterShape, 'sphere'>, toView: THREE.Matr
   const rim = half.x * RIM_OVERFIT;
   return [
     new THREE.Vector3(0, 0, half.z).applyMatrix4(toView),
-    ...Array.from({ length: RIM_POINTS }, (_, index) => {
-      const angle = (index / RIM_POINTS) * Math.PI * 2;
+    ...Array.from({ length: CLUSTER_CONE_SIDES }, (_, index) => {
+      const angle = (index / CLUSTER_CONE_SIDES) * Math.PI * 2;
       return new THREE.Vector3(Math.cos(angle) * rim, Math.sin(angle) * rim, -half.z).applyMatrix4(toView);
     }),
   ];

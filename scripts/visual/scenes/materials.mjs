@@ -170,7 +170,7 @@ export const MATERIAL_SCENES = [
   { name: 'material-spatial-shader-reflection-probe', file: 'unit-spatial-shader-reflection-probe.tscn' },
   // The variables: a Decal's maps, modulate, energy and albedo mix on a floor.
   { name: 'material-spatial-shader-decal', file: 'unit-spatial-shader-decal.tscn' },
-  // The variables: a shadowed omni light with a size, a shadowed spot light with a projector, a plain omni light.
+  // The variables: a shadowed omni light with a size, a shadowed spot light with a projector, a plain omni.
   { name: 'material-spatial-shader-omni-spot', file: 'unit-spatial-shader-omni-spot.tscn' },
   // The variables: a baked lightmap, and three gi_mode Dynamic spheres its capture probes light.
   { name: 'material-spatial-shader-lightmap-capture', file: 'unit-spatial-shader-lightmap-capture.tscn' },

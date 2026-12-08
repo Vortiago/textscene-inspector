@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DecalSource } from './decalOrder.js';
+import type { PositionalLight } from './positionalLights.js';
 import type { ShownDecals } from './decals.js';
 import type { SpatialFrame } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
@@ -61,6 +62,24 @@ function decalAt(z: number): DecalSource {
 
 function decalsAt(...depths: number[]): ShownDecals {
   return { sources: depths.map(decalAt), atlas: new THREE.Texture(), linearAtlas: new THREE.Texture() };
+}
+
+function omniScaledBy(scale: number): PositionalLight {
+  return {
+    isSpot: false,
+    transform: new THREE.Matrix4().makeTranslation(0, 0, -8).scale(new THREE.Vector3(scale, scale, scale)),
+    energy: 1,
+    color: new THREE.Color(1, 1, 1),
+    range: 5,
+    attenuation: 1,
+    spotAngle: 45,
+    spotAttenuation: 1,
+    size: 0,
+    specular: 0.5,
+    cullMask: 0xfffff,
+    bakeMode: 0,
+    volumetricFogEnergy: 1,
+  };
 }
 
 /** The module under test and the cluster builds it ran, each from a module of its own. */
@@ -148,5 +167,26 @@ describe('bindSceneElements', () => {
     bind(frameOf());
 
     expect(clustersBuilt() - before).toBe(1);
+  });
+
+  it('rebuilds the cluster when only a light node scale changes, which its row does not hold', async () => {
+    const { bind, clustersBuilt } = await freshElements();
+    bind(frameOf({ positionalLights: [omniScaledBy(0.5)] }));
+    const before = clustersBuilt();
+
+    bind(frameOf({ positionalLights: [omniScaledBy(1)] }));
+
+    expect(clustersBuilt() - before).toBe(1);
+  });
+
+  it('binds the decal atlas as the projector atlas when no projector view is given', async () => {
+    const { bindSceneElements } = await import('./sceneElements.js');
+    const projector = { value: new THREE.Texture() };
+    const spatial = { ...BARE_SPATIAL, textures: new Map([['light_projector_atlas', projector]]) };
+    const decals = decalsAt(-8);
+
+    bindSceneElements(spatial as unknown as TranspiledSpatial, frameOf({ decals }));
+
+    expect(projector.value).toBe(decals.atlas);
   });
 });

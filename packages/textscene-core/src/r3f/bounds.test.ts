@@ -8,7 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   boxlessUserData,
   computeWorldBoundingBox,
-  drawnLocalBox,
+  drawnWorldBox,
   drawsInstances,
   setGeometryBoxBound,
   godotAabbUserData,
@@ -224,16 +224,16 @@ describe('drawsInstances', () => {
   });
 });
 
-describe('drawnLocalBox', () => {
+describe('drawnWorldBox of a draw at the origin', () => {
   it('bounds every instance of an instanced mesh, not the one instance of its geometry', () => {
     const mesh = new THREE.InstancedMesh(unitBoxGeometry(), undefined, 2);
     mesh.setMatrixAt(1, new THREE.Matrix4().makeTranslation(14, 0, 0));
 
-    expect(drawnLocalBox(mesh)?.max.x).toBe(15);
+    expect(drawnWorldBox(mesh, new THREE.Box3())?.max.x).toBe(15);
   });
 
   it('gives nothing for a mesh over instanced geometry, as one instance is not the draw', () => {
-    expect(drawnLocalBox(new THREE.Mesh(new THREE.InstancedBufferGeometry()))).toBeNull();
+    expect(drawnWorldBox(new THREE.Mesh(new THREE.InstancedBufferGeometry()), new THREE.Box3())).toBeNull();
   });
 
   it('bounds a mesh marked by setGeometryBoxBound by its geometry box', () => {
@@ -242,6 +242,28 @@ describe('drawnLocalBox', () => {
     const mesh = new THREE.Mesh(geometry);
     setGeometryBoxBound(mesh, true);
 
-    expect(drawnLocalBox(mesh)).toEqual(geometry.boundingBox);
+    expect(drawnWorldBox(mesh, new THREE.Box3())).toEqual(geometry.boundingBox);
+  });
+});
+
+describe('drawnWorldBox', () => {
+  it('places a skinned mesh below a skeleton frame by its Godot node, not by the three world matrix', () => {
+    const frame = new THREE.Group();
+    frame.position.set(5, 0, 0);
+    const hip = new THREE.Bone();
+    const mesh = new THREE.SkinnedMesh(unitBoxGeometry(), new THREE.MeshBasicMaterial());
+    frame.add(hip, mesh);
+    mesh.bind(new THREE.Skeleton([hip]), new THREE.Matrix4());
+    const scene = new THREE.Scene();
+    scene.add(frame);
+    scene.updateMatrixWorld(true);
+    placeSkinnedMeshInSkeletonSpace(mesh);
+    scene.updateMatrixWorld(true);
+
+    expect(drawnWorldBox(mesh, new THREE.Box3())?.min.x).toBeCloseTo(4);
+  });
+
+  it('gives nothing for an object with no geometry', () => {
+    expect(drawnWorldBox(new THREE.Object3D(), new THREE.Box3())).toBeNull();
   });
 });
