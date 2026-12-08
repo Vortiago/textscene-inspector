@@ -51,7 +51,7 @@ async function renderAnswered(body: string) {
 
 /** The first read loads the ported methods, which a busy test worker can take over a second for. */
 const readLanded = () =>
-  vi.waitFor(() => expect(titleOf(sky())).not.toMatch(/Checking the scene/), { timeout: 5000 });
+  vi.waitFor(() => expect(titleOf(sky())).not.toMatch(/Checking the scene/), { timeout: 4000 });
 
 const sun = () => screen.getByLabelText('Preview Sun') as HTMLInputElement;
 const sky = () => screen.getByLabelText('Preview Sky') as HTMLInputElement;

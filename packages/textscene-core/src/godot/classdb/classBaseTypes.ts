@@ -74,7 +74,7 @@ export function classBaseChain(className: string): readonly string[] {
 
 const isCaptured = (className: string): boolean => Object.hasOwn(CLASSDB_CLASSES, className);
 
-/** `ClassDB::class_exists` (class_db.cpp:463), with editor classes and node classes past than the capture. */
+/** `ClassDB::class_exists` (class_db.cpp:463), counting editor classes and classes newer than the capture. */
 export function classExists(className: string): boolean {
   return isCaptured(className) || classInheritanceChain(className).at(-1) === 'Object';
 }
