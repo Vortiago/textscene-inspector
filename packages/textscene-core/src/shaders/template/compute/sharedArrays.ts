@@ -47,11 +47,19 @@ export function sharedArraysOf(stage: TemplateStageNode): SharedArray[] {
 
 /** The sampler globals a stage reads its shared arrays from after their fill. */
 export function sharedTextureGlobals(arrays: readonly SharedArray[], position: SourcePosition): GlobalNode[] {
-  return arrays.map(({ name }) => ({
+  return samplerGlobals(
+    arrays.map(({ name }) => sharedTextureName(name)),
+    position
+  );
+}
+
+/** A `uniform sampler2D` for each of `names`. */
+export function samplerGlobals(names: readonly string[], position: SourcePosition): GlobalNode[] {
+  return names.map((name) => ({
     kind: 'global',
     qualifiers: { layout: [], words: ['uniform'] },
     type: 'sampler2D',
-    declarators: [{ name: sharedTextureName(name), position }],
+    declarators: [{ name, position }],
     position,
   }));
 }

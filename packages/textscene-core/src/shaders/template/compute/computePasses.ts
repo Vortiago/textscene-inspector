@@ -1,4 +1,3 @@
-import { writtenNames } from '../../language/assignment.js';
 import { FreshNames } from '../../language/lowering/freshNames.js';
 import { lowerFunction } from '../../language/lowering/lower.js';
 import {
@@ -15,11 +14,22 @@ import {
   variable,
 } from '../../language/lowering/nodes.js';
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
-import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
+import type { BlockNode, CallNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
 import { everyStatement, isCall, withExpressionsMapped } from '../../language/treeWalk.js';
 import { constantScalar } from '../constantValue.js';
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
-import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.js';
+import {
+  asInt,
+  asTexel,
+  constructed,
+  expressionKey,
+  glslCall,
+  imageOf,
+  isStore,
+  scalar,
+} from './computeCalls.js';
+import { directStoreOf, movedByOffset } from './directStores.js';
+import { writerTableGlobals } from './writerTiles.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withBarrierLoopsUnrolled } from './barrierLoops.js';
@@ -106,11 +116,30 @@ function storingPasses(
   const stores = [...everyStatement(main.body)].filter(isStore);
   if (stores.length === 0) throw new Error('expected an imageStore in the compute stage, found none');
   const images = [...new Set(stores.map(imageOf))];
-  const isDirect = stores.every((store) => isInvocationTexel(store.operands[1]!, main));
-  return isDirect
-    ? directPasses(stage, main, images, groupSize)
+  const offsets = directOffsets(stores, main);
+  return offsets
+    ? directPasses(stage, main, offsets, groupSize)
     : scatterPasses(stage, main, images, groupSize, storeCount);
 }
+
+/** Each image's offset from the invocation's texel, when every store into it moves by the same one. */
+function directOffsets(
+  stores: readonly CallNode[],
+  main: FunctionNode
+): Map<string, Expression | undefined> | undefined {
+  const offsets = new Map<string, Expression | undefined>();
+  for (const store of stores) {
+    const direct = directStoreOf(store.operands[1]!, main);
+    if (!direct) return undefined;
+    const image = imageOf(store);
+    if (offsets.has(image) && !isSameOffset(offsets.get(image), direct.offset)) return undefined;
+    offsets.set(image, direct.offset);
+  }
+  return offsets;
+}
+
+const isSameOffset = (held: Expression | undefined, offset: Expression | undefined) =>
+  (held && expressionKey(held)) === (offset && expressionKey(offset));
 
 /** A pass per entry written in each barrier phase, into its group's tile, then the images. */
 function groupTilePasses(
@@ -120,13 +149,17 @@ function groupTilePasses(
   groupSize: readonly [number, number, number],
   source: FunctionNode
 ): ComputePass[] {
-  const { fills, storing } = groupTileMains(main, arrays);
-  const tiledStage = withDeclarations(stage, sharedTextureGlobals(arrays, main.position));
-  const fillPasses = fills.map(({ target, main: fill }): ComputePass => ({
-    target,
-    stage: withMain(tiledStage, scatterMain(fill, [tileImageName(target.array.name)], 0)),
-    groupSize,
-  }));
+  const { fills, storing, writerMajor } = groupTileMains(main, arrays, groupSize);
+  const globals = [
+    ...sharedTextureGlobals(arrays, main.position),
+    ...writerTableGlobals(writerMajor, main.position),
+  ];
+  const tiledStage = withDeclarations(stage, globals);
+  const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
+    const image = tileImageName(target.array.name);
+    const drawn = target.layers ? directMain(fill, image, groupSize) : scatterMain(fill, [image], 0);
+    return { target, stage: withMain(tiledStage, drawn), groupSize };
+  });
   return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
 }
 
@@ -134,14 +167,31 @@ function groupTilePasses(
 function directPasses(
   stage: TemplateStageNode,
   main: FunctionNode,
-  images: readonly string[],
+  offsets: ReadonlyMap<string, Expression | undefined>,
   groupSize: readonly [number, number, number]
 ): ComputePass[] {
-  return images.map((name) => ({
+  return [...offsets].map(([name, offset]) => ({
     target: { kind: 'image', name },
-    stage: withMain(stage, storingInto(main, name)),
+    stage: withMain(stage, storingMovedBy(main, name, offset, groupSize)),
     groupSize,
   }));
+}
+
+/** `main` as the fragment that draws its one store, into `image`, at the invocation's texel or moved. */
+function directMain(main: FunctionNode, image: string, groupSize: readonly [number, number, number]) {
+  const offsets = directOffsets([...everyStatement(main.body)].filter(isStore), main);
+  if (!offsets?.has(image)) throw new Error(`expected a store into ${image} at the invocation's texel`);
+  return storingMovedBy(main, image, offsets.get(image), groupSize);
+}
+
+function storingMovedBy(
+  main: FunctionNode,
+  image: string,
+  offset: Expression | undefined,
+  groupSize: readonly [number, number, number]
+): FunctionNode {
+  const storing = storingInto(main, image);
+  return offset ? movedByOffset(storing, offset, groupSize) : storing;
 }
 
 /** A pass for each store an invocation makes, counted on the template's own main, before lowering. */
@@ -215,25 +265,6 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
   };
   return [size('local_size_x'), size('local_size_y'), size('local_size_z')];
 }
-
-/** `ivec2(id)`, where `id` is a local set once to `gl_GlobalInvocationID.xy`. */
-function isInvocationTexel(address: Expression, main: FunctionNode): boolean {
-  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT' || address.operands.length !== 1)
-    return false;
-  const id = address.operands[0]!;
-  if (id.kind !== 'variable' || writtenNames(main.body).has(id.name)) return false;
-  return [...everyStatement(main.body)].some(
-    (statement) =>
-      statement.kind === 'declaration' &&
-      statement.declarators.some(({ name, value }) => name === id.name && value && isInvocationXy(value))
-  );
-}
-
-const isInvocationXy = (value: Expression): boolean =>
-  value.kind === 'member' &&
-  value.name === 'xy' &&
-  value.owner.kind === 'variable' &&
-  value.owner.name === 'gl_GlobalInvocationID';
 
 /** `main` with a store into `image` kept in `compute_color`, others gone, and a discard where none ran. */
 function storingInto(main: FunctionNode, image: string): FunctionNode {
@@ -347,16 +378,4 @@ function overOneGroup(
     position
   );
   return block([declaration(index.name, 'uint', uint(0), position), each], position);
-}
-
-function asInt(index: Expression): Expression {
-  return index.type === 'int' ? index : constructed('int', [index], index.position);
-}
-
-/** A value of up to four floats as the texel that holds it. */
-function asTexel(value: Expression): Expression {
-  if (value.type === 'vec4') return value;
-  const lanes = { float: 1, vec2: 2, vec3: 3 }[value.type as 'float'];
-  const zeros = Array.from({ length: 4 - lanes }, () => scalar('float', 0, value.position));
-  return constructed('vec4', [value, ...zeros], value.position);
 }

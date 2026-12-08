@@ -21,7 +21,8 @@ import {
   withExpressionsMapped,
 } from '../../language/treeWalk.js';
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
-import { constructed, glslCall, isStore, scalar } from './computeCalls.js';
+import { asInt, asTexel, constructed, expressionKey, glslCall, isStore, scalar } from './computeCalls.js';
+import { writerStore, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
 import {
   beforeBarrier,
   containsBarrier,
@@ -39,6 +40,10 @@ export interface TileTarget {
   readonly array: SharedArray;
   readonly phase: number;
   readonly ordinal: number;
+  /** Writer-major: a layer of the dispatch's invocations per write, the fill a fragment per invocation. */
+  readonly layers?: number;
+  /** Writer-major: the writer of each entry, its local index times `layers` plus its write's ordinal. */
+  readonly writers?: readonly number[];
 }
 
 /** The image a tile pass stores its entries into, which the host binds as the array's next texture. */
@@ -102,22 +107,35 @@ function phasesOf(body: BlockNode): Statement[][] {
 export interface GroupTileMains {
   readonly fills: readonly { readonly target: TileTarget; readonly main: FunctionNode }[];
   readonly storing: FunctionNode;
+  /** The arrays laid out writer-major, whose reads find each entry's writer in a table. */
+  readonly writerMajor: readonly string[];
 }
 
 /** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
-export function groupTileMains(main: FunctionNode, arrays: readonly SharedArray[]): GroupTileMains {
+export function groupTileMains(
+  main: FunctionNode,
+  arrays: readonly SharedArray[],
+  groupSize: readonly [number, number, number]
+): GroupTileMains {
   const phases = phasesOf(main.body);
+  const layout: TileLayout = { arrays, writers: writerTilesByArray(phases, arrays, groupSize), groupSize };
   const fills: { target: TileTarget; main: FunctionNode }[] = [];
   for (const [phase, statements] of phases.entries()) {
     const before = withoutSharedStatements(phases.slice(0, phase).flat(), arrays, statements);
     const names = new FreshNames(main);
-    const written = phaseWrites(statements, arrays, names);
+    const written = phaseWrites(statements, layout, names);
     for (const array of arrays) {
       const entries = written.entries.filter((entry) => entry.array === array);
-      entries.forEach((_, ordinal) => {
-        const stores = storesOf(entries, ordinal);
-        const body = block([...written.locals, ...before, ...written.statements, ...stores], main.position);
-        fills.push({ target: { kind: 'tile', array, phase, ordinal }, main: { ...main, body } });
+      const tiles = layout.writers.get(array.name);
+      const layers = tiles?.phase === phase ? { layers: tiles.layers, writers: tiles.writers } : {};
+      entries.forEach((entry, ordinal) => {
+        const image = variable(tileImageName(array.name), 'image2D', entry.value.position);
+        const stores = tiles
+          ? [writerStore(image, entry.value, ordinal, groupSize)]
+          : storesOf(entries, ordinal);
+        const statements = [...written.locals, ...before, ...written.statements, ...stores];
+        const body = block(statements, main.position);
+        fills.push({ target: { kind: 'tile', array, phase, ordinal, ...layers }, main: { ...main, body } });
       });
     }
   }
@@ -125,11 +143,29 @@ export function groupTileMains(main: FunctionNode, arrays: readonly SharedArray[
   if (writesIn(last, arrays).next().done === false)
     throw new Error('expected no shared array written after the last barrier');
   const before = withoutSharedStatements(phases.slice(0, -1).flat(), arrays, last);
-  const storing = block(
-    [...before, ...last.map((statement) => withTileReads(statement, arrays, new Map()))],
-    main.position
+  const reads = last.map((statement) => withTileReads(statement, layout, new Map()));
+  const storing = block([...before, ...reads], main.position);
+  return { fills, storing: { ...main, body: storing }, writerMajor: [...layout.writers.keys()] };
+}
+
+/** The arrays of a stage, those laid out writer-major, and its group size. */
+interface TileLayout {
+  readonly arrays: readonly SharedArray[];
+  readonly writers: ReadonlyMap<string, WriterTiles>;
+  readonly groupSize: readonly [number, number, number];
+}
+
+function writerTilesByArray(
+  phases: readonly Statement[][],
+  arrays: readonly SharedArray[],
+  groupSize: readonly [number, number, number]
+): Map<string, WriterTiles> {
+  return new Map(
+    arrays.flatMap((array) => {
+      const tiles = writerTilesOf(phases, array, groupSize);
+      return tiles ? [[array.name, tiles] as const] : [];
+    })
   );
-  return { fills, storing: { ...main, body: storing } };
 }
 
 /** An entry an invocation writes in a phase: locals keeping its last value, place and whether it ran. */
@@ -141,17 +177,18 @@ interface WrittenEntry {
 }
 
 /** A phase's statements with each shared write kept in locals, an earlier write read back from them. */
-function phaseWrites(statements: readonly Statement[], arrays: readonly SharedArray[], names: FreshNames) {
+function phaseWrites(statements: readonly Statement[], layout: TileLayout, names: FreshNames) {
+  const arrays = layout.arrays;
   const entries: WrittenEntry[] = [];
   const byKey = new Map<string, WrittenEntry>();
   const rewrite = (statement: Statement): Statement[] => {
     const write = sharedWriteOf(withPlainWrite(statement, arrays), arrays);
     if (write) {
-      const value = withTileReads(write.value, arrays, byKey);
+      const value = withTileReads(write.value, layout, byKey);
       const entry = entryOf(write.array, write.index, byKey, entries, names);
       return [
         assign(entry.value, value),
-        assign(entry.index, asInt(withTileReads(write.index, arrays, byKey))),
+        assign(entry.index, asInt(withTileReads(write.index, layout, byKey))),
         assign(entry.isWritten, boolean(true, statement.position)),
       ];
     }
@@ -161,14 +198,14 @@ function phaseWrites(statements: readonly Statement[], arrays: readonly SharedAr
       return [
         {
           ...statement,
-          expressions: statement.expressions.map((expression) => withTileReads(expression, arrays, byKey)),
+          expressions: statement.expressions.map((expression) => withTileReads(expression, layout, byKey)),
           blocks: statement.blocks.map((inner) => ({
             ...inner,
             statements: inner.statements.flatMap(rewrite),
           })),
         },
       ];
-    return [withTileReads(statement, arrays, byKey)];
+    return [withTileReads(statement, layout, byKey)];
   };
   const rewritten = statements.flatMap(rewrite);
   const locals = entries.flatMap(({ array, value, index, isWritten }) => [
@@ -203,8 +240,7 @@ function entryOf(
 }
 
 /** The same array and index text name the same entry, as an invocation's own write can be read back. */
-const keyOf = (array: SharedArray, index: Expression) =>
-  `${array.name}[${JSON.stringify(index, (key, value) => (key === 'position' || key === 'row' ? undefined : value))}]`;
+const keyOf = (array: SharedArray, index: Expression) => `${array.name}[${expressionKey(index)}]`;
 
 /** `statement` as a plain write when it is `array[index] op= value`: its target read, combined, assigned. */
 function withPlainWrite(statement: Statement, arrays: readonly SharedArray[]): Statement {
@@ -228,16 +264,20 @@ function storesOf(entries: readonly WrittenEntry[], ordinal: number): Statement[
 /** `part` with each read of a shared array its entry in the group's tile, or a local the phase wrote. */
 function withTileReads<Part extends Expression | Statement>(
   part: Part,
-  arrays: readonly SharedArray[],
+  { arrays, writers, groupSize }: TileLayout,
   written: ReadonlyMap<string, WrittenEntry>
 ): Part {
   const read = (expression: Expression): Expression => {
     if (expression.kind !== 'array element' || expression.array.kind !== 'variable') return expression;
     const array = sharedArrayOf(expression.array, arrays);
     if (!array) return expression;
-    return (
-      written.get(keyOf(array, expression.index))?.value ?? entryAt(array, tileTexel(array, expression.index))
-    );
+    const own = written.get(keyOf(array, expression.index))?.value;
+    if (own) return own;
+    const tiles = writers.get(array.name);
+    const texel = tiles
+      ? writerTexel(array, asInt(expression.index), groupSize)
+      : tileTexel(array, expression.index);
+    return entryAt(array, texel);
   };
   const mapped = withExpressionsMapped(block([part as Statement], part.position), read).statements[0]!;
   return mapped as Part;
@@ -279,18 +319,6 @@ function member(owner: Expression, letters: string): Expression {
   const node = swizzled(owner, letters);
   if (typeof node === 'string') throw new Error(node);
   return node;
-}
-
-function asInt(index: Expression): Expression {
-  return index.type === 'int' ? index : constructed('int', [index], index.position);
-}
-
-/** A value of up to four floats as the texel that holds it. */
-function asTexel(value: Expression): Expression {
-  if (value.type === 'vec4') return value;
-  const lanes = { float: 1, vec2: 2, vec3: 3 }[value.type as 'float'];
-  const zeros = Array.from({ length: 4 - lanes }, () => scalar('float', 0, value.position));
-  return constructed('vec4', [value, ...zeros], value.position);
 }
 
 /** Drops each shared array statement, as an earlier pass ran it. Its locals must not reach `later`. */

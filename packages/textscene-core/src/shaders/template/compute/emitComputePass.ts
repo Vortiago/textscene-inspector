@@ -60,8 +60,9 @@ export interface ComputeDraw {
 
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
 export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
-  if (pass.target.kind === 'scatter' || pass.target.kind === 'element' || pass.target.kind === 'tile')
-    return emitScatterPass(pass, pointTargetOf(pass.target), inputs);
+  const target = pass.target;
+  if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.layers))
+    return emitScatterPass(pass, pointTargetOf(target), inputs);
   if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs);
   const resources = programResources();
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;

@@ -95,7 +95,8 @@ function glowTarget(width: number, height: number, levels: number): THREE.WebGLR
     type: THREE.HalfFloatType,
     depthBuffer: false,
     generateMipmaps: false,
-    minFilter: THREE.LinearMipmapLinearFilter,
+    // Nearest level, not linear (tone_mapper.cpp:190): every read names a whole level, so one level is read.
+    minFilter: THREE.LinearMipmapNearestFilter,
     magFilter: THREE.LinearFilter,
   });
   target.texture.name = 'PostProcess::glow';
