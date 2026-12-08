@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { int, varyingProperty, vec4, vertexIndex } from 'three/tsl';
+import { int, sRGBTransferEOTF, varyingProperty, vec4, vertexIndex } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
 import { fragCoord } from '../sky/transpileSky.js';
@@ -8,7 +8,7 @@ import { emitTemplateStage, programResources } from '../template/emitTemplate.js
 import { ownTemplateStage } from '../template/link.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
-import type { Vec4 } from '../tslTypes.js';
+import type { Vec3, Vec4 } from '../tslTypes.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { levelTexturesOf } from '../uniforms/samplerNodes.js';
 
@@ -28,6 +28,8 @@ export interface ToneMapVariant {
   readonly isOpaque: boolean;
   /** Whether `source_color` is a chain target, which stores Godot's top row first. */
   readonly isFrameTopFirst: boolean;
+  /** Whether the target's SRGB8_ALPHA8 storage encodes on write, so the pass hands it the decode. */
+  readonly isEncodedOnWrite: boolean;
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -85,7 +87,8 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   // Unflipped: Godot's clip rows and texture rows both start at the top, and WebGL's both at the bottom.
   material.vertexNode = vertex.result;
   const color = fragment.result as unknown as Vec4;
-  material.fragmentNode = variant.isOpaque ? (vec4(color.rgb, 1) as unknown as Node) : fragment.result;
+  const rgb = variant.isEncodedOnWrite ? (sRGBTransferEOTF(color.rgb) as unknown as Vec3) : color.rgb;
+  material.fragmentNode = vec4(rgb, variant.isOpaque ? 1 : color.a) as unknown as Node;
   Object.assign(material, {
     side: THREE.DoubleSide,
     depthTest: false,
