@@ -328,18 +328,17 @@ describe('detecting a cited engine constant', () => {
 
 describe('src/godot declares each cited engine constant', () => {
   const files = sourceFiles().filter((file) => !isInGodot(file));
+  const exemptSites = [...Object.keys(NOT_ENGINE_VALUES), ...PENDING_MOVES];
   const found = files.flatMap((file) => citedLiteralConstants(read(file)).map((name) => `${file}:${name}`));
 
   it('has none outside it, except an exemption or a move still pending', () => {
-    const allowed = new Set([...Object.keys(NOT_ENGINE_VALUES), ...PENDING_MOVES]);
+    const allowed = new Set(exemptSites);
     const violations = found.filter((site) => !allowed.has(site));
     expect(violations, 'declare the fact under godot/ with its cite, and import it').toEqual([]);
   }, 20000);
 
   it('lists no exemption or pending move that no longer declares a cited constant', () => {
-    const stale = [...Object.keys(NOT_ENGINE_VALUES), ...PENDING_MOVES].filter(
-      (site) => !found.includes(site)
-    );
+    const stale = exemptSites.filter((site) => !found.includes(site));
     expect(stale, 'remove the entry: the constant moved or lost its cite').toEqual([]);
   }, 20000);
 });

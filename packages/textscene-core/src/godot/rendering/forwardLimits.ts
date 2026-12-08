@@ -10,5 +10,5 @@ export const SDFGI_SH_SIZE = 16;
 /** `rendering/limits/opengl/max_renderable_lights` default (`rendering_server.cpp:3840`). */
 export const MAX_RENDERABLE_LIGHTS = 32;
 
-/** The compatibility renderer's lights per object (`rendering_server.cpp:3840`). */
+/** `rendering/limits/opengl/max_lights_per_object` default (`rendering_server.cpp:3841`). */
 export const MAX_LIGHTS_PER_OBJECT = 8;

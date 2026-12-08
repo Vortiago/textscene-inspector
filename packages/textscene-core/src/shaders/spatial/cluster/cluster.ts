@@ -76,7 +76,16 @@ export function buildCluster(
   };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
-  const tiled = { ...view, size: CLUSTER_SIZE, tiles: width, rows: height };
+  // Named fields, not a spread: a spatial frame reads its camera through its prototype.
+  const { camera } = view;
+  const tiled = {
+    camera,
+    width: view.width,
+    height: view.height,
+    size: CLUSTER_SIZE,
+    tiles: width,
+    rows: height,
+  };
   let columns: Float64Array | undefined;
   const sphereColumnsOnce = () => (columns ??= sphereColumns(tiled));
   for (const box of boxes) {

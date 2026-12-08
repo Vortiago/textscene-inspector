@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync, readdirSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { isProductionSource, walkSources } from './testing/sourceScan';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -11,15 +11,6 @@ const RESTORED_OTHERWISE: Record<string, string> = {
   'r3f/instanceLayers/instanceLayers.ts#uploadAgain':
     "It sets the target it read to clear three's current material. It changes no state to restore.",
 };
-
-/** Every non-test `.ts` and `.tsx` file under `dir`, relative to `srcDir`. */
-function sourceFiles(dir: string, prefix = ''): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const name = `${prefix}${entry.name}`;
-    if (entry.isDirectory()) return sourceFiles(resolve(dir, entry.name), `${name}/`);
-    return /\.tsx?$/.test(entry.name) && !/\.(?:test|testkit)\.tsx?$/.test(entry.name) ? [name] : [];
-  });
-}
 
 /** What a function does to the renderer's state, in its own scope: nested functions count apart. */
 interface StateUse {
@@ -209,9 +200,11 @@ describe('the renderer state a function sets', () => {
 
 // A restore after the draw alone leaves the next frame drawing into the pass's target when it throws.
 describe('the source tree', () => {
-  const unrestored = sourceFiles(srcDir).flatMap((file) =>
-    unrestoredFunctions(readFileSync(resolve(srcDir, file), 'utf8')).map((name) => `${file}#${name}`)
-  );
+  const unrestored = walkSources([srcDir], isProductionSource)
+    .filter(({ source }) => /getRenderTarget|autoClear/.test(source))
+    .flatMap(({ file, source }) =>
+      unrestoredFunctions(source).map((name) => `${relative(srcDir, file)}#${name}`)
+    );
 
   it('restores the renderer state of every function in a finally', () => {
     expect(unrestored.filter((site) => !(site in RESTORED_OTHERWISE))).toEqual([]);
