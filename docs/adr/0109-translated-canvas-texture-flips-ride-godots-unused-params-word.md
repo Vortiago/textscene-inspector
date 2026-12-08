@@ -19,4 +19,5 @@ WebGL stores a render target's texture bottom-up, so three flips each read of on
 - The lit dungeon's scene draw CPU time on lavapipe falls from 15.5 ms to 13.6 ms a frame, and the unlit one from 10.0 ms to 9.0 ms, with the same pixels.
 - The lit quad leaves a user's shader 9 of 12 fragment uniform blocks instead of 8.
 - The first region of a program's row store stays at row 0 whatever the store lays out, so its fetches add a constant. The canvas attributes and points variants then read no uniform of three's per-object group, and neither does the spatial vertex stage.
-- A region of `FrameRows` moves when a buffer before it grows, so its first row stays a uniform. The lines variant's viewport in the target is a uniform too: Godot's `CanvasData` has no word to spare.
+- A region of `FrameRows` moves when a buffer before it grows, so its first row stays a uniform.
+- Godot's viewport is its render target, so its rasteriser and `gl_FragCoord` need no uniform for it. The previewer draws a viewport into part of a larger target, so the viewport's place in the target is a uniform of three's render group, beside `screenSize`.

@@ -3,6 +3,7 @@ import {
   attribute,
   instanceIndex,
   int,
+  renderGroup,
   screenSize,
   uniform,
   varyingProperty,
@@ -168,7 +169,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   const draws = new Map<CanvasVariant, CanvasDraw>();
   const untexturedDraws = new Map<CanvasVariant, CanvasDraw>();
   // One for every variant: the screen textures are the item's, and each frame writes one value.
-  const screenInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
+  const screenInTarget = viewportUniform();
   const screenTextures = [...program.parameters.values()].filter(
     (parameter) => parameter instanceof BackBufferBinding
   );
@@ -245,6 +246,10 @@ interface PointSizeUse {
   readonly viewportInTarget: UniformNode<'vec4', THREE.Vector4>;
 }
 
+/** Godot's viewport state in the target three draws into: Godot's render target is the viewport alone. */
+const viewportUniform = () =>
+  uniform(new THREE.Vector4(0, 0, 1, 1)).setGroup(renderGroup) as UniformNode<'vec4', THREE.Vector4>;
+
 /** The material of `variant`, with resources of its own and the program's parameters. */
 function canvasDraw(
   { program, codeHash, shader, blend, usesPointSize, customsRead }: ItemProgram,
@@ -256,7 +261,7 @@ function canvasDraw(
   const resources = programResources({
     buffersApart: { uniformBlocks: new Map([['light_array', target.lights]]) },
   });
-  const viewportInTarget = uniform(new THREE.Vector4(0, 0, 1, 1));
+  const viewportInTarget = viewportUniform();
   const specialisations = resources.uniforms.specialisations;
   const material = new BoundNodeMaterial({ ...shader, specialisations });
   material.codeKey = codeKeyOf(

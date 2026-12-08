@@ -54,7 +54,7 @@ describe('transpileCanvasItem', () => {
   });
 
   it.each(
-    (['quad', 'attributes', 'attributes_points'] as const).flatMap((variant) => [
+    (['quad', 'attributes', 'attributes_points', 'attributes_lines'] as const).flatMap((variant) => [
       [variant, false],
       [variant, true],
     ])
@@ -68,6 +68,15 @@ describe('transpileCanvasItem', () => {
       expect(vertex + fragment).not.toMatch(/uniform object\b/);
     }
   );
+
+  it("reads the screen texture's place in the target from no uniform of three's per-object group", () => {
+    const readsScreen =
+      'shader_type canvas_item;\nuniform sampler2D screen : hint_screen_texture;\n' +
+      'void fragment() { COLOR = texture(screen, SCREEN_UV) * FRAGCOORD.x; }\n';
+    const draw = transpileCanvasItem(readsScreen, { bindsScreenTexture: true }).draw('quad');
+
+    expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/uniform object\b/);
+  });
 
   it('keeps the msdf and lcd bits of the packed word when it sets lighting', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
