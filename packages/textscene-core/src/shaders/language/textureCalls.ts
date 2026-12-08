@@ -13,6 +13,7 @@ import { layerScaledRead } from './layerScaledReads.js';
 import { swizzles } from './compositeParts.js';
 import { textureKindOf } from './types.js';
 import { storedDepthOf, storedDepthRead } from './storedDepthReads.js';
+import { hasRowsReversed } from './readAsStored.js';
 
 /** A gradient of its own type: three builds every `textureGrad` gradient as `vec2` (`TextureNode.js:699`). */
 class GradientNode extends TslNode {
@@ -80,6 +81,21 @@ type TextureCall = (
   sampler: string
 ) => Node;
 
+/** An offset in the rows a reversed read sees: three flips the coordinate, not the offset (r187 `GLSLNodeBuilder.js:731`). */
+class RowsOffsetNode extends TslNode {
+  constructor(
+    private readonly texture: TextureNode,
+    private readonly offset: Node
+  ) {
+    super('ivec2');
+  }
+
+  override generate(builder: NodeBuilder): string {
+    const offset = this.offset.build(builder, 'ivec2') as string;
+    return hasRowsReversed(this.texture) ? `ivec2( ( ${offset} ).x, -( ${offset} ).y )` : offset;
+  }
+}
+
 const CALLS: Readonly<Record<string, TextureCall>> = {
   texture: (texture, coordinate, [bias]) => {
     const node = sampled(texture, coordinate);
@@ -90,7 +106,7 @@ const CALLS: Readonly<Record<string, TextureCall>> = {
   textureLodOffset: (texture, coordinate, [level, offset]) =>
     sampled(texture, coordinate)
       .level(level as never)
-      .offset(offset as never) as unknown as Node,
+      .offset(new RowsOffsetNode(texture, offset!) as never) as unknown as Node,
   textureGrad: (texture, coordinate, [dx, dy]) => {
     const [x, y] = [dx!, dy!].map((gradient) => new GradientNode(gradient));
     return sampled(texture, coordinate).grad(x as never, y as never) as unknown as Node;

@@ -12,7 +12,7 @@ import {
 import { withMipLevels } from '../../pipeline/mipLevels.js';
 
 /** The four deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */
-export const SLICE_COUNT = 4;
+const SLICE_COUNT = 4;
 
 /** Godot fills each buffer before a read, so none keeps a depth or builds its own mips. */
 const STORED = { depthBuffer: false, generateMipmaps: false } as const;
@@ -25,10 +25,10 @@ const DEFAULT_SAMPLER = {
   wrapT: THREE.ClampToEdgeWrapping,
 } as const;
 
-/** `mirror_sampler`, linear with the nearest mip (`ss_effects.cpp:61-67`). */
+/** `mirror_sampler`, nearest at every level (`ss_effects.cpp:183-190`). */
 const MIRROR_SAMPLER = {
-  minFilter: THREE.LinearMipmapNearestFilter,
-  magFilter: THREE.LinearFilter,
+  minFilter: THREE.NearestMipmapNearestFilter,
+  magFilter: THREE.NearestFilter,
   wrapS: THREE.MirroredRepeatWrapping,
   wrapT: THREE.MirroredRepeatWrapping,
 } as const;
@@ -86,7 +86,7 @@ export class OcclusionBuffers {
     const blurSampler =
       project.quality === SSAO_QUALITY.VERY_LOW
         ? DEFAULT_SAMPLER
-        : { ...MIRROR_SAMPLER, minFilter: THREE.LinearFilter };
+        : { ...MIRROR_SAMPLER, minFilter: THREE.NearestFilter };
     this.deinterleaved = slices(buffer, blurSampler);
     this.pong = slices(buffer, blurSampler);
     this.sliceArray = new THREE.WebGLArrayRenderTarget(buffer.width, buffer.height, SLICE_COUNT, {

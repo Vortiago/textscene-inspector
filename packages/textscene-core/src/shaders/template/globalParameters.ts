@@ -14,7 +14,11 @@ import type { GlobalNode, TemplateDeclaration, TemplateStageNode } from './templ
 /** The storage words of a global whose value a stage function cannot write, or the next stage gives. */
 const READ_ONLY_WORDS = new Set(['uniform', 'buffer', 'const', 'in', 'shared']);
 
-/** A TSL function reads only its parameters, so each writable global it touches is an `inout` one. */
+/** A `const` array a computed index may read, so `main` holds it in a variable: `num_taps`. */
+const isConstantArray = (global: GlobalNode) =>
+  global.qualifiers.words.includes('const') && global.declarators.some(({ arraySize }) => arraySize);
+
+/** A TSL function reads only its parameters, so each global `main` holds that it touches is an `inout` one. */
 export function withGlobalParameters(
   stage: TemplateStageNode,
   result: StructMember,
@@ -40,14 +44,14 @@ export function withGlobalParameters(
   return { ...stage, declarations: stage.declarations.map(declaration) };
 }
 
-/** The results and each global of the stage a function may write: no storage, or `out`. */
+/** The results and each global `main` holds in a variable: no storage, `out`, or a `const` array. */
 function writableGlobals(
   stage: TemplateStageNode,
   results: readonly StructMember[]
 ): ReadonlyMap<string, StructMember> {
   const globals = new Map<string, StructMember>(results.map((result) => [result.name, result]));
   const isWritable = (global: GlobalNode) =>
-    !global.qualifiers.words.some((word) => READ_ONLY_WORDS.has(word));
+    !global.qualifiers.words.some((word) => READ_ONLY_WORDS.has(word)) || isConstantArray(global);
   for (const declaration of stage.declarations)
     if (declaration.kind === 'global' && isWritable(declaration))
       for (const { name, arraySize } of declaration.declarators)

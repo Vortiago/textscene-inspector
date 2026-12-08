@@ -10,6 +10,7 @@ import {
   UnsignedIntType,
 } from 'three';
 import { float, int, ivec2, ivec3, texture, texture3D, vec2, vec3, vec4 } from 'three/tsl';
+import { readRowsReversed } from './readAsStored';
 import { NodeMaterial, type Node, type NodeFrame, type TextureNode } from 'three/webgpu';
 import {
   generatedFragmentShader,
@@ -121,6 +122,15 @@ describe('builtInCall of a texture function', () => {
     const offset = ivec2(0, -1) as unknown as Node;
     expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [flat(), uv(), lod(), offset])).toMatch(
       /textureLodOffset\( nodeUniform\d+, .*, 1\.5, ivec2\( 0, -1 \) \)/
+    );
+  });
+
+  it("moves a reversed read's offset down Godot's rows, as ss_effects_downsample.glsl reads the frame", () => {
+    const frame = flat() as unknown as TextureNode;
+    readRowsReversed(frame);
+    const offset = ivec2(0, 2) as unknown as Node;
+    expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [frame, uv(), lod(), offset])).toMatch(
+      /textureLodOffset\( nodeUniform\d+, .*, 1\.5, ivec2\( \( ivec2\( 0, 2 \) \)\.x, -\( ivec2\( 0, 2 \) \)\.y \) \)/
     );
   });
 

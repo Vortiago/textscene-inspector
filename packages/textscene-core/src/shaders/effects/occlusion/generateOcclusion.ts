@@ -105,7 +105,7 @@ export function generateOcclusion(
 }
 
 /** Godot's depth is one minus three's: `mul / (add - (1 - d))` is `-mul / ((1 - add) - d)`. */
-export function threeDepthLinearize(projection: THREE.Matrix4) {
+function threeDepthLinearize(projection: THREE.Matrix4) {
   const { z_near, z_far, isOrthogonal } = ssaoDepthLinearize(projection.elements);
   if (isOrthogonal) return { 'params.z_near': z_far, 'params.z_far': z_near, 'params.orthogonal': true };
   return { 'params.z_near': -z_near, 'params.z_far': 1 - z_far, 'params.orthogonal': false };
@@ -207,6 +207,8 @@ function copySlices(
   buffers: OcclusionBuffers,
   from: readonly THREE.WebGLRenderTarget[]
 ): void {
+  // A copy into a target no draw has bound yet finds no storage of its size.
+  gl.initRenderTarget(buffers.sliceArray);
   for (const slice of buffers.slices)
     gl.copyTextureToTexture(
       from[slice]!.texture,

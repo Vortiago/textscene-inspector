@@ -95,6 +95,18 @@ describe('withGlobalParameters', () => {
     expect(parametersOf(functionNamed(withGlobalParameters(local, COLOR), 'f'))).toEqual([]);
   });
 
+  it("passes a const array main holds to a function that reads it, as ssao.glsl's num_taps", () => {
+    const taps = stageOf(
+      [
+        'const int num_taps[3] = { 3, 5, 12 };',
+        'int taps(int quality) { return num_taps[quality]; }',
+        'void main() { taps(1); }',
+      ].join('\n')
+    );
+    const [, passed] = functionNamed(withGlobalParameters(taps, COLOR), 'taps').arguments;
+    expect(passed).toMatchObject({ qualifier: 'inout', type: 'int', name: 'num_taps', arraySize: 3 });
+  });
+
   it('gives each overload the globals of its own body', () => {
     const overloads = [
       'layout(location = 0) out vec4 color;',

@@ -10,19 +10,22 @@ import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { leaveSlot } from '../sharedTexture.js';
 import type { PrepassBuffers } from '../screenSpaceEffects/prepassBuffers.js';
 import { FittedBuffers } from '../screenSpaceEffects/fittedBuffers.js';
-import { OcclusionBuffers, type OcclusionShape } from '../../shaders/effects/occlusion/occlusionBuffers.js';
-import { generateOcclusion } from '../../shaders/effects/occlusion/generateOcclusion.js';
+import type { OcclusionBuffers, OcclusionShape } from '../../shaders/effects/occlusion/occlusionBuffers.js';
+import type { OcclusionDraw } from './occlusionDraw.js';
 import { occlusionSlot } from './ssaoUniforms.js';
 
 /** What a generation reads at each render. */
 export interface OcclusionSettings {
   ssao: ScreenSpaceAmbientOcclusion;
   project: SsaoProjectSettings;
+  draw: OcclusionDraw;
 }
 
 export class WorldOcclusion {
+  /** Written by `generate` before it fits the buffers, which only a draw's module can build. */
+  private draw: OcclusionDraw | null = null;
   private readonly buffers = new FittedBuffers(
-    (_renderer, shape: OcclusionShape) => new OcclusionBuffers(shape),
+    (_renderer, shape: OcclusionShape): OcclusionBuffers => new this.draw!.OcclusionBuffers(shape),
     (renderer, buffers) => leaveSlot(renderer, occlusionSlot, buffers.occlusion.texture)
   );
 
@@ -36,14 +39,15 @@ export class WorldOcclusion {
     renderer: THREE.WebGLRenderer,
     prepass: PrepassBuffers,
     camera: THREE.Camera,
-    { ssao, project }: OcclusionSettings
+    { ssao, project, draw }: OcclusionSettings
   ): void {
+    this.draw = draw;
     const { width, height } = prepass.shape;
     const { quality, isHalfSize, ssilQuality, isSsilHalfSize } = project;
     const shaping = { quality, isHalfSize, ssilQuality, isSsilHalfSize };
     const buffers = this.buffers.fit(renderer, { width, height, project: shaping });
     withFrameStep(renderer, 'Screen-space ambient occlusion', () => {
-      generateOcclusion(renderer, buffers, {
+      draw.generateOcclusion(renderer, buffers, {
         depth: prepass.frameDepth,
         normalRoughness: prepass.frameNormalRoughness,
         projection: camera.projectionMatrix,
