@@ -44,6 +44,7 @@ describe('decodeCameraAttributes — the auto exposure', () => {
       scale: 0.4,
       minLuminance: 0,
       maxLuminance: 1,
+      speed: 0.5,
     });
   });
 
@@ -53,6 +54,7 @@ describe('decodeCameraAttributes — the auto exposure', () => {
       scale: 0.4,
       minLuminance: 0.00048828125,
       maxLuminance: 128,
+      speed: 0.5,
     });
   });
 
@@ -64,7 +66,7 @@ describe('decodeCameraAttributes — the auto exposure', () => {
         auto_exposure_min_sensitivity: '400',
         auto_exposure_max_sensitivity: '1600',
       }).autoExposure
-    ).toEqual({ scale: 1.5, minLuminance: 0.5, maxLuminance: 2 });
+    ).toEqual({ scale: 1.5, minLuminance: 0.5, maxLuminance: 2, speed: 0.5 });
   });
 
   it('converts an authored EV100 range for Physical', () => {
@@ -74,7 +76,7 @@ describe('decodeCameraAttributes — the auto exposure', () => {
         auto_exposure_min_exposure_value: '-2',
         auto_exposure_max_exposure_value: '3',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 0.03125, maxLuminance: 1 });
+    ).toEqual({ scale: 0.4, minLuminance: 0.03125, maxLuminance: 1, speed: 0.5 });
   });
 
   it('ignores the range keys of the other class', () => {
@@ -83,21 +85,21 @@ describe('decodeCameraAttributes — the auto exposure', () => {
         auto_exposure_enabled: 'true',
         auto_exposure_min_exposure_value: '5',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 0, maxLuminance: 1 });
+    ).toEqual({ scale: 0.4, minLuminance: 0, maxLuminance: 1, speed: 0.5 });
     expect(
       decodeCameraAttributes(PHYSICAL, {
         auto_exposure_enabled: 'true',
         auto_exposure_min_sensitivity: '400',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 0.00048828125, maxLuminance: 128 });
+    ).toEqual({ scale: 0.4, minLuminance: 0.00048828125, maxLuminance: 128, speed: 0.5 });
   });
 
-  it('reads no speed: a still frame has settled whatever the speed', () => {
+  it('reads the speed, which paces the luminance towards the frame', () => {
     const slow = decodeCameraAttributes(PRACTICAL, {
       auto_exposure_enabled: 'true',
       auto_exposure_speed: '0.01',
     });
-    expect(slow.autoExposure).toEqual({ scale: 0.4, minLuminance: 0, maxLuminance: 1 });
+    expect(slow.autoExposure?.speed).toBe(0.01);
   });
 
   it('keeps a negative bound and a scale of 0, which no setter clamps', () => {
@@ -107,7 +109,7 @@ describe('decodeCameraAttributes — the auto exposure', () => {
         auto_exposure_scale: '0',
         auto_exposure_min_sensitivity: '-50',
       }).autoExposure
-    ).toEqual({ scale: 0, minLuminance: -0.0625, maxLuminance: 1 });
+    ).toEqual({ scale: 0, minLuminance: -0.0625, maxLuminance: 1, speed: 0.5 });
   });
 
   it('keeps a minimum above the maximum, which the clamp resolves', () => {
@@ -117,7 +119,7 @@ describe('decodeCameraAttributes — the auto exposure', () => {
         auto_exposure_min_sensitivity: '800',
         auto_exposure_max_sensitivity: '100',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 1, maxLuminance: 0.125 });
+    ).toEqual({ scale: 0.4, minLuminance: 1, maxLuminance: 0.125, speed: 0.5 });
   });
 
   it('reads an unreadable scale as the default', () => {
@@ -138,7 +140,7 @@ describe('decodeCameraAttributes — the sensitivity the luminance range convert
         auto_exposure_enabled: 'true',
         auto_exposure_min_sensitivity: '400',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 0.25, maxLuminance: 0.5 });
+    ).toEqual({ scale: 0.4, minLuminance: 0.25, maxLuminance: 0.5, speed: 0.5 });
   });
 
   it('converts a Physical range with it too', () => {
@@ -149,7 +151,7 @@ describe('decodeCameraAttributes — the sensitivity the luminance range convert
         auto_exposure_min_exposure_value: '0',
         auto_exposure_max_exposure_value: '1',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 0.0625, maxLuminance: 0.125 });
+    ).toEqual({ scale: 0.4, minLuminance: 0.0625, maxLuminance: 0.125, speed: 0.5 });
   });
 
   it('keeps the default sensitivity when the property comes after the last auto exposure property', () => {
@@ -159,7 +161,7 @@ describe('decodeCameraAttributes — the sensitivity the luminance range convert
         auto_exposure_min_sensitivity: '400',
         exposure_sensitivity: '200',
       }).autoExposure
-    ).toEqual({ scale: 0.4, minLuminance: 0.5, maxLuminance: 1 });
+    ).toEqual({ scale: 0.4, minLuminance: 0.5, maxLuminance: 1, speed: 0.5 });
   });
 });
 
@@ -194,5 +196,52 @@ describe('the physical frustum', () => {
 
   it('leaves a practical camera lens alone', () => {
     expect(decodeCameraAttributes(PRACTICAL, { frustum_near: '4' }).frustum).toBeNull();
+  });
+});
+
+describe('decodeCameraAttributes — the depth of field', () => {
+  it('blurs nothing for a bare Practical resource, with Godot’s distances', () => {
+    expect(decodeCameraAttributes(PRACTICAL, {}).dofBlur).toEqual({
+      farEnabled: false,
+      farDistance: 10,
+      farTransition: 5,
+      nearEnabled: false,
+      nearDistance: 2,
+      nearTransition: 1,
+      amount: 0.1,
+    });
+  });
+
+  it('reads each authored Practical blur property', () => {
+    const blur = decodeCameraAttributes(PRACTICAL, {
+      dof_blur_far_enabled: 'true',
+      dof_blur_far_distance: '20',
+      dof_blur_far_transition: '-1',
+      dof_blur_near_enabled: 'true',
+      dof_blur_near_distance: '0.5',
+      dof_blur_near_transition: '0.25',
+      dof_blur_amount: '0.3',
+    }).dofBlur;
+    expect(blur).toEqual({
+      farEnabled: true,
+      farDistance: 20,
+      farTransition: -1,
+      nearEnabled: true,
+      nearDistance: 0.5,
+      nearTransition: 0.25,
+      amount: 0.3,
+    });
+  });
+
+  it('derives a Physical blur from its lens, focused at the focus distance', () => {
+    const blur = decodeCameraAttributes(PHYSICAL, {
+      frustum_focus_distance: '2',
+      exposure_aperture: '2',
+    }).dofBlur;
+    expect(blur).toMatchObject({ farEnabled: true, nearEnabled: true, farDistance: 2, farTransition: -1 });
+  });
+
+  it('ignores the Practical blur keys on a Physical resource (edge case)', () => {
+    expect(decodeCameraAttributes(PHYSICAL, { dof_blur_amount: '1' }).dofBlur.amount).toBeLessThan(0.01);
   });
 });

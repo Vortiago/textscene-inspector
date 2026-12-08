@@ -29,6 +29,7 @@ import {
   projectDrawsDepthPrepass,
   projectTracesHalfSizeReflections,
   projectGlowUsesBicubicUpscale,
+  projectDofBokeh,
   projectUsesLightmapBicubicFilter,
   projectProbeCaptureUpdateSpeed,
   projectMsaaModes,
@@ -788,6 +789,28 @@ describe('projectTextureMipmapBias', () => {
 
   it('keeps the default for a malformed value (edge case)', () => {
     expect(projectTextureMipmapBias({ [KEY]: 'sharp' })).toBe(0);
+  });
+});
+
+describe('projectDofBokeh', () => {
+  const SHAPE = 'rendering/camera/depth_of_field/depth_of_field_bokeh_shape';
+  const QUALITY = 'rendering/camera/depth_of_field/depth_of_field_bokeh_quality';
+  const JITTER = 'rendering/camera/depth_of_field/depth_of_field_use_jitter';
+
+  it("reads a hexagon at low quality without jitter with no project, Godot's defaults", () => {
+    expect(projectDofBokeh(null)).toEqual({ shape: 1, quality: 1, usesJitter: false });
+  });
+
+  it('reads each authored setting', () => {
+    expect(projectDofBokeh({ [SHAPE]: '2', [QUALITY]: '3', [JITTER]: 'true' })).toEqual({
+      shape: 2,
+      quality: 3,
+      usesJitter: true,
+    });
+  });
+
+  it('keeps the default for a shape outside the enum (error case)', () => {
+    expect(projectDofBokeh({ [SHAPE]: '7' }).shape).toBe(1);
   });
 });
 

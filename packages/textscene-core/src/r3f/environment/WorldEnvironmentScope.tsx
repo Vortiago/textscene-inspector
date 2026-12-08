@@ -26,7 +26,7 @@ import {
   useRenderCameraEnvironment,
 } from './worldExposure';
 import { PENDING_RESOLUTION, createWorldGroup, type WorldResolution } from './worldGroup';
-import { PassToneMapProvider } from './passToneMap';
+import { PassToneMapProvider, type ColorCorrectionLut } from './passToneMap';
 import { CanvasWorkspaceProvider } from '../contexts/CanvasWorkspaceContext';
 import { useSceneShadowFit } from '../SceneShadowFitter';
 import { useRootViewportDescription } from '../viewportRender/useRootViewportDescription.js';
@@ -42,6 +42,8 @@ import { useFallbackEnvironment } from './fallbackEnvironment';
 export interface ResolvedEnvironment extends EnvironmentLayerProps {
   /** The texture `glow_map` names, resolved by the node that holds the Environment. */
   glowMap: THREE.Texture | null;
+  /** The colour correction, resolved by the node that holds the Environment. */
+  colorCorrection: ColorCorrectionLut | null;
 }
 
 /** What a WorldEnvironment's `environment` resolves to, when it holds a valid one. */
@@ -156,7 +158,11 @@ function RootEnvironment({ children }: { children: ReactNode }) {
   const own = resolvedEnvironment(world);
   return (
     <WorldOwnEnvironmentContext.Provider value={own}>
-      <PassToneMapProvider settings={shown?.settings ?? null} glowMap={shown?.glowMap ?? null}>
+      <PassToneMapProvider
+        settings={shown?.settings ?? null}
+        glowMap={shown?.glowMap ?? null}
+        colorCorrection={shown?.colorCorrection ?? null}
+      >
         {draws3D && <Compositor />}
         <RootEnvironmentLayer authored={authored} />
         <DrawnEnvironments shown={shown} own={own} />
@@ -215,7 +221,11 @@ function SubViewportEnvironment({ children }: { children: ReactNode }) {
 export function ViewportPassEnvironment({ children }: { children: ReactNode }) {
   const drawn = passEnvironmentOf(usePassCameraEnvironment(), useContext(WorldOwnEnvironmentContext));
   return (
-    <PassToneMapProvider settings={drawn?.settings ?? null} glowMap={drawn?.glowMap ?? null}>
+    <PassToneMapProvider
+      settings={drawn?.settings ?? null}
+      glowMap={drawn?.glowMap ?? null}
+      colorCorrection={drawn?.colorCorrection ?? null}
+    >
       {children}
     </PassToneMapProvider>
   );

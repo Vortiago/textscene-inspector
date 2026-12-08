@@ -4,13 +4,16 @@
  * and the auto exposure of the root world, and Godot runs the glow chain whenever the Environment
  * enables glow (`renderer_scene_render_rd.cpp:575`, `:686`).
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { PRACTICAL_DOF_DEFAULTS, type DofBlur } from '../../godot/rendering/environment/depthOfField';
 import { Fragment, type ComponentType, type ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { useThree } from '@react-three/fiber';
 import { waitFor } from '@testing-library/react';
 import { Compositor } from './Compositor';
+import { GodotToneMapper } from './GodotToneMapper';
+import type { PostProcessSettings } from '../../shaders/effects/postProcess';
 import { applyGodotStencil } from '../../shaders/pipeline/stencilState';
 import { StencilCompare, StencilFlag } from '../../godot/rendering/materials/stencil';
 import { PassToneMapProvider } from './passToneMap';
@@ -18,7 +21,6 @@ import { usePublishCameraAttributes } from './worldExposure';
 import { environmentSettingsOf } from '../../resources/environment/testing/environmentSettings';
 import type { EnvironmentSettings } from '../../resources/environment/types';
 import type { AutoExposure } from '../../resources/cameraattributes/types';
-import { LUMINANCE_UNIFORM } from '../../resources/environment/godotLuminance';
 import { withProject } from '../testing/ProjectFixture';
 import { withStubbedGl } from '../testing/stubbedGl';
 import { CaptureRenderer } from '../testing/CaptureRenderer';
@@ -46,15 +48,22 @@ interface Draw {
 interface MountOptions {
   settings?: EnvironmentSettings | null;
   autoExposure?: AutoExposure | null;
+  dofBlur?: DofBlur;
   content?: THREE.Object3D;
   Wrapper?: ComponentType<{ children: ReactNode }>;
   context?: object | null;
 }
 
-function PublishedAutoExposure({ autoExposure }: { autoExposure: AutoExposure | null }) {
+function PublishedAttributes({
+  autoExposure,
+  dofBlur,
+}: {
+  autoExposure: AutoExposure | null;
+  dofBlur: DofBlur;
+}) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: 1, autoExposure },
+    attributes: { frustum: null, exposureMultiplier: 1, autoExposure, dofBlur },
   });
   return null;
 }
@@ -69,6 +78,7 @@ function Content({ object }: { object: THREE.Object3D }) {
 async function mount({
   settings = null,
   autoExposure = null,
+  dofBlur = PRACTICAL_DOF_DEFAULTS,
   content = new THREE.Object3D(),
   Wrapper = Fragment,
   context = null,
@@ -82,8 +92,8 @@ async function mount({
     <Wrapper>
       <CaptureRenderer captured={captured} />
       <InWorld>
-        <PublishedAutoExposure autoExposure={autoExposure} />
-        <PassToneMapProvider settings={settings} glowMap={null}>
+        <PublishedAttributes autoExposure={autoExposure} dofBlur={dofBlur} />
+        <PassToneMapProvider settings={settings} glowMap={null} colorCorrection={null}>
           <Content object={content} />
           <Compositor />
         </PassToneMapProvider>
@@ -117,19 +127,36 @@ function namesOf(draws: Draw[]): (string | null)[] {
   return draws.map(({ bound }) => bound?.texture.name ?? null);
 }
 
-/** Whether the tonemap pass, which the frame's last draw writes onto the canvas, names `name`. */
-function canvasShaderNames(draws: Draw[], name: string): boolean {
-  const quad = draws.at(-1)?.scene as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  return quad.material.fragmentShader.includes(name);
+/** The draws of the first frame that tonemaps onto the canvas: the chain's passes load on first use. */
+async function toneMappedFrame(nextFrame: () => Promise<Draw[]>): Promise<Draw[]> {
+  let draws: Draw[] = [];
+  await waitFor(async () => {
+    draws = await nextFrame();
+    expect(draws.at(-1)?.bound).toBeNull();
+  });
+  return draws;
 }
 
-const GLOW_LEVEL_0 = 'GodotGlow.Level0';
-const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1 };
+/** The settings the tone mapper draws its next frame with. */
+function drawnSettings(): Promise<PostProcessSettings> {
+  return new Promise((resolve) => {
+    const spy = vi.spyOn(GodotToneMapper.prototype, 'render').mockImplementationOnce(function (
+      this: GodotToneMapper
+    ) {
+      spy.mockRestore();
+      resolve((this as unknown as { settings: PostProcessSettings }).settings);
+    });
+  });
+}
+
+const GLOW_TARGET = 'PostProcess::glow';
+const LUMINANCE_TARGET = 'PostProcess::luminance';
+const AUTO_EXPOSURE: AutoExposure = { scale: 0.4, minLuminance: 0, maxLuminance: 1, speed: 0.5 };
 
 describe('<Compositor> on the root canvas', () => {
   it('draws the scene into the half-float world buffer, then tonemaps it onto the canvas', async () => {
     const { renderer, nextFrame } = await mount();
-    const draws = await nextFrame();
+    const draws = await toneMappedFrame(nextFrame);
 
     expect(draws[0]?.bound?.texture.name).toBe('Canvas::world');
     expect(draws[0]?.bound?.texture.type).toBe(THREE.HalfFloatType);
@@ -141,10 +168,11 @@ describe('<Compositor> on the root canvas', () => {
     const { gl, renderer, nextFrame } = await mount({
       Wrapper: ({ children }) => <ViewShowProvider show={{ performance }}>{children}</ViewShowProvider>,
     });
+    await toneMappedFrame(nextFrame);
     const profile = startFrameProfile(gl, () => {});
     profile.beginFrame(0);
     const draws = await nextFrame();
-    expect(draws.map(({ step }) => step)).toEqual(performance ? ['Compositor', 'Compositor'] : [null, null]);
+    expect(draws.map(({ step }) => step)).toEqual(draws.map(() => (performance ? 'Compositor' : null)));
     expect(innermostStep(gl)).toBeNull();
     profile.stop();
     await renderer.unmount();
@@ -209,7 +237,7 @@ describe('<Compositor> on the root canvas', () => {
     );
     const { nextFrame } = await mount({ content: blended });
 
-    expect(namesOf(await nextFrame())).toEqual(['Canvas::world', null]);
+    expect(namesOf(await toneMappedFrame(nextFrame))).toEqual(['Canvas::world', null]);
   });
 
   it('multisamples the world buffer at the msaa_3d samples', async () => {
@@ -237,7 +265,7 @@ describe('<Compositor> on the root canvas', () => {
   it('tonemaps outside the world draw (edge case)', async () => {
     const { nextFrame } = await mount();
 
-    expect((await nextFrame()).at(-1)?.render).toBeNull();
+    expect((await toneMappedFrame(nextFrame)).at(-1)?.render).toBeNull();
   });
 
   /** Godot dithers in its tonemap pass (`renderer_scene_render_rd.cpp:784-797`). */
@@ -246,7 +274,10 @@ describe('<Compositor> on the root canvas', () => {
       Wrapper: withProject('[rendering]\nanti_aliasing/quality/use_debanding=true\n'),
     });
 
-    await waitFor(async () => expect(canvasShaderNames(await nextFrame(), 'godotDither')).toBe(true));
+    await toneMappedFrame(nextFrame);
+    const settings = drawnSettings();
+    await nextFrame();
+    expect((await settings).usesDebanding).toBe(true);
   });
 });
 
@@ -254,13 +285,13 @@ describe('<Compositor> glow', () => {
   it('runs the glow chain when the Environment enables glow, with nothing emissive in the scene', async () => {
     const { nextFrame } = await mount({ settings: environmentSettingsOf({ glow_enabled: 'true' }) });
 
-    expect(namesOf(await nextFrame())).toContain(GLOW_LEVEL_0);
+    expect(namesOf(await toneMappedFrame(nextFrame))).toContain(GLOW_TARGET);
   });
 
   it('runs no glow chain when glow is disabled', async () => {
     const { nextFrame } = await mount({ settings: environmentSettingsOf({ glow_enabled: 'false' }) });
 
-    expect(namesOf(await nextFrame())).toEqual(['Canvas::world', null]);
+    expect(namesOf(await toneMappedFrame(nextFrame))).toEqual(['Canvas::world', null]);
   });
 
   it('runs no glow chain for an enabled glow whose every level weight is zero (edge case)', async () => {
@@ -269,7 +300,7 @@ describe('<Compositor> glow', () => {
       settings: environmentSettingsOf({ glow_enabled: 'true', ...levels }),
     });
 
-    expect(namesOf(await nextFrame())).not.toContain(GLOW_LEVEL_0);
+    expect(namesOf(await toneMappedFrame(nextFrame))).not.toContain(GLOW_TARGET);
   });
 });
 
@@ -278,12 +309,32 @@ describe('<Compositor> auto exposure', () => {
   it('reads the luminance of the world for an auto exposure, with no Environment', async () => {
     const { nextFrame } = await mount({ autoExposure: AUTO_EXPOSURE });
 
-    expect(canvasShaderNames(await nextFrame(), LUMINANCE_UNIFORM)).toBe(true);
+    expect(namesOf(await toneMappedFrame(nextFrame))).toContain(LUMINANCE_TARGET);
   });
 
   it('reads no luminance without one', async () => {
     const { nextFrame } = await mount();
 
-    expect(canvasShaderNames(await nextFrame(), LUMINANCE_UNIFORM)).toBe(false);
+    expect(namesOf(await toneMappedFrame(nextFrame))).not.toContain(LUMINANCE_TARGET);
+  });
+});
+
+describe('<Compositor> depth of field', () => {
+  const FAR_BLUR: DofBlur = { ...PRACTICAL_DOF_DEFAULTS, farEnabled: true };
+
+  it('reads the depth the world drew, and blurs the frame before the tone map', async () => {
+    const { nextFrame } = await mount({ dofBlur: FAR_BLUR });
+    const draws = await toneMappedFrame(nextFrame);
+
+    expect(draws[0]?.bound?.depthTexture).toBeInstanceOf(THREE.DepthTexture);
+    expect(namesOf(draws)).toContain('PostProcess::dof blurred');
+  });
+
+  it('keeps the depth in a renderbuffer and blurs nothing when the attributes blur nothing', async () => {
+    const { nextFrame } = await mount();
+    const draws = await toneMappedFrame(nextFrame);
+
+    expect(draws[0]?.bound?.depthTexture).toBeNull();
+    expect(namesOf(draws)).toEqual(['Canvas::world', null]);
   });
 });

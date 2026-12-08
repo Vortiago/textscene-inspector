@@ -5,16 +5,20 @@ import type { ComputeDraw } from './emitComputePass.js';
 /** A value a lowered pass reads by its template name: a uniform's, or a texture. */
 export type PassValues = Readonly<Record<string, unknown>>;
 
+/** A pass of a Godot template: its mesh, and its uniforms and textures by template name. */
+export type TemplatePass = Pick<ComputeDraw, 'mesh' | 'uniforms' | 'textures'>;
+
 /**
- * Draws `draw` into `layer` and `mip` of `target`, its inputs set by name from `values`, without a clear.
+ * Draws `draw` into `layer` and `mip` of `target`, the canvas for null, its inputs set by name from
+ * `values`, without a clear.
  *
  * @canonical Draw a lowered compute pass of a Godot template
  */
 export function drawCompute(
   gl: THREE.WebGLRenderer,
-  draw: ComputeDraw,
+  draw: TemplatePass,
   values: PassValues,
-  target: THREE.WebGLRenderTarget,
+  target: THREE.WebGLRenderTarget | null,
   layer = 0,
   mip = 0
 ): void {
@@ -29,9 +33,13 @@ export function drawCompute(
 }
 
 /** Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`. */
-function bindValues(draw: ComputeDraw, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
+function bindValues(draw: TemplatePass, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
   for (const [name, value] of Object.entries(values)) {
     const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
+    if (binding && 'array' in binding && Array.isArray(value)) {
+      binding.array.splice(0, value.length, ...(value as unknown[]));
+      continue;
+    }
     if (!binding || !('value' in binding))
       throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
     if (draw.textures.has(name)) unbound.set(binding, binding.value);
@@ -40,23 +48,37 @@ function bindValues(draw: ComputeDraw, values: PassValues, unbound: Map<{ value:
 }
 
 /**
- * Draws `mesh`, a node pass over the whole target, into `layer` and `mip` of `target`.
+ * Draws `mesh`, a node pass over the whole target, into `layer` and `mip` of `target`, the canvas for null.
  *
  * @canonical Draw a node pass over a whole render target
  */
 export function drawPassMesh(
   gl: THREE.WebGLRenderer,
   mesh: THREE.Mesh,
-  target: THREE.WebGLRenderTarget,
+  target: THREE.WebGLRenderTarget | null,
   layer = 0,
   mip = 0
 ): void {
   if (!hasNodesHandler(gl))
     throw new Error('expected a nodes handler on the renderer before a node pass draws');
-  withStoredOutput(gl, () => {
-    gl.setRenderTarget(target, layer, mip);
-    gl.render(mesh, CAMERA);
-  });
+  withStoredOutput(gl, () =>
+    withMipViewport(target, mip, () => {
+      gl.setRenderTarget(target, layer, mip);
+      gl.render(mesh, CAMERA);
+    })
+  );
+}
+
+/** Runs `draw` with the viewport of `target` at `mip`'s size: three keeps the target's full one for any level. */
+function withMipViewport(target: THREE.WebGLRenderTarget | null, mip: number, draw: () => void): void {
+  if (!target || mip === 0) return draw();
+  const full = target.viewport.clone();
+  target.viewport.set(0, 0, Math.max(1, target.width >> mip), Math.max(1, target.height >> mip));
+  try {
+    draw();
+  } finally {
+    target.viewport.copy(full);
+  }
 }
 
 /** Builds the program of `mesh` for `target`, linked on the driver's threads (`shader_rd.cpp:555`). */

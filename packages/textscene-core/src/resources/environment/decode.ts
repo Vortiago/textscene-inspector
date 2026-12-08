@@ -187,6 +187,7 @@ export function decodeEnvironment(properties: Record<string, string>): Environme
     glow_map: properties.glow_map,
 
     adjustment_enabled: boolSlotValue(properties.adjustment_enabled) === true,
+    adjustment_color_correction: properties.adjustment_color_correction,
     adjustment_brightness: floatOr(properties.adjustment_brightness, 1.0, 'adjustment_brightness'),
     adjustment_contrast: floatOr(properties.adjustment_contrast, 1.0, 'adjustment_contrast'),
     adjustment_saturation: floatOr(properties.adjustment_saturation, 1.0, 'adjustment_saturation'),

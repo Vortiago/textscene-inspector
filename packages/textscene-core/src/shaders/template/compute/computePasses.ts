@@ -23,7 +23,7 @@ import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withBarrierLoopsUnrolled } from './barrierLoops.js';
-import { withLoadedImagesSampled } from './loadedImages.js';
+import { withReadOnlyImagesSampled, withStoredImageLoadsSampled } from './loadedImages.js';
 import { groupTileMains, needsGroupTiles, tileImageName, type TileTarget } from './groupTiles.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
 import { type TexelTarget } from './texelNames.js';
@@ -71,7 +71,7 @@ export interface ComputePass {
 export function computePasses(template: TemplateStageNode): ComputePass[] {
   if (template.stage !== 'compute')
     throw new Error(`expected a compute stage, got a ${template.stage} stage`);
-  const stage = withLoadedImagesSampled(template);
+  const stage = withImageLoadsSampled(template);
   const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
   const groupSize = groupSizeOf(stage);
   const buffer = writtenBuffer(stage);
@@ -184,6 +184,12 @@ function withDeclarations(
   const at = stage.declarations.findIndex((part) => part.kind === 'function');
   const declarations = [...stage.declarations.slice(0, at), ...globals, ...stage.declarations.slice(at)];
   return { ...stage, declarations };
+}
+
+/** `template` loading through textures, but for a texel pass, which holds its images' lanes itself. */
+function withImageLoadsSampled(template: TemplateStageNode): TemplateStageNode {
+  const stage = withReadOnlyImagesSampled(template);
+  return hasTexelImages(mainOf(stage)) ? stage : withStoredImageLoadsSampled(stage);
 }
 
 /** A compute stage has no derivatives, so `texture` reads level 0 (GLSL 4.60, 8.9). */

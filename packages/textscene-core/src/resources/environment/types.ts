@@ -168,6 +168,8 @@ export interface EnvironmentProperties {
   glow_map?: string;
 
   adjustment_enabled: boolean;
+  /** The Texture2D or Texture3D the tone map's colours look up, as its raw reference. */
+  adjustment_color_correction?: string;
   adjustment_brightness: number;
   adjustment_contrast: number;
   adjustment_saturation: number;

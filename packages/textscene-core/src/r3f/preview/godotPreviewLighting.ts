@@ -129,6 +129,7 @@ function buildPreviewEnvironment(): EnvironmentAndSky {
   return {
     settings,
     glowMap: null,
+    colorCorrection: null,
     // The editor's Sky keeps every default but its material (`node_3d_editor_plugin.cpp:10394`).
     sky: decodeSky({}, material),
   };

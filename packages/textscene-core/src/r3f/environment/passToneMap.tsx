@@ -10,7 +10,14 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import type { EnvironmentSettings } from '../../resources/environment/types';
 import type { AutoExposure } from '../../resources/cameraattributes/types';
 import type * as THREE from 'three';
-import { useAutoExposure } from './worldExposure';
+import { useAutoExposure, useDofBlur } from './worldExposure';
+import type { DofBlur } from '../../godot/rendering/environment/depthOfField';
+
+/** An Environment's `adjustment_color_correction`: a Texture2D looks each channel up apart (`environment.cpp:1074`). */
+export interface ColorCorrectionLut {
+  readonly texture: THREE.Texture;
+  readonly isOneDimensional: boolean;
+}
 
 /** The Environment a viewport pass draws with, as its tonemap pass reads it. */
 interface PassEnvironmentToneMap {
@@ -18,17 +25,22 @@ interface PassEnvironmentToneMap {
   settings: EnvironmentSettings | null;
   /** The texture `glow_map` names, null for none or while it loads. */
   glowMap: THREE.Texture | null;
+  /** The colour correction, null for none, while it loads, and with the adjustments off. */
+  colorCorrection: ColorCorrectionLut | null;
 }
 
 /** What a tonemap pass reads of its viewport pass. */
 export interface PassToneMap extends PassEnvironmentToneMap {
   /** Null when the pass's camera attributes hold no auto exposure. */
   autoExposure: AutoExposure | null;
+  /** Null when the pass's camera attributes blur nothing. */
+  dofBlur: DofBlur | null;
 }
 
 const PassToneMapContext = createContext<PassEnvironmentToneMap>({
   settings: null,
   glowMap: null,
+  colorCorrection: null,
 });
 PassToneMapContext.displayName = 'PassToneMapContext';
 
@@ -36,19 +48,21 @@ PassToneMapContext.displayName = 'PassToneMapContext';
 export function PassToneMapProvider({
   settings,
   glowMap,
+  colorCorrection,
   children,
 }: PassEnvironmentToneMap & { children: ReactNode }) {
-  const value = useMemo(() => ({ settings, glowMap }), [settings, glowMap]);
+  const value = useMemo(() => ({ settings, glowMap, colorCorrection }), [settings, glowMap, colorCorrection]);
   return <PassToneMapContext.Provider value={value}>{children}</PassToneMapContext.Provider>;
 }
 
 /**
- * What the tonemap of this viewport pass reads: its Environment and its auto exposure.
+ * What the tonemap of this viewport pass reads: its Environment, its auto exposure and its depth of field.
  *
  * @canonical The Environment a viewport tonemaps with
  */
 export function usePassToneMap(): PassToneMap {
   const environment = useContext(PassToneMapContext);
   const autoExposure = useAutoExposure();
-  return useMemo(() => ({ ...environment, autoExposure }), [environment, autoExposure]);
+  const dofBlur = useDofBlur();
+  return useMemo(() => ({ ...environment, autoExposure, dofBlur }), [environment, autoExposure, dofBlur]);
 }

@@ -1,23 +1,15 @@
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
-import { computePasses } from '../template/compute/computePasses.js';
-import { emitComputePass } from '../template/compute/emitComputePass.js';
-import { TiledDispatch, type StoredImage } from '../template/compute/tiledDispatch.js';
-import { ownTemplateStage } from '../template/link.js';
+import type { StoredImage } from '../template/compute/tiledDispatch.js';
+import { effectDispatch, type ChainSource } from './effectDispatch.js';
 
 /** `copy.glsl`'s glow blur, its version that reads the auto exposure apart (`copy_effects.cpp:90-91`). */
 const GLOW = '\n#define MODE_GAUSSIAN_BLUR\n#define MODE_GLOW\n';
 const GLOW_AUTO_EXPOSURE = `${GLOW}#define GLOW_USE_AUTO_EXPOSURE\n`;
 
-const glowFor = (defines: string) =>
-  perObject<THREE.WebGLRenderer, TiledDispatch>(
-    () =>
-      new TiledDispatch(
-        computePasses(ownTemplateStage('effects/copy.glsl', 'compute', defines)).map((pass) =>
-          emitComputePass(pass)
-        )
-      )
-  );
+const glowFor = (defines: string) => ({
+  topFirst: effectDispatch('effects/copy.glsl', defines),
+  drawn: effectDispatch('effects/copy.glsl', defines, ['source_color']),
+});
 
 const GLOW_DISPATCHES = { plain: glowFor(GLOW), autoExposed: glowFor(GLOW_AUTO_EXPOSURE) };
 
@@ -37,7 +29,7 @@ export interface GlowFirstPass {
 
 /** One level of Godot's glow: `CopyEffects::gaussian_glow` (`copy_effects.cpp:812-853`). */
 export interface GlowLevel {
-  readonly source: THREE.Texture;
+  readonly source: ChainSource;
   /** The level's image, `size` texels of a mip of the blur target. */
   readonly dest: StoredImage;
   readonly strength: number;
@@ -51,10 +43,11 @@ export function drawGlowLevel(
   { source, dest, strength, firstPass }: GlowLevel
 ): void {
   const autoExposure = firstPass?.autoExposure;
-  const dispatch = GLOW_DISPATCHES[autoExposure ? 'autoExposed' : 'plain'](gl);
+  const dispatches = GLOW_DISPATCHES[autoExposure ? 'autoExposed' : 'plain'];
+  const dispatch = (source.isTopFirst ? dispatches.topFirst : dispatches.drawn)(gl);
   const [width, height] = dest.size;
   const values: Record<string, unknown> = {
-    source_color: source,
+    source_color: source.texture,
     'params.section': new THREE.Vector4(0, 0, width, height),
     'params.target': new THREE.Vector2(0, 0),
     'params.flags': firstPass ? FLAG_GLOW_FIRST_PASS : 0,

@@ -1,5 +1,10 @@
 import { CAMERA_ATTRIBUTES_DEFAULTS, physicalFrustumFov } from '../../godot/scene/cameraAttributes';
 import { boolOr, drawableFileReal, floatOr } from '../../parser/valueParsers';
+import {
+  physicalDofBlur,
+  PRACTICAL_DOF_DEFAULTS,
+  type DofBlur,
+} from '../../godot/rendering/environment/depthOfField';
 import type { AutoExposure, CameraAttributes } from './types';
 
 export function decodeCameraAttributes(type: string, data: Record<string, string>): CameraAttributes {
@@ -26,7 +31,33 @@ export function decodeCameraAttributes(type: string, data: Record<string, string
         : null,
     exposureMultiplier: readFloat(data, 'exposure_multiplier', CAMERA_ATTRIBUTES_DEFAULTS.exposureMultiplier),
     autoExposure: decodeAutoExposure(type, data),
+    dofBlur: type === 'CameraAttributesPhysical' ? decodePhysicalDofBlur(data) : decodePracticalDofBlur(data),
   };
+}
+
+function decodePracticalDofBlur(data: Record<string, string>): DofBlur {
+  const flag = (key: string, fallback: boolean) => boolOr(data[key], fallback, `CameraAttributes ${key}`);
+  const defaults = PRACTICAL_DOF_DEFAULTS;
+  return {
+    farEnabled: flag('dof_blur_far_enabled', defaults.farEnabled),
+    farDistance: readFloat(data, 'dof_blur_far_distance', defaults.farDistance),
+    farTransition: readFloat(data, 'dof_blur_far_transition', defaults.farTransition),
+    nearEnabled: flag('dof_blur_near_enabled', defaults.nearEnabled),
+    nearDistance: readFloat(data, 'dof_blur_near_distance', defaults.nearDistance),
+    nearTransition: readFloat(data, 'dof_blur_near_transition', defaults.nearTransition),
+    amount: readFloat(data, 'dof_blur_amount', defaults.amount),
+  };
+}
+
+function decodePhysicalDofBlur(data: Record<string, string>): DofBlur {
+  const defaults = CAMERA_ATTRIBUTES_DEFAULTS;
+  return physicalDofBlur({
+    focalLength: readFloat(data, 'frustum_focal_length', defaults.focalLength),
+    focusDistance: readFloat(data, 'frustum_focus_distance', defaults.focusDistance),
+    aperture: readFloat(data, 'exposure_aperture', defaults.aperture),
+    near: readFloat(data, 'frustum_near', defaults.near),
+    far: readFloat(data, 'frustum_far', defaults.far),
+  });
 }
 
 function readFloat(data: Record<string, string>, key: string, fallback: number): number {
@@ -66,6 +97,7 @@ function decodeAutoExposure(type: string, data: Record<string, string>): AutoExp
   const range = type === 'CameraAttributesPhysical' ? PHYSICAL_RANGE : PRACTICAL_RANGE;
   return {
     scale: readFloat(data, 'auto_exposure_scale', CAMERA_ATTRIBUTES_DEFAULTS.autoExposureScale),
+    speed: readFloat(data, 'auto_exposure_speed', CAMERA_ATTRIBUTES_DEFAULTS.autoExposureSpeed),
     minLuminance: range.toLuminance(readFloat(data, range.minKey, range.minDefault), sensitivity),
     maxLuminance: range.toLuminance(readFloat(data, range.maxKey, range.maxDefault), sensitivity),
   };

@@ -1,6 +1,7 @@
 /** <LightmapGI> hands its baked data to the scene's lightmaps, which light the nodes it names. */
 
 import { describe, expect, it } from 'vitest';
+import { PRACTICAL_DOF_DEFAULTS } from '../../../godot/rendering/environment/depthOfField';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { TscnParser } from '../../../parser/TscnParser';
@@ -50,7 +51,12 @@ const bakedAt = (exposure: number) =>
 function PublishedExposure({ multiplier }: { multiplier: number }) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: multiplier, autoExposure: null },
+    attributes: {
+      frustum: null,
+      exposureMultiplier: multiplier,
+      autoExposure: null,
+      dofBlur: PRACTICAL_DOF_DEFAULTS,
+    },
   });
   return null;
 }

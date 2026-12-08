@@ -1,3 +1,5 @@
+import type { DofBlur } from '../../godot/rendering/environment/depthOfField';
+
 export interface CameraFrustum {
   fov: number;
   near: number;
@@ -13,17 +15,20 @@ export interface CameraAttributes {
   exposureMultiplier: number;
   /** Null while `auto_exposure_enabled` is false. */
   autoExposure: AutoExposure | null;
+  /** The blur each class hands the renderer, which `usesDof` reads. */
+  dofBlur: DofBlur;
 }
 
 /**
  * What an enabled auto exposure hands the renderer (`camera_attributes.cpp:247-255`, `:444-452`).
- * The frame's luminance settles on its average, held between the bounds, and the tonemap
- * divides the exposure by it over `scale`. The speed is absent: it paces the approach to that
- * luminance and leaves the settled frame as it is.
+ * The frame's luminance moves towards its average at `speed`, held between the bounds, and the
+ * tonemap divides the exposure by it over `scale`.
  */
 export interface AutoExposure {
   /** `auto_exposure_scale`: the luminance that draws as the frame's own colours. */
   scale: number;
   minLuminance: number;
   maxLuminance: number;
+  /** `auto_exposure_speed`: the share of the way to the frame's luminance a second moves. */
+  speed: number;
 }

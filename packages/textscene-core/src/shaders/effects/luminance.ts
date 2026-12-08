@@ -1,9 +1,5 @@
 import * as THREE from 'three';
-import { perObject } from '@textscene/utils/perObject';
-import { computePasses } from '../template/compute/computePasses.js';
-import { emitComputePass } from '../template/compute/emitComputePass.js';
-import { TiledDispatch } from '../template/compute/tiledDispatch.js';
-import { ownTemplateStage } from '../template/link.js';
+import { effectDispatch, type ChainSource } from './effectDispatch.js';
 
 /** `LUMINANCE_REDUCE_READ`, `LUMINANCE_REDUCE` and `LUMINANCE_REDUCE_WRITE` (`luminance.cpp:47-49`). */
 const REDUCE_DEFINES = {
@@ -12,18 +8,13 @@ const REDUCE_DEFINES = {
   write: '\n#define WRITE_LUMINANCE\n',
 };
 
-const reduceFor = (defines: string) =>
-  perObject<THREE.WebGLRenderer, TiledDispatch>(
-    () =>
-      new TiledDispatch(
-        computePasses(ownTemplateStage('effects/luminance_reduce.glsl', 'compute', defines)).map((pass) =>
-          emitComputePass(pass)
-        )
-      )
-  );
+const reduceFor = (defines: string, reversed: readonly string[] = []) =>
+  effectDispatch('effects/luminance_reduce.glsl', defines, reversed);
 
+/** The last level averages the first rows alone (`luminance.cpp:91`), so the frame reads in Godot's row order. */
 const REDUCES = {
-  read: reduceFor(REDUCE_DEFINES.read),
+  read: reduceFor(REDUCE_DEFINES.read, ['source_texture']),
+  readTopFirst: reduceFor(REDUCE_DEFINES.read),
   reduce: reduceFor(REDUCE_DEFINES.reduce),
   write: reduceFor(REDUCE_DEFINES.write),
 };
@@ -32,13 +23,15 @@ const REDUCES = {
 const BLOCK_SIZE = 8;
 
 function luminanceTarget(width: number, height: number): THREE.WebGLRenderTarget {
-  return new THREE.WebGLRenderTarget(width, height, {
+  const target = new THREE.WebGLRenderTarget(width, height, {
     type: THREE.FloatType,
     format: THREE.RedFormat,
     depthBuffer: false,
     minFilter: THREE.NearestFilter,
     magFilter: THREE.NearestFilter,
   });
+  target.texture.name = 'PostProcess::luminance';
+  return target;
 }
 
 /**
@@ -79,21 +72,21 @@ export interface LuminanceAdaption {
 /** Reduces `source` to `buffers.current`, the average of its brightest channels (`luminance.cpp:202-255`). */
 export function reduceLuminance(
   gl: THREE.WebGLRenderer,
-  source: THREE.Texture,
+  source: ChainSource,
   buffers: LuminanceBuffers,
   { minLuminance, maxLuminance, adjust, isSet }: LuminanceAdaption
 ): void {
   let [width, height] = buffers.size;
   const last = buffers.reduce.length - 1;
   buffers.reduce.forEach((dest, index) => {
-    const mode = index === 0 ? 'read' : index === last && !isSet ? 'write' : 'reduce';
+    const mode = index === 0 ? readMode(source) : index === last && !isSet ? 'write' : 'reduce';
     const values = {
       'params.source_size': new THREE.Vector2(width, height),
       'params.max_luminance': maxLuminance,
       'params.min_luminance': minLuminance,
       'params.exposure_adjust': adjust,
       ...(index === 0
-        ? { source_texture: source }
+        ? { source_texture: source.texture }
         : { source_luminance: buffers.reduce[index - 1]!.texture }),
       ...(mode === 'write' && { prev_luminance: buffers.current.texture }),
     };
@@ -104,3 +97,5 @@ export function reduceLuminance(
   });
   [buffers.current, buffers.reduce[last]] = [buffers.reduce[last]!, buffers.current];
 }
+
+const readMode = (source: ChainSource) => (source.isTopFirst ? 'readTopFirst' : 'read');

@@ -3,18 +3,26 @@ import { int, varyingProperty, vec4, vertexIndex } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
 import { fragCoord } from '../sky/transpileSky.js';
+import { readAsStored, readRowsReversed } from '../language/readAsStored.js';
 import { emitTemplateStage, programResources } from '../template/emitTemplate.js';
 import { ownTemplateStage } from '../template/link.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import type { Vec4 } from '../tslTypes.js';
 
-/** The two defines of a Forward+ tone map variant (`tone_mapper.cpp:78-81`), multiview left out. */
+/** A Forward+ tone map variant: its two defines (`tone_mapper.cpp:78-81`), multiview left out, and its alpha. */
 export interface ToneMapVariant {
   /** `glow_use_bicubic_upscale`: `USE_GLOW_FILTER_BICUBIC`. */
   readonly usesBicubicGlow: boolean;
   /** A colour correction from a 1D texture: `USE_1D_LUT`. */
   readonly usesOneDimensionalLut: boolean;
+  /**
+   * Whether the pass writes alpha 1. Godot writes the frame's alpha, which only a transparent window
+   * shows (`renderer_compositor_rd.cpp:138`), and a WebGL canvas with alpha shows it always.
+   */
+  readonly isOpaque: boolean;
+  /** Whether `source_color` is a target of the chain, which stores Godot's top row first, not the drawn frame. */
+  readonly isFrameTopFirst: boolean;
 }
 
 /** One draw of `tonemap.glsl`: its triangle, its push constants by `params.member`, and its samplers. */
@@ -26,12 +34,6 @@ export interface ToneMapDraw {
 
 function definesOf({ usesBicubicGlow, usesOneDimensionalLut }: ToneMapVariant): string {
   return `\n${usesBicubicGlow ? '#define USE_GLOW_FILTER_BICUBIC\n' : ''}${usesOneDimensionalLut ? '#define USE_1D_LUT\n' : ''}`;
-}
-
-/** Godot's clip y points down: the triangle's top row is three's bottom one. */
-function glClip(position: Node): Node {
-  const clip = position as unknown as Vec4;
-  return vec4(clip.x, clip.y.negate(), clip.z, clip.w) as unknown as Node;
 }
 
 /** The pass draws one triangle of three vertices, as `draw_list_draw(draw_list, false, 1u, 3u)`. */
@@ -65,9 +67,17 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
     { name: 'frag_color', type: 'vec4' },
     resources
   );
+  // The pass writes WebGL's bottom-first rows, so a target of the chain, stored top first, reads reversed.
+  for (const texture of resources.textures.values()) readAsStored(texture);
+  for (const name of chainTexturesOf(variant)) {
+    const texture = resources.textures.get(name);
+    if (texture) readRowsReversed(texture);
+  }
   const material = new NodeMaterial();
-  material.vertexNode = glClip(vertex.result);
-  material.fragmentNode = fragment.result;
+  // Unflipped: Godot's clip rows and texture rows both start at the top, and WebGL's both at the bottom.
+  material.vertexNode = vertex.result;
+  const color = fragment.result as unknown as Vec4;
+  material.fragmentNode = variant.isOpaque ? (vec4(color.rgb, 1) as unknown as Node) : fragment.result;
   Object.assign(material, {
     side: THREE.DoubleSide,
     depthTest: false,
@@ -79,3 +89,7 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   mesh.frustumCulled = false;
   return { mesh, uniforms: resources.uniforms.byName, textures: resources.textures };
 }
+
+/** The textures the chain draws: the glow, and the frame after a depth of field. */
+const chainTexturesOf = ({ isFrameTopFirst }: ToneMapVariant) =>
+  isFrameTopFirst ? ['source_glow', 'source_color'] : ['source_glow'];

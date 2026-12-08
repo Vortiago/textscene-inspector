@@ -3,6 +3,7 @@
  * The build itself needs a real GL context, so it is replaced by a spy on the lights it receives.
  */
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { createPortal } from '@react-three/fiber';
@@ -502,7 +503,12 @@ describe('SkyLayer background', () => {
 function Exposure({ multiplier }: { multiplier: number }) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: multiplier, autoExposure: null },
+    attributes: {
+      frustum: null,
+      exposureMultiplier: multiplier,
+      autoExposure: null,
+      dofBlur: PRACTICAL_DOF_DEFAULTS,
+    },
   });
   return null;
 }

@@ -4,6 +4,7 @@
  * A marker stands in for the fog, whose own tests draw it.
  */
 import { describe, expect, it, vi } from 'vitest';
+import { PRACTICAL_DOF_DEFAULTS } from '../../godot/rendering/environment/depthOfField';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { EnvironmentLayer } from './EnvironmentLayer';
@@ -23,7 +24,12 @@ vi.mock('../fog/FogLayer', () => ({ FogLayer: () => <group name="FogLayer" /> })
 function Exposure({ multiplier }: { multiplier: number }) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: multiplier, autoExposure: null },
+    attributes: {
+      frustum: null,
+      exposureMultiplier: multiplier,
+      autoExposure: null,
+      dofBlur: PRACTICAL_DOF_DEFAULTS,
+    },
   });
   return null;
 }

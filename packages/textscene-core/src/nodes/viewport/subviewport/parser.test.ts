@@ -128,6 +128,7 @@ describe('parseSubViewport', () => {
         handle_input_locally: 'false',
         msaa_3d: '2',
         use_debanding: 'true',
+        screen_space_aa: '1',
         audio_listener_enable_2d: 'true',
         canvas_item_default_texture_filter: '0',
         canvas_item_default_texture_repeat: '2',
@@ -138,6 +139,7 @@ describe('parseSubViewport', () => {
       expect(result.handle_input_locally).toBe(false);
       expect(result.msaa_3d).toBe(2);
       expect(result.use_debanding).toBe(true);
+      expect(result.screen_space_aa).toBe(1);
       expect(result.audio_listener_enable_2d).toBe(true);
       expect(result.canvas_item_default_texture_filter).toBe(0);
       expect(result.canvas_item_default_texture_repeat).toBe(2);
@@ -160,6 +162,7 @@ describe('parseSubViewport', () => {
       expect(result.handle_input_locally).toBe(true);
       expect(result.msaa_3d).toBe(0);
       expect(result.use_debanding).toBe(false);
+      expect(result.screen_space_aa).toBe(0);
       expect(result.audio_listener_enable_2d).toBe(false);
       expect(result.canvas_item_default_texture_filter).toBe(1);
       expect(result.canvas_item_default_texture_repeat).toBe(0);

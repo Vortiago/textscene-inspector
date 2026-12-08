@@ -25,8 +25,11 @@ export interface ToneMapPass {
    * render's own clear (r187 `WebGLBackground.js:53`), so a clear before it writes the canvas's sRGB value.
    */
   drawWorld: (scene: THREE.Scene, camera: THREE.Camera) => void;
-  /** Tonemaps what `worldBuffer` holds into the target, and leaves the renderer as it found it. */
-  toneMap: () => void;
+  /**
+   * Tonemaps what `worldBuffer` holds into the target, and leaves the renderer as it found it. `camera`
+   * is the camera the world drew through, null for none.
+   */
+  toneMap: (camera: THREE.Camera | null) => void;
 }
 
 export interface ToneMapPassOptions {
@@ -40,6 +43,8 @@ export interface ToneMapPassOptions {
   transparentBackground: boolean;
   /** The viewport's `use_debanding`. */
   usesDebanding: boolean;
+  /** The viewport's `screen_space_aa` at FXAA. */
+  usesFxaa: boolean;
   /** The name the buffer's texture carries. */
   name: string;
 }
@@ -52,7 +57,7 @@ export interface ToneMapPassOptions {
  * @canonical Godot's tonemap pass of a viewport
  */
 export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
-  const { target, msaaMode, width, height, transparentBackground, usesDebanding, name } = options;
+  const { target, msaaMode, width, height, transparentBackground, usesDebanding, usesFxaa, name } = options;
   const passToneMap = usePassToneMap();
   const { settings } = passToneMap;
   const glow = useMemo(() => settings && glowParamsFor(settings), [settings]);
@@ -61,15 +66,16 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
     adjustments: settings?.adjustments ?? null,
     toneMapping: settings?.toneMapping ?? NO_ENVIRONMENT_TONE_MAPPING,
     autoExposure: passToneMap.autoExposure,
+    dofBlur: passToneMap.dofBlur,
     transparentBackground,
     usesDebanding,
+    usesFxaa,
     glowMap: passToneMap.glowMap,
+    colorCorrection: passToneMap.colorCorrection,
   });
-  const worldBuffer = useWorldBuffer(msaaMode, width, height, name);
+  const worldBuffer = useWorldBuffer(msaaMode, width, height, name, passToneMap.dofBlur !== null);
   const gl = useThree((state) => state.gl);
-  useLayoutEffect(() => toneMapper.setSize(width, height), [toneMapper, width, height]);
   return useMemo(() => {
-    const toneMapDraw = () => toneMapper.render(gl, worldBuffer, target);
     return {
       worldBuffer,
       drawWorld: (scene, camera) =>
@@ -79,30 +85,42 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
           gl.setRenderTarget(worldBuffer);
           gl.render(scene, camera);
         }),
-      toneMap: () => drawOffscreen(gl, toneMapDraw),
+      toneMap: (camera) => drawOffscreen(gl, () => toneMapper?.render(gl, worldBuffer, target, camera)),
     };
   }, [gl, toneMapper, worldBuffer, target]);
 }
 
-/** The world buffer, resized in place as the viewport resizes. */
+/** The world buffer, resized in place as the viewport resizes, with a depth texture where `readsDepth`. */
 function useWorldBuffer(
   msaaMode: number,
   width: number,
   height: number,
-  name: string
+  name: string,
+  readsDepth: boolean
 ): THREE.WebGLRenderTarget {
-  const createWorldBuffer = useCallback(() => worldBufferOf(name), [name]);
+  const createWorldBuffer = useCallback(() => worldBufferOf(name, readsDepth), [name, readsDepth]);
   const worldBuffer = useMultisampledTarget(msaaMode, createWorldBuffer);
   useLayoutEffect(() => worldBuffer.setSize(width, height), [worldBuffer, width, height]);
   return worldBuffer;
 }
 
 /** Built with a stencil buffer, so its MSAA samples are those of Godot's depth format, which has one. */
-function worldBufferOf(name: string): THREE.WebGLRenderTarget {
+function worldBufferOf(name: string, readsDepth: boolean): THREE.WebGLRenderTarget {
   const buffer = createPassTarget(`${name}::world`, { type: SCENE_BUFFER_TYPE });
   buffer.depthBuffer = true;
   buffer.stencilBuffer = true;
+  if (readsDepth) buffer.depthTexture = depthTextureOf(true);
   return buffer;
+}
+
+/** three attaches a depth texture by its format, so the format follows the stencil the buffer keeps. */
+function depthTextureOf(hasStencil: boolean): THREE.DepthTexture {
+  const texture = new THREE.DepthTexture(1, 1);
+  if (hasStencil) {
+    texture.format = THREE.DepthStencilFormat;
+    texture.type = THREE.UnsignedInt248Type;
+  }
+  return texture;
 }
 
 /** three reads `stencilBuffer` only when it sets a target up, so a change frees it for the next render. */
@@ -110,5 +128,9 @@ function matchStencilToMaterials(buffer: THREE.WebGLRenderTarget): void {
   const needsStencil = isAnyStencilMaterialLive();
   if (buffer.stencilBuffer === needsStencil) return;
   buffer.stencilBuffer = needsStencil;
+  if (buffer.depthTexture) {
+    buffer.depthTexture.dispose();
+    buffer.depthTexture = depthTextureOf(needsStencil);
+  }
   buffer.dispose();
 }

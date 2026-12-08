@@ -6,13 +6,16 @@ import { radToDeg } from '../math/math.js';
  * EV100 for Physical (`:504-505`).
  */
 export const CAMERA_ATTRIBUTES_DEFAULTS = {
-  // camera_attributes.h:137-140
+  // camera_attributes.h:133-140
   focalLength: 35,
+  focusDistance: 10,
+  aperture: 16,
   near: 0.05,
   far: 4000,
   exposureMultiplier: 1,
   exposureSensitivity: 100,
   autoExposureScale: 0.4,
+  autoExposureSpeed: 0.5,
   practicalMinSensitivity: 0,
   practicalMaxSensitivity: 800,
   physicalMinExposureValue: -8,

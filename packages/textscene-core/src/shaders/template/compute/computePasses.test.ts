@@ -44,6 +44,17 @@ describe('computePasses', () => {
     expect(mainText(pass!.stage)).toContain('texelFetch(source, ivec2(id), 0)');
   });
 
+  it('reads a stored image it also loads from its content before the dispatch', () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(color, ivec2(id), imageLoad(color, ivec2(id)) * 2.0);',
+      'layout(rgba16f) uniform restrict image2D color;'
+    );
+    const [pass] = computePasses(stage);
+    expect(pass!.target).toEqual({ kind: 'image', name: 'color' });
+    expect(printTemplateStage(pass!.stage)).toContain('uniform sampler2D compute_loaded_color;');
+    expect(mainText(pass!.stage)).toContain('texelFetch(compute_loaded_color, ivec2(id), 0)');
+  });
+
   it("leaves a pass's stored value in compute_color and drops the stores into other images", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(first, ivec2(id), vec4(1.0));\nimageStore(second, ivec2(id), vec4(2.0));'
