@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { degToRad } from '../../godot/math/math.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
@@ -135,10 +136,7 @@ class LightRow {
     floats.set([position.x, position.y, position.z, 1 / radius], at);
     floats.set([direction.x, direction.y, direction.z, light.size], at + 4);
     floats.set([r * energy, g * energy, b * energy, light.attenuation], at + 8);
-    floats.set(
-      [1 / light.spotAttenuation, Math.cos(THREE.MathUtils.degToRad(light.spotAngle)), light.specular * 2],
-      at + 12
-    );
+    floats.set([1 / light.spotAttenuation, Math.cos(degToRad(light.spotAngle)), light.specular * 2], at + 12);
     words[at + 41] = light.cullMask >>> 0;
     floats[at + 42] = light.volumetricFogEnergy;
     words[at + 43] = light.bakeMode;
@@ -184,7 +182,7 @@ class LightRow {
 
 /** The light's half size over its range, over the slope of its cone, in units of the atlas. */
 function spotPenumbra(light: PositionalLight, slotWidth: number): number {
-  const slope = Math.tan(THREE.MathUtils.degToRad(light.spotAngle));
+  const slope = Math.tan(degToRad(light.spotAngle));
   return ((light.size * 0.5) / Math.max(0.001, light.range) / slope) * slotWidth;
 }
 
@@ -206,7 +204,7 @@ function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): Cl
       halfSize: new THREE.Vector3(radius, radius, radius),
     };
   }
-  const coneRadius = Math.tan(THREE.MathUtils.degToRad(light.spotAngle)) * radius;
+  const coneRadius = Math.tan(degToRad(light.spotAngle)) * radius;
   return {
     type: ClusterElement.SPOT_LIGHT,
     transform: new THREE.Matrix4()
@@ -221,7 +219,7 @@ const UNIT_SCALE: Readonly<THREE.Vector3> = new THREE.Vector3(1, 1, 1);
 /** The light's box in its own space (`light_storage.cpp:428-455`). */
 function lightBox(light: PositionalLight): THREE.Box3 {
   const range = light.range;
-  const angle = THREE.MathUtils.degToRad(light.spotAngle);
+  const angle = degToRad(light.spotAngle);
   // A spot wider than 90 degrees casts backwards as well.
   if (!light.isSpot || angle > Math.PI / 2)
     return new THREE.Box3(new THREE.Vector3(-range, -range, -range), new THREE.Vector3(range, range, range));

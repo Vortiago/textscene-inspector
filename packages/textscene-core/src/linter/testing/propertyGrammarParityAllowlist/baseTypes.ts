@@ -10,7 +10,6 @@ import type { AsymmetryEntry } from './types.js';
 const LIGHT3D_LINTER_ONLY_KEYS = [
   'light_indirect_energy',
   'shadow_reverse_cull_face',
-  'shadow_transmittance_bias',
   // The physical-light-units trio, dead unless the project setting
   // `rendering/lights_and_shadows/use_physical_light_units` is on, which a
   // `.tscn` cannot carry. Light3D's `_validate_property` hides them too.
@@ -21,8 +20,6 @@ const LIGHT3D_LINTER_ONLY_KEYS = [
 
 /** Light3D keys that change a frozen frame and that the shared parser helpers do not read yet. */
 const LIGHT3D_RENDER_GAP_KEYS = [
-  // Projects a texture through the light; nothing here samples it.
-  'light_projector',
   // The sun angular diameter, PARAM_SIZE under its directional name
   // (light_3d.cpp:395), which only DirectionalLight3D's parser reads.
   'light_angular_distance',

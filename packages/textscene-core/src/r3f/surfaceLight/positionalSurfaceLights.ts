@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { radToDeg } from '../../godot/math/math.js';
 import type { PositionalLight, PositionalShadow } from '../../shaders/spatial/positionalLights.js';
 import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
@@ -73,9 +74,7 @@ function positionalLightOf(light: OmniOrSpot): PositionalLight {
     range: light.distance,
     // three's decay holds Godot's distance attenuation exponent (`OmniLight3D`, `SpotLight3D`).
     attenuation: light.decay,
-    spotAngle: isSpot
-      ? THREE.MathUtils.radToDeg((light as THREE.SpotLight).angle)
-      : LIGHT_3D_DEFAULTS.spotAngle,
+    spotAngle: isSpot ? radToDeg((light as THREE.SpotLight).angle) : LIGHT_3D_DEFAULTS.spotAngle,
     spotAttenuation:
       readFogLightDeclaration(light)?.spotAngleAttenuation ?? LIGHT_3D_DEFAULTS.spotAngleAttenuation,
     size: readLightSizeDeclaration(light)?.size ?? LIGHT_3D_DEFAULTS.size,

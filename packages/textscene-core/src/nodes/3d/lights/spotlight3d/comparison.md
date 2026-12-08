@@ -9,7 +9,7 @@ renders_as: a THREE.SpotLight
 
 # SpotLight3D
 
-Godot's cone-shaped light, emitting from a point along its local -Z axis and fading toward the cone's rim and its range. The previewer renders it as a `THREE.SpotLight` with energy scaled by PI to match Godot's brightness. A shader patch gives it Godot's distance falloff and Godot's fade from the axis to the cone's rim, at the power `spot_angle_attenuation` sets. A `spot_range` under 0.001 cuts the light off at 0.001, as Godot's light buffer does, so a range of 0 lights nothing. Its highlight scales by twice `light_specular`, as Godot's does. `light_size` widens its lit side and its highlight by Godot's size term, so a large light near a surface reaches past the surface's horizon. In volumetric fog, it scatters `light_volumetric_fog_energy` times its light into the medium, under its shadow. With `editor_only`, it lights the editor views and gives no light in the In-game mode, as Godot's game does (`light_3d.cpp:287-288`). A surface of a `ShaderMaterial` draws the light through Godot's own light code: the light skips an instance whose layers its `light_cull_mask` leaves out, and multiplies its colour by `light_projector`.
+Godot's cone-shaped light, emitting from a point along its local -Z axis and fading toward the cone's rim and its range. The previewer renders it as a `THREE.SpotLight` with energy scaled by PI to match Godot's brightness. A shader patch gives it Godot's distance falloff and Godot's fade from the axis to the cone's rim, at the power `spot_angle_attenuation` sets. A `spot_range` under 0.001 cuts the light off at 0.001, as Godot's light buffer does, so a range of 0 lights nothing. Its highlight scales by twice `light_specular`, as Godot's does. `light_size` widens its lit side and its highlight by Godot's size term, so a large light near a surface reaches past the surface's horizon. In volumetric fog, it scatters `light_volumetric_fog_energy` times its light into the medium, under its shadow. With `editor_only`, it lights the editor views and gives no light in the In-game mode, as Godot's game does (`light_3d.cpp:287-288`). A surface of a `ShaderMaterial` draws the light through Godot's own light code. There, the light skips an instance whose layers its `light_cull_mask` leaves out. It multiplies its colour by `light_projector`.
 
 ## Linting
 
@@ -42,5 +42,5 @@ Godot's positional shadow atlas gives the light one slot for the camera, and the
 
 ## Known limitations
 
-- **Not supported** A StandardMaterial3D surface, and a mesh with no material, ignores `light_cull_mask` and `light_projector`. They draw through the classic path until the translated materials become the default (#1459).
+- **Not supported** A StandardMaterial3D surface, or a mesh with no material, ignores `light_cull_mask` and `light_projector` until the translated materials become the default (#1459).
 - **Editor only** The cone gizmo and the light-tinted icon appear only in Godot's editor, and here they draw when the Gizmos toggle is on.
