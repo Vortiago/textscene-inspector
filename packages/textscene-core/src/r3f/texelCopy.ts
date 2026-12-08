@@ -107,7 +107,7 @@ const copyPassesOf = (kind: CopyKind): CopyPasses =>
     (Object.keys(TRANSFERS) as TexelTransfer[]).map((transfer) => [transfer, copyPass(transfer, kind)])
   ) as CopyPasses;
 
-/** A pass a renderer, transfer and kind: three's dispose listener on a material holds the renderer. */
+/** One pass a renderer, transfer and kind: three's dispose listener on a material holds the renderer. */
 const copyPassesFor = perObject<THREE.WebGLRenderer, { whole: CopyPasses; cropping: CopyPasses }>(() => ({
   whole: copyPassesOf(WHOLE_COPY),
   cropping: copyPassesOf(CROP_COPY),

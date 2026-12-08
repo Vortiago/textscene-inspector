@@ -134,12 +134,15 @@ interface LightRects {
   readonly rects: Map<number, Rect2>;
   /** The ordinals whose box this frame has measured, cleared at the frame's start. */
   readonly measured: Set<number>;
+  /** The rect a light off the viewport is measured into, so a light off it builds none each frame. */
+  spare: Rect2;
 }
 
 const lightRectsOf = perObject((_passMeshes: ReadonlySet<PassMesh>): LightRects => ({
   boxes: new Map(),
   rects: new Map(),
   measured: new Set(),
+  spare: { x: 0, y: 0, w: 0, h: 0 },
 }));
 
 /** Scratch for one quad's box in `lightRects`, read into its light's box before the next quad. */
@@ -150,7 +153,8 @@ const quadBox = new THREE.Box3();
  * misses `viewport` is off Godot's list (`renderer_viewport.cpp:390,470`), so it has none here.
  */
 function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): ReadonlyMap<number, Rect2> {
-  const { boxes, rects, measured } = lightRectsOf(passMeshes);
+  const kept = lightRectsOf(passMeshes);
+  const { boxes, rects, measured } = kept;
   measured.clear();
   passMeshes.forEach(({ mesh, ordinal, role }) => {
     if (!REACH_ROLES.has(role) || !isLightShown(mesh)) return;
@@ -160,13 +164,20 @@ function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): Readonl
     else computeWorldBoundingBox(mesh, box);
     measured.add(ordinal);
   });
+  boxes.forEach((_box, ordinal) => {
+    if (!measured.has(ordinal)) boxes.delete(ordinal);
+  });
   rects.forEach((_rect, ordinal) => {
     if (!measured.has(ordinal)) rects.delete(ordinal);
   });
   measured.forEach((ordinal) => {
-    const rect = boxRectInto(rects.get(ordinal) ?? { x: 0, y: 0, w: 0, h: 0 }, boxes.get(ordinal)!);
-    if (rect2Intersects(rect, viewport)) rects.set(ordinal, rect);
-    else rects.delete(ordinal);
+    const listed = rects.get(ordinal);
+    const rect = boxRectInto(listed ?? kept.spare, boxes.get(ordinal)!);
+    if (!rect2Intersects(rect, viewport)) rects.delete(ordinal);
+    else if (!listed) {
+      rects.set(ordinal, rect);
+      kept.spare = { x: 0, y: 0, w: 0, h: 0 };
+    }
   });
   return rects;
 }

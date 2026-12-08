@@ -102,8 +102,6 @@ export function fillClipBuffer(
     transparentBg: true,
     keepsColor: true,
     draw: () => {
-      // The copy holds no depth, and the last frame's depth would cull this frame's items.
-      gl.clear(false, true, false);
       if (clip.mode === 'clipAndDraw')
         drawKeys({ from: window.own, to: window.own + 1, admits: (key) => isOwnKey(window, key) });
       for (const step of drawOrderOf((key) => collects(window, key), window.from, window.to, inertOwners))
