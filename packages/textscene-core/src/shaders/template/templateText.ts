@@ -49,14 +49,33 @@ const PCF_TAPS_AS_LOOP: TemplateEdit = {
 `,
 };
 
-const EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = { 'canvas.glsl': [PCF_TAPS_AS_LOOP] };
+/** Three keeps a sampler's state on its texture, so a projector reads its own view of the decal atlas. */
+const PROJECTOR_SAMPLE: TemplateEdit = {
+  godot: 'sampler2D(decal_atlas_srgb, light_projector_sampler)',
+  edited: 'sampler2D(light_projector_atlas, light_projector_sampler)',
+};
 
-/** `text` of the template at `path` with each of `edits`; throws when Godot's text for one is gone. */
+/** The view `PROJECTOR_SAMPLE` reads, bound with `light_projector_sampler`'s filter. */
+const projectorTexture = (binding: number): TemplateEdit => ({
+  godot: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler;\n`,
+  edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler;
+uniform texture2D light_projector_atlas;
+`,
+});
+
+const EDITS: Readonly<Record<string, readonly TemplateEdit[]>> = {
+  'canvas.glsl': [PCF_TAPS_AS_LOOP],
+  'scene_forward_lights_inc.glsl': [PROJECTOR_SAMPLE],
+  'forward_clustered/scene_forward_clustered_inc.glsl': [projectorTexture(11)],
+  'forward_mobile/scene_forward_mobile_inc.glsl': [projectorTexture(12)],
+};
+
+/** `text` of the template at `path` with each edit at every place; throws when its Godot text is gone. */
 function editedText(path: string, text: string, edits: readonly TemplateEdit[]): string {
   return edits.reduce((edited, { godot, edited: replacement }) => {
     if (!edited.includes(godot))
       throw new Error(`expected ${path} to hold the text an edit replaces, found none: ${godot.trim()}`);
-    return edited.replace(godot, () => replacement);
+    return edited.replaceAll(godot, () => replacement);
   }, text);
 }
 

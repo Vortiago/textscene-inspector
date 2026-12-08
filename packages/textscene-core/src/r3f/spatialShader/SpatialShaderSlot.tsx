@@ -61,7 +61,8 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     [isVertexShadingForced, hasSpecularOcclusion]
   );
   const decalsUseMipmaps = godotTextureFilterState(projectDecalFilter(settings)).generateMipmaps;
-  const projectorsUseMipmaps = godotTextureFilterState(projectLightProjectorFilter(settings)).generateMipmaps;
+  const projectorFilter = godotTextureFilterState(projectLightProjectorFilter(settings));
+  const projectorsUseMipmaps = projectorFilter.generateMipmaps;
   const usesLightmapBicubicFilter = projectUsesLightmapBicubicFilter(settings);
   const quality = useMemo(
     () => ({ decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter }),
@@ -78,8 +79,9 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         sceneShading,
         globals: translator.globals,
         quality,
+        projectorFilter,
       }),
-    [translator, gl, shader, roughnessLimiter, sceneShading, quality]
+    [translator, gl, shader, roughnessLimiter, sceneShading, quality, projectorFilter]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

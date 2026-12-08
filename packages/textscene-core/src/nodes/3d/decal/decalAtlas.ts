@@ -63,3 +63,34 @@ export function decalAtlasLinearView(): THREE.DataTexture {
   linearViewVersion = atlasTexture.version;
   return linearView;
 }
+
+/** Written only by `lightProjectorAtlasView`, which keeps it at the atlas version and the filter given. */
+const projectorView = releasedOnUnmount(new THREE.DataTexture());
+let projectorViewVersion = -1;
+let projectorViewFilter: TextureFilterState | undefined;
+
+const samplesBy = (texture: THREE.Texture, { magFilter, minFilter, anisotropy }: TextureFilterState) =>
+  texture.magFilter === magFilter && texture.minFilter === minFilter && texture.anisotropy === anisotropy;
+
+/** The decal atlas sampled by `filter`: `light_projector_sampler` (`render_forward_clustered.cpp:3461`). */
+export function lightProjectorAtlasView(filter: TextureFilterState): THREE.Texture {
+  const atlasTexture = decalAtlasTexture();
+  if (samplesBy(atlasTexture, filter)) return atlasTexture;
+  if (projectorViewVersion === atlasTexture.version && projectorViewFilter === filter) return projectorView;
+  // Its own source: three uploads a source once a version, to whichever texture of it binds first.
+  const { source } = projectorView;
+  const held = source.data as { width?: number; height?: number } | null;
+  // three allocates a texture's storage once, so an atlas that grows takes new storage.
+  if (held?.width !== atlasTexture.image.width || held?.height !== atlasTexture.image.height)
+    projectorView.dispose();
+  projectorView.copy(atlasTexture);
+  projectorView.source = source;
+  source.data = atlasTexture.image;
+  projectorView.magFilter = filter.magFilter;
+  projectorView.minFilter = filter.minFilter;
+  projectorView.anisotropy = filter.anisotropy;
+  projectorView.needsUpdate = true;
+  projectorViewVersion = atlasTexture.version;
+  projectorViewFilter = filter;
+  return projectorView;
+}

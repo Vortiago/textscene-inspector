@@ -60,7 +60,8 @@ import { NO_GI } from '../../shaders/spatial/lightmaps.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
-import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas.js';
+import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
+import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
@@ -80,13 +81,15 @@ export type SpatialSurface =
 export interface SurfaceOptions extends SpatialOptions {
   readonly roughnessLimiter: RoughnessLimiter;
   readonly quality: ShaderQuality;
+  /** `rendering/textures/light_projectors/filter`. */
+  readonly projectorFilter: TextureFilterState;
 }
 
 /** The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera. */
 export function spatialSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
-  { roughnessLimiter, quality, ...options }: SurfaceOptions
+  { roughnessLimiter, quality, projectorFilter, ...options }: SurfaceOptions
 ): SpatialSurface {
   const compile = compileSpatial(shader.code, {
     ...options,
@@ -124,7 +127,7 @@ export function spatialSurfaceOf(
       prepareDrawnSurface(drawn.object);
       const isSurfaceDraw = drawn.material === spatial.material;
       const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
-      const scene = { ...sceneOf(gl, drawn, roughnessLimiter), drawsColour };
+      const scene = { ...sceneOf(gl, drawn, roughnessLimiter, projectorFilter), drawsColour };
       writeSpatialBindings(spatial, scene);
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
       if (!isSurfaceDraw) return;
@@ -172,7 +175,8 @@ const targetSize = new THREE.Vector2();
 function sceneOf(
   gl: THREE.WebGLRenderer,
   { camera, scene, renderId, material }: SpatialDraw,
-  roughnessLimiter: RoughnessLimiter
+  roughnessLimiter: RoughnessLimiter,
+  projectorFilter: TextureFilterState
 ): Omit<SpatialScene, 'drawsColour'> {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
@@ -212,7 +216,7 @@ function sceneOf(
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
     ...(positionalLights.some(({ projectorRect }) => projectorRect) && {
-      lightProjectorAtlas: decalAtlasTexture(),
+      lightProjectorAtlas: lightProjectorAtlasView(projectorFilter),
     }),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,

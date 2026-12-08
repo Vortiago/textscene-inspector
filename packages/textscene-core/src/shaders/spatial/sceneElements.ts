@@ -238,7 +238,7 @@ function bindReflectionAtlas(textures: ReadonlyMap<string, TextureNode>, probes?
 
 const NO_DECAL_ATLAS = (): THREE.Texture => placeholderOf('texture2D');
 
-/** Binds both views of the decal atlas, or placeholders for a render with no decals or projectors. */
+/** Binds each view of the decal atlas, or placeholders for a render with no decals or projectors. */
 function bindDecalAtlases(
   textures: ReadonlyMap<string, TextureNode>,
   { decals, lightProjectorAtlas }: SpatialFrame
@@ -246,5 +246,7 @@ function bindDecalAtlases(
   const linear = textures.get('decal_atlas');
   if (linear) linear.value = decals?.linearAtlas ?? NO_DECAL_ATLAS();
   const srgb = textures.get('decal_atlas_srgb');
-  if (srgb) srgb.value = decals?.atlas ?? lightProjectorAtlas ?? NO_DECAL_ATLAS();
+  if (srgb) srgb.value = decals?.atlas ?? NO_DECAL_ATLAS();
+  const projector = textures.get('light_projector_atlas');
+  if (projector) projector.value = lightProjectorAtlas ?? NO_DECAL_ATLAS();
 }

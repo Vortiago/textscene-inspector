@@ -31,4 +31,4 @@ WebGL 2 has no storage buffer, no compute shader and no atomic. ADR-0093 gives e
 - The CPU cluster marks about 18% more probe tiles than Godot's raster in a view of 8 probes over a floor. Each extra tile costs one inside test per fragment.
 - On lavapipe, 8 box-projected probes add 10.5 ms to a frame against 6.1 ms in Godot, and 40 decals add 3.0 ms against 1.6 ms. The same scene without them is 2.6 times Godot's cost.
 - A decal atlas change uploads the atlas twice.
-- One three.js texture keeps one sampler, so a light projector samples the decal atlas with the decal filter. Godot gives projectors their own filter, `rendering/textures/light_projectors/filter`. The two filters are the same by default.
+- One three.js texture keeps one sampler, so a light projector reads its own view of the decal atlas with `rendering/textures/light_projectors/filter`. The view takes a fragment unit, so a draw paired with a projector and a soft shadow leaves a material 3 of 16. A projector filter that differs from the decal filter uploads the atlas once more.

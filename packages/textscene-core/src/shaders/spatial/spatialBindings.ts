@@ -72,7 +72,7 @@ export interface SpatialScene {
   readonly reflectionProbes?: ReflectionProbes;
   /** The decals the render shows, none when left out. */
   readonly decals?: ShownDecals;
-  /** `decal_atlas_srgb` for a render whose lights project a texture and that shows no decal. */
+  /** The sRGB decal atlas with the light projector filter, for a render whose lights project a texture. */
   readonly lightProjectorAtlas?: THREE.Texture;
   /** The LightmapGIs the render draws, a new array for each render, none when left out. */
   readonly lightmaps?: readonly LightmapSource[];
