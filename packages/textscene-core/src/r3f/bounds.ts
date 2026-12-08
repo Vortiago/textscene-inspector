@@ -149,15 +149,27 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
     unionExplicitBox(object, explicit, target);
     return;
   }
+  if (isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
+  if (drawnWorldBox(object, _box)) target.union(_box);
+}
+
+/**
+ * Writes the world box round all `object` draws, placed as Godot places it, to `target`.
+ * @canonical The world box round all a draw shows
+ */
+export function drawnWorldBox(object: THREE.Object3D, target: THREE.Box3): THREE.Box3 | null {
+  const box = drawnLocalBox(object);
+  return box ? target.copy(box).applyMatrix4(godotMatrixWorld(object, _matrix)) : null;
+}
+
+/** The box in `object`'s space round all it draws, or nothing without geometry or a known box. */
+function drawnLocalBox(object: THREE.Object3D): THREE.Box3 | null {
   const bearing = object as BoundsBearing;
   const geometry = bearing.geometry;
-  if (!geometry || isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
-
+  if (!geometry) return null;
   // A draw marked by `setGeometryBoxBound`, as any other mesh, reads the bind-pose `geometry.boundingBox`.
   const isInstanced = object.userData[GEOMETRY_BOX_KEY] !== true && drawsInstances(object);
   const src = isInstanced ? bearing : geometry;
   if (src.boundingBox === null) src.computeBoundingBox?.();
-  if (!src.boundingBox) return;
-  _box.copy(src.boundingBox).applyMatrix4(godotMatrixWorld(object, _matrix));
-  target.union(_box);
+  return src.boundingBox ?? null;
 }

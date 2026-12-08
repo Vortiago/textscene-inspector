@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
+import { sphereColumns } from './sphereCoverage.js';
+import { tileCoverage, type ClusterShape } from './tileColumns.js';
 
 const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
@@ -13,12 +15,14 @@ const CLUSTER_SIZE = 1 << CLUSTER_SHIFT;
 /** The depth slices of each tile (`cluster_store.glsl:86-104`). */
 const Z_SLICES = 32;
 
-/** A decal's or a probe's box: `add_box`'s transform and half size (`cluster_builder_rd.h:346`). */
+/** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
-  readonly type: typeof ClusterElement.DECAL | typeof ClusterElement.REFLECTION_PROBE;
+  readonly type: (typeof ClusterElement)[keyof typeof ClusterElement];
   /** Box space to world space. */
   readonly transform: THREE.Matrix4;
   readonly halfSize: THREE.Vector3;
+  /** A box when absent. */
+  readonly shape?: ClusterShape;
 }
 
 /** The view a cluster is built for: its camera and its size in pixels. */
@@ -72,13 +76,18 @@ export function buildCluster(
   };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
+  const tiled = { ...view, size: CLUSTER_SIZE, tiles: width, rows: height };
+  let columns: Float64Array | undefined;
+  const sphereColumnsOnce = () => (columns ??= sphereColumns(tiled));
   for (const box of boxes) {
     const index = countByType[box.type]!;
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
     const extent = boxExtent(view, toView, box.halfSize);
-    if (extent) mark(cluster, box.type, index, extent);
+    if (!extent) continue;
+    const covers = tileCoverage(box.shape ?? 'box', toView, box.halfSize, tiled, sphereColumnsOnce);
+    mark(cluster, box.type, index, extent, covers);
   }
   return cluster;
 }
@@ -177,8 +186,14 @@ function tileOf(pixel: number, tiles: number): number {
   return Math.min(Math.max(Math.floor(pixel / CLUSTER_SIZE), 0), tiles - 1);
 }
 
-/** `cluster_store.glsl:73-111`. */
-function mark(cluster: Cluster, type: number, index: number, extent: BoxExtent): void {
+/** `cluster_store.glsl:73-111`, in each tile of `extent` that `covers` the element. */
+function mark(
+  cluster: Cluster,
+  type: number,
+  index: number,
+  extent: BoxExtent,
+  covers: (x: number, y: number) => boolean
+): void {
   const { words, width, height, maxElementsDiv32 } = cluster;
   const tileWords = maxElementsDiv32 + Z_SLICES;
   const fromX = tileOf(extent.minX, width);
@@ -188,6 +203,7 @@ function mark(cluster: Cluster, type: number, index: number, extent: BoxExtent):
   const bit = (1 << (index & 31)) >>> 0;
   for (let y = fromY; y <= toY; y++)
     for (let x = fromX; x <= toX; x++) {
+      if (!covers(x, y)) continue;
       const tile = (x + width * y + type * width * height) * tileWords;
       const bitsAt = tile + (index >> 5);
       words[bitsAt] = words[bitsAt]! | bit;

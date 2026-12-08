@@ -16,6 +16,7 @@ import { spotLight3DAabb } from '../../../../godot/scene/light';
 import { LightWithTarget } from '../shared/lightShared';
 import { SpotLightGizmo } from '../shared/lightHelpers';
 import { positionalLightRange, usePositionalLight } from '../shared/positionalLight';
+import { useSpotProjector } from '../shared/lightProjector';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
 
 export function SpotLight3D({ node, children }: NodeComponentProps) {
@@ -32,9 +33,11 @@ export function SpotLight3D({ node, children }: NodeComponentProps) {
   // `spot_attenuation` is Godot's distance falloff exponent, which three calls decay.
   const decay = properties.spot_attenuation;
   const penumbra = godotConePenumbra(angleRadians, properties.spot_angle_attenuation);
+  const projector = useSpotProjector(properties.light_projector);
   const { intensity, shadowOpacity, userData } = usePositionalLight(
     lightRef,
     properties,
+    projector,
     properties.spot_angle_attenuation
   );
   const drawsLight = useDrawsEditorOnly(properties.editor_only);

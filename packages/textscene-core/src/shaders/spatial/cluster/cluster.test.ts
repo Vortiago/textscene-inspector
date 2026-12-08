@@ -123,6 +123,59 @@ describe('the cluster buffer of a view', () => {
     expect(sliceAt(cluster, ClusterElement.DECAL, 1, 1, 7)).toBe(0 | (32 << 16));
   });
 
+  it('marks no tile outside the screen outline of a turned box, though its rectangle covers it', () => {
+    const turned = new THREE.Matrix4()
+      .makeTranslation(0, 0, -8)
+      .multiply(new THREE.Matrix4().makeRotationZ(Math.PI / 4));
+    const bar = { type: ClusterElement.DECAL, transform: turned, halfSize: new THREE.Vector3(6, 0.3, 0.3) };
+    const cluster = buildCluster(VIEW, [bar]);
+
+    expect(bitsAt(cluster, ClusterElement.DECAL, 3, 0)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 0, 3)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 0, 0)).toBe(0);
+    expect(bitsAt(cluster, ClusterElement.DECAL, 3, 3)).toBe(0);
+  });
+
+  it('marks no tile a sphere misses at the corner of its column', () => {
+    // A sphere of radius 4 at depth 8 spans 30 degrees, and tile 0, 0 starts 35 degrees off the axis.
+    const sphere = { ...box(ClusterElement.OMNI_LIGHT, 0, 0, -8, 4), shape: 'sphere' as const };
+    const cluster = buildCluster(VIEW, [sphere]);
+
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 1, 0)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 0, 1)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 0, 0)).toBe(0);
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 3, 3)).toBe(0);
+  });
+
+  it('marks a cone by its apex and its rim, not by the box around it', () => {
+    // The apex sits at x -4 and the rim of radius 3 at x 4, so the cone stays within 38 px of the middle row.
+    const sideways = new THREE.Matrix4()
+      .makeTranslation(0, 0, -8)
+      .multiply(new THREE.Matrix4().makeRotationY(-Math.PI / 2));
+    const cone = {
+      type: ClusterElement.SPOT_LIGHT,
+      transform: sideways,
+      halfSize: new THREE.Vector3(3, 3, 4),
+      shape: 'cone' as const,
+    };
+    const cluster = buildCluster(VIEW, [cone]);
+
+    expect(bitsAt(cluster, ClusterElement.SPOT_LIGHT, 3, 1)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.SPOT_LIGHT, 0, 2)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.SPOT_LIGHT, 3, 0)).toBe(0);
+    expect(bitsAt(cluster, ClusterElement.SPOT_LIGHT, 0, 3)).toBe(0);
+  });
+
+  it('marks no tile a sphere misses in an orthogonal view', () => {
+    const orthogonal = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.05, 32);
+    orthogonal.updateMatrixWorld();
+    const sphere = { ...box(ClusterElement.OMNI_LIGHT, 0, 0, -8, 2.5), shape: 'sphere' as const };
+    const cluster = buildCluster({ camera: orthogonal, width: 128, height: 128 }, [sphere]);
+
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 1, 0)).toBe(1);
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 0, 0)).toBe(0);
+  });
+
   it('places an orthogonal view by its box, not by perspective', () => {
     const orthogonal = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.05, 32);
     orthogonal.updateMatrixWorld();

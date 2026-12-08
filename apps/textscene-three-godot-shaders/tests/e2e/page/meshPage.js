@@ -9,6 +9,7 @@ import {
   followWithAddedPasses,
   hasDirectionalSoftShadowAngle,
   InstanceUniforms,
+  pairedLightsOf,
   setInstanceUniforms,
   SkyResolutionPasses,
   specialiseSpatial,
@@ -94,7 +95,56 @@ const SKY_ONLY = 2;
 
 /** Each sun of a scene with Godot's defaults where it sets none. */
 const sunsOf = (lights = []) =>
-  lights.map(({ rotation, properties }) => ({ rotation, ...SUN_DEFAULTS, ...properties }));
+  lights
+    .filter(({ type }) => type === 'DirectionalLight3D')
+    .map(({ rotation, properties }) => ({ rotation, ...SUN_DEFAULTS, ...properties }));
+
+/** `Light3D()`'s defaults of an omni or spot light (`scene/3d/light_3d.cpp:468-491`). */
+const POSITIONAL_DEFAULTS = {
+  light_energy: 1,
+  light_color: [1, 1, 1],
+  light_specular: 0.5,
+  light_size: 0,
+  light_negative: false,
+  light_cull_mask: 0xffffffff,
+  light_bake_mode: 2,
+  light_volumetric_fog_energy: 1,
+  omni_range: 5,
+  omni_attenuation: 1,
+  spot_range: 5,
+  spot_attenuation: 1,
+  spot_angle: 45,
+  spot_angle_attenuation: 1,
+};
+
+/** The omni and spot lights of a scene, as the light buffer reads them. */
+function positionalLights(lights = []) {
+  return lights
+    .filter(({ type }) => type === 'OmniLight3D' || type === 'SpotLight3D')
+    .map(({ type, position, rotation, properties }) => {
+      const light = { ...POSITIONAL_DEFAULTS, ...properties };
+      const isSpot = type === 'SpotLight3D';
+      return {
+        isSpot,
+        transform: new THREE.Matrix4().compose(
+          new THREE.Vector3().fromArray(position),
+          new THREE.Quaternion().setFromEuler(euler(rotation)),
+          new THREE.Vector3(1, 1, 1)
+        ),
+        energy: light.light_negative ? -light.light_energy : light.light_energy,
+        color: linear(light.light_color),
+        range: isSpot ? light.spot_range : light.omni_range,
+        attenuation: isSpot ? light.spot_attenuation : light.omni_attenuation,
+        spotAngle: light.spot_angle,
+        spotAttenuation: light.spot_angle_attenuation,
+        size: light.light_size,
+        specular: light.light_specular,
+        cullMask: light.light_cull_mask,
+        bakeMode: light.light_bake_mode,
+        volumetricFogEnergy: light.light_volumetric_fog_energy,
+      };
+    });
+}
 
 /** The directional lights of a scene that the sky reads (`sky.cpp:1069-1097`). */
 function skyLights(lights) {
@@ -194,6 +244,17 @@ function drawnObject(geometry, primitive, spatial) {
   return new THREE.Mesh(geometry, spatial.material);
 }
 
+/** `VisualInstance3D.layers`' default, the render layer each mesh draws on. */
+const DEFAULT_LAYERS = 1;
+
+/** The world box of the meshes `spatial` draws, which the omni and spot lights pair with. */
+function worldBoxOf(meshes, spatial) {
+  const box = new THREE.Box3();
+  for (const mesh of meshes)
+    if (mesh.material === spatial.material) box.union(new THREE.Box3().setFromObject(mesh));
+  return box;
+}
+
 /** `node` placed by a spec's position, rotation in degrees and scale. */
 function placed(node, { position, rotation, scale }) {
   node.position.fromArray(position);
@@ -232,6 +293,7 @@ function drawMesh(spec) {
   const camera = godotCamera(spec);
   const fog = environmentFog(spec.fog);
   const lights = directionalLights(spec.lights);
+  const omniAndSpot = positionalLights(spec.lights);
   const sky = spec.sky ? environmentSky(spec, skyLights(spec.lights), camera) : undefined;
   const drawsDirectionalSoftShadows = hasDirectionalSoftShadowAngle(lights);
   const backBuffers = createBackBuffers();
@@ -248,9 +310,9 @@ function drawMesh(spec) {
       emissiveExposure: 1,
       fog,
       directionalLights: lights,
+      positionalLights: omniAndSpot,
       backBuffers: backBuffers.textures,
     });
-    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows, directionalLights: lights });
   }
   const primitive = spec.primitive ?? 'triangles';
   const geometry = geometryOf(spec.mesh, primitive);
@@ -280,6 +342,11 @@ function drawMesh(spec) {
     backBuffers.last,
     ...(sky ? [sky.background] : [])
   );
+  scene.updateMatrixWorld();
+  for (const spatial of transpiled.values()) {
+    const pairedLights = pairedLightsOf(omniAndSpot, worldBoxOf(meshes, spatial), DEFAULT_LAYERS);
+    specialiseSpatial(spatial, { fog, drawsDirectionalSoftShadows, directionalLights: lights, pairedLights });
+  }
   displayRenderer.setClearColor(GODOT_CLEAR_COLOR, 1);
   const faults = [];
   for (const spatial of transpiled.values())

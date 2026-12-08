@@ -513,22 +513,25 @@ export function projectRenderingMethod(settings: ProjectSettings | null): Render
   return settings?.['rendering/renderer/rendering_method'] ?? 'forward_plus';
 }
 
-/** `RS::DECAL_FILTER_LINEAR_MIPMAPS`, Godot's default `rendering/textures/decals/filter` (`rendering_server.cpp:3804`). */
-const DEFAULT_DECAL_FILTER = 3;
+/** `LINEAR_MIPMAPS`, Godot's default decal and light projector filter (`rendering_server.cpp:3804-3805`). */
+const DEFAULT_ATLAS_FILTER = 3;
 
-/** `RS::DECAL_FILTER_LINEAR_MIPMAPS_ANISOTROPIC`, the last filter `RS::DecalFilter` names. */
-const MAX_DECAL_FILTER = 5;
+/** `LINEAR_MIPMAPS_ANISOTROPIC`, the last filter `RS::DecalFilter` and `RS::LightProjectorFilter` name. */
+const MAX_ATLAS_FILTER = 5;
 
-/**
- * `rendering/textures/decals/filter`, which the renderer reads for every decal sampler
- * (`renderer_scene_render_rd.cpp:1730`). It numbers the filters as `BaseMaterial3D.TextureFilter`
- * does from Nearest on. A value outside `RS::DecalFilter` keeps the default, as a switch with no
- * case for it binds no sampler (`render_forward_clustered.cpp:3436-3460`).
- */
-export function projectDecalFilter(settings: ProjectSettings | null): number {
-  const filter = parseOptionalInt(settings?.['rendering/textures/decals/filter']);
-  return filter !== undefined && filter >= 0 && filter <= MAX_DECAL_FILTER ? filter : DEFAULT_DECAL_FILTER;
+/** A value outside the enum keeps the default (`render_forward_clustered.cpp:3436-3480`). */
+function projectAtlasFilter(settings: ProjectSettings | null, key: string): number {
+  const filter = parseOptionalInt(settings?.[key]);
+  return filter !== undefined && filter >= 0 && filter <= MAX_ATLAS_FILTER ? filter : DEFAULT_ATLAS_FILTER;
 }
+
+/** `rendering/textures/decals/filter` (`renderer_scene_render_rd.cpp:1730`). */
+export const projectDecalFilter = (settings: ProjectSettings | null): number =>
+  projectAtlasFilter(settings, 'rendering/textures/decals/filter');
+
+/** `rendering/textures/light_projectors/filter` (`renderer_scene_render_rd.cpp:1731`). */
+export const projectLightProjectorFilter = (settings: ProjectSettings | null): number =>
+  projectAtlasFilter(settings, 'rendering/textures/light_projectors/filter');
 
 /** Godot's default `rendering/textures/default_filters/texture_mipmap_bias` (`rendering_server.cpp:3803`). */
 const DEFAULT_TEXTURE_MIPMAP_BIAS = 0;

@@ -5,6 +5,7 @@ import { TreeMemo } from '../template/treeMemo.js';
 import { bestFitNormalsNode } from './bestFitNormals.js';
 import { dfgTextureNode } from './dfgTexture.js';
 import { readDirectionalShadowAtlas } from './directionalLights.js';
+import { readPositionalShadowAtlas } from './positionalShadows.js';
 import { SPECIALISED_MEMBERS } from './effectSpecialisations.js';
 import { instanceWords } from './instanceData.js';
 import { NO_GI, prepareLightmapTextures, type InstanceGi } from './lightmaps.js';
@@ -47,6 +48,8 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     prepareLightmapTextures(resources.textures);
     resources.uniforms.specialisation(COLOR_PASS_LIGHTMAP, 'bool', false);
     readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
+    // The positional colour holds two bytes that the GPU filters at 8 bits, so it filters by hand.
+    readPositionalShadowAtlas(resources.textures, 'fetched');
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).
     for (const [name, value] of PACKED_SPECIALISATION_DEFAULTS)
       resources.uniforms.presetSpecialisation(name, value);

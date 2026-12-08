@@ -39,6 +39,7 @@ import {
   projectSceneShading,
   projectGlobalShaderBufferSize,
   projectDecalFilter,
+  projectLightProjectorFilter,
   projectDefaultFontGeneratesMipmaps,
   projectDefaultFontHinting,
   projectTextureMipmapBias,
@@ -960,6 +961,18 @@ describe('projectAnisotropicFilteringLevel', () => {
 
   it.each(['5', '-1', '99'])('keeps the default for level %s, which the enum does not name', (level) => {
     expect(projectAnisotropicFilteringLevel({ [KEY]: level })).toBe(2);
+  });
+});
+
+describe('projectLightProjectorFilter', () => {
+  it('reads the filter from a project.godot line', () => {
+    const settings = parseProjectSettings('[rendering]\n\ntextures/light_projectors/filter=1\n');
+
+    expect(projectLightProjectorFilter(settings)).toBe(1);
+  });
+
+  it("is 3 (Linear Mipmap) with no key, Godot's default (rendering_server.cpp:3805)", () => {
+    expect(projectLightProjectorFilter(null)).toBe(3);
   });
 });
 

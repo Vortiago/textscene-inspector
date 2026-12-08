@@ -1066,8 +1066,12 @@ The one `RGBA32UI` texture that holds Godot's element buffers for a render, whic
 _Avoid_: "Scene rows", which is the float texture of the previewer's own 3D programs.
 
 **Element cluster** (`shaders/spatial/cluster/cluster.ts`):
-Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches it and the element range of each of 32 depth slices. The CPU builds it from each decal and probe box (ADR-0108).
+Godot's `cluster_buffer`: for each 32-pixel tile, a bit per element that touches it and the element range of each of 32 depth slices. The CPU builds it from each omni light, spot light, decal and probe box (ADR-0108).
 _Avoid_: "Cluster", which is a run of text characters.
+
+**Light pairing** (`shaders/spatial/positionalLights.ts`):
+The omni and spot lights whose box touches an instance's world box and whose cull mask holds its layers (`renderer_scene_cull.cpp:166-211`). A paired light with a size or a projector turns on that branch of the instance's program.
+_Avoid_: "Light culling", which is the cluster's work per fragment.
 
 **Lightmap capture** (`r3f/lightmap/lightmapCaptures.ts`):
 The spherical harmonics a dynamic GeometryInstance3D takes from a LightmapGI's probes at its centre, blended towards each frame's target at `probe_capture_update_speed`.

@@ -31,6 +31,13 @@ import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog } from '../fog/fogFrame.js';
 import { renderedSuns, sceneSuns } from '../surfaceLight/surfaceLight.js';
+import { scenePositionalLights } from '../surfaceLight/positionalSurfaceLights.js';
+import {
+  positionalShadowAtlasColour,
+  positionalShadowAtlasDepth,
+} from '../positionalShadow/shadowAtlasTarget.js';
+import { pairedLightsOf, type PositionalLight } from '../../shaders/spatial/positionalLights.js';
+import type { PairedLights } from '../../shaders/spatial/packedSpecialisation.js';
 import {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
@@ -41,9 +48,10 @@ import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
 import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import { visualLayersOf } from '../visualLayers.js';
+import { drawnWorldBox } from '../bounds.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
-import { unboundDirectionalShadowColour } from '../../shaders/spatial/directionalShadowDepth.js';
+import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { GLOBAL_SHADER_UNIFORMS_RELEASE } from '../../shaders/uniforms/globalShaderUniforms.js';
 import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
@@ -52,6 +60,8 @@ import { NO_GI } from '../../shaders/spatial/lightmaps.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
+import { lightProjectorAtlasView } from '../../nodes/3d/decal/decalAtlas.js';
+import type { TextureFilterState } from '../../resources/textures/godotTextureFilter.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
@@ -71,13 +81,15 @@ export type SpatialSurface =
 export interface SurfaceOptions extends SpatialOptions {
   readonly roughnessLimiter: RoughnessLimiter;
   readonly quality: ShaderQuality;
+  /** `rendering/textures/light_projectors/filter`. */
+  readonly projectorFilter: TextureFilterState;
 }
 
 /** The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera. */
 export function spatialSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
-  { roughnessLimiter, quality, ...options }: SurfaceOptions
+  { roughnessLimiter, quality, projectorFilter, ...options }: SurfaceOptions
 ): SpatialSurface {
   const compile = compileSpatial(shader.code, {
     ...options,
@@ -90,12 +102,13 @@ export function spatialSurfaceOf(
   const { spatial } = compile;
   recordCastsShadow(spatial.material, spatial.castsShadow);
   releasedOnUnmount(dfgTexture());
-  releasedOnUnmount(unboundDirectionalShadowColour());
+  releasedOnUnmount(unboundShadowAtlasColour());
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
   // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
   let drawsSoftShadows = false;
   let usesLightmap = false;
   let screenSpaceEffects: ScreenSpaceEffects | undefined;
+  let pairedLights: PairedLights | undefined;
   const specialise = () =>
     specialiseSpatial(spatial, {
       fog: renderedEnvironmentFog(),
@@ -105,6 +118,7 @@ export function spatialSurfaceOf(
       quality,
       usesLightmap,
       screenSpaceEffects,
+      pairedLights,
     });
   spatial.material.onBeforeProgram = specialise;
   if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
@@ -113,13 +127,14 @@ export function spatialSurfaceOf(
       prepareDrawnSurface(drawn.object);
       const isSurfaceDraw = drawn.material === spatial.material;
       const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
-      const scene = { ...sceneOf(gl, drawn, roughnessLimiter), drawsColour };
+      const scene = { ...sceneOf(gl, drawn, roughnessLimiter, projectorFilter), drawsColour };
       writeSpatialBindings(spatial, scene);
       // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
       if (!isSurfaceDraw) return;
       drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
       usesLightmap = scene.drawsLightmap === true;
       ({ screenSpaceEffects } = scene);
+      pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
       specialise();
       followWithAddedPasses(drawn.object, spatial);
     });
@@ -160,7 +175,8 @@ const targetSize = new THREE.Vector2();
 function sceneOf(
   gl: THREE.WebGLRenderer,
   { camera, scene, renderId, material }: SpatialDraw,
-  roughnessLimiter: RoughnessLimiter
+  roughnessLimiter: RoughnessLimiter,
+  projectorFilter: TextureFilterState
 ): Omit<SpatialScene, 'drawsColour'> {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
@@ -169,6 +185,7 @@ function sceneOf(
   const backBuffers = sceneBackBuffers(scene);
   const drawnGi = drawnGiOf(scene, material);
   const lightmaps = lightmapsOf(scene);
+  const positionalLights = scenePositionalLights(scene);
   return {
     camera: camera as SpatialScene['camera'],
     width,
@@ -187,16 +204,42 @@ function sceneOf(
         colour: directionalShadowAtlasColour(),
       },
     }),
+    positionalLights,
+    ...(positionalLights.some(({ shadow }) => shadow) && {
+      positionalShadowAtlas: {
+        depth: positionalShadowAtlasDepth(),
+        colour: positionalShadowAtlasColour(),
+      },
+    }),
     roughnessLimiter,
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
+    ...(positionalLights.some(({ projectorRect }) => projectorRect) && {
+      lightProjectorAtlas: lightProjectorAtlasView(projectorFilter),
+    }),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,
     drawsLightmap: drawnGi !== null,
     ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
   };
+}
+
+/** Scratch for the world box of one draw's object, overwritten by the next. */
+const worldBox = new THREE.Box3();
+
+/** Meets every light's box: a draw of instances without a known box pairs as a MultiMesh with no AABB. */
+const EVERYWHERE = new THREE.Box3(
+  new THREE.Vector3(-Infinity, -Infinity, -Infinity),
+  new THREE.Vector3(Infinity, Infinity, Infinity)
+);
+
+/** The lights the instance `object` pairs with, by the world box of all it draws and its render layers. */
+function pairedLightsOfObject(lights: readonly PositionalLight[], object: THREE.Object3D): PairedLights {
+  if (!(object as Partial<THREE.Mesh>).geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
+  const drawn = drawnWorldBox(object, worldBox) ?? EVERYWHERE;
+  return pairedLightsOf(lights, drawn, visualLayersOf(object));
 }
 
 /** The warning for a surface that draws its fallback, named for the kind of its source. */
