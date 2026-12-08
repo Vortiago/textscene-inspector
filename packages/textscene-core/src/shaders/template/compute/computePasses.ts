@@ -196,9 +196,9 @@ function groupTilePasses(
   arrays: readonly SharedArray[],
   groupSize: readonly [number, number, number]
 ): ComputePass[] {
-  const { fills, storing, writerTables } = groupTileMains(main, arrays, groupSize);
+  const { fills, storing, writerTables, writerMajor } = groupTileMains(main, arrays, groupSize);
   const globals = [
-    ...sharedTextureGlobals(arrays, main.position),
+    ...sharedTextureGlobals(arrays, main.position, writerMajor),
     ...writerTableGlobals(writerTables, main.position),
   ];
   const tiledStage = withDeclarations(stage, globals);
@@ -206,7 +206,7 @@ function groupTilePasses(
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
-    const drawn = target.fill ? storingEachInOrder(fill) : scatterMain(fill, [image], 0);
+    const drawn = target.fill ? storingEachInOrder(fill, image) : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   // A phase's stores read the tiles of the phases before it, so they draw before its own fills.
@@ -335,11 +335,12 @@ function storingInto(main: FunctionNode, { name, layer, layers }: Omit<ImageTarg
   });
 }
 
-/** A writer fill's `main` with its `k`th store left in colour `k`: each invocation makes every store. */
-function storingEachInOrder(main: FunctionNode): FunctionNode {
+/** A writer fill's `main` with its `k`th store into `image` left in colour `k`, and other stores gone. */
+function storingEachInOrder(main: FunctionNode, image: string): FunctionNode {
   let ordinal = 0;
   return rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
+    if (imageOf(statement) !== image) return [];
     const color = variable(computeColorName(ordinal++), 'vec4', statement.position);
     return assign(color, statement.operands[2]!);
   });

@@ -12,7 +12,7 @@ Godot runs its glow blur (`copy.glsl`), its luminance reduction (`luminance_redu
 **The lowering draws a compute stage as fragment passes: one per barrier phase that fills a shared array, then one per image the stage stores into.**
 
 - A shared array lives in a tile per work group, a texel per entry. The phases between barriers run in order, and a read of an entry from an earlier phase fetches its texel.
-- A writer-major fill draws a fragment per invocation into a target of several colours, colour `i` its write `i`. The phase runs once for all its writes. A copy of colour `i` then fills layer `i` of the tile.
+- A writer-major tile is an array texture, a layer per write. Its fill draws a fragment per invocation, colour `i` straight into layer `i`, so the phase runs once for all its writes and nothing copies.
 - A read finds a writer-major entry's place from the bits of its index, where each part of the place is a sum over them. Otherwise it reads the place from a table of each entry's writer.
 - An entry fill draws a fragment per entry, from its writer in a table, where some invocations skip their write.
 - A store at the invocation's own texel draws a fragment per texel, with no tile.
@@ -22,6 +22,6 @@ Godot runs its glow blur (`copy.glsl`), its luminance reduction (`luminance_redu
 ## Consequences
 
 - On SwiftShader, a sample of any level of a mipmapped texture costs about 1.8 times a sample of a texture of one level. A fetch of a place from the writer table costs about 2.4 times the shifts and masks that compute it.
-- On unit-box-mesh (955 by 756, SwiftShader), a fragment per write, each layer running its own copy of the phase, takes 33 ms for the two glow fills. The target of several colours takes 27 ms, with the same pixels.
+- On unit-box-mesh (955 by 756, SwiftShader), a fragment per write, each layer running its own copy of the phase, takes 33 ms for the two glow fills. The target of several colours takes 27 ms, and drawing it straight into the tile's layers 23 ms, with the same pixels.
 - On the glow-strength scene (955 by 756, SwiftShader), the glow blur takes 50 ms and the tone map 86 ms a frame, with the same pixels as the mipmapped glow and the table.
 - The glow blur needs no copy of a level before the next level's blur, as each level is a render target of its own.
