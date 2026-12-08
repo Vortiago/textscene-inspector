@@ -31,8 +31,7 @@ export function parseOptionButton(
   // Grouped by the item `_get_property` resolves each key to: the gate is `is_valid_int()` and the read is
   // `to_int()` (property_list_helper.cpp:53-55), so `popup/item_00/text` and `popup/item_+0/text` are item 0.
   const declared = indexedElements(properties, OPTION_BUTTON_ITEMS.prefix, OPTION_BUTTON_ITEMS.indexParse);
-  // Dense only as far as anything observes: past the last index the file names or `selected` points at,
-  // an item renders blank either way.
+  // Dense only as far as observed: past the last index named or selected, an item renders blank.
   let observed = Math.max(-1, maxOf(declared.keys()));
   const selected = result.selected;
   if (selected !== undefined && selected > observed) observed = selected;
