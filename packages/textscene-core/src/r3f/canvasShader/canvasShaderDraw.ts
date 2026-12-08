@@ -22,7 +22,6 @@ import {
   NO_INSTANCE_UNIFORMS,
   writeBatchRecords,
   writeBatchWorld,
-  writeLightsOf,
   WHITE,
   type CanvasItemDraw,
 } from '../../shaders/canvas/canvasInstance';
@@ -207,6 +206,10 @@ export function canvasShaderDraw(
   const usesLinearColors = bound.textureState.usesLinearColors ?? false;
   const canvas = { canvasModulate: WHITE, usesLinearColors };
   const variants = new Map<CanvasDraw, BoundVariant>();
+  // The draws of `variants` by index: a Map iterator allocates at each light change.
+  const draws: CanvasDraw[] = [];
+  // Written by `writeLights`: the bits of `lighting` in the last listing, rewritten when they change.
+  let lights = NO_ITEM_LIGHTS;
   const mapsOf = ({ isUntextured }: BoundVariant) => (isUntextured ? DEFAULT_CANVAS_MAPS : bound.maps);
   const variantOf: VariantOf = (variant, isUntextured = false) => {
     const draw = isUntextured ? item.untexturedDraw(variant) : item.draw(variant);
@@ -217,6 +220,8 @@ export function canvasShaderDraw(
     made.texelSize = binding.bind(undefined, bound.textureState, mapsOf(made));
     bindFrameEachDraw(gl, draw, canvas);
     variants.set(draw, made);
+    draws.push(draw);
+    writeDrawLights(draw, lights);
     return made;
   };
   // Written by `setLighting`, and read by the next record write, which runs before the render.
@@ -251,8 +256,6 @@ export function canvasShaderDraw(
   const world = mutableTransform2D();
   // Written by `setColors`, and read again by `setSource`: new rects or texel sizes need new records.
   let finalModulate: Rgba | null = null;
-  // Written by `writeLights`: the bits of `lighting` in the last listing, rewritten when they change.
-  let lights = NO_ITEM_LIGHTS;
   let lightsFrame: CanvasLightsFrame | null = null;
   // The whole lighting, not its `lights`: the cap can hand the same list with a new `shadowMasked`.
   let lightsLighting: ItemLighting | null = null;
@@ -263,7 +266,7 @@ export function canvasShaderDraw(
   const writeColors = () => {
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
-    const itemDraw = { transform, finalModulate, usesLinearColors, lights, instanceUniformsLocation };
+    const itemDraw = { transform, finalModulate, usesLinearColors, instanceUniformsLocation };
     for (const batch of batches) batch.writeColors(itemDraw);
   };
   const writeInstanceUniformsLocation = () => {
@@ -281,8 +284,7 @@ export function canvasShaderDraw(
       frame && lighting ? itemLightBitsIn(frame, lighting.lights, lighting.shadowMasked) : NO_ITEM_LIGHTS;
     if (sameLightBits(bits, lights)) return;
     lights = bits;
-    for (const { draw } of variants.values()) writeDrawLights(draw, bits);
-    writeColors();
+    for (let index = 0; index < draws.length; index++) writeDrawLights(draws[index]!, bits);
   };
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {
     commandRuns(commands).forEach((run, index) => batches[index]!.setRun(run));
@@ -383,7 +385,6 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: 
     writeColors: (item) =>
       writeBatchRecords(geometry, item, regions.length, (record, index) => {
         writeRectInstance(record, regions[index]!, item, variant.texelSize);
-        writeLightsOf(record, item);
       }),
     writeWorld: (world) => {
       for (let index = 0; index < count; index++) writeBatchWorld(geometry, index, world);
@@ -411,7 +412,6 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
   const constants = {
     world: mutableTransform2D(),
     modulation: WHITE,
-    lights: NO_ITEM_LIGHTS,
     instances: command.kind === 'multimesh' ? command.instances : undefined,
     instanceUniforms: NO_INSTANCE_UNIFORMS,
   };
@@ -428,7 +428,6 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
     // `canvas_item_add_mesh`'s white modulate times the item's (`renderer_canvas_render_rd.cpp:2764-2855`).
     writeColors: (item) => {
       constants.modulation = modulated(WHITE, item);
-      constants.lights = item.lights ?? NO_ITEM_LIGHTS;
       constants.instanceUniforms = instanceUniformsWord(item);
     },
     writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),

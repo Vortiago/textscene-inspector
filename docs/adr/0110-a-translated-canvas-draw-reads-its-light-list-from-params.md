@@ -14,9 +14,9 @@ ANGLE wraps each dynamic array index in a clamp, and a software rasteriser loads
 **Every variant of a translated canvas draw reads its light list, light count and shadow mask from `Params`, as Godot's attributes variant does.**
 
 - `templateText` edits Godot's text: the `Params` block holds `flags` and `lights` in every variant, and the fragment stage reads them in place of `varying_C` and the light bits of `varying_B.x`.
-- An item writes its light list into `Params` of each of its draws when the list changes (`writeDrawLights`).
+- An item writes its light list into `Params` of each of its draws when the list changes (`writeDrawLights`). This is the one writer: the attributes variant's per-draw hook and the instance records carry no list.
 - `Params` words already break a joined batch, so two items with other light lists draw apart. A run of items with one list still joins.
-- The vertex stage still writes `varying_C` as Godot does. The fragment stage does not read it.
+- The vertex stage still writes `varying_C` from the record's light words, which stay zero. The fragment stage does not read it.
 
 ## Departures from Godot
 
