@@ -5174,6 +5174,277 @@ void light() {
 | --- | --- |
 | <img src="showcase/spatial-lit-vertex-lighting-light-function-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-vertex-lighting-light-function-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-lit-omni`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-range-short`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-range-short-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-range-short-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-attenuation-zero`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-attenuation-zero-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-attenuation-zero-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-attenuation-large`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-attenuation-large-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-attenuation-large-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-energy-large`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-energy-large-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-energy-large-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-negative`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-negative-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-negative-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-culled`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-culled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-culled-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-narrow`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-narrow-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-narrow-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-wide`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-wide-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-wide-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-angle-attenuation`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-angle-attenuation-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-angle-attenuation-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-spot-specular-large`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.9, 0.6, 0.3);
+	ROUGHNESS = 0.2;
+	METALLIC = 1.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-spot-specular-large-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-spot-specular-large-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-omni-spot-sun`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-omni-spot-sun-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-omni-spot-sun-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-vertex-lighting-omni-spot`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode vertex_lighting;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.7, 0.6);
+	ROUGHNESS = 0.4;
+	METALLIC = 0.1;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-vertex-lighting-omni-spot-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-vertex-lighting-omni-spot-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-lit-specular-occlusion-disabled`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -6411,7 +6682,7 @@ Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untest
 
 ## A lit surface under directional lights
 
-A spatial shader without `render_mode unshaded` is lit. The template runs Godot's light function, `light_compute`, once for each DirectionalLight3D that lights surfaces, and adds the ambient light (`scene_forward_clustered.glsl:2278-2648`, `scene_forward_lights_inc.glsl:62-277`). `writeSpatialBindings` takes the lights as `directionalLights`, each a `DirectionalLight` in Godot's terms: the direction away from where it shines, the signed energy, the linear colour, `light_specular`, the angular distance as `1 - cos(angle)`, `light_cull_mask`, the bake mode and the fog energy. It fills Godot's light buffer from them as `light_storage.cpp:630-692` does: the direction in view space, the energy times PI, at most 8 lights. A Sky Only light lights no surface, so the caller leaves it out. `ambientLight` is the flat ambient light before the sky's share mixes in, the clear colour with no Environment, and `ambient_light_disabled` drops it. `sky` is the Environment's sky as a `SceneSky`: Godot's radiance octmap array with the energy each layer was baked at, its pixel and border sizes, the world to sky basis, `background_energy_multiplier`, the sky's share of the ambient light, and whether surfaces reflect it. `bakeSkyRadiance(renderer, octmapSky, options)` bakes the array from the sky's octmap pass, `transpileSky(text, { pass: 'octmap' })`, as `sky.cpp:1273-1356` does: its `radiance` holds the layers, their energies and the two sizes, which a `SceneSky` spreads in. `options` takes the Sky's `radiance_size` and `process_mode`, the lights and the `TIME` the sky reads, and `background_energy_multiplier` as `energy`. The bake owns the octmap pass, and `dispose()` frees both. The bake serves Forward+ and Mobile. A gl_compatibility project's `radianceCube` has no package bake yet (#2269). The template reads the sky's ambient light, reflection and clear coat reflection from it, and the fog's aerial perspective (`scene_forward_clustered.glsl:1102-1122`, `:1695-1795`), as `render_scene_data_rd.cpp:163-246` sets them. `emissiveExposure` is the camera attributes' exposure factor, which scales `EMISSION`. `roughnessLimiter` is the project's `rendering/anti_aliasing/screen_space_roughness_limiter` settings, Godot's defaults when left out. The opaque pass applies the limiter while it is enabled, and the alpha pass never does (`render_scene_data_rd.cpp:258-262`). The diffuse modes `diffuse_burley`, `diffuse_lambert`, `diffuse_lambert_wrap` and `diffuse_toon`, and the specular modes `specular_schlick_ggx`, `specular_toon` and `specular_disabled`, pick the template's branch of the light function. Godot's DFG table, which the specular reads, is one texture that every program shares. A sun's shadow reads `directionalShadowAtlas`, and `shadows_disabled` leaves the shadows out. `debug_shadow_splits` tints the shadow of each split red, green, blue and yellow, from near to far (`scene_forward_clustered.glsl:2602-2614`). An OmniLight3D or a SpotLight3D lights none (#1455). In a gl_compatibility project the template is Godot's GLES3 `drivers/gles3/shaders/scene.glsl`. Its base pass lights the suns with no shadow and the first shadowed sun, and each later shadowed sun lights the surface in a pass of its own (`rasterizer_scene_gles3.cpp:3183-3525`). The material sums the passes' colour in one draw. A `blend_mul` surface cannot carry the sum, so it draws the later passes in a second draw that adds, as Godot does (ADR-0096). `followWithAddedPasses(mesh, spatial)` draws that second draw after each colour draw of the material on the mesh, and `disposeSpatial(spatial)` frees both materials and the row textures. There the `sky` also holds Godot's GLES3 radiance cube as `radianceCube`, which the base pass reads for the ambient light and the reflection (`rasterizer_scene_gles3.cpp:3087-3090`, ADR-0097). `hasEnvironment` says whether an Environment draws the frame: with none, GLES3 lights no ambient light (`rasterizer_scene_gles3.cpp:1622`). An OmniLight3D or a SpotLight3D lights none there either (#2242).
+A spatial shader without `render_mode unshaded` is lit. The template runs Godot's light function, `light_compute`, once for each DirectionalLight3D that lights surfaces, and adds the ambient light (`scene_forward_clustered.glsl:2278-2648`, `scene_forward_lights_inc.glsl:62-277`). `writeSpatialBindings` takes the lights as `directionalLights`, each a `DirectionalLight` in Godot's terms: the direction away from where it shines, the signed energy, the linear colour, `light_specular`, the angular distance as `1 - cos(angle)`, `light_cull_mask`, the bake mode and the fog energy. It fills Godot's light buffer from them as `light_storage.cpp:630-692` does: the direction in view space, the energy times PI, at most 8 lights. A Sky Only light lights no surface, so the caller leaves it out. `ambientLight` is the flat ambient light before the sky's share mixes in, the clear colour with no Environment, and `ambient_light_disabled` drops it. `sky` is the Environment's sky as a `SceneSky`: Godot's radiance octmap array with the energy each layer was baked at, its pixel and border sizes, the world to sky basis, `background_energy_multiplier`, the sky's share of the ambient light, and whether surfaces reflect it. `bakeSkyRadiance(renderer, octmapSky, options)` bakes the array from the sky's octmap pass, `transpileSky(text, { pass: 'octmap' })`, as `sky.cpp:1273-1356` does: its `radiance` holds the layers, their energies and the two sizes, which a `SceneSky` spreads in. `options` takes the Sky's `radiance_size` and `process_mode`, the lights and the `TIME` the sky reads, and `background_energy_multiplier` as `energy`. The bake owns the octmap pass, and `dispose()` frees both. The bake serves Forward+ and Mobile. A gl_compatibility project's `radianceCube` has no package bake yet (#2269). The template reads the sky's ambient light, reflection and clear coat reflection from it, and the fog's aerial perspective (`scene_forward_clustered.glsl:1102-1122`, `:1695-1795`), as `render_scene_data_rd.cpp:163-246` sets them. `emissiveExposure` is the camera attributes' exposure factor, which scales `EMISSION`. `roughnessLimiter` is the project's `rendering/anti_aliasing/screen_space_roughness_limiter` settings, Godot's defaults when left out. The opaque pass applies the limiter while it is enabled, and the alpha pass never does (`render_scene_data_rd.cpp:258-262`). The diffuse modes `diffuse_burley`, `diffuse_lambert`, `diffuse_lambert_wrap` and `diffuse_toon`, and the specular modes `specular_schlick_ggx`, `specular_toon` and `specular_disabled`, pick the template's branch of the light function. Godot's DFG table, which the specular reads, is one texture that every program shares. A sun's shadow reads `directionalShadowAtlas`, and `shadows_disabled` leaves the shadows out. `debug_shadow_splits` tints the shadow of each split red, green, blue and yellow, from near to far (`scene_forward_clustered.glsl:2602-2614`). `positionalLights` holds the OmniLight3Ds and SpotLight3Ds, each a `PositionalLight`: the world transform, the signed energy, the linear colour, the range, the distance attenuation, the spot angle in degrees and its attenuation, `light_size`, `light_specular`, `light_cull_mask`, the bake mode, the fog energy, and a `shadow` and a `projectorRect` when the light has them. The template fills Godot's omni and spot buffers from them as `light_storage.cpp:760-1040` does, nearest to the camera first, and each fragment finds its lights through the element cluster (ADR-0108). `pairedLightsOf(lights, worldBox, layers)` pairs the lights with one instance, and `specialiseSpatial` takes the result as `pairedLights`: a paired light with a size or a projector turns on the soft shadow or the projector branch (`renderer_scene_cull.cpp:1785-1786`). A shadow reads `positionalShadowAtlas`, and a projector reads the decal atlas. In a gl_compatibility project the template is Godot's GLES3 `drivers/gles3/shaders/scene.glsl`. Its base pass lights the suns with no shadow and the first shadowed sun, and each later shadowed sun lights the surface in a pass of its own (`rasterizer_scene_gles3.cpp:3183-3525`). The material sums the passes' colour in one draw. A `blend_mul` surface cannot carry the sum, so it draws the later passes in a second draw that adds, as Godot does (ADR-0096). `followWithAddedPasses(mesh, spatial)` draws that second draw after each colour draw of the material on the mesh, and `disposeSpatial(spatial)` frees both materials and the row textures. There the `sky` also holds Godot's GLES3 radiance cube as `radianceCube`, which the base pass reads for the ambient light and the reflection (`rasterizer_scene_gles3.cpp:3087-3090`, ADR-0097). `hasEnvironment` says whether an Environment draws the frame: with none, GLES3 lights no ambient light (`rasterizer_scene_gles3.cpp:1622`). An OmniLight3D or a SpotLight3D lights none there either (#2242).
 
 The transpiler emits the template's light loop and light function, `DIRECTIONAL_LIGHT_BINDINGS`, and Godot's DFG table as a half-float texture. Rows: `spatial render_mode diffuse_lambert`, `spatial render_mode diffuse_lambert_wrap`, `spatial render_mode diffuse_burley`, `spatial render_mode diffuse_toon`, `spatial render_mode specular_schlick_ggx`, `spatial render_mode specular_toon`, `spatial render_mode specular_disabled`, `spatial render_mode shadows_disabled`, `spatial render_mode ambient_light_disabled`, `spatial render_mode debug_shadow_splits`, `spatial render_mode specular_occlusion_disabled`. Godot source: `servers/rendering/shader_types.cpp:241`.
 

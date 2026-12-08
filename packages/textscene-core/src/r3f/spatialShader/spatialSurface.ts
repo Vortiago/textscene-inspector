@@ -59,6 +59,7 @@ import { NO_GI } from '../../shaders/spatial/lightmaps.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
+import { decalAtlasTexture } from '../../nodes/3d/decal/decalAtlas.js';
 import { drawnGiOf } from '../lightmap/drawnGi.js';
 import { lightmapsOf } from '../lightmap/sceneLightmaps.js';
 
@@ -208,6 +209,9 @@ function sceneOf(
     ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
+    ...(positionalLights.some(({ projectorRect }) => projectorRect) && {
+      lightProjectorAtlas: decalAtlasTexture(),
+    }),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,

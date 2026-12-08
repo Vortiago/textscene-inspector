@@ -25,21 +25,18 @@ export interface ShaderQuality {
   readonly decalsUseMipmaps: boolean;
   /** `rendering/lightmapping/lightmap_gi/use_bicubic_filter`. */
   readonly usesLightmapBicubicFilter: boolean;
-  /** A `rendering/textures/light_projectors/filter` with mipmaps, Godot's default. */
-  readonly projectorsUseMipmaps?: boolean;
+  /** A light projector filter with mipmaps (`render_forward_clustered.cpp:4975-4978`). */
+  readonly projectorsUseMipmaps: boolean;
 }
 
-/** Godot's project defaults: linear mipmapped decals, bicubic lightmaps. */
+/** Godot's project defaults: linear mipmapped decals and projectors, bicubic lightmaps. */
 const GODOT_SHADER_QUALITY: ShaderQuality = {
   decalsUseMipmaps: true,
+  projectorsUseMipmaps: true,
   usesLightmapBicubicFilter: true,
 };
 
-const qualityBits = ({
-  decalsUseMipmaps,
-  usesLightmapBicubicFilter,
-  projectorsUseMipmaps = true,
-}: ShaderQuality) =>
+const qualityBits = ({ decalsUseMipmaps, usesLightmapBicubicFilter, projectorsUseMipmaps }: ShaderQuality) =>
   SHADOW_QUALITY |
   (projectorsUseMipmaps ? PackedSpecialisationBit.PROJECTOR_USE_MIPMAPS : 0) |
   (decalsUseMipmaps ? PackedSpecialisationBit.DECAL_USE_MIPMAPS : 0) |
@@ -65,7 +62,7 @@ export interface SpecialisedRender extends Pick<
   readonly pairedLights?: PairedLights;
 }
 
-/** Whether any light an instance pairs with has a size, or a projector (`renderer_scene_cull.cpp:198-211`). */
+/** Whether a light an instance pairs with has a size or a projector (`renderer_scene_cull.cpp:198-211`). */
 export interface PairedLights {
   readonly hasSoftShadows: boolean;
   readonly hasProjector: boolean;

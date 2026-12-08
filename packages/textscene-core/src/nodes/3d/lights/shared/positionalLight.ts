@@ -17,6 +17,7 @@ import { lightSizeUserData } from '../../../../r3f/lightSize/lightSize';
 import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
 import { usePositionalShadowUserData } from './positionalShadowDeclaration';
 import { surfaceLightUserData } from '../../../../r3f/surfaceLight/surfaceLight';
+import { lightProjectorUserData } from '../../../../r3f/lightProjector/lightProjector';
 import { positionalShadowNear } from '../../../../godot/rendering/lights/positionalShadow';
 import { lightBufferRange } from '../../../../godot/rendering/lights/lightBufferRange';
 import type { PositionalLightProperties } from './types';
@@ -27,13 +28,11 @@ interface PositionalLight {
   userData: Record<string, unknown>;
 }
 
-/**
- * The light in `lightRef` as `properties` set it, with its distance fade installed. A spot passes
- * its `spot_angle_attenuation`. The `userData` is rebuilt only when a property it reads changes.
- */
+/** The light in `lightRef` as `properties` and its held `projector` set it, with its distance fade. */
 export function usePositionalLight(
   lightRef: RefObject<THREE.PointLight | THREE.SpotLight | null>,
   properties: PositionalLightProperties,
+  projector: THREE.Texture | null,
   spotAngleAttenuation?: number
 ): PositionalLight {
   const intensity = lightIntensity(properties);
@@ -52,8 +51,10 @@ export function usePositionalLight(
       ...lightBakeModeUserData(properties.light_bake_mode),
       ...visualLayersUserData(properties.layers),
       ...surfaceLightUserData({ cullMask: properties.light_cull_mask, lightsSurfaces: true }),
+      ...lightProjectorUserData(projector),
     }),
     [
+      projector,
       shadowUserData,
       fogEnergy,
       spotAngleAttenuation,

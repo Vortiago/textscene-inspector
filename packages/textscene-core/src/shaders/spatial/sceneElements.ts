@@ -129,7 +129,7 @@ class ElementFrame {
     this.rows.write('lightmaps', words);
   }
 
-  /** Each render shows a new list of lights, so only new words upload the texture. Answers whether any did. */
+  /** Only new words upload the texture, as each render shows a new list. True when any did. */
   private writeLights({ positionalLights, camera }: SpatialFrame): boolean {
     const { omni, spot, boxes } = positionalLightWords(positionalLights ?? NO_LIGHTS, camera.matrixWorld);
     this.lightBoxes = boxes;
@@ -217,7 +217,7 @@ export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFram
   elementFrame.rows.show(spatial.buffers);
   writeBindings(CLUSTER_BINDINGS, spatial.uniforms, elementFrame.cluster);
   bindReflectionAtlas(spatial.textures, frame.reflectionProbes);
-  bindDecalAtlases(spatial.textures, frame.decals);
+  bindDecalAtlases(spatial.textures, frame);
   bindLightmapTextures(spatial.textures, frame.drawnLightmap);
 }
 
@@ -238,10 +238,13 @@ function bindReflectionAtlas(textures: ReadonlyMap<string, TextureNode>, probes?
 
 const NO_DECAL_ATLAS = (): THREE.Texture => placeholderOf('texture2D');
 
-/** Binds both views of the decal atlas, or placeholders for a render with no decals. */
-function bindDecalAtlases(textures: ReadonlyMap<string, TextureNode>, decals?: ShownDecals): void {
+/** Binds both views of the decal atlas, or placeholders for a render with no decals or projectors. */
+function bindDecalAtlases(
+  textures: ReadonlyMap<string, TextureNode>,
+  { decals, lightProjectorAtlas }: SpatialFrame
+): void {
   const linear = textures.get('decal_atlas');
   if (linear) linear.value = decals?.linearAtlas ?? NO_DECAL_ATLAS();
   const srgb = textures.get('decal_atlas_srgb');
-  if (srgb) srgb.value = decals?.atlas ?? NO_DECAL_ATLAS();
+  if (srgb) srgb.value = decals?.atlas ?? lightProjectorAtlas ?? NO_DECAL_ATLAS();
 }

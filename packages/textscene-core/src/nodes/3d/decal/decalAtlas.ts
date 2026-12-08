@@ -21,7 +21,9 @@ const atlas = createTextureAtlas(
 export const {
   texture: decalAtlasTexture,
   hold: holdDecalTexture,
+  holdPanorama: holdDecalPanorama,
   release: releaseDecalTexture,
+  releasePanorama: releaseDecalPanorama,
   placement: decalAtlasRect,
   update: updateDecalAtlas,
 } = atlas;

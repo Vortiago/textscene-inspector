@@ -14,6 +14,7 @@ import { AtlasSpotShadow } from '../positionalShadow/atlasSpotShadow.js';
 import { lightPoseMatrix } from '../positionalShadow/lightPose.js';
 import { positionalShadowAtlas } from '../positionalShadow/shadowAtlasTarget.js';
 import { surfaceLightCullMask } from './surfaceLight.js';
+import { lightProjectorRect } from '../lightProjector/lightProjector.js';
 
 type OmniOrSpot = THREE.PointLight | THREE.SpotLight;
 
@@ -60,6 +61,7 @@ function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
 function positionalLightOf(light: OmniOrSpot): PositionalLight {
   const isSpot = (light as THREE.SpotLight).isSpotLight === true;
   const shadow = shadowOf(light);
+  const projectorRect = lightProjectorRect(light);
   return {
     isSpot,
     transform: light.matrixWorld.clone(),
@@ -80,10 +82,11 @@ function positionalLightOf(light: OmniOrSpot): PositionalLight {
     bakeMode: readLightBakeModeDeclaration(light)?.bakeMode ?? LIGHT_3D_DEFAULTS.bakeMode,
     volumetricFogEnergy: readFogLightDeclaration(light)?.energy ?? LIGHT_3D_DEFAULTS.volumetricFogEnergy,
     ...(shadow && { shadow }),
+    ...(projectorRect && { projectorRect }),
   };
 }
 
-/** Each scene's lights of its last light pass. Written by `publishScenePositionalLights`, cleared on release. */
+/** Written by `publishScenePositionalLights`, cleared by `releaseScenePositionalLights`. */
 const publishedOf = perObject((_scene: THREE.Scene) => ({
   lights: [] as readonly OmniOrSpot[],
   /** Built at the first draw of the render, after its shadow pass places each slot. */

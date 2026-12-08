@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useThree } from '@react-three/fiber';
 import {
   projectDecalFilter,
+  projectLightProjectorFilter,
   projectRoughnessLimiter,
   projectSceneShading,
   projectUsesLightmapBicubicFilter,
@@ -60,10 +61,11 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
     [isVertexShadingForced, hasSpecularOcclusion]
   );
   const decalsUseMipmaps = godotTextureFilterState(projectDecalFilter(settings)).generateMipmaps;
+  const projectorsUseMipmaps = godotTextureFilterState(projectLightProjectorFilter(settings)).generateMipmaps;
   const usesLightmapBicubicFilter = projectUsesLightmapBicubicFilter(settings);
   const quality = useMemo(
-    () => ({ decalsUseMipmaps, usesLightmapBicubicFilter }),
-    [decalsUseMipmaps, usesLightmapBicubicFilter]
+    () => ({ decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter }),
+    [decalsUseMipmaps, projectorsUseMipmaps, usesLightmapBicubicFilter]
   );
   const surface = useMemo(
     () =>

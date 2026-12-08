@@ -191,10 +191,7 @@ function spotPenumbra(light: PositionalLight, slotWidth: number): number {
 /** `WIDE_SPOT_ANGLE_THRESHOLD_DEG` (`cluster_builder_rd.h:142`): a wider cone marks its sphere. */
 const WIDE_SPOT_ANGLE = 60;
 
-/**
- * A box around the light's volume, as `add_light` places its sphere or cone (`cluster_builder_rd.h:245-343`).
- * The sphere's box faces the camera, so its depth is the sphere's. A fragment past the range gets no light.
- */
+/** The box around `add_light`'s sphere or cone (`cluster_builder_rd.h:245-343`). */
 export function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): ClusterBox {
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
@@ -232,16 +229,16 @@ function lightBox(light: PositionalLight): THREE.Box3 {
   return new THREE.Box3(new THREE.Vector3(-side, -side, -range), new THREE.Vector3(side, side, 0));
 }
 
-/** Whether an instance on `layers` with the world box `box` pairs with `light` (`renderer_scene_cull.cpp:166-185`). */
+/** Whether an instance on `layers` inside `box` pairs with `light` (`renderer_scene_cull.cpp:166-185`). */
 export function pairsWithLight(light: PositionalLight, box: THREE.Box3, layers: number): boolean {
   if (!(light.cullMask & layers)) return false;
   return lightBox(light).applyMatrix4(light.transform).intersectsBox(box);
 }
 
-/** `CMP_EPSILON`: a light with a larger size pairs its instances with soft shadows (`renderer_scene_cull.cpp:1786`). */
+/** `CMP_EPSILON`: a larger size turns on soft shadows (`renderer_scene_cull.cpp:1786`). */
 const SIZE_EPSILON = 0.00001;
 
-/** Whether any of `lights` that an instance on `layers` with the world box `box` pairs with has a size or a projector. */
+/** Whether a light of `lights` paired with an instance on `layers` inside `box` has a size or a projector. */
 export function pairedLightsOf(
   lights: readonly PositionalLight[],
   box: THREE.Box3,

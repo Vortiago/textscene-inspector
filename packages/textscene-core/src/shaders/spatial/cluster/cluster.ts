@@ -13,7 +13,7 @@ const CLUSTER_SIZE = 1 << CLUSTER_SHIFT;
 /** The depth slices of each tile (`cluster_store.glsl:86-104`). */
 const Z_SLICES = 32;
 
-/** An element's box: `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or a light's around its volume. */
+/** `add_box`'s transform and half size (`cluster_builder_rd.h:346`), or the box around a light's volume. */
 export interface ClusterBox {
   readonly type: (typeof ClusterElement)[keyof typeof ClusterElement];
   /** Box space to world space. */

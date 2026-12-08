@@ -56,6 +56,9 @@ export interface PositionalLightProperties extends BaseLightWithNormalBias {
 
   shadow_transmittance_bias?: number;
 
+  /** The raw `light_projector` texture reference, which the light multiplies its colour by. */
+  light_projector?: string;
+
   distance_fade_enabled?: boolean;
 
   /** Camera distance where the light starts to fade (optional). */

@@ -6,9 +6,10 @@
 
 import type * as THREE from 'three';
 
-/** A held texture: its holders, and the pixel version the atlas last read. */
+/** A held texture: its holders, its panorama holders, and the pixel version the atlas last read. */
 interface Held {
   users: number;
+  panoramaUsers: number;
   version: number;
 }
 
@@ -25,8 +26,14 @@ export class AtlasHolders {
       held.users++;
       return;
     }
-    this.held.set(texture, { users: 1, version: texture.version });
+    this.held.set(texture, { users: 1, panoramaUsers: 0, version: texture.version });
     this.isDirty = true;
+  }
+
+  /** Holds `texture` as a panorama. A texture already held keeps its copy until the next rebuild. */
+  holdPanorama(texture: THREE.Texture): void {
+    this.hold(texture);
+    this.held.get(texture)!.panoramaUsers++;
   }
 
   /** Lets go of `texture` for one holder, and is true when that was its last. A stranger changes nothing. */
@@ -37,6 +44,18 @@ export class AtlasHolders {
     if (held.users > 0) return false;
     this.held.delete(texture);
     return true;
+  }
+
+  /** Lets go of `texture` for one panorama holder, as `release` does. */
+  releasePanorama(texture: THREE.Texture): boolean {
+    const held = this.held.get(texture);
+    if (held) held.panoramaUsers--;
+    return this.release(texture);
+  }
+
+  /** Whether a holder of `texture` holds it as a panorama (`texture_storage.cpp:3216`). */
+  isPanorama(texture: THREE.Texture): boolean {
+    return (this.held.get(texture)?.panoramaUsers ?? 0) > 0;
   }
 
   /** Asks the next `takeChanged` for a rebuild, as when a texture left that held others out. */

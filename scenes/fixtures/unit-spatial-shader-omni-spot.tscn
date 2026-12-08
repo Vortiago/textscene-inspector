@@ -1,0 +1,79 @@
+; The variables: an OmniLight3D with a shadow and a size, a SpotLight3D with a shadow and a projector,
+; and a plain OmniLight3D, on ShaderMaterial surfaces only. positionalLights.test.ts checks each word
+; of the rows and each cluster box. No other golden lights a translated surface with omni or spot lights.
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://textures/atlas-quadrants.png" id="1_projector"]
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
+size = Vector2(6, 6)
+
+[sub_resource type="SphereMesh" id="SphereMesh_ball"]
+radius = 0.4
+height = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+size = Vector3(0.2, 1, 0.2)
+
+[sub_resource type="Shader" id="Shader_surface"]
+code = "shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.6, 0.6, 0.6);
+	ROUGHNESS = 0.45;
+	METALLIC = 0.0;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_surface"]
+shader = SubResource("Shader_surface")
+
+[sub_resource type="Environment" id="Environment_dark"]
+background_mode = 1
+background_color = Color(0.04, 0.04, 0.06, 1)
+
+[node name="Scene" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_dark")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 2.6, 4)
+fov = 60.0
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+mesh = SubResource("PlaneMesh_floor")
+surface_material_override/0 = SubResource("Material_surface")
+
+[node name="Ball" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0.4, 0.3)
+mesh = SubResource("SphereMesh_ball")
+surface_material_override/0 = SubResource("Material_surface")
+
+[node name="Post" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 0.5, -0.4)
+mesh = SubResource("BoxMesh_post")
+surface_material_override/0 = SubResource("Material_surface")
+
+[node name="ShadowedOmni" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.3, 1.1, 0.9)
+light_color = Color(1, 0.8, 0.6, 1)
+light_energy = 2.0
+light_size = 0.15
+shadow_enabled = true
+omni_range = 4.0
+
+[node name="ProjectorSpot" type="SpotLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0.8, 2.2, 1)
+light_energy = 3.0
+light_projector = ExtResource("1_projector")
+shadow_enabled = true
+spot_range = 5.0
+spot_angle = 30.0
+
+[node name="PlainOmni" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.6, 0.4, -1.2)
+light_color = Color(0.5, 0.7, 1, 1)
+light_energy = 1.5
+omni_range = 2.5
+omni_attenuation = 2.0
