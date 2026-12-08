@@ -24,7 +24,10 @@ export type ViewingCamera = THREE.Camera & {
   isOrthographicCamera?: boolean;
 };
 
-/** A bare `THREE.Camera` has no depth range. */
+/**
+ * A bare `THREE.Camera` has no depth range.
+ * @perFrame
+ */
 export function isViewingCamera(camera: THREE.Camera): camera is ViewingCamera {
   const candidate = camera as Partial<ViewingCamera>;
   return typeof candidate.near === 'number' && typeof candidate.far === 'number';
@@ -87,7 +90,10 @@ const scratchMean = new THREE.Vector3();
 const scratchSphere = new THREE.Sphere();
 const scratchBasis = new THREE.Matrix4();
 
-/** The camera depths the light's shadow covers (`renderer_scene_cull.cpp:2143-2149`). */
+/**
+ * The camera depths the light's shadow covers (`renderer_scene_cull.cpp:2143-2149`).
+ * @perFrame
+ */
 export function viewSlice(
   input: Pick<DirectionalShadowFitInput, 'camera' | 'declaration'>
 ): DirectionalShadowSlice {
@@ -100,15 +106,25 @@ export function viewSlice(
   );
 }
 
-/** A box over a depth range of the view, or null when the inputs give no finite box. */
-type DirectionalShadowBoxFit = (depths: DirectionalShadowSlice) => DirectionalShadowBox | null;
+/** Fits each split's box on the light's axes. */
+export class DirectionalShadowBoxFitter {
+  private readonly axes: LightAxes;
 
-/** Fits each split's box on the light's axes, or null for no finite box, as a non-invertible camera gives. */
-export function directionalShadowBoxFitter(input: DirectionalShadowFitInput): DirectionalShadowBoxFit {
-  const axes = lightAxes(input.lightPosition, input.targetPosition, input.up);
-  return (depths) => fitBox(input, axes, depths);
+  /** @perFrame */
+  constructor(private readonly input: DirectionalShadowFitInput) {
+    this.axes = lightAxes(input.lightPosition, input.targetPosition, input.up);
+  }
+
+  /**
+   * A box over a depth range of the view, or null for no finite box, as a non-invertible camera gives.
+   * @perFrame
+   */
+  fit(depths: DirectionalShadowSlice): DirectionalShadowBox | null {
+    return fitBox(this.input, this.axes, depths);
+  }
 }
 
+/** @perFrame */
 function fitBox(
   input: DirectionalShadowFitInput,
   axes: LightAxes,
@@ -171,6 +187,7 @@ function isFiniteBox(box: DirectionalShadowBox): boolean {
 /**
  * The slice corners' sphere (`renderer_scene_cull.cpp:2268-2282`), padded by one texel. It is
  * the shared scratch sphere, valid until the next call.
+ * @perFrame
  */
 function paddedSphere(corners: THREE.Vector3[], shadowMapSize: number): THREE.Sphere {
   const sphere = meanCentredSphere(corners);
@@ -183,6 +200,7 @@ function paddedSphere(corners: THREE.Vector3[], shadowMapSize: number): THREE.Sp
  * (`Projection::get_endpoints`, called at `renderer_scene_cull.cpp:2206`) into `corners`, near then
  * far for each corner ray, and returns it. Each ray is unprojected once and cut at a depth, which
  * holds for a perspective and an orthogonal camera.
+ * @perFrame
  */
 function writeCameraSliceCorners(
   camera: THREE.Camera,
@@ -190,12 +208,14 @@ function writeCameraSliceCorners(
   farDepth: number,
   corners: THREE.Vector3[]
 ): THREE.Vector3[] {
-  NDC_CORNERS.forEach(([x, y], ray) => {
+  for (let ray = 0; ray < NDC_CORNERS.length; ray++) {
+    const x = NDC_CORNERS[ray]![0];
+    const y = NDC_CORNERS[ray]![1];
     scratchOnNearPlane.set(x, y, -1).applyMatrix4(camera.projectionMatrixInverse);
     scratchOnFarPlane.set(x, y, 1).applyMatrix4(camera.projectionMatrixInverse);
     writeCornerAtDepth(camera, nearDepth, corners[2 * ray]!);
     writeCornerAtDepth(camera, farDepth, corners[2 * ray + 1]!);
-  });
+  }
   return corners;
 }
 
@@ -208,10 +228,11 @@ function writeCornerAtDepth(camera: THREE.Camera, depth: number, corner: THREE.V
  * The sphere round the points' mean (`renderer_scene_cull.cpp:2268-2280`). Without a centre,
  * `Sphere.setFromPoints` centres on the bounding box and so fits a different radius. It is the
  * shared scratch sphere, valid until the next call.
+ * @perFrame
  */
 function meanCentredSphere(points: THREE.Vector3[]): THREE.Sphere {
   scratchMean.set(0, 0, 0);
-  for (const point of points) scratchMean.add(point);
+  for (let index = 0; index < points.length; index++) scratchMean.add(points[index]!);
   return scratchSphere.setFromPoints(points, scratchMean.divideScalar(points.length));
 }
 
@@ -234,6 +255,7 @@ function pointAtDepth(
  * `Object3D.lookAt`, so a box fitted on these axes is the box three draws. A direction parallel
  * to `up` takes three's own nudge, and the box stays square to it. The fitter keeps them for
  * every split, so they are its own vectors.
+ * @perFrame
  */
 function lightAxes(
   lightPosition: THREE.Vector3,

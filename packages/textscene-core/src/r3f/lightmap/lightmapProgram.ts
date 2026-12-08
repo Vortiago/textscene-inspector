@@ -147,7 +147,10 @@ export function bindLightmap(material: Material, assignment: LightmapAssignment 
   else assignments.delete(material);
 }
 
-/** The lightmap `material` reads, which `bindLightmap` set. */
+/**
+ * The lightmap `material` reads, which `bindLightmap` set.
+ * @perFrame
+ */
 export function boundLightmap(material: Material): LightmapAssignment | undefined {
   return assignments.get(material);
 }

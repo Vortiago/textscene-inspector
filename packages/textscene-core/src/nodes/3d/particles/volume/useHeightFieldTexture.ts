@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { basisGetScale } from '../../../../godot/math/basis';
 import { gpuParticlesCollisionHeightFieldSize } from '../../../../godot/scene/particlesCollision3d';
 import { basisOfTransform3D, type Transform3D } from '../../../../godot/math/transform3d';
-import { hideObjects, isEditorHelper } from '../../../../r3f/editorHelpers';
+import { hideObjects, isEditorHelper, showObjects } from '../../../../r3f/editorHelpers';
 import { isMesh } from '../../../../r3f/drawable';
 import { BLACK, renderToOffscreenTarget } from '../../../../r3f/offscreen/draw';
 import { isParticleDraw } from '../../../../r3f/particleCollisions/particleDraw';
@@ -65,9 +65,9 @@ export function useHeightFieldTexture(
     drawn.tracked.current();
     if (drawn.tracked.version === drawn.drawnAt) return;
     drawn.drawnAt = drawn.tracked.version;
-    const [width, height] = gpuParticlesCollisionHeightFieldSize(properties.size, properties.resolution);
+    const fieldSize = gpuParticlesCollisionHeightFieldSize(properties.size, properties.resolution);
     // A new texture each draw: the field changed, so each paired emitter settles again.
-    const drawnTarget = createHeightTarget(width, height);
+    const drawnTarget = createHeightTarget(fieldSize[0], fieldSize[1]);
     drawHeightField(
       gl,
       scene,
@@ -90,7 +90,10 @@ function createHeightTarget(width: number, height: number): THREE.WebGLRenderTar
   });
 }
 
-/** `RendererSceneRenderRD::render_particle_collider_heightfield` (`renderer_scene_render_rd.cpp:1479`). */
+/**
+ * `RendererSceneRenderRD::render_particle_collider_heightfield` (`renderer_scene_render_rd.cpp:1479`).
+ * @notPerFrame the field draws once for each change of its tracked version
+ */
 function drawHeightField(
   gl: THREE.WebGLRenderer,
   scene: THREE.Scene,
@@ -98,7 +101,7 @@ function drawHeightField(
   heightfieldMask: number,
   camera: THREE.Camera
 ): void {
-  const restore = hideObjects(
+  const hidden = hideObjects(
     scene,
     (object) =>
       isEditorHelper(object) ||
@@ -122,11 +125,14 @@ function drawHeightField(
   } finally {
     scene.overrideMaterial = overrideMaterial;
     scene.background = background;
-    restore();
+    showObjects(hidden);
   }
 }
 
-/** Top and bottom swap for `flip_y`, so a texel's v runs along +Z (`render_forward_clustered.cpp:2865`). */
+/**
+ * Top and bottom swap for `flip_y`, so a texel's v runs along +Z (`render_forward_clustered.cpp:2865`).
+ * @notPerFrame the field draws once for each change of its tracked version
+ */
 function heightFieldCamera(size: { x: number; y: number; z: number }, transform: Transform3D): THREE.Camera {
   const [sx, sy, sz] = basisGetScale(basisOfTransform3D(transform));
   const extents = { x: (size.x / 2) * sx, y: (size.y / 2) * sy, z: (size.z / 2) * sz };

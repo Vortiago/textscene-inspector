@@ -57,13 +57,15 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   // `SHADER_COLOR_PASS_FLAG_LIGHTMAP` (`scene_shader_forward_clustered.cpp:658`).
   colourDefines: (specialisations) =>
     specialisations.get(COLOR_PASS_LIGHTMAP)?.value === true ? '\n#define USE_LIGHTMAP\n' : '',
+  /** @notPerFrame a surface binds its draws once */
   bindDraws(resources, options) {
     const instanceLayers = options.instanceLayers ?? (() => GODOT_DEFAULT_VISUAL_LAYERS);
     const instanceGi = options.instanceGi ?? (() => NO_GI);
     resources.buffers.byName
       .get('instances')
-      ?.writeEachDraw((object, frame) =>
-        instanceWordsOf(object, instanceLayers(object), instanceGi(spatialDrawOf(frame)))
+      ?.writeEachDraw(
+        /** @perFrame */ (object, frame) =>
+          instanceWordsOf(object, instanceLayers(object), instanceGi(spatialDrawOf(frame)))
       );
   },
   frameColour: ({ stages }) => stages.fragment(),
@@ -73,7 +75,10 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
   },
 };
 
-/** The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw. */
+/**
+ * The instance of a draw's object on the render layers `layers`, as Godot writes one for each draw.
+ * @perFrame
+ */
 function instanceWordsOf(object: THREE.Object3D, layers: number, gi: InstanceGi): Uint32Array {
   if ((object as THREE.InstancedMesh).isInstancedMesh)
     throw new Error(

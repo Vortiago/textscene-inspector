@@ -15,44 +15,77 @@ export interface Surface {
 /** Scratch for one walk: three renders one scene at a time. */
 const frustum = new THREE.Frustum();
 
+/** What the walk in progress reads and writes. Written only by `visibleSurfaces`, which sets all of it. */
+const walk = {
+  camera: null as THREE.Camera | null,
+  isDrawn: ((_material: THREE.Material, _arg: unknown) => false) as (
+    material: THREE.Material,
+    arg: unknown
+  ) => boolean,
+  arg: undefined as unknown,
+  surfaces: [] as Surface[],
+};
+
 /**
  * Every visible surface of `scene` in `camera`'s layers and frustum that `isDrawn` keeps, in scene order.
+ * `isDrawn` takes `arg` as its second argument, so a caller passes a function kept at module level.
  *
  * @canonical The surfaces of a scene that a camera sees
+ * @perFrame
  */
-export function visibleSurfaces(
+export function visibleSurfaces<Arg = undefined>(
   scene: THREE.Scene,
   camera: THREE.Camera,
-  isDrawn: (material: THREE.Material) => boolean
+  isDrawn: (material: THREE.Material, arg: Arg) => boolean,
+  arg?: Arg
 ): Surface[] {
   cameraFrustum(camera, frustum);
-  const surfaces: Surface[] = [];
-  scene.traverseVisible((child) => {
-    if (!isDrawnObject(child) || !child.layers.test(camera.layers)) return;
-    if (child.frustumCulled && !frustum.intersectsObject(child)) return;
-    surfaces.push(...objectSurfaces(child, (material) => material.visible && isDrawn(material)));
-  });
-  return surfaces;
+  walk.camera = camera;
+  walk.isDrawn = isDrawn as typeof walk.isDrawn;
+  walk.arg = arg;
+  walk.surfaces = [];
+  scene.traverseVisible(collectSurfaces);
+  return walk.surfaces;
 }
 
+/** @perFrame */
 const isDrawnObject = (object: THREE.Object3D): object is DrawnObject => {
   const { isMesh, isPoints, isLine } = object as Partial<THREE.Mesh & THREE.Points & THREE.Line>;
   return isMesh === true || isPoints === true || isLine === true;
 };
 
-function objectSurfaces(object: DrawnObject, isDrawn: (material: THREE.Material) => boolean): Surface[] {
+/** @perFrame */
+function collectSurfaces(child: THREE.Object3D): void {
+  if (!isDrawnObject(child) || !child.layers.test(walk.camera!.layers)) return;
+  if (child.frustumCulled && !frustum.intersectsObject(child)) return;
+  collectObjectSurfaces(child);
+}
+
+/** @perFrame */
+function collectObjectSurfaces(object: DrawnObject): void {
   const { geometry, material } = object;
-  if (!Array.isArray(material)) return isDrawn(material) ? [{ object, material, group: null }] : [];
-  return geometry.groups.flatMap((group) => {
+  if (!Array.isArray(material)) {
+    if (isShown(material)) walk.surfaces.push({ object, material, group: null });
+    return;
+  }
+  const { groups } = geometry;
+  for (let index = 0; index < groups.length; index++) {
+    const group = groups[index]!;
     const surface = material[group.materialIndex ?? 0];
-    return surface && isDrawn(surface) ? [{ object, material: surface, group }] : [];
-  });
+    if (surface && isShown(surface)) walk.surfaces.push({ object, material: surface, group });
+  }
+}
+
+/** @perFrame */
+function isShown(material: THREE.Material): boolean {
+  return material.visible && walk.isDrawn(material, walk.arg);
 }
 
 /**
  * Draws `surface` with `drawn` between the hooks three runs around a draw (`WebGLRenderer.js:2168`).
  *
  * @canonical A draw of one surface outside three's render list
+ * @perFrame
  */
 export function drawSurface(
   renderer: THREE.WebGLRenderer,

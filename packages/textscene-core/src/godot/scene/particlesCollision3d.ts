@@ -69,7 +69,10 @@ function gpuParticlesCollisionHeightFieldTexels(resolution: number): number {
   return 256 << resolution;
 }
 
-/** A height field's texture size, from the unscaled extents (`particles_storage.cpp:1817-1824`). */
+/**
+ * A height field's texture size, from the unscaled extents (`particles_storage.cpp:1817-1824`).
+ * @perFrame
+ */
 export function gpuParticlesCollisionHeightFieldSize(
   size: { readonly x: number; readonly z: number },
   resolution: number

@@ -34,6 +34,7 @@ export const skyLightUserData = declaration.userData;
 /**
  * The energy the sky reads from `light`, or null for a light the sky skips. A light that declares
  * none, such as a GLB light, goes back through the intensity scale, so its disc reads 1/PI dim.
+ * @perFrame
  */
 export function skyLightEnergy(light: THREE.DirectionalLight): number | null {
   const sky = declaration.read(light);
@@ -45,6 +46,7 @@ export function skyLightEnergy(light: THREE.DirectionalLight): number | null {
  * The three intensity the sky reads from `light` in a render that has scaled every light's intensity
  * by `exposure`, 0 for a light the sky skips. A declared energy takes the exposure here. A light that
  * declares none, such as a GLB light, holds it in its intensity already.
+ * @perFrame
  */
 export function skyLightIntensityInRender(light: THREE.DirectionalLight, exposure: number): number {
   const sky = declaration.read(light);
@@ -52,7 +54,10 @@ export function skyLightIntensityInRender(light: THREE.DirectionalLight, exposur
   return sky.drawsInSky ? sky.energy * LIGHT_INTENSITY_SCALE * exposure : 0;
 }
 
-/** The sun disc size the sky reads from `light`. A light that declares none is a point sun. */
+/**
+ * The sun disc size the sky reads from `light`. A light that declares none is a point sun.
+ * @perFrame
+ */
 export function skyLightSize(light: THREE.DirectionalLight): number {
   return declaration.read(light)?.size ?? 0;
 }

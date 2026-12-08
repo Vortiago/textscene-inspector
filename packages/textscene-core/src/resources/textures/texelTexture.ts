@@ -46,6 +46,7 @@ export const GODOT_DEFAULT_MIN_FILTER = godotTextureFilterState(undefined).minFi
  * and the GPU's choice.
  *
  * @canonical A `DataTexture` that carries a CPU mip chain
+ * @perFrame
  */
 export function carryMipChain(
   texture: THREE.DataTexture,

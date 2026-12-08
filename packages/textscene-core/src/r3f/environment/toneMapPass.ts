@@ -70,18 +70,34 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
   useLayoutEffect(() => toneMapper.setSize(width, height), [toneMapper, width, height]);
   return useMemo(() => {
     const toneMapDraw = () => toneMapper.render(gl, worldBuffer, target);
+    let sceneToRender: THREE.Scene;
+    let cameraToRender: THREE.Camera;
+    /** @perFrame */
+    const renderPending = () => renderWorld(gl, worldBuffer, sceneToRender, cameraToRender);
     return {
       worldBuffer,
-      drawWorld: (scene, camera) =>
-        drawOffscreen(gl, () => {
-          matchStencilToMaterials(worldBuffer);
-          gl.autoClear = true;
-          gl.setRenderTarget(worldBuffer);
-          gl.render(scene, camera);
-        }),
+      /** @perFrame */
+      drawWorld: (scene, camera) => {
+        sceneToRender = scene;
+        cameraToRender = camera;
+        drawOffscreen(gl, renderPending);
+      },
       toneMap: () => drawOffscreen(gl, toneMapDraw),
     };
   }, [gl, toneMapper, worldBuffer, target]);
+}
+
+/** @perFrame */
+function renderWorld(
+  gl: THREE.WebGLRenderer,
+  worldBuffer: THREE.WebGLRenderTarget,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  matchStencilToMaterials(worldBuffer);
+  gl.autoClear = true;
+  gl.setRenderTarget(worldBuffer);
+  gl.render(scene, camera);
 }
 
 /** The world buffer, resized in place as the viewport resizes. */
@@ -105,7 +121,10 @@ function worldBufferOf(name: string): THREE.WebGLRenderTarget {
   return buffer;
 }
 
-/** three reads `stencilBuffer` only when it sets a target up, so a change frees it for the next render. */
+/**
+ * three reads `stencilBuffer` only when it sets a target up, so a change frees it for the next render.
+ * @perFrame
+ */
 function matchStencilToMaterials(buffer: THREE.WebGLRenderTarget): void {
   const needsStencil = isAnyStencilMaterialLive();
   if (buffer.stencilBuffer === needsStencil) return;

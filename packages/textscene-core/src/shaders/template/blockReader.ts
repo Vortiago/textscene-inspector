@@ -27,7 +27,10 @@ export type BlockMember = StructMember & { readonly isRuntimeSized?: boolean };
 /** The `uvec4` slot at `index` of the place a block's words live, counted from `row` when given. */
 export type SlotRead = (index: Element, row?: BlockRow) => Node;
 
-/** A block's instance as the stage reads it: each member at its offset, from slots of four words. */
+/**
+ * A block's instance as the stage reads it: each member at its offset, from slots of four words.
+ * @perFrame
+ */
 export function blockValue(
   members: readonly BlockMember[],
   packing: BlockPacking,

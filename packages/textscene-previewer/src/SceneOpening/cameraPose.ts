@@ -8,16 +8,21 @@ const POSE_MEMBERS: Record<EditorCameraType, readonly string[]> = {
   Camera2D: ['zoom', 'position'],
 };
 
-/** Reads every member at once, so a write that follows the read finds none of them read yet. */
+/**
+ * Reads every member at once, so a write that follows the read finds none of them read yet.
+ * @perFrame
+ */
 export async function readPose(camera: NodeHandle): Promise<EditorPose> {
   const members = POSE_MEMBERS[camera.type as EditorCameraType];
-  const values = await Promise.all(members.map((member) => camera.get(member)));
+  const reads: ReturnType<NodeHandle['get']>[] = [];
+  for (let i = 0; i < members.length; i++) reads.push(camera.get(members[i]!));
+  const values = await Promise.all(reads);
   const pose: EditorPose = {};
-  members.forEach((member, index) => {
-    const value = values[index];
-    if (typeof value === 'number') pose[member] = value;
-    else if (value !== null && typeof value === 'object') pose[member] = value.text;
-  });
+  for (let i = 0; i < members.length; i++) {
+    const value = values[i];
+    if (typeof value === 'number') pose[members[i]!] = value;
+    else if (value !== null && typeof value === 'object') pose[members[i]!] = value.text;
+  }
   return pose;
 }
 

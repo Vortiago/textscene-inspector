@@ -30,40 +30,52 @@ export interface GateFrame {
   sampledIds: ReadonlySet<string>;
 }
 
+/** What `renderingPassIds` builds a frame from and returns. Written only by it, and valid until its next call. */
+const passesById = new Map<string, GatedPass>();
+const renderingByPassId = new Map<string, boolean>();
+const renderingIds = new Set<string>();
+
 /**
- * The ids that render in `frame`. A viewport without a pass in `passes` renders, as the root does,
- * so a WHEN_PARENT_VISIBLE pass under it renders too.
+ * The ids that render in `frame`, as a set valid until the next call. A viewport without a pass in
+ * `passes` renders, as the root does, so a WHEN_PARENT_VISIBLE pass under it renders too.
+ * @perFrame
  */
 export function renderingPassIds(passes: readonly GatedPass[], frame: GateFrame): ReadonlySet<string> {
-  const byId = new Map(passes.map((pass) => [pass.id, pass]));
-  const rendering = new Map<string, boolean>();
-
-  function renders(pass: GatedPass): boolean {
-    const known = rendering.get(pass.id);
-    if (known !== undefined) return known;
-    const result = rendersByMode(pass);
-    rendering.set(pass.id, result);
-    return result;
+  passesById.clear();
+  renderingByPassId.clear();
+  renderingIds.clear();
+  for (let index = 0; index < passes.length; index++) passesById.set(passes[index]!.id, passes[index]!);
+  for (let index = 0; index < passes.length; index++) {
+    if (renders(passes[index]!, frame)) renderingIds.add(passes[index]!.id);
   }
+  return renderingIds;
+}
 
-  function rendersByMode(pass: GatedPass): boolean {
-    switch (pass.updateMode) {
-      case SubViewportUpdateMode.DISABLED:
-        return false;
-      case SubViewportUpdateMode.ONCE:
-        return frame.index >= 1 && !pass.state.hasRendered;
-      case SubViewportUpdateMode.WHEN_VISIBLE:
-        return frame.sampledIds.has(pass.id);
-      case SubViewportUpdateMode.WHEN_PARENT_VISIBLE: {
-        const enclosing = pass.enclosingId === null ? undefined : byId.get(pass.enclosingId);
-        return enclosing === undefined || renders(enclosing);
-      }
-      default:
-        return true;
+/** @perFrame */
+function renders(pass: GatedPass, frame: GateFrame): boolean {
+  const known = renderingByPassId.get(pass.id);
+  if (known !== undefined) return known;
+  const result = rendersByMode(pass, frame);
+  renderingByPassId.set(pass.id, result);
+  return result;
+}
+
+/** @perFrame */
+function rendersByMode(pass: GatedPass, frame: GateFrame): boolean {
+  switch (pass.updateMode) {
+    case SubViewportUpdateMode.DISABLED:
+      return false;
+    case SubViewportUpdateMode.ONCE:
+      return frame.index >= 1 && !pass.state.hasRendered;
+    case SubViewportUpdateMode.WHEN_VISIBLE:
+      return frame.sampledIds.has(pass.id);
+    case SubViewportUpdateMode.WHEN_PARENT_VISIBLE: {
+      const enclosing = pass.enclosingId === null ? undefined : passesById.get(pass.enclosingId);
+      return enclosing === undefined || renders(enclosing, frame);
     }
+    default:
+      return true;
   }
-
-  return new Set(passes.filter(renders).map((pass) => pass.id));
 }
 
 /** The clear one render makes. */

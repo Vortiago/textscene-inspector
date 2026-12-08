@@ -32,10 +32,13 @@ function lanes(member: string, godot: string, lanesOf: (shadow: DirectionalShado
   return {
     member,
     godot,
+    /** @notPerFrame a binding builds its reader once */
     reader: (slots: number) => {
       const scratch = Array.from({ length: slots }, () => new THREE.Vector4());
-      return (shadow: DirectionalShadow, slot: number) =>
+      /** @perFrame */
+      const read = (shadow: DirectionalShadow, slot: number) =>
         scratch[slot % slots]!.fromArray(lanesOf(shadow) as number[]);
+      return read;
     },
     empty: NO_LANES,
   };
@@ -45,9 +48,13 @@ function matrix(split: number): ShadowMember<THREE.Matrix4> {
   return {
     member: `shadow_matrix${split + 1}`,
     godot: 'rasterizer_scene_gles3.cpp:1758-1777',
+    /** @notPerFrame a binding builds its reader once */
     reader: (slots) => {
       const scratch = Array.from({ length: slots }, () => new THREE.Matrix4());
-      return (shadow, slot, frame) => godotShadowMatrix(shadow, split, frame.camera, scratch[slot % slots]!);
+      /** @perFrame */
+      const read = (shadow: DirectionalShadow, slot: number, frame: CompatibilityFrame) =>
+        godotShadowMatrix(shadow, split, frame.camera, scratch[slot % slots]!);
+      return read;
     },
     empty: NO_MATRIX,
   };
@@ -100,6 +107,7 @@ function rowBinding<T>(row: ShadowMember<T>): Binding<CompatibilityFrame> {
   return {
     uniform: `${SHADOWS}.${row.member}`,
     godot: row.godot,
+    /** @perFrame */
     value: (frame) => {
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const shadow = frame.sunSlots[slot]?.shadow;
@@ -117,6 +125,7 @@ function addedPassBinding<T>(row: ShadowMember<T>, pass: number): Binding<Compat
   return {
     uniform: addedPassUniform(pass, row.member),
     godot: row.godot,
+    /** @perFrame */
     value: (frame) => {
       const shadow = frame.sunSlots[slot]?.shadow;
       return shadow ? read(shadow, slot, frame) : row.empty;
@@ -131,6 +140,7 @@ export const SHADOW_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   {
     uniform: 'directional_shadow_index',
     godot: 'rasterizer_scene_gles3.cpp:3586-3587',
+    /** @perFrame */
     value: () => sunSlotOf(0),
   },
   ...ROW.map(rowBinding),

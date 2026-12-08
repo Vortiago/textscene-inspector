@@ -18,6 +18,7 @@ import { drawCanvasGroups } from '../canvasGroup/canvasGroupPass';
  * Copies `frame` to the target, each texel to the pixel under it from the frame's row
  * `height - 1 - y`, so the copy neither filters nor converts and the drawing buffer's row 0 is the
  * canvas bottom again.
+ * @perFrame
  */
 function copyToTarget(
   gl: THREE.WebGLRenderer,
@@ -25,9 +26,25 @@ function copyToTarget(
   target: THREE.WebGLRenderTarget | null,
   transfer: TexelTransfer
 ): void {
-  withFrameStep(gl, 'Canvas copy', () => {
-    copyTexels(gl, frame.texture, target, frame.rowsReversed(), transfer);
-  });
+  withFrameStep(gl, 'Canvas copy', copyFrame, { gl, frame, target, transfer });
+}
+
+/** What `copyFrame` reads. */
+interface FrameCopy {
+  readonly gl: THREE.WebGLRenderer;
+  readonly frame: CanvasFrame;
+  readonly target: THREE.WebGLRenderTarget | null;
+  readonly transfer: TexelTransfer;
+}
+
+/** @perFrame */
+function copyFrame({ gl, frame, target, transfer }: FrameCopy): void {
+  copyTexels(gl, frame.texture, target, frame.rowsReversed(), transfer);
+}
+
+/** @perFrame */
+function renderScene(gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera): void {
+  gl.render(scene, camera);
 }
 
 /**
@@ -62,6 +79,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
    * render will not: a render clears only while the renderer's `autoClear` is on, which a caller
    * may turn off. A target of SRGB8_ALPHA8 storage takes the `decode` transfer, so its hardware
    * encode writes the frame's bytes back unchanged.
+   * @perFrame
    */
   render(
     gl: THREE.WebGLRenderer,
@@ -74,7 +92,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     try {
       gl.setRenderTarget(this);
       if (!gl.autoClear) gl.clear(true, true, true);
-      drawCanvasGroups(gl, scene, camera, this, () => gl.render(scene, camera));
+      drawCanvasGroups(gl, scene, camera, this, renderScene);
     } catch (error) {
       gl.setRenderTarget(previous);
       throw error;

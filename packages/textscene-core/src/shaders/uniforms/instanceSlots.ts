@@ -32,7 +32,10 @@ function instanceUniformsOf(object: THREE.Object3D): InstanceSlots | null {
   return isInstanceSlots(slots) ? slots : null;
 }
 
-/** The first slot of `object`'s instance uniforms, or -1 for an object with none. */
+/**
+ * The first slot of `object`'s instance uniforms, or -1 for an object with none.
+ * @perFrame
+ */
 export const instanceUniformsLocationOf = (object: THREE.Object3D): number =>
   instanceUniformsOf(object)?.location ?? -1;
 

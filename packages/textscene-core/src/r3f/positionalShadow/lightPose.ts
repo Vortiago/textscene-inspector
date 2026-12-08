@@ -33,7 +33,10 @@ export function viewToLightPose(
   return lightPoseMatrix(light, target).invert().multiply(view.matrixWorld);
 }
 
-/** Writes the light's pose into `target` as a light-to-world matrix, and returns `target`. */
+/**
+ * Writes the light's pose into `target` as a light-to-world matrix, and returns `target`.
+ * @perFrame
+ */
 export function lightPoseMatrix(light: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
   readLightPose(light, scratchPosition, scratchRotation);
   return target.compose(scratchPosition, scratchRotation, UNIT_SCALE);

@@ -5,6 +5,7 @@
 
 import type * as THREE from 'three';
 import type { CanvasClip } from '../lighting2d/lightPassHost';
+import { sameElements } from '../../utils/sameElements';
 import { collects } from './groupWindow';
 import type { CanvasGroupEntry, ClippingEntry } from './groupEntries';
 import type { KeyedScene } from './keyedScene';
@@ -18,6 +19,13 @@ export interface SceneGroups {
    * whose owner draws nothing changes. `registerCanvasGroup` clears it.
    */
   nesting: GroupNesting | null;
+  /** Written only by `clipGroupsDrawingNothing`, which rewrites it each frame. */
+  readonly inertClips: InertClips;
+}
+
+/** The mounted groups of a scene that has none yet. */
+export function newSceneGroups(): SceneGroups {
+  return { entries: new Set(), nesting: null, inertClips: { inert: [], holdingChildItems: new Set() } };
 }
 
 /** How the mounted groups of one scene nest. Stable while no group mounts or unmounts. */
@@ -35,28 +43,54 @@ export interface GroupNesting {
 /** The clipping groups whose owner draws no pixel, and those of them with child canvas items at its key. */
 export interface InertClips {
   inert: ClippingEntry[];
-  holdingChildItems: ReadonlySet<ClippingEntry>;
+  holdingChildItems: Set<ClippingEntry>;
 }
 
-/** The clipping groups whose owner has no commands, drawn or undrawn (`renderer_canvas_cull.cpp:462`). */
+/** Written only by `clipGroupsDrawingNothing`, and read by no one after it returns. */
+const clipping: ClippingEntry[] = [];
+const byOwn: ClippingEntry[] = [];
+const drawsPixels = new Set<ClippingEntry>();
+let clippingCount = 0;
+
+/** @perFrame */
+function addClipping(group: CanvasGroupEntry): void {
+  if (group.kind === 'clip') clipping[clippingCount++] = group;
+}
+
+function byOwnSlot(a: ClippingEntry, b: ClippingEntry): number {
+  return a.window.own - b.window.own;
+}
+
+/**
+ * The clipping groups whose owner has no commands, drawn or undrawn (`renderer_canvas_cull.cpp:462`).
+ * @perFrame
+ */
 export function clipGroupsDrawingNothing(
-  entries: ReadonlySet<CanvasGroupEntry>,
+  groups: SceneGroups,
   { keys, boxes, isChildItem }: KeyedScene
 ): InertClips {
-  const clipping: ClippingEntry[] = [];
-  for (const group of entries) if (group.kind === 'clip') clipping.push(group);
-  const holdingChildItems = new Set<ClippingEntry>();
-  if (clipping.length === 0) return { inert: clipping, holdingChildItems };
+  const result = groups.inertClips;
+  clippingCount = 0;
+  groups.entries.forEach(addClipping);
+  clipping.length = clippingCount;
+  result.holdingChildItems.clear();
+  drawsPixels.clear();
   // The own slots `[own, own + 1)` do not overlap, so a search finds the owner of a key.
-  const byOwn = [...clipping].sort((a, b) => a.window.own - b.window.own);
-  const draws = new Set<ClippingEntry>();
-  for (let i = 0; i < boxes.length && draws.size < byOwn.length; i++) {
+  for (let i = 0; i < clippingCount; i++) byOwn[i] = clipping[i]!;
+  byOwn.length = clippingCount;
+  byOwn.sort(byOwnSlot);
+  for (let i = 0; i < boxes.length && drawsPixels.size < byOwn.length; i++) {
     if (!boxes[i]) continue;
     const owner = ownerOfKey(byOwn, keys[i]!);
-    if (owner) (isChildItem[i] ? holdingChildItems : draws).add(owner);
+    if (owner) (isChildItem[i] ? result.holdingChildItems : drawsPixels).add(owner);
   }
-  const isInert = (group: ClippingEntry) => !draws.has(group) && !group.hasUndrawnCommands;
-  return { inert: clipping.filter(isInert), holdingChildItems };
+  let inertCount = 0;
+  for (let i = 0; i < clippingCount; i++) {
+    const group = clipping[i]!;
+    if (!drawsPixels.has(group) && !group.hasUndrawnCommands) result.inert[inertCount++] = group;
+  }
+  result.inert.length = inertCount;
+  return result;
 }
 
 /** The group whose own slot holds `key`, among `byOwn`, which are sorted by `window.own`. */
@@ -73,37 +107,51 @@ function ownerOfKey(byOwn: readonly ClippingEntry[], key: number): ClippingEntry
   return undefined;
 }
 
-/** `nestingOf` over the groups that are not in `inert`, which only a clipping owner with no pixel is. */
+/**
+ * `nestingOf` over the groups that are not in `inert`, which only a clipping owner with no pixel is.
+ * @perFrame
+ */
 export function nestingOf(groups: SceneGroups, inert: readonly ClippingEntry[]): GroupNesting {
   const cached = groups.nesting;
-  if (cached && cached.inert.length === inert.length && cached.inert.every((group) => inert.includes(group)))
-    return cached;
-  const entries = [...groups.entries].filter((group) => group.kind === 'composite' || !inert.includes(group));
+  if (cached && sameElements(cached.inert, inert)) return cached;
+  groups.nesting = buildNesting(groups.entries, inert);
+  return groups.nesting;
+}
+
+/**
+ * The nesting of `entries` less `inert`, which the caller rewrites each frame, so it is copied.
+ * @notPerFrame a group mounting or unmounting, or a change of the inert set, builds it
+ */
+function buildNesting(entries: ReadonlySet<CanvasGroupEntry>, inert: readonly ClippingEntry[]): GroupNesting {
+  const nested = [...entries].filter((group) => group.kind === 'composite' || !inert.includes(group));
   const enclosing = new Map(
-    entries.map((inner) => [
+    nested.map((inner) => [
       inner,
-      entries.filter((group) => group !== inner && collects(group.window, inner.window.own)),
+      nested.filter((group) => group !== inner && collects(group.window, inner.window.own)),
     ])
   );
   const around = (group: CanvasGroupEntry) => enclosing.get(group)!;
-  const nesting = {
-    inert,
-    innermostFirst: entries.sort((a, b) => around(b).length - around(a).length),
+  return {
+    inert: inert.slice(),
+    innermostFirst: nested.sort((a, b) => around(b).length - around(a).length),
     enclosing,
-    outermost: entries.filter((group) => around(group).length === 0),
+    outermost: nested.filter((group) => around(group).length === 0),
   };
-  groups.nesting = nesting;
-  return nesting;
 }
 
-/** Fits every group, the innermost first, and answers the groups whose `fit` answered a rect. */
+/**
+ * Fits every group, the innermost first, and writes the groups whose `fit` answered a rect to `drawing`.
+ * @perFrame
+ */
 export function fitGroups(
+  drawing: Set<CanvasGroupEntry>,
   { innermostFirst, enclosing }: GroupNesting,
   drawn: ReadonlyMap<CanvasGroupEntry, THREE.Box3[]>,
   frameClip: CanvasClip | null
-): ReadonlySet<CanvasGroupEntry> {
-  const drawing = new Set<CanvasGroupEntry>();
-  for (const group of innermostFirst) {
+): void {
+  drawing.clear();
+  for (let i = 0; i < innermostFirst.length; i++) {
+    const group = innermostFirst[i]!;
     const around = enclosing.get(group)!;
     const items = drawn.get(group)!;
     const rect =
@@ -112,7 +160,6 @@ export function fitGroups(
         : group.fit(items, frameClip);
     if (!rect) continue;
     drawing.add(group);
-    for (const outer of around) drawn.get(outer)!.push(rect);
+    for (let outer = 0; outer < around.length; outer++) drawn.get(around[outer]!)!.push(rect);
   }
-  return drawing;
 }

@@ -24,13 +24,18 @@ export type Value = Node | ArrayValue | StructValue;
 /** `node` in a new TSL `Var`, written where it stands on the stack. */
 export const inVar = (node: unknown): Node => Var(node as never) as unknown as Node;
 
+/** @perFrame */
 export const isArrayValue = (value: Value): value is ArrayValue => (value as ArrayValue).kind === 'array';
+/** @perFrame */
 export const isStructValue = (value: Value): value is StructValue => (value as StructValue).kind === 'struct';
 
 /** Written only by `uniformView`: the id the next view takes. Never clears, so no two views share one. */
 let nextUniformView = 0;
 
-/** `view` marked as reading only uniforms and constants, so a called function reads it in place. */
+/**
+ * `view` marked as reading only uniforms and constants, so a called function reads it in place.
+ * @notPerFrame a uniform view is made when a shader compiles
+ */
 export function uniformView<View extends ArrayValue | StructValue>(view: View): View {
   return { ...view, uniformViewId: nextUniformView++ };
 }

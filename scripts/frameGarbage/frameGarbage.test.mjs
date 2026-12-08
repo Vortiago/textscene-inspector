@@ -1,0 +1,258 @@
+import { ESLint, Linter } from 'eslint';
+import tsparser from '@typescript-eslint/parser';
+import { describe, expect, it } from 'vitest';
+import { frameGarbagePlugin } from './frameGarbage.mjs';
+import { findRepoRoot } from '../repoRoot.mjs';
+
+const linter = new Linter({ configType: 'flat' });
+const CONFIG = [
+  {
+    files: ['**/*.ts'],
+    languageOptions: { parser: tsparser },
+    plugins: { frame: frameGarbagePlugin },
+    rules: { 'frame/no-garbage': 'error' },
+  },
+];
+
+/** The message ids the rule reports on `lines`, joined as one module. */
+function reportedOn(...lines) {
+  return linter
+    .verify(lines.join('\n'), CONFIG, 'sample.ts')
+    .map((message) => message.messageId ?? message.message);
+}
+
+/** The message ids the rule reports on `lines`, parsed as a `.tsx` module. */
+function reportedOnJsx(...lines) {
+  const jsxConfig = [
+    {
+      ...CONFIG[0],
+      files: ['**/*.tsx'],
+      languageOptions: { parser: tsparser, parserOptions: { ecmaFeatures: { jsx: true } } },
+    },
+  ];
+  return linter
+    .verify(lines.join('\n'), jsxConfig, 'sample.tsx')
+    .map((message) => message.messageId ?? message.message);
+}
+
+const PER_FRAME = '/** @perFrame */';
+
+describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
+  it('refuses for...of', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(set) { for (const item of set) item(); }')).toEqual([
+      'forOf',
+    ]);
+  });
+
+  it('refuses array destructuring', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(pair) { const [a, b] = pair; return a + b; }')).toEqual([
+      'arrayPattern',
+    ]);
+  });
+
+  it('refuses a function built inside it', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(list) { return list.every((item) => item.ok); }')).toEqual([
+      'closure',
+    ]);
+  });
+
+  it('refuses emptying an array by its length', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(list) { list.length = 0; }')).toEqual(['lengthZero']);
+  });
+
+  it('refuses a spread', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(list) { return [...list]; }')).toEqual(['spread']);
+  });
+
+  it('refuses a new collection', () => {
+    expect(reportedOn(PER_FRAME, 'function draw() { return new Set(); }')).toEqual(['newCollection']);
+  });
+
+  it('refuses an array copy', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(list) { return list.slice(1); }')).toEqual(['arrayCopy']);
+  });
+
+  it('refuses a bind', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(pass) { return pass.render.bind(pass); }')).toEqual(['bind']);
+  });
+
+  it('accepts a new value type and a typed array', () => {
+    expect(reportedOn(PER_FRAME, 'function draw() { return [new Vector3(), new Float32Array(4)]; }')).toEqual(
+      []
+    );
+  });
+
+  it('accepts an index loop, a kept callback and a cursor', () => {
+    const code = [
+      'const run = (step) => step();',
+      PER_FRAME,
+      'function draw(list, set) {',
+      '  for (let i = 0; i < list.length; i++) list[i]();',
+      '  set.forEach(run);',
+      '  list.length = 3;',
+      '}',
+    ];
+    expect(reportedOn(...code)).toEqual([]);
+  });
+
+  it('accepts a tagged arrow and a tagged method', () => {
+    const code = [
+      PER_FRAME,
+      'const draw = (set) => { for (const item of set) item(); };',
+      'class Pass {',
+      `  ${PER_FRAME}`,
+      '  draw(set) { for (const item of set) item(); }',
+      '}',
+    ];
+    expect(reportedOn(...code)).toEqual(['forOf', 'forOf']);
+  });
+});
+
+describe('the per-frame garbage rule, outside a per-frame function', () => {
+  it('leaves an untagged function alone', () => {
+    expect(reportedOn('function build(set) { for (const item of set) item(); }')).toEqual([]);
+  });
+
+  it('leaves module-level code alone', () => {
+    expect(reportedOn('const [a, b] = [1, 2];', 'for (const item of [a, b]) console.log(item);')).toEqual([]);
+  });
+
+  it('reads @perFrame only in the comment right before the function', () => {
+    const code = [PER_FRAME, 'const x = 1;', 'function build(set) { for (const item of set) item(); }'];
+    expect(reportedOn(...code)).toEqual([]);
+  });
+});
+
+describe('the per-frame garbage rule, along the calls of one module', () => {
+  it('checks a function a per-frame function calls', () => {
+    const code = [
+      'function step(set) { for (const item of set) item(); }',
+      PER_FRAME,
+      'function draw(set) { step(set); }',
+    ];
+    expect(reportedOn(...code)).toEqual(['forOf']);
+  });
+
+  it('checks a function a per-frame function hands on as a callback', () => {
+    const code = [
+      'const run = (pair) => { const [a] = pair; a(); };',
+      PER_FRAME,
+      'function draw(map) { map.forEach(run); }',
+    ];
+    expect(reportedOn(...code)).toEqual(['arrayPattern']);
+  });
+
+  it('checks a function a closure inside a per-frame function calls', () => {
+    const code = [
+      'function step(set) { for (const item of set) item(); }',
+      PER_FRAME,
+      'function draw(set) { withFrame(() => step(set)); }',
+    ];
+    expect(reportedOn(...code).sort()).toEqual(['closure', 'forOf']);
+  });
+
+  it('stops at a function tagged @notPerFrame, which runs only on a cache miss', () => {
+    const code = [
+      '/** @notPerFrame builds a program once a material */',
+      'function build(set) { for (const item of set) item(); }',
+      PER_FRAME,
+      'function draw(set) { build(set); }',
+    ];
+    expect(reportedOn(...code)).toEqual([]);
+  });
+
+  it('refuses @notPerFrame with no reason', () => {
+    const code = ['/** @notPerFrame */', 'function build(set) {}'];
+    expect(reportedOn(...code)).toEqual(['noReason']);
+  });
+
+  it('follows the calls further down', () => {
+    const code = [
+      'function leaf(set) { for (const item of set) item(); }',
+      'function middle(set) { leaf(set); }',
+      PER_FRAME,
+      'function draw(set) { middle(set); }',
+    ];
+    expect(reportedOn(...code)).toEqual(['forOf']);
+  });
+
+  it('reports a function reached twice once', () => {
+    const code = [
+      'function leaf(set) { for (const item of set) item(); }',
+      PER_FRAME,
+      'function draw(set) { leaf(set); leaf(set); }',
+      PER_FRAME,
+      'function drawAgain(set) { leaf(set); }',
+    ];
+    expect(reportedOn(...code)).toEqual(['forOf']);
+  });
+});
+
+describe('the per-frame garbage rule, at the draw hooks and frame callbacks', () => {
+  it('checks a function given to onBeforeRender', () => {
+    const code = [
+      'function make(mesh) {',
+      '  mesh.onBeforeRender = (r) => { const [a] = r.list; a(); };',
+      '}',
+    ];
+    expect(reportedOn(...code)).toEqual(['arrayPattern']);
+  });
+
+  it('checks an onBeforeRender method of an object', () => {
+    const code = ['const hooks = { onBeforeRender(r) { for (const a of r.list) a(); } };'];
+    expect(reportedOn(...code)).toEqual(['forOf']);
+  });
+
+  it('checks a module function named as onBeforeRender', () => {
+    const code = [
+      'const draw = (r) => { const [a] = r.list; a(); };',
+      'function make(mesh) { mesh.onBeforeRender = draw; }',
+    ];
+    expect(reportedOn(...code)).toEqual(['arrayPattern']);
+  });
+
+  it('checks a useCallback given to an onBeforeRender prop', () => {
+    const code = [
+      'function Item() {',
+      '  const draw = useCallback((r) => { for (const a of r.list) a(); }, []);',
+      '  return <mesh onBeforeRender={draw} />;',
+      '}',
+    ];
+    expect(reportedOnJsx(...code)).toEqual(['forOf']);
+  });
+
+  it('checks a function given to a uniform update', () => {
+    const code = [
+      'const flip = uniform(0).onObjectUpdate(({ object }) => { const [a] = object.list; return a; });',
+    ];
+    expect(reportedOn(...code)).toEqual(['arrayPattern']);
+  });
+
+  it('checks the update method of a three node that declares an update type', () => {
+    const code = [
+      'class Rows extends Node {',
+      '  updateType = NodeUpdateType.OBJECT;',
+      '  update(frame) { for (const a of frame.list) a(); }',
+      '  updateBefore(frame) { for (const a of frame.list) a(); }',
+      '}',
+    ];
+    expect(reportedOn(...code)).toEqual(['forOf']);
+  });
+
+  it('checks a function given to useFrame', () => {
+    const code = [
+      'function Item(props) {',
+      '  useFrame((state) => { for (const a of state.list) a(); });',
+      '}',
+    ];
+    expect(reportedOn(...code)).toEqual(['forOf']);
+  });
+});
+
+describe('the repo config', () => {
+  it('applies the rule to core sources', async () => {
+    const eslint = new ESLint({ cwd: findRepoRoot() });
+    const config = await eslint.calculateConfigForFile('packages/textscene-core/src/r3f/sample.ts');
+    expect(config.rules?.['frame/no-garbage']?.[0]).toBe(2);
+  });
+});

@@ -41,6 +41,7 @@ export const CAMERA_3D_KEEP_ASPECT_HINT_NAMES = labelEnumNames(Camera3DKeepAspec
 export const CAMERA_3D_DEFAULT_FOV = 75;
 
 // camera_3d.cpp:725
+/** @perFrame */
 export function acceptsCameraFov(fov: number): boolean {
   return fov >= 1 && fov <= 179;
 }

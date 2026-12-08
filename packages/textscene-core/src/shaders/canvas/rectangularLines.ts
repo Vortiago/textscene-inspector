@@ -23,6 +23,8 @@ const CORNER_TRIANGLES = [0, 1, 2, 0, 2, 3];
  * Each segment of `lines` as the rectangle Vulkan rasterises a 1 px line as, with the other end beside.
  *
  * @canonical Godot's 1 px lines as the rectangles Vulkan rasterises
+ * @perFrame
+ * @notPerFrame a line geometry builds its quads once, in a memo or a batch build
  */
 export function rectangularLines(lines: THREE.BufferGeometry): THREE.BufferGeometry {
   const ends = segmentEnds(lines);

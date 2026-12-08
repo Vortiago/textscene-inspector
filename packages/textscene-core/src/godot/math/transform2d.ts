@@ -32,9 +32,12 @@ export interface Transform2DColumns {
 /** A {@link Transform2DColumns} an `Into` function writes, owned by its caller. */
 export type MutableTransform2D = { -readonly [K in keyof Transform2DColumns]: number };
 
-/** A new identity the caller owns, for the `out` of an `Into` function. */
+/**
+ * A new identity the caller owns, for the `out` of an `Into` function.
+ * @perFrame
+ */
 export function mutableTransform2D(): MutableTransform2D {
-  return { ...TRANSFORM2D_IDENTITY };
+  return { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
 }
 
 export const TRANSFORM2D_IDENTITY: Transform2DColumns = Object.freeze({
@@ -89,6 +92,7 @@ export function multiplyTransform2D(
  * `parent` or `local`.
  *
  * @canonical A Transform2D product in float32, written in place
+ * @perFrame
  */
 export function multiplyTransform2DInto(
   out: MutableTransform2D,
@@ -162,6 +166,7 @@ export function transform2DXform(t: Transform2DColumns, v: Vector2): Vector2 {
  * {@link transform2DXform} written into `out`, for a loop that allocates nothing. `out` may be `v`.
  *
  * @canonical A point through a Transform2D in float32, written in place
+ * @perFrame
  */
 export function transform2DXformInto(out: Vector2, t: Transform2DColumns, v: Vector2): Vector2 {
   const x = f(f(f(t.a * v.x) + f(t.c * v.y)) + t.tx);

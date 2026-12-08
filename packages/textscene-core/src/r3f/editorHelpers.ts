@@ -19,37 +19,61 @@ export function markEditorHelper(object: THREE.Object3D): void {
   object.userData[EDITOR_HELPER_KEY] = true;
 }
 
-/** Whether `object` is the root of editor chrome. Its children are chrome too. */
+/**
+ * Whether `object` is the root of editor chrome. Its children are chrome too.
+ * @perFrame
+ */
 export function isEditorHelper(object: THREE.Object3D): boolean {
   return object.userData[EDITOR_HELPER_KEY] === true;
 }
 
 /**
- * Hides every visible object of `scene` that `shouldHide` picks, and answers the call that shows them
- * again. A subtree that is already hidden stays hidden through the restore.
+ * Hides every visible object of `scene` that `shouldHide` picks, given `arg`, and answers the objects
+ * it hid. {@link showObjects} shows them again. A subtree that is already hidden stays hidden through
+ * the restore.
  *
  * @canonical Hide the scene objects a pass must not draw, and show them again after it
+ * @perFrame
  */
-export function hideObjects(
+export function hideObjects<A>(
   scene: THREE.Object3D,
-  shouldHide: (object: THREE.Object3D) => boolean
-): () => void {
+  shouldHide: (object: THREE.Object3D, arg: A) => boolean,
+  arg?: A
+): THREE.Object3D[] {
   const hidden: THREE.Object3D[] = [];
-  scene.traverseVisible((object) => {
-    if (shouldHide(object)) hidden.push(object);
-  });
-  for (const object of hidden) object.visible = false;
-  return () => {
-    for (const object of hidden) object.visible = true;
-  };
+  collectToHide(scene, shouldHide, arg as A, hidden);
+  for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = false;
+  return hidden;
 }
 
 /**
- * Hides every editor chrome subtree of `scene`. A pass through a camera that is not the editor's
- * draws no chrome, as Godot's gizmos live in the editor viewport alone. A node icon aligned to the
- * editor camera would also draw skewed.
+ * Shows the objects `hideObjects` answered.
+ * @perFrame
  */
-export function hideEditorHelpers(scene: THREE.Object3D): () => void {
+export function showObjects(hidden: readonly THREE.Object3D[]): void {
+  for (let i = 0; i < hidden.length; i++) hidden[i]!.visible = true;
+}
+
+/** @perFrame */
+function collectToHide<A>(
+  object: THREE.Object3D,
+  shouldHide: (object: THREE.Object3D, arg: A) => boolean,
+  arg: A,
+  hidden: THREE.Object3D[]
+): void {
+  if (!object.visible) return;
+  if (shouldHide(object, arg)) hidden.push(object);
+  for (let i = 0; i < object.children.length; i++)
+    collectToHide(object.children[i]!, shouldHide, arg, hidden);
+}
+
+/**
+ * Hides every editor chrome subtree of `scene`, and answers what it hid for {@link showObjects}. A pass
+ * through a camera that is not the editor's draws no chrome, as Godot's gizmos live in the editor
+ * viewport alone. A node icon aligned to the editor camera would also draw skewed.
+ * @perFrame
+ */
+export function hideEditorHelpers(scene: THREE.Object3D): THREE.Object3D[] {
   return hideObjects(scene, isEditorHelper);
 }
 
@@ -63,12 +87,18 @@ export function nodeIconUserData(): { tscnNodeIcon: true } {
   return { [NODE_ICON_KEY]: true };
 }
 
-/** Whether `object` is a node's billboard icon. */
+/**
+ * Whether `object` is a node's billboard icon.
+ * @perFrame
+ */
 export function isNodeIcon(object: THREE.Object3D): boolean {
   return object.userData[NODE_ICON_KEY] === true;
 }
 
-/** Whether `object` is the root of editor chrome or lies under one. */
+/**
+ * Whether `object` is the root of editor chrome or lies under one.
+ * @perFrame
+ */
 export function isUnderEditorHelper(object: THREE.Object3D): boolean {
   for (let o: THREE.Object3D | null = object; o; o = o.parent) if (isEditorHelper(o)) return true;
   return false;

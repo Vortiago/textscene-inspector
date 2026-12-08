@@ -64,7 +64,10 @@ const CENTRE_OFFSET = new THREE.Vector3(...VOLUMETRIC_FOG_CELL_CENTRE);
 const FILTER_X = new THREE.Vector3(1, 0, 0);
 const FILTER_Y = new THREE.Vector3(0, 1, 0);
 
-/** The camera's frustum as the fog reads it: its near and far sections in view space. */
+/**
+ * The camera's frustum as the fog reads it: its near and far sections in view space.
+ * @perFrame
+ */
 function fogProjection(camera: THREE.Camera): FogProjection {
   const near = sectionAt(camera, -1);
   const far = sectionAt(camera, 1);
@@ -81,8 +84,10 @@ function fogProjection(camera: THREE.Camera): FogProjection {
 function fogVolumeView(camera: THREE.Camera, fog: VolumetricFog, grid: VolumetricFogGrid): FogVolumeView {
   const projection = fogProjection(camera);
   const { x, y } = projection.nearHalfExtents;
+  const { begin, end } = volumetricFogFrustum(projection, fog.length);
   return {
-    ...volumetricFogFrustum(projection, fog.length),
+    begin,
+    end,
     grid,
     length: fog.length,
     detailSpread: fog.detailSpread,
@@ -148,6 +153,7 @@ function volumeTarget(name: string): THREE.WebGL3DRenderTarget {
   return target;
 }
 
+/** @perFrame */
 function resize(target: THREE.WebGL3DRenderTarget, { width, height, depth }: VolumetricFogGrid): void {
   target.setSize(width, height, depth);
 }
@@ -247,6 +253,16 @@ function hasTimeMoved(renderer: THREE.WebGLRenderer, state: ViewVolume): boolean
 
 /** How a draw samples each froxel. */
 type Sampling = 'centre' | 'converge' | 'step';
+
+/** What one refresh of the volume draws. */
+interface VolumeRefresh {
+  renderer: THREE.WebGLRenderer;
+  camera: THREE.Camera;
+  state: ViewVolume;
+  inputs: VolumetricFogInputs;
+  sampling: Sampling | null;
+  grid: VolumetricFogGrid;
+}
 
 /**
  * A changed view samples centres, or steps its history. A still one after a step converges one
@@ -358,6 +374,8 @@ export class VolumetricFogPass {
   );
   /** The view volume the renderer's volume holds a copy of, null before the first copy. */
   private copied: ViewVolume | null = null;
+  /** The refresh under way. Written only by `prepare`, and read inside the draw it starts. */
+  private readonly refresh = {} as VolumeRefresh;
 
   constructor() {
     this.volume.texture = fogUniforms.volume;
@@ -367,6 +385,7 @@ export class VolumetricFogPass {
    * Readies the volume and the composite's uniforms for a render of `scene` through `camera`, into
    * the renderer's current target and viewport. Answers whether the volume is still settling, when
    * the next frame redraws it. A grid with an empty side leaves the composite without a volume.
+   * @perFrame
    */
   prepare(
     renderer: THREE.WebGLRenderer,
@@ -391,17 +410,34 @@ export class VolumetricFogPass {
     const hasChanged = hasViewChanged || hasLightsChanged || haveVolumesChanged || haveShadowsMoved;
     const sampling = samplingFor(hasChanged, inputs.fog.temporalReprojection, state.isSettling);
     if (sampling || this.copied !== state) {
-      drawOffscreen(renderer, () => {
-        if (sampling) this.draw(renderer, camera, state, inputs, { sampling, grid });
-        resize(this.volume, state.grid);
-        this.copy(renderer, state.integrated, this.volume, state.grid);
-      });
+      const refresh = this.refresh;
+      refresh.renderer = renderer;
+      refresh.camera = camera;
+      refresh.state = state;
+      refresh.inputs = inputs;
+      refresh.sampling = sampling;
+      refresh.grid = grid;
+      drawOffscreen(renderer, this.refreshVolume, refresh);
     }
     this.copied = state;
     this.writeLookup(inputs);
     // A paused clock holds TIME, so only a moving one asks for the next frame.
     return state.isSettling || hasTimeMovedNow;
   }
+
+  /** @perFrame */
+  private readonly refreshVolume = ({
+    renderer,
+    camera,
+    state,
+    inputs,
+    sampling,
+    grid,
+  }: VolumeRefresh): void => {
+    if (sampling) this.draw(renderer, camera, state, inputs, { sampling, grid });
+    resize(this.volume, state.grid);
+    this.copy(renderer, state.integrated, this.volume, state.grid);
+  };
 
   /** Drops `scene`'s volumes and histories. */
   forget(scene: THREE.Scene): void {
@@ -462,6 +498,7 @@ export class VolumetricFogPass {
     viewport[3] = 1 / this.viewport.w;
   }
 
+  /** @perFrame */
   private draw(
     renderer: THREE.WebGLRenderer,
     camera: THREE.Camera,
@@ -478,21 +515,24 @@ export class VolumetricFogPass {
 
     const jitter = this.writeSampling(state, camera, inputs.fog.temporalReprojection, sampling);
     this.drawDensityMaps(renderer, camera, state, inputs, { grid, jitter });
-    drawWithUncomparedDepth(renderer, atlases, () =>
-      this.fill(renderer, this.density, this.lightMaterial, grid)
-    );
+    drawWithUncomparedDepth(renderer, atlases, this.fillLightDensity, this.refresh);
     if (inputs.fog.temporalReprojection !== null) {
       // Godot keeps the medium before the filter, so the history is never blurred twice (`fog.cpp:1163`).
       this.copy(renderer, this.density, state.history, grid);
       state.hasHistory = true;
     }
     if (inputs.project.useFilter) {
-      this.filter(renderer, this.density, this.filtered, FILTER_X, grid);
-      this.filter(renderer, this.filtered, this.density, FILTER_Y, grid);
+      this.drawFilter(renderer, this.density, this.filtered, FILTER_X, grid);
+      this.drawFilter(renderer, this.filtered, this.density, FILTER_Y, grid);
     }
     this.integrateMaterial.uniforms['source']!.value = this.density.texture;
     this.fill(renderer, state.integrated, this.integrateMaterial, grid);
   }
+
+  /** @perFrame */
+  private readonly fillLightDensity = ({ renderer, grid }: VolumeRefresh): void => {
+    this.fill(renderer, this.density, this.lightMaterial, grid);
+  };
 
   private fitToGrid(state: ViewVolume, grid: VolumetricFogGrid): void {
     resize(this.density, grid);
@@ -629,7 +669,7 @@ export class VolumetricFogPass {
     this.integrateMaterial.uniforms['sliceDepths']!.value = volumetricFogSliceDepths(slices);
   }
 
-  private filter(
+  private drawFilter(
     renderer: THREE.WebGLRenderer,
     source: THREE.WebGL3DRenderTarget,
     target: THREE.WebGL3DRenderTarget,

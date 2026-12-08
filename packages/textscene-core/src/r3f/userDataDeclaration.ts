@@ -22,6 +22,7 @@ export function userDataDeclaration<Declaration>(
 ): UserDataDeclaration<Declaration> {
   return {
     userData: (declaration) => ({ [key]: declaration }),
+    /** @perFrame */
     read: (object) => {
       const value = (object.userData as Record<string, unknown>)[key];
       if (typeof value !== 'object' || value === null) return null;

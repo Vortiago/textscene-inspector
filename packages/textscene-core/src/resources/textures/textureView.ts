@@ -86,20 +86,32 @@ const ownedViews = new WeakSet<THREE.Texture>();
  * `colorMaps.includes(key)` branch over `['map', 'emissiveMap', 'sheenColorMap', 'specularColorMap',
  * 'envMap']`) rewrites an 8-bit texture there to `SRGBColorSpace` every commit outside `linear`
  * mode, which no `<Canvas>` sets.
+ * @perFrame
  */
 export function pinColorSpace(texture: THREE.Texture, colorSpace: THREE.ColorSpace): THREE.Texture {
+  pinnedColorSpaces.set(texture, colorSpace);
   Object.defineProperty(texture, 'colorSpace', {
-    get: () => colorSpace,
-    set: () => {
-      // Discards `@react-three/fiber`'s reassignment. A pin, not a write after the
-      // commit, so no effect order can undo it. It covers props the `colorMaps`
-      // list does not name too, since that list can grow.
-    },
+    get: pinnedColorSpace,
+    set: ignoreColorSpaceWrite,
     configurable: true,
     enumerable: true,
   });
   return texture;
 }
+
+/** Written only by `pinColorSpace`: the colour space each pinned texture reports. */
+// eslint-disable-next-line no-restricted-syntax -- pinColorSpace writes it, so no read builds a value
+const pinnedColorSpaces = new WeakMap<THREE.Texture, THREE.ColorSpace>();
+
+function pinnedColorSpace(this: THREE.Texture): THREE.ColorSpace {
+  return pinnedColorSpaces.get(this)!;
+}
+
+/**
+ * Discards `@react-three/fiber`'s reassignment. A pin, not a write after the commit, so no effect
+ * order can undo it. It covers props the `colorMaps` list does not name too, since that list can grow.
+ */
+function ignoreColorSpaceWrite(): void {}
 
 /** `pinColorSpace` to `NoColorSpace`. */
 export function pinNoColorSpace(texture: THREE.Texture): THREE.Texture {

@@ -190,6 +190,7 @@ export function materialProgramInputs<
  * `injection` on a material built outside JSX, which `materialProgramInputs` cannot reach, with
  * Godot's hash on a hashed one and its edge ramp on an antialiased one. The cache key is the
  * injections' own, so the patched program never serves an unpatched material.
+ * @notPerFrame a material injects its program once, when it is built
  */
 export function injectProgram(material: THREE.Material, injection: ProgramInjection | undefined): void {
   if (recordsAlphaAntialiasing(material.userData)) material.onBeforeRender = coverOneSampleTarget;
@@ -240,7 +241,10 @@ function stateInjections(state: { alphaHash?: unknown; userData?: unknown }): Pr
   return injections;
 }
 
-/** The cache key of the injections a material's own state turns on, empty for none. */
+/**
+ * The cache key of the injections a material's own state turns on, empty for none.
+ * @perFrame
+ */
 export function stateInjectionKey(material: THREE.Material): string {
   return composeInjections(stateInjections(material))?.cacheKey ?? '';
 }
@@ -263,12 +267,14 @@ export function defining(define: string): ProgramInjection {
 /**
  * One injection that applies each present part in order, or none when no part is present. One
  * part passes straight through, so `useSurfaceLighting`'s memo still reaches the material.
+ * @perFrame
  */
 export function composeInjections(
   parts: readonly (ProgramInjection | undefined)[]
 ): ProgramInjection | undefined {
   let composed: ProgramInjection | undefined;
-  for (const part of parts) {
+  for (let index = 0; index < parts.length; index++) {
+    const part = parts[index];
     if (part) composed = composed ? pairsWith(composed)(part) : part;
   }
   return composed;

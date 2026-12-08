@@ -25,7 +25,10 @@ export function bindCaptureSubject(material: THREE.Material, subject: CaptureSub
   else capturedBy.delete(material);
 }
 
-/** None for a transparent material: only the opaque list lights (render_forward_clustered.cpp:983-1019). */
+/**
+ * None for a transparent material: only the opaque list lights (render_forward_clustered.cpp:983-1019).
+ * @perFrame
+ */
 export function drawnGiOf(scene: THREE.Scene, material: THREE.Material): DrawnGi | null {
   if (material.transparent) return null;
   const lightmaps = lightmapsOf(scene);

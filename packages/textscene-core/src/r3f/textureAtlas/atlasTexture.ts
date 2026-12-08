@@ -21,6 +21,8 @@ export class AtlasTexture extends sharedTexture(THREE.DataTexture) {
  * only its public fields. A texture's GPU storage keeps its first size, so a new size drops the old
  * storage before the levels upload. The same size uploads into it. An atlas is always a chain, so
  * fewer than two levels is an error.
+ * @perFrame
+ * @notPerFrame an atlas holds levels once for each repack
  */
 export function holdAtlasLevels(atlas: THREE.DataTexture, levels: readonly MipLevel[]): void {
   const [base] = levels;

@@ -62,7 +62,10 @@ export function particleInstances(rows: readonly CanvasInstance[], trailSize: nu
   return { ...canvasInstances(rows), count: rows.length / trailSize, trailSize };
 }
 
-/** The instancing bits of a multimesh or particles batch (`renderer_canvas_render_rd.cpp:2792-2818`). */
+/**
+ * The instancing bits of a multimesh or particles batch (`renderer_canvas_render_rd.cpp:2792-2818`).
+ * @perFrame
+ */
 export function instancingFlags({
   usesColors,
   usesCustomData,
@@ -75,7 +78,11 @@ export function instancingFlags({
   );
 }
 
-/** `geometry` drawn `count` times in one call, sharing its attributes and index. */
+/**
+ * `geometry` drawn `count` times in one call, sharing its attributes and index.
+ * @perFrame
+ * @notPerFrame a mesh batch builds its instanced geometry once, when its layout changes
+ */
 export function instancedGeometry(
   geometry: THREE.BufferGeometry,
   count: number
@@ -89,7 +96,11 @@ export function instancedGeometry(
   return instanced;
 }
 
-/** Emulated points drawn for each of `count` instances, all of instance 0 first, as Godot orders them. */
+/**
+ * Emulated points drawn for each of `count` instances, all of instance 0 first, as Godot orders them.
+ * @perFrame
+ * @notPerFrame a mesh batch builds its instanced geometry once, when its layout changes
+ */
 export function instancedPoints(
   points: THREE.InstancedBufferGeometry,
   count: number

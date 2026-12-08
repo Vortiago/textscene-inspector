@@ -16,7 +16,10 @@ export interface CanvasLightView {
 /** A render's camera and target, and Godot's viewport in it. */
 export type TargetView = Omit<CanvasLightView, 'canvasTransform'>;
 
-/** Writes `object`'s local frame into `out` as the camera's transform into Godot's viewport pixels. */
+/**
+ * Writes `object`'s local frame into `out` as the camera's transform into Godot's viewport pixels.
+ * @perFrame
+ */
 export function onScreenInto(
   out: MutableTransform2D,
   view: TargetView,
@@ -29,7 +32,10 @@ export function onScreenInto(
 /** Written only by `targetViewOf`. */
 const viewport: TargetViewport = { x: 0, y: 0, width: 0, height: 0, scale: 1 };
 
-/** The view of `camera` on a `size` target, its viewport valid until the next call. */
+/**
+ * The view of `camera` on a `size` target, its viewport valid until the next call.
+ * @perFrame
+ */
 export function targetViewOf(
   camera: THREE.Camera,
   size: { readonly width: number; readonly height: number }

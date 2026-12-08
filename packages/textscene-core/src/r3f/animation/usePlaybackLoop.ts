@@ -4,7 +4,7 @@
  * pose. `stepPlayback` decides each frame, and this hook carries it out. Every time it reports or
  * seeks is a clip time (`clipTimeOf`), so the transport agrees with the pose on every pass of a loop.
  */
-import { useRef, type MutableRefObject } from 'react';
+import { useCallback, useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { AnimationAction, AnimationMixer } from 'three';
 import type { PlayState, ReportOptions } from '../contexts/AnimationTransportContext';
@@ -64,7 +64,36 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
   const drawnRef = useRef({ time: 0, isOnReturnPass: false });
 
+  /** Written only by the frame below: what the callbacks it hands to the mixer read. */
+  const frameRef = useRef<{
+    mixer: AnimationMixer | null;
+    action: AnimationAction | null;
+    clipName: string | null;
+    delta: number;
+  }>({ mixer: null, action: null, clipName: null, delta: 0 });
+
   const writePose = useWriteMixerPose();
+  const configureSelected = useCallback(
+    (action: AnimationAction) => params.configureAction(action, frameRef.current.clipName!),
+    [params]
+  );
+  const stepMixer = useCallback(() => frameRef.current.mixer!.update(frameRef.current.delta), []);
+  const moveSelectedClip = useCallback(() => {
+    const { action } = frameRef.current;
+    if (action && params.moveMixer) params.moveMixer(action, stepMixer);
+    else stepMixer();
+  }, [params, stepMixer]);
+  const updateMixer = useCallback(
+    (delta: number) => {
+      frameRef.current.delta = delta;
+      writePose(params.actionsRef.current, moveSelectedClip);
+    },
+    [params, writePose, moveSelectedClip]
+  );
+  const restoreMixer = useCallback(() => {
+    frameRef.current.mixer!.stopAllAction();
+    params.restore();
+  }, [params]);
 
   useFrame((_, delta) => {
     const { playState, selectedClip, transportTime, mixerRef, actionsRef } = params;
@@ -80,6 +109,9 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const mixerRebuilt = prevMixerRef.current !== null && mixer !== prevMixerRef.current;
     prevMixerRef.current = mixer;
     const action = selectedClip ? (actionsRef.current.get(selectedClip) ?? null) : null;
+    frameRef.current.mixer = mixer;
+    frameRef.current.action = action;
+    frameRef.current.clipName = selectedClip;
 
     // Clip switch: stop the previous action so only one drives at a time.
     const clipChanged = selectedClip !== prevClipRef.current;
@@ -95,7 +127,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     // restarting the running action.
     const reconfigureChanged = !Object.is(params.reconfigureKey, prevReconfigureKeyRef.current);
     if ((clipChanged || reconfigureChanged || mixerRebuilt) && action && selectedClip) {
-      switchLoopForward(action, (reconfigured) => params.configureAction(reconfigured, selectedClip));
+      switchLoopForward(action, configureSelected);
     }
     prevReconfigureKeyRef.current = params.reconfigureKey;
 
@@ -116,12 +148,6 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       params.reportTime(clipTimeOf(action), { immediate: true });
     }
 
-    const update = (delta: number) =>
-      writePose(actionsRef.current, () => {
-        if (action && params.moveMixer) params.moveMixer(action, () => mixer.update(delta));
-        else mixer.update(delta);
-      });
-
     switch (step.command) {
       case 'ensure-playing': {
         // A call that sets the playhead starts the play from the transport's time.
@@ -135,7 +161,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
           if (mixerRebuilt && !isPlayheadSet && !clipChanged) standAt(action, drawnRef.current);
         }
         if (action && action.getEffectiveTimeScale() !== timeScale) action.setEffectiveTimeScale(timeScale);
-        update(delta * Math.abs(speedScale));
+        updateMixer(delta * Math.abs(speedScale));
         if (action) {
           drawnRef.current = { time: clipTimeOf(action), isOnReturnPass: isOnReturnPass(action) };
           params.reportTime(drawnRef.current.time, { isOnReturnPass: drawnRef.current.isOnReturnPass });
@@ -145,7 +171,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       case 'seek': {
         if (action) {
           seekAction(action, transportTime, { timeScale });
-          update(0);
+          updateMixer(0);
           drawnRef.current = { time: transportTime, isOnReturnPass: false };
         }
         break;
@@ -153,15 +179,12 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       case 'hold-paused': {
         if (action) {
           action.paused = true;
-          if (inputsChanged) update(0);
+          if (inputsChanged) updateMixer(0);
         }
         break;
       }
       case 'stop-and-restore': {
-        writePose(actionsRef.current, () => {
-          mixer.stopAllAction();
-          params.restore();
-        });
+        writePose(actionsRef.current, restoreMixer);
         break;
       }
       case 'none': {

@@ -22,7 +22,10 @@ export interface FastFilter {
 
 export type LayerFilter = ImportanceSampleFilter | FastFilter;
 
-/** The importance-sampling filter of layers laid out as `layout`: a sky's, or a reflection atlas's. */
+/**
+ * The importance-sampling filter of layers laid out as `layout`: a sky's, or a reflection atlas's.
+ * @perFrame
+ */
 export const importanceSampleFilter = (layout: SkyOctmapLayout): ImportanceSampleFilter => ({
   kind: 'importance-sample',
   chainSizes: layout.downsampledSizes,

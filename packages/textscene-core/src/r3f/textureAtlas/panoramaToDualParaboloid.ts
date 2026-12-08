@@ -3,7 +3,11 @@ import type { GodotImage } from './godotImage.js';
 
 const RGBA = 4;
 
-/** `image` as dual paraboloids at its own size, sampled linearly and clamped (`copy_to_fb.glsl:130-158`). */
+/**
+ * `image` as dual paraboloids at its own size, sampled linearly and clamped (`copy_to_fb.glsl:130-158`).
+ * @perFrame
+ * @notPerFrame an atlas converts a panorama once for each repack
+ */
 export function panoramaToDualParaboloid(image: GodotImage): GodotImage {
   const { width, height } = image;
   const data = new Uint8Array(width * height * RGBA);

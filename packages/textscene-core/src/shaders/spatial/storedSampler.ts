@@ -10,7 +10,10 @@ export interface StoredSampler {
 
 export const PLAIN_SAMPLER: StoredSampler = { anisotropy: 1, repeats: false };
 
-/** One sampler for the anisotropic reads of `a` and `b`. */
+/**
+ * One sampler for the anisotropic reads of `a` and `b`.
+ * @perFrame
+ */
 export const bothSamplers = (a: StoredSampler, b: StoredSampler): StoredSampler => ({
   anisotropy: Math.max(a.anisotropy, b.anisotropy),
   repeats: a.repeats || b.repeats,

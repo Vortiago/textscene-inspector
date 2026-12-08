@@ -7,7 +7,10 @@ import { FLIP_Y, World2DCamera } from '../world2D/world2DCamera';
 const clip = new THREE.Matrix4();
 const worldInTarget = mutableTransform2D();
 
-/** Writes `canvas_data.canvas_transform` into `out`: `frame` in target pixels, as the camera sees it. */
+/**
+ * Writes `canvas_data.canvas_transform` into `out`: `frame` in target pixels, as the camera sees it.
+ * @perFrame
+ */
 export function canvasDataTransformInto(
   out: MutableTransform2D,
   camera: THREE.Camera,
@@ -28,7 +31,10 @@ export function canvasDataTransformInto(
   return out;
 }
 
-/** Writes where `camera` shows the viewport in a `size` target into `out`. Undefined: the whole target. */
+/**
+ * Writes where `camera` shows the viewport in a `size` target into `out`. Undefined: the whole target.
+ * @perFrame
+ */
 export function targetViewportInto(
   out: TargetViewport,
   camera: THREE.Camera,

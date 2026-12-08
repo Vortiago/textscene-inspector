@@ -47,7 +47,10 @@ import {
   releaseScenePositionalLights,
 } from './surfaceLight/positionalSurfaceLights.js';
 
-/** One render's light pass: the sun swap in the directional fit makes the writers after it walk again. */
+/**
+ * One render's light pass: the sun swap in the directional fit makes the writers after it walk again.
+ * @perFrame
+ */
 function prepareSceneLights(
   scene: THREE.Scene,
   camera: THREE.Camera,

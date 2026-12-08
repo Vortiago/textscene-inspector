@@ -99,7 +99,11 @@ function readsAsBytes({ format, type }: THREE.Texture): boolean {
   return format === THREE.RGBAFormat && (type === THREE.UnsignedByteType || type === THREE.HalfFloatType);
 }
 
-/** The textures of `textures` whose pixels can be read, each with its image, in the order given. */
+/**
+ * The textures of `textures` whose pixels can be read, each with its image, in the order given.
+ * @perFrame
+ * @notPerFrame an atlas reads its textures once for each repack
+ */
 export function readableTextures(
   textures: readonly THREE.Texture[]
 ): { texture: THREE.Texture; image: GodotImage }[] {

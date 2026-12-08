@@ -106,50 +106,80 @@ const cameraPosition = new THREE.Vector3();
 const box = new THREE.Box3();
 const boxCentre = new THREE.Vector3();
 
+/** @perFrame */
 function cullScene(scene: THREE.Scene, registry: SceneInstances, camera: THREE.Camera): void {
   const { members, parents, unculled } = currentTopology(registry);
-  for (const instance of unculled) instance.apply(true, 1);
+  for (let i = 0; i < unculled.length; i++) unculled[i]!.apply(true, 1);
   if (members.length === 0) return;
 
   cameraFrustum(camera, frustum);
   cameraPosition.setFromMatrixPosition(camera.matrixWorld);
 
-  const states = members.map((instance) => registry.instances.get(instance)!);
   const isMeasured = measuredMembers(members, parents);
-  const inputs = members.map((instance, i): VisibilityCullInstance => {
-    if (!isMeasured[i]) return unmeasuredInput(parents[i]!);
-    instance.worldBox(box);
-    return {
-      range: instance.range,
-      isIndexed: instance.isIndexed,
-      parent: parents[i]!,
-      distance: cameraPosition.distanceTo(box.getCenter(boxCentre)),
-      isInView: frustum.intersectsBox(box) || sceneSplitsHold(scene, box),
-      wasVisible: states[i]!.wasVisible.get(camera) ?? false,
-    };
-  });
-  cullVisibility(inputs).forEach((result, i) => {
-    const state = states[i]!;
+  const inputs: VisibilityCullInstance[] = [];
+  for (let i = 0; i < members.length; i++) {
+    inputs.push(
+      isMeasured[i]
+        ? measuredInput(scene, camera, members[i]!, registry.instances.get(members[i]!)!, parents[i]!)
+        : unmeasuredInput(parents[i]!)
+    );
+  }
+  const results = cullVisibility(inputs);
+  for (let i = 0; i < results.length; i++) {
+    const state = registry.instances.get(members[i]!)!;
     if (!isMeasured[i]) {
       if (!state.hasResult) members[i]!.apply(false, 1);
-      return;
+      continue;
     }
     state.hasResult = true;
-    state.wasVisible.set(camera, result.wasVisible);
-    members[i]!.apply(result.isVisible, result.fade);
-  });
+    state.wasVisible.set(camera, results[i]!.wasVisible);
+    members[i]!.apply(results[i]!.isVisible, results[i]!.fade);
+  }
 }
+
+/** @perFrame */
+function measuredInput(
+  scene: THREE.Scene,
+  camera: THREE.Camera,
+  instance: VisibilityInstance,
+  state: InstanceState,
+  parent: number
+): VisibilityCullInstance {
+  instance.worldBox(box);
+  return {
+    range: instance.range,
+    isIndexed: instance.isIndexed,
+    parent,
+    distance: cameraPosition.distanceTo(box.getCenter(boxCentre)),
+    isInView: frustum.intersectsBox(box) || sceneSplitsHold(scene, box),
+    wasVisible: state.wasVisible.get(camera) ?? false,
+  };
+}
+
+/** Written only by `measuredMembers`, which every cull runs to completion before the next. */
+const placedScratch: boolean[] = [];
+const measuredScratch: boolean[] = [];
 
 /**
  * Whether the cull can measure each member: it is placed, and so is each visibility parent above
- * it along the links Godot keeps. A dependant's result reads its parent's.
+ * it along the links Godot keeps. A dependant's result reads its parent's. The result is a scratch
+ * array, valid until the next call.
+ * @perFrame
  */
 function measuredMembers(members: readonly VisibilityInstance[], parents: readonly number[]): boolean[] {
-  const isPlaced = members.map((instance) => instance.isPlaced);
-  return members.map((_, i) => {
-    for (let at = i; at >= 0; at = parents[at]!) if (!isPlaced[at]) return false;
-    return true;
-  });
+  for (let i = 0; i < members.length; i++) placedScratch[i] = members[i]!.isPlaced;
+  for (let i = 0; i < members.length; i++) {
+    let isMeasured = true;
+    for (let at = i; at >= 0; at = parents[at]!) {
+      if (!placedScratch[at]) {
+        isMeasured = false;
+        break;
+      }
+    }
+    measuredScratch[i] = isMeasured;
+  }
+  placedScratch.length = measuredScratch.length = members.length;
+  return measuredScratch;
 }
 
 /** A stand-in for a member the cull cannot measure: it keeps its links, and its result is dropped. */
@@ -164,18 +194,30 @@ function unmeasuredInput(parent: number): VisibilityCullInstance {
   };
 }
 
-/** The registry's topology, rebuilt when an instance joined, left or relinked since the last cull. */
+/**
+ * The registry's topology, rebuilt when an instance joined, left or relinked since the last cull.
+ * @perFrame
+ */
 function currentTopology(registry: SceneInstances): Topology {
-  for (const [instance, state] of registry.instances) {
-    if (instance.links === state.links) continue;
-    state.links = instance.links;
-    registry.topology = null;
-  }
+  registry.instances.forEach(relink, registry);
   registry.topology ??= buildTopology(inTreeOrder(registry.instances.keys()));
   return registry.topology;
 }
 
-/** Stable, so instances outside the dispatcher, which tie at the root, keep registration order. */
+/**
+ * Takes the links of `instance` into its `state`, and drops the topology they no longer match.
+ * @perFrame
+ */
+function relink(this: SceneInstances, state: InstanceState, instance: VisibilityInstance): void {
+  if (instance.links === state.links) return;
+  state.links = instance.links;
+  this.topology = null;
+}
+
+/**
+ * Stable, so instances outside the dispatcher, which tie at the root, keep registration order.
+ * @notPerFrame it runs only when the topology rebuilds
+ */
 function inTreeOrder(instances: Iterable<VisibilityInstance>): VisibilityInstance[] {
   return [...instances].sort((a, b) => compareTreeOrder(a.links.order, b.links.order));
 }
@@ -184,6 +226,7 @@ function inTreeOrder(instances: Iterable<VisibilityInstance>): VisibilityInstanc
  * The instances the cull must measure, those with a range, a parent or a dependant, each with its
  * parent's index, from `instances` in tree order. A parent path that names no registered instance
  * is no parent.
+ * @notPerFrame it runs only when the topology rebuilds
  */
 function buildTopology(instances: readonly VisibilityInstance[]): Topology {
   const byPath = new Map<string, VisibilityInstance>();

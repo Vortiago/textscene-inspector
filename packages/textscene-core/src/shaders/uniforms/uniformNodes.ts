@@ -46,7 +46,10 @@ function slotOf(element: Node | number, columns: number, column: number, base: n
 
 const LANE_BYTES = 4;
 
-/** A node per uniform in one block at Godot's offsets (`shader_compiler.cpp:656`), uploaded on change. */
+/**
+ * A node per uniform in one block at Godot's offsets (`shader_compiler.cpp:656`), uploaded on change.
+ * @notPerFrame a material builds its uniform nodes once
+ */
 export function materialBits(uniforms: readonly StructMember[]): UniformValue[] {
   const { members: placed, size } = blockLayout(uniforms, 'std140', () => undefined);
   if (size === 0) return [];
@@ -87,6 +90,7 @@ function bitsUniform(
   const slots = Math.max(1, arraySize) * columns;
   return {
     value,
+    /** @perFrame */
     write: (values) => {
       let isChanged = false;
       for (let slot = 0; slot < slots; slot++)

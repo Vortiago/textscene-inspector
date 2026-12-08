@@ -77,7 +77,10 @@ export function canvasDataBlock(): CanvasDataBlock {
   };
 }
 
-/** Writes `frame` into `block` (`renderer_canvas_render_rd.cpp:673-729`), with no new object. */
+/**
+ * Writes `frame` into `block` (`renderer_canvas_render_rd.cpp:673-729`), with no new object.
+ * @perFrame
+ */
 export function writeCanvasData(block: CanvasDataBlock, frame: CanvasFrame): void {
   const { canvasModulate, usesLinearColors } = frame;
   // Godot's canvas transform ends in its viewport's pixels, which `SCREEN_PIXEL_SIZE` counts too.
@@ -96,12 +99,18 @@ export function writeCanvasData(block: CanvasDataBlock, frame: CanvasFrame): voi
 /** Scratch of `canvasTransformInViewport`, overwritten by the next write. */
 const inViewport = mutableTransform2D();
 
-/** The frame's canvas transform, from target pixels into the pixels of Godot's viewport. */
+/**
+ * The frame's canvas transform, from target pixels into the pixels of Godot's viewport.
+ * @perFrame
+ */
 function canvasTransformInViewport({ canvasTransform, viewport }: CanvasFrame): Transform2DColumns {
   return viewport ? transformInViewportInto(inViewport, canvasTransform, viewport) : canvasTransform;
 }
 
-/** Writes `inTarget`, a transform that ends in target pixels, as one that ends in `viewport`'s pixels. */
+/**
+ * Writes `inTarget`, a transform that ends in target pixels, as one that ends in `viewport`'s pixels.
+ * @perFrame
+ */
 export function transformInViewportInto(
   out: MutableTransform2D,
   inTarget: Transform2DColumns,
@@ -119,7 +128,10 @@ export function transformInViewportInto(
 /** The whole target as its own viewport. */
 const WHOLE_TARGET = { x: 0, y: 0, scale: 1 };
 
-/** Viewport pixels to Vulkan's clip space, y down, through the viewport's place in the target. */
+/**
+ * Viewport pixels to Vulkan's clip space, y down, through the viewport's place in the target.
+ * @perFrame
+ */
 function writeScreenTransform(out: THREE.Matrix4, { width, height, viewport }: CanvasFrame): void {
   const { x, y, scale } = viewport ?? WHOLE_TARGET;
   out.set(
@@ -211,7 +223,10 @@ function bindCanvasData(draw: CanvasDraw, block: CanvasDataBlock): void {
   bindCanvasViewport(draw, block);
 }
 
-/** Points the uniforms of `draw` outside `CanvasData` that place Godot's viewport at `block`'s. */
+/**
+ * Points the uniforms of `draw` outside `CanvasData` that place Godot's viewport at `block`'s.
+ * @perFrame
+ */
 export function bindCanvasViewport(draw: CanvasDraw, block: CanvasDataBlock): void {
   draw.viewportInTarget.value.copy(block.viewportInTarget);
   draw.screenInTarget.value.copy(block.screenInTarget);
@@ -227,7 +242,10 @@ export function writeCanvasBindings(draw: CanvasDraw, frame: CanvasFrame): void 
   bindCanvasData(draw, block);
 }
 
-/** `_update_transform_2d_to_mat4` (`renderer_canvas_render_rd.cpp:45`): the axes and origin in x and y. */
+/**
+ * `_update_transform_2d_to_mat4` (`renderer_canvas_render_rd.cpp:45`): the axes and origin in x and y.
+ * @perFrame
+ */
 function transform2DMatrixInto(
   out: THREE.Matrix4,
   { a, b, c, d, tx, ty }: Transform2DColumns
@@ -235,7 +253,10 @@ function transform2DMatrixInto(
   return out.set(a, c, 0, tx, b, d, 0, ty, 0, 0, 1, 0, 0, 0, 0, 1);
 }
 
-/** The canvas transform's axes made unit length, with no origin. */
+/**
+ * The canvas transform's axes made unit length, with no origin.
+ * @perFrame
+ */
 function normalTransform({ a, b, c, d }: Transform2DColumns): Transform2DColumns {
   const x = normalizedVector2({ x: a, y: b });
   const y = normalizedVector2({ x: c, y: d });

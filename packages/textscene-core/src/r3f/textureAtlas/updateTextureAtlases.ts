@@ -11,6 +11,7 @@ import { updateAreaLightAtlas } from '../areaLight/areaLightAtlas.js';
 /** The mounted frame loops that take the atlas step. Written only by `useTextureAtlasFrame`. */
 let frameLoops = 0;
 
+/** @perFrame */
 export function updateTextureAtlases(maxTextureSize: number): void {
   updateDecalAtlas(maxTextureSize);
   updateAreaLightAtlas(maxTextureSize);
@@ -29,6 +30,7 @@ export function useTextureAtlasFrame(): void {
 /**
  * Whether a frame loop rebuilds the atlases before every frame's renders. A render with no such
  * loop above it, as in a test, rebuilds the atlas it reads itself.
+ * @perFrame
  */
 export function areAtlasesUpdatedPerFrame(): boolean {
   return frameLoops > 0;

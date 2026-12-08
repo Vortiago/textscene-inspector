@@ -77,73 +77,154 @@ export function readShadowMaps(
   };
 }
 
-/** The readers the wrapped pass of `renderer` calls, the pass wrapped on the first call. */
+/**
+ * The readers the wrapped pass of `renderer` calls, the pass wrapped on the first call.
+ * @perFrame
+ */
 function readersOf(renderer: THREE.WebGLRenderer): Readers {
   const shadowMap = renderer.shadowMap as WrappedShadowMap;
-  const existing = shadowMap[READERS];
-  if (existing) return existing;
+  return shadowMap[READERS] ?? wrapShadowPass(renderer, shadowMap);
+}
+
+/** @notPerFrame it wraps the pass once for each renderer */
+function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowMap): Readers {
   const readers: Readers = new WeakMap();
   shadowMap[READERS] = readers;
+  shadowMap.render = new WrappedShadowPass(renderer, shadowMap, readers).render;
+  return readers;
+}
+
+/** @perFrame */
+function isPositionalAtlas(target: THREE.WebGLRenderTarget | null): boolean {
+  return target === positionalShadowAtlas();
+}
+
+/** What one `render` of the wrapped pass draws. */
+interface MapsDraw {
+  lights: THREE.Light[];
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  projected: readonly ProjectedShadowLight[];
+  areas: readonly AreaShadowLight[];
+  copied: readonly OmniLight[];
+}
+
+/** What a timed read of the maps reads. */
+interface MapsRead {
+  scene: THREE.Object3D;
+  camera: THREE.Camera;
+}
+
+/** The wrap of one renderer's shadow pass: three's pass, then the slot draws, the copies and the readers. */
+class WrappedShadowPass {
   /** True while the readers run: a reader's own render runs this pass again, as part of its step. */
-  let isReading = false;
-  const drawCasters = shadowMap.render.bind(shadowMap);
-  // Each caster draw is an object of Godot's monitor (rasterizer_scene_gles3.cpp:3109). A copy is not.
-  const threePass: ThreeShadowPass = {
-    shadowMap,
-    draw: (lights, scene, camera) =>
-      isReading
-        ? drawCasters(lights, scene, camera)
-        : countShadowDraws(renderer, () => drawCasters(lights, scene, camera)),
+  private isReading = false;
+  private readonly drawCasters: THREE.WebGLShadowMap['render'];
+  private readonly threePass: ThreeShadowPass;
+  private readonly copy = new OmniShadowCopy();
+  /** Written only by `render`, which keeps one per pass: a render under a copy writes it again. */
+  private readonly mapsDraw = {} as MapsDraw;
+  /** Written only by `readMapsTimed`, and read at the start of the timed read. */
+  private readonly mapsRead = {} as MapsRead;
+  private readonly sunAtlasClear: OneAtlasClear;
+  private readonly positionalAtlasClear: OneAtlasClear;
+
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    private readonly shadowMap: THREE.WebGLShadowMap,
+    private readonly readers: Readers
+  ) {
+    this.drawCasters = shadowMap.render.bind(shadowMap);
+    this.threePass = { shadowMap, draw: this.drawThreePass };
+    this.sunAtlasClear = new OneAtlasClear(renderer, isDirectionalShadowAtlas);
+    this.positionalAtlasClear = new OneAtlasClear(renderer, isPositionalAtlas);
+  }
+
+  /** Each caster draw is an object of Godot's monitor (rasterizer_scene_gles3.cpp:3109). A copy is not. */
+  private readonly drawThreePass: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
+    if (this.isReading) this.drawCasters(lights, scene, camera);
+    else countShadowDraws(this.renderer, this.drawCasters.bind(null, lights, scene, camera));
   };
-  const copy = new OmniShadowCopy();
-  const sunAtlasClear = new OneAtlasClear(renderer, isDirectionalShadowAtlas);
-  const positionalAtlasClear = new OneAtlasClear(renderer, (target) => target === positionalShadowAtlas());
-  shadowMap.render = (lights, scene, camera) => {
-    const draws = passDraws(shadowMap);
+
+  /** @perFrame */
+  readonly render: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
+    const draws = passDraws(this.shadowMap);
     const copied = draws ? collected(lights, needsCopy) : NO_LIGHTS;
     const projected = draws ? collected(lights, isProjectedShadowLight) : NO_LIGHTS;
     const areas = draws ? collected(lights, isSlottedAreaLight) : NO_LIGHTS;
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
-    const isTimed = draws && lights.length > 0 && !isReading;
-    withFrameStep(renderer, isTimed ? 'Shadows' : null, () => {
-      allocatePositionalShadowAtlas(renderer);
-      // One whole clear of the positional atlas, unless an omni light keeps an earlier pass's slot.
-      const clearsPositionalWhole = !lights.some(keepsOmniSlot);
-      threePass.draw(lights, scene, camera);
-      sunAtlasClear.start();
-      if (clearsPositionalWhole) positionalAtlasClear.start();
-      try {
-        drawProjectedShadows(threePass, projected, scene, camera);
-        drawAreaShadows(threePass, areas, scene, camera);
-      } finally {
-        // Off in the reverse order, so each hook finds its own clear on top.
-        positionalAtlasClear.end();
-        sunAtlasClear.end();
-      }
-      // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
-      copyOmniShadows(renderer, copy, copied);
-    });
-    if (isReading) {
-      readMaps(readers, scene, camera);
+    const isTimed = draws && lights.length > 0 && !this.isReading;
+    const mapsDraw = this.mapsDraw;
+    mapsDraw.lights = lights;
+    mapsDraw.scene = scene;
+    mapsDraw.camera = camera;
+    mapsDraw.projected = projected;
+    mapsDraw.areas = areas;
+    mapsDraw.copied = copied;
+    withFrameStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
+    if (this.isReading) {
+      readMaps(this.readers, scene, camera);
     } else {
-      isReading = true;
+      this.isReading = true;
       try {
-        readMapsTimed(renderer, readers, scene, camera);
+        this.readMapsTimed(scene, camera);
       } finally {
-        isReading = false;
+        this.isReading = false;
       }
     }
     // Last: each copy and each reader's render writes its own suns' terms and target's height.
     writeSunShadowUniforms(lights);
-    writeFramebufferHeight(renderer);
+    writeFramebufferHeight(this.renderer);
   };
-  return readers;
+
+  /**
+   * Reads its argument first: a copy or a reader renders, which runs `render` again and writes `mapsDraw`.
+   * @perFrame
+   */
+  private readonly drawMaps = ({ lights, scene, camera, projected, areas, copied }: MapsDraw): void => {
+    allocatePositionalShadowAtlas(this.renderer);
+    // One whole clear of the positional atlas, unless an omni light keeps an earlier pass's slot.
+    const clearsPositionalWhole = !lights.some(keepsOmniSlot);
+    this.threePass.draw(lights, scene, camera);
+    this.sunAtlasClear.start();
+    if (clearsPositionalWhole) this.positionalAtlasClear.start();
+    try {
+      drawProjectedShadows(this.threePass, projected, scene, camera);
+      drawAreaShadows(this.threePass, areas, scene, camera);
+    } finally {
+      // Off in the reverse order, so each hook finds its own clear on top.
+      this.positionalAtlasClear.end();
+      this.sunAtlasClear.end();
+    }
+    // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
+    copyOmniShadows(this.renderer, this.copy, copied);
+  };
+
+  /**
+   * {@link readMaps}, timed as {@link READ_STEP} when a reader reads `scene`.
+   * @perFrame
+   */
+  private readMapsTimed(scene: THREE.Object3D, camera: THREE.Camera): void {
+    if (!this.readers.has(scene)) return;
+    const mapsRead = this.mapsRead;
+    mapsRead.scene = scene;
+    mapsRead.camera = camera;
+    withFrameStep(this.renderer, READ_STEP, this.readTimedMaps, mapsRead);
+  }
+
+  /** @perFrame */
+  private readonly readTimedMaps = ({ scene, camera }: MapsRead): void => {
+    readMaps(this.readers, scene, camera);
+  };
 }
 
 /** The atlas build each renderer last allocated. */
 const allocatedBuild = perObject((_renderer: THREE.WebGLRenderer) => ({ build: -1 }));
 
-/** Lit programs sample the atlas with no slot drawn. Allocating binds the canvas (WebGLTextures.js:2042). */
+/**
+ * Lit programs sample the atlas with no slot drawn. Allocating binds the canvas (WebGLTextures.js:2042).
+ * @perFrame
+ */
 function allocatePositionalShadowAtlas(renderer: THREE.WebGLRenderer): void {
   const allocated = allocatedBuild(renderer);
   const build = positionalShadowAtlasBuild();
@@ -156,31 +237,28 @@ function allocatePositionalShadowAtlas(renderer: THREE.WebGLRenderer): void {
   renderer.setRenderTarget(target, face, level);
 }
 
+/** @perFrame */
 function readMaps(readers: Readers, scene: THREE.Object3D, camera: THREE.Camera): void {
   const reads = readers.get(scene);
-  if (reads) for (const read of reads) read(camera);
+  if (reads) reads.forEach(readWith, camera);
 }
 
-/** {@link readMaps}, timed as {@link READ_STEP} when a reader reads `scene`. */
-function readMapsTimed(
-  renderer: THREE.WebGLRenderer,
-  readers: Readers,
-  scene: THREE.Object3D,
-  camera: THREE.Camera
-): void {
-  if (!readers.has(scene)) return;
-  withFrameStep(renderer, READ_STEP, () => {
-    readMaps(readers, scene, camera);
-  });
+/** @perFrame */
+function readWith(this: THREE.Camera, read: ShadowMapReader): void {
+  read(this);
 }
 
-/** Copies each light's cube into the atlas. Each copy leaves the render target as it found it. */
+/**
+ * Copies each light's cube into the atlas. Each copy leaves the render target as it found it.
+ * @perFrame
+ */
 function copyOmniShadows(
   renderer: THREE.WebGLRenderer,
   copy: OmniShadowCopy,
   lights: readonly OmniLight[]
 ): void {
-  for (const light of lights) {
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
     copy.copy(renderer, light, light.shadow.slot!);
     light.shadow.writeLookupMatrix(light);
   }
@@ -194,13 +272,17 @@ function passDraws(shadowMap: THREE.WebGLShadowMap): boolean {
   return shadowMap.enabled && (shadowMap.autoUpdate || shadowMap.needsUpdate);
 }
 
-/** The lights of one kind, without an array while there is none. */
+/**
+ * The lights of one kind, without an array while there is none.
+ * @perFrame
+ */
 function collected<Kind extends THREE.Light>(
   lights: readonly THREE.Light[],
   isKind: (light: THREE.Light) => light is Kind
 ): readonly Kind[] {
   let kind: Kind[] | null = null;
-  for (const light of lights) {
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
     if (isKind(light)) (kind ??= []).push(light);
   }
   return kind ?? NO_LIGHTS;
@@ -240,7 +322,10 @@ function isProjectedShadowLight(light: THREE.Light): light is ProjectedShadowLig
   );
 }
 
-/** An area light that holds a slot. three's pass never draws one by itself (`atlasAreaShadow.ts`). */
+/**
+ * An area light that holds a slot. three's pass never draws one by itself (`atlasAreaShadow.ts`).
+ * @perFrame
+ */
 function isSlottedAreaLight(light: THREE.Light): light is AreaShadowLight {
   return isAreaShadowLight(light) && light.shadow.slot !== null;
 }

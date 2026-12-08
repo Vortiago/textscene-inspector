@@ -25,6 +25,7 @@ import {
   writeLightsOf,
   WHITE,
   type CanvasItemDraw,
+  type InstanceRecord,
 } from '../../shaders/canvas/canvasInstance';
 import {
   bindCanvasLightsEachDraw,
@@ -194,7 +195,11 @@ interface BoundVariant {
 /** The bound draw of a variant: the item's texture, or Godot's white one for an untextured command. */
 type VariantOf = (variant: CanvasVariant, isUntextured?: boolean) => BoundVariant;
 
-/** An item's draw through Godot's canvas template, with the batches of `layout`. */
+/**
+ * An item's draw through Godot's canvas template, with the batches of `layout`.
+ * @perFrame
+ * @notPerFrame the slot builds a draw once for each layout, and the closures it returns run each frame
+ */
 export function canvasShaderDraw(
   gl: THREE.WebGLRenderer,
   item: TranspiledCanvasItem,
@@ -263,7 +268,7 @@ export function canvasShaderDraw(
     if (!finalModulate) return;
     const transform = canvasTransformInto(world, object);
     const itemDraw = { transform, finalModulate, usesLinearColors, lights, instanceUniformsLocation };
-    for (const batch of batches) batch.writeColors(itemDraw);
+    for (let index = 0; index < batches.length; index++) batches[index]!.writeColors(itemDraw);
   };
   const writeInstanceUniformsLocation = () => {
     const location = instanceUniforms?.location ?? -1;
@@ -282,8 +287,10 @@ export function canvasShaderDraw(
     lights = bits;
     writeColors();
   };
+  /** @perFrame */
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {
-    commandRuns(commands).forEach((run, index) => batches[index]!.setRun(run));
+    const runs = commandRuns(commands);
+    for (let index = 0; index < runs.length; index++) batches[index]!.setRun(runs[index]!);
     writeColors();
   };
   return {
@@ -343,11 +350,15 @@ type CommandRun =
   | { readonly kind: 'rect'; readonly commands: readonly RectCommand[] }
   | { readonly kind: 'mesh'; readonly command: MeshCommand };
 
-/** Consecutive rects as one batch, and each mesh as its own (`renderer_canvas_render_rd.cpp:2406, 2743`). */
+/**
+ * Consecutive rects as one batch, and each mesh as its own (`renderer_canvas_render_rd.cpp:2406, 2743`).
+ * @perFrame
+ */
 function commandRuns(commands: readonly CanvasShaderCommand[]): CommandRun[] {
   const runs: CommandRun[] = [];
   let rects: RectCommand[] | null = null;
-  for (const command of commands) {
+  for (let index = 0; index < commands.length; index++) {
+    const command = commands[index]!;
     if (command.kind !== 'rect') {
       runs.push({ kind: 'mesh', command });
       rects = null;
@@ -369,20 +380,24 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: 
   const leave = join({ object, draw: variant.draw });
   // Bounded by the layout until the first source, so a clip group reads the rects at once.
   boundByItem(object, layout);
-  let regions: readonly CanvasRectCommand[] = [];
+  const records: RectRecords = { regions: [], variant, item: NO_ITEM };
   return {
     object,
+    /** @perFrame */
     setRun: (run) => {
       if (run.kind !== 'rect') return;
-      regions = run.commands.map(rectRegionOf);
+      for (let index = 0; index < run.commands.length; index++)
+        records.regions[index] = rectRegionOf(run.commands[index]!);
+      records.regions.length = run.commands.length;
       // The batch owns its quads, so each source writes the one box: AnimatedSprite2D sets one a frame.
       boundAgain(geometry, run.commands);
     },
-    writeColors: (item) =>
-      writeBatchRecords(geometry, item, regions.length, (record, index) => {
-        writeRectInstance(record, regions[index]!, item, variant.texelSize);
-        writeLightsOf(record, item);
-      }),
+    /** @perFrame */
+    writeColors: (item) => {
+      records.item = item;
+      writeBatchRecords(geometry, item, records.regions.length, writeRectRecord, records);
+    },
+    /** @perFrame */
     writeWorld: (world) => {
       for (let index = 0; index < count; index++) writeBatchWorld(geometry, index, world);
     },
@@ -394,6 +409,26 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: 
   };
 }
 
+/** What `writeRectRecord` reads for a batch: the rect regions, the variant and the item being written. */
+interface RectRecords {
+  readonly regions: CanvasRectCommand[];
+  readonly variant: BoundVariant;
+  item: CanvasItemDraw;
+}
+
+const NO_ITEM: CanvasItemDraw = { transform: TRANSFORM2D_IDENTITY, finalModulate: WHITE };
+
+/** @perFrame */
+function writeRectRecord(
+  record: InstanceRecord,
+  index: number,
+  { regions, variant, item }: RectRecords
+): void {
+  writeRectInstance(record, regions[index]!, item, variant.texelSize);
+  writeLightsOf(record, item);
+}
+
+/** @perFrame */
 function rectRegionOf({
   region: { rect, source, clipUv, transpose },
   modulate,
@@ -418,17 +453,20 @@ function meshBatch(variantOf: VariantOf, command: MeshCommand): Batch {
   return {
     object,
     // The layout holds the mesh's arrays and instance count, so only the instance buffer can change.
+    /** @perFrame */
     setRun: (run) => {
       if (run.kind !== 'mesh' || run.command.kind !== 'multimesh') return;
       constants.instances = run.command.instances;
       boundAgain(object.geometry, [run.command]);
     },
     // `canvas_item_add_mesh`'s white modulate times the item's (`renderer_canvas_render_rd.cpp:2764-2855`).
+    /** @perFrame */
     writeColors: (item) => {
       constants.modulation = modulated(WHITE, item);
       constants.lights = item.lights ?? NO_ITEM_LIGHTS;
       constants.instanceUniforms = instanceUniformsWord(item);
     },
+    /** @perFrame */
     writeWorld: (world) => multiplyTransform2DInto(constants.world, world, transform),
     handOver: () => {
       if (!meshRef) return NOTHING_TO_TAKE_BACK;
@@ -447,7 +485,11 @@ const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
   current: null as { gl: THREE.WebGLRenderer; canvas: CanvasColors } | null,
 }));
 
-/** Binds the block of the canvas each draw of `draw` lands in, written once for all its items. */
+/**
+ * Binds the block of the canvas each draw of `draw` lands in, written once for all its items.
+ * @perFrame
+ * @notPerFrame it hooks a draw once, when the draw is first bound, and returns early after that
+ */
 function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: CanvasColors): void {
   const held = frameCanvasOf(draw);
   const isHooked = held.current !== null;
@@ -482,7 +524,10 @@ const lastDrawOf = perObject((object: THREE.Object3D) => ({
 /** Rewritten by each draw of its object: readers compare its fields, never its identity. */
 type MutableItemFrame = { -readonly [Key in keyof CanvasItemFrame]: CanvasItemFrame[Key] };
 
-/** The item frame the hooks of one draw share, with one canvas lookup: three counts a render a draw. */
+/**
+ * The item frame the hooks of one draw share, with one canvas lookup: three counts a render a draw.
+ * @perFrame
+ */
 function itemFrameOf(frame: NodeFrame): CanvasItemFrame {
   const { frameId, renderId, object, camera } = frame;
   const last = lastDrawOf(object!);

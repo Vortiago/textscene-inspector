@@ -31,6 +31,7 @@ import {
   DrawnEnvironment,
   registerEnvironmentPart,
   ShownEnvironment,
+  setBackground,
   showBackground,
   useEnvironmentKey,
 } from './sceneEnvironment';
@@ -172,6 +173,7 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
       const textures = new LRUCache<THREE.Texture>(KEPT_BACKGROUND_FACTORS, (_factor, texture) =>
         texture.dispose()
       );
+      /** @perFrame */
       const textureAt = (factor: number) => {
         const key = String(factor);
         const cached = textures.get(key);
@@ -181,9 +183,10 @@ function useColorBackground(settings: EnvironmentSettings, hasSky: boolean, hasF
         return texture;
       };
       const intensityAt = (factor: number) => (hasFog ? backgroundEnergy * factor : 1);
-      const showAt = (factor: number) => showBackground(scene, textureAt(factor), intensityAt(factor));
+      /** @perFrame */
+      const showAt = (factor: number) => setBackground(scene, textureAt(factor), intensityAt(factor));
       const stopRegistering = registerEnvironmentPart(scene, environment, () => {
-        const restoreBackground = showAt(exposure);
+        const restoreBackground = showBackground(scene, textureAt(exposure), intensityAt(exposure));
         // An interior capture keeps the clear colour its stage drew (`captureStage.ts`).
         const stopFollowing = followSceneExposure(scene, (drawn) => {
           if (renderUnderWay()?.probeCapture?.isInterior) return;

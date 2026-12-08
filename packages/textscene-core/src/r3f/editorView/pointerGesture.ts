@@ -15,6 +15,7 @@ export interface TouchPoint {
  * Whether a pointer navigates by gesture rather than by button. A `pen` counts:
  * on the mouse path its drag is `button: 0`, which selects, and a tablet has no
  * middle button or Alt key. A pen orbits and taps as one finger and never pinches.
+ * @perFrame
  */
 export function isGesturePointer(pointerType: string): boolean {
   return pointerType === 'touch' || pointerType === 'pen';
@@ -31,6 +32,7 @@ const DEGENERATE_SPAN_PX = 1e-3;
  * two pan and pinch, and three or more do nothing. A tap falls out of one-finger
  * orbit, since selection tells a tap from a drag by distance. Freelook has no
  * touch binding: it needs a held button plus WASD.
+ * @perFrame
  */
 export function resolveTouchMode(pointerCount: number): 'orbit' | 'pan' | null {
   if (pointerCount === 1) return 'orbit';
@@ -38,21 +40,50 @@ export function resolveTouchMode(pointerCount: number): 'orbit' | 'pan' | null {
   return null;
 }
 
-/** The midpoint the fingers pan about. */
+/** The points `activeTouchPoints` last read. Written only by it, and valid until its next call. */
+const activePoints: TouchPoint[] = [];
+
+/** How many points `collectTouchPoint` has written into `activePoints` in the current read. */
+let collectedCount = 0;
+
+function collectTouchPoint(point: TouchPoint): void {
+  activePoints[collectedCount++] = point;
+}
+
+/**
+ * The fingers' points, in the order they landed. The array is scratch, so a caller reads it before
+ * it calls again.
+ * @perFrame
+ */
+export function activeTouchPoints(touchPoints: ReadonlyMap<number, TouchPoint>): readonly TouchPoint[] {
+  collectedCount = 0;
+  touchPoints.forEach(collectTouchPoint);
+  activePoints.length = collectedCount;
+  return activePoints;
+}
+
+/**
+ * The midpoint the fingers pan about.
+ * @perFrame
+ */
 export function touchCentroid(points: readonly TouchPoint[]): TouchPoint {
   if (points.length === 0) return { x: 0, y: 0 };
   let x = 0;
   let y = 0;
-  for (const point of points) {
-    x += point.x;
-    y += point.y;
+  for (let i = 0; i < points.length; i++) {
+    x += points[i]!.x;
+    y += points[i]!.y;
   }
   return { x: x / points.length, y: y / points.length };
 }
 
-/** How far apart the first two fingers are: the quantity a pinch changes. */
+/**
+ * How far apart the first two fingers are: the quantity a pinch changes.
+ * @perFrame
+ */
 export function touchSpan(points: readonly TouchPoint[]): number {
-  const [first, second] = points;
+  const first = points[0];
+  const second = points[1];
   if (!first || !second) return 0;
   return Math.hypot(first.x - second.x, first.y - second.y);
 }
@@ -61,6 +92,7 @@ export function touchSpan(points: readonly TouchPoint[]): number {
  * How much the fingers spread, as a ratio above 1 when they move apart, or 1 for
  * a degenerate span. Direction-free: a 2D CSS scale grows as the fingers spread
  * and a 3D orbit radius shrinks, so each call site shows its own inversion.
+ * @perFrame
  */
 export function pinchSpanRatio(previousSpan: number, span: number): number {
   if (previousSpan <= DEGENERATE_SPAN_PX || span <= DEGENERATE_SPAN_PX) return 1;

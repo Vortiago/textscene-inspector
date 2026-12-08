@@ -130,7 +130,10 @@ export interface ShownSky extends SkyOnSurfaces {
 /** Written only by `SkyRadiance.show`, `SkyRadiance.hide` and `hideShownSky`: null between renders. */
 let rendered: ShownSky | null = null;
 
-/** The sky of the render under way, or null when it shows none. */
+/**
+ * The sky of the render under way, or null when it shows none.
+ * @perFrame
+ */
 export function renderedSky(): ShownSky | null {
   return rendered;
 }
@@ -179,6 +182,7 @@ export class SkyRadiance {
 /**
  * Leaves the renders that follow, of a scene without a sky, reading a black radiance in the sky's
  * own space, as Godot binds a black texture when the environment has no sky (`fog.cpp:980`).
+ * @perFrame
  */
 export function hideShownSky(): void {
   rendered = null;
@@ -186,7 +190,10 @@ export function hideShownSky(): void {
   skyRotation.set(IDENTITY_BASIS);
 }
 
-/** The layer array `renderer` reads now, which changes with each sky shown. */
+/**
+ * The layer array `renderer` reads now, which changes with each sky shown.
+ * @perFrame
+ */
 export function shownLayers(renderer: THREE.WebGLRenderer): WebGLTexture | undefined {
   return handleOf(renderer, skyLayersSlot).__webglTexture;
 }

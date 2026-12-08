@@ -50,70 +50,129 @@ export function useTargetViews(target: THREE.WebGLRenderTarget, isTransparent: b
     const holdsBytes = holdsSrgbBytes(target.texture);
     const storageIsDecodingView = !holdsBytes || target.texture.type === THREE.HalfFloatType;
     const samplers = { count: 0 };
-    const plain = countingSamplers(
-      holdsBytes ? ownStorageView(target.texture) : plainCopy(gl, target),
+    const plain = new CountingView(
+      holdsBytes ? new OwnStorageView(target.texture) : plainCopy(gl, target),
       samplers
     );
-    const decoding = countingSamplers(
-      storageIsDecodingView ? ownStorageView(target.texture) : decodingCopy(gl, target),
+    const decoding = new CountingView(
+      storageIsDecodingView ? new OwnStorageView(target.texture) : decodingCopy(gl, target),
       samplers
     );
-    // Once each: an HDR target serves both views from one texture, which a pass draws once.
-    const textures = [...new Set([plain.texture, decoding.texture])];
-    return {
-      plain,
-      decoding,
-      textures,
-      isSampled: () => samplers.count > 0 || textures.some(hasHeldCopies),
-      // One save and restore of the renderer for the views and every copy a reader holds, and none
-      // for a pass with nothing to fill.
-      fill: () => {
-        const views = [plain, decoding];
-        textures.forEach(noteLiveTargetDrawn);
-        if (!views.some((view) => view.isFilled()) && !textures.some(hasLiveCopies)) return;
-        drawOffscreen(gl, () => {
-          views.forEach((view) => view.fill());
-          textures.forEach((texture) => refillLiveCopies(texture, gl));
-        });
-      },
-      dispose: () => {
-        plain.dispose();
-        decoding.dispose();
-      },
-    };
+    return new TargetViews(plain, decoding, samplers, gl);
   }, [gl, target]);
   useDisposeOnRelease(views);
   useEffect(() => publishLiveTargets(views.textures, gl, isTransparent), [views, gl, isTransparent]);
   return views;
 }
 
+/** Both views of one target. */
+class TargetViews implements PassTargetViews {
+  readonly textures: readonly THREE.Texture[];
+
+  constructor(
+    readonly plain: PassView,
+    readonly decoding: PassView,
+    private readonly samplers: { count: number },
+    private readonly gl: THREE.WebGLRenderer
+  ) {
+    // Once each: an HDR target serves both views from one texture, which a pass draws once.
+    this.textures = [...new Set([plain.texture, decoding.texture])];
+  }
+
+  // A field, not a method: the pass gate holds it apart from the views.
+  readonly isSampled = (): boolean => this.samplers.count > 0 || this.textures.some(hasHeldCopies);
+
+  /**
+   * One save and restore of the renderer for the views and every copy a reader holds, and none for
+   * a pass with nothing to fill.
+   * @perFrame
+   */
+  fill(): void {
+    for (let index = 0; index < this.textures.length; index++) noteLiveTargetDrawn(this.textures[index]!);
+    if (!this.plain.isFilled() && !this.decoding.isFilled() && !this.hasLiveCopies()) return;
+    drawOffscreen(this.gl, this.refill);
+  }
+
+  dispose(): void {
+    this.plain.dispose();
+    this.decoding.dispose();
+  }
+
+  /** @perFrame */
+  private hasLiveCopies(): boolean {
+    for (let index = 0; index < this.textures.length; index++) {
+      if (hasLiveCopies(this.textures[index]!)) return true;
+    }
+    return false;
+  }
+
+  /** @perFrame */
+  private readonly refill = (): void => {
+    this.plain.fill();
+    this.decoding.fill();
+    for (let index = 0; index < this.textures.length; index++)
+      refillLiveCopies(this.textures[index]!, this.gl);
+  };
+}
+
 /**
  * `view` that counts the consumers holding it into `samplers`. Godot marks a target used when a
  * consumer samples it (`texture_storage.cpp:728`), and a held view is that consumer.
  */
-function countingSamplers(view: PassView, samplers: { count: number }): PassView {
-  return {
-    texture: view.texture,
-    retain: () => {
-      samplers.count++;
-      const release = view.retain();
-      let isReleased = false;
-      return () => {
-        if (isReleased) return;
-        isReleased = true;
-        samplers.count--;
-        release();
-      };
-    },
-    isFilled: () => view.isFilled(),
-    fill: () => view.fill(),
-    dispose: () => view.dispose(),
-  };
+class CountingView implements PassView {
+  readonly texture: THREE.Texture;
+
+  constructor(
+    private readonly view: PassView,
+    private readonly samplers: { count: number }
+  ) {
+    this.texture = view.texture;
+  }
+
+  retain(): () => void {
+    this.samplers.count++;
+    const release = this.view.retain();
+    let isReleased = false;
+    return () => {
+      if (isReleased) return;
+      isReleased = true;
+      this.samplers.count--;
+      release();
+    };
+  }
+
+  isFilled(): boolean {
+    return this.view.isFilled();
+  }
+
+  /** @perFrame */
+  fill(): void {
+    this.view.fill();
+  }
+
+  dispose(): void {
+    this.view.dispose();
+  }
 }
 
+const releaseNothing = (): void => {};
+
 /** The view of a target whose storage is that view already, so it needs no copy. */
-function ownStorageView(texture: THREE.Texture): PassView {
-  return { texture, retain: () => () => {}, isFilled: () => false, fill: () => {}, dispose: () => {} };
+class OwnStorageView implements PassView {
+  constructor(readonly texture: THREE.Texture) {}
+
+  retain(): () => void {
+    return releaseNothing;
+  }
+
+  isFilled(): boolean {
+    return false;
+  }
+
+  /** @perFrame */
+  fill(): void {}
+
+  dispose(): void {}
 }
 
 /**
@@ -143,7 +202,10 @@ class ViewCopy implements PassView {
     return isHeld(this);
   }
 
-  /** Refreshes the copy while a consumer holds it. The caller draws offscreen. */
+  /**
+   * Refreshes the copy while a consumer holds it. The caller draws offscreen.
+   * @perFrame
+   */
   fill(): void {
     if (this.isFilled()) copyTexels(this.gl, this.source.texture, this.copy, WHOLE_TEXELS, this.transfer);
   }

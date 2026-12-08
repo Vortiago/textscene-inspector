@@ -27,7 +27,11 @@ interface AtlasState<Placement> {
 
 type OwnedAtlas<Placement> = THREE.DataTexture & { atlasState?: AtlasState<Placement> };
 
-/** @canonical The texture, holders and placements of a shared texture atlas */
+/**
+ * @canonical The texture, holders and placements of a shared texture atlas
+ * @perFrame
+ * @notPerFrame each atlas module creates its atlas once, at load
+ */
 export function createTextureAtlas<Placement>(
   format: AtlasFormat<Placement>,
   slot: { atlasTexture?: THREE.DataTexture }
@@ -44,6 +48,7 @@ export function createTextureAtlas<Placement>(
   const { holders, placements } = state;
   holders.markChanged();
 
+  /** @perFrame */
   function update(maxTextureSize: number): void {
     if (
       maxTextureSize !== state.previousLimit &&
@@ -52,7 +57,14 @@ export function createTextureAtlas<Placement>(
       holders.markChanged();
     }
     const changed = holders.takeChanged();
-    if (!changed) return;
+    if (changed) repack(changed, maxTextureSize);
+  }
+
+  /**
+   * Packs the textures `changed` and holds the atlas levels they make.
+   * @notPerFrame an atlas repacks only when a holder changed
+   */
+  function repack(changed: readonly THREE.Texture[], maxTextureSize: number): void {
     const readable = readableTextures(changed);
     const images = readable.map(({ texture, image }) =>
       holders.isPanorama(texture) ? panoramaToDualParaboloid(image) : image

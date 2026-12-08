@@ -423,6 +423,7 @@ const programOf = perObject((record: TriplanarRecord) => {
 /**
  * What a material whose `userData` records a triplanar mapping compiles with, colour and depth
  * programs alike. Undefined for one that records none.
+ * @perFrame
  */
 export function triplanarInjection(state: { userData?: unknown }): ProgramInjection | undefined {
   const userData = state.userData as Record<string, unknown> | undefined;

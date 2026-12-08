@@ -301,7 +301,7 @@ describe('the uniform blocks a UniformBlockNode binds', () => {
     Object.assign(handler.nodeFrame, { material });
     const order: string[] = [];
     const block = new UniformBlockNode(1);
-    block.bind = () => void order.push('bind');
+    block.bindToProgram = () => void order.push('bind');
     block.beforeDraw = () => void order.push('block update');
     const writer = {
       getUpdateType: () => 'object',

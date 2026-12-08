@@ -12,7 +12,10 @@ const UPLOAD_CALLS = [
 
 type UploadCall = (typeof UPLOAD_CALLS)[number];
 
-/** Calls `onUpload` at each texture upload on `gl`, until the returned stop puts the own calls back. */
+/**
+ * Calls `onUpload` at each texture upload on `gl`, until the returned stop puts the own calls back.
+ * @notPerFrame the upload calls are wrapped once when timings start
+ */
 export function countTextureUploads(gl: WebGL2RenderingContext, onUpload: () => void): () => void {
   const own = new Map<UploadCall, (...args: unknown[]) => unknown>();
   for (const call of UPLOAD_CALLS) {

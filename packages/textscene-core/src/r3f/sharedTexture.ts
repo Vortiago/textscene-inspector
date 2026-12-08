@@ -47,11 +47,15 @@ export interface TextureHandle {
   __webglTexture?: WebGLTexture;
 }
 
+/** @perFrame */
 export function handleOf(renderer: THREE.WebGLRenderer, texture: THREE.Texture): TextureHandle {
   return renderer.properties.get(texture) as TextureHandle;
 }
 
-/** Points `slot` at `texture`'s GL handle on `renderer`. */
+/**
+ * Points `slot` at `texture`'s GL handle on `renderer`.
+ * @perFrame
+ */
 export function showInSlot(renderer: THREE.WebGLRenderer, slot: THREE.Texture, texture: THREE.Texture): void {
   handleOf(renderer, slot).__webglTexture = handleOf(renderer, texture).__webglTexture;
 }
@@ -75,6 +79,7 @@ const releasedTextures = new Set<Pick<THREE.Texture, 'dispose'>>();
  * `texture`, which each canvas that unmounts frees from every renderer, or a cache that frees its own.
  *
  * @canonical A texture every material samples as one object
+ * @perFrame
  */
 export function releasedOnUnmount<T extends Pick<THREE.Texture, 'dispose'>>(texture: T): T {
   releasedTextures.add(texture);

@@ -31,6 +31,8 @@ import { CanvasLightPass } from '../lighting2d/CanvasLightPass';
 import { createViewportLightPassHost } from './viewportLightPassHost';
 import type { LightPassHost } from '../lighting2d/lightPassHost';
 import { viewportTransfer } from '../texelCopy';
+import type { createCanvasFrame } from '../world2D/canvasFrame';
+import type { EnvironmentSettings } from '../../resources/environment/types';
 import type { Rgba } from '../../godot/math/math';
 import {
   applyOrthoFrame,
@@ -66,7 +68,7 @@ import { useProjectClearColor } from '../useProjectClearColor.js';
 import type { ViewportDescription } from './viewportDescription';
 import { drawWorld, type WorldRender } from './worldRender';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
-import { hideEditorHelpers } from '../editorHelpers';
+import { hideEditorHelpers, showObjects } from '../editorHelpers';
 import { viewAnchorMatrix } from '../viewportLayerAnchor';
 import { drawCanvasKeys } from '../canvasKeyWindow';
 import { BackgroundMode } from '../../godot/scene/environment';
@@ -218,6 +220,17 @@ export function OffscreenViewportPass({
   // bytes return to the SRGB8_ALPHA8 storage decoded, which the hardware encodes back to the same
   // bytes. A linear frame returns to the half-float storage as it is.
   const canvasFrameTransfer = canvasSpace.isLinear ? 'none' : 'decode';
+  const canvasFramePass = useMemo(
+    (): CanvasFramePass => ({
+      frame,
+      gl,
+      scene: canvasScene!,
+      camera: orthoCamera,
+      colour: 'none',
+      isTransparent: false,
+    }),
+    [frame, gl, canvasScene, orthoCamera]
+  );
   // `inWindow` null draws every layer, which no BG_CANVAS split asks for.
   const renderCanvas = useCallback(
     (into: THREE.WebGLRenderTarget, inWindow: ((key: number) => boolean) | null) =>
@@ -225,14 +238,27 @@ export function OffscreenViewportPass({
         target: into,
         clearColor,
         transparentBg,
+        /** @perFrame */
         draw: () => {
-          const drawCanvas = () =>
-            frame.render(gl, canvasScene!, orthoCamera, viewportTransfer(canvasFrameTransfer, transparentBg));
-          if (inWindow) drawCanvasKeys(canvasScene!, inWindow, drawCanvas);
-          else drawCanvas();
+          canvasFramePass.colour = canvasFrameTransfer;
+          canvasFramePass.isTransparent = transparentBg;
+          if (inWindow) drawCanvasKeys(canvasScene!, inWindow, renderCanvasFrame, canvasFramePass);
+          else renderCanvasFrame(canvasFramePass);
         },
       }),
-    [gl, clearColor, transparentBg, frame, canvasScene, orthoCamera, canvasFrameTransfer]
+    [gl, clearColor, transparentBg, canvasScene, canvasFrameTransfer, canvasFramePass]
+  );
+  const worldPass = useMemo(
+    (): WorldPass => ({
+      gl,
+      scene: passScene,
+      camera: orthoCamera,
+      environment: null,
+      exposure: null,
+      backdrop: null,
+      countsView: path === ROOT_VIEWPORT_PATH,
+    }),
+    [gl, passScene, orthoCamera, path]
   );
 
   // Godot draws a viewport's canvas through its canvas transform, the identity until a Camera2D in
@@ -286,30 +312,26 @@ export function OffscreenViewportPass({
         transparentBg,
         keepsColor,
         // No camera is not an error: Godot renders the clear colour and nothing else.
+        /** @perFrame */
         draw: () => {
           // A 3D pass clears its target itself where no render will, as `CanvasFrame.render`
           // explains. A 2D pass copies over it.
           const rendersClear = camera !== null && gl.autoClear;
           if (kind === '3d' && !rendersClear) gl.clear(!keepsColor, true, true);
           if (!camera) return;
-          const showChrome = viewport.drawsEditorChrome ? null : hideEditorHelpers(passScene);
+          const hiddenChrome = viewport.drawsEditorChrome ? null : hideEditorHelpers(passScene);
           try {
             if (kind === '2d') {
               frame.draw(gl, passScene, camera, clear.clears, viewportTransfer('none', transparentBg));
               return;
             }
-            // The root viewport's world draw is the one Godot's monitor counts.
-            const render = () =>
-              path === ROOT_VIEWPORT_PATH
-                ? countViewDraw(gl, passScene, () => gl.render(passScene, camera))
-                : gl.render(passScene, camera);
-            drawWorld(worldRender, () =>
-              drawWith(passScene, toneMap!.environment, exposure, () =>
-                backdrop ? drawOverBackground(passScene, backdrop.texture, render) : render()
-              )
-            );
+            worldPass.camera = camera;
+            worldPass.environment = toneMap!.environment;
+            worldPass.exposure = exposure;
+            worldPass.backdrop = backdrop ? backdrop.texture : null;
+            drawWorld(worldRender, drawWithEnvironment, worldPass);
           } finally {
-            showChrome?.();
+            if (hiddenChrome) showObjects(hiddenChrome);
           }
         },
       });
@@ -337,7 +359,7 @@ export function OffscreenViewportPass({
     canvasLayers,
     renderState,
     clearMode,
-    path,
+    worldPass,
   ]);
 
   // The camera is framed before the canvas runs its steps: the light pass reads it.
@@ -437,6 +459,56 @@ export function OffscreenViewportPass({
       {portal}
     </>
   );
+}
+
+/** What one frame draws of a pass's canvas. Written only by the pass's canvas draw, and read inside it. */
+interface CanvasFramePass {
+  frame: ReturnType<typeof createCanvasFrame>;
+  gl: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  colour: 'none' | 'decode';
+  isTransparent: boolean;
+}
+
+/** @perFrame */
+function renderCanvasFrame({ frame, gl, scene, camera, colour, isTransparent }: CanvasFramePass): void {
+  frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent));
+}
+
+/** What one frame draws of a pass's world. Written only by the pass's draw, and read inside it. */
+interface WorldPass {
+  gl: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  camera: THREE.Camera;
+  environment: EnvironmentSettings | null;
+  exposure: number | null;
+  /** The canvas layers behind the world, which show as its background, or null for none. */
+  backdrop: THREE.Texture | null;
+  /** The root viewport's world draw is the one Godot's monitor counts. */
+  countsView: boolean;
+}
+
+/** @perFrame */
+function drawWithEnvironment(pass: WorldPass): void {
+  drawWith(pass.scene, pass.environment, pass.exposure, drawOverBackdrop, pass);
+}
+
+/** @perFrame */
+function drawOverBackdrop(pass: WorldPass): void {
+  if (pass.backdrop) drawOverBackground(pass.scene, pass.backdrop, drawCountedView, pass);
+  else drawCountedView(pass);
+}
+
+/** @perFrame */
+function drawCountedView(pass: WorldPass): void {
+  if (pass.countsView) countViewDraw(pass.gl, pass.scene, drawScene, pass);
+  else drawScene(pass);
+}
+
+/** @perFrame */
+function drawScene({ gl, scene, camera }: WorldPass): void {
+  gl.render(scene, camera);
 }
 
 /** A canvas lit by its viewport's light pass, or unlit with no `host`: its `steps` run either way. */

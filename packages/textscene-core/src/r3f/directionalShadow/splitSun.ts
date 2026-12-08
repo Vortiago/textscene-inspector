@@ -39,6 +39,7 @@ export class SplitSunLight extends THREE.Light {
 /**
  * Whether three gives `light` a sun shadow with this repository's slots. Every sun shadow array a
  * lookup reads is indexed in three's order of these lights.
+ * @perFrame
  */
 export function isSplitSun(light: THREE.Light): light is SplitSunLight {
   return light instanceof SplitSunLight;
@@ -51,7 +52,10 @@ export function isSplitSun(light: THREE.Light): light is SplitSunLight {
 // eslint-disable-next-line no-restricted-syntax -- attachSplitSun writes an entry and releaseSplitSun deletes it
 const splitSuns = new WeakMap<THREE.DirectionalLight, SplitSunLight>();
 
-/** Nothing for a light that has no split sun, or whose sun something else took off it. */
+/**
+ * Nothing for a light that has no split sun, or whose sun something else took off it.
+ * @perFrame
+ */
 export function splitSunOf(light: THREE.DirectionalLight): SplitSunLight | null {
   const sun = splitSuns.get(light);
   return sun?.parent === light ? sun : null;
@@ -60,12 +64,16 @@ export function splitSunOf(light: THREE.DirectionalLight): SplitSunLight | null 
 /**
  * The light whose declaration `light` reads: a split sun reads the light it shades for. Nothing for
  * a split sun off its light.
+ * @perFrame
  */
 export function declaredLightOf(light: THREE.Light): THREE.Object3D | null {
   return isSplitSun(light) ? light.parent : light;
 }
 
-/** The light's split sun, attached on the first call. The declared light stops shading then. */
+/**
+ * The light's split sun, attached on the first call. The declared light stops shading then.
+ * @perFrame
+ */
 export function attachSplitSun(light: THREE.DirectionalLight): SplitSunLight {
   const existing = splitSunOf(light);
   if (existing) return existing;
@@ -80,7 +88,10 @@ export function attachSplitSun(light: THREE.DirectionalLight): SplitSunLight {
   return sun;
 }
 
-/** Removes the light's split sun, if any, and lets the declared light shade again. */
+/**
+ * Removes the light's split sun, if any, and lets the declared light shade again.
+ * @perFrame
+ */
 export function releaseSplitSun(light: THREE.DirectionalLight): void {
   const sun = splitSunOf(light);
   if (!sun) return;
@@ -98,6 +109,7 @@ function releaseRemovedLight(event: { target: THREE.Object3D }): void {
 /**
  * Copies what the declared light shades with, and points the sun as three points the declared
  * light: from its target towards its position (r187 `WebGLLights.js:575-582`).
+ * @perFrame
  */
 export function followDeclaredLight(
   sun: SplitSunLight,

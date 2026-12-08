@@ -46,18 +46,30 @@ interface MountedPose {
 // eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
 export const declaredPoses = new WeakMap<Object3D, MountedPose>();
 
-/** Replay each independent player's owned channels in the order it last moved this object. */
+/** Written only by {@link noteBasisChannels}, which {@link applyDeclaredPose} runs and reads at once. */
+let hasBasisChannels = false;
+
+function noteBasisChannels(held: HeldChannels): void {
+  hasBasisChannels ||= !held.channels.positionOnly;
+}
+
+/** Replays one owner's channels onto the object it is called with as `this`. */
+function replayOwner(this: Object3D, held: HeldChannels): void {
+  held.channels.alignEuler(held.values, this);
+  held.channels.copy(held.values, this);
+}
+
+/**
+ * Replay each independent player's owned channels in the order it last moved this object.
+ * @perFrame
+ */
 export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: Transform3D) {
   if (pose.presented) return;
   const owners = pose.owners;
-  let basisKeyed = false;
-  if (owners) for (const held of owners.values()) basisKeyed ||= !held.channels.positionOnly;
-  pose.file(object, local, basisKeyed);
-  if (owners)
-    for (const { channels, values } of owners.values()) {
-      channels.alignEuler(values, object);
-      channels.copy(values, object);
-    }
+  hasBasisChannels = false;
+  owners?.forEach(noteBasisChannels);
+  pose.file(object, local, hasBasisChannels);
+  owners?.forEach(replayOwner, object);
 }
 
 /** A new relay write takes precedence. A release restores the other players' contributions. */
@@ -97,7 +109,10 @@ type Actions = ReadonlyMap<string, AnimationAction>;
 // eslint-disable-next-line no-restricted-syntax -- release reads only handles published when a mixer first writes
 const sampledMixers = new WeakMap<Actions, (wrote?: boolean) => void>();
 
-/** A stop can end a contributor on a held playhead without another mixer update. */
+/**
+ * A stop can end a contributor on a held playhead without another mixer update.
+ * @perFrame
+ */
 export function releaseStoppedChannels(actions: Actions) {
   sampledMixers.get(actions)?.(false);
 }

@@ -32,6 +32,7 @@ export function opaquePrepassUserData(prepass: OpaquePrepass): Record<string, Op
   return { [OPAQUE_PREPASS_KEY]: prepass };
 }
 
+/** @perFrame */
 export function opaquePrepassOf(material: THREE.Material): OpaquePrepass {
   return recordedOn(material, OPAQUE_PREPASS_KEY, NO_OPAQUE_PREPASS);
 }

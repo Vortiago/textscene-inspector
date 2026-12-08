@@ -99,13 +99,17 @@ function skip(geometry: THREE.BufferGeometry): void {
 /**
  * Aims this draw's billboard, which its program builds, at the cameras of this render: Godot's
  * shadow pass keeps the main camera as `MAIN_CAM_INV_VIEW_MATRIX` (`material.cpp:1263-1264`).
+ * @perFrame
  */
 function aimBillboard(material: THREE.Material, mainCamera: THREE.Camera, passCamera: THREE.Camera): void {
   if (billboardOf(material).mode === BillboardMode.BILLBOARD_DISABLED) return;
   aimBillboards(mainCamera, passCamera);
 }
 
-/** Gives this draw of `material` the node's pose, which Godot's MODEL_MATRIX holds (`nodePose.ts`). */
+/**
+ * Gives this draw of `material` the node's pose, which Godot's MODEL_MATRIX holds (`nodePose.ts`).
+ * @perFrame
+ */
 function alignPose(object: THREE.Object3D, material: THREE.Material, instance: DrawnInstance): void {
   if (!instance.nodeMatrixWorld(nodeMatrix)) nodeMatrix.copy(object.matrixWorld);
   alignNodePose(material, nodeMatrix, object.matrixWorld);
@@ -114,6 +118,7 @@ function alignPose(object: THREE.Object3D, material: THREE.Material, instance: D
 /**
  * The alpha below which a shadow draw of `material` writes nothing, or 0 for none: its scissor, and
  * the shadow pass's opaque-prepass threshold.
+ * @perFrame
  */
 function shadowAlphaCut(material: THREE.Material): number {
   const prepassCut = opaquePrepassOf(material).cutsDepth ? SHADOW_PASS_OPAQUE_THRESHOLD : 0;
@@ -153,7 +158,10 @@ function lightState(renderer: THREE.WebGLRenderer, material: THREE.Material): { 
   return renderer.properties.get(material) as { light?: THREE.Light };
 }
 
-/** Whether a shadow draw of `material` cuts its alpha anywhere. */
+/**
+ * Whether a shadow draw of `material` cuts its alpha anywhere.
+ * @perFrame
+ */
 function cutsShadow(material: THREE.Material): boolean {
   return material.alphaHash || shadowAlphaCut(material) > 0;
 }
@@ -161,11 +169,13 @@ function cutsShadow(material: THREE.Material): boolean {
 /**
  * Whether three's depth material cannot draw `material`'s shadow: it cuts alpha, or its draw adds
  * to the depth program, as a points size, a billboard or a particle colour does.
+ * @perFrame
  */
 function needsOwnDepth(material: THREE.Material): boolean {
   return cutsShadow(material) || addsDepthInjections(material.userData);
 }
 
+/** @perFrame */
 function closeDraw(): void {
   restoreInstanceLayers();
   if (skipped) {
@@ -188,6 +198,7 @@ export const skipColourDraw: CastRule['colourDraw'] = (_object, geometry) => {
  * The hooks for one `cast_shadow` rule of one instance. A culled instance draws no colour and
  * casts into no directional shadow (`renderer_scene_cull.cpp:2852,3140`). It still casts into an
  * omni or spot shadow, whose cull reads no range (`:2415`).
+ * @notPerFrame an instance builds its hooks once
  */
 export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): SurfaceDrawHooks {
   return {
@@ -201,6 +212,7 @@ export function surfaceDrawHooks(rule: CastRule, instance: DrawnInstance): Surfa
       showInstanceLayers(renderer, this);
     },
     onAfterRender: closeDraw,
+    /** @perFrame */
     onBeforeShadow(renderer, object, camera, shadowCamera, geometry, depthMaterial, group) {
       const material = drawnMaterial(object, group);
       if (!material) return;

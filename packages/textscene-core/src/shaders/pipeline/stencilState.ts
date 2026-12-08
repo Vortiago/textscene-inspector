@@ -64,5 +64,8 @@ export function applyGodotStencil(material: THREE.Material, test: StencilTest): 
   material.addEventListener('dispose', leave);
 }
 
-/** A stencil attachment costs a 3D world about 13 % of its frame on software GL, so it waits for a user. */
+/**
+ * A stencil attachment costs a 3D world about 13 % of its frame on software GL, so it waits for a user.
+ * @perFrame
+ */
 export const isAnyStencilMaterialLive = (): boolean => liveStencilMaterials.size > 0;

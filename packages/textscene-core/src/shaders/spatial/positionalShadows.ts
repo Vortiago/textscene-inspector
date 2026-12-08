@@ -60,7 +60,10 @@ export function readPositionalShadowAtlas(textures: Map<string, TextureNode>, re
   textures.set(SHADOW_ATLAS, shadowAtlasNode(read));
 }
 
-/** Binds the atlas to the template's reads. With none, a compare reads one texel. */
+/**
+ * Binds the atlas to the template's reads. With none, a compare reads one texel.
+ * @perFrame
+ */
 export function bindPositionalShadowAtlas(
   textures: ReadonlyMap<string, TextureNode>,
   atlas: PositionalShadowAtlasTextures | undefined

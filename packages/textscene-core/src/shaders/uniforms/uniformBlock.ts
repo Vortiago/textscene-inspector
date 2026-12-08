@@ -64,6 +64,7 @@ export type BlockWordsOf = (frame: NodeFrame) => BlockWords | null;
 
 /** Owns its buffers: three uploads a block each draw (r187 WebGLUniformsGroups.js:235). */
 export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
+  // eslint-disable-next-line no-restricted-syntax -- each draw binds the block of its own object
   override updateType = NodeUpdateType.OBJECT;
   /** Written only by the nodes handler (`nodesHandler.ts`): the node's block names in each program built. */
   readonly namesIn = new WeakMap<WebGLProgram, readonly string[]>();
@@ -135,7 +136,12 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
   }
 
   /** Binds this draw's words to the program's blocks, uploading them when they changed. */
-  bind(gl: WebGL2RenderingContext, context: ContextBlocks, program: WebGLProgram, frame: NodeFrame): void {
+  bindToProgram(
+    gl: WebGL2RenderingContext,
+    context: ContextBlocks,
+    program: WebGLProgram,
+    frame: NodeFrame
+  ): void {
     // Each renderer has a frame of its own, whose `renderId` counts its draws apart from the others.
     if (frame === this.boundFrame && frame.renderId === this.boundRenderId && program === this.boundProgram)
       return;
@@ -180,7 +186,10 @@ function bindingPointsOf(
   return names.map((name) => pointOf(gl, context, program, name));
 }
 
-/** Binds the blocks a draw reads, once every node of the draw has updated and written its values. */
+/**
+ * Binds the blocks a draw reads, once every node of the draw has updated and written its values.
+ * @perFrame
+ */
 export function bindBlocks(
   renderer: THREE.WebGLRenderer,
   frame: NodeFrame,
@@ -190,7 +199,8 @@ export function bindBlocks(
   if (!program) return;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const context = contextBlocksOf(gl);
-  for (let index = 0; index < blocks.length; index++) blocks[index]!.bind(gl, context, program, frame);
+  for (let index = 0; index < blocks.length; index++)
+    blocks[index]!.bindToProgram(gl, context, program, frame);
 }
 
 const rowTypeName = (slots: number) => `BlockRow${slots}`;
@@ -255,7 +265,10 @@ class SlotRead extends Node {
   }
 }
 
-/** The program three draws `material` with, or nothing before its first build. */
+/**
+ * The program three draws `material` with, or nothing before its first build.
+ * @perFrame
+ */
 function currentProgram(renderer: THREE.WebGLRenderer, material: THREE.Material | null): WebGLProgram | null {
   if (!material || !renderer.properties.has(material)) return null;
   const properties = renderer.properties.get(material) as { currentProgram?: { program: WebGLProgram } };
@@ -284,6 +297,7 @@ const contextBlocksOf = perObject(
     buffers: new WeakMap(),
     bound: [],
   }),
+  /** @perFrame */
   { stamp: (gl) => restoresOf(gl).count }
 );
 
@@ -297,13 +311,12 @@ interface HeldBuffer {
   readonly materials: Set<THREE.Material>;
 }
 
-/** The buffer of `words` on `gl`, its filled words uploaded again when their version moved. */
+/**
+ * The buffer of `words` on `gl`, its filled words uploaded again when their version moved.
+ * @perFrame
+ */
 function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): HeldBuffer {
-  let held = blocks.buffers.get(words);
-  if (!held) {
-    held = { buffer: allocated(gl, words.words.byteLength), version: Number.NaN, materials: new Set() };
-    blocks.buffers.set(words, held);
-  }
+  const held = blocks.buffers.get(words) ?? holdBuffer(gl, blocks, words);
   if (held.version === words.version) return held;
   // A length of 0 would upload the whole array (WebGL 2 `bufferSubData`), and no draw reads an empty fill.
   if (words.filledWords > 0) {
@@ -315,7 +328,21 @@ function uploaded(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: Bloc
   return held;
 }
 
-/** Deletes the buffer when the last material that binds it is disposed: one block may serve many. */
+/** @notPerFrame a block allocates its buffer once on each context */
+function holdBuffer(gl: WebGL2RenderingContext, blocks: ContextBlocks, words: BlockWords): HeldBuffer {
+  const held: HeldBuffer = {
+    buffer: allocated(gl, words.words.byteLength),
+    version: Number.NaN,
+    materials: new Set(),
+  };
+  blocks.buffers.set(words, held);
+  return held;
+}
+
+/**
+ * Deletes the buffer when the last material that binds it is disposed: one block may serve many.
+ * @perFrame
+ */
 function keepWhileBound(
   gl: WebGL2RenderingContext,
   blocks: ContextBlocks,
@@ -328,7 +355,10 @@ function keepWhileBound(
   releaseOnDispose(gl, blocks, words, held, material);
 }
 
-// Apart from `keepWhileBound`: a closure over its parameters builds their context on each bind, kept or not.
+/**
+ * Apart from `keepWhileBound`: a closure over its parameters builds their context on each bind, kept or not.
+ * @notPerFrame a material registers its release once
+ */
 function releaseOnDispose(
   gl: WebGL2RenderingContext,
   blocks: ContextBlocks,

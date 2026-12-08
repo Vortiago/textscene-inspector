@@ -32,6 +32,7 @@ export interface Camera3DCanvas {
   invalidate(): void;
 }
 
+/** @notPerFrame the backing builds once for each mounted stage */
 export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
   const { handle } = canvas;
   return {
@@ -144,11 +145,16 @@ function focus(canvas: Camera3DCanvas, node: SceneValue | null): void {
   frameSceneBounds(target, canvas.handle.camera, canvas.handle);
 }
 
+/** @perFrame */
 function transformOf(camera: THREE.Camera): SceneValue {
   camera.updateMatrixWorld();
   const transform = matrixToTransform3D(camera.matrixWorld);
   const { x, y, z } = transform.origin;
-  return variantOf({ type: T.TRANSFORM3D, value: [...basisOfTransform3D(transform), x, y, z] });
+  const basis = basisOfTransform3D(transform);
+  const value: number[] = [];
+  for (let i = 0; i < 9; i++) value.push(basis[i]!);
+  value.push(x, y, z);
+  return variantOf({ type: T.TRANSFORM3D, value });
 }
 
 /** Keeps the orbit distance: the cursor orbits a point ahead of the camera (node_3d_editor_plugin.h:412). */
