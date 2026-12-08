@@ -71,4 +71,16 @@ describe('AtlasHolders', () => {
   it('ignores a texture it never held (edge case)', () => {
     expect(new AtlasHolders().release(new THREE.Texture())).toBe(false);
   });
+
+  it('holds a texture as a panorama while any panorama holder holds it', () => {
+    const holders = new AtlasHolders();
+    const texture = new THREE.Texture();
+    holders.hold(texture);
+    holders.holdPanorama(texture);
+    const asPanorama = holders.isPanorama(texture);
+
+    holders.releasePanorama(texture);
+
+    expect([asPanorama, holders.isPanorama(texture)]).toEqual([true, false]);
+  });
 });

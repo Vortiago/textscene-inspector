@@ -21,6 +21,7 @@ export const BUDGET_SCENES = [
   { name: 'compatibility-sky', file: 'compatibility-lit/unit-compatibility-lit-sky.tscn' },
   { name: 'glow', file: 'unit-glow-strength.tscn' },
   { name: 'reflection-probe', file: 'unit-reflection-probe.tscn' },
+  { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
   { name: 'pointlight2d-translated', file: 'unit-pointlight2d-blend.tscn', canvasItem: 'translated' },
   { name: 'modulate-200-sprites', file: 'perf-modulate-200-sprites.tscn' },

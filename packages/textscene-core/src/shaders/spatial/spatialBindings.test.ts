@@ -113,6 +113,7 @@ describe('writeSpatialBindings', () => {
 describe('the shader quality bits', () => {
   const DECAL_USE_MIPMAPS = 1 << 4;
   const USE_LIGHTMAP_BICUBIC_FILTER = 1 << 7;
+  const PROJECTOR_USE_MIPMAPS = 1 << 5;
 
   it("sets the decal mipmaps and the lightmap bicubic filter at Godot's project defaults", () => {
     const packed = written().specialisation('pso_sc_packed_0') as number;
@@ -122,9 +123,15 @@ describe('the shader quality bits', () => {
   });
 
   it('clears both for a decal filter without mipmaps and no bicubic filter', () => {
-    const quality = { decalsUseMipmaps: false, usesLightmapBicubicFilter: false };
+    const quality = { decalsUseMipmaps: false, projectorsUseMipmaps: true, usesLightmapBicubicFilter: false };
     const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
     expect(packed & (DECAL_USE_MIPMAPS | USE_LIGHTMAP_BICUBIC_FILTER)).toBe(0);
+  });
+
+  it('clears the projector mipmaps for a light projector filter without mipmaps', () => {
+    const quality = { decalsUseMipmaps: true, projectorsUseMipmaps: false, usesLightmapBicubicFilter: true };
+    const packed = written({ quality }).specialisation('pso_sc_packed_0') as number;
+    expect(packed & PROJECTOR_USE_MIPMAPS).toBe(0);
   });
 });
 

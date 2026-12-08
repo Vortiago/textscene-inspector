@@ -24,8 +24,7 @@ import { useByValue } from './hooks/useByValue.js';
 import { sameData } from '../utils/sameData.js';
 import { useRootViewportDescription } from './viewportRender/useRootViewportDescription.js';
 import { writeAreaLightUniforms } from './areaLight/areaLightFalloff.js';
-import { updateAreaLightAtlas } from './areaLight/areaLightAtlas.js';
-import { areAtlasesUpdatedPerFrame } from './textureAtlas/updateTextureAtlases.js';
+import { areAtlasesUpdatedPerFrame, updateTextureAtlases } from './textureAtlas/updateTextureAtlases.js';
 import { writeLightSpecularUniforms } from './lightSpecular/lightSpecular.js';
 import { writeLightBakeModeUniforms } from './lightBakeMode/lightBakeMode.js';
 import { writeLightSizeUniforms } from './lightSize/lightSize.js';
@@ -43,13 +42,12 @@ import {
   publishSceneSuns,
   releaseSceneSuns,
 } from './surfaceLight/surfaceLight.js';
+import {
+  publishScenePositionalLights,
+  releaseScenePositionalLights,
+} from './surfaceLight/positionalSurfaceLights.js';
 
-/**
- * One render's light pass, the directional fit first. It changes no omni, spot or area light, so
- * those read the first walk, and it swaps each declared directional light for a sun, so the writers
- * after it read a second walk. The area atlas is current before the area lights write their rects:
- * the frame loop rebuilt it, or this pass does.
- */
+/** One render's light pass: the sun swap in the directional fit makes the writers after it walk again. */
 function prepareSceneLights(
   scene: THREE.Scene,
   camera: THREE.Camera,
@@ -60,12 +58,14 @@ function prepareSceneLights(
   const lights = sceneLights(scene);
   fitSceneDirectionalShadows(scene, camera, lights);
   fitScenePositionalShadows(lights, camera, positionalAtlas, tickMsec);
-  if (!areAtlasesUpdatedPerFrame()) updateAreaLightAtlas(maxTextureSize);
+  // The atlases hold the area and projector rects that the writers below read.
+  if (!areAtlasesUpdatedPerFrame()) updateTextureAtlases(maxTextureSize);
   writeAreaLightUniforms(lights, camera);
   const shadedLights = sceneLights(scene);
   const drawsSoftShadows = drawsDirectionalSoftShadows(shadedLights, camera);
   setSunSoftShadowAngles(shadedLights, drawsSoftShadows);
   publishSceneSuns(scene, shadedLights);
+  publishScenePositionalLights(scene, shadedLights);
   const slotted = slottedLights(shadedLights, camera);
   writeLightSpecularUniforms(slotted);
   writeLightBakeModeUniforms(slotted);
@@ -100,6 +100,7 @@ export function useSceneShadowFit(scene: THREE.Scene | null, atlas: PositionalSh
       endSunRender(scene);
       releaseSceneLights(scene);
       releaseSceneSuns(scene);
+      releaseScenePositionalLights(scene);
       releaseSoftShadowSearch(scene);
       ownAtlas.dispose();
     };

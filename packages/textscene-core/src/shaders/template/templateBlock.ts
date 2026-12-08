@@ -61,7 +61,8 @@ export class TemplateBlock {
   /** The words of the members' current values, at a new version when one changed. */
   words(): BlockWords {
     let isChanged = false;
-    for (const leaf of this.leaves) isChanged = leaf(this.packed) || isChanged;
+    for (let index = 0; index < this.leaves.length; index++)
+      isChanged = this.leaves[index]!(this.packed) || isChanged;
     if (isChanged) this.packed.version += 1;
     return this.packed;
   }

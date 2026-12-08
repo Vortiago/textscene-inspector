@@ -34,6 +34,11 @@ export const surfaceLightUserData = declaration.userData;
 /** A light that declares none, such as a GLB light, holds Godot's defaults of a DirectionalLight3D. */
 const UNDECLARED: SurfaceLightDeclaration = { cullMask: LIGHT_3D_DEFAULTS.cullMask, lightsSurfaces: true };
 
+/** The render layers `light` lights, every layer for a light that declares none. */
+export function surfaceLightCullMask(light: THREE.Light): number {
+  return (declaration.read(light) ?? UNDECLARED).cullMask;
+}
+
 /** The three intensity holds the render's exposure, as Godot's energy does (`light_storage.cpp:656-658`). */
 function directionalLightOf(light: THREE.DirectionalLight, cullMask: number): DirectionalLight {
   const shadow = shadowOf(light);

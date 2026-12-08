@@ -16,19 +16,20 @@ import type { PositionalLightProperties } from './types';
 /** The properties an omni or spot light's shadow declaration reads. */
 type PositionalShadowProperties = Pick<
   PositionalLightProperties,
-  'shadow_normal_bias' | 'shadow_blur' | 'light_size'
+  'shadow_normal_bias' | 'shadow_blur' | 'light_size' | 'shadow_bias' | 'shadow_transmittance_bias'
 >;
 
 export function positionalShadowDeclaration(
   properties: PositionalShadowProperties
 ): PositionalShadowDeclaration {
-  const softShadow = positionalSoftShadow(
-    properties.light_size ?? LIGHT_3D_DEFAULTS.size,
-    properties.shadow_blur ?? LIGHT_3D_DEFAULTS.shadowBlur
-  );
+  const blur = properties.shadow_blur ?? LIGHT_3D_DEFAULTS.shadowBlur;
+  const softShadow = positionalSoftShadow(properties.light_size ?? LIGHT_3D_DEFAULTS.size, blur);
   return {
     normalBias: properties.shadow_normal_bias ?? LIGHT_3D_DEFAULTS.shadowNormalBias,
     softShadowRadius: softShadowRadius(softShadow),
+    ...(properties.shadow_bias !== undefined && { bias: properties.shadow_bias }),
+    blur,
+    transmittanceBias: properties.shadow_transmittance_bias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
   };
 }
 
@@ -37,10 +38,20 @@ export function usePositionalShadowUserData({
   shadow_normal_bias,
   shadow_blur,
   light_size,
+  shadow_bias,
+  shadow_transmittance_bias,
 }: PositionalShadowProperties): Record<string, unknown> {
   return useMemo(
     () =>
-      positionalShadowUserData(positionalShadowDeclaration({ shadow_normal_bias, shadow_blur, light_size })),
-    [shadow_normal_bias, shadow_blur, light_size]
+      positionalShadowUserData(
+        positionalShadowDeclaration({
+          shadow_normal_bias,
+          shadow_blur,
+          light_size,
+          shadow_bias,
+          shadow_transmittance_bias,
+        })
+      ),
+    [shadow_normal_bias, shadow_blur, light_size, shadow_bias, shadow_transmittance_bias]
   );
 }

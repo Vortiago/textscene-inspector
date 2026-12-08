@@ -199,6 +199,11 @@ describe('Base Light Parser', () => {
   });
 
   describe('parsePositionalLightProperties', () => {
+    it('keeps the light_projector reference as written', () => {
+      const projector = 'ExtResource("2_cookie")';
+      expect(parsePositionalLightProperties({ light_projector: projector }).light_projector).toBe(projector);
+    });
+
     it('parses light_size, which an omni or spot light’s soft shadow reads', () => {
       expect(parsePositionalLightProperties({ light_size: '0.25' }).light_size).toBe(0.25);
     });

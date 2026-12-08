@@ -257,8 +257,8 @@ function setParams(
   params.worldOfs.set(world.tx, world.ty);
   params.modulation.set(r, g, b, a);
   params.flags = lights.flags;
-  const [first, second, third, fourth] = lights.lights;
-  params.lights.set(first, second, third, fourth);
+  const ordinals = lights.lights;
+  params.lights.set(ordinals[0]!, ordinals[1]!, ordinals[2]!, ordinals[3]!);
   params.instanceUniforms = instanceUniforms;
   // `tex_info->flags | flags` (`renderer_canvas_render_rd.h:557`).
   params.batchFlags = (textureFlags & ~INSTANCING_BITS) | (instances ? instancingFlags(instances) : 0);

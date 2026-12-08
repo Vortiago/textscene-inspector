@@ -56,3 +56,17 @@ function lightmappedProgram() {
   });
   return generatedMaterialProgram(spatial.material);
 }
+
+describe('the lit colour pass of a draw paired with a projector and a soft shadow', () => {
+  const spatial = transpileSpatial('shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }\n');
+  specialiseSpatial(spatial, {
+    drawsDirectionalSoftShadows: false,
+    directionalLights: [],
+    pairedLights: { hasSoftShadows: true, hasProjector: true },
+  });
+  const program = generatedMaterialProgram(spatial.material);
+
+  it('leaves a material 3 of the 16 fragment units', () => {
+    expect(MIN_SAMPLERS - samplersOf(program.fragment)).toBe(3);
+  });
+});

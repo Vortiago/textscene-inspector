@@ -10,6 +10,22 @@ const sun = (properties = {}, rotation = SUN_ROTATION) => ({
   properties,
 });
 
+/** An OmniLight3D at `position` with the Godot properties `properties`. */
+const omni = (properties = {}, position = [-0.9, 0.8, 0.9]) => ({
+  type: 'OmniLight3D',
+  position,
+  rotation: [0, 0, 0],
+  properties,
+});
+
+/** A SpotLight3D at `position`, turned by `rotation`, with the Godot properties `properties`. */
+const spot = (properties = {}, position = [0.6, 1.4, 1.0], rotation = [-50, 30, 0]) => ({
+  type: 'SpotLight3D',
+  position,
+  rotation,
+  properties,
+});
+
 /** A lit shader with `modes` whose `fragment()` writes `fragment`, and `vertex()` and `light()` if given. */
 const litShader = ({ modes = [], vertex, fragment, light }) => `shader_type spatial;
 ${modes.length > 0 ? `render_mode ${modes.join(', ')};\n` : ''}${vertex ? `void vertex() {\n\t${vertex}\n}\n` : ''}
@@ -278,6 +294,39 @@ const VERTEX_LIGHTING_SCENES = [
   vertexLit('-light-function', { light: 'DIFFUSE_LIGHT += vec3(1.0, 0.0, 0.0);' }),
 ];
 
+/** The omni and spot lights' values: each lane of their rows in the light buffer, through the cluster. */
+const POSITIONAL_SCENES = [
+  litScene('spatial-lit-omni', { lights: [omni()] }),
+  litScene('spatial-lit-omni-range-short', { lights: [omni({ omni_range: 1.4 })] }),
+  litScene('spatial-lit-omni-attenuation-zero', { lights: [omni({ omni_attenuation: 0 })] }),
+  litScene('spatial-lit-omni-attenuation-large', {
+    lights: [omni({ omni_attenuation: 3, light_energy: 4 })],
+  }),
+  litScene('spatial-lit-omni-energy-large', { lights: [omni({ light_energy: 12 })] }),
+  litScene('spatial-lit-omni-negative', {
+    lights: [sun(), omni({ light_negative: true, light_energy: 0.8 })],
+  }),
+  litScene('spatial-lit-omni-size', { lights: [omni({ light_size: 0.5, light_color: [1, 0.6, 0.3] })] }),
+  litScene('spatial-lit-omni-culled', { lights: [sun(), omni({ light_cull_mask: 2 })] }),
+  litScene('spatial-lit-spot', { lights: [spot()] }),
+  litScene('spatial-lit-spot-narrow', { lights: [spot({ spot_angle: 12, light_energy: 3 })] }),
+  litScene('spatial-lit-spot-wide', { lights: [spot({ spot_angle: 80 })] }),
+  litScene('spatial-lit-spot-angle-attenuation', { lights: [spot({ spot_angle_attenuation: 4 })] }),
+  litScene('spatial-lit-spot-specular-large', {
+    lights: [spot({ light_specular: 2 })],
+    fragment: METAL('0.2'),
+  }),
+  litScene('spatial-lit-omni-spot-sun', {
+    lights: [
+      sun({ light_energy: 0.4 }),
+      omni({ light_color: [0.3, 0.5, 1], light_energy: 2 }),
+      omni({ light_color: [1, 0.4, 0.2], omni_range: 2 }, [0.9, -0.2, 0.8]),
+      spot({ light_color: [0.5, 1, 0.4], light_energy: 2 }),
+    ],
+  }),
+  vertexLit('-omni-spot', { lights: [omni({ light_energy: 2 }), spot({ light_energy: 2 })] }),
+];
+
 /** The modes that read the ambient light: the sky's on a smooth metal, and the clear colour's. */
 const AMBIENT_MODE_SCENES = [
   litScene('spatial-lit-specular-occlusion-disabled', {
@@ -315,6 +364,7 @@ const FORWARD_SCENES = [
   ...LIGHT_FUNCTION_SCENES,
   ...FLAT_SCENES,
   ...VERTEX_LIGHTING_SCENES,
+  ...POSITIONAL_SCENES,
   ...AMBIENT_MODE_SCENES,
 ];
 

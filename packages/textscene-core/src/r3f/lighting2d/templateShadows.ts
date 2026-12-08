@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {
   mutableTransform2D,
-  transform2DXform,
+  transform2DXformInto,
   type MutableTransform2D,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
+import type { Vector2 } from '../../godot/math/vector.js';
 import {
   lightShadowRow,
   type LightShadowRow,
@@ -27,10 +28,19 @@ import { sameElements } from '../../utils/sameElements.js';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
-  readonly geometry: THREE.BufferGeometry;
   /** `aabb_cache`, in Godot's local frame. */
   readonly local: Rect2;
+  /** The caster's occluder and its quads, rewritten by each render that draws it. */
+  readonly occluder: MutableOccluder;
+  /** The last render that listed the caster: a caster unlisted since is gone. */
+  listedAt: number;
+}
+
+interface MutableOccluder extends FrameOccluder {
   readonly onScreen: MutableTransform2D;
+  cullMode: number;
+  lightMask: number;
+  readonly bounds: [Vector2, Vector2, Vector2, Vector2];
 }
 
 /** A light pass's 2D shadow atlas and rows, drawn only while a lit template draw reads the pass. */
@@ -48,8 +58,15 @@ export class TemplateShadows {
   private drawnKey: AtlasKey | null = null;
   /** The key `draw` fills each frame, swapped with `drawnKey` on a miss. */
   private nextKey: AtlasKey = { numbers: [], geometries: [] };
-  /** Written only by `heldOccluders`: each polygon's quads, disposed once no caster holds them. */
+  /** Written only by `listShadowed`, each frame: entries kept so a frame builds none. */
+  private readonly shadowed: MutableEntry[] = [];
+  private readonly directional: MutableEntry[] = [];
+  /** Written only by `listOccluders`: each polygon's quads, disposed once no caster holds them. */
   private readonly held = new Map<Float32Array, HeldOccluder>();
+  /** Counts the renders `listOccluders` runs, which stamp the casters they list. */
+  private renders = 0;
+  /** Refilled by `listOccluders` each render. The render reads it before the next refill. */
+  private readonly occluders: FrameOccluder[] = [];
 
   /** Adds a lit template draw that reads the pass, with the atlas parts it loaded. */
   addLitDraw(draw: object, kit: ShadowAtlasKit): void {
@@ -85,14 +102,14 @@ export class TemplateShadows {
       this.readAtlas(null, size);
       return;
     }
-    const shadowed = this.drawsShadows(gl) ? shadowedLights(lights, view) : [];
+    const shadowed = this.drawsShadows(gl) ? this.listShadowed(lights, view) : NO_SHADOWED;
     if (shadowed.length === 0) {
       this.rows.clear();
       this.drawnKey = null;
       this.readAtlas(null, size);
       return;
     }
-    const occluders = frameOccluders(casters, view, this.heldOccluders(casters, kit));
+    const occluders = this.listOccluders(casters, view, kit);
     const inputs = { size, clip: clipRect(view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
@@ -111,6 +128,28 @@ export class TemplateShadows {
     this.drawnKey = key;
   }
 
+  /** The shadowed lights of `lights` on `view`: the point lights, then the directional ones. */
+  private listShadowed(
+    lights: ReadonlyMap<number, CanvasLightDeclaration>,
+    view: TargetView
+  ): readonly ShadowedEntry[] {
+    const { shadowed, directional } = this;
+    let points = 0;
+    let directionals = 0;
+    lights.forEach((declaration, ordinal) => {
+      const light = declaration.rowSource?.shadowedLight(view);
+      if (light?.kind === 'point') writeEntry(shadowed, points++, ordinal, light);
+      else if (light) writeEntry(directional, directionals++, ordinal, light);
+    });
+    for (let index = 0; index < directionals; index++) {
+      const { ordinal, light } = directional[index]!;
+      writeEntry(shadowed, points + index, ordinal, light);
+    }
+    shadowed.length = points + directionals;
+    directional.length = directionals;
+    return shadowed;
+  }
+
   /** Whether this frame draws shadows: a recording or `?without=shadows` measures it without them. */
   private drawsShadows(gl: THREE.WebGLRenderer): boolean {
     return !drawsWithout(gl, 'shadows');
@@ -121,26 +160,36 @@ export class TemplateShadows {
     this.atlas = null;
     this.drawnKey = null;
     this.rows.clear();
-    for (const { geometry } of this.held.values()) geometry.dispose();
+    for (const { occluder } of this.held.values()) occluder.geometry.dispose();
     this.held.clear();
   }
 
-  /** Each caster's held occluder, built for a new polygon, with the geometry of a gone one disposed. */
-  private heldOccluders(
+  /** The visible casters' occluders on `view`, the quads of the casters gone disposed. */
+  private listOccluders(
     casters: readonly ShadowCaster[],
+    view: TargetView,
     kit: ShadowAtlasKit
-  ): (edges: Float32Array) => HeldOccluder {
-    const live = new Set(casters.map(({ edges }) => edges));
-    for (const [edges, { geometry }] of this.held) {
-      if (live.has(edges)) continue;
-      geometry.dispose();
-      this.held.delete(edges);
+  ): readonly FrameOccluder[] {
+    const { held, occluders } = this;
+    const render = ++this.renders;
+    let listed = 0;
+    for (let index = 0; index < casters.length; index++) {
+      const caster = casters[index]!;
+      const isVisible = visibleInTree(caster.object);
+      let kept = held.get(caster.edges);
+      // A hidden caster keeps the quads it has, and builds none until it shows.
+      if (!kept && isVisible) held.set(caster.edges, (kept = newHeldOccluder(caster.edges, kit)));
+      if (!kept) continue;
+      kept.listedAt = render;
+      if (isVisible) occluders[listed++] = frameOccluder(kept, caster, view);
     }
-    return (edges) => {
-      let held = this.held.get(edges);
-      if (!held) this.held.set(edges, (held = newHeldOccluder(edges, kit)));
-      return held;
-    };
+    occluders.length = listed;
+    held.forEach((kept, edges) => {
+      if (kept.listedAt === render) return;
+      kept.occluder.geometry.dispose();
+      held.delete(edges);
+    });
+    return occluders;
   }
 
   private readAtlas(texture: THREE.Texture | null, size: number): void {
@@ -155,6 +204,20 @@ export class TemplateShadows {
 }
 
 type ShadowedEntry = { readonly ordinal: number; readonly light: ShadowedLight };
+type MutableEntry = { ordinal: number; light: ShadowedLight };
+
+const NO_SHADOWED: readonly ShadowedEntry[] = [];
+
+/** Writes entry `at` of `entries`, reusing the entry an earlier frame left there. */
+function writeEntry(entries: MutableEntry[], at: number, ordinal: number, light: ShadowedLight): void {
+  const entry = entries[at];
+  if (!entry) {
+    entries[at] = { ordinal, light };
+    return;
+  }
+  entry.ordinal = ordinal;
+  entry.light = light;
+}
 
 /** What one atlas draw reads: its width, the viewport, its lights in atlas order, and the occluders. */
 interface AtlasInputs {
@@ -192,30 +255,80 @@ function drawAtlas(gl: THREE.WebGLRenderer, atlas: CanvasShadowAtlas, inputs: At
   return shadows;
 }
 
-function pushTransform(numbers: number[], t: Transform2DColumns): void {
-  numbers.push(t.a, t.b, t.c, t.d, t.tx, t.ty);
+/** Writes numbers into an array from its start, keeping its storage between frames. */
+class NumberCursor {
+  private numbers: number[] = [];
+  private at = 0;
+
+  start(numbers: number[]): this {
+    this.numbers = numbers;
+    this.at = 0;
+    return this;
+  }
+
+  // One number a call, not a rest parameter: that builds an array for each call each frame.
+  put(value: number): void {
+    this.numbers[this.at++] = value;
+  }
+
+  putColour({ r, g, b, a }: { r: number; g: number; b: number; a: number }): void {
+    this.put(r);
+    this.put(g);
+    this.put(b);
+    this.put(a);
+  }
+
+  putTransform({ a, b, c, d, tx, ty }: Transform2DColumns): void {
+    this.put(a);
+    this.put(b);
+    this.put(c);
+    this.put(d);
+    this.put(tx);
+    this.put(ty);
+  }
+
+  /** Drops what a longer fill left: a length of 0 would drop the storage the next fill builds again. */
+  end(): void {
+    this.numbers.length = this.at;
+  }
 }
+
+/** Rebound by each `fillAtlasKey`, which runs to its end before the next. */
+const keyCursor = new NumberCursor();
 
 /** Fills `key` in place, so a still frame allocates no key. */
 function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasInputs): AtlasKey {
-  const { numbers, geometries } = key;
-  numbers.length = 0;
-  geometries.length = 0;
-  numbers.push(size, clip.w, clip.h, shadowed.length);
-  for (const { ordinal, light } of shadowed) {
+  const cursor = keyCursor.start(key.numbers);
+  cursor.put(size);
+  cursor.put(clip.w);
+  cursor.put(clip.h);
+  cursor.put(shadowed.length);
+  for (let index = 0; index < shadowed.length; index++) {
+    const { ordinal, light } = shadowed[index]!;
     const { shadow } = light.term;
-    const reach = light.kind === 'point' ? light.radius : light.term.maxDistance;
-    numbers.push(ordinal, reach, shadow.itemCullMask, shadow.filterSmooth);
-    numbers.push(shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a);
-    pushTransform(numbers, light.onScreen);
+    cursor.put(ordinal);
+    cursor.put(light.kind === 'point' ? light.radius : light.term.maxDistance);
+    cursor.put(shadow.itemCullMask);
+    cursor.put(shadow.filterSmooth);
+    cursor.putColour(shadow.color);
+    cursor.putTransform(light.onScreen);
     // A point light's rect culls its occluders, and `texture_offset` moves it with no other number.
-    if (light.kind === 'point') for (const { x, y } of light.rect) numbers.push(x, y);
+    if (light.kind === 'point')
+      for (let corner = 0; corner < light.rect.length; corner++) {
+        const point = light.rect[corner]!;
+        cursor.put(point.x);
+        cursor.put(point.y);
+      }
   }
-  for (const occluder of occluders) {
-    numbers.push(occluder.cullMode, occluder.lightMask);
-    pushTransform(numbers, occluder.onScreen);
-    geometries.push(occluder.geometry);
+  for (let index = 0; index < occluders.length; index++) {
+    const occluder = occluders[index]!;
+    cursor.put(occluder.cullMode);
+    cursor.put(occluder.lightMask);
+    cursor.putTransform(occluder.onScreen);
+    key.geometries[index] = occluder.geometry;
   }
+  cursor.end();
+  key.geometries.length = occluders.length;
   return key;
 }
 
@@ -223,52 +336,48 @@ function sameAtlasKey(a: AtlasKey, b: AtlasKey): boolean {
   return sameElements(a.numbers, b.numbers) && sameElements(a.geometries, b.geometries);
 }
 
-/** The shadowed lights of `lights` on `view`: the point lights, then the directional ones. */
-function shadowedLights(
-  lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  view: TargetView
-): ShadowedEntry[] {
-  const listed = [...lights].flatMap(([ordinal, declaration]) => {
-    const light = declaration.rowSource?.shadowedLight(view);
-    return light ? [{ ordinal, light }] : [];
-  });
-  return [
-    ...listed.filter(({ light }) => light.kind === 'point'),
-    ...listed.filter(({ light }) => light.kind === 'directional'),
-  ];
-}
-
 function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']; smooth: number } {
   return { color: term.shadow.color, smooth: term.shadow.filterSmooth };
 }
 
-/** Each visible caster's occluder in viewport pixels (`renderer_viewport.cpp:528-548`). */
-function frameOccluders(
-  casters: readonly ShadowCaster[],
-  view: TargetView,
-  heldOf: (edges: Float32Array) => HeldOccluder
-): FrameOccluder[] {
-  return casters.flatMap((caster) => {
-    if (!visibleInTree(caster.object)) return [];
-    const held = heldOf(caster.edges);
-    caster.object.updateWorldMatrix(true, false);
-    onScreenInto(held.onScreen, view, caster.object);
-    const { x, y, w, h } = held.local;
-    const corner = (cx: number, cy: number) => transform2DXform(held.onScreen, { x: cx, y: cy });
-    return [
-      {
-        geometry: held.geometry,
-        cullMode: caster.cullMode,
-        onScreen: held.onScreen,
-        lightMask: caster.occluderLightMask,
-        bounds: [corner(x, y), corner(x + w, y), corner(x + w, y + h), corner(x, y + h)],
-      },
-    ];
-  });
+/** Scratch of `frameOccluder`: one corner of the local bounds, read before the next. */
+const localCorner: Vector2 = { x: 0, y: 0 };
+
+/** `caster`'s occluder in viewport pixels (`renderer_viewport.cpp:528-548`), written into the kept one. */
+function frameOccluder(kept: HeldOccluder, caster: ShadowCaster, view: TargetView): FrameOccluder {
+  const { occluder, local } = kept;
+  caster.object.updateWorldMatrix(true, false);
+  onScreenInto(occluder.onScreen, view, caster.object);
+  occluder.cullMode = caster.cullMode;
+  occluder.lightMask = caster.occluderLightMask;
+  const { x, y, w, h } = local;
+  boundsCorner(occluder, 0, x, y);
+  boundsCorner(occluder, 1, x + w, y);
+  boundsCorner(occluder, 2, x + w, y + h);
+  boundsCorner(occluder, 3, x, y + h);
+  return occluder;
+}
+
+function boundsCorner(occluder: MutableOccluder, corner: number, x: number, y: number): void {
+  localCorner.x = x;
+  localCorner.y = y;
+  transform2DXformInto(occluder.bounds[corner]!, occluder.onScreen, localCorner);
 }
 
 /** The quads and Godot-local bounds of a caster's `edges`. */
 function newHeldOccluder(edges: Float32Array, kit: ShadowAtlasKit): HeldOccluder {
   const local = pointBounds(edges) ?? { x: 0, y: 0, w: 0, h: 0 };
-  return { geometry: kit.occluderGeometry(edges), local, onScreen: mutableTransform2D() };
+  const occluder: MutableOccluder = {
+    geometry: kit.occluderGeometry(edges),
+    cullMode: 0,
+    onScreen: mutableTransform2D(),
+    lightMask: 0,
+    bounds: [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ],
+  };
+  return { local, occluder, listedAt: 0 };
 }

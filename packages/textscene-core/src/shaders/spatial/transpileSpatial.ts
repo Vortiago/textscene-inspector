@@ -46,7 +46,7 @@ import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
 import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
-import type { StoredDepthRead } from './directionalShadowDepth.js';
+import type { StoredDepthRead } from './shadowAtlasDepth.js';
 import { rendererOf, type Renderer } from '../preprocessor/renderingMethod.js';
 import { FORWARD_TEMPLATE } from './forwardTemplate.js';
 import { COMPATIBILITY_TEMPLATE } from './compatibility/compatibilityTemplate.js';

@@ -14,6 +14,7 @@ import { omniLight3DAabb } from '../../../../godot/scene/light';
 import { NodeAabb } from '../../../../r3f/components/NodeAabb';
 import { PointLightGizmo } from '../shared/lightHelpers';
 import { positionalLightRange, usePositionalLight } from '../shared/positionalLight';
+import { useOmniProjector } from '../shared/lightProjector';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
 
 export function OmniLight3D({ node, children }: NodeComponentProps) {
@@ -22,7 +23,8 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
   const transform = useMemo(() => transformFromNode3DProperties(properties), [properties]);
   const color = parseColorToHex(properties.light_color);
   const { distance, shadowNear, shadowFar } = positionalLightRange(properties.omni_range);
-  const { intensity, shadowOpacity, userData } = usePositionalLight(lightRef, properties);
+  const projector = useOmniProjector(properties.light_projector);
+  const { intensity, shadowOpacity, userData } = usePositionalLight(lightRef, properties, projector);
   const aabb = useMemo(() => omniLight3DAabb(properties.omni_range), [properties.omni_range]);
   const drawsLight = useDrawsEditorOnly(properties.editor_only);
 

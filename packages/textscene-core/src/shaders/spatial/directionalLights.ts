@@ -10,14 +10,14 @@ import {
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
   SOFT_LOW_SHADOW_SAMPLES,
-  vogelDisk,
 } from '../../godot/rendering/lights/softShadowKernel.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
 import {
-  bindDirectionalShadowColour,
-  directionalShadowAtlasNode,
+  bindShadowAtlasColour,
+  shadowAtlasNode,
+  softShadowKernelOf,
   type StoredDepthRead,
-} from './directionalShadowDepth.js';
+} from './shadowAtlasDepth.js';
 
 /** A sun's shadow in the directional shadow atlas, as its row reads it (`light_storage.cpp:694-756`). */
 export interface DirectionalShadow {
@@ -250,14 +250,11 @@ export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialFrame>[] = [
 
 const DIRECTIONAL_SHADOW_PIXEL_SIZE = new THREE.Vector2(1, 1).divideScalar(DIRECTIONAL_SHADOW_SIZE_DEFAULT);
 
-/** The first `count` lanes of a kernel: the Vogel disk taps that `store_soft_shadow_kernel` writes. */
-const kernelOf = (count: number) => vogelDisk(count).map(([x, y]) => new THREE.Vector4(x, y, 0, 0));
-
 /** `vec4 directional_soft_shadow_kernel[32]` (`render_scene_data_rd.cpp:124`). */
-const DIRECTIONAL_SOFT_SHADOW_KERNEL = kernelOf(SOFT_LOW_SHADOW_SAMPLES);
+const DIRECTIONAL_SOFT_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_SHADOW_SAMPLES);
 
 /** `vec4 directional_penumbra_shadow_kernel[32]` (`render_scene_data_rd.cpp:123`). */
-const DIRECTIONAL_PENUMBRA_SHADOW_KERNEL = kernelOf(SOFT_LOW_PENUMBRA_SAMPLES);
+const DIRECTIONAL_PENUMBRA_SHADOW_KERNEL = softShadowKernelOf(SOFT_LOW_PENUMBRA_SAMPLES);
 
 /** The members of the scene data the directional shadows read. */
 export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
@@ -288,7 +285,7 @@ const DIRECTIONAL_SHADOW_ATLAS = 'directional_shadow_atlas';
 
 /** Makes the template's reads of its directional atlas take Godot's depth. Call it before the emit. */
 export function readDirectionalShadowAtlas(textures: Map<string, TextureNode>, read: StoredDepthRead): void {
-  textures.set(DIRECTIONAL_SHADOW_ATLAS, directionalShadowAtlasNode(read));
+  textures.set(DIRECTIONAL_SHADOW_ATLAS, shadowAtlasNode(read));
 }
 
 /** Where a draw's directional atlas reads go: the depth it compares and the colour it reads raw. */
@@ -305,5 +302,5 @@ export function bindDirectionalShadowAtlas(
   const node = textures.get(DIRECTIONAL_SHADOW_ATLAS);
   if (!node) return;
   comparedTextureOf(node).value = atlas?.depth ?? UNBOUND_DEPTH;
-  bindDirectionalShadowColour(node, atlas?.colour);
+  bindShadowAtlasColour(node, atlas?.colour);
 }

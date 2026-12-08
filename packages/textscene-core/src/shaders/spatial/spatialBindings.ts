@@ -31,6 +31,12 @@ import type { ShownDecals } from './decals.js';
 import type { LightmapSource, LightmapTextures } from './lightmaps.js';
 import { REFLECTION_SCENE_BINDINGS, type ReflectionProbes } from './reflectionProbes.js';
 import { bindSceneElements } from './sceneElements.js';
+import type { PositionalLight } from './positionalLights.js';
+import {
+  bindPositionalShadowAtlas,
+  POSITIONAL_SHADOW_SCENE_BINDINGS,
+  type PositionalShadowAtlasTextures,
+} from './positionalShadows.js';
 
 /** What the colour pass reads from a frame. */
 export interface SpatialScene {
@@ -58,10 +64,16 @@ export interface SpatialScene {
   readonly roughnessLimiter?: RoughnessLimiter;
   /** The buffers the frame has copied for its alpha pass, none when left out. */
   readonly backBuffers?: BackBufferTextures;
+  /** The omni and spot lights the render shows, a new array for each render, none when left out. */
+  readonly positionalLights?: readonly PositionalLight[];
+  /** The atlas every positional shadow's slot lies in, left out when no light has a shadow. */
+  readonly positionalShadowAtlas?: PositionalShadowAtlasTextures;
   /** The reflection probes the render shows, none when left out. */
   readonly reflectionProbes?: ReflectionProbes;
   /** The decals the render shows, none when left out. */
   readonly decals?: ShownDecals;
+  /** The sRGB decal atlas with the light projector filter, for a render whose lights project a texture. */
+  readonly lightProjectorAtlas?: THREE.Texture;
   /** The LightmapGIs the render draws, a new array for each render, none when left out. */
   readonly lightmaps?: readonly LightmapSource[];
   /** What the render shows of its screen-space passes, none when left out. */
@@ -253,6 +265,8 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   writeBindings(SCENE_SKY_BINDINGS, spatial.uniforms, frame);
   bindSkyLayers(spatial.textures, scene.sky);
   bindDirectionalShadowAtlas(spatial.textures, scene.directionalShadowAtlas);
+  writeBindings(POSITIONAL_SHADOW_SCENE_BINDINGS, spatial.uniforms, frame);
+  bindPositionalShadowAtlas(spatial.textures, scene.positionalShadowAtlas);
   bindBackBuffers(spatial, scene.backBuffers);
   writeBindings(REFLECTION_SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(SCREEN_SPACE_BINDINGS, spatial.uniforms, frame);
