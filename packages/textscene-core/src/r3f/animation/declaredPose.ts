@@ -1,0 +1,188 @@
+import { Object3D, Quaternion, Vector3, type AnimationAction, type AnimationClip } from 'three';
+import type { Transform3D } from '../../godot/math/transform3d';
+import { transformChannels } from './transformChannels';
+
+export type DeclaredPose = (target: Object3D, local?: Transform3D, basisKeyed?: boolean) => void;
+
+interface HeldChannels {
+  channels: ReturnType<typeof transformChannels>;
+  values: Object3D;
+  sample?: { drawn: BasisSample; before: BasisSample };
+}
+
+class BasisSample {
+  private readonly rotation = new Quaternion();
+  private readonly scale = new Vector3();
+
+  take(object: Object3D) {
+    this.rotation.copy(object.quaternion);
+    this.scale.copy(object.scale);
+  }
+
+  matches(object: Object3D) {
+    return this.rotation.equals(object.quaternion) && this.scale.equals(object.scale);
+  }
+
+  restore(object: Object3D) {
+    object.quaternion.copy(this.rotation);
+    object.scale.copy(this.scale);
+  }
+}
+
+type PresentedTargets = Map<Object3D, HeldChannels>;
+
+function trackPresentedBasis(targets: PresentedTargets, object: Object3D, held?: HeldChannels) {
+  if (held && !held.channels.positionOnly) targets.set(object, held);
+  else targets.delete(object);
+}
+
+interface MountedPose {
+  file: DeclaredPose;
+  owners?: Map<PresentedTargets, HeldChannels>;
+  presented?: boolean;
+  mixer?: Object3D;
+}
+
+// eslint-disable-next-line no-restricted-syntax -- a mounted producer replaces its file pose independently of mixer and snapshot reads
+export const declaredPoses = new WeakMap<Object3D, MountedPose>();
+
+/** Replay each independent player's owned channels in the order it last moved this object. */
+export function applyDeclaredPose(object: Object3D, pose: MountedPose, local?: Transform3D) {
+  if (pose.presented) return;
+  const owners = pose.owners;
+  let basisKeyed = false;
+  if (owners) for (const held of owners.values()) basisKeyed ||= !held.channels.positionOnly;
+  pose.file(object, local, basisKeyed);
+  if (owners)
+    for (const { channels, values } of owners.values()) {
+      channels.alignEuler(values, object);
+      channels.copy(values, object);
+    }
+}
+
+/** A new relay write takes precedence. A release restores the other players' contributions. */
+export function applyRelayPose(
+  object: Object3D,
+  pose: MountedPose,
+  local: Transform3D | undefined,
+  presented: boolean
+) {
+  if (presented !== !!pose.presented) {
+    pose.presented = presented;
+    if (pose.owners)
+      for (const [targets, held] of pose.owners)
+        trackPresentedBasis(targets, object, presented ? held : undefined);
+  }
+  if (presented) pose.file(object, local);
+  else applyDeclaredPose(object, pose, local);
+}
+
+/** A held mixer owns only its actual bound channels when the file pose changes. */
+export function publishDeclaredPose(object: Object3D, file: DeclaredPose) {
+  const pose = declaredPoses.get(object);
+  if (pose) {
+    pose.file = file;
+    applyDeclaredPose(object, pose);
+  } else {
+    declaredPoses.set(object, { file });
+    file(object);
+  }
+}
+
+type BoundProperties = Map<Object3D, Set<string>>;
+// eslint-disable-next-line no-restricted-syntax -- bindClip records the resolved objects and properties of each new clip
+export const declaredTracks = new WeakMap<AnimationClip, BoundProperties>();
+
+type Actions = ReadonlyMap<string, AnimationAction>;
+// eslint-disable-next-line no-restricted-syntax -- release reads only handles published when a mixer first writes
+const sampledMixers = new WeakMap<Actions, (wrote?: boolean) => void>();
+
+/** A stop can end a contributor on a held playhead without another mixer update. */
+export function releaseStoppedChannels(actions: Actions) {
+  sampledMixers.get(actions)?.(false);
+}
+
+interface Writer {
+  action: AnimationAction;
+  parts: Set<string>;
+  active: boolean;
+}
+
+/** Bind only the declared producers in this mixer. A weighted AnimationTree can share one target. */
+export function declaredWrites(actions: Actions) {
+  let writers: Map<Object3D, Writer[]> | undefined;
+  for (const action of actions.values()) {
+    const tracks = declaredTracks.get(action.getClip());
+    if (!tracks) continue;
+    writers ??= new Map();
+    for (const [object, parts] of tracks) {
+      const source = { action, parts, active: false };
+      const list = writers.get(object);
+      if (list) list.push(source);
+      else writers.set(object, [source]);
+    }
+  }
+  if (!writers) return;
+  const bound = writers;
+  const presented: PresentedTargets = new Map();
+  const report = (wrote = true) => {
+    for (const [object, sources] of bound) {
+      const pose = declaredPoses.get(object)!;
+      let changed = false;
+      for (const source of sources) {
+        const { action } = source;
+        const active =
+          (wrote || source.active) &&
+          action.isScheduled() &&
+          action.enabled &&
+          action.getEffectiveWeight() > 0;
+        if (active !== source.active) {
+          source.active = active;
+          changed = true;
+        }
+      }
+      const sample = wrote ? presented.get(object)?.sample : undefined;
+      const keepDrawn = !!pose.mixer || (!!sample && !changed && sample.before.matches(object));
+      const previous = pose.owners?.get(presented);
+      let held = previous;
+      if (changed) {
+        const parts = new Set(
+          sources.filter((source) => source.active).flatMap((source) => [...source.parts])
+        );
+        held = parts.size
+          ? { channels: transformChannels(parts), values: previous?.values ?? new Object3D() }
+          : undefined;
+        if (held) (pose.owners ??= new Map()).set(presented, held);
+        else pose.owners?.delete(presented);
+        if (pose.presented) trackPresentedBasis(presented, object, held);
+      }
+      if (wrote && held) {
+        if (held.values.rotation.order !== object.rotation.order)
+          held.values.rotation.order = object.rotation.order;
+        held.channels.copy(pose.mixer ?? object, held.values);
+        if (pose.owners!.size > 1) {
+          pose.owners!.delete(presented);
+          pose.owners!.set(presented, held);
+        }
+      }
+      if (sample && keepDrawn) sample.drawn.restore(object);
+      if (changed && previous && !pose.presented) applyDeclaredPose(object, pose);
+      else if (wrote && held && !held.channels.positionOnly && (!pose.presented || !keepDrawn))
+        object.updateMatrix = Object3D.prototype.updateMatrix;
+      pose.mixer = undefined;
+    }
+  };
+  sampledMixers.set(actions, report);
+  return (move: () => void) => {
+    if (presented.size)
+      for (const [object, held] of presented) {
+        const sample = (held.sample ??= { drawn: new BasisSample(), before: new BasisSample() });
+        sample.drawn.take(object);
+        // THREE compares this mixer's successive samples even if another producer has since drawn the object.
+        held.channels.copyBasis(held.values, object);
+        sample.before.take(object);
+      }
+    move();
+    report();
+  };
+}

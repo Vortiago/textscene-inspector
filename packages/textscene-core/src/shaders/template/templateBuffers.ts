@@ -4,7 +4,7 @@ import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import type { BlockPacking } from './blockLayout.js';
 import { globalShaderUniformsOf } from '../uniforms/globalShaderUniforms.js';
-import { RowStore } from './rowStore.js';
+import { FrameRowStore, RowStore } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
 import type { InterfaceBlockNode } from './templateTree.js';
 import { UniformBufferBlock } from './uniformBufferBlock.js';
@@ -60,7 +60,7 @@ export class TemplateBuffers {
   }
 
   private storeOf(name: string): RowStore {
-    if (this.apart.frame?.has(name)) return (this.frameStore ??= new RowStore());
+    if (this.apart.frame?.has(name)) return (this.frameStore ??= new FrameRowStore());
     const isApart = name === GLOBAL_UNIFORMS || this.apart.textures?.has(name);
     return isApart ? new RowStore() : (this.store ??= new RowStore());
   }

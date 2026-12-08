@@ -106,6 +106,10 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'the owner must draw no particle while its command keeps the group, and the editor warns about the missing material (gpu_particles_2d.cpp:376-377)',
   },
+  'unit-pathfollow2d-parent.tscn': {
+    rules: ['pathfollow2d-invalid-parent'],
+    reason: 'the follower beneath a plain Node2D keeps its authored position, which the golden compares',
+  },
   'unit-clip-children-nested-inert.tscn': {
     rules: ['canvasitem-ancestor-clips-children'],
     reason:

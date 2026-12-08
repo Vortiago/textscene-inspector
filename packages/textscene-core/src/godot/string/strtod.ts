@@ -1,3 +1,5 @@
+import { toInt32 } from '../variant/intWidth.js';
+
 /** `powersOf10` of `built_in_strtod` (`core/string/ustring.cpp:2388`): 10^(2^i). */
 const POWERS_OF_10 = [10, 100, 1e4, 1e8, 1e16, 1e32, 1e64, 1e128, 1e256];
 
@@ -10,11 +12,11 @@ const MAX_MANTISSA_DIGITS = 18;
 const isDigit = (char: string | undefined) => char !== undefined && char >= '0' && char <= '9';
 
 /**
- * `String::to_float`: `built_in_strtod` (ustring.cpp:2365) step for step, the longest numeric prefix or 0.
+ * `built_in_strtod` (ustring.cpp:2365) step for step: the longest numeric prefix, or a signed 0.
  *
  * @canonical Godot's reading of a decimal float text
  */
-export function stringToFloat(text: string): number {
+export function stringToDouble(text: string): number {
   let position = 0;
   while (text[position] === ' ' || text[position] === '\t' || text[position] === '\n') position += 1;
   let sign = false;
@@ -50,20 +52,20 @@ export function stringToFloat(text: string): number {
   const low = Number(digits.slice(Math.max(0, mantissaSize - 9)) || '0');
   let fraction = 1.0e9 * high + low;
 
-  let exponent = readExponent(text, exponentStart);
-  exponent = fractionExponent + exponent;
-  const negativeExponent = exponent < 0;
-  exponent = Math.min(Math.abs(exponent), MAX_EXPONENT);
-  let scale = 1.0;
-  for (let index = 0; exponent !== 0; exponent >>= 1, index += 1) {
-    if (exponent & 1) scale *= POWERS_OF_10[index]!;
-  }
-  fraction = negativeExponent ? fraction / scale : fraction * scale;
+  const exponent = readExponent(text, exponentStart);
+  // An `e` with no digit after it jumps to `done` before the fraction exponent applies (ustring.cpp:2525).
+  if (exponent !== undefined) fraction = scaleByPowerOfTen(fraction, toInt32(fractionExponent + exponent));
   return sign ? -fraction : fraction;
 }
 
-/** The signed exponent after `E` or `e` at `position`, or 0 when no digit follows (`ustring.cpp:2513`). */
-function readExponent(text: string, position: number): number {
+/** `String::to_float` (ustring.cpp:2680), with the renderer's zero fallback on a nonfinite result. */
+export function stringToFloat(text: string): number {
+  const result = stringToDouble(text);
+  return Number.isFinite(result) ? result : 0;
+}
+
+/** The signed exponent after `e`: 0 with no `e`, undefined with no digit after it (ustring.cpp:2513). */
+function readExponent(text: string, position: number): number | undefined {
   if (text[position] !== 'e' && text[position] !== 'E') return 0;
   let cursor = position + 1;
   let negative = false;
@@ -71,11 +73,21 @@ function readExponent(text: string, position: number): number {
     negative = true;
     cursor += 1;
   } else if (text[cursor] === '+') cursor += 1;
-  if (!isDigit(text[cursor])) return 0;
+  if (!isDigit(text[cursor])) return undefined;
   let exponent = 0;
+  // The 4.6.3 binary accumulates the exponent in an int, which wraps once per digit.
   while (isDigit(text[cursor])) {
-    exponent = exponent * 10 + Number(text[cursor]);
+    exponent = toInt32(exponent * 10 + Number(text[cursor]));
     cursor += 1;
   }
   return negative ? -exponent : exponent;
+}
+
+function scaleByPowerOfTen(fraction: number, exponent: number): number {
+  let magnitude = Math.min(Math.abs(exponent), MAX_EXPONENT);
+  let scale = 1.0;
+  for (let index = 0; magnitude !== 0; magnitude >>= 1, index += 1) {
+    if (magnitude & 1) scale *= POWERS_OF_10[index]!;
+  }
+  return exponent < 0 ? fraction / scale : fraction * scale;
 }

@@ -5,7 +5,8 @@ import {
   copyTexels,
   reversedTexelRows,
   viewportTransfer,
-  wholeTexels,
+  WHOLE_TEXELS,
+  type TexelPlacement,
   type TexelTransfer,
 } from './texelCopy';
 
@@ -17,6 +18,7 @@ function passRecorder() {
     source: unknown;
     placement: unknown;
     bounds: unknown;
+    texelSize: unknown;
   }[] = [];
   const gl = {
     setRenderTarget: () => {},
@@ -27,24 +29,48 @@ function passRecorder() {
         fragment: pass.fragmentShader,
         source: pass.uniforms.source!.value,
         placement: pass.uniforms.placement!.value,
-        bounds: pass.uniforms.bounds!.value,
+        bounds: pass.uniforms.bounds?.value,
+        texelSize: [...(pass.uniforms.texelSize!.value as number[])],
       });
     },
   };
   return { gl: gl as unknown as THREE.WebGLRenderer, drawn };
 }
 
-const copyWith = (transfer?: TexelTransfer) => {
+const sourceOf = (width: number, height: number) => new THREE.Texture({ width, height });
+
+const copyWith = (transfer?: TexelTransfer, placement: TexelPlacement = WHOLE_TEXELS) => {
   const { gl, drawn } = passRecorder();
-  const source = new THREE.Texture();
-  copyTexels(gl, source, null, wholeTexels(4, 2), transfer);
+  const source = sourceOf(4, 2);
+  copyTexels(gl, source, null, placement, transfer);
   return { drawn: drawn[0]!, source };
 };
 
+/** Texels 1 to 3 of the source's first row, placed one column to the left. */
+const CROP: TexelPlacement = { offsetX: 1, offsetY: 0, rowStep: 1, bounds: [1, 0, 3, 1] };
+
 describe('copyTexels', () => {
   it('draws the source through its placement', () => {
-    const { drawn, source } = copyWith();
-    expect(drawn).toMatchObject({ source, placement: [0, 0, 1], bounds: [0, 0, 4, 2] });
+    const { drawn, source } = copyWith(undefined, CROP);
+    expect(drawn).toMatchObject({ source, placement: [1, 0, 1], bounds: [1, 0, 3, 1] });
+  });
+
+  it("samples the texel under each pixel through the source's sampler, as Godot's blit does", () => {
+    const { fragment } = copyWith().drawn;
+    expect(fragment).toContain('textureLod( source, at * texelSize, 0.0 )');
+    expect(fragment).not.toContain('texelFetch');
+  });
+
+  it('hands the pass the size of one source texel', () => {
+    expect(copyWith().drawn.texelSize).toEqual([1 / 4, 1 / 2]);
+  });
+
+  it('tests no bounds for a placement that reads the whole source', () => {
+    expect(copyWith().drawn.fragment).not.toContain('bounds');
+  });
+
+  it("reads transparent black outside a cropping placement's bounds", () => {
+    expect(copyWith(undefined, CROP).drawn.fragment).toContain('inside ? textureLod(');
   });
 
   it('copies each texel unchanged with no transfer', () => {
@@ -77,8 +103,10 @@ describe('copyTexels', () => {
     expect(copyWith('decode-opaque').drawn.fragment).toContain('vec4( sRGBTransferEOTF( texel ).rgb, 1.0 )');
   });
 
-  it("reads the source's edge texel for a placed texel past the source, as a clamped sampler does", () => {
-    expect(copyWith().drawn.fragment).toContain('clamp( at, ivec2( 0 ), textureSize( source, 0 ) - 1 )');
+  it("reads the source's edge texel for a cropped texel past the source, as a clamped sampler does", () => {
+    expect(copyWith(undefined, CROP).drawn.fragment).toContain(
+      'clamp( at, vec2( 0.5 ), 1.0 / texelSize - 0.5 )'
+    );
   });
 
   it('holds no texture once the draw ends', () => {
@@ -88,7 +116,7 @@ describe('copyTexels', () => {
 
 describe('reversedTexelRows', () => {
   it('reads each row from its mirror row, across the whole source', () => {
-    expect(reversedTexelRows(4, 3)).toEqual({ offsetX: 0, offsetY: 2, rowStep: -1, bounds: [0, 0, 4, 3] });
+    expect(reversedTexelRows(3)).toEqual({ offsetX: 0, offsetY: 2, rowStep: -1, bounds: null });
   });
 });
 

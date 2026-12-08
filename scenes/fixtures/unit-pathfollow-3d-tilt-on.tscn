@@ -1,0 +1,89 @@
+[gd_scene load_steps=6 format=3]
+; Variables: all five rotation modes with tilt on, checked by followTransform.test.ts.
+; The asymmetric fin shows roll that the single cube in unit-pathfollow-3d cannot show.
+
+[sub_resource type="Curve3D" id="Curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 1, 1, -2, -4, -1, 1, -1.5, -0.5, 0, 1.5, 0.5, 0, 0, 0, -1, -1, -1, -2, 0, 0, 0, 4, 1, 1),
+"tilts": PackedFloat32Array(0.4, 1.45, -0.6)
+}
+point_count = 3
+
+[sub_resource type="StandardMaterial3D" id="BodyMaterial"]
+shading_mode = 0
+albedo_color = Color(0.18, 0.48, 0.9, 1)
+
+[sub_resource type="StandardMaterial3D" id="FinMaterial"]
+shading_mode = 0
+albedo_color = Color(1, 0.55, 0.1, 1)
+
+[sub_resource type="BoxMesh" id="Body"]
+material = SubResource("BodyMaterial")
+size = Vector3(0.42, 0.25, 0.92)
+
+[sub_resource type="BoxMesh" id="Fin"]
+material = SubResource("FinMaterial")
+size = Vector3(0.12, 0.64, 0.48)
+
+[node name="Track" type="Path3D"]
+curve = SubResource("Curve")
+
+[node name="None" type="PathFollow3D" parent="."]
+progress = 0.6
+rotation_mode = 0
+tilt_enabled = true
+
+[node name="Body" type="MeshInstance3D" parent="None"]
+mesh = SubResource("Body")
+
+[node name="Fin" type="MeshInstance3D" parent="None"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.12)
+mesh = SubResource("Fin")
+
+[node name="Yaw" type="PathFollow3D" parent="."]
+progress = 2.5
+rotation_mode = 1
+tilt_enabled = true
+
+[node name="Body" type="MeshInstance3D" parent="Yaw"]
+mesh = SubResource("Body")
+
+[node name="Fin" type="MeshInstance3D" parent="Yaw"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.12)
+mesh = SubResource("Fin")
+
+[node name="PitchYaw" type="PathFollow3D" parent="."]
+progress = 4.4
+rotation_mode = 2
+tilt_enabled = true
+
+[node name="Body" type="MeshInstance3D" parent="PitchYaw"]
+mesh = SubResource("Body")
+
+[node name="Fin" type="MeshInstance3D" parent="PitchYaw"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.12)
+mesh = SubResource("Fin")
+
+[node name="Full" type="PathFollow3D" parent="."]
+progress = 6.3
+rotation_mode = 3
+tilt_enabled = true
+
+[node name="Body" type="MeshInstance3D" parent="Full"]
+mesh = SubResource("Body")
+
+[node name="Fin" type="MeshInstance3D" parent="Full"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.12)
+mesh = SubResource("Fin")
+
+[node name="Oriented" type="PathFollow3D" parent="."]
+progress = 8.3
+rotation_mode = 4
+tilt_enabled = true
+
+[node name="Body" type="MeshInstance3D" parent="Oriented"]
+mesh = SubResource("Body")
+
+[node name="Fin" type="MeshInstance3D" parent="Oriented"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0.12)
+mesh = SubResource("Fin")

@@ -7,7 +7,7 @@ import type { TscnNode } from '../parser/types.js';
 import type { Transform3D } from '../godot/math/transform3d.js';
 import { descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import type { LiveTree } from './liveSceneTree.js';
-import { NO_PATCHES, patchedNode, type PatchLookup } from './nodePatch.js';
+import { NO_PATCHES, patchedNode, type NodePatch, type PatchLookup } from './nodePatch.js';
 import { globalMatrix3D, matrixToTransform3D } from './nodeTreeTransforms.js';
 
 /**
@@ -20,9 +20,34 @@ export function liveGlobalTransform3D(
   path: string,
   placed: PatchLookup = NO_PATCHES
 ): Transform3D | null {
-  const target = tree.at(path)?.step.node;
-  if (!target || !descendsFromClass(target.type, 'Node3D')) return null;
-  return matrixToTransform3D(globalMatrix3D(path, nodesOnTheWayTo(tree, path, placed)));
+  return globalAt(path, nodesOnTheWayTo(tree, path, placed));
+}
+
+function globalAt(path: string, nodes: Map<string, TscnNode>) {
+  const target = nodes.get(path);
+  return target && descendsFromClass(target.type, 'Node3D')
+    ? matrixToTransform3D(globalMatrix3D(path, nodes))
+    : null;
+}
+
+// A clip holds its ancestor nodes and reads only their current placement on each skeleton update.
+export function bindLiveGlobalTransform3D(tree: LiveTree, path: string) {
+  const authored = nodesOnTheWayTo(tree, path, NO_PATCHES);
+  const nodes = new Map(authored);
+  const last = new Map<string, NodePatch | undefined>();
+  let global = globalAt(path, nodes);
+  return (placed: PatchLookup) => {
+    let changed = false;
+    for (const [prefix, node] of authored) {
+      const patch = placed.get(prefix);
+      if (last.get(prefix) === patch) continue;
+      last.set(prefix, patch);
+      nodes.set(prefix, patchedNode(node, patch));
+      changed = true;
+    }
+    if (changed) global = globalAt(path, nodes);
+    return global;
+  };
 }
 
 /** The node at each prefix of `path`, by prefix, each with the patch `placed` holds for it. */

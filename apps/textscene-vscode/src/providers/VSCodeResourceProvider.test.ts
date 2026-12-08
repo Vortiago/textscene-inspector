@@ -61,13 +61,16 @@ describe('VSCodeResourceProvider', () => {
       expect(vscode.workspace.fs.readFile).toHaveBeenCalled();
     });
 
-    it('sends only the first maxBytes bytes of a binary file', async () => {
-      vscode.workspace.fs.readFile.mockResolvedValueOnce(new Uint8Array([1, 2, 3, 4, 5, 6]));
+    it.each(['clip.ogv', 'atlas.dds', 'sheet.ktx', 'sheet.ktx2', 'sheet.ctex'])(
+      'sends only the first maxBytes bytes of %s',
+      async (file) => {
+        vscode.workspace.fs.readFile.mockResolvedValueOnce(new Uint8Array([1, 2, 3, 4, 5, 6]));
 
-      const result = await provider.loadResource('res://video/clip.ogv', undefined, 4);
+        const result = await provider.loadResource(`res://${file}`, undefined, 4);
 
-      expect(new Uint8Array(result as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3, 4]));
-    });
+        expect(new Uint8Array(result as ArrayBuffer)).toEqual(new Uint8Array([1, 2, 3, 4]));
+      }
+    );
 
     it('should resolve nested directory paths correctly', async () => {
       const content = 'texture data';

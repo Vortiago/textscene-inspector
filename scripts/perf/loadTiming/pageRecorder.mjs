@@ -1,15 +1,39 @@
-/* global document, window, MutationObserver, WebGL2RenderingContext */
+/* global document, window, Document, HTMLCanvasElement, MutationObserver, WebGL2RenderingContext */
 
 /** The prefix of each console line the recorder writes, which `recordLoadTimingWhenOn` reads. */
 export const LOAD_TIMING_PREFIX = '[load-timing] ';
 
-/** An init script that logs a page's load as `prefix` + JSON lines: navigation, canvas, draws, long tasks. */
+/** An init script that logs the load of a page or a frame as `prefix` + JSON lines, navigation first. */
 export function installPageRecorder(prefix) {
-  // A frame or the blank first document would start a new load in the timeline of its page.
-  if (window !== window.top || window.location.protocol === 'about:') return;
-  const emit = (event) =>
-    console.log(prefix + JSON.stringify({ at: Math.round(performance.now()), ...event }));
-  emit({ kind: 'navigate', search: window.location.search });
+  const isFrame = window !== window.top;
+  // A frame keeps its blank first window: the browser reuses it for the frame's first same-origin page.
+  if (!isFrame && window.location.protocol === 'about:') return;
+  const now = () => Math.round(performance.now());
+  let loadStartedAt = now();
+  const frame = isFrame ? Math.random().toString(36).slice(2) : undefined;
+  const log = (event) => console.log(prefix + JSON.stringify({ frame, ...event }));
+  // A frame starts its load at its first canvas, so a frame of the VS Code workbench starts none.
+  let isLoadStarted = !isFrame;
+  const held = [];
+  // A preview holds a handful before its canvas. A frame that never draws one stops growing here.
+  const heldLimit = 200;
+  const emit = (event) => {
+    const stamped = { at: now(), ...event };
+    if (isLoadStarted) {
+      log(stamped);
+      return;
+    }
+    held.push(stamped);
+    if (held.length > heldLimit) held.shift();
+  };
+  const startLoad = () => {
+    if (isLoadStarted) return;
+    isLoadStarted = true;
+    // A title, not the query: VS Code's webview query is its own plumbing.
+    log({ kind: 'navigate', at: loadStartedAt, label: document.title || window.location.pathname });
+    held.forEach(log);
+  };
+  if (!isFrame) emit({ kind: 'navigate', label: window.location.search });
 
   const shaderLengths = new WeakMap();
   const programShaders = new WeakMap();
@@ -97,20 +121,45 @@ export function installPageRecorder(prefix) {
     }
   }).observe({ type: 'longtask', buffered: true });
 
-  const canvases = document.getElementsByTagName('canvas');
-  const watchCanvas = () => {
-    if (canvases.length > 0) {
-      emit({ kind: 'canvas' });
-      return;
-    }
-    const observer = new MutationObserver(() => {
-      if (canvases.length === 0) return;
-      observer.disconnect();
-      emit({ kind: 'canvas' });
-    });
-    observer.observe(document.documentElement, { childList: true, subtree: true });
+  let isCanvasSeen = false;
+  let watchedDocument = null;
+  let canvasObserver = null;
+  const seeCanvas = () => {
+    if (isCanvasSeen || document.getElementsByTagName('canvas').length === 0) return;
+    isCanvasSeen = true;
+    canvasObserver.disconnect();
+    startLoad();
+    emit({ kind: 'canvas' });
   };
-  if (document.documentElement) watchCanvas();
-  else document.addEventListener('DOMContentLoaded', watchCanvas, { once: true });
-  window.addEventListener('load', () => emit({ kind: 'load' }));
+  const emitLoad = () => emit({ kind: 'load' });
+  const watchDocument = () => {
+    watchedDocument = document;
+    canvasObserver?.disconnect();
+    canvasObserver = new MutationObserver(seeCanvas);
+    // The node, not its root element: `document.open` keeps the node and removes the element.
+    canvasObserver.observe(document, { childList: true, subtree: true });
+    // A new document erases this window's listeners. The DOM adds one function once only.
+    window.addEventListener('load', emitLoad);
+    seeCanvas();
+  };
+  watchDocument();
+  // A page written into a frame starts a new load there, at `open`, as its inline scripts run in `write`.
+  const { open } = Document.prototype;
+  Document.prototype.open = function (...args) {
+    const result = open.apply(this, args);
+    if (this === document && isFrame) {
+      isLoadStarted = false;
+      isCanvasSeen = false;
+      held.length = 0;
+      loadStartedAt = now();
+      watchDocument();
+    }
+    return result;
+  };
+  // A blank window reused for its frame's first page keeps only its prototypes, so that page is seen here.
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    if (document !== watchedDocument) watchDocument();
+    return getContext.apply(this, args);
+  };
 }

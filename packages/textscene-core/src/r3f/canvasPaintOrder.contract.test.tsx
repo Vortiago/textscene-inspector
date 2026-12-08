@@ -4,6 +4,7 @@
  * `z_final` (`servers/rendering/renderer_canvas_cull.cpp` lines 274-283), and the
  * behind/ahead split (lines 477-490) is the only reorder. Node type is no factor.
  */
+import { seedAtlasTexture } from './testing/seedAtlasTexture';
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -48,9 +49,7 @@ async function renderWorld(
   const parsed = new TscnParser().parse(tscn);
   const fake = createFakeResourceLoader();
   for (const path of texturePaths) {
-    const texture = new THREE.Texture();
-    (texture as unknown as { image: { width: number; height: number } }).image = { width: 32, height: 32 };
-    fake.textures.seed(path, texture);
+    seedAtlasTexture(fake, path, 32);
   }
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack workspace="2d" loader={fake.loader} scene={parsed}>

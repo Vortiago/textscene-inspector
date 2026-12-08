@@ -1,7 +1,7 @@
 import { hexDigitValue } from '../string/charUtils.js';
 import { binToInt64, hexToInt64 } from '../string/radixInteger.js';
 import { stringToInt64 } from '../string/string.js';
-import { stringToFloat } from '../string/strtod.js';
+import { stringToDouble } from '../string/strtod.js';
 import { isUnicodeIdentifierContinue, isUnicodeIdentifierStart } from '../string/characterClass.js';
 import { UTILITY_FUNCTIONS } from '../variant/registrations.generated.js';
 import { NIL, variant, type Variant, type VariantTypeName } from '../variant/value/variant.js';
@@ -300,7 +300,7 @@ export class ExpressionTokenizer {
 }
 
 function numberValue(text: string, isFloat: boolean, isBinary: boolean, isHex: boolean): Variant {
-  if (isFloat) return variant('FLOAT', stringToFloat(text));
+  if (isFloat) return variant('FLOAT', stringToDouble(text));
   if (isBinary) return variant('INT', binToInt64(text));
   if (isHex) return variant('INT', hexToInt64(text));
   return variant('INT', stringToInt64(text));

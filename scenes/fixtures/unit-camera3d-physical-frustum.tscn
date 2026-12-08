@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+; The one variable is the frustum of CameraAttributesPhysical on a Camera3D.
+; Component.projection.test.tsx checks its field of view and clipping planes.
+; The auto-exposure golden sets WorldEnvironment.camera_attributes, which leaves the camera lens unchanged.
+
+[sub_resource type="CameraAttributesPhysical" id="Lens"]
+frustum_focal_length = 50.0
+frustum_near = 4.0
+
+[sub_resource type="StandardMaterial3D" id="Red"]
+shading_mode = 0
+albedo_color = Color(1, 0, 0, 1)
+
+[sub_resource type="BoxMesh" id="Box"]
+size = Vector3(2, 2, 0.1)
+
+[node name="Root" type="Node3D"]
+
+[node name="Camera3D" type="Camera3D" parent="."]
+current = true
+attributes = SubResource("Lens")
+
+[node name="Target" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -10)
+mesh = SubResource("Box")
+surface_material_override/0 = SubResource("Red")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]

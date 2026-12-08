@@ -1,5 +1,6 @@
 import type { ParsedScene, SceneGraph } from '../core/SceneGraph.js';
 import type { TscnExternalResource } from '../parser/types.js';
+import { classExists } from '../godot/classdb/classBaseTypes.js';
 import { varToStr } from '../godot/variant/varToStr.js';
 import { VARIANT_TYPE as T } from '../godot/variant/variantType.js';
 import type { ResourceReference, VariantValue } from '../godot/variant/variantValue.js';
@@ -174,7 +175,6 @@ export class SceneProperties {
   }
 
   private stored(access: PropertyAccess, livePath: string, node: SceneTreeNode) {
-    const classExists = access.classExists;
     return access.storedValueOf({
       node,
       written: this.writes().get(livePath) ?? {},

@@ -6,6 +6,7 @@
  */
 
 import { AnimationClip, type KeyframeTrack, type Matrix4, type Object3D } from 'three';
+import { declaredTracks, declaredPoses } from './declaredPose';
 import { warn } from '@textscene/utils/logger';
 import {
   godotBoneRest,
@@ -105,12 +106,19 @@ export function trackTargetFinder(
  */
 export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Object3D>): AnimationClip {
   const restByUuid = new Map<string, Matrix4>();
+  let declared: Map<Object3D, Set<string>> | undefined;
   const tracks = clip.tracks.flatMap((track): KeyframeTrack[] => {
     const { path, property } = splitTrackName(track.name);
     const target = targets.get(path);
     if (!target) {
       warn(`[AnimationPlayer] "${clip.name}": no node at "${path}", so its ${property} track binds nothing`);
       return [];
+    }
+    if (declaredPoses.has(target)) {
+      declared ??= new Map();
+      const parts = declared.get(target);
+      if (parts) parts.add(property);
+      else declared.set(target, new Set([property]));
     }
     const rest = restByUuid.has(target.uuid) ? undefined : godotBoneRest(target);
     if (rest) restByUuid.set(target.uuid, rest);
@@ -119,5 +127,7 @@ export function bindClip(clip: AnimationClip, targets: ReadonlyMap<string, Objec
     return [renamed];
   });
   const bound = restByUuid.size === 0 ? tracks : composeTracksOntoRestPose(tracks, restByUuid);
-  return new AnimationClip(clip.name, clip.duration, bound, clip.blendMode);
+  const result = new AnimationClip(clip.name, clip.duration, bound, clip.blendMode);
+  if (declared) declaredTracks.set(result, declared);
+  return result;
 }

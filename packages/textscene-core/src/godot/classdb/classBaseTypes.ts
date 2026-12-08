@@ -72,19 +72,23 @@ export function classBaseChain(className: string): readonly string[] {
   return classAndBaseChain(className).slice(1);
 }
 
-/** `ClassDB::class_exists` (class_db.cpp:463), editor classes included. */
-export const classExists = (className: string): boolean => Object.hasOwn(CLASSDB_CLASSES, className);
+const isCaptured = (className: string): boolean => Object.hasOwn(CLASSDB_CLASSES, className);
+
+/** `ClassDB::class_exists` (class_db.cpp:463), counting editor classes and classes newer than the capture. */
+export function classExists(className: string): boolean {
+  return isCaptured(className) || classInheritanceChain(className).at(-1) === 'Object';
+}
 
 /** `ClassDB::can_instantiate` as a game run answers it: an editor class is refused (class_db.cpp:816). */
 export function canInstantiate(className: string): boolean {
-  if (!classExists(className)) return false;
+  if (!isCaptured(className)) return false;
   const [, instantiable, editor] = CLASSDB_CLASSES[className]!;
   return instantiable && !editor;
 }
 
 // A node class newer than the 4.6.3 capture, such as AreaLight3D, takes its base from the node tables.
 const directBase = (className: string): string =>
-  classExists(className) ? CLASSDB_CLASSES[className]![0] : (classBaseOf(className) ?? '');
+  isCaptured(className) ? CLASSDB_CLASSES[className]![0] : (classBaseOf(className) ?? '');
 
 /** `ClassDB::get_inheritance_chain_nocheck` (class_db.cpp:333): a class no table knows is alone. */
 export function classInheritanceChain(className: string): readonly string[] {

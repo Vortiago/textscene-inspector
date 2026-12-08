@@ -502,7 +502,7 @@ describe('SkyLayer background', () => {
 function Exposure({ multiplier }: { multiplier: number }) {
   usePublishCameraAttributes({
     status: 'resolved',
-    attributes: { exposureMultiplier: multiplier, autoExposure: null },
+    attributes: { frustum: null, exposureMultiplier: multiplier, autoExposure: null },
   });
   return null;
 }

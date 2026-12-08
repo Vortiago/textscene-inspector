@@ -1,6 +1,6 @@
 import { findClassProperty, valueTypeOf, type ClassProperty } from '../godot/classdb/classProperty.js';
 import { findDerivedProperty, nodeDefaultText } from '../godot/classdb/nodeDefault.js';
-import { classInheritanceChain, classInTree, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
+import { classInTree, descendsFromClass } from '../godot/classdb/classBaseTypes.js';
 import { canonicalisePropertyBag } from '../godot/classdb/deprecated.js';
 import { perObject } from '@textscene/utils/perObject';
 import { withLoadedParamRanges } from '../nodes/shared/cpuparticles/params.js';
@@ -29,11 +29,6 @@ export type SetOutcome =
   | { readonly kind: 'written'; readonly writes: readonly StoredWrite[]; readonly isValid: boolean }
   /** A property with no setter: Godot drops the write and reports it invalid (`class_db.cpp:1655-1659`). */
   | { readonly kind: 'dropped' };
-
-/** Whether Godot's ClassDB knows `className`, for a value that names a class. */
-export function classExists(className: string): boolean {
-  return classInheritanceChain(className).at(-1) === 'Object';
-}
 
 /** The texts of one node's stored properties, each with the reading its resource ids resolve in. */
 export interface StoredTexts {

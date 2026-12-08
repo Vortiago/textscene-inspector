@@ -1,17 +1,15 @@
-/**
- * Curve3D decode: `_data = { "points": PackedVector3Array(...), "tilts": ... }`, nine
- * floats per point (`in.xyz, out.xyz, position.xyz`, handles relative to the
- * position), to control points and a tessellated polyline. `tilts` must be present but is
- * not read. No THREE: Godot 3D space is right-handed Y-up, as three.js is.
- */
-
 import { parsePackedVector3Array } from '../../shapes/packedArray';
 import { bezierInterpolatef } from '../../../godot/math/math.js';
 import { storedReal, storedVector3 } from '../../../godot/math/real.js';
 import { CURVE3D_DATA } from '../shared/bezierData';
 import type { ResourceKind } from '../../reading';
-import { bezierCurveKind, type BezierCurveReader } from '../shared/bezierCurve';
-import type { Curve3DControlPoint, Curve3DSample, Curve3DSampler } from './types';
+import { readControlPoints, resizeLoadedBezierPoints, type BezierCurveReader } from '../shared/bezierCurve';
+import { strToVar } from '../../../godot/variant/strToVar.js';
+import { assignedArray, castVariant } from '../../../godot/variant/variantCast.js';
+import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
+import { boolSlotValue, writtenScalarSlotValue } from '../../../godot/variant/variantBool.js';
+import { CURVE_3D_BAKE_INTERVAL } from '../../../godot/scene/curve.js';
+import type { Curve3DData, Curve3DControlPoint, Curve3DSample, Curve3DSampler } from './types';
 
 const CURVE3D: BezierCurveReader<Curve3DControlPoint> = {
   format: CURVE3D_DATA,
@@ -28,8 +26,40 @@ const CURVE3D: BezierCurveReader<Curve3DControlPoint> = {
   }),
 };
 
-/** The control points of a Curve3D, from any origin (`Path3D::set_curve` takes a `Ref<Curve3D>`). */
-export const CURVE_3D: ResourceKind<Curve3DControlPoint[]> = bezierCurveKind(CURVE3D);
+function readTilts(data: string | undefined, count: number): number[] {
+  if (!data || !count) return [];
+  const dict = strToVar(data);
+  if (dict.type !== T.DICTIONARY) return [];
+  for (let i = dict.entries.length - 1; i >= 0; i--) {
+    const [key, value] = dict.entries[i]!;
+    if ((key.type === T.STRING || key.type === T.STRING_NAME) && key.value === 'tilts') {
+      // curve.cpp:2291, variant.cpp:2167-2172
+      const tilts = castVariant(assignedArray(value), T.PACKED_FLOAT32_ARRAY);
+      return tilts.type === T.PACKED_FLOAT32_ARRAY ? tilts.value.slice(0, count) : [];
+    }
+  }
+  return [];
+}
+
+export const CURVE_3D: ResourceKind<Curve3DData> = {
+  name: CURVE3D_DATA.className,
+  accepts: (type) => type === CURVE3D_DATA.className,
+  decode: ({ properties }) => {
+    const data = properties._data;
+    const authored = readControlPoints(data, CURVE3D);
+    const points = resizeLoadedBezierPoints(authored, properties.point_count, CURVE3D.origin);
+    const tiltCount = Math.min(points.length, authored.length);
+    let tilts: number[] | undefined;
+    return {
+      points,
+      get tilts() {
+        return (tilts ??= readTilts(data, tiltCount));
+      },
+      bakeInterval: storedReal(writtenScalarSlotValue(properties.bake_interval) ?? CURVE_3D_BAKE_INTERVAL),
+      upVectorEnabled: boolSlotValue(properties.up_vector_enabled) !== false,
+    };
+  },
+};
 
 /**
  * Tessellate control points into a polyline sampler. Straight spans (both

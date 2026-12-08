@@ -10,7 +10,10 @@ import { join, resolve } from 'node:path';
 import { TscnParser } from '../parser/TscnParser';
 import { mergeInstanceRoot } from './mergeInstanceRoot';
 import type { LiveNode } from './liveNode';
+import { nodeReference } from './reading/scopedReference';
+import { staticSnapshot } from './reading/staticSnapshot.testkit';
 import { NO_SCOPES } from './testing/noScopes';
+import { TILE_SET } from './tileset/kind';
 
 const SCENES = resolve(import.meta.dirname, '../../../../scenes');
 const parse = (rel: string) => new TscnParser().parse(readFileSync(join(SCENES, rel), 'utf8'));
@@ -79,6 +82,34 @@ describe('deep overrides through mergeInstanceRoot', () => {
 
     // A node the host adds names ids of the outer table, of either kind, so the whole scope rides along.
     expect(timer.scope).toBe(outer);
+  });
+
+  it('replays resource writes after re-homing a TileSet with colliding IDs', () => {
+    const parser = new TscnParser();
+    const outer = parser.parse(`[gd_scene format=3]
+[ext_resource type="PackedScene" path="res://base.tscn" id="base"]
+[sub_resource type="TileSetAtlasSource" id="small"]
+texture_region_size = Vector2i(4, 4)
+[sub_resource type="TileSetAtlasSource" id="large"]
+texture_region_size = Vector2i(16, 16)
+[sub_resource type="TileSet" id="ts"]
+sources/01 = SubResource("small")
+sources/1 = SubResource("large")
+sources/01 = SubResource("small")
+[node name="Root" instance=ExtResource("base")]
+tile_set = SubResource("ts")`);
+    const content = parser.parse(`[gd_scene format=3]
+[sub_resource type="TileSetAtlasSource" id="small"]
+texture_region_size = Vector2i(32, 32)
+[sub_resource type="TileSet" id="ts"]
+sources/1 = SubResource("small")
+[node name="Base" type="TileMapLayer"]
+tile_set = SubResource("ts")`);
+
+    const merged = mergeInstanceRoot(outer.nodes[0]!, content, { outer, content })!;
+    const snapshot = staticSnapshot({});
+    const read = snapshot.read(nodeReference(merged.rawProperties.tile_set, merged.scope!), TILE_SET);
+    expect(read.value?.sources.get(1)?.textureRegionSize).toEqual({ x: 4, y: 4 });
   });
 
   it('folds the host override of a root child onto it, not beside it', () => {

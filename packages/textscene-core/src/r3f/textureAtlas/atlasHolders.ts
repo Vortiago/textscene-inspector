@@ -58,6 +58,12 @@ export class AtlasHolders {
     return (this.held.get(texture)?.panoramaUsers ?? 0) > 0;
   }
 
+  private readonly markIfRedrawn = (held: Held, texture: THREE.Texture): void => {
+    if (held.version === texture.version) return;
+    held.version = texture.version;
+    this.isDirty = true;
+  };
+
   /** Asks the next `takeChanged` for a rebuild, as when a texture left that held others out. */
   markChanged(): void {
     this.isDirty = true;
@@ -68,11 +74,8 @@ export class AtlasHolders {
    * else undefined. A texture that left keeps its pixels in the atlas until then.
    */
   takeChanged(): THREE.Texture[] | undefined {
-    for (const [texture, held] of this.held) {
-      if (held.version === texture.version) continue;
-      held.version = texture.version;
-      this.isDirty = true;
-    }
+    // `forEach` with a kept callback, not `for...of`: no iterator or entry array each frame.
+    this.held.forEach(this.markIfRedrawn);
     if (!this.isDirty) return undefined;
     this.isDirty = false;
     return [...this.held.keys()];

@@ -1,5 +1,5 @@
 import { stringToInt64 } from '../../string/string.js';
-import { stringToFloat } from '../../string/strtod.js';
+import { stringToDouble } from '../../string/strtod.js';
 import { defaultValue } from '../value/defaultValue.js';
 import { NIL, variant, type ContainerType, type Variant, type VariantTypeName } from '../value/variant.js';
 import { VARIANT_TYPE } from '../variantType.js';
@@ -90,7 +90,7 @@ function constructWith(
 }
 
 function numberFromString(type: VariantTypeName, text: string): Variant {
-  return type === 'INT' ? variant('INT', stringToInt64(text)) : variant('FLOAT', stringToFloat(text));
+  return type === 'INT' ? variant('INT', stringToInt64(text)) : variant('FLOAT', stringToDouble(text));
 }
 
 // `operator uint32_t()` of the INT argument, stored as a `Variant::Type` (array.cpp:894).

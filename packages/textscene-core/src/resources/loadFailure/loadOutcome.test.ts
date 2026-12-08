@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ddsFile } from '../formats/image/dds.testkit';
 import { loadOutcome, type LoadFacts } from './loadOutcome';
 
 /** Facts over text files, each with the paths whose failure fails it, and the other files that exist. */
@@ -9,7 +12,7 @@ function factsOver(
   return {
     failingReads: async (path) => textFiles[path] ?? 'unread',
     exists: async (path) => path in textFiles || otherFiles.includes(path),
-    isImportFailed: async () => false,
+    importFile: async () => null,
   };
 }
 
@@ -19,6 +22,21 @@ describe('loadOutcome', () => {
 
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({ isFailed: false });
   });
+
+  it.each([
+    ['model.obj', 'wavefront_obj', 'Mesh', 'ArrayMesh'],
+    ['text.csv', 'csv_translation', 'Translation', null],
+  ])(
+    'reports the resource loadable from the imported source %s',
+    async (file, importer, declared, loaded) => {
+      const path = `res://${file}`;
+      const facts: LoadFacts = {
+        ...factsOver({}, [path]),
+        importFile: async () => ({ importer, resourceType: declared, isValid: true }),
+      };
+      expect(await loadOutcome(path, facts)).toEqual({ isFailed: false, resourceType: loaded });
+    }
+  );
 
   it('fails a text file that reads a missing file, with the chain to it', async () => {
     const facts = factsOver({ 'res://main.tscn': ['res://gone.png'] });
@@ -46,7 +64,7 @@ describe('loadOutcome', () => {
     const facts: LoadFacts = {
       failingReads: async (path) => (path === 'res://main.tscn' ? ['res://broken.tres'] : 'unparsed'),
       exists: async () => true,
-      isImportFailed: async () => false,
+      importFile: async () => null,
     };
 
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({
@@ -59,13 +77,70 @@ describe('loadOutcome', () => {
   it('fails a text file that reads an image whose import failed', async () => {
     const facts: LoadFacts = {
       ...factsOver({ 'res://main.tscn': ['res://corrupt.png'] }, ['res://corrupt.png']),
-      isImportFailed: async (path) => path === 'res://corrupt.png',
+      importFile: async (path) =>
+        path === 'res://corrupt.png' ? { isValid: false, resourceType: null, importer: null } : null,
     };
 
     expect(await loadOutcome('res://main.tscn', facts)).toEqual({
       isFailed: true,
       chain: ['res://main.tscn', 'res://corrupt.png'],
       cause: 'unimported',
+    });
+  });
+
+  it.each([
+    ['pixel.ktx', 'ImageTexture', 1, 104],
+    ['pixel.ktx2', 'ImageTexture', 1, 104],
+    ['four.ctex', 'CompressedTexture2D', 4, 52],
+  ] as const)(
+    'reads the native size of %s from one bounded request',
+    async (file, resourceType, size, cap) => {
+      const path = `res://${file}`;
+      const bytes = readFileSync(join(import.meta.dirname, '../formats/image/testing', file));
+      const requests: number[] = [];
+      const facts: LoadFacts = {
+        ...factsOver({}, [path]),
+        readPrefix: async (_path, maxBytes) => {
+          requests.push(maxBytes);
+          return Uint8Array.from(bytes.subarray(0, maxBytes)).buffer;
+        },
+      };
+      expect(await loadOutcome(path, facts)).toMatchObject({
+        isFailed: false,
+        resourceType,
+        textureSize: { x: size, y: size },
+      });
+      expect(requests).toEqual([cap]);
+    }
+  );
+
+  it('fails only the referring file whose hint cannot select the native DDS loader', async () => {
+    const scene = 'res://mesh.tres';
+    const dds = 'res://texture.dds';
+    const facts: LoadFacts = {
+      ...factsOver({}, [dds]),
+      failingReads: async () => [{ path: dds, typeHint: 'Mesh' }],
+      readPrefix: async () => ddsFile(),
+    };
+    expect(await loadOutcome(scene, facts)).toEqual({
+      isFailed: true,
+      cause: 'unparsed',
+      chain: [scene, dds],
+    });
+    expect(await loadOutcome(dds, facts)).toMatchObject({ isFailed: false, resourceType: 'ImageTexture' });
+  });
+
+  it('fails a text file that references a malformed native DDS', async () => {
+    const scene = 'res://mesh.tres';
+    const dds = 'res://texture.dds';
+    const facts: LoadFacts = {
+      ...factsOver({ [scene]: [dds] }, [dds]),
+      readPrefix: async () => new ArrayBuffer(0),
+    };
+    expect(await loadOutcome(scene, facts)).toEqual({
+      isFailed: true,
+      cause: 'unparsed',
+      chain: [scene, dds],
     });
   });
 

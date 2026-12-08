@@ -19,11 +19,7 @@ export function basisXform(n: BasisComponents, v: Vector3): Vector3 {
   };
 }
 
-/**
- * `Basis::set_axis_angle` (`basis.cpp:840-868`) in `real_t` float, into `n`: the rotation by `angle`
- * radians about the unit `axis`, built from the axis-angle formula, not through a quaternion. A
- * non-normalised axis fails the editor build's `MATH_CHECKS` and leaves the identity.
- */
+/** `Basis::set_axis_angle` (basis.cpp:840) in float; MATH_CHECKS leaves the identity for a non-unit axis. */
 export function basisSetAxisAngle(n: MutableBasis, axis: Vector3, angle: number): MutableBasis {
   const { x, y, z } = axis;
   const lengthSquared = vector3LengthSquared(x, y, z);

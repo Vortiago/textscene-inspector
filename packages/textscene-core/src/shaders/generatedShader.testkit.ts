@@ -33,6 +33,8 @@ function unstartedRenderer(): WebGPURenderer {
   const renderer = new WebGPURenderer({ forceWebGL: true, canvas: document.createElement('canvas') });
   const backend = renderer.backend as unknown as UnstartedBackend;
   backend.extensions = { has: () => false };
+  // The WebGLRenderer a node material draws with answers its extensions too (`backBuffer.ts`).
+  (renderer as unknown as Pick<UnstartedBackend, 'extensions'>).extensions = backend.extensions;
   backend.capabilities = { getUniformBufferLimit: () => MIN_UNIFORM_BUFFERS };
   // A renderer that has not started holds null here, and the builder shares groups unless it is undefined.
   (renderer as unknown as { _bindings: undefined })._bindings = undefined;

@@ -9,6 +9,11 @@
  */
 export const IMAGE_MAX_PIXELS = 268435456;
 
+/** Full levels including the base, down to 1×1 (image.cpp:1885-1938). */
+export function fullImageLevels(width: number, height: number): number {
+  return Math.floor(Math.log2(Math.max(width, height))) + 1;
+}
+
 /** A byte as `Image::get_pixel` reads it: divided in double precision, stored as a float32. */
 export function channelOf(byte: number): number {
   return Math.fround(byte / 255);

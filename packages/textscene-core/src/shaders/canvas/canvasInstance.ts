@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import * as THREE from 'three';
 import { srgbToLinearColor } from '../../godot/math/color.js';
 import { multiplyColor, type Rgba } from '../../godot/math/math.js';
@@ -111,12 +112,15 @@ export function writeBatchRecords(
   const floatLanes = floats.stride;
   const wordLanes = RECORD_LANES - floatLanes;
   const record = instanceRecord(item);
-  const recordFloats = record.floats.subarray(0, floatLanes);
-  const recordWords = record.words.subarray(floatLanes);
+  const floatArray = floats.array as Float32Array;
+  const wordArray = words.array as Uint32Array;
+  // Lane by lane, not through `subarray` views: this runs for each changed item each frame.
   for (let index = 0; index < count; index++) {
     write(record, index);
-    (floats.array as Float32Array).set(recordFloats, index * floatLanes);
-    (words.array as Uint32Array).set(recordWords, index * wordLanes);
+    for (let lane = 0; lane < floatLanes; lane++)
+      floatArray[index * floatLanes + lane] = record.floats[lane]!;
+    for (let lane = 0; lane < wordLanes; lane++)
+      wordArray[index * wordLanes + lane] = record.words[floatLanes + lane]!;
   }
   floats.needsUpdate = true;
   words.needsUpdate = true;
@@ -149,10 +153,11 @@ export interface BatchRecords {
   readonly words: THREE.InterleavedBuffer;
 }
 
-export function batchRecordsOf(geometry: THREE.BufferGeometry): BatchRecords {
+/** A batch geometry keeps its buffers for its life, so its records build once. */
+export const batchRecordsOf = perObject((geometry: THREE.BufferGeometry): BatchRecords => {
   const bufferOf = (name: string) => (geometry.getAttribute(name) as THREE.InterleavedBufferAttribute).data;
   return { floats: bufferOf(ATTRIBUTES[0]!), words: bufferOf(ATTRIBUTES[ATTRIBUTES.length - 1]!) };
-}
+});
 
 /**
  * The first `floatAttributes` read floats and the rest `R32G32B32A32_UINT`, as the vertex format says.

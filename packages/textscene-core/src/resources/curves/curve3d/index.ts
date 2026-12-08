@@ -14,4 +14,4 @@ registerResourceSlice({
 });
 
 export { CURVE_3D, tessellateCurve3D } from './decode';
-export type { Curve3DControlPoint, Curve3DSample, Curve3DSampler } from './types';
+export type { Curve3DData, Curve3DControlPoint, Curve3DSample, Curve3DSampler } from './types';

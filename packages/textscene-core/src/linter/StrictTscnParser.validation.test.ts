@@ -159,8 +159,13 @@ background_mode = 99
       ]);
     });
 
-    it('validates nothing for a [resource] section with no header above it', () => {
-      expect(parser.parse('[resource]\nbackground_mode = 99\n').errors).toHaveLength(0);
+    it('reports only the first tag of a [resource] section with no header', () => {
+      const { errors } = parser.parse('[resource]\nbackground_mode = 99\n');
+
+      expect(errors.map(({ message }) => message)).toEqual([
+        "Invalid file header: Unrecognized file type 'resource'",
+      ]);
+      expect(errors[0]).toBeAtTier('error');
     });
 
     it("leaves a scene file's own sections judged by their own headings", () => {

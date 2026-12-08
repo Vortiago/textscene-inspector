@@ -37,14 +37,14 @@ import {
   attachmentsForClip,
   attachmentClips,
   playbackFrames,
+  mixerPlacementInputs,
 } from '../../3d/skeleton/boneattachment3d/attachmentPlayback.js';
-import type { AttachmentFrame } from '../../3d/skeleton/boneattachment3d/attachmentPoseWrites.js';
-import { useLiveScenePassSelection } from '../../../r3f/liveScenePass.js';
+import type { ResourceSnapshot } from '../../../resources/reading';
 import { sameEntries } from '../../../utils/sameEntries.js';
 import { usePushedWrites } from '../../../r3f/animation/usePushedWrites';
 import { sameElements } from '../../../utils/sameElements';
 import { useUniqueNamePaths } from '../../../r3f/useUniqueNames';
-import { resolveLiveEntry } from '../../../r3f/liveSceneTree';
+import { liveTreeOf, resolveLiveEntry } from '../../../r3f/liveSceneTree';
 import { useLiveTreeSelection, type SharedLiveTree } from '../../../r3f/useLiveSceneTree';
 import { resolveAnimations } from './animationResolver';
 import { resolveAnimationRootPath, resolveTrackScenePath } from './animationRoot';
@@ -175,7 +175,6 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
   const snapshotRef = useRef<PoseSnapshot[]>([]);
 
   const restore = useCallback(() => restoreSnapshot(snapshotRef.current), []);
-
   const onMixerBuilt = useCallback((targets: Object3D[]) => {
     snapshotRef.current = snapshotPose(targets);
   }, []);
@@ -207,21 +206,26 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => (selectedClip && selectedClip.values.length > 0 ? valuesPushedBy(selectedClip) : null),
     [selectedClip]
   );
+  const trackedTransforms = useMemo(() => {
+    if (!isPlaying || !selectedClip?.bones.length) return;
+    const clip = clips.find((clip) => clip.name === selectedClip.name);
+    return clip && trackTargetPaths([clip]);
+  }, [isPlaying, clips, selectedClip]);
   const selectFrames = useMemo(() => {
     if (!isPlaying || !selectedClip?.bones.length) return null;
     const targets = new Set(selectedClip.bones.map((bone) => bone.skeletonPath));
-    return (frames: ReadonlyMap<string, AttachmentFrame>) => attachmentsForClip(frames, targets);
-  }, [isPlaying, selectedClip]);
-  const frames = useLiveScenePassSelection(playbackFrames, selectFrames, sameEntries);
+    return ({ roots, ctx }: SharedLiveTree, snapshot: ResourceSnapshot) =>
+      attachmentsForClip(
+        playbackFrames(liveTreeOf(roots, ctx), snapshot, targets, trackedTransforms),
+        targets
+      );
+  }, [isPlaying, selectedClip, trackedTransforms]);
+  const frames = useLiveTreeSelection(selectFrames, sameEntries);
   const mixerTargets = useMemo(mixerRelayTargets, []);
-  const relayTargets = useMemo(() => {
-    if (!frames?.size) return null;
-    const clip = clips.find((clip) => clip.name === selectedClip?.name);
-    if (!clip?.tracks.length) return null;
-    const reached = new Set([...frames.values()].flatMap((frame) => frame.relayTargets));
-    const paths = new Set(trackTargetPaths([clip]).filter((path) => reached.has(path)));
-    return paths.size ? paths : null;
-  }, [frames, clips, selectedClip]);
+  const placement = useMemo(
+    () => mixerPlacementInputs(frames, trackedTransforms),
+    [frames, trackedTransforms]
+  );
   useLayoutEffect(() => () => mixerTargets.clear(), [mixerTargets, isPlaying, selectedClip]);
   // A player that is not driving is forced to the 'stopped' state so it never
   // touches the scene (and restores the authored pose when it stops driving).
@@ -234,9 +238,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     // The preview speed multiplier stacks on top of the authored
     // speed_scale: it never replaces it.
     speedScale: (properties.speed_scale ?? 1) * transport.playbackSpeed,
+    mixerInputs: placement?.paths,
     moveMixer:
       selectFrames && selectedClip?.mixer.tracks.length
-        ? (action, move) => mixerTargets.move(action, relayTargets, boundTargets.current!, move)
+        ? (action, move) => mixerTargets.move(action, placement?.paths ?? null, boundTargets.current!, move)
         : undefined,
     mixerRef,
     actionsRef,
@@ -254,7 +259,10 @@ export function AnimationPlayer({ node, children }: NodeComponentProps) {
     () => (selectFrames && selectedClip ? attachmentClips(bonesPushedBy(selectedClip), mixerTargets) : null),
     [selectFrames, selectedClip, mixerTargets]
   );
-  const boneClip = useMemo(() => projectBones?.(frames) ?? null, [projectBones, frames]);
+  const boneClip = useMemo(
+    () => projectBones?.(frames, placement) ?? null,
+    [projectBones, frames, placement]
+  );
   usePushedWrites(useAnimatedValueRegistry(), valueClip, isPlaying, actionsRef);
   usePushedWrites(useBoneTransport(), boneClip, isPlaying, actionsRef);
 

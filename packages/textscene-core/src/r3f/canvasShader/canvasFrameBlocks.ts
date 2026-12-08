@@ -102,8 +102,9 @@ export function canvasDataOf(
   const { canvas } = drawn;
   const blocks = writtenBlocksOf(canvas ?? drawn.camera);
   let free: WrittenBlock | undefined;
-  // A loop, not `.find`: no closure per draw per render.
-  for (const written of blocks) {
+  // Indexed, not `.find` or `for...of`: no closure or iterator per draw per render.
+  for (let index = 0; index < blocks.length; index++) {
+    const written = blocks[index]!;
     if (!isWrittenFor(written, drawn)) free ??= written;
     else if (sameColors(written, colors) && readsSameLights(written, lights)) return written;
   }

@@ -17,7 +17,6 @@ import {
   stripEdges,
   validateFilename,
 } from './string.js';
-import { stringToFloat } from './strtod.js';
 
 describe('stringLiteral', () => {
   it('quotes the text', () => {
@@ -218,36 +217,6 @@ describe('simplifyResPath', () => {
   it('needs a non-empty alphanumeric scheme before the separator', () => {
     expect(simplifyResPath('://a//b')).toBe('://a//b');
     expect(simplifyResPath('re-s://a//b')).toBe('re-s://a//b');
-  });
-});
-
-describe('stringToFloat', () => {
-  it('reads an ordinary decimal', () => {
-    expect(stringToFloat('12.5')).toBe(12.5);
-    expect(stringToFloat('-3')).toBe(-3);
-  });
-
-  // `if (is_empty()) return 0` (`ustring.cpp:2681-2683`).
-  it('reads an empty string as zero', () => {
-    expect(stringToFloat('')).toBe(0);
-  });
-
-  // `built_in_strtod` takes the longest numeric prefix and stops; unlike the
-  // TSCN literal reader, trailing text is ignored rather than refused.
-  it('stops at the first character it cannot use', () => {
-    expect(stringToFloat('75abc')).toBe(75);
-    expect(stringToFloat('10%')).toBe(10);
-  });
-
-  it('reads text with no numeric prefix as zero', () => {
-    expect(stringToFloat('top')).toBe(0);
-    expect(stringToFloat('   ')).toBe(0);
-  });
-
-  // Godot's tokenizer has no `Infinity` spelling, so neither does this.
-  it('refuses JavaScript’s own infinity spellings, keeping the sign as built_in_strtod does', () => {
-    expect(stringToFloat('Infinity')).toBe(0);
-    expect(stringToFloat('-Infinity')).toBe(-0);
   });
 });
 

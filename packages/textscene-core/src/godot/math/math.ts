@@ -16,7 +16,7 @@ export const TAU = Math.PI * 2;
 export const CMP_EPSILON = 0.00001;
 
 /** `UNIT_EPSILON` (`math_defs.h:65`), the tolerance of `Vector3::is_normalized` in an official build. */
-const UNIT_EPSILON = 0.001;
+export const UNIT_EPSILON = 0.001;
 
 const UNIT_EPSILON_FLOAT = f(UNIT_EPSILON);
 

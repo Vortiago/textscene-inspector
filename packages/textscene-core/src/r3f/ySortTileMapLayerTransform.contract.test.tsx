@@ -4,6 +4,7 @@
  * the layer's whole transform, and sorts by the y of its origin in the sort root's space
  * (`renderer_canvas_cull.cpp:131`, `renderer_canvas_cull.h:115-123`).
  */
+import { seedAtlasTexture } from './testing/seedAtlasTexture';
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -68,9 +69,7 @@ polygon = PackedVector2Array(0, 0, 8, 0, 8, 8)
 
   const fake = createFakeResourceLoader();
   fake.resources.seed('res://tiles.tres', parseTresFile(TILE_SET));
-  const atlas = new THREE.Texture();
-  (atlas as unknown as { image: { width: number; height: number } }).image = { width: 32, height: 32 };
-  fake.textures.seed('res://tiles.png', atlas);
+  seedAtlasTexture(fake, 'res://tiles.png', 32);
   const renderer = await ReactThreeTestRenderer.create(
     <SceneStack workspace="2d" loader={fake.loader} scene={scene}>
       <NodeDispatcher nodes={scene.nodes} />

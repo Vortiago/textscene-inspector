@@ -5,6 +5,7 @@
  */
 
 import { stringLiteral } from '../godot/string/string.js';
+import { observeOverrideWrites } from './overridePropertyWrites.js';
 import { TscnParserCore } from './TscnParserCore.js';
 import type { HeadingStop } from './headingOrder.js';
 import type { FileValue, TscnExternalResource, TscnInternalResource } from './types.js';
@@ -24,7 +25,11 @@ export interface ParsedResource {
 
 /** Throws when the content has no [gd_resource] header (not a .tres file). */
 export function parseTresFile(content: string): ParsedResource {
-  const { scene } = new TscnParserCore().parse(content, () => null);
+  const { scene } = new TscnParserCore().parse(
+    content,
+    () => null,
+    observeOverrideWrites(() => false)
+  );
   const { resourceType } = scene;
 
   if (!resourceType) {

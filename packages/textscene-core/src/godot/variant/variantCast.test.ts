@@ -24,6 +24,14 @@ describe('castVariant', () => {
     expect(castText('"false"', T.BOOL)).toBe('true');
   });
 
+  it('converts the stored NodePath to BOOL and constructs a path from a String', () => {
+    expect(castText('NodePath("a::b")', T.BOOL)).toBe('false');
+    expect(castText('NodePath(":property")', T.BOOL)).toBe('true');
+    expect(castText('"a::b"', T.BOOL)).toBe('true');
+    expect(castText('"a//b:property:"', T.NODE_PATH)).toBe('NodePath("a/b:property")');
+    expect(castText('&"name"', T.NODE_PATH)).toBe('NodePath("")');
+  });
+
   it('stringifies a number for a String setter', () => {
     expect(castText('12', T.STRING)).toBe('"12"');
   });

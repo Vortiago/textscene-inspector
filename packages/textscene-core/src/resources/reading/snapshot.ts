@@ -7,20 +7,30 @@
 
 import { warn } from '@textscene/utils/logger';
 import { perObject } from '@textscene/utils/perObject';
+import { ridProperty } from '../../godot/variant/resourceRid';
+import { RESOURCE_RID_SOURCE, inlineDpiRidSource } from './resourceRidSource';
 import { indexProperties, samePropertyStrings } from './propertyStrings';
 import type { ParsedResource } from '../../parser/parsedResource';
 import type { CacheSource } from '../../r3f/cacheSources';
 import { LOAD_OUTCOMES, type FileKind } from '../fileKinds';
-import type { LoadOutcome } from '../loadFailure/loadOutcome';
+import { refusesLoadHint, type LoadOutcome } from '../loadFailure/loadOutcome';
+import { nativeTextureHint } from '../loadFailure/fileReads';
+import { fileExtension } from '../fileExtension';
+import { descendsFromClass } from '../../godot/classdb/classBaseTypes';
 import { isGodotTextResourcePath } from '../../godot/project/resourceFormats';
 import type { CachedFile } from '../useLoadedFiles';
 import type { SceneResources } from '../../r3f/SceneResourcesContext';
 import { holdsResource } from '../../godot/scene/resourceLiteral';
+import { stringLiteral } from '../../godot/string/string';
+import { defaultImportClass, nativeResourceClass } from '../../godot/project/nativeResourceClass';
+import type { ResourceReference } from '../../godot/variant/variantValue';
+import type { VariantReading } from '../../godot/variant/strToVar';
 import { scopedSection } from '../resourceSection';
 import { resourceFilePath, subResourcePath } from '../subResourcePath';
 import {
   findExtResource,
   pathOfDeclaration,
+  literalPathOf,
   findSubResource,
   parseResourceReference,
   loadsAsParsedResource,
@@ -52,6 +62,7 @@ interface Located {
 /** A read a decode made, with the answer it got: a nested resource, or a processor's value for the holder. */
 type FollowedRead =
   | { readonly kind: ResourceKind<unknown>; readonly ref: string | undefined; readonly answer: Read<unknown> }
+  | { readonly resourceRef: string; readonly answer: Read<ResourceReference> }
   | { readonly fileKind: FileKind<object>; readonly address: string; readonly answer: Read<unknown> };
 
 interface Decoded {
@@ -131,7 +142,11 @@ export interface FileSource extends CacheSource<ParsedResource> {
    * The value the processor of `fileKind` built for `address`, undefined while it loads and null once
    * it failed. A source with no processors answers each one failed.
    */
-  readonly loaded?: (fileKind: FileKind<object>, address: string) => CachedFile<object>;
+  readonly loaded?: (
+    fileKind: FileKind<object>,
+    address: string,
+    settlement?: 'required'
+  ) => CachedFile<object>;
   /** Hears each `file::id` address a read found in a loaded file: the file, or null when it declares no such id. */
   readonly onAddress?: (address: string, file: ParsedResource | null) => void;
 }
@@ -152,7 +167,7 @@ const NOTHING_LOADED: FileSource = { getCached: () => undefined, loaded: () => u
  * resource of another class, as Godot refuses the property. A file still to load can name one.
  */
 export function mayName(reference: ScopedReference, kind: ResourceKind<unknown>): boolean {
-  const found = locate(NOTHING_LOADED, reference, kind);
+  const found = locate(NOTHING_LOADED, reference, kind.readsFilesWhole);
   if (!('held' in found)) return found.status === 'pending';
   return kind.accepts(found.held.type);
 }
@@ -163,7 +178,7 @@ function readAt<T>(
   kind: ResourceKind<T>,
   stack: readonly string[]
 ): Read<T> {
-  const found = locate(files, reference, kind);
+  const found = locate(files, reference, kind.readsFilesWhole);
   if (!('held' in found)) return found;
   if (!kind.accepts(found.held.type)) return UNAVAILABLE['wrong-type'];
   if (stack.includes(found.key)) return UNAVAILABLE.cycle;
@@ -173,8 +188,13 @@ function readAt<T>(
 /** One answer object for each value, so an unchanged value keeps the identity of its answer. */
 const loadedAnswerOf = perObject((value: object): Read<object> => ({ status: 'loaded', value }));
 
-function loadedAt<U extends object>(files: FileSource, fileKind: FileKind<U>, address: string): Read<U> {
-  const value = files.loaded ? files.loaded(fileKind as FileKind<object>, address) : null;
+function loadedAt<U extends object>(
+  files: FileSource,
+  fileKind: FileKind<U>,
+  address: string,
+  settlement?: 'required'
+): Read<U> {
+  const value = files.loaded ? files.loaded(fileKind as FileKind<object>, address, settlement) : null;
   if (value === undefined) return PENDING;
   if (value === null) return UNAVAILABLE['missing-file'];
   // The source answers from the cache of `fileKind`, which holds a U.
@@ -184,7 +204,7 @@ function loadedAt<U extends object>(files: FileSource, fileKind: FileKind<U>, ad
 function locate(
   files: FileSource,
   reference: ScopedReference,
-  kind: ResourceKind<unknown>
+  readsFilesWhole = false
 ): Located | Read<never> {
   const { ref, resources } = reference;
   if (!holdsResource(ref)) return NONE;
@@ -209,7 +229,7 @@ function locate(
     : resolveExtResourcePath(ref, resources.externalResources);
   const filePath = path && resourceFilePath(path);
   if (!path || !filePath) return UNAVAILABLE['wrong-type'];
-  if (kind.readsFilesWhole) return heldWhole(path, ext?.type ?? IMPORTED_FILE, reference);
+  if (readsFilesWhole) return heldWhole(path, ext?.type ?? IMPORTED_FILE, reference);
   // The module reads no file it does not parse: an image is held with no properties, for its reader to load.
   if (!loadsAsParsedResource(filePath)) return heldWhole(path, IMPORTED_FILE, reference);
   const file = files.getCached(filePath);
@@ -226,6 +246,39 @@ function locate(
     resources: section.resources,
     origin: filePath,
   };
+}
+
+// A refused loader hint fails the containing section (resource_format_text.cpp:146-159).
+const FAILED_SECTION_REFERENCE: Read<never> = { status: 'unavailable', reason: 'undecodable', value: null };
+
+function variantResourceAt(
+  files: FileSource,
+  ref: ScopedReference,
+  previous?: Read<ResourceReference>
+): Read<ResourceReference> {
+  const found = locate(files, ref);
+  if (!('held' in found)) return found;
+  const path = found.key;
+  let className: string | undefined = found.held.type;
+  if (className === IMPORTED_FILE) {
+    const outcome = loadedAt(files, LOAD_OUTCOMES, resourceFilePath(path), 'required');
+    if (outcome.status !== 'loaded') return outcome;
+    if (outcome.value.isFailed) return UNAVAILABLE['missing-file'];
+    if (
+      outcome.value.requiredHintBase &&
+      refusesLoadHint(outcome.value, nativeTextureHint(path, ref.resources.externalResources, ref.origin))
+    )
+      return FAILED_SECTION_REFERENCE;
+    let importedClass = outcome.value.resourceType;
+    if (importedClass === undefined) {
+      const extension = fileExtension(path);
+      importedClass = nativeResourceClass(extension) ?? defaultImportClass(extension);
+    }
+    if (importedClass === null) return UNAVAILABLE.undecodable;
+    className = importedClass;
+  }
+  if (previous?.value?.path === path && previous.value.className === className) return previous;
+  return { status: 'loaded', value: { path, className } };
 }
 
 /** An outcome still to load, and a source with none, loads. */
@@ -311,7 +364,32 @@ function decoded<T>(
   const reads: FollowedRead[] = [];
   let handsOnReference = false;
   let isWaiting = false;
+  let failedSection = false;
+  let ridRefs: Map<ResourceReference, string> | undefined;
+  let variantResources: Map<string, Read<ResourceReference>> | undefined;
+  function resourceAt(ref: string) {
+    const known = variantResources?.get(ref);
+    if (known) return known.value;
+    const answer = variantResourceAt(files, nestedReference(located, ref));
+    (variantResources ??= new Map()).set(ref, answer);
+    if (answer.value?.className && ridProperty(answer.value.className))
+      (ridRefs ??= new Map()).set(answer.value, ref);
+    reads.push({ resourceRef: ref, answer });
+    if (answer.status === 'pending') isWaiting = true;
+    if (answer === FAILED_SECTION_REFERENCE) failedSection = true;
+    return answer.value;
+  }
+  const variantReading: VariantReading = {
+    ridSourceOf: (value) =>
+      'type' in value
+        ? inlineDpiRidSource(value.properties ?? [])
+        : follow.read(RESOURCE_RID_SOURCE, ridRefs?.get(value)).value?.owner,
+    isScript: ({ className }) => className !== undefined && descendsFromClass(className, 'Script'),
+    resourceAt: (path) => resourceAt(literalPathOf(path)),
+    resourceOf: (kind, id) => resourceAt(`${kind}(${stringLiteral(id)})`),
+  };
   const follow: Follow = {
+    variantReading,
     read(innerKind, ref) {
       const answer = follow.readWithoutWaiting(innerKind, ref);
       if (answer.status === 'pending') isWaiting = true;
@@ -326,10 +404,10 @@ function decoded<T>(
       handsOnReference = true;
       return nestedReference(located, ref);
     },
-    loaded(fileKind) {
-      const { address } = located.held;
+    loaded(fileKind, resolvedAddress) {
+      const address = resolvedAddress ?? located.held.address;
       if (address === null) return NONE;
-      const answer = loadedAt(files, fileKind, address);
+      const answer = loadedAt(files, fileKind, address, 'required');
       reads.push({ fileKind: fileKind as FileKind<object>, address, answer });
       if (answer.status === 'pending') isWaiting = true;
       return answer;
@@ -338,6 +416,7 @@ function decoded<T>(
   const value = decodeOnce(kind, located.held, follow);
   // Pending spreads upward: the value waits for the file a nested read named, and is not kept.
   if (isWaiting) return PENDING;
+  if (failedSection) return FAILED_SECTION_REFERENCE;
   const built = isWholeFile && reads.find((read) => 'fileKind' in read && read.answer.value === value);
   const answer: Read<T> =
     value === null ? declined(reads) : built ? (built.answer as Read<T>) : { status: 'loaded', value };
@@ -397,6 +476,8 @@ function readAgain(
   read: FollowedRead,
   stack: readonly string[]
 ): Read<unknown> {
-  if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address);
+  if ('fileKind' in read) return loadedAt(files, read.fileKind, read.address, 'required');
+  if ('resourceRef' in read)
+    return variantResourceAt(files, nestedReference(located, read.resourceRef), read.answer);
   return readAt(files, nestedReference(located, read.ref), read.kind, stack);
 }

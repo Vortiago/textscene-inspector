@@ -9,7 +9,7 @@ import {
 } from '../../math/transform3d.js';
 import { EMPTY_NODE_PATH, nodePathParts } from '../../string/nodePathParts.js';
 import { stringToInt64 } from '../../string/string.js';
-import { stringToFloat } from '../../string/strtod.js';
+import { stringToDouble } from '../../string/strtod.js';
 import { doubleToInt32, doubleToInt64, int64ToFloat32, wrapInt32 } from '../cInteger.js';
 import { booleanize } from '../compare.js';
 import { STRICT_CONVERSIONS } from '../registrations.generated.js';
@@ -101,7 +101,7 @@ export function toDouble(value: Variant): number {
     case 'FLOAT':
       return value.value;
     case 'STRING':
-      return stringToFloat(value.value);
+      return stringToDouble(value.value);
     default:
       return 0;
   }

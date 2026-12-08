@@ -79,7 +79,7 @@ describe('decodeMultiMesh: the buffer', () => {
 
   it('throws on a buffer it cannot read', () => {
     const properties = { instance_count: '1', mesh: MESH, buffer: 'PackedFloat32Array(1, x)' };
-    expect(() => decodeMultiMesh(properties)).toThrow('Invalid number in PackedFloat32Array');
+    expect(() => decodeMultiMesh(properties)).toThrow('Expected float in constructor');
   });
 });
 

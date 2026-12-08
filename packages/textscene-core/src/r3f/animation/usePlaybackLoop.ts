@@ -8,6 +8,7 @@ import { useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { AnimationAction, AnimationMixer } from 'three';
 import type { PlayState, ReportOptions } from '../contexts/AnimationTransportContext';
+import { releaseStoppedChannels } from './declaredPose';
 import { useWriteMixerPose } from './useWriteMixerPose';
 import { stepPlayback } from './stepPlayback';
 import { isBackward } from '../../scene/playback/playbackTarget.js';
@@ -30,6 +31,8 @@ export interface PlaybackLoopParams {
   speedScale?: number;
   mixerRef: MutableRefObject<AnimationMixer | null>;
   actionsRef: MutableRefObject<Map<string, AnimationAction>>;
+  /** A new input resamples the mixer on a held playhead. */
+  mixerInputs?: unknown;
   /** Samples locals shared by a native animation track and a carried RemoteTransform3D. */
   moveMixer?: (action: AnimationAction, move: () => void) => void;
   /** Apply loop settings when a clip first becomes the selected action. */
@@ -55,6 +58,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
   const prevReconfigureKeyRef = useRef<unknown>(undefined);
   // From 0, so a playhead set before the mount counts as set on the first frame.
   const prevSeeksRef = useRef(0);
+  const previousInputs = useRef(params.mixerInputs);
   /** Written only by the frame below: the mixer it last drove. */
   const prevMixerRef = useRef<AnimationMixer | null>(null);
   /** Written only by the frame below: the clip time it last drew, and whether on a return pass. */
@@ -64,6 +68,8 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
 
   useFrame((_, delta) => {
     const { playState, selectedClip, transportTime, mixerRef, actionsRef } = params;
+    const inputsChanged = previousInputs.current !== params.mixerInputs;
+    previousInputs.current = params.mixerInputs;
     const speedScale = params.speedScale ?? 1;
     // The sign rides on the action, so a pushed discrete track reads which way the clip runs.
     const timeScale = isBackward(speedScale) ? -1 : 1;
@@ -79,7 +85,10 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
     const clipChanged = selectedClip !== prevClipRef.current;
     if (clipChanged) {
       const prev = prevClipRef.current ? actionsRef.current.get(prevClipRef.current) : null;
-      prev?.stop();
+      if (prev) {
+        prev.stop();
+        releaseStoppedChannels(actionsRef.current);
+      }
       prevClipRef.current = selectedClip;
     }
     // Reconfigure on a clip switch or a reconfigureKey change, without
@@ -144,6 +153,7 @@ export function usePlaybackLoop(params: PlaybackLoopParams): void {
       case 'hold-paused': {
         if (action) {
           action.paused = true;
+          if (inputsChanged) update(0);
         }
         break;
       }

@@ -80,8 +80,7 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
       const cache = fileKind.cacheOf(loader);
       found = {
         cache,
-        settled:
-          fileKind === LOAD_OUTCOMES ? failuresOnly(keptWhileReloading(cache)) : keptWhileReloading(cache),
+        settled: keptWhileReloading(cache),
         reads: new Map(),
         previousReads: new Map(),
         pinned: new Set(),
@@ -96,7 +95,8 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
   let listeners = 0;
 
   /** A new snapshot, with the recording reader of parsed files that reads as it does. */
-  const start = (): { snapshot: ResourceSnapshot; parsedFiles: CacheSource<ParsedResource> } => {
+  const start = () => {
+    const requiredOutcomes = new Set<string>();
     kinds.forEach((kind) => {
       kind.previousReads = kind.reads;
       kind.reads = new Map();
@@ -112,19 +112,32 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
     const loadedFiles = new Map<FileKind<object>, CacheSource<object>>();
     const snapshot = snapshotOver({
       ...parsedFiles,
-      loaded(fileKind, address) {
+      loaded(fileKind, address, settlement) {
         let files = loadedFiles.get(fileKind);
         if (!files) loadedFiles.set(fileKind, (files = recordedIn(kindReads(fileKind))));
-        return files.getCached(address);
+        const answer = files.getCached(address);
+        if (fileKind !== LOAD_OUTCOMES) return answer;
+        if (settlement !== 'required') return failureOf(answer);
+        requiredOutcomes.add(address);
+        return answer;
       },
       onAddress: (address, file) => found.set(address, file),
     });
-    return { snapshot, parsedFiles };
+    return { snapshot, parsedFiles, requiredOutcomes };
   };
   let current = start();
   const isStale = () => {
-    for (const { reads, settled } of kinds.values()) {
-      for (const [path, answer] of reads) if (settled.getCached(path) !== answer) return true;
+    for (const [fileKind, { reads, settled }] of kinds) {
+      for (const [path, answer] of reads) {
+        const next = settled.getCached(path);
+        if (next === answer) continue;
+        if (
+          fileKind !== LOAD_OUTCOMES ||
+          current.requiredOutcomes.has(path) ||
+          failureOf(next) !== failureOf(answer)
+        )
+          return true;
+      }
     }
     return false;
   };
@@ -170,7 +183,7 @@ export function loaderSnapshots(loader: ResourceLoader): SnapshotSource {
       });
       addresses.forEach((answer, address) => files.set(address, answer));
       // Last, so a file Godot fails to load reports missing whatever else read it.
-      kinds.get(LOAD_OUTCOMES)?.reads.forEach((answer, path) => answer && files.set(path, null));
+      kinds.get(LOAD_OUTCOMES)?.reads.forEach((answer, path) => failureOf(answer) && files.set(path, null));
       return files;
     },
   };
@@ -211,12 +224,7 @@ function keptWhileReloading<T extends object>(cache: ResourceProcessor<T>): Cach
   };
 }
 
-// A load reads as unknown: a reader decides only on a failure, so a load starts no snapshot.
-function failuresOnly(outcomes: CacheSource<object>): CacheSource<object> {
-  return {
-    getCached(path) {
-      const outcome = outcomes.getCached(path) as LoadOutcome | null | undefined;
-      return outcome?.isFailed ? outcome : undefined;
-    },
-  };
+function failureOf(value: CachedFile<object>) {
+  const outcome = value as CachedFile<LoadOutcome>;
+  return outcome?.isFailed ? outcome : undefined;
 }

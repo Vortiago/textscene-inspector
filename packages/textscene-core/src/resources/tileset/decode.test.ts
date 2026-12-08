@@ -659,3 +659,45 @@ describe('the base tile of an atlas tile', () => {
     expect([base.flipH, base.flipV, base.transpose]).toEqual([false, false, false]);
   });
 });
+
+describe('repeated resource property writes in authored order (issue #2288)', () => {
+  const inlineScene = `[gd_scene format=3]
+
+[sub_resource type="TileSetAtlasSource" id="large"]
+texture_region_size = Vector2i(16, 16)
+[sub_resource type="TileSetAtlasSource" id="small"]
+texture_region_size = Vector2i(4, 4)
+[sub_resource type="TileSet" id="ts"]
+sources/01 = SubResource("small")
+sources/1 = SubResource("large")
+sources/01 = SubResource("small")
+
+[node name="Root" type="TileMapLayer"]
+tile_set = SubResource("ts")
+`;
+
+  const fileTres = `[gd_resource type="TileSet" format=3]
+
+[sub_resource type="TileSetAtlasSource" id="large"]
+texture_region_size = Vector2i(16, 16)
+[sub_resource type="TileSetAtlasSource" id="small"]
+texture_region_size = Vector2i(4, 4)
+
+[resource]
+sources/01 = SubResource("small")
+sources/1 = SubResource("large")
+sources/01 = SubResource("small")
+`;
+
+  it('keeps the last write in an inline TileSet sub_resource', () => {
+    const scene = new TscnParser().parse(inlineScene);
+    const model = tileSetInScene('SubResource("ts")', scene.internalResources, scene.externalResources);
+    expect(model!.sources.get(1)!.textureRegionSize.x).toBe(4);
+  });
+
+  it('keeps the last write in a file-backed TileSet .tres resource', () => {
+    const parsed = parseTresFile(fileTres);
+    const model = tileSetInFile(parsed, TILESET_PATH);
+    expect(model!.sources.get(1)!.textureRegionSize.x).toBe(4);
+  });
+});

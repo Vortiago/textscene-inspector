@@ -30,9 +30,10 @@ import { nodePathNames } from '../godot/string/nodePath.js';
 import { sameElements } from '../utils/sameElements.js';
 import { perObject } from '@textscene/utils/perObject';
 import { NOTHING_CACHED, answeredOnce, keptWhileAnswered, type CacheSource } from './cacheSources.js';
-import type { ParsedResource } from '../parser/parsedResource.js';
+import type { FileSource } from '../resources/reading/snapshot.js';
 import type { ControlLocalTransforms } from './contexts/YSortContext.js';
-import { nodeReference, snapshotOver } from '../resources/reading';
+import type { TileSetModel } from '../resources/tileset/types.js';
+import { nodeReference, snapshotOver, type ScopedReference } from '../resources/reading';
 import { TILE_SET } from '../resources/tileset/kind.js';
 import { isCanvasItem } from './canvasItemClass.js';
 import { paintRoomOf } from './canvasItemPass/paintRoom.js';
@@ -80,7 +81,8 @@ export interface LiveTreeContext {
    * The parsed resource files the tree reads: a tile layer's TileSet. Its host requests each file a
    * read names. Absent reads every file as loading.
    */
-  parsedFiles?: CacheSource<ParsedResource>;
+  parsedFiles?: FileSource;
+  tileSets?: CacheSource<TileSetModel, ScopedReference>;
   /**
    * `Control::get_transform()` of each Control the Control walk has solved, by live path. Absent
    * before the walk has run, and where no walk exists: a pass then composes a Control from its
@@ -557,16 +559,29 @@ function withSceneTiles(step: LiveStep, sources: TreeSources): LiveStep {
   const cells = sceneTileLayerCells(step.node);
   if (!cells?.length) return step;
   const tileSetRef = (step.node.properties as { tile_set?: string }).tile_set;
-  const read = snapshotOver(sources.resources).read(nodeReference(tileSetRef, step.scope), TILE_SET);
-  if (read.status !== 'loaded') return step;
+  const reference = tileSetReferences(step.scope.internalResources)(step.scope.externalResources)(tileSetRef);
+  const tileSet = sources.tileSets.getCached(reference);
+  if (!tileSet) return step;
   const rootOf = (instance: LiveNode): JudgedRoot => {
     const judged = liveStep(instance, step.scope, sources);
     return { root: sceneTileRoot(judged), rootNode: judged.isMerged ? judged.node : null };
   };
-  const tiles = sceneTilesOf(read.value, cells, step.scope, rootOf);
+  const tiles = sceneTilesOf(tileSet, cells, step.scope, rootOf);
   const group: LiveChildGroup = { origin: 'tiles', children: tiles.children, scope: step.scope };
   return { ...step, groups: [...step.groups, group], placeholderTiles: tiles.placeholderTiles };
 }
+
+const tileSetReferences = perObject((internalResources: SceneScope['internalResources']) =>
+  perObject((externalResources: SceneScope['externalResources']) => {
+    const scope = { internalResources, externalResources };
+    const references = new Map<string | undefined, ScopedReference>();
+    return (ref: string | undefined) => {
+      let reference = references.get(ref);
+      if (!reference) references.set(ref, (reference = nodeReference(ref, scope)));
+      return reference;
+    };
+  })
+);
 
 /** What the step of a tile's instance says of its scene. A GLB root is a Node3D, so no CanvasItem. */
 function sceneTileRoot(step: LiveStep): SceneTileRoot {
@@ -673,7 +688,9 @@ export class LiveTree {
     this.sources = {
       scenes: this.scenes,
       glbs: ctx.glbCache ?? NOTHING_CACHED,
-      resources: ctx.parsedFiles ?? NOTHING_CACHED,
+      tileSets: ctx.tileSets ?? {
+        getCached: (ref) => snapshotOver(ctx.parsedFiles ?? NOTHING_CACHED).read(ref, TILE_SET).value,
+      },
     };
     const scope = rootScope(ctx);
     this.seatedRoots = seatedFile(roots, scope, this.scenes, roots);
@@ -770,7 +787,7 @@ const stepsByNode = keptWhileAnswered<LiveNode, SceneScope, TreeSources, LiveSte
 type TreeSources = {
   scenes: CachedSceneSource;
   glbs: CachedGlbSource;
-  resources: CacheSource<ParsedResource>;
+  tileSets: CacheSource<TileSetModel, ScopedReference>;
 };
 
 /** What a fold of the live tree does at each node. */

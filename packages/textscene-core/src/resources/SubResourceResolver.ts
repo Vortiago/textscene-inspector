@@ -6,7 +6,7 @@
 
 import type { TscnExternalResource, TscnInternalResource } from '../parser/types.js';
 import { resourceRef } from '../godot/variant/resourceRef.js';
-import { isAbsolutePath, simplifyResPath } from '../godot/string/string.js';
+import { isAbsolutePath, simplifyPath, simplifyResPath } from '../godot/string/string.js';
 import type { ResourceProvider } from './ResourceProvider.js';
 import { extResourcePathIn, RES_SCHEME } from './resPath.js';
 import {
@@ -238,4 +238,9 @@ export function resolveInstancePath(
   externalResources: readonly TscnExternalResource[]
 ): string | null {
   return resolveExtResourcePath(instanceRef, externalResources);
+}
+
+/** @canonical Resolve a Resource literal path from the project root (resource_loader.cpp:510). */
+export function literalPathOf(path: string): string {
+  return simplifyPath(isAbsolutePath(path) ? path : RES_SCHEME + path);
 }

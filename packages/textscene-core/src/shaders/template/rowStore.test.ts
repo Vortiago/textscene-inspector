@@ -5,7 +5,7 @@ import { TextureNode } from 'three/webgpu';
 import { describe, expect, it, vi } from 'vitest';
 import { generatedFragmentShader } from '../generatedShader.testkit';
 import type { StructValue } from '../language/emitValue.js';
-import { ROW_TEXELS, RowStore, TEXEL_WORDS, type RowRegion } from './rowStore.js';
+import { FrameRowStore, ROW_TEXELS, RowStore, TEXEL_WORDS, type RowRegion } from './rowStore.js';
 import { RowBlock } from './rowBlock.js';
 
 const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
@@ -30,6 +30,20 @@ describe('RowStore', () => {
     expect(generatedFragmentShader(read).match(/uniform usampler2D/g)).toHaveLength(1);
   });
 
+  it("reads its first block from row 0 as a constant, so no draw binds three's per-object group for it", () => {
+    const rows = flagsBlock(new RowStore());
+    expect(generatedFragmentShader(vec4(flagsOf(rows) as never, 0, 0, 0) as unknown as Node)).not.toMatch(
+      /uniform object\b/
+    );
+  });
+
+  it('reads a frame block from the row it is given, which moves as the frame grows', () => {
+    const rows = flagsBlock(new FrameRowStore());
+    expect(generatedFragmentShader(vec4(flagsOf(rows) as never, 0, 0, 0) as unknown as Node)).toMatch(
+      /uniform object\b/
+    );
+  });
+
   it('reads two unwritten stores through two samplers, as each may take its own texture at a write', () => {
     const [first, second] = [flagsBlock(new RowStore()), flagsBlock(new RowStore())];
     const read = vec4(flagsOf(first) as never, flagsOf(second) as never, 0, 0) as unknown as Node;
@@ -49,7 +63,7 @@ describe('RowStore', () => {
     store.write(second, Uint32Array.of(9));
     store.write(first, new Uint32Array(ROW_WORDS + 1));
     const data = (store.texture.image as { data: Uint32Array }).data;
-    expect([second.firstRow.value, data[2 * ROW_WORDS]]).toEqual([2, 9]);
+    expect([second.firstRow, data[2 * ROW_WORDS]]).toEqual([2, 9]);
   });
 
   it('keeps the rows of its longest write, so draws of other lengths lay nothing out between them', () => {

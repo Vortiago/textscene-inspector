@@ -7,6 +7,7 @@ import { columnOf } from '../language/emitOperation.js';
 import type { StructValue } from '../language/emitValue.js';
 import type { StructNode } from '../language/shaderTree.js';
 import { RowBlock } from './rowBlock.js';
+import { FrameRowStore, type RowStore } from './rowStore.js';
 
 const POSITION = { file: 't.glsl', line: 1, column: 1 };
 
@@ -29,8 +30,13 @@ const shown = (value: Node) => vec4(value as never) as unknown as Node;
 
 const structOf = (type: string) => (type === 'Instance' ? INSTANCE : undefined);
 
-function instancesBlock() {
-  const rows = new RowBlock([{ name: 'data', type: 'Instance', isRuntimeSized: true }], 'std430', structOf);
+function instancesBlock(store?: RowStore) {
+  const rows = new RowBlock(
+    [{ name: 'data', type: 'Instance', isRuntimeSized: true }],
+    'std430',
+    structOf,
+    store
+  );
   return {
     rows,
     data: (rows.value as StructValue).members.get('data') as { element(i: Node | number): Value },
@@ -154,7 +160,7 @@ describe('RowBlock.readFrom', () => {
   const frameTexture = () => new DataTexture(new Uint32Array(4), 1, 1);
 
   it("reads the rows of the texture it is given in place of its store's", () => {
-    const { rows } = instancesBlock();
+    const { rows } = instancesBlock(new FrameRowStore());
     const texture = frameTexture();
 
     rows.readFrom(texture, 0);
@@ -163,28 +169,36 @@ describe('RowBlock.readFrom', () => {
   });
 
   it('starts its reads at the row it is given', () => {
-    const { rows } = instancesBlock();
+    const { rows } = instancesBlock(new FrameRowStore());
 
     rows.readFrom(frameTexture(), 3);
 
-    expect(rows['region'].firstRow.value).toBe(3);
+    expect(rows['region'].firstRow).toBe(3);
   });
 
   it('moves its reads to another row when it is given another (edge case)', () => {
-    const { rows } = instancesBlock();
+    const { rows } = instancesBlock(new FrameRowStore());
     rows.readFrom(frameTexture(), 3);
 
     rows.readFrom(frameTexture(), 1);
 
-    expect(rows['region'].firstRow.value).toBe(1);
+    expect(rows['region'].firstRow).toBe(1);
   });
 
   it('reads a block with no member from the texture all the same (edge case)', () => {
-    const empty = new RowBlock([], 'std430', structOf);
+    const empty = new RowBlock([], 'std430', structOf, new FrameRowStore());
     const texture = frameTexture();
 
     empty.readFrom(texture, 2);
 
-    expect([empty['store'].node.value, empty['region'].firstRow.value]).toEqual([texture, 2]);
+    expect([empty['store'].node.value, empty['region'].firstRow]).toEqual([texture, 2]);
+  });
+
+  it('refuses to move a block that reads its own rows, whose first row is a constant', () => {
+    const { rows } = instancesBlock();
+
+    expect(() => rows.readFrom(frameTexture(), 2)).toThrow(
+      'expected a region of a frame row store to move to row 2, found a region fixed at row 0'
+    );
   });
 });

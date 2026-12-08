@@ -16,6 +16,10 @@ interface NodeRead {
   global: Transform3D | null;
 }
 
+function nodeReadOf(reads: readonly NodeRead[], modifierPath: string, target: string): NodeRead | undefined {
+  return reads.find((read) => read.modifierPath === modifierPath && read.target === target);
+}
+
 export interface Modifiers {
   edits: PoseModifier[];
   nodes: TscnNode[];
@@ -58,9 +62,15 @@ export function modifiersOf(
   skeleton: LiveLink,
   tree: LiveTree,
   placed: PatchLookup,
-  children = modifierNodesOf(skeleton, tree)
+  children = modifierNodesOf(skeleton, tree),
+  knownReads: readonly NodeRead[] = []
 ): Modifiers {
-  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads: [] };
+  const reads = knownReads.map(({ modifierPath, target }) => ({
+    modifierPath,
+    target,
+    global: referenceNodeGlobal(tree, placed, modifierPath, target),
+  }));
+  const modifiers: Modifiers = { edits: [], nodes: [], skeletonGlobal: null, reads };
   for (const {
     link: { step, path: modifierPath },
     reader,
@@ -69,9 +79,7 @@ export function modifiersOf(
     const edit = reader(step.node, {
       skeletonGlobal: modifiers.skeletonGlobal,
       nodeGlobal: (target) => {
-        const earlier = modifiers.reads.find(
-          (read) => read.modifierPath === modifierPath && read.target === target
-        );
+        const earlier = nodeReadOf(modifiers.reads, modifierPath, target);
         if (earlier) return earlier.global;
         const global = referenceNodeGlobal(tree, placed, modifierPath, target);
         modifiers.reads.push({ modifierPath, target, global });
@@ -90,11 +98,16 @@ export function readsHold(
   tree: LiveTree,
   placed: PatchLookup
 ): boolean {
+  if (previous === current) return true;
   return (
     sameWorld(previous.skeletonGlobal, current.skeletonGlobal) &&
-    previous.reads.every((read) =>
-      sameWorld(read.global, referenceNodeGlobal(tree, placed, read.modifierPath, read.target))
-    )
+    previous.reads.every((read) => {
+      const sampled = nodeReadOf(current.reads, read.modifierPath, read.target);
+      return sameWorld(
+        read.global,
+        sampled ? sampled.global : referenceNodeGlobal(tree, placed, read.modifierPath, read.target)
+      );
+    })
   );
 }
 

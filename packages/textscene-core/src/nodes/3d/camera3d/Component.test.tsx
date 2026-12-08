@@ -30,7 +30,7 @@ describe('<Camera3D>', () => {
     expect(instanceAs<THREE.PerspectiveCamera>(cam).fov).toBe(60);
   });
 
-  it('clamps near to >= 0.001', async () => {
+  it('uses a positive near plane when the authored near is zero', async () => {
     const renderer = await ReactThreeTestRenderer.create(
       <Camera3DInWorld node={makeCameraNode({ near: 0 })} />
     );
@@ -38,13 +38,12 @@ describe('<Camera3D>', () => {
     expect(instanceAs<THREE.PerspectiveCamera>(cam).near).toBeGreaterThanOrEqual(0.001);
   });
 
-  it('ensures far > near (adds 0.1 margin if needed)', async () => {
+  it.each([0, -1, 10, Infinity, NaN])('keeps a drawable depth range for far %s and near 10', async (far) => {
     const renderer = await ReactThreeTestRenderer.create(
-      <Camera3DInWorld node={makeCameraNode({ near: 10, far: 5 })} />
+      <Camera3DInWorld node={makeCameraNode({ near: 10, far })} />
     );
     const cam = renderer.scene.findByType('PerspectiveCamera');
-    const { near, far } = instanceAs<THREE.PerspectiveCamera>(cam);
-    expect(far).toBeGreaterThan(near);
+    expect(instanceAs<THREE.PerspectiveCamera>(cam).far).toBe(10.1);
   });
 
   it('uses the node name on the camera object', async () => {

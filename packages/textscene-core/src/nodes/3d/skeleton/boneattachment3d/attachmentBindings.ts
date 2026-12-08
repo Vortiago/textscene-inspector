@@ -1,7 +1,8 @@
 import { nodePathLiteral } from '../../../../godot/variant/variantParser.js';
 import { parentPathOf, pathBetween } from '../../../../utils/nodePath.js';
 import { perObject } from '@textscene/utils/perObject';
-import type { NodePatches } from '../../../../r3f/nodePatch.js';
+import { NO_PATCHES, type NodePatches } from '../../../../r3f/nodePatch.js';
+import { poseModifierOf } from '../../../../r3f/nodeComponentRegistrations.js';
 import { writeAttachmentPoses } from './attachmentPoseWrites.js';
 import type { Transform3D } from '../../../../godot/math/transform3d.js';
 import type { LiveLink, LiveTree } from '../../../../r3f/liveSceneTree.js';
@@ -18,6 +19,7 @@ export interface AttachmentBinding {
   external: boolean;
   heldLocal?: Transform3D;
   boundBeforeEntry: boolean;
+  signalPath?: string;
   emitters?: ReadonlyMap<LiveLink, number>;
 }
 
@@ -100,6 +102,12 @@ class Attachment {
       heldLocal: this.heldLocal,
       boundBeforeEntry: this.bound,
       emitters: this.emitters,
+      signalPath:
+        !this.state.overridePose &&
+        this.emitters &&
+        [...this.emitters.keys()].some((link) => link !== skeleton)
+          ? this.link.path
+          : undefined,
     };
   }
 
@@ -151,7 +159,8 @@ class Attachment {
 export function loadAttachments(
   tree: LiveTree,
   patches: NodePatches,
-  prepareRelays?: Parameters<typeof writeAttachmentPoses>[6]
+  prepareRelays?: Parameters<typeof writeAttachmentPoses>[6],
+  followers: NodePatches = NO_PATCHES
 ) {
   const attachments = new Map<string, Attachment>();
   let connection = 0;
@@ -164,9 +173,14 @@ export function loadAttachments(
     loading.set(skeleton.path, rig);
     return rig;
   };
+  const entered = new Map<string, number>();
+  const ready: LiveLink[] = [];
+  const modified = new Set<string>();
   const pending: { order: readonly number[]; apply(): void }[] = [];
   tree.fold<void, void>(undefined, (link, _, descend) => {
-    if (link.step.node.type === 'BoneAttachment3D') {
+    const type = link.step.node.type;
+    if (type === 'Skeleton3D' || type === 'BoneAttachment3D') entered.set(link.path, entered.size);
+    if (type === 'BoneAttachment3D') {
       const target = new Attachment(link, tree, rigAt, attachments, connect);
       attachments.set(link.path, target);
       for (const layer of target.layers) {
@@ -189,47 +203,68 @@ export function loadAttachments(
           },
         });
       }
+    } else if (poseModifierOf(type)) {
+      const parent = parentPathOf(link.path);
+      if (parent) modified.add(parent);
     }
     descend();
+    if (type === 'Skeleton3D') ready.push(link);
   });
   pending.sort((a, b) => compareLoadOrder(a.order, b.order));
   for (const step of pending) step.apply();
   const bindings = new Map<string, AttachmentBinding>();
   const driven = new Set<string>();
-  let externalDriver = false;
+  let crossesRigs = false;
   for (const [path, target] of attachments) {
     const binding = target.result();
     bindings.set(path, binding);
+    crossesRigs ||= !!binding.signalPath || (binding.external && !!binding.skeleton);
     if (!binding.overridePose || !binding.skeleton) continue;
     const rig = rigAt(binding.skeleton);
     if (typeof binding.bone === 'string') binding.bone = rig.findBone(binding.bone);
     if (rig.nameAt(binding.bone) === undefined) continue;
     driven.add(binding.skeleton.path);
-    externalDriver ||= binding.external;
   }
-  const updates = driven.size
-    ? writeAttachmentPoses(tree, patches, bindings, rigAt, driven, externalDriver, prepareRelays)
-    : undefined;
+  const readsScene = crossesRigs || modified.size > 0 || !!prepareRelays;
+  const updates =
+    driven.size || (bindings.size && readsScene)
+      ? writeAttachmentPoses(
+          tree,
+          driven.size ? patches : followers,
+          bindings,
+          rigAt,
+          driven,
+          {
+            entered,
+            ready,
+            modified,
+            readsScene,
+          },
+          prepareRelays
+        )
+      : undefined;
   const poses = new Map<string, LoadedPose>();
   for (const [path, rig] of loading) {
     const pose = rig.result();
     if (pose) poses.set(path, pose);
   }
-  return { bindings, poses, updates };
+  return { bindings, poses, updates, hasDriver: driven.size > 0 };
 }
 
-const bindingsOf = perObject((tree: LiveTree) => {
-  let independent: ReturnType<typeof loadAttachments> | undefined;
-  const byPlacement = perObject((patches: NodePatches) => {
-    const result = loadAttachments(tree, patches);
-    if (!result.updates) independent = result;
-    return result;
-  });
-  return (patches: NodePatches) => independent ?? byPlacement(patches);
-});
+const bindingsOf = perObject((tree: LiveTree) =>
+  perObject((followers: NodePatches) => {
+    let independent: ReturnType<typeof loadAttachments> | undefined;
+    const byPlacement = perObject((patches: NodePatches) => {
+      const result = loadAttachments(tree, patches, undefined, followers);
+      if (!result.hasDriver) independent = result;
+      return result;
+    });
+    return (patches: NodePatches) => independent ?? byPlacement(patches);
+  })
+);
 
-export function attachmentBindings(tree: LiveTree, patches: NodePatches) {
-  return bindingsOf(tree)(patches);
+export function attachmentBindings(tree: LiveTree, patches: NodePatches, followers = NO_PATCHES) {
+  return bindingsOf(tree)(followers)(patches);
 }
 
 function pathTextOf(literal: string | undefined): string {

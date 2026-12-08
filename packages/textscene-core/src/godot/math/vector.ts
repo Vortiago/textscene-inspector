@@ -1,8 +1,9 @@
 /** Godot's vector types as plain components, for engine facts that import nothing. */
 
 // Float arithmetic: each `f(...)` rounds as a C++ `float` operation does.
-import { cubicInterpolateInTimef, isEqualApprox, lerpf, type KeyTimes } from './math.js';
+import { cubicInterpolateInTimef, lerpf, type KeyTimes } from './math.js';
 import { storedReal as f } from './real.js';
+import { isEqualApproxf } from './realMath.js';
 
 /** A point, a size or a direction: two components, as Godot's `Vector2` and `Vector2i` hold them. */
 export interface Vector2 {
@@ -153,13 +154,15 @@ export function normalizedVector2({ x, y }: Vector2): Vector2 {
   return { x: f(x / length), y: f(y / length) };
 }
 
+const isEqualApproxStored = (a: number, b: number) => isEqualApproxf(f(a), f(b));
+
 /**
- * `Vector3::is_equal_approx` (`core/math/vector3.cpp:141-143`): each component by `isEqualApprox`.
+ * `Vector3::is_equal_approx` (vector3.cpp:141): each stored component by the float `is_equal_approx`.
  *
  * @canonical Two Vector3 values equal within Godot's tolerance
  */
 export function vector3IsEqualApprox(a: Vector3, b: Vector3): boolean {
-  return isEqualApprox(a.x, b.x) && isEqualApprox(a.y, b.y) && isEqualApprox(a.z, b.z);
+  return isEqualApproxStored(a.x, b.x) && isEqualApproxStored(a.y, b.y) && isEqualApproxStored(a.z, b.z);
 }
 
 /**

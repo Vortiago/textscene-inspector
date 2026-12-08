@@ -53,6 +53,31 @@ describe('transpileCanvasItem', () => {
     expect(generatedMaterialProgram(draw.material).fragment).toMatch(/varying_C\b(?!;)/);
   });
 
+  it.each(
+    (['quad', 'attributes', 'attributes_points', 'attributes_lines'] as const).flatMap((variant) => [
+      [variant, false],
+      [variant, true],
+    ])
+  )(
+    "reads no uniform of three's per-object group in the %s variant, lit %s: Godot binds nothing per draw past its push constant",
+    (variant, useLighting) => {
+      const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw(variant);
+      specialiseCanvasDraw(draw, { useLighting });
+
+      const { vertex, fragment } = generatedMaterialProgram(draw.material);
+      expect(vertex + fragment).not.toMatch(/uniform object\b/);
+    }
+  );
+
+  it("reads the screen texture's place in the target from no uniform of three's per-object group", () => {
+    const readsScreen =
+      'shader_type canvas_item;\nuniform sampler2D screen : hint_screen_texture;\n' +
+      'void fragment() { COLOR = texture(screen, SCREEN_UV) * FRAGCOORD.x; }\n';
+    const draw = transpileCanvasItem(readsScreen, { bindsScreenTexture: true }).draw('quad');
+
+    expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/uniform object\b/);
+  });
+
   it('keeps the msdf and lcd bits of the packed word when it sets lighting', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     const packed = draw.specialisations.get('pso_sc_packed_0')!;

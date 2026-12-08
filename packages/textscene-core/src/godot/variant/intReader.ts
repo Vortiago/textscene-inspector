@@ -8,7 +8,7 @@
 
 import { parseGodotFloat } from './number.js';
 import { scalarSlotValue } from './variantBool.js';
-import { REPRESENTABLE, ROUND_TRIPS, toInt32, toUint32, toUint8 } from './intWidth.js';
+import { INT32_MIN, REPRESENTABLE, ROUND_TRIPS, toInt32, toUint32, toUint8 } from './intWidth.js';
 import type { IntWidth } from './intWidth.js';
 
 /** `T(int64)`, the integral conversion, defined for every input in both directions. */
@@ -118,6 +118,12 @@ export function storedFromFloat(
     if (stored < low || stored > high) return NaN;
   }
   return wrapToWidth(stored, width);
+}
+
+/** Godot's x86_64 build returns INT32_MIN when narrowing a float outside the signed int32 range. */
+export function narrowFloatToInt32(value: number): number {
+  const stored = storedFromFloat(value, '', 'int32', true);
+  return Number.isNaN(stored) ? INT32_MIN : stored;
 }
 
 /**

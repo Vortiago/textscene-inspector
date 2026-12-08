@@ -43,7 +43,7 @@ Strict parsing format-checks these `Camera3D` properties, plus 17 inherited from
 |  | `camera3d-zero-depth-range` | warning |
 <!-- lint:end -->
 
-The numeric keys (`fov`, `size`, `near`, `far`, `h_offset`, `v_offset`, `frustum_offset`) warn and fall back to Godot's defaults through `floatOr` and `vec2Or`, and `cull_mask` and `doppler_tracking` to `1048575` and `0`. `projection` and `keep_aspect` silently treat any unrecognised value as the default. `current` reads every spelling a BOOL slot converts, so `1` makes the camera current. Text no BOOL slot reads leaves the camera inactive without a warning.
+The numeric keys (`size`, `h_offset`, `v_offset`, `frustum_offset`) warn and fall back to Godot's defaults through `floatOr` and `vec2Or`, and `cull_mask` and `doppler_tracking` to `1048575` and `0`. `projection` and `keep_aspect` silently treat any unrecognised value as the default. `current` reads every spelling a BOOL slot converts, so `1` makes the camera current. Text no BOOL slot reads leaves the camera inactive without a warning.
 
 ## Preview
 
@@ -62,6 +62,30 @@ camera of the game stays where it was.
 - `clear_current(false)` leaves the viewport with no camera, so the viewport draws the clear colour.
 - The 3D mode keeps the editor camera, unless the view's `camera` option previews a Camera3D.
 
+## Physical lens
+
+A Camera3D takes its field of view and clipping planes from its CameraAttributesPhysical.
+In a scene file or an inherited scene, writing `fov`, `near` or `far` after `attributes` replaces that value.
+The camera converts the focal length, field of view and clipping planes as FLOAT setter arguments.
+A String contributes its numeric prefix. A bool contributes 1 or 0.
+A value outside 1 to 179 degrees leaves the preceding field of view in place (`variant.h:380-396`, `camera_3d.cpp:725`).
+Assigning CameraAttributesPhysical again sets all three values. Assigning CameraAttributesPractical or `null` preserves them.
+The camera renders with the authored `keep_aspect` and projection mode. A physical assignment sets the editor gizmo
+to Keep Height until the next `keep_aspect` write (`camera_3d.cpp:568`, `camera_3d_gizmo_plugin.cpp:185-220`). Orthogonal and frustum projections keep their
+`size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
+A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes.
+A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).
+
+Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture.
+The preview uses the finite default of 75 degrees. A nonfinite physical focal length or clipping plane takes its drawable default
+after conversion to the camera’s single-precision field.
+
+## Host camera fields
+
+The details panel and the host's `get` read the last write to each camera field, its file value or its class default.
+The drawn camera also resolves its attributes. A host keeps the latest `attributes` write.
+Two host writes, Physical then Practical or null, can return the drawn camera to its file lens.
+
 ## Exposure and Environment
 
 A valid `attributes` replaces the exposure of the world while the world renders through that camera (`renderer_scene_cull.cpp`). The WorldEnvironment sheet lists what the exposure scales. A valid `environment` replaces the Environment of the world the same way (`renderer_scene_cull.cpp:3594-3597`).
@@ -72,6 +96,6 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 
 ## Known limitations
 
-- **Not drawn** A CameraAttributesPhysical sets no `fov`, `near` or `far`, and no depth of field draws.
+- **Not drawn** The previewer does not render depth of field.
 - **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.

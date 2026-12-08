@@ -247,4 +247,6 @@ export const GEOMETRY_SCENES = [
   { name: 'sprite3d-billboard-fixed-y', file: 'unit-sprite3d-billboard-fixed-y.tscn' },
   // A shifted PROJECTION_FRUSTUM camera, looked through as the scene renders it.
   { name: 'camera-frustum', file: 'unit-camera-frustum.tscn', camera: 'Root/Camera3D' },
+  // The one variable: the frustum of CameraAttributesPhysical on the scene camera.
+  { name: 'camera3d-physical-frustum', file: 'unit-camera3d-physical-frustum.tscn', camera: 'Root/Camera3D' },
 ];

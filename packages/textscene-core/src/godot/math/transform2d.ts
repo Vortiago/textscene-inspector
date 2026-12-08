@@ -104,6 +104,11 @@ export function multiplyTransform2DInto(
   return assignTransform2D(out, a, b, c, d, tx, ty);
 }
 
+/** Writes `t` into `out`, so a kept transform takes a new value with no allocation. */
+export function copyTransform2DInto(out: MutableTransform2D, t: Transform2DColumns): MutableTransform2D {
+  return assignTransform2D(out, t.a, t.b, t.c, t.d, t.tx, t.ty);
+}
+
 function assignTransform2D(
   out: MutableTransform2D,
   a: number,
@@ -150,10 +155,19 @@ export function transform2DBasisXformInto(out: Vector2, t: Transform2DColumns, v
  * @canonical A point through a Transform2D in float32
  */
 export function transform2DXform(t: Transform2DColumns, v: Vector2): Vector2 {
-  return {
-    x: f(f(f(t.a * v.x) + f(t.c * v.y)) + t.tx),
-    y: f(f(f(t.b * v.x) + f(t.d * v.y)) + t.ty),
-  };
+  return transform2DXformInto({ x: 0, y: 0 }, t, v);
+}
+
+/**
+ * {@link transform2DXform} written into `out`, for a loop that allocates nothing. `out` may be `v`.
+ *
+ * @canonical A point through a Transform2D in float32, written in place
+ */
+export function transform2DXformInto(out: Vector2, t: Transform2DColumns, v: Vector2): Vector2 {
+  const x = f(f(f(t.a * v.x) + f(t.c * v.y)) + t.tx);
+  out.y = f(f(f(t.b * v.x) + f(t.d * v.y)) + t.ty);
+  out.x = x;
+  return out;
 }
 
 /**

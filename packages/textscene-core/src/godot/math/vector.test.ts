@@ -6,6 +6,7 @@ import {
   vector2Scaled,
   vector2Sub,
   vector3Add,
+  vector3IsEqualApprox,
   vector3Div,
   vector3Mul,
   vector3Sub,
@@ -180,5 +181,26 @@ describe('vector3CrossInto', () => {
 
     vector3CrossInto(a, a, { x: 4, y: 5, z: 6 });
     expect([a.x, a.y, a.z]).toEqual(vector3Cross([1, 2, 3], [4, 5, 6]));
+  });
+});
+
+describe('vector3IsEqualApprox', () => {
+  const point = { x: 1, y: 2, z: 3 };
+
+  it('compares every component with Godot’s relative tolerance', () => {
+    expect(vector3IsEqualApprox(point, { x: 1.000001, y: 2.000001, z: 3.000001 })).toBe(true);
+  });
+
+  it.each([
+    [0, 0.00000999999883788405, true],
+    [0, 0.000009999999747378752, false],
+    [2.0742416381835938, 2.0742623805999756, false],
+    [2.0742623805999756, 2.0742416381835938, true],
+  ] as const)('uses the strict stored float tolerance from %s to %s', (left, right, expected) => {
+    expect(vector3IsEqualApprox({ ...point, x: left }, { ...point, x: right })).toBe(expected);
+  });
+
+  it.each(['x', 'y', 'z'])('rejects one separated component on %s', (axis) => {
+    expect(vector3IsEqualApprox(point, { ...point, [axis]: 0 })).toBe(false);
   });
 });

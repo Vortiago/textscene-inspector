@@ -158,14 +158,18 @@ export const SCENE_COMPOSITION_SCENES = [
     name: 'material-anisotropy-flowmap',
     file: 'unit-material-anisotropy-flowmap.tscn',
   },
-  // A Polygon2D PathFollow2D at progress_ratio 0.5 along its Path2D. The path
-  // gizmos are off in a capture without `gizmos: true` (ADR-0056), so this pins the follower's
-  // placement.
+  // A PathFollow2D places a polygon along its parent's curve at the authored progress.
   { name: 'pathfollow2d-follow', file: 'unit-pathfollow2d.tscn', mode: '2d' },
+  // The one variable: a follower as a direct child or beneath a plain Node2D.
+  { name: 'pathfollow2d-parent', file: 'unit-pathfollow2d-parent.tscn', mode: '2d' },
   // A BoxMesh PathFollow3D at progress_ratio 0.5 along its Path3D. The curve
   // gizmo is off in a capture without `gizmos: true` (ADR-0056), so this pins the follower's
   // placement.
   { name: 'pathfollow3d-follow', file: 'unit-pathfollow-3d.tscn' },
+  // The variables: rotation_mode and tilt_enabled on a banked curve, with a fin to show roll.
+  { name: 'pathfollow3d-tilt-on', file: 'unit-pathfollow-3d-tilt-on.tscn' },
+  // The variables: the same five rotation modes with the tilt off, so only the curve frame turns the fin.
+  { name: 'pathfollow3d-tilt-off', file: 'unit-pathfollow-3d-tilt-off.tscn' },
   // The two follow scenes with the curve in a `.tres`: each must match its inline twin.
   { name: 'path2d-curve-file', file: 'unit-path2d-curve-file.tscn', mode: '2d' },
   { name: 'path3d-curve-file', file: 'unit-path3d-curve-file.tscn' },
