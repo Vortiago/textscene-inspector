@@ -15,7 +15,13 @@ import {
   type ItemPlacement,
 } from './itemLightList.js';
 import type { PassMesh } from './lightAccumulationPass.js';
-import { rect2Intersects, rect2MergeInto, type Rect2 } from '../../godot/math/rect2.js';
+import {
+  rect2Intersects,
+  rect2MergeInto,
+  rect2SetInto,
+  ZERO_RECT,
+  type Rect2,
+} from '../../godot/math/rect2.js';
 import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../../utils/sameElements.js';
 
@@ -108,11 +114,7 @@ const isLightShown = (quad: THREE.Object3D) => quad.parent === null || visibleIn
 
 /** `box` as a `Rect2`, written into `rect`. An empty box gives an inverted rect, which meets none. */
 function boxRectInto(rect: Rect2, { min, max }: THREE.Box3): Rect2 {
-  rect.x = min.x;
-  rect.y = min.y;
-  rect.w = max.x - min.x;
-  rect.h = max.y - min.y;
-  return rect;
+  return rect2SetInto(rect, min.x, min.y, max.x - min.x, max.y - min.y);
 }
 
 /** `userData` on the object of a lit item, whose geometry the item above it does not count. */
@@ -232,13 +234,16 @@ interface CappedList {
   list: readonly number[] | null;
   /** The positional lights the template takes: at most 15, each meeting the item's rect (`:2369`). */
   godotLights: readonly number[];
-  readonly itemRect: Rect2;
+  itemRect: Rect2;
 }
 
 /** An entry clears when its `lights` state is collected. */
 const frameBudgetOf = perObject(
   (lights: ReadonlyMap<number, CanvasLightDeclaration>) => new FrameBudget(lights, crowdingOf(lights))
 );
+
+/** Written only by `listOf`: each item's world rect, kept so a still item writes no number. */
+const itemRectOf = perObject((_item: CappedItem): Rect2 => ({ x: 0, y: 0, w: 0, h: 0 }));
 
 /** Written only by `capItemLights`: the template list each item was last handed. */
 const handedGodotLights = perObject((_item: CappedItem) => ({ lights: null as readonly number[] | null }));
@@ -272,7 +277,7 @@ class FrameBudget {
   /** Rewritten by each `listOf`: the lights that meet the item, and its lists. */
   private readonly meeting: number[] = [];
   private readonly crowded = { positional: [] as number[], godot: [] as number[] };
-  private readonly capped: CappedList = { list: null, godotLights: [], itemRect: { x: 0, y: 0, w: 0, h: 0 } };
+  private readonly capped: CappedList = { list: null, godotLights: [], itemRect: ZERO_RECT };
 
   /** `item`'s lists of `candidates`, `handed` again where equal. The next call rewrites the answer. */
   listOf(item: CappedItem, candidates: readonly number[], handed: readonly number[] | null): CappedList {
@@ -280,7 +285,7 @@ class FrameBudget {
     const taken = this.withinBudget(candidates, overBudget);
     const dropsLight = taken !== candidates || dropsDirectional;
     const { capped } = this;
-    worldRectInto(capped.itemRect, item.geometry.current);
+    capped.itemRect = worldRectInto(itemRectOf(item), item.geometry.current);
     const meeting = meetingLightsInto(this.meeting, taken, capped.itemRect, this.rects);
     const crowded =
       meeting.length > MAX_POSITIONAL_LIGHTS_PER_ITEM
@@ -414,7 +419,7 @@ function recordWindow(
   const window = windows.get(id);
   if (!window) windows.set(id, { ...itemRect });
   else if (recorded.recordedIn.get(id) === recorded.frame) rect2MergeInto(window, window, itemRect);
-  else Object.assign(window, itemRect);
+  else rect2SetInto(window, itemRect.x, itemRect.y, itemRect.w, itemRect.h);
   recorded.recordedIn.set(id, recorded.frame);
 }
 

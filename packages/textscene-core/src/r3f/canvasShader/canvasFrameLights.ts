@@ -15,6 +15,7 @@ import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasItemFrame } from './canvasFrameBlocks';
 import { onScreenInto, targetViewOf, type CanvasLightView } from './targetView';
+import { truncate } from '@textscene/utils/truncate';
 
 /** One canvas layer's light rows as the last listing left them. */
 interface WrittenFrame {
@@ -101,8 +102,8 @@ function listLights({ rows, layer, lights }: WrittenFrame, view: CanvasLightView
   listEach(rows, candidates.directional, view, lights.capacity);
   const directionalCount = listedCount;
   listEach(rows, candidates.positional, view, lights.capacity);
-  ordinals.length = listedCount;
-  listed.length = listedCount;
+  truncate(ordinals, listedCount);
+  truncate(listed, listedCount);
   return directionalCount;
 }
 

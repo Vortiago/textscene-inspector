@@ -36,6 +36,12 @@ describe('writeBindings', () => {
     expect(size.writes).toBe(0);
   });
 
+  it('writes a negative zero over a zero', () => {
+    const size = countedNode(0);
+    writeBindings(TABLE, new Map([['size', size]]), { size: -0, corners: [] });
+    expect(Object.is(size.value, -0)).toBe(true);
+  });
+
   it("copies an array value into the node's own array", () => {
     const corners = { array: [0, 0, 0, 9] };
     const held = corners.array;

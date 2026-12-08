@@ -13,6 +13,7 @@ import { visibleInTree } from '../visibleInTree.js';
 import type { FogVolumeObject } from './fogVolumeObject.js';
 import { RowBuffer } from '../rowTexture/packedRows.js';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
+import { truncate } from '@textscene/utils/truncate';
 
 /** The volumetric fog of one view, and the distance from its camera to its near plane's corner. */
 export interface FogVolumeView extends FogVolumeFrame {
@@ -73,7 +74,7 @@ export class FogVolumeDraws extends RowBuffer {
       this.usesTime ||= volume.fog.usesTime;
       this.append(rowOf(draw.dispatch));
     }
-    this.draws.length = count;
+    truncate(this.draws, count);
     return this.finish() || hasFogChanged;
   }
 

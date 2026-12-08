@@ -7,6 +7,7 @@
  */
 
 import type * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasSpotShadow } from './atlasSpotShadow.js';
 import { isSplitSun, type SplitSunLight } from '../directionalShadow/splitSun.js';
@@ -59,20 +60,31 @@ export function drawProjectedShadows(
   camera: THREE.Camera
 ): void {
   const isFloatRead = storedDepthRead() === 'float';
-  for (const light of lights) lightsWearing.get(depthOf(light, isFloatRead))!.push(light);
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
+    lightsWearing[PROJECTED_DEPTHS.indexOf(depthOf(light, isFloatRead))]!.push(light);
+  }
   try {
-    for (const [depth, group] of lightsWearing) drawWearing(pass, group, depth, scene, camera);
+    // Indexed, not a Map's entries: each entry is an array built each frame.
+    for (let index = 0; index < PROJECTED_DEPTHS.length; index++)
+      drawWearing(pass, lightsWearing[index]!, PROJECTED_DEPTHS[index]!, scene, camera);
   } finally {
-    for (const group of lightsWearing.values()) group.length = 0;
+    lightsWearing.forEach(empty);
   }
 }
 
-const PROJECTED_DEPTHS = [flattenedFloatDepth, floatDepth, flattenedDepth, sunDepth, atlasDepth];
+const PROJECTED_DEPTHS: readonly THREE.MeshDepthMaterial[] = [
+  flattenedFloatDepth,
+  floatDepth,
+  flattenedDepth,
+  sunDepth,
+  atlasDepth,
+];
 
 /** Written only by `drawProjectedShadows`, which empties each group once drawn: no array per frame. */
-const lightsWearing = new Map<THREE.MeshDepthMaterial, ProjectedShadowLight[]>(
-  PROJECTED_DEPTHS.map((depth) => [depth, []])
-);
+const lightsWearing: ProjectedShadowLight[][] = PROJECTED_DEPTHS.map(() => []);
+
+const empty = (group: ProjectedShadowLight[]) => truncate(group, 0);
 
 function depthOf(light: ProjectedShadowLight, isFloatRead: boolean): THREE.MeshDepthMaterial {
   if (!isSplitSun(light)) return atlasDepth;

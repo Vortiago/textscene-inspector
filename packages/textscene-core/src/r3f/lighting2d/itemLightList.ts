@@ -14,6 +14,7 @@ import { lightReachesItem, type LightCullKey } from './lightCullKey.js';
 import { rect2Intersects, type Rect2 } from '../../godot/math/rect2.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { LightRowSource } from './lightRows.js';
+import { truncate } from '@textscene/utils/truncate';
 
 /** What a light tells the pass about itself. */
 export interface CanvasLightDeclaration {
@@ -110,14 +111,14 @@ export function crowdedLightsInto(
 ): ItemPositionalLights {
   const { positional, godot } = into;
   for (let index = 0; index < MAX_POSITIONAL_LIGHTS_PER_ITEM; index++) godot[index] = meeting[index]!;
-  godot.length = MAX_POSITIONAL_LIGHTS_PER_ITEM;
+  truncate(godot, MAX_POSITIONAL_LIGHTS_PER_ITEM);
   let dropped = MAX_POSITIONAL_LIGHTS_PER_ITEM;
   let kept = 0;
   for (let index = 0; index < candidates.length; index++) {
     if (candidates[index] === meeting[dropped]) dropped++;
     else positional[kept++] = candidates[index]!;
   }
-  positional.length = kept;
+  truncate(positional, kept);
   return into;
 }
 
@@ -128,11 +129,11 @@ export function meetingLightsInto(
   itemRect: Rect2,
   lightRects: ReadonlyMap<number, Rect2>
 ): number[] {
-  // Past a cursor, then one length: a length of 0 drops the storage each item would build again.
+  // Past a cursor, not cleared first: an empty list drops the storage each item would build again.
   let meeting = 0;
   for (let index = 0; index < candidates.length; index++)
     if (meetsItem(candidates[index]!, itemRect, lightRects)) into[meeting++] = candidates[index]!;
-  into.length = meeting;
+  truncate(into, meeting);
   return into;
 }
 
