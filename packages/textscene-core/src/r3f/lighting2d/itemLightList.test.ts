@@ -141,6 +141,31 @@ describe('the light list of an item under the per-item cap', () => {
 
 const CAP = MAX_POSITIONAL_LIGHTS_PER_ITEM;
 
+describe('crowdedLightsInto', () => {
+  const range = (count: number, from = 0) => Array.from({ length: count }, (_, index) => from + index);
+
+  it('hands the template the first 15 meeting lights, and the classic pass the rest of the candidates', () => {
+    const candidates = range(CAP + 3);
+    const lists = crowdedLightsInto({ positional: [], godot: [] }, candidates, candidates);
+    expect(lists).toEqual({ positional: range(CAP), godot: range(CAP) });
+  });
+
+  it('keeps a candidate that meets no item in the classic list, wherever it sits', () => {
+    const candidates = range(CAP + 2);
+    const meeting = candidates.filter((ordinal) => ordinal !== 3);
+    const lists = crowdedLightsInto({ positional: [], godot: [] }, candidates, meeting);
+    expect(lists.positional).toEqual(range(CAP + 1));
+    expect(lists.godot).toEqual(meeting.slice(0, CAP));
+  });
+
+  it('rewrites lists a longer earlier call filled, keeping no stale entry (edge case)', () => {
+    const into = { positional: range(40, 100), godot: range(40, 100) };
+    const candidates = range(CAP + 1);
+    crowdedLightsInto(into, candidates, candidates);
+    expect(into).toEqual({ positional: range(CAP), godot: range(CAP) });
+  });
+});
+
 const ITEM_RECT: Rect2 = { x: 0, y: 0, w: 10, h: 10 };
 const OVER_ITEM: Rect2 = { x: -5, y: -5, w: 10, h: 10 };
 const PAST_ITEM: Rect2 = { x: 20, y: 20, w: 10, h: 10 };

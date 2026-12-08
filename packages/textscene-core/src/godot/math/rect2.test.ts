@@ -57,6 +57,18 @@ describe('rect2Merge', () => {
 });
 
 describe('rect2MergeInto', () => {
+  it('writes the merge into a separate rect', () => {
+    const out = { x: 0, y: 0, w: 0, h: 0 };
+    expect(rect2MergeInto(out, SQUARE, { x: 20, y: -5, w: 5, h: 5 })).toBe(out);
+    expect(out).toEqual({ x: 0, y: -5, w: 25, h: 15 });
+  });
+
+  it('takes a zero-size rect as a point it must reach (edge case)', () => {
+    const out = { x: 0, y: 0, w: 0, h: 0 };
+    rect2MergeInto(out, SQUARE, { x: 30, y: 2, w: 0, h: 0 });
+    expect(out).toEqual({ x: 0, y: 0, w: 30, h: 10 });
+  });
+
   it('writes the merge into its first input', () => {
     const into = { ...SQUARE };
     expect(rect2MergeInto(into, into, { x: 20, y: -5, w: 5, h: 5 })).toBe(into);

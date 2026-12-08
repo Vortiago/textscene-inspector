@@ -132,6 +132,12 @@ describe('transform2DFromParts', () => {
 });
 
 describe('copyTransform2DInto', () => {
+  it('keeps a negative zero column, as a bit copy does (edge case)', () => {
+    const out = mutableTransform2D();
+    copyTransform2DInto(out, { a: -0, b: 0, c: 0, d: 1, tx: -0, ty: 0 });
+    expect(Object.is(out.a, -0) && Object.is(out.tx, -0)).toBe(true);
+  });
+
   it('writes every column into the kept transform and answers it', () => {
     const out = mutableTransform2D();
     const t = { a: 1, b: 2, c: 3, d: 4, tx: 5, ty: 6 };
@@ -459,6 +465,12 @@ describe('transform2DBasisXformInto', () => {
 });
 
 describe('transform2DXformInto', () => {
+  it('writes the point through the transform into a separate out point', () => {
+    const out = { x: 0, y: 0 };
+    expect(transform2DXformInto(out, { a: 2, b: 0, c: 0, d: 3, tx: 1, ty: -1 }, { x: 1, y: 2 })).toBe(out);
+    expect(out).toEqual({ x: 3, y: 5 });
+  });
+
   it('reads the point before it writes, so the out point may be the input (edge case)', () => {
     const v = { x: 1.5, y: -2.5 };
 
