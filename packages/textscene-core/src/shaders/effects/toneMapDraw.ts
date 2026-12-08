@@ -9,6 +9,14 @@ import { ownTemplateStage } from '../template/link.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import type { Vec4 } from '../tslTypes.js';
+import { placeholderOf } from '../template/placeholderTextures.js';
+import { levelTexturesOf } from '../uniforms/samplerNodes.js';
+
+/** `params.glow_levels[7]` (`tonemap.glsl:79`). */
+export const GLOW_LEVELS = 7;
+
+/** The name a draw binds glow level `level` by: `source_glow` itself for the first. */
+export const glowLevelName = (level: number) => (level === 0 ? 'source_glow' : `source_glow#${level}`);
 
 /** A Forward+ tone map variant: its two defines (`tone_mapper.cpp:78-81`) and its alpha. */
 export interface ToneMapVariant {
@@ -45,6 +53,9 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const defines = definesOf(variant);
   const stage = (name: StageName) => ownTemplateStage('effects/tonemap.glsl', name, defines);
   const resources = programResources();
+  levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
+    resources.textures.set(glowLevelName(level), node)
+  );
   const uvInterp = varyingProperty('vec2', 'uv_interp') as unknown as Node;
   const vertex = emitTemplateStage(
     stage('vertex'),
@@ -88,5 +99,7 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
 }
 
 /** The textures the chain draws: the glow, and the frame after a depth of field. */
-const chainTexturesOf = ({ isFrameTopFirst }: ToneMapVariant) =>
-  isFrameTopFirst ? ['source_glow', 'source_color'] : ['source_glow'];
+function chainTexturesOf({ isFrameTopFirst }: ToneMapVariant): string[] {
+  const glowLevels = Array.from({ length: GLOW_LEVELS }, (_, level) => glowLevelName(level));
+  return isFrameTopFirst ? [...glowLevels, 'source_color'] : glowLevels;
+}
