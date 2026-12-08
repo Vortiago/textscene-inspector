@@ -8,6 +8,7 @@ import {
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
+import type { OcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw';
 
 const SSAO = { ...SSAO_ENVIRONMENT_DEFAULTS, lightAffect: 0.25, aoChannelAffect: 0.5 };
 
@@ -63,7 +64,8 @@ describe('SceneScreenSpaceEffects', () => {
     // `render_forward_clustered.cpp:2081-2086`, `:3529-3530`.
     const settings = {
       reflection: null,
-      occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS },
+      // With the prepass off no occlusion draws, so its passes are never loaded.
+      occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
       drawsDepthPrepass: false,
     };
     const { renderer, effects, camera } = begunRender(settings);
