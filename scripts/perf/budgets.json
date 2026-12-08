@@ -223,6 +223,36 @@
       }
     }
   },
+  "omni-spot-lights": {
+    "drawCalls": 266,
+    "sceneRenders": 0,
+    "steps": {
+      "Sky radiance": {
+        "drawCalls": 0,
+        "runs": 1
+      },
+      "Scene draw": {
+        "drawCalls": 26,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 25,
+        "runs": 1
+      },
+      "Shadows": {
+        "drawCalls": 206,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 9,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "pointlight2d": {
     "drawCalls": 2,
     "sceneRenders": 0,
