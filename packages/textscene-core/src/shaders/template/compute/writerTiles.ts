@@ -4,9 +4,9 @@ import type { Expression, Scalar, Statement } from '../../language/shaderTree.js
 import type { GlobalNode } from '../templateTree.js';
 import { swizzled } from '../../language/swizzle.js';
 import { writtenNames, writtenTargets } from '../../language/assignment.js';
-import { everyExpression, everyExpressionIn, withExpressionsMapped } from '../../language/treeWalk.js';
+import { everyExpression, everyExpressionIn } from '../../language/treeWalk.js';
 import { asTexel, constructed, expressionKey, glslCall, scalar } from './computeCalls.js';
-import { remember, valueOf } from './knownScalars.js';
+import { remember, valueOf, withLocalIds } from './knownScalars.js';
 import { samplerGlobals, sharedArrayOf, sharedWriteOf, type SharedArray } from './sharedArrays.js';
 
 /** An array one phase fills a layer per write: entry `j` is write `writers[j] % layers` of its writer. */
@@ -78,7 +78,7 @@ function entriesWritten(
   const known = new Map<string, Scalar>();
   const entries: number[] = [];
   for (const statement of statements) {
-    const resolved = withIds(statement, ids, local);
+    const resolved = withLocalIds(statement, ids, local);
     if (firsts.has(statement)) {
       const entry = valueOf(writeOf(resolved, array)!.index, known);
       if (typeof entry !== 'number' || entry < 0 || entry >= array.length) return undefined;
@@ -87,23 +87,6 @@ function entriesWritten(
     remember(resolved, known);
   }
   return entries;
-}
-
-/** `statement` with the invocation's local ids as constants. */
-function withIds(statement: Statement, ids: readonly [number, number, number], local: number): Statement {
-  const constant = (part: Expression) => (value: number) => scalar('uint', value, part.position);
-  const mapped = withExpressionsMapped(block([statement], statement.position), (part) => {
-    if (part.kind === 'variable' && part.name === 'gl_LocalInvocationIndex') return constant(part)(local);
-    if (
-      part.kind === 'member' &&
-      part.owner.kind === 'variable' &&
-      part.owner.name === 'gl_LocalInvocationID' &&
-      part.name.length === 1
-    )
-      return constant(part)(ids['xyz'.indexOf(part.name)]!);
-    return part;
-  });
-  return mapped.statements[0]!;
 }
 
 function writeOf(statement: Statement, array: SharedArray) {

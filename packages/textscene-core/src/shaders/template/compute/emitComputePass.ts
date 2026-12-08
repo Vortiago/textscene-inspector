@@ -23,7 +23,8 @@ import {
 } from '../emitTemplate.js';
 import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
-import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
+import { type ComputePass, type ComputeTarget } from './computePasses.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import { tileImageName, type TileTarget } from './groupTiles.js';
 import {
@@ -61,7 +62,7 @@ export interface ComputeDraw {
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
 export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
   const target = pass.target;
-  if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.layers))
+  if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.fill))
     return emitScatterPass(pass, pointTargetOf(target), inputs);
   if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs);
   const resources = programResources();
@@ -163,7 +164,7 @@ function emitScatterPass(
   const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
   const inputs = new Map<string, Value>([
     ...given,
-    ...invocationIdsOf(dispatchId(dispatch), pass.groupSize),
+    ...invocationIdsOf(pointId(pass, dispatch), pass.groupSize),
     ['gl_NumWorkGroups', groupsOf(dispatch, pass.groupSize)],
     ...[...scatter].map(([name, node]) => [name, node as unknown as Node] as const),
     [COMPUTE_VALUE, value],
@@ -172,9 +173,10 @@ function emitScatterPass(
   const uniforms = new Map([...resources.uniforms.byName, ...scatter]);
   const mesh = pointsOf(stage.result, value);
   for (const texture of resources.textures.values()) readAsStored(texture);
+  const perPoint = soleLocalOf(pass) === undefined ? 1 : pass.groupSize.reduce((a, b) => a * b);
   const dispatchTo = ([x, y, z]: readonly [number, number, number]) => {
     (dispatch.value as THREE.Vector3).set(x, y, z);
-    pointsFor(mesh.geometry, x * y * z);
+    pointsFor(mesh.geometry, (x * y * z) / perPoint);
   };
   return {
     mesh,
@@ -192,6 +194,33 @@ function groupsOf(dispatch: UniformNode<THREE.Vector3>, [x, y, z]: readonly [num
   return uvec3(dispatch as unknown as ReturnType<typeof uvec3>).div(
     uvec3(uint(x), uint(y), uint(z))
   ) as unknown as Node;
+}
+
+/** The one invocation of a group a scatter pass draws, where only it can store. */
+const soleLocalOf = ({ target }: ComputePass) => (target.kind === 'scatter' ? target.local : undefined);
+
+/** The global id of the point's invocation: every invocation, or the sole one of each group that stores. */
+function pointId(pass: ComputePass, dispatch: UniformNode<THREE.Vector3>): Node {
+  const local = soleLocalOf(pass);
+  return local === undefined ? dispatchId(dispatch) : groupInvocationId(dispatch, pass.groupSize, local);
+}
+
+/** The global id of invocation `local` of the point's group, the groups counted x first. */
+function groupInvocationId(
+  dispatch: UniformNode<THREE.Vector3>,
+  [x, y, z]: readonly [number, number, number],
+  local: number
+): Node {
+  const size = uvec3(uint(x), uint(y), uint(z));
+  const groups = uvec3(dispatch as unknown as ReturnType<typeof uvec3>).div(size);
+  const index = uint(vertexIndex);
+  const group = uvec3(
+    index.mod(groups.x),
+    index.div(groups.x).mod(groups.y),
+    index.div(groups.x.mul(groups.y))
+  );
+  const localId = uvec3(uint(local % x), uint(Math.floor(local / x) % y), uint(Math.floor(local / (x * y))));
+  return group.mul(size).add(localId) as unknown as Node;
 }
 
 /** The global id of the point's invocation, the dispatch's invocations counted x first, as Godot counts. */

@@ -29,7 +29,10 @@ import {
   scalar,
 } from './computeCalls.js';
 import { directStoreOf, movedByOffset } from './directStores.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
 import { writerTableGlobals } from './writerTiles.js';
+import { ENTRY_WRITERS } from './entryFills.js';
+import { soleStoringLocal } from './storingLocal.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withBarrierLoopsUnrolled } from './barrierLoops.js';
@@ -42,6 +45,7 @@ import {
   beforeBarrier,
   dependsOnGroup,
   sharedArraysOf,
+  samplerGlobals,
   sharedTextureGlobals,
   sharedWriteOf,
   withoutBarriers,
@@ -50,20 +54,22 @@ import {
   type SharedArray,
 } from './sharedArrays.js';
 
-/** The variable a pass's `main` leaves the stored value in, which the emitter takes as its result. */
-export const COMPUTE_COLOR = 'compute_color';
-
-/** The entry of a shared array the fragment of its fill pass draws. */
-export const COMPUTE_ENTRY = 'compute_entry';
-
 /** A fragment per image texel or shared array entry, or a point per invocation's `ordinal`th store. */
 export type ComputeTarget =
   | { readonly kind: 'image'; readonly name: string }
   | { readonly kind: 'shared'; readonly array: SharedArray }
-  | { readonly kind: 'scatter'; readonly images: readonly string[]; readonly ordinal: number }
+  | ScatterTarget
   | ElementTarget
   | TexelTarget
   | TileTarget;
+
+/** A point per invocation, or per group where only the invocation `local` of a group can store. */
+export interface ScatterTarget {
+  readonly kind: 'scatter';
+  readonly images: readonly string[];
+  readonly ordinal: number;
+  readonly local?: number;
+}
 
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
 export interface ComputePass {
@@ -155,9 +161,11 @@ function groupTilePasses(
     ...writerTableGlobals(writerMajor, main.position),
   ];
   const tiledStage = withDeclarations(stage, globals);
+  const entryStage = withDeclarations(stage, [...globals, ...samplerGlobals([ENTRY_WRITERS], main.position)]);
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
-    const drawn = target.layers ? directMain(fill, image, groupSize) : scatterMain(fill, [image], 0);
+    if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
+    const drawn = target.fill ? directMain(fill, image, groupSize) : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
@@ -202,8 +210,9 @@ function scatterPasses(
   groupSize: readonly [number, number, number],
   storeCount: number
 ): ComputePass[] {
+  const local = soleStoringLocal(main, groupSize);
   return Array.from({ length: storeCount }, (_, ordinal) => ({
-    target: { kind: 'scatter', images, ordinal },
+    target: { kind: 'scatter', images, ordinal, ...(local !== undefined && { local }) },
     stage: withMain(stage, scatterMain(main, images, ordinal)),
     groupSize,
   }));

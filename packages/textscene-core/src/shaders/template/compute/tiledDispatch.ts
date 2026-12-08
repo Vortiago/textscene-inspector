@@ -6,6 +6,7 @@ import { tileSize, type TileTarget } from './groupTiles.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
+import { ENTRY_WRITERS } from './entryFills.js';
 
 /** Where a dispatch stores its one image: a level and layer of a target, `size` texels of it. */
 export interface StoredImage {
@@ -33,6 +34,7 @@ export class TiledDispatch {
   private readonly groups = new THREE.Vector3();
   /** Each writer-major array's table by its texture name, for a layer `rows` high. */
   private readonly tables = new Map<string, { rows: number; texture: THREE.DataTexture }>();
+  private readonly entryTables = new Map<ComputeDraw, THREE.DataTexture>();
 
   constructor(private readonly draws: readonly ComputeDraw[]) {}
 
@@ -62,8 +64,8 @@ export class TiledDispatch {
         for (const [name, written] of next) current.set(name, written.texture);
         next.clear();
       }
-      if (target.kind === 'tile' && target.writers) this.updateTable(draw, groups);
-      const shared = sharedValues(draw, current, this.tables);
+      if (target.kind === 'tile' && target.fill === 'writer') this.updateTable(draw, groups);
+      const shared = { ...sharedValues(draw, current, this.tables), ...this.entryWriters(draw) };
       if (target.kind === 'tile') {
         phase = target.phase;
         const tile = next.get(target.array.name) ?? this.nextTile(gl, draw, groups, current, next);
@@ -91,6 +93,24 @@ export class TiledDispatch {
     this.tables.set(name, { rows, texture });
   }
 
+  /** An entry fill's table of each entry's writer: its local index, or -1, and its write's ordinal. */
+  private entryWriters(draw: ComputeDraw): PassValues {
+    const target = draw.target;
+    if (target.kind !== 'tile' || target.fill !== 'entry') return {};
+    let texture = this.entryTables.get(draw);
+    if (!texture) {
+      const places = new Float32Array(target.writers!.length * 4);
+      target.writers!.forEach((writer, entry) => {
+        places[entry * 4] = writer < 0 ? -1 : Math.floor(writer / target.layers!);
+        places[entry * 4 + 1] = writer < 0 ? -1 : writer % target.layers!;
+      });
+      texture = new THREE.DataTexture(places, places.length / 4, 1, THREE.RGBAFormat, THREE.FloatType);
+      texture.needsUpdate = true;
+      this.entryTables.set(draw, texture);
+    }
+    return { [ENTRY_WRITERS]: texture };
+  }
+
   /** The array's other target, holding the entries of its version before this phase. */
   private nextTile(
     gl: THREE.WebGLRenderer,
@@ -103,7 +123,8 @@ export class TiledDispatch {
     const pair = this.pairFor(draw, groups);
     const before = current.get(array.name);
     const tile = pair[0].texture === before ? pair[1] : pair[0];
-    if (before) gl.copyTextureToTexture(before, tile.texture);
+    // An entry fill draws every entry, so only the other fills keep the entries before them.
+    if (before && (draw.target as TileTarget).fill !== 'entry') gl.copyTextureToTexture(before, tile.texture);
     next.set(array.name, tile);
     return tile;
   }
@@ -130,8 +151,8 @@ export class TiledDispatch {
     tile: THREE.WebGLRenderTarget
   ): void {
     const placing = this.placing(draw, groups, [tile.width, tile.height]);
-    const { layers, ordinal } = draw.target as TileTarget;
-    if (!layers) return drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
+    const { fill, layers = 1, ordinal } = draw.target as TileTarget;
+    if (fill !== 'writer') return drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
     // The viewport keeps the draw to the write's layer, whose fragments are the only ones not discarded.
     const rows = tile.height / layers;
     const whole = tile.viewport.clone();
@@ -170,6 +191,8 @@ export class TiledDispatch {
     this.tiles.clear();
     for (const { texture } of this.tables.values()) texture.dispose();
     this.tables.clear();
+    for (const texture of this.entryTables.values()) texture.dispose();
+    this.entryTables.clear();
   }
 }
 
@@ -177,13 +200,13 @@ export class TiledDispatch {
 function tileExtent(draw: ComputeDraw, groups: readonly [number, number, number]): [number, number] {
   const target = draw.target as TileTarget;
   const [x, y, z] = groups;
-  if (!target.layers) {
+  if (target.fill !== 'writer') {
     const { width, height } = tileSize(target.array);
     return [x * width, y * z * height];
   }
   if (z !== 1) throw new Error(`expected a dispatch one group deep for a writer-major tile, got ${z}`);
   const [columns, rows] = invocationsOf(draw, groups);
-  return [columns, rows * target.layers];
+  return [columns, rows * target.layers!];
 }
 
 /** Each array's latest tile and each writer table, for each texture of the draw that reads one. */

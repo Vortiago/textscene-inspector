@@ -22,6 +22,7 @@ import {
 } from '../../language/treeWalk.js';
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import { asInt, asTexel, constructed, expressionKey, glslCall, isStore, scalar } from './computeCalls.js';
+import { ENTRY_INDEX, entryFillMain, entryWritersOf } from './entryFills.js';
 import { writerStore, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
 import {
   beforeBarrier,
@@ -40,9 +41,14 @@ export interface TileTarget {
   readonly array: SharedArray;
   readonly phase: number;
   readonly ordinal: number;
-  /** Writer-major: a layer of the dispatch's invocations per write, the fill a fragment per invocation. */
+  /**
+   * A fragment per invocation into a layer per write (`writer`), or a fragment per entry as the invocation
+   * that writes it (`entry`), for all its writes at once. A point per invocation without one.
+   */
+  readonly fill?: 'writer' | 'entry';
+  /** The writes of an invocation, a layer each where the fill is writer-major. */
   readonly layers?: number;
-  /** Writer-major: the writer of each entry, its local index times `layers` plus its write's ordinal. */
+  /** The writer of each entry, its local index times `layers` plus its write's ordinal, or -1. */
   readonly writers?: readonly number[];
 }
 
@@ -126,16 +132,32 @@ export function groupTileMains(
     const written = phaseWrites(statements, layout, names);
     for (const array of arrays) {
       const entries = written.entries.filter((entry) => entry.array === array);
+      if (entries.length === 0) continue;
+      const shared = [...written.locals, ...before, ...written.statements];
+      const target = { kind: 'tile', array, phase } as const;
       const tiles = layout.writers.get(array.name);
-      const layers = tiles?.phase === phase ? { layers: tiles.layers, writers: tiles.writers } : {};
-      entries.forEach((entry, ordinal) => {
-        const image = variable(tileImageName(array.name), 'image2D', entry.value.position);
-        const stores = tiles
-          ? [writerStore(image, entry.value, ordinal, groupSize)]
-          : storesOf(entries, ordinal);
-        const statements = [...written.locals, ...before, ...written.statements, ...stores];
-        const body = block(statements, main.position);
-        fills.push({ target: { kind: 'tile', array, phase, ordinal, ...layers }, main: { ...main, body } });
+      if (tiles) {
+        const fill = { fill: 'writer', layers: tiles.layers, writers: tiles.writers } as const;
+        entries.forEach((entry, ordinal) => {
+          const image = variable(tileImageName(array.name), 'image2D', entry.value.position);
+          const stores = [writerStore(image, entry.value, ordinal, groupSize)];
+          const body = block([...shared, ...stores], main.position);
+          fills.push({ target: { ...target, ordinal, ...fill }, main: { ...main, body } });
+        });
+        continue;
+      }
+      const keys = entries.map(({ indexKey }) => indexKey);
+      const writers = entryWritersOf([...before, ...statements], array, keys, groupSize);
+      if (writers) {
+        const previous = entryAt(array, tileTexel(array, variable(ENTRY_INDEX, 'int', main.position)));
+        const fill = entryFillMain(main, shared, { array, entries, previous }, tileSize(array), groupSize);
+        const entryFill = { fill: 'entry', layers: entries.length, writers } as const;
+        fills.push({ target: { ...target, ordinal: 0, ...entryFill }, main: fill });
+        continue;
+      }
+      entries.forEach((_, ordinal) => {
+        const body = block([...shared, ...storesOf(entries, ordinal)], main.position);
+        fills.push({ target: { ...target, ordinal }, main: { ...main, body } });
       });
     }
   }
@@ -171,6 +193,8 @@ function writerTilesByArray(
 /** An entry an invocation writes in a phase: locals keeping its last value, place and whether it ran. */
 interface WrittenEntry {
   readonly array: SharedArray;
+  /** The text of the index the entry's writes name. */
+  readonly indexKey: string;
   readonly value: Expression & { kind: 'variable' };
   readonly index: Expression & { kind: 'variable' };
   readonly isWritten: Expression & { kind: 'variable' };
@@ -230,6 +254,7 @@ function entryOf(
   const position = index.position;
   const entry: WrittenEntry = {
     array,
+    indexKey: expressionKey(index),
     value: variable(names.next(`${array.name}_entry`), array.elementType, position),
     index: variable(names.next(`${array.name}_index`), 'int', position),
     isWritten: variable(names.next(`${array.name}_written`), 'bool', position),

@@ -2,7 +2,9 @@ import { writtenTargets } from '../../language/assignment.js';
 import { binaryLane } from '../../language/glslangArithmetic.js';
 import type { Expression, Scalar, Statement } from '../../language/shaderTree.js';
 import type { ScalarKind } from '../../language/types.js';
-import { statementExpressions, withSubExpressions } from '../../language/treeWalk.js';
+import { statementExpressions, withExpressionsMapped, withSubExpressions } from '../../language/treeWalk.js';
+import { block } from '../../language/lowering/nodes.js';
+import { scalar } from './computeCalls.js';
 import { constantScalar } from '../constantValue.js';
 
 /** Records the constant value `statement` gives a scalar, and forgets a value it changes some other way. */
@@ -30,7 +32,8 @@ function assignedValue(
   statement: Statement & { kind: 'operator' },
   known: Map<string, Scalar>
 ): Scalar | undefined {
-  const [target, value] = statement.operands as [Expression, Expression];
+  const [target, value] = statement.operands as [Expression, Expression | undefined];
+  if (!value) return undefined;
   const right = valueOf(value, known);
   if (right === undefined) return undefined;
   if (statement.op === 'OP_ASSIGN') return right;
@@ -48,4 +51,25 @@ export function valueOf(expression: Expression, known: ReadonlyMap<string, Scala
   });
   if (substituted.kind === 'variable' && known.has(substituted.name)) return known.get(substituted.name);
   return constantScalar(substituted, () => undefined);
+}
+
+/** `statement` with the local ids of the invocation `local` of a group as constants. */
+export function withLocalIds(
+  statement: Statement,
+  ids: readonly [number, number, number],
+  local: number
+): Statement {
+  const constant = (part: Expression) => (value: number) => scalar('uint', value, part.position);
+  const mapped = withExpressionsMapped(block([statement], statement.position), (part) => {
+    if (part.kind === 'variable' && part.name === 'gl_LocalInvocationIndex') return constant(part)(local);
+    if (
+      part.kind === 'member' &&
+      part.owner.kind === 'variable' &&
+      part.owner.name === 'gl_LocalInvocationID' &&
+      part.name.length === 1
+    )
+      return constant(part)(ids['xyz'.indexOf(part.name)]!);
+    return part;
+  });
+  return mapped.statements[0]!;
 }
