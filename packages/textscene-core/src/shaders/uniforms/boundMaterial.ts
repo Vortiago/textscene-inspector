@@ -14,6 +14,9 @@ export interface MaterialShader {
 
 const NO_SHADER: MaterialShader = { parameters: [], source: { text: '', file: '' } };
 
+// Hoisted: three reads `visible` for each draw, and a new closure there is garbage each draw.
+const isDrawable = (parameter: TranspiledUniform): boolean => parameter.isDrawable;
+
 /** Written by the constructor and `dispose`: each transpiled material a refused program is matched to. */
 const liveMaterials = new Set<WeakRef<BoundNodeMaterial>>();
 
@@ -64,7 +67,7 @@ export class BoundNodeMaterial extends NodeMaterial {
     liveMaterials.add(this.ref);
     // three reads `visible` before it draws (`WebGLRenderer.js:1969`), so the gate holds for each mesh.
     Object.defineProperty(this, 'visible', {
-      get: () => this.isShown && this.shader.parameters.every((parameter) => parameter.isDrawable),
+      get: () => this.isShown && this.shader.parameters.every(isDrawable),
       set: (isShown: boolean) => {
         this.isShown = isShown;
       },

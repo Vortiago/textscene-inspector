@@ -8,6 +8,7 @@ import { AtlasHolders } from './atlasHolders.js';
 import { AtlasTexture, holdAtlasLevels } from './atlasTexture.js';
 import type { AtlasLayout } from './fitAtlas.js';
 import { readableTextures, type GodotImage } from './godotImage.js';
+import { panoramaToDualParaboloid } from './panoramaToDualParaboloid.js';
 
 interface AtlasFormat<Placement> {
   name: string;
@@ -53,7 +54,9 @@ export function createTextureAtlas<Placement>(
     const changed = holders.takeChanged();
     if (!changed) return;
     const readable = readableTextures(changed);
-    const images = readable.map(({ image }) => image);
+    const images = readable.map(({ texture, image }) =>
+      holders.isPanorama(texture) ? panoramaToDualParaboloid(image) : image
+    );
     const layout = format.pack(images, maxTextureSize);
     const { wanted } = layout;
     const count = layout.rects.length;
@@ -73,6 +76,12 @@ export function createTextureAtlas<Placement>(
     state.previousLimit = maxTextureSize;
   }
 
+  /** Forgets the place of `source`, which its last holder let go. */
+  function left(source: THREE.Texture): void {
+    placements.delete(source);
+    if (state.leftTexturesOut) holders.markChanged();
+  }
+
   return {
     texture(): THREE.DataTexture {
       if (texture.mipmaps.length === 0)
@@ -82,10 +91,14 @@ export function createTextureAtlas<Placement>(
     hold(source: THREE.Texture): void {
       holders.hold(source);
     },
+    holdPanorama(source: THREE.Texture): void {
+      holders.holdPanorama(source);
+    },
     release(source: THREE.Texture): void {
-      if (!holders.release(source)) return;
-      placements.delete(source);
-      if (state.leftTexturesOut) holders.markChanged();
+      if (holders.release(source)) left(source);
+    },
+    releasePanorama(source: THREE.Texture): void {
+      if (holders.releasePanorama(source)) left(source);
     },
     placement(source: THREE.Texture): Placement | undefined {
       return placements.get(source);

@@ -66,8 +66,9 @@ const batchTexturesOf = perObject(
 function sameTextures(a: CanvasDraw, b: CanvasDraw): boolean {
   const textures = batchTexturesOf(a);
   for (let index = 0; index < textures.length; index++) {
-    const [name, node] = textures[index]!;
-    if (node.value !== b.textures.get(name)?.value) return false;
+    // Indexed, not destructured: array destructuring runs the iterator, each compare each frame.
+    const entry = textures[index]!;
+    if (entry[1].value !== b.textures.get(entry[0])?.value) return false;
   }
   return true;
 }
@@ -81,10 +82,10 @@ const batchBlocksOf = perObject(
 function sameBlocks(a: CanvasDraw, b: CanvasDraw): boolean {
   const blocks = batchBlocksOf(a);
   for (let index = 0; index < blocks.length; index++) {
-    const [name, block] = blocks[index]!;
-    const other = b.blocks.get(name);
+    const entry = blocks[index]!;
+    const other = b.blocks.get(entry[0]);
     // Packed now, not the last draw's: a member that draws in a batch never packs its own words.
-    if (!other || !sameElements(block.words().words, other.words().words)) return false;
+    if (!other || !sameElements(entry[1].words().words, other.words().words)) return false;
   }
   return true;
 }

@@ -12,6 +12,7 @@ import {
   affineInverseTransform2DInto,
   multiplyTransform2D,
   multiplyTransform2DInto,
+  copyTransform2DInto,
   mutableTransform2D,
   transform2DDecompose,
   transform2DFromParts,
@@ -27,6 +28,7 @@ import {
   transform2DIsConformal,
   transform2DSetScale,
   transform2DXform,
+  transform2DXformInto,
   type Transform2DColumns,
 } from './transform2d.js';
 import { storedReal, storedReal as f, storedTransform2D } from './real.js';
@@ -126,6 +128,21 @@ describe('transform2DFromParts', () => {
         }
       }
     }
+  });
+});
+
+describe('copyTransform2DInto', () => {
+  it('keeps a negative zero column, as a bit copy does (edge case)', () => {
+    const out = mutableTransform2D();
+    copyTransform2DInto(out, { a: -0, b: 0, c: 0, d: 1, tx: -0, ty: 0 });
+    expect(Object.is(out.a, -0) && Object.is(out.tx, -0)).toBe(true);
+  });
+
+  it('writes every column into the kept transform and answers it', () => {
+    const out = mutableTransform2D();
+    const t = { a: 1, b: 2, c: 3, d: 4, tx: 5, ty: 6 };
+    expect(copyTransform2DInto(out, t)).toBe(out);
+    expect(out).toEqual(t);
   });
 });
 
@@ -444,6 +461,21 @@ describe('transform2DBasisXformInto', () => {
 
     transform2DBasisXformInto(v, { a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0 }, v);
     expect(v).toEqual({ x: 2.5, y: 1.5 });
+  });
+});
+
+describe('transform2DXformInto', () => {
+  it('writes the point through the transform into a separate out point', () => {
+    const out = { x: 0, y: 0 };
+    expect(transform2DXformInto(out, { a: 2, b: 0, c: 0, d: 3, tx: 1, ty: -1 }, { x: 1, y: 2 })).toBe(out);
+    expect(out).toEqual({ x: 3, y: 5 });
+  });
+
+  it('reads the point before it writes, so the out point may be the input (edge case)', () => {
+    const v = { x: 1.5, y: -2.5 };
+
+    transform2DXformInto(v, { a: 0, b: 1, c: -1, d: 0, tx: 5, ty: -6 }, v);
+    expect(v).toEqual({ x: 7.5, y: -4.5 });
   });
 });
 

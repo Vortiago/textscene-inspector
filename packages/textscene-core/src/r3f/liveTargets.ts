@@ -14,7 +14,7 @@ import { drawOffscreen } from '../shaders/pipeline/drawOffscreen';
 import type { TargetCopy } from '../shaders/uniforms/textureCopies';
 import { holdUntilReleased, isHeld } from './useDisposeOnRelease';
 import { holdsSrgbBytes, markSrgbBytes } from './srgbByteTextures';
-import { copyTexels, wholeTexels, type TexelPlacement } from './texelCopy';
+import { copyTexels, WHOLE_TEXELS, type TexelPlacement } from './texelCopy';
 
 /** A copy that one live target fills. */
 interface LiveCopy {
@@ -257,7 +257,7 @@ function copyRegion(
   layout: AtlasTextureLayout | undefined
 ): { width: number; height: number; placement: TexelPlacement } {
   const size = targetSize(source);
-  if (!layout) return { ...size, placement: wholeTexels(size.width, size.height) };
+  if (!layout) return { ...size, placement: WHOLE_TEXELS };
   return { width: layout.width, height: layout.height, placement: cropPlacement(size.height, layout) };
 }
 

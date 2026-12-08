@@ -35,9 +35,19 @@ export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
 
 /** `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both. */
 export function rect2Merge(a: Rect2, b: Rect2): Rect2 {
+  return rect2MergeInto({ x: 0, y: 0, w: 0, h: 0 }, a, b);
+}
+
+/** {@link rect2Merge} written into `out`, which may be `a` or `b`. */
+export function rect2MergeInto(out: Rect2, a: Rect2, b: Rect2): Rect2 {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);
-  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+  const w = Math.max(a.x + a.w, b.x + b.w) - x;
+  out.h = Math.max(a.y + a.h, b.y + b.h) - y;
+  out.w = w;
+  out.x = x;
+  out.y = y;
+  return out;
 }
 
 /** `Rect2::grow` (`rect2.h:212-225`): each edge moved out by `amount`. */

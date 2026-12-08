@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
-import type { StoredDepthRead } from '../../shaders/spatial/directionalShadowDepth.js';
+import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { filtersTwoBytesExactly } from './twoByteFilterProbe.js';
 
 /** `?storedDepthRead=sampled`, `float` or `fetched` forces the page's read of the stored depth on any GPU. */

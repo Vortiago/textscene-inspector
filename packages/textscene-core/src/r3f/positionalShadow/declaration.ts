@@ -11,6 +11,10 @@ export interface PositionalShadowDeclaration {
   normalBias: number;
   /** The PCF kernel's radius, or minus the penumbra's spread (`softShadowRadius.ts`). */
   softShadowRadius: number;
+  /** `shadow_bias`, `shadow_blur` and `shadow_transmittance_bias` of an omni or spot light, for its row. */
+  bias?: number;
+  blur?: number;
+  transmittanceBias?: number;
 }
 
 const declaration = userDataDeclaration<PositionalShadowDeclaration>(

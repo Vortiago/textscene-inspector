@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import type { TargetView } from '../contexts/ViewportTextureContext.js';
 import { holdsSrgbBytes } from '../srgbByteTextures.js';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
-import { copyTexels, wholeTexels, type TexelPlacement, type TexelTransfer } from '../texelCopy.js';
+import { copyTexels, WHOLE_TEXELS, type TexelTransfer } from '../texelCopy.js';
 import {
   hasHeldCopies,
   hasLiveCopies,
@@ -123,7 +123,6 @@ function ownStorageView(texture: THREE.Texture): PassView {
 class ViewCopy implements PassView {
   readonly texture: THREE.Texture;
   private readonly copy: THREE.WebGLRenderTarget;
-  private readonly whole: TexelPlacement;
 
   constructor(
     private readonly gl: THREE.WebGLRenderer,
@@ -131,7 +130,6 @@ class ViewCopy implements PassView {
     private readonly transfer: TexelTransfer
   ) {
     this.copy = createCopyTarget(source.width, source.height);
-    this.whole = wholeTexels(source.width, source.height);
     copySampling(this.copy.texture, source.texture);
     this.texture = this.copy.texture;
   }
@@ -147,7 +145,7 @@ class ViewCopy implements PassView {
 
   /** Refreshes the copy while a consumer holds it. The caller draws offscreen. */
   fill(): void {
-    if (this.isFilled()) copyTexels(this.gl, this.source.texture, this.copy, this.whole, this.transfer);
+    if (this.isFilled()) copyTexels(this.gl, this.source.texture, this.copy, WHOLE_TEXELS, this.transfer);
   }
 
   dispose(): void {

@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { StoredDepthRead } from '../../shaders/spatial/directionalShadowDepth.js';
+import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth.js';
 import { glRendererName } from '../../shaders/pipeline/glRendererName.js';
 import { storedDepthRead } from '../directionalShadow/storedDepthRead.js';
 import { measuredProbeByte } from '../directionalShadow/twoByteFilterProbe.js';

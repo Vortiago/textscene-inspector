@@ -63,6 +63,8 @@ func world_of(scene: Dictionary) -> WorldEnvironment:
 func light_of(entry: Dictionary) -> Light3D:
 	var light: Light3D = ClassDB.instantiate(entry.type)
 	light.rotation = degrees(entry.rotation)
+	if entry.has("position"):
+		light.position = Vector3(entry.position[0], entry.position[1], entry.position[2])
 	for property in entry.properties:
 		var value = entry.properties[property]
 		light.set(property, Color(value[0], value[1], value[2]) if value is Array else value)

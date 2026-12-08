@@ -16,7 +16,7 @@ import { SUN_RANGE_BEGINS, SUN_SHADOW_FADES, SUN_SHADOW_ROWS, SUN_SOFT_SHADOWS }
 import { GLSL_BUILT_INS } from '../testing/glslScalar';
 import { functionBody, withoutBlock } from '../testing/glslSource';
 import { DIRECTIONAL_SOFT_SHADOWS } from '../shadowFilter/softShadowSearch';
-import type { StoredDepthRead } from '../../shaders/spatial/directionalShadowDepth';
+import type { StoredDepthRead } from '../../shaders/spatial/shadowAtlasDepth';
 import { warningsOf } from '../testing/logWarnings';
 import { installedShaderChunks, FILTER_PCF, restoreShaderGlobalsAfterEach } from '../testing/shaderPatches';
 

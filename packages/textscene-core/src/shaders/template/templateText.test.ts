@@ -14,6 +14,23 @@ describe('templateText', () => {
     ]).toEqual([19, 2]);
   });
 
+  it('reads every light projector through its own texture, as Godot samples it with its own sampler', () => {
+    const count = (text: string, sample: string) => text.split(sample).length - 1;
+    const godot = TEMPLATE_FILES['scene_forward_lights_inc.glsl']!;
+    const text = templateText('scene_forward_lights_inc.glsl')!;
+
+    expect(count(text, 'sampler2D(light_projector_atlas, light_projector_sampler)')).toBe(
+      count(godot, 'sampler2D(decal_atlas_srgb, light_projector_sampler)')
+    );
+  });
+
+  it.each([
+    'forward_clustered/scene_forward_clustered_inc.glsl',
+    'forward_mobile/scene_forward_mobile_inc.glsl',
+  ])('%s declares the texture a light projector reads', (path) => {
+    expect(templateText(path)).toContain('uniform texture2D light_projector_atlas;');
+  });
+
   it('reads a template no edit touches as Godot wrote it', () => {
     expect(templateText('canvas_occlusion.glsl')).toBe(TEMPLATE_FILES['canvas_occlusion.glsl']);
   });

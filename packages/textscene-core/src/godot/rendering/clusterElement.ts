@@ -5,3 +5,9 @@ export const ClusterElement = {
   DECAL: 2,
   REFLECTION_PROBE: 3,
 } as const;
+
+/** `WIDE_SPOT_ANGLE_THRESHOLD_DEG` (cluster_builder_rd.h:142): a wider spot cone marks its sphere. */
+export const WIDE_SPOT_ANGLE_THRESHOLD_DEG = 60;
+
+/** The sides of Godot's cone mesh, which overfits its cone (cluster_builder_rd.cpp:234-256). */
+export const CLUSTER_CONE_SIDES = 16;

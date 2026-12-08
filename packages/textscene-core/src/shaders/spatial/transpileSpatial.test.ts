@@ -215,10 +215,10 @@ describe("a transpiled spatial material's first program", () => {
     ).material;
     const [taps, penumbra] = [SOFT_LOW_SHADOW_SAMPLES, SOFT_LOW_PENUMBRA_SAMPLES];
     const softLow = (taps << 8) | (penumbra << 14) | (taps << 20) | (penumbra << 26);
-    const decalMipmapsAndBicubicLightmaps = (1 << 4) | (1 << 7);
+    const mipmapsAndBicubicLightmaps = (1 << 4) | (1 << 5) | (1 << 7);
 
     expect(material.customProgramCacheKey().split('|').at(-1)!.split(',')).toContain(
-      String((softLow | decalMipmapsAndBicubicLightmaps) >>> 0)
+      String((softLow | mipmapsAndBicubicLightmaps) >>> 0)
     );
   });
 });
