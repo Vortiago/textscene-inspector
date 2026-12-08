@@ -29,8 +29,8 @@ import {
   scalar,
 } from './computeCalls.js';
 import { directStoreOf, movedByOffset } from './directStores.js';
-import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
-import { writerLayerOffset, writerTableGlobals } from './writerTiles.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
+import { writerTableGlobals } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
 import { soleStoringLocal } from './storingLocal.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
@@ -165,9 +165,7 @@ function groupTilePasses(
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
-    const drawn = target.fill
-      ? storingMovedBy(fill, image, writerLayerOffset(groupSize, target.layers!, fill.position), groupSize)
-      : scatterMain(fill, [image], 0);
+    const drawn = target.fill ? storingEachInOrder(fill) : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
@@ -275,6 +273,16 @@ function storingInto(main: FunctionNode, image: string): FunctionNode {
   return storingWhere(main, (statement, keep) => {
     if (!isStore(statement)) return statement;
     return imageOf(statement) === image ? keep(statement.operands[2]!) : [];
+  });
+}
+
+/** A writer fill's `main` with its `k`th store left in colour `k`: each invocation makes every store. */
+function storingEachInOrder(main: FunctionNode): FunctionNode {
+  let ordinal = 0;
+  return rewriteFunction(main, (statement) => {
+    if (!isStore(statement)) return statement;
+    const color = variable(computeColorName(ordinal++), 'vec4', statement.position);
+    return assign(color, statement.operands[2]!);
   });
 }
 

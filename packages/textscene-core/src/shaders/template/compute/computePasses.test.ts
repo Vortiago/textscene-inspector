@@ -224,7 +224,7 @@ describe('computePasses', () => {
     ]);
   });
 
-  it('fills a tile in one pass, each layer running its own copy of the phase up to its write', () => {
+  it('fills a tile in one pass, a fragment per invocation keeping each of its writes in a colour of its own', () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\ncache[gl_LocalInvocationIndex + 64u] = vec4(1.0);\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
       'shared vec4 cache[128];'
@@ -232,13 +232,10 @@ describe('computePasses', () => {
     const passes = computePasses(stage);
     expect(passes.map(({ target }) => target.kind)).toEqual(['tile', 'image']);
     const fill = mainText(passes[0]!.stage);
-    expect(fill).toContain(
-      'ivec2 compute_invocation = (ivec2(compute_fragment.xy) - ivec2(0, (int((int(compute_fragment.y) >= (1 * (int(gl_NumWorkGroups.y) * 8)))) * (int(gl_NumWorkGroups.y) * 8))));'
-    );
-    expect(fill).toMatch(
-      /if \(\(compute_writer_layer == 1\)\) \{\s*\{[^}]*\(lowered_cache_entry_2 = vec4\(1\.0\)\);[^}]*\(compute_color = lowered_cache_entry_2\);/
-    );
-    expect(fill).not.toContain('compute_place');
+    expect(fill).toContain('(compute_color = lowered_cache_entry_1);');
+    expect(fill).toContain('(compute_color_1 = lowered_cache_entry_2);');
+    expect(fill).not.toContain('compute_writer_layer');
+    expect(fill).not.toContain('discard');
   });
 
   it("reads an entry's writer from its index's bits, where each part of its place is a sum over them", () => {
