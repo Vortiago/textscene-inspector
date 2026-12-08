@@ -94,9 +94,10 @@ function lightOrigin(light: PositionalLight): THREE.Vector3 {
 
 function lightRows(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix4): Uint32Array {
   const words = new Uint32Array(lights.length * LIGHT_WORDS);
+  const floats = new Float32Array(words.buffer);
   const view = cameraWorld.clone().invert();
   lights.forEach((light, index) => {
-    const row = new LightRow(words, index * LIGHT_WORDS);
+    const row = new LightRow(words, floats, index * LIGHT_WORDS);
     row.writeLight(light, view);
     if (light.shadow) row.writeShadow(light, light.shadow, cameraWorld);
     if (light.projectorRect) row.writeProjector(light.isSpot, light.projectorRect);
@@ -114,14 +115,12 @@ const REVERSED_DEPTH = new THREE.Matrix4().fromArray(compatibilityDepthCorrectio
 
 /** One light's row of a buffer, written as `update_light_buffers` fills it. */
 class LightRow {
-  private readonly floats: Float32Array;
-
+  /** `floats` views the buffer of `words`. */
   constructor(
     private readonly words: Uint32Array,
+    private readonly floats: Float32Array,
     private readonly at: number
-  ) {
-    this.floats = new Float32Array(words.buffer);
-  }
+  ) {}
 
   writeLight(light: PositionalLight, view: THREE.Matrix4): void {
     const { at, floats, words } = this;

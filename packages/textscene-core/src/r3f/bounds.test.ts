@@ -8,6 +8,7 @@ import { describe, it, expect } from 'vitest';
 import {
   boxlessUserData,
   computeWorldBoundingBox,
+  drawnLocalBox,
   drawsInstances,
   setGeometryBoxBound,
   godotAabbUserData,
@@ -220,5 +221,27 @@ describe('drawsInstances', () => {
     ['an object with no geometry', () => new THREE.Group(), false],
   ])('%s', (_, object, expected) => {
     expect(drawsInstances(object())).toBe(expected);
+  });
+});
+
+describe('drawnLocalBox', () => {
+  it('bounds every instance of an instanced mesh, not the one instance of its geometry', () => {
+    const mesh = new THREE.InstancedMesh(unitBoxGeometry(), undefined, 2);
+    mesh.setMatrixAt(1, new THREE.Matrix4().makeTranslation(14, 0, 0));
+
+    expect(drawnLocalBox(mesh)?.max.x).toBe(15);
+  });
+
+  it('gives nothing for a mesh over instanced geometry, as one instance is not the draw', () => {
+    expect(drawnLocalBox(new THREE.Mesh(new THREE.InstancedBufferGeometry()))).toBeNull();
+  });
+
+  it('bounds a mesh marked by setGeometryBoxBound by its geometry box', () => {
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.boundingBox = new THREE.Box3(new THREE.Vector3(0, -4, 0), new THREE.Vector3(8, 0, 0));
+    const mesh = new THREE.Mesh(geometry);
+    setGeometryBoxBound(mesh, true);
+
+    expect(drawnLocalBox(mesh)).toEqual(geometry.boundingBox);
   });
 });

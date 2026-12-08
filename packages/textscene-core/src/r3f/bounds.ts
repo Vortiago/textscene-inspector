@@ -147,15 +147,21 @@ function unionOwnBox(object: THREE.Object3D, target: THREE.Box3): void {
     unionExplicitBox(object, explicit, target);
     return;
   }
+  if (isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
+  const box = drawnLocalBox(object);
+  if (!box) return;
+  _box.copy(box).applyMatrix4(godotMatrixWorld(object, _matrix));
+  target.union(_box);
+}
+
+/** The box in `object`'s space round all it draws, or nothing without geometry or a known box. */
+export function drawnLocalBox(object: THREE.Object3D): THREE.Box3 | null {
   const bearing = object as BoundsBearing;
   const geometry = bearing.geometry;
-  if (!geometry || isNodeIcon(object) || object.userData[BOXLESS_KEY] === true) return;
-
+  if (!geometry) return null;
   // A draw marked by `setGeometryBoxBound`, as any other mesh, reads the bind-pose `geometry.boundingBox`.
   const isInstanced = object.userData[GEOMETRY_BOX_KEY] !== true && drawsInstances(object);
   const src = isInstanced ? bearing : geometry;
   if (src.boundingBox === null) src.computeBoundingBox?.();
-  if (!src.boundingBox) return;
-  _box.copy(src.boundingBox).applyMatrix4(godotMatrixWorld(object, _matrix));
-  target.union(_box);
+  return src.boundingBox ?? null;
 }

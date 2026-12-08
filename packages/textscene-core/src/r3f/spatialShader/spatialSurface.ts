@@ -48,6 +48,7 @@ import { hasEnvironmentOn } from '../environment/sceneEnvironment.js';
 import { sceneSkyLight, unmixedAmbientLight } from '../surfaceLight/sceneSkyLight.js';
 import { EMISSION_EXPOSURE } from '../exposure/emissionExposure.js';
 import { visualLayersOf } from '../visualLayers.js';
+import { drawnLocalBox } from '../bounds.js';
 import { releasedOnUnmount } from '../sharedTexture.js';
 import { dfgTexture } from '../../shaders/spatial/dfgTexture.js';
 import { unboundShadowAtlasColour } from '../../shaders/spatial/shadowAtlasDepth.js';
@@ -224,13 +225,18 @@ function sceneOf(
 /** Scratch for the world box of one draw's object, overwritten by the next. */
 const worldBox = new THREE.Box3();
 
-/** The lights the instance `object` pairs with, by its world box and render layers. */
+/** Meets every light's box: a draw of instances without a known box pairs as a MultiMesh with no AABB. */
+const EVERYWHERE = new THREE.Box3(
+  new THREE.Vector3(-Infinity, -Infinity, -Infinity),
+  new THREE.Vector3(Infinity, Infinity, Infinity)
+);
+
+/** The lights the instance `object` pairs with, by the world box of all it draws and its render layers. */
 function pairedLightsOfObject(lights: readonly PositionalLight[], object: THREE.Object3D): PairedLights {
-  const geometry = (object as Partial<THREE.Mesh>).geometry;
-  if (!geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
-  if (!geometry.boundingBox) geometry.computeBoundingBox();
-  worldBox.copy(geometry.boundingBox!).applyMatrix4(object.matrixWorld);
-  return pairedLightsOf(lights, worldBox, visualLayersOf(object));
+  if (!(object as Partial<THREE.Mesh>).geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
+  const box = drawnLocalBox(object);
+  const drawn = box ? worldBox.copy(box).applyMatrix4(object.matrixWorld) : EVERYWHERE;
+  return pairedLightsOf(lights, drawn, visualLayersOf(object));
 }
 
 /** The warning for a surface that draws its fallback, named for the kind of its source. */
