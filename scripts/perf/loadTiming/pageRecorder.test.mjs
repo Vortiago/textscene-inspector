@@ -1,4 +1,4 @@
-/* global HTMLCanvasElement */
+/* global Document, document */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installPageRecorder } from './pageRecorder.mjs';
 
@@ -12,15 +12,10 @@ let events;
 let FakeGL;
 let canvases;
 let observers;
-let windowListeners;
 
 /** Stubs the globals of a page, or of a frame inside one, at `location`. */
 function stubWindow({ isFrame = false, protocol = 'http:', search = '?fixture=lit.tscn' } = {}) {
-  windowListeners = [];
-  const window = {
-    location: { protocol, search },
-    addEventListener: (type, listener) => windowListeners.push({ type, listener }),
-  };
+  const window = { location: { protocol, search }, addEventListener() {} };
   window.top = isFrame ? {} : window;
   vi.stubGlobal('window', window);
   return window;
@@ -32,23 +27,20 @@ function insertCanvas() {
   for (const observer of observers) observer.callback();
 }
 
+/** A document of the page, whose canvases are the module's `canvases`. */
+function stubDocument(title) {
+  vi.stubGlobal(
+    'document',
+    Object.assign(new Document(), { title, documentElement: {}, getElementsByTagName: () => canvases })
+  );
+}
+
 /** Writes a page into the window as VS Code's webview does: `document.open` erases the window's listeners. */
 function writeDocument() {
   canvases = [];
   observers = [];
-  windowListeners = [];
-  vi.stubGlobal('document', {
-    title: 'TextScene Inspector',
-    documentElement: {},
-    getElementsByTagName: () => canvases,
-  });
-}
-
-/** Puts a canvas in the document and asks it for a WebGL 2 context, as three.js does. */
-function insertDrawnCanvas() {
-  const canvas = new HTMLCanvasElement();
-  canvases.push(canvas);
-  canvas.getContext('webgl2');
+  stubDocument('TextScene Inspector');
+  document.close();
 }
 
 beforeEach(() => {
@@ -84,14 +76,12 @@ beforeEach(() => {
   };
   vi.stubGlobal('WebGL2RenderingContext', FakeGL);
   vi.stubGlobal(
-    'HTMLCanvasElement',
+    'Document',
     class {
-      getContext() {
-        return new FakeGL();
-      }
+      close() {}
     }
   );
-  vi.stubGlobal('document', { documentElement: {}, getElementsByTagName: () => canvases });
+  stubDocument('');
   vi.stubGlobal(
     'MutationObserver',
     class {
@@ -219,7 +209,16 @@ describe('installPageRecorder in a frame', () => {
     installPageRecorder(PREFIX);
     window.location = { protocol: 'http:', search: '?id=webview' };
     writeDocument();
-    insertDrawnCanvas();
+    insertCanvas();
     expect(events[0]).toMatchObject({ kind: 'navigate', label: 'TextScene Inspector' });
+  });
+
+  it('leaves out the events of the blank page a written page replaces', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    drawProgramTwice(new FakeGL(), 12, 34);
+    writeDocument();
+    insertCanvas();
+    expect(events.map((event) => event.kind)).toEqual(['navigate', 'canvas']);
   });
 });

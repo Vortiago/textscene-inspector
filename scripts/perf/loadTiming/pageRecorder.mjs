@@ -1,4 +1,4 @@
-/* global document, window, HTMLCanvasElement, MutationObserver, WebGL2RenderingContext */
+/* global document, window, Document, MutationObserver, WebGL2RenderingContext */
 
 /** The prefix of each console line the recorder writes, which `recordLoadTimingWhenOn` reads. */
 export const LOAD_TIMING_PREFIX = '[load-timing] ';
@@ -9,21 +9,23 @@ export function installPageRecorder(prefix) {
   // A frame keeps its blank first window for the page written into it later, as VS Code's webview does.
   if (!isFrame && window.location.protocol === 'about:') return;
   const now = () => Math.round(performance.now());
-  const installedAt = now();
+  let loadStartedAt = now();
   const frame = isFrame ? Math.random().toString(36).slice(2) : undefined;
   const log = (event) => console.log(prefix + JSON.stringify({ frame, ...event }));
   // A frame starts its load at its first canvas, so a frame of the VS Code workbench starts none.
-  let held = isFrame ? [] : null;
+  let isLoadStarted = !isFrame;
+  const held = [];
   const emit = (event) => {
     const stamped = { at: now(), ...event };
-    if (held) held.push(stamped);
-    else log(stamped);
+    if (isLoadStarted) log(stamped);
+    else held.push(stamped);
   };
   const startLoad = () => {
+    if (isLoadStarted) return;
+    isLoadStarted = true;
     // A title, not the query: VS Code's webview query is its own plumbing.
-    log({ kind: 'navigate', at: installedAt, label: document.title || window.location.pathname });
+    log({ kind: 'navigate', at: loadStartedAt, label: document.title || window.location.pathname });
     held.forEach(log);
-    held = null;
   };
   if (!isFrame) emit({ kind: 'navigate', label: window.location.search });
 
@@ -119,7 +121,7 @@ export function installPageRecorder(prefix) {
     if (canvases.length === 0) return false;
     isCanvasSeen = true;
     canvasObserver?.disconnect();
-    if (held) startLoad();
+    startLoad();
     emit({ kind: 'canvas' });
     return true;
   };
@@ -130,14 +132,20 @@ export function installPageRecorder(prefix) {
     canvasObserver = new MutationObserver(() => seeCanvas(canvases));
     canvasObserver.observe(document.documentElement, { childList: true, subtree: true });
   };
+  const listenForLoad = () => window.addEventListener('load', () => emit({ kind: 'load' }), { once: true });
   if (document.documentElement) watchCanvas();
   else document.addEventListener('DOMContentLoaded', watchCanvas, { once: true });
+  listenForLoad();
   // `document.open` erases this window's listeners and keeps its prototypes, so a written page is seen here.
-  const { getContext } = HTMLCanvasElement.prototype;
-  HTMLCanvasElement.prototype.getContext = function (...args) {
-    if (!isCanvasSeen) watchCanvas();
-    return getContext.apply(this, args);
+  const { close } = Document.prototype;
+  Document.prototype.close = function () {
+    const result = close.call(this);
+    if (this === document && !isLoadStarted) {
+      held.length = 0;
+      loadStartedAt = now();
+      watchCanvas();
+      listenForLoad();
+    }
+    return result;
   };
-  // A frame's load event is the blank page's that VS Code writes over.
-  if (!isFrame) window.addEventListener('load', () => emit({ kind: 'load' }));
 }

@@ -8,7 +8,9 @@ export async function recordLoadTimingWhenOn(context, env, print = console.log) 
   const log = (text) => print(`[load-timing] ${text}`);
   context.on('page', (page) => {
     const timelines = new Map();
-    const logSummary = (summary, frame) => summary && log(`${frameMark(frame)}${summary}`);
+    // A frame's times count from its own start, so its lines say so.
+    const logFor = (frame) => (frame === undefined ? log : (text) => log(`frame ${text}`));
+    const logSummary = (summary, frame) => summary && logFor(frame)(summary);
     page.on('console', (message) => {
       const text = message.text();
       if (!text.startsWith(LOAD_TIMING_PREFIX)) return;
@@ -17,7 +19,7 @@ export async function recordLoadTimingWhenOn(context, env, print = console.log) 
         const line = eventLine(event);
         if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
         logSummary(timelines.get(event.frame).add(event), event.frame);
-        if (isPrinted(event)) log(`${frameMark(event.frame)}${line}`);
+        if (isPrinted(event)) logFor(event.frame)(line);
       } catch (error) {
         // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
         log(`unread line ${JSON.stringify(text)}: ${error.message}`);
@@ -25,9 +27,4 @@ export async function recordLoadTimingWhenOn(context, env, print = console.log) 
     });
     page.on('close', () => timelines.forEach((timeline, frame) => logSummary(timeline.summary(), frame)));
   });
-}
-
-/** The mark of a frame's line, whose times count from the frame's own start. */
-function frameMark(frame) {
-  return frame === undefined ? '' : 'frame ';
 }
