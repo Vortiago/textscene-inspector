@@ -30,7 +30,7 @@ import {
 } from './computeCalls.js';
 import { directStoreOf, movedByOffset } from './directStores.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
-import { writerTableGlobals } from './writerTiles.js';
+import { writerLayerOffset, writerTableGlobals } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
 import { soleStoringLocal } from './storingLocal.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
@@ -165,7 +165,9 @@ function groupTilePasses(
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
-    const drawn = target.fill ? directMain(fill, image, groupSize) : scatterMain(fill, [image], 0);
+    const drawn = target.fill
+      ? storingMovedBy(fill, image, writerLayerOffset(groupSize, fill.position), groupSize)
+      : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
@@ -183,13 +185,6 @@ function directPasses(
     stage: withMain(stage, storingMovedBy(main, name, offset, groupSize)),
     groupSize,
   }));
-}
-
-/** `main` as the fragment that draws its one store, into `image`, at the invocation's texel or moved. */
-function directMain(main: FunctionNode, image: string, groupSize: readonly [number, number, number]) {
-  const offsets = directOffsets([...everyStatement(main.body)].filter(isStore), main);
-  if (!offsets?.has(image)) throw new Error(`expected a store into ${image} at the invocation's texel`);
-  return storingMovedBy(main, image, offsets.get(image), groupSize);
 }
 
 function storingMovedBy(

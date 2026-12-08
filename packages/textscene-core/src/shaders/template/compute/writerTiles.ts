@@ -1,4 +1,4 @@
-import { block, operator, variable } from '../../language/lowering/nodes.js';
+import { block, declaration, ifStatement, operator, variable } from '../../language/lowering/nodes.js';
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { Expression, Scalar, Statement } from '../../language/shaderTree.js';
 import type { GlobalNode } from '../templateTree.js';
@@ -7,6 +7,7 @@ import { writtenNames, writtenTargets } from '../../language/assignment.js';
 import { everyExpression, everyExpressionIn } from '../../language/treeWalk.js';
 import { asTexel, constructed, expressionKey, glslCall, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
+import { COMPUTE_FRAGMENT } from './passNames.js';
 import { samplerGlobals, sharedArrayOf, sharedWriteOf, type SharedArray } from './sharedArrays.js';
 
 /** An array one phase fills a layer per write: entry `j` is write `writers[j] % layers` of its writer. */
@@ -139,20 +140,49 @@ export function writerTableGlobals(arrays: readonly string[], position: SourcePo
   return samplerGlobals(arrays.map(writerTableName), position);
 }
 
-/** The store into the tile `image` of the invocation's `ordinal`th write, in layer `ordinal`. */
-export function writerStore(
+/** The layer of a writer-major tile the fragment draws, so the write of its invocation it keeps. */
+const WRITER_LAYER = 'compute_writer_layer';
+
+/** A writer fill: layer `i` runs its own copy of `statements`, so the compiler drops the other writes. */
+export function writerLayers(
   image: Expression,
-  value: Expression,
-  ordinal: number,
-  [, y]: readonly [number, number, number]
-): Statement {
-  const at = value.position;
+  statements: readonly Statement[],
+  values: readonly Expression[],
+  groupSize: readonly [number, number, number]
+): Statement[] {
+  const at = image.position;
+  const layer = variable(WRITER_LAYER, 'int', at);
   const texel = constructed('ivec2', [lane(variable('gl_GlobalInvocationID', 'uvec3', at), 'xy')], at);
-  if (ordinal === 0) return glslCall('imageStore', [image, texel, asTexel(value)], at);
+  return [
+    declaration(layer.name, 'int', fragmentLayer(groupSize, at), at),
+    ...values.map((value, ordinal) =>
+      ifStatement(
+        operator('OP_EQUAL', [layer, scalar('int', ordinal, at)], at),
+        [block([...statements, glslCall('imageStore', [image, texel, asTexel(value)], at)], at)],
+        at
+      )
+    ),
+  ];
+}
+
+/** How far a writer fill's fragment lies from its invocation's texel: the first row of its layer. */
+export function writerLayerOffset(
+  groupSize: readonly [number, number, number],
+  at: SourcePosition
+): Expression {
+  const layerStart = operator('OP_MUL', [fragmentLayer(groupSize, at), layerRows(groupSize, at)], at);
+  return constructed('ivec2', [scalar('int', 0, at), layerStart], at);
+}
+
+function fragmentLayer(groupSize: readonly [number, number, number], at: SourcePosition): Expression {
+  const row = constructed('int', [lane(variable(COMPUTE_FRAGMENT, 'uvec3', at), 'y')], at);
+  return operator('OP_DIV', [row, layerRows(groupSize, at)], at);
+}
+
+/** A layer is one row of texels per row of invocations the dispatch runs. */
+function layerRows([, y]: readonly [number, number, number], at: SourcePosition): Expression {
   const groups = constructed('int', [lane(variable('gl_NumWorkGroups', 'uvec3', at), 'y')], at);
-  const row = operator('OP_MUL', [groups, scalar('int', y * ordinal, at)], at);
-  const layer = constructed('ivec2', [scalar('int', 0, at), row], at);
-  return glslCall('imageStore', [image, operator('OP_ADD', [texel, layer], at), asTexel(value)], at);
+  return operator('OP_MUL', [groups, scalar('int', y, at)], at);
 }
 
 /** The texel of entry `index` of `array`: its writer's, in the layer of its writer's write. */

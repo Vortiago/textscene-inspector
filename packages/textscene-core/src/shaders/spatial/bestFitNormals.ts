@@ -2,15 +2,10 @@ import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
-import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { readAsStored } from '../language/readAsStored.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
-import {
-  BEST_FIT_NORMALS_SIZE,
-  bestFitNormalsTable,
-  filledBestFitNormalsTable,
-} from '../pipeline/bestFitNormalsTable.js';
+import { bestFitNormalsTable, filledBestFitNormalsTable } from '../pipeline/bestFitNormalsTable.js';
 
 const bestFitNormalPassOf = onlyPassFor('forward_clustered/best_fit_normal.glsl');
 
@@ -26,16 +21,10 @@ export function filledBestFitNormals(renderer: THREE.WebGLRenderer): THREE.Textu
   return filledBestFitNormalsTable(renderer, (table) => fill(renderer, table));
 }
 
+/** The pass stores at its invocation's texel, so it draws a fragment per texel of the table. */
 function fill(renderer: THREE.WebGLRenderer, table: THREE.WebGLRenderTarget): void {
   const pass = bestFitNormalPassOf(renderer);
-  const size = new THREE.Vector2(BEST_FIT_NORMALS_SIZE, BEST_FIT_NORMALS_SIZE);
-  const values = {
-    [computeOriginName(0)]: new THREE.Vector2(0, 0),
-    [computeSizeName(0)]: size,
-    [COMPUTE_ATLAS_SIZE]: size,
-  };
-  pass.dispatch?.([BEST_FIT_NORMALS_SIZE, BEST_FIT_NORMALS_SIZE, 1]);
-  drawOffscreen(renderer, () => drawCompute(renderer, pass, values, table));
+  drawOffscreen(renderer, () => drawCompute(renderer, pass, {}, table));
   pass.mesh.material.dispose();
   pass.mesh.geometry.dispose();
 }

@@ -168,6 +168,11 @@ describe('computePasses', () => {
     expect(passes.map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'dest_octmap' }]);
   });
 
+  it("draws Godot's best-fit normal table a fragment per texel, with no atlas to place", () => {
+    const passes = computePasses(ownTemplateStage('forward_clustered/best_fit_normal.glsl', 'compute', ''));
+    expect(passes.map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'current_image' }]);
+  });
+
   it("fills Godot's GGX samples of octmap_roughness once, then draws its destination from them", () => {
     const passes = computePasses(ownTemplateStage('effects/octmap_roughness.glsl', 'compute', ''));
     expect(passes.map((pass) => pass.target)).toEqual([
@@ -219,16 +224,20 @@ describe('computePasses', () => {
     ]);
   });
 
-  it("fills a tile a fragment per invocation, in its write's layer, when each entry has one writer", () => {
+  it('fills a tile in one pass, each layer running its own copy of the phase up to its write', () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\ncache[gl_LocalInvocationIndex + 64u] = vec4(1.0);\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
       'shared vec4 cache[128];'
     );
-    const fill = mainText(computePasses(stage)[1]!.stage);
+    const passes = computePasses(stage);
+    expect(passes.map(({ target }) => target.kind)).toEqual(['tile', 'image']);
+    const fill = mainText(passes[0]!.stage);
     expect(fill).toContain(
-      'ivec2 compute_invocation = (ivec2(compute_fragment.xy) - ivec2(0, (int(gl_NumWorkGroups.y) * 8)));'
+      'ivec2 compute_invocation = (ivec2(compute_fragment.xy) - ivec2(0, ((int(compute_fragment.y) / (int(gl_NumWorkGroups.y) * 8)) * (int(gl_NumWorkGroups.y) * 8))));'
     );
-    expect(fill).toContain('(compute_color = lowered_cache_entry_2);');
+    expect(fill).toMatch(
+      /if \(\(compute_writer_layer == 1\)\) \{\s*\{[^}]*\(lowered_cache_entry_2 = vec4\(1\.0\)\);[^}]*\(compute_color = lowered_cache_entry_2\);/
+    );
     expect(fill).not.toContain('compute_place');
   });
 
@@ -294,16 +303,10 @@ describe('computePasses', () => {
     );
     expect(passes.map(({ target }) => [target.kind, 'phase' in target ? target.phase : -1])).toEqual([
       ['tile', 0],
-      ['tile', 0],
-      ['tile', 0],
-      ['tile', 0],
-      ['tile', 1],
       ['tile', 1],
       ['image', -1],
     ]);
-    expect(passes.map(({ target }) => ('layers' in target ? target.layers : 0))).toEqual([
-      4, 4, 4, 4, 2, 2, 0,
-    ]);
+    expect(passes.map(({ target }) => ('layers' in target ? target.layers : 0))).toEqual([4, 2, 0]);
   });
 
   it("unrolls the barrier loop of Godot's luminance reduction into a phase for each step", () => {

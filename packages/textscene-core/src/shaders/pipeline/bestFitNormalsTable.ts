@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 
 /** Godot's table is 1024 texels square (`render_forward_clustered.cpp:5058-5064`). */
-export const BEST_FIT_NORMALS_SIZE = 1024;
+const BEST_FIT_NORMALS_SIZE = 1024;
 
 /** Every encoder reads this one R8 table by its nearest texel, as Godot binds one. */
 export const bestFitNormalsTable = new THREE.WebGLRenderTarget(BEST_FIT_NORMALS_SIZE, BEST_FIT_NORMALS_SIZE, {

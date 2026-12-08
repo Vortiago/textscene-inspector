@@ -45,7 +45,7 @@ export class TiledDispatch {
     values: PassValues,
     image: StoredImage
   ): void {
-    // Each entry key of a phase draws its own pass into the same tile, so no draw may clear it.
+    // The passes of a phase draw into the same tile, so no draw may clear it.
     drawOffscreen(gl, () => this.runPhases(gl, groups, values, image));
   }
 
@@ -123,8 +123,8 @@ export class TiledDispatch {
     const pair = this.pairFor(draw, groups);
     const before = current.get(array.name);
     const tile = pair[0].texture === before ? pair[1] : pair[0];
-    // An entry fill draws every entry, so only the other fills keep the entries before them.
-    if (before && (draw.target as TileTarget).fill !== 'entry') gl.copyTextureToTexture(before, tile.texture);
+    // A writer or entry fill draws every entry, so only a point fill keeps the entries before it.
+    if (before && !(draw.target as TileTarget).fill) gl.copyTextureToTexture(before, tile.texture);
     next.set(array.name, tile);
     return tile;
   }
@@ -151,17 +151,7 @@ export class TiledDispatch {
     tile: THREE.WebGLRenderTarget
   ): void {
     const placing = this.placing(draw, groups, [tile.width, tile.height]);
-    const { fill, layers = 1, ordinal } = draw.target as TileTarget;
-    if (fill !== 'writer') return drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
-    // The viewport keeps the draw to the write's layer, whose fragments are the only ones not discarded.
-    const rows = tile.height / layers;
-    const whole = tile.viewport.clone();
-    tile.viewport.set(0, ordinal * rows, tile.width, rows);
-    try {
-      drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
-    } finally {
-      tile.viewport.copy(whole);
-    }
+    drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
   }
 
   private drawImage(

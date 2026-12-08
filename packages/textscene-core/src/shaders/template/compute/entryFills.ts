@@ -13,7 +13,7 @@ import { swizzled } from '../../language/swizzle.js';
 import { everyExpression, statementBlocks } from '../../language/treeWalk.js';
 import { asTexel, constructed, expressionKey, glslCall, scalar } from './computeCalls.js';
 import { remember, valueOf, withLocalIds } from './knownScalars.js';
-import { COMPUTE_COLOR } from './passNames.js';
+import { COMPUTE_COLOR, COMPUTE_FRAGMENT } from './passNames.js';
 import { sharedArrayOf, type SharedArray } from './sharedArrays.js';
 
 /** The texture an entry fill finds each entry's writer in: its local index, and its write's ordinal. */
@@ -108,7 +108,7 @@ export function entryFillMain(
 ): FunctionNode {
   const at = main.position;
   const uint = (value: number) => scalar('uint', value, at);
-  const fragment = variable('compute_fragment', 'uvec3', at);
+  const fragment = variable(COMPUTE_FRAGMENT, 'uvec3', at);
   const entry = variable(ENTRY_INDEX, 'int', at);
   const place = variable('compute_tile', 'uvec2', at);
   const writer = variable('compute_writer', 'vec4', at);

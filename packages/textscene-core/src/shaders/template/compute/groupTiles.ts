@@ -23,7 +23,7 @@ import {
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import { asInt, asTexel, constructed, expressionKey, glslCall, isStore, scalar } from './computeCalls.js';
 import { ENTRY_INDEX, entryFillMain, entryWritersOf } from './entryFills.js';
-import { writerStore, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
+import { writerLayers, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
 import {
   beforeBarrier,
   containsBarrier,
@@ -134,13 +134,11 @@ export function groupTileMains(
       const target = { kind: 'tile', array, phase } as const;
       const tiles = layout.writers.get(array.name);
       if (tiles) {
+        const image = variable(tileImageName(array.name), 'image2D', main.position);
+        const values = entries.map(({ value }) => value);
+        const body = block(writerLayers(image, shared, values, groupSize), main.position);
         const fill = { fill: 'writer', layers: tiles.layers, writers: tiles.writers } as const;
-        entries.forEach((entry, ordinal) => {
-          const image = variable(tileImageName(array.name), 'image2D', entry.value.position);
-          const stores = [writerStore(image, entry.value, ordinal, groupSize)];
-          const body = block([...shared, ...stores], main.position);
-          fills.push({ target: { ...target, ordinal, ...fill }, main: { ...main, body } });
-        });
+        fills.push({ target: { ...target, ordinal: 0, ...fill }, main: { ...main, body } });
         continue;
       }
       const keys = entries.map(({ indexKey }) => indexKey);

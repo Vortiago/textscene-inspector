@@ -4,6 +4,7 @@ import type { Expression, FunctionNode, Statement } from '../../language/shaderT
 import { swizzled } from '../../language/swizzle.js';
 import { everyExpression, everyStatement } from '../../language/treeWalk.js';
 import { constructed, glslCall, scalar } from './computeCalls.js';
+import { COMPUTE_FRAGMENT } from './passNames.js';
 
 /** A store a fragment of the image draws: at the invocation's texel, moved by `offset` where it has one. */
 export interface DirectStore {
@@ -78,7 +79,7 @@ export function movedByOffset(
 ): FunctionNode {
   const at = main.position;
   const uint = (value: number) => scalar('uint', value, at);
-  const fragment = variable('compute_fragment', 'uvec3', at);
+  const fragment = variable(COMPUTE_FRAGMENT, 'uvec3', at);
   const invocation = variable('compute_invocation', 'ivec2', at);
   const global = variable('gl_GlobalInvocationID', 'uvec3', at);
   const size = constructed('uvec3', [uint(x), uint(y), uint(z)], at);

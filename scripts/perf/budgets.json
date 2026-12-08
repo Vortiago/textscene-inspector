@@ -164,7 +164,7 @@
     }
   },
   "glow": {
-    "drawCalls": 16,
+    "drawCalls": 20,
     "sceneRenders": 0,
     "steps": {
       "Sky radiance": {
@@ -184,7 +184,7 @@
         "runs": 1
       },
       "Compositor": {
-        "drawCalls": 9,
+        "drawCalls": 13,
         "runs": 1
       },
       "Other": {
@@ -194,7 +194,7 @@
     }
   },
   "reflection-probe": {
-    "drawCalls": 10,
+    "drawCalls": 14,
     "sceneRenders": 0,
     "steps": {
       "Sky radiance": {
@@ -214,7 +214,7 @@
         "runs": 1
       },
       "Compositor": {
-        "drawCalls": 9,
+        "drawCalls": 13,
         "runs": 1
       },
       "Other": {
