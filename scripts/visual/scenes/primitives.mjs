@@ -59,7 +59,7 @@ export const PRIMITIVE_SCENES = [
   { name: 'mesh-instance-3d-skinned-ribbon', file: 'unit-mesh-instance-3d-skinned-ribbon.tscn' },
   // The same skeleton bends a TubeTrailMesh, whose caps follow the first and the last bone.
   { name: 'mesh-instance-3d-skinned-tube', file: 'unit-mesh-instance-3d-skinned-tube.tscn' },
-  // The same skeleton bends an ArrayMesh strip skinned from its `skin_data`.
+  // The one variable: an ArrayMesh strip skinned from its skin_data, on the same skeleton.
   { name: 'mesh-instance-3d-skinned-arraymesh', file: 'unit-mesh-instance-3d-skinned-arraymesh.tscn' },
   // A CopyTransformModifier3D copies the rotation of b2 onto b4, so the ribbon bends a second time.
   { name: 'copy-transform-modifier-3d-ribbon', file: 'unit-copy-transform-modifier-3d-ribbon.tscn' },

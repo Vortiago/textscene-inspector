@@ -56,7 +56,7 @@ export interface SurfaceLayout {
   skin?: SkinLayout;
 }
 
-/** One vertex's `skin_data` record: uint16 indices, then weights (`rendering_server.cpp:1134-1146`). */
+/** One vertex's `skin_data` record: uint16 indices, then weights (`rendering_server.cpp:1134-1142`). */
 export interface SkinLayout {
   /** Influences per vertex: 4, or 8 under `ARRAY_FLAG_USE_8_BONE_WEIGHTS`. */
   perVertex: 4 | 8;

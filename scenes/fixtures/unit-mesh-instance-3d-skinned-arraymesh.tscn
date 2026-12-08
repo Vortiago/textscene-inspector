@@ -1,8 +1,9 @@
 [gd_scene format=4]
 
 ; The one variable: an ArrayMesh's `skin_data`. A MeshInstance3D names a Skeleton3D through `skeleton`,
-; and its ArrayMesh strip bends along the posed bones: the third bone is turned 60 degrees about Z. No
-; other scene skins an ArrayMesh, so no other golden shows a regression in it.
+; and its ArrayMesh strip bends along the posed bones: the third bone is turned 60 degrees about Z.
+; skinData.test.ts checks the decoded records and fixture-coverage.test.ts the saved bytes. No other
+; scene skins an ArrayMesh, so no other golden shows a regression in it.
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_3ep8n"]
 cull_mode = 2

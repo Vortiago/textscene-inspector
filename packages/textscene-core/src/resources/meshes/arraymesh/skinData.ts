@@ -24,7 +24,7 @@ export function decodeSkin(
     : trimmedSkin(view, skin.stride, vertexCount);
 }
 
-/** As stored: each weight is its unorm16 value over 65535 (`rendering_server.cpp:834-890`). */
+/** As stored: each weight is its unorm16 value over 65535 (`rendering_server.cpp:1644-1678`). */
 function storedSkin(view: DataView, stride: number, vertexCount: number): SurfaceBones {
   const indices = new Uint16Array(vertexCount * 4);
   const weights = new Float32Array(vertexCount * 4);
