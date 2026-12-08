@@ -1,26 +1,14 @@
-/**
- * Copies a texture's texels into a render target, one texel to each pixel, with no filter. A
- * placement maps each target pixel to a source texel, so one pass serves a whole copy, a crop and a
- * copy with its rows reversed. A transfer converts between the plain and the decoding view of a
- * sub-viewport target.
- */
-
 import type * as THREE from 'three';
 import { drawFullScreen, fullScreenPass } from './fullScreenPass';
 import { perObject } from '@textscene/utils/perObject';
 
-/**
- * Where each target pixel reads, in GL texel space (row 0 at the bottom): the source column is the
- * pixel's column plus `offsetX`, the source row is the pixel's row times `rowStep` plus `offsetY`.
- * A pixel whose texel falls outside `bounds` reads transparent black, and one inside `bounds` but
- * past the source reads the edge texel, as a clamped sampler does.
- */
+/** A target pixel reads its column plus `offsetX` and its row times `rowStep` plus `offsetY`, in texels. */
 export interface TexelPlacement {
   offsetX: number;
   offsetY: number;
   /** 1 keeps the rows in order, -1 reverses them. */
   rowStep: 1 | -1;
-  /** The texels read, `[left, bottom, right, top)` in GL texel space; null for a target the source's size. */
+  /** `[left, bottom, right, top)`: zero outside, the edge texel past the source. Null: a same-size target. */
   bounds: readonly [number, number, number, number] | null;
 }
 

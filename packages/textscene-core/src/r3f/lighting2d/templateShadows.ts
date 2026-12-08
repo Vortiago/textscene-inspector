@@ -61,7 +61,7 @@ export class TemplateShadows {
   /** Written only by `listShadowed`, each frame: entries kept so a frame builds none. */
   private readonly shadowed: MutableEntry[] = [];
   private readonly directional: MutableEntry[] = [];
-  /** Written only by `heldOccluders`: each polygon's quads, disposed once no caster holds them. */
+  /** Written only by `listOccluders`: each polygon's quads, disposed once no caster holds them. */
   private readonly held = new Map<Float32Array, HeldOccluder>();
   /** Counts the renders `listOccluders` runs, which stamp the casters they list. */
   private renders = 0;
@@ -146,6 +146,7 @@ export class TemplateShadows {
       writeEntry(shadowed, points + index, ordinal, light);
     }
     shadowed.length = points + directionals;
+    directional.length = directionals;
     return shadowed;
   }
 
