@@ -92,10 +92,7 @@ const imageOf = (target: THREE.WebGLRenderTarget): StoredImage => ({
   size: [target.width, target.height],
 });
 
-/**
- * Draws the occlusion of the frame `inputs` holds into `buffers.occlusion`: `downsample_depth`, then
- * `generate_ssao` (`ss_effects.cpp:502-620`, `:1130-1425`).
- */
+/** `downsample_depth`, then `generate_ssao`, into `buffers.occlusion` (`ss_effects.cpp:502`, `:1130`). */
 export function generateOcclusion(
   gl: THREE.WebGLRenderer,
   buffers: OcclusionBuffers,
@@ -107,10 +104,7 @@ export function generateOcclusion(
   interleave(gl, buffers, inputs);
 }
 
-/**
- * Godot's depth is one minus three's, so the linearisation reads three's depth with its terms moved:
- * `mul / (add - (1 - d))` is `-mul / ((1 - add) - d)`, and the orthogonal mapping swaps its planes.
- */
+/** Godot's depth is one minus three's: `mul / (add - (1 - d))` is `-mul / ((1 - add) - d)`. */
 export function threeDepthLinearize(projection: THREE.Matrix4) {
   const { z_near, z_far, isOrthogonal } = ssaoDepthLinearize(projection.elements);
   if (isOrthogonal) return { 'params.z_near': z_far, 'params.z_far': z_near, 'params.orthogonal': true };

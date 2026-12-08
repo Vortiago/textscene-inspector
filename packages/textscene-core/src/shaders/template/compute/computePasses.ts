@@ -291,7 +291,7 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
   return [size('local_size_x'), size('local_size_y'), size('local_size_z')];
 }
 
-/** `main` with a store into `image`'s layer kept in `compute_color`, others gone, and a discard where none ran. */
+/** `main` keeping a store into `image`'s layer in `compute_color`, discarding where none ran. */
 function storingInto(main: FunctionNode, { name, layer }: Omit<ImageTarget, 'kind'>): FunctionNode {
   return storingWhere(main, (statement, keep) => {
     if (!isStore(statement)) return statement;

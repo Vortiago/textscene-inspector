@@ -345,10 +345,7 @@ function member(owner: Expression, letters: string): Expression {
   return node;
 }
 
-/**
- * Drops each shared array statement, as an earlier pass ran it, and each statement after it that
- * only feeds its locals on. The locals of a dropped statement must not reach `later`.
- */
+/** Drops shared array statements an earlier pass ran, and what only feeds on them; none may reach `later`. */
 function withoutSharedStatements(
   statements: readonly Statement[],
   arrays: readonly SharedArray[],

@@ -13,10 +13,7 @@ import {
 import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js';
 import { BARRIER_CALLS, isStore } from './computeCalls.js';
 
-/**
- * `stage` with each call of a function that stores an image, touches a shared array or waits at a
- * barrier spliced into `main`, so the passes see every store and barrier where `main` runs it.
- */
+/** `stage` with each call that stores, touches a shared array or waits at a barrier spliced into `main`. */
 export function withGroupCallsInlined(stage: TemplateStageNode): TemplateStageNode {
   const functions = stage.declarations.filter((part): part is FunctionNode => part.kind === 'function');
   const spliced = groupFunctions(stage, functions);
@@ -152,7 +149,7 @@ function bodyWithoutReturn(
   return statements;
 }
 
-/** `definition` with each parameter and each declaration named afresh, so a splice shadows nothing of `main`'s. */
+/** `definition` with every parameter and declaration renamed, so a splice shadows nothing in `main`. */
 function withFreshLocals(definition: FunctionNode, names: FreshNames): FunctionNode {
   const scope = new Map(definition.arguments.map(({ name }) => [name, names.next(name)]));
   const parameters = definition.arguments.map((argument) => ({

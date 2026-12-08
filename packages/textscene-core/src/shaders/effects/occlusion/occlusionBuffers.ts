@@ -44,10 +44,7 @@ export interface OcclusionShape {
   readonly project: SsaoBufferSettings;
 }
 
-/**
- * One world buffer's SSAO buffers, as `downsample_depth` and `ssao_allocate_buffers` size them
- * (`ss_effects.cpp:510-515`, `:1098-1128`). Each holds Godot's rows, top row first.
- */
+/** One world buffer's SSAO buffers, top row first (`ss_effects.cpp:510-515`, `:1098-1128`). */
 export class OcclusionBuffers {
   readonly shape: OcclusionShape;
   readonly downsample: SsaoDepthDownsample;
@@ -85,7 +82,7 @@ export class OcclusionBuffers {
     this.sliceSize = buffer;
     this.importanceSize = half;
     this.slices = ssaoGatheredSlices(project.quality);
-    // Very Low blurs through the default sampler, every other quality through the mirror sampler (`:1347-1363`).
+    // Very Low blurs through the default sampler, the rest through the mirror sampler (`:1347-1363`).
     const blurSampler =
       project.quality === SSAO_QUALITY.VERY_LOW
         ? DEFAULT_SAMPLER

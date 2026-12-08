@@ -7,16 +7,13 @@ import { constantScalar } from '../constantValue.js';
 import { constructed, glslCall, scalar } from './computeCalls.js';
 import { COMPUTE_FRAGMENT } from './passNames.js';
 
-/**
- * A store a fragment of the image draws: at the invocation's texel, moved by `offset` where it has
- * one, in the array layer `layer` where it names one.
- */
+/** A store a fragment draws: at the invocation's texel, moved by any `offset`, in any array `layer`. */
 export interface DirectStore {
   readonly offset?: Expression;
   readonly layer?: number;
 }
 
-/** `address` as the invocation's texel, alone, in a constant layer, or plus an offset that reads no value of the invocation's. */
+/** `address` as the invocation's texel: alone, in a constant layer, or plus an invocation-free offset. */
 export function directStoreOf(address: Expression, main: FunctionNode): DirectStore | undefined {
   if (isInvocationTexel(address, main)) return {};
   const layer = layerOf(address, main);
@@ -28,7 +25,7 @@ export function directStoreOf(address: Expression, main: FunctionNode): DirectSt
   return undefined;
 }
 
-/** `ivec2(gl_GlobalInvocationID.xy)`, through locals set once to it or to its `.xy`, and through `ivec2` of it. */
+/** `ivec2(gl_GlobalInvocationID.xy)`, through locals set once to it or its `.xy`, and `ivec2` of it. */
 function isInvocationTexel(address: Expression, main: FunctionNode): boolean {
   if (address.kind === 'variable') return valueOf(address.name, main, isInvocationTexel);
   if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT' || address.type !== 'ivec2') return false;

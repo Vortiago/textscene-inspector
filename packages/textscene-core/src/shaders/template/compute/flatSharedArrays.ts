@@ -11,10 +11,7 @@ interface NestedArray {
   readonly sizes: readonly number[];
 }
 
-/**
- * `stage` with each shared array of arrays declared as one array of its elements, read row-major,
- * so the passes of a shared array see one index (`float depth_buffer[4][8][8]`, `vec4 cache[16][16]`).
- */
+/** `stage` with each shared array of arrays flattened to one row-major array, so passes see one index. */
 export function withFlatSharedArrays(stage: TemplateStageNode): TemplateStageNode {
   const nested = stage.declarations.flatMap(nestedArraysOf);
   if (nested.length === 0) return stage;
