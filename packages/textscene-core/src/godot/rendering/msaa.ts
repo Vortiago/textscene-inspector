@@ -4,7 +4,7 @@
  * (`servers/rendering/rendering_server.cpp:3773-3774`).
  */
 
-import { maxOf } from '../math/math.js';
+import { maxOf } from '../math/extremes.js';
 
 /**
  * Each mode by value (`scene/main/viewport.h:119-125`): the name Godot binds, and the samples per

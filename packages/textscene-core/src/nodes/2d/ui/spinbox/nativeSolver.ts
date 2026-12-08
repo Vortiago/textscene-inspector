@@ -9,7 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { rstrip } from '../../../../godot/string/string.js';
+import { rstrip } from '../../../../godot/string/rstrip.js';
 import { formatControlNumber } from '../../../../godot/text/numberFormat';
 import { defaultConstant } from '../../../../godot/scene/defaultTheme/defaultTheme';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';

@@ -4,7 +4,7 @@
  * Each viewport owns one atlas (`servers/rendering/renderer_viewport.cpp:961`).
  */
 
-import { minOf } from '../../math/math.js';
+import { minOf } from '../../math/extremes.js';
 import { nextPowerOfTwo } from '../../math/powerOfTwo.js';
 
 /**

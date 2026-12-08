@@ -3,7 +3,7 @@
  * the font holds one copy of its pixels.
  */
 
-import { maxOf } from '../../../godot/math/math.js';
+import { maxOf } from '../../../godot/math/extremes.js';
 import type { BitmapFill, FillSheet } from '../../fonts/font/types';
 
 /** `fills` stacked in index order into a sheet as wide as the widest fill. */

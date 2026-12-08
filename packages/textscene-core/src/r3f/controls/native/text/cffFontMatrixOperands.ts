@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { maxOf, minOf } from '../../../../godot/math/math.js';
+import { maxOf, minOf } from '../../../../godot/math/extremes.js';
 import { identityFontMatrix, type FontMatrix } from './cffFontMatrix';
 import { readRealDigits } from './cffReal';
 import { FIXED_16_16_ONE, ftDivFix, ftMulDiv } from './fontMetrics';

@@ -4,7 +4,7 @@
  * edge between coplanar triangles is not an edge of the hull and is not drawn.
  */
 
-import { maxOf, minOf } from '../../../godot/math/math.js';
+import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import * as THREE from 'three';
 import {
   FLOATS_PER_VERTEX,

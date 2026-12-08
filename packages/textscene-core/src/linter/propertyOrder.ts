@@ -5,7 +5,7 @@
  * compares order only, so it also flags a value that survives by coincidence.
  */
 
-import { maxOf } from '../godot/math/math.js';
+import { maxOf } from '../godot/math/extremes.js';
 
 /**
  * Which of `targets` come before the latest trigger present in `properties`. One

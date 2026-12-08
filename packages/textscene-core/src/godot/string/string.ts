@@ -96,13 +96,6 @@ export function stripEdges(text: string): string {
   return text.slice(begin, end);
 }
 
-/** `String::rstrip`: `text` without its trailing run of `chars` (`ustring.cpp:4131-4146`). */
-export function rstrip(text: string, chars: string): string {
-  let end = text.length;
-  while (end > 0 && chars.includes(text[end - 1]!)) end--;
-  return text.slice(0, end);
-}
-
 /** A value that is exactly one `"…"` literal and nothing else. No `g` flag: `.test()` stays stateless. */
 export const STRING_LITERAL_RE = new RegExp(`^${STRING_LITERAL_SOURCE}$`);
 

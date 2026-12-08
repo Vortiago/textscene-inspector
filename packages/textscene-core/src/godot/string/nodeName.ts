@@ -1,6 +1,6 @@
 /** What a node may be called: `core/string/ustring.cpp`. */
 
-import { rstrip } from './string.js';
+import { rstrip } from './rstrip.js';
 
 /**
  * The characters a node name may not carry (`ustring.cpp:5071`).

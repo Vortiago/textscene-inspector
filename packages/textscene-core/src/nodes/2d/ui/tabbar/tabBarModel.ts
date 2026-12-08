@@ -9,7 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { maxOf } from '../../../../godot/math/math.js';
+import { maxOf } from '../../../../godot/math/extremes.js';
 import type { Rgba } from '../../../../godot/math/math';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { defineShare } from '../../../../r3f/controls/native/solveHandoff';

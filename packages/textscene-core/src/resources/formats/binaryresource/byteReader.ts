@@ -3,7 +3,7 @@
  * unless the header says big, and a `real_t` as a float or a double as the header's flag says.
  */
 
-import { rstrip } from '../../../godot/string/string.js';
+import { rstrip } from '../../../godot/string/rstrip.js';
 
 const UTF8 = new TextDecoder('utf-8');
 

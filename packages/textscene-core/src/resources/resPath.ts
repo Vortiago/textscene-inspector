@@ -5,7 +5,7 @@
  * accepts.
  */
 
-import { rstrip } from '../godot/string/string.js';
+import { rstrip } from '../godot/string/rstrip.js';
 import { PROJECT_FILE_NAME } from '../godot/project/project.js';
 import {
   getBaseDir,
@@ -14,6 +14,7 @@ import {
   simplifyPath,
   simplifyResPath,
 } from '../godot/string/string.js';
+import {} from '../godot/string/rstrip.js';
 
 export const RES_SCHEME = 'res://';
 

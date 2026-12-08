@@ -8,7 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { minOf } from '../../../../../godot/math/math.js';
+import { minOf } from '../../../../../godot/math/extremes.js';
 import {
   type ContextReader,
   contextReaderOf,

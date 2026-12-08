@@ -4,7 +4,7 @@
  * `charstring` assembles Type 2 operators and operands by name.
  */
 
-import { maxOf } from '../../../../godot/math/math.js';
+import { maxOf } from '../../../../godot/math/extremes.js';
 import { ContourPointTag } from '../../../../godot/text/textServerEnums';
 import type { GlyphContours } from './glyphContours';
 import { openFontOutlines } from './sfntOutlines';

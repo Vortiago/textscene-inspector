@@ -1,4 +1,4 @@
-import { maxOf, minOf } from '../../../godot/math/math.js';
+import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2.js';
 import {
   transform2DBasisXform,

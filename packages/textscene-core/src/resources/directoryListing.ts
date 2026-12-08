@@ -2,7 +2,7 @@
  * What a host answers when asked for the entries of one `res://` folder, and the answers a Control reads while it
  * draws: a folder's entries, or the fact that no such folder exists.
  */
-import { rstrip } from '../godot/string/string.js';
+import { rstrip } from '../godot/string/rstrip.js';
 import type { DirectoryEntry } from './projectListing.js';
 
 /** A folder that was listed, or one the host says does not exist. */

@@ -5,7 +5,8 @@
 
 import { enumNamesByValue } from '../../classdb/enumNames.js';
 import { centredAabb, EMPTY_AABB, type Aabb } from '../../math/aabb.js';
-import { clamp, maxOf, minOf } from '../../math/math.js';
+import { clamp } from '../../math/math.js';
+import { maxOf, minOf } from '../../math/extremes.js';
 import type { HalfExtents, VolumetricFogGrid } from './volumetricFog.js';
 import { VECTOR3_AXES, vector3Maxf, type Vector3 } from '../../math/vector.js';
 

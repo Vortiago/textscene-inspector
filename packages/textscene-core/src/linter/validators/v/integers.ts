@@ -4,7 +4,7 @@
  * with the same `storedNotWritten` warning, after its own bounds.
  */
 
-import { maxOf, minOf } from '../../../godot/math/math.js';
+import { maxOf, minOf } from '../../../godot/math/extremes.js';
 import type { PropertyValidator } from '../../ValidatorRegistry.js';
 import { markIntSlot } from '../intSlot.js';
 import { slotWidth } from '../../../godot/variant/intSlots.js';

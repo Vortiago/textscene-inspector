@@ -1,4 +1,4 @@
-import { rstrip } from '../string/string.js';
+import { rstrip } from '../string/rstrip.js';
 import { VARIANT_TYPE } from './variantType.js';
 import { cEscape } from './varToStr.js';
 import { componentsOf, packedElements, type VariantValue } from './variantValue.js';
