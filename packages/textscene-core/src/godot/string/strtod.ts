@@ -64,7 +64,7 @@ export function stringToFloat(text: string): number {
   return Number.isFinite(result) ? result : 0;
 }
 
-/** The signed exponent after `E` or `e`: 0 with no `e`, undefined with no digit after it (ustring.cpp:2513). */
+/** The signed exponent after `e`: 0 with no `e`, undefined with no digit after it (ustring.cpp:2513). */
 function readExponent(text: string, position: number): number | undefined {
   if (text[position] !== 'e' && text[position] !== 'E') return 0;
   let cursor = position + 1;

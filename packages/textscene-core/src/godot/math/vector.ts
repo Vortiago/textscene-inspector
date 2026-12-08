@@ -157,7 +157,7 @@ export function normalizedVector2({ x, y }: Vector2): Vector2 {
 const isEqualApproxStored = (a: number, b: number) => isEqualApproxf(f(a), f(b));
 
 /**
- * `Vector3::is_equal_approx` (`core/math/vector3.cpp:141-143`): each stored component by the float `is_equal_approx`.
+ * `Vector3::is_equal_approx` (vector3.cpp:141): each stored component by the float `is_equal_approx`.
  *
  * @canonical Two Vector3 values equal within Godot's tolerance
  */
