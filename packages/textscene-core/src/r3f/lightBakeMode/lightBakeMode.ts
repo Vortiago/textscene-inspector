@@ -10,6 +10,7 @@ import { declaredLightOf } from '../directionalShadow/splitSun.js';
 import { slotValues, writeLightValues, type SlottedLights } from '../lightSlots.js';
 import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
 import { userDataDeclaration } from '../userDataDeclaration.js';
+import { truncate } from '@textscene/utils/truncate';
 
 export const LIGHT_STATICS = 'godotLightStatics';
 export const AREA_LIGHT_STATICS = 'godotAreaLightStatics';
@@ -64,6 +65,6 @@ export function writeLightBakeModeUniforms(slotted: SlottedLights): void {
   writeLightValues(shadedArrays, LIGHT_STATICS, slotValues(slotted, staticFlagOf));
   for (let index = 0; index < slotted.area.length; index++)
     areaFlags[index] = staticFlagOf(slotted.area[index]!);
-  areaFlags.length = slotted.area.length;
+  truncate(areaFlags, slotted.area.length);
   writeLightValues(areaArrays, AREA_LIGHT_STATICS, areaFlags);
 }

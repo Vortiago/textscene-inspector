@@ -10,6 +10,7 @@ import { isDrawable } from '../drawable';
 import { collects, type CanvasGroupWindow } from './groupWindow';
 import { worldBox } from './groupRegion';
 import type { CanvasGroupEntry } from './groupEntries';
+import { truncate } from '@textscene/utils/truncate';
 
 const RECT_KEY = 'tscnCanvasGroupRect';
 
@@ -124,13 +125,13 @@ export function keyScene(
   keyed.groupAt.clear();
   visit(scene, 0, true, false);
   const { count } = walk;
-  keyed.objects.length = count;
-  keyed.keys.length = count;
-  keyed.boxes.length = count;
-  keyed.isChildItem.length = count;
-  keyed.ends.length = count;
-  keyed.minKeys.length = count;
-  keyed.maxKeys.length = count;
+  truncate(keyed.objects, count);
+  truncate(keyed.keys, count);
+  truncate(keyed.boxes, count);
+  truncate(keyed.isChildItem, count);
+  truncate(keyed.ends, count);
+  truncate(keyed.minKeys, count);
+  truncate(keyed.maxKeys, count);
 }
 
 /** @perFrame */

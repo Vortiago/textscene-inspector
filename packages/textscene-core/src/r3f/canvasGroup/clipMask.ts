@@ -142,7 +142,6 @@ export function createClipMasking(): ClipMasking {
   return {
     injection,
     /**
-     * @perFrame
      * @notPerFrame ClipChildrenScope makes a mask in `useMemo`, once for each mode and buffer
      */
     maskOf: (mode, buffer) => ({

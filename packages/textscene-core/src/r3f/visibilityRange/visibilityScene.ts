@@ -15,6 +15,7 @@ import { observeSceneCull } from '../sceneRenderCamera';
 import { sceneSplitsHold } from '../directionalShadow/fitSceneDirectionalShadows';
 import { compareTreeOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
+import { truncate } from '@textscene/utils/truncate';
 
 /** Where an instance's node sits in the scene tree, and which node it names as visibility parent. */
 export interface NodePlace {
@@ -178,7 +179,8 @@ function measuredMembers(members: readonly VisibilityInstance[], parents: readon
     }
     measuredScratch[i] = isMeasured;
   }
-  placedScratch.length = measuredScratch.length = members.length;
+  truncate(placedScratch, members.length);
+  truncate(measuredScratch, members.length);
   return measuredScratch;
 }
 

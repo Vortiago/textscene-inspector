@@ -49,7 +49,10 @@ const listed: CanvasLightRow[] = [];
 /** The scratch's length while `listLights` fills it, set once at the end so its storage stays. */
 let listedCount = 0;
 
-/** The light rows of `layer` for the render `drawn` belongs to, listed once per render and camera. */
+/**
+ * The light rows of `layer` for the render `drawn` belongs to, listed once per render and camera.
+ * @perFrame
+ */
 export function canvasLightsOf(
   gl: THREE.WebGLRenderer,
   drawn: CanvasItemFrame,
@@ -71,7 +74,10 @@ export function canvasLightsOf(
 }
 
 // Three uploads records before any draw hook (`WebGLRenderer.js:1912`), so records index lights from this.
-/** The rows of `layer` for the next render of `object`, on the last render's view, or null before one. */
+/**
+ * The rows of `layer` for the next render of `object`, on the last render's view, or null before one.
+ * @perFrame
+ */
 export function nextCanvasLightsOf(
   gl: THREE.WebGLRenderer,
   object: THREE.Object3D,
@@ -87,7 +93,10 @@ export function nextCanvasLightsOf(
   return relist(held, canvas);
 }
 
-/** Lists the held layer's lights again on its view, and keeps the frame while the listing holds. */
+/**
+ * Lists the held layer's lights again on its view, and keeps the frame while the listing holds.
+ * @perFrame
+ */
 function relist(held: WrittenFrame, canvas: THREE.Object3D | null): CanvasLightsFrame {
   const view = lightView(held.camera!, held.size, canvas);
   const directionalCount = listLights(held, view);
@@ -95,7 +104,10 @@ function relist(held: WrittenFrame, canvas: THREE.Object3D | null): CanvasLights
   return held.frame;
 }
 
-/** Lists the held layer's lights on `view` into the scratch, directional first, at most its capacity. */
+/**
+ * Lists the held layer's lights on `view` into the scratch, directional first, at most its capacity.
+ * @perFrame
+ */
 function listLights({ rows, layer, lights }: WrittenFrame, view: CanvasLightView): number {
   listedCount = 0;
   const candidates = layerLightCandidates(rows.lights, layer);
@@ -107,6 +119,7 @@ function listLights({ rows, layer, lights }: WrittenFrame, view: CanvasLightView
   return directionalCount;
 }
 
+/** @perFrame */
 function listEach(
   rows: CanvasLightRows,
   candidates: readonly number[],
@@ -160,20 +173,32 @@ function isSameListing(held: WrittenFrame, directionalCount: number): boolean {
 
 /** Keeps the scratch listing as the layer's frame, and writes its words into the layer's texture. */
 function keepListing(held: WrittenFrame, directionalCount: number): void {
-  held.ordinals.splice(0, held.ordinals.length, ...ordinals);
-  held.listed.splice(0, held.listed.length, ...listed);
+  overwrite(held.ordinals, ordinals);
+  overwrite(held.listed, listed);
   held.frame = held.lights.write(listed, directionalCount, held.rows.shadows.atlasRead, ordinals);
+}
+
+/** Makes `target` hold the elements of `source`, keeping its storage. */
+function overwrite<T>(target: T[], source: readonly T[]): void {
+  for (let index = 0; index < source.length; index++) target[index] = source[index]!;
+  truncate(target, source.length);
 }
 
 function sameAtlasRead(a: ShadowAtlasRead, b: ShadowAtlasRead): boolean {
   return a.texture === b.texture && a.size === b.size;
 }
 
+/** @perFrame */
 function lightView(
   camera: THREE.Camera,
   size: { readonly width: number; readonly height: number },
   canvas: THREE.Object3D | null
 ): CanvasLightView {
   const target = targetViewOf(camera, size);
-  return { ...target, canvasTransform: onScreenInto(canvasTransform, target, canvas) };
+  return {
+    camera: target.camera,
+    size: target.size,
+    viewport: target.viewport,
+    canvasTransform: onScreenInto(canvasTransform, target, canvas),
+  };
 }

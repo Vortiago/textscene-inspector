@@ -101,7 +101,6 @@ function readsAsBytes({ format, type }: THREE.Texture): boolean {
 
 /**
  * The textures of `textures` whose pixels can be read, each with its image, in the order given.
- * @perFrame
  * @notPerFrame an atlas reads its textures once for each repack
  */
 export function readableTextures(

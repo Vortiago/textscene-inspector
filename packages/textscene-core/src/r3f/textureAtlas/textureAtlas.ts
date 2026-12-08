@@ -29,7 +29,6 @@ type OwnedAtlas<Placement> = THREE.DataTexture & { atlasState?: AtlasState<Place
 
 /**
  * @canonical The texture, holders and placements of a shared texture atlas
- * @perFrame
  * @notPerFrame each atlas module creates its atlas once, at load
  */
 export function createTextureAtlas<Placement>(

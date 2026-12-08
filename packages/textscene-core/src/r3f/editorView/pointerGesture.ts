@@ -5,6 +5,8 @@
  * `godotEditorCursor.ts`. Pure and DOM-free.
  */
 
+import { truncate } from '@textscene/utils/truncate';
+
 /** A pointer position, in client pixels. */
 export interface TouchPoint {
   readonly x: number;
@@ -58,7 +60,7 @@ function collectTouchPoint(point: TouchPoint): void {
 export function activeTouchPoints(touchPoints: ReadonlyMap<number, TouchPoint>): readonly TouchPoint[] {
   collectedCount = 0;
   touchPoints.forEach(collectTouchPoint);
-  activePoints.length = collectedCount;
+  truncate(activePoints, collectedCount);
   return activePoints;
 }
 

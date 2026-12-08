@@ -56,8 +56,10 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     ]);
   });
 
-  it('refuses emptying an array by its length', () => {
-    expect(reportedOn(PER_FRAME, 'function draw(list) { list.length = 0; }')).toEqual(['lengthZero']);
+  it('refuses a length write', () => {
+    expect(reportedOn(PER_FRAME, 'function draw(list, count) { list.length = count; }')).toEqual([
+      'lengthWrite',
+    ]);
   });
 
   it('refuses a spread', () => {
@@ -72,6 +74,12 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     expect(reportedOn(PER_FRAME, 'function draw(list) { return list.slice(1); }')).toEqual(['arrayCopy']);
   });
 
+  it('refuses a function tagged both ways', () => {
+    expect(reportedOn('/** @perFrame\n * @notPerFrame a cache miss */', 'function draw() {}')).toEqual([
+      'bothTags',
+    ]);
+  });
+
   it('refuses a bind', () => {
     expect(reportedOn(PER_FRAME, 'function draw(pass) { return pass.render.bind(pass); }')).toEqual(['bind']);
   });
@@ -82,14 +90,14 @@ describe('the per-frame garbage rule, in a function tagged @perFrame', () => {
     );
   });
 
-  it('accepts an index loop, a kept callback and a cursor', () => {
+  it('accepts an index loop, a kept callback and a truncate', () => {
     const code = [
       'const run = (step) => step();',
       PER_FRAME,
       'function draw(list, set) {',
       '  for (let i = 0; i < list.length; i++) list[i]();',
       '  set.forEach(run);',
-      '  list.length = 3;',
+      '  truncate(list, 3);',
       '}',
     ];
     expect(reportedOn(...code)).toEqual([]);

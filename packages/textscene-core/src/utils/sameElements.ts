@@ -1,6 +1,7 @@
 /**
  * Whether two lists match in order by `same`. Indexed, not `.every`: no closure for each call.
  * @canonical Compare two lists element by element
+ * @perFrame
  */
 export function sameElements<T>(
   a: ArrayLike<T>,

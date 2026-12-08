@@ -13,6 +13,7 @@ import {
 } from '../../godot/rendering/lights/directionalShadow.js';
 import { readDirectionalShadowDeclaration, type DirectionalShadowDeclaration } from './declaration.js';
 import { isLight } from '../isLight.js';
+import { truncate } from '@textscene/utils/truncate';
 
 /** A light in the scene, and whether three's render reaches it: it and every ancestor are visible. */
 export interface SceneLight {
@@ -113,7 +114,7 @@ export function directionalLightLists(declared: readonly DeclaredDirectionalLigh
   for (let index = 0; index < declared.length; index++) {
     if (declared[index]!.isVisible) visibleLights[visibleCount++] = declared[index]!;
   }
-  visibleLights.length = visibleCount;
+  truncate(visibleLights, visibleCount);
   const drawn = directionalLightsDrawn(visibleLights);
   // `renderer_scene_cull.cpp:3257-3277`: the drawn lights that share the atlas take their shares
   // in drawn order.
@@ -123,7 +124,7 @@ export function directionalLightLists(declared: readonly DeclaredDirectionalLigh
     sharedLists.drawn.add(drawn[index]!.light);
     if (drawn[index]!.declaration.sharesAtlas) shadowedLights[shadowedCount++] = drawn[index]!;
   }
-  shadowedLights.length = shadowedCount;
+  truncate(shadowedLights, shadowedCount);
   sharedLists.shares.clear();
   for (let index = 0; index < shadowedCount; index++) {
     sharedLists.shares.set(

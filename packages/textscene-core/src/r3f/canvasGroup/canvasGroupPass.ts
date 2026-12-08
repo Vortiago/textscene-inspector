@@ -35,6 +35,7 @@ import {
   newSceneGroups,
   type GroupNesting,
 } from './groupNesting';
+import { truncate } from '@textscene/utils/truncate';
 
 /** What draws the canvas itself, over the groups' buffers. */
 export type CanvasSceneDraw = (gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera) => void;
@@ -192,7 +193,7 @@ function writeInertOwners(
       holdsChildItems: holdingChildItems.has(group),
     };
   }
-  into.length = inert.length;
+  truncate(into, inert.length);
 }
 
 /** The outermost clipping groups that read their buffer and draw, by window start. */
@@ -203,7 +204,7 @@ function collectClipping({ clipping, nesting, drawing }: GroupPass): void {
     const group = outermost[i]!;
     if (group.kind === 'clip' && group.readsBuffer && drawing.has(group)) clipping[count++] = group;
   }
-  clipping.length = count;
+  truncate(clipping, count);
   clipping.sort(byWindowStart);
 }
 
@@ -261,7 +262,7 @@ function drawFrame(pass: GroupPass): void {
   pass.frameTarget = gl.getRenderTarget();
   const regions = clipping.length > 0 ? clipRegions(keyed, drawn, camera, frame, clipping) : [];
   for (let i = 0; i < clipping.length; i++) queue[i] = { group: clipping[i]!, region: regions[i]! };
-  queue.length = clipping.length;
+  truncate(queue, clipping.length);
   filled.clear();
   pass.isFirstDraw = true;
   // The steps cover every key, so each group's window start falls in one of them.

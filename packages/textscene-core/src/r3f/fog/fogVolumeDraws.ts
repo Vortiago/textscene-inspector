@@ -41,6 +41,7 @@ const cameraPosition = new THREE.Vector3();
 const bounds = new THREE.Box3();
 const frustum = new THREE.Frustum();
 const worldCorners = UNIT_CORNERS.map(() => new THREE.Vector3());
+const froxels: ReturnType<typeof fogVolumeFroxel>[] = [];
 const viewCorner = new THREE.Vector3();
 
 /** The draws of every visible volume with a fog shader, rewritten in place by each `pack`. */
@@ -97,7 +98,10 @@ function emptyDispatch(): FogVolumeDispatch {
   };
 }
 
-/** Writes `volume`'s dispatch into `dispatch`, or answers false for one the fog skips: culled, or empty. */
+/**
+ * Writes `volume`'s dispatch into `dispatch`, or answers false for one the fog skips: culled, or empty.
+ * @perFrame
+ */
 function writeDispatch(
   volume: FogVolumeObject,
   camera: THREE.Camera,
@@ -137,18 +141,21 @@ function worldBounds(volume: FogVolumeObject): THREE.Box3 {
   return bounds.setFromPoints(worldCornersOf(volume));
 }
 
+/** @perFrame */
 function worldCornersOf(volume: FogVolumeObject): THREE.Vector3[] {
-  UNIT_CORNERS.forEach((unit, i) =>
-    worldCorners[i]!.copy(unit).multiply(volume.size).applyMatrix4(volume.matrixWorld)
-  );
+  for (let index = 0; index < UNIT_CORNERS.length; index++)
+    worldCorners[index]!.copy(UNIT_CORNERS[index]!).multiply(volume.size).applyMatrix4(volume.matrixWorld);
   return worldCorners;
 }
 
+/** @perFrame */
 function coveredFroxels(volume: FogVolumeObject, camera: THREE.Camera, view: FogVolumeView): FroxelRange {
   const corners = worldCornersOf(volume);
-  const froxels = corners.map((corner) =>
-    fogVolumeFroxel(viewCorner.copy(corner).applyMatrix4(camera.matrixWorldInverse), view)
-  );
+  for (let index = 0; index < corners.length; index++)
+    froxels[index] = fogVolumeFroxel(
+      viewCorner.copy(corners[index]!).applyMatrix4(camera.matrixWorldInverse),
+      view
+    );
   cameraPosition.setFromMatrixPosition(camera.matrixWorld);
   const isCameraInside = isCameraNearFogVolume(cameraPosition, corners, view.nearCornerDistance);
   return fogVolumeFroxelRange(froxels, { isCameraInside, grid: view.grid });

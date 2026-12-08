@@ -100,7 +100,6 @@ const DEFAULT_UV = [0, 0];
 /**
  * `request_polygon` (`renderer_canvas_render_rd.cpp:104-300`): default buffers, and the custom arrays read.
  * @canonical The vertex attributes of a canvas polygon or mesh surface
- * @perFrame
  * @notPerFrame a mesh batch builds its geometry once, when its layout changes
  */
 export function attributesGeometry(
@@ -346,7 +345,6 @@ export function attributesObject(
 
 /**
  * Writes each object's push constants and instances before it draws: a mesh is a batch of its own.
- * @perFrame
  * @notPerFrame it hooks a draw once, and returns early for a draw it hooked
  */
 function writeEachDraw(draw: CanvasDraw): void {

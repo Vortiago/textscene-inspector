@@ -80,7 +80,6 @@ export function instancingFlags({
 
 /**
  * `geometry` drawn `count` times in one call, sharing its attributes and index.
- * @perFrame
  * @notPerFrame a mesh batch builds its instanced geometry once, when its layout changes
  */
 export function instancedGeometry(
@@ -98,7 +97,6 @@ export function instancedGeometry(
 
 /**
  * Emulated points drawn for each of `count` instances, all of instance 0 first, as Godot orders them.
- * @perFrame
  * @notPerFrame a mesh batch builds its instanced geometry once, when its layout changes
  */
 export function instancedPoints(

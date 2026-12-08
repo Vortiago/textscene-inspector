@@ -40,6 +40,7 @@ import { noteRealTimeProbes, realTimeSkyState } from './realTimeCaptures.js';
 import { sameElements } from '../../utils/sameElements.js';
 import { followSceneExposure, worldExposureOfScene } from '../exposure/sceneExposure.js';
 import { drawAsWorld, ownEnvironmentChanges } from '../environment/sceneEnvironment.js';
+import { truncate } from '@textscene/utils/truncate';
 
 function isRealTimeProbe({ probe }: ReflectionProbeObject): boolean {
   return probe.updateMode === ReflectionProbeUpdateMode.ALWAYS;
@@ -59,9 +60,9 @@ function collectVisibleProbes(
   for (let index = 0; index < tracked.length; index++) {
     if (visibleInTree(tracked[index]!)) into[count++] = tracked[index]!;
   }
-  into.length = count;
+  truncate(into, count);
   into.sort(compareProbeOrder);
-  if (count > REFLECTION_ATLAS_COUNT) into.length = REFLECTION_ATLAS_COUNT;
+  truncate(into, REFLECTION_ATLAS_COUNT);
 }
 
 /** How many ALWAYS probes capture a sky: an interior capture draws with no environment (`render_forward_clustered.cpp:1819`). */
@@ -203,7 +204,7 @@ export class SceneProbes {
     for (let index = 0; index < probes.length; index++) {
       if (this.captures.has(probes[index]!)) captured[capturedCount++] = probes[index]!;
     }
-    captured.length = capturedCount;
+    truncate(captured, capturedCount);
     if (drawn.length > 0 || !sameElements(captured, this.packed)) this.pack(captured);
     return drawn.length > 0;
   }
@@ -227,7 +228,7 @@ export class SceneProbes {
         stale[count++] = layer;
       }
     }
-    stale.length = count;
+    truncate(stale, count);
     return stale;
   }
 

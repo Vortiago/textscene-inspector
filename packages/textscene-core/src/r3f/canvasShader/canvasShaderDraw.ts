@@ -73,6 +73,7 @@ import { canvasLightsOf, nextCanvasLightsOf } from './canvasFrameLights';
 import { SHADOW_ATLAS_KIT } from '../../shaders/canvas/shadowAtlasKit';
 import type { BatchMemberDraw } from './batching/batchMember';
 import { joinBatches } from './batching/canvasBatching';
+import { truncate } from '@textscene/utils/truncate';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
@@ -197,7 +198,6 @@ type VariantOf = (variant: CanvasVariant, isUntextured?: boolean) => BoundVarian
 
 /**
  * An item's draw through Godot's canvas template, with the batches of `layout`.
- * @perFrame
  * @notPerFrame the slot builds a draw once for each layout, and the closures it returns run each frame
  */
 export function canvasShaderDraw(
@@ -388,7 +388,7 @@ function rectBatch(variant: BoundVariant, layout: readonly RectCommand[], join: 
       if (run.kind !== 'rect') return;
       for (let index = 0; index < run.commands.length; index++)
         records.regions[index] = rectRegionOf(run.commands[index]!);
-      records.regions.length = run.commands.length;
+      truncate(records.regions, run.commands.length);
       // The batch owns its quads, so each source writes the one box: AnimatedSprite2D sets one a frame.
       boundAgain(geometry, run.commands);
     },
@@ -487,7 +487,6 @@ const frameCanvasOf = perObject((_draw: CanvasDraw) => ({
 
 /**
  * Binds the block of the canvas each draw of `draw` lands in, written once for all its items.
- * @perFrame
  * @notPerFrame it hooks a draw once, when the draw is first bound, and returns early after that
  */
 function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: CanvasColors): void {

@@ -163,9 +163,7 @@ const GARBAGE_SYNTAX = {
   ForOfStatement: () => 'forOf',
   ArrayPattern: () => 'arrayPattern',
   AssignmentExpression: (node) =>
-    nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' && node.right.value === 0
-      ? 'lengthZero'
-      : null,
+    nameOf(node.left) === 'length' && node.left.type === 'MemberExpression' ? 'lengthWrite' : null,
   SpreadElement: () => 'spread',
   NewExpression: (node) => (COLLECTIONS.has(nameOf(node.callee)) ? 'newCollection' : null),
   CallExpression: (node) =>
@@ -196,7 +194,7 @@ const noGarbage = {
     type: 'problem',
     docs: {
       description:
-        'A function that runs every frame builds no garbage: no iterator, closure, spread, new collection, array copy or length = 0.',
+        'A function that runs every frame builds no garbage: no iterator, closure, spread, new collection, array copy or length write.',
     },
     messages: {
       forOf:
@@ -205,6 +203,8 @@ const noGarbage = {
         'Array destructuring runs an iterator, which allocates each frame. Read the elements by index.',
       closure:
         'A function built here allocates each frame, and the variables it reads move to a context built on every call. Keep it at module level and pass it what it reads.',
+      bothTags:
+        'A function is @perFrame or @notPerFrame, not both. Keep the one that says how often it runs.',
       noReason: '@notPerFrame takes the reason the function runs only on a cache miss, after the tag.',
       spread:
         'A spread builds an array or object, and runs an iterator, each frame. Copy by index into a kept scratch.',
@@ -212,8 +212,8 @@ const noGarbage = {
         'A new collection each frame is garbage. Keep one at module level or on the owner, and clear it.',
       bind: 'bind builds a function each frame. Bind once where the owner is made, or pass the receiver as an argument.',
       arrayCopy: 'This call returns a new array each frame. Loop by index and write into a kept array.',
-      lengthZero:
-        'length = 0 drops the backing store, so the next frame allocates it again. Write past a kept cursor and set the length once.',
+      lengthWrite:
+        'A length write frees the backing store when far under capacity, so the next frame allocates it again. Shrink with truncate (@textscene/utils/truncate).',
     },
     schema: [],
   },
@@ -224,6 +224,8 @@ const noGarbage = {
       'FunctionDeclaration, FunctionExpression, ArrowFunctionExpression'(fn) {
         collector.visitFunction(fn);
         if (collector.lacksColdReason(fn)) context.report({ node: fn, messageId: 'noReason' });
+        if (isTagged(fn, sourceCode) && isColdTagged(fn, sourceCode))
+          context.report({ node: fn, messageId: 'bothTags' });
       },
       [FRAME_HOOK_SITES]: collector.visitHookSite,
       'Program:exit'() {

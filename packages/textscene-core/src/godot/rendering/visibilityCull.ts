@@ -14,6 +14,7 @@ import {
 } from './visibilityRange.js';
 import type { VisibilityRange } from './visibilityRange.js';
 import type { EnumValue } from '../classdb/enumNames.js';
+import { truncate } from '@textscene/utils/truncate';
 
 export interface VisibilityCullInstance {
   range: VisibilityRange;
@@ -65,7 +66,7 @@ const dependencyPass: number[] = [];
 export function cullVisibility(instances: readonly VisibilityCullInstance[]): VisibilityCullResult[] {
   const count = instances.length;
   for (let i = 0; i < count; i++) instanceLinks[i] = instances[i]!.parent;
-  trimTo(instanceLinks, count);
+  truncate(instanceLinks, count);
   acyclicParentsInto(instanceParents, instanceLinks);
   indexOnlyParents(instances);
   dependencyDepthsInto(depths, instanceParents);
@@ -76,10 +77,10 @@ export function cullVisibility(instances: readonly VisibilityCullInstance[]): Vi
     childrenFade[i] = 1;
     flags[i] = initialFlags(instance, isListed[i]!, instanceParents[i]!, depths[i]!);
   }
-  trimTo(isListed, count);
-  trimTo(wasVisible, count);
-  trimTo(childrenFade, count);
-  trimTo(flags, count);
+  truncate(isListed, count);
+  truncate(wasVisible, count);
+  truncate(childrenFade, count);
+  truncate(flags, count);
 
   runDependencyPass(instances);
 
@@ -107,7 +108,7 @@ function runDependencyPass(instances: readonly VisibilityCullInstance[]): void {
   for (let i = 0; i < instances.length; i++) {
     if (isListed[i]! && depths[i]! > 0) dependencyPass[passLength++] = i;
   }
-  trimTo(dependencyPass, passLength);
+  truncate(dependencyPass, passLength);
   dependencyPass.sort(byDeeperFirst);
   for (let k = 0; k < dependencyPass.length; k++) {
     const i = dependencyPass[k]!;
@@ -142,11 +143,6 @@ function rangeAllowsDraw(instance: VisibilityCullInstance, i: number): boolean {
   const { check } = checkVisibilityRange(instance.range, instance.distance, wasVisible[i]!);
   wasVisible[i] = drawsAt(check);
   return wasVisible[i]!;
-}
-
-/** Cuts `array` to `length`, for a scratch array that an earlier, longer call left stale entries in. */
-function trimTo(array: unknown[], length: number): void {
-  if (array.length > length) array.length = length;
 }
 
 const DEPENDENCY_FLAGS: Readonly<Record<EnumValue<typeof RangeCheck>, number>> = {
@@ -221,7 +217,7 @@ export function acyclicParents(links: readonly number[]): number[] {
  */
 function acyclicParentsInto(out: number[], links: readonly number[]): number[] {
   for (let i = 0; i < links.length; i++) out[i] = -1;
-  trimTo(out, links.length);
+  truncate(out, links.length);
   for (let i = 0; i < links.length; i++) {
     if (!closesCycle(out, links[i]!, i)) out[i] = links[i]!;
   }
@@ -242,7 +238,7 @@ function closesCycle(parents: readonly number[], link: number, i: number): boole
  */
 function dependencyDepthsInto(out: number[], parents: readonly number[]): void {
   for (let i = 0; i < parents.length; i++) out[i] = 0;
-  trimTo(out, parents.length);
+  truncate(out, parents.length);
   for (let i = 0; i < parents.length; i++) {
     let depth = 0;
     for (let parent = parents[i]!; parent >= 0; parent = parents[parent]!) {

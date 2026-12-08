@@ -20,7 +20,6 @@ interface CasterMotionWatch {
 }
 
 /**
- * @perFrame
  * @notPerFrame ShadowCasterStage creates the watch once, in `useMemo`
  */
 export function createCasterMotionWatch(): CasterMotionWatch {

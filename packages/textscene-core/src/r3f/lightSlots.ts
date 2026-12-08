@@ -7,6 +7,7 @@
 import type * as THREE from 'three';
 import type { SceneLight } from './directionalShadow/lightLists.js';
 import type { LightArrays, LightUniformArrays } from './shaderPatch/lightUniformArrays.js';
+import { truncate } from '@textscene/utils/truncate';
 
 /**
  * Each kind `RE_Direct` shades, in the order the slot array holds them: three's define that counts
@@ -98,7 +99,7 @@ function renderedLights(lights: readonly SceneLight[], camera: THREE.Camera): re
     const { light, isVisible } = lights[index]!;
     if (isVisible && light.layers.test(camera.layers)) renderedScratch[count++] = light;
   }
-  renderedScratch.length = count;
+  truncate(renderedScratch, count);
   return renderedScratch.sort(shadowedAndTexturedFirst);
 }
 
@@ -142,7 +143,7 @@ export function slotValues<A>(
       valueScratch[count++] = valueOf(lights[index]!, kind, arg as A);
     }
   }
-  valueScratch.length = count;
+  truncate(valueScratch, count);
   return valueScratch;
 }
 

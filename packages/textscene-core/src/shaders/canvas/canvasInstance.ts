@@ -181,7 +181,6 @@ export const batchRecordsOf = perObject((geometry: THREE.BufferGeometry): BatchR
 /**
  * The first `floatAttributes` read floats and the rest `R32G32B32A32_UINT`, as the vertex format says.
  * @canonical The instanced geometry of a canvas batch of instance records
- * @perFrame
  * @notPerFrame a batch builds its geometry once, when its layout changes
  */
 export function instanceBatchGeometry(

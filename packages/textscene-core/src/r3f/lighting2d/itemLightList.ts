@@ -83,16 +83,20 @@ export function directionalListOrder(lights: ReadonlyMap<number, CanvasLightDecl
 /**
  * The positional lights of `positionalOrder` that pass the cull test at `item`, in list order.
  * More than `MAX_POSITIONAL_LIGHTS_PER_ITEM` crowds the placement, so each item's rect picks.
+ * @perFrame
  */
 export function positionalCandidates(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   positionalOrder: readonly number[],
   item: ItemPlacement
 ): number[] {
-  return positionalOrder.filter((ordinal) => {
+  const candidates: number[] = [];
+  for (let index = 0; index < positionalOrder.length; index++) {
+    const ordinal = positionalOrder[index]!;
     const { reach } = lights.get(ordinal)!;
-    return lightReachesItem(reach, item.lightMask, item.z, item.layer);
-  });
+    if (lightReachesItem(reach, item.lightMask, item.z, item.layer)) candidates.push(ordinal);
+  }
+  return candidates;
 }
 
 /** An item's positional lights: the classic pass's list, and the list a template draw takes. */
@@ -103,7 +107,10 @@ export interface ItemPositionalLights {
   readonly godot: number[];
 }
 
-/** Godot's per-item light loop (renderer_canvas_render_rd.cpp:2366) for an item more than 15 lights meet. */
+/**
+ * Godot's per-item light loop (renderer_canvas_render_rd.cpp:2366) for an item more than 15 lights meet.
+ * @perFrame
+ */
 export function crowdedLightsInto(
   into: ItemPositionalLights,
   candidates: readonly number[],
@@ -122,7 +129,10 @@ export function crowdedLightsInto(
   return into;
 }
 
-/** Fills `into` with the `candidates` whose light rect meets `itemRect`, in order, and answers it. */
+/**
+ * Fills `into` with the `candidates` whose light rect meets `itemRect`, in order, and answers it.
+ * @perFrame
+ */
 export function meetingLightsInto(
   into: number[],
   candidates: readonly number[],
@@ -137,6 +147,7 @@ export function meetingLightsInto(
   return into;
 }
 
+/** @perFrame */
 function meetsItem(ordinal: number, itemRect: Rect2, lightRects: ReadonlyMap<number, Rect2>): boolean {
   const lightRect = lightRects.get(ordinal);
   return lightRect !== undefined && rect2Intersects(itemRect, lightRect);
@@ -198,7 +209,10 @@ function lightListId(list: readonly LightListEntry[]): string {
 /** The list as a string, once per list: the lists of one frame are shared between items. */
 const takenLightsId = perObject((takenLights: readonly number[]) => takenLights.join(','));
 
-/** A string for a placement, for use as a Map key. */
+/**
+ * A string for a placement, for use as a Map key.
+ * @perFrame
+ */
 export function placementId(item: ItemPlacement, takenLights = item.takenLights): string {
   const taken = takenLights ? takenLightsId(takenLights) : '*';
   return `${item.lightMask}|${item.z}|${item.layer}|${taken}`;
@@ -350,7 +364,10 @@ export function planLightLists(
  */
 export type PassMeshRole = 'lit' | 'unshadowed';
 
-/** Whether a light's mesh of `role` draws over a list holding `entry`: the entry's shadow state picks the quad. */
+/**
+ * Whether a light's mesh of `role` draws over a list holding `entry`: the entry's shadow state picks the quad.
+ * @perFrame
+ */
 export function drawsInPass(entry: LightListEntry | undefined, role: PassMeshRole): boolean {
   return entry !== undefined && (role === 'unshadowed') === entry.unshadowed;
 }

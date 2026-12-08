@@ -9,6 +9,7 @@ import { sameElements } from '../../utils/sameElements';
 import { collects } from './groupWindow';
 import type { CanvasGroupEntry, ClippingEntry } from './groupEntries';
 import type { KeyedScene } from './keyedScene';
+import { truncate } from '@textscene/utils/truncate';
 
 /** The mounted groups of one scene, and how they nest. */
 export interface SceneGroups {
@@ -72,12 +73,12 @@ export function clipGroupsDrawingNothing(
   const result = groups.inertClips;
   clippingCount = 0;
   groups.entries.forEach(addClipping);
-  clipping.length = clippingCount;
+  truncate(clipping, clippingCount);
   result.holdingChildItems.clear();
   drawsPixels.clear();
   // The own slots `[own, own + 1)` do not overlap, so a search finds the owner of a key.
   for (let i = 0; i < clippingCount; i++) byOwn[i] = clipping[i]!;
-  byOwn.length = clippingCount;
+  truncate(byOwn, clippingCount);
   byOwn.sort(byOwnSlot);
   for (let i = 0; i < boxes.length && drawsPixels.size < byOwn.length; i++) {
     if (!boxes[i]) continue;
@@ -89,7 +90,7 @@ export function clipGroupsDrawingNothing(
     const group = clipping[i]!;
     if (!drawsPixels.has(group) && !group.hasUndrawnCommands) result.inert[inertCount++] = group;
   }
-  result.inert.length = inertCount;
+  truncate(result.inert, inertCount);
   return result;
 }
 

@@ -102,8 +102,17 @@ function splitByKind(lights: readonly PositionalLight[]): void {
     if (light.isSpot) spotLights[spotCount++] = light;
     else omniLights[omniCount++] = light;
   }
-  omniLights.length = omniCount;
-  spotLights.length = spotCount;
+  popTo(omniLights, omniCount);
+  popTo(spotLights, spotCount);
+}
+
+/**
+ * Pops, not `length =`: V8 frees the storage of a length well under it. Not `truncate`: the shader
+ * module imports only perObject from the utils (ADR-0072).
+ * @perFrame
+ */
+function popTo(list: PositionalLight[], length: number): void {
+  while (list.length > length) list.pop();
 }
 
 /** @perFrame */
