@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { downloadAndUnzipVSCode } from '@vscode/test-electron';
 import { chromium } from 'playwright';
 import { SWIFTSHADER_GL_ARGS } from '../showcase/browser.mjs';
+import { recordPageLoadTimingWhenOn } from '../perf/loadTiming/loadTiming.mjs';
 import { inkStats } from './pixels.mjs';
 import { THROWAWAY_USER_SETTINGS } from './userSettings.mjs';
 import { isSizedCanvas } from './canvasSize.mjs';
@@ -526,6 +527,7 @@ export async function driveScene(options) {
     });
     report.preserveDrawingBuffer = preserveBuffer;
     for (const [script, argument] of initScripts) await page.addInitScript(script, argument);
+    await recordPageLoadTimingWhenOn(page, process.env);
 
     if (prepareLayout) {
       // The Chat/Copilot auxiliary bar is open on a fresh profile and takes

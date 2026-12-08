@@ -10,7 +10,7 @@ export function isPrinted(event) {
 export function eventLine(event) {
   switch (event.kind) {
     case 'navigate':
-      return `${event.at} ms navigate ${event.search}`;
+      return `${event.at} ms navigate ${event.label}`;
     case 'canvas':
       return `${event.at} ms canvas inserted`;
     case 'load':
@@ -49,7 +49,7 @@ export class LoadTimeline {
     const tasks = events.filter((event) => event.kind === 'long-task' && event.ms >= NOTABLE_TASK_MS);
     const longest = (list) => Math.max(0, ...list.map((event) => event.ms));
     return [
-      `${navigation.search}:`,
+      `${navigation.label}:`,
       `canvas inserted at ${canvas ? `${canvas.at} ms` : 'no time'},`,
       `${draws.length} programs drawn, the slowest first draw ${longest(draws)} ms,`,
       `${tasks.length} main-thread tasks over ${NOTABLE_TASK_MS} ms, the longest ${longest(tasks)} ms`,
