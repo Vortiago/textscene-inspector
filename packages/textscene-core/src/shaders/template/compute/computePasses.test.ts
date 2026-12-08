@@ -238,6 +238,16 @@ describe('computePasses', () => {
     expect(fill).not.toContain('discard');
   });
 
+  it('keeps no store into another image in a writer fill', () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(second, ivec2(id), vec4(2.0));\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
+      'shared vec4 cache[64];'
+    );
+    const fill = mainText(computePasses(stage)[0]!.stage);
+    expect(fill).toContain('(compute_color = lowered_cache_entry_1);');
+    expect(fill).not.toContain('vec4(2.0)');
+  });
+
   it("reads an entry's writer from its index's bits, where each part of its place is a sum over them", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[63u - gl_LocalInvocationIndex] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[gl_LocalInvocationIndex]);',

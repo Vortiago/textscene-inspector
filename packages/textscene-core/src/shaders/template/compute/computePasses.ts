@@ -165,7 +165,7 @@ function groupTilePasses(
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
-    const drawn = target.fill ? storingEachInOrder(fill) : scatterMain(fill, [image], 0);
+    const drawn = target.fill ? storingEachInOrder(fill, image) : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
@@ -276,11 +276,12 @@ function storingInto(main: FunctionNode, image: string): FunctionNode {
   });
 }
 
-/** A writer fill's `main` with its `k`th store left in colour `k`: each invocation makes every store. */
-function storingEachInOrder(main: FunctionNode): FunctionNode {
+/** A writer fill's `main` with its `k`th store into `image` left in colour `k`, and other stores gone. */
+function storingEachInOrder(main: FunctionNode, image: string): FunctionNode {
   let ordinal = 0;
   return rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
+    if (imageOf(statement) !== image) return [];
     const color = variable(computeColorName(ordinal++), 'vec4', statement.position);
     return assign(color, statement.operands[2]!);
   });
