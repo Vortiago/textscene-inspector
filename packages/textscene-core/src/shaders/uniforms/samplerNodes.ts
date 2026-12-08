@@ -63,7 +63,7 @@ const NODE_OF_KIND: Readonly<Record<TextureKind, (value: Texture) => TextureNode
   cube: (value) => new GodotCubeNode(value as never),
 };
 
-/** Unmergeable: three gives one sampler to nodes of one texture, so two unset samplers would stay one. */
+/** Unmergeable, as three shares a texture's sampler. It follows the texture held at a render's first draw. */
 export function samplerNodeOf(kind: TextureKind, value: Texture): TextureNode {
   const node = nodeObject(NODE_OF_KIND[kind](value)) as unknown as TextureNode;
   node.mergeable = false;

@@ -4,6 +4,7 @@ import type { Node, TextureNode } from 'three/webgpu';
 import { readAsStored } from '../language/readAsStored.js';
 import { readStoredDepth } from '../language/storedDepthReads.js';
 import type { Float, Vec2 } from '../tslTypes.js';
+import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 
 /** A raw read of the stored depth: one sample of two bytes or of a float, or four texels by hand. */
 export type StoredDepthRead = 'sampled' | 'float' | 'fetched';
@@ -27,8 +28,6 @@ const colourReads = new WeakMap<TextureNode, TextureNode>();
 
 function storedDepthAt(colour: TextureNode, texel: Node): Float {
   const load = colour.load(texel as never);
-  // A texel needs no uv transform, which three's load would apply as a matrix product to each texel.
-  load.updateMatrix = false;
   const bytes = TSL.floor(load.rg.mul(255).add(0.5));
   return TSL.dot(bytes, DEPTH_BYTES).div(DEPTH_STEPS) as unknown as Float;
 }
@@ -36,14 +35,12 @@ function storedDepthAt(colour: TextureNode, texel: Node): Float {
 /** One filtered sample, as Godot takes: a GPU that filters in floating point mixes the bytes exactly. */
 function sampledStoredDepth(colour: TextureNode, uv: Vec2): Float {
   const sample = colour.sample(uv as never).level(TSL.float(0) as never) as unknown as TextureNode;
-  sample.updateMatrix = false;
   return TSL.dot(sample.rg.mul(255), DEPTH_BYTES).div(DEPTH_STEPS) as unknown as Float;
 }
 
 /** One filtered sample of a float colour, which holds the 16-bit depth exactly. */
 function floatStoredDepth(colour: TextureNode, uv: Vec2): Float {
   const sample = colour.sample(uv as never).level(TSL.float(0) as never) as unknown as TextureNode;
-  sample.updateMatrix = false;
   return sample.r as unknown as Float;
 }
 
@@ -73,8 +70,8 @@ function filteredStoredDepth(colour: TextureNode, uv: Vec2): Float {
 /** The template's directional atlas, whose reads take Godot's depth through the one raw read picked. */
 export function directionalShadowAtlasNode(read: StoredDepthRead): TextureNode {
   // Every read goes through the stored depth, so the node's own texture is never sampled.
-  const atlas = TSL.texture(NO_COLOUR) as unknown as TextureNode;
-  const colour = TSL.texture(NO_COLOUR) as unknown as TextureNode;
+  const atlas = shaderUvTexture(NO_COLOUR);
+  const colour = shaderUvTexture(NO_COLOUR);
   readAsStored(colour);
   colourReads.set(atlas, colour);
   const storedDepth = STORED_DEPTH_READS[read];

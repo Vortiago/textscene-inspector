@@ -346,21 +346,20 @@ function textureValue(
   };
 }
 
-/** Unmergeable: three gives one sampler to nodes of one texture, and unbound nodes share a placeholder. */
-function textureNode(declared: string, name: string): TextureNode {
-  const node = placeholderNode(declared, name);
-  node.mergeable = false;
-  return node;
-}
-
 /** The caller binds a texture with the filter and the wrap that Godot's sampler names. */
-function placeholderNode(declared: string, name: string): TextureNode {
+function textureNode(declared: string, name: string): TextureNode {
   const type = textureTypeOf(declared);
-  if (type === 'texture3D') return texture3D(placeholderOf(type)) as TextureNode;
-  if (type === 'texture2DArray') return shaderUvTexture(placeholderOf(type));
+  if (type === 'texture3D') return unmerged(texture3D(placeholderOf(type)) as TextureNode);
+  if (type === 'texture2DArray') return unmerged(shaderUvTexture(placeholderOf(type)));
   if (type === 'textureCube')
-    return cubeTexture(placeholderOf(type) as THREE.CubeTexture) as unknown as TextureNode;
+    return unmerged(cubeTexture(placeholderOf(type) as THREE.CubeTexture) as unknown as TextureNode);
   // A following node: a bound copy takes its source's new pixels before the first draw of each render.
   if (type === 'texture2D' || type === 'utexture2D') return samplerNodeOf('flat', placeholderOf(type));
   throw new Error(`expected a texture type the emitter has a node for, got ${declared} ${name}`);
+}
+
+/** Unmergeable: three gives one sampler to nodes of one texture, and unbound nodes share a placeholder. */
+function unmerged(node: TextureNode): TextureNode {
+  node.mergeable = false;
+  return node;
 }
