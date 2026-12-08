@@ -98,7 +98,7 @@ function valueOf(
   return values.length === 1 && values[0] !== undefined && is(values[0], reading);
 }
 
-/** Whether `name` may be written before the store reads it: earlier in `main`, or in a loop that repeats it. */
+/** Whether `name` may be written before the store reads it: earlier, or in a loop that repeats the store. */
 function isWrittenBefore(name: string, { main, store }: StoreReading): boolean {
   const statements = [...everyStatement(main.body)];
   const at = statements.findIndex((statement) => holds(statement, store));
