@@ -11,6 +11,7 @@ import { copyTexels } from '../../pipeline/copyTexels.js';
 import { effectDispatch } from '../effectDispatch.js';
 import { drawGodotDepth } from '../godotDepth.js';
 import type { ReflectionBuffers } from './reflectionBuffers.js';
+import { drawSeparableFilter } from './separableFilter.js';
 
 /** The frame one reflection reads, as WebGL drew it, and the camera and settings it traces with. */
 export interface ReflectionInputs {
@@ -45,7 +46,6 @@ const TRACES = {
   drawnNormals: effectDispatch('effects/screen_space_reflection.glsl', '\n', ['source_normal_roughness']),
   storedNormals: effectDispatch('effects/screen_space_reflection.glsl', '\n'),
 };
-const FILTER = effectDispatch('effects/screen_space_reflection_filter.glsl', '\n');
 const RESOLVE = effectDispatch('effects/screen_space_reflection_resolve.glsl', '\n', [
   'source_normal_roughness',
 ]);
@@ -150,9 +150,8 @@ function trace(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers, inputs: Refl
 function filterByRoughness(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers): void {
   const levels = buffers.colorLevels;
   for (let mip = 1; mip < levels.length; mip++) {
-    const [source, dest] = [levels[mip - 1]!, levels[mip]!];
-    const values = { source: source.texture, 'params.screen_size': sizeOf(dest), 'params.mip_level': mip };
-    FILTER(gl).run(gl, groupsOf(dest), values, imageOf(dest));
+    const [source, dest] = [levels[mip - 1]!.texture, levels[mip]!];
+    drawSeparableFilter(gl, { source, across: buffers.filterAcross[mip - 1]!, dest, mip });
   }
   copyLevels(gl, levels, buffers.color);
 }

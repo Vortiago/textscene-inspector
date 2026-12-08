@@ -25,6 +25,8 @@ const FREED_OTHERWISE: Record<string, string> = {
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
   'shaders/effects/godotDepth.ts':
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/reflection/separableFilter.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
   'shaders/language/comparedTextures.ts':
     'One 1x1 depth, shared by every compared read while no shadow is bound, lives as long as the page.',
   'r3f/fog/fogUniforms.ts':
