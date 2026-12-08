@@ -61,5 +61,6 @@ A triangle-strip surface carries four bone influences per vertex in its `skin_da
 
 - **Approximated** Blend shapes and LODs are ignored, so an animated blend shape does not change the mesh.
 - **Approximated** A surface keeps four influences per vertex at most, so a vertex weighted across five or more bones blends slightly differently from Godot.
+- **Approximated** A mesh with one unskinned triangle surface draws all its surfaces unskinned, so its skinned surfaces hold the rest pose.
 - **Approximated** A compressed surface with a normal but no tangent is decoded by symmetry and is not measured against Godot.
 - **Approximated** A `.tres` whose every surface is undecodable is listed in the missing-resources panel even though the file is present.
