@@ -95,6 +95,29 @@ describe('computePasses', () => {
     );
   });
 
+  it("draws a fragment per layer for a store at the texel by its lanes, as ss_effects_downsample.glsl's mips", () => {
+    const stage = stageOf(
+      [
+        'uvec2 coord = uvec2(ivec2(gl_GlobalInvocationID));',
+        'imageStore(depths, ivec3(coord.x, coord.y, 0), vec4(1.0));',
+        'imageStore(depths, ivec3(coord.x, coord.y, 1), vec4(2.0));',
+        'coord /= 2u;',
+      ].join('\n'),
+      'layout(r16f) uniform restrict writeonly image2DArray depths;'
+    );
+    expect(computePasses(stage).map((pass) => pass.target)).toEqual([
+      { kind: 'image', name: 'depths', layer: 0 },
+      { kind: 'image', name: 'depths', layer: 1 },
+    ]);
+  });
+
+  it('takes no store at a texel a loop writes after it as direct, as the next round stores at the written one', () => {
+    const stage = stageOf(
+      'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nfor (int i = 0; i < 2; i++) {\nimageStore(first, pos, vec4(1.0));\npos += ivec2(1);\n}'
+    );
+    expect(() => computePasses(stage)).toThrow('expected no imageStore in a loop of a scattering stage');
+  });
+
   it('scatters a store moved by a value the invocation computes', () => {
     const stage = stageOf(
       'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);\nivec2 step = pos / 2;\nimageStore(first, pos + step, vec4(1.0));'

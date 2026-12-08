@@ -1,0 +1,100 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { computePasses } from '../template/compute/computePasses.js';
+import { ownTemplateStage } from '../template/link.js';
+
+const effectsDir = dirname(fileURLToPath(import.meta.url));
+
+/** An effect template the port dispatches, its defines, and the images Godot stores away from its texel. */
+interface Variant {
+  readonly path: string;
+  readonly defines: string;
+  readonly scattered?: readonly string[];
+}
+
+const DOWNSAMPLE_MIPS = ['dest_image1', 'dest_image2', 'dest_image3', 'dest_image4'];
+
+const CATALOGUE: readonly Variant[] = [
+  // `pos /= ivec2(BLOCK_SIZE)`: one store per group, at the group's texel (luminance_reduce.glsl:75).
+  ...['READ_TEXTURE', 'NONE', 'WRITE_LUMINANCE'].map((mode) => ({
+    path: 'effects/luminance_reduce.glsl',
+    defines: `\n#define ${mode}\n`,
+    scattered: ['dest_luminance'],
+  })),
+  ...['MODE_GEN_BLUR_SIZE', 'MODE_BOKEH_BOX', 'MODE_BOKEH_HEXAGONAL', 'MODE_BOKEH_CIRCULAR'].map((mode) => ({
+    path: 'effects/bokeh_dof.glsl',
+    defines: `\n#define ${mode}\n#define OUTPUT_WEIGHT\n`,
+  })),
+  { path: 'effects/bokeh_dof.glsl', defines: '\n#define MODE_COMPOSITE_BOKEH\n' },
+  ...['', '#define GLOW_USE_AUTO_EXPOSURE\n'].map((exposure) => ({
+    path: 'effects/copy.glsl',
+    defines: `\n#define MODE_GAUSSIAN_BLUR\n#define MODE_GLOW\n${exposure}`,
+  })),
+  ...['', '#define USE_HALF_BUFFERS\n', '#define USE_HALF_SIZE\n'].map((mode) => ({
+    path: 'effects/ss_effects_downsample.glsl',
+    defines: `\n${mode}`,
+  })),
+  // A mip level stores at half its level above's texel, in the layer of the invocation's quad (:121-168).
+  ...['', '#define GENERATE_FULL_MIPS\n', '#define USE_HALF_SIZE\n'].map((mode) => ({
+    path: 'effects/ss_effects_downsample.glsl',
+    defines: `\n#define GENERATE_MIPS\n${mode}`,
+    scattered: DOWNSAMPLE_MIPS,
+  })),
+  { path: 'effects/octmap_downsampler.glsl', defines: '\n' },
+  { path: 'effects/octmap_roughness.glsl', defines: '\n' },
+  // Each invocation finds its level and texel from its index along x (octmap_filter.glsl:69-85).
+  ...['', '#define USE_HIGH_QUALITY\n'].flatMap((quality) =>
+    ['', '#define USE_TEXTURE_ARRAY\n'].map((layers) => ({
+      path: 'effects/octmap_filter.glsl',
+      defines: `\n${quality}${layers}`,
+      scattered: Array.from({ length: 6 }, (_, level) => `dest_octmap${level}`),
+    }))
+  ),
+  { path: 'effects/ssao.glsl', defines: '\n' },
+  ...['MODE_NON_SMART', 'MODE_SMART', 'MODE_WIDE'].map((mode) => ({
+    path: 'effects/ssao_blur.glsl',
+    defines: `\n#define ${mode}\n`,
+  })),
+  ...['MODE_NON_SMART', 'MODE_SMART', 'MODE_HALF'].map((mode) => ({
+    path: 'effects/ssao_interleave.glsl',
+    defines: `\n#define ${mode}\n`,
+  })),
+];
+
+const scatteredImages = ({ path, defines }: Variant) =>
+  computePasses(ownTemplateStage(path, 'compute', defines)).flatMap(({ target }) =>
+    target.kind === 'scatter' ? target.images : []
+  );
+
+/** Each `effects/*.glsl` a source file of the shaders folder names. */
+function dispatchedTemplates(): Set<string> {
+  const shadersDir = join(effectsDir, '..');
+  const files = readdirSync(shadersDir, { recursive: true, encoding: 'utf8' }).filter(
+    (file) => file.endsWith('.ts') && !file.endsWith('.test.ts')
+  );
+  const named = files.flatMap((file) =>
+    [...readFileSync(join(shadersDir, file), 'utf8').matchAll(/'(effects\/\w+\.glsl)'/g)].map(
+      (match) => match[1]!
+    )
+  );
+  return new Set(named);
+}
+
+describe('the effect templates the port dispatches', () => {
+  it.each(
+    CATALOGUE.map((variant) => [variant.path, variant.defines.trim().replaceAll('\n', ' '), variant] as const)
+  )(
+    "draw a fragment per texel where Godot stores at the invocation's own texel: %s %s",
+    (_path, _defines, variant) => {
+      const allowed = new Set(variant.scattered);
+      expect(scatteredImages(variant).filter((image) => !allowed.has(image))).toEqual([]);
+    }
+  );
+
+  it('are all in the catalogue, but the tone map, which is a draw', () => {
+    const listed = new Set([...CATALOGUE.map(({ path }) => path), 'effects/tonemap.glsl']);
+    expect([...dispatchedTemplates()].filter((path) => !listed.has(path))).toEqual([]);
+  });
+});
