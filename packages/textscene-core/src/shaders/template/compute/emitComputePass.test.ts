@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Node } from 'three/webgpu';
-import { generatedFragmentShader } from '../../generatedShader.testkit.js';
+import { generatedFragmentShader, generatedMaterialProgram } from '../../generatedShader.testkit.js';
 import { computePasses } from './computePasses.js';
 import { ownTemplateStage } from '../link.js';
 import { emitComputePass } from './emitComputePass.js';
@@ -33,5 +33,15 @@ describe('emitComputePass', () => {
     };
 
     expect([source._flipYUniform.value, source._flipYUniform.updateType]).toEqual([false, 'none']);
+  });
+
+  it("reads the fragment's row from gl_FragCoord, so the pass reads no renderer uniform group", () => {
+    const { shader } = downsampler();
+    expect(shader).not.toContain('uniform render {');
+  });
+
+  it('places its triangle from gl_VertexID, so its program reads no attribute', () => {
+    const { draw } = downsampler();
+    expect(generatedMaterialProgram(draw.mesh.material).vertex).not.toMatch(/\bin vec3 position;/);
   });
 });
