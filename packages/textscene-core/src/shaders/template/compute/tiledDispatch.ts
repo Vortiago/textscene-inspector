@@ -5,6 +5,7 @@ import { drawCompute, type PassValues } from './drawCompute.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
 import { layeredTarget } from './layeredTargets.js';
+import { TilePairs, type TilePair } from './tilePairs.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
@@ -36,7 +37,7 @@ NO_LAYERS.needsUpdate = true;
 
 /** One compute stage's draws with a tile per group, run as Godot's one dispatch. Written only by `run`. */
 export class TiledDispatch {
-  private readonly tiles = new Map<string, [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]>();
+  private readonly tiles = new TilePairs();
   private readonly groups = new THREE.Vector3();
   /** Each writer-major array's table by its texture name. */
   private readonly tables = new Map<string, THREE.DataTexture>();
@@ -133,20 +134,16 @@ export class TiledDispatch {
     return tile;
   }
 
-  private pairFor(draw: ComputeDraw, groups: readonly [number, number, number]) {
-    const { array } = draw.target as TileTarget;
-    const [columns, rows] = tileExtent(draw, groups);
-    const held = this.tiles.get(array.name);
-    if (held && held[0].width === columns && held[0].height === rows) return held;
-    held?.forEach((target) => target.dispose());
+  private pairFor(draw: ComputeDraw, groups: readonly [number, number, number]): TilePair {
     const layers = writerLayersOf(draw);
-    const tileOf = () =>
-      layers === undefined
-        ? new THREE.WebGLRenderTarget(columns, rows, TILE_OPTIONS)
-        : new THREE.WebGLArrayRenderTarget(columns, rows, layers, TILE_OPTIONS);
-    const pair: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] = [tileOf(), tileOf()];
-    this.tiles.set(array.name, pair);
-    return pair;
+    return this.tiles.pairFor(
+      (draw.target as TileTarget).array.name,
+      tileExtent(draw, groups),
+      (columns, rows) =>
+        layers === undefined
+          ? new THREE.WebGLRenderTarget(columns, rows, TILE_OPTIONS)
+          : new THREE.WebGLArrayRenderTarget(columns, rows, layers, TILE_OPTIONS)
+    );
   }
 
   private drawTile(
@@ -186,8 +183,7 @@ export class TiledDispatch {
   }
 
   dispose(): void {
-    for (const pair of this.tiles.values()) pair.forEach((target) => target.dispose());
-    this.tiles.clear();
+    this.tiles.dispose();
     for (const texture of this.tables.values()) texture.dispose();
     this.tables.clear();
     for (const texture of this.entryTables.values()) texture.dispose();
