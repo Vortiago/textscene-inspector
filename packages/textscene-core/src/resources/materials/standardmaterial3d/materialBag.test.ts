@@ -70,7 +70,7 @@ describe('standardMaterialBags — the material class', () => {
     ['FEATURE_CLEARCOAT', { clearcoat_enabled: 'true', clearcoat: '0.8' }],
     ['FEATURE_RIM', { rim_enabled: 'true', rim: '0.6' }],
     ['FEATURE_ANISOTROPY', { anisotropy_enabled: 'true', anisotropy: '0.5' }],
-    ['FEATURE_REFRACTION', { refraction_enabled: 'true', albedo_color: 'Color(1, 1, 1, 0.5)' }],
+    ['FEATURE_REFRACTION', { refraction_enabled: 'true' }],
     ['a metallic_specular past the default', { metallic_specular: '1' }],
   ])('upgrades to a physical material for %s', (_feature, properties) => {
     expect(bag(properties).materialClass).toBe('physical');

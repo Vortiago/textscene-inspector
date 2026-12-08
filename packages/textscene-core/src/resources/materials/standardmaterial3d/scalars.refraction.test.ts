@@ -1,29 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { parseStandardMaterial3DScalars } from './scalars.testkit';
 
-/** An albedo alpha of 0, at which Godot's refraction shows the screen alone. */
-const SEE_THROUGH = { albedo_color: 'Color(1, 1, 1, 0)' };
-
 describe('parseStandardMaterial3DScalars — refraction flag (WI-69)', () => {
   it('parses transmission + thickness when refraction_enabled is true', () => {
     expect(
-      parseStandardMaterial3DScalars({ ...SEE_THROUGH, refraction_enabled: 'true', refraction_scale: '0.2' })
+      parseStandardMaterial3DScalars({ refraction_enabled: 'true', refraction_scale: '0.2' })
     ).toMatchObject({ transmission: 1, refractionThickness: 0.2 });
   });
 
-  it('refracts by one minus the albedo alpha, as `ref_amount` does (material.cpp:1820)', () => {
+  it('keeps the albedo alpha, which refracts by one minus it (material.cpp:1821)', () => {
     expect(
       parseStandardMaterial3DScalars({ refraction_enabled: 'true', albedo_color: 'Color(1, 1, 1, 0.25)' })
-    ).toMatchObject({ transmission: 0.75 });
-    expect(
-      parseStandardMaterial3DScalars({ refraction_enabled: 'true', albedo_color: 'Color(1, 1, 1, 1)' })
-    ).toMatchObject({ transmission: 0 });
+    ).toMatchObject({ transmission: 1, opacity: 0.25 });
   });
 
   it('enabled but scale unset → Godot default refraction_scale 0.05', () => {
     // A .tscn omits default-valued properties, so the flag often ships alone. Godot's
     // `refraction_scale` default is 0.05.
-    expect(parseStandardMaterial3DScalars({ ...SEE_THROUGH, refraction_enabled: 'true' })).toMatchObject({
+    expect(parseStandardMaterial3DScalars({ refraction_enabled: 'true' })).toMatchObject({
       transmission: 1,
       refractionThickness: 0.05,
     });
@@ -33,7 +27,7 @@ describe('parseStandardMaterial3DScalars — refraction flag (WI-69)', () => {
     // Volumetric thickness cannot be negative; a stray negative distortion
     // strength must not leak a negative thickness into the renderer.
     expect(
-      parseStandardMaterial3DScalars({ ...SEE_THROUGH, refraction_enabled: 'true', refraction_scale: '-0.3' })
+      parseStandardMaterial3DScalars({ refraction_enabled: 'true', refraction_scale: '-0.3' })
     ).toMatchObject({ transmission: 1, refractionThickness: 0 });
   });
 
@@ -68,7 +62,7 @@ describe('parseStandardMaterial3DScalars — refraction flag (WI-69)', () => {
       metallic: '0.6',
       roughness: '0.3',
     });
-    expect(result).toMatchObject({ transmission: 0, refractionThickness: 0.1 });
+    expect(result).toMatchObject({ transmission: 1, refractionThickness: 0.1 });
     // Albedo went through the sRGB → linear conversion (so < the raw 0.8).
     expect(result.color[0]).toBeGreaterThan(0);
     expect(result.color[0]).toBeLessThan(0.8);

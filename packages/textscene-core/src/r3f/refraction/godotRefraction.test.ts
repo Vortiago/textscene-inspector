@@ -53,6 +53,22 @@ describe('installGodotRefraction', () => {
     expect(refraction).toContain('getTransmissionSample( refractionCoords, godotRefractionRoughness, ior )');
   });
 
+  it('refracts by one minus the albedo alpha, its texture and vertex colour included (material.cpp:1821)', () => {
+    installGodotRefraction();
+
+    expect(THREE.ShaderChunk.color_fragment).toContain('float godotRefractionAlbedoAlpha = diffuseColor.a;');
+    expect(THREE.ShaderChunk.transmission_fragment).toContain(
+      'material.transmission = transmission * ( 1.0 - godotRefractionAlbedoAlpha );'
+    );
+  });
+
+  it('writes alpha 1, as the refraction does (material.cpp:1833)', () => {
+    installGodotRefraction();
+
+    expect(THREE.ShaderChunk.transmission_fragment).toContain('diffuseColor.a = 1.0;');
+    expect(THREE.ShaderChunk.transmission_fragment).not.toContain('transmitted.a');
+  });
+
   it('installs with every other patch a canvas draws with', () => {
     installShaderPatches();
 

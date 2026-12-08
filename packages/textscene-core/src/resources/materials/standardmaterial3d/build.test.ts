@@ -184,9 +184,8 @@ describe('the imperative adapter — alpha pass and depth state', () => {
     expect(material.blending).toBe(THREE.CustomBlending);
   });
 
-  it('keeps a refractive surface opaque and depth-writing', () => {
-    // Godot's refraction branch forces `ALPHA = 1.0` and `DEPTH_DRAW_ALWAYS`, so
-    // the authored albedo alpha does not fade it.
+  it('keeps a refractive surface depth-writing, its albedo alpha the refraction amount', () => {
+    // `ALPHA = 1.0` and `DEPTH_DRAW_ALWAYS`, and the albedo alpha sets `ref_amount` (`material.cpp:1821`).
     const material = buildMaterial(
       parseStandardMaterial3DScalars({
         transparency: '1',
@@ -194,10 +193,10 @@ describe('the imperative adapter — alpha pass and depth state', () => {
         refraction_enabled: 'true',
       })
     ) as THREE.MeshPhysicalMaterial;
-    expect(material.opacity).toBe(1);
+    expect(material.opacity).toBeCloseTo(0.627451, 6);
     expect(material.depthWrite).toBe(true);
     expect(material.transparent).toBe(true);
-    expect(material.transmission).toBeCloseTo(1 - 0.627451, 6);
+    expect(material.transmission).toBe(1);
   });
 
   it('applies depth_draw_mode and no_depth_test', () => {
@@ -278,11 +277,7 @@ describe('the imperative adapter — physical-only features', () => {
 
   it('maps refraction to transmission + thickness', () => {
     const material = buildMaterial(
-      parseStandardMaterial3DScalars({
-        refraction_enabled: 'true',
-        refraction_scale: '0.2',
-        albedo_color: 'Color(1, 1, 1, 0)',
-      })
+      parseStandardMaterial3DScalars({ refraction_enabled: 'true', refraction_scale: '0.2' })
     ) as THREE.MeshPhysicalMaterial;
     expect(material.transmission).toBe(1);
     expect(material.thickness).toBeCloseTo(0.2, 5);

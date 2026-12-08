@@ -4,6 +4,15 @@ import { SCREEN_UNIFORM, screenSlot } from './refractionScreen.js';
 
 type RefractionChunk = 'transmission_pars_fragment' | 'transmission_fragment';
 
+/** `albedo.a * albedo_tex.a`: the opacity times the map and vertex-colour alpha, before a cut resets it. */
+const ALBEDO_ALPHA = 'godotRefractionAlbedoAlpha';
+
+const CAPTURED_ALBEDO_ALPHA = /* glsl */ `
+#ifdef USE_TRANSMISSION
+	float ${ALBEDO_ALPHA} = diffuseColor.a;
+#endif
+`;
+
 // The copy holds Godot's rows, top first.
 const GODOT_REFRACTION_SAMPLE = `return textureLod( ${SCREEN_UNIFORM}, vec2( fragCoord.x, 1.0 - fragCoord.y ), roughness * 8.0 );`;
 
@@ -55,6 +64,18 @@ const REFRACTION_EDITS: readonly ChunkEdit<RefractionChunk>[] = [
   },
   {
     chunk: 'transmission_fragment',
+    three: 'material.transmission = transmission;',
+    // `ref_amount`, then `ALPHA = 1.0` (`material.cpp:1821`, `:1833`).
+    godot: `material.transmission = transmission * ( 1.0 - ${ALBEDO_ALPHA} );\n\tdiffuseColor.a = 1.0;`,
+  },
+  {
+    chunk: 'transmission_fragment',
+    three:
+      'material.transmissionAlpha = mix( material.transmissionAlpha, transmitted.a, material.transmission );',
+    godot: '',
+  },
+  {
+    chunk: 'transmission_fragment',
     three: 'n, v, material.roughness,',
     godot: `n, v, material.roughness, ${MATERIAL_ROUGHNESS},`,
   },
@@ -64,7 +85,7 @@ const REFRACTION_EDITS: readonly ChunkEdit<RefractionChunk>[] = [
 export function installGodotRefraction(): boolean {
   const isPatched = installChunkEdits({
     edits: REFRACTION_EDITS,
-    append: { roughnessmap_fragment: CAPTURED_ROUGHNESS },
+    append: { roughnessmap_fragment: CAPTURED_ROUGHNESS, color_fragment: CAPTURED_ALBEDO_ALPHA },
     mark: GODOT_REFRACTION_SAMPLE,
     patch: 'refraction',
   });

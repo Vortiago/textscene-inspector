@@ -434,12 +434,12 @@ describe('decodeStandardMaterial3D — alpha pass forced by the instance', () =>
 });
 
 describe('decodeStandardMaterial3D — refraction forces opacity', () => {
-  it('ignores the albedo alpha entirely', () => {
+  it('keeps the albedo alpha, which sets the refraction amount (material.cpp:1821)', () => {
     const data = decodeStandardMaterial3D({
       refraction_enabled: 'true',
       albedo_color: 'Color(1, 1, 1, 0.1)',
     });
-    expect(data.alpha).toBe(1);
+    expect(data.alpha).toBeCloseTo(0.1, 6);
   });
 
   it('cuts nothing under a scissor, since ALPHA 1.0 passes every threshold', () => {
@@ -458,7 +458,7 @@ describe('decodeStandardMaterial3D — refraction forces opacity', () => {
     expect(data.transparency).toBe(Transparency.DISABLED);
     expect(data.transparent).toBe(true);
     expect(data.depthWrite).toBe(true);
-    expect(data.transmission).toBe(0);
+    expect(data.transmission).toBe(1);
     expect(data.refractionThickness).toBeCloseTo(0.2, 5);
   });
 });
@@ -662,16 +662,13 @@ describe('decodeStandardMaterial3D — corpus materials', () => {
       texture_filter: '5',
     });
     expect(data.transparent).toBe(true);
-    // Refraction rewrites both: `ddm = DEPTH_DRAW_ALWAYS` and a flat
-    // `ALPHA = 1.0` replace the authored depth mode and the albedo alpha, so
-    // this surface is depth-writing and does not fade despite `transparency = 1`
-    // and an alpha of 0.63.
+    // `DEPTH_DRAW_ALWAYS` and `ALPHA = 1.0`, and the alpha of 0.63 sets the refraction amount.
     expect(data.depthDrawMode).toBe(DepthDrawMode.ALWAYS);
     expect(data.depthWrite).toBe(true);
-    expect(data.alpha).toBe(1);
+    expect(data.alpha).toBeCloseTo(0.627451, 6);
     expect(data.normalScale).toEqual({ x: 2, y: 2 });
     expect(data.textureSlots.normal_texture).toBe('ExtResource("1_ulrqn")');
-    expect(data.transmission).toBeCloseTo(1 - 0.627451, 6);
+    expect(data.transmission).toBe(1);
     expect(data.refractionThickness).toBeCloseTo(0.05, 6);
     // `uv1_world_triplanar` without `uv1_triplanar` maps nothing triplanar.
     expect(data.triplanar).toBeNull();

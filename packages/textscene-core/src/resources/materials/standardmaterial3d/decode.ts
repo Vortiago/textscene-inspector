@@ -172,7 +172,8 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
 
   return {
     albedo: albedoLinear ?? [1, 1, 1],
-    alpha: readsAlbedoAlpha && albedo ? clamp(albedo.a, 0, 1) : 1,
+    // Refraction reads the albedo alpha as its amount, `ref_amount` (`material.cpp:1821`).
+    alpha: (readsAlbedoAlpha || refractionEnabled) && albedo ? clamp(albedo.a, 0, 1) : 1,
     metallic: clamp(floatOr(properties['metallic'], BASE_MATERIAL_3D_DEFAULTS.metallic, CONTEXT), 0, 1),
     roughness: clamp(floatOr(properties['roughness'], BASE_MATERIAL_3D_DEFAULTS.roughness, CONTEXT), 0, 1),
     // `material.cpp:2160-2163`: the setter checks no range.
@@ -264,9 +265,10 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
     anisotropy: anisotropyEnabled
       ? clamp(floatOr(properties['anisotropy'], BASE_MATERIAL_3D_DEFAULTS.anisotropy, CONTEXT), -1, 1)
       : 0,
-    // `ref_amount` (`material.cpp:1820`): the albedo texture's alpha is not read.
-    transmission: refractionEnabled ? 1 - (albedo?.a ?? 1) : 0,
-    // three refracts through a volume, so `refraction_scale` drives a `thickness`, which is never negative.
+    // Godot refraction is a screen-space distortion; three models the same
+    // "see the background through this surface" effect volumetrically, so
+    // `refraction_scale` drives `thickness` and cannot go negative there.
+    transmission: refractionEnabled ? 1 : 0,
     refractionThickness: refractionEnabled
       ? Math.max(
           0,
