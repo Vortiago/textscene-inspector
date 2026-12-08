@@ -39,4 +39,15 @@ describe('refreshWorld', () => {
     });
     expect([walks.mock.calls.length, xOf(child)]).toEqual([1, 3]);
   });
+
+  it('keeps a root refreshed in a nested frame refreshed for the outer frame', () => {
+    const { root, child } = movedChild();
+    const walks = vi.spyOn(root, 'updateMatrixWorld');
+    withWorldFrame(new THREE.Scene(), () => {
+      refreshWorld(child);
+      withWorldFrame(new THREE.Scene(), () => refreshWorld(child));
+      refreshWorld(child);
+    });
+    expect(walks.mock.calls.length).toBe(2);
+  });
 });

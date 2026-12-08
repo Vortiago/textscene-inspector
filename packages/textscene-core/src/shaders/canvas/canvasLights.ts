@@ -325,10 +325,13 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   // The program's own default while no light casts, so a disposed atlas is never left bound.
   const noAtlas = atlas?.value;
   let lights: CanvasLightsFrame | null = null;
+  let written: CanvasLightsFrame | null = null;
   // A hook, not `wordsOf`: the frame writes `canvas_data`, which must hold before any block binds.
   draw.drawHooks.add((nodeFrame) => {
     lights = framesOf(nodeFrame);
-    if (lights) writeCanvasLightData(draw.uniforms, lights);
+    // Once a listing, which keeps its frame only while the count and atlas size hold: a write boxes them.
+    if (lights && lights !== written) writeCanvasLightData(draw.uniforms, lights);
+    written = lights;
   });
   // At the bind, not in the hook: a texture node that updated before the hook keeps the old atlas.
   block.readEachDraw(() => {

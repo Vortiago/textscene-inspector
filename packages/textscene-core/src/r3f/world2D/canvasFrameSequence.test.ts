@@ -4,12 +4,32 @@
  */
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { createCanvasFrameSteps, runCanvasFrame } from './canvasFrameSequence';
+import { aroundCanvasDraws, createCanvasFrameSteps, runCanvasFrame } from './canvasFrameSequence';
 import { observeScenePose } from '../sceneRenderCamera';
 
 const SCENE = new THREE.Scene();
 
 describe('runCanvasFrame', () => {
+  it('ends only the steps around the draw that began, when one fails to begin (error case)', () => {
+    const calls: string[] = [];
+    const removes = [
+      aroundCanvasDraws({ before: () => calls.push('first begins'), after: () => calls.push('first ends') }),
+      aroundCanvasDraws({
+        before: () => {
+          throw new Error('second fails');
+        },
+        after: () => calls.push('second ends'),
+      }),
+    ];
+
+    expect(() => runCanvasFrame(createCanvasFrameSteps(), SCENE, () => calls.push('items'))).toThrow(
+      'second fails'
+    );
+    removes.forEach((remove) => remove());
+
+    expect(calls).toEqual(['first begins', 'first ends']);
+  });
+
   it('samples every shadow input, then runs the light pass, then draws the items', () => {
     const calls: string[] = [];
     const steps = createCanvasFrameSteps();
