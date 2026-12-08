@@ -52,6 +52,7 @@ const RESIZE_SETTLE_MS = 500;
 /** Presses the keys toward `target` until the keeper stands on it or leaves the level. */
 export async function walkTo(page, target) {
   const { level } = await gameState(page);
+  await letGoOnLevelSwitch(page, level);
   for (let step = 0; step < 300; step++) {
     const { keeper, level: now } = await gameState(page);
     if (now !== level) return;
@@ -66,6 +67,17 @@ export async function walkTo(page, target) {
   throw new Error(
     `expected the keeper to reach ${JSON.stringify(target)}, got ${JSON.stringify((await gameState(page)).keeper)}`
   );
+}
+
+/** Lets go of the keys in the page the frame the game leaves `level`: a release from the test lands late. */
+async function letGoOnLevelSwitch(page, level) {
+  await page.evaluate((from) => {
+    const watch = () => {
+      if (window.glowGarden.state().level === from) window.requestAnimationFrame(watch);
+      else window.dispatchEvent(new Event('blur'));
+    };
+    window.requestAnimationFrame(watch);
+  }, level);
 }
 
 export async function holdKeys(page, keys, milliseconds) {
