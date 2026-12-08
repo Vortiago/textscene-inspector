@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { describe, expect, it, vi } from 'vitest';
-import { recordLoadTimingWhenOn } from './loadTiming.mjs';
+import { recordLoadTimingWhenOn, recordPageLoadTimingWhenOn } from './loadTiming.mjs';
 import { LOAD_TIMING_PREFIX } from './pageRecorder.mjs';
 
 const ON = { TEXTSCENE_LOAD_TIMING: '1' };
@@ -89,5 +89,26 @@ describe('recordLoadTimingWhenOn', () => {
     context.emit('page', page);
     logFrom(page, { at: 480, kind: 'canvas', frame: 'a' });
     expect(lines).toEqual(['[load-timing] frame 480 ms canvas inserted']);
+  });
+});
+
+describe('recordPageLoadTimingWhenOn', () => {
+  it('installs the recorder on a page already open, as the VS Code window is, and prints its lines', async () => {
+    const page = new EventEmitter();
+    page.addInitScript = vi.fn(async () => {});
+    const lines = [];
+    await recordPageLoadTimingWhenOn(page, ON, (line) => lines.push(line));
+    logFrom(page, { at: 480, kind: 'canvas', frame: 'a' });
+    expect([page.addInitScript.mock.calls.length, lines]).toEqual([
+      1,
+      ['[load-timing] frame 480 ms canvas inserted'],
+    ]);
+  });
+
+  it('installs nothing unless the switch is 1', async () => {
+    const page = new EventEmitter();
+    page.addInitScript = vi.fn(async () => {});
+    await recordPageLoadTimingWhenOn(page, {}, () => {});
+    expect(page.addInitScript).not.toHaveBeenCalled();
   });
 });

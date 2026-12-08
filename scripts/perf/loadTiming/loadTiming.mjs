@@ -5,26 +5,36 @@ import { installPageRecorder, LOAD_TIMING_PREFIX } from './pageRecorder.mjs';
 export async function recordLoadTimingWhenOn(context, env, print = console.log) {
   if (env.TEXTSCENE_LOAD_TIMING !== '1') return;
   await context.addInitScript(installPageRecorder, LOAD_TIMING_PREFIX);
+  context.on('page', (page) => printLoadTiming(page, print));
+}
+
+/** As `recordLoadTimingWhenOn`, for a page already open: its frames loaded after this are recorded. */
+export async function recordPageLoadTimingWhenOn(page, env, print = console.log) {
+  if (env.TEXTSCENE_LOAD_TIMING !== '1') return;
+  await page.addInitScript(installPageRecorder, LOAD_TIMING_PREFIX);
+  printLoadTiming(page, print);
+}
+
+/** Prints each recorded line of `page`, and each load's summary when the page closes. */
+function printLoadTiming(page, print) {
   const log = (text) => print(`[load-timing] ${text}`);
-  context.on('page', (page) => {
-    const timelines = new Map();
-    // A frame's times count from its own start, so its lines say so.
-    const logFor = (frame) => (frame === undefined ? log : (text) => log(`frame ${text}`));
-    const logSummary = (summary, frame) => summary && logFor(frame)(summary);
-    page.on('console', (message) => {
-      const text = message.text();
-      if (!text.startsWith(LOAD_TIMING_PREFIX)) return;
-      try {
-        const event = JSON.parse(text.slice(LOAD_TIMING_PREFIX.length));
-        const line = eventLine(event);
-        if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
-        logSummary(timelines.get(event.frame).add(event), event.frame);
-        if (isPrinted(event)) logFor(event.frame)(line);
-      } catch (error) {
-        // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
-        log(`unread line ${JSON.stringify(text)}: ${error.message}`);
-      }
-    });
-    page.on('close', () => timelines.forEach((timeline, frame) => logSummary(timeline.summary(), frame)));
+  const timelines = new Map();
+  // A frame's times count from its own start, so its lines say so.
+  const logFor = (frame) => (frame === undefined ? log : (text) => log(`frame ${text}`));
+  const logSummary = (summary, frame) => summary && logFor(frame)(summary);
+  page.on('console', (message) => {
+    const text = message.text();
+    if (!text.startsWith(LOAD_TIMING_PREFIX)) return;
+    try {
+      const event = JSON.parse(text.slice(LOAD_TIMING_PREFIX.length));
+      const line = eventLine(event);
+      if (!timelines.has(event.frame)) timelines.set(event.frame, new LoadTimeline());
+      logSummary(timelines.get(event.frame).add(event), event.frame);
+      if (isPrinted(event)) logFor(event.frame)(line);
+    } catch (error) {
+      // A diagnostic never fails the harness it runs in: an unread line is printed with its reason.
+      log(`unread line ${JSON.stringify(text)}: ${error.message}`);
+    }
   });
+  page.on('close', () => timelines.forEach((timeline, frame) => logSummary(timeline.summary(), frame)));
 }
