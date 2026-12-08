@@ -933,7 +933,7 @@ describe('a surface with skin_data', () => {
     expect(mesh.surfaces[0]!.bones).toBeUndefined();
     expect(mesh.surfaces[1]!.bones).toBeDefined();
     expect(warnSpy).toHaveBeenCalledTimes(1);
-    expect(warnSpy.mock.calls[0]![0]).toContain('skin_data');
+    expect(warnSpy.mock.calls[0]![0]).toContain('skin_data is 36 B, not the 96 B for 6 verts');
   });
 
   it('feeds the geometry path: the skinned surfaces merge into skinIndex and skinWeight', () => {
@@ -946,6 +946,7 @@ describe('a surface with skin_data', () => {
   });
 
   it('logs nothing for the intact fixture', () => {
+    decodeArrayMeshTres(SKIN_TRES, 'res://skinFormats.tres');
     expect(warnSpy).not.toHaveBeenCalled();
   });
 });
