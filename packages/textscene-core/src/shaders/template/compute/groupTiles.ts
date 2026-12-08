@@ -110,8 +110,8 @@ function phasesOf(body: BlockNode): Statement[][] {
 export interface GroupTileMains {
   readonly fills: readonly { readonly target: TileTarget; readonly main: FunctionNode }[];
   readonly storing: FunctionNode;
-  /** The arrays laid out writer-major, whose reads find each entry's writer in a table. */
-  readonly writerMajor: readonly string[];
+  /** The writer-major arrays whose reads find each entry's writer in a table. */
+  readonly writerTables: readonly string[];
 }
 
 /** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
@@ -137,7 +137,8 @@ export function groupTileMains(
         const image = variable(tileImageName(array.name), 'image2D', main.position);
         const values = entries.map(({ value }) => value);
         const body = block(writerLayers(image, shared, values, groupSize), main.position);
-        const fill = { fill: 'writer', layers: tiles.layers, writers: tiles.writers } as const;
+        const table = !tiles.places && { writers: tiles.writers };
+        const fill = { fill: 'writer', layers: tiles.layers, ...table } as const;
         fills.push({ target: { ...target, ordinal: 0, ...fill }, main: { ...main, body } });
         continue;
       }
@@ -162,7 +163,8 @@ export function groupTileMains(
   const before = withoutSharedStatements(phases.slice(0, -1).flat(), arrays, last);
   const reads = last.map((statement) => withTileReads(statement, layout, new Map()));
   const storing = block([...before, ...reads], main.position);
-  return { fills, storing: { ...main, body: storing }, writerMajor: [...layout.writers.keys()] };
+  const tabled = [...layout.writers].flatMap(([name, tiles]) => (tiles.places ? [] : [name]));
+  return { fills, storing: { ...main, body: storing }, writerTables: tabled };
 }
 
 /** The arrays of a stage, those laid out writer-major, and its group size. */
@@ -295,7 +297,7 @@ function withTileReads<Part extends Expression | Statement>(
     if (own) return own;
     const tiles = writers.get(array.name);
     const texel = tiles
-      ? writerTexel(array, asInt(expression.index), groupSize)
+      ? writerTexel(array, tiles, asInt(expression.index), groupSize)
       : tileTexel(array, expression.index);
     return entryAt(array, texel);
   };

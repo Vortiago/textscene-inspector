@@ -64,7 +64,8 @@ export class TiledDispatch {
         for (const [name, written] of next) current.set(name, written.texture);
         next.clear();
       }
-      if (target.kind === 'tile' && target.fill === 'writer') this.updateTable(draw, groups);
+      if (target.kind === 'tile' && target.fill === 'writer' && target.writers)
+        this.updateTable(draw, groups);
       const shared = { ...sharedValues(draw, current, this.tables), ...this.entryWriters(draw) };
       if (target.kind === 'tile') {
         phase = target.phase;
