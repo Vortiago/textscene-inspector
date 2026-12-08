@@ -342,10 +342,7 @@ function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']
 /** Scratch of `frameOccluder`: one corner of the local bounds, read before the next. */
 const localCorner: Vector2 = { x: 0, y: 0 };
 
-/**
- * `caster`'s occluder in viewport pixels (`renderer_viewport.cpp:528-548`), written into the one
- * its quads keep.
- */
+/** `caster`'s occluder in viewport pixels (`renderer_viewport.cpp:528-548`), written into the kept one. */
 function frameOccluder(kept: HeldOccluder, caster: ShadowCaster, view: TargetView): FrameOccluder {
   const { occluder, local } = kept;
   caster.object.updateWorldMatrix(true, false);
