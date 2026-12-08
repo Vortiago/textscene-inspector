@@ -47,7 +47,7 @@ export class ReflectionBuffers {
   /** `RB_LAST_FRAME` at the trace's size (`ss_effects.cpp:366`): WebGL zeroes a new texture. */
   readonly lastFrame: THREE.WebGLRenderTarget;
 
-  constructor(renderer: THREE.WebGLRenderer, shape: ReflectionShape) {
+  constructor(shape: ReflectionShape) {
     const { width, height, isHalfSize } = shape;
     this.shape = { ...shape };
     this.traceSize = ssrTraceSize({ width, height }, isHalfSize);
@@ -71,8 +71,6 @@ export class ReflectionBuffers {
     this.mipLevel = sized({ ...NEAREST, ...R8_UNORM });
     this.final = isHalfSize ? sized({ ...LINEAR, ...R16G16B16A16_SFLOAT }, { width, height }) : null;
     this.lastFrame = sized({ ...LINEAR, ...R16G16B16A16_SFLOAT });
-    // A copy into a target no draw has bound yet finds no storage of its size.
-    for (const target of [this.hiz, this.color, this.lastFrame]) renderer.initRenderTarget(target);
   }
 
   dispose(): void {

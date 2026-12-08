@@ -223,6 +223,96 @@
       }
     }
   },
+  "ssao": {
+    "drawCalls": 28,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 14,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "ssao-high": {
+    "drawCalls": 43,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 29,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "ssr": {
+    "drawCalls": 54,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 9,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 2
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Screen-space reflection": {
+        "drawCalls": 38,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "omni-spot-lights": {
     "drawCalls": 270,
     "sceneRenders": 0,

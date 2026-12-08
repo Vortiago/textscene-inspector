@@ -35,6 +35,7 @@ import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
 import { writerTableGlobals } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
 import { soleStoringLocal } from './storingLocal.js';
+import { storesRunTogether } from './storesTogether.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
 import { withBarrierLoopsUnrolled } from './barrierLoops.js';
@@ -70,6 +71,8 @@ export interface ImageTarget {
   readonly kind: 'image';
   readonly name: string;
   readonly layer?: number;
+  /** The layers one pass stores together, each in a colour of its own, in place of `layer`. */
+  readonly layers?: readonly number[];
 }
 
 /** A point per invocation, or per group where only the invocation `local` of a group can store. */
@@ -145,7 +148,7 @@ interface DirectImage {
   readonly offset?: Expression;
 }
 
-/** Each image layer's direct pass, when every store into it moves by the same offset. */
+/** Each image's direct pass, or each layer's, when every store into it moves by the same offset. */
 function directImages(stores: readonly CallNode[], main: FunctionNode): DirectImage[] | undefined {
   const images = new Map<string, DirectImage>();
   for (const store of stores) {
@@ -158,7 +161,29 @@ function directImages(stores: readonly CallNode[], main: FunctionNode): DirectIm
     const layer = direct.layer === undefined ? {} : { layer: direct.layer };
     images.set(key, { target: { kind: 'image', name, ...layer }, offset: direct.offset });
   }
-  return [...images.values()];
+  return withLayersTogether([...images.values()], stores, main);
+}
+
+/** An image's layers as one pass where their stores run together and move by the same offset. */
+function withLayersTogether(
+  images: readonly DirectImage[],
+  stores: readonly CallNode[],
+  main: FunctionNode
+): DirectImage[] {
+  return [...new Set(images.map(({ target }) => target.name))].flatMap((name) => {
+    const layers = images.filter(({ target }) => target.name === name);
+    const [first] = layers;
+    const canDrawTogether =
+      layers.length > 1 &&
+      layers.every(({ offset }) => isSameOffset(offset, first!.offset)) &&
+      storesRunTogether(
+        stores.filter((store) => imageOf(store) === name),
+        main.body
+      );
+    if (!canDrawTogether) return layers;
+    const together = layers.map(({ target }) => target.layer!);
+    return [{ target: { kind: 'image', name, layers: together }, offset: first!.offset }];
+  });
 }
 
 const isSameOffset = (held: Expression | undefined, offset: Expression | undefined) =>
@@ -181,7 +206,7 @@ function groupTilePasses(
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
-    const drawn = target.fill ? storingEachInOrder(fill, image) : scatterMain(fill, [image], 0);
+    const drawn = target.fill ? storingEachInOrder(fill) : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   // A phase's stores read the tiles of the phases before it, so they draw before its own fills.
@@ -301,21 +326,20 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
 }
 
 /** `main` keeping a store into `image`'s layer in `compute_color`, discarding where none ran. */
-function storingInto(main: FunctionNode, { name, layer }: Omit<ImageTarget, 'kind'>): FunctionNode {
+function storingInto(main: FunctionNode, { name, layer, layers }: Omit<ImageTarget, 'kind'>): FunctionNode {
   return storingWhere(main, (statement, keep) => {
-    if (!isStore(statement)) return statement;
-    const isLayer = layer === undefined || directStoreOf(statement.operands[1]!, main)?.layer === layer;
-    return imageOf(statement) === name && isLayer ? keep(statement.operands[2]!) : [];
+    if (!isStore(statement) || imageOf(statement) !== name) return isStore(statement) ? [] : statement;
+    const stored = directStoreOf(statement.operands[1]!, main)?.layer;
+    if (layers) return keep(statement.operands[2]!, computeColorName(layers.indexOf(stored!)));
+    return layer === undefined || stored === layer ? keep(statement.operands[2]!) : [];
   });
 }
 
 /** A writer fill's `main` with its `k`th store left in colour `k`: each invocation makes every store. */
-function storingEachInOrder(main: FunctionNode, image: string): FunctionNode {
+function storingEachInOrder(main: FunctionNode): FunctionNode {
   let ordinal = 0;
   return rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
-    // Each other image's own pass draws its stores.
-    if (imageOf(statement) !== image) return [];
     const color = variable(computeColorName(ordinal++), 'vec4', statement.position);
     return assign(color, statement.operands[2]!);
   });
@@ -324,15 +348,17 @@ function storingEachInOrder(main: FunctionNode, image: string): FunctionNode {
 /** What a store becomes: `keep` of the value the fragment leaves, or the statement itself. */
 type StoreRewrite = (
   statement: Statement,
-  keep: (value: Expression) => Statement[]
+  keep: (value: Expression, color?: string) => Statement[]
 ) => Statement | Statement[];
 
 /** `main` with each store `rewrite` keeps left in `compute_color`, and a discard where none ran. */
 function storingWhere(main: FunctionNode, rewrite: StoreRewrite): FunctionNode {
   const position = main.position;
   const stored = variable(new FreshNames(main).next('stored'), 'bool', position);
-  const color = variable(COMPUTE_COLOR, 'vec4', position);
-  const keep = (value: Expression) => [assign(color, value), assign(stored, boolean(true, position))];
+  const keep = (value: Expression, color = COMPUTE_COLOR) => [
+    assign(variable(color, 'vec4', position), value),
+    assign(stored, boolean(true, position)),
+  ];
   const rewritten = rewriteFunction(main, (statement) => rewrite(statement, keep));
   const discard = ifStatement(not(stored), [flow('FLOW_OP_DISCARD', [], [], position)], position);
   const statements = [

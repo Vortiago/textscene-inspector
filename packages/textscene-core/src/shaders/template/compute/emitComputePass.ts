@@ -91,10 +91,9 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   };
 }
 
-/** A writer fill's colours past its first, each a later store's value, drawn into a target of its own. */
+/** The colours past the first of a writer fill or a pass of several layers, each its own target. */
 function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: Node }[] {
-  if (target.kind !== 'tile' || target.fill !== 'writer') return [];
-  return Array.from({ length: target.layers! - 1 }, (_, index) => {
+  return Array.from({ length: colorCountOf(target) - 1 }, (_, index) => {
     const held = vec4(0).toVar() as unknown as Node;
     const store = (value: Node) => ((held as unknown as Vec4).assign(value) as unknown as Stacked).toStack();
     const written = {
@@ -105,6 +104,11 @@ function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: N
     };
     return { written, held };
   });
+}
+
+function colorCountOf(target: ComputeTarget): number {
+  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
+  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
 }
 
 /** A triangle over the target, its fragment the invocation of its texel. */

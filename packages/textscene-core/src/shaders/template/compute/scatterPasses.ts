@@ -93,8 +93,7 @@ export function scatterMain(main: FunctionNode, images: readonly string[], ordin
   const rewritten = rewriteFunction(main, (statement) => {
     if (!isStore(statement)) return statement;
     const image = images.indexOf(imageOf(statement));
-    // A tile fill draws no image: each image's own pass draws its stores.
-    if (image < 0) return [];
+    if (image < 0) throw new Error(`expected a store into ${images.join(', ')}, got ${imageOf(statement)}`);
     const [, address, stored] = statement.operands as [Expression, Expression, Expression];
     const at = statement.position;
     const isOrdinal = operator('OP_EQUAL', [stores, uint(ordinal)], at);

@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import type { StoredImage } from '../../template/compute/tiledDispatch.js';
+import { copyTexels } from '../../pipeline/copyTexels.js';
 import { effectDispatch } from '../effectDispatch.js';
 import { drawGodotDepth } from '../godotDepth.js';
 import type { ReflectionBuffers } from './reflectionBuffers.js';
@@ -195,5 +196,5 @@ function copyLevels(
   levels: readonly THREE.WebGLRenderTarget[],
   chain: THREE.WebGLRenderTarget
 ): void {
-  levels.forEach((level, mip) => gl.copyTextureToTexture(level.texture, chain.texture, null, null, 0, mip));
+  levels.forEach((level, mip) => copyTexels(gl, level.texture, chain, { level: mip }));
 }

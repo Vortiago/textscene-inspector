@@ -150,14 +150,6 @@ export function ssaoBlurModes(quality: SsaoQuality, blurPasses: number): SsaoBlu
   );
 }
 
-/**
- * Whether the interleave reads the pong buffer, which an odd blur pass writes, rather than the
- * gathered one (`ss_effects.cpp:1405-1411`).
- */
-export function ssaoReadsBlurredFromPong(quality: SsaoQuality, blurPasses: number): boolean {
-  return !(quality > SSAO_QUALITY.VERY_LOW && blurPasses % 2 === 0);
-}
-
 /** `ssao_interleave.glsl`'s modes. */
 export type SsaoInterleaveMode = 'half' | 'nonSmart' | 'smart';
 

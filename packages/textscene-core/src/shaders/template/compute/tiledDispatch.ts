@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { copyTexels } from '../../pipeline/copyTexels.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { drawCompute, type PassValues } from './drawCompute.js';
 import type { ComputeTarget, ScatterTarget } from './computePasses.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
+import { layeredTarget } from './layeredTargets.js';
 import { COMPUTE_ATLAS_SIZE, COMPUTE_LAYER, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
@@ -41,7 +43,6 @@ export class TiledDispatch {
   private readonly entryTables = new Map<ComputeDraw, THREE.DataTexture>();
   /** Each writer fill's target of a colour per write, which its draw's layers are copied from. */
   private readonly writerTargets = new Map<ComputeDraw, THREE.WebGLRenderTarget>();
-  private readonly layerStart = new THREE.Vector2();
 
   constructor(private readonly draws: readonly ComputeDraw[]) {}
 
@@ -134,11 +135,7 @@ export class TiledDispatch {
     const before = current.get(array.name);
     const tile = pair[0].texture === before ? pair[1] : pair[0];
     // A writer or entry fill draws every entry, so only a point fill keeps the entries before it.
-    if (before && !(draw.target as TileTarget).fill) {
-      // A copy into a target no draw has bound yet finds no storage of its size.
-      gl.initRenderTarget(tile);
-      gl.copyTextureToTexture(before, tile.texture);
-    }
+    if (before && !(draw.target as TileTarget).fill) copyTexels(gl, before, tile);
     next.set(array.name, tile);
     return tile;
   }
@@ -169,11 +166,7 @@ export class TiledDispatch {
     if (layers === 1) return drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
     const colors = this.writerTarget(draw, tile.width, tile.height / layers, layers);
     drawCompute(gl, draw, present(draw, { ...values, ...placing }), colors);
-    // A copy into a tile no draw has bound yet finds no GL texture.
-    gl.initRenderTarget(tile);
-    colors.textures.forEach((layer, index) =>
-      gl.copyTextureToTexture(layer, tile.texture, null, this.layerStart.set(0, index * colors.height))
-    );
+    colors.textures.forEach((layer, index) => copyTexels(gl, layer, tile, { y: index * colors.height }));
   }
 
   /** One draw writes a layer per colour, where a layer each costs a run of the phase per write. */
@@ -194,9 +187,29 @@ export class TiledDispatch {
     { target, size, layer = 0, mip = 0 }: StoredImage
   ): void {
     const placing = this.placing(draw, groups, size);
+    const layers = draw.target.kind === 'image' ? draw.target.layers : undefined;
+    if (layers)
+      return this.drawLayers(gl, draw, { ...values, ...placing }, { target, size, layer, mip }, layers);
     // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
     const storedLayer = draw.target.kind === 'image' ? (draw.target.layer ?? 0) : 0;
     drawCompute(gl, draw, present(draw, { ...values, ...placing }), target, layer + storedLayer, mip);
+  }
+
+  /** The layers `layers` of an `image2DArray`, drawn once with a colour into each. */
+  private drawLayers(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    values: PassValues,
+    { target, layer = 0, mip = 0 }: StoredImage,
+    layers: readonly number[]
+  ): void {
+    const stored = layeredTarget(
+      gl,
+      target,
+      mip,
+      layers.map((drawn) => layer + drawn)
+    );
+    drawCompute(gl, draw, present(draw, values), stored);
   }
 
   /** A point draw per image the scatter stores into, and per array layer where its stores name one. */

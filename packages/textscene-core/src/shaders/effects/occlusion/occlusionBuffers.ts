@@ -57,7 +57,7 @@ export class OcclusionBuffers {
   /** `RB_DEINTERLEAVED` and `RB_DEINTERLEAVED_PONG` by slice, as WebGL samples no layer as a 2D texture. */
   readonly deinterleaved: readonly THREE.WebGLRenderTarget[];
   readonly pong: readonly THREE.WebGLRenderTarget[];
-  /** A copy of the slices, for the passes that sample them as one array through the default sampler. */
+  /** Each slice as its last pass writes it, for the interleave, which samples the slices as one array. */
   readonly sliceArray: THREE.WebGLArrayRenderTarget;
   /** Ultra's `RB_IMPORTANCE_MAP` and `RB_IMPORTANCE_PONG`, null below Ultra. */
   readonly importance: readonly [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null;

@@ -95,13 +95,41 @@ describe('computePasses', () => {
     );
   });
 
-  it("draws a fragment per layer for a store at the texel by its lanes, as ss_effects_downsample.glsl's mips", () => {
+  it("draws the layers of a store at the texel by its lanes in one pass, as ss_effects_downsample.glsl's", () => {
     const stage = stageOf(
       [
         'uvec2 coord = uvec2(ivec2(gl_GlobalInvocationID));',
         'imageStore(depths, ivec3(coord.x, coord.y, 0), vec4(1.0));',
         'imageStore(depths, ivec3(coord.x, coord.y, 1), vec4(2.0));',
         'coord /= 2u;',
+      ].join('\n'),
+      'layout(r16f) uniform restrict writeonly image2DArray depths;'
+    );
+    expect(computePasses(stage).map((pass) => pass.target)).toEqual([
+      { kind: 'image', name: 'depths', layers: [0, 1] },
+    ]);
+  });
+
+  it("keeps each layer's store in a colour of its own, as ss_effects_downsample.glsl stores every layer", () => {
+    const stage = stageOf(
+      [
+        'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);',
+        'imageStore(depths, ivec3(pos, 0), vec4(1.0));',
+        'imageStore(depths, ivec3(pos, 1), vec4(2.0));',
+      ].join('\n'),
+      'layout(r16f) uniform restrict writeonly image2DArray depths;'
+    );
+    const text = mainText(computePasses(stage)[0]!.stage);
+    expect(text).toContain('(compute_color = vec4(1.0));');
+    expect(text).toContain('(compute_color_1 = vec4(2.0));');
+  });
+
+  it('draws a layer a pass where its store runs apart from the others, as an unstored colour holds no value', () => {
+    const stage = stageOf(
+      [
+        'ivec2 pos = ivec2(gl_GlobalInvocationID.xy);',
+        'imageStore(depths, ivec3(pos, 0), vec4(1.0));',
+        'if (pos.x > 2) imageStore(depths, ivec3(pos, 1), vec4(2.0));',
       ].join('\n'),
       'layout(r16f) uniform restrict writeonly image2DArray depths;'
     );
@@ -326,6 +354,16 @@ describe('computePasses', () => {
       'uniform sampler2D compute_writers_cache;'
     );
     expect(text).toContain('texelFetch(compute_writers_cache, ivec2(int(gl_LocalInvocationIndex), 0), 0).xy');
+  });
+
+  it("drops an entry fill's image stores, which the image's own pass draws", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(second, ivec2(id), vec4(2.0));\nif (id.x < 4u) {\ncache[gl_LocalInvocationIndex] = vec4(1.0);\n}\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
+      'shared vec4 cache[64];'
+    );
+    const fill = computePasses(stage).find(({ target }) => target.kind === 'tile')!;
+    expect(fill.target).toMatchObject({ fill: 'entry' });
+    expect(mainText(fill.stage)).not.toContain('vec4(2.0)');
   });
 
   it('fills a tile a fragment per entry, from its writer, when some invocations skip their write', () => {

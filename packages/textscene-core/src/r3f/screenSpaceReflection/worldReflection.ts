@@ -39,8 +39,7 @@ export class WorldReflection {
   /** Written by `trace` before it fits the buffers, which only a draw's module can build. */
   private draw: ReflectionDraw | null = null;
   private readonly buffers = new FittedBuffers(
-    (renderer, shape: ReflectionShape): ReflectionBuffers =>
-      new this.draw!.ReflectionBuffers(renderer, shape),
+    (_renderer, shape: ReflectionShape): ReflectionBuffers => new this.draw!.ReflectionBuffers(shape),
     (renderer, buffers) => leaveReflection(renderer, shownOf(buffers))
   );
   /** Godot starts both at identity, over a last frame cleared to zero (`ss_effects.cpp:392`). */

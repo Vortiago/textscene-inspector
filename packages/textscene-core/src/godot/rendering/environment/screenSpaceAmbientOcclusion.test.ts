@@ -12,7 +12,6 @@ import {
   ssaoGatherParameters,
   ssaoGatheredSlices,
   ssaoInterleaveMode,
-  ssaoReadsBlurredFromPong,
   type SsaoProjectSettings,
 } from './screenSpaceAmbientOcclusion';
 
@@ -149,12 +148,6 @@ describe('the passes each quality draws', () => {
     expect(ssaoInterleaveMode(SSAO_QUALITY.LOW)).toBe('nonSmart');
     expect(ssaoInterleaveMode(SSAO_QUALITY.MEDIUM)).toBe('smart');
     expect(ssaoInterleaveMode(SSAO_QUALITY.ULTRA)).toBe('smart');
-  });
-
-  it('interleaves the pong buffer after an odd count of blurs, and at Very Low (:1405-1411)', () => {
-    expect(ssaoReadsBlurredFromPong(SSAO_QUALITY.MEDIUM, 2)).toBe(false);
-    expect(ssaoReadsBlurredFromPong(SSAO_QUALITY.MEDIUM, 3)).toBe(true);
-    expect(ssaoReadsBlurredFromPong(SSAO_QUALITY.VERY_LOW, 2)).toBe(true);
   });
 });
 

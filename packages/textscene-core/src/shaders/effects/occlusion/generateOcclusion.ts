@@ -12,7 +12,6 @@ import {
   ssaoDepthLinearize,
   ssaoGatherParameters,
   ssaoInterleaveMode,
-  ssaoReadsBlurredFromPong,
   type BufferSize,
   type SsaoBlurMode,
   type SsaoDownsampleMode,
@@ -154,6 +153,7 @@ function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, input
     ),
   };
   const dispatch = GATHER(gl);
+  const isUnblurred = ssaoBlurModes(inputs.project.quality, inputs.project.blurPasses).length === 0;
   for (const slice of buffers.slices) {
     const offset = [slice % 2, Math.trunc(slice / 2)] as const;
     const values = {
@@ -162,7 +162,8 @@ function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, input
       'params.pass_coord_offset': new THREE.Vector2(...offset),
       'params.pass_uv_offset': new THREE.Vector2(offset[0] / width, offset[1] / height),
     };
-    dispatch.run(gl, groupsOf(buffers.sliceSize), values, imageOf(buffers.deinterleaved[slice]!));
+    const stored = isUnblurred ? arrayLayer(buffers, slice) : imageOf(buffers.deinterleaved[slice]!);
+    dispatch.run(gl, groupsOf(buffers.sliceSize), values, stored);
   }
 }
 
@@ -173,13 +174,15 @@ function blur(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, { ssao, projec
     'params.edge_sharpness': 1 - ssao.sharpness,
     'params.half_screen_pixel_size': new THREE.Vector2(1 / width, 1 / height),
   };
-  ssaoBlurModes(project.quality, project.blurPasses).forEach((mode, pass) => {
+  const modes = ssaoBlurModes(project.quality, project.blurPasses);
+  modes.forEach((mode, pass) => {
     const [source, target] =
       pass % 2 === 0 ? [buffers.deinterleaved, buffers.pong] : [buffers.pong, buffers.deinterleaved];
     const dispatch = BLURS[mode](gl);
     for (const slice of buffers.slices) {
       const values = { ...shared, source_ssao: source[slice]!.texture };
-      dispatch.run(gl, groupsOf(buffers.sliceSize), values, imageOf(target[slice]!));
+      const stored = pass === modes.length - 1 ? arrayLayer(buffers, slice) : imageOf(target[slice]!);
+      dispatch.run(gl, groupsOf(buffers.sliceSize), values, stored);
     }
   });
 }
@@ -190,10 +193,6 @@ function interleave(
   buffers: OcclusionBuffers,
   { ssao, project }: OcclusionInputs
 ): void {
-  const blurred = ssaoReadsBlurredFromPong(project.quality, project.blurPasses)
-    ? buffers.pong
-    : buffers.deinterleaved;
-  copySlices(gl, buffers, blurred);
   const { width, height } = buffers.shape;
   const values = {
     source_texture: buffers.sliceArray.texture,
@@ -209,19 +208,7 @@ function interleave(
   );
 }
 
-/** Copies the gathered slices of `from` into the slice array, the one texture Godot's array view reads. */
-function copySlices(
-  gl: THREE.WebGLRenderer,
-  buffers: OcclusionBuffers,
-  from: readonly THREE.WebGLRenderTarget[]
-): void {
-  // A copy into a target no draw has bound yet finds no storage of its size.
-  gl.initRenderTarget(buffers.sliceArray);
-  for (const slice of buffers.slices)
-    gl.copyTextureToTexture(
-      from[slice]!.texture,
-      buffers.sliceArray.texture,
-      null,
-      new THREE.Vector3(0, 0, slice)
-    );
+/** The slice array's layer `slice`, which the last pass to write a slice stores into for the interleave. */
+function arrayLayer({ sliceArray, sliceSize }: OcclusionBuffers, slice: number): StoredImage {
+  return { target: sliceArray, size: [sliceSize.width, sliceSize.height], layer: slice };
 }
