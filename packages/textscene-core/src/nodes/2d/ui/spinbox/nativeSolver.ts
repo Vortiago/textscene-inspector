@@ -9,7 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { withoutTrailing } from '@textscene/utils/withoutTrailing';
+import { rstrip } from '../../../../godot/string/string.js';
 import { formatControlNumber } from '../../../../godot/text/numberFormat';
 import { defaultConstant } from '../../../../godot/scene/defaultTheme/defaultTheme';
 import type { MinimumSizeFn, TextureSlotsFn } from '../../../../r3f/controls/native/solverRegistry';
@@ -164,7 +164,7 @@ function rangeStepDecimals(step: number): number {
 export function formatGodotNumber(value: number, decimals: number): string {
   const fixed = value.toFixed(Math.min(decimals, 32));
   if (!fixed.includes('.')) return fixed;
-  let trimmed = withoutTrailing(fixed, '0');
+  let trimmed = rstrip(fixed, '0');
   if (trimmed.endsWith('.')) trimmed += '0';
   return trimmed;
 }

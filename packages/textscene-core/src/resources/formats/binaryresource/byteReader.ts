@@ -3,7 +3,7 @@
  * unless the header says big, and a `real_t` as a float or a double as the header's flag says.
  */
 
-import { withoutTrailing } from '@textscene/utils/withoutTrailing';
+import { rstrip } from '../../../godot/string/string.js';
 
 const UTF8 = new TextDecoder('utf-8');
 
@@ -108,7 +108,7 @@ export class ByteReader {
 
   /** `length` UTF-8 bytes. The saver counts the terminating NUL into the length, so it is dropped. */
   utf8(length: number): string {
-    return withoutTrailing(UTF8.decode(this.take(length)), '\0');
+    return rstrip(UTF8.decode(this.take(length)), '\0');
   }
 
   /** Moves past `length` bytes and returns where they start, refusing a read past the end. */

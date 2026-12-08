@@ -1,6 +1,6 @@
 /** What a node may be called: `core/string/ustring.cpp`. */
 
-import { withoutTrailing } from '@textscene/utils/withoutTrailing';
+import { rstrip } from './string.js';
 
 /**
  * The characters a node name may not carry (`ustring.cpp:5071`).
@@ -30,7 +30,7 @@ export function validateNodeName(name: string): string {
  */
 export function serialChildName(name: string, siblings: ReadonlySet<string>): string {
   if (!siblings.has(name)) return name;
-  const stem = withoutTrailing(name, '0123456789');
+  const stem = rstrip(name, '0123456789');
   let number = name.slice(stem.length);
   for (;;) {
     const attempt = stem + number;

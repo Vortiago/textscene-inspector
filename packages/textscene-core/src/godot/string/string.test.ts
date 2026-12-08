@@ -3,6 +3,7 @@ import {
   fileBaseName,
   getBaseDir,
   pathJoin,
+  rstrip,
   RES_PATH_BODY_SOURCE,
   IS_VALID_INT_RE,
   literalText,
@@ -541,5 +542,24 @@ describe('simplifyPath', () => {
     ['\\\\a\\..\\..', '\\\\'],
   ])('simplifies %s to %s (ustring.cpp:4152-4231)', (path, expected) => {
     expect(simplifyPath(path)).toBe(expected);
+  });
+});
+
+describe('rstrip', () => {
+  it('drops the trailing run of the listed characters', () => {
+    expect(rstrip('a/b//', '/')).toBe('a/b');
+  });
+
+  it('keeps the same characters earlier in the text', () => {
+    expect(rstrip('0100', '0')).toBe('01');
+  });
+
+  it('returns an empty string when the whole text is listed characters', () => {
+    expect(rstrip('   ', ' ')).toBe('');
+  });
+
+  it('takes linear time on a long run that does not end the text', () => {
+    const text = `${'/'.repeat(200_000)}x`;
+    expect(rstrip(text, '/')).toBe(text);
   });
 });

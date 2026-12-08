@@ -161,7 +161,7 @@ const MATH_EXTENT_SPREAD = {
 const TRAILING_RUN_REGEX = {
   selector: 'Literal[regex.pattern=/[+*]\\$$/]:not([regex.pattern=/^\\^/]):not([regex.pattern=/\\.\\*\\$$/])',
   message:
-    'Trim from the end with withoutTrailing (@textscene/utils/withoutTrailing) or a loop: a trailing-run regex backtracks quadratically. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the input>`.',
+    'Trim from the end with rstrip (godot/string/string.ts) or a loop: a trailing-run regex backtracks quadratically. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the input>`.',
 };
 
 /** `key in TABLE` matches the prototype keys of a user-text key, such as "constructor" or "toString". */

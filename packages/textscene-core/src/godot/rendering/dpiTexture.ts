@@ -1,4 +1,4 @@
-import { withoutTrailing } from '@textscene/utils/withoutTrailing';
+import { rstrip } from '../string/string.js';
 import { CMP_EPSILON } from '../math/math.js';
 import { XmlParser } from '../project/xmlParser.js';
 import { stringToDouble } from '../string/string.js';
@@ -56,9 +56,9 @@ export function dpiSvgHeader({ source, scale }: DpiTextureInput): { tag: XmlPars
     if (token[0].endsWith('<') && !/^!DOCTYPE[\t-\r ]/.test(token[0])) return null;
     const body = token[0].slice(0, -1).replace(/^[\t-\r ]+/, '');
     if (/^[?!/]/.test(body)) continue;
-    const content = withoutTrailing(body.replace(/\/$/, ''), TRAILING_WHITESPACE);
+    const content = rstrip(body.replace(/\/$/, ''), TRAILING_WHITESPACE);
     const separator = content.search(/[\t-\r =]/);
-    let name = withoutTrailing(body, TRAILING_WHITESPACE);
+    let name = rstrip(body, TRAILING_WHITESPACE);
     if (separator >= 0) name = content[separator] === '=' ? '' : content.slice(0, separator);
 
     if (encoder.encode(name).length >= 20) return null;

@@ -5,7 +5,7 @@
  * accepts.
  */
 
-import { withoutTrailing } from '@textscene/utils/withoutTrailing';
+import { rstrip } from '../godot/string/string.js';
 import { PROJECT_FILE_NAME } from '../godot/project/project.js';
 import {
   getBaseDir,
@@ -25,7 +25,7 @@ export function extResourcePathIn(file: string | undefined, path: string): strin
 
 /** `path` with forward slashes and no trailing one, unless it is a filesystem root such as `/` or `c:/`. */
 export function forwardSlashes(path: string): string {
-  const trimmed = withoutTrailing(path.replace(/\\/g, '/'), '/');
+  const trimmed = rstrip(path.replace(/\\/g, '/'), '/');
   return trimmed === '' || /^[A-Za-z]:$/.test(trimmed) ? `${trimmed}/` : trimmed;
 }
 

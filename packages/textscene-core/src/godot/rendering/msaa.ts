@@ -4,8 +4,6 @@
  * (`servers/rendering/rendering_server.cpp:3773-3774`).
  */
 
-import { maxOf } from '@textscene/utils/extent';
-
 /**
  * Each mode by value (`scene/main/viewport.h:119-125`): the name Godot binds, and the samples per
  * pixel its render target takes (`texture_storage.cpp:3607-3612`), 0 for no multisampled buffer.
@@ -42,5 +40,6 @@ export function msaaSampleCount(mode: number): number {
  * lists, else 0, as Godot's Vulkan driver picks (`rendering_device_driver_vulkan.cpp:1998-2015`).
  */
 export function supportedSampleCount(requested: number, supported: readonly number[]): number {
-  return maxOf([0, ...supported.filter((count) => count <= requested)]);
+  // eslint-disable-next-line no-restricted-syntax -- a device lists at most a handful of sample counts
+  return Math.max(0, ...supported.filter((count) => count <= requested));
 }

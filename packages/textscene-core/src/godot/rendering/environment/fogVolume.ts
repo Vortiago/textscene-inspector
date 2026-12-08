@@ -3,7 +3,6 @@
  * covers. Paths are under `servers/rendering/renderer_rd/environment/`.
  */
 
-import { maxOf, minOf } from '@textscene/utils/extent';
 import { enumNamesByValue } from '../../classdb/enumNames.js';
 import { centredAabb, EMPTY_AABB, type Aabb } from '../../math/aabb.js';
 import { clamp } from '../../math/math.js';
@@ -98,7 +97,8 @@ export function fogVolumeFroxelRange(
   corners: readonly Vector3[],
   { isCameraInside, grid }: { isCameraInside: boolean; grid: VolumetricFogGrid }
 ): FroxelRange {
-  const farthest = maxOf([1, ...corners.map((corner) => corner.z)]);
+  // eslint-disable-next-line no-restricted-syntax -- a box has eight corners
+  const farthest = Math.max(1, ...corners.map((corner) => corner.z));
   if (isCameraInside)
     return { min: { x: 0, y: 0, z: 0 }, max: { x: grid.width, y: grid.height, z: farthest } };
   const min = { x: grid.width - 1, y: grid.height - 1, z: grid.depth - 1 };
@@ -127,7 +127,10 @@ export function isCameraNearFogVolume(
   return VECTOR3_AXES.every((axis) => {
     const values = corners.map((corner) => corner[axis]);
     return (
-      camera[axis] > minOf(values) - nearCornerDistance && camera[axis] < maxOf(values) + nearCornerDistance
+      // eslint-disable-next-line no-restricted-syntax -- a box has eight corners
+      camera[axis] > Math.min(...values) - nearCornerDistance &&
+      // eslint-disable-next-line no-restricted-syntax -- a box has eight corners
+      camera[axis] < Math.max(...values) + nearCornerDistance
     );
   });
 }
