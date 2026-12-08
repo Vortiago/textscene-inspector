@@ -25,6 +25,7 @@ import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, type ComputePass, type ComputeTarget } from './computePasses.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
+import { tileImageName, type TileTarget } from './groupTiles.js';
 import {
   COMPUTE_DISPATCH,
   COMPUTE_IMAGE_SIZE,
@@ -45,6 +46,8 @@ import {
 export interface ComputeDraw {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   readonly target: ComputeTarget;
+  /** The stage's `local_size_x`, `_y` and `_z`. */
+  readonly groupSize: readonly [number, number, number];
   /** The template's uniforms by `instance.member`, `params.size`, and a scatter's by `compute_` names. */
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
   /** The template's textures by name: `source_octmap`, `compute_shared_samples`. */
@@ -57,13 +60,14 @@ export interface ComputeDraw {
 
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
 export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
-  if (pass.target.kind === 'scatter' || pass.target.kind === 'element')
+  if (pass.target.kind === 'scatter' || pass.target.kind === 'element' || pass.target.kind === 'tile')
     return emitScatterPass(pass, pointTargetOf(pass.target), inputs);
   if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs);
   const resources = programResources();
+  const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
   const stage = emitTemplateStage(
     pass.stage,
-    new Map([...inputs, ...invocationIds(pass.groupSize)]),
+    new Map([...inputs, ...invocationIds(pass.groupSize), ['gl_NumWorkGroups', groups]]),
     { name: COMPUTE_COLOR, type: 'vec4' },
     resources
   );
@@ -71,6 +75,7 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   return {
     mesh: passMesh(stage.result),
     target: pass.target,
+    groupSize: pass.groupSize,
     uniforms: resources.uniforms.byName,
     textures: resources.textures,
     buffers: resources.buffers.byName,
@@ -99,6 +104,7 @@ function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInput
   return {
     mesh: passMesh(stage.result),
     target,
+    groupSize: pass.groupSize,
     uniforms: resources.uniforms.byName,
     textures: resources.textures,
     buffers: resources.buffers.byName,
@@ -123,7 +129,9 @@ interface PointTarget {
   readonly uniforms: ReadonlyMap<string, TemplateUniform>;
 }
 
-function pointTargetOf(target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget): PointTarget {
+function pointTargetOf(
+  target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget | TileTarget
+): PointTarget {
   const vec2 = () => uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>;
   if (target.kind === 'element')
     return {
@@ -131,7 +139,8 @@ function pointTargetOf(target: Extract<ComputeTarget, { kind: 'scatter' }> | Ele
       resources: programResources({ buffersApart: { textures: new Set([target.buffer]) } }),
       uniforms: new Map([[COMPUTE_TEXEL, uniform(0, 'int') as unknown as UniformNode<unknown>]]),
     };
-  const images = target.images.flatMap((_, index) => [
+  const stored = target.kind === 'tile' ? [tileImageName(target.array.name)] : target.images;
+  const images = stored.flatMap((_, index) => [
     [computeOriginName(index), vec2()] as const,
     [computeSizeName(index), vec2()] as const,
   ]);
@@ -154,6 +163,7 @@ function emitScatterPass(
   const inputs = new Map<string, Value>([
     ...given,
     ...invocationIdsOf(dispatchId(dispatch), pass.groupSize),
+    ['gl_NumWorkGroups', groupsOf(dispatch, pass.groupSize)],
     ...[...scatter].map(([name, node]) => [name, node as unknown as Node] as const),
     [COMPUTE_VALUE, value],
   ]);
@@ -168,11 +178,19 @@ function emitScatterPass(
   return {
     mesh,
     target: pass.target,
+    groupSize: pass.groupSize,
     uniforms,
     textures: resources.textures,
     buffers: resources.buffers.byName,
     dispatch: dispatchTo,
   };
+}
+
+/** The dispatch's groups: a dispatch draws whole groups, so its invocations divide by the group size. */
+function groupsOf(dispatch: UniformNode<THREE.Vector3>, [x, y, z]: readonly [number, number, number]): Node {
+  return uvec3(dispatch as unknown as ReturnType<typeof uvec3>).div(
+    uvec3(uint(x), uint(y), uint(z))
+  ) as unknown as Node;
 }
 
 /** The global id of the point's invocation, the dispatch's invocations counted x first, as Godot counts. */

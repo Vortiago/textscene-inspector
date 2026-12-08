@@ -22,6 +22,9 @@ import type { TemplateDeclaration, TemplateStageNode } from '../templateTree.js'
 import { constructed, glslCall, imageOf, isStore, scalar } from './computeCalls.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
 import { mostStores, scatterMain } from './scatterPasses.js';
+import { withBarrierLoopsUnrolled } from './barrierLoops.js';
+import { withLoadedImagesSampled } from './loadedImages.js';
+import { groupTileMains, needsGroupTiles, tileImageName, type TileTarget } from './groupTiles.js';
 import { withConstantTextureIndices } from './textureArrayIndex.js';
 import { type TexelTarget } from './texelNames.js';
 import { hasTexelImages, texelPass } from './texelPasses.js';
@@ -49,7 +52,8 @@ export type ComputeTarget =
   | { readonly kind: 'shared'; readonly array: SharedArray }
   | { readonly kind: 'scatter'; readonly images: readonly string[]; readonly ordinal: number }
   | ElementTarget
-  | TexelTarget;
+  | TexelTarget
+  | TileTarget;
 
 /** A render pass of a compute stage: the fragment at a texel of its target is the invocation storing it. */
 export interface ComputePass {
@@ -64,8 +68,10 @@ export interface ComputePass {
  * The render passes of `stage`, a compute stage of a Godot template, in the order they draw.
  * @canonical Lower a compute stage of a Godot template to render passes
  */
-export function computePasses(stage: TemplateStageNode): ComputePass[] {
-  if (stage.stage !== 'compute') throw new Error(`expected a compute stage, got a ${stage.stage} stage`);
+export function computePasses(template: TemplateStageNode): ComputePass[] {
+  if (template.stage !== 'compute')
+    throw new Error(`expected a compute stage, got a ${template.stage} stage`);
+  const stage = withLoadedImagesSampled(template);
   const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
   const groupSize = groupSizeOf(stage);
   const buffer = writtenBuffer(stage);
@@ -74,8 +80,9 @@ export function computePasses(stage: TemplateStageNode): ComputePass[] {
     return [{ target, stage: withMain(stage, main), groupSize }];
   }
   if (hasTexelImages(source)) return [{ ...texelPass(stage, source), groupSize }];
-  const main = lowerFunction(source);
+  const main = lowerFunction(withBarrierLoopsUnrolled(source));
   const arrays = sharedArraysOf(stage);
+  if (needsGroupTiles(main, arrays)) return groupTilePasses(stage, main, arrays, groupSize, source);
   const fills = arrays.map((array): ComputePass => ({
     target: { kind: 'shared', array },
     stage: withMain(stage, fillMain(main, array, arrays, groupSize)),
@@ -86,14 +93,41 @@ export function computePasses(stage: TemplateStageNode): ComputePass[] {
     body: withSharedReads(withoutSharedWrites(withoutBarriers(main.body), arrays), arrays),
   };
   const usedStage = withDeclarations(stage, sharedTextureGlobals(arrays, main.position));
-  const stores = [...everyStatement(used.body)].filter(isStore);
+  return [...fills, ...storingPasses(usedStage, used, groupSize, mostStores(source.body))];
+}
+
+/** The passes of the stage's images: a fragment per texel when each store is the invocation's own. */
+function storingPasses(
+  stage: TemplateStageNode,
+  main: FunctionNode,
+  groupSize: readonly [number, number, number],
+  storeCount: number
+): ComputePass[] {
+  const stores = [...everyStatement(main.body)].filter(isStore);
   if (stores.length === 0) throw new Error('expected an imageStore in the compute stage, found none');
   const images = [...new Set(stores.map(imageOf))];
-  const isDirect = stores.every((store) => isInvocationTexel(store.operands[1]!, used));
-  const storing = isDirect
-    ? directPasses(usedStage, used, images, groupSize)
-    : scatterPasses(usedStage, used, images, groupSize, mostStores(source.body));
-  return [...fills, ...storing];
+  const isDirect = stores.every((store) => isInvocationTexel(store.operands[1]!, main));
+  return isDirect
+    ? directPasses(stage, main, images, groupSize)
+    : scatterPasses(stage, main, images, groupSize, storeCount);
+}
+
+/** A pass for each entry an invocation writes in each barrier phase, into its group's tile, then the images. */
+function groupTilePasses(
+  stage: TemplateStageNode,
+  main: FunctionNode,
+  arrays: readonly SharedArray[],
+  groupSize: readonly [number, number, number],
+  source: FunctionNode
+): ComputePass[] {
+  const { fills, storing } = groupTileMains(main, arrays);
+  const tiledStage = withDeclarations(stage, sharedTextureGlobals(arrays, main.position));
+  const fillPasses = fills.map(({ target, main: fill }): ComputePass => ({
+    target,
+    stage: withMain(tiledStage, scatterMain(fill, [tileImageName(target.array.name)], 0)),
+    groupSize,
+  }));
+  return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
 }
 
 /** A pass for each image, each fragment the invocation that stores at its texel. */

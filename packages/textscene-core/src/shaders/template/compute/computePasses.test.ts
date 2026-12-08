@@ -34,6 +34,16 @@ describe('computePasses', () => {
     ]);
   });
 
+  it('reads a loaded image as a texture at the texel', () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(first, ivec2(id), imageLoad(source, ivec2(id)));',
+      'layout(r32f) uniform restrict readonly image2D source;'
+    );
+    const [pass] = computePasses(stage);
+    expect(printTemplateStage(pass!.stage)).toContain('uniform sampler2D source;');
+    expect(mainText(pass!.stage)).toContain('texelFetch(source, ivec2(id), 0)');
+  });
+
   it("leaves a pass's stored value in compute_color and drops the stores into other images", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\nimageStore(first, ivec2(id), vec4(1.0));\nimageStore(second, ivec2(id), vec4(2.0));'
@@ -131,13 +141,66 @@ describe('computePasses', () => {
     expect(stores('#define USE_TEXTURE_ARRAY\n')).toHaveLength(4);
   });
 
-  it('refuses a shared array whose content differs by group', () => {
+  it('tiles a shared array whose content differs by group: a pass per entry an invocation writes', () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
       'shared vec4 cache[64];'
     );
-    expect(() => computePasses(stage)).toThrow(
-      'expected the shared array cache to fill the same in every group'
+    expect(computePasses(stage).map((pass) => pass.target)).toEqual([
+      { kind: 'tile', array: { name: 'cache', elementType: 'vec4', length: 64 }, phase: 0, ordinal: 0 },
+      { kind: 'image', name: 'first' },
+    ]);
+  });
+
+  it("reads a tiled shared array at its entry in the invocation's group tile", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[3]);',
+      'shared vec4 cache[64];'
     );
+    const text = mainText(computePasses(stage)[1]!.stage);
+    expect(text).toMatch(/texelFetch\(compute_shared_cache, ivec2\(/);
+    expect(text).toContain('gl_WorkGroupID');
+    expect(text).not.toMatch(/cache\[/);
+  });
+
+  it("keeps an invocation's own write for a read of the same entry before the barrier", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\nuint i = gl_LocalInvocationIndex;\ncache[i] = vec4(float(id.x));\ncache[i] /= 2.0;\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
+      'shared vec4 cache[64];'
+    );
+    const [fill] = computePasses(stage);
+    expect(fill!.target).toMatchObject({ kind: 'tile', phase: 0, ordinal: 0 });
+    expect(mainText(fill!.stage)).not.toMatch(/texelFetch\(compute_shared_cache/);
+  });
+
+  it("tiles Godot's glow blur: its two caches, each in its own barrier phase, then its image", () => {
+    const passes = computePasses(
+      ownTemplateStage('effects/copy.glsl', 'compute', '\n#define MODE_GAUSSIAN_BLUR\n#define MODE_GLOW\n')
+    );
+    expect(passes.map(({ target }) => [target.kind, 'phase' in target ? target.phase : -1])).toEqual([
+      ['tile', 0],
+      ['tile', 0],
+      ['tile', 0],
+      ['tile', 0],
+      ['tile', 1],
+      ['tile', 1],
+      ['scatter', -1],
+    ]);
+  });
+
+  it("unrolls the barrier loop of Godot's luminance reduction into a phase for each step", () => {
+    const passes = computePasses(
+      ownTemplateStage('effects/luminance_reduce.glsl', 'compute', '\n#define READ_TEXTURE\n')
+    );
+    expect(passes.map(({ target }) => ('phase' in target ? target.phase : target.kind))).toEqual([
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      'scatter',
+    ]);
   });
 });
