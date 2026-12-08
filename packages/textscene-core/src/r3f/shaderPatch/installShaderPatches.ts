@@ -27,6 +27,7 @@ import { installGodotScreenSpaceReflection } from '../screenSpaceReflection/ssrS
 import { installGodotScreenSpaceAmbientOcclusion } from '../screenSpaceAmbientOcclusion/ssaoSceneChunk.js';
 import { installGodotRefraction } from '../refraction/godotRefraction.js';
 import { installUnlitVaryings } from './unlitVaryings.js';
+import { installGodotStoredNormal } from '../storedNormal/storedNormalChunk.js';
 
 /**
  * Every patch a canvas draws with. Each install installs the patches it reads first. The order only
@@ -35,6 +36,7 @@ import { installUnlitVaryings } from './unlitVaryings.js';
 const SHADER_PATCH_INSTALLS: readonly (() => unknown)[] = [
   // The unshaded parallax injection reads its normal at compile.
   installUnlitVaryings,
+  installGodotStoredNormal,
   installGodotIndirectSpecular,
   installGodotLightSpecular,
   installGodotLightBakeMode,

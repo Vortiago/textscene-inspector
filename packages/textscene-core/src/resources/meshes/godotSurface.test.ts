@@ -153,6 +153,17 @@ describe('godotSurfacesGeometry', () => {
     expect(Array.from(tangent.array)).toEqual([1, 0, 0, 1, 0, 0, -1, 1, 0, 1, 0, -1]);
   });
 
+  it('draws the normals and tangents a surface reads from its stored lanes, not its arrays', () => {
+    const normals = new Float32Array(9).fill(1);
+    const tangents = new Float32Array(12).fill(1);
+    const drawnFrame = { normals: new Float32Array(9).fill(2), tangents: new Float32Array(12).fill(2) };
+
+    const geometry = godotSurfacesGeometry([triangle({ normals, tangents, drawnFrame })]);
+
+    expect(Array.from(geometry.getAttribute('normal').array)).toEqual(Array(9).fill(2));
+    expect(Array.from(geometry.getAttribute('tangent').array)).toEqual(Array(12).fill(2));
+  });
+
   it('leaves the tangents to three when a surface has none (edge case)', () => {
     const tangents = new Float32Array(12).fill(1);
 
