@@ -29,11 +29,7 @@ export function useGlowMap(
   return useTexture2D(isSampled ? glowMap : null, 'plain').texture;
 }
 
-/**
- * The texture `adjustment_color_correction` names, which only the adjustments read
- * (`renderer_scene_render_rd.cpp:751`). A Texture3D is a volume, and a Texture2D, or a file a sidecar
- * imports as 2D, looks each channel up apart. Null while it loads.
- */
+/** The `adjustment_color_correction` texture (`renderer_scene_render_rd.cpp:751`), null while it loads. */
 export function useColorCorrection(
   settings: EnvironmentSettings | null,
   reference: ScopedReference | null

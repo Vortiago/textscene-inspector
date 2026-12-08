@@ -1,3 +1,10 @@
+/**
+ * Portions ported from Godot Engine (MIT).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 import * as THREE from 'three';
 import {
   DofBlurQuality,
@@ -55,12 +62,7 @@ function dofTarget(width: number, height: number): THREE.WebGLRenderTarget {
   });
 }
 
-/**
- * Godot's Forward+ depth of field of one view, `BokehDOF::bokeh_dof_compute` (`bokeh_dof.cpp:52-257`).
- * Godot blurs its scene buffer in place: here each pass that loads and stores the frame writes the next
- * of two full-size targets instead, as WebGL reads no texture a draw writes. Owns its targets, sized for
- * the last frame.
- */
+/** One view's DoF (`bokeh_dof.cpp:52-257`); two targets alternate: WebGL reads no written one. */
 export class BokehDof {
   private readonly targets = new Map<string, THREE.WebGLRenderTarget>();
 

@@ -44,7 +44,8 @@ A flat ambient light and the clear colour of a world with no Environment do not 
 
 With `auto_exposure_enabled`, the tone-map pass and the glow's bright pass divide the exposure by the luminance of the frame over `auto_exposure_scale`. The luminance is the average of the largest channel over the top left region of the frame, held between the range of the attributes. The goldens pin it as well.
 
+The luminance steps from the last frame's towards this frame's at `auto_exposure_speed`, as Godot's does. A WorldEnvironment's `camera_attributes` also carries the depth of field, which the Camera3D sheet describes.
+
 ## Known limitations
 
-- **Not drawn** Depth of field and physical light units have no effect.
-- **Approximated** A frame draws at its settled luminance, where Godot adapts at `auto_exposure_speed`.
+- **Not drawn** Physical light units have no effect.

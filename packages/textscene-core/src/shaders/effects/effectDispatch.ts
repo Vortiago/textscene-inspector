@@ -6,7 +6,7 @@ import { emitComputePass, type ComputeDraw } from '../template/compute/emitCompu
 import { TiledDispatch } from '../template/compute/tiledDispatch.js';
 import { ownTemplateStage } from '../template/link.js';
 
-/** A texture a pass of the chain reads: a target of the chain stores Godot's top row first, a drawn frame does not. */
+/** A texture the chain reads: a chain target stores Godot's top row first, a drawn frame does not. */
 export interface ChainSource {
   readonly texture: THREE.Texture;
   readonly isTopFirst: boolean;

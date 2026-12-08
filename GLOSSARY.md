@@ -951,8 +951,8 @@ _Avoid_: "camera environment" for the choice, "view environment".
 One piece of state an Environment writes on its scene, such as the background, the sky, the flat ambient or the fog, which goes on with its Environment and comes off with a restore.
 _Avoid_: "environment layer" for one piece, "environment effect".
 
-**Auto exposure** (`r3f/environment/LuminanceReduction.ts`):
-The exposure divided by the **Frame luminance** over `auto_exposure_scale`, in the tone-map pass and the glow's bright pass. A still frame shows the settled value, so `auto_exposure_speed` has no part.
+**Auto exposure** (`shaders/effects/luminance.ts`):
+The exposure divided by the **Frame luminance** over `auto_exposure_scale`, in the tone-map pass and the glow's bright pass. The luminance steps from the last frame's towards this frame's at `auto_exposure_speed` times the seconds between them.
 _Avoid_: "eye adaptation", "adaptive exposure".
 
 **Frame luminance**:
@@ -1030,6 +1030,14 @@ _Avoid_: "density atlas", "fog rows".
 **Texel pass** (`shaders/template/compute/texelPasses.ts`):
 A compute shader that adds into `r32ui` images, lowered to a fragment pass whose fragment at a texel runs the invocation that owns that texel. The pass draws from a copy of its images (ADR-0103).
 _Avoid_: "compute pass" alone, which also names a point pass.
+
+**Group tile** (`shaders/template/compute/groupTiles.ts`):
+One workgroup of a compute shader that shares memory between its invocations, lowered to a fragment pass over a target of one texel per invocation. Each `barrier()` ends a phase, and each phase is a draw that reads the shared arrays the last one wrote (ADR-0110).
+_Avoid_: "workgroup pass", "tile pass".
+
+**Chain row order** (`ChainSource` in `shaders/effects/effectDispatch.ts`):
+The order of rows in the targets of the post-process chain: Godot's, first row at the top. A frame WebGL drew stores its first row at the bottom, so a chain pass reads it with its rows reversed (ADR-0110).
+_Avoid_: "flipped", which does not say which side is first.
 
 **Lowered template** (`shaders/template/loweredTemplates.ts`):
 A Godot template file with exact spans of its text replaced, for a feature WebGL 2 lacks, such as an atomic count. A change in Godot's text fails the build (ADR-0107).

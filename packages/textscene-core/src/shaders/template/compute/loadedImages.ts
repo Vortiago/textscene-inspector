@@ -7,10 +7,7 @@ import { glslCall, scalar } from './computeCalls.js';
 /** The texture that holds a stored image's content from before the dispatch, which its loads read. */
 export const computeLoadedName = (image: string) => `compute_loaded_${image}`;
 
-/**
- * `stage` with each `readonly` image a sampler of its name, and each `imageLoad` of one a `texelFetch` of
- * level 0, as WebGL 2 has no image units to load from.
- */
+/** Samples each `readonly` image with `texelFetch` at level 0, as WebGL 2 has no image units to load from. */
 export function withReadOnlyImagesSampled(stage: TemplateStageNode): TemplateStageNode {
   const images = stage.declarations.filter((part) => isImage(part) && isReadOnly(part)) as GlobalNode[];
   const samplers = samplersOf(images, (name) => name);
@@ -20,10 +17,7 @@ export function withReadOnlyImagesSampled(stage: TemplateStageNode): TemplateSta
   return withLoadsFetched({ ...stage, declarations }, samplers);
 }
 
-/**
- * `stage` with each `imageLoad` of an image it may also store into a `texelFetch` of the image's content
- * before the dispatch, `compute_loaded_<image>`: WebGL reads no texture that a draw writes.
- */
+/** A stored image loads from `compute_loaded_<image>`, as WebGL reads no texture a draw writes. */
 export function withStoredImageLoadsSampled(stage: TemplateStageNode): TemplateStageNode {
   const images = stage.declarations.filter((part) => isImage(part) && !isReadOnly(part)) as GlobalNode[];
   const samplers = samplersOf(images, computeLoadedName);

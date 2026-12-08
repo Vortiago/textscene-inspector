@@ -13,7 +13,7 @@ import type * as THREE from 'three';
 import { useAutoExposure, useDofBlur } from './worldExposure';
 import type { DofBlur } from '../../godot/rendering/environment/depthOfField';
 
-/** An Environment's `adjustment_color_correction`: a Texture2D looks each channel up apart (`environment.cpp:1074`). */
+/** The `adjustment_color_correction` lookup: a Texture2D looks channels up apart (`environment.cpp:1074`). */
 export interface ColorCorrectionLut {
   readonly texture: THREE.Texture;
   readonly isOneDimensional: boolean;

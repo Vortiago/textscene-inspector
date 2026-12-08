@@ -112,7 +112,7 @@ function storingPasses(
     : scatterPasses(stage, main, images, groupSize, storeCount);
 }
 
-/** A pass for each entry an invocation writes in each barrier phase, into its group's tile, then the images. */
+/** A pass per entry written in each barrier phase, into its group's tile, then the images. */
 function groupTilePasses(
   stage: TemplateStageNode,
   main: FunctionNode,

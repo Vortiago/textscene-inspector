@@ -26,11 +26,7 @@ const TILE_OPTIONS = {
 const NO_TILE = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
 NO_TILE.needsUpdate = true;
 
-/**
- * The draws of one compute stage whose shared arrays take a tile per group, run as Godot runs one dispatch:
- * each barrier phase fills the next version of its arrays, then the stage stores its image.
- * Owns two tile targets per array, sized for the last dispatch. Written only by `run`.
- */
+/** One compute stage's draws with a tile per group, run as Godot's one dispatch. Written only by `run`. */
 export class TiledDispatch {
   private readonly tiles = new Map<string, [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget]>();
 

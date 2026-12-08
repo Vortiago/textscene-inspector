@@ -82,7 +82,7 @@ A ONCE ReflectionProbe over the disabled source. The probe's reflection blends o
 
 <!-- compare: image=unit-material-emissive status=done fixture=unit-material-emissive.tscn -->
 
-The preview environment enables glow, which blooms the emissive sphere. Both engines draw the same tight halo and leave the ground untouched. The bright pass, the seven-level pyramid and all five blend modes are ported from Godot's shaders. Each level blurs with Godot's five-weight gaussian. The composite reads each level with the bicubic filter, or with a bilinear fetch when the project sets `rendering/environment/glow/upscale_mode` to Linear. A frame too small to halve to the seventh level builds fewer levels, as Godot does. The glow runs whenever the environment enables it, so a lit specular highlight blooms as well, as in Godot.
+The preview environment enables glow, which blooms the emissive sphere. Both engines draw the same tight halo and leave the ground untouched. The bright pass, the seven-level pyramid and all five blend modes run Godot's own `copy.glsl` and `tonemap.glsl` through the shader package. Each level blurs with Godot's five-weight gaussian. The composite reads each level with the bicubic filter, or with a bilinear fetch when the project sets `rendering/environment/glow/upscale_mode` to Linear. A frame too small to halve to the seventh level builds fewer levels, as Godot does. The glow runs whenever the environment enables it, so a lit specular highlight blooms as well, as in Godot.
 
 A `glow_map` scales the glow per screen position, as Godot's tonemap pass does. A ViewportTexture `glow_map` samples its live target only under an Environment local to scene. Otherwise it samples the magenta and black placeholder, as in Godot.
 
@@ -91,6 +91,12 @@ A `glow_map` scales the glow per screen position, as Godot's tonemap pass does. 
 <!-- compare: image=unit-environment-adjustments status=done fixture=unit-environment-adjustments.tscn -->
 
 `adjustment_enabled` with brightness 1.3, contrast 1.25 and saturation 0.5 over an unshaded box and a colour background. The whole frame, background included, is brighter, harder and greyer, as in Godot. The adjustments act after the tone curve and the glow under every tone mapper.
+
+## Colour correction
+
+<!-- compare: image=unit-environment-color-correction-3d status=done fixture=unit-environment-color-correction-3d.tscn -->
+
+`adjustment_color_correction` as an imported 16×16×16 Texture3D with a warm grade. Six hues and a grey ramp all shift through the volume, as in Godot. A Texture2D, such as a GradientTexture1D, maps each channel through its curve instead (`unit-environment-color-correction-1d.tscn`). The texture applies only while `adjustment_enabled` is on.
 
 ## Depth fog
 
@@ -234,6 +240,5 @@ The lenient parser never rejects. Every scalar goes through the shared `floatOr`
 
 ## Known limitations
 
-- **Resource gap** `adjustment_color_correction` is not applied, so a colour-correction texture leaves the frame unchanged.
 - **Renderer gap** A refracting surface draws an opaque outline behind it unlike Godot: three's transmission reads its own copy of the opaque pass.
 - **Renderer gap** On a translated spatial shader's surface, the depth fog draws no aerial perspective and no sun scatter, unlike Godot.

@@ -13,7 +13,7 @@ import { everyStatement, statementExpressions, withSubExpressions } from '../../
 import { constantScalar } from '../constantValue.js';
 import { containsBarrier } from './sharedArrays.js';
 
-/** A barrier needs the whole group in step, so a loop that holds one runs the same count in every invocation. */
+/** A barrier needs the whole group in step, so a loop holding one runs the same count in every invocation. */
 const MOST_STEPS = 64;
 
 /** `main` with each top-level loop that holds a barrier written out once a step, its count found here. */

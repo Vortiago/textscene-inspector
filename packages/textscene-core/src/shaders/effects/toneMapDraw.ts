@@ -10,18 +10,15 @@ import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import type { Vec4 } from '../tslTypes.js';
 
-/** A Forward+ tone map variant: its two defines (`tone_mapper.cpp:78-81`), multiview left out, and its alpha. */
+/** A Forward+ tone map variant: its two defines (`tone_mapper.cpp:78-81`) and its alpha. */
 export interface ToneMapVariant {
   /** `glow_use_bicubic_upscale`: `USE_GLOW_FILTER_BICUBIC`. */
   readonly usesBicubicGlow: boolean;
   /** A colour correction from a 1D texture: `USE_1D_LUT`. */
   readonly usesOneDimensionalLut: boolean;
-  /**
-   * Whether the pass writes alpha 1. Godot writes the frame's alpha, which only a transparent window
-   * shows (`renderer_compositor_rd.cpp:138`), and a WebGL canvas with alpha shows it always.
-   */
+  /** Writes alpha 1, as a WebGL canvas always shows alpha (`renderer_compositor_rd.cpp:138`). */
   readonly isOpaque: boolean;
-  /** Whether `source_color` is a target of the chain, which stores Godot's top row first, not the drawn frame. */
+  /** Whether `source_color` is a chain target, which stores Godot's top row first. */
   readonly isFrameTopFirst: boolean;
 }
 
@@ -43,7 +40,7 @@ function triangle(): THREE.BufferGeometry {
   return geometry;
 }
 
-/** The `tonemap.glsl` variant `variant`, with blending, depth and culling off as Godot's pipeline has them. */
+/** The `tonemap.glsl` variant `variant`, with blending, depth and culling off as in Godot's pipeline. */
 export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const defines = definesOf(variant);
   const stage = (name: StageName) => ownTemplateStage('effects/tonemap.glsl', name, defines);

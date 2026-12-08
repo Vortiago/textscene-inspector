@@ -1,3 +1,10 @@
+/**
+ * Portions ported from Godot Engine (MIT).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 /** `RS::DOFBokehShape` (`rendering_server.h:1410-1414`). */
 export const DofBokehShape = {
   BOX: 0,
@@ -13,7 +20,7 @@ export const DofBlurQuality = {
   HIGH: 3,
 } as const;
 
-/** The project's `rendering/camera/depth_of_field/*`, which every view's bokeh takes (`renderer_scene_render_rd.cpp:1711`). */
+/** The project's depth of field bokeh, shared by every view (`renderer_scene_render_rd.cpp:1711`). */
 export interface DofBokeh {
   readonly shape: number;
   readonly quality: number;
@@ -27,10 +34,7 @@ export const DOF_PROJECT_DEFAULTS: DofBokeh = {
   usesJitter: false,
 };
 
-/**
- * What `camera_attributes_set_dof_blur` hands the renderer. A negative transition asks for the
- * physically based blur (`bokeh_dof.cpp:73-82`).
- */
+/** A negative transition asks for the physically based blur (`bokeh_dof.cpp:73-82`). */
 export interface DofBlur {
   readonly farEnabled: boolean;
   readonly farDistance: number;
@@ -52,7 +56,7 @@ export const PRACTICAL_DOF_DEFAULTS: DofBlur = {
   amount: 0.1,
 };
 
-/** `CameraAttributesPhysical`'s lens: focal length and focus distance, the f-stop, and the frustum's planes. */
+/** `CameraAttributesPhysical`'s focal length, focus distance, f-stop and frustum planes. */
 export interface PhysicalLens {
   readonly focalLength: number;
   readonly focusDistance: number;
@@ -61,7 +65,7 @@ export interface PhysicalLens {
   readonly far: number;
 }
 
-/** A 36 by 24 mm sensor's circle of confusion limit, its diagonal over 1500 (`camera_attributes.cpp:384-385`). */
+/** A 36 by 24 mm sensor's confusion limit: its diagonal over 1500 (`camera_attributes.cpp:384-385`). */
 const CIRCLE_OF_CONFUSION = Math.hypot(36, 24) / 1500;
 
 /** The blur `CameraAttributesPhysical::_update_frustum` sets for `lens` (`camera_attributes.cpp:382-418`). */

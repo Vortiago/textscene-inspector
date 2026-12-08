@@ -1,8 +1,3 @@
-/**
- * Godot's glow blur on the CPU, `copy.glsl`'s `MODE_GAUSSIAN_BLUR` with `MODE_GLOW` read line by line
- * (`copy.glsl:96-204`), as the gate's answer for what the lowered passes must store.
- */
-
 const KERNEL = [0.2024, 0.179, 0.124, 0.0672, 0.0285];
 const LUMA = [0.299, 0.587, 0.114];
 

@@ -1,4 +1,3 @@
-/** What the post-process gate requires of the lowered passes: Godot's arithmetic within float rounding. */
 import { glowLevel } from './glowReference.mjs';
 import { reduceLuminance } from './luminanceReference.mjs';
 

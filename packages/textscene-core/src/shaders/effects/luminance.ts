@@ -1,3 +1,10 @@
+/**
+ * Portions ported from Godot Engine (MIT).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 import * as THREE from 'three';
 import { effectDispatch, type ChainSource } from './effectDispatch.js';
 
@@ -11,7 +18,7 @@ const REDUCE_DEFINES = {
 const reduceFor = (defines: string, reversed: readonly string[] = []) =>
   effectDispatch('effects/luminance_reduce.glsl', defines, reversed);
 
-/** The last level averages the first rows alone (`luminance.cpp:91`), so the frame reads in Godot's row order. */
+/** The last level averages the first rows alone (`luminance.cpp:91`), so the frame reads top row first. */
 const REDUCES = {
   read: reduceFor(REDUCE_DEFINES.read, ['source_texture']),
   readTopFirst: reduceFor(REDUCE_DEFINES.read),
@@ -34,10 +41,7 @@ function luminanceTarget(width: number, height: number): THREE.WebGLRenderTarget
   return target;
 }
 
-/**
- * The reduction chain of one view and its one-texel luminance, kept from frame to frame:
- * `Luminance::LuminanceBuffers` (`luminance.cpp:62-95`). Written only by `reduceLuminance`.
- */
+/** One view's reduction chain and luminance (`luminance.cpp:62-95`). Written only by `reduceLuminance`. */
 export class LuminanceBuffers {
   readonly reduce: THREE.WebGLRenderTarget[] = [];
   /** The luminance the last reduction left, which the tone map and the glow read. */

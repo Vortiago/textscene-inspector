@@ -64,6 +64,20 @@ export const LIGHTING_SCENES = [
   // The Environment's brightness, contrast and saturation over an unshaded box. The header states
   // why no other golden shows them.
   { name: 'environment-adjustments', file: 'unit-environment-adjustments.tscn' },
+  // The one variable: a GradientTexture1D correction, a curve per channel.
+  {
+    name: 'environment-color-correction-1d',
+    file: 'unit-environment-color-correction-1d.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: an imported Texture3D correction, read as a volume at the colour.
+  {
+    name: 'environment-color-correction-3d',
+    file: 'unit-environment-color-correction-3d.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: the project's screen_space_aa at FXAA, from a Fixture project's project.godot.
+  { name: 'fxaa', file: 'fxaa/unit-fxaa.tscn', camera: 'Root/Camera3D' },
   // An area light's scatter in volumetric fog, from Godot 4.7.2. The header states why no other
   // golden shows it.
   { name: 'area-light-fog', file: 'unit-area-light-fog.tscn' },
@@ -231,6 +245,26 @@ export const LIGHTING_SCENES = [
   },
   // Auto exposure under glow: the bright pass judges the exposed values.
   { name: 'glow-auto-exposure', file: 'unit-glow-auto-exposure.tscn', camera: 'Root/Camera3D' },
+  // The one variable: CameraAttributesPractical's far blur, through the default hexagon bokeh at Low.
+  { name: 'camera-attributes-dof-far', file: 'unit-camera-attributes-dof-far.tscn', camera: 'Root/Camera3D' },
+  // The one variable: the near blur, which Godot carries as a negative blur size.
+  { name: 'camera-attributes-dof-near', file: 'unit-camera-attributes-dof-near.tscn', camera: 'Root/Camera3D' },
+  // The one variable: CameraAttributesPhysical's blur, both ranges derived from the lens.
+  {
+    name: 'camera-attributes-dof-physical',
+    file: 'unit-camera-attributes-dof-physical.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: an orthogonal camera, whose depth Godot reads as linear.
+  {
+    name: 'camera-attributes-dof-orthogonal',
+    file: 'unit-camera-attributes-dof-orthogonal.tscn',
+    camera: 'Root/Camera3D',
+  },
+  // The one variable: the project's box bokeh at Medium, from a Fixture project's project.godot.
+  { name: 'dof-box', file: 'dof-box/unit-dof-box.tscn', camera: 'Root/Camera3D' },
+  // The one variable: the project's circle bokeh at High, from a Fixture project's project.godot.
+  { name: 'dof-circle', file: 'dof-circle/unit-dof-circle.tscn', camera: 'Root/Camera3D' },
   // A LightmapGI bake lights a box and the ground: a Static sun's light, its shadow and a red
   // bounce, all read from the atlas through UV2. The headers state why no other golden shows it.
   { name: 'lightmap-gi-baked', file: 'unit-lightmap-gi-baked.tscn' },

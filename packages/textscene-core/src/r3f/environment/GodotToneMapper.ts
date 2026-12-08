@@ -32,9 +32,9 @@ export interface ToneMapperOptions {
   autoExposure: AutoExposure | null;
   /** Godot `tonemap_exposure`. */
   exposure: number;
-  /** Null when the frame blurs nothing, and under a transparent background (`renderer_scene_render_rd.cpp:493`). */
+  /** Null when nothing blurs or the background is transparent (`renderer_scene_render_rd.cpp:493`). */
   dof: { blur: DofBlur; bokeh: DofBokeh } | null;
-  /** The viewport's `use_debanding`: every target here stores 8-bit values (`renderer_scene_render_rd.cpp:784-797`). */
+  /** `use_debanding`: every target here stores 8-bit values (`renderer_scene_render_rd.cpp:784-797`). */
   usesDebanding: boolean;
   /** The viewport's `screen_space_aa` at FXAA (`renderer_scene_render_rd.cpp:718`). */
   usesFxaa: boolean;
@@ -76,10 +76,7 @@ export function postProcessSettingsOf(
   };
 }
 
-/**
- * A viewport's post process for one set of options: Godot's Forward+ chain through the translated
- * templates. Written only by `render`, `setGlowMap` and `clearGlowMap`.
- */
+/** A viewport's post process for one set of options. Written only by `render` and the glow map setters. */
 export class GodotToneMapper {
   private settings: PostProcessSettings;
   /** When the last frame drew, which paces the auto exposure. */
@@ -103,10 +100,7 @@ export class GodotToneMapper {
     this.settings = postProcessSettingsOf(this.options, null);
   }
 
-  /**
-   * Post-processes `frame` into `target`, the canvas for null. `camera` is the camera the frame drew
-   * through, null for none, and its planes place the depth of field.
-   */
+  /** Post-processes `frame` into `target`, the canvas for null. `camera` places the depth of field. */
   render(
     renderer: THREE.WebGLRenderer,
     frame: THREE.WebGLRenderTarget,

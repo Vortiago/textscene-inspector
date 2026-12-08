@@ -1,7 +1,3 @@
-/**
- * The browser side of the post-process gate: runs Godot's lowered glow and luminance passes on made-up
- * HDR images and reads every texel back, so the gate can compare them with Godot's arithmetic.
- */
 import * as THREE from 'three';
 import { installNodesHandler } from '../../packages/textscene-core/src/shaders/nodesHandler.ts';
 import { drawGlowLevel } from '../../packages/textscene-core/src/shaders/effects/gaussianGlow.ts';
@@ -37,7 +33,7 @@ function textureOf({ width, height, pixels }) {
   return texture;
 }
 
-/** `image` as Godot reads a frame WebGL drew: a data texture stores its bottom row first, and Godot its top. */
+/** `image` as Godot reads a frame WebGL drew: a data texture stores its bottom row first, Godot its top. */
 function topFirst({ width, height, pixels }) {
   const rows = Array.from({ length: height }, (_, y) =>
     Array.from(pixels.slice(y * width * 4, (y + 1) * width * 4))
@@ -82,10 +78,7 @@ function glowSample(source, size, firstPass) {
 
 const ADAPTION = { minLuminance: 0.05, maxLuminance: 0.9, adjust: 0.3 };
 
-/**
- * Two frames of auto exposure: the first sets the luminance outright, the second adapts it towards a
- * darker image. Each frame keeps every level of the chain.
- */
+/** Two auto exposure frames: the first sets the luminance outright, the second adapts it to a darker one. */
 function luminanceSample() {
   const frames = [
     { image: hdrImage(150, 100), isSet: true },

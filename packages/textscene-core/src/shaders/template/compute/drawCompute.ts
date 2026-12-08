@@ -9,8 +9,7 @@ export type PassValues = Readonly<Record<string, unknown>>;
 export type TemplatePass = Pick<ComputeDraw, 'mesh' | 'uniforms' | 'textures'>;
 
 /**
- * Draws `draw` into `layer` and `mip` of `target`, the canvas for null, its inputs set by name from
- * `values`, without a clear.
+ * Draws `draw` into `layer` and `mip` of `target` (the canvas for null), inputs set by name from `values`.
  *
  * @canonical Draw a lowered compute pass of a Godot template
  */
@@ -69,7 +68,7 @@ export function drawPassMesh(
   );
 }
 
-/** Runs `draw` with the viewport of `target` at `mip`'s size: three keeps the target's full one for any level. */
+/** Runs `draw` with `target`'s viewport at `mip`'s size: three keeps the target's full one for any level. */
 function withMipViewport(target: THREE.WebGLRenderTarget | null, mip: number, draw: () => void): void {
   if (!target || mip === 0) return draw();
   const full = target.viewport.clone();

@@ -50,10 +50,7 @@ export function tileSize({ length }: SharedArray): { readonly width: number; rea
   return { width, height: Math.ceil(length / width) };
 }
 
-/**
- * Whether the shared arrays of `main`, a lowered stage, need a tile per group: an entry differs by
- * group, or the stage has more than one barrier phase, so one fill cannot hold the array.
- */
+/** Whether the shared arrays need a tile per group: an entry differs by group, or phases exceed one. */
 export function needsGroupTiles(main: FunctionNode, arrays: readonly SharedArray[]): boolean {
   if (arrays.length === 0) return false;
   const barriers = [...everyStatement(main.body)].filter(
@@ -107,7 +104,7 @@ export interface GroupTileMains {
   readonly storing: FunctionNode;
 }
 
-/** `main`, lowered, as a fill main for each entry an invocation writes in each phase, and the storing main. */
+/** `main`, lowered, as a fill main per entry written in each phase, and the storing main. */
 export function groupTileMains(main: FunctionNode, arrays: readonly SharedArray[]): GroupTileMains {
   const phases = phasesOf(main.body);
   const fills: { target: TileTarget; main: FunctionNode }[] = [];
@@ -135,7 +132,7 @@ export function groupTileMains(main: FunctionNode, arrays: readonly SharedArray[
   return { fills, storing: { ...main, body: storing } };
 }
 
-/** An entry an invocation writes in a phase: the locals that keep its last value, place and whether it ran. */
+/** An entry an invocation writes in a phase: locals keeping its last value, place and whether it ran. */
 interface WrittenEntry {
   readonly array: SharedArray;
   readonly value: Expression & { kind: 'variable' };
@@ -205,7 +202,7 @@ function entryOf(
   return entry;
 }
 
-/** The same array and the same index text name the same entry, as an invocation's own write can be read back. */
+/** The same array and index text name the same entry, as an invocation's own write can be read back. */
 const keyOf = (array: SharedArray, index: Expression) =>
   `${array.name}[${JSON.stringify(index, (key, value) => (key === 'position' || key === 'row' ? undefined : value))}]`;
 
@@ -296,10 +293,7 @@ function asTexel(value: Expression): Expression {
   return constructed('vec4', [value, ...zeros], value.position);
 }
 
-/**
- * `statements`, from phases before `later`, without each statement that reads or writes a shared array:
- * those ran in an earlier pass. A local such a statement writes must not reach `later`.
- */
+/** Drops each shared array statement, as an earlier pass ran it. Its locals must not reach `later`. */
 function withoutSharedStatements(
   statements: readonly Statement[],
   arrays: readonly SharedArray[],

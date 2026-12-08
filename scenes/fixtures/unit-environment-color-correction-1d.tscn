@@ -1,0 +1,128 @@
+; One variable: Environment.adjustment_color_correction as a GradientTexture1D. Godot reads a Texture2D
+; as a curve per channel, so each colour's red, green and blue map through the gradient on their own.
+; Unshaded boxes of six hues over a grey ramp show the curve at many values. The adjustment unit tests
+; check the 1D choice. No other golden sets a correction texture.
+[gd_scene format=3]
+
+[sub_resource type="Gradient" id="Gradient_1"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0.05, 0, 0.1, 1, 0.6, 0.45, 0.3, 1, 1, 0.95, 0.8, 1)
+
+[sub_resource type="GradientTexture1D" id="Curve_1"]
+gradient = SubResource("Gradient_1")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 1
+background_color = Color(0.35, 0.4, 0.5, 1)
+tonemap_mode = 0
+adjustment_enabled = true
+adjustment_color_correction = SubResource("Curve_1")
+
+[sub_resource type="BoxMesh" id="Box_1"]
+
+[sub_resource type="StandardMaterial3D" id="Mat_0"]
+shading_mode = 0
+albedo_color = Color(1, 0.2, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_1"]
+shading_mode = 0
+albedo_color = Color(1, 0.7, 0.2, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_2"]
+shading_mode = 0
+albedo_color = Color(0.3, 0.9, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_3"]
+shading_mode = 0
+albedo_color = Color(0.2, 0.7, 0.9, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_4"]
+shading_mode = 0
+albedo_color = Color(0.3, 0.3, 1, 1)
+
+[sub_resource type="StandardMaterial3D" id="Mat_5"]
+shading_mode = 0
+albedo_color = Color(0.9, 0.3, 0.8, 1)
+
+[sub_resource type="StandardMaterial3D" id="Grey_0"]
+shading_mode = 0
+albedo_color = Color(0.0, 0.0, 0.0, 1)
+
+[sub_resource type="StandardMaterial3D" id="Grey_1"]
+shading_mode = 0
+albedo_color = Color(0.25, 0.25, 0.25, 1)
+
+[sub_resource type="StandardMaterial3D" id="Grey_2"]
+shading_mode = 0
+albedo_color = Color(0.5, 0.5, 0.5, 1)
+
+[sub_resource type="StandardMaterial3D" id="Grey_3"]
+shading_mode = 0
+albedo_color = Color(0.75, 0.75, 0.75, 1)
+
+[sub_resource type="StandardMaterial3D" id="Grey_4"]
+shading_mode = 0
+albedo_color = Color(1.0, 1.0, 1.0, 1)
+
+[node name="Root" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Colour0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.75, 0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_0")
+
+[node name="Colour1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.25, 0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_1")
+
+[node name="Colour2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.75, 0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_2")
+
+[node name="Colour3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.75, 0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_3")
+
+[node name="Colour4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.25, 0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_4")
+
+[node name="Colour5" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.75, 0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Mat_5")
+
+[node name="Grey0" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.0, -0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Grey_0")
+
+[node name="Grey1" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.5, -0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Grey_1")
+
+[node name="Grey2" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, -0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Grey_2")
+
+[node name="Grey3" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.5, -0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Grey_3")
+
+[node name="Grey4" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.0, -0.8, 0)
+mesh = SubResource("Box_1")
+surface_material_override/0 = SubResource("Grey_4")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 7)

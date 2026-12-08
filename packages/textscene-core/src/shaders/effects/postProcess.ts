@@ -1,3 +1,10 @@
+/**
+ * Portions ported from Godot Engine (MIT).
+ * Copyright (c) 2014-present Godot Engine contributors.
+ * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
+ * See THIRD-PARTY-NOTICES.md.
+ */
+
 import * as THREE from 'three';
 import { withMipLevels } from '../pipeline/mipLevels.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
@@ -10,7 +17,7 @@ import { LuminanceBuffers, reduceLuminance } from './luminance.js';
 import { toneMapDraw, type ToneMapDraw, type ToneMapVariant } from './toneMapDraw.js';
 import { toneMapParams, type ToneMapSettings } from './toneMapParams.js';
 
-/** The environment's glow, as `render_buffers_post_process` reads it (`renderer_scene_render_rd.cpp:575-613`). */
+/** The environment's glow (`renderer_scene_render_rd.cpp:575-613`). */
 export interface PostProcessGlow {
   /** The seven level weights, finest first. */
   readonly levels: readonly number[];
@@ -76,7 +83,7 @@ export interface PostProcessSettings {
 /** The frame the world drew, which stores its bottom row first. */
 export type Frame = Pick<THREE.WebGLRenderTarget, 'texture' | 'width' | 'height'>;
 
-/** The image the passes after the depth of field read: the drawn frame, or the depth of field's own target. */
+/** The image the passes after the depth of field read: the drawn frame, or the depth of field's target. */
 type ChainFrame = Frame & ChainSource;
 
 /** A glow level is skipped at or below this weight (`renderer_scene_render_rd.cpp:587`). */
@@ -95,16 +102,12 @@ function glowTarget(width: number, height: number, levels: number): THREE.WebGLR
   return withMipLevels(target, levels);
 }
 
-/** `Image::get_image_required_mipmaps` less one: the blur texture is half the frame (`render_scene_buffers_rd.cpp:519-532`). */
+/** Required mipmaps less one: the blur texture is half the frame (`render_scene_buffers_rd.cpp:519-532`). */
 function glowMipCount(width: number, height: number): number {
   return Math.max(1, Math.floor(Math.log2(Math.max(width, height))) - 1);
 }
 
-/**
- * Godot's Forward+ post process of one view after its world draws, `render_buffers_post_process`
- * (`renderer_scene_render_rd.cpp:549-805`): auto exposure, glow, then the tone map into the target.
- * Owns the view's luminance chain and blur texture, sized for the last frame. Written only by `render`.
- */
+/** One view's post process (`renderer_scene_render_rd.cpp:549-805`). Written only by `render`. */
 export class PostProcess {
   private luminance: LuminanceBuffers | null = null;
   private glow: THREE.WebGLRenderTarget | null = null;
@@ -115,10 +118,7 @@ export class PostProcess {
   private readonly toneMaps = new Map<string, ToneMapDraw>();
   private readonly dof = new BokehDof();
 
-  /**
-   * Draws `frame` into `target`, the canvas for null. `timeStep` is the seconds since the last frame,
-   * which paces the auto exposure.
-   */
+  /** Draws `frame` into `target`, the canvas for null. `timeStep` is the seconds since the last frame. */
   render(
     gl: THREE.WebGLRenderer,
     frame: Frame,
@@ -320,7 +320,7 @@ export class PostProcess {
   }
 }
 
-/** Whether `target` keeps sRGB values, as Godot's 8-bit target does when it is not HDR (`renderer_scene_render_rd.cpp:748`). */
+/** Whether `target` keeps sRGB, as Godot's non-HDR target does (`renderer_scene_render_rd.cpp:748`). */
 function storesSrgb(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null): boolean {
   const colorSpace = target ? target.texture.colorSpace : gl.outputColorSpace;
   return colorSpace === THREE.SRGBColorSpace;

@@ -40,10 +40,7 @@ export interface ToneMapperInputs {
 /** Imported by the first viewport that draws, which keeps three's TSL off the first paint. */
 const loadPostProcess = memoisedImport(() => import('../../shaders/effects/postProcess.js'));
 
-/**
- * The tone mapper for `inputs`, rebuilt when one changes, or null while its passes load. The hook owns
- * it and disposes it.
- */
+/** The tone mapper for `inputs`, rebuilt on change, null while its passes load. The hook disposes it. */
 export function useGodotToneMapper(inputs: ToneMapperInputs): GodotToneMapper | null {
   const {
     glow,

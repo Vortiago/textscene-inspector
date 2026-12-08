@@ -337,7 +337,7 @@ export function projectUsesLightmapBicubicFilter(settings: ProjectSettings | nul
 
 const DOF_SETTING = 'rendering/camera/depth_of_field/depth_of_field_';
 
-/** The project's bokeh, which every depth of field takes, or Godot's default for an absent or malformed value. */
+/** The project's bokeh for every depth of field, or Godot's default for an absent or malformed value. */
 export function projectDofBokeh(settings: ProjectSettings | null): DofBokeh {
   const defaults = DOF_PROJECT_DEFAULTS;
   return {
@@ -433,10 +433,7 @@ export function projectMsaaModes(settings: ProjectSettings | null): MsaaModes {
   };
 }
 
-/**
- * `rendering/anti_aliasing/quality/screen_space_aa`, which the root viewport takes
- * (`scene_tree.cpp:2091-2092`) and the editor's 3D view too (`node_3d_editor_plugin.cpp:3168-3169`).
- */
+/** `screen_space_aa` for the root viewport (`scene_tree.cpp:2091-2092`). */
 export function projectScreenSpaceAa(settings: ProjectSettings | null): number {
   return (
     parseOptionalInt(settings?.['rendering/anti_aliasing/quality/screen_space_aa']) ?? ScreenSpaceAA.DISABLED

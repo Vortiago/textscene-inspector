@@ -1,8 +1,3 @@
-/**
- * Godot's luminance reduction on the CPU, `luminance_reduce.glsl` read line by line and dispatched as
- * `Luminance::luminance_reduction` does (`luminance.cpp:202-255`), as the gate's answer for the lowered passes.
- */
-
 const BLOCK_SIZE = 8;
 const shrunk = (size) => Math.max(Math.floor(size / BLOCK_SIZE), 1);
 
@@ -26,7 +21,7 @@ function reduceOnce(valueAt, [width, height], [destWidth, destHeight], finish) {
   return dest;
 }
 
-/** The chain's images after one reduction of the RGBA `source`, each with its width, the last one the new luminance. */
+/** One reduction of the RGBA `source`: each image of the chain with its width, the last the new luminance. */
 export function reduceLuminance(
   { width, height, pixels },
   previous,

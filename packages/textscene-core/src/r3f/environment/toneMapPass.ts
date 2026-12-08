@@ -25,10 +25,7 @@ export interface ToneMapPass {
    * render's own clear (r187 `WebGLBackground.js:53`), so a clear before it writes the canvas's sRGB value.
    */
   drawWorld: (scene: THREE.Scene, camera: THREE.Camera) => void;
-  /**
-   * Tonemaps what `worldBuffer` holds into the target, and leaves the renderer as it found it. `camera`
-   * is the camera the world drew through, null for none.
-   */
+  /** Tonemaps `worldBuffer` into the target and restores the renderer. `camera` is the world's, or null. */
   toneMap: (camera: THREE.Camera | null) => void;
 }
 

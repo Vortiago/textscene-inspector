@@ -19,11 +19,7 @@ export interface CameraAttributes {
   dofBlur: DofBlur;
 }
 
-/**
- * What an enabled auto exposure hands the renderer (`camera_attributes.cpp:247-255`, `:444-452`).
- * The frame's luminance moves towards its average at `speed`, held between the bounds, and the
- * tonemap divides the exposure by it over `scale`.
- */
+/** What an enabled auto exposure hands the renderer (`camera_attributes.cpp:247-255`, `:444-452`). */
 export interface AutoExposure {
   /** `auto_exposure_scale`: the luminance that draws as the frame's own colours. */
   scale: number;

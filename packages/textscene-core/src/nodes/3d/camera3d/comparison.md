@@ -94,8 +94,14 @@ A SubViewport that shares a world draws with the exposure and the Environment of
 
 The radiance of a sky that two such viewports draw is baked once, at the exposure of the first. The Sky sheet gives the rule.
 
+## Depth of field
+
+<!-- compare: image=unit-camera-attributes-dof-far status=done fixture=unit-camera-attributes-dof-far.tscn -->
+
+`dof_blur_far_enabled` at distance 8 and transition 6 over boxes at four depths. The boxes past the distance blur, and the emissive sparks spread to hexagons, as in Godot. Godot's `bokeh_dof.glsl` runs through the shader package for every shape and quality, near and far blur, a physical camera's lens and an orthogonal camera. The project's `depth_of_field_bokeh_shape` and `depth_of_field_bokeh_quality` choose the passes. A viewport with a transparent background draws no blur, as in Godot.
+
 ## Known limitations
 
-- **Not drawn** The previewer does not render depth of field.
+- **Approximated** `depth_of_field_bokeh_use_jitter` draws a random sample offset on both sides, so no two frames match and no golden pins it.
 - **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.
