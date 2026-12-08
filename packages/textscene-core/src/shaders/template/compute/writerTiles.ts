@@ -92,7 +92,9 @@ function bitSumOf(values: readonly number[]): BitSum | undefined {
 function firstWrites(statements: readonly Statement[], array: SharedArray): Set<Statement> | undefined {
   const keys = new Set<string>();
   const firsts = new Set<Statement>();
-  const changed = writtenNames(block(statements, statements[0]!.position));
+  // A name set before the first write holds while the writes name their entries.
+  const fromFirst = statements.slice(statements.findIndex((statement) => writeOf(statement, array)));
+  const changed = writtenNames(block(fromFirst, fromFirst[0]!.position));
   for (const statement of statements) {
     const write = writeOf(statement, array);
     const key = write && expressionKey(write.index);

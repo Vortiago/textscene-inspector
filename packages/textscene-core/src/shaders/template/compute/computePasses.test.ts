@@ -294,6 +294,17 @@ describe('computePasses', () => {
     expect(fill).not.toContain('discard');
   });
 
+  it('fills a tile in one pass where each index reads a local the phase sets before its writes', () => {
+    const stage = stageOf(
+      'ivec2 local = ivec2(gl_LocalInvocationID.xy);\ncache[local.x * 2][local.y] = vec4(float(gl_GlobalInvocationID.x));\ncache[local.x * 2 + 1][local.y] = vec4(1.0);\nbarrier();\nimageStore(first, ivec2(gl_GlobalInvocationID.xy), cache[0][0]);',
+      'shared vec4 cache[16][8];'
+    );
+    expect(computePasses(stage).map(({ target }) => target)).toMatchObject([
+      { kind: 'tile', fill: 'writer', layers: 2 },
+      { kind: 'image', name: 'first' },
+    ]);
+  });
+
   it("reads an entry's writer from its index's bits, where each part of its place is a sum over them", () => {
     const stage = stageOf(
       'uvec2 id = gl_GlobalInvocationID.xy;\ncache[63u - gl_LocalInvocationIndex] = vec4(float(id.x));\nbarrier();\nimageStore(first, ivec2(id), cache[gl_LocalInvocationIndex]);',
@@ -338,6 +349,16 @@ describe('computePasses', () => {
       'shared vec4 cache[64];'
     );
     const fill = computePasses(stage).find(({ target }) => target.kind === 'tile')!;
+    expect(mainText(fill.stage)).not.toContain('vec4(2.0)');
+  });
+
+  it("drops a writer fill's image stores, which the image's own pass draws", () => {
+    const stage = stageOf(
+      'uvec2 id = gl_GlobalInvocationID.xy;\ncache[gl_LocalInvocationIndex] = vec4(float(id.x));\nimageStore(second, ivec2(id), vec4(2.0));\nbarrier();\nimageStore(first, ivec2(id), cache[0]);',
+      'shared vec4 cache[64];'
+    );
+    const fill = computePasses(stage).find(({ target }) => target.kind === 'tile')!;
+    expect(fill.target).toMatchObject({ fill: 'writer' });
     expect(mainText(fill.stage)).not.toContain('vec4(2.0)');
   });
 
