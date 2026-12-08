@@ -9,11 +9,16 @@ import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreen
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
 import type { OcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw';
+import type { ReflectionDraw } from '../screenSpaceReflection/reflectionDraw';
 
 const SSAO = { ...SSAO_ENVIRONMENT_DEFAULTS, lightAffect: 0.25, aoChannelAffect: 0.5 };
 
 const SETTINGS: ScreenSpaceSettings = {
-  reflection: { ssr: { maxSteps: 64, fadeIn: 0.15, fadeOut: 2, depthTolerance: 0.2 }, isHalfSize: true },
+  reflection: {
+    ssr: { maxSteps: 64, fadeIn: 0.15, fadeOut: 2, depthTolerance: 0.2 },
+    isHalfSize: true,
+    draw: {} as ReflectionDraw,
+  },
   occlusion: null,
   drawsDepthPrepass: true,
 };
