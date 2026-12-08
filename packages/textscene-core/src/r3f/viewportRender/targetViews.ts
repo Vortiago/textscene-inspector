@@ -83,8 +83,7 @@ class TargetViews implements PassTargetViews {
   readonly isSampled = (): boolean => this.samplers.count > 0 || this.textures.some(hasHeldCopies);
 
   /**
-   * One save and restore of the renderer for the views and every copy a reader holds, and none for
-   * a pass with nothing to fill.
+   * One save and restore of the renderer covers every view and copy, and an empty pass has none.
    * @perFrame
    */
   fill(): void {

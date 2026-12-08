@@ -108,8 +108,7 @@ function pinnedColorSpace(this: THREE.Texture): THREE.ColorSpace {
 }
 
 /**
- * Discards `@react-three/fiber`'s reassignment. A pin, not a write after the commit, so no effect
- * order can undo it. It covers props the `colorMaps` list does not name too, since that list can grow.
+ * A pin, not a write after the commit: no effect order can undo it, and it covers props `colorMaps` omits.
  */
 function ignoreColorSpaceWrite(): void {}
 

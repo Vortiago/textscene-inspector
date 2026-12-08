@@ -175,7 +175,7 @@ function drawLights(
   draw(lights, scene, camera);
 }
 
-/** Written only by `wear`, and emptied by `restoreDepth`: each caster that wears the depth, and what it wore. */
+/** Written only by `wear`, and emptied by `restoreDepth`. */
 const wornCasters: THREE.Object3D[] = [];
 const wornMaterials: (THREE.Material | undefined)[] = [];
 /** Written only by `wear`: the depth material `wearCaster` puts on a caster. */

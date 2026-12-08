@@ -49,7 +49,7 @@ function readsLights(material: THREE.Material): boolean {
   );
 }
 
-/** What any scene needs. Written only by `gatherNeededSearch`, and read by `defineOnObject` while one scene traverses. */
+/** Written only by `gatherNeededSearch`, and read by `defineOnObject` while one scene traverses. */
 const needed: SoftShadowSearch = { positional: false, directional: false };
 
 /** @perFrame */

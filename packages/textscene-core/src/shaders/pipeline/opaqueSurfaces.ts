@@ -27,7 +27,6 @@ const walk = {
 };
 
 /**
- * Every visible surface of `scene` in `camera`'s layers and frustum that `isDrawn` keeps, in scene order.
  * `isDrawn` takes `arg` as its second argument, so a caller passes a function kept at module level.
  *
  * @canonical The surfaces of a scene that a camera sees

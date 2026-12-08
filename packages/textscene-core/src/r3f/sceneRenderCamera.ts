@@ -121,7 +121,7 @@ interface RenderArgs {
   target: THREE.WebGLRenderTarget | null;
 }
 
-/** Written only by `chainedOnBeforeRender`, one entry a nesting depth: an observer may render another scene. */
+/** Written only by `chainedOnBeforeRender`: an observer may render another scene, so one entry a depth. */
 const renderArgs: RenderArgs[] = [];
 let renderDepth = 0;
 

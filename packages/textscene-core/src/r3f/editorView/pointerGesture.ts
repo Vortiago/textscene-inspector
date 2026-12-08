@@ -53,8 +53,7 @@ function collectTouchPoint(point: TouchPoint): void {
 }
 
 /**
- * The fingers' points, in the order they landed. The array is scratch, so a caller reads it before
- * it calls again.
+ * The array is scratch, so a caller reads it before it calls again.
  * @perFrame
  */
 export function activeTouchPoints(touchPoints: ReadonlyMap<number, TouchPoint>): readonly TouchPoint[] {

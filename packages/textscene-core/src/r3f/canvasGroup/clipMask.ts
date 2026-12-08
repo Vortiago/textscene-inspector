@@ -58,10 +58,7 @@ interface MaskState {
   readonly watchers: Set<(isMasking: boolean) => void>;
   /** The materials the owner compiled. */
   readonly materials: Set<THREE.Material>;
-  /**
-   * The blend each material held when the mask took over: a prop change lands only between masked
-   * draws, so it is current. An entry stays for the material's life, and is rewritten by each take.
-   */
+  /** A prop change lands only between masked draws, so the held blend is current, each take rewrites it. */
   readonly ownBlends: Map<THREE.Material, Partial<THREE.Material>>;
 }
 

@@ -40,10 +40,7 @@ function sizeLike(buffer: THREE.WebGLRenderTarget, frame: CanvasFrameTarget): vo
     buffer.setSize(frame.width, frame.height);
 }
 
-/**
- * Fills the buffers of one scene's groups. `begin` writes what a frame draws through. The callbacks
- * the renderer helpers take are fields, built once, and read the fields the fill methods write.
- */
+/** The renderer helper callbacks are fields built once, and read the fields the fill methods write. */
 export class GroupBuffers {
   private gl!: THREE.WebGLRenderer;
   private keyed!: KeyedScene;
@@ -78,8 +75,7 @@ export class GroupBuffers {
   }
 
   /**
-   * Draws the keys the group's window collects into its buffer, if it reads one. It clears the buffer
-   * to transparent black itself: a frame drawn over a kept target turns the render's colour clear off.
+   * It clears the buffer itself: a frame drawn over a kept target turns the render's colour clear off.
    * @perFrame
    */
   fillBuffer({ window, buffer }: CompositeEntry): void {
@@ -95,8 +91,7 @@ export class GroupBuffers {
   }
 
   /**
-   * Starts the clipping group's buffer as the canvas drawn so far, and draws the group's items over
-   * it. The owner draws there too in CLIP_AND_DRAW (`renderer_canvas_render_rd.cpp:822-828`), unmasked.
+   * The owner draws there too in CLIP_AND_DRAW, unmasked (`renderer_canvas_render_rd.cpp:822-828`).
    * @perFrame
    */
   fillClipBuffer({ window, buffer, clip }: ClippingEntry, region: TexelRegion): void {
@@ -108,8 +103,7 @@ export class GroupBuffers {
     this.window = window;
     this.clip = clip;
     drawOffscreen(this.gl, this.copyFrame);
-    // The owner draws before every child, behind-parent children included
-    // (`renderer_canvas_render_rd.cpp:822-828` queues it ahead of the group's items).
+    // The owner draws before every child, behind-parent ones too (`renderer_canvas_render_rd.cpp:822-828`).
     this.rootAt = windowRootOf(this.keyed, window);
     renderToOffscreenTarget(this.gl, {
       target: buffer,

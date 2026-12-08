@@ -107,8 +107,7 @@ function splitByKind(lights: readonly PositionalLight[]): void {
 }
 
 /**
- * Pops, not `length =`: V8 frees the storage of a length well under it. Not `truncate`: the shader
- * module imports only perObject from the utils (ADR-0072).
+ * Pops, not `length =`: V8 frees the storage of a length well under it. Not `truncate` (ADR-0072).
  * @perFrame
  */
 function popTo(list: PositionalLight[], length: number): void {

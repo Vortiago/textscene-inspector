@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const TAG = /@perFrame\b/;
-/** A function a per-frame one calls only on a cache miss, such as a compile, with the reason after the tag. */
+/** Marks a function that a per-frame one calls only on a cache miss, with the reason after the tag. */
 const COLD_TAG = /@notPerFrame\b[ \t]*(\S?)/;
 /** three calls these on each draw of an object, and react-three-fiber passes them through as props. */
 const DRAW_HOOKS = new Set(['onBeforeRender', 'onAfterRender']);
@@ -103,10 +103,7 @@ export function variablesReadBy(fn, scopeManager) {
   return variables;
 }
 
-/**
- * The module's functions that run each frame: those tagged `@perFrame`, given to a draw hook or a
- * frame callback host, and every module function they call or hand on.
- */
+/** Those tagged `@perFrame` or given to a hook, and every module function they call or hand on. */
 export function perFrameFunctions(sourceCode, hookValues) {
   const { scopeManager } = sourceCode;
   const perFrame = new Set();

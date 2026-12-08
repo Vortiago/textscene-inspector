@@ -93,7 +93,7 @@ export interface DirectionalLightLists {
   shares: ReadonlyMap<THREE.DirectionalLight, DirectionalShadowAtlasRect>;
 }
 
-/** The lists `directionalLightLists` returns, and the scratch it builds them from. Each call rewrites them. */
+/** Each call rewrites the lists `directionalLightLists` returns and the scratch it builds them from. */
 const visibleLights: DeclaredDirectionalLight[] = [];
 const shadowedLights: DeclaredDirectionalLight[] = [];
 const sharedLists = {
@@ -103,10 +103,7 @@ const sharedLists = {
 };
 
 /**
- * Godot's lists, from the visible declared lights in pre-order, valid until the next call. Godot also
- * skips a light on a layer the camera does not see (`renderer_scene_cull.cpp:3258`). The previewer
- * maps neither `cull_mask` nor `layers` to three, so the lists ignore layers. Lists per camera would
- * cost two cameras that differ a sun attached and released, and every program switched on each render.
+ * The lists ignore layers, as the previewer maps no `cull_mask` to three (`renderer_scene_cull.cpp:3258`).
  * @perFrame
  */
 export function directionalLightLists(declared: readonly DeclaredDirectionalLight[]): DirectionalLightLists {

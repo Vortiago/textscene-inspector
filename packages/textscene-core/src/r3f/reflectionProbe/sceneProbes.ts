@@ -65,7 +65,7 @@ function collectVisibleProbes(
   truncate(into, REFLECTION_ATLAS_COUNT);
 }
 
-/** How many ALWAYS probes capture a sky: an interior capture draws with no environment (`render_forward_clustered.cpp:1819`). */
+/** An interior capture draws with no environment (`render_forward_clustered.cpp:1819`). */
 function countSkyRealTimeProbes(probes: readonly ReflectionProbeObject[]): number {
   let count = 0;
   for (let index = 0; index < probes.length; index++) {
@@ -210,9 +210,7 @@ export class SceneProbes {
   }
 
   /**
-   * Writes the stale layers a frame captures into `layersToCapture`: every ALWAYS probe, and one other
-   * (`renderer_scene_cull.cpp:3739`). A new instance queues first, so Godot meets probes in reverse tree
-   * order (`renderer_scene_cull.cpp:531`).
+   * Every ALWAYS probe and one other, in reverse tree order (`renderer_scene_cull.cpp:3739`, `:531`).
    * @perFrame
    */
   private staleLayers(probes: readonly ReflectionProbeObject[], frame: ProbeFrame): readonly number[] {

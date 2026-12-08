@@ -28,9 +28,7 @@ export function isEditorHelper(object: THREE.Object3D): boolean {
 }
 
 /**
- * Hides every visible object of `scene` that `shouldHide` picks, given `arg`, and answers the objects
- * it hid. {@link showObjects} shows them again. A subtree that is already hidden stays hidden through
- * the restore.
+ * A subtree that is already hidden stays hidden through the restore.
  *
  * @canonical Hide the scene objects a pass must not draw, and show them again after it
  * @perFrame
@@ -68,9 +66,7 @@ function collectToHide<A>(
 }
 
 /**
- * Hides every editor chrome subtree of `scene`, and answers what it hid for {@link showObjects}. A pass
- * through a camera that is not the editor's draws no chrome, as Godot's gizmos live in the editor
- * viewport alone. A node icon aligned to the editor camera would also draw skewed.
+ * Godot's gizmos live in the editor viewport alone, so other cameras draw no chrome.
  * @perFrame
  */
 export function hideEditorHelpers(scene: THREE.Object3D): THREE.Object3D[] {

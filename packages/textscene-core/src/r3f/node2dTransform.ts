@@ -137,7 +137,7 @@ function transform2DFromThreeMatrixInto(out: MutableTransform2D, matrix: THREE.M
 const scratchMatrix = new THREE.Matrix4();
 
 /**
- * The node's global transform in Godot pixels, written into `out`: its world matrix within the frame of its canvas.
+ * The world matrix within the frame of its canvas, in Godot pixels.
  * @perFrame
  */
 export function canvasTransformInto(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {

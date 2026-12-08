@@ -365,7 +365,7 @@ export function planLightLists(
 export type PassMeshRole = 'lit' | 'unshadowed';
 
 /**
- * Whether a light's mesh of `role` draws over a list holding `entry`: the entry's shadow state picks the quad.
+ * The entry's shadow state picks the quad.
  * @perFrame
  */
 export function drawsInPass(entry: LightListEntry | undefined, role: PassMeshRole): boolean {

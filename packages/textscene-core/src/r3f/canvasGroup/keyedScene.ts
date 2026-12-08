@@ -108,8 +108,7 @@ const walk: Walk = {
 };
 
 /**
- * Walks `scene` into `keyed`, which holds the walk of the last frame until then. The arrays are
- * written past a cursor and cut once, so a frame keeps their backing stores.
+ * The arrays are written past a cursor and cut once, so a frame keeps their backing stores.
  * @perFrame
  */
 export function keyScene(
@@ -168,8 +167,7 @@ function visit(
 }
 
 /**
- * Writes to `into` the world box of each mesh `camera` draws, listed under every group whose window
- * collects its key. A node icon sizes itself to the editor camera, so no bounds include it.
+ * A node icon sizes itself to the editor camera, so no bounds include it.
  * @perFrame
  */
 export function drawnBoxes(

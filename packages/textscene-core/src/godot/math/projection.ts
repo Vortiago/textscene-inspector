@@ -76,7 +76,6 @@ const scratchRows: Matrix[] = [
 ];
 
 /**
- * The four rows of the Gauss-Jordan elimination, each the row of `m` and then the identity's.
  * The rows are scratch: the next call overwrites them.
  * @perFrame
  */

@@ -42,7 +42,7 @@ export function surfaceLightCullMask(light: THREE.Light): number {
   return (declaration.read(light) ?? UNDECLARED).cullMask;
 }
 
-/** A sun that reads its energy at the draw: the render's exposure scales the intensity after the light pass publishes. */
+/** Reads its energy at the draw: the render's exposure scales the intensity after the light pass. */
 class SurfaceSun implements DirectionalLight {
   readonly direction: THREE.Vector3;
   readonly color: THREE.Color;

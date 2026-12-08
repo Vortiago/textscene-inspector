@@ -51,10 +51,7 @@ const sortedWindows = perObject((outermost: readonly CanvasGroupEntry[]) =>
   [...outermost].sort(byWindowStart)
 );
 
-/**
- * Whether the frame draws a key: not one a group collects, nor the slot of a CLIP_ONLY owner that
- * is skipped. The windows of the outermost groups do not overlap, so a search finds the group of a key.
- */
+/** The windows of the outermost groups do not overlap, so a search finds the group of a key. */
 class FrameKeys {
   windows: readonly CanvasGroupEntry[] = [];
   readonly skippedOwners = new Set<CanvasGroupEntry>();
@@ -68,10 +65,7 @@ class FrameKeys {
   };
 }
 
-/**
- * What the pass of one scene keeps between frames, so a frame builds no collection of its own. A
- * frame writes the fields below `begin`, and a draw callback of a renderer helper reads them.
- */
+/** A frame writes the fields below `begin`, and a draw callback of a renderer helper reads them. */
 class GroupPass {
   readonly groups = newSceneGroups();
   readonly buffers = new GroupBuffers();
@@ -237,7 +231,7 @@ function collectSkippedOwners({ nesting, drawing, frameKeys }: GroupPass): void 
 }
 
 /**
- * The index of the first group of `queue`, which is sorted by window start, whose window starts inside `span`.
+ * `queue` is sorted by window start.
  * @perFrame
  */
 function firstGroupStartingIn(queue: readonly QueuedGroup[], span: KeySpan): number {
@@ -252,9 +246,7 @@ function firstGroupStartingIn(queue: readonly QueuedGroup[], span: KeySpan): num
 }
 
 /**
- * Draws the frame's keys `frameKeys` admits, in the order Godot draws them. A clipping group fills
- * its buffer where its window starts in that order, so its copy holds what Godot has drawn by
- * then, and its owner draws once it masks. `clipping` is sorted by window start.
+ * A clipping group fills its buffer where its window starts, so the copy holds what Godot has drawn.
  * @perFrame
  */
 function drawFrame(pass: GroupPass): void {

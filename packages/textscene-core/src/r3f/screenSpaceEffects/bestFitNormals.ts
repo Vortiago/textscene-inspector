@@ -71,7 +71,7 @@ export function showBestFitNormals(renderer: THREE.WebGLRenderer): void {
   showInSlot(renderer, bestFitNormalsSlot, table);
 }
 
-/** The renderer whose table `drawTableOfRenderer` draws. Written only by `showBestFitNormals`, which clears it. */
+/** Written only by `showBestFitNormals`, which clears it. */
 let tableRenderer: THREE.WebGLRenderer | null = null;
 
 function drawTableOfRenderer(table: THREE.WebGLRenderTarget): void {

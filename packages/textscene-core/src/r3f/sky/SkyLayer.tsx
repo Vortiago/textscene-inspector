@@ -404,7 +404,7 @@ function directionalLights(scene: THREE.Scene): SkyLight[] {
 const lightFrom = new THREE.Vector3();
 const lightTo = new THREE.Vector3();
 
-/** Appends `object` and its descendants, in tree order, as `lights` while it holds fewer than `LIGHT_SLOTS`. */
+/** Walks in tree order while `lights` holds fewer than `LIGHT_SLOTS`. */
 function collectDirectionalLights(object: THREE.Object3D, lights: SkyLight[]): void {
   appendDirectionalLight(object, lights);
   for (let index = 0; index < object.children.length; index++) {
@@ -416,8 +416,7 @@ function collectDirectionalLights(object: THREE.Object3D, lights: SkyLight[]): v
 function appendDirectionalLight(object: THREE.Object3D, lights: SkyLight[]): void {
   if (lights.length >= LIGHT_SLOTS) return;
   if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
-  // The walk descends into hidden subtrees, which three skips when lighting.
-  // Godot's sky sees only the render list, so a hidden light draws no disc.
+  // The walk enters hidden subtrees, which three skips when lighting, so a hidden light draws no disc.
   if (!visibleInTree(object)) return;
   const light = object as THREE.DirectionalLight;
   const energy = skyLightEnergy(light);
@@ -431,8 +430,7 @@ function appendDirectionalLight(object: THREE.Object3D, lights: SkyLight[]): voi
   lights.push({
     direction: direction.normalize(),
     color: light.color.clone(),
-    // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI,
-    // unlike the scene shader.
+    // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI, unlike the scene shader.
     energy,
     size: skyLightSize(light),
   });

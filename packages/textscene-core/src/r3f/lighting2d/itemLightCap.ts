@@ -406,7 +406,7 @@ function sameLights(a: readonly number[] | null, b: readonly number[] | null): b
   return sameElements(a, b);
 }
 
-/** Written only by `capItemLights`, and read by `capItem` each item: the call's input and the frame's budget. */
+/** Written only by `capItemLights`, and read by `capItem`: the call's input and the frame's budget. */
 const capping = {
   lights: null as unknown as ItemLightCap['lights'],
   items: null as unknown as ItemLightCap['items'],

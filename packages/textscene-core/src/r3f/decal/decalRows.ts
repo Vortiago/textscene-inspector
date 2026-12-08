@@ -70,7 +70,7 @@ function readRects(decal: DecalSource): void {
 const row = new Float32Array(SCENE_ROW_TEXELS * 4);
 
 /**
- * Packs `decal` and its `rects` into the row. `fade` is the distance fade, which scales the alpha and the emission energy.
+ * `fade` is the distance fade, which scales the alpha and the emission energy.
  * @perFrame
  */
 function decalTexels(decal: DecalSource, fade: number): Float32Array {

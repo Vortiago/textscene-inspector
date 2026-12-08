@@ -55,10 +55,7 @@ export interface InertOwner {
 const NO_OWNERS: readonly InertOwner[] = [];
 const NO_SPANS: readonly KeySpan[] = [];
 
-/**
- * The keys of a span that `accepts` takes, less those an inert owner draws early, and less the first
- * `drawnCount` of `drawn`. A prototype method, not a closure for each step.
- */
+/** A prototype method, not a closure for each step. */
 class KeyStep implements DrawStep {
   readonly from: number;
   readonly to: number;
@@ -98,10 +95,7 @@ export class OwnKeyStep implements DrawStep {
   }
 }
 
-/**
- * A part of `step`, over the keys `[from, to)` of it. Written by `narrow`, and read by the draw it is
- * handed to, before the next `narrow`.
- */
+/** Written by `narrow`, and read by the draw it is handed to, before the next `narrow`. */
 export class StepSlice implements DrawStep {
   from = 0;
   to = 0;
@@ -134,7 +128,7 @@ function isEarly(owners: readonly InertOwner[], key: number): boolean {
   return false;
 }
 
-/** What `drawOrderOf` writes while it orders: the steps, the spans drawn early so far and the owners emitted. */
+/** What `drawOrderOf` writes while it orders. */
 interface DrawOrder {
   readonly accept: (key: number) => boolean;
   readonly owners: readonly InertOwner[];
@@ -167,8 +161,7 @@ export function drawOrderOf(
 }
 
 /**
- * The inert owners that start in `[from, to)` and draw a span early, by window start and then the
- * wider window first.
+ * Sorted by window start, then the wider window first.
  * @perFrame
  */
 function earlyOwnersIn(inert: readonly InertOwner[], from: number, to: number): InertOwner[] {

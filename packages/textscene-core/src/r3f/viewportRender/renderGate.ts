@@ -30,14 +30,13 @@ export interface GateFrame {
   sampledIds: ReadonlySet<string>;
 }
 
-/** What `renderingPassIds` builds a frame from and returns. Written only by it, and valid until its next call. */
+/** Written only by `renderingPassIds`, and valid until its next call. */
 const passesById = new Map<string, GatedPass>();
 const renderingByPassId = new Map<string, boolean>();
 const renderingIds = new Set<string>();
 
 /**
- * The ids that render in `frame`, as a set valid until the next call. A viewport without a pass in
- * `passes` renders, as the root does, so a WHEN_PARENT_VISIBLE pass under it renders too.
+ * A viewport with no pass renders, as the root does, so a WHEN_PARENT_VISIBLE pass under it renders too.
  * @perFrame
  */
 export function renderingPassIds(passes: readonly GatedPass[], frame: GateFrame): ReadonlySet<string> {

@@ -162,9 +162,7 @@ const placedScratch: boolean[] = [];
 const measuredScratch: boolean[] = [];
 
 /**
- * Whether the cull can measure each member: it is placed, and so is each visibility parent above
- * it along the links Godot keeps. A dependant's result reads its parent's. The result is a scratch
- * array, valid until the next call.
+ * A dependant reads its parent's result. The result is scratch, valid until the next call.
  * @perFrame
  */
 function measuredMembers(members: readonly VisibilityInstance[], parents: readonly number[]): boolean[] {

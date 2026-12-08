@@ -166,8 +166,7 @@ function isInVisibilityList(instance: VisibilityCullInstance): boolean {
 }
 
 /**
- * Rewrites `instanceParents` to the parents the cull links: a parent it does not index has no `array_index`,
- * so its dependant takes -1 (`renderer_scene_cull.cpp:1502-1503`).
+ * An unindexed parent has no `array_index`, so its dependant takes -1 (`renderer_scene_cull.cpp:1502-1503`).
  * @perFrame
  */
 function indexOnlyParents(instances: readonly VisibilityCullInstance[]): void {

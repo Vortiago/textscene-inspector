@@ -105,10 +105,7 @@ function functionBehind(store, module, variable) {
 
 const lineOf = ({ module, fn }) => `${module.path}:${fn.loc.start.line}`;
 
-/**
- * Each function of another module that a per-frame function calls or hands on, and that carries no
- * `@perFrame` tag, so the rule would not check it.
- */
+/** Callees in another module with no `@perFrame` tag, so the rule would not check them. */
 export function untaggedCallees(paths, read) {
   const store = moduleStore(read);
   const untagged = new Map();

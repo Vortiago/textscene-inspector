@@ -88,9 +88,7 @@ function shadowRank(light: THREE.Light): number {
 const renderedScratch: THREE.Light[] = [];
 
 /**
- * The lights three gives a slot when it renders through `camera`, in slot order: visible, on a
- * layer the camera sees, in tree order (r187 `WebGLRenderer.js:1873-1891`), then through three's
- * stable sort (`WebGLLights.js:245`). The list is shared scratch, valid until the next call.
+ * Tree order (r187 `WebGLRenderer.js:1873-1891`), then a stable sort (`WebGLLights.js:245`). Scratch list.
  * @perFrame
  */
 function renderedLights(lights: readonly SceneLight[], camera: THREE.Camera): readonly THREE.Light[] {
@@ -126,8 +124,7 @@ export function slottedLights(lights: readonly SceneLight[], camera: THREE.Camer
 const valueScratch: number[] = [];
 
 /**
- * `valueOf` each light `RE_Direct` shades among `slotted`, in slot order, given `arg`. The list is
- * shared scratch, valid until the next call.
+ * The list is shared scratch, valid until the next call.
  * @perFrame
  */
 export function slotValues<A>(
