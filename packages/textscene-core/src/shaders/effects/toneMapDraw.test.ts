@@ -4,14 +4,17 @@ import type * as THREE from 'three';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
 import { GLOW_LEVELS, glowLevelName, toneMapDraw } from './toneMapDraw.js';
 
+const PLAIN = {
+  usesBicubicGlow: false,
+  usesOneDimensionalLut: false,
+  isOpaque: false,
+  isFrameTopFirst: false,
+  isEncodedOnWrite: false,
+};
+
 describe('toneMapDraw', () => {
   it('builds tonemap.glsl with its push constants and its five samplers', () => {
-    const draw = toneMapDraw({
-      usesBicubicGlow: false,
-      usesOneDimensionalLut: false,
-      isOpaque: false,
-      isFrameTopFirst: false,
-    });
+    const draw = toneMapDraw(PLAIN);
     generatedMaterialProgram(draw.mesh.material);
     expect([...draw.uniforms.keys()]).toEqual(
       expect.arrayContaining(['params.flags', 'params.tonemapper', 'params.glow_levels', 'params.exposure'])
@@ -28,12 +31,7 @@ describe('toneMapDraw', () => {
   });
 
   it.each([false, true])('reads each glow level from its own texture, bicubic %s', (usesBicubicGlow) => {
-    const draw = toneMapDraw({
-      usesBicubicGlow,
-      usesOneDimensionalLut: false,
-      isOpaque: false,
-      isFrameTopFirst: false,
-    });
+    const draw = toneMapDraw({ ...PLAIN, usesBicubicGlow });
     const glowLevels = Array.from({ length: GLOW_LEVELS }, (_, level) =>
       draw.textures.get(glowLevelName(level))
     );
@@ -44,18 +42,8 @@ describe('toneMapDraw', () => {
   });
 
   it('reads the colour correction as a 2D texture under USE_1D_LUT', () => {
-    const lut = toneMapDraw({
-      usesBicubicGlow: false,
-      usesOneDimensionalLut: true,
-      isOpaque: false,
-      isFrameTopFirst: false,
-    });
-    const volume = toneMapDraw({
-      usesBicubicGlow: false,
-      usesOneDimensionalLut: false,
-      isOpaque: false,
-      isFrameTopFirst: false,
-    });
+    const lut = toneMapDraw({ ...PLAIN, usesOneDimensionalLut: true });
+    const volume = toneMapDraw(PLAIN);
     expect(
       (lut.textures.get('source_color_correction')!.value as THREE.Texture & { isData3DTexture?: boolean })
         .isData3DTexture
@@ -64,5 +52,12 @@ describe('toneMapDraw', () => {
       (volume.textures.get('source_color_correction')!.value as THREE.Texture & { isData3DTexture?: boolean })
         .isData3DTexture
     ).toBe(true);
+  });
+
+  it('decodes its sRGB output for a target that encodes on write, so the stored byte is the sRGB value', () => {
+    const encoded = toneMapDraw({ ...PLAIN, isEncodedOnWrite: true });
+    const plain = toneMapDraw(PLAIN);
+    expect(generatedMaterialProgram(encoded.mesh.material).fragment).toContain('0.0773993808');
+    expect(generatedMaterialProgram(plain.mesh.material).fragment).not.toContain('0.0773993808');
   });
 });

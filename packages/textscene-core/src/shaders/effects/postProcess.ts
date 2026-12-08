@@ -230,6 +230,7 @@ export class PostProcess {
       usesOneDimensionalLut: colorCorrection?.isOneDimensional ?? false,
       isOpaque: !settings.keepsAlpha,
       isFrameTopFirst: frame.isTopFirst,
+      isEncodedOnWrite: isEncodedOnWrite(target),
     });
     const toneMap: ToneMapSettings = {
       ...(glow &&
@@ -326,5 +327,9 @@ export class PostProcess {
 /** Whether `target` keeps sRGB, as Godot's non-HDR target does (`renderer_scene_render_rd.cpp:748`). */
 function storesSrgb(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | null): boolean {
   const colorSpace = target ? target.texture.colorSpace : gl.outputColorSpace;
-  return colorSpace === THREE.SRGBColorSpace;
+  return colorSpace === THREE.SRGBColorSpace || isEncodedOnWrite(target);
+}
+
+function isEncodedOnWrite(target: THREE.WebGLRenderTarget | null): boolean {
+  return target?.texture.internalFormat === 'SRGB8_ALPHA8';
 }
