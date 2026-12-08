@@ -25,6 +25,12 @@ describe('maxOf', () => {
   });
 });
 
+describe('maxOf on signed zero', () => {
+  it('returns positive zero, as Math.max does', () => {
+    expect(Object.is(maxOf([-0, 0]), 0)).toBe(true);
+  });
+});
+
 describe('minOf', () => {
   it('returns the smallest value', () => {
     expect(minOf([3, -1, 7, 2])).toBe(-1);
@@ -42,5 +48,11 @@ describe('minOf', () => {
     const values = new Array<number>(500_000).fill(5);
     values[400_000] = -9;
     expect(minOf(values)).toBe(-9);
+  });
+});
+
+describe('minOf on signed zero', () => {
+  it('returns negative zero, as Math.min does', () => {
+    expect(Object.is(minOf([0, -0]), -0)).toBe(true);
   });
 });

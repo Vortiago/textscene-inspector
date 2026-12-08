@@ -157,9 +157,10 @@ const MATH_EXTENT_SPREAD = {
     'Use maxOf or minOf (godot/math/extremes.ts), or an index loop: spread arguments throw RangeError past about 10^5 elements. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the length>`.',
 };
 
-/** An unanchored regex ending in a quantified run and `$` backtracks quadratically: `^` or `.*$` do not. */
+/** An unanchored run before `$` backtracks quadratically. Exempt: a leading `^` (even before `|`), and `.*$` with `m`. */
 const TRAILING_RUN_REGEX = {
-  selector: 'Literal[regex.pattern=/[+*]\\$$/]:not([regex.pattern=/^\\^/]):not([regex.pattern=/\\.\\*\\$$/])',
+  selector:
+    'Literal[regex.pattern=/(?:[+*]|\\}|\\))\\$$/]:not([regex.pattern=/^\\^/]):not([regex.pattern=/\\.\\*\\$$/][regex.flags=/m/])',
   message:
     'Trim from the end with rstrip (godot/string/rstrip.ts) or a loop: a trailing-run regex backtracks quadratically. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the input>`.',
 };

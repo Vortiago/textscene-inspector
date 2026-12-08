@@ -14,7 +14,6 @@ import {
   simplifyPath,
   simplifyResPath,
 } from '../godot/string/string.js';
-import {} from '../godot/string/rstrip.js';
 
 export const RES_SCHEME = 'res://';
 
