@@ -13,7 +13,7 @@ let FakeGL;
 let canvases;
 let observers;
 
-/** Stubs the globals of a page, or of a frame inside one, at `location`. */
+/** Stubs the globals of a page, or of a frame inside one, whose location has `protocol` and `search`. */
 function stubWindow({ isFrame = false, protocol = 'http:', search = '?fixture=lit.tscn' } = {}) {
   const window = { location: { protocol, search }, addEventListener() {} };
   window.top = isFrame ? {} : window;
@@ -35,11 +35,17 @@ function stubDocument(title) {
   );
 }
 
-/** Writes a page into the window as VS Code's webview does: `document.open` erases the window's listeners. */
-function writeDocument() {
+/** Opens the document for a written page, as VS Code's webview does: `document.open` erases its listeners. */
+function openDocument() {
   canvases = [];
   observers = [];
   stubDocument('TextScene Inspector');
+  document.open();
+}
+
+/** Writes a page into the window: opens the document, then closes it. */
+function writeDocument() {
+  openDocument();
   document.close();
 }
 
@@ -78,6 +84,7 @@ beforeEach(() => {
   vi.stubGlobal(
     'Document',
     class {
+      open() {}
       close() {}
     }
   );
@@ -220,5 +227,15 @@ describe('installPageRecorder in a frame', () => {
     writeDocument();
     insertCanvas();
     expect(events.map((event) => event.kind)).toEqual(['navigate', 'canvas']);
+  });
+
+  it('keeps the events a written page records before its document closes', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    openDocument();
+    drawProgramTwice(new FakeGL(), 12, 34);
+    document.close();
+    insertCanvas();
+    expect(events.map((event) => event.kind)).toEqual(['navigate', 'first-draw', 'canvas']);
   });
 });

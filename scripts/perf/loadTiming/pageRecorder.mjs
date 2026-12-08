@@ -3,10 +3,10 @@
 /** The prefix of each console line the recorder writes, which `recordLoadTimingWhenOn` reads. */
 export const LOAD_TIMING_PREFIX = '[load-timing] ';
 
-/** An init script that logs the load of a page or a frame as `prefix` + JSON lines: draws, tasks, canvas. */
+/** An init script that logs the load of a page or a frame as `prefix` + JSON lines, navigation first. */
 export function installPageRecorder(prefix) {
   const isFrame = window !== window.top;
-  // A frame keeps its blank first window for the page written into it later, as VS Code's webview does.
+  // A frame keeps its blank first window: the browser reuses it for the frame's first same-origin page.
   if (!isFrame && window.location.protocol === 'about:') return;
   const now = () => Math.round(performance.now());
   let loadStartedAt = now();
@@ -137,12 +137,19 @@ export function installPageRecorder(prefix) {
   else document.addEventListener('DOMContentLoaded', watchCanvas, { once: true });
   listenForLoad();
   // `document.open` erases this window's listeners and keeps its prototypes, so a written page is seen here.
-  const { close } = Document.prototype;
-  Document.prototype.close = function () {
-    const result = close.call(this);
+  const { open, close } = Document.prototype;
+  Document.prototype.open = function (...args) {
+    const result = open.apply(this, args);
     if (this === document && !isLoadStarted) {
       held.length = 0;
       loadStartedAt = now();
+    }
+    return result;
+  };
+  // Inline scripts run in `write`, so a written page's load starts at `open` and its canvas watch at `close`.
+  Document.prototype.close = function () {
+    const result = close.call(this);
+    if (this === document && !isLoadStarted) {
       watchCanvas();
       listenForLoad();
     }
