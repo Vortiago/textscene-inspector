@@ -125,7 +125,7 @@ export const LINE_EDIT_VIRTUAL_KEYBOARD_TYPE_NAMES = enumNamesByValue(LineEditVi
  * `LineEdit::ExpandMode` (bound at `line_edit.cpp:3479-3481`), hinted "Original,Fit to Text,Fit to
  * LineEdit" at `line_edit.cpp:3527`.
  */
-const LineEditExpandMode = {
+export const LineEditExpandMode = {
   EXPAND_MODE_ORIGINAL_SIZE: 0,
   EXPAND_MODE_FIT_TO_TEXT: 1,
   EXPAND_MODE_FIT_TO_LINE_EDIT: 2,
@@ -217,7 +217,7 @@ export const BASE_BUTTON_ACTION_MODE_NAMES = relabelEnumNames(
 );
 
 /** `SplitContainer::DraggerVisibility` (`split_container.h:78-82`). */
-const SplitContainerDraggerVisibility = { VISIBLE: 0, HIDDEN: 1, HIDDEN_COLLAPSED: 2 } as const;
+export const SplitContainerDraggerVisibility = { VISIBLE: 0, HIDDEN: 1, HIDDEN_COLLAPSED: 2 } as const;
 
 export const SPLIT_CONTAINER_DRAGGER_VISIBILITY_NAMES = relabelEnumNames(
   enumNamesByValue(SplitContainerDraggerVisibility),
@@ -225,7 +225,7 @@ export const SPLIT_CONTAINER_DRAGGER_VISIBILITY_NAMES = relabelEnumNames(
 );
 
 /** `FlowContainer::LastWrapAlignment` (`flow_container.h:44-49`). */
-const FlowContainerLastWrapAlignment = { INHERIT: 0, BEGIN: 1, CENTER: 2, END: 3 } as const;
+export const FlowContainerLastWrapAlignment = { INHERIT: 0, BEGIN: 1, CENTER: 2, END: 3 } as const;
 
 export const FLOW_CONTAINER_LAST_WRAP_ALIGNMENT_NAMES = relabelEnumNames(
   enumNamesByValue(FlowContainerLastWrapAlignment),
@@ -233,7 +233,7 @@ export const FLOW_CONTAINER_LAST_WRAP_ALIGNMENT_NAMES = relabelEnumNames(
 );
 
 /** `FoldableContainer::TitlePosition` (`foldable_container.h:42-46`), `POSITION_MAX` left out. */
-const FoldableContainerTitlePosition = { TOP: 0, BOTTOM: 1 } as const;
+export const FoldableContainerTitlePosition = { TOP: 0, BOTTOM: 1 } as const;
 
 export const FOLDABLE_CONTAINER_TITLE_POSITION_NAMES = relabelEnumNames(
   enumNamesByValue(FoldableContainerTitlePosition),
@@ -241,7 +241,7 @@ export const FOLDABLE_CONTAINER_TITLE_POSITION_NAMES = relabelEnumNames(
 );
 
 /** `GraphEdit::GridPattern` (`graph_edit.h:146-149`). */
-const GraphEditGridPattern = { LINES: 0, DOTS: 1 } as const;
+export const GraphEditGridPattern = { LINES: 0, DOTS: 1 } as const;
 
 export const GRAPH_EDIT_GRID_PATTERN_NAMES = relabelEnumNames(
   enumNamesByValue(GraphEditGridPattern),

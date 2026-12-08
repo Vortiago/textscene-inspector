@@ -6,7 +6,12 @@
  */
 
 import type { ControlProperties } from '../../nodes/2d/ui/control/types.js';
-import { GrowDirection, LAYOUT_MODE_POSITION } from '../../godot/scene/control.js';
+import {
+  GrowDirection,
+  LAYOUT_MODE_POSITION,
+  CONTROL_DEFAULT_ANCHORS,
+  CONTROL_DEFAULT_OFFSETS,
+} from '../../godot/scene/control.js';
 
 /**
  * `Control::LayoutPreset` (0..15) → `[left, top, right, bottom]` anchors, from the
@@ -228,10 +233,6 @@ interface ControlLayoutResolution {
   growVertical: number;
 }
 
-/** `Control::Data`'s struct defaults for the fields this simulation tracks (`control.h:201-210`). */
-const STRUCT_DEFAULT_ANCHORS: [number, number, number, number] = [0, 0, 0, 0]; // ANCHOR_BEGIN x4, control.h:205
-const STRUCT_DEFAULT_OFFSETS: [number, number, number, number] = [0, 0, 0, 0]; // control.h:204
-
 interface ControlLayoutState {
   storedLayoutMode: number;
   anchors: [number, number, number, number];
@@ -243,8 +244,8 @@ interface ControlLayoutState {
 function initialControlLayoutState(): ControlLayoutState {
   return {
     storedLayoutMode: LAYOUT_MODE_POSITION,
-    anchors: [...STRUCT_DEFAULT_ANCHORS],
-    offsets: [...STRUCT_DEFAULT_OFFSETS],
+    anchors: [...CONTROL_DEFAULT_ANCHORS],
+    offsets: [...CONTROL_DEFAULT_OFFSETS],
     growHorizontal: GROW_DIRECTION_END,
     growVertical: GROW_DIRECTION_END,
   };
@@ -265,7 +266,7 @@ function applyLayoutModePositionReset(
   // is the orphan `size_cache` an earlier `set_offset` wrote, not zero.
   const minimumSize = presetTimeMinimumSize();
   const sizeAtPresetTime = orphanSizeCache(state, minimumSize);
-  state.anchors = [...STRUCT_DEFAULT_ANCHORS];
+  state.anchors = [...CONTROL_DEFAULT_ANCHORS];
   state.offsets = presetDerivedOffsets(0, () => minimumSize, sizeAtPresetTime);
   state.growHorizontal = PRESET_GROW_HORIZONTAL[0]!;
   state.growVertical = PRESET_GROW_VERTICAL[0]!;

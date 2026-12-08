@@ -3,9 +3,7 @@
 import type { OverrideLayer } from '../../../core/NodeRegistry';
 import type { ParsedHeading } from '../../../parser/utils';
 import { parseDialog, textOr, type DialogProperties } from '../acceptdialog/parser';
-
-/** `add_cancel_button`'s default (`dialogs.cpp:368-370`). Unlike the OK text, an empty one stays empty. */
-const DEFAULT_CANCEL_TEXT = 'Cancel';
+import { CONFIRMATION_DIALOG_DEFAULT_CANCEL_TEXT } from '../../../godot/scene/dialogs';
 
 export interface ConfirmationDialogProperties extends DialogProperties {
   /** The Cancel button's label. */
@@ -19,6 +17,6 @@ export function parseConfirmationDialog(
 ): ConfirmationDialogProperties {
   return {
     ...parseDialog(heading, properties, override),
-    cancel_button_text: textOr(properties.cancel_button_text, DEFAULT_CANCEL_TEXT),
+    cancel_button_text: textOr(properties.cancel_button_text, CONFIRMATION_DIALOG_DEFAULT_CANCEL_TEXT),
   };
 }

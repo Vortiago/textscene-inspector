@@ -13,6 +13,12 @@
 import { isEqualApprox, isZeroApprox, clamp, type Rgba } from '../math/math.js';
 import { normalizedVector2, type Vector2 } from '../math/vector.js';
 
+/** The thickness of a `draw_line` without a width (`renderer_canvas_cull.cpp:754-763`). */
+export const CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX = 1;
+
+/** `canvas_item_add_ellipse`'s fixed fan (`renderer_canvas_cull.cpp:1436`). */
+export const CANVAS_ITEM_ADD_ELLIPSE_SEGMENTS = 64;
+
 /** Vertex-coloured triangles: xyz positions, triangle indices and rgba colours. */
 export interface GeometryBuffers {
   positions: number[];

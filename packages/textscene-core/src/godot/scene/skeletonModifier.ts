@@ -99,7 +99,7 @@ const CenterFrom = {
 export const CENTER_FROM_NAMES = relabelEnumNames(enumNamesByValue(CenterFrom), pascalCaseLabel);
 
 /** `BoneConstraint3D::ReferenceType` (`bone_constraint_3d.h:39-42`). */
-const ReferenceType = {
+export const ReferenceType = {
   BONE: 0,
   NODE: 1,
 } as const;
@@ -125,7 +125,7 @@ export const TRANSFORM_MODE_NAMES = relabelEnumNames(enumNamesByValue(TransformM
  * (`copy_transform_modifier_3d.h:40-42`, `retarget_modifier_3d.h:41-43`). `TRANSFORM_FLAG_ALL` is
  * the OR of the three, not a fourth bit, so it is absent.
  */
-const TransformFlag = {
+export const TransformFlag = {
   POSITION: 1,
   ROTATION: 2,
   SCALE: 4,
@@ -141,11 +141,14 @@ export const RETARGET_TRANSFORM_FLAG_NAMES = relabelEnumNames(
 );
 
 /** `CopyTransformModifier3D::AxisFlag` (`copy_transform_modifier_3d.h:47-49`), `AXIS_FLAG_ALL` left out. */
-const AxisFlag = {
+export const AxisFlag = {
   X: 1,
   Y: 2,
   Z: 4,
 } as const;
+
+/** `TransformFlag::ALL` and `AxisFlag::ALL`, all three bits (`copy_transform_modifier_3d.h:40-49`). */
+export const COPY_TRANSFORM_ALL_FLAGS = 7;
 
 /** Each axis flag by its bit, as `copy_transform_modifier_3d.cpp:91-92` hints it. */
 export const AXIS_FLAG_NAMES = enumNamesByValue(AxisFlag);
@@ -183,3 +186,6 @@ export const XR_BODY_MODIFIER_BONE_UPDATE_NAMES = relabelEnumNames(
   XR_HAND_MODIFIER_BONE_UPDATE_NAMES,
   (name) => `BONE_UPDATE_${name}`
 );
+
+/** The prefix of the `settings/<i>/<leaf>` property family (`chain_ik_3d.cpp:125`). */
+export const CHAIN_IK_3D_SETTINGS_PREFIX = 'settings/';

@@ -20,9 +20,10 @@ import { LightmapCaptures } from './lightmapCaptures';
 import { isIndexedLightmap, worldBoundsOf } from './lightmapCull';
 import { perObject } from '@textscene/utils/perObject';
 import { cameraFrustum } from '../../shaders/pipeline/cameraFrustum';
-import { MAX_LIGHTMAPS, type LightmapSource } from '../../shaders/spatial/lightmaps';
+import { type LightmapSource } from '../../shaders/spatial/lightmaps';
 import { compareReadyOrder, type TreeOrder } from '../contexts/TreeOrderContext';
 import { observeSceneCamera } from '../sceneRenderCamera';
+import { MAX_LIGHTMAPS } from '../../godot/rendering/forwardClustered';
 
 /** One LightmapGI as the surfaces it lights read it. Its component writes every field but `isDrawn`. */
 export class LightmapInstance implements LightmapSource {

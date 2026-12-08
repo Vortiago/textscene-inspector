@@ -5,8 +5,9 @@
  */
 import type { FontMetrics } from './fontMetrics';
 import { getFontSpacedAscentPx, getFontSpacedDescentPx } from './fontSpacing';
-import { HEX_CODE_BOX_ASCENT, HEX_CODE_BOX_DESCENT, hexCodeBoxAdvanceSize } from './hexCodeBox';
+import { hexCodeBoxAdvanceSize } from './hexCodeBox';
 import type { GlyphPlacement, TextLayoutResult, TextLineLayout } from './textLayout';
+import { HEX_CODE_BOX_ASCENT, HEX_CODE_BOX_DESCENT } from '../../../../godot/text/hexCodeBox';
 
 /** How far a line or a glyph reaches above and below its baseline, px. */
 export interface LineExtentPx {

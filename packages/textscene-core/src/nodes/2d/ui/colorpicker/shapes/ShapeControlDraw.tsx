@@ -21,7 +21,8 @@ import {
   COLOR_PICKER_CURSOR_ICON,
   COLOR_PICKER_CURSOR_SIZE,
 } from '../../../../../r3f/controls/native/themeIcons';
-import { HAIRLINE_THICKNESS_PX, hairlineQuadStartPx } from '../../../../../r3f/controls/native/hairline';
+import { hairlineQuadStartPx } from '../../../../../r3f/controls/native/hairline';
+import { CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX } from '../../../../../godot/rendering/canvasPolyline';
 import {
   multiplyModulate,
   useItemLinearColor,
@@ -166,7 +167,7 @@ function Slider({
       <CanvasItemGroup position={[0, -hairlineQuadStartPx(slider.lineY), 0]}>
         <ControlQuad
           width={w}
-          height={HAIRLINE_THICKNESS_PX}
+          height={CANVAS_DRAW_LINE_HAIRLINE_THICKNESS_PX}
           color={lineColor}
           opacity={line.a}
           renderOrder={renderOrder}

@@ -6,6 +6,7 @@
  * a read of the frame three drew, and the scene's read of the result, turn the rows over.
  */
 
+import { SSR_FILTER_WEIGHTS_GLSL } from '../../godot/rendering/environment/screenSpaceReflection.js';
 import { FETCH_OR_ZERO, GODOT_DEPTH, THREE_ROW } from '../screenSpaceEffects/frameGlsl.js';
 
 /** Folds Godot's dynamic flag out of a stored roughness (`screen_space_reflection.glsl:114-118`). */
@@ -429,10 +430,6 @@ void main() {
 }
 `;
 
-/** Gaussian weights of the roughness filter (`screen_space_reflection_filter.glsl:20-27`). */
-const FILTER_WEIGHTS = `0.07130343198685299, 0.1315141208431224, 0.18987923288883812, 0.21460642856237303,
-	0.18987923288883812, 0.1315141208431224, 0.07130343198685299`;
-
 /** The taps on each side of the roughness filter's centre. */
 export const FILTER_RADIUS = 3;
 
@@ -442,7 +439,7 @@ const FILTER_TAPS = 2 * FILTER_RADIUS + 1;
 const FILTER_TAP_WEIGHT = /* glsl */ `
 uniform int mip_level;
 
-const float WEIGHTS[ ${FILTER_TAPS} ] = float[ ${FILTER_TAPS} ]( ${FILTER_WEIGHTS} );
+const float WEIGHTS[ ${FILTER_TAPS} ] = float[ ${FILTER_TAPS} ]( ${SSR_FILTER_WEIGHTS_GLSL} );
 
 float get_weight( vec4 c ) {
 	return mix( clamp( float( mip_level ) * 0.2, 0.0, 1.0 ), 1.0, c.a );

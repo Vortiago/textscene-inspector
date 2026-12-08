@@ -1,4 +1,9 @@
-import { CPU_PARTICLES_PARAMS, PARAM_SLOTS } from '../../../godot/scene/cpuParticles.js';
+import {
+  CPU_PARTICLES_PARAMS,
+  PARAM_SLOTS,
+  CPU_PARTICLES_DEFAULT_AMOUNT,
+  CPU_PARTICLES_AMOUNT_HINT_MAX,
+} from '../../../godot/scene/cpuParticles.js';
 import { descendsFromClass } from '../../../godot/classdb/classBaseTypes.js';
 import { loadedParamRange } from '../../../godot/scene/particleParamRange.js';
 import { packedOr, settableIntOr } from '../../../parser/valueParsers.js';
@@ -60,18 +65,12 @@ function realLiteral(real: number): string {
   return String(real);
 }
 
-/** The `amount` both constructors set (`cpu_particles_2d.cpp:1692`, `cpu_particles_3d.cpp:1781`). */
-const DEFAULT_AMOUNT = 8;
-
-/**
- * The top of the `amount` hint, `1,1000000,1,exp` (`cpu_particles_2d.cpp:1491`). The setter takes
- * more, and the previewer stops here, as every particle costs a simulation step and an instance.
- */
-const MAX_PREVIEWED_AMOUNT = 1_000_000;
-
 /** `amount` as the setter leaves it: it refuses a count below 1 (`cpu_particles_2d.cpp:68`, `cpu_particles_3d.cpp:72`). */
 export function parseParticleAmount(value: string | undefined, context: string): number {
-  return Math.min(MAX_PREVIEWED_AMOUNT, settableIntOr(value, DEFAULT_AMOUNT, { min: 1 }, context));
+  return Math.min(
+    CPU_PARTICLES_AMOUNT_HINT_MAX,
+    settableIntOr(value, CPU_PARTICLES_DEFAULT_AMOUNT, { min: 1 }, context)
+  );
 }
 
 /** The flat `emission_points`, `emission_normals` and `emission_colors`, each empty when unset. */

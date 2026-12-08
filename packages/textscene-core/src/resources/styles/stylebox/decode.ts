@@ -9,6 +9,7 @@ import { boolOr, floatOr, intOr, vec2Or } from '../../../parser/valueParsers';
 import { type StyleBoxFlatData } from '../../../r3f/controls/native/styleBoxFlat';
 import { CORNER_DETAIL_MAX, CORNER_DETAIL_MIN } from '../../../godot/scene/defaultTheme/styleBoxes';
 import { colorOr } from '../../../utils/colorParser';
+import { STYLE_BOX_CONTENT_MARGIN_UNSET, STYLE_BOX_FLAT_AA_SIZE_MIN } from '../../../godot/scene/styleBox.js';
 
 // An absent StyleBoxFlat key takes Godot's default (`r3f/controls/native/styleBoxFlat.ts` cites each field).
 const DEFAULT_BG_COLOR = { r: 0.6, g: 0.6, b: 0.6, a: 1 }; // style_box_flat.h:38
@@ -20,11 +21,6 @@ const TRANSPARENT = { r: 0, g: 0, b: 0, a: 0 };
 const CONTEXT = 'StyleBoxFlat';
 const EMPTY_CONTEXT = 'StyleBoxEmpty';
 
-/** `content_margin_<side>`'s `-1` sentinel (`style_box.cpp:143`): "ask the stylebox's own style margin". */
-const CONTENT_MARGIN_UNSET = -1;
-
-/** `StyleBoxFlat::set_aa_size`'s clamp range (`style_box_flat.cpp`), applied to every authored `aa_size`. */
-const AA_SIZE_MIN = 0.01;
 const AA_SIZE_MAX = 10;
 
 /**
@@ -32,7 +28,7 @@ const AA_SIZE_MAX = 10;
  * is negative (unset), the subclass's `get_style_margin(side)`, which the caller passes as `styleMargin`.
  */
 export function contentMarginOr(raw: string | undefined, styleMargin: number, context: string): number {
-  const parsed = floatOr(raw, CONTENT_MARGIN_UNSET, context);
+  const parsed = floatOr(raw, STYLE_BOX_CONTENT_MARGIN_UNSET, context);
   return parsed < 0 ? styleMargin : parsed;
 }
 
@@ -133,7 +129,7 @@ function decodeFlat(data: Record<string, string>): StyleBoxFlatData {
     // Scene-file keys, not the C++ member names: `_bind_methods` exports
     // `set_anti_aliased`/`set_aa_size` as `anti_aliasing`/`anti_aliasing_size`.
     antiAliased: boolOr(data.anti_aliasing, true, CONTEXT),
-    aaSize: clamp(floatOr(data.anti_aliasing_size, 1, CONTEXT), AA_SIZE_MIN, AA_SIZE_MAX),
+    aaSize: clamp(floatOr(data.anti_aliasing_size, 1, CONTEXT), STYLE_BOX_FLAT_AA_SIZE_MIN, AA_SIZE_MAX),
     cornerDetail: clamp(intOr(data.corner_detail, 8, CONTEXT), CORNER_DETAIL_MIN, CORNER_DETAIL_MAX),
     skew: vec2Or(data.skew, ZERO_VECTOR2, `${CONTEXT} skew`),
     shadowColor: colorOr(data.shadow_color, DEFAULT_SHADOW_COLOR),

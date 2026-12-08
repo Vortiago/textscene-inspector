@@ -7,6 +7,7 @@ import {
   SDFGI_LIGHTPROBE_OCT_SIZE,
   SDFGI_SH_SIZE,
   SKY_DIRECTIONAL_LIGHTS,
+  SDFGI_OCCLUSION_SIZE,
 } from '../../godot/rendering/forwardLimits.js';
 import { godotTemplateOf } from './loweredTemplates.js';
 
@@ -14,9 +15,6 @@ const defines = (...entries: readonly string[]) => entries.map((entry) => `\n#de
 
 /** `MAX_ROUGHNESS_LOD` is a whole number, which GLSL reads as a float with `.0`. */
 const MAX_ROUGHNESS_LOD_LITERAL = `${MAX_ROUGHNESS_LOD}.0`;
-
-/** `SDFGI::CASCADE_SIZE / PROBE_DIVISOR` (`gi.h:554-560`). */
-const OCCLUSION_SIZE = 128 / 16;
 
 /** The project settings a scene template builds with, as Godot adds them to its general defines. */
 const sceneShadingEntries = ({ isVertexShadingForced, hasSpecularOcclusion }: SceneShading) => [
@@ -69,7 +67,7 @@ const CLASS_DEFINES: Readonly<Record<string, string>> = {
   // gi.cpp:3445, 3502, 3512, 3526-3527, 3573, 3630 and 3639, gi.h:218.
   'environment/voxel_gi.glsl': defines('MAX_LIGHTS 32'),
   'environment/voxel_gi_debug.glsl': defines('MAX_LIGHTS 32'),
-  'environment/sdfgi_preprocess.glsl': defines(`OCCLUSION_SIZE ${OCCLUSION_SIZE}`),
+  'environment/sdfgi_preprocess.glsl': defines(`OCCLUSION_SIZE ${SDFGI_OCCLUSION_SIZE}`),
   'environment/sdfgi_direct_light.glsl': defines(`OCT_SIZE ${SDFGI_LIGHTPROBE_OCT_SIZE}`),
   'environment/sdfgi_integrate.glsl': defines(
     `OCT_SIZE ${SDFGI_LIGHTPROBE_OCT_SIZE}`,

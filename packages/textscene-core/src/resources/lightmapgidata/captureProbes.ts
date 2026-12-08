@@ -9,16 +9,13 @@ import { packedArrayBody, packedArrayForms } from '../../godot/variant/variantPa
 import { parsePackedColorArray, parsePackedVector3Array } from '../shapes/packedArray';
 import { missingProbeDataField } from './probeData';
 import type { ProbeTetrahedra } from '../../godot/rendering/lightmapCapture';
+import { LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT } from '../../godot/editors/lightmapGiGizmoPlugin.js';
+import { LIGHTMAP_GI_INDICES_PER_TETRAHEDRON } from '../../godot/scene/lightmapGi.js';
 
 /** The components of a Vector3 point, and of a colour. */
 const POINT_FLOATS = 3;
 const COLOUR_FLOATS = 4;
 
-/** The spherical harmonics colours a probe stores (`lightmap_gi_gizmo_plugin.cpp:97-100`). */
-const SH_COLOURS_PER_POINT = 9;
-
-/** `_set_probe_data` takes `tetrahedra` four indices at a time and `bsp` six (`lightmap_gi.cpp:283-286`). */
-const TETRAHEDRON_INDICES = 4;
 const BSP_NODE_INTS = 6;
 
 const TETRAHEDRON_PAIRS = [
@@ -60,8 +57,8 @@ export function acceptedPointCount(probeData: string): number | null {
   const bspInts = elementCount(readBsp(probeData), INT32_FORMS, 1);
   if (pointCount === null || shColours === null || tetrahedraInts === null || bspInts === null) return null;
   const isWhole =
-    shColours === pointCount * SH_COLOURS_PER_POINT &&
-    tetrahedraInts % TETRAHEDRON_INDICES === 0 &&
+    shColours === pointCount * LIGHTMAP_GI_GIZMO_SH_COLOURS_PER_POINT &&
+    tetrahedraInts % LIGHTMAP_GI_INDICES_PER_TETRAHEDRON === 0 &&
     bspInts % BSP_NODE_INTS === 0;
   return isWhole ? pointCount : null;
 }
@@ -116,14 +113,14 @@ export function probeEdgeSegments({
 }: Pick<CaptureProbes, 'points' | 'tetrahedra'>): Float32Array {
   const pointCount = points.length / POINT_FLOATS;
   const seen = new Set<number>();
-  const maxSegments = (tetrahedra.length / TETRAHEDRON_INDICES) * TETRAHEDRON_PAIRS.length;
+  const maxSegments = (tetrahedra.length / LIGHTMAP_GI_INDICES_PER_TETRAHEDRON) * TETRAHEDRON_PAIRS.length;
   const segments = new Float32Array(maxSegments * 2 * POINT_FLOATS);
   let written = 0;
   const writePoint = (index: number) => {
     segments.set(points.subarray(index * POINT_FLOATS, (index + 1) * POINT_FLOATS), written);
     written += POINT_FLOATS;
   };
-  for (let start = 0; start < tetrahedra.length; start += TETRAHEDRON_INDICES) {
+  for (let start = 0; start < tetrahedra.length; start += LIGHTMAP_GI_INDICES_PER_TETRAHEDRON) {
     for (const [first, second] of TETRAHEDRON_PAIRS) {
       const a = tetrahedra[start + first]!;
       const b = tetrahedra[start + second]!;

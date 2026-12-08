@@ -18,9 +18,7 @@ export {
   CanvasTextureBinding,
   createBackBuffers,
   createDepthPrepass,
-  DEFAULT_CANVAS_SHADER,
   defaultGlobalShaderUniforms,
-  DEFAULT_TIME_ROLLOVER_SECONDS,
   directionalLightRow,
   disposeParticles,
   disposeSky,
@@ -172,3 +170,5 @@ export type { GlobalShaderParameterType } from '@textscene/core/godot';
 // A spatial shader's scene shading is the project's two settings it builds with.
 export type { SceneShading } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';
+// A canvas item with no material draws with Godot's default shader, and `TIME` rolls over at Godot's default.
+export { DEFAULT_CANVAS_SHADER, DEFAULT_TIME_ROLLOVER_SECONDS } from '@textscene/core/godot';

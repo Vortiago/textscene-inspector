@@ -43,6 +43,11 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { rgbaEquals, type Rgba } from '../../../../godot/math/math';
 import { AutowrapMode } from '../../../../godot/text/textServerEnums';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import {
+  TEXT_EDIT_CONTENT_WIDTH_PAD_PX,
+  TEXT_EDIT_DEFAULT_TAB_SIZE,
+  TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX,
+} from '../../../../godot/scene/textEdit';
 
 /** `SceneStringName(font)` = `"font"`, which the default theme registers under TextEdit and CodeEdit. */
 export const TEXT_EDIT_THEME_FONT_KEY = 'font';
@@ -87,9 +92,6 @@ export function textEditUnwrappedRowHeightPx(
   const lineLayouts = shapeTextEditLines(lines, { ...shape, wrapMode: 0 });
   return textEditRowHeightPx(lineLayouts, shape.fontMetrics, shape.fontSizePx, themeLineSpacingPx);
 }
-
-/** `text_edit.cpp:8614`: `content_size_cache = Vector2i(total_width + 10, ...)`, a second bare, unscaled `10`. */
-const TEXT_EDIT_CONTENT_WIDTH_PAD_PX = 10;
 
 /** `TextEdit::get_draw_mode`'s stylebox axis: the theme item name of the box. */
 type TextEditStyleState = 'normal' | 'read_only';
@@ -265,15 +267,6 @@ function textEditContentSize(
     y: Math.max(totalRows, 1) * rowHeightPx,
   };
 }
-
-/**
- * The default `tab_size` (`text_edit.h:197`). A bare TextEdit has no `.tscn` property for it:
- * only `CodeEdit.indent_size` forwards to it (`code_edit.cpp:908-920`).
- */
-export const TEXT_EDIT_DEFAULT_TAB_SIZE = 4;
-
-/** The default `minimap_width` (`text_edit.h:577`). */
-export const TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX = 80;
 
 /** `Text::invalidate_cache` (`text_edit.cpp:348-352`, and `invalidate_all_lines`, `:394-398`). */
 export function textEditTabStopsPx(

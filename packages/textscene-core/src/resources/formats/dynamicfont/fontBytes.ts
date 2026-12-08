@@ -6,13 +6,7 @@
 
 import type { FontFileResource } from '../../fonts/font/types';
 import { fileExtension } from '../../fileExtension';
-
-/**
- * Dot-prefixed and lowercase, as the extension claim and a provider's `fileExtension`
- * compare them. `ttc`, `otc`, `pfb` and `pfm` stay unclaimed, as `FontFace` decodes none,
- * though Godot imports them (`editor/import/resource_importer_dynamic_font.cpp:47-58`).
- */
-export const FONT_CONTAINER_EXTENSIONS = ['.ttf', '.otf', '.woff', '.woff2'] as const;
+import { DYNAMIC_FONT_IMPORTER_EXTENSIONS } from '../../../godot/import/fontImport.js';
 
 const FONT_MIME_TYPES: Record<string, string> = {
   '.ttf': 'font/ttf',
@@ -24,7 +18,7 @@ const FONT_MIME_TYPES: Record<string, string> = {
 /** A raw binary font file, the shape a `FontFile` `ExtResource` usually takes. */
 export function isFontContainerPath(path: string): boolean {
   const extension = fileExtension(path);
-  return extension !== null && (FONT_CONTAINER_EXTENSIONS as readonly string[]).includes(extension);
+  return extension !== null && (DYNAMIC_FONT_IMPORTER_EXTENSIONS as readonly string[]).includes(extension);
 }
 
 function fontContainerMimeType(path: string): string | undefined {

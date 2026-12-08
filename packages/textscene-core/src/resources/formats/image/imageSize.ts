@@ -1,3 +1,5 @@
+import { SVG_MAX_DIMENSION } from '../../../godot/import/imageSourceFormat.js';
+
 export interface ImageSize {
   width: number;
   height: number;
@@ -16,9 +18,6 @@ export function imageSize(image: unknown): ImageSize | undefined {
   const height = img.naturalHeight || img.height || 0;
   return width && height ? { width, height } : undefined;
 }
-
-/** `max_dimension` in `image_loader_svg.cpp:94`. */
-const SVG_MAX_DIMENSION = 16384;
 
 /** @canonical The raster dimensions of an SVG at a scale (image_loader_svg.cpp:90-102). */
 export function svgRasterDimension(extent: number, scale: number): number {

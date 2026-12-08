@@ -5,10 +5,9 @@
 
 import type { Vector2 } from '../../../godot/math/vector';
 import { TAU } from '../../../godot/math/math';
+import { SHAPE_2D_OUTLINE_TURN_STEPS } from '../../../godot/scene/shape2d.js';
 
-/** `circle_shape_2d.cpp:80` and `capsule_shape_2d.cpp:25` both step the turn by `TAU / 24`. */
-const TURN_STEPS = 24;
-const TURN_STEP = TAU / TURN_STEPS;
+const TURN_STEP = TAU / SHAPE_2D_OUTLINE_TURN_STEPS;
 
 /** The four corners of a centred `size` rectangle, clockwise from top-left (`rectangle_shape_2d.cpp:79-82`). */
 export function rectanglePoints(size: Vector2): Vector2[] {
@@ -24,7 +23,7 @@ export function rectanglePoints(size: Vector2): Vector2[] {
 
 /** A circle of `radius` about the origin, as 24 points (`circle_shape_2d.cpp:77-83`). */
 export function circlePoints(radius: number): Vector2[] {
-  return Array.from({ length: TURN_STEPS }, (_, i) => ({
+  return Array.from({ length: SHAPE_2D_OUTLINE_TURN_STEPS }, (_, i) => ({
     x: Math.cos(i * TURN_STEP) * radius,
     y: Math.sin(i * TURN_STEP) * radius,
   }));
@@ -37,7 +36,7 @@ export function circlePoints(radius: number): Vector2[] {
  */
 export function capsulePoints(radius: number, height: number): Vector2[] {
   const points: Vector2[] = [];
-  for (let i = 0; i < TURN_STEPS; i++) {
+  for (let i = 0; i < SHAPE_2D_OUTLINE_TURN_STEPS; i++) {
     const offsetY = i > 6 && i <= 18 ? -height * 0.5 + radius : height * 0.5 - radius;
     const rim = { x: Math.sin(i * TURN_STEP) * radius, y: Math.cos(i * TURN_STEP) * radius };
     points.push({ x: rim.x, y: rim.y + offsetY });

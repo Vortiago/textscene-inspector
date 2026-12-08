@@ -13,8 +13,6 @@ import {
   projectTimeRolloverSeconds,
   projectShadowAtlasSize,
   DEFAULT_THEME_SCALE,
-  DEFAULT_VIEWPORT_HEIGHT,
-  DEFAULT_VIEWPORT_WIDTH,
   declaredAutoloads,
   enabledEditorPlugins,
   parseProjectSettings,
@@ -59,6 +57,7 @@ import {
   SSAO_PROJECT_DEFAULTS,
   SSAO_QUALITY,
 } from '../godot/rendering/environment/screenSpaceAmbientOcclusion';
+import { PROJECT_DEFAULT_VIEWPORT_WIDTH, PROJECT_DEFAULT_VIEWPORT_HEIGHT } from '../godot/project/project.js';
 
 /** The head of the real demo project, verbatim, comments and wrap included. */
 const GUI_IN_3D = `; Engine configuration file.
@@ -530,7 +529,7 @@ describe('projectViewportSize', () => {
   });
 
   it('defaults to Godot’s 1152x648 without a project, and without the keys', () => {
-    expect([DEFAULT_VIEWPORT_WIDTH, DEFAULT_VIEWPORT_HEIGHT]).toEqual([1152, 648]);
+    expect([PROJECT_DEFAULT_VIEWPORT_WIDTH, PROJECT_DEFAULT_VIEWPORT_HEIGHT]).toEqual([1152, 648]);
     expect(projectViewportSize(null)).toEqual({ width: 1152, height: 648 });
     expect(projectViewportSize({})).toEqual({ width: 1152, height: 648 });
   });

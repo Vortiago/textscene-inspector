@@ -14,7 +14,6 @@ import {
   type ResourceKind,
 } from '../../reading';
 import { decodeAtlasTexture } from '../atlastexture/decode';
-import { ATLAS_TEXTURE_TYPE } from '../atlastexture/types';
 import { decodeCanvasTexture } from '../canvastexture/decode';
 import { CANVAS_TEXTURE_TYPE } from '../canvastexture/types';
 import { CURVE } from '../../curves/curve/decode';
@@ -26,6 +25,7 @@ import { readNoiseSources } from '../noiseSources';
 import { decodeNoiseTexture2D } from '../noisetexture2d/decode';
 import { VIEWPORT_TEXTURE_TYPE } from '../viewporttexture/types';
 import type { Texture2D } from './types';
+import { ATLAS_TEXTURE_TYPE } from '../../../godot/scene/atlasTexture.js';
 
 type LayerDecode = (held: HeldResource, follow: Follow) => Texture2D | null;
 

@@ -115,7 +115,7 @@ export const JUSTIFICATION_HINTED_NAMES = flagLabels(JustificationFlag, 'JUSTIFI
  * `TextServer::LineBreakFlag` (`servers/text/text_server.h:105-121`), each member without `BREAK_`.
  * The deprecated `BREAK_TRIM_EDGE_SPACES` (1 << 4) is left out, as `BREAK_TRIM_MASK` omits it.
  */
-const LineBreakFlag = {
+export const LineBreakFlag = {
   NONE: 0,
   MANDATORY: 1 << 0,
   WORD_BOUND: 1 << 1,
@@ -200,3 +200,9 @@ export const StructuredTextParser = {
 } as const;
 
 export const STRUCTURED_TEXT_PARSER_NAMES = enumNamesByValue(StructuredTextParser);
+
+/** The largest font size `SUBPIXEL_POSITIONING_AUTO` positions to half a pixel (`text_server.h:172`). */
+export const SUBPIXEL_POSITIONING_ONE_HALF_MAX_SIZE = 20;
+
+/** The largest font size `SUBPIXEL_POSITIONING_AUTO` positions to a quarter pixel (`text_server.h:173`). */
+export const SUBPIXEL_POSITIONING_ONE_QUARTER_MAX_SIZE = 16;

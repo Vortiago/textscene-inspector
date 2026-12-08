@@ -8,6 +8,7 @@
 import type { BitmapGrid } from '../ftGrays';
 import type { ByteColour, GlyphBitmap } from '../glyphCoverage';
 import type { ColourBitmap } from './colourBitmap';
+import { TEXT_SERVER_ADV_GLYPH_RECT_MARGIN } from '../../../../../godot/text/textServerAdv';
 
 /** A factor for each colour channel, over 1 where a modulate is: a shader multiplies by it unclamped. */
 export type ColourTint = readonly [red: number, green: number, blue: number];
@@ -136,9 +137,9 @@ function layColourBitmap(
   const texel = [0, 0, 0, 0];
   for (let y = firstRow; y < endRow; y++) {
     // The texel place of the pixel centre, counted from the centre of the bitmap's first texel.
-    const v = (y + 0.5 - top) / scale - GLYPH_RECT_MARGIN - 0.5;
+    const v = (y + 0.5 - top) / scale - TEXT_SERVER_ADV_GLYPH_RECT_MARGIN - 0.5;
     for (let x = firstColumn; x < endColumn; x++) {
-      const u = (x + 0.5 - left) / scale - GLYPH_RECT_MARGIN - 0.5;
+      const u = (x + 0.5 - left) / scale - TEXT_SERVER_ADV_GLYPH_RECT_MARGIN - 0.5;
       sampleLinear(bitmap, u, v, texel);
       if (texel[3] === 0) continue;
       const pixel = y * image.width + x;
@@ -155,16 +156,13 @@ function layColourBitmap(
   }
 }
 
-/** How many empty texels Godot's glyph rectangle reaches past the bitmap on each side (`rect_range`, `text_server_adv.h:187`). */
-const GLYPH_RECT_MARGIN = 1;
-
 /** The rectangle of the quad Godot draws for `grid` at its origin, `scale` px a texel, margin included. */
 export function placedQuad(grid: BitmapGrid, originX: number, originY: number, scale: number): BitmapGrid {
   return {
-    left: originX + (grid.left - GLYPH_RECT_MARGIN) * scale,
-    top: originY + (grid.top - GLYPH_RECT_MARGIN) * scale,
-    width: (grid.width + 2 * GLYPH_RECT_MARGIN) * scale,
-    height: (grid.height + 2 * GLYPH_RECT_MARGIN) * scale,
+    left: originX + (grid.left - TEXT_SERVER_ADV_GLYPH_RECT_MARGIN) * scale,
+    top: originY + (grid.top - TEXT_SERVER_ADV_GLYPH_RECT_MARGIN) * scale,
+    width: (grid.width + 2 * TEXT_SERVER_ADV_GLYPH_RECT_MARGIN) * scale,
+    height: (grid.height + 2 * TEXT_SERVER_ADV_GLYPH_RECT_MARGIN) * scale,
   };
 }
 

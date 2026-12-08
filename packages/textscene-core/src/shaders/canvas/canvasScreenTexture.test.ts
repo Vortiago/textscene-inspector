@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { TextureNode } from 'three/webgpu';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
-import { CANVAS_GROUP_SHADER, CLIP_CHILDREN_SHADER } from './defaultCanvasShader.js';
 import { transpileCanvasItem, type TranspiledCanvasItem } from './transpileCanvas.js';
+import { CANVAS_GROUP_SHADER, CLIP_CHILDREN_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 /** The texture node the screen uniform of `item` reads. */
 const screenNodeOf = (item: TranspiledCanvasItem) =>

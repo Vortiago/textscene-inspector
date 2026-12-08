@@ -23,11 +23,7 @@ import {
   resolveNodeFont,
   resolveNodeFontSizePx,
 } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
-import {
-  TAB_ALIGNMENT_LEFT,
-  TAB_BAR_THEME_FONT_KEY,
-  TAB_BAR_THEME_FONT_SIZE_KEY,
-} from '../tabbar/nativeSolver';
+import { TAB_BAR_THEME_FONT_KEY } from '../tabbar/nativeSolver';
 import { tabBarModel } from '../tabbar/tabBarModel';
 // The strip is a TabBar child, so its solve needs TabBar's solvers registered.
 import '../tabbar/solverRegistration';
@@ -35,21 +31,18 @@ import { tabBarLoadedOffset } from '../tabbar/loadedOffset';
 import type { TabBarProperties, TabBarTabProperties } from '../tabbar/types';
 import { tabContainerCurrentTab } from './childVisibility';
 import { resolveTabContainerStrip, type LoadedStrip } from './loadStrip';
-import {
-  TABS_POSITION_BOTTOM,
-  TABS_POSITION_TOP,
-  deriveTabContainerTabs,
-  tabBarRect,
-  tabbarStyleMargins,
-  type StyleMargins,
-} from './tabLayout';
+import { deriveTabContainerTabs, tabBarRect, tabbarStyleMargins, type StyleMargins } from './tabLayout';
 import type { TabContainerProperties } from './types';
+import {
+  TAB_BAR_THEME_FONT_SIZE_KEY,
+  TabBarAlignmentMode,
+  TAB_CONTAINER_THEME_FONT_KEY,
+  TabContainerTabPosition,
+} from '../../../../godot/scene/tabs';
 
 /** The bar's name, so its path is `<container>/@TabBar`. */
 const TAB_BAR_NAME = 'TabBar';
 
-/** `BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_FONT, TabContainer, tab_font, "font")` (`tab_container.cpp:1264`). */
-const TAB_CONTAINER_FONT_KEY = 'font';
 /** `BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_FONT_SIZE, TabContainer, tab_font_size, "font_size")` (`:1265`). */
 const TAB_CONTAINER_FONT_SIZE_KEY = 'font_size';
 
@@ -105,7 +98,7 @@ function tabBarPushedItems(container: SolveNode): PushedThemeItems {
     icons: pickIcons(container.icons, PUSHED_ICONS),
     colors: pick(container.colors, PUSHED_COLORS),
     constants: pushedConstants(container.constants),
-    fontOverrides: { [TAB_BAR_THEME_FONT_KEY]: resolveNodeFont(container, TAB_CONTAINER_FONT_KEY) },
+    fontOverrides: { [TAB_BAR_THEME_FONT_KEY]: resolveNodeFont(container, TAB_CONTAINER_THEME_FONT_KEY) },
     fontSizes: {
       [TAB_BAR_THEME_FONT_SIZE_KEY]: resolveNodeFontSizePx(
         container,
@@ -132,7 +125,7 @@ function tabBarProperties(
     maxTabWidth: 0,
     tabCloseDisplayPolicy: 0,
     // `set_tabs_position` flips the bar's tab style for the bottom (`:826`).
-    tabStyleVFlip: props.tabsPosition === TABS_POSITION_BOTTOM,
+    tabStyleVFlip: props.tabsPosition === TabContainerTabPosition.BOTTOM,
   };
 }
 
@@ -187,8 +180,8 @@ const tabContainerInternalLayout: InternalLayoutFn = (container, internals, rect
   const barRect = tabBarRect(
     rect,
     ctx.combinedMinimumSize(bar).y,
-    props.tabsPosition ?? TABS_POSITION_TOP,
-    props.tabAlignment ?? TAB_ALIGNMENT_LEFT,
+    props.tabsPosition ?? TabContainerTabPosition.TOP,
+    props.tabAlignment ?? TabBarAlignmentMode.LEFT,
     strip.sideMarginPx,
     margins,
     container.rtl

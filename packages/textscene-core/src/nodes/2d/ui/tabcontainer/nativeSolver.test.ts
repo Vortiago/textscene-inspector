@@ -6,13 +6,11 @@ import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { ContainerLayoutResult, SolveContext } from '../../../../r3f/controls/native/solverRegistry';
 import { nativeTheme } from '../../../../r3f/controls/native/nativeTheme';
 import { controlNode, solveNode, withThemeItems } from '../../../../r3f/controls/native/testing/solveNode';
-import { TAB_ALIGNMENT_CENTER, TAB_ALIGNMENT_LEFT, TAB_ALIGNMENT_RIGHT } from '../tabbar/nativeSolver';
 import type { ControlProperties } from '../control/types';
 import type { TabContainerProperties } from './types';
 import { tabContainerChildVisibility } from './childVisibility';
 import { controlSolverRegistry } from '../../../../r3f/controls/native/solverRegistry';
 import {
-  TABS_POSITION_TOP,
   deriveTabContainerTabs,
   tabBarRect,
   tabContentBand,
@@ -24,6 +22,7 @@ import {
   createSolveContext,
   normalizeContainerLayoutResult,
 } from '../../../../r3f/controls/native/controlRectSolver';
+import { TabBarAlignmentMode, TabContainerTabPosition } from '../../../../godot/scene/tabs';
 
 /** Panel's `panel` box in the default theme table at scale 1 (`default_theme.cpp:134`). */
 const TABLE_PANEL = defaultStyleBoxesOf(defaultThemeAt(1)).Panel!.panel!;
@@ -125,7 +124,9 @@ describe('tabBarRect', () => {
   const RECT: Rect2 = { x: 0, y: 0, w: 200, h: 100 };
 
   it('LEFT alignment insets the bar by side_margin on the left only', () => {
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_LEFT, 8, NO_TABBAR_MARGIN, false)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.LEFT, 8, NO_TABBAR_MARGIN, false)
+    ).toEqual({
       x: 8,
       y: 0,
       w: 192,
@@ -134,13 +135,23 @@ describe('tabBarRect', () => {
   });
 
   it('CENTER alignment spans the full width, no inset', () => {
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_CENTER, 8, NO_TABBAR_MARGIN, false)).toEqual(
-      { x: 0, y: 0, w: 200, h: 24 }
-    );
+    expect(
+      tabBarRect(
+        RECT,
+        24,
+        TabContainerTabPosition.TOP,
+        TabBarAlignmentMode.CENTER,
+        8,
+        NO_TABBAR_MARGIN,
+        false
+      )
+    ).toEqual({ x: 0, y: 0, w: 200, h: 24 });
   });
 
   it('RIGHT alignment insets the bar by side_margin on the right only', () => {
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_RIGHT, 8, NO_TABBAR_MARGIN, false)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.RIGHT, 8, NO_TABBAR_MARGIN, false)
+    ).toEqual({
       x: 0,
       y: 0,
       w: 192,
@@ -150,7 +161,7 @@ describe('tabBarRect', () => {
 
   it("BOTTOM position places the strip at the container's own bottom edge", () => {
     expect(
-      tabBarRect(RECT, 24, TABS_POSITION_BOTTOM, TAB_ALIGNMENT_LEFT, 8, NO_TABBAR_MARGIN, false)
+      tabBarRect(RECT, 24, TABS_POSITION_BOTTOM, TabBarAlignmentMode.LEFT, 8, NO_TABBAR_MARGIN, false)
     ).toEqual({ x: 8, y: 76, w: 192, h: 24 });
   });
 });
@@ -159,7 +170,7 @@ describe('tabContentBand', () => {
   const RECT: Rect2 = { x: 0, y: 0, w: 200, h: 100 };
 
   it('TOP position pushes the content band below the strip', () => {
-    expect(tabContentBand(RECT, 24, TABS_POSITION_TOP)).toEqual({ x: 0, y: 24, w: 200, h: 76 });
+    expect(tabContentBand(RECT, 24, TabContainerTabPosition.TOP)).toEqual({ x: 0, y: 24, w: 200, h: 76 });
   });
 
   it('BOTTOM position keeps the content band at the top, shortened by the strip', () => {
@@ -221,9 +232,9 @@ describe('tabContainerMinimumSize', () => {
 
   it('widens a LEFT-aligned bar by the theme side_margin, an override included (tab_container.cpp:1039-1042)', () => {
     const p = page('Only');
-    const props = { tabsVisible: true, tabAlignment: TAB_ALIGNMENT_LEFT };
+    const props = { tabsVisible: true, tabAlignment: TabBarAlignmentMode.LEFT };
     const centered = tabContainerMinimumSize(
-      tabContainer('T', { tabsVisible: true, tabAlignment: TAB_ALIGNMENT_CENTER }, [p]),
+      tabContainer('T', { tabsVisible: true, tabAlignment: TabBarAlignmentMode.CENTER }, [p]),
       ctx()
     );
     const overridden = withThemeItems({ ...tabContainer('T', props, [p]), constants: { side_margin: 30 } });
@@ -233,11 +244,11 @@ describe('tabContainerMinimumSize', () => {
   it('never widens for tab_alignment CENTER (side_margin only applies to LEFT/RIGHT, tab_container.cpp:1039)', () => {
     const p = page('Only');
     const centered = tabContainerMinimumSize(
-      tabContainer('T', { tabsVisible: true, tabAlignment: TAB_ALIGNMENT_CENTER }, [p]),
+      tabContainer('T', { tabsVisible: true, tabAlignment: TabBarAlignmentMode.CENTER }, [p]),
       ctx()
     );
     const left = tabContainerMinimumSize(
-      tabContainer('T', { tabsVisible: true, tabAlignment: TAB_ALIGNMENT_LEFT }, [p]),
+      tabContainer('T', { tabsVisible: true, tabAlignment: TabBarAlignmentMode.LEFT }, [p]),
       ctx()
     );
     expect(left.x).toBeGreaterThan(centered.x);
@@ -248,7 +259,10 @@ describe('tabContainerLayout', () => {
   it('gives every page — current AND hidden — the SAME content rect (the walker hides the rest via their own `visible`)', () => {
     const current = page('Current');
     const hidden = page('Hidden', { visible: false });
-    const n = tabContainer('T', { tabsVisible: true, tabsPosition: TABS_POSITION_TOP }, [current, hidden]);
+    const n = tabContainer('T', { tabsVisible: true, tabsPosition: TabContainerTabPosition.TOP }, [
+      current,
+      hidden,
+    ]);
     const rects = asMap(
       tabContainerLayout(
         n,
@@ -292,7 +306,7 @@ describe('tabHeaderBand', () => {
   const RECT: Rect2 = { x: 0, y: 0, w: 200, h: 100 };
 
   it('spans the whole container width, never the tab bar rect (tab_container.cpp:262)', () => {
-    expect(tabHeaderBand(RECT, 36, TABS_POSITION_TOP)).toEqual({ x: 0, y: 0, w: 200, h: 36 });
+    expect(tabHeaderBand(RECT, 36, TabContainerTabPosition.TOP)).toEqual({ x: 0, y: 0, w: 200, h: 36 });
   });
 
   it('sits against the bottom edge for POSITION_BOTTOM (tab_container.cpp:258)', () => {
@@ -305,7 +319,9 @@ describe('tabBarRect with an authored tabbar_background margin', () => {
 
   it('insets the bar by that style\u2019s own margins, side_margin on top of the LEFT one (tab_container.cpp:409-429, 372-373)', () => {
     // offset_left = 10 + 8, offset_right = -30 -> x 18, w 400 - 30 - 18 = 352.
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_LEFT, 8, TABBAR_MARGIN, false)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.LEFT, 8, TABBAR_MARGIN, false)
+    ).toEqual({
       x: 18,
       y: 5,
       w: 352,
@@ -317,7 +333,9 @@ describe('tabBarRect with an authored tabbar_background margin', () => {
     // Swapped: offset_left = 30 + 8 = 38, offset_right = -10 -> unmirrored x 38,
     // w 352; mirrored x = 400 - 38 - 352 = 10. The authored left margin stays on
     // the left; side_margin is what moves to the trailing edge.
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_LEFT, 8, TABBAR_MARGIN, true)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.LEFT, 8, TABBAR_MARGIN, true)
+    ).toEqual({
       x: 10,
       y: 5,
       w: 352,
@@ -326,21 +344,33 @@ describe('tabBarRect with an authored tabbar_background margin', () => {
   });
 
   it('leaves a CENTER-aligned bar in the same place either way (the swap and the mirror cancel)', () => {
-    const ltr = tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_CENTER, 8, TABBAR_MARGIN, false);
-    expect(ltr).toEqual({ x: 10, y: 5, w: 360, h: 24 });
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_CENTER, 8, TABBAR_MARGIN, true)).toEqual(
-      ltr
+    const ltr = tabBarRect(
+      RECT,
+      24,
+      TabContainerTabPosition.TOP,
+      TabBarAlignmentMode.CENTER,
+      8,
+      TABBAR_MARGIN,
+      false
     );
+    expect(ltr).toEqual({ x: 10, y: 5, w: 360, h: 24 });
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.CENTER, 8, TABBAR_MARGIN, true)
+    ).toEqual(ltr);
   });
 
   it('moves a RIGHT-aligned bar\u2019s side_margin to the leading edge under RTL (tab_container.cpp:438-453)', () => {
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_RIGHT, 8, TABBAR_MARGIN, false)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.RIGHT, 8, TABBAR_MARGIN, false)
+    ).toEqual({
       x: 10,
       y: 5,
       w: 352,
       h: 24,
     });
-    expect(tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_RIGHT, 8, TABBAR_MARGIN, true)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TabContainerTabPosition.TOP, TabBarAlignmentMode.RIGHT, 8, TABBAR_MARGIN, true)
+    ).toEqual({
       x: 18,
       y: 5,
       w: 352,
@@ -349,14 +379,32 @@ describe('tabBarRect with an authored tabbar_background margin', () => {
   });
 
   it('keeps the side_margin flip for the default zero-margin style (default_theme.cpp:994)', () => {
-    const ltr = tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_LEFT, 8, NO_TABBAR_MARGIN, false);
-    const rtl = tabBarRect(RECT, 24, TABS_POSITION_TOP, TAB_ALIGNMENT_LEFT, 8, NO_TABBAR_MARGIN, true);
+    const ltr = tabBarRect(
+      RECT,
+      24,
+      TabContainerTabPosition.TOP,
+      TabBarAlignmentMode.LEFT,
+      8,
+      NO_TABBAR_MARGIN,
+      false
+    );
+    const rtl = tabBarRect(
+      RECT,
+      24,
+      TabContainerTabPosition.TOP,
+      TabBarAlignmentMode.LEFT,
+      8,
+      NO_TABBAR_MARGIN,
+      true
+    );
     expect(ltr).toEqual({ x: 8, y: 0, w: 392, h: 24 });
     expect(rtl).toEqual({ x: 0, y: 0, w: 392, h: 24 });
   });
 
   it('offsets a BOTTOM-positioned bar by the header height, then back down by the top margin (tab_container.cpp:369-370)', () => {
-    expect(tabBarRect(RECT, 24, TABS_POSITION_BOTTOM, TAB_ALIGNMENT_LEFT, 8, TABBAR_MARGIN, false)).toEqual({
+    expect(
+      tabBarRect(RECT, 24, TABS_POSITION_BOTTOM, TabBarAlignmentMode.LEFT, 8, TABBAR_MARGIN, false)
+    ).toEqual({
       x: 18,
       y: 200 - 36 + 5,
       w: 352,

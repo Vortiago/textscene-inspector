@@ -8,6 +8,10 @@ import { htmlColor, namedColor } from '../../../../godot/math/color.js';
 import { stringToInt } from '../../../../godot/string/string';
 import { stringToFloat } from '../../../../godot/string/strtod';
 import type { Rgba } from '../../../../godot/math/math';
+import {
+  RICH_TEXT_LABEL_OBJECT_CHAR,
+  RICH_TEXT_LABEL_RULE_TAG_PREFIX,
+} from '../../../../godot/scene/richTextLabel.js';
 
 /** One currently-open BBCode tag. `value` is the `[name=value]` payload, if the tag carries one. */
 export interface OpenBBCodeTag {
@@ -24,9 +28,6 @@ export interface OpenBBCodeTag {
    */
   options?: ReadonlyMap<string, string>;
 }
-
-/** `String::chr(0xfffc)`: the OBJECT REPLACEMENT CHARACTER Godot appends to `txt` for every inline object (`rich_text_label.cpp:686`), one glyph as wide as the object. */
-export const IMAGE_OBJECT_CHAR = '\ufffc';
 
 /** A run of plain (tag-stripped) text plus every tag open at that point, outermost first. */
 interface BBCodeRun {
@@ -517,9 +518,6 @@ function parseImgTag(content: string, path: string): ParsedImgTag {
   };
 }
 
-/** The `hr` arm matches by prefix, `tag.begins_with("hr")` (`rich_text_label.cpp:5955`), so `[hrx]` draws a rule. */
-const RULE_TAG_PREFIX = 'hr';
-
 /**
  * The `hr` arm's options (`:5955-5983`), or `undefined` for a negative size, which `add_hr`
  * refuses (`:4167-4168`) before it adds an item. `align` is the raw option, which
@@ -659,8 +657,8 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
   function addRule(rule: ParsedRuleTag, align: string | undefined): void {
     endLineForParagraph();
     flush();
-    noteCharacters(IMAGE_OBJECT_CHAR);
-    runs.push({ text: IMAGE_OBJECT_CHAR, tags: [...stack, { name: 'hr', value: align }], rule });
+    noteCharacters(RICH_TEXT_LABEL_OBJECT_CHAR);
+    runs.push({ text: RICH_TEXT_LABEL_OBJECT_CHAR, tags: [...stack, { name: 'hr', value: align }], rule });
     lineHasHeight = true;
     lineHasLayout = true;
   }
@@ -754,7 +752,7 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
     // Tag names compare exactly (`:5452`), so `[B]` is text.
     if (
       open &&
-      (RECOGNISED_TAGS.has(open[1]!) || open[1]!.startsWith(RULE_TAG_PREFIX)) &&
+      (RECOGNISED_TAGS.has(open[1]!) || open[1]!.startsWith(RICH_TEXT_LABEL_RULE_TAG_PREFIX)) &&
       (!INDENT_TAGS.has(open[1]!) || isIndentFormText(inner))
     ) {
       const name = open[1]!;
@@ -766,7 +764,7 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
         pos = brkEnd + 1;
         continue;
       }
-      if (name.startsWith(RULE_TAG_PREFIX)) {
+      if (name.startsWith(RICH_TEXT_LABEL_RULE_TAG_PREFIX)) {
         const parsed = parseRuleTag(openTag(name, open[2], token).options);
         if (parsed) addRule(parsed.rule, parsed.align);
         pos = brkEnd + 1;
@@ -781,9 +779,9 @@ export function parseBBCodeRuns(bbcode: string): BBCodeRun[] {
         // A failed `ResourceLoader::load(image, "Texture2D")` (`:6034`) adds no
         // image and no glyph, but the tag still opens (`:6145`).
         if (path !== '') {
-          noteCharacters(IMAGE_OBJECT_CHAR);
+          noteCharacters(RICH_TEXT_LABEL_OBJECT_CHAR);
           runs.push({
-            text: IMAGE_OBJECT_CHAR,
+            text: RICH_TEXT_LABEL_OBJECT_CHAR,
             tags: [...stack],
             image: parseImgTag(token.slice(1, -1), path),
           });

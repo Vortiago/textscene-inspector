@@ -13,6 +13,7 @@ import {
   GradientTexture2DFill,
   GradientInterpolationMode,
   GradientTexture2DRepeat,
+  GRADIENT_TEXTURE_2D_DEFAULT_SIZE,
 } from '../../../godot/scene/gradientTexture.js';
 import { boolSlotValue } from '../../../godot/variant/variantBool.js';
 import { parsePackedColorArray, parsePackedFloat32Array } from '../../shapes/packedArray';
@@ -80,9 +81,6 @@ export const GRADIENT: ResourceKind<Gradient> = {
   decode: (held) => decodeGradient(held.properties),
 };
 
-/** `width = 64` and `height = 64` (`gradient_texture.h:92-93`). */
-const DEFAULT_TEXTURE_SIZE = 64;
-
 /**
  * `set_width` and `set_height` refuse an axis outside 1 to `GRADIENT_TEXTURE_MAX_SIZE`
  * (`gradient_texture.cpp:324`, `:335`).
@@ -95,8 +93,18 @@ const TEXTURE_SIZE_RANGE: SetterRange = { min: 1, max: GRADIENT_TEXTURE_MAX_SIZE
  */
 export function decodeGradientTexture2D(data: Record<string, string>): GradientTexture2D {
   return {
-    width: settableIntOr(data.width, DEFAULT_TEXTURE_SIZE, TEXTURE_SIZE_RANGE, 'GradientTexture2D.width'),
-    height: settableIntOr(data.height, DEFAULT_TEXTURE_SIZE, TEXTURE_SIZE_RANGE, 'GradientTexture2D.height'),
+    width: settableIntOr(
+      data.width,
+      GRADIENT_TEXTURE_2D_DEFAULT_SIZE,
+      TEXTURE_SIZE_RANGE,
+      'GradientTexture2D.width'
+    ),
+    height: settableIntOr(
+      data.height,
+      GRADIENT_TEXTURE_2D_DEFAULT_SIZE,
+      TEXTURE_SIZE_RANGE,
+      'GradientTexture2D.height'
+    ),
     fill: enumOr(
       data.fill,
       GradientTexture2DFill.LINEAR,

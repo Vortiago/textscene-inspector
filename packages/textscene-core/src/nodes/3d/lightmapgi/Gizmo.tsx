@@ -18,20 +18,16 @@ import {
   type CaptureProbes,
 } from '../../../resources/lightmapgidata/captureProbes';
 import { probeSphereMesh } from './probeSpheres';
+import { LIGHTMAP_GI_GIZMO_LINE_ALPHA } from '../../../godot/editors/lightmapGiGizmoPlugin.js';
+import { EDITOR_LIGHTMAP_GI_PROBE_SIZE } from '../../../godot/editors/editorSettings.js';
 
 /** `editors/3d_gizmos/gizmo_colors/lightmap_lines` (`editor_settings.cpp:891`). */
 const GIZMO_COLOR = Object.freeze({ r: 0.5, g: 0.6, b: 1 });
 
-/** The alpha of `lightmap_lines_material` (`lightmap_gi_gizmo_plugin.cpp:41-45`). */
-const LINE_ALPHA = 0.1;
-
-/** `editors/3d_gizmos/gizmo_settings/lightmap_gi_probe_size` (`editor_settings.cpp:909`). */
-const PROBE_SIZE = 0.4;
-
-const SPHERE_RADIUS = PROBE_SIZE * 0.5;
+const SPHERE_RADIUS = EDITOR_LIGHTMAP_GI_PROBE_SIZE * 0.5;
 
 /** The probe material fades out between half and one and a half probe sizes (`:51-52`). */
-const SPHERE_FADE = pixelDitherFade(PROBE_SIZE * 0.5, PROBE_SIZE * 1.5);
+const SPHERE_FADE = pixelDitherFade(EDITOR_LIGHTMAP_GI_PROBE_SIZE * 0.5, EDITOR_LIGHTMAP_GI_PROBE_SIZE * 1.5);
 
 export function LightmapGIGizmo({ probeData }: { probeData: string | undefined }) {
   const probes = useMemo(() => readCaptureProbes(probeData), [probeData]);
@@ -46,7 +42,13 @@ export function LightmapGIGizmo({ probeData }: { probeData: string | undefined }
 
 function ProbeEdges({ probes }: { probes: CaptureProbes }) {
   const edges = useMemo(() => probeEdgeSegments(probes), [probes]);
-  return <GizmoLine positions={edges} color={useGodotLinearColor(GIZMO_COLOR)} opacity={LINE_ALPHA} />;
+  return (
+    <GizmoLine
+      positions={edges}
+      color={useGodotLinearColor(GIZMO_COLOR)}
+      opacity={LIGHTMAP_GI_GIZMO_LINE_ALPHA}
+    />
+  );
 }
 
 /** Unshaded, lit by vertex colours Godot reads as linear (`FLAG_SRGB_VERTEX_COLOR` off), with no fog (`:53-55`). */

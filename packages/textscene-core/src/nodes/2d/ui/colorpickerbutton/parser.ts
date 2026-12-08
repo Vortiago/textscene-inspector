@@ -7,15 +7,13 @@
 import type { ParsedHeading } from '../../../../parser/utils';
 import { parseButton } from '../button/parser';
 import type { ColorPickerButtonProperties } from './types';
-
-/** `Color color;` (`color_picker.h:513`): `Color()`, opaque black. */
-const DEFAULT_COLOR = 'Color(0, 0, 0, 1)';
+import { COLOR_PICKER_BUTTON_DEFAULT_COLOR } from '../../../../godot/scene/colorPicker';
 
 export function parseColorPickerButton(
   heading: ParsedHeading,
   properties: Record<string, string>
 ): ColorPickerButtonProperties {
   const result: ColorPickerButtonProperties = { ...parseButton(heading, properties) };
-  result.color = properties.color || DEFAULT_COLOR;
+  result.color = properties.color || COLOR_PICKER_BUTTON_DEFAULT_COLOR;
   return result;
 }

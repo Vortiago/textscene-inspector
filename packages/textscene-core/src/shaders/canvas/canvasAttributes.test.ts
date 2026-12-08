@@ -13,8 +13,8 @@ import {
   triangleArrayCommand,
 } from './canvasAttributes.js';
 import { canvasInstances, instancingFlags } from './canvasMultiMesh.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { transpileCanvasItem, type CanvasDraw } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 const ITEM = {
   transform: { a: 2, b: 0, c: 0, d: 2, tx: 5, ty: 7 },

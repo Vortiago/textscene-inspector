@@ -249,3 +249,6 @@ export function centredWindowPosition(embedderSize: Vector2, size: Vector2): Vec
 export function halfOfInt(value: number): number {
   return Math.trunc(value / 2) || 0;
 }
+
+/** The stretch of a native window, which has no embedder (`window.cpp:1362`). */
+export const NATIVE_WINDOW_STRETCH = 1;

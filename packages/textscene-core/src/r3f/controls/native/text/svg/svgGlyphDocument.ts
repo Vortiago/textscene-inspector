@@ -8,6 +8,7 @@ import { XmlNodeType, XmlParser } from '../../../../../godot/project/xmlParser';
 import { stringToInt } from '../../../../../godot/string/string';
 import { stringToFloat } from '../../../../../godot/string/strtod';
 import type { SvgDocument } from './svgTable';
+import { SVG_IN_OT_GLYPH_ID_PREFIX } from '../../../../../godot/text/svgInOpenType';
 
 /** The document of one glyph, and the em box of its `svg` element. */
 export interface SvgGlyphDocument {
@@ -40,9 +41,6 @@ export interface Embox {
   x: number;
   y: number;
 }
-
-/** `id` prefix that marks a glyph's element (`thorvg_svg_in_ot.cpp:179`). */
-const GLYPH_ID_PREFIX = 'glyph';
 
 /**
  * A reader with Godot's document cache (`TVG_State::document_map`): the first glyph read from a
@@ -131,9 +129,9 @@ function documentFromCache(bytes: Uint8Array, cache: DocumentCache, glyph: numbe
 function glyphOfId(parser: XmlParser): number | null {
   if (!parser.hasAttribute('id')) return null;
   const id = parser.namedAttributeValue('id');
-  if (!id.startsWith(GLYPH_ID_PREFIX)) return null;
+  if (!id.startsWith(SVG_IN_OT_GLYPH_ID_PREFIX)) return null;
   const dot = id.indexOf('.');
-  return stringToInt(id.slice(GLYPH_ID_PREFIX.length, dot > 0 ? dot : undefined));
+  return stringToInt(id.slice(SVG_IN_OT_GLYPH_ID_PREFIX.length, dot > 0 ? dot : undefined));
 }
 
 /**

@@ -11,12 +11,10 @@ import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { cellGridLines } from '../../../r3f/gizmo/cellGrid';
 import { useGodotLinearColor } from '../../../r3f/godotColor';
 import type { VoxelGIProperties } from './types';
+import { VOXEL_GI_GIZMO_GRID_ALPHA } from '../../../godot/editors/voxelGiGizmoPlugin.js';
 
 /** `editors/3d_gizmos/gizmo_colors/voxel_gi` (`editor_settings.cpp:896`). */
 const GIZMO_COLOR = Object.freeze({ r: 0.5, g: 1, b: 0.6 });
-
-/** The alpha of `voxel_gi_internal_material`: the grid draws a lot of lines (`voxel_gi_gizmo_plugin.cpp:47-48`). */
-const GRID_ALPHA = 0.02;
 
 export function VoxelGIGizmo({ voxelGi }: { voxelGi: VoxelGIProperties }) {
   const { size, subdiv } = voxelGi;
@@ -25,7 +23,11 @@ export function VoxelGIGizmo({ voxelGi }: { voxelGi: VoxelGIProperties }) {
   return (
     <>
       <AabbGizmo aabb={box} color={GIZMO_COLOR} />
-      <GizmoLine positions={grid} color={useGodotLinearColor(GIZMO_COLOR)} opacity={GRID_ALPHA} />
+      <GizmoLine
+        positions={grid}
+        color={useGodotLinearColor(GIZMO_COLOR)}
+        opacity={VOXEL_GI_GIZMO_GRID_ALPHA}
+      />
     </>
   );
 }

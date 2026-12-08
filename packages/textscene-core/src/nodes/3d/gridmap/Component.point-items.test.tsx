@@ -13,10 +13,10 @@ import {
   type Material,
   type Points,
 } from 'three';
-import { ORTHO_BASES } from './cellData';
 import { wallQuadSurfaces } from '../../../resources/testing/arrayMeshSurfaces';
 import { mountGridMap } from './testing/gridMapCorpus';
 import { instanceMatrices } from '../../../r3f/meshes/sharedInstances';
+import { GRID_MAP_ORTHO_BASES } from '../../../godot/scene/gridMap.js';
 
 const POINT_LIBRARY = `[gd_resource type="MeshLibrary" format=3]
 
@@ -66,10 +66,10 @@ describe('<GridMap> item with an inline PointMesh', () => {
   });
 
   it("turns each point's +Z normal with its cell's basis", async () => {
-    // The second cell, at x = 1, holds orientation 10, which `ORTHO_BASES` gives as a half turn about Y.
+    // The cell at x = 1 holds orientation 10, a half turn about Y in `GRID_MAP_ORTHO_BASES`.
     const points = await onlyPoints(`0, 0, 0, 1, 0, ${10 << 16}`);
     const normal = new Vector3().fromBufferAttribute(points.geometry.getAttribute('normal'), 0);
-    const basis = ORTHO_BASES[10]!;
+    const basis = GRID_MAP_ORTHO_BASES[10]!;
     const normals = cellMatrices(points).map((cell) =>
       normal.clone().applyMatrix3(new Matrix3().getNormalMatrix(cell)).toArray()
     );

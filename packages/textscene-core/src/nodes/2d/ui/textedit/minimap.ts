@@ -18,9 +18,8 @@ import {
   type TextEditLineLayout,
 } from './nativeSolver';
 import { isWhitespace } from '../../../../godot/string/charUtils.js';
+import { TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX } from '../../../../godot/scene/textEdit.js';
 
-/** `minimap_char_size` is (1, 2) and `minimap_line_spacing` 1 (`text_edit.h:576-577`). */
-const CHAR_WIDTH_PX = 1;
 const CHAR_HEIGHT_PX = 2;
 const ROW_PITCH_PX = 3;
 /** The minimap starts this far past the text band (`:1162`). */
@@ -168,11 +167,11 @@ function rowBars(
         nextIsTab = row[index] === '\t';
         break;
       }
-      if (x + CHAR_WIDTH_PX * characters >= bandEndPx) break;
+      if (x + TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * characters >= bandEndPx) break;
     }
     if (!nextIsWhitespace && characters === 0) break;
     if (characters > 0) {
-      const w = CHAR_WIDTH_PX * characters;
+      const w = TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * characters;
       rects.push({
         x: rtl ? sizeWidthPx - x - w : x,
         y: slot * ROW_PITCH_PX,
@@ -182,15 +181,15 @@ function rowBars(
       });
     }
     j += characters - 1;
-    x += CHAR_WIDTH_PX * characters;
+    x += TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * characters;
     tabAlignment += characters;
     if (nextIsWhitespace) {
       if (nextIsTab) {
         tabAlignment %= tabSize;
-        x += CHAR_WIDTH_PX * (tabSize - tabAlignment);
+        x += TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX * (tabSize - tabAlignment);
         tabAlignment = 0;
       } else {
-        x += CHAR_WIDTH_PX;
+        x += TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX;
         tabAlignment += 1;
       }
       j += 1;
@@ -205,7 +204,9 @@ function wrapIndentColumns(line: TextEditMinimapLine, rowIndex: number, input: T
   if (!input.indentWrappedLines) return 0;
   const { columns, firstFlushRow } = wrappedIndentColumns(line, input.tabSize);
   if (rowIndex <= firstFlushRow) return 0;
-  const indent = Math.trunc(Math.min(columns, (input.widthPx / CHAR_WIDTH_PX) * WRAP_INDENT_WIDTH_SHARE));
+  const indent = Math.trunc(
+    Math.min(columns, (input.widthPx / TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX) * WRAP_INDENT_WIDTH_SHARE)
+  );
   return indent >= input.wrapWidthPx ? 0 : indent;
 }
 
@@ -245,7 +246,10 @@ export function textEditMinimapRects(input: TextEditMinimapInput): TextEditMinim
           color: input.currentLineColor,
         });
       }
-      const startXPx = xMarginEndPx + BAND_GAP_PX + wrapIndentColumns(line, rowIndex, input) * CHAR_WIDTH_PX;
+      const startXPx =
+        xMarginEndPx +
+        BAND_GAP_PX +
+        wrapIndentColumns(line, rowIndex, input) * TEXT_EDIT_MINIMAP_CHAR_WIDTH_PX;
       const bars = rowBars(line, rowIndex, color, startXPx, slot, input);
       rects.push(...bars.rects);
       color = bars.endColor;

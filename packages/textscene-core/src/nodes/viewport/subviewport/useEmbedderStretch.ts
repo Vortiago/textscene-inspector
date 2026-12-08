@@ -7,15 +7,13 @@ import { enclosingViewport, type EnclosingViewport } from './controlRasterViewpo
 import { embedderStretch } from './targetSize.js';
 import { useIsEditorHint } from '../../../r3f/contexts/EditorHintContext.js';
 import { rootWindowStretch } from '../../../r3f/gameView/rootWindow.js';
+import { NATIVE_WINDOW_STRETCH } from '../../../godot/scene/window.js';
 import { useDrawnRootWindow, useProjectRootWindow } from '../../../r3f/gameView/useDrawnRootWindow.js';
-
-/** A native window has no embedder, so it renders unstretched (`window.cpp:1362`). */
-const NATIVE_STRETCH = 1;
 
 /** The stretch `embedder` renders its windows at. Null is a native window. */
 export function useEmbedderStretch(embedder: EnclosingViewport | null): number {
   const forced = useViewportRect(embedder?.path ?? null);
-  return embedder ? embedderStretch(embedder.node, forced) : NATIVE_STRETCH;
+  return embedder ? embedderStretch(embedder.node, forced) : NATIVE_WINDOW_STRETCH;
 }
 
 /** What embeds a window in the shared live tree: a viewport node, or the root it holds no node for. */

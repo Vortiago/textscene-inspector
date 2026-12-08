@@ -18,12 +18,22 @@ import {
 import { DEPTH_PREPASS_DISABLED_VENDORS } from '../godot/rendering/depthPrepassVendors.js';
 import type { ProjectSampling } from '../shaders/uniforms/samplerState.js';
 import type { RenderingMethod } from '../shaders/preprocessor/renderingMethod.js';
-import { dataDirectoryPath, extensionListPath } from '../godot/project/project.js';
+import {
+  dataDirectoryPath,
+  extensionListPath,
+  PROJECT_DEFAULT_VIEWPORT_WIDTH,
+  PROJECT_DEFAULT_VIEWPORT_HEIGHT,
+} from '../godot/project/project.js';
 import { standardizeLocale } from '../godot/text/standardizeLocale.js';
 import { isLocaleRightToLeft } from '../godot/text/textServer.js';
 import { fontHintingOf, type FontHinting } from '../godot/text/textServerEnums.js';
 import type { LayoutDirectionEnv } from '../godot/scene/control.js';
-import { DEFAULT_CLEAR_COLOR } from '../godot/rendering/rendering.js';
+import {
+  DEFAULT_CLEAR_COLOR,
+  DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER,
+  DEFAULT_TEXTURE_MIPMAP_BIAS,
+  DEFAULT_TIME_ROLLOVER_SECONDS,
+} from '../godot/rendering/rendering.js';
 import { DEFAULT_PHYSICS_CLOCK, type PhysicsClock } from '../godot/scene/physicsTicks.js';
 import { INITIAL_SCAN_STATE, scanValueChunk, unquoteLiteral } from './utils.js';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window.js';
@@ -38,7 +48,6 @@ import {
   MIN_GLES3_GLOBAL_SHADER_BUFFER_SIZE,
   MIN_RD_GLOBAL_SHADER_BUFFER_SIZE,
 } from '../godot/rendering/globalShaderBuffer.js';
-import { DEFAULT_TIME_ROLLOVER_SECONDS } from '../shaders/time/shaderClock.js';
 import { DEFAULT_PRIMITIVE_MESH_TEXEL_SIZE, primitiveMeshTexelSize } from '../godot/scene/primitiveMesh.js';
 import {
   VOLUMETRIC_FOG_DEFAULTS,
@@ -155,14 +164,6 @@ export function projectThemeScale(settings: ProjectSettings | null): number {
   return Math.min(Math.max(scale, 0.5), 8);
 }
 
-/**
- * Godot's defaults for `display/window/size/viewport_width` and `_height`
- * (`main/main.cpp`'s `GLOBAL_DEF_BASIC` pair), which frame a scene with no
- * `project.godot`, as Godot does.
- */
-export const DEFAULT_VIEWPORT_WIDTH = 1152;
-export const DEFAULT_VIEWPORT_HEIGHT = 648;
-
 /** The project viewport rectangle, in pixels. */
 export interface ProjectViewportSize {
   width: number;
@@ -177,8 +178,8 @@ export interface ProjectViewportSize {
  */
 export function projectViewportSize(settings: ProjectSettings | null): ProjectViewportSize {
   return {
-    width: windowSizeOr(settings, 'viewport_width', DEFAULT_VIEWPORT_WIDTH),
-    height: windowSizeOr(settings, 'viewport_height', DEFAULT_VIEWPORT_HEIGHT),
+    width: windowSizeOr(settings, 'viewport_width', PROJECT_DEFAULT_VIEWPORT_WIDTH),
+    height: windowSizeOr(settings, 'viewport_height', PROJECT_DEFAULT_VIEWPORT_HEIGHT),
   };
 }
 
@@ -513,16 +514,15 @@ export function projectRenderingMethod(settings: ProjectSettings | null): Render
   return settings?.['rendering/renderer/rendering_method'] ?? 'forward_plus';
 }
 
-/** `LINEAR_MIPMAPS`, Godot's default decal and light projector filter (`rendering_server.cpp:3804-3805`). */
-const DEFAULT_ATLAS_FILTER = 3;
-
 /** `LINEAR_MIPMAPS_ANISOTROPIC`, the last filter `RS::DecalFilter` and `RS::LightProjectorFilter` name. */
 const MAX_ATLAS_FILTER = 5;
 
 /** A value outside the enum keeps the default (`render_forward_clustered.cpp:3436-3480`). */
 function projectAtlasFilter(settings: ProjectSettings | null, key: string): number {
   const filter = parseOptionalInt(settings?.[key]);
-  return filter !== undefined && filter >= 0 && filter <= MAX_ATLAS_FILTER ? filter : DEFAULT_ATLAS_FILTER;
+  return filter !== undefined && filter >= 0 && filter <= MAX_ATLAS_FILTER
+    ? filter
+    : DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER;
 }
 
 /** `rendering/textures/decals/filter` (`renderer_scene_render_rd.cpp:1730`). */
@@ -532,9 +532,6 @@ export const projectDecalFilter = (settings: ProjectSettings | null): number =>
 /** `rendering/textures/light_projectors/filter` (`renderer_scene_render_rd.cpp:1731`). */
 export const projectLightProjectorFilter = (settings: ProjectSettings | null): number =>
   projectAtlasFilter(settings, 'rendering/textures/light_projectors/filter');
-
-/** Godot's default `rendering/textures/default_filters/texture_mipmap_bias` (`rendering_server.cpp:3803`). */
-const DEFAULT_TEXTURE_MIPMAP_BIAS = 0;
 
 /**
  * `rendering/textures/default_filters/texture_mipmap_bias`, which every viewport takes at

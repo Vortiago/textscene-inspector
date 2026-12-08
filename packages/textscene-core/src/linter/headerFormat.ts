@@ -5,17 +5,13 @@
  * grammar, so a low ceiling states this linter's scope, not engine behaviour.
  */
 
-import { isTextResourceHeader, readTagFormat } from '../godot/scene/textResourceTags.js';
+import {
+  isTextResourceHeader,
+  readTagFormat,
+  TEXT_RESOURCE_LAST_INTEGER_ID_FORMAT,
+} from '../godot/scene/textResourceTags.js';
 import { headerIndent } from '../parser/utils.js';
 import { HEADER_READING, readTag } from '../godot/variant/tagReader.js';
-
-/**
- * The newest format this linter does not lint. Version 3 introduced string ids:
- * "Version 3: New string ID for ext/subresources, breaks forward compat."
- * (`resource_format_text.h:44`). A `format=2` file's integer ids would read as a
- * mass of dangling references in a file that loads perfectly.
- */
-const LEGACY_FORMAT_CEILING = 2;
 
 /**
  * Whether a declared format is one this linter declines: `1..LEGACY_FORMAT_CEILING`.
@@ -28,7 +24,7 @@ export function isLegacyFormat(format: number | null): boolean {
   // ceiling (`resource_format_text.h:46`), `FORMAT_VERSION_COMPAT = 3` the default
   // (`:48`), and `_find_resources` picks per file on a PackedVector4Array or a >64-byte
   // PackedByteArray (`resource_format_text.cpp:1724-1732`, `:1770`, `:1798`).
-  return format !== null && format >= 1 && format <= LEGACY_FORMAT_CEILING;
+  return format !== null && format >= 1 && format <= TEXT_RESOURCE_LAST_INTEGER_ID_FORMAT;
 }
 
 /** A header's declared format version, or `null` where it declares none. */

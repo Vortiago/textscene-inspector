@@ -17,9 +17,7 @@ import {
 } from '../../../godot/math/transform2d.js';
 import type { Vector2 } from '../../../godot/math/vector.js';
 import { storedBoneWeight } from '../../../godot/rendering/unorm16.js';
-
-/** A vertex keeps at most this many bones (`ARRAY_BONES` of a 2D mesh, `polygon_2d.cpp:246-247`). */
-const BONES_PER_VERTEX = 4;
+import { POLYGON_2D_BONES_PER_VERTEX } from '../../../godot/scene/polygon2d.js';
 
 /** One `bones` entry: the index of its bone in the skeleton, and one weight for each vertex. */
 export interface BoneWeights {
@@ -40,18 +38,18 @@ export interface VertexInfluences {
  * unpainted vertex keeps none.
  */
 export function vertexInfluences(vertexCount: number, entries: readonly BoneWeights[]): VertexInfluences {
-  const bones = new Int32Array(vertexCount * BONES_PER_VERTEX);
-  const weights = new Float32Array(vertexCount * BONES_PER_VERTEX);
+  const bones = new Int32Array(vertexCount * POLYGON_2D_BONES_PER_VERTEX);
+  const weights = new Float32Array(vertexCount * POLYGON_2D_BONES_PER_VERTEX);
   for (const entry of entries) {
     if (entry.weights.length !== vertexCount) continue;
     for (let vertex = 0; vertex < vertexCount; vertex++) {
       const weight = entry.weights[vertex]!;
       if (weight === 0) continue;
-      insertWeight(bones, weights, vertex * BONES_PER_VERTEX, entry.bone, weight);
+      insertWeight(bones, weights, vertex * POLYGON_2D_BONES_PER_VERTEX, entry.bone, weight);
     }
   }
   for (let vertex = 0; vertex < vertexCount; vertex++) {
-    normaliseWeights(weights, vertex * BONES_PER_VERTEX);
+    normaliseWeights(weights, vertex * POLYGON_2D_BONES_PER_VERTEX);
   }
   return { vertexCount, bones, weights };
 }
@@ -64,10 +62,10 @@ function insertWeight(
   bone: number,
   weight: number
 ): void {
-  for (let slot = 0; slot < BONES_PER_VERTEX; slot++) {
+  for (let slot = 0; slot < POLYGON_2D_BONES_PER_VERTEX; slot++) {
     // `<`, as Godot compares: no weight is less than a NaN, so a NaN weight takes no slot.
     if (!(weights[base + slot]! < weight)) continue;
-    for (let later = BONES_PER_VERTEX - 1; later > slot; later--) {
+    for (let later = POLYGON_2D_BONES_PER_VERTEX - 1; later > slot; later--) {
       weights[base + later] = weights[base + later - 1]!;
       bones[base + later] = bones[base + later - 1]!;
     }
@@ -80,9 +78,10 @@ function insertWeight(
 /** Divides by the weight sum, which Godot adds up in a float32 `real_t`, and stores each as a unorm16. */
 function normaliseWeights(weights: Float32Array, base: number): void {
   let total = 0;
-  for (let slot = 0; slot < BONES_PER_VERTEX; slot++) total = Math.fround(total + weights[base + slot]!);
+  for (let slot = 0; slot < POLYGON_2D_BONES_PER_VERTEX; slot++)
+    total = Math.fround(total + weights[base + slot]!);
   if (total === 0) return;
-  for (let slot = 0; slot < BONES_PER_VERTEX; slot++) {
+  for (let slot = 0; slot < POLYGON_2D_BONES_PER_VERTEX; slot++) {
     weights[base + slot] = storedBoneWeight(Math.fround(weights[base + slot]! / total));
   }
 }
@@ -110,8 +109,8 @@ export function skinnedPointsInto(
     let x = 0;
     let y = 0;
     let homogeneous = 0;
-    for (let slot = 0; slot < BONES_PER_VERTEX; slot++) {
-      const index = vertex * BONES_PER_VERTEX + slot;
+    for (let slot = 0; slot < POLYGON_2D_BONES_PER_VERTEX; slot++) {
+      const index = vertex * POLYGON_2D_BONES_PER_VERTEX + slot;
       const weight = influences.weights[index]!;
       if (weight === 0) continue;
       const matrix = boneMatrices[influences.bones[index]!];

@@ -2,6 +2,11 @@ import * as THREE from 'three';
 import type { TextureNode } from 'three/webgpu';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
+import {
+  MAX_LIGHTMAPS,
+  LIGHTMAP_DATA_WORDS,
+  INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE,
+} from '../../godot/rendering/forwardClustered.js';
 
 /** As `_setup_lightmaps` reads it (`render_forward_clustered.cpp:1201-1239`). */
 export interface LightmapSource {
@@ -15,12 +20,6 @@ export interface LightmapSource {
   readonly usesSphericalHarmonics: boolean;
 }
 
-/** `MAX_LIGHTMAPS` (`render_forward_clustered.h:72`). */
-export const MAX_LIGHTMAPS = 8;
-
-/** `Lightmap` (`scene_forward_clustered_inc.glsl:221-226`), in std140 words. */
-const LIGHTMAP_WORDS = 16;
-
 /** Scratch for one `lightmapWords`, overwritten by the next. */
 const toLightmap = new THREE.Matrix3();
 const cameraBasis = new THREE.Matrix3();
@@ -28,12 +27,12 @@ const cameraBasis = new THREE.Matrix3();
 /** The `lightmaps` buffer of `lightmaps` for a render from `cameraWorld`. */
 export function lightmapWords(lightmaps: readonly LightmapSource[], cameraWorld: THREE.Matrix4): Uint32Array {
   const count = Math.min(lightmaps.length, MAX_LIGHTMAPS);
-  const words = new Uint32Array(count * LIGHTMAP_WORDS);
+  const words = new Uint32Array(count * LIGHTMAP_DATA_WORDS);
   const floats = new Float32Array(words.buffer);
   cameraBasis.setFromMatrix4(cameraWorld);
   for (let index = 0; index < count; index++) {
     const lightmap = lightmaps[index]!;
-    const at = index * LIGHTMAP_WORDS;
+    const at = index * LIGHTMAP_DATA_WORDS;
     // A normal takes the inverse transpose of what moves a point (`:1213-1214`).
     toLightmap.setFromMatrix4(lightmap.transform).invert().multiply(cameraBasis).invert().transpose();
     const e = toLightmap.elements;
@@ -44,8 +43,6 @@ export function lightmapWords(lightmaps: readonly LightmapSource[], cameraWorld:
   return words;
 }
 
-/** The `INSTANCE_FLAGS_USE_*` bits (`scene_forward_clustered_inc.glsl`). */
-const USE_LIGHTMAP_CAPTURE = 1 << 7;
 const USE_LIGHTMAP = 1 << 8;
 const USE_SH_LIGHTMAP = 1 << 9;
 
@@ -89,7 +86,11 @@ export function lightmapGi({ index, slice, uvScale, usesSphericalHarmonics }: Li
  * @perFrame
  */
 export function captureGi(index: number): InstanceGi {
-  return { flags: USE_LIGHTMAP_CAPTURE, offset: index, lightmapUvScale: NO_GI.lightmapUvScale };
+  return {
+    flags: INSTANCE_FLAGS_USE_LIGHTMAP_CAPTURE,
+    offset: index,
+    lightmapUvScale: NO_GI.lightmapUvScale,
+  };
 }
 
 const LIGHTMAP_TEXTURES = 'lightmap_textures';

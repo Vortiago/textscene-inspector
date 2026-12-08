@@ -12,9 +12,7 @@ import { scalarSlotValue } from '../../../../godot/variant/variantBool.js';
 import { packedArrayLiteral } from '../../../../godot/variant/variantParser.js';
 import { ruleInt } from '../../../../godot/variant/intSlots.js';
 import { replayPositions } from '../../../../godot/scene/propertyReplay.js';
-
-/** `format` initialises to TILE_MAP_DATA_FORMAT_3, which is 2 (tile_map.h:64). */
-export const TILE_MAP_DATA_FORMAT_DEFAULT = 2;
+import { TileMapDataFormat } from '../../../../godot/scene/tileMap.js';
 
 /**
  * A literal the tokenizer types INT: an optional `-` and digits, nothing else
@@ -41,7 +39,7 @@ export const formatValidator: PropertyValidator = accepts((key, value, line) => 
   return propertyError(
     key,
     line,
-    `Property 'format' is stored only from an integer literal (tile_map.cpp:689); "${value}" is a dropped write, so the format stays ${TILE_MAP_DATA_FORMAT_DEFAULT}`,
+    `Property 'format' is stored only from an integer literal (tile_map.cpp:689); "${value}" is a dropped write, so the format stays ${TileMapDataFormat.TILE_MAP_DATA_FORMAT_3}`,
     'INVALID_FORMAT_VALUE'
   );
 }, 'INT-typed literal (a FLOAT or BOOL spelling is a dropped write, tile_map.cpp:689)');
@@ -56,10 +54,10 @@ formatValidator.grounding = { kind: 'enforced', cite: 'tile_map.cpp:689' };
  */
 export function formatWhenApplied(rawProps: Record<string, string>, key: string): number {
   const raw = replayPositions(rawProps, key, ['format']).format!.applied;
-  if (raw === undefined || !INT_LITERAL_RE.test(raw.trim())) return TILE_MAP_DATA_FORMAT_DEFAULT;
+  if (raw === undefined || !INT_LITERAL_RE.test(raw.trim())) return TileMapDataFormat.TILE_MAP_DATA_FORMAT_3;
   // An INT literal past this reader's 2^53 is still an int64 the engine holds,
   // and not 2: NaN keeps it unequal to the default without naming a number.
-  return ruleInt(raw, TILE_MAP_DATA_FORMAT_DEFAULT, 'int64') ?? Number.NaN;
+  return ruleInt(raw, TileMapDataFormat.TILE_MAP_DATA_FORMAT_3, 'int64') ?? Number.NaN;
 }
 
 // `\s*` at both ends and before the paren: Godot's tokenizer discards any

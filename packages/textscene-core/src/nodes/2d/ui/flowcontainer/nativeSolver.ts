@@ -25,9 +25,8 @@ import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildIn
 import type { Vector2 } from '../../../../godot/math/vector';
 import { ContainerAlignment } from '../../../../godot/scene/container';
 import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO, SizeFlags } from '../../../../godot/scene/control';
+import { FlowContainerLastWrapAlignment } from '../../../../godot/scene/gui';
 
-// FlowContainer::LastWrapAlignmentMode (flow_container.h:44-49).
-const LAST_WRAP_ALIGNMENT_INHERIT = 0;
 const LAST_WRAP_ALIGNMENT_BEGIN = 1;
 const LAST_WRAP_ALIGNMENT_CENTER = 2;
 const LAST_WRAP_ALIGNMENT_END = 3;
@@ -229,7 +228,7 @@ function alignmentOffset(
 
   switch (alignment) {
     case ContainerAlignment.ALIGNMENT_BEGIN:
-      if (lastWrapAlignment !== LAST_WRAP_ALIGNMENT_INHERIT && isNotFirstLineAndNotFilled) {
+      if (lastWrapAlignment !== FlowContainerLastWrapAlignment.INHERIT && isNotFirstLineAndNotFilled) {
         if (lastWrapAlignment === LAST_WRAP_ALIGNMENT_END) {
           return lineData.stretchAvail - priorStretchAvail;
         }
@@ -240,7 +239,7 @@ function alignmentOffset(
       return 0;
     case ContainerAlignment.ALIGNMENT_CENTER:
       if (
-        lastWrapAlignment !== LAST_WRAP_ALIGNMENT_INHERIT &&
+        lastWrapAlignment !== FlowContainerLastWrapAlignment.INHERIT &&
         lastWrapAlignment !== LAST_WRAP_ALIGNMENT_CENTER &&
         isNotFirstLineAndNotFilled
       ) {
@@ -251,7 +250,7 @@ function alignmentOffset(
       return Math.trunc(lineData.stretchAvail * 0.5);
     case ContainerAlignment.ALIGNMENT_END:
       if (
-        lastWrapAlignment !== LAST_WRAP_ALIGNMENT_INHERIT &&
+        lastWrapAlignment !== FlowContainerLastWrapAlignment.INHERIT &&
         lastWrapAlignment !== LAST_WRAP_ALIGNMENT_END &&
         isNotFirstLineAndNotFilled
       ) {
@@ -276,7 +275,7 @@ const flowContainerLayout: ContainerLayoutFn = (n, children, contentRect) => {
   const hSep = requiredThemeItem(n.constants, 'h_separation');
   const vSep = requiredThemeItem(n.constants, 'v_separation');
   const alignment = props(n).alignment ?? ContainerAlignment.ALIGNMENT_BEGIN;
-  const lastWrapAlignment = props(n).lastWrapAlignment ?? LAST_WRAP_ALIGNMENT_INHERIT;
+  const lastWrapAlignment = props(n).lastWrapAlignment ?? FlowContainerLastWrapAlignment.INHERIT;
   const reverseFill = props(n).reverseFill === true;
   const rtl = n.rtl;
 

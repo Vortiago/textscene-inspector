@@ -9,6 +9,7 @@ import { END, isCharEnd, isCharSpace } from './preprocessorChars.js';
 import { type Define, Defines, expandMacros } from './macros.js';
 import { PreprocessorError } from './preprocessorError.js';
 import type { Renderer, RenderingMethod } from './renderingMethod.js';
+import { SHADER_PREPROCESSOR_INCLUDE_DEPTH_AT_MOST } from '../../godot/rendering/shaderLanguage.js';
 
 /** `path` is the loaded resource's path, which marks the include and keeps it from loading twice. */
 export interface ShaderInclude {
@@ -36,9 +37,6 @@ function currentRenderer(method: RenderingMethod): string {
   if (method === 'forward_plus') return RENDERERS.forward_plus;
   return method === 'mobile' ? RENDERERS.mobile : RENDERERS.gl_compatibility;
 }
-
-// shader_preprocessor.cpp:752
-const INCLUDE_DEPTH_AT_MOST = 25;
 
 interface Branch {
   readonly conditions: boolean[];
@@ -336,7 +334,7 @@ class FilePreprocessor {
 
   private includedText(include: ShaderInclude, line: number): string {
     const { state } = this;
-    if (state.openTexts.length > INCLUDE_DEPTH_AT_MOST)
+    if (state.openTexts.length > SHADER_PREPROCESSOR_INCLUDE_DEPTH_AT_MOST)
       throw new PreprocessorError('Shader max include depth exceeded.', line);
     const outerFile = state.currentFile;
     const outerDepth = state.conditionDepth;

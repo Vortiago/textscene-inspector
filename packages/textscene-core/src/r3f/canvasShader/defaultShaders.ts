@@ -1,9 +1,9 @@
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import {
+  DEFAULT_CANVAS_SHADER,
   CANVAS_GROUP_SHADER,
   CLIP_CHILDREN_SHADER,
-  DEFAULT_CANVAS_SHADER,
-} from '../../shaders/canvas/defaultCanvasShader';
+} from '../../godot/rendering/defaultCanvasShader';
 
 const godotShader = (code: string, file: string): ShaderText =>
   Object.freeze({ code, file, parameters: Object.freeze({}), textures: Object.freeze({}) });

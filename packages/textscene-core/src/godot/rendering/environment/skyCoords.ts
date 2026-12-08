@@ -41,3 +41,33 @@ vec2 godotSkyCoords(vec3 eyedir) {
   return coords / vec2(GODOT_SKY_PI * 2.0, GODOT_SKY_PI);
 }
 `;
+
+type Vector3Tuple = readonly [number, number, number];
+
+/** `view_normals` and `view_up` of each face (`rasterizer_scene_gles3.cpp:965-980`). */
+export const SKY_CUBEMAP_FACE_VIEWS: readonly (readonly [Vector3Tuple, Vector3Tuple])[] = [
+  [
+    [1, 0, 0],
+    [0, -1, 0],
+  ],
+  [
+    [-1, 0, 0],
+    [0, -1, 0],
+  ],
+  [
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  [
+    [0, -1, 0],
+    [0, 0, -1],
+  ],
+  [
+    [0, 0, 1],
+    [0, -1, 0],
+  ],
+  [
+    [0, 0, -1],
+    [0, -1, 0],
+  ],
+];

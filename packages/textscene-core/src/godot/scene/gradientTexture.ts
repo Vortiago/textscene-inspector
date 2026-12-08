@@ -34,3 +34,9 @@ export const GradientTexture2DRepeat = {
   REPEAT: 1,
   MIRROR: 2,
 } as const;
+
+/** `width = 256` (`gradient_texture.h:43`). */
+export const GRADIENT_TEXTURE_1D_DEFAULT_WIDTH = 256;
+
+/** `width = 64` and `height = 64` (`gradient_texture.h:92-93`). */
+export const GRADIENT_TEXTURE_2D_DEFAULT_SIZE = 64;

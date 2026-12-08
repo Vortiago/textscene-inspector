@@ -21,17 +21,15 @@ import { isStyleBoxLine, isStyleBoxTexture } from '../../../../r3f/controls/nati
 import type { GraphEditProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
 import type { Rgba } from '../../../../godot/math/math';
+import {
+  GRAPH_EDIT_MINIMAP_OFFSET,
+  GRAPH_EDIT_MINIMAP_PADDING,
+  GRAPH_EDIT_MINIMAP_MIN_SIZE,
+  GRAPH_EDIT_MINIMAP_DEFAULT_OPACITY,
+} from '../../../../godot/scene/graphEdit';
 
-/** `MINIMAP_OFFSET` (`graph_edit.cpp:51`): unscaled, like every other constant in that block. */
-const GRAPH_EDIT_MINIMAP_OFFSET = 12;
-/** `MINIMAP_PADDING` (`graph_edit.cpp:52`). */
-const GRAPH_EDIT_MINIMAP_PADDING = 5;
-/** The minimap's own `custom_minimum_size` (`graph_edit.cpp:3332`). */
-const GRAPH_EDIT_MINIMAP_MIN_SIZE = 50;
 /** `const Vector2 minimap_size = Vector2(240, 160)` (`graph_edit.cpp:3326`). */
 const GRAPH_EDIT_MINIMAP_DEFAULT_SIZE: Vector2 = { x: 240, y: 160 };
-/** `const float minimap_opacity = 0.65` (`graph_edit.cpp:3327`). */
-const GRAPH_EDIT_MINIMAP_DEFAULT_OPACITY = 0.65;
 
 /**
  * `GraphEdit::is_minimap_enabled` (`:2808-2810`): `minimap_button->is_pressed()`.

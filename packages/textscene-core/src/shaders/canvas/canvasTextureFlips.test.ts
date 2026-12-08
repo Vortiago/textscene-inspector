@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { texture as textureNode } from 'three/tsl';
 import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 import { generatedFragmentShader, generatedMaterialProgram } from '../generatedShader.testkit.js';
-import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
 import { flipWordOf, type FlippedTextures } from './canvasTextureFlips.js';
 import { specialiseCanvasDraw, transpileCanvasItem } from './transpileCanvas.js';
+import { DEFAULT_CANVAS_SHADER } from '../../godot/rendering/defaultCanvasShader.js';
 
 const image = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
 const renderTarget = () => new THREE.WebGLRenderTarget(1, 1).texture;

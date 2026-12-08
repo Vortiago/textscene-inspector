@@ -1,9 +1,7 @@
 /** The `rendering_quadrant_size` a `.tscn` value leaves on a TileMapLayer or a TileMap. */
 
 import { intOr } from '../../../../parser/valueParsers';
-
-/** `int rendering_quadrant_size = 16` (`tile_map_layer.h:397`). */
-export const DEFAULT_RENDERING_QUADRANT_SIZE = 16;
+import { TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE } from '../../../../godot/scene/tileMap.js';
 
 /**
  * `set_rendering_quadrant_size` refuses a size below 1 (`tile_map_layer.cpp:3373`,
@@ -11,7 +9,7 @@ export const DEFAULT_RENDERING_QUADRANT_SIZE = 16;
  */
 export function renderingQuadrantSizeOr(
   value: string | undefined,
-  current: number = DEFAULT_RENDERING_QUADRANT_SIZE
+  current: number = TILE_MAP_LAYER_DEFAULT_RENDERING_QUADRANT_SIZE
 ): number {
   const size = intOr(value, current);
   return size >= 1 ? size : current;

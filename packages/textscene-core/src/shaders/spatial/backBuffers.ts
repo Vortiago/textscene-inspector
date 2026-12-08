@@ -25,6 +25,7 @@ import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
+import { COPY_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -324,9 +325,6 @@ function drawDepthCopy(
 ): void {
   dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
 }
-
-/** Godot's `compute_list_dispatch_threads` rounds each side up to whole groups of `copy.glsl`. */
-const COPY_GROUP_SIZE = 8;
 
 const wholeGroups = (size: number) => Math.ceil(size / COPY_GROUP_SIZE) * COPY_GROUP_SIZE;
 

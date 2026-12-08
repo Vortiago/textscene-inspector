@@ -11,13 +11,15 @@ import {
   projectViewportSize,
   projectDefaultFontHinting,
   DEFAULT_THEME_SCALE,
-  DEFAULT_VIEWPORT_WIDTH,
-  DEFAULT_VIEWPORT_HEIGHT,
   type ProjectSettings,
   type ProjectViewportSize,
 } from '../../parser/projectSettingsParser.js';
 import type { FontHinting } from '../../godot/text/textServerEnums.js';
-import { PROJECT_FILE_PATH } from '../../godot/project/project.js';
+import {
+  PROJECT_FILE_PATH,
+  PROJECT_DEFAULT_VIEWPORT_WIDTH,
+  PROJECT_DEFAULT_VIEWPORT_HEIGHT,
+} from '../../godot/project/project.js';
 import { useResourceLoader } from '../../resources/ResourceLoaderContext.js';
 import { readProjectSettings } from '../../resources/projectSettingsFile.js';
 import { useOptionalHierarchy } from './HierarchyContext.js';
@@ -39,8 +41,8 @@ const DEFAULT_VALUE: ProjectSettingsValue = {
   settings: null,
   themeScale: DEFAULT_THEME_SCALE,
   viewportSize: {
-    width: DEFAULT_VIEWPORT_WIDTH,
-    height: DEFAULT_VIEWPORT_HEIGHT,
+    width: PROJECT_DEFAULT_VIEWPORT_WIDTH,
+    height: PROJECT_DEFAULT_VIEWPORT_HEIGHT,
   },
   defaultFontHinting: projectDefaultFontHinting(null),
   isSettled: true,

@@ -107,9 +107,9 @@ import type { CPUParticles3DSimulation } from './types';
 import {
   PARTICLE_COLOR_OFFSET,
   PARTICLE_CUSTOM_OFFSET,
-  PARTICLE_FLOATS,
   writeTransformRows,
 } from '../../../shared/particles3d/particleBuffer';
+import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../../godot/scene/cpuParticles.js';
 
 export interface ParticleSim3DInput {
   sim: CPUParticles3DSimulation;
@@ -789,19 +789,15 @@ function flattenZ(p: Particle): void {
   p.origin.z = 0;
 }
 
-/**
- * `_update_particle_data_buffer` (`cpu_particles_3d.cpp:1230-1318`): `PARTICLE_FLOATS` per particle
- * in index order, relative to the emitter node. An inactive particle writes a zero transform.
- * {@link particlesInDrawOrder} sorts them, and no other reader depends on the order.
- */
+/** Index order, relative to the emitter, a zero transform if inactive (`cpu_particles_3d.cpp:1230-1318`). */
 export function particleRows({ input, state }: SettledParticles): Float32Array {
   const { sim } = input;
   // The multimesh keeps the zeroed buffer `multimesh_allocate_data` gave it, every instance drawn.
-  if (!state) return new Float32Array(sim.amount * PARTICLE_FLOATS);
+  if (!state) return new Float32Array(sim.amount * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
   const inverseEmission = inverseEmissionTransform(input.emissionTransform);
-  const rows = new Float32Array(state.particles.length * PARTICLE_FLOATS);
+  const rows = new Float32Array(state.particles.length * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
   state.particles.forEach((p, index) => {
-    const at = index * PARTICLE_FLOATS;
+    const at = index * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
     if (p.active) {
       const local = transform3DOf(p.basis, p.origin);
       writeTransformRows(rows, at, sim.localCoords ? local : multiplyTransform3D(inverseEmission, local));
@@ -826,7 +822,13 @@ export function particlesInDrawOrder(
   if (!order) return rows;
   const sorted = new Float32Array(rows.length);
   order.forEach((index, slot) => {
-    sorted.set(rows.subarray(index * PARTICLE_FLOATS, (index + 1) * PARTICLE_FLOATS), slot * PARTICLE_FLOATS);
+    sorted.set(
+      rows.subarray(
+        index * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE,
+        (index + 1) * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE
+      ),
+      slot * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE
+    );
   });
   return sorted;
 }

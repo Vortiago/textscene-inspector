@@ -32,6 +32,11 @@ import {
   controlBidiOptions,
   type ControlTextEnv,
 } from '../../../../r3f/controls/native/text/textBidiOptions';
+import {
+  TAB_BAR_THEME_FONT_SIZE_KEY,
+  TAB_BAR_THEME_ICON_NAMES,
+  TabBarAlignmentMode,
+} from '../../../../godot/scene/tabs';
 
 export type TabDrawState = 'selected' | 'unselected' | 'disabled';
 
@@ -74,9 +79,6 @@ export function tabWidthStyleMinWidth(styleBoxes: SolveNode['styleBoxes'], state
 
 export const TAB_BAR_THEME_FONT_KEY = 'font';
 
-/** `BIND_THEME_ITEM(Theme::DATA_TYPE_FONT_SIZE, TabBar, font_size)` (`tab_bar.cpp:2179`): one size item for every state. */
-export const TAB_BAR_THEME_FONT_SIZE_KEY = 'font_size';
-
 /** One colour key per state, unlike the single size key. */
 const TAB_BAR_FONT_COLOR_KEYS: Record<TabDrawState, string> = {
   selected: 'font_selected_color',
@@ -117,8 +119,6 @@ export function tabBarIconColor(colors: SolveNode['colors'], state: TabDrawState
   return requiredThemeItem(colors, TAB_BAR_ICON_COLOR_KEYS[state]);
 }
 
-/** TabBar's themeable icons: `BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, TabBar, <field>, "<name>")` (`tab_bar.cpp:2160-2182`). */
-const TAB_BAR_THEME_ICON_NAMES = ['close', 'increment', 'decrement'] as const;
 type TabBarThemeIconName = (typeof TAB_BAR_THEME_ICON_NAMES)[number];
 
 /**
@@ -231,11 +231,6 @@ export interface TabBarDrawLayout {
   buttonsVisible: boolean;
 }
 
-/** `TabBar::AlignmentMode` (`tab_bar.h:43-47`): LEFT, CENTER and RIGHT, with no `FILL`. */
-export const TAB_ALIGNMENT_LEFT = 0;
-export const TAB_ALIGNMENT_CENTER = 1;
-export const TAB_ALIGNMENT_RIGHT = 2;
-
 export interface TabBarLayoutInput {
   barWidthPx: number;
   alignment: number;
@@ -329,10 +324,10 @@ export function placeTabs(
   const missingRight = maxDrawnTab < tabs.length - 1;
   const buttonsVisible = offset > 0 || missingRight;
 
-  if (alignment !== TAB_ALIGNMENT_LEFT) {
+  if (alignment !== TabBarAlignmentMode.LEFT) {
     const room = buttonsVisible ? limitMinusButtons : limit;
     // `w` is an int in Godot (`:1273`): an odd leftover truncates, not a half pixel.
-    w = alignment === TAB_ALIGNMENT_CENTER ? Math.trunc((room - w) / 2) : room - w;
+    w = alignment === TabBarAlignmentMode.CENTER ? Math.trunc((room - w) / 2) : room - w;
     for (let i = offset; i <= maxDrawnTab; i++) {
       if (tabs[i]!.hidden) continue;
       ofs[i] = w;

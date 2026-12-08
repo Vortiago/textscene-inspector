@@ -1,9 +1,14 @@
 import { intOr } from '../../../../parser/valueParsers';
 import type { CollisionCull } from './types';
-
-/** `gpu_particles_collision_3d.h:39,273`. */
-const EVERY_LAYER = 0xffffffff;
+import { GPU_PARTICLES_COLLISION_3D_DEFAULT_CULL_MASK } from '../../../../godot/scene/particlesCollision3d.js';
 
 export function parseCollisionCull(properties: Record<string, string>, type: string): CollisionCull {
-  return { cullMask: intOr(properties.cull_mask, EVERY_LAYER, `${type} cull_mask`, 'uint32') };
+  return {
+    cullMask: intOr(
+      properties.cull_mask,
+      GPU_PARTICLES_COLLISION_3D_DEFAULT_CULL_MASK,
+      `${type} cull_mask`,
+      'uint32'
+    ),
+  };
 }

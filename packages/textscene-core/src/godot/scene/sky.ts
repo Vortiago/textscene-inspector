@@ -1,6 +1,7 @@
 /** Godot 4.6.3's Sky resource: its radiance sizes, process modes and its class default. */
 
 import { enumNamesByValue } from '../classdb/enumNames.js';
+import type { SkyProcessMode } from '../rendering/environment/skyRadianceUpdate.js';
 
 /** The size each `Sky::RadianceSize` names, by its value (`scene/resources/sky.cpp:37-39`). */
 export const SKY_RADIANCE_SIZES: readonly number[] = [32, 64, 128, 256, 512, 1024, 2048];
@@ -22,3 +23,11 @@ export const SKY_PROCESS_MODE_NAMES = enumNamesByValue(ProcessMode);
 export const SKY_RADIANCE_SIZE_NAMES: Readonly<Record<number, string>> = Object.freeze(
   Object.fromEntries(SKY_RADIANCE_SIZES.map((size, index) => [index, `RADIANCE_SIZE_${size}`]))
 );
+
+/** `Sky::ProcessMode` by its value (`scene/resources/sky.h:51-56`). */
+export const SKY_PROCESS_MODES: readonly SkyProcessMode[] = [
+  'automatic',
+  'quality',
+  'incremental',
+  'real-time',
+];

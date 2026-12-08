@@ -6,12 +6,13 @@
  */
 
 import * as THREE from 'three';
-import { PARTICLE_COLOR_OFFSET, PARTICLE_FLOATS } from './particleBuffer';
+import { PARTICLE_COLOR_OFFSET } from './particleBuffer';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
   vertexStageBones,
 } from '../../../shaders/spatial/meshAttributes';
+import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../godot/scene/cpuParticles.js';
 
 /** A bone slot counts only when its weight is above this; the first always counts (`:276-290`). */
 const MIN_BONE_WEIGHT = 0.001;
@@ -38,7 +39,7 @@ export function skinTrailGeometry(
   copies: Float32Array,
   sections: number
 ): THREE.BufferGeometry {
-  const particles = copies.length / (sections * PARTICLE_FLOATS);
+  const particles = copies.length / (sections * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE);
   const skin = skinOf(source);
   const vertexCount = skin.positions.count;
   const positions = new Float32Array(particles * vertexCount * 3);
@@ -125,7 +126,7 @@ function skinVertex(
   for (let slot = 0; slot < 4; slot++) {
     const weight = skin.weights.getComponent(vertex, slot);
     if (slot > 0 && weight <= MIN_BONE_WEIGHT) continue;
-    const at = (firstRow + skin.indices.getComponent(vertex, slot)) * PARTICLE_FLOATS;
+    const at = (firstRow + skin.indices.getComponent(vertex, slot)) * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
     px += weight * (copies[at]! * x + copies[at + 1]! * y + copies[at + 2]! * z + copies[at + 3]!);
     py += weight * (copies[at + 4]! * x + copies[at + 5]! * y + copies[at + 6]! * z + copies[at + 7]!);
     pz += weight * (copies[at + 8]! * x + copies[at + 9]! * y + copies[at + 10]! * z + copies[at + 11]!);

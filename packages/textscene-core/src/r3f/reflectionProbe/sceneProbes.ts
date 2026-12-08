@@ -13,6 +13,7 @@ import {
   reflectionAtlasLayout,
   reflectionProbeOrder,
   ReflectionProbeUpdateMode,
+  REFLECTION_PROBE_NO_RENDER_EXPOSURE,
 } from '../../godot/rendering/environment/reflectionProbe.js';
 import { createReflectionAtlas, type ReflectionAtlas } from '../../shaders/sky/radiance/octmapArrays.js';
 import type { bakeAtlasLayers } from '../../shaders/sky/radiance/skyLayers.js';
@@ -34,7 +35,7 @@ import { ViewportShadowAtlas } from '../positionalShadow/viewportShadowAtlas.js'
 import { ProbeRows, type DrawnProbe } from './probeRows.js';
 import type { ReflectionProbe, ReflectionProbes } from '../../shaders/spatial/reflectionProbes.js';
 import { sRGBToLinearRGB } from '../../utils/colorSpace.js';
-import { atlasSlot, NO_RENDER_EXPOSURE, shownProbes } from './probeSlots.js';
+import { atlasSlot, shownProbes } from './probeSlots.js';
 import { isReflectionProbe, type ReflectionProbeObject } from './reflectionProbeObject.js';
 import { noteRealTimeProbes, realTimeSkyState } from './realTimeCaptures.js';
 import { sameElements } from '../../utils/sameElements.js';
@@ -177,7 +178,7 @@ export class SceneProbes {
    * @perFrame
    */
   private followExposure(exposure: number | null): void {
-    shownProbes[3] = exposure ?? NO_RENDER_EXPOSURE;
+    shownProbes[3] = exposure ?? REFLECTION_PROBE_NO_RENDER_EXPOSURE;
     if (exposure === this.translatedExposure) return;
     this.translatedExposure = exposure;
     this.translate();

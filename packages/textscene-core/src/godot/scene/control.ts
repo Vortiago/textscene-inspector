@@ -187,3 +187,26 @@ const AccessibilityLiveMode = {
 
 /** Each accessibility live mode by its integer, spelled as its constant without `LIVE_` (`display/display_server.cpp:1768-1770`). */
 export const ACCESSIBILITY_LIVE_NAMES = enumNamesByValue(AccessibilityLiveMode);
+
+/** The keys `_set_anchors_layout_preset` overwrites (`control.cpp:982-1032`). */
+export const CONTROL_PRESET_SIDE_EFFECT_KEYS = [
+  'anchor_left',
+  'anchor_top',
+  'anchor_right',
+  'anchor_bottom',
+  'offset_left',
+  'offset_top',
+  'offset_right',
+  'offset_bottom',
+  'grow_horizontal',
+  'grow_vertical',
+] as const;
+
+/** The anchors that place the position (`control.cpp:1760-1771`). */
+export const CONTROL_POSITION_ANCHOR_KEYS = ['anchor_left', 'anchor_top'] as const;
+
+/** `ANCHOR_BEGIN` x4 (`control.h:205`). */
+export const CONTROL_DEFAULT_ANCHORS: [number, number, number, number] = [0, 0, 0, 0];
+
+/** `Control::Data`'s offsets (`control.h:204`). */
+export const CONTROL_DEFAULT_OFFSETS: [number, number, number, number] = [0, 0, 0, 0];

@@ -57,6 +57,7 @@ import { infersRtl, type TextLayoutResult } from '../../../../r3f/controls/nativ
 import { resolveNodeFontMetrics } from '../../../../r3f/controls/native/text/resolveNodeFontMetrics';
 import type { ButtonProperties } from './types';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
+import { BUTTON_ICON_FOCUS_COLOR_KEY } from '../../../../godot/scene/button';
 
 /**
  * The theme font key of Button and of every class that extends it, `SceneStringName(font)`: each registers
@@ -74,9 +75,6 @@ const BUTTON_ICON_COLOR_KEYS: Record<ToggleDrawState, string> = {
 
 /** `font_focus_color`: the text of a focused, enabled Button (`button.cpp:284-285`). */
 const BUTTON_FOCUS_KEYS: TextThemeKeys = { sizeKey: 'font_size', colorKey: 'font_focus_color' };
-
-/** `icon_focus_color` (`button.cpp:286-288`). */
-const BUTTON_ICON_FOCUS_COLOR_KEY = 'icon_focus_color';
 
 /** The text and icon a Button holds and draws. */
 interface ButtonShown {

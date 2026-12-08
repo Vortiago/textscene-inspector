@@ -39,11 +39,10 @@ import { createExternalStore } from '@textscene/utils/externalStore';
 import { useExternalStoreValue } from '@textscene/utils/useExternalStore';
 import type { Rect2 } from '../../../godot/math/rect2.js';
 import styles from './Canvas2DStage.module.css';
+import { EDITOR_ZOOM_WIDGET_MIN_ZOOM } from '../../../godot/editors/editorZoomWidget.js';
 
-/** editor_zoom_widget.h:44-45. */
-const ZOOM_MIN = 1 / 128;
 const ZOOM_MAX = 128;
-const clampZoom = (z: number) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+const clampZoom = (z: number) => Math.max(EDITOR_ZOOM_WIDGET_MIN_ZOOM, Math.min(ZOOM_MAX, z));
 
 /** editor_zoom_widget.cpp:46-51: whole percents from 1000 %, else tenths, else hundredths below 10 %. */
 function zoomPercentText(zoom: number): string {

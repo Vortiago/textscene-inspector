@@ -71,3 +71,6 @@ function radicalInverse(index: number): number {
   bits = (((bits & 0x00ff00ff) << 8) | ((bits & 0xff00ff00) >>> 8)) >>> 0;
   return bits * 2.3283064365386963e-10;
 }
+
+/** Godot caps the sample count at 64 (`copy_effects.cpp:1356`). */
+export const MAX_GGX_SAMPLES = 64;

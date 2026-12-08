@@ -12,7 +12,7 @@ import ts from 'typescript';
 import { TRIVIA } from '@textscene/dev-kit';
 import { isProductionSource, walkSources } from '../r3f/testing/sourceScan';
 import { GODOT_FILE_CITE_RE } from '../linter/testing/engineCite';
-import { NOT_ENGINE_VALUES, PENDING_MOVES } from './testing/engineFactCites';
+import { NOT_ENGINE_VALUES } from './testing/engineFactCites';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const previewerSrcDir = resolve(srcDir, '../../textscene-previewer/src');
@@ -159,10 +159,7 @@ function tsEnumNames(source: string): string[] {
     .map((declaration) => declaration.name.text);
 }
 
-/**
- * `1`, `'text'`, `true`, an array of them, or an expression of them such as `-1`, `128 / 16` or
- * `1 << 3`, with or without `as const`: a value no code computes from anything but literals.
- */
+/** A literal, an array of them or an expression of them such as `-1` or `1 << 3`, maybe `as const`. */
 function isLiteral(node: ts.Expression): boolean {
   if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node))
     return isLiteral(node.expression);
@@ -339,16 +336,16 @@ describe('detecting a cited engine constant', () => {
 
 describe('src/godot declares each cited engine constant', () => {
   const files = sourceFiles().filter((file) => !isInGodot(file));
-  const exemptSites = [...Object.keys(NOT_ENGINE_VALUES), ...PENDING_MOVES];
+  const exemptSites = Object.keys(NOT_ENGINE_VALUES);
   const found = files.flatMap((file) => citedLiteralConstants(read(file)).map((name) => `${file}:${name}`));
 
-  it('has none outside it, except an exemption or a move still pending', () => {
+  it('has none outside it, except a value that is not an engine value', () => {
     const allowed = new Set(exemptSites);
     const violations = found.filter((site) => !allowed.has(site));
     expect(violations, 'declare the fact under godot/ with its cite, and import it').toEqual([]);
   }, 20000);
 
-  it('lists no exemption or pending move that no longer declares a cited constant', () => {
+  it('lists no exemption that no longer declares a cited constant', () => {
     const stale = exemptSites.filter((site) => !found.includes(site));
     expect(stale, 'remove the entry: the constant moved or lost its cite').toEqual([]);
   }, 20000);

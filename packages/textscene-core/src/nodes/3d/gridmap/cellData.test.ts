@@ -3,7 +3,8 @@
  * and exact-bit cases. cellData.ts states the layout.
  */
 import { describe, it, expect } from 'vitest';
-import { decodeGridMapCells, ORTHO_BASES } from './cellData';
+import { decodeGridMapCells } from './cellData';
+import { GRID_MAP_ORTHO_BASES } from '../../../godot/scene/gridMap.js';
 
 describe('decodeGridMapCells', () => {
   it('decodes x/y/z and item/orientation from int triplets', () => {
@@ -35,14 +36,14 @@ describe('decodeGridMapCells', () => {
   });
 });
 
-describe('ORTHO_BASES', () => {
+describe('GRID_MAP_ORTHO_BASES', () => {
   it("has Godot's 24 orthogonal orientations, index 0 = identity", () => {
-    expect(ORTHO_BASES).toHaveLength(24);
-    expect(ORTHO_BASES[0]).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+    expect(GRID_MAP_ORTHO_BASES).toHaveLength(24);
+    expect(GRID_MAP_ORTHO_BASES[0]).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
   });
 
   it('every basis is a valid 9-element row-major matrix', () => {
-    for (const b of ORTHO_BASES) {
+    for (const b of GRID_MAP_ORTHO_BASES) {
       expect(b).toHaveLength(9);
       // Orthonormal rows → each row is a unit axis vector (entries in {-1,0,1}).
       for (const v of b) expect([-1, 0, 1]).toContain(v);

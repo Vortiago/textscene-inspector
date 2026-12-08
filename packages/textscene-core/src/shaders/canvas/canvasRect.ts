@@ -11,6 +11,20 @@ import {
   writeLightsOf,
 } from './canvasInstance.js';
 import { DEFAULT_TEXEL_SIZE, type TexelSize } from './canvasTexture.js';
+import {
+  CANVAS_RECT_MODULATION,
+  CANVAS_RECT_NINEPATCH_MARGINS,
+  CANVAS_RECT_DST_RECT,
+  CANVAS_RECT_SRC_RECT,
+  INSTANCE_FLAGS_CLIP_RECT_UV,
+  INSTANCE_FLAGS_TRANSPOSE_RECT,
+  CANVAS_QUAD_INDICES,
+  CANVAS_QUAD_FLOAT_ATTRIBUTES,
+  INSTANCE_FLAGS_NINEPATCH_DRAW_CENTER,
+  INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT,
+  INSTANCE_FLAGS_NINEPATCH_V_MODE_SHIFT,
+  CANVAS_RECT_NINEPATCH_PIXEL_SIZE,
+} from '../../godot/rendering/canvasRenderer.js';
 
 /** `RendererCanvasRender::CANVAS_RECT_*` (`renderer_canvas_render.h:41-49`). */
 export const CANVAS_RECT = {
@@ -74,16 +88,6 @@ export function textureRectRegion(
   };
 }
 
-/** Float offsets of `InstanceData`'s rect members (`renderer_canvas_render_rd.h:359-363`). */
-const MODULATION = 8;
-const NINEPATCH_MARGINS = 12;
-const DST_RECT = 16;
-const SRC_RECT = 20;
-
-/** `INSTANCE_FLAGS_*` of a rect (`canvas_uniforms_inc.glsl:9-10`). */
-const INSTANCE_FLAGS_CLIP_RECT_UV = 1 << 4;
-const INSTANCE_FLAGS_TRANSPOSE_RECT = 1 << 5;
-
 /** `InstanceData` of `command` with no light (`renderer_canvas_render_rd.cpp:2406-2531`). */
 export function rectInstanceData(
   command: CanvasRectCommand,
@@ -108,7 +112,7 @@ export function writeRectInstance(
   texelSize: TexelSize | undefined
 ): void {
   const { r, g, b, a } = modulated(command.modulate, item);
-  writeLanes(floats, MODULATION, r, g, b, a);
+  writeLanes(floats, CANVAS_RECT_MODULATION, r, g, b, a);
   writeDestRect(floats, command.rect);
   writeSourceRect(floats, command, texelSize);
   words[FLAGS] = texelSize ? instanceFlags(command.flags) : 0;
@@ -124,7 +128,7 @@ function writeLanes(floats: Float32Array, offset: number, x: number, y: number, 
 
 /** The rect with a negative size turned positive from its far edge. */
 function writeDestRect(floats: Float32Array, { x, y, w, h }: Rect2): void {
-  writeLanes(floats, DST_RECT, w < 0 ? x + w : x, h < 0 ? y + h : y, Math.abs(w), Math.abs(h));
+  writeLanes(floats, CANVAS_RECT_DST_RECT, w < 0 ? x + w : x, h < 0 ? y + h : y, Math.abs(w), Math.abs(h));
 }
 
 /** The texture's region in 0 to 1, its size negated by a flip. */
@@ -133,13 +137,13 @@ function writeSourceRect(
   { flags, source }: CanvasRectCommand,
   texelSize: TexelSize | undefined
 ): void {
-  if (!texelSize) return writeLanes(floats, SRC_RECT, 0, 0, 1, 1);
+  if (!texelSize) return writeLanes(floats, CANVAS_RECT_SRC_RECT, 0, 0, 1, 1);
   const isRegion = flags & CANVAS_RECT.REGION;
   const w = isRegion ? source.w * texelSize.x : 1;
   const h = isRegion ? source.h * texelSize.y : 1;
   writeLanes(
     floats,
-    SRC_RECT,
+    CANVAS_RECT_SRC_RECT,
     isRegion ? source.x * texelSize.x : 0,
     isRegion ? source.y * texelSize.y : 0,
     flags & CANVAS_RECT.FLIP_H ? -w : w,
@@ -154,19 +158,13 @@ function instanceFlags(flags: number): number {
   );
 }
 
-/** `quad_index_buffer` (`renderer_canvas_render_rd.cpp:1945-1956`): two triangles over vertices 0 to 3. */
-const QUAD_INDICES = [0, 1, 2, 0, 2, 3];
-
-/** `attrib_A` to `attrib_F` read floats (`renderer_canvas_render_rd.cpp:1960-2011`). */
-const QUAD_FLOAT_ATTRIBUTES = 6;
-
 /**
  * The geometry of a batch of rects or nine-patches: one instance for each record.
  * @canonical The instanced geometry of a canvas quad batch
  * @perFrame
  */
 export function quadBatchGeometry(records: readonly ArrayBuffer[]): THREE.InstancedBufferGeometry {
-  return instanceBatchGeometry(records, QUAD_FLOAT_ATTRIBUTES, QUAD_INDICES);
+  return instanceBatchGeometry(records, CANVAS_QUAD_FLOAT_ATTRIBUTES, CANVAS_QUAD_INDICES);
 }
 
 /** The nine-patch of `CanvasItem.draw_style_box` and `NinePatchRect`: `Item::CommandNinePatch`. */
@@ -187,14 +185,6 @@ export interface CanvasNinePatchCommand {
 export const NINE_PATCH_AXIS_MODES = ['stretch', 'tile', 'tile_fit'] as const;
 export type NinePatchAxisMode = (typeof NINE_PATCH_AXIS_MODES)[number];
 
-/** `INSTANCE_FLAGS_NINEPATCH_*` (`canvas_uniforms_inc.glsl:12-14`). */
-const NINEPATCH_DRAW_CENTER = 1 << 8;
-const NINEPATCH_H_MODE_SHIFT = 9;
-const NINEPATCH_V_MODE_SHIFT = 11;
-
-/** Float offset of `InstanceData::ninepatch_pixel_size`. */
-const NINEPATCH_PIXEL_SIZE = 6;
-
 /** `InstanceData` of a nine-patch with no light (`renderer_canvas_render_rd.cpp:2560-2608`). */
 export function ninePatchInstanceData(
   command: CanvasNinePatchCommand,
@@ -209,22 +199,22 @@ export function ninePatchInstanceData(
   if (texelSize && hasSource) {
     floats.set(
       [source.x * texelSize.x, source.y * texelSize.y, source.w * texelSize.x, source.h * texelSize.y],
-      SRC_RECT
+      CANVAS_RECT_SRC_RECT
     );
-    floats.set([1 / source.w, 1 / source.h], NINEPATCH_PIXEL_SIZE);
+    floats.set([1 / source.w, 1 / source.h], CANVAS_RECT_NINEPATCH_PIXEL_SIZE);
   } else {
     const { x, y } = texelSize ?? DEFAULT_TEXEL_SIZE;
-    floats.set([0, 0, 1, 1], SRC_RECT);
-    floats.set([x, y], NINEPATCH_PIXEL_SIZE);
+    floats.set([0, 0, 1, 1], CANVAS_RECT_SRC_RECT);
+    floats.set([x, y], CANVAS_RECT_NINEPATCH_PIXEL_SIZE);
   }
   const { r, g, b, a } = modulated(command.modulate, item);
-  floats.set([r, g, b, a], MODULATION);
-  floats.set(command.margins, NINEPATCH_MARGINS);
-  floats.set(rectValuesAsGiven(command.rect), DST_RECT);
+  floats.set([r, g, b, a], CANVAS_RECT_MODULATION);
+  floats.set(command.margins, CANVAS_RECT_NINEPATCH_MARGINS);
+  floats.set(rectValuesAsGiven(command.rect), CANVAS_RECT_DST_RECT);
   words[FLAGS] =
-    (axisModeIndex(command.axisX) << NINEPATCH_H_MODE_SHIFT) |
-    (axisModeIndex(command.axisY) << NINEPATCH_V_MODE_SHIFT) |
-    (command.drawsCenter ? NINEPATCH_DRAW_CENTER : 0);
+    (axisModeIndex(command.axisX) << INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT) |
+    (axisModeIndex(command.axisY) << INSTANCE_FLAGS_NINEPATCH_V_MODE_SHIFT) |
+    (command.drawsCenter ? INSTANCE_FLAGS_NINEPATCH_DRAW_CENTER : 0);
   writeLightsOf(record, item);
   return record.bytes;
 }

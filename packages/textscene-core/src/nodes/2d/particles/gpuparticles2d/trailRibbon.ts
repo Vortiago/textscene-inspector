@@ -4,16 +4,17 @@ import {
   VERTEX_STAGE_WEIGHTS_ATTRIBUTE,
 } from '../../../../shaders/spatial/meshAttributes';
 import {
-  FLIPBOOK_CUSTOM_Z,
   cellPosition,
   cellUv,
   flipbookCell,
   type ParticlesFlipbook,
 } from '../../../../r3f/particlesFlipbook';
-import { PARTICLE_CUSTOM_OFFSET, PARTICLE_FLOATS } from '../../../shared/particles3d/particleBuffer';
+import { PARTICLE_CUSTOM_OFFSET } from '../../../shared/particles3d/particleBuffer';
 import { skinTrailGeometry } from '../../../shared/particles3d/skinTrails';
 import { sectionBones } from '../../../../resources/meshes/primitivemesh/rows';
 import { storedBoneWeight } from '../../../../godot/rendering/unorm16';
+import { CPU_PARTICLES_3D_FLOATS_PER_PARTICLE } from '../../../../godot/scene/cpuParticles.js';
+import { CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z } from '../../../../godot/scene/canvasItemMaterial.js';
 
 /** `gpu_particles_2d.cpp:616-674` with three's V up; every vertex is at y 0: the sections place rows. */
 export function trailRibbon(width: number, sections: number, subdivisions: number): THREE.BufferGeometry {
@@ -56,8 +57,11 @@ export function canvasTrailsGeometry(
   const uvs = trails.getAttribute('uv');
   const vertexCount = ribbon.getAttribute('position').count;
   for (let particle = 0; particle * vertexCount < positions.count; particle++) {
-    const head = particle * sections * PARTICLE_FLOATS;
-    const cell = flipbookCell(flipbook, copies[head + PARTICLE_CUSTOM_OFFSET + FLIPBOOK_CUSTOM_Z]!);
+    const head = particle * sections * CPU_PARTICLES_3D_FLOATS_PER_PARTICLE;
+    const cell = flipbookCell(
+      flipbook,
+      copies[head + PARTICLE_CUSTOM_OFFSET + CANVAS_ITEM_MATERIAL_FLIPBOOK_CUSTOM_Z]!
+    );
     for (let vertex = particle * vertexCount; vertex < (particle + 1) * vertexCount; vertex++) {
       positions.setXY(vertex, ...cellPosition(cell, positions.getX(vertex), -positions.getY(vertex)));
       uvs.setXY(vertex, ...cellUv(cell, uvs.getX(vertex), uvs.getY(vertex)));

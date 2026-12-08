@@ -145,9 +145,6 @@ const TEXTURE_PARAMETERS: Readonly<Record<string, string>> = {
 export const textureParameterOf = (property: string): string | undefined =>
   Object.hasOwn(TEXTURE_PARAMETERS, property) ? TEXTURE_PARAMETERS[property] : undefined;
 
-/** The parameter `set_texture` gives the albedo texture's size (`material.cpp:2545`). */
-export const ALBEDO_TEXTURE_SIZE = 'albedo_texture_size';
-
 /** The parameters Godot's setters write as a `Color` (`material.cpp:2151-2328`). */
 const COLOR_PARAMETERS: ReadonlySet<string> = new Set([
   'albedo',

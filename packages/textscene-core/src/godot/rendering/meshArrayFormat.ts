@@ -72,3 +72,21 @@ export function fourCustomLanes(
 
 /** The custom arrays the canvas template reads: CUSTOM0 and CUSTOM1 (`canvas.glsl:12-18`). */
 export const CANVAS_CUSTOM_ARRAYS = [0, 1] as const;
+
+/** `Mesh::PrimitiveType` (`rendering_server.h`), without `PRIMITIVE_` and `PRIMITIVE_MAX`. */
+export const MeshPrimitiveType = {
+  POINTS: 0,
+  LINES: 1,
+  LINE_STRIP: 2,
+  TRIANGLES: 3,
+  TRIANGLE_STRIP: 4,
+} as const;
+
+/** The bytes of a vertex's bones and weights in the vertex stage buffer (`mesh_storage.cpp:1386-1397`). */
+export const MESH_VERTEX_STAGE_SKIN_STRIDE = 16;
+
+/** The value of the version field's lowest bit, at bit 35 of the format (`rendering_server.h:348-354`). */
+export const ARRAY_FORMAT_VERSION_UNIT = 2 ** 35;
+
+/** The Z of the default normal buffer bound for a surface with no normals (`mesh_storage.cpp:61-70`). */
+export const MESH_DEFAULT_NORMAL_Z = 1;

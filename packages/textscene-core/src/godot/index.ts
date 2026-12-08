@@ -14,7 +14,8 @@ export { NOTHING_YIELDED, previewYieldOf, type ScenePreviewYield } from './proje
 export { DIRECTIONAL_SHADOW_MODE_NAMES } from './rendering/lights/directionalShadow.js';
 export { AlphaCutMode } from './rendering/materials/alphaCut.js';
 export { BillboardMode } from './rendering/materials/billboardMode.js';
-export { SHADOW_CASTING_SETTING_NAMES } from './rendering/rendering.js';
+export { DEFAULT_CANVAS_SHADER } from './rendering/defaultCanvasShader.js';
+export { DEFAULT_TIME_ROLLOVER_SECONDS, SHADOW_CASTING_SETTING_NAMES } from './rendering/rendering.js';
 export {
   ANIMATION_CALLBACK_MODE_DISCRETE_HINT_NAMES,
   ANIMATION_CALLBACK_MODE_METHOD_HINT_NAMES,
@@ -30,6 +31,7 @@ export {
 } from './scene/camera3d.js';
 export { CANVAS_ITEM_CLIP_CHILDREN_MODE_NAMES, CanvasItemClipChildrenMode } from './scene/canvasItem.js';
 export { PARAM_SLOTS } from './scene/cpuParticles.js';
+export { CSG_SHAPE_3D_EMPTY_SHAPE_WARNING } from './scene/csg.js';
 export {
   LIGHT_3D_BAKE_MODE_NAMES,
   LIGHT_3D_DEFAULTS,

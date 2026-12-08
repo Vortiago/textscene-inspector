@@ -20,7 +20,6 @@ import { OutlineRingRun, textLayerRenderOrder } from '../../../../r3f/controls/n
 import { useControlBidiOptions } from '../../../../r3f/controls/native/text/useControlBidiOptions';
 import { TextRun, type TextRunProps } from '../../../../r3f/controls/native/text/TextRun';
 import {
-  LABEL_PARAGRAPH_SEPARATOR,
   labelEffectiveTextTheme,
   labelFontState,
   labelPreShapeText,
@@ -46,6 +45,7 @@ import {
   JustificationFlag,
   DEFAULT_JUSTIFICATION_FLAGS,
 } from '../../../../godot/text/textServerEnums';
+import { LABEL_PARAGRAPH_SEPARATOR } from '../../../../godot/scene/label';
 
 /**
  * The per-line `TextLayoutResult`s, memoised with their placements. `TextRun`

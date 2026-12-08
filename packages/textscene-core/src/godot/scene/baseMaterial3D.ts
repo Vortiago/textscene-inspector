@@ -62,3 +62,6 @@ export const TRIPLANAR_SHARPNESS_RANGE = { min: 0, max: 150 } as const;
 
 /** The least distance `set_proximity_fade_distance` stores (`material.cpp:3087`). */
 export const PROXIMITY_FADE_DISTANCE_MIN = 0.01;
+
+/** The parameter `set_texture` gives the albedo texture's size (`material.cpp:2545`). */
+export const ALBEDO_TEXTURE_SIZE_PARAMETER = 'albedo_texture_size';

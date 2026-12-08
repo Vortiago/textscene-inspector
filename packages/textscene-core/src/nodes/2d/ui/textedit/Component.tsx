@@ -48,8 +48,6 @@ import {
   textEditGlyphLineIndex,
   textEditTabStopsPx,
   TEXT_EDIT_THEME_FONT_KEY,
-  TEXT_EDIT_DEFAULT_TAB_SIZE,
-  TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX,
   textEditCapSpanAlpha,
   textEditLineSpacingPx,
   textEditWrapOffsetPx,
@@ -63,6 +61,10 @@ import { scaledIconSize } from '../../../../r3f/controls/native/scaledSvgIcon';
 import { TEXT_EDIT_GLYPH_ICONS } from '../../../../r3f/controls/native/themeIcons';
 import type { TextEditProperties } from './types';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
+import {
+  TEXT_EDIT_DEFAULT_TAB_SIZE,
+  TEXT_EDIT_DEFAULT_MINIMAP_WIDTH_PX,
+} from '../../../../godot/scene/textEdit';
 
 /** `text_edit_tab.svg`/`text_edit_space.svg`'s authored size. The default theme rasterises both at the theme scale. */
 const GLYPH_ICON_AUTHORED_SIZE_PX = 8;

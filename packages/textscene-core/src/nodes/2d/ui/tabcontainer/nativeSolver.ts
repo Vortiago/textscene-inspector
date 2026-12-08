@@ -23,11 +23,11 @@ import { defineChannel } from '../../../../r3f/controls/native/solveHandoff';
 import { VECTOR2_ZERO, type Vector2 } from '../../../../godot/math/vector';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
 import type { Rect2 } from '../../../../godot/math/rect2';
-import { TAB_ALIGNMENT_CENTER, TAB_ALIGNMENT_LEFT } from '../tabbar/nativeSolver';
 import type { TabContainerProperties } from './types';
-import { TABS_POSITION_TOP, tabContentBand, tabHeaderHeight, tabbarStyleMargins } from './tabLayout';
+import { tabContentBand, tabHeaderHeight, tabbarStyleMargins } from './tabLayout';
 // Registers the TabBar this container builds, which its minimum size and its layout read.
 import './internalControls';
+import { TabBarAlignmentMode, TabContainerTabPosition } from '../../../../godot/scene/tabs';
 
 /**
  * The textures the internal TabBar reads, keyed as `tabBarTextureSlots` keys them: each page's
@@ -59,7 +59,7 @@ export const tabHeaderHeightChannel = defineChannel<number>('tabHeaderHeight');
 const tabContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   const props = n.node.properties as TabContainerProperties;
   const tabsVisible = props.tabsVisible ?? true;
-  const alignment = props.tabAlignment ?? TAB_ALIGNMENT_LEFT;
+  const alignment = props.tabAlignment ?? TabBarAlignmentMode.LEFT;
   const useHiddenTabsForMinSize = props.useHiddenTabsForMinSize ?? false;
 
   let width = 0;
@@ -73,7 +73,7 @@ const tabContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
 
     // `side_margin` widens the minimum only for LEFT or RIGHT alignment. No popup is
     // modelled, so the RIGHT branch's popup exception never applies (`tab_container.cpp:1039-1042`).
-    if (alignment !== TAB_ALIGNMENT_CENTER) {
+    if (alignment !== TabBarAlignmentMode.CENTER) {
       width += requiredThemeItem(n.constants, 'side_margin');
     }
   }
@@ -105,7 +105,7 @@ controlSolverRegistry.registerTextureSlots('TabContainer', tabContainerTextureSl
 /** `NOTIFICATION_SORT_CHILDREN`: `_update_margins` and `_repaint`. */
 const tabContainerLayout: ContainerLayoutFn = (n, children, contentRect, ctx) => {
   const props = n.node.properties as TabContainerProperties;
-  const tabsPosition = props.tabsPosition ?? TABS_POSITION_TOP;
+  const tabsPosition = props.tabsPosition ?? TabContainerTabPosition.TOP;
 
   // `_get_tab_height` answers 0 without a header or pages (`:51-58`), where the container builds no bar.
   const [bar] = internalControlsOf(n, ctx.theme);

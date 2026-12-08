@@ -1,7 +1,5 @@
 import type * as THREE from 'three';
-
-/** The faces Godot draws for each ALWAYS probe before a frame's views (`renderer_scene_cull.cpp:3755`). */
-const CAPTURE_FACES = 6;
+import { REFLECTION_PROBE_CAPTURE_FACES } from '../../godot/rendering/environment/reflectionProbe.js';
 
 /**
  * The capture renders of each scene's frame that no view has replayed yet. Written by
@@ -23,7 +21,7 @@ export function takeRealTimeCaptureRender(scene: THREE.Scene): boolean {
  */
 export function noteRealTimeProbes(scene: THREE.Scene, count: number): void {
   if (count === 0) pendingRenders.delete(scene);
-  else pendingRenders.set(scene, count * CAPTURE_FACES);
+  else pendingRenders.set(scene, count * REFLECTION_PROBE_CAPTURE_FACES);
 }
 
 /**

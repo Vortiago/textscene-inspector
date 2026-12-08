@@ -8,9 +8,9 @@ import {
   useShaderTranslator,
   type ShaderTranslator,
 } from '../../../r3f/shaderTranslator/useShaderTranslator';
-import { DEFAULT_FOG_SHADER } from '../../../shaders/fog/fogShaders';
 import type { TranspiledFog } from '../../../shaders/fog/transpileFog';
 import type { SamplerValue } from '../../../shaders/uniforms/samplerUniform';
+import { DEFAULT_FOG_SHADER } from '../../../godot/rendering/environment/defaultFogShader';
 
 const LOAD_FAILURE =
   '[material] The previewer could not load its fog shader translator, and draws no FogVolume. Reload to try again.';

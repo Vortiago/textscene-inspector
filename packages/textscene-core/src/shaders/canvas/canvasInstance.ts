@@ -4,6 +4,7 @@ import { srgbToLinearColor } from '../../godot/math/color.js';
 import { multiplyColor, type Rgba } from '../../godot/math/math.js';
 import type { Transform2DColumns } from '../../godot/math/transform2d.js';
 import type { ItemLightBits } from './canvasLights.js';
+import { CANVAS_INSTANCE_DATA_BYTES } from '../../godot/rendering/canvasRenderer.js';
 
 /** What a command reads from the item that holds it and from the render target it draws to. */
 export interface CanvasItemDraw {
@@ -20,9 +21,6 @@ export interface CanvasItemDraw {
 }
 
 export const WHITE: Rgba = Object.freeze({ r: 1, g: 1, b: 1, a: 1 });
-
-/** `sizeof(InstanceData)` (`renderer_canvas_render_rd.h:379`). */
-export const INSTANCE_BYTES = 128;
 
 /** Float offset of `InstanceData::world`, the item transform's six floats. */
 const WORLD = 0;
@@ -51,7 +49,7 @@ export interface InstanceRecord {
  * @perFrame
  */
 export function instanceRecord(item: CanvasItemDraw): InstanceRecord {
-  const bytes = new ArrayBuffer(INSTANCE_BYTES);
+  const bytes = new ArrayBuffer(CANVAS_INSTANCE_DATA_BYTES);
   const floats = new Float32Array(bytes);
   const words = new Uint32Array(bytes);
   floats.set(worldOf(item.transform), WORLD);
@@ -164,7 +162,7 @@ export function modulated(color: Rgba, item: CanvasItemDraw): Rgba {
 
 /** The vertex attributes of a record, eight vec4 in a row: `attrib_A` to `attrib_H`. */
 const ATTRIBUTES = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map((letter) => `attrib_${letter}`);
-const RECORD_LANES = INSTANCE_BYTES / 4;
+const RECORD_LANES = CANVAS_INSTANCE_DATA_BYTES / 4;
 
 /** The float and the word lanes of a batch's records, two buffers that three uploads apart. */
 export interface BatchRecords {

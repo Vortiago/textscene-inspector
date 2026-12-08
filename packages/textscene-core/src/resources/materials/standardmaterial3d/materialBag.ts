@@ -62,7 +62,6 @@ import {
 } from '../../../r3f/materials/opaquePrepass';
 import { resolveEmission } from './emission';
 import {
-  DEFAULT_ROUGHNESS,
   UNSHADED_ROUGHNESS,
   unshadedRoughnessUserData,
 } from '../../../r3f/screenSpaceEffects/unshadedRoughness';
@@ -412,7 +411,9 @@ function classBag(scalars: StandardMaterial3DScalars, textures: ResolvedTextures
         ...blend,
       },
       injection: composeInjections([
-        roughnessMap || scalars.roughness !== DEFAULT_ROUGHNESS ? UNSHADED_ROUGHNESS : undefined,
+        roughnessMap || scalars.roughness !== BASE_MATERIAL_3D_DEFAULTS.roughness
+          ? UNSHADED_ROUGHNESS
+          : undefined,
         vertexColorInjection(scalars),
         heightmap ? unshadedParallaxInjection(heightmap) : undefined,
         billboardInjection(scalars),

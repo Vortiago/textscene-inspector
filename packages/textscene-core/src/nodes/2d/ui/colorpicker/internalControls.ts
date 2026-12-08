@@ -50,8 +50,6 @@ import { parseColor } from '../../../../utils/colorParser';
 import { boxContainerMinimumSize, makeBoxContainerLayout } from '../shared/boxContainerSolver';
 import { isSortableControl } from '../shared/fitChildInRect';
 import {
-  COLOR_MODE_NAMES,
-  MODE_BUTTON_COUNT,
   alphaGradient,
   channelGradient,
   colorModeAlphaChannel,
@@ -69,6 +67,14 @@ import { ShapeControlDraw, type ShapeControlDrawProperties } from './shapes/Shap
 import { drawnShapeVariant } from './shapes/pickerShapes';
 import { pickerShapeColor, type ShapeControl, type ShapeVariant } from './shapes/shapeDrawing';
 import type { ColorPickerProperties } from './types';
+import { FLAT_MENU_BUTTON_VARIATION } from '../../../../godot/scene/button';
+import {
+  COLOR_PICKER_COLOR_MODE_DISPLAY_NAMES,
+  COLOR_PICKER_MODE_BUTTON_COUNT,
+  COLOR_PICKER_CHANNEL_GRABBER_OFFSET,
+  COLOR_PICKER_ICON_BUTTON_WIDTH,
+  COLOR_PICKER_PRESET_COLUMN_COUNT,
+} from '../../../../godot/scene/colorPicker';
 
 /** `SIZE_EXPAND_FILL`, `SIZE_SHRINK_CENTER` and `SIZE_SHRINK_BEGIN` (no flag set), as a scene line writes them. */
 const EXPAND_FILL = String(SIZE_EXPAND_FILL);
@@ -81,16 +87,7 @@ const FLAT_TOGGLE = { flat: 'true', toggle_mode: 'true' };
 /** `set_anchors_and_offsets_preset(PRESET_FULL_RECT)`: the Control covers its parent. */
 const FULL_RECT = { anchor_right: '1.0', anchor_bottom: '1.0' };
 
-/** The variation every MenuButton of the picker sets (`color_picker.cpp:2096,2149,2253`). */
-const FLAT_MENU_BUTTON = 'FlatMenuButton';
-
-/** `_reset_sliders_theme`'s `grabber_offset` (`color_picker.cpp:638,648`), at scale 1. */
-const CHANNEL_GRABBER_OFFSET = 8;
-/** The `custom_minimum_size` widths `NOTIFICATION_THEME_CHANGED` sets (`color_picker.cpp:122-124,170-172`), at scale 1. */
-const ICON_BUTTON_WIDTH = 28;
 const HEX_LABEL_WIDTH = 38;
-/** `PRESET_COLUMN_COUNT` (`color_picker.h:175`). */
-const PRESET_COLUMN_COUNT = 9;
 
 /** The theme icons the picker sets on its Buttons, with the vendored icon each stands in for. */
 const BUTTON_ICON_URLS = {
@@ -160,10 +157,10 @@ const minimumSize = (w: number, h = 0) => ({ custom_minimum_size: `Vector2(${w},
 
 /** `btn_shape`, `btn_mode` and `menu_btn`: MenuButtons drawn as flat-variation Buttons (`set_flat(false)`). */
 const menuButton = (name: string, icon: ButtonIconName | undefined, raw: Record<string, string> = {}) =>
-  widget('MenuButton', name, { variation: FLAT_MENU_BUTTON, icon, raw: { flat: 'false', ...raw } });
+  widget('MenuButton', name, { variation: FLAT_MENU_BUTTON_VARIATION, icon, raw: { flat: 'false', ...raw } });
 
 /** The width of `btn_pick`, `btn_shape` and `btn_mode`. */
-const iconButtonMinimum = ({ scale }: Picker) => minimumSize(ICON_BUTTON_WIDTH * scale);
+const iconButtonMinimum = ({ scale }: Picker) => minimumSize(COLOR_PICKER_ICON_BUTTON_WIDTH * scale);
 
 /** `shape_container` with the Controls of the current shape: `_update_controls` builds only those (`:308-318`). */
 function shapeContainer(picker: Picker): Widget {
@@ -237,7 +234,7 @@ function modeRow(picker: Picker): Widget {
   const modeButton = (index: number) =>
     widget('Button', `mode_btn_${index}`, {
       raw: {
-        text: quoted(COLOR_MODE_NAMES[index]!),
+        text: quoted(COLOR_PICKER_COLOR_MODE_DISPLAY_NAMES[index]!),
         toggle_mode: 'true',
         button_pressed: String(index === picker.mode),
         size_flags_horizontal: EXPAND_FILL,
@@ -247,7 +244,7 @@ function modeRow(picker: Picker): Widget {
   return widget('HBoxContainer', 'mode_hbc', {
     raw: shownIf(picker.props.colorModesVisible),
     children: [
-      ...Array.from({ length: MODE_BUTTON_COUNT }, (_, i) => modeButton(i)),
+      ...Array.from({ length: COLOR_PICKER_MODE_BUTTON_COUNT }, (_, i) => modeButton(i)),
       menuButton('btn_mode', 'menu_option', {
         toggle_mode: 'true',
         ...ICON_CENTRED,
@@ -333,7 +330,7 @@ function colorizedSliderTheme(picker: Picker): Pick<Widget, 'pushed' | 'textureS
   return {
     pushed: {
       constants: {
-        grabber_offset: Math.trunc(CHANNEL_GRABBER_OFFSET * picker.scale),
+        grabber_offset: Math.trunc(COLOR_PICKER_CHANNEL_GRABBER_OFFSET * picker.scale),
         center_grabber: requiredThemeItem(picker.node.constants, 'center_slider_grabbers'),
       },
       ...(barArrow ? { icons: grabbers(barArrow) } : { defaultIcons: grabbers(COLOR_PICKER_BAR_ARROW_ICON) }),
@@ -442,7 +439,11 @@ function swatches(picker: Picker): Widget {
       }),
       widget('Label', 'palette_name', { raw: HIDDEN_LINE }),
       widget('GridContainer', 'preset_container', {
-        raw: { columns: String(PRESET_COLUMN_COUNT), size_flags_horizontal: EXPAND_FILL, ...HIDDEN_LINE },
+        raw: {
+          columns: String(COLOR_PICKER_PRESET_COLUMN_COUNT),
+          size_flags_horizontal: EXPAND_FILL,
+          ...HIDDEN_LINE,
+        },
         children: [widget('Button', 'btn_add_preset', { icon: 'add_preset', raw: ICON_CENTRED })],
       }),
       widget('Button', 'btn_recent_preset', {

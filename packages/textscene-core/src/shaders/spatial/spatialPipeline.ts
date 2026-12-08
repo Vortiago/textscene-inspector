@@ -34,6 +34,7 @@ import { CULL_SIDES } from '../pipeline/cullSide.js';
 import { sizesPoints } from '../template/devicePoints.js';
 import type { Renderer } from '../preprocessor/renderingMethod.js';
 import { applyGodotStencil, type StencilTest } from '../pipeline/stencilState.js';
+import { DEPTH_MATERIAL_EXCLUDED_FLAGS } from '../../godot/rendering/forwardClustered.js';
 
 /** `depth_test_disabled` is a material flag beside the DEFAULT and INVERTED depth test. */
 type DepthTest = 'enabled' | 'disabled' | 'inverted';
@@ -90,26 +91,8 @@ const DEPTH_DRAW_MODE_OF = byWord(DEPTH_DRAW_MODES);
 const CULL_MODE_OF = byWord(CULL_MODES);
 const ALPHA_ANTIALIASING_OF = byWord(ALPHA_TO_COVERAGE_MODES);
 
-/** Each flag that keeps a surface off the shared depth material (`scene_shader_forward_clustered.h:295`). */
-export const DEPTH_FLAGS = [
-  'uses_particle_trails',
-  'writes_modelview_or_projection',
-  'uses_vertex',
-  'uses_position',
-  'uses_discard',
-  'uses_depth_prepass_alpha',
-  'uses_alpha_clip',
-  'uses_alpha_antialiasing',
-  'cull_not_back',
-  'uses_point_size',
-  'uses_world_coordinates',
-  'wireframe',
-  'uses_z_clip_scale',
-  'stencil_enabled',
-] as const;
-
 /** A flag of {@link DEPTH_FLAGS}, by Godot's name. */
-export type DepthFlag = (typeof DEPTH_FLAGS)[number];
+export type DepthFlag = (typeof DEPTH_MATERIAL_EXCLUDED_FLAGS)[number];
 
 /** The render mode behind each flag that one sets (`scene_shader_forward_clustered.cpp:119-128`). */
 const MODE_FLAGS: Readonly<Record<string, DepthFlag>> = {
@@ -210,7 +193,7 @@ function depthFlags(
   return new Set<DepthFlag>([
     ...modes.flatMap((mode) => MODE_FLAGS[mode] ?? []),
     ...[...written].flatMap((name) => WRITE_FLAGS[name] ?? []),
-    ...DEPTH_FLAGS.filter((flag) => isSet[flag]),
+    ...DEPTH_MATERIAL_EXCLUDED_FLAGS.filter((flag) => isSet[flag]),
   ]);
 }
 

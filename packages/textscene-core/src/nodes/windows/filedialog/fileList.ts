@@ -14,6 +14,7 @@ import { fileNoCaseCompare } from '../../../godot/string/stringCompare';
 import { stripEdges } from '../../../godot/string/string.js';
 import { wildcardMatchNoCase } from '../../../godot/string/wildcard';
 import type { DirectoryEntry } from '../../../resources/projectListing';
+import { FILE_DIALOG_SELECT_FOLDER_TEXT } from '../../../godot/scene/fileDialog.js';
 
 export interface FileListRow {
   readonly name: string;
@@ -44,9 +45,6 @@ export interface FileListState {
   readonly isOkDisabled: boolean;
   readonly okText: string;
 }
-
-/** The OK text after a folder is selected in a mode that can pick it (`file_dialog.cpp:648-653`). */
-const SELECT_FOLDER_TEXT = 'Select This Folder';
 
 /** `entry` is hidden when its name starts with a dot (`DirAccessUnix::get_next`, `dir_access_unix.cpp:150-187`). */
 const isHidden = ({ name }: DirectoryEntry) => name.startsWith('.');
@@ -104,7 +102,7 @@ function selectFirst(
   if (!input.hasCustomOkText) {
     if (!row.isDirectory) okText = isSave ? FILE_MODE_TEXT[FileMode.SAVE_FILE]!.okText : 'Open';
     else if (input.fileMode === FileMode.OPEN_DIR || input.fileMode === FileMode.OPEN_ANY)
-      okText = SELECT_FOLDER_TEXT;
+      okText = FILE_DIALOG_SELECT_FOLDER_TEXT;
   }
   return {
     currentFile: row.isDirectory ? '' : row.name,

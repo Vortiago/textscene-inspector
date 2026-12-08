@@ -21,9 +21,6 @@ export function itemHasIcon(item: ItemListRuntimeItem): boolean {
   return item.icon !== undefined || item.themedIcon !== undefined;
 }
 
-/** Godot's own class default (`item_list.h:142`): callers pass this, not `?? 0`, when `maxColumns` is unset. */
-export const ITEM_LIST_DEFAULT_MAX_COLUMNS = 1;
-
 /** The ItemList spacing constants (`item_list.cpp:2431-2449`), after the node's overrides. */
 export interface ItemListSpacing {
   hSeparation: number;

@@ -27,9 +27,7 @@ import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
 import type { MenuBarProperties } from './types';
 import type { Vector2 } from '../../../../godot/math/vector';
-
-/** `SceneStringName(font)`, MenuBar's own theme font key (`menu_bar.cpp:748`). */
-const MENU_BAR_THEME_FONT_KEY = 'font';
+import { MENU_BAR_THEME_FONT_KEY } from '../../../../godot/scene/menuBar';
 
 /** MenuBar's own `font_size` and `font_color` theme keys (`menu_bar.cpp:748,756`), spelled as Button's but declared apart. */
 export const MENU_BAR_TEXT_THEME_KEYS: TextThemeKeys = { sizeKey: 'font_size', colorKey: 'font_color' };

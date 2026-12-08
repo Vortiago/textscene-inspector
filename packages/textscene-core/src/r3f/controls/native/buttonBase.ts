@@ -19,7 +19,6 @@ import type { StyleBoxFlatData } from './styleBoxFlat';
 import type { FontMetrics } from './text/fontMetrics';
 import { drawnLinesInBox, textParagraphLineShiftPx } from './text/lineDrawClip';
 import {
-  BREAK_TRIM_END_EDGE_SPACES,
   clampAutowrapMode,
   infersRtl,
   shapeText,
@@ -41,6 +40,8 @@ import { HorizontalAlignment, VerticalAlignment } from '../../../godot/math/alig
 import { vector2Max, type Vector2 } from '../../../godot/math/vector';
 import { AutowrapMode } from '../../../godot/text/textServerEnums';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
+import { BUTTON_MEASURED_BOX_NAMES } from '../../../godot/scene/button.js';
+import { LineBreakFlag } from '../../../godot/text/textServerEnums.js';
 
 // --- Draw-state + StyleBox chrome ------------------------------------------
 
@@ -70,9 +71,6 @@ export function pickButtonStyleBox(
   return mirrored ?? requiredThemeItem(boxes, state);
 }
 
-/** The boxes `Button::_update_theme_item_cache` always measures (`button.cpp:67-93`). `hover_pressed` joins only where a theme sets it. */
-const MEASURED_BOX_NAMES = ['normal', 'pressed', 'hover', 'disabled'] as const;
-
 /**
  * `Button::_update_theme_item_cache` (`button.cpp:55-95`): the largest content margin of each side over the
  * boxes of every draw mode. `align_to_largest_stylebox` lays the button out in them, and a subclass takes
@@ -82,7 +80,7 @@ export function largestStyleBoxMargins(
   boxes: Readonly<Record<string, StyleBoxFlatData>>,
   rtl: boolean
 ): StyleBoxFlatData['contentMargin'] {
-  const measured = MEASURED_BOX_NAMES.map((name) => pickButtonStyleBox(boxes, name, rtl));
+  const measured = BUTTON_MEASURED_BOX_NAMES.map((name) => pickButtonStyleBox(boxes, name, rtl));
   // Gated on the plain name: a `hover_pressed_mirrored` alone is never read (`button.cpp:72-78`).
   if (boxes.hover_pressed) measured.push(pickButtonStyleBox(boxes, 'hover_pressed', rtl));
   const largest = { left: 0, top: 0, right: 0, bottom: 0 };
@@ -156,7 +154,7 @@ function shapeButtonLabel(text: string, options: ButtonLabelShapeOptions): TextL
 }
 
 /** `Button::autowrap_flags_trim` default (`button.h:48`): end spaces only, where Label also trims start spaces. */
-const BUTTON_DEFAULT_TRIM_FLAGS = BREAK_TRIM_END_EDGE_SPACES;
+const BUTTON_DEFAULT_TRIM_FLAGS = LineBreakFlag.TRIM_END_EDGE_SPACES;
 
 /** The properties `Button::_shape` and `get_minimum_size_for_text_and_icon` read to wrap a label (`button.cpp:493,546-561`). */
 interface ButtonWrapProperties {

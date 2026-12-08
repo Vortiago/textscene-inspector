@@ -8,8 +8,9 @@ import type { Renderer } from '../preprocessor/renderingMethod.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
 import { inPass } from '../uniforms/programKey.js';
 import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMaterial.js';
-import { DEPTH_FLAGS, spatialPassMembership, type SpatialPipeline } from './spatialPipeline.js';
+import { spatialPassMembership, type SpatialPipeline } from './spatialPipeline.js';
 import { setPosition, type EmittedStages } from './emittedStages.js';
+import { DEPTH_MATERIAL_EXCLUDED_FLAGS } from '../../godot/rendering/forwardClustered.js';
 
 /** Which surfaces a renderer's depth prepass draws, and which it draws with the default material. */
 interface PrepassRule {
@@ -21,7 +22,7 @@ interface PrepassRule {
 const PREPASS_RULES: Readonly<Record<Renderer, PrepassRule | null>> = {
   // `scene_shader_forward_clustered.h:288-298`.
   forward_plus: {
-    drawsOwnDepth: (pipeline) => DEPTH_FLAGS.some((flag) => pipeline.depthFlags.has(flag)),
+    drawsOwnDepth: (pipeline) => DEPTH_MATERIAL_EXCLUDED_FLAGS.some((flag) => pipeline.depthFlags.has(flag)),
     drawsAlphaSurface: (pipeline) => spatialPassMembership(pipeline).depthInAlphaPass,
   },
   // Its own shader, and no alpha antialiasing surface (`rasterizer_scene_gles3.cpp:242-269, 3124-3143`).

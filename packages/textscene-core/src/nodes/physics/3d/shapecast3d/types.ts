@@ -4,7 +4,7 @@ import type { Rgba } from '../../../../godot/math/math.js';
 import type { Vector3 } from '../../../../godot/math/vector.js';
 import type { Node3DProperties } from '../../../base/node3d/types';
 
-export { DEFAULT_ENABLED, DEFAULT_TARGET_POSITION } from '../../shared/castTarget';
+export { DEFAULT_TARGET_POSITION } from '../../shared/castTarget';
 
 export interface ShapeCast3DProperties extends Node3DProperties {
   /** Whether the sweep casts each frame. Godot default true. */

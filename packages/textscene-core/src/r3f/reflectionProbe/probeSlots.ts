@@ -21,9 +21,6 @@ export const REFLECTION_PROBE_UNIFORMS = {
  */
 export const atlasSlot = installedSlot(REFLECTION_PROBE_UNIFORMS.atlas, THREE.DataArrayTexture);
 
-/** The exposure a render with no CameraAttributes writes, which shows each probe at 1 (`light_storage.cpp:1810`). */
-export const NO_RENDER_EXPOSURE = -1;
-
 /**
  * The shown probes' count, the atlas's border size, its last layer, and the exposure of the render,
  * `NO_RENDER_EXPOSURE` for none. Arrays, not scalars: three

@@ -1,6 +1,9 @@
 import { dot, max, normalize, uint, vec4 } from 'three/tsl';
 import type { Node } from 'three/webgpu';
-import { MAX_DIRECTIONAL_LIGHTS } from '../../../godot/rendering/lights/directionalShadow.js';
+import {
+  DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE,
+  MAX_DIRECTIONAL_LIGHTS,
+} from '../../../godot/rendering/lights/directionalShadow.js';
 import { BlendMode } from '../../../godot/rendering/materials/blendMode.js';
 import type { ProgramResources } from '../../template/emitTemplate.js';
 import type { Specialisation } from '../../template/specialisation.js';
@@ -18,9 +21,6 @@ const PASS_FLAGS: Readonly<Record<string, number>> = {
   LIGHT_USE_PSSM4: 4,
   LIGHT_USE_PSSM_BLEND: 8,
 };
-
-/** `directional_shadow/soft_shadow_filter_quality` defaults to Soft Low (`rendering_server.cpp:3707`). */
-const DEFAULT_FILTER_DEFINE = '#define SHADOW_MODE_PCF_5\n';
 
 /** A pass after the first lights one sun and nothing else (`rasterizer_scene_gles3.cpp:3453-3460`). */
 const ADDED_PASS_DEFINES = [
@@ -88,7 +88,7 @@ const flagsOfPass = (specialisations: ReadonlyMap<string, Specialisation>, pass:
 
 function flagDefines(flags: number): string {
   const set = Object.keys(PASS_FLAGS).filter((name) => (flags & PASS_FLAGS[name]!) !== 0);
-  return DEFAULT_FILTER_DEFINE + set.map((name) => `#define ${name}\n`).join('');
+  return DIRECTIONAL_SOFT_SHADOW_DEFAULT_FILTER_DEFINE + set.map((name) => `#define ${name}\n`).join('');
 }
 
 /** The first pass's defines over the base pass's. An unshaded shader takes no light pass (`:3175`). */

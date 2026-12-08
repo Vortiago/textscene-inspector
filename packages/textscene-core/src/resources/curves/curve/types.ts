@@ -6,6 +6,7 @@
 
 import type { CurveTangentMode } from '../../../godot/scene/curve.js';
 import type { EnumValue } from '../../../godot/classdb/enumNames.js';
+import { CURVE_DEFAULT_BAKE_RESOLUTION } from '../../../godot/scene/curve.js';
 
 /** One `_data` entry: a position plus the two tangents meeting at it. */
 export interface CurvePoint {
@@ -31,9 +32,6 @@ export interface Curve {
   bakeResolution: number;
 }
 
-/** `Curve::_bake_resolution` (`curve.h:163`). */
-export const DEFAULT_BAKE_RESOLUTION = 100;
-
 /** A `Curve` with no points, for which Godot's `sample()` answers 0. */
 export const EMPTY_CURVE: Curve = {
   points: [],
@@ -41,5 +39,5 @@ export const EMPTY_CURVE: Curve = {
   maxValue: 1,
   minDomain: 0,
   maxDomain: 1,
-  bakeResolution: DEFAULT_BAKE_RESOLUTION,
+  bakeResolution: CURVE_DEFAULT_BAKE_RESOLUTION,
 };
