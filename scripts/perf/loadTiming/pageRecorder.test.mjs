@@ -238,4 +238,14 @@ describe('installPageRecorder in a frame', () => {
     insertCanvas();
     expect(events.map((event) => event.kind)).toEqual(['navigate', 'first-draw', 'canvas']);
   });
+
+  it('keeps the newest 200 events of a frame that has no canvas yet', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    const gl = new FakeGL();
+    for (let index = 0; index < 205; index++) drawProgramTwice(gl, index, 1);
+    insertCanvas();
+    const draws = events.filter((event) => event.kind === 'first-draw');
+    expect([draws.length, draws[0].shaderLengths[0]]).toEqual([200, 5]);
+  });
 });

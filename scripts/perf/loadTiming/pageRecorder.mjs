@@ -15,10 +15,16 @@ export function installPageRecorder(prefix) {
   // A frame starts its load at its first canvas, so a frame of the VS Code workbench starts none.
   let isLoadStarted = !isFrame;
   const held = [];
+  // A preview holds a handful before its canvas; a frame that never draws one stops growing here.
+  const heldLimit = 200;
   const emit = (event) => {
     const stamped = { at: now(), ...event };
-    if (isLoadStarted) log(stamped);
-    else held.push(stamped);
+    if (isLoadStarted) {
+      log(stamped);
+      return;
+    }
+    held.push(stamped);
+    if (held.length > heldLimit) held.shift();
   };
   const startLoad = () => {
     if (isLoadStarted) return;
