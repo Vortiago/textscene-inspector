@@ -93,9 +93,8 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
       gl.setRenderTarget(this);
       if (!gl.autoClear) gl.clear(true, true, true);
       drawCanvasGroups(gl, scene, camera, this, renderScene);
-    } catch (error) {
+    } finally {
       gl.setRenderTarget(previous);
-      throw error;
     }
     copyToTarget(gl, this, previous, transfer);
   }

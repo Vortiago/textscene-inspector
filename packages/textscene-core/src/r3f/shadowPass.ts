@@ -233,8 +233,11 @@ function allocatePositionalShadowAtlas(renderer: THREE.WebGLRenderer): void {
   const target = renderer.getRenderTarget();
   const face = renderer.getActiveCubeFace();
   const level = renderer.getActiveMipmapLevel();
-  renderer.initRenderTarget(positionalShadowAtlas());
-  renderer.setRenderTarget(target, face, level);
+  try {
+    renderer.initRenderTarget(positionalShadowAtlas());
+  } finally {
+    renderer.setRenderTarget(target, face, level);
+  }
 }
 
 /** @perFrame */

@@ -14,7 +14,6 @@ import {
 } from './visibilityRange.js';
 import type { VisibilityRange } from './visibilityRange.js';
 import type { EnumValue } from '../classdb/enumNames.js';
-import { truncate } from '@textscene/utils/truncate';
 
 export interface VisibilityCullInstance {
   range: VisibilityRange;
@@ -143,6 +142,14 @@ function rangeAllowsDraw(instance: VisibilityCullInstance, i: number): boolean {
   const { check } = checkVisibilityRange(instance.range, instance.distance, wasVisible[i]!);
   wasVisible[i] = drawsAt(check);
   return wasVisible[i]!;
+}
+
+/**
+ * `truncate` of `@textscene/utils`, which src/godot cannot import: pops, as a shorter `length` frees storage.
+ * @perFrame
+ */
+function truncate(list: unknown[], length: number): void {
+  while (list.length > length) list.pop();
 }
 
 const DEPENDENCY_FLAGS: Readonly<Record<EnumValue<typeof RangeCheck>, number>> = {

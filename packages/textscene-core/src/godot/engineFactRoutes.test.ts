@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { TRIVIA } from '@textscene/dev-kit';
 import { isProductionSource, walkSources } from '../r3f/testing/sourceScan';
+import { NOT_ENGINE_VALUES, PENDING_MOVES } from './testing/engineFactCites';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const previewerSrcDir = resolve(srcDir, '../../textscene-previewer/src');
@@ -157,6 +158,43 @@ function tsEnumNames(source: string): string[] {
     .map((declaration) => declaration.name.text);
 }
 
+/** A comment that names a Godot source file, with or without its line. */
+const GODOT_CITE = /\w+\.(?:cpp|h|glsl|inc)(?::\d+)?/;
+
+/** `1`, `-1`, `'text'`, `true`, or one of them `as const`: a value no code computes. */
+function isLiteral(node: ts.Expression): boolean {
+  if (ts.isAsExpression(node) || ts.isParenthesizedExpression(node)) return isLiteral(node.expression);
+  if (ts.isPrefixUnaryExpression(node)) return isLiteral(node.operand) && ts.isNumericLiteral(node.operand);
+  return (
+    ts.isNumericLiteral(node) ||
+    ts.isStringLiteralLike(node) ||
+    node.kind === ts.SyntaxKind.TrueKeyword ||
+    node.kind === ts.SyntaxKind.FalseKeyword
+  );
+}
+
+/**
+ * The name of each top-level constant a file declares as a literal and cites a Godot source file
+ * for: in the comment above its statement, or on the same line after it.
+ */
+function citedLiteralConstants(source: string): string[] {
+  if (!GODOT_CITE.test(source)) return [];
+  const file = parse(source);
+  const names: string[] = [];
+  for (const statement of file.statements) {
+    if (!ts.isVariableStatement(statement)) continue;
+    const lineEnd = source.indexOf('\n', statement.end);
+    const comments = [
+      source.slice(statement.getFullStart(), statement.getStart(file)),
+      source.slice(statement.end, lineEnd < 0 ? undefined : lineEnd),
+    ].join('\n');
+    if (!GODOT_CITE.test(comments)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations)
+      if (ts.isIdentifier(name) && initializer && isLiteral(initializer)) names.push(name.text);
+  }
+  return names;
+}
+
 const spelling = (name: string): string => name.toLowerCase().replace(/_/g, '');
 
 /** True when every member of `candidate` is a member of `engine`, by spelling and value. */
@@ -274,5 +312,37 @@ describe('src/godot is the one route to an engine fact', () => {
         })
       );
     expect(violations, 'import the enum from godot/ instead').toEqual([]);
+  }, 20000);
+});
+
+describe('detecting a cited engine constant', () => {
+  it('names a literal constant whose comment cites a Godot file', () => {
+    expect(citedLiteralConstants('/** `light_storage.h:42`. */\nexport const CAP = 8;')).toEqual(['CAP']);
+    expect(citedLiteralConstants("const NAME = 'font'; // button.cpp:286")).toEqual(['NAME']);
+    expect(citedLiteralConstants('// sky.glsl\nconst OFF = -1 as const;')).toEqual(['OFF']);
+  });
+
+  it('skips a computed value, a constant with no cite and a cite on another statement (edge case)', () => {
+    expect(citedLiteralConstants('/** `a.cpp:1`. */\nconst A = 2 * 3;')).toEqual([]);
+    expect(citedLiteralConstants('/** Our own choice. */\nconst B = 3;')).toEqual([]);
+    expect(citedLiteralConstants('const C = 1; // ours\n/** `a.h:2`. */\nconst D = f();')).toEqual([]);
+  });
+});
+
+describe('src/godot declares each cited engine constant', () => {
+  const files = sourceFiles().filter((file) => !isInGodot(file));
+  const found = files.flatMap((file) => citedLiteralConstants(read(file)).map((name) => `${file}:${name}`));
+
+  it('has none outside it, except an exemption or a move still pending', () => {
+    const allowed = new Set([...Object.keys(NOT_ENGINE_VALUES), ...PENDING_MOVES]);
+    const violations = found.filter((site) => !allowed.has(site));
+    expect(violations, 'declare the fact under godot/ with its cite, and import it').toEqual([]);
+  }, 20000);
+
+  it('lists no exemption or pending move that no longer declares a cited constant', () => {
+    const stale = [...Object.keys(NOT_ENGINE_VALUES), ...PENDING_MOVES].filter(
+      (site) => !found.includes(site)
+    );
+    expect(stale, 'remove the entry: the constant moved or lost its cite').toEqual([]);
   }, 20000);
 });

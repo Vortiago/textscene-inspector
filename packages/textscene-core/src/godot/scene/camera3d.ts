@@ -9,6 +9,10 @@ export const Camera3DProjectionType = {
   FRUSTUM: 2,
 } as const;
 
+/** `Camera3D::_near` and `_far` defaults (`camera_3d.h:72-73`). */
+export const CAMERA_3D_NEAR_DEFAULT = 0.05;
+export const CAMERA_3D_FAR_DEFAULT = 4000.0;
+
 /** Each projection type by its integer, spelled as its constant without `PROJECTION_`. */
 export const CAMERA_3D_PROJECTION_NAMES = enumNamesByValue(Camera3DProjectionType);
 

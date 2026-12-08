@@ -202,8 +202,11 @@ function roundedUpToGroups(kernel: THREE.Vector3, groups: readonly number[]): TH
 
 function clearTarget(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): void {
   const previous = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  // Not the project's clear colour: the light pass reads any value left in a map as fog.
-  clearToZero(renderer);
-  renderer.setRenderTarget(previous);
+  try {
+    renderer.setRenderTarget(target);
+    // Not the project's clear colour: the light pass reads any value left in a map as fog.
+    clearToZero(renderer);
+  } finally {
+    renderer.setRenderTarget(previous);
+  }
 }
