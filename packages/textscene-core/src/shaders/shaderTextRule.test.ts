@@ -33,6 +33,8 @@ const NODE_SUBCLASSES_ALLOWED: Readonly<Record<string, string>> = {
   ScreenTextureNode: 'generate() returns the build of the TSL node its setup() returns',
   RowsOffsetNode:
     "generate() negates the row of a flipped read's constant offset, which TSL would hold in a variable",
+  ThreeFlipNode:
+    "generate() returns the build of three's flip uniform, which three makes after the read's setup(), or false",
   RowSlotNode:
     "generate() indexes a row of a block of rows, `block[row].s[slot]`: three's UniformArrayNode has no struct element",
 };
