@@ -146,13 +146,13 @@ export class SceneProbes {
   private translated: ReflectionProbes | undefined;
   /** The render exposure `translated` holds, null for none. */
   private translatedExposure: number | null = null;
-  /** The lights whose shadows a capture without shadows hid, put back once the render ends. */
   /** The visible probes of the frame, in tree order. Written only by `update`. */
   private readonly visibleProbes: ReflectionProbeObject[] = [];
   /** The layers the frame captures. Written only by `update`. */
   private readonly layersToCapture: number[] = [];
   /** The visible probes that hold a capture. Written only by `update`; `pack` keeps a copy. */
   private readonly capturedProbes: ReflectionProbeObject[] = [];
+  /** The lights whose shadows a capture without shadows hid, put back once the render ends. */
   private readonly hiddenShadows: { shadow: THREE.LightShadow; intensity: number }[] = [];
 
   constructor(

@@ -8,6 +8,7 @@
  */
 
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 
 /** `target` is the render target the render draws into, null for the canvas. */
 type SceneCameraObserver = (camera: THREE.Camera, target: THREE.WebGLRenderTarget | null) => void;
@@ -114,6 +115,7 @@ function restorePosers(posers: ReadonlySet<ScenePoser>): void {
   restoreCount = 0;
   posers.forEach(queueRestore);
   for (let i = restoreCount - 1; i >= 0; i--) restoreOrder[i]!.restore();
+  truncate(restoreOrder, restoreCount);
 }
 
 interface RenderArgs {

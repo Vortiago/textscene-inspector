@@ -26,16 +26,24 @@ function copyToTarget(
   target: THREE.WebGLRenderTarget | null,
   transfer: TexelTransfer
 ): void {
-  withFrameStep(gl, 'Canvas copy', copyFrame, { gl, frame, target, transfer });
+  const copy = keptCopy;
+  copy.gl = gl;
+  copy.frame = frame;
+  copy.target = target;
+  copy.transfer = transfer;
+  withFrameStep(gl, 'Canvas copy', copyFrame, copy);
 }
 
 /** What `copyFrame` reads. */
 interface FrameCopy {
-  readonly gl: THREE.WebGLRenderer;
-  readonly frame: CanvasFrame;
-  readonly target: THREE.WebGLRenderTarget | null;
-  readonly transfer: TexelTransfer;
+  gl: THREE.WebGLRenderer;
+  frame: CanvasFrame;
+  target: THREE.WebGLRenderTarget | null;
+  transfer: TexelTransfer;
 }
+
+/** Written only by `copyToTarget`, just before the copy reads it: a copy never nests. */
+const keptCopy = {} as FrameCopy;
 
 /** @perFrame */
 function copyFrame({ gl, frame, target, transfer }: FrameCopy): void {

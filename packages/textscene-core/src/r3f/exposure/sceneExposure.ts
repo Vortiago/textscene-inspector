@@ -186,9 +186,17 @@ function applyRenderExposure(scene: THREE.Scene, exposure: SceneExposure, camera
   EMISSION_EXPOSURE[0] = factor;
   // A factor of 1 leaves every light as it holds, so most renders scale none.
   if (factor !== 1) exposure.scaled.scale(exposedLightsOf(scene, exposure), factor);
+  // Kept and put back: a follower may render a scene whose exposure is hooked.
+  const outerExposure = followedRender.exposure;
+  const outerCamera = followedRender.camera;
   followedRender.exposure = drawn;
   followedRender.camera = camera;
-  exposure.followers.forEach(runFollower);
+  try {
+    exposure.followers.forEach(runFollower);
+  } finally {
+    followedRender.exposure = outerExposure;
+    followedRender.camera = outerCamera;
+  }
 }
 
 /** The render the followers run for, written only by `applyRenderExposure`. */
