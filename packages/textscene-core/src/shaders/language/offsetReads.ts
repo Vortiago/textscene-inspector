@@ -29,10 +29,7 @@ class ThreeFlipNode extends TslNode {
   }
 }
 
-/**
- * A read at a texel offset in the rows the read sees: three flips a flipped read's coordinate but
- * not its offset (r187 `GLSLNodeBuilder.js:731`), so a flipped read moves its offset's row back.
- */
+/** Three flips a read's coordinate but not its offset (r187 `GLSLNodeBuilder.js:731`), so this flips both. */
 class OffsetReadNode extends TslNode {
   constructor(
     private readonly texture: TextureNode,
