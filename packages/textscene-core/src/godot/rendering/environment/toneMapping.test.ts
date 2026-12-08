@@ -6,7 +6,9 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { ToneMapper, resolvedWhite, toneMapperParams, toneMappingWhiteParam } from './toneMapping.js';
+import { ToneMapper, resolvedWhite, toneMapperParams } from './toneMapping.js';
+
+const whiteParam = (mode: number, white: number) => toneMapperParams(mode, white, 1.25)[0];
 
 describe('resolvedWhite — Godot’s environment_get_white floors', () => {
   it('passes an authored white through once it clears the floor (happy path)', () => {
@@ -41,32 +43,27 @@ describe('resolvedWhite — Godot’s environment_get_white floors', () => {
   });
 });
 
-describe('toneMappingWhiteParam: the shader’s tonemapper_params.x', () => {
+describe('tonemapper_params.x: the white parameter of the curves that read one value', () => {
   it('squares the white for REINHARDT', () => {
-    expect(toneMappingWhiteParam(ToneMapper.REINHARDT, 1)).toBe(1);
-    expect(toneMappingWhiteParam(ToneMapper.REINHARDT, 6)).toBe(36);
+    expect(whiteParam(ToneMapper.REINHARDT, 1)).toBe(1);
+    expect(whiteParam(ToneMapper.REINHARDT, 6)).toBe(36);
   });
 
   it('evaluates Hable’s biased curve at white for FILMIC', () => {
     // A = 0.22·2², B = 0.30·2, C = 0.10, D = 0.20, E = 0.01, F = 0.30.
-    expect(toneMappingWhiteParam(ToneMapper.FILMIC, 1)).toBeCloseTo(0.5783549783549783, 12);
-    expect(toneMappingWhiteParam(ToneMapper.FILMIC, 6)).toBeCloseTo(0.8733446519524618, 12);
+    expect(whiteParam(ToneMapper.FILMIC, 1)).toBeCloseTo(0.5783549783549783, 12);
+    expect(whiteParam(ToneMapper.FILMIC, 6)).toBeCloseTo(0.8733446519524618, 12);
   });
 
   it('evaluates the ACES curve at the bias-scaled white for ACES', () => {
     // Both ACES matrices have rows summing to 1, so a grey scales by the 1.8 bias. At white = 1:
     // (1.8 · (1.8 + 0.0245786) − 0.000090537) / (1.8 · (0.983729 · 1.8 + 0.432951) + 0.238081).
-    expect(toneMappingWhiteParam(ToneMapper.ACES, 1)).toBeCloseTo(0.7810713385593705, 12);
-    expect(toneMappingWhiteParam(ToneMapper.ACES, 6)).toBeCloseTo(0.9770112517226739, 12);
-  });
-
-  it('hands AGX the high-clip point itself, not a curve value', () => {
-    expect(toneMappingWhiteParam(ToneMapper.AGX, 16.29)).toBe(16.29);
-    expect(toneMappingWhiteParam(ToneMapper.AGX, 20)).toBe(20);
+    expect(whiteParam(ToneMapper.ACES, 1)).toBeCloseTo(0.7810713385593705, 12);
+    expect(whiteParam(ToneMapper.ACES, 6)).toBeCloseTo(0.9770112517226739, 12);
   });
 
   it('normalises by nothing for LINEAR', () => {
-    expect(toneMappingWhiteParam(ToneMapper.LINEAR, 6)).toBe(1);
+    expect(whiteParam(ToneMapper.LINEAR, 6)).toBe(1);
   });
 
   it('applies the floor before the curve, not after (regression)', () => {
@@ -74,31 +71,19 @@ describe('toneMappingWhiteParam: the shader’s tonemapper_params.x', () => {
     // floors in `environment_get_white`, upstream of every curve. Taking the
     // curve at the raw value instead would normalise against a divisor smaller
     // than 1 and blow the whole image out.
-    expect(toneMappingWhiteParam(ToneMapper.REINHARDT, 0.5)).toBe(1);
-    expect(toneMappingWhiteParam(ToneMapper.FILMIC, 0.5)).toBeCloseTo(
-      toneMappingWhiteParam(ToneMapper.FILMIC, 1),
-      12
-    );
-    expect(toneMappingWhiteParam(ToneMapper.ACES, 0)).toBeCloseTo(
-      toneMappingWhiteParam(ToneMapper.ACES, 1),
-      12
-    );
-    expect(toneMappingWhiteParam(ToneMapper.AGX, 1)).toBe(2);
+    expect(whiteParam(ToneMapper.REINHARDT, 0.5)).toBe(1);
+    expect(whiteParam(ToneMapper.FILMIC, 0.5)).toBeCloseTo(whiteParam(ToneMapper.FILMIC, 1), 12);
+    expect(whiteParam(ToneMapper.ACES, 0)).toBeCloseTo(whiteParam(ToneMapper.ACES, 1), 12);
   });
 
   it('falls back to no normalisation for a mode with no curve (error path)', () => {
-    expect(toneMappingWhiteParam(99, 4)).toBe(1);
+    expect(whiteParam(99, 4)).toBe(1);
   });
 });
 
 describe('toneMapperParams: the whole tonemapper_params vec4', () => {
-  it('puts the white parameter first for the curves that read one value', () => {
-    expect(toneMapperParams(ToneMapper.FILMIC, 6, 1.25)).toEqual([
-      toneMappingWhiteParam(ToneMapper.FILMIC, 6),
-      0,
-      0,
-      0,
-    ]);
+  it('leaves the rest zero for the curves that read one value', () => {
+    expect(toneMapperParams(ToneMapper.FILMIC, 6, 1.25).slice(1)).toEqual([0, 0, 0]);
   });
 
   it('fills the AgX curve that environment_storage.cpp:314-338 solves on the CPU', () => {

@@ -1,15 +1,24 @@
 ---
 type: Camera3D
 category: 3D
-status: done
-fixture: unit-camera3d.tscn
-image: unit-camera3d
 renders_as: Godot's editor frustum gizmo, drawn for every camera
 ---
 
 # Camera3D
 
-An authored viewpoint that draws nothing at runtime. The previewer matches that, so a capture with the Gizmos toggle off shows no camera in either image. With the toggle on, the previewer draws Godot's editor gizmo (`camera_3d_gizmo_plugin.cpp`) for every camera, faint while the camera is not selected (ADR-0056). Godot's billboard icon marks the origin. The gizmo sits on the node, and it takes the aspect of the viewport that holds the camera.
+An authored viewpoint that draws nothing at runtime, and whose attributes set the exposure and the depth of field of what it sees.
+
+## Gizmo
+
+<!-- compare: image=unit-camera3d status=done fixture=unit-camera3d.tscn -->
+
+Godot draws nothing for a camera at runtime. The previewer matches that, so a capture with the Gizmos toggle off shows no camera in either image. With the toggle on, the previewer draws Godot's editor gizmo (`camera_3d_gizmo_plugin.cpp`) for every camera, faint while the camera is not selected (ADR-0056). Godot's billboard icon marks the origin. The gizmo sits on the node, and it takes the aspect of the viewport that holds the camera.
+
+## Depth of field
+
+<!-- compare: image=unit-camera-attributes-dof-far status=done fixture=unit-camera-attributes-dof-far.tscn -->
+
+`dof_blur_far_enabled` at distance 8 and transition 6 over boxes at four depths. The boxes past the distance blur, and the emissive sparks spread to hexagons, as in Godot. Godot's `bokeh_dof.glsl` runs through the shader package for every shape and quality, near and far blur, a physical camera's lens and an orthogonal camera. The project's `depth_of_field_bokeh_shape` and `depth_of_field_bokeh_quality` choose the passes. A viewport with a transparent background draws no blur, as in Godot.
 
 ## Linting
 
@@ -93,12 +102,6 @@ A valid `attributes` replaces the exposure of the world while the world renders 
 A SubViewport that shares a world draws with the exposure and the Environment of its own camera (`renderer_scene_cull.cpp:2707`, `:3562-3565`, `:3594-3597`). Where the camera holds none, it draws with those of the world. Two viewports of one world so draw one frame with two backgrounds, two ambients, two fogs, two tone curves and two exposures.
 
 The radiance of a sky that two such viewports draw is baked once, at the exposure of the first. The Sky sheet gives the rule.
-
-## Depth of field
-
-<!-- compare: image=unit-camera-attributes-dof-far status=done fixture=unit-camera-attributes-dof-far.tscn -->
-
-`dof_blur_far_enabled` at distance 8 and transition 6 over boxes at four depths. The boxes past the distance blur, and the emissive sparks spread to hexagons, as in Godot. Godot's `bokeh_dof.glsl` runs through the shader package for every shape and quality, near and far blur, a physical camera's lens and an orthogonal camera. The project's `depth_of_field_bokeh_shape` and `depth_of_field_bokeh_quality` choose the passes. A viewport with a transparent background draws no blur, as in Godot.
 
 ## Known limitations
 

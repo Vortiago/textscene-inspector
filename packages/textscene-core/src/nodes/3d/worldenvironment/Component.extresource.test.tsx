@@ -164,7 +164,7 @@ describe('useResolvedEnvironment — references held in an external .tres', () =
   });
 
   /** A Texture2D colour correction looks each channel up apart (`environment.cpp:1074-1078`). */
-  const LUT_RESOURCES = [
+  const LUT_RESOURCES: TscnInternalResource[] = [
     { id: 'Lut_1', type: 'GradientTexture1D', data: { gradient: 'SubResource("Ramp_1")' } },
     { id: 'Ramp_1', type: 'Gradient', data: {} },
   ];

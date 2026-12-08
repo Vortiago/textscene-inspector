@@ -34,7 +34,7 @@ export const TONE_MAPPER_NAMES = enumNamesByValue(ToneMapper);
  * Hable's filmic curve with Godot's bias (`environment_storage.cpp:292-300`, `tonemap.glsl`
  * `tonemap_filmic`). The bias scales A by its square and B by itself, inside the curve.
  */
-export const FILMIC_CURVE = {
+const FILMIC_CURVE = {
   exposureBias: 2.0,
   A: 0.22,
   B: 0.3,
@@ -48,7 +48,7 @@ export const FILMIC_CURVE = {
  * Godot's fitted ACES (`environment_storage.cpp:303-312`, `tonemap.glsl` `tonemap_aces`). The bias
  * scales the colour before the curve.
  */
-export const ACES_CURVE = {
+const ACES_CURVE = {
   exposureBias: 1.8,
   A: 0.0245786,
   B: 0.000090537,
@@ -117,7 +117,7 @@ export function resolvedWhite(mode: number, white: number): number {
  * FILMIC and ACES, so white maps to 1.0. For AgX it is the high-clip point, where the curve
  * reaches `output_max`. LINEAR has none, so 1.
  */
-export function toneMappingWhiteParam(mode: number, white: number): number {
+function toneMappingWhiteParam(mode: number, white: number): number {
   const resolved = resolvedWhite(mode, white);
   switch (mode) {
     case ToneMapper.REINHARDT:

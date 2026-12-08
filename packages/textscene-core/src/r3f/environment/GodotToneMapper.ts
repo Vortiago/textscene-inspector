@@ -41,7 +41,7 @@ export interface ToneMapperOptions {
 }
 
 /** The chain's settings for `options`, with `glowMap` as the environment's `glow_map`. */
-export function postProcessSettingsOf(
+function postProcessSettingsOf(
   options: ToneMapperOptions,
   glowMap: THREE.Texture | null
 ): PostProcessSettings {

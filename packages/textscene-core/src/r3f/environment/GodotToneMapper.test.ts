@@ -5,7 +5,6 @@ import {
   COLOR_CORRECTION_SAMPLERS,
   GLOW_MAP_SAMPLER,
   GodotToneMapper,
-  postProcessSettingsOf,
   type ToneMapperOptions,
 } from './GodotToneMapper';
 import { glowParamsFor } from '../../resources/environment/godotGlow';
@@ -78,31 +77,36 @@ describe('COLOR_CORRECTION_SAMPLERS', () => {
   });
 });
 
-describe('postProcessSettingsOf', () => {
+/** The settings the chain draws one frame with, under `options` and the glow map `map`. */
+function settingsOf(options: ToneMapperOptions, map: THREE.Texture | null = null): PostProcessSettings {
+  const { chain, frames } = recordingChain();
+  const toneMapper = new GodotToneMapper(chain, options);
+  if (map) toneMapper.setGlowMap(map);
+  toneMapper.render(RENDERER, new THREE.WebGLRenderTarget(4, 4), null, null);
+  return frames[0]!.settings;
+}
+
+describe('GodotToneMapper settings', () => {
   it('scales the glow by the map only once the map arrives', () => {
     const options = optionsWith(MAP);
-    expect(postProcessSettingsOf(options, null).glow?.mapStrength).toBe(0);
+    expect(settingsOf(options).glow?.mapStrength).toBe(0);
     const map = srgbTexture();
-    const glow = postProcessSettingsOf(options, map).glow;
+    const glow = settingsOf(options, map).glow;
     expect([glow?.map, glow?.mapStrength]).toEqual([map, 0.8]);
   });
 
   it('runs no glow when the environment has none (edge case)', () => {
-    expect(postProcessSettingsOf(optionsWith({}, { glow: null }), null).glow).toBeUndefined();
+    expect(settingsOf(optionsWith({}, { glow: null })).glow).toBeUndefined();
   });
 
   it("carries the viewport's FXAA, debanding and transparent background", () => {
     const options = optionsWith({}, { usesFxaa: true, usesDebanding: true, transparentBackground: true });
-    expect(postProcessSettingsOf(options, null)).toMatchObject({
-      usesFxaa: true,
-      usesDebanding: true,
-      keepsAlpha: true,
-    });
+    expect(settingsOf(options)).toMatchObject({ usesFxaa: true, usesDebanding: true, keepsAlpha: true });
   });
 
   it('carries the colour correction it is given', () => {
     const lut = { raw: srgbTexture(), decoding: srgbTexture(), isOneDimensional: true };
-    expect(postProcessSettingsOf(optionsWith({}, { colorCorrection: lut }), null).colorCorrection).toBe(lut);
+    expect(settingsOf(optionsWith({}, { colorCorrection: lut })).colorCorrection).toBe(lut);
   });
 });
 
