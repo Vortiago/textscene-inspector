@@ -16,6 +16,7 @@ import {
   type SharedCopies,
   TextureCopies,
 } from '../uniforms/textureCopies.js';
+import { FLIP_WORD, flipWordOf } from './canvasTextureFlips.js';
 import type { CanvasDraw } from './transpileCanvas.js';
 
 /** A texture's `texpixel_size`: one over its size in texels. */
@@ -73,6 +74,7 @@ interface BatchTexture {
   readonly width: number;
   readonly height: number;
   readonly maps: CanvasMaps;
+  readonly flips: number;
 }
 
 /** `renderer_canvas_render_rd.h:83-84`. */
@@ -128,6 +130,7 @@ const TEXTURE_BINDINGS: readonly Binding<BatchTexture>[] = [
     godot: 'renderer_canvas_render_rd.cpp:3337-3343',
     value: ({ maps }) => batchFlagsOf(maps),
   },
+  { uniform: FLIP_WORD, godot: 'canvas_uniforms_inc.glsl:55', value: ({ flips }) => flips },
 ];
 
 /** A rect batch's texture with its item's sampler (`renderer_canvas_render_rd.cpp:3006-3019, 3320-3351`). */
@@ -177,7 +180,7 @@ export class CanvasTextureBinding {
     if (lightAtlas) this.bound = [...this.bound, this.bindLightAtlas(lightAtlas, raw)];
     else this.releaseLightAtlas();
     const size = texture ? sizeOf(color) : DEFAULT_TEXTURE_SIZE;
-    writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps });
+    writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps, flips: flipWordOf(this.bound) });
     for (const copies of this.copies.values()) copies.release(kept.get(copies) ?? []);
     // Nothing, not the default's size: a record with no texture reads the whole default texture.
     return texture ? { x: 1 / size.width, y: 1 / size.height } : undefined;

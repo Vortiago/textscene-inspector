@@ -48,6 +48,7 @@ import { BackBufferBinding } from '../uniforms/backBuffer.js';
 import type { ProjectSampling } from '../uniforms/samplerState.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import { readAsStored } from '../language/readAsStored.js';
+import { readFlipsFromParams } from './canvasTextureFlips.js';
 import { canvasBlendState } from './canvasBlend.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
@@ -284,6 +285,7 @@ function canvasDraw(
       })
     );
     readShadowAtlasAsStored(resources.textures);
+    readFlipsFromParams(resources.textures, resources.uniforms);
   });
   return {
     material,

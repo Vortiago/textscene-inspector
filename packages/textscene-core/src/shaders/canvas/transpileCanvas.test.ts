@@ -53,6 +53,16 @@ describe('transpileCanvasItem', () => {
     expect(generatedMaterialProgram(draw.material).fragment).toMatch(/varying_C\b(?!;)/);
   });
 
+  it.each([false, true])(
+    "reads no uniform of three's per-object group, lit %s: Godot binds nothing per draw past its push constant",
+    (useLighting) => {
+      const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
+      specialiseCanvasDraw(draw, { useLighting });
+
+      expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/uniform object\b/);
+    }
+  );
+
   it('keeps the msdf and lcd bits of the packed word when it sets lighting', () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     const packed = draw.specialisations.get('pso_sc_packed_0')!;
