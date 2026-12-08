@@ -15,7 +15,10 @@ const scaledColor = new THREE.Color();
 /** Each scene's ambient light of the last render that read it. Written only by `sceneAmbientLight`. */
 const lastAmbientOf = perObject((_scene: THREE.Scene) => ({ renderId: NaN, color: new THREE.Color() }));
 
-/** `ambient_light_color_energy`, once a render and with no sky light (`render_scene_data_rd.cpp:163-233`). */
+/**
+ * `ambient_light_color_energy`, once a render and with no sky light (`render_scene_data_rd.cpp:163-233`).
+ * @perFrame
+ */
 export function sceneAmbientLight(
   scene: THREE.Scene,
   clearColor: THREE.Color,
@@ -27,9 +30,12 @@ export function sceneAmbientLight(
   return hasEnvironmentOn(scene) ? sumOfFlatAmbientLights(scene, last.color) : last.color.copy(clearColor);
 }
 
+/** @perFrame */
 function sumOfFlatAmbientLights(scene: THREE.Scene, target: THREE.Color): THREE.Color {
   target.setRGB(0, 0, 0);
-  for (const light of trackedAmbientLightsOf(scene).current()) {
+  const lights = trackedAmbientLightsOf(scene).current();
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
     if (!visibleInTree(light)) continue;
     target.add(scaledColor.copy(light.color).multiplyScalar(flatAmbientEnergy(light)));
   }

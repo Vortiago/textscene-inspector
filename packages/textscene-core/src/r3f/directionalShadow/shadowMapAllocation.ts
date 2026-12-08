@@ -6,7 +6,10 @@
 
 import type * as THREE from 'three';
 
-/** Frees the shadow's texture. three builds a new one from `mapSize` at its next shadow pass. */
+/**
+ * Frees the shadow's texture. three builds a new one from `mapSize` at its next shadow pass.
+ * @perFrame
+ */
 export function freeShadowMap(shadow: THREE.LightShadow): void {
   shadow.dispose();
   shadow.map = null;

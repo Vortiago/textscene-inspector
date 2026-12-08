@@ -18,6 +18,7 @@ const multiplied = (x: DiyFp, y: DiyFp): DiyFp => ({
   e: x.e + y.e + 64,
 });
 
+/** @perFrame */
 function normalized(x: DiyFp): DiyFp {
   let { f, e } = x;
   while (f >> 63n === 0n) {
@@ -50,7 +51,10 @@ const FLOAT: FloatFormat = {
   bitsOf: (value) => (view.setFloat32(0, value), BigInt(view.getUint32(0))),
 };
 
-/** `compute_boundaries`: the value and the midpoints to its neighbours, sharing the upper one's exponent. */
+/**
+ * `compute_boundaries`: the value and the midpoints to its neighbours, sharing the upper one's exponent.
+ * @perFrame
+ */
 function boundaries(value: number, format: FloatFormat) {
   const hiddenBit = 1n << BigInt(format.precision - 1);
   const bits = format.bitsOf(value);
@@ -153,15 +157,18 @@ const CACHED_POWERS: readonly (readonly [bigint, number, number])[] = [
   [0x9e19db92b4e31ba9n, 1013, 324],
 ];
 
-/** `get_cached_power_for_binary_exponent`: a power of ten that brings `w * c` into exponents -60 to -32. */
+/**
+ * `get_cached_power_for_binary_exponent`: a power of ten that brings `w * c` into exponents -60 to -32.
+ * @perFrame
+ */
 function cachedPower(e: number) {
   const f = ALPHA - e - 1;
   const k = Math.trunc((f * 78913) / (1 << 18)) + (f > 0 ? 1 : 0);
   const index = Math.trunc(
     (-CACHED_POWERS_MIN_DECIMAL_EXPONENT + k + (CACHED_POWERS_DECIMAL_STEP - 1)) / CACHED_POWERS_DECIMAL_STEP
   );
-  const [cachedF, cachedE, cachedK] = CACHED_POWERS[index]!;
-  return { power: { f: cachedF, e: cachedE }, k: cachedK };
+  const cached = CACHED_POWERS[index]!;
+  return { power: { f: cached[0], e: cached[1] }, k: cached[2] };
 }
 
 /** `find_largest_pow10`: the digit count of `n`, 1 for 0. */
@@ -175,7 +182,10 @@ function roundDown(digits: number[], dist: bigint, delta: bigint, rest: bigint, 
   }
 }
 
-/** `grisu2_digit_gen`: the digits between M- and M+, and the decimal exponent of the last one. */
+/**
+ * `grisu2_digit_gen`: the digits between M- and M+, and the decimal exponent of the last one.
+ * @perFrame
+ */
 function generatedDigits(minus: DiyFp, w: DiyFp, plus: DiyFp, decimalExponent: number) {
   let delta = plus.f - minus.f;
   let dist = plus.f - w.f;
@@ -211,7 +221,10 @@ function generatedDigits(minus: DiyFp, w: DiyFp, plus: DiyFp, decimalExponent: n
   return { digits, exponent: decimalExponent - m };
 }
 
-/** `grisu2_core`: the digits and decimal exponent of a positive finite value. */
+/**
+ * `grisu2_core`: the digits and decimal exponent of a positive finite value.
+ * @perFrame
+ */
 function grisu2(value: number, format: FloatFormat) {
   const { w, minus, plus } = boundaries(value, format);
   const { power, k } = cachedPower(plus.e);
@@ -236,12 +249,13 @@ function laidOut(digits: string, decimalExponent: number): string {
   const k = digits.length;
   const n = k + decimalExponent;
   if (k <= n && n <= EXPONENT_MAX) return digits + '0'.repeat(n - k);
-  if (0 < n && n <= EXPONENT_MAX) return `${digits.slice(0, n)}.${digits.slice(n)}`;
+  if (0 < n && n <= EXPONENT_MAX) return `${digits.substring(0, n)}.${digits.substring(n)}`;
   if (EXPONENT_MIN < n && n <= 0) return `0.${'0'.repeat(-n)}${digits}`;
-  const mantissa = k === 1 ? digits : `${digits[0]}.${digits.slice(1)}`;
+  const mantissa = k === 1 ? digits : `${digits[0]}.${digits.substring(1)}`;
   return `${mantissa}e${exponentText(n - 1)}`;
 }
 
+/** @perFrame */
 function toChars(value: number, format: FloatFormat): string {
   const sign = value < 0 || Object.is(value, -0) ? '-' : '';
   const magnitude = Math.abs(value);
@@ -250,8 +264,14 @@ function toChars(value: number, format: FloatFormat): string {
   return sign + laidOut(digits.join(''), exponent);
 }
 
-/** `grisu2::to_chars` of a finite double. */
+/**
+ * `grisu2::to_chars` of a finite double.
+ * @perFrame
+ */
 export const doubleChars = (value: number): string => toChars(value, DOUBLE);
 
-/** `grisu2::to_chars` of a finite float. */
+/**
+ * `grisu2::to_chars` of a finite float.
+ * @perFrame
+ */
 export const floatChars = (value: number): string => toChars(value, FLOAT);

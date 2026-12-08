@@ -104,13 +104,20 @@ const BACK_BUFFER_OF: Readonly<Record<BackBufferHint, keyof BackBufferTextures>>
   hint_normal_roughness_texture: 'normalRoughness',
 };
 
-/** Binds each back buffer uniform of `spatial` to the frame's copy, or Godot's default for none. */
+/**
+ * Binds each back buffer uniform of `spatial` to the frame's copy, or Godot's default for none.
+ * @perFrame
+ */
 export function bindBackBuffers(
   spatial: TranspiledSpatial,
   buffers: BackBufferTextures = NO_BACK_BUFFERS
 ): void {
-  for (const parameter of spatial.parameters.values())
-    if (parameter instanceof BackBufferBinding) parameter.bind(buffers[BACK_BUFFER_OF[parameter.hint]]);
+  spatial.parameters.forEach(bindBackBuffer, buffers);
+}
+
+/** @perFrame */
+function bindBackBuffer(this: BackBufferTextures, parameter: unknown): void {
+  if (parameter instanceof BackBufferBinding) parameter.bindTexture(this[BACK_BUFFER_OF[parameter.hint]]);
 }
 
 /** A scene with its Godot projection and the inverse, which four bindings read, and the pass of the draw. */
@@ -138,69 +145,84 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
   {
     uniform: `${SCENE_DATA}.projection_matrix`,
     godot: 'render_scene_data_rd.cpp:88',
+    /** @perFrame */
     value: (frame) => frame.projection,
   },
   {
     uniform: `${SCENE_DATA}.inv_projection_matrix`,
     godot: 'render_scene_data_rd.cpp:89',
+    /** @perFrame */
     value: (frame) => frame.inverseProjection,
   },
   {
     uniform: `${SCENE_DATA}.inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:90',
+    /** @perFrame */
     value: (scene) => columnsOf(transposed3x4(scene.camera.matrixWorld)),
   },
   {
     uniform: `${SCENE_DATA}.view_matrix`,
     godot: 'render_scene_data_rd.cpp:91',
+    /** @perFrame */
     value: (scene) => columnsOf(transposed3x4(scene.camera.matrixWorldInverse)),
   },
   {
     uniform: `${SCENE_DATA}.projection_matrix_view`,
     godot: 'render_scene_data_rd.cpp:100-101',
+    /** @perFrame */
     value: (frame) => [frame.projection],
   },
   {
     uniform: `${SCENE_DATA}.inv_projection_matrix_view`,
     godot: 'render_scene_data_rd.cpp:102',
+    /** @perFrame */
     value: (frame) => [frame.inverseProjection],
   },
   {
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:110',
+    /** @perFrame */
     value: (scene) => scene.camera.matrixWorld.clone(),
   },
   {
     uniform: `${SCENE_DATA}.z_far`,
     godot: 'render_scene_data_rd.cpp:116',
+    /** @perFrame */
     value: (scene) => scene.camera.far,
   },
   {
     uniform: `${SCENE_DATA}.z_near`,
     godot: 'render_scene_data_rd.cpp:117',
+    /** @perFrame */
     value: (scene) => scene.camera.near,
   },
   {
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'render_scene_data_rd.cpp:127',
+    /** @perFrame */
     value: () => GODOT_EDITOR_LAYERS_MASK,
   },
   // The opaque pass applies no alpha multiplier without motion vectors (`render_forward_clustered.cpp:2162`).
+  /** @perFrame */
   { uniform: `${SCENE_DATA}.pass_alpha_multiplier`, godot: 'render_scene_data_rd.cpp:128', value: () => 1 },
   {
     uniform: VIEWPORT_SIZE,
     godot: 'render_scene_data_rd.cpp:130-131',
+    /** @perFrame */
     value: (scene) => new THREE.Vector2(scene.width, scene.height),
   },
   {
     uniform: `${SCENE_DATA}.screen_pixel_size`,
     godot: 'render_scene_data_rd.cpp:133-135',
+    /** @perFrame */
     value: (scene) => new THREE.Vector2(1 / scene.width, 1 / scene.height),
   },
+  /** @perFrame */
   { uniform: `${SCENE_DATA}.time`, godot: 'render_scene_data_rd.cpp:149', value: (scene) => scene.time },
   {
     uniform: `${SCENE_DATA}.flags`,
     godot: 'render_scene_data_rd.cpp:188-199, 208, 228, 258-259; render_forward_clustered.cpp:2162, 2381',
+    /** @perFrame */
     value: (frame) =>
       SceneDataFlag.USE_AMBIENT_LIGHT |
       skyFlagsOf(frame.sky) |
@@ -211,32 +233,42 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.ambient_light_color_energy`,
     godot: 'render_scene_data_rd.cpp:165-185, 229-233',
     // The alpha is the background energy, which every read of the sky takes (`:167`).
+    /** @perFrame */
     value: ({ ambientLight, sky }) =>
       new THREE.Vector4(ambientLight.r, ambientLight.g, ambientLight.b, sky?.energyMultiplier ?? 1),
   },
   {
     uniform: `${SCENE_DATA}.emissive_exposure_normalization`,
     godot: 'render_scene_data_rd.cpp:239, 254',
+    /** @perFrame */
     value: ({ emissiveExposure }) => emissiveExposure,
   },
   {
     uniform: `${SCENE_DATA}.roughness_limiter_amount`,
     godot: 'render_scene_data_rd.cpp:261',
+    /** @perFrame */
     value: (frame) => roughnessLimiterOf(frame).amount,
   },
   {
     uniform: `${SCENE_DATA}.roughness_limiter_limit`,
     godot: 'render_scene_data_rd.cpp:262',
+    /** @perFrame */
     value: (frame) => roughnessLimiterOf(frame).limit,
   },
 ];
 
-/** Writes each uniform of `spatial` its template's binding tables name, from `scene`. */
+/**
+ * Writes each uniform of `spatial` its template's binding tables name, from `scene`.
+ * @perFrame
+ */
 export function writeSpatialBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
   spatial.bindings.write(spatial, scene);
 }
 
-/** Writes the specialisations of `spatial`, which pick the colour pass's program. */
+/**
+ * Writes the specialisations of `spatial`, which pick the colour pass's program.
+ * @perFrame
+ */
 export function specialiseSpatial(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   // A JavaScript caller that passes the fog alone would drop the fog bit with no type error.
   if (typeof render?.drawsDirectionalSoftShadows !== 'boolean') {
@@ -248,16 +280,19 @@ export function specialiseSpatial(spatial: TranspiledSpatial, render: Specialise
   spatial.bindings.specialise?.(spatial, render);
 }
 
-/** Writes each uniform of a Forward+ program that the binding tables name, from `scene`. */
+/**
+ * Writes each uniform of a Forward+ program that the binding tables name, from `scene`.
+ * @perFrame
+ */
 export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
   scene.camera.updateWorldMatrix(true, false);
   const projection = projectionOf(scene);
-  const frame = {
-    ...scene,
+  // Object.create, not a spread: the frame reads the scene through its prototype, with no copy of its fields.
+  const frame: SpatialFrame = Object.assign(Object.create(scene) as SpatialScene, {
     projection: new THREE.Matrix4().fromArray(projection),
     inverseProjection: new THREE.Matrix4().fromArray(inverse(projection)),
     isAlphaPass: spatial.material.transparent,
-  };
+  });
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
   writeBindings(FOG_BINDINGS, spatial.uniforms, frame);
   writeBindings(DIRECTIONAL_LIGHT_BINDINGS, spatial.uniforms, frame);
@@ -275,7 +310,10 @@ export function writeForwardBindings(spatial: TranspiledSpatial, scene: SpatialS
   if (scene.drawsColour !== false) bindSceneElements(spatial, frame);
 }
 
-/** Writes the specialisation constants of a Forward+ program. */
+/**
+ * Writes the specialisation constants of a Forward+ program.
+ * @perFrame
+ */
 export function specialiseForward(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   writeBindings(PACKED_SPECIALISATIONS, spatial.specialisations, render);
   writeBindings(EFFECT_SPECIALISATIONS, spatial.specialisations, render);
@@ -291,22 +329,38 @@ export interface SpatialDraw {
   readonly material: THREE.Material;
 }
 
-/** Runs `draw` before each draw of the material or its depth materials. */
-export function beforeEachDraw(spatial: TranspiledSpatial, draw: (drawn: SpatialDraw) => void): void {
+/**
+ * Runs `draw` with `state` before each draw of the material or its depth materials.
+ * @notPerFrame a surface registers its hook once
+ */
+export function beforeEachDraw<State>(
+  spatial: TranspiledSpatial,
+  draw: (drawn: SpatialDraw, state: State) => void,
+  state?: State
+): void {
   // `renderId`, not `frameId`: a probe capture and the view it lights draw in one frame, with other lights.
-  spatial.drawHooks.add((frame: NodeFrame) => draw(spatialDrawOf(frame)));
+  spatial.drawHooks.add((frame: NodeFrame) => draw(spatialDrawOf(frame), state as State));
 }
 
+/** @perFrame */
 export function spatialDrawOf({ renderId, camera, scene, object, material }: NodeFrame): SpatialDraw {
   return { renderId, camera: camera!, scene: scene!, object: object!, material: material! };
 }
 
-/** The projection with y flipped and depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`). */
+/**
+ * The projection with y flipped and depth reversed into 0 to 1 (`render_scene_data_rd.cpp:82-85`).
+ * @perFrame
+ */
 function projectionOf(scene: SpatialScene): number[] {
   return multiply(depthCorrection(true), scene.camera.projectionMatrix.elements);
 }
 
-/** A matrix whose first three columns are `values`, four at a time, and whose last column is zero. */
+/**
+ * A matrix whose first three columns are `values`, four at a time, and whose last column is zero.
+ * @perFrame
+ */
 function columnsOf(values: readonly number[]): THREE.Matrix4 {
-  return new THREE.Matrix4().fromArray([...values, 0, 0, 0, 0]);
+  const matrix = new THREE.Matrix4().fromArray(values);
+  matrix.elements.fill(0, values.length);
+  return matrix;
 }

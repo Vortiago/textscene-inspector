@@ -7,7 +7,13 @@
  */
 
 import type * as THREE from 'three';
-import { isPositionalKind, slotValues, type ShadedLightKind, type SlottedLights } from '../lightSlots.js';
+import {
+  isPositionalKind,
+  slotValues,
+  writeLightValues,
+  type ShadedLightKind,
+  type SlottedLights,
+} from '../lightSlots.js';
 import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
 import { declaredLightOf } from '../directionalShadow/splitSun.js';
 import { userDataDeclaration } from '../userDataDeclaration.js';
@@ -55,8 +61,8 @@ function sizeOf(light: THREE.Light, kind: ShadedLightKind, drawsDirectionalSoftS
 /**
  * Writes the size of each light among `slotted`. `drawsDirectionalSoftShadows` is Godot's flag for
  * the render (`sunSoftShadow.ts`).
+ * @perFrame
  */
 export function writeLightSizeUniforms(slotted: SlottedLights, drawsDirectionalSoftShadows: boolean): void {
-  const ordered = slotValues(slotted, (light, kind) => sizeOf(light, kind, drawsDirectionalSoftShadows));
-  arrays.write(ordered.length, (set) => set[LIGHT_SIZES].set(ordered));
+  writeLightValues(arrays, LIGHT_SIZES, slotValues(slotted, sizeOf, drawsDirectionalSoftShadows));
 }

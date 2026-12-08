@@ -19,6 +19,7 @@ export function godotColorToLinear(c: { r: number; g: number; b: number }): THRE
  * Writes Godot's sRGB `color` into `target` as linear, for a caller that allocates nothing per draw.
  *
  * @canonical A Godot sRGB colour as a linear `THREE.Color`
+ * @perFrame
  */
 export function setGodotColorLinear(
   target: THREE.Color,

@@ -20,7 +20,10 @@ export interface EnvironmentFog {
   readonly aerialPerspective: number;
 }
 
-/** The fog light colour times its energy, as Godot hands it to each shader, black with no fog. */
+/**
+ * The fog light colour times its energy, as Godot hands it to each shader, black with no fog.
+ * @perFrame
+ */
 export function fogLightColor(
   fog: Pick<EnvironmentFog, 'lightColor' | 'lightEnergy'> | undefined
 ): THREE.Vector3 {

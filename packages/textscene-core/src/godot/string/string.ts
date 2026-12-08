@@ -33,6 +33,7 @@ export function literalText(raw: string): string {
 /**
  * `text` as Godot writes a `String` value: in quotes, with its backslashes and quotes escaped
  * (`String::c_escape_multiline`, ustring.cpp:4493-4499, written by variant_parser.cpp:2033).
+ * @perFrame
  */
 export function stringLiteral(text: string): string {
   return `"${text.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;

@@ -13,6 +13,9 @@ function drawsMultisampled(renderer: THREE.WebGLRenderer): boolean {
   return isAntialiased(renderer.getContext());
 }
 
-/** Whether WebGL skips the alpha to coverage `material` turns on, as the target has one sample. */
+/**
+ * Whether WebGL skips the alpha to coverage `material` turns on, as the target has one sample.
+ * @perFrame
+ */
 export const coversOneSample = (material: THREE.Material, renderer: THREE.WebGLRenderer): boolean =>
   material.alphaToCoverage && !drawsMultisampled(renderer);

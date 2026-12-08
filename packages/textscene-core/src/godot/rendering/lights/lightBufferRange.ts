@@ -4,7 +4,10 @@
  */
 const LIGHT_BUFFER_MIN_RANGE = 0.001;
 
-/** `range` as the light buffer holds it. */
+/**
+ * `range` as the light buffer holds it.
+ * @perFrame
+ */
 export function lightBufferRange(range: number): number {
   return Math.max(LIGHT_BUFFER_MIN_RANGE, range);
 }

@@ -14,6 +14,7 @@ export type PlainPixelsOf<Source extends Pixels> = Source extends Float32Array
  * A zeroed buffer of `length` texels, of the kind `pixels` holds.
  *
  * @canonical A buffer of the same texel kind as some pixels
+ * @perFrame
  */
 export function emptyLike<Source extends Pixels>(pixels: Source, length: number): PlainPixelsOf<Source> {
   if (pixels instanceof Float32Array) return new Float32Array(length) as PlainPixelsOf<Source>;

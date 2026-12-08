@@ -51,7 +51,10 @@ function valueShapes(): Map<string, GlslShape> {
 
 const SHAPES = valueShapes();
 
-/** The shape of a value type, or nothing for an opaque type, a struct or `void`. */
+/**
+ * The shape of a value type, or nothing for an opaque type, a struct or `void`.
+ * @perFrame
+ */
 export const glslShapeOf = (type: string): GlslShape | undefined => SHAPES.get(type);
 
 /** `mat4x4` and `mat4` are one type: the name the printer and the rows use. */
@@ -141,7 +144,10 @@ export function arrayOf(type: string, sizes: readonly number[]): SizedType {
   return { type: type + inner.map((size) => `[${size}]`).join(''), arraySize: outer };
 }
 
-/** An element of an array of arrays, `vec4[5]`, as the array it is: 5 of `vec4`. */
+/**
+ * An element of an array of arrays, `vec4[5]`, as the array it is: 5 of `vec4`.
+ * @notPerFrame a shader parses its types once when it compiles
+ */
 export function elementOf(type: string): SizedType {
   const sizes = [...type.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1]));
   return arrayOf(type.replace(/\[.*$/, ''), sizes);

@@ -47,18 +47,25 @@ const STEP_SEGMENTS = new Map<StepKey, Segment>(
 /** Written only by `start` and `Profile.stop`. A Map, not a WeakMap, so `recordFrames` reaches each. */
 const profiles = new Map<THREE.WebGLRenderer, Profile>();
 
-/** @canonical Run a frame profile step around a synchronous draw. */
-export function withFrameStep(
+/**
+ * @canonical Run a frame profile step around a synchronous draw.
+ * @perFrame
+ */
+export function withFrameStep<A>(
   renderer: THREE.WebGLRenderer,
   step: RenderStep | null,
-  draw: () => void
+  draw: (arg: A) => void,
+  arg?: A
 ): void {
   const profile = profiles.get(renderer);
-  if (profile && step !== null) profile.runStep(step, draw);
-  else draw();
+  if (profile && step !== null) profile.runStep(step, draw, arg as A);
+  else draw(arg as A);
 }
 
-/** The innermost step open on `renderer`, or null with none open or no profile running. */
+/**
+ * The innermost step open on `renderer`, or null with none open or no profile running.
+ * @perFrame
+ */
 export function innermostStep(renderer: THREE.WebGLRenderer): RenderStep | null {
   return profiles.get(renderer)?.innermostStep() ?? null;
 }
@@ -73,19 +80,28 @@ export function drawsWithout(renderer: THREE.WebGLRenderer, part: DrawnPart): bo
   return pageDrawsWithout(part) || (profiles.get(renderer)?.drawsWithout(part) ?? false);
 }
 
-/** Opens the view's own draw of its scene, whose shadow pass draws count as objects, in the open frame. */
+/**
+ * Opens the view's own draw of its scene, whose shadow pass draws count as objects, in the open frame.
+ * @perFrame
+ */
 export function openViewDraw(renderer: THREE.WebGLRenderer): void {
   profiles.get(renderer)?.openViewDraw();
 }
 
-/** Runs `draw`, a shadow pass, whose draw calls count as objects while the view's own draw is open. */
+/**
+ * Runs `draw`, a shadow pass, whose draw calls count as objects while the view's own draw is open.
+ * @perFrame
+ */
 export function countShadowDraws(renderer: THREE.WebGLRenderer, draw: () => void): void {
   const drawCallsAtStart = renderer.info.render.calls;
   draw();
   profiles.get(renderer)?.countShadowDraws(renderer.info.render.calls - drawCallsAtStart);
 }
 
-/** Closes the view's draw, with the objects and primitives of the surfaces it drew. */
+/**
+ * Closes the view's draw, with the objects and primitives of the surfaces it drew.
+ * @perFrame
+ */
 export function closeViewDraw(renderer: THREE.WebGLRenderer, objects: number, primitives: number): void {
   profiles.get(renderer)?.closeViewDraw(objects, primitives);
 }
@@ -96,6 +112,7 @@ type Publish = (stats: FrameStats) => void;
  * Starts a profile on `renderer` that calls `publish` once a window of frames has passed. The caller
  * marks each frame with `beginFrame` and `endFrame`, and owns `stop`. A second start on the same
  * renderer replaces the first.
+ * @notPerFrame a profile starts once when the profiler mounts
  */
 export function startFrameCount(
   renderer: THREE.WebGLRenderer,
@@ -258,13 +275,13 @@ class Profile implements FrameProfile {
     for (const recording of this.recordings) recording.restartStallTimer();
   }
 
-  runStep(step: RenderStep, draw: () => void): void {
-    if (!this.isFrameOpen) return draw();
+  runStep<A>(step: RenderStep, draw: (arg: A) => void, arg: A): void {
+    if (!this.isFrameOpen) return draw(arg);
     if (this.isTimed) this.addToEach((sums) => add(sums.stepRuns, step, 1));
     const outer = this.current;
     this.switchTo(step);
     try {
-      draw();
+      draw(arg);
     } finally {
       if (this.isFrameOpen) this.switchTo(outer);
     }

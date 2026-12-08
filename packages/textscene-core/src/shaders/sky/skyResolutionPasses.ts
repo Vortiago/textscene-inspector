@@ -48,8 +48,11 @@ export class SkyResolutionPasses {
     const previous = renderer.getRenderTarget();
     const face = renderer.getActiveCubeFace();
     const level = renderer.getActiveMipmapLevel();
-    for (const pass of PASSES) this.drawPass(renderer, camera, size, pass);
-    renderer.setRenderTarget(previous, face, level);
+    try {
+      for (const pass of PASSES) this.drawPass(renderer, camera, size, pass);
+    } finally {
+      renderer.setRenderTarget(previous, face, level);
+    }
   }
 
   dispose(): void {
@@ -69,9 +72,12 @@ export class SkyResolutionPasses {
     const pass = this.sky[resolution];
     if (!pass) return;
     this.scene.add(pass.mesh);
-    renderer.setRenderTarget(target);
-    renderer.render(this.scene, camera);
-    this.scene.remove(pass.mesh);
+    try {
+      renderer.setRenderTarget(target);
+      renderer.render(this.scene, camera);
+    } finally {
+      this.scene.remove(pass.mesh);
+    }
   }
 
   /** A pass reads no target of its own resolution, as Godot binds a default there (`sky.cpp:552`, `:572`). */

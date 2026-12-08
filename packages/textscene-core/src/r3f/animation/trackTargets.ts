@@ -76,6 +76,7 @@ function glbRootBelow(wrapper: Object3D, wrappers: ReadonlySet<Object3D>): Objec
  * registered for that path. A path below the longest registered prefix names a glTF node of the
  * glTF the prefix instances (`godotNodes.ts`), or else content no path registers, one name for each
  * segment. `null` when nothing matches. It reads the registry once, so one finder serves every path.
+ * @notPerFrame a caller makes a finder only when its cache misses
  */
 export function trackTargetFinder(
   nodeObjects: ReadonlyMap<string, Object3D>

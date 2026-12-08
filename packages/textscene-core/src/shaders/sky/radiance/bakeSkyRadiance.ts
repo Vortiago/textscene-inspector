@@ -27,7 +27,10 @@ export interface RadianceLayers {
   readonly borderSize: number;
 }
 
-/** `layers` as a lit surface reads them, each at its entry of `layerEnergies`. */
+/**
+ * `layers` as a lit surface reads them, each at its entry of `layerEnergies`.
+ * @perFrame
+ */
 export function radianceLayersOf(
   { layout, target }: SkyLayers,
   layerEnergies: ArrayLike<number>

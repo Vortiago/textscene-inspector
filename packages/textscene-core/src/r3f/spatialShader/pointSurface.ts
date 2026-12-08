@@ -91,7 +91,10 @@ function followHostBounds(drawn: THREE.Mesh, host: SurfaceHost): void {
   setGeometryBoxBound(drawn, !drawsInstances(host));
 }
 
-/** Whether `drawn` draws emulated points, whose geometry is quads and no surface of its own. */
+/**
+ * Whether `drawn` draws emulated points, whose geometry is quads and no surface of its own.
+ * @perFrame
+ */
 export const isEmulatedPoints = (drawn: THREE.Object3D): boolean => emulatedGroups.has(drawn);
 
 /** The corners of `surface` that `group` draws, or the whole surface for no group. */

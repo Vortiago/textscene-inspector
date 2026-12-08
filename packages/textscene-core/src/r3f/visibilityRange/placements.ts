@@ -26,7 +26,10 @@ export const UNPLACED: InstancePlacement = Object.freeze({
   isVisibleInTree: () => false,
 });
 
-/** Writes a Godot AABB into a three box. */
+/**
+ * Writes a Godot AABB into a three box.
+ * @perFrame
+ */
 export function copyAabb(target: THREE.Box3, { position, size }: Aabb): void {
   target.min.set(position.x, position.y, position.z);
   target.max.set(position.x + size.x, position.y + size.y, position.z + size.z);
@@ -64,15 +67,18 @@ export function partsPlacement(
   return {
     nodeMatrixWorld: livePose(nodeRef),
     isVisibleInTree: liveVisibility(nodeRef),
-    ownAabb(target) {
-      target.makeEmpty();
-      for (const geometry of geometries) {
-        const box = geometryBox(geometry);
-        if (box) target.union(box);
-      }
-      return !target.isEmpty();
-    },
+    ownAabb: (target) => unionOfBoxes(geometries, target),
   };
+}
+
+/** @perFrame */
+function unionOfBoxes(geometries: readonly THREE.BufferGeometry[], target: THREE.Box3): boolean {
+  target.makeEmpty();
+  for (let i = 0; i < geometries.length; i++) {
+    const box = geometryBox(geometries[i]!);
+    if (box) target.union(box);
+  }
+  return !target.isEmpty();
 }
 
 /** The box of `geometry`, or null while it holds no vertices. */
@@ -98,15 +104,23 @@ export function boxPlacement(
 }
 
 function livePose(nodeRef: RefObject<THREE.Object3D | null>): InstancePlacement['nodeMatrixWorld'] {
-  return (target) => {
-    const node = nodeRef.current;
-    if (node) target.copy(node.matrixWorld);
-    return node !== null;
-  };
+  return (target) => copyNodePose(nodeRef, target);
+}
+
+/** @perFrame */
+function copyNodePose(nodeRef: RefObject<THREE.Object3D | null>, target: THREE.Matrix4): boolean {
+  const node = nodeRef.current;
+  if (node) target.copy(node.matrixWorld);
+  return node !== null;
 }
 
 function liveVisibility(objectRef: RefObject<THREE.Object3D | null>): InstancePlacement['isVisibleInTree'] {
-  return () => objectRef.current !== null && visibleInTree(objectRef.current);
+  return () => isObjectVisible(objectRef);
+}
+
+/** @perFrame */
+function isObjectVisible(objectRef: RefObject<THREE.Object3D | null>): boolean {
+  return objectRef.current !== null && visibleInTree(objectRef.current);
 }
 
 /**

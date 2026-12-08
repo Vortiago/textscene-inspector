@@ -12,7 +12,10 @@ export function lightProjectorUserData(texture: THREE.Texture | null): Record<st
   return texture ? declaration.userData(texture) : {};
 }
 
-/** Where `light`'s projector lies in the decal atlas, or nothing for none or one the atlas does not hold. */
+/**
+ * Where `light`'s projector lies in the decal atlas, or nothing for none or one the atlas does not hold.
+ * @perFrame
+ */
 export function lightProjectorRect(light: THREE.Light): THREE.Vector4 | undefined {
   const texture = declaration.read(light);
   const rect = texture && decalAtlasRect(texture);

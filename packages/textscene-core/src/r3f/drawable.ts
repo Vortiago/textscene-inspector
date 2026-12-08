@@ -3,7 +3,10 @@ import type { Drawable } from '../shaders/pipeline/drawable.js';
 
 export type { Drawable };
 
-/** @canonical Whether an object is a mesh */
+/**
+ * @canonical Whether an object is a mesh
+ * @perFrame
+ */
 export function isMesh(object: THREE.Object3D): object is THREE.Mesh {
   return (object as THREE.Mesh).isMesh === true;
 }
@@ -12,6 +15,7 @@ export function isMesh(object: THREE.Object3D): object is THREE.Mesh {
  * Whether `object` is a mesh, a line or points. Line segments and a line loop are lines.
  *
  * @canonical Whether an object is a mesh, a line or points
+ * @perFrame
  */
 export function isDrawable(object: THREE.Object3D): object is Drawable {
   const { isMesh, isLine, isPoints } = object as Partial<Record<'isMesh' | 'isLine' | 'isPoints', boolean>>;
@@ -23,6 +27,7 @@ export function isDrawable(object: THREE.Object3D): object is Drawable {
  * pose, any other drawable its geometry's. Built on the first ask.
  *
  * @canonical The local bounding box of a drawable, its instances included
+ * @perFrame
  */
 export function drawableLocalBox(drawable: Drawable): THREE.Box3 {
   const boxed = drawable as Drawable & { boundingBox?: THREE.Box3 | null; computeBoundingBox?: () => void };

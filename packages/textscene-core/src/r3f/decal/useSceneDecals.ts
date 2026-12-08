@@ -16,7 +16,10 @@ import { SceneDecals } from './sceneDecals.js';
 
 const decalsOfScenes = new SceneHolding((scene, renderer) => new SceneDecals(renderer, scene));
 
-/** The decals the render under way of `scene` shows, for a translated surface. */
+/**
+ * The decals the render under way of `scene` shows, for a translated surface.
+ * @perFrame
+ */
 export function sceneShownDecals(scene: THREE.Scene): ShownDecals | undefined {
   return decalsOfScenes.of(scene)?.shown;
 }

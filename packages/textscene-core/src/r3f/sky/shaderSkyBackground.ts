@@ -84,13 +84,13 @@ export class ShaderSkyBackground extends SkyBackdrop {
 
 /** The volumetric fog of the render now drawing, which its pass wrote, or none while it draws none. */
 function volumetricFog(): SkyVolumetricFog | undefined {
-  const [inverseLength, inverseDetailSpread, skyAffect, legacyBlending] = fogUniforms.volumeLookup;
-  if (!inverseLength) return undefined;
+  const lookup = fogUniforms.volumeLookup;
+  if (!lookup[0]) return undefined;
   return {
     volume: fogUniforms.volume,
-    inverseLength,
-    inverseDetailSpread: inverseDetailSpread!,
-    skyAffect: skyAffect!,
-    isLegacyBlending: legacyBlending === 1,
+    inverseLength: lookup[0],
+    inverseDetailSpread: lookup[1]!,
+    skyAffect: lookup[2]!,
+    isLegacyBlending: lookup[3] === 1,
   };
 }

@@ -14,7 +14,10 @@ import { NO_RAYCAST } from './noRaycast.js';
 const FIRST_OPAQUE_RENDER_ORDER = Number.MIN_SAFE_INTEGER;
 const LAST_OPAQUE_RENDER_ORDER = Number.MAX_SAFE_INTEGER;
 
-/** Whether `renderOrder` is a sentinel's, which no other rule of the opaque order may pass. */
+/**
+ * Whether `renderOrder` is a sentinel's, which no other rule of the opaque order may pass.
+ * @perFrame
+ */
 export const isOpaqueSentinelOrder = (renderOrder: number): boolean =>
   renderOrder === FIRST_OPAQUE_RENDER_ORDER || renderOrder === LAST_OPAQUE_RENDER_ORDER;
 
@@ -63,6 +66,7 @@ export type { OpaqueSentinel };
  * A sentinel named `name` that three reaches first in the opaque list.
  *
  * @canonical A sentinel three draws first in the opaque list
+ * @perFrame
  */
 export function createFirstOpaqueSentinel(name: string, reach: Reach): OpaqueSentinel {
   return new OpaqueSentinel(name, FIRST_OPAQUE_RENDER_ORDER, reach);
@@ -73,6 +77,7 @@ export function createFirstOpaqueSentinel(name: string, reach: Reach): OpaqueSen
  * transmissive and transparent lists, Godot's alpha pass.
  *
  * @canonical A sentinel three draws last in the opaque list
+ * @perFrame
  */
 export function createLastOpaqueSentinel(name: string, reach: Reach): OpaqueSentinel {
   return new OpaqueSentinel(name, LAST_OPAQUE_RENDER_ORDER, reach);

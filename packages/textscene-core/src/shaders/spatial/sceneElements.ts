@@ -222,7 +222,10 @@ function probeBox(probe: ReflectionProbe): ClusterBox {
 /** Written only by `bindSceneElements`: the elements of the last colour draw's render. */
 const elementFrame = new ElementFrame();
 
-/** Points `spatial` at the cluster, the rows and the atlases of the elements `frame` shows. */
+/**
+ * Points `spatial` at the cluster, the rows and the atlases of the elements `frame` shows.
+ * @perFrame
+ */
 export function bindSceneElements(spatial: TranspiledSpatial, frame: SpatialFrame): void {
   elementFrame.update(frame);
   elementFrame.rows.show(spatial.buffers);
@@ -241,7 +244,10 @@ export function reflectionAtlasNode(): TextureNode {
   return skyLayersTextureNode(NO_ATLAS());
 }
 
-/** Binds the probes' atlas, or a placeholder for a render with none, which reads no probe. */
+/**
+ * Binds the probes' atlas, or a placeholder for a render with none, which reads no probe.
+ * @perFrame
+ */
 function bindReflectionAtlas(textures: ReadonlyMap<string, TextureNode>, probes?: ReflectionProbes): void {
   const node = textures.get(REFLECTION_ATLAS);
   if (node) node.value = probes?.atlas ?? NO_ATLAS();

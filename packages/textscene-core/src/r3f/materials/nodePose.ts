@@ -66,6 +66,7 @@ export function nodePoseUniforms(material: THREE.Material): NodePoseUniforms {
  * Points `material`'s next draw at the node's pose: `nodeMatrixWorld` is the node's model as Godot
  * holds it, and `modelMatrix` the one three draws with. A material whose programs read no pose is
  * left alone.
+ * @perFrame
  */
 export function alignNodePose(
   material: THREE.Material,

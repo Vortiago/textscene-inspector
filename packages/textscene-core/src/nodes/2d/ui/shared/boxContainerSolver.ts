@@ -18,10 +18,7 @@ import type { ControlProperties } from '../control/types';
 import type { BoxContainerProperties } from './boxContainer';
 import { isSortableControl } from './fitChildInRect';
 import type { Vector2 } from '../../../../godot/math/vector';
-import { DEFAULT_SIZE_FLAGS } from '../../../../godot/scene/control';
-
-/** `Control::stretch_ratio` default (`control.h:231`). */
-const DEFAULT_STRETCH_RATIO = 1;
+import { DEFAULT_SIZE_FLAGS, DEFAULT_STRETCH_RATIO } from '../../../../godot/scene/control';
 
 /**
  * `BoxContainer::get_minimum_size` (`box_container.cpp:238-271`): main axis

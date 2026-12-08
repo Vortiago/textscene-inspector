@@ -26,7 +26,10 @@ export interface AroundDraw {
 /** Written only by `aroundCanvasDraws`: the batching, once a translated item joins it. */
 const aroundDraws = new Set<AroundDraw>();
 
-/** Adds `step` around each canvas frame's draw, and answers how to take it off. */
+/**
+ * Adds `step` around each canvas frame's draw, and answers how to take it off.
+ * @notPerFrame a renderer adds its step once, when the first translated item joins
+ */
 export function aroundCanvasDraws(step: AroundDraw): () => void {
   aroundDraws.add(step);
   return () => aroundDraws.delete(step);
@@ -37,12 +40,15 @@ let begun = 0;
 /** Written only by `runCanvasFrame` and `after`: the steps left to end, so a step never begun never ends. */
 let toEnd = 0;
 
-// `forEach`, not `for...of`: a Set's iterator builds a result object for each step each frame.
+/** @perFrame */
 const run = (step: () => void) => step();
 
-/** Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`). */
+/**
+ * Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`).
+ * @perFrame
+ */
 export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
-  const hasHeldPose = withWorldFrame(scene, () => runSteps(steps, scene));
+  const hasHeldPose = withWorldFrame(scene, runSteps, steps);
   const outerBegun = begun;
   begun = 0;
   try {
@@ -57,28 +63,37 @@ export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, draw
   }
 }
 
+/** @perFrame */
 const before = (step: AroundDraw) => {
   step.before();
   begun += 1;
 };
+/** @perFrame */
 const after = (step: AroundDraw) => {
   if (toEnd-- > 0) step.after();
 };
 
-/** True when the record writes held a pose of the scene. */
-function runSteps(steps: CanvasFrameSteps, scene: THREE.Scene): boolean {
+/**
+ * True when the record writes held a pose of the scene.
+ * @perFrame
+ */
+function runSteps(steps: CanvasFrameSteps, scene: THREE.Object3D): boolean {
   steps.shadowSamplers.forEach(run);
   steps.lightPass?.();
   if (steps.recordWriters.size === 0) return false;
   // A record reads the world matrix a pose writes only for the render, such as a posed Bone2D's.
-  return withScenePose(scene, () => writeRecords(steps.recordWriters));
+  return withScenePose(scene, writeRecords, steps.recordWriters);
 }
 
+/** @perFrame */
 function writeRecords(writers: Set<() => void>): void {
   writers.forEach(run);
 }
 
-/** Draws with three's own walk of the scene off (r187 `WebGLRenderer.js:1667`): the frame walked it. */
+/**
+ * Draws with three's own walk of the scene off (r187 `WebGLRenderer.js:1667`): the frame walked it.
+ * @perFrame
+ */
 function drawOnFrameWalk(scene: THREE.Scene, drawItems: () => void): void {
   const wasAutoUpdated = scene.matrixWorldAutoUpdate;
   scene.matrixWorldAutoUpdate = false;

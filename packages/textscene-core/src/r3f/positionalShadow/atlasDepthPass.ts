@@ -52,6 +52,7 @@ const areaDepth = new ParaboloidDepthMaterial();
 /**
  * Draws `lights`, each of which holds its place in an atlas. The caller decides that the pass draws
  * this frame: three's pass clears the map's `needsUpdate`, so this sets it again.
+ * @perFrame
  */
 export function drawProjectedShadows(
   pass: ThreeShadowPass,
@@ -92,7 +93,10 @@ function depthOf(light: ProjectedShadowLight, isFloatRead: boolean): THREE.MeshD
   return isFloatRead ? floatDepth : sunDepth;
 }
 
-/** Draws `lights` as `drawProjectedShadows` does, each caster bent onto the light's paraboloid. */
+/**
+ * Draws `lights` as `drawProjectedShadows` does, each caster bent onto the light's paraboloid.
+ * @perFrame
+ */
 export function drawAreaShadows(
   pass: ThreeShadowPass,
   lights: readonly AreaShadowLight[],
@@ -104,6 +108,7 @@ export function drawAreaShadows(
 
 type AtlasLight = ProjectedShadowLight | AreaShadowLight;
 
+/** @perFrame */
 function drawWearing(
   pass: ThreeShadowPass,
   lights: readonly AtlasLight[],
@@ -112,11 +117,11 @@ function drawWearing(
   camera: THREE.Camera
 ): void {
   if (lights.length === 0) return;
-  const casters = wear(scene, depth);
+  wear(scene, depth);
   try {
     drawBiasedApart(pass, lights, scene, camera);
   } finally {
-    restoreDepth(casters);
+    restoreDepth();
   }
 }
 
@@ -124,7 +129,10 @@ function drawWearing(
 const unbiasedLights: AtlasLight[] = [];
 const biasedLight: AtlasLight[] = [];
 
-/** One uniform holds the caster bias, so each sun with one draws alone, after the rest draw together. */
+/**
+ * One uniform holds the caster bias, so each sun with one draws alone, after the rest draw together.
+ * @perFrame
+ */
 function drawBiasedApart(
   pass: ThreeShadowPass,
   lights: readonly AtlasLight[],
@@ -132,19 +140,21 @@ function drawBiasedApart(
   camera: THREE.Camera
 ): void {
   try {
-    for (const light of lights) if (casterBiasOf(light) === 0) unbiasedLights.push(light);
+    for (let index = 0; index < lights.length; index++) {
+      if (casterBiasOf(lights[index]!) === 0) unbiasedLights.push(lights[index]!);
+    }
     drawLights(pass, unbiasedLights, scene, camera);
-    for (const light of lights) {
-      const casterBias = casterBiasOf(light);
+    for (let index = 0; index < lights.length; index++) {
+      const casterBias = casterBiasOf(lights[index]!);
       if (casterBias === 0) continue;
       sunCasterBias.value = casterBias;
-      biasedLight[0] = light;
+      biasedLight[0] = lights[index]!;
       drawLights(pass, biasedLight, scene, camera);
     }
   } finally {
     sunCasterBias.value = 0;
-    unbiasedLights.length = 0;
-    biasedLight.length = 0;
+    truncate(unbiasedLights, 0);
+    truncate(biasedLight, 0);
   }
 }
 
@@ -152,6 +162,7 @@ function casterBiasOf(light: AtlasLight): number {
   return isSplitSun(light) ? light.shadow.casterBias : 0;
 }
 
+/** @perFrame */
 function drawLights(
   { shadowMap, draw }: ThreeShadowPass,
   lights: AtlasLight[],
@@ -159,24 +170,35 @@ function drawLights(
   camera: THREE.Camera
 ): void {
   if (lights.length === 0) return;
-  for (const light of lights) light.shadow.needsUpdate = true;
+  for (let index = 0; index < lights.length; index++) lights[index]!.shadow.needsUpdate = true;
   shadowMap.needsUpdate = true;
   draw(lights, scene, camera);
 }
 
-/** Each caster and the depth material it wore before. */
-type WornDepth = [THREE.Object3D, THREE.Material | undefined][];
+/** Written only by `wear`, and emptied by `restoreDepth`. */
+const wornCasters: THREE.Object3D[] = [];
+const wornMaterials: (THREE.Material | undefined)[] = [];
+/** Written only by `wear`: the depth material `wearCaster` puts on a caster. */
+let wornDepth: THREE.Material;
 
-function wear(scene: THREE.Object3D, depth: THREE.Material): WornDepth {
-  const casters: WornDepth = [];
-  scene.traverse((object) => {
-    if (!object.castShadow) return;
-    casters.push([object, object.customDepthMaterial]);
-    object.customDepthMaterial = depth;
-  });
-  return casters;
+/** @perFrame */
+function wear(scene: THREE.Object3D, depth: THREE.Material): void {
+  wornDepth = depth;
+  scene.traverse(wearCaster);
 }
 
-function restoreDepth(casters: WornDepth): void {
-  for (const [object, depth] of casters) object.customDepthMaterial = depth;
+/** @perFrame */
+function wearCaster(object: THREE.Object3D): void {
+  if (!object.castShadow) return;
+  wornCasters.push(object);
+  wornMaterials.push(object.customDepthMaterial);
+  object.customDepthMaterial = wornDepth;
+}
+
+/** @perFrame */
+function restoreDepth(): void {
+  for (let index = 0; index < wornCasters.length; index++)
+    wornCasters[index]!.customDepthMaterial = wornMaterials[index];
+  truncate(wornCasters, 0);
+  truncate(wornMaterials, 0);
 }

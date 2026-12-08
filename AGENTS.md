@@ -267,7 +267,7 @@ an arm with `groundedArm(ruleName, grounding)`. Only an `engine` arm writes its 
 
 These rules win over the comment length and the module opening of `.claude/rules/clean-code-rules.md`
 in this repository. `pnpm comments:check` fails on a comment the change adds or changes that breaks
-one of the first three. CI and the push run it. A comment no change touches stands until one does.
+one of the first three. A line that adds only a JSDoc tag, such as `@perFrame`, does not change a comment. CI and the push run it. A comment no change touches stands until one does.
 
 - Write a comment in one line of at most 110 columns, and only for what the code cannot say: why it
   is so, or where it departs from Godot.

@@ -13,11 +13,15 @@ import { rect2Grow, rect2Merge, rect2Touches, type Rect2 } from '../../godot/mat
  * The merge of the drawn item rects that meet `clip`, grown by `fitMargin`. Null when none meets
  * it: Godot lists only an item that meets the clip (`:259`), and a group with an empty list draws
  * nothing (`:206`).
+ * @perFrame
  */
 export function compositeRect(drawn: readonly Rect2[], clip: Rect2, fitMargin: number): Rect2 | null {
-  const listed = drawn.filter((rect) => rect2Touches(clip, rect));
-  if (listed.length === 0) return null;
-  const merged = listed.reduce(rect2Merge);
+  let merged: Rect2 | null = null;
+  for (let i = 0; i < drawn.length; i++) {
+    const rect = drawn[i]!;
+    if (rect2Touches(clip, rect)) merged = merged ? rect2Merge(merged, rect) : rect;
+  }
+  if (!merged) return null;
   return rect2Grow(isEmptyRect(merged) ? UNIT_RECT : merged, fitMargin);
 }
 

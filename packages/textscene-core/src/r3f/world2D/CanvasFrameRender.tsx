@@ -35,10 +35,10 @@ export function CanvasFrameRender({ steps }: { steps: CanvasFrameSteps }) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
-  useFrame(() => {
-    runCanvasFrame(steps, scene, () =>
-      frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent))
-    );
-  }, OWNS_THE_RENDER);
+  const drawItems = useCallback(
+    () => frame.render(gl, scene, camera, viewportTransfer(colour, isTransparent)),
+    [frame, gl, scene, camera, colour, isTransparent]
+  );
+  useFrame(() => runCanvasFrame(steps, scene, drawItems), OWNS_THE_RENDER);
   return null;
 }

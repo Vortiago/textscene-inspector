@@ -15,11 +15,15 @@ import { releaseSplitSun } from './splitSun.js';
  */
 const droppedLights = new WeakSet<THREE.DirectionalLight>();
 
+/** @perFrame */
 export function isDropped(light: THREE.DirectionalLight): boolean {
   return droppedLights.has(light);
 }
 
-/** Takes the light out of the render. A second call changes nothing. */
+/**
+ * Takes the light out of the render. A second call changes nothing.
+ * @perFrame
+ */
 export function dropLight(light: THREE.DirectionalLight): void {
   if (isDropped(light)) return;
   // The sun hands the light its own layers back first, so the drop saves those.
@@ -29,7 +33,10 @@ export function dropLight(light: THREE.DirectionalLight): void {
   light.addEventListener('removed', restoreRemovedLight);
 }
 
-/** Puts a dropped light back in the render with its own layers. Any other light stays as it is. */
+/**
+ * Puts a dropped light back in the render with its own layers. Any other light stays as it is.
+ * @perFrame
+ */
 export function restoreDroppedLight(light: THREE.DirectionalLight): void {
   if (!isDropped(light)) return;
   light.removeEventListener('removed', restoreRemovedLight);

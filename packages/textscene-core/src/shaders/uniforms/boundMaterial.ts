@@ -62,6 +62,7 @@ export class BoundNodeMaterial extends NodeMaterial {
     this.needsUpdate = true;
   };
 
+  /** @notPerFrame a material is built once */
   constructor(private shader: MaterialShader = NO_SHADER) {
     super();
     liveMaterials.add(this.ref);

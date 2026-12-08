@@ -36,7 +36,10 @@ export abstract class SkyBackdrop extends THREE.Mesh<THREE.BufferGeometry, THREE
   }
 }
 
-/** Lets a `SkyBackdrop` draw in each render. The disposer removes every sky and restores the background. */
+/**
+ * Lets a `SkyBackdrop` draw in each render. The disposer removes every sky and restores the background.
+ * @notPerFrame a part shows its sky once each time its Environment goes on a scene
+ */
 export function showSkyBackground(scene: THREE.Scene): () => void {
   const previousBackground = scene.background;
   scene.background = null;
@@ -48,8 +51,10 @@ export function showSkyBackground(scene: THREE.Scene): () => void {
   };
 }
 
+/** @perFrame */
 function hideSkyBackgrounds(scene: THREE.Scene): void {
-  for (const child of scene.children) {
+  for (let index = 0; index < scene.children.length; index++) {
+    const child = scene.children[index]!;
     if (child instanceof SkyBackdrop) child.visible = false;
   }
 }

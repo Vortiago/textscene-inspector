@@ -69,6 +69,7 @@ export function applyLoopOverride(
 /**
  * Whether a clip repeats under the override, for a driver with no THREE action,
  * such as AnimatedSprite2D. A clip that does not repeat holds its last frame.
+ * @perFrame
  */
 export function loopsUnderOverride(override: LoopOverride, authoredLoop: boolean): boolean {
   return override === 'auto' ? authoredLoop : override === 'loop';

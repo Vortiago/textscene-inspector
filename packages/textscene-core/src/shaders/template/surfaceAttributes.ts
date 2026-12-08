@@ -1,12 +1,14 @@
 /**
  * The geometry attribute of the custom array `custom`, as a surface geometry holds it.
  * @canonical The geometry attribute name of a custom array
+ * @perFrame
  */
 export const customArrayAttribute = (custom: number) => `custom${custom}`;
 
 /**
  * The template attribute that reads the custom array `custom`.
  * @canonical The template attribute name of a custom array
+ * @perFrame
  */
 export const customArrayTemplateAttribute = (custom: number) => `${customArrayAttribute(custom)}_attrib`;
 

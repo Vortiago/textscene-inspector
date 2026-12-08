@@ -6,6 +6,7 @@ const placeholders = new Map<string, THREE.Texture>();
 /** Each placeholder made so far, which the host frees from its renderers when a canvas unmounts. */
 export const placeholderTextures = (): Iterable<THREE.Texture> => placeholders.values();
 
+/** @perFrame */
 export function placeholderOf(type: string): THREE.Texture {
   let held = placeholders.get(type);
   if (!held) placeholders.set(type, (held = newPlaceholder(type)));

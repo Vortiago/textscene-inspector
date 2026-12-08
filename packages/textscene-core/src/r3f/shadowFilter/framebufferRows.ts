@@ -27,7 +27,10 @@ export function installFramebufferHeightUniform(): void {
   installLitUniform(FRAMEBUFFER_HEIGHT_UNIFORM, framebufferHeight);
 }
 
-/** Records the height of the framebuffer `renderer` draws into now. */
+/**
+ * Records the height of the framebuffer `renderer` draws into now.
+ * @perFrame
+ */
 export function writeFramebufferHeight(renderer: THREE.WebGLRenderer): void {
   const target = renderer.getRenderTarget();
   framebufferHeight[0] = target ? target.height : renderer.getDrawingBufferSize(drawingBufferSize).y;

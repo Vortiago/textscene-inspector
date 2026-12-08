@@ -13,7 +13,10 @@ export interface DrawRange {
   readonly count: number;
 }
 
-/** A point for each index in `range`, as Vulkan's indexed points: `render_forward_clustered.cpp:603`. */
+/**
+ * A point for each index in `range`, as Vulkan's indexed points: `render_forward_clustered.cpp:603`.
+ * @notPerFrame a surface builds its quads once, and again when its surface is written
+ */
 export function emulatedPointGeometry(
   surface: THREE.BufferGeometry,
   range?: DrawRange

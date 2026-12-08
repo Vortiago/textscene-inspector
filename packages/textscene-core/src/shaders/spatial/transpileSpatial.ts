@@ -386,7 +386,10 @@ function setColourStages(
   material.fragmentNode = alphaCovered(template.frameColour({ stages, resources, pipeline }), pipeline);
 }
 
-/** Frees what `transpileSpatial` built: both passes, the parameters and the row textures. */
+/**
+ * Frees what `transpileSpatial` built: both passes, the parameters and the row textures.
+ * @notPerFrame a surface frees its program once, when its shader changes or it unmounts
+ */
 export function disposeSpatial({
   material,
   addedPassMaterial,

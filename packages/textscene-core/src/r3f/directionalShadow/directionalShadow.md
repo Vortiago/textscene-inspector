@@ -212,7 +212,7 @@ shades through three parts, whatever its split count:
   `installShaderPatches` installs it when a canvas is created, before any program compiles.
 
 `fitDirectionalShadowSplits.ts` holds the maths. It fits one box per split through
-`directionalShadowBoxFitter`, which computes the light's axes once. It returns
+`DirectionalShadowBoxFitter`, which computes the light's axes once. It returns
 the boxes, the light's fade and the four slots the shader reads. Each slot holds its split's far
 end, depth bias, normal bias and blend start. The lookup never reads slot 3's blend start.
 

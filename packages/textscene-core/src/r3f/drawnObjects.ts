@@ -18,6 +18,7 @@ export interface DrawnObjects {
   objects: readonly (THREE.Object3D | null)[];
 }
 
+/** @perFrame */
 function isDetached(object: THREE.Object3D | null): boolean {
   return object !== null && object.parent === null;
 }
@@ -28,23 +29,28 @@ function isDetached(object: THREE.Object3D | null): boolean {
  * node would repeat it each frame.
  *
  * @canonical The drawn objects at live paths
+ * @perFrame
  */
 export function lookupDrawnObjects(
   registry: ReadonlyMap<string, THREE.Object3D>,
   paths: Paths,
   previous: DrawnObjects | null
 ): DrawnObjects {
-  const holds =
-    previous !== null &&
-    previous.registrySize === registry.size &&
-    previous.paths.length === paths.length &&
-    previous.paths.every((path, i) => path === paths[i]) &&
-    !previous.objects.some(isDetached);
-  if (holds) return previous;
+  if (previous !== null && holds(previous, registry.size, paths)) return previous;
   const find = trackTargetFinder(registry);
-  return {
-    paths,
-    registrySize: registry.size,
-    objects: paths.map((path) => (path === null ? null : find(path))),
-  };
+  const objects: (THREE.Object3D | null)[] = [];
+  for (let i = 0; i < paths.length; i++) {
+    const path = paths[i]!;
+    objects.push(path === null ? null : find(path));
+  }
+  return { paths, registrySize: registry.size, objects };
+}
+
+/** @perFrame */
+function holds(previous: DrawnObjects, registrySize: number, paths: Paths): boolean {
+  if (previous.registrySize !== registrySize || previous.paths.length !== paths.length) return false;
+  for (let i = 0; i < paths.length; i++) {
+    if (previous.paths[i] !== paths[i] || isDetached(previous.objects[i]!)) return false;
+  }
+  return true;
 }

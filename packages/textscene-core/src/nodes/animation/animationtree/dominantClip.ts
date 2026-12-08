@@ -16,6 +16,7 @@ export function dominantClip<C extends { readonly weight: number }>(program: rea
  * playhead to flush, never a fabricated `0`: a blend program can name a clip the driver lacks, so
  * `dominant` is set but `actions` has no entry. A `0` there would snap the paused readout to zero
  * on the next playing-to-paused edge.
+ * @perFrame
  */
 export function dominantActionTime(
   dominant: { clip: string } | null,

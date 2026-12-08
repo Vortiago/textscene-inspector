@@ -66,9 +66,10 @@ const depthCopies = new WeakMap<THREE.Material, Map<DepthMaterial, DepthMaterial
 /**
  * The copy of three's `base` depth or distance material that draws `surface`. It keeps the base's
  * packing, and its light for a distance material.
+ * @perFrame
  */
 export function surfaceDepthMaterial<M extends DepthMaterial>(surface: THREE.Material, base: M): M {
-  const copies = copiesOf(surface);
+  const copies = depthCopies.get(surface) ?? holdCopies(surface);
   let copy = copies.get(base) as M | undefined;
   if (!copy) {
     copy = base.clone() as M;
@@ -80,17 +81,14 @@ export function surfaceDepthMaterial<M extends DepthMaterial>(surface: THREE.Mat
   return copy;
 }
 
-function copiesOf(surface: THREE.Material): Map<DepthMaterial, DepthMaterial> {
-  let copies = depthCopies.get(surface);
-  if (!copies) {
-    const created = new Map<DepthMaterial, DepthMaterial>();
-    surface.addEventListener('dispose', () => {
-      for (const copy of created.values()) copy.dispose();
-      depthCopies.delete(surface);
-    });
-    depthCopies.set(surface, created);
-    copies = created;
-  }
+/** @notPerFrame a surface holds its depth copies from its first shadow draw */
+function holdCopies(surface: THREE.Material): Map<DepthMaterial, DepthMaterial> {
+  const copies = new Map<DepthMaterial, DepthMaterial>();
+  surface.addEventListener('dispose', () => {
+    for (const copy of copies.values()) copy.dispose();
+    depthCopies.delete(surface);
+  });
+  depthCopies.set(surface, copies);
   return copies;
 }
 
@@ -98,6 +96,7 @@ function copiesOf(surface: THREE.Material): Map<DepthMaterial, DepthMaterial> {
  * Gives `depth` the alpha state of `surface` for one draw, cut at `alphaTest`. A change three keys
  * no program on, a slot's presence, the hash, the edge ramp, the size of a points surface or a
  * particle draw, recompiles it.
+ * @perFrame
  */
 export function syncSurfaceDepth(depth: DepthMaterial, surface: THREE.Material, alphaTest: number): void {
   const source = surface as DepthSurface;

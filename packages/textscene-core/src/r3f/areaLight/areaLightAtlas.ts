@@ -51,6 +51,7 @@ const NO_AREA_TEXTURE: AreaTexturePlacement = {
 /**
  * Where `light`'s texture lies in the atlas, or `NO_AREA_TEXTURE` for a light without one or a
  * texture the atlas does not hold.
+ * @perFrame
  */
 export function areaTexturePlacement(light: THREE.Object3D): AreaTexturePlacement {
   const texture = textureDeclaration.read(light);

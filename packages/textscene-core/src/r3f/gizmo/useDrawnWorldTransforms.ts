@@ -11,11 +11,12 @@ import { sameTransform3D } from '../../godot/math/transform3d.js';
 import { lookupDrawnObjects, type DrawnObjects, type Paths } from '../drawnObjects.js';
 import { useOptionalSelection } from '../contexts/SelectionContext.js';
 import { realGlobalTransform3D } from '../nodeTreeTransforms.js';
+import { sameElements } from '../../utils/sameElements.js';
 
 type Transforms = readonly (Transform3D | null)[];
 
 function sameTransforms(a: Transforms, b: Transforms): boolean {
-  return a.length === b.length && a.every((transform, i) => sameOptionalTransform(transform, b[i]!));
+  return sameElements(a, b, sameOptionalTransform);
 }
 
 function sameOptionalTransform(a: Transform3D | null, b: Transform3D | null): boolean {
@@ -37,6 +38,8 @@ interface ReadAt {
 export function useDrawnWorldTransforms(paths: Paths): Transforms {
   const registry = useOptionalSelection()?.nodeObjectMap ?? null;
   const [transforms, setTransforms] = useState<Transforms>([]);
+  /** Written only by the frame below, with each transforms it sets: the state it last asked for. */
+  const shown = useRef<Transforms>(transforms);
   const lookup = useRef<DrawnObjects | null>(null);
   // The world matrix each transform was read at, so a frame where nothing moved builds no transform.
   const read = useRef<ReadAt | null>(null);
@@ -45,25 +48,44 @@ export function useDrawnWorldTransforms(paths: Paths): Transforms {
     if (registry === null) return;
     lookup.current = lookupDrawnObjects(registry, paths, lookup.current);
     const { objects } = lookup.current;
-    if (read.current?.objects !== objects) {
-      read.current = { objects, elements: objects.map(() => null), transforms: objects.map(() => null) };
-    }
-    const { elements, transforms: readTransforms } = read.current;
+    if (read.current?.objects !== objects) read.current = readAtNone(objects);
     let hasMoved = false;
-    objects.forEach((object, i) => {
-      if (object === null) return;
-      object.updateWorldMatrix(true, false);
-      const now = object.matrixWorld.elements;
-      if (elements[i]?.every((value, j) => value === now[j])) return;
-      elements[i] = [...now];
-      readTransforms[i] = realGlobalTransform3D(object);
-      hasMoved = true;
-    });
+    for (let i = 0; i < objects.length; i++) if (readMoved(read.current, i)) hasMoved = true;
     if (hasMoved || transforms.length !== objects.length) {
-      const next = [...readTransforms];
-      setTransforms((previous) => (sameTransforms(previous, next) ? previous : next));
+      // eslint-disable-next-line frame/no-garbage -- React state takes a new array, and only on a move
+      const next = read.current.transforms.slice();
+      if (sameTransforms(shown.current, next)) return;
+      shown.current = next;
+      setTransforms(next);
     }
   });
 
   return transforms;
+}
+
+/** @notPerFrame a read record is made when the drawn objects change */
+function readAtNone(objects: DrawnObjects['objects']): ReadAt {
+  return {
+    objects,
+    elements: new Array<null>(objects.length).fill(null),
+    transforms: new Array<null>(objects.length).fill(null),
+  };
+}
+
+function copyElements(from: ArrayLike<number>, into: number[]): number[] {
+  for (let i = 0; i < from.length; i++) into[i] = from[i]!;
+  return into;
+}
+
+/** Reads the transform of object `i` again, true when its world matrix moved since the last read. */
+function readMoved(read: ReadAt, i: number): boolean {
+  const object = read.objects[i];
+  if (!object) return false;
+  object.updateWorldMatrix(true, false);
+  const now = object.matrixWorld.elements;
+  const before = read.elements[i];
+  if (before && sameElements(before, now)) return false;
+  read.elements[i] = copyElements(now, before ?? []);
+  read.transforms[i] = realGlobalTransform3D(object);
+  return true;
 }

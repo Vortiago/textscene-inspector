@@ -33,7 +33,10 @@ const ADDED_PASS_DEFINES = [
   .map((name) => `#define ${name}\n`)
   .join('');
 
-/** The slot of the sun pass `pass` adds: shadowed suns fill the rows from the end (`:3584-3586`). */
+/**
+ * The slot of the sun pass `pass` adds: shadowed suns fill the rows from the end (`:3584-3586`).
+ * @perFrame
+ */
 export const sunSlotOf = (pass: number) => MAX_DIRECTIONAL_LIGHTS - 1 - pass;
 
 /** The specialisation that holds pass `pass`'s flags, 0 while the pass draws nothing. */
@@ -51,6 +54,7 @@ const PASS_SPECIALISATIONS: readonly Binding<readonly DirectionalLight[]>[] = Ar
   (_, pass) => ({
     uniform: passName(pass),
     godot: 'rasterizer_scene_gles3.cpp:3482-3519',
+    /** @perFrame */
     value: (shadowedSuns) => {
       const shadow = shadowedSuns[pass]?.shadow;
       return shadow ? flagsOf(shadow) : 0;
@@ -58,6 +62,7 @@ const PASS_SPECIALISATIONS: readonly Binding<readonly DirectionalLight[]>[] = Ar
   })
 );
 
+/** @perFrame */
 export function specialiseDirectionalPasses(
   specialisations: ReadonlyMap<string, Specialisation>,
   shadowedSuns: readonly DirectionalLight[]
@@ -150,7 +155,10 @@ function addedPassColours({ stages, resources }: ColourPasses): Vec4[] {
   return colours;
 }
 
-/** Whether the render keys a pass after the first, which a draw of the later passes draws. */
+/**
+ * Whether the render keys a pass after the first, which a draw of the later passes draws.
+ * @perFrame
+ */
 export function drawsAddedPasses(specialisations: ReadonlyMap<string, Specialisation>): boolean {
   return flagsOfPass(specialisations, 1) !== 0;
 }

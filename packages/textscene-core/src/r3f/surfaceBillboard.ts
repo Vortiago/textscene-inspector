@@ -72,6 +72,7 @@ const PASS_CAMERA_WORLD: THREE.IUniform<THREE.Matrix4> = { value: new THREE.Matr
  * Aims every ENABLED and FIXED_Y billboard at `mainCamera`, and every PARTICLES one at
  * `passCamera`, before a billboarding draw. Each render writes its own cameras, so a SubViewport's
  * draws aim at the SubViewport's.
+ * @perFrame
  */
 export function aimBillboards(mainCamera: THREE.Camera, passCamera: THREE.Camera): void {
   MAIN_CAMERA_WORLD.value.copy(mainCamera.matrixWorld);

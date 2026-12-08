@@ -14,7 +14,10 @@ export interface DrawnSurfaces {
   primitives: number;
 }
 
-/** Adds the surfaces of `list` as Godot's monitor counts them. A surface with no vertex counts nothing. */
+/**
+ * Adds the surfaces of `list` as Godot's monitor counts them. A surface with no vertex counts nothing.
+ * @perFrame
+ */
 export function countDrawnSurfaces(list: THREE.WebGLRenderList, counts: DrawnSurfaces): void {
   countItems(list.opaque, counts);
   countItems(list.transmissive, counts);
@@ -22,6 +25,7 @@ export function countDrawnSurfaces(list: THREE.WebGLRenderList, counts: DrawnSur
 }
 
 // Indexed, not `for...of`: no iterator per list per frame.
+/** @perFrame */
 function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): void {
   for (let index = 0; index < items.length; index++) {
     const { object, geometry, group } = items[index]!;
@@ -34,7 +38,10 @@ function countItems(items: readonly THREE.RenderItem[], counts: DrawnSurfaces): 
   }
 }
 
-/** The vertices a draw of `geometry` reads, cut to `group` (r187 `WebGLRenderer.js` `renderBufferDirect`). */
+/**
+ * The vertices a draw of `geometry` reads, cut to `group` (r187 `WebGLRenderer.js` `renderBufferDirect`).
+ * @perFrame
+ */
 function drawnVertices(geometry: THREE.BufferGeometry, group: DrawGroup | null): number {
   const available = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
   let start = Math.max(geometry.drawRange.start, 0);

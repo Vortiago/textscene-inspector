@@ -41,6 +41,7 @@ function useStageLightPassHost(): LightPassHost {
       scene,
       camera,
       run: { current: null },
+      /** @perFrame */
       readBufferSize: (out) => gl.getDrawingBufferSize(out),
       readClip: () => {
         const { x: width, y: height } = viewportSize.current;

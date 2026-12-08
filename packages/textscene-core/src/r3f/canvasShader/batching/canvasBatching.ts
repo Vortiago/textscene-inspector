@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { aroundCanvasDraws } from '../../world2D/canvasFrameSequence';
 import { joinsBatch, type BatchMember, type ProgramOf } from './batchMember';
 import { mergeRuns } from './batchRuns';
@@ -39,13 +40,17 @@ const dropped = new Set<JoinedBatch>();
 let framesDrawing = 0;
 const installed = new WeakSet<THREE.WebGLRenderer>();
 
-/** Lets `member` join the batch before it in each render of `gl`, and answers the step that takes it out. */
+/**
+ * Lets `member` join the batch before it in each render of `gl`, and answers the step that takes it out.
+ * @notPerFrame a member joins once for each draw built, when its layout changes
+ */
 export function joinBatches(gl: THREE.WebGLRenderer, member: BatchMember): () => void {
   installBatching(gl);
   members.set(member.object, member);
   return () => {
     members.delete(member.object);
-    batchesHolding([member.object]).forEach(([first, batch]) => dropBatch(first, batch));
+    findHolding([member.object]);
+    dropHolding();
   };
 }
 
@@ -67,12 +72,18 @@ function handToFirst(batch: JoinedBatch, first: THREE.Object3D): void {
   member.geometry = batch.geometry;
 }
 
-/** Whether `member` draws its batch's geometry in the frame drawing now. */
+/**
+ * Whether `member` draws its batch's geometry in the frame drawing now.
+ * @perFrame
+ */
 function isHanded(member: MemberMesh): boolean {
   return framesDrawing > 0 && handedOf(member).frame === outerFrame;
 }
 
-/** Gives each first member its own geometry back once the outer frame has drawn. */
+/**
+ * Gives each first member its own geometry back once the outer frame has drawn.
+ * @perFrame
+ */
 function restoreBatches(): void {
   if (--framesDrawing > 0) return;
   batches.forEach(giveBackFirst);
@@ -91,6 +102,7 @@ function giveBackDropped(batch: JoinedBatch): void {
   batch.dispose();
 }
 
+/** @perFrame */
 const drawFirst = (batch: JoinedBatch) => batch.drawFirst();
 
 /** A member's own geometry, which three does not draw while the member draws its batch. */
@@ -101,10 +113,18 @@ const ownGeometryOf = (member: THREE.Object3D) => {
 
 const AROUND_DRAWS = { before: prepareBatches, after: restoreBatches };
 
-/** Merges the transparent list after three sorts it (r187 `WebGLRenderer.js:1731`), once per list. */
+/** @perFrame */
 function installBatching(gl: THREE.WebGLRenderer): void {
   if (installed.has(gl)) return;
   installed.add(gl);
+  patchRenderLists(gl);
+}
+
+/**
+ * Merges the transparent list after three sorts it (r187 `WebGLRenderer.js:1731`), once per list.
+ * @notPerFrame it patches a renderer once, behind the `installed` guard
+ */
+function patchRenderLists(gl: THREE.WebGLRenderer): void {
   aroundCanvasDraws(AROUND_DRAWS);
   const lists = gl.renderLists;
   const get = lists.get.bind(lists);
@@ -125,6 +145,7 @@ function installBatching(gl: THREE.WebGLRenderer): void {
   };
 }
 
+/** @perFrame */
 function joinsAsItems(programs: ProgramOf, before: RenderItem, item: RenderItem): boolean {
   if (before.group !== item.group || before.object.layers.mask !== item.object.layers.mask) return false;
   const member = members.get(item.object);
@@ -140,7 +161,10 @@ function programOf(gl: THREE.WebGLRenderer): ProgramOf {
   };
 }
 
-/** The run's first item drawing its batch, or null: a new run draws apart until the next frame's upload. */
+/**
+ * The run's first item drawing its batch, or null: a new run draws apart until the next frame's upload.
+ * @perFrame
+ */
 function sortedRun(items: readonly RenderItem[], start: number, end: number): RenderItem | null {
   const first = items[start]!;
   const batch = batches.get(first.object);
@@ -150,23 +174,65 @@ function sortedRun(items: readonly RenderItem[], start: number, end: number): Re
     batch.drawAll();
     return first;
   }
-  const objects = items.slice(start, end).map(({ object }) => object);
-  const holding = batchesHolding(objects);
+  truncate(runObjects, 0);
+  for (let index = start; index < end; index++) runObjects.push(items[index]!.object);
+  findHolding(runObjects);
   // A frame that draws its items in two renders lists two runs: the later one draws apart, not rebuilt.
-  if (holding.some(([, held]) => usedOf(held).frame === outerFrame)) return null;
-  holding.forEach(([held, joined]) => dropBatch(held, joined));
-  const made = new JoinedBatch(objects, objects.map(ownGeometryOf));
-  batches.set(first.object, made);
-  usedOf(made).frame = outerFrame;
+  if (holdsBatchDrawnThisFrame()) return null;
+  dropHolding();
+  batches.set(first.object, buildBatch(items, start, end));
   return null;
 }
 
-/** The batches that hold any of `objects`, each with its first member. */
-function batchesHolding(objects: readonly THREE.Object3D[]): [THREE.Object3D, JoinedBatch][] {
-  const holding: [THREE.Object3D, JoinedBatch][] = [];
-  for (const [first, batch] of batches)
-    if (batch.members.some((member) => objects.includes(member))) holding.push([first, batch]);
-  return holding;
+/**
+ * A batch of the run's members, marked as merged in this frame.
+ * @notPerFrame a run builds a batch only when its members change
+ */
+function buildBatch(items: readonly RenderItem[], start: number, end: number): JoinedBatch {
+  const objects = items.slice(start, end).map(({ object }) => object);
+  const made = new JoinedBatch(objects, objects.map(ownGeometryOf));
+  usedOf(made).frame = outerFrame;
+  return made;
+}
+
+/** Written only by `sortedRun`: the objects of the run it merges. */
+const runObjects: THREE.Object3D[] = [];
+/** Written only by `findHolding`: the objects it searches. */
+let searched: readonly THREE.Object3D[] = [];
+/** Written only by `findHolding`: the batches that hold a searched object, and the first member of each. */
+const holdingBatches: JoinedBatch[] = [];
+const holdingFirsts: THREE.Object3D[] = [];
+
+/** @perFrame */
+function findHolding(objects: readonly THREE.Object3D[]): void {
+  searched = objects;
+  truncate(holdingBatches, 0);
+  truncate(holdingFirsts, 0);
+  batches.forEach(collectIfHolding);
+}
+
+/** @perFrame */
+function collectIfHolding(batch: JoinedBatch, first: THREE.Object3D): void {
+  for (let index = 0; index < batch.members.length; index++) {
+    if (!searched.includes(batch.members[index]!)) continue;
+    holdingBatches.push(batch);
+    holdingFirsts.push(first);
+    return;
+  }
+}
+
+/** @perFrame */
+function holdsBatchDrawnThisFrame(): boolean {
+  for (let index = 0; index < holdingBatches.length; index++) {
+    if (usedOf(holdingBatches[index]!).frame === outerFrame) return true;
+  }
+  return false;
+}
+
+/** @perFrame */
+function dropHolding(): void {
+  for (let index = 0; index < holdingBatches.length; index++)
+    dropBatch(holdingFirsts[index]!, holdingBatches[index]!);
 }
 
 /** A dropped batch's first member draws its own records from it until the frame restores its geometry. */

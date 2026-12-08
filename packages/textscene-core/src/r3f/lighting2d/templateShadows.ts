@@ -62,6 +62,10 @@ export class TemplateShadows {
   /** Written only by `listShadowed`, each frame: entries kept so a frame builds none. */
   private readonly shadowed: MutableEntry[] = [];
   private readonly directional: MutableEntry[] = [];
+  /** Written only by `listShadowed`: the view it lists on, and how many entries of each kind it wrote. */
+  private listedView: TargetView | null = null;
+  private pointCount = 0;
+  private directionalCount = 0;
   /** Written only by `listOccluders`: each polygon's quads, disposed once no caster holds them. */
   private readonly held = new Map<Float32Array, HeldOccluder>();
   /** Counts the renders `listOccluders` runs, which stamp the casters they list. */
@@ -129,19 +133,20 @@ export class TemplateShadows {
     this.drawnKey = key;
   }
 
-  /** The shadowed lights of `lights` on `view`: the point lights, then the directional ones. */
+  /**
+   * The shadowed lights of `lights` on `view`: the point lights, then the directional ones.
+   * @perFrame
+   */
   private listShadowed(
     lights: ReadonlyMap<number, CanvasLightDeclaration>,
     view: TargetView
   ): readonly ShadowedEntry[] {
     const { shadowed, directional } = this;
-    let points = 0;
-    let directionals = 0;
-    lights.forEach((declaration, ordinal) => {
-      const light = declaration.rowSource?.shadowedLight(view);
-      if (light?.kind === 'point') writeEntry(shadowed, points++, ordinal, light);
-      else if (light) writeEntry(directional, directionals++, ordinal, light);
-    });
+    this.listedView = view;
+    this.pointCount = 0;
+    this.directionalCount = 0;
+    lights.forEach(this.listLight);
+    const { pointCount: points, directionalCount: directionals } = this;
     for (let index = 0; index < directionals; index++) {
       const { ordinal, light } = directional[index]!;
       writeEntry(shadowed, points + index, ordinal, light);
@@ -150,6 +155,13 @@ export class TemplateShadows {
     truncate(directional, directionals);
     return shadowed;
   }
+
+  /** Writes the entry of a light that casts a shadow on the view `listShadowed` lists. */
+  private readonly listLight = (declaration: CanvasLightDeclaration, ordinal: number): void => {
+    const light = declaration.rowSource?.shadowedLight(this.listedView!);
+    if (light?.kind === 'point') writeEntry(this.shadowed, this.pointCount++, ordinal, light);
+    else if (light) writeEntry(this.directional, this.directionalCount++, ordinal, light);
+  };
 
   /** Whether this frame draws shadows: a recording or `?without=shadows` measures it without them. */
   private drawsShadows(gl: THREE.WebGLRenderer): boolean {
@@ -344,7 +356,10 @@ function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']
 /** Scratch of `frameOccluder`: one corner of the local bounds, read before the next. */
 const localCorner: Vector2 = { x: 0, y: 0 };
 
-/** `caster`'s occluder in viewport pixels (`renderer_viewport.cpp:528-548`), written into the kept one. */
+/**
+ * `caster`'s occluder in viewport pixels (`renderer_viewport.cpp:528-548`), written into the kept one.
+ * @perFrame
+ */
 function frameOccluder(kept: HeldOccluder, caster: ShadowCaster, view: TargetView): FrameOccluder {
   const { occluder, local } = kept;
   caster.object.updateWorldMatrix(true, false);

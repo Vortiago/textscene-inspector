@@ -25,14 +25,22 @@ const parentInverse = new THREE.Matrix4();
 function skeletonFrame(mesh: THREE.SkinnedMesh): THREE.Object3D | null {
   const known = frameOfPlacedMesh.get(mesh);
   if (known !== undefined) return known;
-  const depth = (bone: THREE.Object3D): number => (bone.parent ? depth(bone.parent) + 1 : 0);
-  const nearest = mesh.skeleton.bones.reduce<THREE.Bone | undefined>(
-    (best, bone) => (!best || depth(bone) < depth(best) ? bone : best),
-    undefined
-  );
-  const frame = nearest?.parent ?? null;
+  const frame = nearestBone(mesh.skeleton.bones)?.parent ?? null;
   frameOfPlacedMesh.set(mesh, frame);
   return frame;
+}
+
+function depthOf(object: THREE.Object3D): number {
+  return object.parent ? depthOf(object.parent) + 1 : 0;
+}
+
+/** The first of the bones that is nearest the root, or undefined for none. */
+function nearestBone(bones: readonly THREE.Bone[]): THREE.Bone | undefined {
+  let nearest: THREE.Bone | undefined;
+  for (let i = 0; i < bones.length; i++) {
+    if (!nearest || depthOf(bones[i]!) < depthOf(nearest)) nearest = bones[i];
+  }
+  return nearest;
 }
 
 function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
@@ -53,6 +61,7 @@ function updateMatrixInSkeletonSpace(this: THREE.SkinnedMesh): void {
  * Bounds, and the pose a visibility range measures, ask for this one.
  *
  * @canonical The Godot world matrix of a node in an instanced GLB, which is not three's for a skinned mesh
+ * @perFrame
  */
 export function godotMatrixWorld(object: THREE.Object3D, target: THREE.Matrix4): THREE.Matrix4 {
   const frame = frameOfPlacedMesh.has(object) ? skeletonFrame(object as THREE.SkinnedMesh) : null;

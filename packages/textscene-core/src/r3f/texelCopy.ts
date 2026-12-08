@@ -36,7 +36,10 @@ const OPAQUE_TRANSFER: Record<'none' | 'decode' | 'encode', TexelTransfer> = {
   encode: 'encode-opaque',
 };
 
-/** The transfer a viewport's frame copy takes: `colour`, with alpha 1 unless `isTransparent`. */
+/**
+ * The transfer a viewport's frame copy takes: `colour`, with alpha 1 unless `isTransparent`.
+ * @perFrame
+ */
 export function viewportTransfer(
   colour: 'none' | 'decode' | 'encode',
   isTransparent: boolean
@@ -115,6 +118,7 @@ function copyPass(transfer: TexelTransfer, kind: CopyKind): THREE.ShaderMaterial
  * and converted by `transfer`. The pass holds no texture once the draw ends.
  *
  * @canonical Copy a texture's texels into a render target
+ * @perFrame
  */
 export function copyTexels(
   gl: THREE.WebGLRenderer,

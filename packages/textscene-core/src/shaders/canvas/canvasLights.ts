@@ -236,8 +236,11 @@ export const NO_ITEM_LIGHTS: ItemLightBits = Object.freeze({
   lights: Object.freeze([0, 0, 0, 0]) as unknown as readonly [number, number, number, number],
 });
 
+/** @perFrame */
 export function sameLightBits(a: ItemLightBits, b: ItemLightBits): boolean {
-  return a.flags === b.flags && a.lights.every((word, index) => word === b.lights[index]);
+  if (a.flags !== b.flags) return false;
+  for (let index = 0; index < a.lights.length; index++) if (a.lights[index] !== b.lights[index]) return false;
+  return true;
 }
 
 /** The shadow atlas a render's lit draws read: its texture, or null with no shadowed light, and its width. */
@@ -306,7 +309,10 @@ const LIGHT_BINDINGS: readonly Binding<CanvasLightsFrame>[] = [
   },
 ];
 
-/** Writes the `CanvasData` members `lights` gives into `writers`, the members of a `canvas_data` block. */
+/**
+ * Writes the `CanvasData` members `lights` gives into `writers`, the members of a `canvas_data` block.
+ * @perFrame
+ */
 export function writeCanvasLightData(
   writers: Parameters<typeof writeBindings>[1],
   lights: CanvasLightsFrame
@@ -317,7 +323,10 @@ export function writeCanvasLightData(
 /** The light frame of a draw, or null for one that reads no light. */
 export type LightsFrameOf = (frame: NodeFrame) => CanvasLightsFrame | null;
 
-/** Binds `draw`'s `light_array` to its layer's block before each draw: one upload for every lit draw. */
+/**
+ * Binds `draw`'s `light_array` to its layer's block before each draw: one upload for every lit draw.
+ * @notPerFrame it hooks a draw once, when the draw is first bound
+ */
 export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrameOf): void {
   const block = draw.uniformBlocks.get('light_array');
   if (!block) return;
@@ -340,7 +349,10 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   });
 }
 
-/** The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`. */
+/**
+ * The bits of an item that takes the positional lights `ordinals`, in Godot's loop order, in `frame`.
+ * @perFrame
+ */
 export function itemLightBitsIn(
   frame: CanvasLightsFrame,
   ordinals: readonly number[],
@@ -349,7 +361,8 @@ export function itemLightBitsIn(
   const lights: [number, number, number, number] = [0, 0, 0, 0];
   let shadowMask = 0;
   let count = 0;
-  for (const ordinal of ordinals) {
+  for (let at = 0; at < ordinals.length; at++) {
+    const ordinal = ordinals[at]!;
     const index = frame.indexOf.get(ordinal);
     if (index === undefined || index < frame.directionalCount) continue;
     lights[count >> 2] = (lights[count >> 2]! | (index << ((count & 3) * 8))) >>> 0;

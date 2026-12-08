@@ -28,7 +28,10 @@ export function holdUntilReleased(object: Disposable): () => void {
   };
 }
 
-/** Whether a hold on `object` is still open. */
+/**
+ * Whether a hold on `object` is still open.
+ * @perFrame
+ */
 export function isHeld(object: Disposable): boolean {
   return (holders.get(object) ?? 0) > 0;
 }

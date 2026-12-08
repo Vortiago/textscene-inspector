@@ -22,7 +22,10 @@ const SRGB_EXPONENT = f(1 / f(2.4));
 export const srgbToLinear = (c: number): number =>
   c < SRGB_KNEE ? f(c * LINEAR_SLOPE) : f(Math.pow(f((c + 0.055) * (1 / 1.055)), f(2.4)));
 
-/** `Color::srgb_to_linear` (`color.h:192`): the colour channels converted, alpha kept. */
+/**
+ * `Color::srgb_to_linear` (`color.h:192`): the colour channels converted, alpha kept.
+ * @perFrame
+ */
 export const srgbToLinearColor = ({ r, g, b, a }: Rgba): Rgba => ({
   r: srgbToLinear(r),
   g: srgbToLinear(g),
