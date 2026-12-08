@@ -194,12 +194,7 @@ ${body(params, white)}
 `;
 }
 
-/**
- * Smallest value safe to bake where GLSL divides by it: `smoothstep(e, e, x)` is
- * undefined at zero width, and SCREEN divides by the white point, which a scene can
- * author as zero. Not `GATHER_LEVEL_CUTOFF`, though equal: that is Godot's weight cutoff,
- * and merging them couples a parity value to a codegen guard.
- */
+/** A GLSL divisor guard, not `GLOW_GATHER_LEVEL_CUTOFF`: equal by chance, not by meaning. */
 const GLSL_EPSILON = 1e-4;
 
 /**

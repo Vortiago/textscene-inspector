@@ -13,12 +13,7 @@ import {
 import { headerIndent } from '../parser/utils.js';
 import { HEADER_READING, readTag } from '../godot/variant/tagReader.js';
 
-/**
- * Whether a declared format is one this linter declines: `1..LEGACY_FORMAT_CEILING`.
- * The engine's only comparison is `if (format_version > FORMAT_VERSION)`
- * (`resource_format_text.cpp:1141`), so `format=0` and `format=-1` load and lint under
- * the current grammar. `null` is the absent attribute, which defaults to current (:1147).
- */
+/** `format=0`, `-1` and absent load as current (`resource_format_text.cpp:1141,1147`). */
 export function isLegacyFormat(format: number | null): boolean {
   // No upper bound: 4.6.3 writes 3 and 4 from one saver. `FORMAT_VERSION = 4` is the
   // ceiling (`resource_format_text.h:46`), `FORMAT_VERSION_COMPAT = 3` the default

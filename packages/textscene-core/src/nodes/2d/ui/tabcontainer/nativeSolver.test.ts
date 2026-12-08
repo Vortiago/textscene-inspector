@@ -30,9 +30,6 @@ const TABLE_PANEL = defaultStyleBoxesOf(defaultThemeAt(1)).Panel!.panel!;
 const tabContainerLayout = controlSolverRegistry.containerLayout('TabContainer')!;
 const tabContainerMinimumSize = controlSolverRegistry.minimumSize('TabContainer')!;
 
-/** `TabContainer::POSITION_BOTTOM` (`tab_container.h:44`). */
-const TABS_POSITION_BOTTOM = 1;
-
 /** `tabbar_background` is `make_empty_stylebox(0, 0, 0, 0)` in the default theme (`default_theme.cpp:994`). */
 const NO_TABBAR_MARGIN = { left: 0, top: 0, right: 0, bottom: 0 };
 /** An asymmetric `theme_override_styles/tabbar_background`, so a left/right swap cannot hide. */
@@ -161,7 +158,15 @@ describe('tabBarRect', () => {
 
   it("BOTTOM position places the strip at the container's own bottom edge", () => {
     expect(
-      tabBarRect(RECT, 24, TABS_POSITION_BOTTOM, TabBarAlignmentMode.LEFT, 8, NO_TABBAR_MARGIN, false)
+      tabBarRect(
+        RECT,
+        24,
+        TabContainerTabPosition.BOTTOM,
+        TabBarAlignmentMode.LEFT,
+        8,
+        NO_TABBAR_MARGIN,
+        false
+      )
     ).toEqual({ x: 8, y: 76, w: 192, h: 24 });
   });
 });
@@ -174,7 +179,7 @@ describe('tabContentBand', () => {
   });
 
   it('BOTTOM position keeps the content band at the top, shortened by the strip', () => {
-    expect(tabContentBand(RECT, 24, TABS_POSITION_BOTTOM)).toEqual({ x: 0, y: 0, w: 200, h: 76 });
+    expect(tabContentBand(RECT, 24, TabContainerTabPosition.BOTTOM)).toEqual({ x: 0, y: 0, w: 200, h: 76 });
   });
 });
 
@@ -310,7 +315,7 @@ describe('tabHeaderBand', () => {
   });
 
   it('sits against the bottom edge for POSITION_BOTTOM (tab_container.cpp:258)', () => {
-    expect(tabHeaderBand(RECT, 36, TABS_POSITION_BOTTOM)).toEqual({ x: 0, y: 64, w: 200, h: 36 });
+    expect(tabHeaderBand(RECT, 36, TabContainerTabPosition.BOTTOM)).toEqual({ x: 0, y: 64, w: 200, h: 36 });
   });
 });
 
@@ -403,7 +408,7 @@ describe('tabBarRect with an authored tabbar_background margin', () => {
 
   it('offsets a BOTTOM-positioned bar by the header height, then back down by the top margin (tab_container.cpp:369-370)', () => {
     expect(
-      tabBarRect(RECT, 24, TABS_POSITION_BOTTOM, TabBarAlignmentMode.LEFT, 8, TABBAR_MARGIN, false)
+      tabBarRect(RECT, 24, TabContainerTabPosition.BOTTOM, TabBarAlignmentMode.LEFT, 8, TABBAR_MARGIN, false)
     ).toEqual({
       x: 18,
       y: 200 - 36 + 5,

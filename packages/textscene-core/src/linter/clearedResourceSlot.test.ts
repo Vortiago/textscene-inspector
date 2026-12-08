@@ -384,7 +384,7 @@ function keysBehind(source: string, identifier: string, hops = 0): string[] {
   return boundOver ? keysBehind(source, boundOver, hops + 1) : [];
 }
 
-/** Written only by withGodotImports, never cleared: a godot module is read once per run. */
+/** Written only by readGodotSource, never cleared: a godot module is read once per run. */
 const godotSourceByPath = new Map<string, string>();
 
 function readGodotSource(path: string): string {

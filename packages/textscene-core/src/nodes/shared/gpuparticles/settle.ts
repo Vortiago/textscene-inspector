@@ -55,7 +55,7 @@ export interface TrailLayout {
 }
 
 export interface SettledGpuParticles {
-  /** The live particles in index order, {@link PARTICLE_FLOATS} floats each, one row a trail section. */
+  /** The live particles in index order, one row a trail section. */
   buffer: Float32Array;
   /** Each row's velocity, three floats (`particles.glsl` `velocity`). */
   velocity: Float32Array;

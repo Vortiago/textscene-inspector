@@ -15,5 +15,5 @@ export const BMFONT_DEFAULT_FIXED_SIZE = 16;
 /** The encoding number of a descriptor with no OEM charset (`font.cpp:1497,1807`). */
 export const BMFONT_NO_OEM_ENCODING = 9;
 
-/** The importer extensions `FontFace` decodes (`resource_importer_dynamic_font.cpp:47-58`). */
+/** Godot's importer extensions that `FontFace` decodes, not `.ttc` `.otc` `.pfb` `.pfm` (`:47-58`). */
 export const DYNAMIC_FONT_IMPORTER_EXTENSIONS = ['.ttf', '.otf', '.woff', '.woff2'] as const;

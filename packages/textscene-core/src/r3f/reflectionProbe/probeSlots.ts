@@ -21,13 +21,7 @@ export const REFLECTION_PROBE_UNIFORMS = {
  */
 export const atlasSlot = installedSlot(REFLECTION_PROBE_UNIFORMS.atlas, THREE.DataArrayTexture);
 
-/**
- * The shown probes' count, the atlas's border size, its last layer, and the exposure of the render,
- * `NO_RENDER_EXPOSURE` for none. Arrays, not scalars: three
- * caches a scalar uniform by its value (r187 `WebGLUniforms.js:165-175`), and `cloneUniforms` keeps a
- * typed array by reference, so every material reads these buffers. After a dev server reloads this
- * module, it is the buffer the earlier evaluation installed.
- */
+/** Arrays, not scalars: three caches a scalar uniform by value (r187 `WebGLUniforms.js:165-175`). */
 export const shownProbes = installedOr(
   REFLECTION_PROBE_UNIFORMS.probes,
   Float32Array,

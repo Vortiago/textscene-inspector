@@ -187,7 +187,7 @@ function sliceOf(depth: number, far: number): number {
   return Math.min(Math.max(Math.floor((depth / far) * CLUSTER_Z_SLICES), 0), CLUSTER_Z_SLICES - 1);
 }
 
-/** Division, not `>> CLUSTER_SHIFT`: an edge near the camera plane projects past 32 bits. */
+/** Division, not `>> CLUSTER_SIZE_SHIFT`: an edge near the camera plane projects past 32 bits. */
 function tileOf(pixel: number, tiles: number): number {
   return Math.min(Math.max(Math.floor(pixel / CLUSTER_SIZE), 0), tiles - 1);
 }
