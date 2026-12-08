@@ -19,3 +19,9 @@ export function readRowsReversed(texture: TextureNode): void {
 export function readFlipFrom(texture: TextureNode, flip: Node): void {
   (texture as unknown as { _flipYUniform: Node })._flipYUniform = flip;
 }
+
+/** The flip `texture` reads its rows with, a constant or a uniform, or nothing where three's own decides. */
+export function rowsFlipOf(texture: TextureNode): (Node & { isConstNode?: boolean; value?: unknown }) | null {
+  const base = (texture as unknown as { getBase(): TextureNode }).getBase();
+  return (base as unknown as { _flipYUniform: Node | null })._flipYUniform;
+}
