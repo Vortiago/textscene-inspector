@@ -168,6 +168,29 @@ describe('computePasses', () => {
     expect(passes.map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'dest_octmap' }]);
   });
 
+  it("draws Godot's SSAO blur a fragment per texel, where it stores at an ivec2 of the invocation's texel", () => {
+    const passes = computePasses(
+      ownTemplateStage('effects/ssao_blur.glsl', 'compute', '#define MODE_SMART\n')
+    );
+    expect(passes.map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'dest_image' }]);
+  });
+
+  it("lowers Godot's SSAO depth downsample, whose stores and barriers sit in the functions main calls", () => {
+    const targets = (defines: string) =>
+      computePasses(ownTemplateStage('effects/ss_effects_downsample.glsl', 'compute', defines)).map(
+        (pass) => pass.target.kind
+      );
+    expect(targets('')).not.toContain('scatter');
+    expect(targets('#define GENERATE_MIPS\n')).toContain('tile');
+  });
+
+  it("tiles the two-dimensional caches of Godot's SSR filter, then draws its image a fragment per texel", () => {
+    const passes = computePasses(
+      ownTemplateStage('effects/screen_space_reflection_filter.glsl', 'compute', '')
+    );
+    expect(passes.at(-1)!.target).toEqual({ kind: 'image', name: 'dest' });
+  });
+
   it("draws Godot's best-fit normal table a fragment per texel, with no atlas to place", () => {
     const passes = computePasses(ownTemplateStage('forward_clustered/best_fit_normal.glsl', 'compute', ''));
     expect(passes.map((pass) => pass.target)).toEqual([{ kind: 'image', name: 'current_image' }]);

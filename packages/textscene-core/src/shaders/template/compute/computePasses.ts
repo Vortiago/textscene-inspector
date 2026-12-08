@@ -29,6 +29,8 @@ import {
   scalar,
 } from './computeCalls.js';
 import { directStoreOf, movedByOffset } from './directStores.js';
+import { withFlatSharedArrays } from './flatSharedArrays.js';
+import { withGroupCallsInlined } from './groupCalls.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
 import { writerLayerOffset, writerTableGlobals } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
@@ -56,12 +58,19 @@ import {
 
 /** A fragment per image texel or shared array entry, or a point per invocation's `ordinal`th store. */
 export type ComputeTarget =
-  | { readonly kind: 'image'; readonly name: string }
+  | ImageTarget
   | { readonly kind: 'shared'; readonly array: SharedArray }
   | ScatterTarget
   | ElementTarget
   | TexelTarget
   | TileTarget;
+
+/** A fragment per texel of an image, of its array layer `layer` where it has one. */
+export interface ImageTarget {
+  readonly kind: 'image';
+  readonly name: string;
+  readonly layer?: number;
+}
 
 /** A point per invocation, or per group where only the invocation `local` of a group can store. */
 export interface ScatterTarget {
@@ -87,7 +96,7 @@ export interface ComputePass {
 export function computePasses(template: TemplateStageNode): ComputePass[] {
   if (template.stage !== 'compute')
     throw new Error(`expected a compute stage, got a ${template.stage} stage`);
-  const stage = withImageLoadsSampled(template);
+  const stage = withImageLoadsSampled(withFlatSharedArrays(withGroupCallsInlined(template)));
   const source = withConstantTextureIndices(stage, withLevelZeroReads(mainOf(stage)));
   const groupSize = groupSizeOf(stage);
   const buffer = writtenBuffer(stage);
@@ -98,7 +107,7 @@ export function computePasses(template: TemplateStageNode): ComputePass[] {
   if (hasTexelImages(source)) return [{ ...texelPass(stage, source), groupSize }];
   const main = lowerFunction(withBarrierLoopsUnrolled(source));
   const arrays = sharedArraysOf(stage);
-  if (needsGroupTiles(main, arrays)) return groupTilePasses(stage, main, arrays, groupSize, source);
+  if (needsGroupTiles(main, arrays)) return groupTilePasses(stage, main, arrays, groupSize);
   const fills = arrays.map((array): ComputePass => ({
     target: { kind: 'shared', array },
     stage: withMain(stage, fillMain(main, array, arrays, groupSize)),
@@ -122,26 +131,32 @@ function storingPasses(
   const stores = [...everyStatement(main.body)].filter(isStore);
   if (stores.length === 0) throw new Error('expected an imageStore in the compute stage, found none');
   const images = [...new Set(stores.map(imageOf))];
-  const offsets = directOffsets(stores, main);
-  return offsets
-    ? directPasses(stage, main, offsets, groupSize)
+  const direct = directImages(stores, main);
+  return direct
+    ? directPasses(stage, main, direct, groupSize)
     : scatterPasses(stage, main, images, groupSize, storeCount);
 }
 
-/** Each image's offset from the invocation's texel, when every store into it moves by the same one. */
-function directOffsets(
-  stores: readonly CallNode[],
-  main: FunctionNode
-): Map<string, Expression | undefined> | undefined {
-  const offsets = new Map<string, Expression | undefined>();
+/** A direct pass's image and layer, with the offset of every store into them from the invocation's texel. */
+interface DirectImage {
+  readonly target: ImageTarget;
+  readonly offset?: Expression;
+}
+
+/** Each image layer's direct pass, when every store into it moves by the same offset. */
+function directImages(stores: readonly CallNode[], main: FunctionNode): DirectImage[] | undefined {
+  const images = new Map<string, DirectImage>();
   for (const store of stores) {
     const direct = directStoreOf(store.operands[1]!, main);
     if (!direct) return undefined;
-    const image = imageOf(store);
-    if (offsets.has(image) && !isSameOffset(offsets.get(image), direct.offset)) return undefined;
-    offsets.set(image, direct.offset);
+    const name = imageOf(store);
+    const key = `${name}@${direct.layer ?? ''}`;
+    const held = images.get(key);
+    if (held && !isSameOffset(held.offset, direct.offset)) return undefined;
+    const layer = direct.layer === undefined ? {} : { layer: direct.layer };
+    images.set(key, { target: { kind: 'image', name, ...layer }, offset: direct.offset });
   }
-  return offsets;
+  return [...images.values()];
 }
 
 const isSameOffset = (held: Expression | undefined, offset: Expression | undefined) =>
@@ -152,8 +167,7 @@ function groupTilePasses(
   stage: TemplateStageNode,
   main: FunctionNode,
   arrays: readonly SharedArray[],
-  groupSize: readonly [number, number, number],
-  source: FunctionNode
+  groupSize: readonly [number, number, number]
 ): ComputePass[] {
   const { fills, storing, writerMajor } = groupTileMains(main, arrays, groupSize);
   const globals = [
@@ -166,30 +180,37 @@ function groupTilePasses(
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
     const drawn = target.fill
-      ? storingMovedBy(fill, image, writerLayerOffset(groupSize, fill.position), groupSize)
+      ? storingMovedBy(fill, { name: image }, writerLayerOffset(groupSize, fill.position), groupSize)
       : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
-  return [...fillPasses, ...storingPasses(tiledStage, storing, groupSize, mostStores(source.body))];
+  // A phase's stores read the tiles of the phases before it, so they draw before its own fills.
+  const phases = Math.max(...storing.map(({ phase }) => phase)) + 1;
+  return Array.from({ length: phases }, (_, phase) => [
+    ...storing
+      .filter((stores) => stores.phase === phase)
+      .flatMap(({ main: stores }) => storingPasses(tiledStage, stores, groupSize, mostStores(stores.body))),
+    ...fillPasses.filter(({ target }) => target.kind === 'tile' && target.phase === phase),
+  ]).flat();
 }
 
-/** A pass for each image, each fragment the invocation that stores at its texel. */
+/** A pass for each image layer, each fragment the invocation that stores at its texel. */
 function directPasses(
   stage: TemplateStageNode,
   main: FunctionNode,
-  offsets: ReadonlyMap<string, Expression | undefined>,
+  images: readonly DirectImage[],
   groupSize: readonly [number, number, number]
 ): ComputePass[] {
-  return [...offsets].map(([name, offset]) => ({
-    target: { kind: 'image', name },
-    stage: withMain(stage, storingMovedBy(main, name, offset, groupSize)),
+  return images.map(({ target, offset }) => ({
+    target,
+    stage: withMain(stage, storingMovedBy(main, target, offset, groupSize)),
     groupSize,
   }));
 }
 
 function storingMovedBy(
   main: FunctionNode,
-  image: string,
+  image: Omit<ImageTarget, 'kind'>,
   offset: Expression | undefined,
   groupSize: readonly [number, number, number]
 ): FunctionNode {
@@ -270,11 +291,12 @@ function groupSizeOf(stage: TemplateStageNode): [number, number, number] {
   return [size('local_size_x'), size('local_size_y'), size('local_size_z')];
 }
 
-/** `main` with a store into `image` kept in `compute_color`, others gone, and a discard where none ran. */
-function storingInto(main: FunctionNode, image: string): FunctionNode {
+/** `main` with a store into `image`'s layer kept in `compute_color`, others gone, and a discard where none ran. */
+function storingInto(main: FunctionNode, { name, layer }: Omit<ImageTarget, 'kind'>): FunctionNode {
   return storingWhere(main, (statement, keep) => {
     if (!isStore(statement)) return statement;
-    return imageOf(statement) === image ? keep(statement.operands[2]!) : [];
+    const isLayer = layer === undefined || directStoreOf(statement.operands[1]!, main)?.layer === layer;
+    return imageOf(statement) === name && isLayer ? keep(statement.operands[2]!) : [];
   });
 }
 
