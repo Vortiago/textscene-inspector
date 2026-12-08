@@ -157,10 +157,7 @@ const MATH_EXTENT_SPREAD = {
     'Use maxOf or minOf (@textscene/utils/extent), or an index loop: spread arguments throw RangeError past about 10^5 elements. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the length>`.',
 };
 
-/**
- * An unanchored regex that ends in a quantified run and `$` backtracks quadratically on a long input.
- * A `^` anchor tries one start. A trailing `.*$` always reaches the end of a line.
- */
+/** An unanchored regex ending in a quantified run and `$` backtracks quadratically: `^` or `.*$` do not. */
 const TRAILING_RUN_REGEX = {
   selector: 'Literal[regex.pattern=/[+*]\\$$/]:not([regex.pattern=/^\\^/]):not([regex.pattern=/\\.\\*\\$$/])',
   message:
@@ -174,7 +171,7 @@ const IN_UPPER_CASE_TABLE = {
     'Use Object.hasOwn(TABLE, key): `in` also matches the prototype keys of an object. Or add `// eslint-disable-next-line no-restricted-syntax -- <why the key is never user text>`.',
 };
 
-/** The guards every source block repeats, because one block's `no-restricted-syntax` options replace another's. */
+/** Every source block repeats these: one block's `no-restricted-syntax` options replace another's. */
 const SOURCE_GUARDS = [MATH_EXTENT_SPREAD, TRAILING_RUN_REGEX, IN_UPPER_CASE_TABLE];
 
 /**
@@ -480,8 +477,7 @@ export default [
       'packages/textscene-core/src/linter/ruleArms.ts',
     ],
     rules: {
-      // Repeats REGISTER_ALL_SPREAD, MODULE_WEAKMAP and SOURCE_GUARDS: for these files, this block's options
-      // replace the block above's.
+      // Repeats the guards above: for these files, this block's options replace the block above's.
       'no-restricted-syntax': [
         'error',
         REGISTER_ALL_SPREAD,
