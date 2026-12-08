@@ -66,8 +66,7 @@ export function needsGroupTiles(main: FunctionNode, arrays: readonly SharedArray
   );
   if (barriers.length > 1) return true;
   // With one barrier, every write is before it, and a store's image is no place a local takes a value from.
-  const { body: withoutStores } = rewriteFunction(main, (statement) => (isStore(statement) ? [] : statement));
-  const body = beforeBarrier(withoutStores);
+  const body = beforeBarrier(withoutStores(main).body);
   return [...writesIn(body.statements, arrays)].some(({ write, context }) =>
     dependsOnGroup(body, write, context)
   );
@@ -131,12 +130,13 @@ export function groupTileMains(
       const entries = written.entries.filter((entry) => entry.array === array);
       if (entries.length === 0) continue;
       const shared = [...written.locals, ...before, ...written.statements];
+      const filled = withoutStores({ ...main, body: block(shared, main.position) }).body.statements;
       const target = { kind: 'tile', array, phase } as const;
       const tiles = layout.writers.get(array.name);
       if (tiles) {
         const image = variable(tileImageName(array.name), 'image2D', main.position);
         const values = entries.map(({ value }) => value);
-        const body = block(writerStores(image, shared, values), main.position);
+        const body = block(writerStores(image, filled, values), main.position);
         const table = !tiles.places && { writers: tiles.writers };
         const fill = { fill: 'writer', layers: tiles.layers, ...table } as const;
         fills.push({ target: { ...target, ordinal: 0, ...fill }, main: { ...main, body } });
@@ -146,13 +146,13 @@ export function groupTileMains(
       const writers = entryWritersOf([...before, ...statements], array, keys, groupSize);
       if (writers) {
         const previous = entryAt(array, tileTexel(array, variable(ENTRY_INDEX, 'int', main.position)));
-        const fill = entryFillMain(main, shared, { array, entries, previous }, tileSize(array), groupSize);
+        const fill = entryFillMain(main, filled, { array, entries, previous }, tileSize(array), groupSize);
         const entryFill = { fill: 'entry', layers: entries.length, writers } as const;
         fills.push({ target: { ...target, ordinal: 0, ...entryFill }, main: fill });
         continue;
       }
       entries.forEach((_, ordinal) => {
-        const body = block([...shared, ...storesOf(entries, ordinal)], main.position);
+        const body = block([...filled, ...storesOf(entries, ordinal)], main.position);
         fills.push({ target: { ...target, ordinal }, main: { ...main, body } });
       });
     }
@@ -166,6 +166,10 @@ export function groupTileMains(
   const tabled = [...layout.writers].flatMap(([name, tiles]) => (tiles.places ? [] : [name]));
   return { fills, storing: { ...main, body: storing }, writerTables: tabled };
 }
+
+/** `main` without its image stores: a fill draws a tile, and each image's own pass draws its stores. */
+const withoutStores = (main: FunctionNode) =>
+  rewriteFunction(main, (statement) => (isStore(statement) ? [] : statement));
 
 /** The arrays of a stage, those laid out writer-major, and its group size. */
 interface TileLayout {
