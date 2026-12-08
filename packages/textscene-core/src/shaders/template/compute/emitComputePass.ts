@@ -5,6 +5,7 @@ import {
   outputStruct,
   float,
   expression,
+  positionGeometry,
   uint,
   uniform,
   uvec3,
@@ -318,6 +319,12 @@ export function passMesh(colour: Node): THREE.Mesh<THREE.BufferGeometry, THREE.M
 }
 
 const FULL_SCREEN_TRIANGLE = new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]);
+
+/** Places the corners of `mesh` from its geometry, for a caller that swaps in a geometry of tiles. */
+export function placeByGeometry(mesh: THREE.Mesh): void {
+  const material = mesh.material as unknown as BoundNodeMaterial;
+  material.vertexNode = vec4(positionGeometry.xy, 0, 1) as unknown as Node;
+}
 
 /** `FULL_SCREEN_TRIANGLE`'s corner from `gl_VertexID`: a program that reads no attribute replays. */
 function triangleCorner() {

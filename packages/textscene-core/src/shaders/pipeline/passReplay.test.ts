@@ -8,10 +8,12 @@ interface Drawn {
   readonly attributes?: readonly string[];
   /** The pass's uniform setter. */
   readonly setValue?: (calls: string[], units: TextureUnits) => void;
+  /** What a node update of the pass does beside its log. */
+  readonly onNodes?: () => void;
 }
 
 /** A renderer that drew `mesh` once through a program of no attributes, logging each later call. */
-function drawnOnce(mesh: THREE.Mesh, { attributes = [], setValue }: Drawn = {}) {
+function drawnOnce(mesh: THREE.Mesh, { attributes = [], setValue, onNodes }: Drawn = {}) {
   const calls: string[] = [];
   const glProgram = {} as WebGLProgram;
   const material = mesh.material as THREE.Material;
@@ -51,7 +53,10 @@ function drawnOnce(mesh: THREE.Mesh, { attributes = [], setValue }: Drawn = {}) 
   registerNodesHandler(renderer, {
     programCache: new WeakMap([[material, new Map([[program, { updateNodes: new Set() }]])]]),
     nodeFrame: { material: null, object: null },
-    updateNodes: () => calls.push('nodes'),
+    updateNodes: () => {
+      calls.push('nodes');
+      onNodes?.();
+    },
   } as never);
   return { renderer, calls, drawn };
 }
@@ -86,6 +91,20 @@ describe('replayPass', () => {
     const { renderer, calls } = drawnOnce(mesh);
     (mesh.material as THREE.Material).needsUpdate = true;
     expect([replayPass(renderer, mesh), calls]).toEqual([false, []]);
+  });
+
+  it('draws nothing for a hidden material, as three draws none', () => {
+    const mesh = passMesh();
+    const { renderer, calls } = drawnOnce(mesh);
+    (mesh.material as THREE.Material).visible = false;
+    expect([replayPass(renderer, mesh), calls]).toEqual([false, []]);
+  });
+
+  it('leaves a material that its node update changed to three', () => {
+    const mesh = passMesh();
+    const onNodes = () => ((mesh.material as THREE.Material).needsUpdate = true);
+    const { renderer, calls } = drawnOnce(mesh, { onNodes });
+    expect([replayPass(renderer, mesh), calls]).toEqual([false, ['nodes']]);
   });
 
   it('leaves a program that reads an attribute to three', () => {

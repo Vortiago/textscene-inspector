@@ -56,10 +56,11 @@ export const replayHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
 
 const NO_GROUPS: readonly UniformGroup[] = [];
 
-/** Answers false, and draws nothing, for a pass three must draw: unbuilt, changed or with an attribute. */
+/** Answers false, drawing nothing, for a pass three must draw: hidden, unbuilt, changed or with inputs. */
 export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boolean {
   const material = mesh.material as THREE.Material & { uniformsGroups?: readonly UniformGroup[] };
-  if (!renderer.properties.has(material)) return false;
+  // three draws no hidden mesh or material (r187 `WebGLRenderer.js:1969`), so a replay draws none either.
+  if (!mesh.visible || !material.visible || !renderer.properties.has(material)) return false;
   const drawn = renderer.properties.get(material) as DrawnMaterial;
   const program = drawn.currentProgram;
   const handler = nodesHandlerOf(renderer) as ReplayHandler | undefined;
@@ -72,8 +73,11 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   handler!.nodeFrame.material = material;
   handler!.nodeFrame.object = mesh;
   handler!.updateNodes(nodes);
+  // A node update may respecialise the material, and three then builds its program again.
+  if (drawn.__version !== material.version) return false;
   const hooks = replayHooksOf(renderer);
   const { brackets } = hooks;
+  hooks.hasReplayed = true;
   brackets?.beginDraw(mesh, material);
   try {
     // A pass has no winding to flip and no clipping planes (r187 `WebGLRenderer.js:1208`).
@@ -87,7 +91,6 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   } finally {
     brackets?.end();
   }
-  hooks.hasReplayed = true;
   renderer.info.render.calls += 1;
   renderer.info.render.triangles += 1;
   return true;
