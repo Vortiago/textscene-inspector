@@ -1,3 +1,5 @@
+import { truncate } from '@textscene/utils/truncate';
+
 /** Replaces each run of joining `items` with what `merge` makes of `start` to `end`. Null keeps the run. */
 export function mergeRuns<T>(
   items: T[],
@@ -13,5 +15,5 @@ export function mergeRuns<T>(
     else for (let at = start; at < index; at++) items[kept++] = items[at]!;
     start = index;
   }
-  items.length = kept;
+  truncate(items, kept);
 }

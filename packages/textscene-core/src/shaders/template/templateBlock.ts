@@ -161,7 +161,10 @@ function lanesOf(value: unknown, columns: number, rows: number): ArrayLike<numbe
     (value as { toArray(array: Float64Array, offset: number): unknown }).toArray(LANES, 0);
   else {
     const { x, y, z, w } = value as Partial<Record<'x' | 'y' | 'z' | 'w', number>>;
-    LANES.set([x ?? 0, y ?? 0, z ?? 0, w ?? 0]);
+    LANES[0] = x ?? 0;
+    LANES[1] = y ?? 0;
+    LANES[2] = z ?? 0;
+    LANES[3] = w ?? 0;
   }
   return LANES;
 }

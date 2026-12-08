@@ -25,6 +25,7 @@ import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } fr
 import { drawsWithout, withFrameStep } from '../frameProfile/frameProfile.js';
 import { warnWithoutFloatColour } from './floatColourWarning.js';
 import { sameElements } from '../../utils/sameElements.js';
+import { truncate } from '@textscene/utils/truncate';
 
 /** What a caster keeps between renders: its quads, built once from its edges. */
 interface HeldOccluder {
@@ -145,8 +146,8 @@ export class TemplateShadows {
       const { ordinal, light } = directional[index]!;
       writeEntry(shadowed, points + index, ordinal, light);
     }
-    shadowed.length = points + directionals;
-    directional.length = directionals;
+    truncate(shadowed, points + directionals);
+    truncate(directional, directionals);
     return shadowed;
   }
 
@@ -183,7 +184,7 @@ export class TemplateShadows {
       kept.listedAt = render;
       if (isVisible) occluders[listed++] = frameOccluder(kept, caster, view);
     }
-    occluders.length = listed;
+    truncate(occluders, listed);
     held.forEach((kept, edges) => {
       if (kept.listedAt === render) return;
       kept.occluder.geometry.dispose();
@@ -287,9 +288,9 @@ class NumberCursor {
     this.put(ty);
   }
 
-  /** Drops what a longer fill left: a length of 0 would drop the storage the next fill builds again. */
+  /** Drops what a longer fill left. */
   end(): void {
-    this.numbers.length = this.at;
+    truncate(this.numbers, this.at);
   }
 }
 
@@ -328,7 +329,7 @@ function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasI
     key.geometries[index] = occluder.geometry;
   }
   cursor.end();
-  key.geometries.length = occluders.length;
+  truncate(key.geometries, occluders.length);
   return key;
 }
 

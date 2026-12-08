@@ -33,6 +33,15 @@ export function rect2Intersection(a: Rect2, b: Rect2): Rect2 {
   return { x, y, w: Math.min(a.x + a.w, b.x + b.w) - x, h: Math.min(a.y + a.h, b.y + b.h) - y };
 }
 
+/** Writes each value that differs into `out`, and each zero so a -0 lands: storing a fraction boxes it. */
+export function rect2SetInto(out: Rect2, x: number, y: number, w: number, h: number): Rect2 {
+  if (out.x !== x || x === 0) out.x = x;
+  if (out.y !== y || y === 0) out.y = y;
+  if (out.w !== w || w === 0) out.w = w;
+  if (out.h !== h || h === 0) out.h = h;
+  return out;
+}
+
 /** `Rect2::merge` (`rect2.h:165-180`): the smallest rect that holds both. */
 export function rect2Merge(a: Rect2, b: Rect2): Rect2 {
   return rect2MergeInto({ x: 0, y: 0, w: 0, h: 0 }, a, b);

@@ -15,7 +15,13 @@ import {
   type ItemPlacement,
 } from './itemLightList.js';
 import type { PassMesh } from './lightAccumulationPass.js';
-import { rect2Intersects, rect2MergeInto, type Rect2 } from '../../godot/math/rect2.js';
+import {
+  rect2Intersects,
+  rect2MergeInto,
+  rect2SetInto,
+  ZERO_RECT,
+  type Rect2,
+} from '../../godot/math/rect2.js';
 import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../../utils/sameElements.js';
 
@@ -108,11 +114,7 @@ const isLightShown = (quad: THREE.Object3D) => quad.parent === null || visibleIn
 
 /** `box` as a `Rect2`, written into `rect`. An empty box gives an inverted rect, which meets none. */
 function boxRectInto(rect: Rect2, { min, max }: THREE.Box3): Rect2 {
-  rect.x = min.x;
-  rect.y = min.y;
-  rect.w = max.x - min.x;
-  rect.h = max.y - min.y;
-  return rect;
+  return rect2SetInto(rect, min.x, min.y, max.x - min.x, max.y - min.y);
 }
 
 /** `userData` on the object of a lit item, whose geometry the item above it does not count. */
@@ -128,12 +130,18 @@ function worldRectInto(rect: Rect2, object: THREE.Object3D | null): Rect2 {
   return boxRectInto(rect, box);
 }
 
+/** Counts changes to any pass's listed lights, so a kept budget can tell a new listing from its own. */
+let listings = 0;
+
 /** A pass's light boxes and rects, rewritten by `lightRects` each frame, kept so a frame builds none. */
 interface LightRects {
   readonly boxes: Map<number, THREE.Box3>;
   readonly rects: Map<number, Rect2>;
-  /** The ordinals whose box this frame has measured, cleared at the frame's start. */
-  readonly measured: Set<number>;
+  /** The frame each light's box was last measured in, against `frame`. */
+  readonly measuredIn: Map<number, number>;
+  frame: number;
+  /** Moves when a light joins or leaves `rects`: the layer budgets read only which lights it lists. */
+  listing: number;
   /** The rect a light off the viewport is measured into, so a light off it builds none each frame. */
   spare: Rect2;
 }
@@ -141,7 +149,9 @@ interface LightRects {
 const lightRectsOf = perObject((_passMeshes: ReadonlySet<PassMesh>): LightRects => ({
   boxes: new Map(),
   rects: new Map(),
-  measured: new Set(),
+  measuredIn: new Map(),
+  frame: 0,
+  listing: ++listings,
   spare: { x: 0, y: 0, w: 0, h: 0 },
 }));
 
@@ -152,34 +162,35 @@ const quadBox = new THREE.Box3();
  * Each listed light's rect, `Light2D`'s `rect_cache`: where its quads land. A light whose rect
  * misses `viewport` is off Godot's list (`renderer_viewport.cpp:390,470`), so it has none here.
  */
-function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): ReadonlyMap<number, Rect2> {
+function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): LightRects {
   const kept = lightRectsOf(passMeshes);
-  const { boxes, rects, measured } = kept;
-  measured.clear();
+  const { boxes, rects, measuredIn } = kept;
+  const frame = ++kept.frame;
   passMeshes.forEach(({ mesh, ordinal, role }) => {
     if (!REACH_ROLES.has(role) || !isLightShown(mesh)) return;
     let box = boxes.get(ordinal);
     if (!box) boxes.set(ordinal, (box = new THREE.Box3()));
-    if (measured.has(ordinal)) box.union(computeWorldBoundingBox(mesh, quadBox));
+    if (measuredIn.get(ordinal) === frame) box.union(computeWorldBoundingBox(mesh, quadBox));
     else computeWorldBoundingBox(mesh, box);
-    measured.add(ordinal);
+    measuredIn.set(ordinal, frame);
   });
-  boxes.forEach((_box, ordinal) => {
-    if (!measured.has(ordinal)) boxes.delete(ordinal);
-  });
-  rects.forEach((_rect, ordinal) => {
-    if (!measured.has(ordinal)) rects.delete(ordinal);
-  });
-  measured.forEach((ordinal) => {
+  boxes.forEach((box, ordinal) => {
+    const isMeasured = measuredIn.get(ordinal) === frame;
+    if (!isMeasured) {
+      boxes.delete(ordinal);
+      measuredIn.delete(ordinal);
+    }
     const listed = rects.get(ordinal);
-    const rect = boxRectInto(listed ?? kept.spare, boxes.get(ordinal)!);
-    if (!rect2Intersects(rect, viewport)) rects.delete(ordinal);
-    else if (!listed) {
+    const rect = isMeasured ? boxRectInto(listed ?? kept.spare, box) : null;
+    const isInView = rect !== null && rect2Intersects(rect, viewport);
+    if (isInView === (listed !== undefined)) return;
+    if (isInView) {
       rects.set(ordinal, rect);
       kept.spare = { x: 0, y: 0, w: 0, h: 0 };
-    }
+    } else rects.delete(ordinal);
+    kept.listing = ++listings;
   });
-  return rects;
+  return kept;
 }
 
 /** What one canvas layer lists of the render's budget. */
@@ -223,32 +234,50 @@ interface CappedList {
   list: readonly number[] | null;
   /** The positional lights the template takes: at most 15, each meeting the item's rect (`:2369`). */
   godotLights: readonly number[];
-  readonly itemRect: Rect2;
+  itemRect: Rect2;
 }
+
+/** An entry clears when its `lights` state is collected. */
+const frameBudgetOf = perObject(
+  (lights: ReadonlyMap<number, CanvasLightDeclaration>) => new FrameBudget(lights, crowdingOf(lights))
+);
+
+/** Written only by `listOf`: each item's world rect, kept so a still item writes no number. */
+const itemRectOf = perObject((_item: CappedItem): Rect2 => ({ x: 0, y: 0, w: 0, h: 0 }));
 
 /** Written only by `capItemLights`: the template list each item was last handed. */
 const handedGodotLights = perObject((_item: CappedItem) => ({ lights: null as readonly number[] | null }));
 
-/**
- * What one frame works out once and shares between its items: the rect of each light, the budget
- * of each canvas layer, and the lists the items of one placement take alike.
- */
+/** A frame's layer budgets and shared lists, kept while the listed lights and the render's budget stay. */
 class FrameBudget {
   private readonly budgets = new Map<number, LayerBudget>();
   private readonly withinBudgets = new Map<readonly number[], readonly number[]>();
   private readonly wholeLists = new Map<readonly number[], readonly number[]>();
+  private rects: ReadonlyMap<number, Rect2> = new Map();
+  private listing = 0;
+  private perRender = 0;
 
   constructor(
     private readonly lights: ReadonlyMap<number, CanvasLightDeclaration>,
-    private readonly crowding: Crowding,
-    private readonly rects: ReadonlyMap<number, Rect2>,
-    private readonly perRender: number
+    private readonly crowding: Crowding
   ) {}
+
+  /** Starts a frame over `lights`' rects and the render's budget. */
+  begin({ rects, listing }: LightRects, perRender: number): this {
+    this.rects = rects;
+    if (listing === this.listing && perRender === this.perRender) return this;
+    this.listing = listing;
+    this.perRender = perRender;
+    this.budgets.clear();
+    this.withinBudgets.clear();
+    this.wholeLists.clear();
+    return this;
+  }
 
   /** Rewritten by each `listOf`: the lights that meet the item, and its lists. */
   private readonly meeting: number[] = [];
   private readonly crowded = { positional: [] as number[], godot: [] as number[] };
-  private readonly capped: CappedList = { list: null, godotLights: [], itemRect: { x: 0, y: 0, w: 0, h: 0 } };
+  private readonly capped: CappedList = { list: null, godotLights: [], itemRect: ZERO_RECT };
 
   /** `item`'s lists of `candidates`, `handed` again where equal. The next call rewrites the answer. */
   listOf(item: CappedItem, candidates: readonly number[], handed: readonly number[] | null): CappedList {
@@ -256,7 +285,7 @@ class FrameBudget {
     const taken = this.withinBudget(candidates, overBudget);
     const dropsLight = taken !== candidates || dropsDirectional;
     const { capped } = this;
-    worldRectInto(capped.itemRect, item.geometry.current);
+    capped.itemRect = worldRectInto(itemRectOf(item), item.geometry.current);
     const meeting = meetingLightsInto(this.meeting, taken, capped.itemRect, this.rects);
     const crowded =
       meeting.length > MAX_POSITIONAL_LIGHTS_PER_ITEM
@@ -341,24 +370,26 @@ export function capItemLights({
 }: ItemLightCap): void {
   const crowding = crowdingOf(lights);
   const canExceedBudget = lights.size > perRender;
+  const recorded = recordedWindowsOf(windows);
+  recorded.frame += 1;
   let frame: FrameBudget | null = null;
-  windows.clear();
   // `forEach`, not `for...of`: a Map's iterator builds an entry array for each item each frame.
   items.forEach((handed, item) => {
     let list: readonly number[] | null = null;
     let godotLights: readonly number[] | null = null;
     const candidates = placementCandidates(lights, crowding, item.placement);
     if (item.geometry.current && (item.readsGodotLights() || canDrop(canExceedBudget, candidates))) {
-      frame ??= new FrameBudget(lights, crowding, lightRects(passMeshes, viewport), perRender);
+      frame ??= frameBudgetOf(lights).begin(lightRects(passMeshes, viewport), perRender);
       const capped = frame.listOf(item, candidates, handed);
       ({ list, godotLights } = capped);
-      if (list) recordWindow(windows, placementId(item.placement, list), capped.itemRect);
+      if (list) recordWindow(windows, recorded, cappedPlacementId(item.placement, list), capped.itemRect);
     }
     handGodotLights(item, godotLights);
     if (sameLights(list, handed)) return;
     items.set(item, list);
     item.take(list);
   });
+  dropUnrecorded(windows, recorded);
 }
 
 function handGodotLights(item: CappedItem, godotLights: readonly number[] | null): void {
@@ -368,8 +399,44 @@ function handGodotLights(item: CappedItem, godotLights: readonly number[] | null
   item.takeGodotLights(handed.lights);
 }
 
-function recordWindow(windows: Map<string, Rect2>, id: string, itemRect: Rect2): void {
+/** The frame each window was last recorded in, against `frame`, so a still frame keeps its rects. */
+interface RecordedWindows {
+  frame: number;
+  readonly recordedIn: Map<string, number>;
+}
+
+const recordedWindowsOf = perObject((_windows: Map<string, Rect2>): RecordedWindows => ({
+  frame: 0,
+  recordedIn: new Map(),
+}));
+
+function recordWindow(
+  windows: Map<string, Rect2>,
+  recorded: RecordedWindows,
+  id: string,
+  itemRect: Rect2
+): void {
   const window = windows.get(id);
-  if (window) rect2MergeInto(window, window, itemRect);
-  else windows.set(id, { ...itemRect });
+  if (!window) windows.set(id, { ...itemRect });
+  else if (recorded.recordedIn.get(id) === recorded.frame) rect2MergeInto(window, window, itemRect);
+  else rect2SetInto(window, itemRect.x, itemRect.y, itemRect.w, itemRect.h);
+  recorded.recordedIn.set(id, recorded.frame);
+}
+
+function dropUnrecorded(windows: Map<string, Rect2>, recorded: RecordedWindows): void {
+  windows.forEach((_window, id) => {
+    if (recorded.recordedIn.get(id) === recorded.frame) return;
+    windows.delete(id);
+    recorded.recordedIn.delete(id);
+  });
+}
+
+/** `placementId` of a capped item, once for each list and placement: both stay while the frame is still. */
+const cappedIdsOf = perObject((_list: readonly number[]) => new WeakMap<ItemPlacement, string>());
+
+function cappedPlacementId(placement: ItemPlacement, list: readonly number[]): string {
+  const ids = cappedIdsOf(list);
+  let id = ids.get(placement);
+  if (id === undefined) ids.set(placement, (id = placementId(placement, list)));
+  return id;
 }
