@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { composeInjections, injectProgram, type ProgramInjection } from '../../../r3f/materialProgramInputs';
 import type { StandardMaterialBag } from './materialBag';
 import { bindHeightmap } from '../../../r3f/materials/godotParallax';
+import { bindScreenCopy } from '../../../r3f/refraction/refractionScreen';
 
 /**
  * A derived bag's material class as a constructed `THREE.Material`, for a caller that
@@ -20,6 +21,7 @@ export function materialFromBag(bag: StandardMaterialBag, extra?: ProgramInjecti
   const material = materialOfClass(bag);
   injectProgram(material, composeInjections([bag.injection, extra]));
   bindHeightmap(material, bag.heightmapTexture ?? null);
+  bindScreenCopy(material);
   return material;
 }
 

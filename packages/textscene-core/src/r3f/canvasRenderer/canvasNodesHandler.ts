@@ -6,6 +6,14 @@ import { useLazyModuleState } from '../../resources/useLazyModule.js';
 /** Imported by the first node material only, which keeps three's TSL off the first paint. */
 const loadNodesHandler = memoisedImport(() => import('../../shaders/nodesHandler.js'));
 
+/** Installs the handler on `gl` once it loads, for a draw outside React, then calls `loaded`. */
+export function installNodesHandlerOnLoad(gl: THREE.WebGLRenderer, loaded: () => void): void {
+  void loadNodesHandler().then((module) => {
+    module.installNodesHandler(gl, 'linear');
+    loaded();
+  });
+}
+
 /** Whether `gl` can draw a node material yet, or `failed` when the handler did not load. */
 export type NodesHandlerState = 'ready' | 'loading' | 'failed';
 

@@ -264,10 +264,9 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
     anisotropy: anisotropyEnabled
       ? clamp(floatOr(properties['anisotropy'], BASE_MATERIAL_3D_DEFAULTS.anisotropy, CONTEXT), -1, 1)
       : 0,
-    // Godot refraction is a screen-space distortion; three models the same
-    // "see the background through this surface" effect volumetrically, so
-    // `refraction_scale` drives `thickness` and cannot go negative there.
-    transmission: refractionEnabled ? 1 : 0,
+    // `ref_amount` (`material.cpp:1820`): the albedo texture's alpha is not read.
+    transmission: refractionEnabled ? 1 - (albedo?.a ?? 1) : 0,
+    // three refracts through a volume, so `refraction_scale` drives a `thickness`, which is never negative.
     refractionThickness: refractionEnabled
       ? Math.max(
           0,

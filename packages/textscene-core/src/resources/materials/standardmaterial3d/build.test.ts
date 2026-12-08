@@ -197,7 +197,7 @@ describe('the imperative adapter — alpha pass and depth state', () => {
     expect(material.opacity).toBe(1);
     expect(material.depthWrite).toBe(true);
     expect(material.transparent).toBe(true);
-    expect(material.transmission).toBe(1);
+    expect(material.transmission).toBeCloseTo(1 - 0.627451, 6);
   });
 
   it('applies depth_draw_mode and no_depth_test', () => {
@@ -278,7 +278,11 @@ describe('the imperative adapter — physical-only features', () => {
 
   it('maps refraction to transmission + thickness', () => {
     const material = buildMaterial(
-      parseStandardMaterial3DScalars({ refraction_enabled: 'true', refraction_scale: '0.2' })
+      parseStandardMaterial3DScalars({
+        refraction_enabled: 'true',
+        refraction_scale: '0.2',
+        albedo_color: 'Color(1, 1, 1, 0)',
+      })
     ) as THREE.MeshPhysicalMaterial;
     expect(material.transmission).toBe(1);
     expect(material.thickness).toBeCloseTo(0.2, 5);

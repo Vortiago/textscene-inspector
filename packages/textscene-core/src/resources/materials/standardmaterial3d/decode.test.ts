@@ -458,7 +458,7 @@ describe('decodeStandardMaterial3D — refraction forces opacity', () => {
     expect(data.transparency).toBe(Transparency.DISABLED);
     expect(data.transparent).toBe(true);
     expect(data.depthWrite).toBe(true);
-    expect(data.transmission).toBe(1);
+    expect(data.transmission).toBe(0);
     expect(data.refractionThickness).toBeCloseTo(0.2, 5);
   });
 });
@@ -671,7 +671,7 @@ describe('decodeStandardMaterial3D — corpus materials', () => {
     expect(data.alpha).toBe(1);
     expect(data.normalScale).toEqual({ x: 2, y: 2 });
     expect(data.textureSlots.normal_texture).toBe('ExtResource("1_ulrqn")');
-    expect(data.transmission).toBe(1);
+    expect(data.transmission).toBeCloseTo(1 - 0.627451, 6);
     expect(data.refractionThickness).toBeCloseTo(0.05, 6);
     // `uv1_world_triplanar` without `uv1_triplanar` maps nothing triplanar.
     expect(data.triplanar).toBeNull();

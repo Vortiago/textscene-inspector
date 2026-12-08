@@ -10,6 +10,7 @@ import type { StandardMaterialBag } from '../../resources/materials/standardmate
 import { composeInjections, materialProgramInputs } from '../materialProgramInputs';
 import type { MaterialAttach } from './swappedMaterials';
 import { FadedMaterials } from './FadedMaterials';
+import { bindScreenCopy } from '../refraction/refractionScreen';
 import { bindHeightmap } from './godotParallax';
 import { withLineDraw, withPointDraw, type ListedPlacement, type PointDraw } from './godotPoint';
 import type { ParticleDraw, ParticleProgram } from './godotParticles';
@@ -83,6 +84,7 @@ export function materialBagElement(
     if (!material) return;
     bindHeightmap(material, heightmapTexture);
     bindLightmap(material, readLightmap);
+    bindScreenCopy(material);
   };
   const injection = composeInjections([bag.injection, readLightmap ? LIGHTMAP_PROGRAM : undefined]);
   // `attach` and the ref first: they are the mount's own props and must never shadow a derived
