@@ -1,0 +1,291 @@
+[gd_scene format=3]
+
+; The one variable: neighbouring sprites of one texture take other lists of up to 15 of 18 lights.
+; The translated canvas draws each list apart, as a draw reads one list from Params; the unit
+; test batchMember.test.ts checks the batch break, and no other golden lights neighbours apart.
+
+[ext_resource type="Texture2D" path="res://textures/light2d.png" id="1_light"]
+
+[sub_resource type="Gradient" id="Gradient_grey"]
+offsets = PackedFloat32Array(0, 1)
+colors = PackedColorArray(0.55, 0.6, 0.65, 1, 0.8, 0.75, 0.7, 1)
+
+[sub_resource type="GradientTexture2D" id="Tex_grey"]
+gradient = SubResource("Gradient_grey")
+width = 64
+height = 64
+
+[sub_resource type="OccluderPolygon2D" id="Occ"]
+polygon = PackedVector2Array(-12, -12, 12, -12, 12, 12, -12, 12)
+
+[node name="Root" type="Node2D"]
+
+[node name="S0" type="Sprite2D" parent="."]
+position = Vector2(120, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S1" type="Sprite2D" parent="."]
+position = Vector2(200, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S2" type="Sprite2D" parent="."]
+position = Vector2(280, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S3" type="Sprite2D" parent="."]
+position = Vector2(360, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S4" type="Sprite2D" parent="."]
+position = Vector2(440, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S5" type="Sprite2D" parent="."]
+position = Vector2(520, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S6" type="Sprite2D" parent="."]
+position = Vector2(600, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S7" type="Sprite2D" parent="."]
+position = Vector2(680, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S8" type="Sprite2D" parent="."]
+position = Vector2(760, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S9" type="Sprite2D" parent="."]
+position = Vector2(840, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S10" type="Sprite2D" parent="."]
+position = Vector2(920, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S11" type="Sprite2D" parent="."]
+position = Vector2(1000, 120)
+texture = SubResource("Tex_grey")
+
+[node name="S12" type="Sprite2D" parent="."]
+position = Vector2(120, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S13" type="Sprite2D" parent="."]
+position = Vector2(200, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S14" type="Sprite2D" parent="."]
+position = Vector2(280, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S15" type="Sprite2D" parent="."]
+position = Vector2(360, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S16" type="Sprite2D" parent="."]
+position = Vector2(440, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S17" type="Sprite2D" parent="."]
+position = Vector2(520, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S18" type="Sprite2D" parent="."]
+position = Vector2(600, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S19" type="Sprite2D" parent="."]
+position = Vector2(680, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S20" type="Sprite2D" parent="."]
+position = Vector2(760, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S21" type="Sprite2D" parent="."]
+position = Vector2(840, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S22" type="Sprite2D" parent="."]
+position = Vector2(920, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S23" type="Sprite2D" parent="."]
+position = Vector2(1000, 210)
+texture = SubResource("Tex_grey")
+
+[node name="S24" type="Sprite2D" parent="."]
+position = Vector2(120, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S25" type="Sprite2D" parent="."]
+position = Vector2(200, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S26" type="Sprite2D" parent="."]
+position = Vector2(280, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S27" type="Sprite2D" parent="."]
+position = Vector2(360, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S28" type="Sprite2D" parent="."]
+position = Vector2(440, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S29" type="Sprite2D" parent="."]
+position = Vector2(520, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S30" type="Sprite2D" parent="."]
+position = Vector2(600, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S31" type="Sprite2D" parent="."]
+position = Vector2(680, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S32" type="Sprite2D" parent="."]
+position = Vector2(760, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S33" type="Sprite2D" parent="."]
+position = Vector2(840, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S34" type="Sprite2D" parent="."]
+position = Vector2(920, 300)
+texture = SubResource("Tex_grey")
+
+[node name="S35" type="Sprite2D" parent="."]
+position = Vector2(1000, 300)
+texture = SubResource("Tex_grey")
+
+[node name="L0" type="PointLight2D" parent="."]
+position = Vector2(100, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.3
+color = Color(0.3, 0.5, 1.0, 1)
+energy = 0.25
+
+[node name="L1" type="PointLight2D" parent="."]
+position = Vector2(170, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.4
+color = Color(0.5, 0.5, 0.85, 1)
+energy = 0.25
+
+[node name="L2" type="PointLight2D" parent="."]
+position = Vector2(240, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.5
+color = Color(0.7, 0.5, 0.7, 1)
+energy = 0.25
+
+[node name="L3" type="PointLight2D" parent="."]
+position = Vector2(310, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.3
+color = Color(0.9000000000000001, 0.5, 0.55, 1)
+energy = 0.25
+
+[node name="L4" type="PointLight2D" parent="."]
+position = Vector2(380, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.4
+color = Color(0.3, 0.5, 0.4, 1)
+energy = 0.25
+
+[node name="L5" type="PointLight2D" parent="."]
+position = Vector2(450, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.5
+color = Color(0.5, 0.5, 1.0, 1)
+energy = 0.25
+
+[node name="L6" type="PointLight2D" parent="."]
+position = Vector2(520, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.3
+color = Color(0.7, 0.5, 0.85, 1)
+energy = 0.25
+
+[node name="L7" type="PointLight2D" parent="."]
+position = Vector2(590, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.4
+color = Color(0.9000000000000001, 0.5, 0.7, 1)
+energy = 0.25
+
+[node name="L8" type="PointLight2D" parent="."]
+position = Vector2(660, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.5
+color = Color(0.3, 0.5, 0.55, 1)
+energy = 0.25
+
+[node name="L9" type="PointLight2D" parent="."]
+position = Vector2(730, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.3
+color = Color(0.5, 0.5, 0.4, 1)
+energy = 0.25
+
+[node name="L10" type="PointLight2D" parent="."]
+position = Vector2(800, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.4
+color = Color(0.7, 0.5, 1.0, 1)
+energy = 0.25
+
+[node name="L11" type="PointLight2D" parent="."]
+position = Vector2(870, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.5
+color = Color(0.9000000000000001, 0.5, 0.85, 1)
+energy = 0.25
+
+[node name="L12" type="PointLight2D" parent="."]
+position = Vector2(940, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.3
+color = Color(0.3, 0.5, 0.7, 1)
+energy = 0.25
+
+[node name="L13" type="PointLight2D" parent="."]
+position = Vector2(1010, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.4
+color = Color(0.5, 0.5, 0.55, 1)
+energy = 0.25
+
+[node name="L14" type="PointLight2D" parent="."]
+position = Vector2(1080, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.5
+color = Color(0.7, 0.5, 0.4, 1)
+energy = 0.25
+
+[node name="L15" type="PointLight2D" parent="."]
+position = Vector2(1150, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.3
+color = Color(0.9000000000000001, 0.5, 1.0, 1)
+energy = 0.25
+
+[node name="L16" type="PointLight2D" parent="."]
+position = Vector2(1220, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.4
+color = Color(0.3, 0.5, 0.85, 1)
+energy = 0.25
+
+[node name="L17" type="PointLight2D" parent="."]
+position = Vector2(1290, 210)
+texture = ExtResource("1_light")
+texture_scale = 0.5
+color = Color(0.5, 0.5, 0.7, 1)
+energy = 0.25

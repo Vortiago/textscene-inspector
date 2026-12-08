@@ -31,6 +31,7 @@ import {
   itemLightBitsIn,
   NO_ITEM_LIGHTS,
   sameLightBits,
+  writeDrawLights,
   type CanvasLightsFrame,
 } from '../../shaders/canvas/canvasLights';
 import {
@@ -280,6 +281,7 @@ export function canvasShaderDraw(
       frame && lighting ? itemLightBitsIn(frame, lighting.lights, lighting.shadowMasked) : NO_ITEM_LIGHTS;
     if (sameLightBits(bits, lights)) return;
     lights = bits;
+    for (const { draw } of variants.values()) writeDrawLights(draw, bits);
     writeColors();
   };
   const setCommands = (commands: readonly CanvasShaderCommand[]) => {

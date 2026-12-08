@@ -46,11 +46,14 @@ describe('transpileCanvasItem', () => {
     ]);
   });
 
-  it("reads a lit rect draw's light indices from each instance, as canvas.glsl:339", () => {
+  it("reads a lit rect draw's light list from its Params, as the attributes variant does, not from each instance", () => {
     const draw = transpileCanvasItem(DEFAULT_CANVAS_SHADER).draw('quad');
     specialiseCanvasDraw(draw, { useLighting: true });
 
-    expect(generatedMaterialProgram(draw.material).fragment).toMatch(/varying_C\b(?!;)/);
+    expect([
+      /varying_C\b(?!;)/.test(generatedMaterialProgram(draw.material).fragment),
+      draw.uniforms.has('params.lights') && draw.uniforms.has('params.flags'),
+    ]).toEqual([false, true]);
   });
 
   it.each(

@@ -619,7 +619,7 @@ The cells of a tile layer that Godot draws together: a `rendering_quadrant_size`
 _Avoid_: "chunk", "tile batch".
 
 **Joined batch** (`JoinedBatch`, `r3f/canvasShader/batching/joinedBatch.ts`):
-A run of translated canvas rect draws that Godot would add to one batch, drawn as one instanced draw through its first member (`renderer_canvas_render_rd.cpp:2190`). The run breaks where Godot's batch breaks (ADR-0105).
+A run of translated canvas rect draws that Godot would add to one batch, drawn as one instanced draw through its first member (`renderer_canvas_render_rd.cpp:2190`). The run breaks where Godot's batch breaks (ADR-0105), and where the light list changes (ADR-0110).
 _Avoid_: "merged mesh", "draw group".
 
 **Tile canvas item** (`resources/tileset/tileCanvasItems.ts`):
