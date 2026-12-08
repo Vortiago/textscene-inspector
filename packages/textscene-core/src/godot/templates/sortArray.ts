@@ -10,7 +10,10 @@ export type Less<T> = (a: T, b: T) => boolean;
 /** Godot's `INTROSORT_THRESHOLD`: a range this short or shorter goes to the insertion sort. */
 const INTROSORT_THRESHOLD = 16;
 
-/** Sorts `items` in place, in the order Godot's `SortArray::sort` leaves them. */
+/**
+ * Sorts `items` in place, in the order Godot's `SortArray::sort` leaves them.
+ * @perFrame
+ */
 export function sortArray<T>(items: T[], less: Less<T>): void {
   new Sorter(items, less).sort();
 }

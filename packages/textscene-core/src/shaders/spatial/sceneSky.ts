@@ -54,7 +54,10 @@ export function radianceOctmapNode(): TextureNode {
   return node;
 }
 
-/** The scene data flags of `sky` (`render_scene_data_rd.cpp:188-199`). */
+/**
+ * The scene data flags of `sky` (`render_scene_data_rd.cpp:188-199`).
+ * @perFrame
+ */
 export function skyFlagsOf(sky: SceneSky | undefined): number {
   if (!sky) return 0;
   return (
@@ -63,7 +66,10 @@ export function skyFlagsOf(sky: SceneSky | undefined): number {
   );
 }
 
-/** Binds the layers of `sky` to `textures`, black with no sky. */
+/**
+ * Binds the layers of `sky` to `textures`, black with no sky.
+ * @perFrame
+ */
 export function bindSkyLayers(textures: ReadonlyMap<string, TextureNode>, sky: SceneSky | undefined): void {
   const node = textures.get(RADIANCE_OCTMAP);
   if (!node) return;
@@ -77,7 +83,10 @@ export function bindSkyLayers(textures: ReadonlyMap<string, TextureNode>, sky: S
 const radianceBasis = new THREE.Matrix3();
 const cameraBasis = new THREE.Matrix3();
 
-/** Zero unless a surface reads the sky, as Godot writes it only then (`render_scene_data_rd.cpp:201-205`). */
+/**
+ * Zero unless a surface reads the sky, as Godot writes it only then (`render_scene_data_rd.cpp:201-205`).
+ * @perFrame
+ */
 export function radianceInverseXform({ sky, camera }: Pick<SpatialScene, 'sky' | 'camera'>): THREE.Matrix3 {
   if (!sky || !skyFlagsOf(sky)) return radianceBasis.set(0, 0, 0, 0, 0, 0, 0, 0, 0);
   return radianceBasis.multiplyMatrices(sky.worldToSky, cameraBasis.setFromMatrix4(camera.matrixWorld));

@@ -77,7 +77,10 @@ export function sampleShadowLight(quad: THREE.Mesh | null, matricesFresh: boolea
   return { rect, worldToLocal, radius };
 }
 
-/** Do two poses shadow identically? */
+/**
+ * Do two poses shadow identically?
+ * @perFrame
+ */
 export function sameShadowLight(a: ShadowLightPose | null, b: ShadowLightPose | null): boolean {
   if (a === b) return true;
   if (!a || !b) return false;

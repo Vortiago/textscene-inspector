@@ -17,12 +17,18 @@ export interface DrawDepthInjections {
 
 const NONE: DrawDepthInjections = Object.freeze({});
 
-/** The depth injections `userData`'s draw recorded, none for a surface that recorded none. */
+/**
+ * The depth injections `userData`'s draw recorded, none for a surface that recorded none.
+ * @perFrame
+ */
 export function drawDepthInjections(userData: Record<string, unknown>): DrawDepthInjections {
   return (userData[DEPTH_INJECTIONS_KEY] as DrawDepthInjections | undefined) ?? NONE;
 }
 
-/** Whether `userData`'s draw adds anything to its depth program. */
+/**
+ * Whether `userData`'s draw adds anything to its depth program.
+ * @perFrame
+ */
 export function addsDepthInjections(userData: Record<string, unknown>): boolean {
   return drawDepthInjections(userData) !== NONE;
 }

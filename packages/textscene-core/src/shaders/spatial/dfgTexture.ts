@@ -7,7 +7,10 @@ import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 /** Written only by `dfgTexture`, once: every program reads the one table, as Godot binds one. */
 let table: THREE.DataTexture | undefined;
 
-/** Godot's DFG table (`render_forward_clustered.cpp:5087-5126`), read with a linear sampler. */
+/**
+ * Godot's DFG table (`render_forward_clustered.cpp:5087-5126`), read with a linear sampler.
+ * @perFrame
+ */
 export function dfgTexture(): THREE.DataTexture {
   if (table) return table;
   table = new THREE.DataTexture(

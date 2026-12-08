@@ -15,7 +15,10 @@ import { freeShadowMap } from './shadowMapAllocation.js';
 // eslint-disable-next-line no-restricted-syntax -- hideLight writes an entry and showLight deletes it
 const ownMasks = new WeakMap<THREE.Light, number>();
 
-/** Takes the light off every layer. A second call keeps the mask the first one saved. */
+/**
+ * Takes the light off every layer. A second call keeps the mask the first one saved.
+ * @perFrame
+ */
 export function hideLight(light: THREE.DirectionalLight): void {
   if (ownMasks.has(light)) return;
   ownMasks.set(light, light.layers.mask);
@@ -24,7 +27,10 @@ export function hideLight(light: THREE.DirectionalLight): void {
   freeShadowMap(light.shadow);
 }
 
-/** Puts a hidden light back on its own layers. A light never hidden stays as it is. */
+/**
+ * Puts a hidden light back on its own layers. A light never hidden stays as it is.
+ * @perFrame
+ */
 export function showLight(light: THREE.DirectionalLight): void {
   const mask = ownMasks.get(light);
   if (mask === undefined) return;
@@ -32,7 +38,10 @@ export function showLight(light: THREE.DirectionalLight): void {
   light.layers.mask = mask;
 }
 
-/** The layers the light renders on when it is not hidden. */
+/**
+ * The layers the light renders on when it is not hidden.
+ * @perFrame
+ */
 export function ownLayerMask(light: THREE.DirectionalLight): number {
   return ownMasks.get(light) ?? light.layers.mask;
 }

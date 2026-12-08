@@ -11,6 +11,7 @@ import { unquoteString } from '../../../../parser/utils.js';
 import { ruleInt } from '../../../../godot/variant/intSlots.js';
 import { targetsBeforeLatestTrigger } from '../../../../linter/propertyOrder.js';
 import type { RawNode } from '../../../../parser/types.js';
+import { MouseFilter } from '../../../../godot/scene/control.js';
 
 const arms = {
   tooltipIgnored: groundedArm('control-tooltip-ignored-by-mouse-filter', { kind: 'configuration-warning' }),
@@ -120,9 +121,6 @@ function checkControlPropertyOrder(context: RuleContext): Diagnostic[] {
   ];
 }
 
-// control.h:89-91: MouseFilter { STOP, PASS, IGNORE }.
-const MOUSE_FILTER_IGNORE = 2;
-
 /**
  * The constructors that set their own `mouse_filter` to IGNORE: `Label` (label.cpp:1477) and
  * `NinePatchRect` (nine_patch_rect.cpp:191). Control's default is STOP (control.h:237), and every
@@ -135,7 +133,7 @@ const MOUSE_FILTER_IGNORE_BY_DEFAULT = new Set(['Label', 'NinePatchRect']);
 function resolvedMouseFilterIsIgnore(node: RawNode): boolean {
   const raw = node.rawProperties.mouse_filter;
   if (raw !== undefined) {
-    return ruleInt(raw) === MOUSE_FILTER_IGNORE;
+    return ruleInt(raw) === MouseFilter.IGNORE;
   }
   return MOUSE_FILTER_IGNORE_BY_DEFAULT.has(node.type);
 }

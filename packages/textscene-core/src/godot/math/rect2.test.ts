@@ -3,6 +3,7 @@ import {
   rect2Grow,
   rect2Intersection,
   rect2Intersects,
+  rect2SetInto,
   rect2Merge,
   rect2MergeInto,
   rect2Touches,
@@ -95,5 +96,23 @@ describe('rect2Touches', () => {
 describe('rect2Grow', () => {
   it('moves each edge out by the amount', () => {
     expect(rect2Grow({ x: 4, y: 6, w: 10, h: 2 }, 3)).toEqual({ x: 1, y: 3, w: 16, h: 8 });
+  });
+});
+
+describe('rect2SetInto', () => {
+  it('writes each value into the rect it answers', () => {
+    const rect = { x: 0, y: 0, w: 0, h: 0 };
+    expect(rect2SetInto(rect, 1.5, -2, 3.25, 4)).toBe(rect);
+    expect(rect).toEqual({ x: 1.5, y: -2, w: 3.25, h: 4 });
+  });
+
+  it('writes a negative zero over a zero', () => {
+    const rect = rect2SetInto({ x: 0, y: 0, w: 0, h: 0 }, -0, 0, 0, 0);
+    expect(Object.is(rect.x, -0)).toBe(true);
+  });
+
+  it('leaves a value that already holds unwritten', () => {
+    const rect = Object.defineProperty({ x: 0, y: 1.5, w: 0, h: 0 }, 'y', { value: 1.5, writable: false });
+    expect(() => rect2SetInto(rect, 0, 1.5, 0, 0)).not.toThrow();
   });
 });

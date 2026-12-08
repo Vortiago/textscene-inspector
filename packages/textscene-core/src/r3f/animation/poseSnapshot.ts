@@ -35,8 +35,10 @@ export function snapshotPose(objects: readonly Object3D[]): PoseSnapshot[] {
   }));
 }
 
+/** @perFrame */
 export function restoreSnapshot(snapshots: readonly PoseSnapshot[]): void {
-  for (const snap of snapshots) {
+  for (let i = 0; i < snapshots.length; i++) {
+    const snap = snapshots[i]!;
     const declared = declaredPoses.get(snap.object);
     if (declared) {
       snap.object.rotation.order = snap.rotation.order;

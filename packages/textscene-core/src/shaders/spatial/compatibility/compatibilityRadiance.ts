@@ -24,6 +24,7 @@ export function declareRadianceMap(textures: Map<string, TextureNode>, uniforms:
 export const RADIANCE_SPECIALISATION: Binding<Pick<SpatialScene, 'sky'>> = {
   uniform: USES_RADIANCE_MAP,
   godot: 'rasterizer_scene_gles3.cpp:3087-3090',
+  /** @perFrame */
   value: ({ sky }) => sky?.radianceCube !== undefined,
 };
 
@@ -32,6 +33,7 @@ export function radianceMapDefines(specialisations: ReadonlyMap<string, Speciali
   return specialisations.get(USES_RADIANCE_MAP)?.value === true ? '#define USE_RADIANCE_MAP\n' : '';
 }
 
+/** @perFrame */
 export function bindRadianceMap(textures: ReadonlyMap<string, TextureNode>, { sky }: SpatialScene): void {
   const node = textures.get(RADIANCE_MAP);
   if (node) node.value = sky?.radianceCube ?? NO_RADIANCE;
@@ -51,21 +53,25 @@ export const COMPATIBILITY_SKY_BINDINGS: readonly Binding<SpatialScene>[] = [
   {
     uniform: `${SCENE_DATA}.ambient_color_sky_mix`,
     godot: 'rasterizer_scene_gles3.cpp:1571',
+    /** @perFrame */
     value: ({ sky }) => sky?.ambientContribution ?? 0,
   },
   {
     uniform: `${SCENE_DATA}.radiance_inverse_xform`,
     godot: 'rasterizer_scene_gles3.cpp:1591-1593',
+    /** @perFrame */
     value: (scene) => zeroPadded(radianceInverseXform(scene)),
   },
   {
     uniform: `${SCENE_DATA}.use_ambient_cubemap`,
     godot: 'rasterizer_scene_gles3.cpp:1594',
+    /** @perFrame */
     value: ({ sky }) => sky?.isAmbientSource ?? false,
   },
   {
     uniform: `${SCENE_DATA}.use_reflection_cubemap`,
     godot: 'rasterizer_scene_gles3.cpp:1598-1603',
+    /** @perFrame */
     value: ({ sky }) => sky?.isReflected ?? false,
   },
 ];

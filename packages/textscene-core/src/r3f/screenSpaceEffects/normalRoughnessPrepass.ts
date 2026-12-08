@@ -127,13 +127,17 @@ function writesNormalRoughness(material: THREE.Material): boolean {
 }
 
 /** A basic or standard material's prepass through its own program, for a pass that draws any surface. */
-export const handPathNormalRoughnessDraws =
-  (renderer: THREE.WebGLRenderer) =>
-  (material: THREE.Material): PrepassDraw | null => {
-    if (!isInOpaqueList(material)) return null;
-    showBestFitNormals(renderer);
-    return handPathDrawOf(material);
-  };
+export const handPathNormalRoughnessDraws = perObject(
+  (renderer: THREE.WebGLRenderer): ((material: THREE.Material) => PrepassDraw | null) =>
+    handPathDraw.bind(null, renderer)
+);
+
+/** @perFrame */
+function handPathDraw(renderer: THREE.WebGLRenderer, material: THREE.Material): PrepassDraw | null {
+  if (!isInOpaqueList(material)) return null;
+  showBestFitNormals(renderer);
+  return handPathDrawOf(material);
+}
 
 const handPathDrawOf = perObject((material: THREE.Material): PrepassDraw => ({
   material,

@@ -6,10 +6,15 @@ interface ExternalFramebuffers {
   setRenderTargetFramebuffer(target: THREE.WebGLRenderTarget, framebuffer: WebGLFramebuffer): void;
 }
 
-/** Each array target's layered targets by level and layers, built on its first draw. */
-const layeredTargetsOf = perObject(() => new Map<string, THREE.WebGLRenderTarget>());
+type Layered = Map<readonly number[], Map<number, THREE.WebGLRenderTarget>>;
 
-/** Colour `k` is layer `layers[k]` of `target`: three attaches one layer per target, so this one is ours. */
+/** Each array target's layered targets by layers and level, built on its first draw. */
+const layeredTargetsOf = perObject((_target: THREE.WebGLRenderTarget): Layered => new Map());
+
+/**
+ * Colour `k` is layer `layers[k]` of `target`, keyed by the identity of `layers`, which the caller keeps.
+ * @perFrame
+ */
 export function layeredTarget(
   renderer: THREE.WebGLRenderer,
   target: THREE.WebGLRenderTarget,
@@ -17,13 +22,22 @@ export function layeredTarget(
   layers: readonly number[]
 ): THREE.WebGLRenderTarget {
   const held = layeredTargetsOf(target);
-  const key = `${level}:${layers.join(',')}`;
-  let layered = held.get(key);
-  if (!layered) {
-    layered = attachedLayers(renderer, target, level, layers);
-    held.set(key, layered);
-    if (held.size === 1) target.addEventListener('dispose', () => disposeLayered(renderer, held));
-  }
+  return held.get(layers)?.get(level) ?? newLayered(renderer, target, level, layers, held);
+}
+
+/** @notPerFrame a target's layers at a level are attached once, at their first draw */
+function newLayered(
+  renderer: THREE.WebGLRenderer,
+  target: THREE.WebGLRenderTarget,
+  level: number,
+  layers: readonly number[],
+  held: Layered
+): THREE.WebGLRenderTarget {
+  const layered = attachedLayers(renderer, target, level, layers);
+  if (held.size === 0) target.addEventListener('dispose', () => disposeLayered(renderer, held));
+  let byLevel = held.get(layers);
+  if (!byLevel) held.set(layers, (byLevel = new Map()));
+  byLevel.set(level, layered);
   return layered;
 }
 
@@ -56,13 +70,15 @@ function attachedLayers(
   return layered;
 }
 
-function disposeLayered(renderer: THREE.WebGLRenderer, held: Map<string, THREE.WebGLRenderTarget>): void {
+function disposeLayered(renderer: THREE.WebGLRenderer, held: Layered): void {
   const gl = renderer.getContext();
-  for (const layered of held.values()) {
-    gl.deleteFramebuffer(
-      (renderer.properties.get(layered) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer
-    );
-    renderer.properties.remove(layered);
+  for (const byLevel of held.values()) {
+    for (const layered of byLevel.values()) {
+      gl.deleteFramebuffer(
+        (renderer.properties.get(layered) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer
+      );
+      renderer.properties.remove(layered);
+    }
   }
   held.clear();
 }

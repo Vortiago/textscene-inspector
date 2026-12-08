@@ -38,61 +38,76 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   {
     uniform: `${SCENE_DATA}.projection_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1507-1511',
+    /** @perFrame */
     value: (frame) => frame.projection,
   },
   {
     uniform: `${SCENE_DATA}.inv_projection_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1512',
+    /** @perFrame */
     value: (frame) => inverseProjection.copy(frame.projection).invert(),
   },
   {
     uniform: `${SCENE_DATA}.inv_view_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1513',
+    /** @perFrame */
     value: (frame) => frame.camera.matrixWorld,
   },
   {
     uniform: `${SCENE_DATA}.view_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1514',
+    /** @perFrame */
     value: (frame) => frame.camera.matrixWorldInverse,
   },
   {
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
     godot: 'rasterizer_scene_gles3.cpp:1515',
+    /** @perFrame */
     value: (frame) => frame.camera.matrixWorld,
   },
   {
     uniform: `${SCENE_DATA}.camera_visible_layers`,
     godot: 'rasterizer_scene_gles3.cpp:1516',
+    /** @perFrame */
     value: () => GODOT_EDITOR_LAYERS_MASK,
   },
   {
     uniform: `${SCENE_DATA}.directional_light_count`,
     godot: 'rasterizer_scene_gles3.cpp:1532',
+    /** @perFrame */
     value: (frame) => frame.baseSunCount,
   },
   {
     uniform: `${SCENE_DATA}.directional_shadow_count`,
     godot: 'rasterizer_scene_gles3.cpp:1535',
+    /** @perFrame */
     value: (frame) => frame.shadowedSuns.length,
   },
+  /** @perFrame */
   { uniform: `${SCENE_DATA}.z_far`, godot: 'rasterizer_scene_gles3.cpp:1537', value: (f) => f.camera.far },
+  /** @perFrame */
   { uniform: `${SCENE_DATA}.z_near`, godot: 'rasterizer_scene_gles3.cpp:1538', value: (f) => f.camera.near },
   {
     uniform: `${SCENE_DATA}.viewport_size`,
     godot: 'rasterizer_scene_gles3.cpp:1540-1541',
+    /** @perFrame */
     value: (frame) => viewportSize.set(frame.width, frame.height),
   },
   {
     uniform: `${SCENE_DATA}.screen_pixel_size`,
     godot: 'rasterizer_scene_gles3.cpp:1543-1545',
+    /** @perFrame */
     value: (frame) => screenPixelSize.set(1 / frame.width, 1 / frame.height),
   },
+  /** @perFrame */
   { uniform: `${SCENE_DATA}.luminance_multiplier`, godot: 'rasterizer_scene_gles3.cpp:2351', value: () => 1 },
+  /** @perFrame */
   { uniform: `${SCENE_DATA}.time`, godot: 'rasterizer_scene_gles3.cpp:1553', value: (frame) => frame.time },
   // With no Environment, Godot leaves the ambient zero and off.
   {
     uniform: `${SCENE_DATA}.ambient_light_color_energy`,
     godot: 'rasterizer_scene_gles3.cpp:1569, 1576-1581, 1622',
+    /** @perFrame */
     value: ({ hasEnvironment, ambientLight, sky }) =>
       hasEnvironment
         ? ambientColourEnergy.set(ambientLight.r, ambientLight.g, ambientLight.b, sky?.energyMultiplier ?? 1)
@@ -101,19 +116,23 @@ const SCENE_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   {
     uniform: `${SCENE_DATA}.use_ambient_light`,
     godot: 'rasterizer_scene_gles3.cpp:1582, 1595, 1622',
+    /** @perFrame */
     value: (frame) => frame.hasEnvironment,
   },
   {
     uniform: `${SCENE_DATA}.emissive_exposure_normalization`,
     godot: 'rasterizer_scene_gles3.cpp:1625',
+    /** @perFrame */
     value: (frame) => frame.emissiveExposure,
   },
   {
     uniform: `${SCENE_DATA}.IBL_exposure_normalization`,
     godot: 'rasterizer_scene_gles3.cpp:1626',
+    /** @perFrame */
     value: () => 1,
   },
   // The previewer's frame applies the exposure, as Godot's post pass does for a frame it tone maps.
+  /** @perFrame */
   { uniform: 'TonemapData.exposure', godot: 'rasterizer_scene_gles3.cpp:2400', value: () => 1 },
 ];
 
@@ -130,6 +149,7 @@ function sunMember<T>(
   return {
     uniform: `${LIGHTS}.${member}`,
     godot,
+    /** @perFrame */
     value: (frame) => {
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const light = frame.sunSlots[slot];
@@ -164,7 +184,10 @@ const SUN_BINDINGS: readonly Binding<CompatibilityFrame>[] = [
   ),
 ];
 
-/** Writes each uniform of a Compatibility program that the binding tables name, from `scene`. */
+/**
+ * Writes each uniform of a Compatibility program that the binding tables name, from `scene`.
+ * @perFrame
+ */
 export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: SpatialScene): void {
   const frame = compatibilityFrame(scene);
   writeBindings(SCENE_BINDINGS, spatial.uniforms, frame);
@@ -177,7 +200,10 @@ export function writeCompatibilityBindings(spatial: TranspiledSpatial, scene: Sp
   bindBackBuffers(spatial, scene.backBuffers);
 }
 
-/** Writes the light passes and fog a Compatibility program folds, before three keys it. */
+/**
+ * Writes the light passes and fog a Compatibility program folds, before three keys it.
+ * @perFrame
+ */
 export function specialiseCompatibility(spatial: TranspiledSpatial, render: SpecialisedRender): void {
   specialiseDirectionalPasses(spatial.specialisations, shadowedSunsOf(render.directionalLights));
   specialiseFog(spatial.specialisations, render);
@@ -189,6 +215,7 @@ export function bindCompatibilityDraws(
   uniforms: ReadonlyMap<string, TemplateUniform>,
   { instanceLayers = () => GODOT_DEFAULT_VISUAL_LAYERS }: SpatialOptions
 ): void {
+  /** @notPerFrame a surface binds its draw uniforms once */
   const perDraw = (name: string, valueOf: (object: THREE.Object3D) => unknown) =>
     (uniforms.get(name) as UniformNode<unknown> | undefined)?.onObjectUpdate(({ object }) =>
       valueOf(object!)
@@ -205,16 +232,19 @@ const UNCOMPRESSED_SURFACE: readonly Binding<undefined>[] = [
   {
     uniform: 'compressed_aabb_position',
     godot: 'rasterizer_scene_gles3.cpp:3740',
+    /** @perFrame */
     value: () => new THREE.Vector3(0, 0, 0),
   },
   {
     uniform: 'compressed_aabb_size',
     godot: 'rasterizer_scene_gles3.cpp:3741',
+    /** @perFrame */
     value: () => new THREE.Vector3(1, 1, 1),
   },
   {
     uniform: 'uv_scale',
     godot: 'rasterizer_scene_gles3.cpp:3742',
+    /** @perFrame */
     value: () => new THREE.Vector4(0, 0, 0, 0),
   },
 ];

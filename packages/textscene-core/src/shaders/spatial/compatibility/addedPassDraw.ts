@@ -12,12 +12,24 @@ const spatialOfMaterial = new WeakMap<THREE.Material, TranspiledSpatial>();
 /** The hooks `followWithAddedPasses` installs, so a prop that replaces one is wrapped again. */
 const installed = new WeakSet<AfterRender>();
 
-/** Draws the added pass after each colour draw of `spatial` (rasterizer_scene_gles3.cpp:3183). */
+/**
+ * Draws the added pass after each colour draw of `spatial` (rasterizer_scene_gles3.cpp:3183).
+ * @perFrame
+ */
 export function followWithAddedPasses(object: THREE.Object3D, spatial: TranspiledSpatial): void {
   if (!spatial.addedPassMaterial) return;
   spatialOfMaterial.set(spatial.material, spatial);
   if (installed.has(object.onAfterRender)) return;
+  installAddedPassHook(object);
+}
+
+/**
+ * Wraps the object's after-render hook with the added pass.
+ * @notPerFrame an object installs its hook once
+ */
+function installAddedPassHook(object: THREE.Object3D): void {
   const own = object.onAfterRender;
+  /** @perFrame */
   const after: AfterRender = function (
     this: THREE.Object3D,
     renderer,

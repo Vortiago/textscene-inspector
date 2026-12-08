@@ -112,6 +112,7 @@ export function nodePathValue(path: string): VariantValue {
   };
 }
 
+/** @perFrame */
 export function isComponentType(type: number): type is ComponentType {
   return Object.hasOwn(COMPONENT_COUNTS, type);
 }
@@ -120,7 +121,10 @@ export function isPackedNumberType(type: number): type is PackedNumberType {
   return Object.hasOwn(PACKED_NUMBER_STRIDES, type);
 }
 
-/** The components of `value` where its type is one of {@link COMPONENT_COUNTS}, else undefined. */
+/**
+ * The components of `value` where its type is one of {@link COMPONENT_COUNTS}, else undefined.
+ * @perFrame
+ */
 export function componentsOf(value: VariantValue): readonly number[] | undefined {
   return isComponentType(value.type) ? (value as { value: readonly number[] }).value : undefined;
 }

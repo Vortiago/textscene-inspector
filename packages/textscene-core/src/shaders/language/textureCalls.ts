@@ -254,6 +254,7 @@ function sampledCall(name: string, row: InstructionRow, operands: readonly Node[
 
 const INTEGER_TYPES: ReadonlySet<number> = new Set([IntType, UnsignedIntType]);
 
+/** @perFrame */
 const isInteger = (texture: TextureNode) => INTEGER_TYPES.has(texture.value.type);
 
 /** An integer sampler over normalised or float texels reads their float bits, as Godot's driver does. */

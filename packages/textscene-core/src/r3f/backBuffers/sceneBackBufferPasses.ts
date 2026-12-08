@@ -15,7 +15,10 @@ function timed(renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => 
   withFrameStep(renderer, STEP_OF[pass], draw);
 }
 
-/** The buffers a spatial shader in `scene` reads, or nothing until a render has reached their passes. */
+/**
+ * The buffers a spatial shader in `scene` reads, or nothing until a render has reached their passes.
+ * @perFrame
+ */
 export function sceneBackBuffers(scene: THREE.Scene): BackBufferTextures | undefined {
   const mount = backBufferMountOf(scene);
   if (!mount) return undefined;
@@ -27,6 +30,7 @@ export function sceneBackBuffers(scene: THREE.Scene): BackBufferTextures | undef
   return mount.made.hasStarted ? mount.made.textures : undefined;
 }
 
+/** @notPerFrame it runs once for each scene, on its first render */
 function madeBackBuffers(scene: THREE.Scene, gl: THREE.WebGLRenderer): MadeBackBuffers {
   const buffers = createBackBuffers({ unsetNormalRoughness: handPathNormalRoughnessDraws(gl), timed });
   scene.add(buffers.first, buffers.last);

@@ -36,7 +36,10 @@ export interface HandleHost {
   call(path: string, method: string, args: readonly CallArgument[]): Promise<CallResult>;
 }
 
-/** The scene's own message for a miss, as `Node::get_node` prints it (`node.cpp:1954-1960`). */
+/**
+ * The scene's own message for a miss, as `Node::get_node` prints it (`node.cpp:1954-1960`).
+ * @perFrame
+ */
 export function nodeNotFound(from: string, path: string): Error {
   return new Error(`Node not found: "${path}" (relative to "${from}").`);
 }

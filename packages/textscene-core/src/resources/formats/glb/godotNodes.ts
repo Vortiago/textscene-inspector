@@ -140,7 +140,10 @@ function boneContentName(
   return bone?.isBone && isBoneContent(object) ? bone.name : undefined;
 }
 
-/** The name Godot gives the glTF node `object` stands for, or undefined for any other object. */
+/**
+ * The name Godot gives the glTF node `object` stands for, or undefined for any other object.
+ * @perFrame
+ */
 export function godotNodeName(object: THREE.Object3D): string | undefined {
   return tagOf(object)?.name;
 }
@@ -196,12 +199,18 @@ export function isUnderGodotSkeleton(object: THREE.Object3D): object is THREE.Sk
   return tagOf(object)?.underSkeleton === true;
 }
 
-/** Whether `object` is the root of a loaded glTF, whose tags are its own and not an outer glTF's. */
+/**
+ * Whether `object` is the root of a loaded glTF, whose tags are its own and not an outer glTF's.
+ * @perFrame
+ */
 export function isGodotSceneRoot(object: THREE.Object3D): boolean {
   return tagOf(object)?.sceneRoot === true;
 }
 
-/** Whether GLTFLoader built `object` for a loaded glTF, as opposed to a node of the scene that mounts it. */
+/**
+ * Whether GLTFLoader built `object` for a loaded glTF, as opposed to a node of the scene that mounts it.
+ * @perFrame
+ */
 export function isGlbObject(object: THREE.Object3D): boolean {
   return tagOf(object) !== undefined;
 }

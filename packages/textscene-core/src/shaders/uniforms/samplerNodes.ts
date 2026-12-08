@@ -14,7 +14,10 @@ import { uploadLevels } from './levelUpload.js';
 import { ShaderUvTextureNode } from './shaderUvTexture.js';
 import { followSource } from './textureCopies.js';
 
-/** Brings the copy that `texture` reads up to date before the first draw of a render. */
+/**
+ * Brings the copy that `texture` reads up to date before the first draw of a render.
+ * @perFrame
+ */
 function prepare(frame: NodeFrame, texture: Texture): void {
   followSource(texture);
   uploadLevels(frame.renderer as unknown as WebGLRenderer, texture);

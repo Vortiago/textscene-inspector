@@ -19,6 +19,9 @@ interface CasterMotionWatch {
   changed(registry: ShadowCasterRegistry): boolean;
 }
 
+/**
+ * @notPerFrame ShadowCasterStage creates the watch once, in `useMemo`
+ */
 export function createCasterMotionWatch(): CasterMotionWatch {
   // All three are written only by `changed`. The buffers grow with the caster count and are
   // never shrunk, so a still scene reads into memory it already holds.
@@ -27,6 +30,7 @@ export function createCasterMotionWatch(): CasterMotionWatch {
   let reading = new Float64Array(0);
 
   return {
+    /** @perFrame */
     changed(registry) {
       const casters = registry.casters();
       const size = casters.length * INPUTS_PER_CASTER;
@@ -45,6 +49,7 @@ export function createCasterMotionWatch(): CasterMotionWatch {
   };
 }
 
+/** @perFrame */
 function readCasterInputs(casters: readonly ShadowCaster[], out: Float64Array): void {
   for (let i = 0; i < casters.length; i += 1) {
     const { object } = casters[i]!;

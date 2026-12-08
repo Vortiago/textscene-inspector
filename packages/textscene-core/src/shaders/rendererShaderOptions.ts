@@ -30,7 +30,10 @@ export function rendererShaderOptions(
   return { renderingMethod, canvasLights, glVaryings: glVaryingSlots(gl) };
 }
 
-/** The lights a canvas render of `gl` takes, by the size of its uniform blocks: `canvasLightsPerRender`. */
+/**
+ * The lights a canvas render of `gl` takes, by the size of its uniform blocks: `canvasLightsPerRender`.
+ * @perFrame
+ */
 export function contextCanvasLights(gl: WebGL2RenderingContext): number {
   return canvasLightsPerRender(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) as number);
 }

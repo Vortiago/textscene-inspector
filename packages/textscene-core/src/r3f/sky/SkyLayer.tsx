@@ -201,6 +201,7 @@ export function SkyLayer({
     }
 
     // A surface reads each layer at its bake's energy times its own (`scene_forward_clustered.glsl:1756`).
+    /** @perFrame */
     const renderAt = (drawn: number): SkyRender => ({
       exposure: drawn,
       brightness: energyMultiplier * drawn,
@@ -324,10 +325,25 @@ function useAreLiveTexturesDrawn(textures: Readonly<Record<string, SamplerValue>
   const [drawnTextures, setDrawnTextures] = useState<ReadonlySet<THREE.Texture>>(NO_TEXTURES_DRAWN);
   const isDrawn = liveTextures.every((texture) => drawnTextures.has(texture));
   useFrame(() => {
-    if (!isDrawn && liveTextures.every((texture) => liveTargetDrawCount(texture) > 0))
-      setDrawnTextures(new Set([...drawnTextures, ...liveTextures]));
+    if (!isDrawn && haveAllDrawn(liveTextures)) setDrawnTextures(withTextures(drawnTextures, liveTextures));
   });
   return isDrawn;
+}
+
+/** @perFrame */
+function haveAllDrawn(textures: readonly THREE.Texture[]): boolean {
+  for (let index = 0; index < textures.length; index++) {
+    if (liveTargetDrawCount(textures[index]!) === 0) return false;
+  }
+  return true;
+}
+
+/** @notPerFrame it runs once, when the live targets have all drawn */
+function withTextures(
+  drawn: ReadonlySet<THREE.Texture>,
+  textures: readonly THREE.Texture[]
+): ReadonlySet<THREE.Texture> {
+  return new Set([...drawn, ...textures]);
 }
 
 /**
@@ -361,10 +377,14 @@ function useSkyLights(scene: THREE.Scene): {
   return { lightsRead, areLightsRead };
 }
 
+/** @perFrame */
 function skyLightsKey(lights: readonly SkyLight[]): string {
-  return lights
-    .map(({ direction: d, color: c, energy, size }) => [d.x, d.y, d.z, c.r, c.g, c.b, energy, size].join(','))
-    .join(';');
+  let key = '';
+  for (let index = 0; index < lights.length; index++) {
+    const { direction: d, color: c, energy, size } = lights[index]!;
+    key += `${index > 0 ? ';' : ''}${d.x},${d.y},${d.z},${c.r},${c.g},${c.b},${energy},${size}`;
+  }
+  return key;
 }
 
 /**
@@ -372,38 +392,48 @@ function skyLightsKey(lights: readonly SkyLight[]): string {
  * direction towards the light (where its disc appears), its colour, and its
  * energy. three's `DirectionalLight` shines from its own world position toward
  * its target's, so the sky direction is that vector reversed.
+ * @perFrame
  */
 function directionalLights(scene: THREE.Scene): SkyLight[] {
   const lights: SkyLight[] = [];
-  const from = new THREE.Vector3();
-  const to = new THREE.Vector3();
-
-  scene.traverse((object) => {
-    if (lights.length >= LIGHT_SLOTS) return;
-    if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
-    // `traverse` descends into hidden subtrees, which three skips when lighting.
-    // Godot's sky sees only the render list, so a hidden light draws no disc.
-    if (!visibleInTree(object)) return;
-    const light = object as THREE.DirectionalLight;
-    const energy = skyLightEnergy(light);
-    if (energy === null) return;
-
-    light.getWorldPosition(from);
-    light.target.getWorldPosition(to);
-    const direction = from.clone().sub(to);
-    if (direction.lengthSq() === 0) direction.set(0, 1, 0);
-
-    lights.push({
-      direction: direction.normalize(),
-      color: light.color.clone(),
-      // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI,
-      // unlike the scene shader.
-      energy,
-      size: skyLightSize(light),
-    });
-  });
-
+  collectDirectionalLights(scene, lights);
   return lights;
+}
+
+/** Scratch for the light being read, written only by `collectDirectionalLights`. */
+const lightFrom = new THREE.Vector3();
+const lightTo = new THREE.Vector3();
+
+/** Walks in tree order while `lights` holds fewer than `LIGHT_SLOTS`. */
+function collectDirectionalLights(object: THREE.Object3D, lights: SkyLight[]): void {
+  appendDirectionalLight(object, lights);
+  for (let index = 0; index < object.children.length; index++) {
+    collectDirectionalLights(object.children[index]!, lights);
+  }
+}
+
+/** @perFrame */
+function appendDirectionalLight(object: THREE.Object3D, lights: SkyLight[]): void {
+  if (lights.length >= LIGHT_SLOTS) return;
+  if (!(object as THREE.DirectionalLight).isDirectionalLight) return;
+  // The walk enters hidden subtrees, which three skips when lighting, so a hidden light draws no disc.
+  if (!visibleInTree(object)) return;
+  const light = object as THREE.DirectionalLight;
+  const energy = skyLightEnergy(light);
+  if (energy === null) return;
+
+  light.getWorldPosition(lightFrom);
+  light.target.getWorldPosition(lightTo);
+  const direction = lightFrom.clone().sub(lightTo);
+  if (direction.lengthSq() === 0) direction.set(0, 1, 0);
+
+  lights.push({
+    direction: direction.normalize(),
+    color: light.color.clone(),
+    // `sky.cpp` sets `sky_light_data.energy` from LIGHT_PARAM_ENERGY with no PI, unlike the scene shader.
+    energy,
+    size: skyLightSize(light),
+  });
 }
 
 /** The texture parameters of the sky's shader, or null while the transpiler reads it. */
@@ -412,7 +442,10 @@ function shaderTexturesOf(material: ShaderSkyProperties | null): ShaderTextures 
   return { references: material.textures, samplers: material.usage.samplers };
 }
 
-/** What the next render's step starts from: the layer energies and Godot's update state (`sky.cpp:1263`). */
+/**
+ * What the next render's step starts from: the layer energies and Godot's update state (`sky.cpp:1263`).
+ * @perFrame
+ */
 function radianceStateOf(update: SkyRadianceUpdate, energies: readonly number[]): string {
   return `${energies.join()}|${update.processingLayer}|${update.isDirty}|${update.baked?.exposure}`;
 }

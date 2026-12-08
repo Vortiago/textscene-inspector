@@ -1,6 +1,9 @@
 export const UNORM16_MAX = 65535;
 
-/** `(uint16_t)CLAMP(value * 65535, 0, 65535)`: the cast truncates. */
+/**
+ * `(uint16_t)CLAMP(value * 65535, 0, 65535)`: the cast truncates.
+ * @perFrame
+ */
 export function unorm16(value: number): number {
   return Math.trunc(Math.min(Math.max(Math.fround(value * UNORM16_MAX), 0), UNORM16_MAX));
 }

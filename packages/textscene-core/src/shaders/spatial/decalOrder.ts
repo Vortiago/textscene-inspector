@@ -117,7 +117,10 @@ export function hasDrawnMap(decal: DecalSource): boolean {
 /** The box `[0, 1]` in x and z and `[-1, 1]` in y: `uv_xform` (`texture_storage.cpp:3319-3321`). */
 const UV_TRANSFORM = transform3DOf([2, 0, 0, 0, 1, 0, 0, 0, 2], { x: -1, y: 0, z: -1 });
 
-/** The view-space point to box matrix in float32 (`texture_storage.cpp:3389-3398`), into `target`. */
+/**
+ * The view-space point to box matrix in float32 (`texture_storage.cpp:3389-3398`), into `target`.
+ * @perFrame
+ */
 export function viewToDecalBox(
   { matrixWorld, look }: DecalSource,
   cameraWorld: THREE.Matrix4,
@@ -139,6 +142,7 @@ function storedTransform3DOf({ elements: e }: THREE.Matrix4): Transform3D {
   );
 }
 
+/** @perFrame */
 function matrix4Of({ basis_x: r0, basis_y: r1, basis_z: r2, origin: o }: Transform3D, target: THREE.Matrix4) {
   return target.set(r0.x, r0.y, r0.z, o.x, r1.x, r1.y, r1.z, o.y, r2.x, r2.y, r2.z, o.z, 0, 0, 0, 1);
 }

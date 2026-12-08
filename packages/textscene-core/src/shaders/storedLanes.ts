@@ -4,6 +4,7 @@ import type * as THREE from 'three';
  * The raw lanes `attribute` stores at each of `vertices`: `getComponent` would denormalise them.
  *
  * @canonical The stored values of an attribute at a list of vertices
+ * @perFrame
  */
 export function storedLanes(
   attribute: THREE.BufferAttribute | THREE.InterleavedBufferAttribute,
@@ -11,9 +12,10 @@ export function storedLanes(
 ): THREE.TypedArray {
   const { itemSize } = attribute;
   const interleaved = attribute as THREE.InterleavedBufferAttribute;
-  const [lanes, stride, offset] = interleaved.isInterleavedBufferAttribute
-    ? [interleaved.data.array, interleaved.data.stride, interleaved.offset]
-    : [(attribute as THREE.BufferAttribute).array, itemSize, 0];
+  const isInterleaved = interleaved.isInterleavedBufferAttribute;
+  const lanes = isInterleaved ? interleaved.data.array : (attribute as THREE.BufferAttribute).array;
+  const stride = isInterleaved ? interleaved.data.stride : itemSize;
+  const offset = isInterleaved ? interleaved.offset : 0;
   const values = new (lanes.constructor as new (length: number) => THREE.TypedArray)(
     vertices.length * itemSize
   );

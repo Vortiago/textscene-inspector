@@ -22,7 +22,10 @@ export interface BackBufferMount {
 // eslint-disable-next-line no-restricted-syntax -- The hook writes and deletes its entry, which perObject does not do.
 const mounts = new WeakMap<THREE.Scene, BackBufferMount>();
 
-/** The mount of `scene`, or nothing for a scene no hook mounts. */
+/**
+ * The mount of `scene`, or nothing for a scene no hook mounts.
+ * @perFrame
+ */
 export const backBufferMountOf = (scene: THREE.Scene): BackBufferMount | undefined => mounts.get(scene);
 
 /** Lets a spatial shader in `scene` make the buffers it reads, loaded with it. Null mounts none. */

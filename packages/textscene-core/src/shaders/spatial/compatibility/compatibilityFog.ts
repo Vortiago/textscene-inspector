@@ -41,6 +41,7 @@ const FOG_SPECIALISATIONS: readonly Binding<FogScene>[] = [
   },
 ];
 
+/** @perFrame */
 export function specialiseFog(specialisations: ReadonlyMap<string, Specialisation>, scene: FogScene): void {
   writeBindings(FOG_SPECIALISATIONS, specialisations, scene);
 }

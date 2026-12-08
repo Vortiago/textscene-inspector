@@ -21,11 +21,15 @@ export function createSceneDepthPrepass(
   return createDepthPrepass({ ...options, unset: previewerDraw, timed });
 }
 
+/** @perFrame */
 function timed(renderer: THREE.WebGLRenderer, draw: () => void): void {
   withFrameStep(renderer, 'Depth prepass', draw);
 }
 
-/** A cut surface draws its depth copy, as Godot draws its own program cut at the threshold. */
+/**
+ * A cut surface draws its depth copy, as Godot draws its own program cut at the threshold.
+ * @perFrame
+ */
 function previewerDraw(material: THREE.Material): PrepassDraw | null {
   if (opaquePrepassOf(material).drawsPrepass) return { material: alphaPrepassMaterialOf(material) };
   return ownProgramDraw(material);

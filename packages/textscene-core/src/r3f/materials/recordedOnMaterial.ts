@@ -5,7 +5,10 @@
 
 import type * as THREE from 'three';
 
-/** The value `material` records under `key`, or `fallback` for a material that records none. */
+/**
+ * The value `material` records under `key`, or `fallback` for a material that records none.
+ * @perFrame
+ */
 export function recordedOn<T>(material: Pick<THREE.Material, 'userData'>, key: string, fallback: T): T {
   return (material.userData[key] as T | undefined) ?? fallback;
 }
@@ -32,12 +35,18 @@ const CASTS_SHADOW_KEY = 'godotCastsShadow';
 /** The `userData` entry that records whether a material draws in the shadow pass. */
 export const castsShadowUserData = (castsShadow: boolean) => ({ [CASTS_SHADOW_KEY]: castsShadow });
 
-/** True for Godot's default surface, which is opaque, and for a material that records no shadow pass. */
+/**
+ * True for Godot's default surface, which is opaque, and for a material that records no shadow pass.
+ * @perFrame
+ */
 export function castsShadowOf(material: Pick<THREE.Material, 'userData'>): boolean {
   return recordedOn(material, CASTS_SHADOW_KEY, true);
 }
 
-/** Records whether `material` draws in the shadow pass. */
+/**
+ * Records whether `material` draws in the shadow pass.
+ * @perFrame
+ */
 export function recordCastsShadow(material: Pick<THREE.Material, 'userData'>, castsShadow: boolean): void {
   Object.assign(material.userData, castsShadowUserData(castsShadow));
 }

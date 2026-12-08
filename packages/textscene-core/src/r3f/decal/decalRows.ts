@@ -59,23 +59,30 @@ export class DecalRows extends RowBuffer {
   }
 }
 
+/** @perFrame */
 function readRects(decal: DecalSource): void {
-  for (const map of DECAL_MAPS) rects[map] = decal.mapRect(map);
+  for (let index = 0; index < DECAL_MAPS.length; index++) {
+    rects[DECAL_MAPS[index]!] = decal.mapRect(DECAL_MAPS[index]!);
+  }
 }
 
 /** The texels of the decal being packed, overwritten by each `decalTexels`. */
 const row = new Float32Array(SCENE_ROW_TEXELS * 4);
 
-/** Packs `decal` and its `rects` into the row. `fade` is the distance fade, which scales the alpha and the emission energy. */
+/**
+ * `fade` is the distance fade, which scales the alpha and the emission energy.
+ * @perFrame
+ */
 function decalTexels(decal: DecalSource, fade: number): Float32Array {
   const { look } = decal;
   setMatrixRows(row, DECAL_TEXEL.toDecal, viewToDecalBox(decal, camera, toDecal).elements);
   const up = normal.setFromMatrixColumn(decal.matrixWorld, 1).normalize().transformDirection(viewInverse);
   setTexel(row, DECAL_TEXEL.up, up.x, up.y, up.z, look.normal_fade);
-  for (const map of DECAL_MAPS) setRect(map, rects[map]);
+  for (let index = 0; index < DECAL_MAPS.length; index++)
+    setRect(DECAL_MAPS[index]!, rects[DECAL_MAPS[index]!]);
   // Godot's modulate is a linear colour, its alpha untouched (`texture_storage.cpp:3470-3474`).
-  const [r, g, b] = sRGBToLinearRGB(look.modulate.r, look.modulate.g, look.modulate.b);
-  setTexel(row, DECAL_TEXEL.modulate, r, g, b, look.modulate.a * fade);
+  const linear = sRGBToLinearRGB(look.modulate.r, look.modulate.g, look.modulate.b);
+  setTexel(row, DECAL_TEXEL.modulate, linear[0], linear[1], linear[2], look.modulate.a * fade);
   setTexel(
     row,
     DECAL_TEXEL.maskAndFades,

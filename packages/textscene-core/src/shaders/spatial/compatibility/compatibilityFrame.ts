@@ -26,12 +26,21 @@ const DEPTH_CORRECTION: Readonly<THREE.Matrix4> = new THREE.Matrix4().fromArray(
   compatibilityDepthCorrection(true)
 );
 
-/** The suns of the light passes, in the order the passes add them (rasterizer_scene_gles3.cpp:1690-1708). */
+/**
+ * The suns of the light passes, in the order the passes add them (rasterizer_scene_gles3.cpp:1690-1708).
+ * @perFrame
+ */
 export function shadowedSunsOf(suns: readonly DirectionalLight[]): DirectionalLight[] {
-  return suns.slice(0, MAX_DIRECTIONAL_LIGHTS).filter((sun) => sun.shadow);
+  const shadowed: DirectionalLight[] = [];
+  const count = Math.min(suns.length, MAX_DIRECTIONAL_LIGHTS);
+  for (let index = 0; index < count; index++) if (suns[index]!.shadow) shadowed.push(suns[index]!);
+  return shadowed;
 }
 
-/** `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`). */
+/**
+ * `scene` with its suns in the slots `_setup_lights` gives them (`rasterizer_scene_gles3.cpp:1690-1708`).
+ * @perFrame
+ */
 export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   scene.camera.updateWorldMatrix(true, false);
   const projection = new THREE.Matrix4().multiplyMatrices(DEPTH_CORRECTION, scene.camera.projectionMatrix);
@@ -39,17 +48,20 @@ export function compatibilityFrame(scene: SpatialScene): CompatibilityFrame {
   viewBasis.setFromMatrix4(scene.camera.matrixWorldInverse);
   let baseSunCount = 0;
   let shadowedCount = 0;
-  for (const sun of scene.directionalLights.slice(0, MAX_DIRECTIONAL_LIGHTS)) {
+  const suns = scene.directionalLights;
+  const count = Math.min(suns.length, MAX_DIRECTIONAL_LIGHTS);
+  for (let index = 0; index < count; index++) {
+    const sun = suns[index]!;
     const slot = sun.shadow ? sunSlotOf(shadowedCount++) : baseSunCount++;
     sunSlots[slot] = sun;
     viewDirections[slot]!.copy(sun.direction).applyMatrix3(viewBasis).normalize();
   }
-  return {
-    ...scene,
+  // Object.create, not a spread: the frame reads the scene through its prototype, with no copy of its fields.
+  return Object.assign(Object.create(scene) as SpatialScene, {
     projection,
     sunSlots,
     viewDirections,
     baseSunCount,
     shadowedSuns: shadowedSunsOf(scene.directionalLights),
-  };
+  });
 }

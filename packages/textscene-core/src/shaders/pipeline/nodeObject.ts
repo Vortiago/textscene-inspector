@@ -13,13 +13,22 @@ export function registerNodesHandler(renderer: THREE.WebGLRenderer, handler: Obj
   handlers.set(renderer, handler);
 }
 
-/** The nodes handler of `renderer`, for a draw that runs the handler's steps itself. */
+/**
+ * The nodes handler of `renderer`, for a draw that runs the handler's steps itself.
+ * @perFrame
+ */
 export const nodesHandlerOf = (renderer: THREE.WebGLRenderer): unknown => handlers.get(renderer);
 
-/** Whether `renderer` holds a nodes handler. */
+/**
+ * Whether `renderer` holds a nodes handler.
+ * @perFrame
+ */
 export const hasNodesHandler = (renderer: THREE.WebGLRenderer): boolean => handlers.has(renderer);
 
-/** Points the handler at `object` before a node material's draw (`WebGLRenderer.js:2170`). */
+/**
+ * Points the handler at `object` before a node material's draw (`WebGLRenderer.js:2170`).
+ * @perFrame
+ */
 export function setNodeObject(
   renderer: THREE.WebGLRenderer,
   object: THREE.Object3D,

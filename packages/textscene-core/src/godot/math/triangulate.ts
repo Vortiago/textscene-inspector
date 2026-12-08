@@ -71,6 +71,7 @@ export function triangulatePolygon(contour: readonly Vector2[]): number[] {
 /**
  * `mesh.cpp:352-366`: an odd slot swaps its last two indices, so every triangle keeps one winding.
  * @canonical A triangle strip as a triangle list
+ * @perFrame
  */
 export function stripToTriangles(strip: ArrayLike<number>): Uint32Array {
   const triangleCount = Math.max(strip.length - 2, 0);
@@ -88,6 +89,7 @@ export function stripToTriangles(strip: ArrayLike<number>): Uint32Array {
 /**
  * A line strip as line segments: slot `j` makes the segment `(j-1, j)`. Fewer than two indices make none.
  * @canonical A line strip as a segment list
+ * @perFrame
  */
 export function stripToSegments(strip: ArrayLike<number>): Uint32Array {
   const segmentCount = Math.max(strip.length - 1, 0);

@@ -9,7 +9,10 @@ import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.j
 import { geometryPrimitive } from '../../resources/meshes/godotSurface.js';
 import { perObject } from '@textscene/utils/perObject';
 
-/** Godot's attributes, written again when a held one changes, as a sprite's frame does. True when written. */
+/**
+ * Godot's attributes, written again when a held one changes, as a sprite's frame does. True when written.
+ * @perFrame
+ */
 export function withGodotSurface(geometry: THREE.BufferGeometry): boolean {
   if (!hasSourcesChanged(geometry)) return false;
   withGodotAttributes(geometry, geometryPrimitive(geometry));
@@ -39,13 +42,19 @@ const SOURCE_ATTRIBUTES = [
 // eslint-disable-next-line no-restricted-syntax -- a record of the last write, compared on each draw, not a built value
 const writtenSources = new WeakMap<THREE.BufferGeometry, unknown[]>();
 
-/** Whether the index or a source attribute is new or changed since the last write. */
+/**
+ * Whether the index or a source attribute is new or changed since the last write.
+ * @perFrame
+ */
 function hasSourcesChanged(geometry: THREE.BufferGeometry): boolean {
   const written = writtenSources.get(geometry);
   return !written || !isWrittenStamp(geometry, written);
 }
 
-/** Compared in place, with no array per draw: it runs before every draw of the surface. */
+/**
+ * Compared in place, with no array per draw: it runs before every draw of the surface.
+ * @perFrame
+ */
 function isWrittenStamp(geometry: THREE.BufferGeometry, written: readonly unknown[]): boolean {
   for (let i = 0; i <= SOURCE_ATTRIBUTES.length; i++) {
     const source = sourceAt(geometry, i);
@@ -63,10 +72,12 @@ function sourceStamp(geometry: THREE.BufferGeometry): unknown[] {
   return stamp;
 }
 
+/** @perFrame */
 function sourceAt(geometry: THREE.BufferGeometry, i: number) {
   return i === 0 ? geometry.index : geometry.getAttribute(SOURCE_ATTRIBUTES[i - 1]!);
 }
 
+/** @perFrame */
 function versionOf(source: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): number {
   return source instanceof THREE.InterleavedBufferAttribute ? source.data.version : source.version;
 }

@@ -50,17 +50,26 @@ const atlas =
 /** Each holder's atlas side. Written only by the hold and the release below. */
 const holders = new Map<object, number>();
 
-/** The depth texture every lit program samples. */
+/**
+ * The depth texture every lit program samples.
+ * @perFrame
+ */
 export function positionalShadowAtlasDepth(): THREE.DepthTexture {
   return atlas.depthTexture!;
 }
 
-/** The colour every lit program reads the raw depth of an area light's slot from. */
+/**
+ * The colour every lit program reads the raw depth of an area light's slot from.
+ * @perFrame
+ */
 export function positionalShadowAtlasColour(): THREE.Texture {
   return atlas.texture;
 }
 
-/** The atlas every positional shadow draws into. Its side is the largest any holder asks for. */
+/**
+ * The atlas every positional shadow draws into. Its side is the largest any holder asks for.
+ * @perFrame
+ */
 export function positionalShadowAtlas(): THREE.WebGLRenderTarget {
   return atlas;
 }
@@ -87,7 +96,10 @@ function fitToHolders(): void {
 /** Counts the atlas's frees. Written only by `free` and `resize`. */
 let build = 0;
 
-/** Moves each time the atlas frees its GPU memory, so a renderer knows to allocate it again. */
+/**
+ * Moves each time the atlas frees its GPU memory, so a renderer knows to allocate it again.
+ * @perFrame
+ */
 export function positionalShadowAtlasBuild(): number {
   return build;
 }

@@ -43,11 +43,16 @@ const blocksOf = perObject(
   { stamp: (gl) => restoresOf(gl).count }
 );
 
-/** Whether three placed every uniform of each group, each as one value this file writes as three does. */
+/**
+ * Whether three placed every uniform of each group, each as one value this file writes as three does.
+ * @perFrame
+ */
 export function areReplayable(groups: readonly UniformGroup[]): boolean {
-  for (const group of groups) {
+  for (let g = 0; g < groups.length; g++) {
+    const group = groups[g]!;
     if (group.__size === undefined) return false;
-    for (const uniform of group.uniforms) {
+    for (let u = 0; u < group.uniforms.length; u++) {
+      const uniform = group.uniforms[u]!;
       if (isArrayUniform(uniform) || uniform.__data === undefined || !isWrittenAsIs(uniform.value))
         return false;
     }
@@ -55,7 +60,10 @@ export function areReplayable(groups: readonly UniformGroup[]): boolean {
   return true;
 }
 
-/** Writes each changed uniform into the group's own buffer and binds it to `program`'s block. */
+/**
+ * Writes each changed uniform into the group's own buffer and binds it to `program`'s block.
+ * @perFrame
+ */
 export function bindGroups(
   renderer: THREE.WebGLRenderer,
   gl: WebGL2RenderingContext,
@@ -63,7 +71,8 @@ export function bindGroups(
   program: WebGLProgram
 ): void {
   const state = renderer.state as unknown as BlockState;
-  for (const group of groups) {
+  for (let g = 0; g < groups.length; g++) {
+    const group = groups[g]!;
     const block = blocksOf(gl)(group);
     write(gl, block, group.uniforms as readonly PlacedUniform[]);
     state.updateUBOMapping(group, program);
@@ -71,13 +80,17 @@ export function bindGroups(
   }
 }
 
+/** @perFrame */
 function isArrayUniform(
   uniform: PlacedUniform | readonly PlacedUniform[]
 ): uniform is readonly PlacedUniform[] {
   return Array.isArray(uniform) || Array.isArray((uniform as PlacedUniform).value);
 }
 
-/** A number, or a vector or matrix three copies with `toArray`; a `Matrix3` pads its columns. */
+/**
+ * A number, or a vector or matrix three copies with `toArray`; a `Matrix3` pads its columns.
+ * @perFrame
+ */
 function isWrittenAsIs(value: unknown): boolean {
   if (isScalar(value)) return true;
   const object = value as { toArray?: unknown; isMatrix3?: boolean } | null;
@@ -86,15 +99,18 @@ function isWrittenAsIs(value: unknown): boolean {
 
 const isScalar = (value: unknown): value is Scalar => typeof value === 'number' || typeof value === 'boolean';
 
+/** @notPerFrame a group gets its block once, at its first replay */
 function newBlock(gl: WebGL2RenderingContext, group: UniformGroup): OwnBlock {
   const buffer = allocated(gl, group.__size!);
   group.addEventListener('dispose', () => gl.deleteBuffer(buffer));
   return { buffer, written: new Map() };
 }
 
+/** @perFrame */
 function write(gl: WebGL2RenderingContext, block: OwnBlock, uniforms: readonly PlacedUniform[]): void {
   let isBound = false;
-  for (const uniform of uniforms) {
+  for (let u = 0; u < uniforms.length; u++) {
+    const uniform = uniforms[u]!;
     const value = uniform.value as Value;
     if (!hasChanged(block.written, uniform, value)) continue;
     const data = uniform.__data!;
@@ -107,7 +123,10 @@ function write(gl: WebGL2RenderingContext, block: OwnBlock, uniforms: readonly P
   if (isBound) gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 }
 
-/** three's `hasValueChanged` for a single value (r187 `WebGLUniformsGroups.js:193-243`). */
+/**
+ * three's `hasValueChanged` for a single value (r187 `WebGLUniformsGroups.js:193-243`).
+ * @perFrame
+ */
 function hasChanged(written: Map<PlacedUniform, Value>, uniform: PlacedUniform, value: Value): boolean {
   const last = written.get(uniform);
   if (isScalar(value)) {

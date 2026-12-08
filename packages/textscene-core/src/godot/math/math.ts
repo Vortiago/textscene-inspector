@@ -42,6 +42,7 @@ export interface KeyTimes {
 /**
  * `Math::is_zero_approx` (math_funcs.h): `abs(s) < CMP_EPSILON`, false for `nan` and `inf`, so a
  * setter guarded by it lets a non-finite value through. Validators depend on that strictness.
+ * @perFrame
  */
 export function isZeroApprox(value: number): boolean {
   return Math.abs(value) < CMP_EPSILON;
@@ -52,6 +53,7 @@ export function isZeroApprox(value: number): boolean {
  * 'infinity' values" as `abs(inf - inf)` is NaN, then a tolerance of `CMP_EPSILON * abs(a)` floored at
  * `CMP_EPSILON`. Relative to the left operand, so asymmetric, as in Godot: callers pass the operands
  * in the engine's order.
+ * @perFrame
  */
 export function isEqualApprox(a: number, b: number): boolean {
   if (a === b) return true;
@@ -70,6 +72,7 @@ export const cMax = (a: number, b: number): number => (a > b ? a : b);
  *
  * Not `Math.min(Math.max(...))`: that answers `min` for a NaN input where the
  * macro's two comparisons both fail and hand the value straight back.
+ * @perFrame
  */
 export function clamp(value: number, min: number, max: number): number {
   return value < min ? min : value > max ? max : value;
@@ -105,6 +108,7 @@ export interface Rgba {
  * `Color::operator==` (`core/math/color.h`): whether each channel is equal.
  *
  * @canonical An Rgba channel-wise equality
+ * @perFrame
  */
 export function rgbaEquals(a: Rgba, b: Rgba): boolean {
   return a.r === b.r && a.g === b.g && a.b === b.b && a.a === b.a;
@@ -115,6 +119,7 @@ export function rgbaEquals(a: Rgba, b: Rgba): boolean {
  *
  * @canonical A Color product in float32
  *   `multiplyColor` into a new colour, `multiplyColorInto` into one the caller owns.
+ * @perFrame
  */
 export function multiplyColor(a: Rgba, b: Rgba): Rgba {
   return multiplyColorInto({ r: 0, g: 0, b: 0, a: 0 }, a, b);
@@ -299,6 +304,7 @@ export function cPow(base: number, exponent: number): number {
  * conversion is an engine fact rather than a rendering convenience.
  *
  * @canonical Angles
+ * @perFrame
  */
 export function degToRad(degrees: number): number {
   return degrees * (Math.PI / 180);
@@ -308,6 +314,7 @@ export function degToRad(degrees: number): number {
  * `Math::rad_to_deg` (`core/math/math_funcs.h:329-331`): `p_y * (180.0 / PI)`.
  *
  * @canonical Angles
+ * @perFrame
  */
 export function radToDeg(radians: number): number {
   return radians * (180 / Math.PI);
@@ -318,6 +325,7 @@ export function radToDeg(radians: number): number {
  * and Godot writes and reloads `nan`, so it reaches determinants of serialised transforms. The zero
  * is what `Basis::get_scale` (basis.cpp:321-322) and `Transform2D::get_scale`
  * (transform_2d.cpp:115-118) multiply a degenerate transform's signed axis by.
+ * @perFrame
  */
 export function sign(value: number): number {
   return value > 0 ? 1 : value < 0 ? -1 : 0;
@@ -328,6 +336,7 @@ export function sign(value: number): number {
  * branch guards with `is_equal_approx`, not `==`, so close edges step instead of dividing by a
  * near-zero span. `p_s <= p_from` reads 0 exactly at the edge, and an inverted pair (`p_from > p_to`)
  * answers from the other side.
+ * @perFrame
  */
 export function smoothstep(from: number, to: number, x: number): number {
   if (isEqualApprox(from, to)) {
@@ -387,6 +396,7 @@ export function bezierDerivativef(
  * first column as the engine writes it. The first row gives the same number except with `inf`:
  * `Transform3D(1, inf, 0, 0, 1, 1, 1, 0, 1, …)` is NaN (sign 0) one way and `1 + inf` the other. Here,
  * as the linter's scale rules and the renderer's decomposition both read the answer at exactly 0.
+ * @perFrame
  */
 export function basisDeterminant(
   a: number,
@@ -409,6 +419,7 @@ export function basisDeterminant(
 /**
  * `Math::snapped` (`core/math/math_funcs.cpp:121-126`): the nearest multiple of `step`, a tie
  * rounding up through `floor(value / step + 0.5)`. A zero step returns the value unchanged.
+ * @perFrame
  */
 export function snapped(value: number, step: number): number {
   return step !== 0 ? Math.floor(value / step + 0.5) * step : value;
@@ -423,6 +434,7 @@ export function posmod(x: number, y: number): number {
 /**
  * `Math::fposmodp` (`core/math/math_funcs.h:296-303`): `fmod`, folded non-negative. Adding 0 turns
  * a negative zero positive, as Godot's `value += 0.0` does.
+ * @perFrame
  */
 export function fposmodp(x: number, y: number): number {
   const value = x % y;
@@ -434,6 +446,7 @@ export function fposmodp(x: number, y: number): number {
  * and one below -1 gives π, so the engine has no NaN angle.
  *
  * @canonical An arc cosine that holds its argument inside -1 to 1
+ * @perFrame
  */
 export function acosClamped(cosine: number): number {
   return cosine < -1 ? Math.PI : cosine > 1 ? 0 : Math.acos(cosine);

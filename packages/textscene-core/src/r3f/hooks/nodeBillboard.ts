@@ -24,6 +24,7 @@ const modelScale = new THREE.Vector3();
  * the node's world origin, and stops three recomputing it. `get_material_for_2d` turns on
  * `FLAG_BILLBOARD_KEEP_SCALE` with either mode (`material.cpp:3056-3058`), so the node keeps its
  * world scale. Any other mode hands the world matrix back to three.
+ * @perFrame
  */
 export function applyBillboard(object: THREE.Object3D, camera: THREE.Camera, mode: number | undefined): void {
   const billboards = mode === BillboardMode.BILLBOARD_ENABLED || mode === BillboardMode.BILLBOARD_FIXED_Y;

@@ -64,7 +64,10 @@ export const RECTANGULAR_LINES: ProgramInjection = {
   },
 };
 
-/** Writes the viewport of the target the line draws into, and its pixels per pixel of Godot's viewport. */
+/**
+ * Writes the viewport of the target the line draws into, and its pixels per pixel of Godot's viewport.
+ * @perFrame
+ */
 export function writeLineViewport(
   renderer: THREE.WebGLRenderer,
   _scene: THREE.Scene,

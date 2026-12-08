@@ -14,11 +14,17 @@ export const hasClassicMaterial = (materialClass: string): boolean => materialCl
 export const generatedFallbackOf = (materialClass: string): string =>
   hasClassicMaterial(materialClass) ? 'the classic material' : "Godot's default 3D surface";
 
-/** The spatial shader a warning names: the user's own, or the one Godot generates for `generatedFor`. */
+/**
+ * The spatial shader a warning names: the user's own, or the one Godot generates for `generatedFor`.
+ * @perFrame
+ */
 export const spatialShaderName = (generatedFor: string | null): string =>
   generatedFor ? `the shader Godot generates for this ${generatedFor}` : 'this spatial shader';
 
-/** The message for the shader Godot generates for a `materialClass`, which draws its fallback. */
+/**
+ * The message for the shader Godot generates for a `materialClass`, which draws its fallback.
+ * @perFrame
+ */
 export function generatedUnDrawnMessage(compile: ShaderUnDrawn, materialClass: string): string {
   const shader = spatialShaderName(materialClass);
   const fallback = generatedFallbackOf(materialClass);
@@ -31,7 +37,10 @@ export function generatedUnDrawnMessage(compile: ShaderUnDrawn, materialClass: s
   return `The previewer does not translate ${shader} yet (${refusal.owner}), and draws ${fallback}: ${refusal.message}`;
 }
 
-/** The message for a `kind` shader the previewer does not draw, which draws Godot's default `fallback`. */
+/**
+ * The message for a `kind` shader the previewer does not draw, which draws Godot's default `fallback`.
+ * @perFrame
+ */
 export function unDrawnMessage(compile: ShaderUnDrawn, kind: string, fallback: string): string {
   if ('failure' in compile)
     return `The previewer failed to translate this ${kind} shader, and draws Godot's default ${fallback}: ${String(compile.failure)}`;

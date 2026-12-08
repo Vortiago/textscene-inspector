@@ -36,7 +36,10 @@ export const NO_VISIBILITY_RANGE: Readonly<VisibilityRange> = Object.freeze({
   fadeMode: VisibilityRangeFadeMode.DISABLED,
 });
 
-/** Whether the range limits anything: `renderer_scene_cull.cpp:1458` range-checks only then. */
+/**
+ * Whether the range limits anything: `renderer_scene_cull.cpp:1458` range-checks only then.
+ * @perFrame
+ */
 export function hasVisibilityRange(range: VisibilityRange): boolean {
   return range.begin > 0 || range.end > 0;
 }
@@ -64,6 +67,7 @@ interface RangeCheckResult {
  * DISABLED range has hysteresis: a drawn instance holds until the outer edge of a margin and a
  * hidden one waits for the inner edge. The other modes cull at the outer edges. The instance
  * draws for this camera afterwards exactly when the check is IN_RANGE or IN_FADE_MARGIN.
+ * @perFrame
  */
 export function checkVisibilityRange(
   range: VisibilityRange,
@@ -96,6 +100,7 @@ function checked(check: EnumValue<typeof RangeCheck>): RangeCheckResult {
 /**
  * The SELF fade over the margins that `set_fade_range` receives (`renderer_scene_cull.cpp:1483-1491`),
  * as `_fill_instance_data` eases it (`render_forward_clustered.cpp:969-977`). The far margin wins.
+ * @perFrame
  */
 export function selfFade(range: VisibilityRange, distance: number): number {
   const farBegin = range.end - range.endMargin;

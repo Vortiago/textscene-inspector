@@ -45,6 +45,7 @@ export interface VolumetricFogGrid {
 /**
  * The froxel grid for a frame: the side stretched by the frame's aspect against the integer mean of
  * its sides, then truncated (`forward_clustered/render_forward_clustered.cpp:1316-1319`).
+ * @perFrame
  */
 export function volumetricFogGrid(
   frame: { width: number; height: number },
@@ -113,6 +114,7 @@ export interface FogProjection {
  * The view-space half extents of the volume's first and last slices. The volume ends at the
  * frustum's section at the fog length and opens at its near plane, or keeps the end's section
  * under an orthographic projection (`environment/fog.cpp:1047-1059`).
+ * @perFrame
  */
 export function volumetricFogFrustum(
   projection: FogProjection,

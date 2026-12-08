@@ -257,7 +257,10 @@ function viewPosition(light: THREE.Light, camera: THREE.Camera): THREE.Vector3 {
   return position.setFromMatrixPosition(light.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
 }
 
-/** The world direction `light` shines along, from itself to its target, unnormalised, into `out`. */
+/**
+ * The world direction `light` shines along, from itself to its target, unnormalised, into `out`.
+ * @perFrame
+ */
 export function shineDirection(
   light: THREE.DirectionalLight | THREE.SpotLight,
   out: THREE.Vector3

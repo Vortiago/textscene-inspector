@@ -1,6 +1,9 @@
 import type * as THREE from 'three';
 
-/** Whether `renderer` draws into three's transmission target (r187 `WebGLRenderer.js:2029`). */
+/**
+ * Whether `renderer` draws into three's transmission target (r187 `WebGLRenderer.js:2029`).
+ * @perFrame
+ */
 export function drawsTransmissionPass(renderer: THREE.WebGLRenderer): boolean {
   const target = renderer.getRenderTarget();
   return (

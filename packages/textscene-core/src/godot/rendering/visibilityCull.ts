@@ -51,21 +51,67 @@ const FADE_CHILDREN = 1 << 2;
 /** Both hidden bits: the instance range-checks itself in the main pass. */
 const NEEDS_CHECK = HIDDEN_CLOSE_RANGE | HIDDEN;
 
-export function cullVisibility(instances: readonly VisibilityCullInstance[]): VisibilityCullResult[] {
-  const parents = indexedParents(instances, acyclicParents(instances.map((instance) => instance.parent)));
-  const depths = dependencyDepths(parents);
-  const isListed = instances.map(isInVisibilityList);
-  const wasVisible = instances.map((instance) => instance.wasVisible);
-  const childrenFade = instances.map(() => 1);
-  const flags = instances.map((instance, i) => initialFlags(instance, isListed[i]!, parents[i]!, depths[i]!));
+/** The per-instance working arrays of `cullVisibility`. It writes them, and each call overwrites them. */
+const instanceLinks: number[] = [];
+const instanceParents: number[] = [];
+const depths: number[] = [];
+const isListed: boolean[] = [];
+const wasVisible: boolean[] = [];
+const childrenFade: number[] = [];
+const flags: number[] = [];
+const dependencyPass: number[] = [];
 
-  // Deepest first, so a parent's flags are final before its dependants read them (`:3224`).
-  const dependencyPass = instances
-    .map((_, i) => i)
-    .filter((i) => isListed[i]! && depths[i]! > 0)
-    .sort((a, b) => depths[b]! - depths[a]!);
-  for (const i of dependencyPass) {
-    const parent = parents[i]!;
+/** @perFrame */
+export function cullVisibility(instances: readonly VisibilityCullInstance[]): VisibilityCullResult[] {
+  const count = instances.length;
+  for (let i = 0; i < count; i++) instanceLinks[i] = instances[i]!.parent;
+  truncate(instanceLinks, count);
+  acyclicParentsInto(instanceParents, instanceLinks);
+  indexOnlyParents(instances);
+  dependencyDepthsInto(depths, instanceParents);
+  for (let i = 0; i < count; i++) {
+    const instance = instances[i]!;
+    isListed[i] = isInVisibilityList(instance);
+    wasVisible[i] = instance.wasVisible;
+    childrenFade[i] = 1;
+    flags[i] = initialFlags(instance, isListed[i]!, instanceParents[i]!, depths[i]!);
+  }
+  truncate(isListed, count);
+  truncate(wasVisible, count);
+  truncate(childrenFade, count);
+  truncate(flags, count);
+
+  runDependencyPass(instances);
+
+  const results: VisibilityCullResult[] = [];
+  for (let i = 0; i < count; i++) {
+    const instance = instances[i]!;
+    const isVisible = passesVisibilityCheck(instance, i);
+    const parent = instanceParents[i]!;
+    const parentFade = parent >= 0 && flags[parent]! & FADE_CHILDREN ? childrenFade[parent]! : 1;
+    const ownFade =
+      isVisible && fadesItself(instance.range) ? selfFade(instance.range, instance.distance) : 1;
+    results.push({ isVisible, fade: ownFade * parentFade, wasVisible: wasVisible[i]! });
+  }
+  return results;
+}
+
+/** Deepest first, so a parent's flags are final before its dependants read them (`:3224`). */
+function byDeeperFirst(a: number, b: number): number {
+  return depths[b]! - depths[a]!;
+}
+
+/** @perFrame */
+function runDependencyPass(instances: readonly VisibilityCullInstance[]): void {
+  let passLength = 0;
+  for (let i = 0; i < instances.length; i++) {
+    if (isListed[i]! && depths[i]! > 0) dependencyPass[passLength++] = i;
+  }
+  truncate(dependencyPass, passLength);
+  dependencyPass.sort(byDeeperFirst);
+  for (let k = 0; k < dependencyPass.length; k++) {
+    const i = dependencyPass[k]!;
+    const parent = instanceParents[i]!;
     if (parent >= 0 && !showsDependants(flags[parent]!)) {
       flags[i] = HIDDEN;
       continue;
@@ -76,33 +122,34 @@ export function cullVisibility(instances: readonly VisibilityCullInstance[]): Vi
     childrenFade[i] = result.childrenFade;
     flags[i] = DEPENDENCY_FLAGS[result.check];
   }
+}
 
-  return instances.map((instance, i) => {
-    const isVisible = passesVisibilityCheck(instance, i);
-    const parent = parents[i]!;
-    const parentFade = parent >= 0 && flags[parent]! & FADE_CHILDREN ? childrenFade[parent]! : 1;
-    const ownFade =
-      isVisible && fadesItself(instance.range) ? selfFade(instance.range, instance.distance) : 1;
-    return { isVisible, fade: ownFade * parentFade, wasVisible: wasVisible[i]! };
-  });
+/** @perFrame */
+function passesVisibilityCheck(instance: VisibilityCullInstance, i: number): boolean {
+  const flag = flags[i]!;
+  if (flag === HIDDEN_CLOSE_RANGE || flag === HIDDEN) return false;
+  if (flag !== NEEDS_CHECK) return true;
+  // Godot never reaches the check for an instance out of view, which leaves its state as it was.
+  if (!instance.isInView) return false;
+  // VIS_RANGE_CHECK passes an instance outside the list (`renderer_scene_cull.cpp:2847`).
+  const isInRange = !isListed[i] || rangeAllowsDraw(instance, i);
+  const parent = instanceParents[i]!;
+  return isInRange && (parent < 0 || parentShowsDependant(flags[parent]!));
+}
 
-  function passesVisibilityCheck(instance: VisibilityCullInstance, i: number): boolean {
-    const flag = flags[i]!;
-    if (flag === HIDDEN_CLOSE_RANGE || flag === HIDDEN) return false;
-    if (flag !== NEEDS_CHECK) return true;
-    // Godot never reaches the check for an instance out of view, which leaves its state as it was.
-    if (!instance.isInView) return false;
-    // VIS_RANGE_CHECK passes an instance outside the list (`renderer_scene_cull.cpp:2847`).
-    const isInRange = !isListed[i] || rangeAllowsDraw(instance, i);
-    const parent = parents[i]!;
-    return isInRange && (parent < 0 || parentShowsDependant(flags[parent]!));
-  }
+/** @perFrame */
+function rangeAllowsDraw(instance: VisibilityCullInstance, i: number): boolean {
+  const { check } = checkVisibilityRange(instance.range, instance.distance, wasVisible[i]!);
+  wasVisible[i] = drawsAt(check);
+  return wasVisible[i]!;
+}
 
-  function rangeAllowsDraw(instance: VisibilityCullInstance, i: number): boolean {
-    const { check } = checkVisibilityRange(instance.range, instance.distance, wasVisible[i]!);
-    wasVisible[i] = drawsAt(check);
-    return wasVisible[i]!;
-  }
+/**
+ * `truncate` of `@textscene/utils`, which src/godot cannot import: pops, as a shorter `length` frees storage.
+ * @perFrame
+ */
+function truncate(list: unknown[], length: number): void {
+  while (list.length > length) list.pop();
 }
 
 const DEPENDENCY_FLAGS: Readonly<Record<EnumValue<typeof RangeCheck>, number>> = {
@@ -126,11 +173,14 @@ function isInVisibilityList(instance: VisibilityCullInstance): boolean {
 }
 
 /**
- * The parents the cull links: a parent it does not index has no `array_index`, so its dependant
- * takes -1 (`renderer_scene_cull.cpp:1502-1503`).
+ * An unindexed parent has no `array_index`, so its dependant takes -1 (`renderer_scene_cull.cpp:1502-1503`).
+ * @perFrame
  */
-function indexedParents(instances: readonly VisibilityCullInstance[], parents: readonly number[]): number[] {
-  return parents.map((parent) => (parent >= 0 && instances[parent]!.isIndexed ? parent : -1));
+function indexOnlyParents(instances: readonly VisibilityCullInstance[]): void {
+  for (let i = 0; i < instanceParents.length; i++) {
+    const parent = instanceParents[i]!;
+    if (parent >= 0 && !instances[parent]!.isIndexed) instanceParents[i] = -1;
+  }
 }
 
 /**
@@ -161,27 +211,45 @@ function parentShowsDependant(parentFlags: number): boolean {
  * Each parent link, with a link that would close a cycle dropped. Godot refuses the latest
  * `instance_set_visibility_parent` that closes one (`renderer_scene_cull.cpp:1411-1416`), and the
  * list order stands for the order the links were set.
+ * @perFrame
  */
 export function acyclicParents(links: readonly number[]): number[] {
-  const parents = links.map(() => -1);
-  links.forEach((link, i) => {
-    for (let ancestor = link; ancestor >= 0; ancestor = parents[ancestor]!) {
-      if (ancestor === i) return;
-    }
-    parents[i] = link;
-  });
-  return parents;
+  return acyclicParentsInto([], links);
 }
 
-/** `visibility_dependencies_depth`: 0 with no dependants, else one past the deepest dependant's. */
-function dependencyDepths(parents: readonly number[]): number[] {
-  const depths = parents.map(() => 0);
-  parents.forEach((_, i) => {
+/**
+ * {@link acyclicParents} written into `out`, which it returns.
+ * @perFrame
+ */
+function acyclicParentsInto(out: number[], links: readonly number[]): number[] {
+  for (let i = 0; i < links.length; i++) out[i] = -1;
+  truncate(out, links.length);
+  for (let i = 0; i < links.length; i++) {
+    if (!closesCycle(out, links[i]!, i)) out[i] = links[i]!;
+  }
+  return out;
+}
+
+/** Whether linking `i` to `link` reaches `i` again through the parents set so far. */
+function closesCycle(parents: readonly number[], link: number, i: number): boolean {
+  for (let ancestor = link; ancestor >= 0; ancestor = parents[ancestor]!) {
+    if (ancestor === i) return true;
+  }
+  return false;
+}
+
+/**
+ * `visibility_dependencies_depth`: 0 with no dependants, else one past the deepest dependant's.
+ * @perFrame
+ */
+function dependencyDepthsInto(out: number[], parents: readonly number[]): void {
+  for (let i = 0; i < parents.length; i++) out[i] = 0;
+  truncate(out, parents.length);
+  for (let i = 0; i < parents.length; i++) {
     let depth = 0;
     for (let parent = parents[i]!; parent >= 0; parent = parents[parent]!) {
       depth += 1;
-      depths[parent] = Math.max(depths[parent]!, depth);
+      out[parent] = Math.max(out[parent]!, depth);
     }
-  });
-  return depths;
+  }
 }

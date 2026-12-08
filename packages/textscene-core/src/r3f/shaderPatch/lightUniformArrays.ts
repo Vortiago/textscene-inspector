@@ -43,10 +43,10 @@ export class LightUniformArrays<Name extends string> {
    * Grows the arrays to hold `count` lights, lets `fill` write the newest set, then copies the
    * first `count` lights into each older set as far as it holds.
    */
-  write(count: number, fill: (arrays: LightArrays<Name>) => void): void {
+  write<A>(count: number, fill: (arrays: LightArrays<Name>, arg: A) => void, arg?: A): void {
     this.growTo(count);
     const newest = this.newest();
-    fill(newest);
+    fill(newest, arg as A);
     for (const set of this.sets) {
       if (set === newest) continue;
       for (const name of this.names) {

@@ -9,6 +9,7 @@ import { vector3DotComponents, vector3LengthSquared, type Vector3 } from './vect
  * transform with a zero origin, which turns a -0 into +0.
  *
  * @canonical A vector through a Basis in float32
+ * @perFrame
  */
 export function basisXform(n: BasisComponents, v: Vector3): Vector3 {
   const { x, y, z } = v;

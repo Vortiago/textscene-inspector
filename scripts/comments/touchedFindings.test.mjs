@@ -18,6 +18,11 @@ describe('touchedFindings', () => {
     expect(rulesAt(TEXT, new Set([4]))).toEqual([]);
   });
 
+  it('leaves a comment whose only added line is a tag, as its prose is unchanged', () => {
+    const text = '/**\n * Old prose,\n * over two lines.\n * @perFrame\n */\nconst a = 1;\n';
+    expect(rulesAt(text, new Set([4]))).toEqual([]);
+  });
+
   it('reports every comment of a file it reads whole', () => {
     expect(rulesAt(TEXT, 'all').map(({ line }) => line)).toEqual([2, 5]);
   });

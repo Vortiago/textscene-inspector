@@ -7,15 +7,11 @@ import { liveNodePathOf } from '../../../scene/nodePathWalk.js';
 import { variantOf, valueOfSceneValue, type SceneValue } from '../../../scene/variant.js';
 import { VARIANT_TYPE as T } from '../../../godot/variant/variantType.js';
 import { basisOfTransform3D, transform3DOf } from '../../../godot/math/transform3d.js';
-import { acceptsCameraFov } from '../../../godot/scene/camera3d.js';
+import { acceptsCameraFov, Camera3DProjectionType } from '../../../godot/scene/camera3d.js';
 import type { BasisComponents } from '../../../godot/math/basis.js';
 import * as THREE from 'three';
 import type { EditorCameraBacking } from './editorCameras.js';
 import * as logger from '@textscene/utils/logger';
-
-/** `Camera3D::ProjectionType` (camera_3d.h:44-48), the two of the editor (node_3d_editor_plugin.h:260). */
-const PROJECTION_PERSPECTIVE = 0;
-const PROJECTION_ORTHOGONAL = 1;
 
 /** What the camera node reads of the canvas around the handle. */
 export interface Camera3DCanvas {
@@ -32,6 +28,7 @@ export interface Camera3DCanvas {
   invalidate(): void;
 }
 
+/** @notPerFrame the backing builds once for each mounted stage */
 export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
   const { handle } = canvas;
   return {
@@ -48,7 +45,9 @@ export function editorCamera3D(canvas: Camera3DCanvas): EditorCameraBacking {
         case 'far':
           return handle.camera.far;
         case 'projection':
-          return handle.isOrthographic ? PROJECTION_ORTHOGONAL : PROJECTION_PERSPECTIVE;
+          return handle.isOrthographic
+            ? Camera3DProjectionType.ORTHOGONAL
+            : Camera3DProjectionType.PERSPECTIVE;
         case 'distance':
           return handle.cursor().distance;
       }
@@ -106,8 +105,9 @@ function setProperty(canvas: Camera3DCanvas, property: string, value: SceneValue
       return true;
     }
     case 'projection': {
-      if (value !== PROJECTION_PERSPECTIVE && value !== PROJECTION_ORTHOGONAL) return false;
-      if (handle.isOrthographic !== (value === PROJECTION_ORTHOGONAL)) handle.toggleProjection();
+      if (value !== Camera3DProjectionType.PERSPECTIVE && value !== Camera3DProjectionType.ORTHOGONAL)
+        return false;
+      if (handle.isOrthographic !== (value === Camera3DProjectionType.ORTHOGONAL)) handle.toggleProjection();
       return true;
     }
     case 'near':
@@ -144,11 +144,16 @@ function focus(canvas: Camera3DCanvas, node: SceneValue | null): void {
   frameSceneBounds(target, canvas.handle.camera, canvas.handle);
 }
 
+/** @perFrame */
 function transformOf(camera: THREE.Camera): SceneValue {
   camera.updateMatrixWorld();
   const transform = matrixToTransform3D(camera.matrixWorld);
   const { x, y, z } = transform.origin;
-  return variantOf({ type: T.TRANSFORM3D, value: [...basisOfTransform3D(transform), x, y, z] });
+  const basis = basisOfTransform3D(transform);
+  const value: number[] = [];
+  for (let i = 0; i < 9; i++) value.push(basis[i]!);
+  value.push(x, y, z);
+  return variantOf({ type: T.TRANSFORM3D, value });
 }
 
 /** Keeps the orbit distance: the cursor orbits a point ahead of the camera (node_3d_editor_plugin.h:412). */

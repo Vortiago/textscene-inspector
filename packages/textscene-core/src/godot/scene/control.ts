@@ -132,7 +132,7 @@ export function resolveLayoutRtl(
 }
 
 /** `Control::MouseFilter` (`scene/gui/control.h:88-92`). */
-const MouseFilter = {
+export const MouseFilter = {
   STOP: 0,
   PASS: 1,
   IGNORE: 2,
@@ -140,6 +140,12 @@ const MouseFilter = {
 
 /** Each mouse filter by its integer, spelled as its constant without `MOUSE_FILTER_` (`control.cpp:4394-4396`). */
 export const MOUSE_FILTER_NAMES = enumNamesByValue(MouseFilter);
+
+/** `Control::stretch_ratio` default (`control.h:231`). */
+export const DEFAULT_STRETCH_RATIO = 1;
+
+/** `Control::LayoutMode` `LAYOUT_MODE_POSITION`, the stored `_edit_layout_mode` default (`control.h:201`). */
+export const LAYOUT_MODE_POSITION = 0;
 
 /** `Control::FocusMode` (`control.h:65-70`). */
 const FocusMode = {

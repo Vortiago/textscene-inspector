@@ -62,7 +62,10 @@ function centerAt(view: StageView, point: { x: number; y: number }, stage: Stage
 
 const centreOf = (rect: Rect2) => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
 
-/** `VIEW_FRAME_TO_SELECTION` (:5213-5223). `clampZoom` holds the zoom to the stage's own range. */
+/**
+ * `VIEW_FRAME_TO_SELECTION` (:5213-5223). `clampZoom` holds the zoom to the stage's own range.
+ * @perFrame
+ */
 export function frameSelection(
   view: StageView,
   rect: Rect2,
@@ -74,7 +77,10 @@ export function frameSelection(
   return centerAt({ pan: view.pan, zoom: isFramable ? clampZoom(fit) : view.zoom }, centreOf(rect), stage);
 }
 
-/** `VIEW_CENTER_TO_SELECTION` (:5225). */
+/**
+ * `VIEW_CENTER_TO_SELECTION` (:5225).
+ * @perFrame
+ */
 export function centerSelection(view: StageView, rect: Rect2, stage: StageSize): StageView {
   return centerAt(view, centreOf(rect), stage);
 }

@@ -32,6 +32,7 @@ const scratchDirection = new THREE.Vector3();
 /**
  * Allocates and fits every declared light among `lights`, the scene's lights, for the render
  * through `camera`. A camera without a depth range fits nothing. `tickMsec` is the render's clock.
+ * @perFrame
  */
 export function fitScenePositionalShadows(
   lights: readonly SceneLight[],
@@ -43,16 +44,20 @@ export function fitScenePositionalShadows(
   const declared = declaredLights(lights, isPositionalLight, readPositionalShadowDeclaration);
   retainDeclared(atlas, declared);
   atlas.allocate(slotRequests(declared, camera), tickMsec);
-  for (const { light, declaration } of declared) {
+  for (let index = 0; index < declared.length; index++) {
+    const { light, declaration } = declared[index]!;
     const atlasLight = adoptAtlasShadow(light);
-    if (isPointLight(atlasLight)) atlas.bind(atlasLight.shadow);
+    if (isPointLight(atlasLight)) atlas.bindShadow(atlasLight.shadow);
     fitPositionalShadow(atlasLight, atlas.slot(light), declaration);
   }
 }
 
-/** Frees what the atlas holds for a light that left. The set empties again, so it keeps no light. */
+/**
+ * Frees what the atlas holds for a light that left. The set empties again, so it keeps no light.
+ * @perFrame
+ */
 function retainDeclared(atlas: ViewportShadowAtlas, declared: readonly DeclaredPositionalLight[]): void {
-  for (const { light } of declared) declaredSet.add(light);
+  for (let index = 0; index < declared.length; index++) declaredSet.add(declared[index]!.light);
   atlas.retain(declaredSet);
   declaredSet.clear();
 }
@@ -62,6 +67,7 @@ function retainDeclared(atlas: ViewportShadowAtlas, declared: readonly DeclaredP
  * frustum (`renderer_scene_cull.cpp:2853-2860`, `:3401`). They ask last-created first. A scene's
  * instances enter the renderer's list at its head (`core/templates/self_list.h:45-60`,
  * `renderer_scene_cull.cpp:531`), so the cull meets them in reverse tree order.
+ * @perFrame
  */
 function slotRequests(
   declared: readonly DeclaredPositionalLight[],
@@ -69,7 +75,8 @@ function slotRequests(
 ): PositionalShadowRequest<PositionalLight>[] {
   const frustum = cameraFrustum(camera, scratchFrustum);
   const requests: PositionalShadowRequest<PositionalLight>[] = [];
-  for (const { light, isVisible } of declared) {
+  for (let index = 0; index < declared.length; index++) {
+    const { light, isVisible } = declared[index]!;
     if (!isVisible || !light.castShadow || !frustum.intersectsBox(lightVolume(light))) continue;
     requests.push({
       owner: light,
@@ -80,7 +87,10 @@ function slotRequests(
   return requests.reverse();
 }
 
-/** The light's volume in world space: Godot's local box, transformed and boxed again. */
+/**
+ * The light's volume in world space: Godot's local box, transformed and boxed again.
+ * @perFrame
+ */
 function lightVolume(light: PositionalLight): THREE.Box3 {
   const { min, max } = localBounds(light);
   scratchVolume.min.set(min[0], min[1], min[2]);
@@ -103,6 +113,7 @@ function lightCoverage(light: PositionalLight, camera: ViewingCamera): number {
   return spotShadowCoverage(position, direction, light.distance, light.angle, camera);
 }
 
+/** @perFrame */
 function isPositionalLight(light: THREE.Light): light is PositionalLight {
   return isPointLight(light) || isSpotLight(light) || isAreaShadowLight(light);
 }

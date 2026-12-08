@@ -36,6 +36,9 @@ export function installAreaLightShadowUniforms(): void {
 const scratchMatrix = new THREE.Matrix4();
 const scratchRect = new THREE.Vector4();
 
+/** The lights and camera of the write under way. Written only by `writeAreaLightShadowUniforms`. */
+const pass = { slotted: [] as readonly THREE.RectAreaLight[], camera: new THREE.Camera() };
+
 /**
  * The light's terms at `index`. A light that casts nothing gets no opacity, so the lookup reads it
  * as lit (`scene_forward_lights_inc.glsl:1009`).
@@ -61,12 +64,21 @@ function writeLight(
   set[AREA_LIGHT_SOFT_SHADOW_RADII][index] = shadow.radius;
 }
 
-/** Writes `slotted`, the rect area lights in three's slot order, for a render through `camera`. */
+/**
+ * Writes `slotted`, the rect area lights in three's slot order, for a render through `camera`.
+ * @perFrame
+ */
 export function writeAreaLightShadowUniforms(
   slotted: readonly THREE.RectAreaLight[],
   camera: THREE.Camera
 ): void {
-  arrays.write(slotted.length, (set) =>
-    slotted.forEach((light, index) => writeLight(set, index, light, camera))
-  );
+  pass.slotted = slotted;
+  pass.camera = camera;
+  arrays.write(slotted.length, writeLights);
+}
+
+/** @perFrame */
+function writeLights(set: LightArrays<AreaLightShadowUniform>): void {
+  const { slotted, camera } = pass;
+  for (let index = 0; index < slotted.length; index++) writeLight(set, index, slotted[index]!, camera);
 }

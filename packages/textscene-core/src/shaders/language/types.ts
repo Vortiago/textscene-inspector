@@ -31,7 +31,10 @@ function shapes(): Map<ValueType, TypeShape> {
 
 const SHAPES = shapes();
 
-/** The shape of a type that holds values, or nothing for `void`, a sampler or a struct. */
+/**
+ * The shape of a type that holds values, or nothing for `void`, a sampler or a struct.
+ * @perFrame
+ */
 export const shapeOf = (type: ValueType): TypeShape | undefined => SHAPES.get(type);
 
 /** Whether `type` is a sampler: `sampler2D`, `isampler3D`, `samplerCube`, `samplerExternalOES`. */

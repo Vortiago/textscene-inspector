@@ -15,6 +15,7 @@ export const FogMode = {
  * The range a render fogs over: an end of 0 or below reaches the camera's far plane, and the begin
  * stays a millimetre short of the end, so the shader's smoothstep never divides by zero
  * (`storage_rd/render_scene_data_rd.cpp:215-216`).
+ * @perFrame
  */
 export function renderedDepthFogRange(
   range: { begin: number; end: number },

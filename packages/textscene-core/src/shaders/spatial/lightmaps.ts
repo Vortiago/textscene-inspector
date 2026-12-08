@@ -72,7 +72,10 @@ export interface LightmapDraw {
   readonly usesSphericalHarmonics: boolean;
 }
 
-/** The instance words of a draw `draw` lights (`render_forward_clustered.cpp:994-1000`, `:850`). */
+/**
+ * The instance words of a draw `draw` lights (`render_forward_clustered.cpp:994-1000`, `:850`).
+ * @perFrame
+ */
 export function lightmapGi({ index, slice, uvScale, usesSphericalHarmonics }: LightmapDraw): InstanceGi {
   return {
     flags: USE_LIGHTMAP | (usesSphericalHarmonics ? USE_SH_LIGHTMAP : 0),
@@ -81,7 +84,10 @@ export function lightmapGi({ index, slice, uvScale, usesSphericalHarmonics }: Li
   };
 }
 
-/** Entry `index` of `lightmap_captures` (`render_forward_clustered.cpp:1005-1019`). */
+/**
+ * Entry `index` of `lightmap_captures` (`render_forward_clustered.cpp:1005-1019`).
+ * @perFrame
+ */
 export function captureGi(index: number): InstanceGi {
   return { flags: USE_LIGHTMAP_CAPTURE, offset: index, lightmapUvScale: NO_GI.lightmapUvScale };
 }
@@ -114,6 +120,7 @@ function unmergedLayers(): TextureNode {
   return node;
 }
 
+/** @perFrame */
 export function bindLightmapTextures(
   textures: ReadonlyMap<string, TextureNode>,
   drawn?: LightmapTextures

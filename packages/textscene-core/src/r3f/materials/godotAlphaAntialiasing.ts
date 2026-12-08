@@ -78,7 +78,10 @@ export function alphaAntialiasingUserData(
   return cut ? { [ALPHA_ANTIALIASING_KEY]: cut } : {};
 }
 
-/** The alpha antialiasing a material, or the props it is built from, records, or null for none. */
+/**
+ * The alpha antialiasing a material, or the props it is built from, records, or null for none.
+ * @perFrame
+ */
 export function alphaAntialiasingOf(material: Pick<THREE.Material, 'userData'>): AlphaAntialiasingCut | null {
   return recordedOn<AlphaAntialiasingCut | null>(material, ALPHA_ANTIALIASING_KEY, null);
 }
@@ -129,6 +132,7 @@ const edgeUniformsOf = perObject(
  * What every material that records alpha antialiasing runs before each draw: the coverage
  * `SINGLE_SAMPLE_COVERAGE` emulates, for the target three draws into now. A depth or shadow copy
  * turns no alpha to coverage on, so it never emulates it.
+ * @perFrame
  */
 export function coverOneSampleTarget(this: THREE.Material, renderer: THREE.WebGLRenderer): void {
   edgeUniformsOf(this).godotSingleSampleCoverage.value = coversOneSample(this, renderer)

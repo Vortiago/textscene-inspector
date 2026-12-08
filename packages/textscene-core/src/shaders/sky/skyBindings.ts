@@ -72,105 +72,128 @@ export const SKY_BINDINGS: readonly Binding<SkyScene>[] = [
   {
     uniform: 'params.position',
     godot: 'sky.cpp:229-231',
+    /** @perFrame */
     value: ({ position, camera }) =>
       position
         ? new THREE.Vector3(position.x, position.y, position.z)
         : camera.getWorldPosition(new THREE.Vector3()),
   },
+  /** @perFrame */
   { uniform: 'params.time', godot: 'sky.cpp:232', value: (scene) => scene.time },
   { uniform: 'params.border_size', godot: 'sky.cpp:233-234', value: borderSizeOf },
+  /** @perFrame */
   { uniform: RADIANCE_ENERGY, godot: 'sky.glsl:277', value: ({ radianceEnergy = 1 }) => radianceEnergy },
   // 1 / the luminance multiplier, 1 on the clustered renderer (`render_forward_clustered.cpp:1978`).
+  /** @perFrame */
   { uniform: 'params.luminance_multiplier', godot: 'sky.cpp:235', value: ({ luminance = 1 }) => luminance },
   {
     uniform: 'params.brightness_multiplier',
     godot: 'render_forward_clustered.cpp:2045',
+    /** @perFrame */
     value: (scene) => scene.brightness,
   },
+  /** @perFrame */
   { uniform: 'sky_scene_data.fog_enabled', godot: 'sky.cpp:1216', value: (scene) => scene.fog !== undefined },
+  /** @perFrame */
   { uniform: 'sky_scene_data.fog_density', godot: 'sky.cpp:1217', value: (scene) => scene.fog?.density ?? 0 },
   {
     uniform: 'sky_scene_data.fog_aerial_perspective',
     godot: 'sky.cpp:1218',
+    /** @perFrame */
     value: (scene) => scene.fog?.aerialPerspective ?? 0,
   },
   {
     uniform: 'sky_scene_data.fog_light_color',
     godot: 'sky.cpp:1219-1223',
+    /** @perFrame */
     value: (scene) => fogLightColor(scene.fog),
   },
   {
     uniform: 'sky_scene_data.fog_sun_scatter',
     godot: 'sky.cpp:1224',
+    /** @perFrame */
     value: (scene) => scene.fog?.sunScatter ?? 0,
   },
   {
     uniform: 'sky_scene_data.fog_sky_affect',
     godot: 'sky.cpp:1226',
+    /** @perFrame */
     value: (scene) => scene.fog?.skyAffect ?? 0,
   },
   {
     uniform: 'sky_scene_data.volumetric_fog_enabled',
     godot: 'sky.cpp:1148-1151',
+    /** @perFrame */
     value: (scene) => scene.volumetricFog !== undefined,
   },
   {
     uniform: 'sky_scene_data.volumetric_fog_inv_length',
     godot: 'sky.cpp:1153-1158',
+    /** @perFrame */
     value: (scene) => scene.volumetricFog?.inverseLength ?? 0,
   },
   {
     uniform: 'sky_scene_data.volumetric_fog_detail_spread',
     godot: 'sky.cpp:1160-1165',
+    /** @perFrame */
     value: (scene) => scene.volumetricFog?.inverseDetailSpread ?? 0,
   },
   {
     uniform: 'sky_scene_data.volumetric_fog_sky_affect',
     godot: 'sky.cpp:1227',
+    /** @perFrame */
     value: (scene) => scene.volumetricFog?.skyAffect ?? 0,
   },
   {
     uniform: 'sky_scene_data.fog_use_legacy_blending',
     godot: 'sky.cpp:1228',
+    /** @perFrame */
     value: (scene) => scene.volumetricFog?.isLegacyBlending ?? false,
   },
   {
     uniform: 'sky_scene_data.directional_light_count',
     godot: 'sky.cpp:1098',
+    /** @perFrame */
     value: (scene) => Math.min(scene.lights.length, SKY_LIGHTS),
   },
   {
     uniform: 'directional_lights.data.direction_energy',
     godot: 'sky.cpp:1074-1086',
-    value: (scene) =>
-      lightSlots(scene, (light) => new THREE.Vector4(...light.direction.toArray(), light.energy)),
+    /** @perFrame */
+    value: (scene) => lightSlots(scene, directionEnergyOf),
   },
   {
     uniform: 'directional_lights.data.color_size',
     godot: 'sky.cpp:1089-1097',
-    value: (scene) =>
-      lightSlots(
-        scene,
-        (light) => new THREE.Vector4(light.color.r, light.color.g, light.color.b, light.size)
-      ),
+    /** @perFrame */
+    value: (scene) => lightSlots(scene, colourSizeOf),
   },
   {
     uniform: 'directional_lights.data.enabled',
     godot: 'sky.cpp:1094, 1112',
-    value: (scene) => lightSlots(scene, () => true, false),
+    /** @perFrame */
+    value: (scene) => lightSlots(scene, isEnabled, false),
   },
 ];
 
-/** Writes each uniform the binding table names, and the fog's volume, from `scene`, in each pass of `sky`. */
+/**
+ * Writes each uniform the binding table names, and the fog's volume, from `scene`, in each pass of `sky`.
+ * @perFrame
+ */
 export function writeSkyBindings(sky: TranspiledSky, scene: SkyScene): void {
-  for (const draw of skyDraws(sky)) {
+  const draws = skyDraws(sky);
+  for (let i = 0; i < draws.length; i++) {
+    const draw = draws[i]!;
     writeBindings(SKY_BINDINGS, draw.uniforms, scene);
     const volume = draw.textures.get('volumetric_fog_texture');
     if (volume && scene.volumetricFog) volume.value = scene.volumetricFog.volume;
   }
 }
 
-/** The sky's basis: the inverse sky rotation, then the camera's (`sky.cpp:1501-1507`). */
+/**
+ * The sky's basis: the inverse sky rotation, then the camera's (`sky.cpp:1501-1507`).
+ * @perFrame
+ */
 function orientationOf(scene: SkyScene): THREE.Matrix3 {
   scene.camera.updateMatrixWorld();
   const camera = new THREE.Matrix3().setFromMatrix4(scene.camera.matrixWorld);
@@ -178,14 +201,20 @@ function orientationOf(scene: SkyScene): THREE.Matrix3 {
   return sky.multiply(camera);
 }
 
-/** `columns[2][0]`, `[0][0]`, `[2][1]` and `[1][1]`, with `[1][1]` negated as the y-down uv needs. */
+/**
+ * `columns[2][0]`, `[0][0]`, `[2][1]` and `[1][1]`, with `[1][1]` negated as the y-down uv needs.
+ * @perFrame
+ */
 function projectionOf(scene: SkyScene): THREE.Vector4 {
   const columns = scene.camera.projectionMatrix.elements;
   // A frustum offset keeps its sign: Godot negates `[2][1]` for its own flip (`sky.cpp:1178-1181`).
   return new THREE.Vector4(columns[8], columns[0], columns[9], -columns[5]!);
 }
 
-/** Godot's `uv_border_size`, the padding of one side in UV, from a layout's width inside the padding. */
+/**
+ * Godot's `uv_border_size`, the padding of one side in UV, from a layout's width inside the padding.
+ * @perFrame
+ */
 export function uvBorderSizeOf(borderSize: number): number {
   return (1 - borderSize) / 2;
 }
@@ -195,11 +224,30 @@ function borderSizeOf({ borderSize = 1 }: SkyScene): THREE.Vector2 {
   return new THREE.Vector2(uvBorderSizeOf(borderSize), borderSize);
 }
 
-/** One value per light slot: the light's, then `empty` for each slot past the last light. */
+/** @perFrame */
+function directionEnergyOf({ direction, energy }: SkyLight): THREE.Vector4 {
+  return new THREE.Vector4(direction.x, direction.y, direction.z, energy);
+}
+
+/** @perFrame */
+function colourSizeOf({ color, size }: SkyLight): THREE.Vector4 {
+  return new THREE.Vector4(color.r, color.g, color.b, size);
+}
+
+/** @perFrame */
+function isEnabled(): boolean {
+  return true;
+}
+
+/**
+ * One value per light slot: the light's, then `empty` for each slot past the last light.
+ * @perFrame
+ */
 function lightSlots<T>(scene: SkyScene, valueOf: (light: SkyLight) => T, empty?: T): T[] {
-  return Array.from({ length: SKY_LIGHTS }, (_, index) => {
+  const slots: T[] = [];
+  for (let index = 0; index < SKY_LIGHTS; index++) {
     const light = scene.lights[index];
-    if (light) return valueOf(light);
-    return empty ?? (new THREE.Vector4() as T);
-  });
+    slots.push(light ? valueOf(light) : (empty ?? (new THREE.Vector4() as T)));
+  }
+  return slots;
 }

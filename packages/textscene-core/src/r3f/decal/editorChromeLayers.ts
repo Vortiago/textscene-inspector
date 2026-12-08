@@ -54,8 +54,16 @@ export class EditorChromeLayers {
 /** Chains the hooks of `drawable`, so its own still run. */
 function showLayersWhenDrawn(drawable: Drawable): void {
   const { onBeforeRender, onAfterRender } = drawable;
-  drawable.onBeforeRender = function (this: THREE.Object3D, renderer, ...rest) {
-    onBeforeRender.call(this, renderer, ...rest);
+  drawable.onBeforeRender = function (
+    this: THREE.Object3D,
+    renderer,
+    scene,
+    camera,
+    geometry,
+    material,
+    group
+  ) {
+    onBeforeRender.call(this, renderer, scene, camera, geometry, material, group);
     showInstanceLayers(renderer, this);
   };
   drawable.onAfterRender = function (this: THREE.Object3D, ...args) {

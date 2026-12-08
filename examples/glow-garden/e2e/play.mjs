@@ -125,7 +125,7 @@ async function checkSwitch(page) {
   });
   const { keeper, total } = await gameState(page);
   check(total === 4, `expected 4 fireflies in the Hollow, got ${total}`);
-  // The last press of the walk can outlast the switch by a frame or two.
+  // The walk lets go the frame the level switches, so the keeper takes no step in the Hollow.
   const fromStart = Math.hypot(keeper.x - HOLLOW_START.x, keeper.y - HOLLOW_START.y);
   check(fromStart < 3, `expected the keeper at the Hollow's start, got ${JSON.stringify(keeper)}`);
   // The Hollow's gate stands on the left, where the Meadow had open ground.

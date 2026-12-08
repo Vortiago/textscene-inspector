@@ -10,6 +10,7 @@ const warnedKeys = perObject((): Set<string> => new Set());
  * how long the silence lasts: a WeakMap entry ends with it, and a module constant lasts the session.
  *
  * @canonical A warning that must appear once, not on every pass or rebuild
+ * @perFrame
  */
 export function warnOnce(owner: object, key: string, message: string): void {
   const warned = warnedKeys(owner);

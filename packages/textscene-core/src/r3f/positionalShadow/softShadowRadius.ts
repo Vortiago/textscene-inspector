@@ -22,11 +22,18 @@ export function softShadowRadius({ size, scale }: PositionalSoftShadow): number 
  * Whether a casting omni, spot or area light among `lights` searches for blockers, which Godot's
  * `sc_use_light_soft_shadows` turns on (`renderer_scene_cull.cpp:1786`, `:3055`). A hidden light
  * counts, so hiding one compiles no material again.
+ * @perFrame
  */
 export function searchesPositionalBlockers(lights: readonly SceneLight[]): boolean {
-  return lights.some(({ light }) => {
-    if (!light.castShadow) return false;
-    const radius = readPositionalShadowDeclaration(light)?.softShadowRadius;
-    return radius !== undefined && radius < 0;
-  });
+  for (let index = 0; index < lights.length; index++) {
+    if (searchesBlockers(lights[index]!.light)) return true;
+  }
+  return false;
+}
+
+/** @perFrame */
+function searchesBlockers(light: SceneLight['light']): boolean {
+  if (!light.castShadow) return false;
+  const radius = readPositionalShadowDeclaration(light)?.softShadowRadius;
+  return radius !== undefined && radius < 0;
 }

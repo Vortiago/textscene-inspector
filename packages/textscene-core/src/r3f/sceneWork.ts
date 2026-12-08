@@ -8,7 +8,10 @@ export interface PendingSceneWork {
   modules: number;
 }
 
-/** Fills `into` when given, so a per-frame caller allocates nothing. */
+/**
+ * Fills `into` when given, so a per-frame caller allocates nothing.
+ * @perFrame
+ */
 export function pendingSceneWork(
   work: ViewWork | null,
   into: PendingSceneWork = { resources: 0, textures: 0, fonts: 0, modules: 0 }
@@ -45,6 +48,7 @@ export function subscribeSceneWork(work: ViewWork | null, onChange: () => void):
   return () => stops.forEach((stop) => stop());
 }
 
+/** @perFrame */
 export function totalPendingWork({ resources, textures, fonts, modules }: PendingSceneWork): number {
   return resources + textures + fonts + modules;
 }
@@ -55,6 +59,7 @@ export function isSamePendingWork(a: PendingSceneWork, b: PendingSceneWork): boo
   );
 }
 
+/** @perFrame */
 export function hasPendingWork(work: PendingSceneWork): boolean {
   return totalPendingWork(work) > 0;
 }

@@ -40,20 +40,38 @@ import { noteRealTimeProbes, realTimeSkyState } from './realTimeCaptures.js';
 import { sameElements } from '../../utils/sameElements.js';
 import { followSceneExposure, worldExposureOfScene } from '../exposure/sceneExposure.js';
 import { drawAsWorld, ownEnvironmentChanges } from '../environment/sceneEnvironment.js';
+import { truncate } from '@textscene/utils/truncate';
 
 function isRealTimeProbe({ probe }: ReflectionProbeObject): boolean {
   return probe.updateMode === ReflectionProbeUpdateMode.ALWAYS;
 }
 
-/** The stale layers a frame captures: every ALWAYS probe, and one other (`renderer_scene_cull.cpp:3739`). */
-function layersToCapture(
-  probes: readonly ReflectionProbeObject[],
-  isStale: (probe: ReflectionProbeObject, layer: number) => boolean
-): number[] {
-  // A new instance queues first, so Godot meets probes in reverse tree order (`renderer_scene_cull.cpp:531`).
-  const stale = probes.flatMap((probe, layer) => (isStale(probe, layer) ? [layer] : [])).reverse();
-  const firstOther = stale.find((layer) => !isRealTimeProbe(probes[layer]!));
-  return stale.filter((layer) => layer === firstOther || isRealTimeProbe(probes[layer]!));
+/** @perFrame */
+function compareProbeOrder(a: ReflectionProbeObject, b: ReflectionProbeObject): number {
+  return compareTreeOrder(a.treeOrder, b.treeOrder);
+}
+
+/** Writes the first `REFLECTION_ATLAS_COUNT` visible probes of `tracked` in tree order into `into`. */
+function collectVisibleProbes(
+  tracked: readonly ReflectionProbeObject[],
+  into: ReflectionProbeObject[]
+): void {
+  let count = 0;
+  for (let index = 0; index < tracked.length; index++) {
+    if (visibleInTree(tracked[index]!)) into[count++] = tracked[index]!;
+  }
+  truncate(into, count);
+  into.sort(compareProbeOrder);
+  truncate(into, REFLECTION_ATLAS_COUNT);
+}
+
+/** An interior capture draws with no environment (`render_forward_clustered.cpp:1819`). */
+function countSkyRealTimeProbes(probes: readonly ReflectionProbeObject[]): number {
+  let count = 0;
+  for (let index = 0; index < probes.length; index++) {
+    if (isRealTimeProbe(probes[index]!) && !probes[index]!.probe.interior) count++;
+  }
+  return count;
 }
 
 /** What the project and the viewport set for a frame's captures. */
@@ -128,6 +146,12 @@ export class SceneProbes {
   private translated: ReflectionProbes | undefined;
   /** The render exposure `translated` holds, null for none. */
   private translatedExposure: number | null = null;
+  /** The visible probes of the frame, in tree order. Written only by `update`. */
+  private readonly visibleProbes: ReflectionProbeObject[] = [];
+  /** The layers the frame captures. Written only by `update`. */
+  private readonly layersToCapture: number[] = [];
+  /** The visible probes that hold a capture. Written only by `update`; `pack` keeps a copy. */
+  private readonly capturedProbes: ReflectionProbeObject[] = [];
   /** The lights whose shadows a capture without shadows hid, put back once the render ends. */
   private readonly hiddenShadows: { shadow: THREE.LightShadow; intensity: number }[] = [];
 
@@ -141,49 +165,104 @@ export class SceneProbes {
     this.releaseSceneRows = held.release;
     this.stopObserving = [
       observeSceneCamera(scene, () => this.show()),
-      followSceneExposure(scene, (exposure) => {
-        shownProbes[3] = exposure ?? NO_RENDER_EXPOSURE;
-        // The follower runs each render: an unchanged exposure keeps the translated probes and their rows.
-        if (exposure === this.translatedExposure) return;
-        this.translatedExposure = exposure;
-        this.translate();
-      }),
+      followSceneExposure(scene, (exposure) => this.followExposure(exposure)),
       // After the observers that write each light's shadow for the render.
       observeSceneCull(scene, () => this.hideShadows()),
       observeSceneRenderEnd(scene, () => this.endRender()),
     ];
   }
 
-  /** Captures the probes that need it once the scene settles, for `viewport`. Answers whether it drew. */
+  /**
+   * The follower runs each render: an unchanged exposure keeps the translated probes and their rows.
+   * @perFrame
+   */
+  private followExposure(exposure: number | null): void {
+    shownProbes[3] = exposure ?? NO_RENDER_EXPOSURE;
+    if (exposure === this.translatedExposure) return;
+    this.translatedExposure = exposure;
+    this.translate();
+  }
+
+  /**
+   * Captures the probes that need it once the scene settles, for `viewport`. Answers whether it drew.
+   * @perFrame
+   */
   update(pendingResources: number, frame: ProbeFrame): boolean {
     this.settledFrames = pendingResources > 0 ? 0 : this.settledFrames + 1;
     if (pendingResources > 0) this.hasNewContent = true;
-    const probes = this.probes
-      .current()
-      .filter(visibleInTree)
-      .sort((a, b) => compareTreeOrder(a.treeOrder, b.treeOrder))
-      .slice(0, REFLECTION_ATLAS_COUNT);
-    // An interior capture draws with no environment, so no sky (`render_forward_clustered.cpp:1819`).
-    noteRealTimeProbes(
-      this.scene,
-      probes.filter((object) => isRealTimeProbe(object) && !object.probe.interior).length
-    );
+    const probes = this.visibleProbes;
+    collectVisibleProbes(this.probes.current(), probes);
+    noteRealTimeProbes(this.scene, countSkyRealTimeProbes(probes));
     const atlas = this.atlasFor(probes);
     const bake = frame.bakeAtlasLayers;
     if (this.settledFrames < COMMIT_FRAMES_AFTER_SETTLE || !bake) return false;
     this.markCapturesStale(frame);
-    const drawn = layersToCapture(probes, (probe, layer) => !this.isCaptured(probe, layer, frame));
-    if (drawn.length > 0) {
-      withFrameStep(this.renderer, 'Reflection probes', () => {
-        // Each capture of the frame keeps the sky state its faces start from, before any face steps it.
-        const skyState = realTimeSkyState(this.scene);
-        const captureFrame = { ...frame, skyState, bakeAtlasLayers: bake };
-        for (const layer of drawn) this.capture(probes[layer]!, layer, atlas, captureFrame);
-      });
+    const drawn = this.staleLayers(probes, frame);
+    if (drawn.length > 0) this.captureStale(probes, atlas, frame, bake);
+    const captured = this.capturedProbes;
+    let capturedCount = 0;
+    for (let index = 0; index < probes.length; index++) {
+      if (this.captures.has(probes[index]!)) captured[capturedCount++] = probes[index]!;
     }
-    const captured = probes.filter((probe) => this.captures.has(probe));
+    truncate(captured, capturedCount);
     if (drawn.length > 0 || !sameElements(captured, this.packed)) this.pack(captured);
     return drawn.length > 0;
+  }
+
+  /**
+   * Every ALWAYS probe and one other, in reverse tree order (`renderer_scene_cull.cpp:3739`, `:531`).
+   * @perFrame
+   */
+  private staleLayers(probes: readonly ReflectionProbeObject[], frame: ProbeFrame): readonly number[] {
+    const stale = this.layersToCapture;
+    let count = 0;
+    let hasOther = false;
+    for (let layer = probes.length - 1; layer >= 0; layer--) {
+      const probe = probes[layer]!;
+      if (this.isCaptured(probe, layer, frame)) continue;
+      if (isRealTimeProbe(probe)) stale[count++] = layer;
+      else if (!hasOther) {
+        hasOther = true;
+        stale[count++] = layer;
+      }
+    }
+    truncate(stale, count);
+    return stale;
+  }
+
+  /** @notPerFrame a capture runs only for a probe whose capture is stale */
+  private captureStale(
+    probes: readonly ReflectionProbeObject[],
+    atlas: ReflectionAtlas,
+    frame: ProbeFrame,
+    bake: typeof bakeAtlasLayers
+  ): void {
+    withFrameStep(
+      this.renderer,
+      'Reflection probes',
+      this.captureLayers.bind(this, probes, atlas, frame, bake)
+    );
+  }
+
+  private captureLayers(
+    probes: readonly ReflectionProbeObject[],
+    atlas: ReflectionAtlas,
+    frame: ProbeFrame,
+    bake: typeof bakeAtlasLayers
+  ): void {
+    // Each capture of the frame keeps the sky state its faces start from, before any face steps it.
+    const skyState = realTimeSkyState(this.scene);
+    const captureFrame: CaptureFrame = {
+      clearColor: frame.clearColor,
+      viewport: frame.viewport,
+      fastFilterQuality: frame.fastFilterQuality,
+      skyState,
+      bakeAtlasLayers: bake,
+    };
+    const layers = this.layersToCapture;
+    for (let index = 0; index < layers.length; index++) {
+      this.capture(probes[layers[index]!]!, layers[index]!, atlas, captureFrame);
+    }
   }
 
   dispose(): void {
@@ -248,7 +327,10 @@ export class SceneProbes {
     );
   }
 
-  /** Draws `object`'s six faces into the cube, then bakes them into its layer of the atlas. */
+  /**
+   * Draws `object`'s six faces into the cube, then bakes them into its layer of the atlas.
+   * @notPerFrame a capture runs only for a probe whose capture is stale
+   */
   private capture(
     object: ReflectionProbeObject,
     layer: number,
@@ -269,22 +351,7 @@ export class SceneProbes {
       canvasView: null,
       probeCapture: capture,
     };
-    drawAsWorld(this.scene, () => {
-      const restore = stageCapture(this.scene, probe, clearColor);
-      try {
-        drawOffscreen(this.renderer, () => {
-          this.renderer.autoClear = true;
-          drawWorld(render, () =>
-            cameras.forEach((camera, face) => {
-              this.renderer.setRenderTarget(this.cube, face);
-              this.renderer.render(this.scene, camera);
-            })
-          );
-        });
-      } finally {
-        restore();
-      }
-    });
+    drawAsWorld(this.scene, this.drawFaces.bind(this, probe, clearColor, render, cameras));
     const radianceFilter = isRealTimeProbe(object) ? 'fast' : 'importance-sample';
     bakeAtlasLayers(this.renderer, this.cube.texture, atlas, layer, radianceFilter, fastFilterQuality);
     const { generation } = this;
@@ -300,9 +367,32 @@ export class SceneProbes {
     if (worldExposure !== null) this.bakedExposures.set(object, worldExposure);
   }
 
+  /** Draws the six faces of the capture of `probe` into the cube. */
+  private drawFaces(
+    probe: ReflectionProbeObject['probe'],
+    clearColor: THREE.Color,
+    render: Parameters<typeof drawWorld>[0],
+    cameras: readonly THREE.Camera[]
+  ): void {
+    const restore = stageCapture(this.scene, probe, clearColor);
+    try {
+      drawOffscreen(this.renderer, () => {
+        this.renderer.autoClear = true;
+        drawWorld(render, () =>
+          cameras.forEach((camera, face) => {
+            this.renderer.setRenderTarget(this.cube, face);
+            this.renderer.render(this.scene, camera);
+          })
+        );
+      });
+    } finally {
+      restore();
+    }
+  }
+
   /** Writes the rows of `probes` in Godot's order, and uploads them. */
   private pack(probes: readonly ReflectionProbeObject[]): void {
-    this.packed = probes;
+    this.packed = probes.slice();
     const drawn = reflectionProbeOrder(probes.map((object) => this.drawnProbe(object)));
     if (this.rows.pack(drawn)) this.sceneRows.setProbes(this.rows);
     this.translate();
@@ -313,16 +403,25 @@ export class SceneProbes {
     return renderUnderWay()?.probeCapture ? undefined : this.translated;
   }
 
+  /** @perFrame */
   private translate(): void {
     const { atlas } = this;
     if (!atlas || this.packed.length === 0) {
       this.translated = undefined;
       return;
     }
-    const drawn = reflectionProbeOrder(this.packed.map((object) => ({ object, size: object.probe.size })));
+    const entries = [];
+    for (let index = 0; index < this.packed.length; index++) {
+      const object = this.packed[index]!;
+      entries.push({ object, size: object.probe.size });
+    }
+    const drawn = reflectionProbeOrder(entries);
+    const probes = [];
+    for (let index = 0; index < drawn.length; index++)
+      probes.push(this.translatedProbe(drawn[index]!.object));
     const exposure = this.translatedExposure;
     this.translated = {
-      probes: drawn.map(({ object }) => this.translatedProbe(object)),
+      probes,
       atlas: atlas.target.texture,
       borderSize: atlas.layout.borderSize,
       renderExposure: exposure,
