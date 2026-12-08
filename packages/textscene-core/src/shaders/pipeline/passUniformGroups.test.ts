@@ -11,6 +11,7 @@ function placedGroup(value: unknown): UniformGroup {
 function blockRenderer() {
   const calls: string[] = [];
   const context = {
+    canvas: { addEventListener: () => undefined },
     UNIFORM_BUFFER: 35345,
     DYNAMIC_DRAW: 35048,
     createBuffer: () => ({ name: 'own' }),
@@ -24,7 +25,8 @@ function blockRenderer() {
     uniformBlockBinding: (_group: unknown, _program: unknown, buffer: { name: string }) =>
       calls.push(`bind ${buffer.name}`),
   };
-  return { renderer: { getContext: () => context, state } as unknown as THREE.WebGLRenderer, calls };
+  const renderer = { state } as unknown as THREE.WebGLRenderer;
+  return { renderer, gl: context as unknown as WebGL2RenderingContext, calls };
 }
 
 describe('areReplayable', () => {
@@ -47,18 +49,18 @@ describe('areReplayable', () => {
 
 describe('bindGroups', () => {
   it("writes a group's values into a buffer of its own and binds that buffer to the program's block", () => {
-    const { renderer, calls } = blockRenderer();
-    bindGroups(renderer, [placedGroup(new THREE.Vector2(955, 756))], {} as WebGLProgram);
+    const { renderer, gl, calls } = blockRenderer();
+    bindGroups(renderer, gl, [placedGroup(new THREE.Vector2(955, 756))], {} as WebGLProgram);
     expect(calls).toEqual(['allocate', 'write 0 955,756', 'map', 'bind own']);
   });
 
   it('writes a value only when it changed since its last write', () => {
-    const { renderer, calls } = blockRenderer();
+    const { renderer, gl, calls } = blockRenderer();
     const group = placedGroup(new THREE.Vector2(1, 2));
-    bindGroups(renderer, [group], {} as WebGLProgram);
-    bindGroups(renderer, [group], {} as WebGLProgram);
+    bindGroups(renderer, gl, [group], {} as WebGLProgram);
+    bindGroups(renderer, gl, [group], {} as WebGLProgram);
     (group.uniforms[0] as { value: THREE.Vector2 }).value.set(3, 4);
-    bindGroups(renderer, [group], {} as WebGLProgram);
+    bindGroups(renderer, gl, [group], {} as WebGLProgram);
     expect(calls.filter((call) => call.startsWith('write'))).toEqual(['write 0 1,2', 'write 0 3,4']);
   });
 });

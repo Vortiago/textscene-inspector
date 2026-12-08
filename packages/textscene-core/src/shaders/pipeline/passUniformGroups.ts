@@ -1,8 +1,15 @@
 import type * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
+import { allocated, restoresOf } from '../uniforms/uniformBlock.js';
 
-type Value =
-  number | boolean | { equals(other: unknown): boolean; copy(other: unknown): unknown; clone(): unknown };
+type Scalar = number | boolean;
+type Vector = {
+  equals(other: unknown): boolean;
+  copy(other: unknown): unknown;
+  clone(): unknown;
+  toArray(array: ArrayLike<number>, offset: number): void;
+};
+type Value = Scalar | Vector;
 
 /** A uniform after three's `prepareUniformsGroup` (r187 `WebGLUniformsGroups.js:262-264`). */
 interface PlacedUniform {
@@ -30,9 +37,10 @@ interface OwnBlock {
   readonly written: Map<PlacedUniform, Value>;
 }
 
-/** Each group's block on each context, made at the group's first replay. */
-const blocksOf = perObject((gl: WebGL2RenderingContext) =>
-  perObject((group: UniformGroup) => newBlock(gl, group))
+/** Each group's block on each context, made at the group's first replay and again after a restore. */
+const blocksOf = perObject(
+  (gl: WebGL2RenderingContext) => perObject((group: UniformGroup) => newBlock(gl, group)),
+  { stamp: (gl) => restoresOf(gl).count }
 );
 
 /** Whether three placed every uniform of each group, each as one value this file writes as three does. */
@@ -50,10 +58,10 @@ export function areReplayable(groups: readonly UniformGroup[]): boolean {
 /** Writes each changed uniform into the group's own buffer and binds it to `program`'s block. */
 export function bindGroups(
   renderer: THREE.WebGLRenderer,
+  gl: WebGL2RenderingContext,
   groups: readonly UniformGroup[],
   program: WebGLProgram
 ): void {
-  const gl = renderer.getContext() as WebGL2RenderingContext;
   const state = renderer.state as unknown as BlockState;
   for (const group of groups) {
     const block = blocksOf(gl)(group);
@@ -71,42 +79,44 @@ function isArrayUniform(
 
 /** A number, or a vector or matrix three copies with `toArray`; a `Matrix3` pads its columns. */
 function isWrittenAsIs(value: unknown): boolean {
-  if (typeof value === 'number' || typeof value === 'boolean') return true;
+  if (isScalar(value)) return true;
   const object = value as { toArray?: unknown; isMatrix3?: boolean } | null;
   return typeof object?.toArray === 'function' && object.isMatrix3 !== true;
 }
 
+const isScalar = (value: unknown): value is Scalar => typeof value === 'number' || typeof value === 'boolean';
+
 function newBlock(gl: WebGL2RenderingContext, group: UniformGroup): OwnBlock {
-  const buffer = gl.createBuffer()!;
-  gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, group.__size!, gl.DYNAMIC_DRAW);
+  const buffer = allocated(gl, group.__size!);
   group.addEventListener('dispose', () => gl.deleteBuffer(buffer));
   return { buffer, written: new Map() };
 }
 
 function write(gl: WebGL2RenderingContext, block: OwnBlock, uniforms: readonly PlacedUniform[]): void {
-  gl.bindBuffer(gl.UNIFORM_BUFFER, block.buffer);
+  let isBound = false;
   for (const uniform of uniforms) {
     const value = uniform.value as Value;
     if (!hasChanged(block.written, uniform, value)) continue;
     const data = uniform.__data!;
-    if (typeof value === 'number' || typeof value === 'boolean') data[0] = Number(value);
-    else (value as unknown as { toArray(array: ArrayLike<number>, offset: number): void }).toArray(data, 0);
+    if (isScalar(value)) data[0] = Number(value);
+    else value.toArray(data, 0);
+    if (!isBound) gl.bindBuffer(gl.UNIFORM_BUFFER, block.buffer);
+    isBound = true;
     gl.bufferSubData(gl.UNIFORM_BUFFER, uniform.__offset!, data);
   }
-  gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+  if (isBound) gl.bindBuffer(gl.UNIFORM_BUFFER, null);
 }
 
 /** three's `hasValueChanged` for a single value (r187 `WebGLUniformsGroups.js:193-243`). */
 function hasChanged(written: Map<PlacedUniform, Value>, uniform: PlacedUniform, value: Value): boolean {
   const last = written.get(uniform);
-  if (typeof value === 'number' || typeof value === 'boolean') {
+  if (isScalar(value)) {
     if (last === value) return false;
     written.set(uniform, value);
     return true;
   }
   if (last !== undefined && value.equals(last)) return false;
   if (last === undefined) written.set(uniform, value.clone() as Value);
-  else (last as Exclude<Value, number | boolean>).copy(value);
+  else (last as Vector).copy(value);
   return true;
 }

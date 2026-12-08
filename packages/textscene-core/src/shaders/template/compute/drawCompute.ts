@@ -22,13 +22,8 @@ export function drawCompute(
   layer = 0,
   mip = 0
 ): void {
-  const unbound = new Map<{ value: unknown }, unknown>();
-  try {
-    bindValues(draw, values, unbound);
-    drawPassMesh(gl, draw.mesh, target, layer, mip);
-  } finally {
-    unbind(unbound);
-  }
+  assertReads(draw, values);
+  drawComputeReading(gl, draw, [values], target, layer, mip);
 }
 
 /** Draws `draw` as `drawCompute` does, from each of `sources` in turn, skipping names it does not read. */
@@ -56,15 +51,14 @@ function unbind(unbound: ReadonlyMap<{ value: unknown }, unknown>): void {
 
 type Binding = { value: unknown } | { array: unknown[] };
 
-/** Sets each of `values` on its binding in `draw`, and records the placeholder it held in `unbound`. */
-function bindValues(draw: TemplatePass, values: PassValues, unbound: Map<{ value: unknown }, unknown>): void {
+function assertReads(draw: TemplatePass, values: PassValues): void {
   for (const name in values) {
-    const binding = draw.textures.get(name) ?? draw.uniforms.get(name);
-    if (!binding) throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
-    bind(draw, name, binding as Binding, values[name], unbound);
+    if (!draw.textures.has(name) && !draw.uniforms.has(name))
+      throw new Error(`expected a uniform or texture of the lowered pass, got ${name}`);
   }
 }
 
+/** Sets each of `values` the pass reads on its binding, and records the placeholder it held in `unbound`. */
 function bindPresent(
   draw: TemplatePass,
   values: PassValues,

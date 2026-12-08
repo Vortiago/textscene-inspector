@@ -42,6 +42,20 @@ const passProgramsOf = perObject((gl: WebGL2RenderingContext) =>
   perObject((program: WebGLProgram) => readsOnlyBuiltIns(gl, program))
 );
 
+/** What a profiler calls around each replayed draw, as around three's `renderBufferDirect`. */
+interface ReplayBrackets {
+  beginDraw(object: THREE.Object3D, material: THREE.Material): void;
+  end(): void;
+}
+
+/** Each renderer's replay state: the profiler's `brackets` (`frameRecording.ts`), and whether one ran. */
+export const replayHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
+  brackets: null as ReplayBrackets | null,
+  hasReplayed: false,
+}));
+
+const NO_GROUPS: readonly UniformGroup[] = [];
+
 /** Answers false, and draws nothing, for a pass three must draw: unbuilt, changed or with an attribute. */
 export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boolean {
   const material = mesh.material as THREE.Material & { uniformsGroups?: readonly UniformGroup[] };
@@ -51,14 +65,15 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   const handler = nodesHandlerOf(renderer) as ReplayHandler | undefined;
   const nodes = program && handler?.programCache.get(material)?.get(program)?.updateNodes;
   if (!program || !nodes || !drawn.uniformsList || !drawn.uniforms) return false;
-  const groups = material.uniformsGroups ?? [];
+  const groups = material.uniformsGroups ?? NO_GROUPS;
   if (drawn.__version !== material.version || !areReplayable(groups)) return false;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   if (!passProgramsOf(gl)(program.program)) return false;
   handler!.nodeFrame.material = material;
   handler!.nodeFrame.object = mesh;
   handler!.updateNodes(nodes);
-  const { brackets } = replayHooksOf(renderer);
+  const hooks = replayHooksOf(renderer);
+  const { brackets } = hooks;
   brackets?.beginDraw(mesh, material);
   try {
     // A pass has no winding to flip and no clipping planes (r187 `WebGLRenderer.js:1208`).
@@ -67,36 +82,24 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
     const binder = binderFor(renderer).begin();
     upload(gl, drawn.uniformsList, drawn.uniforms, binder);
     binder.bindAll();
-    bindGroups(renderer, groups, program.program);
+    bindGroups(renderer, gl, groups, program.program);
     gl.drawArrays(gl.TRIANGLES, 0, PASS_VERTICES);
   } finally {
     brackets?.end();
   }
-  replayedOn.add(renderer);
+  hooks.hasReplayed = true;
   renderer.info.render.calls += 1;
   renderer.info.render.triangles += 1;
   return true;
 }
 
-/** What a profiler calls around each replayed draw, as around three's `renderBufferDirect`. */
-interface ReplayBrackets {
-  beginDraw(object: THREE.Object3D, material: THREE.Material): void;
-  end(): void;
-}
-
-/** Written only by the frame profiler (`frameRecording.ts`): its brackets, while it times draws. */
-export const replayHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
-  brackets: null as ReplayBrackets | null,
-}));
-
 /** A replay sets uniforms behind three, so its next draw must upload (r187 `WebGLRenderer.js:2602`). */
 export function forgetReplayedProgram(renderer: THREE.WebGLRenderer): void {
-  if (!replayedOn.delete(renderer)) return;
+  const hooks = replayHooksOf(renderer);
+  if (!hooks.hasReplayed) return;
+  hooks.hasReplayed = false;
   renderer.state.useProgram(null as unknown as WebGLProgram);
 }
-
-/** Written by `replayPass`, cleared by `forgetReplayedProgram` before three's next pass draw. */
-const replayedOn = new WeakSet<THREE.WebGLRenderer>();
 
 /** ANGLE lists `gl_VertexID` among a program's active attributes, though no buffer feeds it. */
 function readsOnlyBuiltIns(gl: WebGL2RenderingContext, program: WebGLProgram): boolean {

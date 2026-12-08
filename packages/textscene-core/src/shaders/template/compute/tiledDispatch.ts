@@ -75,12 +75,12 @@ export class TiledDispatch {
         next.clear();
       }
       if (target.kind === 'tile' && target.fill === 'writer' && target.writers) this.updateTable(draw);
-      const inputs = [values, this.sharedOf(draw, current)] as const;
+      const shared = this.sharedOf(draw, current);
       if (target.kind === 'tile') {
         phase = target.phase;
         const tile = next.get(target.array.name) ?? this.nextTile(gl, draw, groups, current, next);
-        this.drawTile(gl, draw, groups, inputs, tile);
-      } else this.drawImage(gl, draw, groups, inputs, image);
+        this.drawTile(gl, draw, groups, [values, shared], tile);
+      } else this.drawImage(gl, draw, groups, [values, shared], image);
     }
   }
 
@@ -171,25 +171,25 @@ export class TiledDispatch {
     gl: THREE.WebGLRenderer,
     draw: ComputeDraw,
     groups: readonly [number, number, number],
-    [values, shared]: Inputs,
+    inputs: readonly PassValues[],
     tile: THREE.WebGLRenderTarget
   ): void {
     const placing = this.placing(draw, groups, [tile.width, tile.height]);
     const layers = writerLayersOf(draw);
     // A writer fill draws a colour into each layer of its tile.
     const drawn = layers === undefined ? tile : layeredTarget(gl, tile, 0, [...Array(layers).keys()]);
-    drawComputeReading(gl, draw, [values, shared, placing], drawn);
+    drawComputeReading(gl, draw, [...inputs, placing], drawn);
   }
 
   private drawImage(
     gl: THREE.WebGLRenderer,
     draw: ComputeDraw,
     groups: readonly [number, number, number],
-    [values, shared]: Inputs,
+    inputs: readonly PassValues[],
     { target, size, layer = 0, mip = 0 }: StoredImage
   ): void {
     const placing = this.placing(draw, groups, size);
-    drawComputeReading(gl, draw, [values, shared, placing], target, layer, mip);
+    drawComputeReading(gl, draw, [...inputs, placing], target, layer, mip);
   }
 
   /** A point draw's points and atlas, or a fragment draw's groups. */
@@ -233,9 +233,6 @@ function tileExtent(draw: ComputeDraw, groups: readonly [number, number, number]
 function writerLayersOf({ target }: ComputeDraw): number | undefined {
   return target.kind === 'tile' && target.fill === 'writer' ? target.layers : undefined;
 }
-
-/** The template's values and the dispatch's shared inputs, which a draw binds in this order. */
-type Inputs = readonly [PassValues, PassValues];
 
 /** A texture a draw reads: a writer table by its name, or the array whose latest tile it reads. */
 interface SharedRead {
