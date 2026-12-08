@@ -1,3 +1,4 @@
+import { maxOf, minOf } from '@textscene/utils/extent';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2.js';
 import {
   transform2DBasisXform,
@@ -28,9 +29,9 @@ function rotatedRect(basis: Transform2DColumns, rect: Rect2): Rect2 {
     { x: rect.x, y: rect.y + rect.h },
     { x: rect.x + rect.w, y: rect.y + rect.h },
   ].map((corner) => transform2DBasisXform(basis, corner));
-  const x = Math.min(...corners.map((p) => p.x));
-  const y = Math.min(...corners.map((p) => p.y));
-  return { x, y, w: Math.max(...corners.map((p) => p.x)) - x, h: Math.max(...corners.map((p) => p.y)) - y };
+  const x = minOf(corners.map((p) => p.x));
+  const y = minOf(corners.map((p) => p.y));
+  return { x, y, w: maxOf(corners.map((p) => p.x)) - x, h: maxOf(corners.map((p) => p.y)) - y };
 }
 
 /** canvas_item_editor_plugin.cpp:5168-5192. A null `editRect` frames the origin. */

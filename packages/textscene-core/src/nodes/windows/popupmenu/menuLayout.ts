@@ -9,6 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { maxOf } from '@textscene/utils/extent';
 import type { Rect2 } from '../../../godot/math/rect2';
 import type { Vector2 } from '../../../godot/math/vector';
 import { ItemCheckableType } from '../../../godot/scene/popupMenu';
@@ -37,7 +38,7 @@ function themeScrollBarWidth(menu: PopupMenuTheme): number {
 
 /** The widest icon, ignoring whether the item is a separator: the minimum's reading (`popup_menu.cpp:245`). */
 function widestIcon(items: readonly MenuItem[]): number {
-  return Math.max(0, ...items.map(({ iconSize }) => iconSize.x));
+  return maxOf([0, ...items.map(({ iconSize }) => iconSize.x)]);
 }
 
 /** What a PopupMenu's size and geometry both read: its theme items and its measured items. */
@@ -103,7 +104,7 @@ function contentsMinimumSize(
   const shadow = insetSize(shadowInsets(menu.panel, n.rtl));
 
   const checkables = items.filter(({ item }) => item.checkable !== ItemCheckableType.NONE && !item.separator);
-  const bodyWidth = Math.max(0, ...items.map(({ textSize }) => textSize.x));
+  const bodyWidth = maxOf([0, ...items.map(({ textSize }) => textSize.x)]);
   const hasCheckIcon = checkables.some(({ hasIcon }) => hasIcon);
   const gutter = gutterWidth(
     {

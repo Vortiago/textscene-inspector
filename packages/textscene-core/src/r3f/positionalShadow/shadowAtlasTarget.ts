@@ -4,6 +4,7 @@
  * Every viewport lays its slots out in it. `positionalShadow.md` beside this file has the design.
  */
 
+import { maxOf } from '@textscene/utils/extent';
 import * as THREE from 'three';
 import {
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS,
@@ -80,7 +81,7 @@ export function releasePositionalShadowAtlas(holder: object): void {
 }
 
 function fitToHolders(): void {
-  const size = Math.max(UNHELD_SIZE, ...holders.values());
+  const size = maxOf([UNHELD_SIZE, ...holders.values()]);
   if (atlas.width !== size) resize(size);
 }
 

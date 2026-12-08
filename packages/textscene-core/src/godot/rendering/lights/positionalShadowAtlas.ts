@@ -4,6 +4,7 @@
  * Each viewport owns one atlas (`servers/rendering/renderer_viewport.cpp:961`).
  */
 
+import { minOf } from '@textscene/utils/extent';
 import { nextPowerOfTwo } from '../../math/powerOfTwo.js';
 
 /**
@@ -180,7 +181,7 @@ export class PositionalShadowAtlas<Owner> {
     target.subdivision = subdivision;
     target.slots = Array.from({ length: subdivision * subdivision }, () => ({ owner: null, allocTick: 0 }));
     const used = this.quadrants.map((q) => q.subdivision).filter((s) => s > 0);
-    this.smallestSubdiv = used.length > 0 ? Math.min(...used) : 0;
+    this.smallestSubdiv = used.length > 0 ? minOf(used) : 0;
     this.sortSizeOrder();
   }
 

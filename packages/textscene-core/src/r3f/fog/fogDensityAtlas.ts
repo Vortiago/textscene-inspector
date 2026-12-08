@@ -3,6 +3,7 @@
  * shader indexes no sampler array in a loop, so the light pass samples each volume's region of it.
  */
 
+import { maxOf } from '@textscene/utils/extent';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import { dataTexture3D } from '../../resources/textures/dataTexture3D.js';
@@ -72,8 +73,8 @@ export class FogDensityAtlas {
       depth += slices;
     }
     const regions = [...this.regions.values()];
-    const width = Math.max(1, ...regions.map((region) => region.width));
-    const height = Math.max(1, ...regions.map((region) => region.height));
+    const width = maxOf([1, ...regions.map((region) => region.width)]);
+    const height = maxOf([1, ...regions.map((region) => region.height)]);
     const texelCount = width * height * Math.max(1, depth);
     const data = this.holdsFloats() ? new Float32Array(texelCount) : new Uint8Array(texelCount);
     for (const [texture, region] of this.regions) copyInto(data, width, height, texture, region);

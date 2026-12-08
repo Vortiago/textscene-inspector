@@ -5,6 +5,8 @@
  * compares order only, so it also flags a value that survives by coincidence.
  */
 
+import { maxOf } from '@textscene/utils/extent';
+
 /**
  * Which of `targets` come before the latest trigger present in `properties`. One
  * trigger after a target is enough: `Range`'s `value` between `min_value` and
@@ -23,7 +25,7 @@ export function targetsBeforeLatestTrigger(
   const triggerIndices = triggers.map((trigger) => keys.indexOf(trigger)).filter((index) => index !== -1);
   if (triggerIndices.length === 0) return [];
 
-  const latestTriggerIndex = Math.max(...triggerIndices);
+  const latestTriggerIndex = maxOf(triggerIndices);
   return targets.filter((target) => {
     const index = keys.indexOf(target);
     return index !== -1 && index < latestTriggerIndex;

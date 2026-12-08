@@ -5,6 +5,7 @@
  * object caches from `utils`, so no consumer pulls in Open Sans's baked data.
  */
 
+import { maxOf } from '@textscene/utils/extent';
 import { perObject } from '@textscene/utils/perObject';
 import { identityKey } from '../../../../utils/identityKey';
 import { recentlyRead } from '../../../../utils/recentlyRead';
@@ -680,8 +681,8 @@ export const fallbackChainOf = perObject((face: FontMetrics): readonly FontMetri
 
 /** `font.cpp:210-220`: the tallest face of the chain sets the height, whether or not a glyph draws in it. */
 export function getFontChainHeightPx(face: FontMetrics, fontSizePx: number): number {
-  const tallestPx = Math.max(
-    ...fallbackChainOf(face).map(
+  const tallestPx = maxOf(
+    fallbackChainOf(face).map(
       (entry) => getFontAscentPx(entry, fontSizePx) + getFontDescentPx(entry, fontSizePx)
     )
   );

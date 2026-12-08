@@ -15,6 +15,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { maxOf } from '@textscene/utils/extent';
 import {
   isTabChar,
   isWhitespace,
@@ -186,7 +187,7 @@ export function justifyLinesToWidth(
   flags: number
 ): TextLineLayout[] {
   const fitWidthPx =
-    widthPx > 0 ? widthPx : Math.max(0, ...lines.map((line) => shapedTextSizeWidthPx(line.widthPx)));
+    widthPx > 0 ? widthPx : maxOf([0, ...lines.map((line) => shapedTextSizeWidthPx(line.widthPx))]);
   return justifyParagraph(lines, fitWidthPx, flags);
 }
 

@@ -7,6 +7,7 @@
  *
  * Portions ported from ThorVG (MIT License). Copyright (c) 2020 - 2024 the ThorVG project.
  */
+import { maxOf, minOf } from '@textscene/utils/extent';
 import { f32, identityMatrix, matrix, multiply, transformPoint, type Matrix, type Point } from './math';
 import { emptyPath } from './renderPath';
 import { strToFloat } from './strToFloat';
@@ -166,7 +167,7 @@ function pointsBounds(points: readonly Point[]): Bounds | null {
   if (points.length === 0) return null;
   const xs = points.map((point) => point.x);
   const ys = points.map((point) => point.y);
-  return { x1: Math.min(...xs), y1: Math.min(...ys), x2: Math.max(...xs), y2: Math.max(...ys) };
+  return { x1: minOf(xs), y1: minOf(ys), x2: maxOf(xs), y2: maxOf(ys) };
 }
 
 /** The box of `bounds`' four corners through `m`. */

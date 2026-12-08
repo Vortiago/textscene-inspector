@@ -9,6 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { maxOf, minOf } from '@textscene/utils/extent';
 import { identityFontMatrix, type FontMatrix } from './cffFontMatrix';
 import { readRealDigits } from './cffReal';
 import { FIXED_16_16_ONE, ftDivFix, ftMulDiv } from './fontMetrics';
@@ -126,11 +127,11 @@ export function readFontMatrix(
     );
   const scalings = numbers.filter(({ value }) => value).map(({ scaling }) => scaling);
   if (scalings.length === 0) return identityFontMatrix(1);
-  const maxScaling = Math.max(...scalings);
+  const maxScaling = maxOf(scalings);
   if (
     maxScaling < MIN_LARGEST_SCALING ||
     maxScaling > 0 ||
-    maxScaling - Math.min(...scalings) > MAX_SCALING_SPREAD
+    maxScaling - minOf(scalings) > MAX_SCALING_SPREAD
   ) {
     return identityFontMatrix(1);
   }

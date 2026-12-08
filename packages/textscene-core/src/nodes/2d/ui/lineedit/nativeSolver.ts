@@ -8,6 +8,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { maxOf, minOf } from '@textscene/utils/extent';
 import type {
   MinimumSizeFn,
   TextureSlotRequest,
@@ -134,8 +135,8 @@ export function lineEditSelection(
   const unselected = withGlyphs((line) => line.glyphs.filter((glyph) => !isSelected(glyph)));
   const covered = selected.lines.flatMap((line) => line.glyphs);
   if (covered.length === 0) return { rect: null, selected, unselected };
-  const left = penXPx + Math.min(...covered.map((glyph) => glyph.x));
-  const right = Math.min(penXPx + Math.max(...covered.map((glyph) => glyph.x + glyph.advance)), ofsMaxPx);
+  const left = penXPx + minOf(covered.map((glyph) => glyph.x));
+  const right = Math.min(penXPx + maxOf(covered.map((glyph) => glyph.x + glyph.advance)), ofsMaxPx);
   return { rect: right > left ? { x: left, w: right - left } : null, selected, unselected };
 }
 

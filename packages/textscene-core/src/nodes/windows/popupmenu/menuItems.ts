@@ -9,6 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { maxOf } from '@textscene/utils/extent';
 import { type Vector2, vector2Max } from '../../../godot/math/vector';
 import { ItemCheckableType } from '../../../godot/scene/popupMenu';
 import { TextDirection } from '../../../godot/text/textServerEnums';
@@ -84,7 +85,7 @@ export function minimumCheckSize(menu: PopupMenuTheme): Vector2 {
 
 /** The widest of all eight check icons, which the draw reserves its gutter from (`popup_menu.cpp:889-894`). */
 export function widestCheckIcon(menu: PopupMenuTheme): number {
-  return Math.max(...CHECK_ICON_KEYS.map((key) => menu.checkIconSizes[key].x));
+  return maxOf(CHECK_ICON_KEYS.map((key) => menu.checkIconSizes[key].x));
 }
 
 /** `_shape_item` (`popup_menu.cpp:1087-1107`): the text at the item's font, in the menu's layout direction. */

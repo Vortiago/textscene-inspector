@@ -25,6 +25,16 @@
       "types": "./dist/subscribeToNothing.d.ts",
       "import": "./dist/subscribeToNothing.js"
     },
+    "./extent": {
+      "@textscene/source": "./src/extent.ts",
+      "types": "./dist/extent.d.ts",
+      "import": "./dist/extent.js"
+    },
+    "./withoutTrailing": {
+      "@textscene/source": "./src/withoutTrailing.ts",
+      "types": "./dist/withoutTrailing.d.ts",
+      "import": "./dist/withoutTrailing.js"
+    },
     "./keySet": {
       "@textscene/source": "./src/keySet.ts",
       "types": "./dist/keySet.d.ts",

@@ -37,6 +37,12 @@ describe('isColorString', () => {
   );
 });
 
+describe('isColorString on the keys of an object', () => {
+  it.each(['constructor', 'toString', 'hasOwnProperty'])('does not read %s as a colour name', (text) => {
+    expect(isColorString(text)).toBe(false);
+  });
+});
+
 describe('namedColor', () => {
   it.each([
     // color_names.inc:50, the first entry.

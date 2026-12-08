@@ -60,7 +60,7 @@ function buildDisplayToggles(state: DisplayToggleState): readonly DisplayToggle[
       checked: show[key],
       onChange: (on: boolean) => state.setShowKey(key, on),
     };
-    return key in RUNNING_GAME_SHOW ? editorOnly(toggle) : toggle;
+    return Object.hasOwn(RUNNING_GAME_SHOW, key) ? editorOnly(toggle) : toggle;
   };
   // Disabled and unchecked once the scene supplies its own (ADR-0025), and disabled while that is unknown.
   const ofPreview = (

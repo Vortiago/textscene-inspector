@@ -349,7 +349,7 @@ export async function renderSceneTiles(tscn: string, options: RenderSceneTilesOp
   }
   // A scene a tile scene instances is no tile scene, so it has no entry above.
   for (const path of failedScenes) {
-    if (!(path in TILE_SCENES)) fail(path);
+    if (!Object.hasOwn(TILE_SCENES, path)) fail(path);
   }
   const probe: SceneTileProbe = { selection: null, livePaths: [] };
   const treeOf = (text: string, prepare?: (scene: TscnScene) => void) => {

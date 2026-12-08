@@ -3,6 +3,7 @@
  * to a layout of the test's choosing. The options add what a test needs around it.
  */
 
+import { maxOf, minOf } from '@textscene/utils/extent';
 import * as THREE from 'three';
 import { binChunk, glbOfChunks, jsonChunk } from '../../testing/triangleGlb';
 import { unwrapInput } from '../unwrapInput';
@@ -35,8 +36,8 @@ export function litGlb({ bareSurface, nodeLight, emptyTargets, twinMesh }: LitGl
     type: 'VEC3',
     ...(positions
       ? {
-          min: [0, 1, 2].map((a) => Math.min(...positions.filter((_, i) => i % 3 === a))),
-          max: [0, 1, 2].map((a) => Math.max(...positions.filter((_, i) => i % 3 === a))),
+          min: [0, 1, 2].map((a) => minOf(positions.filter((_, i) => i % 3 === a))),
+          max: [0, 1, 2].map((a) => maxOf(positions.filter((_, i) => i % 3 === a))),
         }
       : {}),
   });
