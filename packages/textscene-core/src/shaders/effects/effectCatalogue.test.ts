@@ -52,6 +52,23 @@ const CATALOGUE: readonly Variant[] = [
       scattered: Array.from({ length: 6 }, (_, level) => `dest_octmap${level}`),
     }))
   ),
+  ...[
+    '',
+    '#define MODE_ODD_WIDTH\n',
+    '#define MODE_ODD_HEIGHT\n',
+    '#define MODE_ODD_WIDTH\n#define MODE_ODD_HEIGHT\n',
+  ].flatMap((mode) =>
+    ['screen_space_reflection_downsample', 'screen_space_reflection_hiz'].map((name) => ({
+      path: `effects/${name}.glsl`,
+      defines: `\n${mode}`,
+    }))
+  ),
+  ...['screen_space_reflection', 'screen_space_reflection_filter', 'screen_space_reflection_resolve'].map(
+    (name) => ({ path: `effects/${name}.glsl`, defines: '\n' })
+  ),
+  { path: 'effects/copy.glsl', defines: '\n#define MODE_MIPMAP\n' },
+  // `FLAG_FLIP_Y` moves the store to the mirrored row, which a uniform decides (copy.glsl:220-222).
+  { path: 'effects/copy.glsl', defines: '\n#define MODE_SIMPLE_COPY\n', scattered: ['dest_buffer'] },
   { path: 'effects/ssao.glsl', defines: '\n' },
   ...['MODE_NON_SMART', 'MODE_SMART', 'MODE_WIDE'].map((mode) => ({
     path: 'effects/ssao_blur.glsl',

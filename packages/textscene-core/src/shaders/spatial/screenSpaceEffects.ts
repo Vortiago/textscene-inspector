@@ -10,17 +10,22 @@ export interface ScreenSpaceEffects {
   readonly occlusion: THREE.Texture | null;
   readonly lightAffect: number;
   readonly aoChannelAffect: number;
-  /** Already resolved to full size with the tone map undone, so the colour pass sets no RESOLVE_SSR. */
+  /** `ssr_buffer`: the half-size trace resolved to full size, or the full-size chain the pass resolves. */
   readonly reflection: THREE.Texture | null;
+  /** `ssr_mip_level_buffer`, which the pass reads only where it resolves. */
+  readonly reflectionMipLevel: THREE.Texture | null;
+  readonly resolvesReflection: boolean;
 }
 
-/** `SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO` and `_USE_SSR` (scene_forward_clustered_inc.glsl:188-191). */
+/** `SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO`, `_USE_SSR` and `_RESOLVE_SSR` (scene_forward_clustered_inc.glsl:188-191). */
 const USE_SSAO = 1 << 0;
 const USE_SSR = 1 << 2;
+const RESOLVE_SSR = 1 << 3;
 
 export function screenSpaceFlags(effects: ScreenSpaceEffects | undefined): number {
   if (!effects) return 0;
-  return (effects.showsOcclusion ? USE_SSAO : 0) | (effects.reflection ? USE_SSR : 0);
+  const reflection = effects.reflection ? USE_SSR | (effects.resolvesReflection ? RESOLVE_SSR : 0) : 0;
+  return (effects.showsOcclusion ? USE_SSAO : 0) | reflection;
 }
 
 const DATA = 'implementation_data_block.data';
@@ -49,4 +54,6 @@ export function bindScreenSpaceBuffers(
   if (occlusion) occlusion.value = effects?.occlusion ?? BLACK();
   const reflection = textures.get('ssr_buffer');
   if (reflection) reflection.value = effects?.reflection ?? BLACK();
+  const mipLevel = textures.get('ssr_mip_level_buffer');
+  if (mipLevel) mipLevel.value = effects?.reflectionMipLevel ?? BLACK();
 }

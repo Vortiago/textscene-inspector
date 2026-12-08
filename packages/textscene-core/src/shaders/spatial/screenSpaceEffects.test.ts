@@ -12,6 +12,7 @@ import {
 
 const occlusion = new THREE.Texture();
 const reflection = new THREE.Texture();
+const mipLevel = new THREE.Texture();
 
 function effects(fields: Partial<ScreenSpaceEffects>): ScreenSpaceEffects {
   return {
@@ -20,6 +21,8 @@ function effects(fields: Partial<ScreenSpaceEffects>): ScreenSpaceEffects {
     lightAffect: 0.25,
     aoChannelAffect: 0.5,
     reflection: null,
+    reflectionMipLevel: null,
+    resolvesReflection: false,
     ...fields,
   };
 }
@@ -35,6 +38,10 @@ describe('ss_effects_flags (render_forward_clustered.cpp:749-769)', () => {
     expect(screenSpaceFlags(effects({ showsOcclusion: true, reflection }))).toBe(1 | (1 << 2));
   });
 
+  it('sets RESOLVE_SSR with a full-size reflection the colour pass resolves', () => {
+    expect(screenSpaceFlags(effects({ reflection, resolvesReflection: true }))).toBe((1 << 2) | (1 << 3));
+  });
+
   it("writes the occlusion's light and channel affects", () => {
     const values = SCREEN_SPACE_BINDINGS.map(({ value }) => value({ screenSpaceEffects: effects({}) }));
 
@@ -47,6 +54,7 @@ describe('the screen-space buffers (render_forward_clustered.cpp:3524-3650)', ()
     new Map<string, TextureNode>([
       ['ao_buffer', texture(placeholderOf('texture2D')) as TextureNode],
       ['ssr_buffer', texture(placeholderOf('texture2D')) as TextureNode],
+      ['ssr_mip_level_buffer', texture(placeholderOf('texture2D')) as TextureNode],
     ]);
 
   it("binds the render's occlusion and reflection", () => {
@@ -54,6 +62,16 @@ describe('the screen-space buffers (render_forward_clustered.cpp:3524-3650)', ()
     bindScreenSpaceBuffers(bound, effects({ showsOcclusion: true, occlusion, reflection }));
 
     expect([bound.get('ao_buffer')!.value, bound.get('ssr_buffer')!.value]).toEqual([occlusion, reflection]);
+  });
+
+  it("binds the reflection's mip levels, which a resolving colour pass reads", () => {
+    const bound = textures();
+    bindScreenSpaceBuffers(
+      bound,
+      effects({ reflection, reflectionMipLevel: mipLevel, resolvesReflection: true })
+    );
+
+    expect(bound.get('ssr_mip_level_buffer')!.value).toBe(mipLevel);
   });
 
   it("binds Godot's black default for an occlusion the render shows but does not draw", () => {
