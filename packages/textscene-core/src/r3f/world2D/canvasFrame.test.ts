@@ -59,6 +59,10 @@ function multisampledFrame(samples: number): ReturnType<typeof createCanvasFrame
 }
 
 describe('createCanvasFrame', () => {
+  it("holds colour alone, as Godot's render target does: a canvas draws with no depth test", () => {
+    expect(createCanvasFrame(canvasColorSpaceOf(false)).depthBuffer).toBe(false);
+  });
+
   it('names its copy to the drawing buffer as the Canvas copy step, so the frame profile shows its cost', () => {
     const { gl, draws } = recordingRenderer(64, 64);
     const stepsOfDraws: (RenderStep | null)[] = [];

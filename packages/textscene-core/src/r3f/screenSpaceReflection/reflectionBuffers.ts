@@ -78,7 +78,7 @@ export class ReflectionBuffers {
     this.shape = { ...shape };
     const trace = ssrTraceSize({ width, height }, isHalfSize);
     this.mipCount = ssrMipCount(trace);
-    this.rowsReversed = reversedTexelRows(width, height);
+    this.rowsReversed = reversedTexelRows(height);
     this.hiz = chainTarget(trace, this.mipCount, {
       ...DEPTH_LEVEL,
       minFilter: THREE.NearestMipmapNearestFilter,

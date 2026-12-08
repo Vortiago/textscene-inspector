@@ -20,18 +20,16 @@ export interface TexelPlacement {
   offsetY: number;
   /** 1 keeps the rows in order, -1 reverses them. */
   rowStep: 1 | -1;
-  /** The texels the copy may read, `[left, bottom, right, top)` in GL texel space. */
-  bounds: readonly [number, number, number, number];
+  /** The texels read, `[left, bottom, right, top)` in GL texel space; null for a target the source's size. */
+  bounds: readonly [number, number, number, number] | null;
 }
 
-/** Every texel of a `width` x `height` source, in place. */
-export function wholeTexels(width: number, height: number): TexelPlacement {
-  return { offsetX: 0, offsetY: 0, rowStep: 1, bounds: [0, 0, width, height] };
-}
+/** Every texel of the source, in place, into a target of its size. */
+export const WHOLE_TEXELS: TexelPlacement = { offsetX: 0, offsetY: 0, rowStep: 1, bounds: null };
 
-/** Every texel of a `width` x `height` source, each row from its mirror row. */
-export function reversedTexelRows(width: number, height: number): TexelPlacement {
-  return { offsetX: 0, offsetY: height - 1, rowStep: -1, bounds: [0, 0, width, height] };
+/** Every texel of a source `height` texels high, each row from its mirror row, into a target of its size. */
+export function reversedTexelRows(height: number): TexelPlacement {
+  return { offsetX: 0, offsetY: height - 1, rowStep: -1, bounds: null };
 }
 
 /**
@@ -67,33 +65,41 @@ const TRANSFERS: Record<TexelTransfer, string> = {
   'encode-opaque': 'vec4( sRGBTransferOETF( clamp( texel, 0.0, 1.0 ) ).rgb, 1.0 )',
 };
 
-const copyFragment = (transfer: TexelTransfer) => /* glsl */ `
+/** Samples each texel at its centre, as `blit.glsl:150` does; only a crop tests its bounds. */
+const copyFragment = (transfer: TexelTransfer, crops: boolean) => /* glsl */ `
 uniform sampler2D source;
-uniform ivec3 placement;
-uniform ivec4 bounds;
+uniform vec3 placement;
+uniform vec2 texelSize;
+${crops ? 'uniform vec4 bounds;' : ''}
 void main() {
-  ivec2 pixel = ivec2(gl_FragCoord.xy);
-  ivec2 at = ivec2(pixel.x + placement.x, pixel.y * placement.z + placement.y);
-  bool inside = all(greaterThanEqual(at, bounds.xy)) && all(lessThan(at, bounds.zw));
-  vec4 texel = inside ? texelFetch(source, clamp( at, ivec2( 0 ), textureSize( source, 0 ) - 1 ), 0) : vec4(0.0);
+  vec2 at = vec2( gl_FragCoord.x + placement.x, ( gl_FragCoord.y - 0.5 ) * placement.z + placement.y + 0.5 );
+  ${
+    crops
+      ? `bool inside = all( greaterThanEqual( at, bounds.xy ) ) && all( lessThan( at, bounds.zw ) );
+  vec4 texel = inside ? textureLod( source, clamp( at, vec2( 0.5 ), 1.0 / texelSize - 0.5 ) * texelSize, 0.0 ) : vec4( 0.0 );`
+      : 'vec4 texel = textureLod( source, at * texelSize, 0.0 );'
+  }
   gl_FragColor = ${TRANSFERS[transfer]};
 }`;
 
-/**
- * The passes of one renderer, one per transfer, not per copy: three leaves a dispose listener that
- * closes over the renderer on each material it draws.
- */
-const copyPassesFor = perObject<THREE.WebGLRenderer, Record<TexelTransfer, THREE.ShaderMaterial>>(
-  () =>
-    Object.fromEntries(
-      (Object.keys(TRANSFERS) as TexelTransfer[]).map((transfer) => [transfer, copyPass(transfer)])
-    ) as Record<TexelTransfer, THREE.ShaderMaterial>
-);
+type CopyPasses = Record<TexelTransfer, THREE.ShaderMaterial>;
 
-function copyPass(transfer: TexelTransfer): THREE.ShaderMaterial {
-  return fullScreenPass(`TexelCopy:${transfer}`, copyFragment(transfer), {
+const copyPassesOf = (crops: boolean): CopyPasses =>
+  Object.fromEntries(
+    (Object.keys(TRANSFERS) as TexelTransfer[]).map((transfer) => [transfer, copyPass(transfer, crops)])
+  ) as CopyPasses;
+
+/** A pass a renderer, transfer and cropping: three's dispose listener on a material holds the renderer. */
+const copyPassesFor = perObject<THREE.WebGLRenderer, { whole: CopyPasses; cropping: CopyPasses }>(() => ({
+  whole: copyPassesOf(false),
+  cropping: copyPassesOf(true),
+}));
+
+function copyPass(transfer: TexelTransfer, crops: boolean): THREE.ShaderMaterial {
+  return fullScreenPass(`TexelCopy:${transfer}${crops ? ':crop' : ''}`, copyFragment(transfer, crops), {
     source: { value: null },
     placement: { value: [0, 0, 1] },
+    texelSize: { value: [1, 1] },
     bounds: { value: [0, 0, 0, 0] },
   });
 }
@@ -111,17 +117,24 @@ export function copyTexels(
   placement: TexelPlacement,
   transfer: TexelTransfer = 'none'
 ): void {
-  const pass = copyPassesFor(gl)[transfer];
-  pass.uniforms.source!.value = source;
+  const passes = copyPassesFor(gl);
+  const pass = (placement.bounds ? passes.cropping : passes.whole)[transfer];
+  const { uniforms } = pass;
+  uniforms.source!.value = source;
   // Written in place: a copy runs every frame, and a new array each draw is garbage each frame.
-  const at = pass.uniforms.placement!.value as number[];
+  const at = uniforms.placement!.value as number[];
   at[0] = placement.offsetX;
   at[1] = placement.offsetY;
   at[2] = placement.rowStep;
-  pass.uniforms.bounds!.value = placement.bounds;
+  // Every source is a render target's texture, whose image is its size.
+  const { width, height } = source.image as { width: number; height: number };
+  const texelSize = uniforms.texelSize!.value as number[];
+  texelSize[0] = 1 / width;
+  texelSize[1] = 1 / height;
+  if (placement.bounds) uniforms.bounds!.value = placement.bounds;
   try {
     drawFullScreen(gl, pass, target);
   } finally {
-    pass.uniforms.source!.value = null;
+    uniforms.source!.value = null;
   }
 }

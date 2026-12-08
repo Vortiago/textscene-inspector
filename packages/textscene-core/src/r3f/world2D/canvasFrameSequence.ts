@@ -52,8 +52,11 @@ function runSteps(steps: CanvasFrameSteps, scene: THREE.Scene): boolean {
   return withScenePose(scene, () => writeRecords(steps.recordWriters));
 }
 
+const run = (step: () => void) => step();
+
+// `forEach`, not `for...of`: a Set's iterator builds a result object for each writer each frame.
 function writeRecords(writers: Set<() => void>): void {
-  for (const write of writers) write();
+  writers.forEach(run);
 }
 
 /** Draws with three's own walk of the scene off (r187 `WebGLRenderer.js:1667`): the frame walked it. */

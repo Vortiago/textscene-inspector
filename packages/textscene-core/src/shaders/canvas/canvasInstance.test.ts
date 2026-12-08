@@ -2,6 +2,7 @@ import type * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   FLAGS,
+  batchRecordsOf,
   instanceRecord,
   writeBatchRecords,
   writeBatchWorld,
@@ -21,6 +22,14 @@ const worldOfRecord = (geometry: THREE.InstancedBufferGeometry, index: number) =
   const buffer = (geometry.getAttribute('attrib_A') as THREE.InterleavedBufferAttribute).data;
   return [...buffer.array.slice(index * buffer.stride, index * buffer.stride + 6)];
 };
+
+describe('batchRecordsOf', () => {
+  it('hands the same records of a geometry each time, so a frame builds none', () => {
+    const geometry = batch();
+
+    expect(batchRecordsOf(geometry)).toBe(batchRecordsOf(geometry));
+  });
+});
 
 describe('writeBatchWorld', () => {
   it("writes the item transform as one record's world, axes then origin", () => {

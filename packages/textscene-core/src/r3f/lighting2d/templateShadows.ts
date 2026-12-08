@@ -48,6 +48,9 @@ export class TemplateShadows {
   private drawnKey: AtlasKey | null = null;
   /** The key `draw` fills each frame, swapped with `drawnKey` on a miss. */
   private nextKey: AtlasKey = { numbers: [], geometries: [] };
+  /** Written only by `listShadowed`, each frame: entries kept so a frame builds none. */
+  private readonly shadowed: MutableEntry[] = [];
+  private readonly directional: MutableEntry[] = [];
   /** Written only by `heldOccluders`: each polygon's quads, disposed once no caster holds them. */
   private readonly held = new Map<Float32Array, HeldOccluder>();
 
@@ -85,7 +88,7 @@ export class TemplateShadows {
       this.readAtlas(null, size);
       return;
     }
-    const shadowed = this.drawsShadows(gl) ? shadowedLights(lights, view) : [];
+    const shadowed = this.drawsShadows(gl) ? this.listShadowed(lights, view) : NO_SHADOWED;
     if (shadowed.length === 0) {
       this.rows.clear();
       this.drawnKey = null;
@@ -109,6 +112,27 @@ export class TemplateShadows {
     this.readAtlas(atlas.texture, size);
     this.nextKey = this.drawnKey ?? { numbers: [], geometries: [] };
     this.drawnKey = key;
+  }
+
+  /** The shadowed lights of `lights` on `view`: the point lights, then the directional ones. */
+  private listShadowed(
+    lights: ReadonlyMap<number, CanvasLightDeclaration>,
+    view: TargetView
+  ): readonly ShadowedEntry[] {
+    const { shadowed, directional } = this;
+    let points = 0;
+    let directionals = 0;
+    lights.forEach((declaration, ordinal) => {
+      const light = declaration.rowSource?.shadowedLight(view);
+      if (light?.kind === 'point') writeEntry(shadowed, points++, ordinal, light);
+      else if (light) writeEntry(directional, directionals++, ordinal, light);
+    });
+    for (let index = 0; index < directionals; index++) {
+      const { ordinal, light } = directional[index]!;
+      writeEntry(shadowed, points + index, ordinal, light);
+    }
+    shadowed.length = points + directionals;
+    return shadowed;
   }
 
   /** Whether this frame draws shadows: a recording or `?without=shadows` measures it without them. */
@@ -155,6 +179,20 @@ export class TemplateShadows {
 }
 
 type ShadowedEntry = { readonly ordinal: number; readonly light: ShadowedLight };
+type MutableEntry = { ordinal: number; light: ShadowedLight };
+
+const NO_SHADOWED: readonly ShadowedEntry[] = [];
+
+/** Writes entry `at` of `entries`, reusing the entry an earlier frame left there. */
+function writeEntry(entries: MutableEntry[], at: number, ordinal: number, light: ShadowedLight): void {
+  const entry = entries[at];
+  if (!entry) {
+    entries[at] = { ordinal, light };
+    return;
+  }
+  entry.ordinal = ordinal;
+  entry.light = light;
+}
 
 /** What one atlas draw reads: its width, the viewport, its lights in atlas order, and the occluders. */
 interface AtlasInputs {
@@ -192,50 +230,75 @@ function drawAtlas(gl: THREE.WebGLRenderer, atlas: CanvasShadowAtlas, inputs: At
   return shadows;
 }
 
-function pushTransform(numbers: number[], t: Transform2DColumns): void {
-  numbers.push(t.a, t.b, t.c, t.d, t.tx, t.ty);
+/** Writes numbers into an array from its start, keeping its storage between frames. */
+class NumberCursor {
+  private at = 0;
+  constructor(private readonly numbers: number[]) {}
+
+  // One number a call, not a rest parameter: that builds an array for each call each frame.
+  put(value: number): void {
+    this.numbers[this.at++] = value;
+  }
+
+  putColour({ r, g, b, a }: { r: number; g: number; b: number; a: number }): void {
+    this.put(r);
+    this.put(g);
+    this.put(b);
+    this.put(a);
+  }
+
+  putTransform({ a, b, c, d, tx, ty }: Transform2DColumns): void {
+    this.put(a);
+    this.put(b);
+    this.put(c);
+    this.put(d);
+    this.put(tx);
+    this.put(ty);
+  }
+
+  /** Drops what a longer fill left: a length of 0 would drop the storage the next fill builds again. */
+  end(): void {
+    this.numbers.length = this.at;
+  }
 }
 
 /** Fills `key` in place, so a still frame allocates no key. */
 function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasInputs): AtlasKey {
-  const { numbers, geometries } = key;
-  numbers.length = 0;
-  geometries.length = 0;
-  numbers.push(size, clip.w, clip.h, shadowed.length);
-  for (const { ordinal, light } of shadowed) {
+  const numbers = new NumberCursor(key.numbers);
+  numbers.put(size);
+  numbers.put(clip.w);
+  numbers.put(clip.h);
+  numbers.put(shadowed.length);
+  for (let index = 0; index < shadowed.length; index++) {
+    const { ordinal, light } = shadowed[index]!;
     const { shadow } = light.term;
-    const reach = light.kind === 'point' ? light.radius : light.term.maxDistance;
-    numbers.push(ordinal, reach, shadow.itemCullMask, shadow.filterSmooth);
-    numbers.push(shadow.color.r, shadow.color.g, shadow.color.b, shadow.color.a);
-    pushTransform(numbers, light.onScreen);
+    numbers.put(ordinal);
+    numbers.put(light.kind === 'point' ? light.radius : light.term.maxDistance);
+    numbers.put(shadow.itemCullMask);
+    numbers.put(shadow.filterSmooth);
+    numbers.putColour(shadow.color);
+    numbers.putTransform(light.onScreen);
     // A point light's rect culls its occluders, and `texture_offset` moves it with no other number.
-    if (light.kind === 'point') for (const { x, y } of light.rect) numbers.push(x, y);
+    if (light.kind === 'point')
+      for (let corner = 0; corner < light.rect.length; corner++) {
+        numbers.put(light.rect[corner]!.x);
+        numbers.put(light.rect[corner]!.y);
+      }
   }
-  for (const occluder of occluders) {
-    numbers.push(occluder.cullMode, occluder.lightMask);
-    pushTransform(numbers, occluder.onScreen);
-    geometries.push(occluder.geometry);
+  for (let index = 0; index < occluders.length; index++) {
+    const occluder = occluders[index]!;
+    numbers.put(occluder.cullMode);
+    numbers.put(occluder.lightMask);
+    numbers.putTransform(occluder.onScreen);
+    key.geometries[index] = occluder.geometry;
   }
+  numbers.end();
+  key.geometries.length = occluders.length;
   return key;
 }
 
 function sameAtlasKey(a: AtlasKey, b: AtlasKey): boolean {
   return sameElements(a.numbers, b.numbers) && sameElements(a.geometries, b.geometries);
-}
-
-/** The shadowed lights of `lights` on `view`: the point lights, then the directional ones. */
-function shadowedLights(
-  lights: ReadonlyMap<number, CanvasLightDeclaration>,
-  view: TargetView
-): ShadowedEntry[] {
-  const listed = [...lights].flatMap(([ordinal, declaration]) => {
-    const light = declaration.rowSource?.shadowedLight(view);
-    return light ? [{ ordinal, light }] : [];
-  });
-  return [
-    ...listed.filter(({ light }) => light.kind === 'point'),
-    ...listed.filter(({ light }) => light.kind === 'directional'),
-  ];
 }
 
 function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']; smooth: number } {

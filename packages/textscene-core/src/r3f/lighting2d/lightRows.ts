@@ -67,6 +67,12 @@ export interface OwnedLightRow extends LightRowSource {
   readonly setOrigin: (origin: THREE.Object3D | null) => void;
 }
 
+/** A corner of a point light's shadow rect, rewritten in place each frame. */
+interface Corner {
+  x: number;
+  y: number;
+}
+
 /** A light's row built from its term, again only when the light, its canvas or the view moves. */
 class LightTermRow implements OwnedLightRow {
   /** Written by the light's component on each render. */
@@ -82,6 +88,26 @@ class LightTermRow implements OwnedLightRow {
   private readonly global = mutableTransform2D();
   private readonly lightShape = mutableTransform2D();
   private readonly textureRect = mutableTransform2D();
+  /** Scratch of `meetsViewport` and `shadowedLight`, read before the next bounds overwrite it. */
+  private readonly shapeBounds: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
+  /** Rewritten by each `shadowedLight`: the shadow pass reads them within the frame. */
+  private readonly pointShadow = {
+    kind: 'point' as const,
+    onScreen: mutableTransform2D(),
+    radius: 0,
+    rect: [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ] as [Corner, Corner, Corner, Corner],
+    term: null as unknown as PointLightTerm,
+  };
+  private readonly directionalShadow = {
+    kind: 'directional' as const,
+    onScreen: mutableTransform2D(),
+    term: null as unknown as DirectionalLightTerm,
+  };
 
   constructor(term: LightTerm) {
     this.term = term;
@@ -107,35 +133,43 @@ class LightTermRow implements OwnedLightRow {
       term.kind === 'point' ? this.pointRow(term, values, view) : this.directionalRow(values));
   }
 
+  /** The light's shadow on `view`, the same object each call: the next call rewrites it. */
   shadowedLight(view: TargetView): ShadowedLight | null {
     const { origin, term } = this;
     if (!isLit(origin) || !term.shadow.enabled) return null;
-    const onScreen = { ...onScreenInto(this.onScreen, view, origin) };
-    if (term.kind === 'directional')
-      return { kind: 'directional', onScreen: { ...onScreen, tx: 0, ty: 0 }, term };
+    onScreenInto(this.onScreen, view, origin);
+    if (term.kind === 'directional') {
+      const shadowed = this.directionalShadow;
+      Object.assign(shadowed.onScreen, this.onScreen);
+      shadowed.onScreen.tx = 0;
+      shadowed.onScreen.ty = 0;
+      shadowed.term = term;
+      return shadowed;
+    }
     if (!this.meetsViewport(term, view)) return null;
-    const { x, y, w, h } = parallelogramBounds(this.lightShape);
-    const rect: Quad2 = [
-      { x, y },
-      { x: x + w, y },
-      { x: x + w, y: y + h },
-      { x, y: y + h },
-    ];
+    const shadowed = this.pointShadow;
+    Object.assign(shadowed.onScreen, this.onScreen);
+    const { x, y, w, h } = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
+    const [topLeft, topRight, bottomRight, bottomLeft] = shadowed.rect;
+    topLeft.x = x;
+    topLeft.y = y;
+    topRight.x = x + w;
+    topRight.y = y;
+    bottomRight.x = x + w;
+    bottomRight.y = y + h;
+    bottomLeft.x = x;
+    bottomLeft.y = y + h;
     const { a: width, d: height } = this.textureRect;
-    return {
-      kind: 'point',
-      onScreen,
-      radius: f(Math.sqrt(f(f(width * width) + f(height * height)))),
-      rect,
-      term,
-    };
+    shadowed.radius = f(Math.sqrt(f(f(width * width) + f(height * height))));
+    shadowed.term = term;
+    return shadowed;
   }
 
   /** `rect_cache`, the light's texture rect on screen, meets the viewport's rect. */
   private meetsViewport(term: PointLightTerm, view: TargetView): boolean {
     multiplyTransform2DInto(this.lightShape, this.onScreen, textureRectInto(this.textureRect, term));
     // Met by `Rect2::intersects` against `clip_rect` at the origin.
-    const { x, y, w, h } = parallelogramBounds(this.lightShape);
+    const { x, y, w, h } = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
     const { width, height } = view.viewport ?? view.size;
     return x < width && 0 < x + w && y < height && 0 < y + h;
   }
@@ -176,11 +210,13 @@ function valuesOf({ color, energy, blendMode, height, shadow }: LightTerm): Omit
   return { color, energy, blendMode, height, shadowFilter: shadow.filter };
 }
 
-/** `Transform2D::xform(Rect2)` of the unit square: the axis-aligned bounds of the parallelogram. */
-function parallelogramBounds({ a, b, c, d, tx, ty }: Transform2DColumns): Rect2 {
-  const x = tx + Math.min(0, a) + Math.min(0, c);
-  const y = ty + Math.min(0, b) + Math.min(0, d);
-  return { x, y, w: Math.abs(a) + Math.abs(c), h: Math.abs(b) + Math.abs(d) };
+/** `Transform2D::xform(Rect2)` of the unit square, written into `out`: the parallelogram's bounds. */
+function parallelogramBoundsInto(out: Rect2, { a, b, c, d, tx, ty }: Transform2DColumns): Rect2 {
+  out.x = tx + Math.min(0, a) + Math.min(0, c);
+  out.y = ty + Math.min(0, b) + Math.min(0, d);
+  out.w = Math.abs(a) + Math.abs(c);
+  out.h = Math.abs(b) + Math.abs(d);
+  return out;
 }
 
 /** `Rect2(-tsize / 2 + texture_offset, tsize)` as the transform of the unit square onto it (`:452-476`). */

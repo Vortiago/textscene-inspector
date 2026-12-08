@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { drawKeyedObjects } from '../canvasKeyWindow';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { BLACK, renderToOffscreenTarget } from '../offscreen/draw';
-import { copyTexels, wholeTexels } from '../texelCopy';
+import { copyTexels, WHOLE_TEXELS } from '../texelCopy';
 import { collects, drawOrderOf, isOwnKey, type DrawStep, type InertOwner } from './groupWindow';
 import type { TexelRegion } from './groupRegion';
 import type { CanvasFrameTarget, ClippingEntry, CompositeEntry } from './groupEntries';
@@ -90,7 +90,7 @@ export function fillClipBuffer(
   // The mask reads the buffer only under the owner, so the copy and the draws stay in the region.
   buffer.scissor.set(region.x, region.y, region.width, region.height);
   buffer.scissorTest = true;
-  drawOffscreen(gl, () => copyTexels(gl, frame.texture, buffer, wholeTexels(frame.width, frame.height)));
+  drawOffscreen(gl, () => copyTexels(gl, frame.texture, buffer, WHOLE_TEXELS));
   // The owner draws before every child, behind-parent children included
   // (`renderer_canvas_render_rd.cpp:822-828` queues it ahead of the group's items).
   const rootAt = windowRootOf(keyed, window);

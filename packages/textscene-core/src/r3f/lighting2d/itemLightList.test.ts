@@ -10,7 +10,7 @@ import { DEFAULT_LIGHT_CULL_KEY, directionalLightCullKey, type LightCullKey } fr
 import { MAX_POSITIONAL_LIGHTS_PER_ITEM } from '../../godot/rendering/rendering';
 import {
   meetingLightsInto,
-  positionalLightsOf,
+  crowdedLightsInto,
   positionalCandidates,
   positionalListOrder,
   drawsInPass,
@@ -29,7 +29,11 @@ const itemPositionalLights = (
   candidates: readonly number[],
   itemRect: Rect2,
   lightRects: ReadonlyMap<number, Rect2>
-) => positionalLightsOf(candidates, meetingLightsInto([], candidates, itemRect, lightRects));
+) => {
+  const meeting = meetingLightsInto([], candidates, itemRect, lightRects);
+  if (meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return { positional: null, godot: meeting };
+  return crowdedLightsInto({ positional: [], godot: [] }, candidates, meeting);
+};
 
 function key(overrides: Partial<LightCullKey> = {}): LightCullKey {
   return { ...DEFAULT_LIGHT_CULL_KEY, ...overrides };

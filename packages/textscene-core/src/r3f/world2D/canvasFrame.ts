@@ -39,11 +39,11 @@ function copyToTarget(
  */
 class CanvasFrame extends THREE.WebGLRenderTarget {
   private readonly outputSize = new THREE.Vector2();
-  private placement: TexelPlacement = reversedTexelRows(1, 1);
+  private placement: TexelPlacement = reversedTexelRows(1);
 
   constructor(space: CanvasColorSpace) {
     super(1, 1, {
-      depthBuffer: true,
+      depthBuffer: false,
       stencilBuffer: false,
       type: space.isLinear ? THREE.HalfFloatType : THREE.UnsignedByteType,
     });
@@ -94,11 +94,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
     else this.renderOverTarget(gl, scene, camera, transfer);
   }
 
-  /**
-   * Draws `scene` over the bytes the bound target holds, as a canvas draws over a target that is
-   * never cleared (`renderer_canvas_render_rd.cpp:2276-2283`). The frame takes those texels first,
-   * and its depth is the only thing the render clears. The target holds the frame's space.
-   */
+  /** Draws `scene` over the target's texels, in the frame's space (renderer_canvas_render_rd.cpp:2276). */
   private renderOverTarget(
     gl: THREE.WebGLRenderer,
     scene: THREE.Scene,
@@ -127,9 +123,7 @@ class CanvasFrame extends THREE.WebGLRenderTarget {
 
   /** Each row of the frame from its mirror row, made again only when the frame changes size. */
   rowsReversed(): TexelPlacement {
-    const [, , width, height] = this.placement.bounds;
-    if (width !== this.width || height !== this.height)
-      this.placement = reversedTexelRows(this.width, this.height);
+    if (this.placement.offsetY !== this.height - 1) this.placement = reversedTexelRows(this.height);
     return this.placement;
   }
 }
