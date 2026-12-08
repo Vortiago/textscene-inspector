@@ -1,7 +1,6 @@
-import { rstrip } from '../string/string.js';
 import { CMP_EPSILON } from '../math/math.js';
 import { XmlParser } from '../project/xmlParser.js';
-import { stringToDouble } from '../string/string.js';
+import { rstrip, stringToDouble } from '../string/string.js';
 import { toFloat } from '../variant/variantCast.js';
 import { stringify } from '../variant/variantStringify.js';
 import type { VariantValue } from '../variant/variantValue.js';

@@ -27,7 +27,7 @@ const MISSING_BONE_MATRIX = new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
 /** How many bones the skin indices of the geometry's surfaces address: the most any one does. */
 function boneCountOf(geometry: THREE.BufferGeometry): number {
-  return maxOf([0, ...(surfaceBoneCounts(geometry) ?? [])]);
+  return Math.max(0, maxOf(surfaceBoneCounts(geometry) ?? []));
 }
 
 /**

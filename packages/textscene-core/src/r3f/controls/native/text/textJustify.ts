@@ -187,7 +187,7 @@ export function justifyLinesToWidth(
   flags: number
 ): TextLineLayout[] {
   const fitWidthPx =
-    widthPx > 0 ? widthPx : maxOf([0, ...lines.map((line) => shapedTextSizeWidthPx(line.widthPx))]);
+    widthPx > 0 ? widthPx : Math.max(0, maxOf(lines.map((line) => shapedTextSizeWidthPx(line.widthPx))));
   return justifyParagraph(lines, fitWidthPx, flags);
 }
 

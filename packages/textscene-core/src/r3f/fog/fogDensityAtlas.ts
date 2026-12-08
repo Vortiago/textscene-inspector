@@ -73,8 +73,8 @@ export class FogDensityAtlas {
       depth += slices;
     }
     const regions = [...this.regions.values()];
-    const width = maxOf([1, ...regions.map((region) => region.width)]);
-    const height = maxOf([1, ...regions.map((region) => region.height)]);
+    const width = Math.max(1, maxOf(regions.map((region) => region.width)));
+    const height = Math.max(1, maxOf(regions.map((region) => region.height)));
     const texelCount = width * height * Math.max(1, depth);
     const data = this.holdsFloats() ? new Float32Array(texelCount) : new Uint8Array(texelCount);
     for (const [texture, region] of this.regions) copyInto(data, width, height, texture, region);

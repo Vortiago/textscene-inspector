@@ -42,5 +42,5 @@ export function msaaSampleCount(mode: number): number {
  * lists, else 0, as Godot's Vulkan driver picks (`rendering_device_driver_vulkan.cpp:1998-2015`).
  */
 export function supportedSampleCount(requested: number, supported: readonly number[]): number {
-  return maxOf([0, ...supported.filter((count) => count <= requested)]);
+  return Math.max(0, maxOf(supported.filter((count) => count <= requested)));
 }

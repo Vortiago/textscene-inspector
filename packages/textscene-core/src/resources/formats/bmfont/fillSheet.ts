@@ -8,9 +8,8 @@ import type { BitmapFill, FillSheet } from '../../fonts/font/types';
 
 /** `fills` stacked in index order into a sheet as wide as the widest fill. */
 export function stackFills(fills: readonly (BitmapFill | undefined)[]): FillSheet {
-  // Array.from, not map: `fills` is sparse when a page id skips an index, and map keeps the holes,
-  // which spread into Math.max as undefined and give NaN.
-  const width = maxOf([1, ...Array.from(fills, (fill) => fill?.width ?? 0)]);
+  // Array.from, not map: `fills` is sparse when a page id skips an index, and a kept hole gives NaN.
+  const width = Math.max(1, maxOf(Array.from(fills, (fill) => fill?.width ?? 0)));
   const rowOffsets: (number | undefined)[] = [];
   let height = 0;
   for (const fill of fills) {

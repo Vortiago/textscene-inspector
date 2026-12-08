@@ -29,9 +29,11 @@ function rotatedRect(basis: Transform2DColumns, rect: Rect2): Rect2 {
     { x: rect.x, y: rect.y + rect.h },
     { x: rect.x + rect.w, y: rect.y + rect.h },
   ].map((corner) => transform2DBasisXform(basis, corner));
-  const x = minOf(corners.map((p) => p.x));
-  const y = minOf(corners.map((p) => p.y));
-  return { x, y, w: maxOf(corners.map((p) => p.x)) - x, h: maxOf(corners.map((p) => p.y)) - y };
+  const xs = corners.map((p) => p.x);
+  const ys = corners.map((p) => p.y);
+  const x = minOf(xs);
+  const y = minOf(ys);
+  return { x, y, w: maxOf(xs) - x, h: maxOf(ys) - y };
 }
 
 /** canvas_item_editor_plugin.cpp:5168-5192. A null `editRect` frames the origin. */

@@ -81,7 +81,7 @@ export function releasePositionalShadowAtlas(holder: object): void {
 }
 
 function fitToHolders(): void {
-  const size = maxOf([UNHELD_SIZE, ...holders.values()]);
+  const size = Math.max(UNHELD_SIZE, maxOf(holders.values()));
   if (atlas.width !== size) resize(size);
 }
 

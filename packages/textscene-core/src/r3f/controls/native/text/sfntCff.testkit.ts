@@ -277,8 +277,9 @@ function varStore(regionCounts: readonly number[]): ByteWriter {
     return data;
   });
   const header = 2 + 4 + 2 + datas.length * 4;
-  const regionList = new ByteWriter().u16(1).u16(maxOf([0, ...regionCounts]));
-  for (let i = 0; i < maxOf([0, ...regionCounts]); i++) regionList.u16(0).u16(0x4000).u16(0x4000);
+  const regionWidth = Math.max(0, maxOf(regionCounts));
+  const regionList = new ByteWriter().u16(1).u16(regionWidth);
+  for (let i = 0; i < regionWidth; i++) regionList.u16(0).u16(0x4000).u16(0x4000);
   const store = new ByteWriter().u16(1).u32(header).u16(datas.length);
   let offset = header + regionList.length;
   for (const data of datas) {
@@ -313,7 +314,7 @@ const DICT_ENTRY_SIZE = 6;
 function fontDictCount(font: TestCffFont): number {
   return (
     font.fontDictCount ??
-    maxOf([1, font.localSubrs?.length ?? 0, ...(font.fdSelect ?? []).map((fd) => fd + 1)])
+    Math.max(1, font.localSubrs?.length ?? 0, maxOf((font.fdSelect ?? []).map((fd) => fd + 1)))
   );
 }
 
