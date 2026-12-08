@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { degToRad } from '../../godot/math/math.js';
+import { CMP_EPSILON, degToRad } from '../../godot/math/math.js';
 import { compatibilityDepthCorrection } from '../../godot/math/projection.js';
 import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadowScale.js';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
@@ -235,10 +235,7 @@ function pairsWithLight(light: PositionalLight, box: THREE.Box3, layers: number)
   return lightBox(light).applyMatrix4(light.transform).intersectsBox(box);
 }
 
-/** `CMP_EPSILON`: a larger size turns on soft shadows (`renderer_scene_cull.cpp:1786`). */
-const SIZE_EPSILON = 0.00001;
-
-/** Whether a light of `lights` paired with an instance on `layers` inside `box` has a size or a projector. */
+/** Whether a light paired in `box` on `layers` has a size or a projector (`renderer_scene_cull.cpp:1786`). */
 export function pairedLightsOf(
   lights: readonly PositionalLight[],
   box: THREE.Box3,
@@ -248,8 +245,9 @@ export function pairedLightsOf(
   let hasProjector = false;
   for (const light of lights) {
     if (!pairsWithLight(light, box, layers)) continue;
-    hasSoftShadows ||= light.size > SIZE_EPSILON;
+    hasSoftShadows ||= light.size > CMP_EPSILON;
     hasProjector ||= light.projectorRect !== undefined;
+    if (hasSoftShadows && hasProjector) break;
   }
   return { hasSoftShadows, hasProjector };
 }

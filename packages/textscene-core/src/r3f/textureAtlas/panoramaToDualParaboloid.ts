@@ -1,3 +1,4 @@
+import { acosClamped, clamp } from '../../godot/math/math.js';
 import type { GodotImage } from './godotImage.js';
 
 const RGBA = 4;
@@ -27,7 +28,7 @@ function panoramaUv(u: number, v: number): [number, number] {
   let s = Math.atan2(nx, nz);
   if (s < 0) s += Math.PI * 2;
   const panoramaU = s / (Math.PI * 2);
-  const panoramaV = Math.acos(Math.min(Math.max(ny, -1), 1)) / Math.PI;
+  const panoramaV = acosClamped(ny) / Math.PI;
   return side < 0 ? [1 - panoramaU, 1 - panoramaV] : [panoramaU, panoramaV];
 }
 
@@ -40,10 +41,10 @@ function sampleLinear(image: GodotImage, u: number, v: number, out: Uint8Array, 
   const top = Math.floor(y);
   const across = x - left;
   const down = y - top;
-  const x0 = clamp(left, width);
-  const x1 = clamp(left + 1, width);
-  const y0 = clamp(top, height);
-  const y1 = clamp(top + 1, height);
+  const x0 = clamp(left, 0, width - 1);
+  const x1 = clamp(left + 1, 0, width - 1);
+  const y0 = clamp(top, 0, height - 1);
+  const y1 = clamp(top + 1, 0, height - 1);
   for (let channel = 0; channel < RGBA; channel++) {
     const at = (column: number, row: number) => data[(row * width + column) * RGBA + channel]!;
     const upper = at(x0, y0) + (at(x1, y0) - at(x0, y0)) * across;
@@ -51,5 +52,3 @@ function sampleLinear(image: GodotImage, u: number, v: number, out: Uint8Array, 
     out[offset + channel] = Math.round(upper + (lower - upper) * down);
   }
 }
-
-const clamp = (index: number, size: number) => Math.min(Math.max(index, 0), size - 1);

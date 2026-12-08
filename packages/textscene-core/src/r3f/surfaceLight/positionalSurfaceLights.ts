@@ -19,12 +19,12 @@ import { lightProjectorRect } from '../lightProjector/lightProjector.js';
 
 type OmniOrSpot = THREE.PointLight | THREE.SpotLight;
 
-function isOmniOrSpot(light: THREE.Light): light is OmniOrSpot {
-  return (light as THREE.PointLight).isPointLight === true || (light as THREE.SpotLight).isSpotLight === true;
-}
+const isSpotLight = (light: THREE.Light): light is THREE.SpotLight =>
+  (light as THREE.SpotLight).isSpotLight === true;
 
-const classDefaults = (light: OmniOrSpot) =>
-  (light as THREE.SpotLight).isSpotLight === true ? SPOT_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS;
+function isOmniOrSpot(light: THREE.Light): light is OmniOrSpot {
+  return (light as THREE.PointLight).isPointLight === true || isSpotLight(light);
+}
 
 /** The atlas rect of a slot `x, y, size` texels, in units of the atlas texture. */
 function slotRect(x: number, y: number, size: number): THREE.Vector4 {
@@ -42,7 +42,7 @@ function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
   const common = {
     opacity: shadow.intensity,
     normalBias: declaration.normalBias,
-    bias: declaration.bias ?? classDefaults(light).shadowBias,
+    bias: declaration.bias ?? (isSpotLight(light) ? SPOT_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS).shadowBias,
     transmittanceBias: declaration.transmittanceBias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
     blur: declaration.blur ?? LIGHT_3D_DEFAULTS.shadowBlur,
     atlasRect: slotRect(slot.x, slot.y, slot.size),
@@ -63,26 +63,25 @@ function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
 
 /** The three intensity holds the render's exposure and the distance fade, as Godot's energy does. */
 function positionalLightOf(light: OmniOrSpot): PositionalLight {
-  const isSpot = (light as THREE.SpotLight).isSpotLight === true;
   const shadow = shadowOf(light);
   const projectorRect = lightProjectorRect(light);
+  const fog = readFogLightDeclaration(light);
   return {
-    isSpot,
+    isSpot: isSpotLight(light),
     transform: light.matrixWorld.clone(),
     energy: godotEnergyOfIntensity(light.intensity),
     color: light.color.clone(),
     range: light.distance,
     // three's decay holds Godot's distance attenuation exponent (`OmniLight3D`, `SpotLight3D`).
     attenuation: light.decay,
-    spotAngle: isSpot ? radToDeg((light as THREE.SpotLight).angle) : LIGHT_3D_DEFAULTS.spotAngle,
-    spotAttenuation:
-      readFogLightDeclaration(light)?.spotAngleAttenuation ?? LIGHT_3D_DEFAULTS.spotAngleAttenuation,
+    spotAngle: isSpotLight(light) ? radToDeg(light.angle) : LIGHT_3D_DEFAULTS.spotAngle,
+    spotAttenuation: fog?.spotAngleAttenuation ?? LIGHT_3D_DEFAULTS.spotAngleAttenuation,
     size: readLightSizeDeclaration(light)?.size ?? LIGHT_3D_DEFAULTS.size,
     // The declaration holds `specular_amount`, twice `light_specular` (`light_storage.cpp:891`).
     specular: (readLightSpecularDeclaration(light)?.amount ?? LIGHT_3D_DEFAULTS.specular * 2) / 2,
     cullMask: surfaceLightCullMask(light),
     bakeMode: readLightBakeModeDeclaration(light)?.bakeMode ?? LIGHT_3D_DEFAULTS.bakeMode,
-    volumetricFogEnergy: readFogLightDeclaration(light)?.energy ?? LIGHT_3D_DEFAULTS.volumetricFogEnergy,
+    volumetricFogEnergy: fog?.energy ?? LIGHT_3D_DEFAULTS.volumetricFogEnergy,
     ...(shadow && { shadow }),
     ...(projectorRect && { projectorRect }),
   };

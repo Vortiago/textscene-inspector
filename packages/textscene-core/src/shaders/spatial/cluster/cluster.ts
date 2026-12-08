@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
-import { ShapeInView, tileColumns, type ClusterShape } from './tileColumns.js';
+import { sphereColumns } from './sphereCoverage.js';
+import { tileCoverage, type ClusterShape } from './tileColumns.js';
 
 const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
@@ -75,8 +76,9 @@ export function buildCluster(
   };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
-  const columns = tileColumns(view.camera, view.width, view.height, CLUSTER_SIZE, width, height);
-  const shape = new ShapeInView();
+  const tiled = { ...view, size: CLUSTER_SIZE, tiles: width, rows: height };
+  let columns: Float64Array | undefined;
+  const sphereColumnsOnce = () => (columns ??= sphereColumns(tiled));
   for (const box of boxes) {
     const index = countByType[box.type]!;
     if (index === maxElements) continue;
@@ -84,8 +86,8 @@ export function buildCluster(
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
     const extent = boxExtent(view, toView, box.halfSize);
     if (!extent) continue;
-    shape.place(box.shape ?? 'box', toView, box.halfSize, columns);
-    mark(cluster, box.type, index, extent, (x, y) => !shape.missesTile(columns, x, y));
+    const covers = tileCoverage(box.shape ?? 'box', toView, box.halfSize, tiled, sphereColumnsOnce);
+    mark(cluster, box.type, index, extent, covers);
   }
   return cluster;
 }
