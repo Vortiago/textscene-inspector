@@ -56,7 +56,7 @@ export interface PositionalLight {
 }
 
 /** `LightData`'s words in std430 (`light_data_inc.glsl:5-30`). */
-export const LIGHT_WORDS = 48;
+const LIGHT_WORDS = 48;
 
 /** `omni_lights` and `spot_lights`, each nearest the camera first (`light_storage.cpp:818-826`). */
 export interface PositionalLightWords {
@@ -87,7 +87,7 @@ export function positionalLightWords(
 }
 
 /** The light's position in world space. */
-export function lightOrigin(light: PositionalLight): THREE.Vector3 {
+function lightOrigin(light: PositionalLight): THREE.Vector3 {
   return new THREE.Vector3().setFromMatrixPosition(light.transform);
 }
 
@@ -192,7 +192,7 @@ function spotPenumbra(light: PositionalLight, slotWidth: number): number {
 const WIDE_SPOT_ANGLE = 60;
 
 /** The box around `add_light`'s sphere or cone (`cluster_builder_rd.h:245-343`). */
-export function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): ClusterBox {
+function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): ClusterBox {
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
   const scale = new THREE.Vector3();
@@ -230,7 +230,7 @@ function lightBox(light: PositionalLight): THREE.Box3 {
 }
 
 /** Whether an instance on `layers` inside `box` pairs with `light` (`renderer_scene_cull.cpp:166-185`). */
-export function pairsWithLight(light: PositionalLight, box: THREE.Box3, layers: number): boolean {
+function pairsWithLight(light: PositionalLight, box: THREE.Box3, layers: number): boolean {
   if (!(light.cullMask & layers)) return false;
   return lightBox(light).applyMatrix4(light.transform).intersectsBox(box);
 }

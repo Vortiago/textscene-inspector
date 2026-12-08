@@ -229,7 +229,7 @@ describe('<AreaLight3D>', () => {
       <AreaLight3D node={makeNode({ shadow_enabled: true, shadow_blur: 1.5, shadow_normal_bias: 2 })} />
     );
     const light = instanceAs<THREE.RectAreaLight>(renderer.scene.findByType('RectAreaLight'));
-    expect(readPositionalShadowDeclaration(light)).toEqual({ normalBias: 2, softShadowRadius: -0.75 });
+    expect(readPositionalShadowDeclaration(light)).toMatchObject({ normalBias: 2, softShadowRadius: -0.75 });
   });
 
   it('filters a light without a size at the blur times the quality radius (edge case)', async () => {

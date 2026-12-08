@@ -92,7 +92,12 @@ const MAX_BYTES = 2 * 1024 * 1024;
 
 /** Every tracked file: the guard is about the repo as shipped, not the worktree. */
 function trackedFiles() {
-  return execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8' })
+  // The list outgrows execFileSync's default 1 MiB buffer.
+  return execFileSync('git', ['ls-files', '-z'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  })
     .split('\0')
     .filter(Boolean);
 }

@@ -3,13 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { ClusterElement } from '../../godot/rendering/clusterElement.js';
 import { buildCluster } from './cluster/cluster.js';
 import {
-  LIGHT_WORDS,
-  lightClusterBox,
-  pairsWithLight,
+  pairedLightsOf,
   positionalLightWords,
   type PositionalLight,
   type PositionalShadow,
 } from './positionalLights.js';
+
+/** `LightData`'s words in std430. */
+const LIGHT_WORDS = 48;
 
 /** A camera at the origin looking down -Z, so view space is world space. */
 const AT_ORIGIN = new THREE.Matrix4();
@@ -46,7 +47,8 @@ const f = Math.fround;
 
 describe('the rows of omni and spot lights', () => {
   it('holds 48 words per light, as std430 lays out LightData', () => {
-    expect(LIGHT_WORDS).toBe(48);
+    const { omni } = positionalLightWords([lightAt(0, 0, -4), lightAt(0, 0, -6)], AT_ORIGIN);
+    expect(omni.length).toBe(2 * LIGHT_WORDS);
   });
 
   it('writes an omni light in view space with its colour times its energy and PI', () => {
@@ -216,7 +218,7 @@ describe('the cluster box of an omni or spot light', () => {
 
   /** The depth slices of the centre tile that `light` marks, as `[first, last]`. */
   function slicesMarked(light: PositionalLight): [number, number] {
-    const cluster = buildCluster(view, [lightClusterBox(light, view.camera.matrixWorld)]);
+    const cluster = buildCluster(view, positionalLightWords([light], view.camera.matrixWorld).boxes);
     const type = light.isSpot ? ClusterElement.SPOT_LIGHT : ClusterElement.OMNI_LIGHT;
     const tile =
       (2 + cluster.width * 2 + type * cluster.width * cluster.height) * (cluster.maxElementsDiv32 + 32);
@@ -243,6 +245,10 @@ describe('the cluster box of an omni or spot light', () => {
 });
 
 describe('the lights an instance pairs with', () => {
+  /** Whether an instance on `layers` inside `box` pairs with `light`, seen through its size. */
+  const pairsWithLight = (light: PositionalLight, box: THREE.Box3, layers: number) =>
+    pairedLightsOf([{ ...light, size: 1 }], box, layers).hasSoftShadows;
+
   const unitBoxAt = (x: number, y: number, z: number) =>
     new THREE.Box3(
       new THREE.Vector3(x - 0.5, y - 0.5, z - 0.5),
