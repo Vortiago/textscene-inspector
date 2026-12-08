@@ -256,7 +256,7 @@ describe('computePasses', () => {
     expect(passes.map(({ target }) => target.kind)).toEqual(['tile', 'image']);
     const fill = mainText(passes[0]!.stage);
     expect(fill).toContain(
-      'ivec2 compute_invocation = (ivec2(compute_fragment.xy) - ivec2(0, ((int(compute_fragment.y) / (int(gl_NumWorkGroups.y) * 8)) * (int(gl_NumWorkGroups.y) * 8))));'
+      'ivec2 compute_invocation = (ivec2(compute_fragment.xy) - ivec2(0, (int((int(compute_fragment.y) >= (1 * (int(gl_NumWorkGroups.y) * 8)))) * (int(gl_NumWorkGroups.y) * 8))));'
     );
     expect(fill).toMatch(
       /if \(\(compute_writer_layer == 1\)\) \{\s*\{[^}]*\(lowered_cache_entry_2 = vec4\(1\.0\)\);[^}]*\(compute_color = lowered_cache_entry_2\);/

@@ -180,7 +180,12 @@ function groupTilePasses(
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
     const drawn = target.fill
-      ? storingMovedBy(fill, { name: image }, writerLayerOffset(groupSize, fill.position), groupSize)
+      ? storingMovedBy(
+          fill,
+          { name: image },
+          writerLayerOffset(groupSize, target.layers!, fill.position),
+          groupSize
+        )
       : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
