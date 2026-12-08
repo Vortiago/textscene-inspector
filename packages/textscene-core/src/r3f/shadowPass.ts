@@ -115,6 +115,8 @@ interface MapsRead {
   camera: THREE.Camera;
 }
 
+type ShadowRenderArgs = Parameters<THREE.WebGLShadowMap['render']>;
+
 /** The wrap of one renderer's shadow pass: three's pass, then the slot draws, the copies and the readers. */
 class WrappedShadowPass {
   /** True while the readers run: a reader's own render runs this pass again, as part of its step. */
@@ -140,10 +142,32 @@ class WrappedShadowPass {
     this.positionalAtlasClear = new OneAtlasClear(renderer, isPositionalAtlas);
   }
 
-  /** Each caster draw is an object of Godot's monitor (rasterizer_scene_gles3.cpp:3109). A copy is not. */
+  /** The casters `drawKeptCasters` draws. Written only by `drawThreePass`, before each draw. */
+  private readonly casters = {} as {
+    lights: ShadowRenderArgs[0];
+    scene: ShadowRenderArgs[1];
+    camera: ShadowRenderArgs[2];
+  };
+
+  private readonly drawKeptCasters = (): void => {
+    const { lights, scene, camera } = this.casters;
+    this.drawCasters(lights, scene, camera);
+  };
+
+  /**
+   * Each caster draw is an object of Godot's monitor (rasterizer_scene_gles3.cpp:3109). A copy is not.
+   * @perFrame
+   */
   private readonly drawThreePass: THREE.WebGLShadowMap['render'] = (lights, scene, camera) => {
-    if (this.isReading) this.drawCasters(lights, scene, camera);
-    else countShadowDraws(this.renderer, this.drawCasters.bind(null, lights, scene, camera));
+    if (this.isReading) {
+      this.drawCasters(lights, scene, camera);
+      return;
+    }
+    const casters = this.casters;
+    casters.lights = lights;
+    casters.scene = scene;
+    casters.camera = camera;
+    countShadowDraws(this.renderer, this.drawKeptCasters);
   };
 
   /** @perFrame */

@@ -6,7 +6,7 @@ import { isProductionSource, walkSources } from './testing/sourceScan';
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The functions that save and set the renderer's state with no `finally`, each with its reason. */
+/** The functions that save and set the renderer's state with no restore on a throw, each with its reason. */
 const RESTORED_OTHERWISE: Record<string, string> = {
   'r3f/instanceLayers/instanceLayers.ts#uploadAgain':
     "It sets the target it read to clear three's current material. It changes no state to restore.",
@@ -18,10 +18,10 @@ interface StateUse {
   /** The target goes into a field, so a callee can set it again after the draw: the save owns the restore. */
   savesTargetIntoField: boolean;
   setsTarget: boolean;
-  restoresTargetInFinally: boolean;
+  restoresTargetOnThrow: boolean;
   savesAutoClear: boolean;
   setsAutoClear: boolean;
-  restoresAutoClearInFinally: boolean;
+  restoresAutoClearOnThrow: boolean;
   callsDrawOffscreen: boolean;
 }
 
@@ -30,15 +30,17 @@ function emptyUse(): StateUse {
     savesTarget: false,
     savesTargetIntoField: false,
     setsTarget: false,
-    restoresTargetInFinally: false,
+    restoresTargetOnThrow: false,
     savesAutoClear: false,
     setsAutoClear: false,
-    restoresAutoClearInFinally: false,
+    restoresAutoClearOnThrow: false,
     callsDrawOffscreen: false,
   };
 }
 
-function isFinallyBlock(node: ts.Node): boolean {
+/** A `finally`, or a `catch` that restores and rethrows, as a draw that hands its target to a copy does. */
+function runsOnThrow(node: ts.Node): boolean {
+  if (ts.isCatchClause(node)) return true;
   return ts.isTryStatement(node.parent) && node.parent.finallyBlock === node;
 }
 
@@ -73,7 +75,7 @@ function isFieldWrite(node: ts.Node): boolean {
   );
 }
 
-function recordUse(node: ts.Node, use: StateUse, isInFinally: boolean): void {
+function recordUse(node: ts.Node, use: StateUse, isOnThrow: boolean): void {
   if (ts.isCallExpression(node)) {
     const name = callName(node);
     if (name === 'getRenderTarget') {
@@ -83,23 +85,23 @@ function recordUse(node: ts.Node, use: StateUse, isInFinally: boolean): void {
     if (name === 'drawOffscreen') use.callsDrawOffscreen = true;
     if (name === 'setRenderTarget') {
       use.setsTarget = true;
-      use.restoresTargetInFinally ||= isInFinally;
+      use.restoresTargetOnThrow ||= isOnThrow;
     }
   }
   if (readsAutoClear(node)) use.savesAutoClear = true;
   if (writesAutoClear(node)) {
     use.setsAutoClear = true;
-    use.restoresAutoClearInFinally ||= isInFinally;
+    use.restoresAutoClearOnThrow ||= isOnThrow;
   }
 }
 
 function stateOf(fn: ts.Node): StateUse {
   const use = emptyUse();
-  const visit = (node: ts.Node, isInFinally: boolean): void => {
+  const visit = (node: ts.Node, isOnThrow: boolean): void => {
     if (node !== fn && ts.isFunctionLike(node)) return;
-    const inFinally = isInFinally || isFinallyBlock(node);
-    recordUse(node, use, inFinally);
-    ts.forEachChild(node, (child) => visit(child, inFinally));
+    const onThrow = isOnThrow || runsOnThrow(node);
+    recordUse(node, use, onThrow);
+    ts.forEachChild(node, (child) => visit(child, onThrow));
   };
   visit(fn, false);
   return use;
@@ -108,8 +110,8 @@ function stateOf(fn: ts.Node): StateUse {
 function isUnrestored(use: StateUse): boolean {
   if (use.callsDrawOffscreen) return false;
   const target =
-    (use.savesTargetIntoField || (use.savesTarget && use.setsTarget)) && !use.restoresTargetInFinally;
-  const autoClear = use.savesAutoClear && use.setsAutoClear && !use.restoresAutoClearInFinally;
+    (use.savesTargetIntoField || (use.savesTarget && use.setsTarget)) && !use.restoresTargetOnThrow;
+  const autoClear = use.savesAutoClear && use.setsAutoClear && !use.restoresAutoClearOnThrow;
   return target || autoClear;
 }
 
@@ -180,6 +182,21 @@ describe('the renderer state a function sets', () => {
     expect(unrestoredFunctions(good)).toEqual([]);
   });
 
+  it('passes a restore in a catch that rethrows', () => {
+    const good = `function draw(gl) {
+      const previous = gl.getRenderTarget();
+      try {
+        gl.setRenderTarget(target);
+        gl.render(scene, camera);
+      } catch (error) {
+        gl.setRenderTarget(previous);
+        throw error;
+      }
+      copyTexels(gl, target.texture, previous);
+    }`;
+    expect(unrestoredFunctions(good)).toEqual([]);
+  });
+
   it('passes a draw through drawOffscreen', () => {
     const good = `function draw(gl) {
       const previous = gl.getRenderTarget();
@@ -206,7 +223,7 @@ describe('the source tree', () => {
       unrestoredFunctions(source).map((name) => `${relative(srcDir, file)}#${name}`)
     );
 
-  it('restores the renderer state of every function in a finally', () => {
+  it('restores the renderer state of every function on a throw', () => {
     expect(unrestored.filter((site) => !(site in RESTORED_OTHERWISE))).toEqual([]);
   });
 
