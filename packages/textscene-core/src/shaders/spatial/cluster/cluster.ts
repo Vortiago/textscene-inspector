@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ClusterElement } from '../../../godot/rendering/clusterElement.js';
+import { ShapeInView, tileColumns, type ClusterShape } from './tileColumns.js';
 
 const ELEMENT_TYPES = Object.keys(ClusterElement).length;
 
@@ -19,6 +20,8 @@ export interface ClusterBox {
   /** Box space to world space. */
   readonly transform: THREE.Matrix4;
   readonly halfSize: THREE.Vector3;
+  /** A box when absent. */
+  readonly shape?: ClusterShape;
 }
 
 /** The view a cluster is built for: its camera and its size in pixels. */
@@ -72,13 +75,17 @@ export function buildCluster(
   };
   const countByType = new Array<number>(ELEMENT_TYPES).fill(0);
   const toView = new THREE.Matrix4();
+  const columns = tileColumns(view.camera, view.width, view.height, CLUSTER_SIZE, width, height);
+  const shape = new ShapeInView();
   for (const box of boxes) {
     const index = countByType[box.type]!;
     if (index === maxElements) continue;
     countByType[box.type] = index + 1;
     toView.multiplyMatrices(view.camera.matrixWorldInverse, box.transform);
     const extent = boxExtent(view, toView, box.halfSize);
-    if (extent) mark(cluster, box.type, index, extent);
+    if (!extent) continue;
+    shape.place(box.shape ?? 'box', toView, box.halfSize, columns);
+    mark(cluster, box.type, index, extent, (x, y) => !shape.missesTile(columns, x, y));
   }
   return cluster;
 }
@@ -177,8 +184,14 @@ function tileOf(pixel: number, tiles: number): number {
   return Math.min(Math.max(Math.floor(pixel / CLUSTER_SIZE), 0), tiles - 1);
 }
 
-/** `cluster_store.glsl:73-111`. */
-function mark(cluster: Cluster, type: number, index: number, extent: BoxExtent): void {
+/** `cluster_store.glsl:73-111`, in each tile of `extent` that `covers` the element. */
+function mark(
+  cluster: Cluster,
+  type: number,
+  index: number,
+  extent: BoxExtent,
+  covers: (x: number, y: number) => boolean
+): void {
   const { words, width, height, maxElementsDiv32 } = cluster;
   const tileWords = maxElementsDiv32 + Z_SLICES;
   const fromX = tileOf(extent.minX, width);
@@ -188,6 +201,7 @@ function mark(cluster: Cluster, type: number, index: number, extent: BoxExtent):
   const bit = (1 << (index & 31)) >>> 0;
   for (let y = fromY; y <= toY; y++)
     for (let x = fromX; x <= toX; x++) {
+      if (!covers(x, y)) continue;
       const tile = (x + width * y + type * width * height) * tileWords;
       const bitsAt = tile + (index >> 5);
       words[bitsAt] = words[bitsAt]! | bit;

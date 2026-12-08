@@ -189,7 +189,7 @@ function spotPenumbra(light: PositionalLight, slotWidth: number): number {
 /** `WIDE_SPOT_ANGLE_THRESHOLD_DEG` (`cluster_builder_rd.h:142`): a wider cone marks its sphere. */
 const WIDE_SPOT_ANGLE = 60;
 
-/** The box around `add_light`'s sphere or cone (`cluster_builder_rd.h:245-343`). */
+/** `add_light`'s sphere or cone, and the box around it (`cluster_builder_rd.h:245-343`). */
 function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): ClusterBox {
   const position = new THREE.Vector3();
   const rotation = new THREE.Quaternion();
@@ -202,6 +202,7 @@ function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): Cl
       type: light.isSpot ? ClusterElement.SPOT_LIGHT : ClusterElement.OMNI_LIGHT,
       transform: new THREE.Matrix4().compose(position, rotation, UNIT_SCALE),
       halfSize: new THREE.Vector3(radius, radius, radius),
+      shape: 'sphere',
     };
   }
   const coneRadius = Math.tan(degToRad(light.spotAngle)) * radius;
@@ -211,6 +212,7 @@ function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): Cl
       .compose(position, rotation, UNIT_SCALE)
       .multiply(new THREE.Matrix4().makeTranslation(0, 0, -radius / 2)),
     halfSize: new THREE.Vector3(coneRadius, coneRadius, radius / 2),
+    shape: 'cone',
   };
 }
 
