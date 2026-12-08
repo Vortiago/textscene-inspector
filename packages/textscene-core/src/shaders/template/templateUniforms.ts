@@ -39,7 +39,7 @@ export class DrawHooks {
     if (frame === this.ranFrame && frame.renderId === this.ranFor) return;
     this.ranFrame = frame;
     this.ranFor = frame.renderId;
-    for (const hook of this.hooks) hook(frame);
+    for (let index = 0; index < this.hooks.length; index++) this.hooks[index]!(frame);
   }
 }
 

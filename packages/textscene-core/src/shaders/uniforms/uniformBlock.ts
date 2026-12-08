@@ -150,7 +150,8 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     const held = uploaded(gl, context, words);
     if (frame.material) keepWhileBound(gl, context, words, held, frame.material);
     const { buffer } = held;
-    for (const point of points) {
+    for (let index = 0; index < points.length; index++) {
+      const point = points[index]!;
       if (context.bound[point] === buffer) continue;
       gl.bindBufferBase(gl.UNIFORM_BUFFER, point, buffer);
       context.bound[point] = buffer;
@@ -163,10 +164,20 @@ export class UniformBlockNode extends UniformArrayNode<'uvec4'> {
     if (points) return points;
     const names = this.namesIn.get(program);
     if (!names) return undefined;
-    points = names.map((name) => pointOf(gl, context, program, name));
+    points = bindingPointsOf(gl, context, program, names);
     this.points.set(program, points);
     return points;
   }
+}
+
+// Apart from `pointsIn`: a closure over its parameters builds their context on each call, cached or not.
+function bindingPointsOf(
+  gl: WebGL2RenderingContext,
+  context: ContextBlocks,
+  program: WebGLProgram,
+  names: readonly string[]
+): number[] {
+  return names.map((name) => pointOf(gl, context, program, name));
 }
 
 /** Binds the blocks a draw reads, once every node of the draw has updated and written its values. */
@@ -179,7 +190,7 @@ export function bindBlocks(
   if (!program) return;
   const gl = renderer.getContext() as WebGL2RenderingContext;
   const context = contextBlocksOf(gl);
-  for (const block of blocks) block.bind(gl, context, program, frame);
+  for (let index = 0; index < blocks.length; index++) blocks[index]!.bind(gl, context, program, frame);
 }
 
 const rowTypeName = (slots: number) => `BlockRow${slots}`;
@@ -314,6 +325,17 @@ function keepWhileBound(
 ): void {
   if (held.materials.has(material)) return;
   held.materials.add(material);
+  releaseOnDispose(gl, blocks, words, held, material);
+}
+
+// Apart from `keepWhileBound`: a closure over its parameters builds their context on each bind, kept or not.
+function releaseOnDispose(
+  gl: WebGL2RenderingContext,
+  blocks: ContextBlocks,
+  words: BlockWords,
+  held: HeldBuffer,
+  material: THREE.Material
+): void {
   const release = () => {
     material.removeEventListener('dispose', release);
     held.materials.delete(material);

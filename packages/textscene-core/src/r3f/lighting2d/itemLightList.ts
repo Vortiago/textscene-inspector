@@ -96,18 +96,29 @@ export function positionalCandidates(
 
 /** An item's positional lights: the classic pass's list, and the list a template draw takes. */
 export interface ItemPositionalLights {
-  /** The candidates less those meeting the item past the 15th, so items share lists. Null if none drops. */
-  readonly positional: number[] | null;
+  /** The candidates less those meeting the item past the 15th, so items share lists. */
+  readonly positional: number[];
   /** The first 15 candidates that meet the item, as Godot's loop takes them. */
   readonly godot: number[];
 }
 
-/** Godot's per-item loop over the `meeting` lights of `candidates` (renderer_canvas_render_rd.cpp:2366). */
-export function positionalLightsOf(candidates: readonly number[], meeting: number[]): ItemPositionalLights {
-  if (meeting.length <= MAX_POSITIONAL_LIGHTS_PER_ITEM) return { positional: null, godot: meeting };
-  const godot = meeting.slice(0, MAX_POSITIONAL_LIGHTS_PER_ITEM);
-  const dropped = new Set(meeting.slice(MAX_POSITIONAL_LIGHTS_PER_ITEM));
-  return { positional: candidates.filter((ordinal) => !dropped.has(ordinal)), godot };
+/** Godot's per-item light loop (renderer_canvas_render_rd.cpp:2366) for an item more than 15 lights meet. */
+export function crowdedLightsInto(
+  into: ItemPositionalLights,
+  candidates: readonly number[],
+  meeting: readonly number[]
+): ItemPositionalLights {
+  const { positional, godot } = into;
+  for (let index = 0; index < MAX_POSITIONAL_LIGHTS_PER_ITEM; index++) godot[index] = meeting[index]!;
+  godot.length = MAX_POSITIONAL_LIGHTS_PER_ITEM;
+  let dropped = MAX_POSITIONAL_LIGHTS_PER_ITEM;
+  let kept = 0;
+  for (let index = 0; index < candidates.length; index++) {
+    if (candidates[index] === meeting[dropped]) dropped++;
+    else positional[kept++] = candidates[index]!;
+  }
+  positional.length = kept;
+  return into;
 }
 
 /** Fills `into` with the `candidates` whose light rect meets `itemRect`, in order, and answers it. */
@@ -117,9 +128,11 @@ export function meetingLightsInto(
   itemRect: Rect2,
   lightRects: ReadonlyMap<number, Rect2>
 ): number[] {
-  into.length = 0;
+  // Past a cursor, then one length: a length of 0 drops the storage each item would build again.
+  let meeting = 0;
   for (let index = 0; index < candidates.length; index++)
-    if (meetsItem(candidates[index]!, itemRect, lightRects)) into.push(candidates[index]!);
+    if (meetsItem(candidates[index]!, itemRect, lightRects)) into[meeting++] = candidates[index]!;
+  into.length = meeting;
   return into;
 }
 
@@ -185,8 +198,8 @@ function lightListId(list: readonly LightListEntry[]): string {
 const takenLightsId = perObject((takenLights: readonly number[]) => takenLights.join(','));
 
 /** A string for a placement, for use as a Map key. */
-export function placementId(item: ItemPlacement): string {
-  const taken = item.takenLights ? takenLightsId(item.takenLights) : '*';
+export function placementId(item: ItemPlacement, takenLights = item.takenLights): string {
+  const taken = takenLights ? takenLightsId(takenLights) : '*';
   return `${item.lightMask}|${item.z}|${item.layer}|${taken}`;
 }
 

@@ -59,7 +59,9 @@ function unionSubtree(
   skipsSubtree: ((descendant: THREE.Object3D) => boolean) | undefined
 ): void {
   unionOwnBox(object, target);
-  for (const child of object.children) {
+  const { children } = object;
+  for (let index = 0; index < children.length; index++) {
+    const child = children[index]!;
     if (!isEditorHelper(child) && !skipsSubtree?.(child)) unionSubtree(child, target, skipsSubtree);
   }
 }
