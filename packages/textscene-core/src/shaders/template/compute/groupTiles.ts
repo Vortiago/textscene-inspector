@@ -23,7 +23,7 @@ import {
 import { rewriteFunction } from '../../language/lowering/rewrite.js';
 import { asInt, asTexel, constructed, expressionKey, glslCall, isStore, scalar } from './computeCalls.js';
 import { ENTRY_INDEX, entryFillMain, entryWritersOf } from './entryFills.js';
-import { writerLayers, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
+import { writerStores, writerTexel, writerTilesOf, type WriterTiles } from './writerTiles.js';
 import {
   beforeBarrier,
   containsBarrier,
@@ -141,7 +141,7 @@ export function groupTileMains(
       if (tiles) {
         const image = variable(tileImageName(array.name), 'image2D', main.position);
         const values = entries.map(({ value }) => value);
-        const body = block(writerLayers(image, shared, values, groupSize), main.position);
+        const body = block(writerStores(image, shared, values), main.position);
         const table = !tiles.places && { writers: tiles.writers };
         const fill = { fill: 'writer', layers: tiles.layers, ...table } as const;
         fills.push({ target: { ...target, ordinal: 0, ...fill }, main: { ...main, body } });

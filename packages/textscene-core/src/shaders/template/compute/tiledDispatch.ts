@@ -39,6 +39,9 @@ export class TiledDispatch {
   /** Each writer-major array's table by its texture name, for a layer `rows` high. */
   private readonly tables = new Map<string, { rows: number; texture: THREE.DataTexture }>();
   private readonly entryTables = new Map<ComputeDraw, THREE.DataTexture>();
+  /** Each writer fill's target of a colour per write, which its draw's layers are copied from. */
+  private readonly writerTargets = new Map<ComputeDraw, THREE.WebGLRenderTarget>();
+  private readonly layerStart = new THREE.Vector2();
 
   constructor(private readonly draws: readonly ComputeDraw[]) {}
 
@@ -162,7 +165,25 @@ export class TiledDispatch {
     tile: THREE.WebGLRenderTarget
   ): void {
     const placing = this.placing(draw, groups, [tile.width, tile.height]);
-    drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
+    const layers = (draw.target as TileTarget).fill === 'writer' ? (draw.target as TileTarget).layers! : 1;
+    if (layers === 1) return drawCompute(gl, draw, present(draw, { ...values, ...placing }), tile);
+    const colors = this.writerTarget(draw, tile.width, tile.height / layers, layers);
+    drawCompute(gl, draw, present(draw, { ...values, ...placing }), colors);
+    // A copy into a tile no draw has bound yet finds no GL texture.
+    gl.initRenderTarget(tile);
+    colors.textures.forEach((layer, index) =>
+      gl.copyTextureToTexture(layer, tile.texture, null, this.layerStart.set(0, index * colors.height))
+    );
+  }
+
+  /** One draw writes a layer per colour, where a layer each costs a run of the phase per write. */
+  private writerTarget(draw: ComputeDraw, columns: number, rows: number, layers: number) {
+    const held = this.writerTargets.get(draw);
+    if (held && held.width === columns && held.height === rows) return held;
+    held?.dispose();
+    const colors = new THREE.WebGLRenderTarget(columns, rows, { ...TILE_OPTIONS, count: layers });
+    this.writerTargets.set(draw, colors);
+    return colors;
   }
 
   private drawImage(
@@ -222,6 +243,8 @@ export class TiledDispatch {
     this.tables.clear();
     for (const texture of this.entryTables.values()) texture.dispose();
     this.entryTables.clear();
+    for (const target of this.writerTargets.values()) target.dispose();
+    this.writerTargets.clear();
   }
 }
 

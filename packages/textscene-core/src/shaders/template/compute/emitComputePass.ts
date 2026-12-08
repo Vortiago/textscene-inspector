@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   int,
   ivec3,
+  outputStruct,
   positionGeometry,
   screenCoordinate,
   screenSize,
@@ -20,11 +21,13 @@ import {
   programResources,
   type ProgramResources,
   type StageInputs,
+  type WrittenBuiltIn,
 } from '../emitTemplate.js';
+import type { Stacked, Vec4 } from '../../tslTypes.js';
 import type { RowBlock } from '../rowBlock.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { type ComputePass, type ComputeTarget } from './computePasses.js';
-import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
 import { COMPUTE_TEXEL, type ElementTarget } from './elementPasses.js';
 import { tileImageName, type TileTarget } from './groupTiles.js';
 import {
@@ -68,21 +71,40 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs);
   const resources = programResources();
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
+  const colors = writerColors(target);
   const stage = emitTemplateStage(
     pass.stage,
     new Map([...inputs, ...invocationIds(pass.groupSize), ['gl_NumWorkGroups', groups]]),
-    { name: COMPUTE_COLOR, type: 'vec4' },
+    { name: COMPUTE_COLOR, type: 'vec4', beside: colors.map(({ written }) => written) },
     resources
   );
   for (const texture of resources.textures.values()) readAsStored(texture);
+  const drawn =
+    colors.length === 0 ? stage.result : outputStruct(stage.result, ...colors.map(({ held }) => held));
   return {
-    mesh: passMesh(stage.result),
+    mesh: passMesh(drawn as unknown as Node),
     target: pass.target,
     groupSize: pass.groupSize,
     uniforms: resources.uniforms.byName,
     textures: resources.textures,
     buffers: resources.buffers.byName,
   };
+}
+
+/** A writer fill's colours past its first, each a later store's value, drawn into a target of its own. */
+function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: Node }[] {
+  if (target.kind !== 'tile' || target.fill !== 'writer') return [];
+  return Array.from({ length: target.layers! - 1 }, (_, index) => {
+    const held = vec4(0).toVar() as unknown as Node;
+    const store = (value: Node) => ((held as unknown as Vec4).assign(value) as unknown as Stacked).toStack();
+    const written = {
+      name: computeColorName(index + 1),
+      type: 'vec4',
+      initial: vec4(0) as unknown as Node,
+      store,
+    };
+    return { written, held };
+  });
 }
 
 /** A triangle over the target, its fragment the invocation of its texel. */

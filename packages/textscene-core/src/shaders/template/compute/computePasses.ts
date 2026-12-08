@@ -31,8 +31,8 @@ import {
 import { directStoreOf, movedByOffset } from './directStores.js';
 import { withFlatSharedArrays } from './flatSharedArrays.js';
 import { withGroupCallsInlined } from './groupCalls.js';
-import { COMPUTE_COLOR, COMPUTE_ENTRY } from './passNames.js';
-import { writerLayerOffset, writerTableGlobals } from './writerTiles.js';
+import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
+import { writerTableGlobals } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
 import { soleStoringLocal } from './storingLocal.js';
 import { elementMain, writtenBuffer, type ElementTarget } from './elementPasses.js';
@@ -181,14 +181,7 @@ function groupTilePasses(
   const fillPasses = fills.map(({ target, main: fill }): ComputePass => {
     const image = tileImageName(target.array.name);
     if (target.fill === 'entry') return { target, stage: withMain(entryStage, fill), groupSize };
-    const drawn = target.fill
-      ? storingMovedBy(
-          fill,
-          { name: image },
-          writerLayerOffset(groupSize, target.layers!, fill.position),
-          groupSize
-        )
-      : scatterMain(fill, [image], 0);
+    const drawn = target.fill ? storingEachInOrder(fill) : scatterMain(fill, [image], 0);
     return { target, stage: withMain(tiledStage, drawn), groupSize };
   });
   // A phase's stores read the tiles of the phases before it, so they draw before its own fills.
@@ -313,6 +306,16 @@ function storingInto(main: FunctionNode, { name, layer }: Omit<ImageTarget, 'kin
     if (!isStore(statement)) return statement;
     const isLayer = layer === undefined || directStoreOf(statement.operands[1]!, main)?.layer === layer;
     return imageOf(statement) === name && isLayer ? keep(statement.operands[2]!) : [];
+  });
+}
+
+/** A writer fill's `main` with its `k`th store left in colour `k`: each invocation makes every store. */
+function storingEachInOrder(main: FunctionNode): FunctionNode {
+  let ordinal = 0;
+  return rewriteFunction(main, (statement) => {
+    if (!isStore(statement)) return statement;
+    const color = variable(computeColorName(ordinal++), 'vec4', statement.position);
+    return assign(color, statement.operands[2]!);
   });
 }
 
