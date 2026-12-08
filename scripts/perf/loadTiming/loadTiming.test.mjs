@@ -76,7 +76,7 @@ describe('recordLoadTimingWhenOn', () => {
     expect(lines.slice(-2)).toEqual([
       '[load-timing] ?folder=demo: canvas inserted at no time, 0 programs drawn, the slowest first draw 0 ms, ' +
         '0 main-thread tasks over 1000 ms, the longest 0 ms',
-      '[load-timing] frame ?id=webview: canvas inserted at 480 ms, 0 programs drawn, the slowest first draw 0 ms, ' +
+      '[load-timing] frame a ?id=webview: canvas inserted at 480 ms, 0 programs drawn, the slowest first draw 0 ms, ' +
         '0 main-thread tasks over 1000 ms, the longest 0 ms',
     ]);
   });
@@ -88,7 +88,7 @@ describe('recordLoadTimingWhenOn', () => {
     const page = new EventEmitter();
     context.emit('page', page);
     logFrom(page, { at: 480, kind: 'canvas', frame: 'a' });
-    expect(lines).toEqual(['[load-timing] frame 480 ms canvas inserted']);
+    expect(lines).toEqual(['[load-timing] frame a 480 ms canvas inserted']);
   });
 });
 
@@ -101,7 +101,7 @@ describe('recordPageLoadTimingWhenOn', () => {
     logFrom(page, { at: 480, kind: 'canvas', frame: 'a' });
     expect([page.addInitScript.mock.calls.length, lines]).toEqual([
       1,
-      ['[load-timing] frame 480 ms canvas inserted'],
+      ['[load-timing] frame a 480 ms canvas inserted'],
     ]);
   });
 
@@ -110,5 +110,14 @@ describe('recordPageLoadTimingWhenOn', () => {
     page.addInitScript = vi.fn(async () => {});
     await recordPageLoadTimingWhenOn(page, {}, () => {});
     expect(page.addInitScript).not.toHaveBeenCalled();
+  });
+
+  it('prints a line it cannot read with the reason', async () => {
+    const page = new EventEmitter();
+    page.addInitScript = vi.fn(async () => {});
+    const lines = [];
+    await recordPageLoadTimingWhenOn(page, ON, (line) => lines.push(line));
+    page.emit('console', { text: () => `${LOAD_TIMING_PREFIX}{cut` });
+    expect(lines[0]).toMatch(/^\[load-timing\] unread line ".*\{cut": /);
   });
 });

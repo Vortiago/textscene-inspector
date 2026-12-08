@@ -1,4 +1,4 @@
-/* global Document, document */
+/* global Document, HTMLCanvasElement, document */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installPageRecorder } from './pageRecorder.mjs';
 
@@ -43,6 +43,20 @@ function openDocument() {
   document.open();
 }
 
+/** Navigates the window to a page of its own origin, which keeps the window and erases its listeners. */
+function navigateDocument() {
+  canvases = [];
+  observers = [];
+  stubDocument('Child');
+}
+
+/** Puts a canvas in the document unseen by any observer, then asks it for a WebGL 2 context. */
+function insertDrawnCanvas() {
+  const canvas = new HTMLCanvasElement();
+  canvases.push(canvas);
+  canvas.getContext('webgl2');
+}
+
 /** Writes a page into the window: opens the document, then closes it. */
 function writeDocument() {
   openDocument();
@@ -81,6 +95,12 @@ beforeEach(() => {
     readPixels() {}
   };
   vi.stubGlobal('WebGL2RenderingContext', FakeGL);
+  vi.stubGlobal(
+    'HTMLCanvasElement',
+    class {
+      getContext() {}
+    }
+  );
   vi.stubGlobal(
     'Document',
     class {
@@ -247,5 +267,30 @@ describe('installPageRecorder in a frame', () => {
     insertCanvas();
     const draws = events.filter((event) => event.kind === 'first-draw');
     expect([draws.length, draws[0].shaderLengths[0]]).toEqual([200, 5]);
+  });
+
+  it('records a frame whose blank first window navigates to a page that draws', () => {
+    stubWindow({ isFrame: true, protocol: 'about:', search: '' });
+    installPageRecorder(PREFIX);
+    navigateDocument();
+    insertDrawnCanvas();
+    expect(events.map((event) => event.kind)).toEqual(['navigate', 'canvas']);
+  });
+
+  it('starts a new load for each page written into a frame', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    insertCanvas();
+    writeDocument();
+    insertCanvas();
+    expect(events.filter((event) => event.kind === 'navigate')).toHaveLength(2);
+  });
+
+  it('records the canvas a written page inserts before its document closes', () => {
+    stubWindow({ isFrame: true });
+    installPageRecorder(PREFIX);
+    openDocument();
+    insertCanvas();
+    expect(events.map((event) => event.kind)).toEqual(['navigate', 'canvas']);
   });
 });

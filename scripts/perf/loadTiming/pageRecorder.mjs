@@ -1,4 +1,4 @@
-/* global document, window, Document, MutationObserver, WebGL2RenderingContext */
+/* global document, window, Document, HTMLCanvasElement, MutationObserver, WebGL2RenderingContext */
 
 /** The prefix of each console line the recorder writes, which `recordLoadTimingWhenOn` reads. */
 export const LOAD_TIMING_PREFIX = '[load-timing] ';
@@ -15,7 +15,7 @@ export function installPageRecorder(prefix) {
   // A frame starts its load at its first canvas, so a frame of the VS Code workbench starts none.
   let isLoadStarted = !isFrame;
   const held = [];
-  // A preview holds a handful before its canvas; a frame that never draws one stops growing here.
+  // A preview holds a handful before its canvas. A frame that never draws one stops growing here.
   const heldLimit = 200;
   const emit = (event) => {
     const stamped = { at: now(), ...event };
@@ -122,43 +122,44 @@ export function installPageRecorder(prefix) {
   }).observe({ type: 'longtask', buffered: true });
 
   let isCanvasSeen = false;
+  let watchedDocument = null;
   let canvasObserver = null;
-  const seeCanvas = (canvases) => {
-    if (canvases.length === 0) return false;
+  const seeCanvas = () => {
+    if (isCanvasSeen || document.getElementsByTagName('canvas').length === 0) return;
     isCanvasSeen = true;
-    canvasObserver?.disconnect();
+    canvasObserver.disconnect();
     startLoad();
     emit({ kind: 'canvas' });
-    return true;
   };
-  const watchCanvas = () => {
+  const emitLoad = () => emit({ kind: 'load' });
+  const watchDocument = () => {
+    watchedDocument = document;
     canvasObserver?.disconnect();
-    const canvases = document.getElementsByTagName('canvas');
-    if (isCanvasSeen || seeCanvas(canvases)) return;
-    canvasObserver = new MutationObserver(() => seeCanvas(canvases));
-    canvasObserver.observe(document.documentElement, { childList: true, subtree: true });
+    canvasObserver = new MutationObserver(seeCanvas);
+    // The node, not its root element: `document.open` keeps the node and removes the element.
+    canvasObserver.observe(document, { childList: true, subtree: true });
+    // A new document erases this window's listeners. The DOM adds one function once only.
+    window.addEventListener('load', emitLoad);
+    seeCanvas();
   };
-  const listenForLoad = () => window.addEventListener('load', () => emit({ kind: 'load' }), { once: true });
-  if (document.documentElement) watchCanvas();
-  else document.addEventListener('DOMContentLoaded', watchCanvas, { once: true });
-  listenForLoad();
-  // `document.open` erases this window's listeners and keeps its prototypes, so a written page is seen here.
-  const { open, close } = Document.prototype;
+  watchDocument();
+  // A page written into a frame starts a new load there, at `open`, as its inline scripts run in `write`.
+  const { open } = Document.prototype;
   Document.prototype.open = function (...args) {
     const result = open.apply(this, args);
-    if (this === document && !isLoadStarted) {
+    if (this === document && isFrame) {
+      isLoadStarted = false;
+      isCanvasSeen = false;
       held.length = 0;
       loadStartedAt = now();
+      watchDocument();
     }
     return result;
   };
-  // Inline scripts run in `write`, so a written page's load starts at `open` and its canvas watch at `close`.
-  Document.prototype.close = function () {
-    const result = close.call(this);
-    if (this === document && !isLoadStarted) {
-      watchCanvas();
-      listenForLoad();
-    }
-    return result;
+  // A blank window reused for its frame's first page keeps only its prototypes, so that page is seen here.
+  const { getContext } = HTMLCanvasElement.prototype;
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    if (document !== watchedDocument) watchDocument();
+    return getContext.apply(this, args);
   };
 }

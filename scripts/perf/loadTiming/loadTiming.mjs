@@ -19,8 +19,8 @@ export async function recordPageLoadTimingWhenOn(page, env, print = console.log)
 function printLoadTiming(page, print) {
   const log = (text) => print(`[load-timing] ${text}`);
   const timelines = new Map();
-  // A frame's times count from its own start, so its lines say so.
-  const logFor = (frame) => (frame === undefined ? log : (text) => log(`frame ${text}`));
+  // A frame's times count from its own start, so its lines name the frame.
+  const logFor = (frame) => (frame === undefined ? log : (text) => log(`frame ${frame.slice(0, 4)} ${text}`));
   const logSummary = (summary, frame) => summary && logFor(frame)(summary);
   page.on('console', (message) => {
     const text = message.text();
