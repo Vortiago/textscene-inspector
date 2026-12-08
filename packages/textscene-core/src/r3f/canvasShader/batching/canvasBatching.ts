@@ -94,10 +94,10 @@ function giveBackDropped(batch: JoinedBatch): void {
 const drawFirst = (batch: JoinedBatch) => batch.drawFirst();
 
 /** A member's own geometry, which three does not draw while the member draws its batch. */
-const ownGeometryOf = (member: THREE.Object3D) =>
-  isHanded(member as MemberMesh)
-    ? handedOf(member as MemberMesh).ownGeometry!
-    : (member as MemberMesh).geometry;
+const ownGeometryOf = (member: THREE.Object3D) => {
+  const mesh = member as MemberMesh;
+  return isHanded(mesh) ? handedOf(mesh).ownGeometry! : mesh.geometry;
+};
 
 const AROUND_DRAWS = { before: prepareBatches, after: restoreBatches };
 

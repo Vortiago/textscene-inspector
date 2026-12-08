@@ -180,12 +180,12 @@ function lightRects(passMeshes: ReadonlySet<PassMesh>, viewport: Rect2): LightRe
     }
     const listed = rects.get(ordinal);
     const rect = isMeasured ? boxRectInto(listed ?? kept.spare, box) : null;
-    if (rect && rect2Intersects(rect, viewport)) {
-      if (listed) return;
+    const isInView = rect !== null && rect2Intersects(rect, viewport);
+    if (isInView === (listed !== undefined)) return;
+    if (isInView) {
       rects.set(ordinal, rect);
       kept.spare = { x: 0, y: 0, w: 0, h: 0 };
-    } else if (listed) rects.delete(ordinal);
-    else return;
+    } else rects.delete(ordinal);
     kept.listing = ++listings;
   });
   return kept;
