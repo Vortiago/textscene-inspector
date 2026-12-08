@@ -69,7 +69,6 @@ export const KEPT_TEST_ONLY_EXPORTS = [
   'shaders/sky/radiance/octmapPasses.ts#filterInvocations',
   'shaders/sky/radiance/octmapPasses.ts#laidOut',
   'shaders/sky/radiance/octmapPasses.ts#roughnessValues',
-  // The decal tests read each decal's words at its stride.
   // The template check prints each parsed template stage back to text, which no draw needs.
   'shaders/template/printTemplate.ts#printTemplateStage',
   // Vitest resolves `virtual:texture-worker-source` here (`vitest.shared.ts`), which no import names.
