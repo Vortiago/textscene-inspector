@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { registerNodesHandler } from './nodeObject';
-import { forgetReplayedProgram, replayPass, type TextureUnits } from './passReplay';
+import { bracketReplays, forgetReplayedProgram, replayPass, type TextureUnits } from './passReplay';
 
 interface Drawn {
   /** The program's active attributes. */
@@ -110,6 +110,18 @@ describe('replayPass', () => {
     });
     replayPass(renderer, mesh);
     expect(calls.slice(3, 6)).toEqual(['upload lut', 'bind scene 0', 'bind lut 1']);
+  });
+
+  it("brackets the draw for a profiler that times draws, as it brackets three's", () => {
+    const mesh = passMesh();
+    const { renderer, calls } = drawnOnce(mesh);
+    const remove = bracketReplays(renderer, {
+      beginDraw: () => calls.push('begin'),
+      end: () => calls.push('end'),
+    });
+    replayPass(renderer, mesh);
+    remove();
+    expect(calls).toEqual(['nodes', 'begin', 'state', 'use', 'set 2', 'draw', 'end']);
   });
 
   it("makes three's next draw upload its uniforms again after a replay, once", () => {

@@ -41,6 +41,10 @@ describe('toneMapDraw', () => {
     expect(fragment.match(/textureLod\([^,]+,[^,]+, (?!0\.0 \))[^)]*\)/g)).toBeNull();
   });
 
+  it("names its pass by its template, for the profiler's draw table", () => {
+    expect(toneMapDraw(PLAIN).mesh.name).toBe('effects/tonemap.glsl');
+  });
+
   it('reads the colour correction as a 2D texture under USE_1D_LUT', () => {
     const lut = toneMapDraw({ ...PLAIN, usesOneDimensionalLut: true });
     const volume = toneMapDraw(PLAIN);

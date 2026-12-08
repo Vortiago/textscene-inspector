@@ -58,18 +58,48 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   handler!.nodeFrame.material = material;
   handler!.nodeFrame.object = mesh;
   handler!.updateNodes(nodes);
-  // A pass has no winding to flip and no clipping planes (r187 `WebGLRenderer.js:1208`).
-  renderer.state.setMaterial(material, false, 0);
-  renderer.state.useProgram(program.program);
-  const binder = binderFor(renderer).begin();
-  upload(gl, drawn.uniformsList, drawn.uniforms, binder);
-  binder.bindAll();
-  bindGroups(renderer, groups, program.program);
-  gl.drawArrays(gl.TRIANGLES, 0, PASS_VERTICES);
+  const brackets = replayBracketsOf(renderer);
+  brackets?.beginDraw(mesh, material);
+  try {
+    // A pass has no winding to flip and no clipping planes (r187 `WebGLRenderer.js:1208`).
+    renderer.state.setMaterial(material, false, 0);
+    renderer.state.useProgram(program.program);
+    const binder = binderFor(renderer).begin();
+    upload(gl, drawn.uniformsList, drawn.uniforms, binder);
+    binder.bindAll();
+    bindGroups(renderer, groups, program.program);
+    gl.drawArrays(gl.TRIANGLES, 0, PASS_VERTICES);
+  } finally {
+    brackets?.end();
+  }
   replayedOn.add(renderer);
   renderer.info.render.calls += 1;
   renderer.info.render.triangles += 1;
   return true;
+}
+
+/** What a profiler calls around each replayed draw, as around three's `renderBufferDirect`. */
+export interface ReplayBrackets {
+  beginDraw(object: THREE.Object3D, material: THREE.Material): void;
+  end(): void;
+}
+
+/** Written only by `bracketReplays`: a profiler's brackets, while it times draws. */
+const replayHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
+  brackets: null as ReplayBrackets | null,
+}));
+
+/** The brackets a profiler set on `renderer`, or null while none times draws. */
+export const replayBracketsOf = (renderer: THREE.WebGLRenderer) => replayHooksOf(renderer).brackets;
+
+/** Calls `brackets` around each replayed draw on `renderer` until the returned removal runs. */
+export function bracketReplays(renderer: THREE.WebGLRenderer, brackets: ReplayBrackets): () => void {
+  const hooks = replayHooksOf(renderer);
+  const before = hooks.brackets;
+  hooks.brackets = brackets;
+  return () => {
+    if (hooks.brackets === brackets) hooks.brackets = before;
+  };
 }
 
 /** A replay sets uniforms behind three, so its next draw must upload (r187 `WebGLRenderer.js:2602`). */

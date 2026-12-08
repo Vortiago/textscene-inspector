@@ -31,7 +31,7 @@ export function drawCompute(
   }
 }
 
-/** Draws `draw` as `drawCompute` does, from each of `sources` in turn, skipping names the pass does not read. */
+/** Draws `draw` as `drawCompute` does, from each of `sources` in turn, skipping names it does not read. */
 export function drawComputeReading(
   gl: THREE.WebGLRenderer,
   draw: TemplatePass,
@@ -107,14 +107,13 @@ export function drawPassMesh(
 ): void {
   if (!hasNodesHandler(gl))
     throw new Error('expected a nodes handler on the renderer before a node pass draws');
-  withStoredOutput(gl, () =>
-    withMipViewport(target, mip, () => {
-      gl.setRenderTarget(target, layer, mip);
-      if (isPassMesh(mesh) && replayPass(gl, mesh)) return;
-      forgetReplayedProgram(gl);
-      gl.render(mesh, CAMERA);
-    })
-  );
+  withMipViewport(target, mip, () => {
+    gl.setRenderTarget(target, layer, mip);
+    // A replay draws the program three built under the stored output, so it reads neither setting.
+    if (isPassMesh(mesh) && replayPass(gl, mesh)) return;
+    forgetReplayedProgram(gl);
+    withStoredOutput(gl, () => gl.render(mesh, CAMERA));
+  });
 }
 
 /** Runs `draw` with `target`'s viewport at `mip`'s size: three keeps the target's full one for any level. */

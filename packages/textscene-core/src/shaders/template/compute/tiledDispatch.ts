@@ -46,7 +46,7 @@ export class TiledDispatch {
   private readonly sharedInputs = new Map<ComputeDraw, SharedInputs>();
   private readonly workGroups = { gl_NumWorkGroups: this.groups };
 
-  constructor(private readonly draws: readonly ComputeDraw[]) {}
+  constructor(readonly draws: readonly ComputeDraw[]) {}
 
   /** Runs the dispatch of `groups` with the template's inputs `values`, storing into `image`. */
   run(
