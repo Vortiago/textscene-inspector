@@ -130,7 +130,8 @@ const TEXTURE_BINDINGS: readonly Binding<BatchTexture>[] = [
     godot: 'renderer_canvas_render_rd.cpp:3337-3343',
     value: ({ maps }) => batchFlagsOf(maps),
   },
-  { uniform: FLIP_WORD, godot: 'canvas_uniforms_inc.glsl:55', value: ({ flips }) => flips },
+  // Godot writes 0: the flip bits are this port's (ADR-0109).
+  { uniform: FLIP_WORD, godot: 'renderer_canvas_render_rd.h:558', value: ({ flips }) => flips },
 ];
 
 /** A rect batch's texture with its item's sampler (`renderer_canvas_render_rd.cpp:3006-3019, 3320-3351`). */
@@ -176,11 +177,17 @@ export class CanvasTextureBinding {
     this.setTexture('color_texture', color);
     this.setTexture('normal_texture', normal);
     this.setTexture('specular_texture', specular);
-    this.bound = [color, normal, specular];
-    if (lightAtlas) this.bound = [...this.bound, this.bindLightAtlas(lightAtlas, raw)];
-    else this.releaseLightAtlas();
+    const atlas = lightAtlas ? this.bindLightAtlas(lightAtlas, raw) : undefined;
+    if (!atlas) this.releaseLightAtlas();
+    this.bound = atlas ? [color, normal, specular, atlas] : [color, normal, specular];
+    const flips = flipWordOf({
+      color_texture: color,
+      normal_texture: normal,
+      specular_texture: specular,
+      atlas_texture: atlas,
+    });
     const size = texture ? sizeOf(color) : DEFAULT_TEXTURE_SIZE;
-    writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps, flips: flipWordOf(this.bound) });
+    writeBindings(TEXTURE_BINDINGS, this.draw.uniforms, { ...size, maps, flips });
     for (const copies of this.copies.values()) copies.release(kept.get(copies) ?? []);
     // Nothing, not the default's size: a record with no texture reads the whole default texture.
     return texture ? { x: 1 / size.width, y: 1 / size.height } : undefined;

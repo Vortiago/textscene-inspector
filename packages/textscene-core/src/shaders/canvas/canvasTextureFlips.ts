@@ -8,8 +8,15 @@ import type { TemplateUniforms } from '../template/templateUniforms.js';
 /** Godot's unused `Params.pad0` (canvas_uniforms_inc.glsl:55), so no draw binds a uniform for a flip. */
 export const FLIP_WORD = 'params.pad0';
 
-/** The textures a batch binds, in bind order: the bit of each in the flip word is its index. */
+/** The textures a batch binds: the bit of each in the flip word is its index. */
 const FLIPPED_TEXTURES = ['color_texture', 'normal_texture', 'specular_texture', 'atlas_texture'] as const;
+
+/** The textures a batch binds, by template name: a batch with no light binds no atlas. */
+export type FlippedTextures = Readonly<Record<Exclude<FlippedTexture, 'atlas_texture'>, THREE.Texture>> & {
+  readonly atlas_texture?: THREE.Texture;
+};
+
+type FlippedTexture = (typeof FLIPPED_TEXTURES)[number];
 
 /** three's test for a texture WebGL stores bottom-up (r187 `TextureNode.js:422`). */
 const isStoredBottomUp = (texture: THREE.Texture) =>
@@ -18,10 +25,13 @@ const isStoredBottomUp = (texture: THREE.Texture) =>
   (texture as { isFramebufferTexture?: boolean }).isFramebufferTexture === true ||
   (texture as { isDepthTexture?: boolean }).isDepthTexture === true;
 
-/** The flip word of `bound`: the colour, normal, specular and light atlas textures, in that order. */
-export function flipWordOf(bound: readonly THREE.Texture[]): number {
+/** The flip word of the textures a batch binds. */
+export function flipWordOf(bound: FlippedTextures): number {
   let word = 0;
-  for (let index = 0; index < bound.length; index++) if (isStoredBottomUp(bound[index]!)) word |= 1 << index;
+  FLIPPED_TEXTURES.forEach((name, index) => {
+    const texture = bound[name];
+    if (texture && isStoredBottomUp(texture)) word |= 1 << index;
+  });
   return word;
 }
 
