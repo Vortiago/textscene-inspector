@@ -21,9 +21,9 @@ export function writeBindings<Scene>(
     if (!node) continue;
     const value = binding.value(scene);
     if ('array' in node && Array.isArray(value)) copyInto(node.array, value);
-    // Compared first, telling -0 from 0: storing a fractional number boxes it, each draw each frame.
+    // A number compared first, -0 written: storing a fraction boxes it. Other getters may build values.
     else if ('value' in node) {
-      if (node.value !== value || value === 0) node.value = value;
+      if (typeof value !== 'number' || node.value !== value || value === 0) node.value = value;
     } else
       throw new Error(`expected an array value for the block array ${binding.uniform}, got ${typeof value}`);
   }

@@ -26,7 +26,8 @@ export function refreshWorld(object: THREE.Object3D): void {
   if (currentFrame === null) return object.updateWorldMatrix(true, true);
   const root = rootOf(object);
   const refreshed = refreshedOf(root);
-  if (refreshed.frame === currentFrame) return;
+  // At or after, not equal: a nested frame takes a later token, and its refresh holds for the outer one.
+  if (refreshed.frame >= currentFrame) return;
   root.updateMatrixWorld();
   refreshed.frame = currentFrame;
 }

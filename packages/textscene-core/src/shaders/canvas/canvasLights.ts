@@ -329,7 +329,7 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   // A hook, not `wordsOf`: the frame writes `canvas_data`, which must hold before any block binds.
   draw.drawHooks.add((nodeFrame) => {
     lights = framesOf(nodeFrame);
-    // Once a frame: a write each draw boxes the pixel size each draw.
+    // Once a listing, which keeps its frame only while the count and atlas size hold: a write boxes them.
     if (lights && lights !== written) writeCanvasLightData(draw.uniforms, lights);
     written = lights;
   });
