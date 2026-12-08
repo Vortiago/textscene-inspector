@@ -81,7 +81,7 @@ type TextureCall = (
   sampler: string
 ) => Node;
 
-/** An offset in the rows a reversed read sees: three flips the coordinate, not the offset (r187 `GLSLNodeBuilder.js:731`). */
+/** A reversed read's offset: three flips the coordinate, not the offset (r187 `GLSLNodeBuilder.js:731`). */
 class RowsOffsetNode extends TslNode {
   constructor(
     private readonly texture: TextureNode,

@@ -1,6 +1,6 @@
 import { memoisedImport } from '../../resources/memoisedImport.js';
 
-/** Imported with the first Environment that draws an occlusion, which keeps three's TSL off the first paint. */
+/** Imported with the first Environment that draws an occlusion, keeping three's TSL off the first paint. */
 export const loadOcclusionDraw = memoisedImport(async () => {
   const [{ generateOcclusion }, { OcclusionBuffers }] = await Promise.all([
     import('../../shaders/effects/occlusion/generateOcclusion.js'),

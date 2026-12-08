@@ -18,7 +18,7 @@ const READ_ONLY_WORDS = new Set(['uniform', 'buffer', 'const', 'in', 'shared']);
 const isConstantArray = (global: GlobalNode) =>
   global.qualifiers.words.includes('const') && global.declarators.some(({ arraySize }) => arraySize);
 
-/** A TSL function reads only its parameters, so each global `main` holds that it touches is an `inout` one. */
+/** A TSL function reads only its parameters, so each global `main` holds and it touches is `inout`. */
 export function withGlobalParameters(
   stage: TemplateStageNode,
   result: StructMember,
