@@ -16,10 +16,10 @@ const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
 export interface RowRegion {
   words: Uint32Array;
   rows: number;
-  /** Written only by `RowStore.move`. */
+  /** Written only by `move`. */
   firstRow: number;
   /** A constant for a region fixed at row 0, so no draw binds three's per-object group for it. */
-  readonly firstRowNode: Node | UniformNode<'int', number>;
+  readonly firstRowNode: Node;
 }
 
 /** The words a draw of `object` writes, or null to leave the last ones. */
@@ -138,7 +138,7 @@ export class RowStore {
 
   /** The texel at `x` of row `y` of `region`. */
   fetch(region: RowRegion, x: Node, y: Node): Node {
-    const texel = tsl(ivec2)(x, tsl(add)(y, region.firstRowNode as Node));
+    const texel = tsl(ivec2)(x, tsl(add)(y, region.firstRowNode));
     return this.node.load(texel as never).level(intNode(0) as never) as unknown as Node;
   }
 
@@ -150,7 +150,7 @@ export class RowStore {
   }
 
   // The first region stays at row 0: a layout moves only the regions after it.
-  protected firstRowNode(): Node | UniformNode<'int', number> {
+  protected firstRowNode(): Node {
     return this.regions.length === 0 ? intNode(0) : (uniform(0, 'int') as UniformNode<'int', number>);
   }
 
