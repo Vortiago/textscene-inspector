@@ -12,11 +12,14 @@ export const TEXEL_WORDS = 4;
 
 const ROW_WORDS = ROW_TEXELS * TEXEL_WORDS;
 
-/** The rows of one block: its words, and the uniform of its first row, which the store moves. */
+/** The rows of one block: its words, and its first row, which the store moves. */
 export interface RowRegion {
   words: Uint32Array;
   rows: number;
-  readonly firstRow: UniformNode<'int', number>;
+  /** Written only by `move`. */
+  firstRow: number;
+  /** A constant for a region fixed at row 0, so no draw binds three's per-object group for it. */
+  readonly firstRowNode: Node;
 }
 
 /** The words a draw of `object` writes, or null to leave the last ones. */
@@ -70,8 +73,12 @@ export class RowStore {
 
   /** A region after the others, one row of zeros until a write. */
   region(): RowRegion {
-    const firstRow = uniform(0, 'int') as UniformNode<'int', number>;
-    const region: RowRegion = { words: new Uint32Array(0), rows: 1, firstRow };
+    const region: RowRegion = {
+      words: new Uint32Array(0),
+      rows: 1,
+      firstRow: 0,
+      firstRowNode: this.firstRowNode(),
+    };
     this.regions.push(region);
     this.layOut();
     return region;
@@ -122,15 +129,16 @@ export class RowStore {
     });
   }
 
-  /** Reads `texture` from now on, a frame's rows that `FrameRows` writes once for every program. */
-  readFrom(texture: THREE.DataTexture): void {
+  /** Reads `region` from row `firstRow` of `texture`, which `FrameRows` writes once for every program. */
+  readFrom(texture: THREE.DataTexture, region: RowRegion, firstRow: number): void {
+    move(region, firstRow);
     this.readsOther = true;
     if (this.node.value !== texture) this.node.value = texture;
   }
 
   /** The texel at `x` of row `y` of `region`. */
   fetch(region: RowRegion, x: Node, y: Node): Node {
-    const texel = tsl(ivec2)(x, tsl(add)(y, region.firstRow as unknown as Node));
+    const texel = tsl(ivec2)(x, tsl(add)(y, region.firstRowNode));
     return this.node.load(texel as never).level(intNode(0) as never) as unknown as Node;
   }
 
@@ -141,10 +149,15 @@ export class RowStore {
     if (this.node.value !== texture) this.node.value = texture;
   }
 
+  // The first region stays at row 0: a layout moves only the regions after it.
+  protected firstRowNode(): Node {
+    return this.regions.length === 0 ? intNode(0) : (uniform(0, 'int') as UniformNode<'int', number>);
+  }
+
   private layOut(): void {
     let firstRow = 0;
     for (const region of this.regions) {
-      region.firstRow.value = firstRow;
+      move(region, firstRow);
       firstRow += region.rows;
     }
     // three allocates a texture's storage once, so a new height takes a new texture.
@@ -156,10 +169,30 @@ export class RowStore {
 
   private copy(region: RowRegion): void {
     const data = (this.texture.image as { data: Uint32Array }).data;
-    const start = region.firstRow.value * ROW_WORDS;
+    const start = region.firstRow * ROW_WORDS;
     data.fill(0, start + region.words.length, start + region.rows * ROW_WORDS).set(region.words, start);
   }
 }
+
+/** A store that `FrameRows` places in its texture, at rows that move as the frame's buffers grow. */
+export class FrameRowStore extends RowStore {
+  protected override firstRowNode(): UniformNode<'int', number> {
+    return uniform(0, 'int') as UniformNode<'int', number>;
+  }
+}
+
+function move(region: RowRegion, firstRow: number): void {
+  if (region.firstRow === firstRow) return;
+  if (!isUniform(region.firstRowNode))
+    throw new Error(
+      `expected a region of a frame row store to move to row ${firstRow}, found a region fixed at row 0`
+    );
+  region.firstRow = firstRow;
+  region.firstRowNode.value = firstRow;
+}
+
+const isUniform = (node: RowRegion['firstRowNode']): node is UniformNode<'int', number> =>
+  (node as { isUniformNode?: boolean }).isUniformNode === true;
 
 /** An unwritten texture of `rows` rows, which three uploads as zeros at its first bind. */
 function rowTexture(rows: number): THREE.DataTexture {

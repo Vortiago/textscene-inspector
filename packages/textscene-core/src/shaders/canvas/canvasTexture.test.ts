@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { NodeFrame, UniformNode } from 'three/webgpu';
 import { describe, expect, it } from 'vitest';
-import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from './canvasTexture.js';
+import { CanvasTextureBinding, DEFAULT_CANVAS_MAPS, GODOT_CANVAS_TEXTURE_STATE } from './canvasTexture.js';
 import { WHITE } from './canvasInstance.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { DEFAULT_CANVAS_SHADER } from './defaultCanvasShader.js';
@@ -19,6 +19,8 @@ function bound() {
 const firstTexel = (texture: THREE.Texture) => [...(texture.image as { data: Uint8Array }).data.slice(0, 4)];
 
 const texture8x4 = () => new THREE.DataTexture(new Uint8Array(8 * 4 * 4), 8, 4);
+
+const renderTarget8x4 = () => new THREE.WebGLRenderTarget(8, 4).texture;
 
 describe('CanvasTextureBinding', () => {
   it("binds Godot's white default texture for a rect with no texture", () => {
@@ -179,6 +181,19 @@ describe('CanvasTextureBinding', () => {
     });
 
     expect(param('specular_shininess')).toBe(((25 << 24) | (255 << 16) | (63 << 8) | 127) >>> 0);
+  });
+
+  it.each([
+    ['an image', () => ({ color: texture8x4(), normal: null }), 0],
+    ['a render target as the colour', () => ({ color: renderTarget8x4(), normal: null }), 0b1],
+    ['a render target as the normal map', () => ({ color: texture8x4(), normal: renderTarget8x4() }), 0b10],
+  ])("flips each read of %s that WebGL stores bottom-up, in the draw's own words", (_, textures, flips) => {
+    const { binding, param } = bound();
+    const { color, normal } = textures();
+
+    binding.bind(color, GODOT_CANVAS_TEXTURE_STATE, { ...DEFAULT_CANVAS_MAPS, normal });
+
+    expect(param('pad0')).toBe(flips);
   });
 
   it.each([
