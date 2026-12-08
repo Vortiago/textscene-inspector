@@ -359,13 +359,13 @@ export function resolveControlLayout(
     // opposite anchor on a cross (`control.cpp:758-786`, `p_push_opposite_anchor` defaults
     // `true`, `control.h:495`). `p_keep_offset` keeps offsets. `Range::_calc_value`'s
     // step snap (`range.cpp:184-186`) has no Control analogue.
-    if (key in ANCHOR_KEY_SIDE) {
+    if (Object.hasOwn(ANCHOR_KEY_SIDE, key)) {
       const side = ANCHOR_KEY_SIDE[key]!;
       const v = anchorValue(p, side);
       if (v !== undefined) state.anchors[side] = v;
       continue;
     }
-    if (key in OFFSET_KEY_SIDE) {
+    if (Object.hasOwn(OFFSET_KEY_SIDE, key)) {
       const side = OFFSET_KEY_SIDE[key]!;
       const v = offsetValue(p, side);
       if (v !== undefined) state.offsets[side] = v;

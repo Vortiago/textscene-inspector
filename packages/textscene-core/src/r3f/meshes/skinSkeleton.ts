@@ -6,6 +6,7 @@
  * the skin in place, through the matrices of the bones, and builds nothing again.
  */
 
+import { maxOf } from '../../godot/math/extremes.js';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Transform3D } from '../../godot/math/transform3d.js';
@@ -26,7 +27,7 @@ const MISSING_BONE_MATRIX = new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
 /** How many bones the skin indices of the geometry's surfaces address: the most any one does. */
 function boneCountOf(geometry: THREE.BufferGeometry): number {
-  return Math.max(0, ...(surfaceBoneCounts(geometry) ?? []));
+  return Math.max(0, maxOf(surfaceBoneCounts(geometry) ?? []));
 }
 
 /**

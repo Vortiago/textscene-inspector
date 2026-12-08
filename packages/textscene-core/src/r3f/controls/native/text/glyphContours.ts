@@ -10,6 +10,7 @@
  */
 
 import type { Vector2 } from '../../../../godot/math/vector';
+import { maxOf, minOf } from '../../../../godot/math/extremes.js';
 import { ContourPointTag } from '../../../../godot/text/textServerEnums';
 import { FIXED_26_6_ONE, ftMulFix } from './fontMetrics';
 import type { FontInstance } from './variation/fontInstance';
@@ -99,13 +100,7 @@ const areaShift = (extent: number): number => Math.max(highestBit(extent) - AREA
 
 /** The least and the greatest of `values`, which spreading into `Math.min` cannot take for a long outline. */
 export function extent(values: readonly number[]): [number, number] {
-  let least = Infinity;
-  let greatest = -Infinity;
-  for (const value of values) {
-    least = Math.min(least, value);
-    greatest = Math.max(greatest, value);
-  }
-  return [least, greatest];
+  return [minOf(values), maxOf(values)];
 }
 
 /**

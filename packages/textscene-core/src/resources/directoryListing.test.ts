@@ -18,6 +18,7 @@ describe('foldersAbove', () => {
 describe('listingKey', () => {
   it.each([
     ['res://', 'res://'],
+    ['res:///', 'res://'],
     ['res://a/', 'res://a'],
     ['res://a/b', 'res://a/b'],
   ])('keys %s as %s', (folder, key) => {

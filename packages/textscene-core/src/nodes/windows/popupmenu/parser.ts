@@ -30,7 +30,7 @@ function parseItems(properties: Record<string, string>, context: string): PopupM
     items.push({
       text: unquoteString(leaves?.get('text') ?? '""'),
       ...(holdsResource(icon) ? { icon } : {}),
-      checkable: checkable in ITEM_CHECKABLE_TYPE_NAMES ? checkable : ItemCheckableType.NONE,
+      checkable: Object.hasOwn(ITEM_CHECKABLE_TYPE_NAMES, checkable) ? checkable : ItemCheckableType.NONE,
       checked: boolOr(leaves?.get('checked'), false, `${at}/checked`),
       disabled: boolOr(leaves?.get('disabled'), false, `${at}/disabled`),
       separator: boolOr(leaves?.get('separator'), false, `${at}/separator`),

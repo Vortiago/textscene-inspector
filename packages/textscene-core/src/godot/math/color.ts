@@ -179,7 +179,7 @@ function normalisedColorName(text: string): string {
  * (`color.cpp:396-402`), so the slot stores black rather than what the file says.
  */
 export function isColorString(text: string): boolean {
-  return HTML_COLOR_RE.test(text) || normalisedColorName(text) in NAMED_COLORS;
+  return HTML_COLOR_RE.test(text) || Object.hasOwn(NAMED_COLORS, normalisedColorName(text));
 }
 
 /**

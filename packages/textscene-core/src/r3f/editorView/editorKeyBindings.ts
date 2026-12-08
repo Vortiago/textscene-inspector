@@ -81,7 +81,7 @@ export function isFrameSelectionKey(event: KeyboardEvent): boolean {
  * End/PageUp/…. Returns whether `event` is one.
  */
 export function consumeEditorViewKey(event: KeyboardEvent): boolean {
-  const isViewKey = event.code in VIEW_SNAP_KEYS || event.code === 'Numpad5';
+  const isViewKey = Object.hasOwn(VIEW_SNAP_KEYS, event.code) || event.code === 'Numpad5';
   if (isViewKey) event.preventDefault();
   return isViewKey;
 }

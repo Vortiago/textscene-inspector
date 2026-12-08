@@ -8,6 +8,7 @@ import { type ParsedHeading, unquoteString } from '../../../../parser/utils';
 import { parseOptionalInt } from '../../../../parser/valueParsers';
 import type { OptionItem, OptionButtonProperties } from './types';
 import { parseToggleButton } from '../button/parser';
+import { maxOf } from '../../../../godot/math/extremes.js';
 import { slotCount, slotInt } from '../../../../godot/variant/intSlots.js';
 import { indexedElements } from '../../../../godot/classdb/indexedKey.js';
 import { OPTION_BUTTON_ITEMS } from '../../../../godot/classdb/propertyListFamilies.js';
@@ -30,11 +31,8 @@ export function parseOptionButton(
   // Grouped by the item `_get_property` resolves each key to: the gate is `is_valid_int()` and the read is
   // `to_int()` (property_list_helper.cpp:53-55), so `popup/item_00/text` and `popup/item_+0/text` are item 0.
   const declared = indexedElements(properties, OPTION_BUTTON_ITEMS.prefix, OPTION_BUTTON_ITEMS.indexParse);
-  // Dense only as far as anything observes: past the last index the file names or `selected` points at,
-  // an item renders blank either way. A loop, not `Math.max(-1, ...declared.keys())`: the spread passes
-  // one argument per index, and 10^5 keys throw `RangeError: Maximum call stack size exceeded`.
-  let observed = -1;
-  for (const index of declared.keys()) if (index > observed) observed = index;
+  // Dense only as far as observed: past the last index named or selected, an item renders blank.
+  let observed = Math.max(-1, maxOf(declared.keys()));
   const selected = result.selected;
   if (selected !== undefined && selected > observed) observed = selected;
   // `selected` is an unbounded INT slot: `_select_int` returns early only below NONE_SELECTED

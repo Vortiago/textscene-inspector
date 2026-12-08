@@ -9,6 +9,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
+import { maxOf } from '../../../../godot/math/extremes.js';
 import type { Rgba } from '../../../../godot/math/math';
 import type { Vector2 } from '../../../../godot/math/vector';
 import { defineShare } from '../../../../r3f/controls/native/solveHandoff';
@@ -127,8 +128,8 @@ export const tabBarFacts = defineShare((solveNode, theme): TabBarFacts => {
     closeIconSize: tabBarThemeIconSize(solveNode, 'close', theme.scale),
     incrementIconSize,
     decrementIconSize,
-    yMargin: Math.max(
-      ...(['unselected', 'selected', 'disabled', 'hovered'] as const).map(
+    yMargin: maxOf(
+      (['unselected', 'selected', 'disabled', 'hovered'] as const).map(
         (state) => contentMarginSize(pickTabStyleBox(styleBoxes, state)).y
       )
     ),

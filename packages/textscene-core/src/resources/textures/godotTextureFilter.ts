@@ -74,7 +74,7 @@ const STATES: Record<number, TextureFilterState> = {
 /** An absent or out-of-range ordinal takes Godot's default, as past `TEXTURE_FILTER_MAX`. */
 export function godotTextureFilterState(filter: number | undefined): TextureFilterState {
   const defaultFilter = BASE_MATERIAL_3D_DEFAULTS.textureFilter;
-  const row = filter !== undefined && filter in STATES ? filter : defaultFilter;
+  const row = filter !== undefined && Object.hasOwn(STATES, filter) ? filter : defaultFilter;
   return STATES[row]!;
 }
 
@@ -107,7 +107,7 @@ export function hasMipChain(texture: THREE.Texture): boolean {
  * exists. A mipmap bias changes the sample only then.
  */
 export function samplesMipChain(texture: THREE.Texture): boolean {
-  return texture.minFilter in WITHOUT_MIPMAPS && hasMipChain(texture);
+  return Object.hasOwn(WITHOUT_MIPMAPS, texture.minFilter) && hasMipChain(texture);
 }
 
 /** Whether a texture already samples the way this state asks, so no clone is needed. */

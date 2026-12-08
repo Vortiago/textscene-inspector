@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import type { ScaledOutline } from '../glyphContours';
+import { extent, type ScaledOutline } from '../glyphContours';
 import { ftMulDiv, pixFloor, pixRound } from '../fontMetrics';
 import { GlyphStyle } from './afFace';
 import {
@@ -197,7 +197,7 @@ function keepOrderAfter(edges: readonly Edge[], edge: Edge, isTopToBottom: boole
 /** The lowest and highest cross-axis coordinate of the end points of an edge's first and last segments. */
 function crossExtent(edge: Edge): [min: number, max: number] {
   const values = [edge.first.first.v, edge.first.last.v, edge.last.first.v, edge.last.last.v];
-  return [Math.min(...values), Math.max(...values)];
+  return extent(values);
 }
 
 /** `af_latin_hint_edges`'s distance for an edge with no serif, which takes it past every serif test. */
