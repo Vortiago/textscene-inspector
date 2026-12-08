@@ -1,6 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { captureGi, lightmapGi, lightmapWords, NO_GI, type LightmapSource } from './lightmaps.js';
+import { vec3 } from 'three/tsl';
+import type { TextureNode } from 'three/webgpu';
+import {
+  captureGi,
+  lightmapGi,
+  lightmapWords,
+  NO_GI,
+  prepareLightmapTextures,
+  type LightmapSource,
+} from './lightmaps.js';
 
 function lightmap(fields: Partial<LightmapSource> = {}): LightmapSource {
   return {
@@ -77,5 +86,15 @@ describe("an instance's lightmap words (render_forward_clustered.cpp:985-1003)",
 
   it('holds no flags and an offset of all ones without a lightmap', () => {
     expect([NO_GI.flags, NO_GI.offset]).toEqual([0, 0xffffffff]);
+  });
+});
+
+describe('the lightmap texture nodes', () => {
+  it('read at the UV the shader gives, with no matrix three updates each draw', () => {
+    const textures = new Map<string, TextureNode>();
+    prepareLightmapTextures(textures);
+    const [lightmap] = textures.values();
+
+    expect(lightmap!.sample(vec3(0.5, 0.5, 0) as never).updateMatrix).toBe(false);
   });
 });

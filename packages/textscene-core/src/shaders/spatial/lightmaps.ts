@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { texture } from 'three/tsl';
 import type { TextureNode } from 'three/webgpu';
 import { placeholderOf } from '../template/placeholderTextures.js';
+import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
 
 /** As `_setup_lightmaps` reads it (`render_forward_clustered.cpp:1201-1239`). */
 export interface LightmapSource {
@@ -109,7 +109,7 @@ export function prepareLightmapTextures(textures: Map<string, TextureNode>): voi
 
 /** Unmergeable: three gives one sampler to nodes of one texture, and both start at the placeholder. */
 function unmergedLayers(): TextureNode {
-  const node = texture(NO_LAYERS()) as TextureNode;
+  const node = shaderUvTexture(NO_LAYERS());
   node.mergeable = false;
   return node;
 }
