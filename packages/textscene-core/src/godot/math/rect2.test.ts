@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { rect2Grow, rect2Intersection, rect2Intersects, rect2Merge, rect2Touches } from './rect2';
+import {
+  rect2Grow,
+  rect2Intersection,
+  rect2Intersects,
+  rect2Merge,
+  rect2MergeInto,
+  rect2Touches,
+} from './rect2';
 
 const SQUARE = { x: 0, y: 0, w: 10, h: 10 };
 
@@ -46,6 +53,14 @@ describe('rect2Merge', () => {
 
   it('returns the outer rect when one holds the other', () => {
     expect(rect2Merge(SQUARE, { x: 2, y: 3, w: 4, h: 5 })).toEqual(SQUARE);
+  });
+});
+
+describe('rect2MergeInto', () => {
+  it('writes the merge into one of its own inputs', () => {
+    const into = { ...SQUARE };
+    expect(rect2MergeInto(into, into, { x: 20, y: -5, w: 5, h: 5 })).toBe(into);
+    expect(into).toEqual({ x: 0, y: -5, w: 25, h: 15 });
   });
 });
 

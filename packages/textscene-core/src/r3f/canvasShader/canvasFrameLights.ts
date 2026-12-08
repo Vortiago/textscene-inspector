@@ -45,6 +45,8 @@ const canvasTransform = mutableTransform2D();
 /** Scratch of one listing, compared with the last one before it is kept. */
 const ordinals: number[] = [];
 const listed: CanvasLightRow[] = [];
+/** The scratch's length while `listLights` fills it, set once at the end so its storage stays. */
+let listedCount = 0;
 
 /** The light rows of `layer` for the render `drawn` belongs to, listed once per render and camera. */
 export function canvasLightsOf(
@@ -94,12 +96,13 @@ function relist(held: WrittenFrame, canvas: THREE.Object3D | null): CanvasLights
 
 /** Lists the held layer's lights on `view` into the scratch, directional first, at most its capacity. */
 function listLights({ rows, layer, lights }: WrittenFrame, view: CanvasLightView): number {
-  ordinals.length = 0;
-  listed.length = 0;
+  listedCount = 0;
   const candidates = layerLightCandidates(rows.lights, layer);
   listEach(rows, candidates.directional, view, lights.capacity);
-  const directionalCount = ordinals.length;
+  const directionalCount = listedCount;
   listEach(rows, candidates.positional, view, lights.capacity);
+  ordinals.length = listedCount;
+  listed.length = listedCount;
   return directionalCount;
 }
 
@@ -109,12 +112,12 @@ function listEach(
   view: CanvasLightView,
   capacity: number
 ): void {
-  for (const ordinal of candidates) {
-    if (ordinals.length === capacity) return;
+  for (let index = 0; index < candidates.length && listedCount < capacity; index++) {
+    const ordinal = candidates[index]!;
     const row = rows.lights.get(ordinal)!.rowSource?.listedRow(view, rows.shadows.rowOf(ordinal));
     if (!row) continue;
-    ordinals.push(ordinal);
-    listed.push(row);
+    ordinals[listedCount] = ordinal;
+    listed[listedCount++] = row;
   }
 }
 

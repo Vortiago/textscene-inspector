@@ -15,7 +15,7 @@ import {
   type ItemPlacement,
 } from './itemLightList.js';
 import type { PassMesh } from './lightAccumulationPass.js';
-import { rect2Intersects, rect2Merge, type Rect2 } from '../../godot/math/rect2.js';
+import { rect2Intersects, rect2MergeInto, type Rect2 } from '../../godot/math/rect2.js';
 import { perObject } from '@textscene/utils/perObject';
 import { sameElements } from '../../utils/sameElements.js';
 
@@ -370,5 +370,6 @@ function handGodotLights(item: CappedItem, godotLights: readonly number[] | null
 
 function recordWindow(windows: Map<string, Rect2>, id: string, itemRect: Rect2): void {
   const window = windows.get(id);
-  windows.set(id, window ? rect2Merge(window, itemRect) : { ...itemRect });
+  if (window) rect2MergeInto(window, window, itemRect);
+  else windows.set(id, { ...itemRect });
 }

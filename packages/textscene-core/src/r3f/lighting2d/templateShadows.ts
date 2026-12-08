@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import {
   mutableTransform2D,
-  transform2DXform,
+  transform2DXformInto,
   type MutableTransform2D,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
+import type { Vector2 } from '../../godot/math/vector.js';
 import {
   lightShadowRow,
   type LightShadowRow,
@@ -30,7 +31,17 @@ interface HeldOccluder {
   readonly geometry: THREE.BufferGeometry;
   /** `aabb_cache`, in Godot's local frame. */
   readonly local: Rect2;
+  /** The caster's occluder, rewritten by each render that draws it. */
+  readonly occluder: MutableOccluder;
+  /** The last render that listed the caster: a caster unlisted since is gone. */
+  listedAt: number;
+}
+
+interface MutableOccluder extends FrameOccluder {
   readonly onScreen: MutableTransform2D;
+  cullMode: number;
+  lightMask: number;
+  readonly bounds: [Vector2, Vector2, Vector2, Vector2];
 }
 
 /** A light pass's 2D shadow atlas and rows, drawn only while a lit template draw reads the pass. */
@@ -53,6 +64,10 @@ export class TemplateShadows {
   private readonly directional: MutableEntry[] = [];
   /** Written only by `heldOccluders`: each polygon's quads, disposed once no caster holds them. */
   private readonly held = new Map<Float32Array, HeldOccluder>();
+  /** Counts the renders `listOccluders` runs, which stamp the casters they list. */
+  private renders = 0;
+  /** Refilled by `listOccluders` each render; the render reads it before the next refill. */
+  private readonly occluders: FrameOccluder[] = [];
 
   /** Adds a lit template draw that reads the pass, with the atlas parts it loaded. */
   addLitDraw(draw: object, kit: ShadowAtlasKit): void {
@@ -95,7 +110,7 @@ export class TemplateShadows {
       this.readAtlas(null, size);
       return;
     }
-    const occluders = frameOccluders(casters, view, this.heldOccluders(casters, kit));
+    const occluders = this.listOccluders(casters, view, kit);
     const inputs = { size, clip: clipRect(view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
@@ -149,22 +164,29 @@ export class TemplateShadows {
     this.held.clear();
   }
 
-  /** Each caster's held occluder, built for a new polygon, with the geometry of a gone one disposed. */
-  private heldOccluders(
+  /** The visible casters' occluders on `view`, the quads of the casters gone disposed. */
+  private listOccluders(
     casters: readonly ShadowCaster[],
+    view: TargetView,
     kit: ShadowAtlasKit
-  ): (edges: Float32Array) => HeldOccluder {
-    const live = new Set(casters.map(({ edges }) => edges));
-    for (const [edges, { geometry }] of this.held) {
-      if (live.has(edges)) continue;
-      geometry.dispose();
-      this.held.delete(edges);
+  ): readonly FrameOccluder[] {
+    const { held, occluders } = this;
+    const render = ++this.renders;
+    let listed = 0;
+    for (let index = 0; index < casters.length; index++) {
+      const caster = casters[index]!;
+      let kept = held.get(caster.edges);
+      if (!kept) held.set(caster.edges, (kept = newHeldOccluder(caster.edges, kit)));
+      kept.listedAt = render;
+      if (visibleInTree(caster.object)) occluders[listed++] = frameOccluder(kept, caster, view);
     }
-    return (edges) => {
-      let held = this.held.get(edges);
-      if (!held) this.held.set(edges, (held = newHeldOccluder(edges, kit)));
-      return held;
-    };
+    occluders.length = listed;
+    held.forEach((kept, edges) => {
+      if (kept.listedAt === render) return;
+      kept.geometry.dispose();
+      held.delete(edges);
+    });
+    return occluders;
   }
 
   private readAtlas(texture: THREE.Texture | null, size: number): void {
@@ -316,32 +338,45 @@ function shadowTermOf({ term }: ShadowedLight): { color: LightShadowRow['color']
 }
 
 /** Each visible caster's occluder in viewport pixels (`renderer_viewport.cpp:528-548`). */
-function frameOccluders(
-  casters: readonly ShadowCaster[],
-  view: TargetView,
-  heldOf: (edges: Float32Array) => HeldOccluder
-): FrameOccluder[] {
-  return casters.flatMap((caster) => {
-    if (!visibleInTree(caster.object)) return [];
-    const held = heldOf(caster.edges);
-    caster.object.updateWorldMatrix(true, false);
-    onScreenInto(held.onScreen, view, caster.object);
-    const { x, y, w, h } = held.local;
-    const corner = (cx: number, cy: number) => transform2DXform(held.onScreen, { x: cx, y: cy });
-    return [
-      {
-        geometry: held.geometry,
-        cullMode: caster.cullMode,
-        onScreen: held.onScreen,
-        lightMask: caster.occluderLightMask,
-        bounds: [corner(x, y), corner(x + w, y), corner(x + w, y + h), corner(x, y + h)],
-      },
-    ];
-  });
+/** Scratch of `frameOccluder`: one corner of the local bounds, read before the next. */
+const localCorner: Vector2 = { x: 0, y: 0 };
+
+/** `caster`'s occluder on `view`, written into the one its quads keep. */
+function frameOccluder(kept: HeldOccluder, caster: ShadowCaster, view: TargetView): FrameOccluder {
+  const { occluder, local } = kept;
+  caster.object.updateWorldMatrix(true, false);
+  onScreenInto(occluder.onScreen, view, caster.object);
+  occluder.cullMode = caster.cullMode;
+  occluder.lightMask = caster.occluderLightMask;
+  const { x, y, w, h } = local;
+  boundsCorner(occluder, 0, x, y);
+  boundsCorner(occluder, 1, x + w, y);
+  boundsCorner(occluder, 2, x + w, y + h);
+  boundsCorner(occluder, 3, x, y + h);
+  return occluder;
+}
+
+function boundsCorner(occluder: MutableOccluder, corner: number, x: number, y: number): void {
+  localCorner.x = x;
+  localCorner.y = y;
+  transform2DXformInto(occluder.bounds[corner]!, occluder.onScreen, localCorner);
 }
 
 /** The quads and Godot-local bounds of a caster's `edges`. */
 function newHeldOccluder(edges: Float32Array, kit: ShadowAtlasKit): HeldOccluder {
   const local = pointBounds(edges) ?? { x: 0, y: 0, w: 0, h: 0 };
-  return { geometry: kit.occluderGeometry(edges), local, onScreen: mutableTransform2D() };
+  const geometry = kit.occluderGeometry(edges);
+  const occluder: MutableOccluder = {
+    geometry,
+    cullMode: 0,
+    onScreen: mutableTransform2D(),
+    lightMask: 0,
+    bounds: [
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+      { x: 0, y: 0 },
+    ],
+  };
+  return { geometry, local, occluder, listedAt: 0 };
 }

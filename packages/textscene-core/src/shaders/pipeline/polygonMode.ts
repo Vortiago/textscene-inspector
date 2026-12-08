@@ -29,12 +29,16 @@ export function installGodotPolygonMode(renderer: THREE.WebGLRenderer): void {
   installedRenderers.add(renderer);
   const draw = renderer.renderBufferDirect.bind(renderer);
   const extension = polygonModeExtension(renderer);
-  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
-    if (!drawsTriangleLines(material, object)) return draw(camera, scene, geometry, material, object, group);
+  const drawLines: typeof draw = (camera, scene, geometry, material, object, group) => {
     const polygonMode = extension();
     const lines = () => draw(camera, scene, geometry, material, object, group);
     if (polygonMode) drawInLineMode(renderer.getContext(), polygonMode, lines);
     else drawAsGlLines(material, lines);
+  };
+  // Apart from `drawLines`: a closure over the draw's arguments would build their context on every draw.
+  renderer.renderBufferDirect = (camera, scene, geometry, material, object, group) => {
+    if (drawsTriangleLines(material, object)) drawLines(camera, scene, geometry, material, object, group);
+    else draw(camera, scene, geometry, material, object, group);
   };
 }
 

@@ -320,7 +320,7 @@ export function canvasShaderDraw(
       writeInstanceUniformsLocation();
       refreshWorld(object);
       canvasTransformInto(world, object);
-      for (const batch of batches) batch.writeWorld(world);
+      for (let index = 0; index < batches.length; index++) batches[index]!.writeWorld(world);
     },
     handOver: () => {
       const takeBacks = batches.map((batch) => batch.handOver());
@@ -468,22 +468,33 @@ function bindFrameEachDraw(gl: THREE.WebGLRenderer, draw: CanvasDraw, canvas: Ca
 }
 
 /** Written only by `itemFrameOf`, once a draw. Keyed on the object, so a closed scene can be collected. */
-const lastDrawOf = perObject((_object: THREE.Object3D) => ({
+const lastDrawOf = perObject((object: THREE.Object3D) => ({
   frame: null as NodeFrame | null,
   renderId: Number.NaN,
-  drawn: null as CanvasItemFrame | null,
+  drawn: {
+    frameId: Number.NaN,
+    object,
+    camera: null as unknown as THREE.Camera,
+    canvas: null,
+  } as MutableItemFrame,
 }));
+
+/** Rewritten by each draw of its object: readers compare its fields, never its identity. */
+type MutableItemFrame = { -readonly [Key in keyof CanvasItemFrame]: CanvasItemFrame[Key] };
 
 /** The item frame the hooks of one draw share, with one canvas lookup: three counts a render a draw. */
 function itemFrameOf(frame: NodeFrame): CanvasItemFrame {
   const { frameId, renderId, object, camera } = frame;
   const last = lastDrawOf(object!);
   // The frame too: each renderer counts its own render ids.
-  if (last.frame === frame && last.renderId === renderId && last.drawn) return last.drawn;
+  const { drawn } = last;
+  if (last.frame === frame && last.renderId === renderId) return drawn;
   last.frame = frame;
   last.renderId = renderId;
-  last.drawn = { frameId, object: object!, camera: camera!, canvas: canvasFrameOf(object!) };
-  return last.drawn;
+  drawn.frameId = frameId;
+  drawn.camera = camera!;
+  drawn.canvas = canvasFrameOf(object!);
+  return drawn;
 }
 
 /** Each draw's lighting, which the light rows writer that `lightDraw` hooks once reads before each draw. */
