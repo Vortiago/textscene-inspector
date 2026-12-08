@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { disposeParticles, ParticleProcess, transpileParticles } from '@textscene/three-godot-shaders';
 import { framePixels } from './framePixels.js';
 import { displayRenderer, godotCamera, linear, shaderTime } from './godotView.js';
+import { withSceneGlobals } from './sceneGlobals.js';
 
 const GODOT_CLEAR_COLOR = linear([0.3, 0.3, 0.3]);
 
@@ -108,4 +109,4 @@ function drawParticles(spec) {
   return { pixels: Array.from(pixels) };
 }
 
-globalThis.drawParticles = drawParticles;
+globalThis.drawParticles = withSceneGlobals(drawParticles);

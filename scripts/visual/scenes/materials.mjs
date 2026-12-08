@@ -158,6 +158,8 @@ export const MATERIAL_SCENES = [
   { name: 'material-spatial-shader-fog', file: 'unit-spatial-shader-fog.tscn' },
   // The environment's depth fog and height fog on unshaded spatial shaders: three boxes and a floor.
   { name: 'material-spatial-shader-environment-fog', file: 'unit-spatial-shader-environment-fog.tscn' },
+  // The variables: an overridden colour global, a float global under two overrides, a project sampler global.
+  { name: 'material-spatial-shader-globals', file: 'shader-globals/unit-shader-globals.tscn' },
   // Stencil modes on unshaded spatial shaders: an x-ray box behind a wall, a sphere cut out of a veil.
   { name: 'material-spatial-shader-stencil', file: 'unit-spatial-shader-stencil.tscn' },
   // Point and line surfaces of spatial shaders: POINT_SIZE, POINT_COORD, blend_add points and a line strip.

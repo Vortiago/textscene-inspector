@@ -3,6 +3,7 @@ import { unDrawnMessage, type ShaderUnDrawn } from '../../shaders/fault/shaderRe
 export { compileParticles } from '../../shaders/particles/compileParticles';
 export { disposeParticles } from '../../shaders/particles/transpileParticles';
 export { parameterVariants } from '../../shaders/uniforms/materialParameters';
+export { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
 export { fitsRenderer, settleShaderParticles } from './shaderSettle';
 
 /** The warning for a process shader the previewer does not step. */

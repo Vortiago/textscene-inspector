@@ -33,7 +33,7 @@ describe('useNodeInstanceValues', () => {
   it("sizes the slots by the project's buffer, the default with no project", async () => {
     const { node } = await mounted({});
 
-    expect(node.bufferSize).toBe(DEFAULT_GLOBAL_SHADER_BUFFER_SIZE);
+    expect(node.buffer.bufferSize).toBe(DEFAULT_GLOBAL_SHADER_BUFFER_SIZE);
   });
 
   it('frees the slots on unmount (edge case)', async () => {

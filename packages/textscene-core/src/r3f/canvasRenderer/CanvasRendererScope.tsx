@@ -7,6 +7,7 @@ import { SoftwareRenderingProbe } from '../softwareRendering/SoftwareRenderingPr
 import { TiledUploadDriver } from '../tiledUpload/TiledUploadDriver.js';
 import { ViewportPassOrchestrator } from '../contexts/ViewportPassRegistryContext.js';
 import { ShaderTimeFrame } from '../shaderTime/canvasShaderTime.js';
+import { ShaderGlobalsScope } from '../shaderGlobals/ShaderGlobalsScope.js';
 
 // In the contents, as the test renderer mounts no `<Canvas>`.
 export function CanvasRendererScope({ children }: { children: ReactNode }) {
@@ -19,7 +20,7 @@ export function CanvasRendererScope({ children }: { children: ReactNode }) {
       <FrameProfiler />
       <SoftwareRenderingProbe />
       <TiledUploadDriver>
-        {children}
+        <ShaderGlobalsScope>{children}</ShaderGlobalsScope>
         <ViewportPassOrchestrator />
       </TiledUploadDriver>
     </>

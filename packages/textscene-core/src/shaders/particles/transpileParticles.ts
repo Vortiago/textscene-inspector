@@ -4,7 +4,7 @@ import { computePasses, type ComputePass } from '../template/compute/computePass
 import type { ElementTarget } from '../template/compute/elementPasses.js';
 import { emitComputePass, type ComputeDraw } from '../template/compute/emitComputePass.js';
 import { withHeldMembers } from '../template/compute/heldMembers.js';
-import { linkedProgram, type ProgramTemplate } from '../template/linkedProgram.js';
+import { linkedProgram, linkedStages, type ProgramTemplate } from '../template/linkedProgram.js';
 import { TreeMemo } from '../template/treeMemo.js';
 import type { Layout } from '../template/blockLayout.js';
 import type { TemplateStageNode } from '../template/templateTree.js';
@@ -14,6 +14,7 @@ import { structLayout, structWords, wordOffsets, type MemberValues } from './str
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { PARTICLES_EMISSION_TEMPLATE, PARTICLES_STEP_TEMPLATE } from '../template/loweredTemplates.js';
 import { readsEmitResult } from './emitResultReads.js';
+import type { GlobalParameters } from '../uniforms/globalParameters.js';
 
 const particlesTemplate = (template: string): ProgramTemplate => ({
   shaderType: 'particles',
@@ -76,6 +77,8 @@ export interface ParticlesOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** Neither side of a sub-emitter pairing when left out. */
   readonly roles?: EmissionRoles;
+  /** The global parameters a `global uniform` reads, the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** The step of `source`, a shader of `shader_type particles`, preprocessed with `options`. */
@@ -87,14 +90,21 @@ export function transpileParticles(source: string, options: ParticlesOptions = {
 export function transpileParsedParticles(
   parsed: ParsedShader,
   file: string,
-  { sampling = GODOT_SAMPLING, roles = NO_ROLES }: Pick<ParticlesOptions, 'sampling' | 'roles'> = {}
+  {
+    sampling = GODOT_SAMPLING,
+    roles = NO_ROLES,
+    globals,
+  }: Pick<ParticlesOptions, 'sampling' | 'roles' | 'globals'> = {}
 ): TranspiledParticles {
-  const { linked, parameters, parameterValues } = linkedProgram(parsed, file, STEP_TEMPLATE, { sampling });
+  const { linked, parameters, parameterValues } = linkedProgram(parsed, file, STEP_TEMPLATE, {
+    sampling,
+    globals,
+  });
   const stage = withHeldMembers(linked('compute'), heldPush(roles));
   const pass = elementPassOf(stage);
   const inputs = new Map(parameterValues);
   const draw = emitComputePass(pass, inputs);
-  const capture = roles.isParent ? emissionCaptureOf(parsed, file, sampling, roles, inputs) : null;
+  const capture = roles.isParent ? emissionCaptureOf(parsed, file, roles, inputs) : null;
   return {
     draw,
     bindRows: rowBinding(draw, pass.target),
@@ -122,11 +132,10 @@ function elementPassOf(stage: TemplateStageNode): ComputePass & { readonly targe
 function emissionCaptureOf(
   parsed: ParsedShader,
   file: string,
-  sampling: ProjectSampling,
   roles: EmissionRoles,
   inputs: StageInputs
 ): ComputeDraw {
-  const { linked } = linkedProgram(parsed, file, EMISSION_TEMPLATE, { sampling });
+  const linked = linkedStages(parsed, file, EMISSION_TEMPLATE);
   const pass = elementPassOf(withHeldMembers(linked('compute'), heldPush(roles)));
   return emitComputePass(pass, inputs);
 }

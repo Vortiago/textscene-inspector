@@ -75,6 +75,7 @@ import { joinBatches } from './batching/canvasBatching';
 
 export { setMaterialParameters } from '../../shaders/uniforms/materialParameters';
 export { nodeInstanceUniformsOf } from '../../shaders/uniforms/nodeInstanceUniforms';
+export { globalParametersOf } from '../../shaders/uniforms/projectGlobals';
 
 /** A canvas_item shader transpiled for one item, or why the item draws Godot's default canvas shader. */
 export type CanvasShader = Extract<CanvasCompile, { readonly item: unknown }> | { readonly refusal: string };

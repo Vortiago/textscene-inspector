@@ -66,9 +66,16 @@ async function runScenarios(scenarios, browser, baseUrl) {
       // One scenario that throws still leaves the claims of the others in the shard to report.
       console.error(error);
       results.push({ error });
+    } finally {
+      // A page a throw left open keeps drawing and slows every later scenario.
+      await closeContexts(browser);
     }
   }
   return results;
+}
+
+async function closeContexts(browser) {
+  await Promise.all(browser.contexts().map((context) => context.close()));
 }
 
 function checkScenario(gate, scenario, { measured, error }) {

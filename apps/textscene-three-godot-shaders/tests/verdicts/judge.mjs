@@ -12,15 +12,15 @@ const TEMPLATE_ENTRIES = {
   particles: (parsed) => transpileParsedParticles(parsed, ''),
 };
 
-/** The entry of a shader with an `instance` uniform: only a template's draw binds its slots. */
-const INSTANCE_UNIFORM_ENTRIES = {
+/** The entry of a shader with an `instance` or `global` uniform: only a template's draw binds its slots. */
+const BUFFER_UNIFORM_ENTRIES = {
   spatial: (_parsed, text) => transpileSpatial(text),
   canvas_item: (_parsed, text) => transpileCanvasItem(text),
 };
 
 function entryOf({ tree }) {
-  const readsInstanceUniforms = tree.uniforms.some(({ scope }) => scope === 'instance');
-  const templateEntry = readsInstanceUniforms ? INSTANCE_UNIFORM_ENTRIES[tree.shaderType] : undefined;
+  const readsBufferUniforms = tree.uniforms.some(({ scope }) => scope === 'instance' || scope === 'global');
+  const templateEntry = readsBufferUniforms ? BUFFER_UNIFORM_ENTRIES[tree.shaderType] : undefined;
   return TEMPLATE_ENTRIES[tree.shaderType] ?? templateEntry ?? transpileParsedShader;
 }
 

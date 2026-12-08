@@ -23,6 +23,7 @@ function shaderSky(code: string): ShaderSkyProperties {
       hasBufferUniforms: false,
       passColors: [],
       samplers: {},
+      globalSamplers: [],
     },
   };
 }

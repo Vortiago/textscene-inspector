@@ -5,6 +5,7 @@ import { uniform, vec4 } from 'three/tsl';
 import { generatedMaterialProgram, generatedProgram, oneBackendBuilds } from '../generatedShader.testkit';
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { disposeSpatial, transpileSpatial, type SpatialOptions } from './transpileSpatial.js';
+import { GlobalShaderUniforms } from '../uniforms/globalShaderUniforms.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import {
   SOFT_LOW_PENUMBRA_SAMPLES,
@@ -299,5 +300,17 @@ describe('disposeSpatial', () => {
     disposeSpatial(spatial);
 
     expect(disposed.map((spy) => spy.mock.calls.length)).toEqual(disposed.map(() => 1));
+  });
+
+  it("stops a global sampler's reads of the global", () => {
+    const { parameters } = new GlobalShaderUniforms(4096);
+    parameters.add('noise', 'sampler2D', null);
+    const spatial = transpileSpatial('shader_type spatial;\nglobal uniform sampler2D noise;\n', {
+      globals: parameters,
+    });
+    const freed = vi.spyOn(spatial.parameters.get('noise')!, 'dispose');
+    disposeSpatial(spatial);
+
+    expect(freed).toHaveBeenCalledOnce();
   });
 });

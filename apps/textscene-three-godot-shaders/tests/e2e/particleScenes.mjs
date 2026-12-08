@@ -1,3 +1,11 @@
+import {
+  GLOBAL_CELLS,
+  GLOBAL_DECLARATIONS,
+  GLOBAL_ROWS,
+  PROJECT_GLOBALS,
+  PROJECT_OVERRIDES,
+} from './globalScenes.mjs';
+
 /** Sixteen particles a scene, each at its own cell of a 4 by 4 grid that the camera frames. */
 const EMITTER = {
   amount: 16,
@@ -240,13 +248,31 @@ const TIME_SCENES = [
   },
 ];
 
-export const PARTICLE_SCENES = [...BUILT_IN_SCENES, ...RENDER_MODE_SCENES, ...TIME_SCENES].map(
-  ({ start, process, head, rows, ...scene }) => ({
-    ...SIZE,
-    source: particlesShader({ start, process, head }),
-    camera: CAMERA,
-    emitter: EMITTER,
-    rows: [...PLACED_ROWS, ...rows],
-    ...scene,
-  })
-);
+/** Each particle shows the global of its cell, at a quarter into the cell for the texture. */
+const shaderGlobalScene = (name, fields) => ({
+  name,
+  head: `${GLOBAL_DECLARATIONS}\n\n${GLOBAL_CELLS}`,
+  process: 'COLOR = vec4(global_cell((vec2(float(INDEX % 4u), float(INDEX / 4u)) + 0.25) / 4.0), 1.0);',
+  rows: ['particles.process.COLOR', 'particles.process.INDEX', ...GLOBAL_ROWS],
+  globals: PROJECT_GLOBALS,
+  ...fields,
+});
+
+const SHADER_GLOBAL_SCENES = [
+  shaderGlobalScene('particles-shader-globals', {}),
+  shaderGlobalScene('particles-shader-globals-overridden', { overrides: PROJECT_OVERRIDES }),
+];
+
+export const PARTICLE_SCENES = [
+  ...BUILT_IN_SCENES,
+  ...RENDER_MODE_SCENES,
+  ...TIME_SCENES,
+  ...SHADER_GLOBAL_SCENES,
+].map(({ start, process, head, rows, ...scene }) => ({
+  ...SIZE,
+  source: particlesShader({ start, process, head }),
+  camera: CAMERA,
+  emitter: EMITTER,
+  rows: [...PLACED_ROWS, ...rows],
+  ...scene,
+}));

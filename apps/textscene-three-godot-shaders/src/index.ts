@@ -19,6 +19,7 @@ export {
   createBackBuffers,
   createDepthPrepass,
   DEFAULT_CANVAS_SHADER,
+  defaultGlobalShaderUniforms,
   DEFAULT_TIME_ROLLOVER_SECONDS,
   directionalLightRow,
   disposeParticles,
@@ -103,6 +104,9 @@ export type {
   DirectionalLightPlacement,
   DirectionalShadowLight,
   EnvironmentFog,
+  GlobalParameters,
+  GlobalParameterValue,
+  GlobalShaderUniforms,
   GodotPrimitive,
   GodotShading,
   GodotShadingOptions,
@@ -160,6 +164,8 @@ export type {
 export type { Variant } from '@textscene/core/godot';
 // A scene's roughness limiter is the project's setting of that name.
 export type { RoughnessLimiter } from '@textscene/core/godot';
+// A global shader parameter takes the type name of the project's `shader_globals` setting.
+export type { GlobalShaderParameterType } from '@textscene/core/godot';
 // A spatial shader's scene shading is the project's two settings it builds with.
 export type { SceneShading } from '@textscene/core/godot';
 export { textToVariant } from '@textscene/core/godot/variantReader';

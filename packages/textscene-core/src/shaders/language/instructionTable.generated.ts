@@ -86,7 +86,7 @@ shader_type	shader head	servers/rendering/shader_language.cpp:340	#1794		TK_SHAD
 render_mode	shader head	servers/rendering/shader_language.cpp:341	#1794		TK_RENDER_MODE			native	native
 stencil_mode	shader head	servers/rendering/shader_language.cpp:342	#1794		TK_STENCIL_MODE			native	native
 instance	uniform	servers/rendering/shader_language.cpp:346	#1792		TK_INSTANCE			native	native
-global	uniform	servers/rendering/shader_language.cpp:347	#1183		TK_GLOBAL				
+global	uniform	servers/rendering/shader_language.cpp:347	#1183		TK_GLOBAL			native	native
 if	statement keyword	servers/rendering/shader_language.cpp:351	#1824		TK_CF_IF			native	native
 else	statement keyword	servers/rendering/shader_language.cpp:352	#1824		TK_CF_ELSE			native	native
 for	statement keyword	servers/rendering/shader_language.cpp:353	#1824		TK_CF_FOR			native	native

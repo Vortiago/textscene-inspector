@@ -16,6 +16,8 @@ export interface SkyUsage extends SkyFrameReads {
   readonly passColors: readonly SkyPassResolution[];
   /** Each sampler uniform by name. */
   readonly samplers: Readonly<Record<string, ShaderSampler>>;
+  /** Each `global` sampler uniform, whose texture changes bake the sky again (`sky.cpp:1042`). */
+  readonly globalSamplers: readonly string[];
 }
 
 const NO_USAGE: SkyUsage = {
@@ -25,6 +27,7 @@ const NO_USAGE: SkyUsage = {
   hasBufferUniforms: false,
   passColors: [],
   samplers: {},
+  globalSamplers: [],
 };
 
 const PASS_COLORS = [
@@ -43,5 +46,8 @@ export function skyUsage(tree: ShaderNode | null): SkyUsage {
     hasBufferUniforms: tree.uniforms.some((uniform) => !isSamplerType(uniform.type)),
     passColors: PASS_COLORS.filter(({ builtIn }) => names.has(builtIn)).map(({ resolution }) => resolution),
     samplers: shaderSamplers(tree.uniforms),
+    globalSamplers: tree.uniforms
+      .filter(({ scope, type }) => scope === 'global' && isSamplerType(type))
+      .map(({ name }) => name),
   };
 }

@@ -72,6 +72,11 @@ const FIXTURE_ADVISORIES: Readonly<Record<string, { rules: readonly string[]; re
     reason:
       'three current cameras are the point: each claims the viewport as it enters and the last claim wins (camera_3d.cpp:189-191)',
   },
+  'shader-globals/unit-shader-globals.tscn': {
+    rules: ['shaderglobalsoverride-multiple-in-scene'],
+    reason:
+      'two override nodes are the point: only the first in tree order is active (shader_globals_override.cpp:226-246), which the golden shows',
+  },
   'unit-gpuparticles3d-shader.tscn': {
     rules: ['gpuparticles3d-missing-process-material'],
     reason:

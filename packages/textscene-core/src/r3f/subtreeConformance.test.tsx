@@ -10,6 +10,7 @@ import './nodes/index';
 import { nodeComponentRegistry } from './NodeComponentRegistry';
 import { SceneResourcesProvider } from './SceneResourcesContext';
 import { WorldEnvironmentScope } from './environment/WorldEnvironmentScope';
+import { ShaderGlobalsScope } from './shaderGlobals/ShaderGlobalsScope';
 import { TscnParser } from '../parser/TscnParser';
 import type { TscnNode } from '../parser/types';
 
@@ -35,9 +36,11 @@ describe('node component subtree conformance', () => {
       const renderer = await ReactThreeTestRenderer.create(
         <SceneResourcesProvider internalResources={[]}>
           <WorldEnvironmentScope world="root">
-            <Component node={parseBareNode(type)}>
-              <group name="__probe__" />
-            </Component>
+            <ShaderGlobalsScope>
+              <Component node={parseBareNode(type)}>
+                <group name="__probe__" />
+              </Component>
+            </ShaderGlobalsScope>
           </WorldEnvironmentScope>
         </SceneResourcesProvider>
       );

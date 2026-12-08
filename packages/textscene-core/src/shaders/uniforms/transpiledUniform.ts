@@ -4,7 +4,9 @@ import { isBackBufferHint, type ShaderNode, type UniformNode } from '../language
 import { ShadingLanguageError } from '../language/shadingLanguageError.js';
 import { isSamplerType } from '../language/types.js';
 import { blockLayout } from '../template/blockLayout.js';
-import { isSamplerValue, SamplerBinding, type SamplerValue } from './samplerUniform.js';
+import { isSamplerValue, SamplerBinding, type SamplerContext, type SamplerValue } from './samplerUniform.js';
+import type { GlobalParameters } from './globalParameters.js';
+import { defaultGlobalShaderUniforms } from './globalShaderUniforms.js';
 import type { ProjectSampling } from './samplerState.js';
 import { SAMPLER_DEFAULTS } from './samplerTextures.js';
 import { BackBufferBinding, backBufferOf } from './backBuffer.js';
@@ -30,6 +32,8 @@ export interface BindingContext {
   /** Godot's `p_use_linear_color`. */
   readonly usesLinearColors: boolean;
   readonly sampling: ProjectSampling;
+  /** The global parameters a `global uniform` reads: the default buffer's when left out. */
+  readonly globals?: GlobalParameters;
 }
 
 /** A texture on a value uniform: `float v = value` and its kin read it as an Object (`variant.cpp:1658`). */
@@ -87,16 +91,69 @@ class InstanceUniformBinding implements TranspiledUniform {
   set(): void {}
 }
 
-/** Only `local` uniforms take Godot's block offsets (`shader_compiler.cpp:567`, `:629`). */
-function valueNodes(values: readonly UniformNode[]): ReadonlyMap<UniformNode, UniformValue> {
-  const nodeOf = new Map<UniformNode, UniformValue>();
-  const locals = values.filter(({ scope }) => scope === 'local');
-  const globals = values.filter(({ scope }) => scope === 'global');
-  for (const block of [locals, globals]) {
-    refuseOverfullBlock(block);
-    materialBits(block).forEach((node, index) => nodeOf.set(block[index]!, node));
+/** A `global` uniform's member holds its first slot of the global buffer (`material_storage.cpp:760-775`). */
+class GlobalIndexBinding implements TranspiledUniform {
+  readonly isDrawable = true;
+  /** Held here, as the parameters hold it weakly. */
+  private readonly read: () => void;
+
+  constructor(
+    readonly declaration: UniformNode,
+    private readonly node: UniformValue,
+    globals: GlobalParameters
+  ) {
+    this.read = () => node.write([globals.indexOf(declaration.name)]);
+    this.read();
+    globals.onChange(declaration.name, this.read);
   }
-  return nodeOf;
+
+  get value(): Value {
+    return this.node.value;
+  }
+
+  set(): void {}
+}
+
+/** A `global` sampler reads the global's texture, never the material's (`material_storage.cpp:895-925`). */
+class GlobalSamplerBinding implements TranspiledUniform {
+  private readonly sampler: SamplerBinding;
+  /** Held here, as the parameters hold it weakly. */
+  private readonly read: () => void;
+
+  constructor(
+    readonly declaration: UniformNode,
+    context: SamplerContext,
+    globals: GlobalParameters
+  ) {
+    this.sampler = new SamplerBinding(declaration, context);
+    this.read = () => this.sampler.set(globals.textureOf(declaration.name) ?? undefined);
+    this.read();
+    globals.onChange(declaration.name, this.read);
+  }
+
+  get value(): Value {
+    return this.sampler.value;
+  }
+
+  get isDrawable(): boolean {
+    return this.sampler.isDrawable;
+  }
+
+  set(): void {}
+
+  dispose(): void {
+    this.sampler.dispose();
+  }
+}
+
+/** The block of the uniforms Godot orders (`shader_compiler.cpp:629`): a `global` one as a `uint`. */
+function valueNodes(values: readonly UniformNode[]): ReadonlyMap<UniformNode, UniformValue> {
+  const block = values.filter(({ scope }) => scope !== 'instance');
+  const members = block.map((uniform) =>
+    uniform.scope === 'global' ? { ...uniform, type: 'uint' } : uniform
+  );
+  refuseOverfullBlock(members);
+  return new Map(materialBits(members).map((node, index) => [block[index]!, node]));
 }
 
 /** A binding for each uniform of `shader`, by name, in the order of the text. */
@@ -105,11 +162,14 @@ export function bindParameters(
   context: BindingContext
 ): ReadonlyMap<string, TranspiledUniform & { readonly value: Value | undefined }> {
   const samplerContext = { ...context, defaults: samplerDefaultsOf(shader.shaderType) };
+  const globals = context.globals ?? defaultGlobalShaderUniforms().parameters;
   const nodeOf = valueNodes(shader.uniforms.filter((uniform) => !isSamplerType(uniform.type)));
   const bindingOf = (uniform: UniformNode) => {
     if (uniform.scope === 'instance') return new InstanceUniformBinding(uniform);
-    if (!isSamplerType(uniform.type))
-      return new UniformBinding(uniform, nodeOf.get(uniform)!, context.usesLinearColors);
+    const node = nodeOf.get(uniform);
+    if (node && uniform.scope === 'global') return new GlobalIndexBinding(uniform, node, globals);
+    if (node) return new UniformBinding(uniform, node, context.usesLinearColors);
+    if (uniform.scope === 'global') return new GlobalSamplerBinding(uniform, samplerContext, globals);
     if (isBackBufferHint(uniform.hint))
       return new BackBufferBinding(uniform, samplerContext, backBufferOf(shader.shaderType, uniform.hint));
     return new SamplerBinding(uniform, samplerContext);

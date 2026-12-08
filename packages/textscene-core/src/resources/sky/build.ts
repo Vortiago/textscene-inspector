@@ -1,3 +1,4 @@
+import type { ShaderGlobalsSource } from '../../shaders/uniforms/projectGlobals';
 import type * as THREE from 'three';
 import type { ProjectSampling } from '../../shaders/uniforms/samplerState';
 import type { SamplerValue } from '../../shaders/uniforms/samplerUniform';
@@ -45,4 +46,6 @@ export interface SkyEnvironmentInput {
   fastFilterQuality?: FastFilterQuality;
   /** The environment's tone mapping, which a gl_compatibility project bakes into its radiance cube. */
   toneMapping?: CubemapToneMapping;
+  /** The project's globals as the tree sets them, the default buffer's when left out. */
+  globals?: ShaderGlobalsSource;
 }

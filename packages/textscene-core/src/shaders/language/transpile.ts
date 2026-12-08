@@ -1,3 +1,4 @@
+import { isSamplerType } from './types.js';
 import { GODOT_SAMPLING, type ProjectSampling } from '../uniforms/samplerState.js';
 import { placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { bindParameters, type TranspiledUniform } from '../uniforms/transpiledUniform.js';
@@ -44,19 +45,21 @@ export function transpileParsedShader(
       `a shader of 'shader_type ${tree.shaderType}' links into Godot's ${tree.shaderType} template: draw it with ${entry}`,
       tree.headPosition!
     );
-  refuseInstanceUniforms(tree);
+  refuseBufferUniforms(tree);
   const parameters = bindParameters(tree, { usesLinearColors, sampling });
   placeInWholeTarget(parameters);
   const values = new Map([...parameters].flatMap(([name, { value }]) => (value ? [[name, value]] : [])));
   return { functions: emitShader(withGlslTypes(tree), values), parameters };
 }
 
-/** An instance uniform reads the drawn node's slots, which only a template's draw has. */
-function refuseInstanceUniforms(tree: ShaderNode): void {
-  const uniform = tree.uniforms.find(({ scope }) => scope === 'instance');
+/** An instance or a global uniform reads the global buffer, which only a template's draw binds. */
+function refuseBufferUniforms(tree: ShaderNode): void {
+  const uniform = tree.uniforms.find(
+    ({ scope, type }) => scope === 'instance' || (scope === 'global' && !isSamplerType(type))
+  );
   if (uniform)
     throw new ShadingLanguageError(
-      `'instance uniform ${uniform.name}' reads the drawn node's value: draw it with transpileSpatial or transpileCanvasItem`,
+      `'${uniform.scope} uniform ${uniform.name}' reads the global buffer: draw it with transpileSpatial or transpileCanvasItem`,
       uniform.position
     );
 }

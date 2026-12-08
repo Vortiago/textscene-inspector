@@ -1,7 +1,7 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { git } from '../githooks/changes.mjs';
 import { REPO_ROOT } from '../repoRoot.mjs';
 import { changedPathsOf, isShaderOnly, isTranspilerPath, SHADER_BRANCH } from './shaderScope.mjs';
 
@@ -90,10 +90,7 @@ function relativeImports(file) {
 describe('the transpiler is outside every other job', () => {
   // An import of the transpiler or of its module entry would let a skipped job miss a change.
   it('no file outside the transpiler imports it or the module entry that re-exports it', () => {
-    const sources = execFileSync('git', ['ls-files', 'packages', 'apps', 'scripts'], {
-      cwd: REPO_ROOT,
-      encoding: 'utf8',
-    })
+    const sources = git('-C', REPO_ROOT, 'ls-files', 'packages', 'apps', 'scripts')
       .split('\n')
       .filter((file) => /\.(?:ts|tsx|mjs|js)$/.test(file) && !file.includes('/dist/'))
       .filter((file) => !isTranspilerPath(file) && file !== SHADERS_ENTRY);

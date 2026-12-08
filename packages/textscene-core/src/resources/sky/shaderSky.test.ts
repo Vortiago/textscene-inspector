@@ -160,7 +160,7 @@ describe('buildShaderSkyEnvironment of a shader sky', () => {
     const environment = shaderSkyEnvironment(renderer, decodeSky({}, shaderMaterial(halfResSky)))!;
     // The background draw of this shader, not the compile check, which has no file and is disposed.
     const background = transpile.mock.calls.findIndex(
-      ([, file, , pass]) => file === SKY_FILE && pass === 'background'
+      ([, file, options]) => file === SKY_FILE && options?.pass === 'background'
     );
     const half = transpile.mock.results[background]!.value.half.mesh.material as BoundNodeMaterial;
     half.reportFault(new TranslatorFault(half.source, 'fragment: ERROR: 0:7'));

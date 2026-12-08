@@ -566,6 +566,15 @@ The transpiler emits a texel fetch of the global buffer texture at the instance 
 Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
 
 
+## Global uniforms
+
+A `global uniform` reads the project's global shader parameter of its name, a `[shader_globals]` entry of `project.godot`, or the override a `ShaderGlobalsOverride` sets. Godot keeps each parameter in the global buffer from its first free slot, in the order the project declares them, and a material holds the parameter's slot index as a `uint` (`shader_compiler.cpp:587`). A name the project lacks reads slot 0. A colour reads as written, never as linear, even with `source_color`. A sampler reads the parameter's texture, the override's first. `defaultGlobalShaderUniforms().parameters` adds, sets, overrides and removes a package user's parameters.
+
+The transpiler emits `a texel fetch of the global buffer texture at the material's slot index`. Rows: `global`. Godot source: `servers/rendering/shader_language.cpp:347`.
+
+Every row is native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
+
+
 ## Filter and repeat
 
 A filter word and a repeat word set the sampler. A sampler without one takes its shader type's default: `filter_linear_mipmap` and `repeat_enable` for spatial, sky and particles, `filter_linear_mipmap` and `repeat_disable` for fog, and `filter_linear` and `repeat_disable` for canvas_item. A filter without `_mipmap` reads level 0 only, at any level `textureLod` asks for. An anisotropic filter sets an anisotropy of 4, from the project's `anisotropic_filtering_level`. Vulkan and WebGL leave the anisotropic filter to the driver, so its texels can differ from Godot's.

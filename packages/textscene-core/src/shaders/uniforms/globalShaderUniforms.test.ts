@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { GlobalBufferSettings } from '../../godot/rendering/globalShaderBuffer.js';
+import { variant } from '../../godot/variant/value/variant.js';
 import {
   GlobalShaderUniforms,
   globalShaderUniformsFor,
@@ -7,34 +9,88 @@ import {
 
 const newContext = () => ({}) as WebGL2RenderingContext;
 
+const sized = (bufferSize: number, globals: GlobalBufferSettings['globals'] = []): GlobalBufferSettings => ({
+  bufferSize,
+  globals,
+});
+
+const AMOUNT = { name: 'amount', type: 'float', value: variant('FLOAT', 0.25) } as const;
+const TINT = { name: 'tint', type: 'color', value: variant('COLOR', { r: 1, g: 0, b: 0, a: 1 }) } as const;
+
 describe('globalShaderUniformsFor', () => {
   it("makes the context's buffer at its project's size", () => {
-    expect(globalShaderUniformsFor(newContext(), 8192).bufferSize).toBe(8192);
+    expect(globalShaderUniformsFor(newContext(), sized(8192)).bufferSize).toBe(8192);
   });
 
   it('keeps the buffer while the size holds', () => {
     const context = newContext();
-    const buffer = globalShaderUniformsFor(context, 4096);
+    const buffer = globalShaderUniformsFor(context, sized(4096));
 
-    expect(globalShaderUniformsFor(context, 4096)).toBe(buffer);
+    expect(globalShaderUniformsFor(context, sized(4096))).toBe(buffer);
   });
 
   it('gives each context a buffer of its own, as Godot gives each device its own', () => {
-    expect(globalShaderUniformsFor(newContext(), 4096)).not.toBe(globalShaderUniformsFor(newContext(), 4096));
+    expect(globalShaderUniformsFor(newContext(), sized(4096))).not.toBe(
+      globalShaderUniformsFor(newContext(), sized(4096))
+    );
+  });
+
+  it("adds the project's globals before anything else, so the first takes slot 0", () => {
+    const { parameters } = globalShaderUniformsFor(newContext(), sized(4096, [TINT, AMOUNT]));
+
+    expect([parameters.indexOf('tint'), parameters.indexOf('amount')]).toEqual([0, 2]);
+  });
+
+  it('keeps the buffer when the globals change', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+
+    expect(globalShaderUniformsFor(context, sized(4096, [TINT]))).toBe(buffer);
+  });
+
+  it('keeps a global at its slot when the project adds another before it, as the editor adds it', () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+
+    const { parameters } = globalShaderUniformsFor(context, sized(4096, [TINT, AMOUNT]));
+    expect([parameters.indexOf('amount'), parameters.indexOf('tint')]).toEqual([0, 1]);
+  });
+
+  it('writes the new value of a global the project changes', () => {
+    const context = newContext();
+    const buffer = globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+    globalShaderUniformsFor(context, sized(4096, [{ ...AMOUNT, value: variant('FLOAT', 0.5) }]));
+
+    expect(new Float32Array(buffer.words.buffer, 0, 1)[0]).toBe(0.5);
+  });
+
+  it('removes a global the project drops, so a material reads slot 0 for it', () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, sized(4096, [TINT, AMOUNT]));
+
+    expect(globalShaderUniformsFor(context, sized(4096, [TINT])).parameters.indexOf('amount')).toBe(0);
+  });
+
+  it('re-adds a global whose type changes, at the first free slots', () => {
+    const context = newContext();
+    globalShaderUniformsFor(context, sized(4096, [AMOUNT]));
+    const asColor = { ...TINT, name: 'amount' };
+
+    expect(globalShaderUniformsFor(context, sized(4096, [asColor])).parameters.indexOf('amount')).toBe(0);
   });
 
   it("remakes a context's buffer when its project's size changes", () => {
     const context = newContext();
-    globalShaderUniformsFor(context, 4096);
+    globalShaderUniformsFor(context, sized(4096));
 
-    expect(globalShaderUniformsFor(context, 8192).bufferSize).toBe(8192);
+    expect(globalShaderUniformsFor(context, sized(8192)).bufferSize).toBe(8192);
   });
 });
 
 describe('globalShaderUniformsOf', () => {
   it('gives a context the buffer of the project it draws', () => {
     const context = newContext();
-    const buffer = globalShaderUniformsFor(context, 8192);
+    const buffer = globalShaderUniformsFor(context, sized(8192));
 
     expect(globalShaderUniformsOf(context)).toBe(buffer);
   });

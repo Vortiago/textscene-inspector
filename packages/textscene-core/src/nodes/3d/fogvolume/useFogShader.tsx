@@ -32,9 +32,9 @@ interface FogCompiled {
 
 /** `shader`'s compile, or the default fog shader's where Godot compiles none (`fog.cpp:674-684`). */
 function compiledFog(translator: ShaderTranslator<FogShaderModule>, shader: ShaderText): FogCompiled {
-  const { module, options, sampling } = translator;
+  const { module, options, sampling, globals } = translator;
   const compileOf = (text: ShaderText) =>
-    module.compileFog(text.code, { ...options, file: text.file, sampling });
+    module.compileFog(text.code, { ...options, file: text.file, sampling, globals });
   const own = compileOf(shader);
   if ('fog' in own) return { shader, compile: own, refusal: null };
   return {

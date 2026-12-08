@@ -97,9 +97,15 @@ describe('transpileShadingLanguage', () => {
     );
   });
 
-  it('refuses a global uniform with the issue that owns it', () => {
+  it('refuses a global uniform, which reads the global buffer only a template binds', () => {
     expect(() => transpileShadingLanguage('global uniform float u;')).toThrow(
-      "'global' is not transpiled yet (#1183)"
+      "'global uniform u' reads the global buffer: draw it with transpileSpatial or transpileCanvasItem"
+    );
+  });
+
+  it("refuses an instance uniform, which reads the drawn node's slots of the global buffer", () => {
+    expect(() => transpileShadingLanguage('instance uniform float u;')).toThrow(
+      "'instance uniform u' reads the global buffer"
     );
   });
 
