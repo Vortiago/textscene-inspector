@@ -4,7 +4,7 @@
  * Every viewport lays its slots out in it. `positionalShadow.md` beside this file has the design.
  */
 
-import { maxOf } from '@textscene/utils/extent';
+import { maxOf } from '../../godot/math/math.js';
 import * as THREE from 'three';
 import {
   POSITIONAL_SHADOW_ATLAS_DEPTH_BITS,

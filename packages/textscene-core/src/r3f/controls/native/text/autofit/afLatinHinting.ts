@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../../../godot/math/math.js';
 import type { ScaledOutline } from '../glyphContours';
 import { ftMulDiv, pixFloor, pixRound } from '../fontMetrics';
 import { GlyphStyle } from './afFace';

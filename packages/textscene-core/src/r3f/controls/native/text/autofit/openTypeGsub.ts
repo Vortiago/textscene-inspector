@@ -8,7 +8,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { minOf } from '@textscene/utils/extent';
+import { minOf } from '../../../../../godot/math/math.js';
 import {
   type ContextReader,
   contextReaderOf,

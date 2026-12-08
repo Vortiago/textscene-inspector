@@ -1,4 +1,4 @@
-import { maxOf } from '@textscene/utils/extent';
+import { maxOf } from '../../godot/math/math.js';
 import { visitIndexedKeys } from '../../godot/classdb/indexedKey.js';
 import { strToVar } from '../../godot/variant/strToVar.js';
 import { castVariant } from '../../godot/variant/variantCast.js';

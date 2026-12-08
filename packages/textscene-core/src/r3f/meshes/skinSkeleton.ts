@@ -6,7 +6,7 @@
  * the skin in place, through the matrices of the bones, and builds nothing again.
  */
 
-import { maxOf } from '@textscene/utils/extent';
+import { maxOf } from '../../godot/math/math.js';
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import type { Transform3D } from '../../godot/math/transform3d.js';

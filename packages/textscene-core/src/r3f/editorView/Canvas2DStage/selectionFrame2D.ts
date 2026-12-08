@@ -1,4 +1,4 @@
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../godot/math/math.js';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2.js';
 import {
   transform2DBasisXform,

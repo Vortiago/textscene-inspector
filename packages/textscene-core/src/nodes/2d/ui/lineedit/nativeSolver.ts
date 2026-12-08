@@ -8,7 +8,7 @@
  * Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.
  * See THIRD-PARTY-NOTICES.md.
  */
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../../godot/math/math.js';
 import type {
   MinimumSizeFn,
   TextureSlotRequest,

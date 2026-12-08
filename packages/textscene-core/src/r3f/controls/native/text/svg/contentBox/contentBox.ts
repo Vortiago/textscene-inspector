@@ -7,7 +7,7 @@
  *
  * Portions ported from ThorVG (MIT License). Copyright (c) 2020 - 2024 the ThorVG project.
  */
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../../../../godot/math/math.js';
 import { f32, identityMatrix, matrix, multiply, transformPoint, type Matrix, type Point } from './math';
 import { emptyPath } from './renderPath';
 import { strToFloat } from './strToFloat';

@@ -25,11 +25,6 @@
       "types": "./dist/subscribeToNothing.d.ts",
       "import": "./dist/subscribeToNothing.js"
     },
-    "./extent": {
-      "@textscene/source": "./src/extent.ts",
-      "types": "./dist/extent.d.ts",
-      "import": "./dist/extent.js"
-    },
     "./keySet": {
       "@textscene/source": "./src/keySet.ts",
       "types": "./dist/keySet.d.ts",

@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../../godot/math/math.js';
 import { identityFontMatrix, type FontMatrix } from './cffFontMatrix';
 import { readRealDigits } from './cffReal';
 import { FIXED_16_16_ONE, ftDivFix, ftMulDiv } from './fontMetrics';

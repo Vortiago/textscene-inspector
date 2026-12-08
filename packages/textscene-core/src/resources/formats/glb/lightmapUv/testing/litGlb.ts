@@ -3,7 +3,7 @@
  * to a layout of the test's choosing. The options add what a test needs around it.
  */
 
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../../../godot/math/math.js';
 import * as THREE from 'three';
 import { binChunk, glbOfChunks, jsonChunk } from '../../testing/triangleGlb';
 import { unwrapInput } from '../unwrapInput';

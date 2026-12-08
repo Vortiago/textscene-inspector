@@ -3,7 +3,7 @@
  * shader indexes no sampler array in a loop, so the light pass samples each volume's region of it.
  */
 
-import { maxOf } from '@textscene/utils/extent';
+import { maxOf } from '../../godot/math/math.js';
 import * as THREE from 'three';
 import * as logger from '@textscene/utils/logger';
 import { dataTexture3D } from '../../resources/textures/dataTexture3D.js';

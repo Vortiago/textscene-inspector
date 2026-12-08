@@ -7,7 +7,7 @@
  * It also reads the font fixtures of `scenes/fixtures/fonts/`, and the contours of a character.
  */
 
-import { maxOf, minOf } from '@textscene/utils/extent';
+import { maxOf, minOf } from '../../../../godot/math/math.js';
 import { join } from 'node:path';
 import { fileBytes } from '@textscene/dev-kit';
 import type { FontFileResource, FontResource } from '../../../../resources/fonts/font/types';

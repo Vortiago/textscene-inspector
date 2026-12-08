@@ -9,7 +9,7 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
-import { maxOf } from '@textscene/utils/extent';
+import { maxOf } from '../../../godot/math/math.js';
 import { type Vector2, vector2Max } from '../../../godot/math/vector';
 import { ItemCheckableType } from '../../../godot/scene/popupMenu';
 import { TextDirection } from '../../../godot/text/textServerEnums';

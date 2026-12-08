@@ -154,7 +154,7 @@ const MODULE_WEAKMAP = {
 const MATH_EXTENT_SPREAD = {
   selector: "CallExpression[callee.object.name='Math'][callee.property.name=/^(max|min)$/] > SpreadElement",
   message:
-    'Use maxOf or minOf (@textscene/utils/extent), or an index loop: spread arguments throw RangeError past about 10^5 elements. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the length>`.',
+    'Use maxOf or minOf (godot/math/math.ts), or an index loop: spread arguments throw RangeError past about 10^5 elements. Or add `// eslint-disable-next-line no-restricted-syntax -- <the bound on the length>`.',
 };
 
 /** An unanchored regex ending in a quantified run and `$` backtracks quadratically: `^` or `.*$` do not. */
