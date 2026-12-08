@@ -27,7 +27,7 @@ export function positionalShadowDeclaration(
   return {
     normalBias: properties.shadow_normal_bias ?? LIGHT_3D_DEFAULTS.shadowNormalBias,
     softShadowRadius: softShadowRadius(softShadow),
-    bias: properties.shadow_bias ?? LIGHT_3D_DEFAULTS.shadowBias,
+    ...(properties.shadow_bias !== undefined && { bias: properties.shadow_bias }),
     blur,
     transmittanceBias: properties.shadow_transmittance_bias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
   };

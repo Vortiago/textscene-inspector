@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PositionalLight, PositionalShadow } from '../../shaders/spatial/positionalLights.js';
-import { LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
+import { LIGHT_3D_DEFAULTS, SPOT_LIGHT_3D_DEFAULTS } from '../../godot/scene/light.js';
 import { godotEnergyOfIntensity } from '../../nodes/3d/lights/shared/lightStrength.js';
 import { perObject } from '@textscene/utils/perObject';
 import type { SceneLight } from '../directionalShadow/lightLists.js';
@@ -22,6 +22,9 @@ function isOmniOrSpot(light: THREE.Light): light is OmniOrSpot {
   return (light as THREE.PointLight).isPointLight === true || (light as THREE.SpotLight).isSpotLight === true;
 }
 
+const classDefaults = (light: OmniOrSpot) =>
+  (light as THREE.SpotLight).isSpotLight === true ? SPOT_LIGHT_3D_DEFAULTS : LIGHT_3D_DEFAULTS;
+
 /** The atlas rect of a slot `x, y, size` texels, in units of the atlas texture. */
 function slotRect(x: number, y: number, size: number): THREE.Vector4 {
   const side = positionalShadowAtlas().width;
@@ -38,7 +41,7 @@ function shadowOf(light: OmniOrSpot): PositionalShadow | undefined {
   const common = {
     opacity: shadow.intensity,
     normalBias: declaration.normalBias,
-    bias: declaration.bias ?? LIGHT_3D_DEFAULTS.shadowBias,
+    bias: declaration.bias ?? classDefaults(light).shadowBias,
     transmittanceBias: declaration.transmittanceBias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
     blur: declaration.blur ?? LIGHT_3D_DEFAULTS.shadowBlur,
     atlasRect: slotRect(slot.x, slot.y, slot.size),

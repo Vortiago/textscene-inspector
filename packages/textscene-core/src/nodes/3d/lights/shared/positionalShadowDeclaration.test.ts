@@ -32,10 +32,13 @@ describe('positionalShadowDeclaration', () => {
     expect(positionalShadowDeclaration({})).toEqual({
       normalBias: 1,
       softShadowRadius: 2,
-      bias: 0.1,
       blur: 1,
       transmittanceBias: 0.05,
     });
+  });
+
+  it('leaves an unset bias to the class, as a SpotLight3D’s default differs (light_3d.cpp:681)', () => {
+    expect(positionalShadowDeclaration({}).bias).toBeUndefined();
   });
 
   it('keeps a zero normal bias rather than the default (edge case)', () => {
