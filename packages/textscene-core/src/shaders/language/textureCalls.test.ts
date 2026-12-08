@@ -117,6 +117,13 @@ describe('builtInCall of a texture function', () => {
     expect(glslOf('textureLod(sampler2D,vec2,float)', [flat(), uv(), lod()])).toContain('textureLod(');
   });
 
+  it('reads a level at a texel offset with textureLodOffset', () => {
+    const offset = ivec2(0, -1) as unknown as Node;
+    expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [flat(), uv(), lod(), offset])).toMatch(
+      /textureLodOffset\( nodeUniform\d+, .*, 1\.5, ivec2\( 0, -1 \) \)/
+    );
+  });
+
   it('reads with gradients with textureGrad', () => {
     const gradient = () => vec2(0.1, 0) as unknown as Node;
     expect(glslOf('textureGrad(sampler2D,vec2,vec2,vec2)', [flat(), uv(), gradient(), gradient()])).toContain(
