@@ -121,6 +121,7 @@ export function crowdedLightsInto(
   return into;
 }
 
+/** Fills `into` with the `candidates` whose light rect meets `itemRect`, in order, and answers it. */
 export function meetingLightsInto(
   into: number[],
   candidates: readonly number[],

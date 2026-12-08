@@ -232,8 +232,14 @@ function drawAtlas(gl: THREE.WebGLRenderer, atlas: CanvasShadowAtlas, inputs: At
 
 /** Writes numbers into an array from its start, keeping its storage between frames. */
 class NumberCursor {
+  private numbers: number[] = [];
   private at = 0;
-  constructor(private readonly numbers: number[]) {}
+
+  start(numbers: number[]): this {
+    this.numbers = numbers;
+    this.at = 0;
+    return this;
+  }
 
   // One number a call, not a rest parameter: that builds an array for each call each frame.
   put(value: number): void {
@@ -262,37 +268,41 @@ class NumberCursor {
   }
 }
 
+/** Rebound by each `fillAtlasKey`, which runs to its end before the next. */
+const keyCursor = new NumberCursor();
+
 /** Fills `key` in place, so a still frame allocates no key. */
 function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasInputs): AtlasKey {
-  const numbers = new NumberCursor(key.numbers);
-  numbers.put(size);
-  numbers.put(clip.w);
-  numbers.put(clip.h);
-  numbers.put(shadowed.length);
+  const cursor = keyCursor.start(key.numbers);
+  cursor.put(size);
+  cursor.put(clip.w);
+  cursor.put(clip.h);
+  cursor.put(shadowed.length);
   for (let index = 0; index < shadowed.length; index++) {
     const { ordinal, light } = shadowed[index]!;
     const { shadow } = light.term;
-    numbers.put(ordinal);
-    numbers.put(light.kind === 'point' ? light.radius : light.term.maxDistance);
-    numbers.put(shadow.itemCullMask);
-    numbers.put(shadow.filterSmooth);
-    numbers.putColour(shadow.color);
-    numbers.putTransform(light.onScreen);
+    cursor.put(ordinal);
+    cursor.put(light.kind === 'point' ? light.radius : light.term.maxDistance);
+    cursor.put(shadow.itemCullMask);
+    cursor.put(shadow.filterSmooth);
+    cursor.putColour(shadow.color);
+    cursor.putTransform(light.onScreen);
     // A point light's rect culls its occluders, and `texture_offset` moves it with no other number.
     if (light.kind === 'point')
       for (let corner = 0; corner < light.rect.length; corner++) {
-        numbers.put(light.rect[corner]!.x);
-        numbers.put(light.rect[corner]!.y);
+        const point = light.rect[corner]!;
+        cursor.put(point.x);
+        cursor.put(point.y);
       }
   }
   for (let index = 0; index < occluders.length; index++) {
     const occluder = occluders[index]!;
-    numbers.put(occluder.cullMode);
-    numbers.put(occluder.lightMask);
-    numbers.putTransform(occluder.onScreen);
+    cursor.put(occluder.cullMode);
+    cursor.put(occluder.lightMask);
+    cursor.putTransform(occluder.onScreen);
     key.geometries[index] = occluder.geometry;
   }
-  numbers.end();
+  cursor.end();
   key.geometries.length = occluders.length;
   return key;
 }

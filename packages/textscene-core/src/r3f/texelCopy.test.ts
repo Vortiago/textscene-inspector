@@ -29,7 +29,7 @@ function passRecorder() {
         fragment: pass.fragmentShader,
         source: pass.uniforms.source!.value,
         placement: pass.uniforms.placement!.value,
-        bounds: pass.uniforms.bounds!.value,
+        bounds: pass.uniforms.bounds?.value,
         texelSize: [...(pass.uniforms.texelSize!.value as number[])],
       });
     },

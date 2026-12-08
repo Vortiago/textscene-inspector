@@ -65,42 +65,60 @@ const TRANSFERS: Record<TexelTransfer, string> = {
   'encode-opaque': 'vec4( sRGBTransferOETF( clamp( texel, 0.0, 1.0 ) ).rgb, 1.0 )',
 };
 
-/** Samples each texel at its centre, as `blit.glsl:150` does; only a crop tests its bounds. */
-const copyFragment = (transfer: TexelTransfer, crops: boolean) => /* glsl */ `
+/** How a pass reads the source texel for its pixel: the whole source, or a crop that tests its bounds. */
+interface CopyKind {
+  readonly label: string;
+  readonly declarations: string;
+  readonly sample: string;
+  readonly uniforms: () => Record<string, THREE.IUniform>;
+}
+
+/** Samples each texel at its centre, as `blit.glsl:150` does. */
+const WHOLE_COPY: CopyKind = {
+  label: '',
+  declarations: '',
+  sample: 'vec4 texel = textureLod( source, at * texelSize, 0.0 );',
+  uniforms: () => ({}),
+};
+
+const CROP_COPY: CopyKind = {
+  label: ':crop',
+  declarations: 'uniform vec4 bounds;',
+  sample: /* glsl */ `bool inside = all( greaterThanEqual( at, bounds.xy ) ) && all( lessThan( at, bounds.zw ) );
+  vec4 texel = inside ? textureLod( source, clamp( at, vec2( 0.5 ), 1.0 / texelSize - 0.5 ) * texelSize, 0.0 ) : vec4( 0.0 );`,
+  uniforms: () => ({ bounds: { value: [0, 0, 0, 0] } }),
+};
+
+const copyFragment = (transfer: TexelTransfer, kind: CopyKind) => /* glsl */ `
 uniform sampler2D source;
 uniform vec3 placement;
 uniform vec2 texelSize;
-${crops ? 'uniform vec4 bounds;' : ''}
+${kind.declarations}
 void main() {
   vec2 at = vec2( gl_FragCoord.x + placement.x, ( gl_FragCoord.y - 0.5 ) * placement.z + placement.y + 0.5 );
-  ${
-    crops
-      ? `bool inside = all( greaterThanEqual( at, bounds.xy ) ) && all( lessThan( at, bounds.zw ) );
-  vec4 texel = inside ? textureLod( source, clamp( at, vec2( 0.5 ), 1.0 / texelSize - 0.5 ) * texelSize, 0.0 ) : vec4( 0.0 );`
-      : 'vec4 texel = textureLod( source, at * texelSize, 0.0 );'
-  }
+  ${kind.sample}
   gl_FragColor = ${TRANSFERS[transfer]};
 }`;
 
 type CopyPasses = Record<TexelTransfer, THREE.ShaderMaterial>;
 
-const copyPassesOf = (crops: boolean): CopyPasses =>
+const copyPassesOf = (kind: CopyKind): CopyPasses =>
   Object.fromEntries(
-    (Object.keys(TRANSFERS) as TexelTransfer[]).map((transfer) => [transfer, copyPass(transfer, crops)])
+    (Object.keys(TRANSFERS) as TexelTransfer[]).map((transfer) => [transfer, copyPass(transfer, kind)])
   ) as CopyPasses;
 
-/** A pass a renderer, transfer and cropping: three's dispose listener on a material holds the renderer. */
+/** A pass a renderer, transfer and kind: three's dispose listener on a material holds the renderer. */
 const copyPassesFor = perObject<THREE.WebGLRenderer, { whole: CopyPasses; cropping: CopyPasses }>(() => ({
-  whole: copyPassesOf(false),
-  cropping: copyPassesOf(true),
+  whole: copyPassesOf(WHOLE_COPY),
+  cropping: copyPassesOf(CROP_COPY),
 }));
 
-function copyPass(transfer: TexelTransfer, crops: boolean): THREE.ShaderMaterial {
-  return fullScreenPass(`TexelCopy:${transfer}${crops ? ':crop' : ''}`, copyFragment(transfer, crops), {
+function copyPass(transfer: TexelTransfer, kind: CopyKind): THREE.ShaderMaterial {
+  return fullScreenPass(`TexelCopy:${transfer}${kind.label}`, copyFragment(transfer, kind), {
     source: { value: null },
     placement: { value: [0, 0, 1] },
     texelSize: { value: [1, 1] },
-    bounds: { value: [0, 0, 0, 0] },
+    ...kind.uniforms(),
   });
 }
 

@@ -300,13 +300,17 @@ function sameOrJoined(
   first: readonly number[],
   second: readonly number[]
 ): readonly number[] {
-  if (handed?.length !== first.length + second.length) return [...first, ...second];
-  // Indexed, not `every`: no closure for each crowded item each frame.
-  for (let index = 0; index < first.length; index++)
-    if (handed[index] !== first[index]) return [...first, ...second];
-  for (let index = 0; index < second.length; index++)
-    if (handed[first.length + index] !== second[index]) return [...first, ...second];
-  return handed;
+  const isSame =
+    handed?.length === first.length + second.length &&
+    holdsAt(handed, 0, first) &&
+    holdsAt(handed, first.length, second);
+  return isSame ? handed : [...first, ...second];
+}
+
+/** `list` holds `part` from `offset` on. Indexed, not `every`: no closure for each item each frame. */
+function holdsAt(list: readonly number[], offset: number, part: readonly number[]): boolean {
+  for (let index = 0; index < part.length; index++) if (list[offset + index] !== part[index]) return false;
+  return true;
 }
 
 function sameLights(a: readonly number[] | null, b: readonly number[] | null): boolean {

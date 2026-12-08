@@ -12,6 +12,7 @@ import {
   affineInverseTransform2DInto,
   multiplyTransform2D,
   multiplyTransform2DInto,
+  copyTransform2DInto,
   mutableTransform2D,
   transform2DDecompose,
   transform2DFromParts,
@@ -126,6 +127,15 @@ describe('transform2DFromParts', () => {
         }
       }
     }
+  });
+});
+
+describe('copyTransform2DInto', () => {
+  it('writes every column into the kept transform and answers it', () => {
+    const out = mutableTransform2D();
+    const t = { a: 1, b: 2, c: 3, d: 4, tx: 5, ty: 6 };
+    expect(copyTransform2DInto(out, t)).toBe(out);
+    expect(out).toEqual(t);
   });
 });
 

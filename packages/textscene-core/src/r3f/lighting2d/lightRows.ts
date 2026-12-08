@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type * as THREE from 'three';
 import {
+  copyTransform2DInto,
   multiplyTransform2DInto,
   mutableTransform2D,
   type MutableTransform2D,
@@ -88,7 +89,7 @@ class LightTermRow implements OwnedLightRow {
   private readonly global = mutableTransform2D();
   private readonly lightShape = mutableTransform2D();
   private readonly textureRect = mutableTransform2D();
-  /** Scratch of `meetsViewport` and `shadowedLight`, read before the next bounds overwrite it. */
+  /** Written by `meetsViewport`: `shadowedLight` reads the bounds it just met the viewport with. */
   private readonly shapeBounds: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
   /** Rewritten by each `shadowedLight`: the shadow pass reads them within the frame. */
   private readonly pointShadow = {
@@ -140,7 +141,7 @@ class LightTermRow implements OwnedLightRow {
     onScreenInto(this.onScreen, view, origin);
     if (term.kind === 'directional') {
       const shadowed = this.directionalShadow;
-      Object.assign(shadowed.onScreen, this.onScreen);
+      copyTransform2DInto(shadowed.onScreen, this.onScreen);
       shadowed.onScreen.tx = 0;
       shadowed.onScreen.ty = 0;
       shadowed.term = term;
@@ -148,17 +149,13 @@ class LightTermRow implements OwnedLightRow {
     }
     if (!this.meetsViewport(term, view)) return null;
     const shadowed = this.pointShadow;
-    Object.assign(shadowed.onScreen, this.onScreen);
-    const { x, y, w, h } = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
-    const [topLeft, topRight, bottomRight, bottomLeft] = shadowed.rect;
-    topLeft.x = x;
-    topLeft.y = y;
-    topRight.x = x + w;
-    topRight.y = y;
-    bottomRight.x = x + w;
-    bottomRight.y = y + h;
-    bottomLeft.x = x;
-    bottomLeft.y = y + h;
+    copyTransform2DInto(shadowed.onScreen, this.onScreen);
+    const { x, y, w, h } = this.shapeBounds;
+    const { rect } = shadowed;
+    setCorner(rect[0], x, y);
+    setCorner(rect[1], x + w, y);
+    setCorner(rect[2], x + w, y + h);
+    setCorner(rect[3], x, y + h);
     const { a: width, d: height } = this.textureRect;
     shadowed.radius = f(Math.sqrt(f(f(width * width) + f(height * height))));
     shadowed.term = term;
@@ -208,6 +205,11 @@ class LightTermRow implements OwnedLightRow {
 
 function valuesOf({ color, energy, blendMode, height, shadow }: LightTerm): Omit<Light2DValues, 'shadow'> {
   return { color, energy, blendMode, height, shadowFilter: shadow.filter };
+}
+
+function setCorner(corner: Corner, x: number, y: number): void {
+  corner.x = x;
+  corner.y = y;
 }
 
 /** `Transform2D::xform(Rect2)` of the unit square, written into `out`: the parallelogram's bounds. */
