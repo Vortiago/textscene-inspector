@@ -30,31 +30,34 @@ export function aroundCanvasDraws(step: AroundDraw): void {
   aroundDraws.add(step);
 }
 
+// `forEach`, not `for...of`: a Set's iterator builds a result object for each step each frame.
+const run = (step: () => void) => step();
+
 /** Runs the shadow samplers, the light pass, the record writes, then draws (`renderer_viewport.cpp:688`). */
 export function runCanvasFrame(steps: CanvasFrameSteps, scene: THREE.Scene, drawItems: () => void): void {
   const hasHeldPose = withWorldFrame(scene, () => runSteps(steps, scene));
-  for (const step of aroundDraws) step.before();
+  aroundDraws.forEach(before);
   try {
     // A held pose restores its bones after the frame's walk, so the render walks again to draw them at rest.
     if (hasHeldPose) drawItems();
     else drawOnFrameWalk(scene, drawItems);
   } finally {
-    for (const step of aroundDraws) step.after();
+    aroundDraws.forEach(after);
   }
 }
 
+const before = (step: AroundDraw) => step.before();
+const after = (step: AroundDraw) => step.after();
+
 /** True when the record writes held a pose of the scene. */
 function runSteps(steps: CanvasFrameSteps, scene: THREE.Scene): boolean {
-  for (const sample of steps.shadowSamplers) sample();
+  steps.shadowSamplers.forEach(run);
   steps.lightPass?.();
   if (steps.recordWriters.size === 0) return false;
   // A record reads the world matrix a pose writes only for the render, such as a posed Bone2D's.
   return withScenePose(scene, () => writeRecords(steps.recordWriters));
 }
 
-const run = (step: () => void) => step();
-
-// `forEach`, not `for...of`: a Set's iterator builds a result object for each writer each frame.
 function writeRecords(writers: Set<() => void>): void {
   writers.forEach(run);
 }

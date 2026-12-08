@@ -156,6 +156,20 @@ describe('capItemLights', () => {
     expect([...windows]).toEqual([[capped, { x: -9, y: -5, w: 18, h: 10 }]]);
   });
 
+  it('keeps the rect of each window while its items stay, so a still frame builds none', () => {
+    const again = step(lights(CAP + 1), [item(-4), item(4)], litQuads(CAP + 1));
+    const [recorded] = again.windows.values();
+    again();
+    expect([...again.windows.values()]).toEqual([recorded]);
+    expect(again.windows.values().next().value).toBe(recorded);
+  });
+
+  it('drops the window of a list no item takes any longer', () => {
+    const again = step(lights(CAP + 1), [item()], litQuads(CAP + 1));
+    again(lights(CAP));
+    expect(again.windows.size).toBe(0);
+  });
+
   it('records no window for an item that reads its placement list', () => {
     const { windows } = step(lights(CAP), [item()], litQuads(CAP));
     expect(windows.size).toBe(0);
@@ -271,6 +285,20 @@ describe('capItemLights, past the lights of one render', () => {
       ...directionalOrdinals(200),
       ...directionalOrdinals(300).slice(200, 256),
     ]);
+  });
+
+  it('counts a light again once its rect comes back into the viewport', () => {
+    const lit = item();
+    const quads = spread(65);
+    const first = [...quads].find(({ ordinal }) => ordinal === 0)!.mesh;
+    first.position.x = -1000;
+    first.updateMatrixWorld();
+    const inView: Rect2 = { x: -50, y: -50, w: 7_000, h: 100 };
+    const again = step(lights(65), [lit], quads, inView, 64);
+    first.position.x = 0;
+    first.updateMatrixWorld();
+    again();
+    expect(lit.take).toHaveBeenCalledExactlyOnceWith(kept(64));
   });
 
   it('does not count a light whose rect misses the viewport', () => {
