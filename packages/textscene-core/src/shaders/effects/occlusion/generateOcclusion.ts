@@ -22,6 +22,7 @@ import {
 import { sumImageName } from '../../template/compute/sumPasses.js';
 import type { StoredImage, TiledDispatch } from '../../template/compute/tiledDispatch.js';
 import { effectDispatch } from '../effectDispatch.js';
+import { drawGodotDepth } from '../godotDepth.js';
 import type { AdaptiveBuffers, OcclusionBuffers } from './occlusionBuffers.js';
 
 /** The frame one occlusion reads, as WebGL drew it, and the camera and settings it reads it with. */
@@ -43,8 +44,7 @@ const DOWNSAMPLE_DEFINES: Record<SsaoDownsampleMode, string> = {
   fullMips: '\n#define GENERATE_MIPS\n#define GENERATE_FULL_MIPS\n',
 };
 
-const downsampleFor = (defines: string) =>
-  effectDispatch('effects/ss_effects_downsample.glsl', defines, ['source_depth']);
+const downsampleFor = (defines: string) => effectDispatch('effects/ss_effects_downsample.glsl', defines);
 
 const DOWNSAMPLES = Object.fromEntries(
   Object.entries(DOWNSAMPLE_DEFINES).map(([mode, defines]) => [
@@ -119,22 +119,19 @@ export function generateOcclusion(
   interleave(gl, buffers, inputs);
 }
 
-/** Godot's depth is one minus three's: `mul / (add - (1 - d))` is `-mul / ((1 - add) - d)`. */
-function threeDepthLinearize(projection: THREE.Matrix4) {
-  const { z_near, z_far, isOrthogonal } = ssaoDepthLinearize(projection.elements);
-  if (isOrthogonal) return { 'params.z_near': z_far, 'params.z_far': z_near, 'params.orthogonal': true };
-  return { 'params.z_near': -z_near, 'params.z_far': 1 - z_far, 'params.orthogonal': false };
-}
-
 function downsampleDepth(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inputs: OcclusionInputs): void {
   const { mode, isHalfSize, baseLevel, gatherLevel } = buffers.downsample;
   if (gatherLevel !== baseLevel)
     throw new Error(`expected a gather from level ${baseLevel}, got ${gatherLevel}`);
   const dispatch = DOWNSAMPLES[mode][isHalfSize ? 'halfSize' : 'fullSize'](gl);
   const { width, height } = buffers.shape;
+  drawGodotDepth(gl, inputs.depth, buffers.frameDepth);
+  const { z_near, z_far, isOrthogonal } = ssaoDepthLinearize(inputs.projection.elements);
   const values = {
-    source_depth: inputs.depth,
-    ...threeDepthLinearize(inputs.projection),
+    source_depth: buffers.frameDepth.texture,
+    'params.z_near': z_near,
+    'params.z_far': z_far,
+    'params.orthogonal': isOrthogonal,
     'params.pixel_size': new THREE.Vector2(1 / width, 1 / height),
     'params.radius_sq': 1,
   };

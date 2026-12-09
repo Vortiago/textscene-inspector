@@ -33,6 +33,7 @@ const MIRROR_SAMPLER = {
 } as const;
 
 const R16_SFLOAT = { type: THREE.HalfFloatType, format: THREE.RedFormat } as const;
+const R32_SFLOAT = { type: THREE.FloatType, format: THREE.RedFormat } as const;
 const R8G8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RGFormat } as const;
 const R8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RedFormat } as const;
 
@@ -50,6 +51,8 @@ export class OcclusionBuffers {
   readonly sliceSize: BufferSize;
   /** The slices the quality gathers, blurs and interleaves (`ss_effects.cpp:1069`). */
   readonly slices: readonly number[];
+  /** The frame's depth as Godot's, one minus three's, which the downsample linearises as Godot does. */
+  readonly frameDepth: THREE.WebGLRenderTarget;
   /** `RB_LINEAR_DEPTH` from the level the downsample writes first: a half-size frame reads no level 0. */
   readonly linearDepth: THREE.WebGLArrayRenderTarget;
   /** `RB_DEINTERLEAVED` and `RB_DEINTERLEAVED_PONG` by slice, as WebGL samples no layer as a 2D texture. */
@@ -66,6 +69,12 @@ export class OcclusionBuffers {
     const { width, height, project } = shape;
     this.shape = { ...shape, project: { ...project } };
     this.downsample = ssaoDepthDownsample(project);
+    this.frameDepth = new THREE.WebGLRenderTarget(width, height, {
+      ...STORED,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+      ...R32_SFLOAT,
+    });
     const { baseLevel, mipLevels } = this.downsample;
     const base = ssaoDepthLevelSize({ width, height }, baseLevel);
     this.linearDepth = withMipLevels(
