@@ -36,3 +36,12 @@ export function opaquePrepassUserData(prepass: OpaquePrepass): Record<string, Op
 export function opaquePrepassOf(material: THREE.Material): OpaquePrepass {
   return recordedOn(material, OPAQUE_PREPASS_KEY, NO_OPAQUE_PREPASS);
 }
+
+/**
+ * None for a refracting surface, as Godot sets its ALPHA to 1.0 (`material.cpp:1833`).
+ * @perFrame
+ */
+export function depthCutOf(material: THREE.Material, threshold: number): number {
+  if ((material as Partial<THREE.MeshPhysicalMaterial>).transmission) return 0;
+  return Math.max(material.alphaTest, threshold);
+}

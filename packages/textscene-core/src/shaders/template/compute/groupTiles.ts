@@ -105,10 +105,11 @@ function phasesOf(body: BlockNode): Statement[][] {
   return phases;
 }
 
-/** The fill passes' mains in draw order, then the main of the passes that store the stage's images. */
+/** The fill passes' mains in draw order, and the main of each phase that stores the stage's images. */
 export interface GroupTileMains {
   readonly fills: readonly { readonly target: TileTarget; readonly main: FunctionNode }[];
-  readonly storing: FunctionNode;
+  /** In phase order. A phase's stores read the tiles the phases before it filled. */
+  readonly storing: readonly { readonly phase: number; readonly main: FunctionNode }[];
   /** The writer-major arrays whose reads find each entry's writer in a table. */
   readonly writerTables: readonly string[];
   /** The writer-major arrays, each a layer per write of its writer. */
@@ -124,15 +125,19 @@ export function groupTileMains(
   const phases = phasesOf(main.body);
   const layout: TileLayout = { arrays, writers: writerTilesByArray(phases, arrays, groupSize), groupSize };
   const fills: { target: TileTarget; main: FunctionNode }[] = [];
+  const storing: { phase: number; main: FunctionNode }[] = [];
   for (const [phase, statements] of phases.entries()) {
     const before = withoutSharedStatements(phases.slice(0, phase).flat(), arrays, statements);
     const names = new FreshNames(main);
     const written = phaseWrites(statements, layout, names);
+    const shared = [...written.locals, ...before, ...written.statements];
+    if (hasStore(statements)) storing.push({ phase, main: { ...main, body: block(shared, main.position) } });
+    const filled = withoutStores({ ...main, body: block(shared, main.position) }).body.statements;
+    // Only the writer reads a write after the last barrier, from its own locals.
+    if (phase === phases.length - 1) continue;
     for (const array of arrays) {
       const entries = written.entries.filter((entry) => entry.array === array);
       if (entries.length === 0) continue;
-      const shared = [...written.locals, ...before, ...written.statements];
-      const filled = withoutStores({ ...main, body: block(shared, main.position) }).body.statements;
       const target = { kind: 'tile', array, phase } as const;
       const tiles = layout.writers.get(array.name);
       if (tiles) {
@@ -159,24 +164,16 @@ export function groupTileMains(
       });
     }
   }
-  const last = phases.at(-1)!;
-  if (writesIn(last, arrays).next().done === false)
-    throw new Error('expected no shared array written after the last barrier');
-  const before = withoutSharedStatements(phases.slice(0, -1).flat(), arrays, last);
-  const reads = last.map((statement) => withTileReads(statement, layout, new Map()));
-  const storing = block([...before, ...reads], main.position);
   const tabled = [...layout.writers].flatMap(([name, tiles]) => (tiles.places ? [] : [name]));
-  return {
-    fills,
-    storing: { ...main, body: storing },
-    writerTables: tabled,
-    writerMajor: new Set(layout.writers.keys()),
-  };
+  return { fills, storing, writerTables: tabled, writerMajor: new Set(layout.writers.keys()) };
 }
 
 /** `main` without its image stores: a fill draws a tile, and each image's own pass draws its stores. */
 const withoutStores = (main: FunctionNode) =>
   rewriteFunction(main, (statement) => (isStore(statement) ? [] : statement));
+
+const hasStore = (statements: readonly Statement[]) =>
+  statements.some((statement) => [...everyStatement(block([statement], statement.position))].some(isStore));
 
 /** The arrays of a stage, those laid out writer-major, and its group size. */
 interface TileLayout {
@@ -354,15 +351,26 @@ function member(owner: Expression, letters: string): Expression {
   return node;
 }
 
-/** Drops each shared array statement, as an earlier pass ran it. Its locals must not reach `later`. */
+/** Drops shared array statements an earlier pass ran, and what only feeds on them; none may reach `later`. */
 function withoutSharedStatements(
   statements: readonly Statement[],
   arrays: readonly SharedArray[],
   later: readonly Statement[]
 ): Statement[] {
   const dropped: Statement[] = [];
+  const lost = new Set<string>();
+  const drop = (statement: Statement): Statement[] => {
+    dropped.push(statement);
+    for (const name of writtenNames(block([statement], statement.position))) lost.add(name);
+    for (const inner of everyStatement(block([statement], statement.position)))
+      if (inner.kind === 'declaration') for (const { name } of inner.declarators) lost.add(name);
+    return [];
+  };
   const keep = (statement: Statement): Statement[] => {
     if (statement.kind === 'block') return [{ ...statement, statements: statement.statements.flatMap(keep) }];
+    // An earlier phase's store draws in that phase's own pass.
+    if (isStore(statement)) return [];
+    if (isFedByLost(statement, lost)) return drop(statement);
     if (statement.kind === 'control flow' && !touchesShared(statement.expressions, arrays))
       return [
         {
@@ -370,15 +378,20 @@ function withoutSharedStatements(
           blocks: statement.blocks.map((inner) => ({ ...inner, statements: inner.statements.flatMap(keep) })),
         },
       ];
-    if (touchesShared(statementExpressions(statement), arrays)) {
-      dropped.push(statement);
-      return [];
-    }
+    if (touchesShared(statementExpressions(statement), arrays)) return drop(statement);
     return [statement];
   };
   const kept = statements.flatMap(keep);
   refuseLostLocals(dropped, arrays, [...kept, ...later]);
   return kept;
+}
+
+/** A statement that reads a dropped local and stores nothing, so it only carries the dropped value on. */
+function isFedByLost(statement: Statement, lost: ReadonlySet<string>): boolean {
+  if (lost.size === 0) return false;
+  const whole = block([statement], statement.position);
+  if ([...everyStatement(whole)].some(isStore)) return false;
+  return [...everyExpressionIn(whole)].some((part) => part.kind === 'variable' && lost.has(part.name));
 }
 
 function touchesShared(expressions: readonly Expression[], arrays: readonly SharedArray[]): boolean {

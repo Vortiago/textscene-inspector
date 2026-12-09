@@ -7,6 +7,7 @@ import {
   frontFacing,
   instanceIndex,
   int,
+  property,
   select,
   uniform,
   varyingProperty,
@@ -44,6 +45,8 @@ import type { Stacked, Vec4 } from '../tslTypes.js';
 import { VIEWPORT_SIZE } from './spatialBindings.js';
 import { setPrepassDraw } from '../pipeline/depthPrepass.js';
 import { setNormalRoughnessDraw } from '../pipeline/normalRoughnessDraws.js';
+import { setSeparateSpecularDraw } from '../pipeline/separateSpecularDraws.js';
+import { spatialSeparateSpecularDraw } from './spatialSeparateSpecular.js';
 import { drawAsLines } from '../pipeline/polygonMode.js';
 import { spatialNormalRoughnessDraw, spatialPrepassDraw } from './spatialPrepass.js';
 import type { StoredDepthRead } from './shadowAtlasDepth.js';
@@ -56,7 +59,7 @@ import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
-import { setBuffersRead } from './backBuffers.js';
+import { setBuffersRead } from './buffersRead.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';
@@ -199,6 +202,15 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
   };
   setPrepassDraw(material, spatialPrepassDraw(material, pipeline, renderer, program));
   setNormalRoughnessDraw(material, spatialNormalRoughnessDraw(material, pipeline, renderer, program));
+  const { separateSpecularDefines } = template;
+  const separateSpecularStages =
+    separateSpecularDefines === null
+      ? null
+      : () => emitColourStages(colourDefinesOf(template, resources, pipeline) + separateSpecularDefines);
+  setSeparateSpecularDraw(
+    material,
+    spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
+  );
   setBuffersRead(material, { hints: pipeline.buffersRead, sampler: storedSamplerOf(parameters) });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
@@ -320,12 +332,17 @@ function stageEmitter(
       ['gl_FrontFacing', pipeline.pointDraw ? (bool(true) as unknown as Node) : godotFrontFacing()],
       ['gl_PointCoord', points?.coord ?? clip.pointCoord()],
     ]);
-    const beside = pipeline.writesDepth ? [fragDepth(fragCoord)] : [];
-    const fragmentOf = (passDefines: string, inputs: ReadonlyMap<string, Node>, name: string) =>
+    const depthWrites = pipeline.writesDepth ? [fragDepth(fragCoord)] : [];
+    const fragmentOf = (
+      passDefines: string,
+      inputs: ReadonlyMap<string, Node>,
+      name: string,
+      writes: readonly WrittenBuiltIn[] = []
+    ) =>
       emitTemplateStage(
         linked('fragment', passDefines),
         new Map([...fragmentInputs, ...inputs]),
-        { name, type: 'vec4', beside },
+        { name, type: 'vec4', beside: [...depthWrites, ...writes] },
         resources
       ).result;
     return {
@@ -333,8 +350,23 @@ function stageEmitter(
       isPositionInvariant: declaresInvariantPosition(vertexStage),
       fragment: (passDefines = defines, inputs = new Map()) => fragmentOf(passDefines, inputs, 'frag_color'),
       normalRoughness: () => fragmentOf(defines, new Map(), 'normal_roughness_output_buffer'),
+      separateSpecular: () =>
+        separateSpecular((writes) => fragmentOf(defines, new Map(), 'specular_buffer', writes)),
     };
   };
+}
+
+/** The specular light, and the strength `diffuse_buffer` holds (`scene_forward_clustered.glsl:2967-2968`). */
+function separateSpecular(emitSpecular: (writes: readonly WrittenBuiltIn[]) => Node): Node {
+  const strength = property('float', 'godot_scattering_strength');
+  const diffuse: WrittenBuiltIn = {
+    name: 'diffuse_buffer',
+    type: 'vec4',
+    initial: vec4(0) as unknown as Node,
+    store: (value) => (strength.assign((value as unknown as Vec4).w) as unknown as Stacked).toStack(),
+  };
+  // The specular's emit stores the strength, so it builds first.
+  return vec4((emitSpecular([diffuse]) as unknown as Vec4).xyz, strength) as unknown as Node;
 }
 
 /** The `gl_PointSize` write: emulated points draw at the size, and every other draw at size 1. */

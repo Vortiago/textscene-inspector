@@ -10,19 +10,32 @@ import { installLitUniform } from '../shaderPatch/litUniform.js';
 import { installGodotIndirectSpecular } from '../godotIndirectSpecular.js';
 import { installNormalRoughnessPrepass } from '../screenSpaceEffects/prepassChunk.js';
 import { SCREEN_SPACE_READ } from '../screenSpaceEffects/screenSpaceState.js';
-import { reflectionSlot, SSR_UNIFORM } from './ssrUniforms.js';
+import { mipLevelSlot, reflectionSlot, SHOWS_RESOLVED_REFLECTION, SSR_UNIFORM } from './ssrUniforms.js';
 
-const { reflection } = SSR_UNIFORM;
+const { reflection, mipLevel } = SSR_UNIFORM;
 
-/** The fade keeps a reflection whole up to `SSR_ROUGHNESS_FADE.start`, and none from its end (`:2204`). */
+/** Godot's read of the reflection at the fragment's pixel (`:2179-2204`), when the render shows one. */
 const SSR_FUNCTIONS = /* glsl */ `
 uniform highp sampler2D ${reflection};
+uniform highp sampler2D ${mipLevel};
 float godotSsrRoughnessFade( float roughness ) {
 	return smoothstep( 0.0, 1.0, 1.0 - clamp( ( roughness - ${SSR_ROUGHNESS_FADE.start} ) / ( ${SSR_ROUGHNESS_FADE.end} - ${SSR_ROUGHNESS_FADE.start} ), 0.0, 1.0 ) );
 }
 
 vec4 godotScreenSpaceReflection( float roughness ) {
-	return texelFetch( ${reflection}, godotResultTexel( ${reflection} ), 0 ) * godotSsrRoughnessFade( roughness );
+	bool resolve_ssr = ${SCREEN_SPACE_READ.showsReflection} > ${SHOWS_RESOLVED_REFLECTION - 0.5};
+	vec2 screen_uv = ( vec2( godotResultTexel( ${reflection} ) ) + 0.5 ) / vec2( textureSize( ${reflection}, 0 ) );
+	float ssr_mip_level = 0.0;
+	if ( resolve_ssr ) {
+		ssr_mip_level = textureLod( ${mipLevel}, screen_uv, 0.0 ).x;
+		ssr_mip_level *= 14.0;
+	}
+	vec4 ssr = textureLod( ${reflection}, screen_uv, ssr_mip_level );
+	if ( resolve_ssr ) {
+		const vec3 rec709_luminance_weights = vec3( 0.2126, 0.7152, 0.0722 );
+		ssr.rgb /= 1.0 - dot( ssr.rgb, rec709_luminance_weights );
+	}
+	return ssr * godotSsrRoughnessFade( roughness );
 }
 `;
 
@@ -53,6 +66,9 @@ export function installGodotScreenSpaceReflection(): boolean {
     append: { lights_physical_pars_fragment: SSR_FUNCTIONS, aomap_fragment: SSR_FOLD },
     requires: [installGodotIndirectSpecular, installNormalRoughnessPrepass],
   });
-  if (isPatched) installLitUniform(reflection, reflectionSlot);
+  if (isPatched) {
+    installLitUniform(reflection, reflectionSlot);
+    installLitUniform(mipLevel, mipLevelSlot);
+  }
   return isPatched;
 }

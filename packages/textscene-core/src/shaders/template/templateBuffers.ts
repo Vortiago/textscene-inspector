@@ -20,6 +20,8 @@ export interface BuffersApart {
   readonly uniformBlocks?: ReadonlyMap<string, number>;
   /** The buffers a frame writes once for every program, which share one texture that `FrameRows` holds. */
   readonly frame?: ReadonlySet<string>;
+  /** The buffers another dispatch adds into, each member read from the one texel of its total. */
+  readonly summed?: ReadonlySet<string>;
 }
 
 /** The stages of one program share them, so a buffer both stages declare is one region of one texture. */
@@ -35,6 +37,10 @@ export class TemplateBuffers {
   private frameStore: RowStore | undefined;
 
   constructor(private readonly apart: BuffersApart = {}) {}
+
+  isSummed(name: string): boolean {
+    return this.apart.summed?.has(name) ?? false;
+  }
 
   /** The value of a `buffer` block's instance, read from its region of the store or its uniform block. */
   block(block: InterfaceBlockNode, structOf: (type: string) => StructNode | undefined): StructValue {

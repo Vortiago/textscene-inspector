@@ -26,6 +26,7 @@ import {
 } from '../emitTemplate.js';
 import type { Stacked, Vec4 } from '../../tslTypes.js';
 import type { RowBlock } from '../rowBlock.js';
+import type { BuffersApart } from '../templateBuffers.js';
 import type { TemplateUniform } from '../templateUniforms.js';
 import { type ComputePass, type ComputeTarget } from './computePasses.js';
 import { COMPUTE_COLOR, COMPUTE_ENTRY, computeColorName } from './passNames.js';
@@ -41,6 +42,7 @@ import {
 } from './texelNames.js';
 import {
   COMPUTE_ATLAS_SIZE,
+  COMPUTE_LAYER,
   COMPUTE_PLACE,
   COMPUTE_VALUE,
   computeOriginName,
@@ -64,12 +66,16 @@ export interface ComputeDraw {
 }
 
 /** The draw of `pass`: a fragment at each texel is its invocation, or a point is an invocation's store. */
-export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map()): ComputeDraw {
+export function emitComputePass(
+  pass: ComputePass,
+  inputs: StageInputs = new Map(),
+  buffersApart: BuffersApart = {}
+): ComputeDraw {
   const target = pass.target;
   if (target.kind === 'scatter' || target.kind === 'element' || (target.kind === 'tile' && !target.fill))
-    return emitScatterPass(pass, pointTargetOf(target), inputs);
-  if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs);
-  const resources = programResources();
+    return emitScatterPass(pass, pointTargetOf(target, buffersApart), inputs);
+  if (pass.target.kind === 'texel') return emitTexelPass(pass, pass.target, inputs, buffersApart);
+  const resources = programResources({ buffersApart });
   const groups = resources.uniforms.plain('gl_NumWorkGroups', 'uvec3') as Node;
   const colors = writerColors(target);
   const stage = emitTemplateStage(
@@ -91,10 +97,9 @@ export function emitComputePass(pass: ComputePass, inputs: StageInputs = new Map
   };
 }
 
-/** A writer fill's colours past its first, each a later store's value, drawn into a target of its own. */
+/** The colours past the first of a writer fill or a pass of several layers, each its own target. */
 function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: Node }[] {
-  if (target.kind !== 'tile' || target.fill !== 'writer') return [];
-  return Array.from({ length: target.layers! - 1 }, (_, index) => {
+  return Array.from({ length: colorCountOf(target) - 1 }, (_, index) => {
     const held = vec4(0).toVar() as unknown as Node;
     const store = (value: Node) => ((held as unknown as Vec4).assign(value) as unknown as Stacked).toStack();
     const written = {
@@ -107,9 +112,19 @@ function writerColors(target: ComputeTarget): { written: WrittenBuiltIn; held: N
   });
 }
 
+function colorCountOf(target: ComputeTarget): number {
+  if (target.kind === 'tile' && target.fill === 'writer') return target.layers!;
+  return target.kind === 'image' ? (target.layers?.length ?? 1) : 1;
+}
+
 /** A triangle over the target, its fragment the invocation of its texel. */
-function emitTexelPass(pass: ComputePass, target: TexelTarget, given: StageInputs): ComputeDraw {
-  const resources = programResources();
+function emitTexelPass(
+  pass: ComputePass,
+  target: TexelTarget,
+  given: StageInputs,
+  buffersApart: BuffersApart
+): ComputeDraw {
+  const resources = programResources({ buffersApart });
   const placing = (name: string, type: string) => resources.uniforms.plain(name, type) as Node;
   const node = (name: string) => inputs.get(name) as Node;
   const inputs = new Map<string, Value>([
@@ -157,7 +172,8 @@ interface PointTarget {
 }
 
 function pointTargetOf(
-  target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget | TileTarget
+  target: Extract<ComputeTarget, { kind: 'scatter' }> | ElementTarget | TileTarget,
+  buffersApart: BuffersApart
 ): PointTarget {
   const vec2 = () => uniform(new THREE.Vector2()) as unknown as UniformNode<unknown>;
   if (target.kind === 'element')
@@ -171,7 +187,7 @@ function pointTargetOf(
     [computeOriginName(index), vec2()] as const,
     [computeSizeName(index), vec2()] as const,
   ]);
-  return { valueType: 'vec4', resources: programResources(), uniforms: new Map(images) };
+  return { valueType: 'vec4', resources: programResources({ buffersApart }), uniforms: new Map(images) };
 }
 
 /** A point for each invocation, at the atlas texel of the store it keeps. */
@@ -185,6 +201,7 @@ function emitScatterPass(
     ...placing,
     ['compute_dispatch', dispatch as UniformNode<unknown>],
     [COMPUTE_ATLAS_SIZE, uniform(new THREE.Vector2(1, 1)) as unknown as UniformNode<unknown>],
+    [COMPUTE_LAYER, uniform(0, 'int') as unknown as UniformNode<unknown>],
   ]);
   const value = resources.varyings.of(valueType, COMPUTE_VALUE, true);
   const inputs = new Map<string, Value>([

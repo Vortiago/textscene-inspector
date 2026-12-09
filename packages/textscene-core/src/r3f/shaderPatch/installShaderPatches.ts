@@ -22,11 +22,14 @@ import { installDirectionalShadowAtlas } from '../directionalShadow/shadowAtlasC
 import { installGodotSplitShadow } from '../directionalShadow/splitShadowChunk.js';
 import { installGodotPositionalShadow } from '../positionalShadow/positionalShadowChunk.js';
 import { installFogComposite } from '../fog/fogComposite.js';
+import { installGodotSeparateSpecular } from '../subsurfaceScattering/separateSpecular.js';
 import { installEmissionExposure } from '../exposure/emissionExposure.js';
 import { installGodotScreenSpaceReflection } from '../screenSpaceReflection/ssrSceneChunk.js';
 import { installGodotScreenSpaceAmbientOcclusion } from '../screenSpaceAmbientOcclusion/ssaoSceneChunk.js';
+import { installGodotScreenSpaceIndirectLighting } from '../screenSpaceIndirectLighting/ssilSceneChunk.js';
 import { installGodotRefraction } from '../refraction/godotRefraction.js';
 import { installUnlitVaryings } from './unlitVaryings.js';
+import { installGodotStoredNormal } from '../storedNormal/storedNormalChunk.js';
 
 /**
  * Every patch a canvas draws with. Each install installs the patches it reads first. The order only
@@ -35,6 +38,7 @@ import { installUnlitVaryings } from './unlitVaryings.js';
 const SHADER_PATCH_INSTALLS: readonly (() => unknown)[] = [
   // The unshaded parallax injection reads its normal at compile.
   installUnlitVaryings,
+  installGodotStoredNormal,
   installGodotIndirectSpecular,
   installGodotLightSpecular,
   installGodotLightBakeMode,
@@ -47,6 +51,7 @@ const SHADER_PATCH_INSTALLS: readonly (() => unknown)[] = [
   installGodotClearcoat,
   installGodotReflectionProbes,
   installGodotScreenSpaceAmbientOcclusion,
+  installGodotScreenSpaceIndirectLighting,
   installGodotScreenSpaceReflection,
   installGodotRefraction,
   installGodotDecals,
@@ -55,6 +60,7 @@ const SHADER_PATCH_INSTALLS: readonly (() => unknown)[] = [
   installGodotPositionalShadow,
   installCanvasSrgbMultiply,
   installFogComposite,
+  installGodotSeparateSpecular,
   installEmissionExposure,
 ];
 

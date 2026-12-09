@@ -223,6 +223,176 @@
       }
     }
   },
+  "ssao": {
+    "drawCalls": 29,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 13,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "ssao-high": {
+    "drawCalls": 44,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 17,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 13,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "ssao-ultra": {
+    "drawCalls": 56,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 17,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 25,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "ssil": {
+    "drawCalls": 47,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 11,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Depth for SSAO and SSIL": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Screen-space indirect lighting": {
+        "drawCalls": 25,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
+  "ssr": {
+    "drawCalls": 54,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 9,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 2
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 2,
+        "runs": 1
+      },
+      "Back buffer copy": {
+        "drawCalls": 8,
+        "runs": 1
+      },
+      "Screen-space reflection": {
+        "drawCalls": 30,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "omni-spot-lights": {
     "drawCalls": 270,
     "sceneRenders": 0,

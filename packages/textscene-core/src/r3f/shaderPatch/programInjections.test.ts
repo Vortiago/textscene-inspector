@@ -25,6 +25,7 @@ import { GODOT_AMBIENT_OCCLUSION } from '../materials/godotAmbientOcclusion';
 import { GODOT_METALLIC_ROUGHNESS_CHANNELS } from '../materials/godotMetallicRoughnessChannels';
 import { mipmapBiasInjection, viewportSamplersUserData } from '../materials/godotMipmapBias';
 import { parallaxInjection, unshadedParallaxInjection } from '../materials/godotParallax';
+import { GODOT_SUBSURFACE_SCATTERING } from '../subsurfaceScattering/scatteringMaterial';
 import { withPointDraw, type ListedPlacement } from '../materials/godotPoint';
 import { withParticleDraw } from '../materials/godotParticlesProgram';
 import { SRGB_VERTEX_COLOR } from '../materials/godotVertexColor';
@@ -170,6 +171,12 @@ const INJECTIONS: readonly InjectionCase[] = [
     { acceptsUnmatchedProgram: true }
   ),
   injected('materials/godotParallax.ts', 'parallax', LIT, () => parallaxInjection(HEIGHTMAP_DEFAULTS)),
+  injected(
+    'subsurfaceScattering/scatteringMaterial.ts',
+    'subsurface scattering',
+    LIT,
+    () => GODOT_SUBSURFACE_SCATTERING
+  ),
   injected('materials/godotParallax.ts', 'unshaded parallax', ['basic'], () =>
     unshadedParallaxInjection(HEIGHTMAP_DEFAULTS)
   ),

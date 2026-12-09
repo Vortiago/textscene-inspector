@@ -9,6 +9,7 @@ import {
   type EnvironmentProperties,
   type EnvironmentSettings,
   type ScreenSpaceAmbientOcclusion,
+  type ScreenSpaceIndirectLighting,
   type ScreenSpaceReflection,
   type VolumetricFog,
 } from './types';
@@ -58,6 +59,7 @@ export function createEnvironmentSettings(
     volumetricFog: properties.volumetric_fog_enabled ? volumetricFogFor(properties) : null,
     ssr: properties.ssr_enabled ? ssrFor(properties) : null,
     ssao: properties.ssao_enabled ? ssaoFor(properties) : null,
+    ssil: properties.ssil_enabled ? ssilFor(properties) : null,
     adjustments: properties.adjustment_enabled ? adjustmentsFor(properties) : null,
     glow: properties.glow_enabled
       ? {
@@ -108,6 +110,15 @@ function ssaoFor(properties: EnvironmentProperties): ScreenSpaceAmbientOcclusion
     sharpness: properties.ssao_sharpness,
     lightAffect: properties.ssao_light_affect,
     aoChannelAffect: properties.ssao_ao_channel_affect,
+  };
+}
+
+function ssilFor(properties: EnvironmentProperties): ScreenSpaceIndirectLighting {
+  return {
+    radius: properties.ssil_radius,
+    intensity: properties.ssil_intensity,
+    sharpness: properties.ssil_sharpness,
+    normalRejection: properties.ssil_normal_rejection,
   };
 }
 

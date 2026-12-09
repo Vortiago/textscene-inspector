@@ -36,7 +36,7 @@ describe('installGodotScreenSpaceAmbientOcclusion', () => {
   it('folds only in a lit program while a render shows its occlusion, so the switch compiles nothing', () => {
     const gate = ao.slice(ao.indexOf('#if defined( STANDARD )'), ao.indexOf(FOLD_MIN));
 
-    expect(gate).toContain('godotScreenSpaceState.w > 0.5');
+    expect(gate).toContain('godotScreenSpaceState[ 0 ].w > 0.5');
   });
 
   it("reads Godot's black default where no occlusion was drawn (render_forward_clustered.cpp:3530)", () => {

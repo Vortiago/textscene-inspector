@@ -6,7 +6,8 @@ import { fogUniformRecord } from './fogUniforms.js';
 import { skyRadianceUniforms } from '../sky/skyRadiance.js';
 import { GODOT_SKY_VIEW_RAY } from '../sky/skyProjection.js';
 
-const VIEW_VARYING = 'vGodotFogView';
+/** The view-space position the fog reads, which a pass can hand to `godotFogAt` too. */
+export const FOG_VIEW_VARYING = 'vGodotFogView';
 
 // three's types leave `ShaderLib.background` optional, though r187 ships it (`ShaderLib.js:218`).
 const backgroundPlane = (): THREE.ShaderLibShader => THREE.ShaderLib.background!;
@@ -16,19 +17,19 @@ const THREE_FOG_DEPTH = 'vFogDepth = - mvPosition.z;';
 /** three's fog fragment, which the tone-curve chunk now opens with in Godot's form. */
 const GODOT_FOG_BLEND = /* glsl */ `
 #ifdef USE_FOG
-	vec4 godotFog = godotFogAt( ${VIEW_VARYING} );
+	vec4 godotFog = godotFogAt( ${FOG_VIEW_VARYING} );
 	gl_FragColor.rgb = gl_FragColor.rgb * godotFog.a + godotFog.rgb;
 #endif
 `;
 
 /** Fog ahead of the tone curve, not after three's colour-space step (scene_forward_clustered.glsl:2988). */
-function installGodotFog(): void {
-  installChunkEdits({
+function installGodotFog(): boolean {
+  return installChunkEdits({
     edits: [
       {
         chunk: 'fog_vertex',
         three: THREE_FOG_DEPTH,
-        godot: `${THREE_FOG_DEPTH}\n\t${VIEW_VARYING} = mvPosition.xyz;`,
+        godot: `${THREE_FOG_DEPTH}\n\t${FOG_VIEW_VARYING} = mvPosition.xyz;`,
       },
       {
         chunk: 'fog_fragment',
@@ -37,13 +38,13 @@ function installGodotFog(): void {
         godot: '',
       },
     ],
-    mark: VIEW_VARYING,
+    mark: FOG_VIEW_VARYING,
     patch: 'fog',
     // A bundler may strip a chunk's last newline, which would join two directives on one line.
     prepend: { tonemapping_fragment: `${GODOT_FOG_BLEND}\n` },
     append: {
-      fog_pars_vertex: `\n#ifdef USE_FOG\n\tvarying vec3 ${VIEW_VARYING};\n#endif\n`,
-      fog_pars_fragment: `\n#ifdef USE_FOG\n\tvarying vec3 ${VIEW_VARYING};\n\t#include <${GODOT_FOG_PARS_CHUNK}>\n#endif\n`,
+      fog_pars_vertex: `\n#ifdef USE_FOG\n\tvarying vec3 ${FOG_VIEW_VARYING};\n#endif\n`,
+      fog_pars_fragment: `\n#ifdef USE_FOG\n\tvarying vec3 ${FOG_VIEW_VARYING};\n\t#include <${GODOT_FOG_PARS_CHUNK}>\n#endif\n`,
     },
   });
 }
@@ -83,13 +84,14 @@ function installPlaneBackgroundFog(): void {
   backgroundPlane().fragmentShader = THREE.ShaderChunk.background_frag;
 }
 
-/** Patches three's fog and flat background programs, with the fog uniforms and sky radiance. Idempotent. */
-export function installFogComposite(): void {
+/** True when the lit programs hold Godot's fog. Idempotent. */
+export function installFogComposite(): boolean {
   Object.assign(THREE.ShaderChunk, { [GODOT_FOG_PARS_CHUNK]: GODOT_FOG_PARS });
-  installGodotFog();
+  const isFogged = installGodotFog();
   installPlaneBackgroundFog();
   for (const [name, uniform] of Object.entries({ ...fogUniformRecord(), ...skyRadianceUniforms() })) {
     installMergedUniform(FOG_UNIFORMS_MERGE, name, uniform.value);
     backgroundPlane().uniforms[name] = { value: uniform.value };
   }
+  return isFogged;
 }

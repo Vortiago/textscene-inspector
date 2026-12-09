@@ -19,9 +19,11 @@ export const INSTANCE_DATA_WORDS = 44;
 /** `INSTANCE_FLAGS_NON_UNIFORM_SCALE` (`scene_forward_clustered_inc.glsl:175`). */
 export const INSTANCE_FLAGS_NON_UNIFORM_SCALE = 1 << 4;
 
-/** `SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO` and `_USE_SSR` (`scene_forward_clustered_inc.glsl:188-191`). */
+/** `SCREEN_SPACE_EFFECTS_FLAGS_*` (`scene_forward_clustered_inc.glsl:188-191`). */
 export const SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO = 1 << 0;
+export const SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL = 1 << 1;
 export const SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR = 1 << 2;
+export const SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR = 1 << 3;
 
 /** Each flag that keeps a surface off the shared depth material (`scene_shader_forward_clustered.h:295`). */
 export const DEPTH_MATERIAL_EXCLUDED_FLAGS = [
@@ -64,3 +66,11 @@ export const SCENE_SHADER_FORWARD_CLUSTERED_WRITE_FLAGS: Readonly<Record<string,
     POSITION: 'uses_position',
     Z_CLIP_SCALE: 'uses_z_clip_scale',
   };
+
+/** The steps that end the opaque pass, in Godot's order (`render_forward_clustered.cpp:2298-2345`). */
+export const LAST_OPAQUE_STEP = {
+  subsurfaceScattering: 0,
+  backBufferCopy: 1,
+  colourDepthRestore: 2,
+} as const;
+export type LastOpaqueStep = (typeof LAST_OPAQUE_STEP)[keyof typeof LAST_OPAQUE_STEP];

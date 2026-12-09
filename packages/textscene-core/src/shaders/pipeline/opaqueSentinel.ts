@@ -5,6 +5,7 @@
  */
 
 import * as THREE from 'three';
+import type { LastOpaqueStep } from '../../godot/rendering/forwardClustered.js';
 import { NO_RAYCAST } from './noRaycast.js';
 
 /**
@@ -23,6 +24,20 @@ export const isOpaqueSentinelOrder = (renderOrder: number): boolean =>
 
 type Reach = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) => void;
 
+/** A sentinel mesh's user data: the step a last sentinel runs at, zero for a first sentinel. */
+interface SentinelData {
+  readonly tscnFrameExcluded: true;
+  readonly step: number;
+}
+
+/**
+ * The order of two sentinels at one end of the list, by their steps.
+ * @perFrame
+ */
+export const sentinelStepOrder = (a: THREE.Object3D, b: THREE.Object3D): number => stepOf(a) - stepOf(b);
+
+const stepOf = (object: THREE.Object3D): number => (object.userData as Partial<SentinelData>).step ?? 0;
+
 /**
  * A Group whose one mesh runs `reach` each time three reaches it in a render. three sorts the opaque
  * list by the nearest Group's `renderOrder` first (`WebGLRenderLists.js` `painterSortStable`), and
@@ -35,7 +50,7 @@ class OpaqueSentinel extends THREE.Group {
     new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false })
   );
 
-  constructor(name: string, renderOrder: number, reach: Reach) {
+  constructor(name: string, renderOrder: number, reach: Reach, step = 0) {
     super();
     this.name = name;
     this.renderOrder = renderOrder;
@@ -46,7 +61,7 @@ class OpaqueSentinel extends THREE.Group {
     mesh.frustumCulled = false;
     mesh.matrixAutoUpdate = false;
     mesh.layers.enableAll();
-    mesh.userData = { tscnFrameExcluded: true };
+    mesh.userData = { tscnFrameExcluded: true, step } satisfies SentinelData;
     mesh.raycast = NO_RAYCAST;
     mesh.onBeforeRender = reach;
     this.add(mesh);
@@ -79,6 +94,6 @@ export function createFirstOpaqueSentinel(name: string, reach: Reach): OpaqueSen
  * @canonical A sentinel three draws last in the opaque list
  * @perFrame
  */
-export function createLastOpaqueSentinel(name: string, reach: Reach): OpaqueSentinel {
-  return new OpaqueSentinel(name, LAST_OPAQUE_RENDER_ORDER, reach);
+export function createLastOpaqueSentinel(name: string, step: LastOpaqueStep, reach: Reach): OpaqueSentinel {
+  return new OpaqueSentinel(name, LAST_OPAQUE_RENDER_ORDER, reach, step);
 }

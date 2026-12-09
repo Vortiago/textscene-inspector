@@ -5,6 +5,10 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
     'the cite is ThorVG, which Godot only links',
+  'r3f/storedNormal/storedNormalChunk.ts:STORED_NORMAL_FUNCTIONS':
+    "shader text that ports Godot's octahedral functions, not an engine value",
+  'r3f/refraction/refractionScreen.ts:SCREEN_UNIFORM':
+    "the name of the previewer's own uniform: the cite names the Godot uniform it stands for",
   'r3f/godotIndirectSpecular.ts:THREE_ENVIRONMENT_DFG':
     "three.js shader text, kept to show where Godot's refraction departs from it",
   'nodes/2d/ui/colorpicker/shapes/hsvWheel.ts:WHEEL_FRAGMENT': 'shader code the renderer runs, not a value',
@@ -75,8 +79,11 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/refraction/godotRefraction.ts:MATERIAL_ROUGHNESS': 'a name the previewer chose, not one Godot spells',
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts:SSAO_FOLD':
     'the component order of a uniform the previewer packs, not one Godot spells',
-  'r3f/screenSpaceReflection/ssrShaders.ts:HIZ_FRAGMENT': 'shader code the renderer runs, not a value',
-  'r3f/screenSpaceReflection/ssrShaders.ts:STORED_ROUGHNESS': 'shader code the renderer runs, not a value',
+  'r3f/storedNormal/storedNormalChunk.ts:STORED_NORMAL_EDITS': 'shader code the renderer runs, not a value',
+  'shaders/effects/reflection/generateReflection.ts:ODD_DEFINES':
+    'the defines of each shader variant, not an engine value',
+  'shaders/effects/screenSpaceDepth/downsampleDepth.ts:DOWNSAMPLE_DEFINES':
+    'the defines of each shader variant, not an engine value',
   'r3f/sky/skyProjection.ts:GODOT_SKY_VIEW_RAY': 'shader code the renderer runs, not a value',
   'r3f/surfaceBillboard.ts:KEPT_SCALE': 'shader code the renderer runs, not a value',
   'r3f/surfaceLight/surfaceLight.ts:FADES_NOTHING': 'a previewer ceiling that cites Godot only for contrast',

@@ -1,0 +1,54 @@
+; The variable: subsurf_scatter_enabled. An orange sphere with subsurface scattering strength 1 beside
+; a sphere without it, lit from the side by a sun, so the screen-space pass softens the lit sphere's
+; terminator and its shadow edge. No other golden enables subsurface scattering.
+; Tests: scatteringMaterial.test.ts and separateSpecular.test.ts.
+[gd_scene format=3]
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 1
+background_color = Color(0.3, 0.3, 0.3, 1)
+ambient_light_source = 2
+ambient_light_color = Color(1, 1, 1, 1)
+ambient_light_energy = 0.2
+
+[sub_resource type="SphereMesh" id="Sphere_1"]
+radius = 0.6
+height = 1.2
+
+[sub_resource type="BoxMesh" id="Floor_1"]
+size = Vector3(4, 0.1, 4)
+
+[sub_resource type="StandardMaterial3D" id="Skin_1"]
+albedo_color = Color(0.9, 0.5, 0.3, 1)
+subsurf_scatter_enabled = true
+subsurf_scatter_strength = 1.0
+
+[sub_resource type="StandardMaterial3D" id="Plain_1"]
+albedo_color = Color(0.9, 0.5, 0.3, 1)
+
+[sub_resource type="StandardMaterial3D" id="White_1"]
+albedo_color = Color(0.9, 0.9, 0.9, 1)
+
+[node name="Scattering" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0, -0.5, 0.8660254, 0, 0.8660254, 0.5, -1, 0, 0, 0, 3, 0)
+shadow_enabled = true
+
+[node name="Floor" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
+mesh = SubResource("Floor_1")
+surface_material_override/0 = SubResource("White_1")
+
+[node name="Scattering" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7, 0.6, 0)
+mesh = SubResource("Sphere_1")
+surface_material_override/0 = SubResource("Skin_1")
+
+[node name="Plain" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7, 0.6, 0)
+mesh = SubResource("Sphere_1")
+surface_material_override/0 = SubResource("Plain_1")

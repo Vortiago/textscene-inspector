@@ -33,6 +33,7 @@ const NEUTRAL_TEXEL: Readonly<Record<TextureSlot, Rgb>> = {
   heightmap_texture: BLACK,
   normal_texture: [128, 128, 255],
   anisotropy_flowmap: [255, 128, 255],
+  subsurf_scatter_texture: WHITE,
 };
 
 /** Written once per slot, on its first request. Every slot of that kind shares it. */

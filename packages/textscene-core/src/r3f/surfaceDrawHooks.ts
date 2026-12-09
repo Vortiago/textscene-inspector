@@ -13,7 +13,7 @@ import { castsShadowOf } from './materials/recordedOnMaterial';
 import { aimBillboards } from './surfaceBillboard';
 import { restoreInstanceLayers, showInstanceLayers } from './instanceLayers/instanceLayers';
 import { alignNodePose } from './materials/nodePose';
-import { opaquePrepassOf } from './materials/opaquePrepass';
+import { depthCutOf, opaquePrepassOf } from './materials/opaquePrepass';
 import { surfaceDepthMaterial, syncSurfaceDepth } from './materials/surfaceDepthMaterial';
 import { addsDepthInjections } from './materials/depthInjections';
 import { SHADOW_PASS_OPAQUE_THRESHOLD } from '../godot/rendering/opaquePrepass';
@@ -121,8 +121,7 @@ function alignPose(object: THREE.Object3D, material: THREE.Material, instance: D
  * @perFrame
  */
 function shadowAlphaCut(material: THREE.Material): number {
-  const prepassCut = opaquePrepassOf(material).cutsDepth ? SHADOW_PASS_OPAQUE_THRESHOLD : 0;
-  return Math.max(material.alphaTest, prepassCut);
+  return depthCutOf(material, opaquePrepassOf(material).cutsDepth ? SHADOW_PASS_OPAQUE_THRESHOLD : 0);
 }
 
 /**

@@ -1,5 +1,6 @@
 import type { SourcePosition } from '../../language/shadingLanguageError.js';
 import type { CallNode, Expression, Statement } from '../../language/shaderTree.js';
+import { swizzled } from '../../language/swizzle.js';
 import { isCall } from '../../language/treeWalk.js';
 import { builtInOverloads, constructorRow, resolvedOverload } from '../glslRows.js';
 import { builtInCall } from '../parseGlslExpression.js';
@@ -68,4 +69,11 @@ export function asTexel(value: Expression): Expression {
   const lanes = { float: 1, vec2: 2, vec3: 3 }[value.type as 'float'];
   const zeros = Array.from({ length: 4 - lanes }, () => scalar('float', 0, value.position));
   return constructed('vec4', [value, ...zeros], value.position);
+}
+
+/** `value`'s lanes `letters`, as `pos.xy`. */
+export function lane(value: Expression, letters: string): Expression {
+  const picked = swizzled(value, letters);
+  if (typeof picked === 'string') throw new Error(picked);
+  return picked;
 }

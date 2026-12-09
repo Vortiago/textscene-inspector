@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import {
   createFirstOpaqueSentinel,
   createLastOpaqueSentinel,
@@ -238,7 +239,9 @@ export function createDepthPrepass({
   const first = createFirstOpaqueSentinel('DepthPrepass', (webgl, scene, camera) =>
     drawPrepassOf(state, webgl, scene, camera)
   );
-  const last = createLastOpaqueSentinel('DepthPrepassEnd', () => restoreColourDepth(state.changed));
+  const last = createLastOpaqueSentinel('DepthPrepassEnd', LAST_OPAQUE_STEP.colourDepthRestore, () =>
+    restoreColourDepth(state.changed)
+  );
   const dispose = (): void => {
     restoreColourDepth(state.changed);
     first.dispose();

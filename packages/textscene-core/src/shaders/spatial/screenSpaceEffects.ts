@@ -3,7 +3,9 @@ import type { TextureNode } from 'three/webgpu';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import {
+  SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR,
   SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO,
+  SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL,
   SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR,
 } from '../../godot/rendering/forwardClustered.js';
 
@@ -14,15 +16,22 @@ export interface ScreenSpaceEffects {
   readonly occlusion: THREE.Texture | null;
   readonly lightAffect: number;
   readonly aoChannelAffect: number;
-  /** Already resolved to full size with the tone map undone, so the colour pass sets no RESOLVE_SSR. */
+  /** `ssil_buffer`, null while the render shows no indirect light. */
+  readonly indirectLight: THREE.Texture | null;
+  /** `ssr_buffer`: the half-size trace resolved to full size, or the full-size chain the pass resolves. */
   readonly reflection: THREE.Texture | null;
+  /** `ssr_mip_level_buffer`, which the pass reads only where it resolves. */
+  readonly reflectionMipLevel: THREE.Texture | null;
+  readonly resolvesReflection: boolean;
 }
 
 export function screenSpaceFlags(effects: ScreenSpaceEffects | undefined): number {
   if (!effects) return 0;
+  const resolve = effects.resolvesReflection ? SCREEN_SPACE_EFFECTS_FLAGS_RESOLVE_SSR : 0;
   return (
     (effects.showsOcclusion ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSAO : 0) |
-    (effects.reflection ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR : 0)
+    (effects.indirectLight ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSIL : 0) |
+    (effects.reflection ? SCREEN_SPACE_EFFECTS_FLAGS_USE_SSR | resolve : 0)
   );
 }
 
@@ -51,6 +60,10 @@ export function bindScreenSpaceBuffers(
 ): void {
   const occlusion = textures.get('ao_buffer');
   if (occlusion) occlusion.value = effects?.occlusion ?? BLACK();
+  const indirectLight = textures.get('ssil_buffer');
+  if (indirectLight) indirectLight.value = effects?.indirectLight ?? BLACK();
   const reflection = textures.get('ssr_buffer');
   if (reflection) reflection.value = effects?.reflection ?? BLACK();
+  const mipLevel = textures.get('ssr_mip_level_buffer');
+  if (mipLevel) mipLevel.value = effects?.reflectionMipLevel ?? BLACK();
 }

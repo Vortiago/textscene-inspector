@@ -3,6 +3,13 @@ const GAME_WINDOW = { width: 320, height: 180 };
 export const IN_GAME_SCENES = [
   // The last current Camera3D, not the editor orbit, and no preview sun or sky.
   { name: 'in-game-camera3d', file: 'in-game/unit-in-game-camera3d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
+  // The one variable: an orthographic Camera3D, whose view runs to each fragment, so the floor's specular varies.
+  {
+    name: 'in-game-orthographic-lighting',
+    file: 'in-game/unit-in-game-orthographic-lighting.tscn',
+    mode: 'in-game',
+    canvas: GAME_WINDOW,
+  },
   // The Camera2D's offset moves the view, and a CanvasLayer bar stays at the top of the window.
   { name: 'in-game-camera2d', file: 'in-game/unit-in-game-camera2d.tscn', mode: 'in-game', canvas: GAME_WINDOW },
   // A CanvasLayer's ColorRect over the 3D world of the root viewport.

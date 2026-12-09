@@ -3,11 +3,12 @@ import { copyTexels } from '../../pipeline/copyTexels.js';
 import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { perObject } from '@textscene/utils/perObject';
 import { drawComputeReading, type PassValues } from './drawCompute.js';
+import type { ComputeTarget, ScatterTarget } from './computePasses.js';
 import type { ComputeDraw } from './emitComputePass.js';
 import { tileSize, type TileTarget } from './groupTiles.js';
 import { layeredTarget } from './layeredTargets.js';
 import { TilePairs } from './tilePairs.js';
-import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from './scatterPasses.js';
+import { COMPUTE_ATLAS_SIZE, COMPUTE_LAYER, computeOriginName, computeSizeName } from './scatterPasses.js';
 import { sharedTextureName } from './sharedArrays.js';
 import { writerPlaces, writerTableName } from './writerTiles.js';
 import { ENTRY_WRITERS } from './entryFills.js';
@@ -19,6 +20,9 @@ export interface StoredImage {
   readonly layer?: number;
   readonly mip?: number;
 }
+
+/** Where a dispatch stores: its one image, or each image by the name its template gives it. */
+export type StoredImages = StoredImage | ReadonlyMap<string, StoredImage>;
 
 /** A shared entry is a 32-bit float in Godot's group memory, so its tile is too. */
 const TILE_OPTIONS = {
@@ -51,27 +55,29 @@ export class TiledDispatch {
   private readonly next = new Map<string, THREE.WebGLRenderTarget>();
   /** What each draw binds, in order: the template's values, the shared inputs and the placing. */
   private readonly sources: PassValues[] = [{}, {}, {}];
+  /** What a scatter draw binds: the template's values, the shared inputs, its atlas and its layer. */
+  private readonly scatterSources: PassValues[] = [{}, {}, {}, { [COMPUTE_LAYER]: 0 }];
   /** The run `runPhases` draws. Written only by `run`. */
   private gl!: THREE.WebGLRenderer;
   private runGroups!: readonly [number, number, number];
-  private runImage!: StoredImage;
+  private runImages!: StoredImages;
 
   constructor(readonly draws: readonly ComputeDraw[]) {}
 
   /**
-   * Runs the dispatch of `groups` with the template's inputs `values`, storing into `image`.
+   * Runs the dispatch of `groups` with the template's inputs `values`, storing into `images`.
    * @perFrame
    */
   run(
     gl: THREE.WebGLRenderer,
     groups: readonly [number, number, number],
     values: PassValues,
-    image: StoredImage
+    images: StoredImages
   ): void {
     this.gl = gl;
     this.runGroups = groups;
     this.sources[0] = values;
-    this.runImage = image;
+    this.runImages = images;
     // The passes of a phase draw into the same tile, so no draw may clear it.
     drawOffscreen(gl, this.runPhases);
   }
@@ -95,7 +101,8 @@ export class TiledDispatch {
         phase = target.phase;
         const tile = next.get(target.array.name) ?? this.nextTile(gl, draw, groups);
         this.drawTile(gl, draw, groups, tile);
-      } else this.drawImage(gl, draw, groups, this.runImage);
+      } else if (target.kind === 'scatter') this.drawScatter(gl, draw, groups);
+      else this.drawImage(gl, draw, groups, imageNamed(this.runImages, imageNameOf(target)));
     }
   };
 
@@ -187,7 +194,39 @@ export class TiledDispatch {
     { target, size, layer = 0, mip = 0 }: StoredImage
   ): void {
     this.sources[2] = this.placing(draw, groups, size[0], size[1]);
-    drawComputeReading(gl, draw, this.sources, target, layer, mip);
+    const stored = draw.target.kind === 'image' ? draw.target : undefined;
+    if (stored?.layers) {
+      const layers = layeredTarget(gl, target, mip, layersFrom(stored.layers, layer));
+      return drawComputeReading(gl, draw, this.sources, layers);
+    }
+    // A pass of one constant layer of an `image2DArray` draws that layer of the image's layers.
+    drawComputeReading(gl, draw, this.sources, target, layer + (stored?.layer ?? 0), mip);
+  }
+
+  /**
+   * A point draw per image the scatter stores into, and per array layer where its stores name one.
+   * @perFrame
+   */
+  private drawScatter(
+    gl: THREE.WebGLRenderer,
+    draw: ComputeDraw,
+    groups: readonly [number, number, number]
+  ): void {
+    const { images, isLayered } = draw.target as ScatterTarget;
+    const sources = this.scatterSources;
+    sources[0] = this.sources[0]!;
+    sources[1] = this.sources[1]!;
+    const layerValue = sources[3] as Record<string, number>;
+    for (let index = 0; index < images.length; index++) {
+      const { target, size, layer = 0, mip = 0 } = imageNamed(this.runImages, images[index]);
+      draw.dispatch!(invocationsOf(draw, groups));
+      sources[2] = scatterAtlasOf(size[0], size[1], index, images.length);
+      const layers = isLayered ? target.depth : 1;
+      for (let drawn = 0; drawn < layers; drawn++) {
+        layerValue[COMPUTE_LAYER] = drawn;
+        drawComputeReading(gl, draw, sources, target, layer + drawn, mip);
+      }
+    }
   }
 
   /**
@@ -322,6 +361,80 @@ function keepWritten(
   array: string
 ): void {
   this.set(array, written.texture);
+}
+
+/** Each image count's atlas, made once: the drawn image fills it and the others hold no texel. */
+const scatterAtlases = new Map<number, ScatterAtlas>();
+
+interface ScatterAtlas {
+  readonly values: PassValues;
+  readonly size: THREE.Vector2;
+  readonly sizes: readonly THREE.Vector2[];
+}
+
+/**
+ * A point draw into image `index` of `count`: it is the whole atlas, and the others hold no texel.
+ * @perFrame
+ */
+function scatterAtlasOf(width: number, height: number, index: number, count: number): PassValues {
+  const atlas = scatterAtlases.get(count) ?? newScatterAtlas(count);
+  atlas.size.set(width, height);
+  for (let image = 0; image < count; image++)
+    atlas.sizes[image]!.copy(image === index ? atlas.size : NO_SIZE);
+  return atlas.values;
+}
+
+const NO_SIZE = new THREE.Vector2(0, 0);
+
+/** @notPerFrame an image count gets its atlas once */
+function newScatterAtlas(count: number): ScatterAtlas {
+  const size = new THREE.Vector2();
+  const sizes = Array.from({ length: count }, () => new THREE.Vector2());
+  const values: Record<string, unknown> = { [COMPUTE_ATLAS_SIZE]: size };
+  sizes.forEach((imageSize, image) => {
+    values[computeOriginName(image)] = new THREE.Vector2(0, 0);
+    values[computeSizeName(image)] = imageSize;
+  });
+  const atlas = { values, size, sizes };
+  scatterAtlases.set(count, atlas);
+  return atlas;
+}
+
+/**
+ * The image a draw stores into: the dispatch's one image, or the one its template names.
+ * @perFrame
+ */
+function imageNamed(images: StoredImages, name: string | undefined): StoredImage {
+  if (!(images instanceof Map)) return images as StoredImage;
+  const image = name === undefined ? undefined : images.get(name);
+  if (!image) throw new Error(`expected a stored image named ${name ?? '(none)'}, found none`);
+  return image;
+}
+
+const imageNameOf = (target: ComputeTarget) => (target.kind === 'image' ? target.name : undefined);
+
+/** Each layer list's lists from a first layer, made once. */
+const shiftsOf = perObject((_layers: readonly number[]) => new Map<number, readonly number[]>());
+
+/**
+ * `layers` moved up by `first`, the image's own first layer.
+ * @perFrame
+ */
+function layersFrom(layers: readonly number[], first: number): readonly number[] {
+  if (first === 0) return layers;
+  const shifts = shiftsOf(layers);
+  return shifts.get(first) ?? newShift(layers, first, shifts);
+}
+
+/** @notPerFrame a layer list gets each shift once */
+function newShift(
+  layers: readonly number[],
+  first: number,
+  shifts: Map<number, readonly number[]>
+): readonly number[] {
+  const shifted = layers.map((layer) => layer + first);
+  shifts.set(first, shifted);
+  return shifted;
 }
 
 const disposeTexture = (texture: THREE.Texture) => texture.dispose();
