@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import {
   node2DLocalTransform,
   node2dGroupProps,
-  node2dGroupSpread,
+  node2dGroupMatrix,
   threeMatrixFromTransform2D,
   transform2DFromThreeMatrix,
   transform2DWithin,
@@ -25,22 +25,16 @@ describe('node2dGroupProps', () => {
     expect(r.scale).toEqual([2, 3, 1]);
   });
 
-  it('omits a matrix when skew is zero/absent (TRS fast path)', () => {
-    expect(
-      node2dGroupProps({ position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 } }).matrix
-    ).toBeUndefined();
-    expect(
-      node2dGroupProps({ position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 }, skew: 0 }).matrix
-    ).toBeUndefined();
+  it('defaults skew to 0', () => {
+    expect(node2dGroupProps({ position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 } }).skew).toBe(0);
   });
 
-  it('bakes a non-zero skew into a Matrix4 (T·R·Skew·S conjugated by F)', () => {
+  it('holds a non-zero skew in the Matrix4 (T·R·Skew·S conjugated by F)', () => {
     const skew = Math.PI / 6;
     const r = node2dGroupProps({ position: { x: 10, y: 20 }, rotation: 0, scale: { x: 1, y: 1 }, skew }, 0.3);
-    expect(r.matrix).toBeDefined();
     // Matrix4.elements is column-major. Linear part (rot=0, scale=1):
     // [[1, sin(skew)], [0, cos(skew)]] in three.js space, and the translation is (10, -20, 0.3).
-    const e = r.matrix!.elements;
+    const e = node2dGroupMatrix(r).elements;
     expect(e[0]).toBeCloseTo(1, 6); // n11 = cos(rot)*sx
     expect(e[1]).toBeCloseTo(0, 6); // n21 = -sin(rot)*sx
     expect(e[4]).toBeCloseTo(Math.sin(skew), 6); // n12 = sin(rot+skew)*sy
@@ -50,7 +44,7 @@ describe('node2dGroupProps', () => {
     expect(e[14]).toBeCloseTo(0.3, 6); // n34 = z
   });
 
-  it('bakes the matrix the explicit F·L·F formula gives, at every rotation, skew and scale', () => {
+  it('gives the matrix the explicit F·L·F formula gives, at every rotation, skew and scale', () => {
     // F·L·F spelled out from `cos`/`sin` directly. `+ 0` folds -0 into +0: the two spellings
     // differ at most in the sign of an exact zero, which no product on the GPU sees.
     const explicit = (rot: number, sx: number, sy: number, skew: number): number[] => [
@@ -66,8 +60,9 @@ describe('node2dGroupProps', () => {
           [2, -3],
           [-0.5, 0.25],
         ] as const) {
-          const e = node2dGroupProps({ position: { x: 4, y: 5 }, rotation, scale: { x: sx, y: sy }, skew })
-            .matrix!.elements;
+          const e = node2dGroupMatrix(
+            node2dGroupProps({ position: { x: 4, y: 5 }, rotation, scale: { x: sx, y: sy }, skew })
+          ).elements;
           // `elements` is column-major, so n12 is e[4] and n21 is e[1].
           const baked = [e[0]!, e[4]!, e[1]!, e[5]!].map((n) => n + 0);
           // The transform is `real_t` float, so each entry agrees to single precision.
@@ -75,20 +70,6 @@ describe('node2dGroupProps', () => {
         }
       }
     }
-  });
-
-  it('node2dGroupSpread → TRS props when no skew, matrix props when skewed', () => {
-    const trs = node2dGroupSpread(
-      node2dGroupProps({ position: { x: 1, y: 2 }, rotation: 0, scale: { x: 1, y: 1 } })
-    );
-    expect(trs).toHaveProperty('position');
-    expect(trs).not.toHaveProperty('matrix');
-
-    const skewed = node2dGroupSpread(
-      node2dGroupProps({ position: { x: 1, y: 2 }, rotation: 0, scale: { x: 1, y: 1 }, skew: 0.5 })
-    );
-    expect(skewed).toHaveProperty('matrix');
-    expect((skewed as { matrixAutoUpdate: boolean }).matrixAutoUpdate).toBe(false);
   });
 
   it('defaults z to 0', () => {
@@ -141,7 +122,7 @@ describe('threeMatrixFromTransform2D', () => {
 
   it('bakes the same matrix node2dGroupProps bakes for a sheared item', () => {
     const local = { position: { x: 4, y: 5 }, rotation: 0.5, scale: { x: 2, y: -3 }, skew: 0.25 };
-    const baked = node2dGroupProps(local, 0.3).matrix!;
+    const baked = node2dGroupMatrix(node2dGroupProps(local, 0.3));
     expect(threeMatrixFromTransform2D(node2DLocalTransform(local), 0.3).elements).toEqual(baked.elements);
   });
 });

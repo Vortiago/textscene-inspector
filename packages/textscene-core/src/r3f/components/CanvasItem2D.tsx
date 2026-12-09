@@ -10,7 +10,8 @@ import { CanvasItemClipChildrenMode } from '../../godot/scene/canvasItem';
 import { ysortsChildren } from '../canvasPaintOrder';
 import type { TscnNode } from '../../parser/types';
 import type { Node2DProperties } from '../../nodes/base/node2d/types';
-import { node2dGroupMatrix, node2dGroupProps, node2dGroupSpread } from '../node2dTransform';
+import { node2dGroupMatrix, node2dGroupProps } from '../node2dTransform';
+import { Node2DGroup } from '../node2dGroup';
 import { CanvasSpaceProvider, useCanvasSpace } from '../canvasRootScope';
 import { OwnCanvasModulateProvider, type CanvasItemTint } from '../canvasItemModulate';
 import { useTextureSamplerOver } from '../canvasItemTextureSampler';
@@ -98,7 +99,6 @@ export function CanvasItem2D({
 }: CanvasItem2DProps) {
   const local = useMemo(() => node2dGroupProps(props), [props]);
   const childItemsTag = useMemo(childCanvasItemsTag, []);
-  const transform = useMemo(() => node2dGroupSpread(local), [local]);
   // What a canvas root nested below this item cancels: the transform every
   // `<CanvasItem2D>` group between it and the canvas contributes.
   const ambient = useCanvasSpace();
@@ -149,9 +149,9 @@ export function CanvasItem2D({
   // stays in the z=0 plane. three compares the nearest group's order first, so the item's meshes
   // keep their own `renderOrder` for private layering, such as an atlas batch's source index.
   return (
-    <group
+    <Node2DGroup
       name={node.name}
-      {...transform}
+      {...local}
       visible={animatedVisible ?? props.visible !== false}
       renderOrder={key}
     >
@@ -229,6 +229,6 @@ export function CanvasItem2D({
           <CanvasSpaceProvider value={canvasSpace}>{children}</CanvasSpaceProvider>
         </PushedModulatesProvider>
       </CanvasParentProvider>
-    </group>
+    </Node2DGroup>
   );
 }

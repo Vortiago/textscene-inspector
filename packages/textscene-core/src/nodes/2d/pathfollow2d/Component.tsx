@@ -6,13 +6,13 @@
  */
 
 import { useMemo } from 'react';
-import * as THREE from 'three';
 import type { NodeComponentProps } from '../../../r3f/NodeComponentRegistry';
 import { Node2D } from '../../base/node2d/Component';
 import { GizmoLine } from '../../../r3f/components/GizmoLine';
 import { useGizmoDrawn } from '../../../r3f/hooks/useGizmoState';
 import { useParentPath2DCurve } from '../../../r3f/contexts/Path2DCurveContext';
-import { node2dGroupProps, node2dGroupSpread } from '../../../r3f/node2dTransform';
+import { node2dGroupProps, type Node2DGroupProps } from '../../../r3f/node2dTransform';
+import { Node2DGroup } from '../../../r3f/node2dGroup';
 import { node2dZStep, useCanvasKeyOfNode } from '../../../r3f/canvasItemState';
 import { CanvasParentProvider, useDrawnCanvasItem } from '../../../r3f/canvasItemPass/inheritedCanvasState';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
@@ -55,10 +55,15 @@ export function PathFollow2D({ node, children }: NodeComponentProps) {
     // This group replaces `<Node2D>`'s, so it carries the canvas draw-order key
     // `<CanvasItem2D>` would have set. three reads a drawn object's place from its
     // nearest enclosing group, and a bare one sinks the dot behind the canvas.
-    <group name={node.name} {...followTransform} visible={props.visible !== false} renderOrder={renderOrder}>
+    <Node2DGroup
+      name={node.name}
+      {...followTransform}
+      visible={props.visible !== false}
+      renderOrder={renderOrder}
+    >
       {dot}
       <CanvasParentProvider value={handedDown}>{children}</CanvasParentProvider>
-    </group>
+    </Node2DGroup>
   );
 }
 
@@ -70,14 +75,7 @@ export function PathFollow2D({ node, children }: NodeComponentProps) {
 function computeFollowTransform(
   sampler: Curve2DSampler | null,
   props: PathFollow2DProperties
-):
-  | {
-      position: [number, number, number];
-      rotation: [number, number, number];
-      scale: [number, number, number];
-    }
-  | { matrix: THREE.Matrix4; matrixAutoUpdate: false }
-  | null {
+): Node2DGroupProps | null {
   if (!sampler || sampler.length <= 0) return null;
 
   // `progress` alone, unwrapped, whatever `loop` says. Properties apply before
@@ -90,14 +88,11 @@ function computeFollowTransform(
   const x = sample.x + cos * props.h_offset - sin * props.v_offset;
   const y = sample.y + sin * props.h_offset + cos * props.v_offset;
 
-  return node2dGroupSpread(
-    node2dGroupProps({
-      position: { x, y },
-      rotation: props.rotates ? sample.angle : 0,
-      scale: props.scale,
-      skew: 0,
-    })
-  );
+  return node2dGroupProps({
+    position: { x, y },
+    rotation: props.rotates ? sample.angle : 0,
+    scale: props.scale,
+  });
 }
 
 function FollowDot() {

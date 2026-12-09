@@ -60,17 +60,34 @@ export function transform2DFromParts(
   skew: number,
   position: { readonly x: number; readonly y: number }
 ): Transform2DColumns {
+  return transform2DFromPartsInto(mutableTransform2D(), rotation, scale, skew, position);
+}
+
+/**
+ * {@link transform2DFromParts} written into `out`, for a loop that allocates nothing.
+ *
+ * @canonical A Transform2D from its rotation, scale, skew and origin in float32, written in place
+ * @perFrame
+ */
+export function transform2DFromPartsInto(
+  out: MutableTransform2D,
+  rotation: number,
+  scale: { readonly x: number; readonly y: number },
+  skew: number,
+  position: { readonly x: number; readonly y: number }
+): MutableTransform2D {
   const skewed = f(f(rotation) + f(skew));
   const sx = f(scale.x);
   const sy = f(scale.y);
-  return {
-    a: f(cosf(rotation) * sx),
-    b: f(sinf(rotation) * sx),
-    c: f(-sinf(skewed) * sy),
-    d: f(cosf(skewed) * sy),
-    tx: f(position.x),
-    ty: f(position.y),
-  };
+  return assignTransform2D(
+    out,
+    f(cosf(rotation) * sx),
+    f(sinf(rotation) * sx),
+    f(-sinf(skewed) * sy),
+    f(cosf(skewed) * sy),
+    f(position.x),
+    f(position.y)
+  );
 }
 
 /**

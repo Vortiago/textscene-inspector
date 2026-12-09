@@ -1,5 +1,5 @@
 /**
- * Maps a Godot `Node2D` transform into three.js: `<group>` props for a local one, and a
+ * Maps a Godot `Node2D` transform into three.js: `<Node2DGroup>` props for a local one, and a
  * `Matrix4` both ways for any `Transform2D`. Godot 2D is `+Y` down with clockwise
  * rotation, and three.js is `+Y` up, so each transform is conjugated by
  * `F = diag(1, -1, 1)`: Y translation and rotation negate, scale stays. One pixel is
@@ -13,6 +13,7 @@ import type { Vec3Tuple } from './nodeTransform';
 import {
   mutableTransform2D,
   transform2DFromParts,
+  transform2DFromPartsInto,
   type MutableTransform2D,
   type Transform2DColumns,
 } from '../godot/math/transform2d.js';
@@ -20,29 +21,22 @@ import {
 // F is its own inverse, so `F·M1·F · F·M2·F = F·(M1·M2)·F` composes through any
 // nesting with no global flip group: Godot `(100, 50)` sits at three.js `(100, -50)`.
 // Draw order is `renderOrder`, not depth (`canvasPaintOrder.ts`).
+/** The props of a `<Node2DGroup>`, which composes them as Godot does. */
 export interface Node2DGroupProps {
   position: Vec3Tuple;
   rotation: Vec3Tuple;
   scale: Vec3Tuple;
-  /**
-   * Set only for a non-zero `skew`, which Euler rotation and scale cannot express,
-   * so the whole local transform is baked into a Matrix4. Consumers apply it
-   * through `node2dGroupSpread`.
-   */
-  matrix?: THREE.Matrix4;
+  skew: number;
 }
 
 export function node2dGroupProps(t: Node2DLocalTransform, z = 0): Node2DGroupProps {
   // `0 - v` (not `-v`) so a zero input stays +0, never -0.
-  const position: Vec3Tuple = [t.position.x, 0 - t.position.y, z];
-  const rotation: Vec3Tuple = [0, 0, 0 - t.rotation];
-  const scale: Vec3Tuple = [t.scale.x, t.scale.y, 1];
-
-  const skew = t.skew ?? 0;
-  if (skew === 0) return { position, rotation, scale };
-
-  const matrix = threeMatrixFromTransform2D(transform2DFromParts(t.rotation, t.scale, skew, t.position), z);
-  return { position, rotation, scale, matrix };
+  return {
+    position: [t.position.x, 0 - t.position.y, z],
+    rotation: [0, 0, 0 - t.rotation],
+    scale: [t.scale.x, t.scale.y, 1],
+    skew: t.skew ?? 0,
+  };
 }
 
 /**
@@ -88,7 +82,19 @@ export function node2DLocalTransform(parts: Partial<Node2DLocalTransform>): Tran
  * `columns[2] = (tx, ty)` become `[a, -c, tx; -b, d, -ty]`. Baked whole, so a shear survives.
  */
 export function threeMatrixFromTransform2D(t: Transform2DColumns, z = 0): THREE.Matrix4 {
-  return new THREE.Matrix4().set(
+  return threeMatrixFromTransform2DInto(new THREE.Matrix4(), t, z);
+}
+
+/**
+ * {@link threeMatrixFromTransform2D} written into `out`.
+ * @perFrame
+ */
+export function threeMatrixFromTransform2DInto(
+  out: THREE.Matrix4,
+  t: Transform2DColumns,
+  z: number
+): THREE.Matrix4 {
+  return out.set(
     t.a,
     -t.c,
     0,
@@ -167,32 +173,31 @@ export function transform2DWithin(
   return transform2DFromThreeMatrix(scratchMatrix);
 }
 
-/**
- * The same local transform as a `Matrix4`, for a consumer composing this item's
- * space with another. Re-deriving it from the discrete props gives a different
- * answer for a sheared item.
- */
-export function node2dGroupMatrix(g: Node2DGroupProps): THREE.Matrix4 {
-  if (g.matrix) return g.matrix.clone();
-  return new THREE.Matrix4().compose(
-    new THREE.Vector3(...g.position),
-    new THREE.Quaternion().setFromEuler(new THREE.Euler(...g.rotation)),
-    new THREE.Vector3(...g.scale)
-  );
-}
+/** Written by {@link node2dPartsMatrixInto}, and read back before it returns. */
+const scratchTransform = mutableTransform2D();
 
 /**
- * Spreadable `<group>` transform props: discrete position/rotation/scale for the
- * common (skew-free) case, or a baked `matrix` with `matrixAutoUpdate=false`
- * when a shear is present (the matrix would otherwise be overwritten from the
- * group's identity position/quaternion/scale each frame).
+ * The matrix of a Node2D's parts as a `<Node2DGroup>` holds them, conjugated by F: Godot's float
+ * `Transform2D` (`transform_2d.h:249`), not three's double compose.
+ * @perFrame
  */
-export function node2dGroupSpread(
-  g: Node2DGroupProps
-):
-  | { position: Vec3Tuple; rotation: Vec3Tuple; scale: Vec3Tuple }
-  | { matrix: THREE.Matrix4; matrixAutoUpdate: false } {
-  return g.matrix
-    ? { matrix: g.matrix, matrixAutoUpdate: false }
-    : { position: g.position, rotation: g.rotation, scale: g.scale };
+export function node2dPartsMatrixInto(
+  out: THREE.Matrix4,
+  position: THREE.Vector3Like,
+  rotationZ: number,
+  scale: THREE.Vector2Like,
+  skew: number
+): THREE.Matrix4 {
+  const godot = transform2DFromPartsInto(scratchTransform, 0 - rotationZ, scale, skew, {
+    x: position.x,
+    y: 0 - position.y,
+  });
+  return threeMatrixFromTransform2DInto(out, godot, position.z);
+}
+
+/** The local transform a `<Node2DGroup>` of `g` holds, for a consumer composing its space with another. */
+export function node2dGroupMatrix(g: Node2DGroupProps): THREE.Matrix4 {
+  const [x, y, z] = g.position;
+  const [sx, sy] = g.scale;
+  return node2dPartsMatrixInto(new THREE.Matrix4(), { x, y, z }, g.rotation[2], { x: sx, y: sy }, g.skew);
 }

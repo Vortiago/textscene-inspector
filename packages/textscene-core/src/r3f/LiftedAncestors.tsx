@@ -8,7 +8,8 @@ import { useMemo, type ReactNode } from 'react';
 import type { TscnNode } from '../parser/types.js';
 import { CanvasParentProvider, useHandedDownAlong } from './canvasItemPass/inheritedCanvasState.js';
 import { useSceneResources } from './SceneResourcesContext.js';
-import { node2dGroupPropsOf, node2dGroupSpread, threeMatrixFromTransform2D } from './node2dTransform.js';
+import { node2dGroupPropsOf, threeMatrixFromTransform2D } from './node2dTransform.js';
+import { Node2DGroup } from './node2dGroup.js';
 import type { Node2DLocalTransform } from '../nodes/base/node2d/types.js';
 import { canvasItemFieldsOf } from './canvasItemPass/canvasItemFields.js';
 import {
@@ -141,9 +142,9 @@ function LiftedGroup({
   return (
     // paint-order-safe: a lifted ancestor's restored transform, which wraps the
     // item's own group rather than sitting inside it.
-    <group {...node2dGroupSpread(group)} visible={visible}>
+    <Node2DGroup {...group} visible={visible}>
       {children}
-    </group>
+    </Node2DGroup>
   );
 }
 
