@@ -37,13 +37,22 @@ interface SpatialShaderSlotProps {
   attach?: string;
   /** A fade's swap of the surface at `attach`, which places the material in its stead. */
   swap?: MaterialAttach;
+  /** The variant a faded instance draws in the alpha pass. */
+  isFaded?: boolean;
   /** What the surface draws while the translator loads, and for a shader it refuses. */
   fallback: ReactNode;
   /** What the surface draws for a sampled texture that never draws: the missing-texture placeholder. */
   placeholder?: ReactNode;
 }
 
-export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder }: SpatialShaderSlotProps) {
+export function SpatialShaderSlot({
+  source,
+  attach,
+  swap,
+  isFaded = false,
+  fallback,
+  placeholder,
+}: SpatialShaderSlotProps) {
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const scene = useThree((state) => state.scene);
@@ -80,8 +89,9 @@ export function SpatialShaderSlot({ source, attach, swap, fallback, placeholder 
         globals: translator.globals,
         quality,
         projectorFilter,
+        isFaded,
       }),
-    [translator, gl, shader, roughnessLimiter, sceneShading, quality, projectorFilter]
+    [translator, gl, shader, roughnessLimiter, sceneShading, quality, projectorFilter, isFaded]
   );
   const drawn = surface && 'spatial' in surface ? surface : null;
   const spatial = drawn?.spatial ?? null;

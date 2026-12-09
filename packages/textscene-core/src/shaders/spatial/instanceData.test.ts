@@ -44,6 +44,10 @@ describe('instanceWords', () => {
     expect([...floatsOf(words).slice(40, 44)]).toEqual([0.5, 0, 0.5, 1]);
   });
 
+  it("writes a faded instance's alpha as its truncated byte", () => {
+    expect(instanceWords({ world: moved(), layers: 1, fade: 0.5 })[24]! >>> 24).toBe(127);
+  });
+
   it("writes the location of the instance's uniforms in the global buffer", () => {
     expect(instanceWords({ world: moved(), layers: 1, instanceUniforms: 32 })[25]).toBe(32);
   });

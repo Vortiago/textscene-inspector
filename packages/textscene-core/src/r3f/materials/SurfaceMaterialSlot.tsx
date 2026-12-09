@@ -5,7 +5,7 @@
  * for any surface count.
  */
 
-import { useEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo } from 'react';
 import { MISSING_TEXTURE_MATERIAL } from '../../resources/materials/standardmaterial3d/materialBag';
 import { drawnBag, materialBagElement, StandardMaterialSlot } from './StandardMaterialSlot';
 import { pointDrawOf, type ListedSurface } from './godotPoint';
@@ -13,8 +13,7 @@ import { particleDrawOf, type ParticleProgram } from './godotParticles';
 import type { ScopedReference } from '../../resources/reading';
 import { useShadedSurfaceMaterial } from './useSurfaceMaterial';
 import { SpatialShaderSlot } from '../spatialShader/SpatialShaderSlot';
-import type { SurfaceShaderSource } from '../spatialShader/surfaceShader';
-import { hasClassicMaterial } from '../../shaders/fault/shaderRefusal';
+import { FadedMaterials } from './FadedMaterials';
 import { warnUndrawnShader, type UndrawnShaderSurface } from './useMaterial';
 import type { MaterialAttach } from './swappedMaterials';
 
@@ -69,36 +68,27 @@ export function SurfaceMaterialSlot({
   useEffect(() => {
     if (shader && undrawnOn) warnUndrawnShader(shader, undrawnOn);
   }, [shader, undrawnOn]);
-  // Points and lines keep the classic point size and line placement unless a user's shader draws them.
-  const drawsShader = shaded !== null && !undrawnOn && !(listed && !shader);
+  const drawsShader = shaded !== null && !undrawnOn;
   const placeholderAt = (mount: string | MaterialAttach | undefined) =>
     materialBagElement(drawnBag(MISSING_TEXTURE_MATERIAL, draws), mount, null);
   const placeholder = placeholderAt(attach);
   const standard = bags ? <StandardMaterialSlot bags={bags} attach={attach} draws={draws} /> : placeholder;
   // No bags while a map loads or once one never draws, so the placeholder stands before any shader.
   if (!drawsShader || !bags) return standard;
-  if (!drawsClassicVariants(shaded)) {
-    return (
-      <SpatialShaderSlot source={shaded} attach={attach} fallback={standard} placeholder={placeholder} />
-    );
-  }
-  // A generated shader keeps the classic alpha pass, and takes the placeholder for maps it alone loads.
-  const unfaded = (classic: ReactNode, mount: string | MaterialAttach | undefined) => (
-    <SpatialShaderSlot
-      source={shaded}
-      attach={attach}
-      swap={typeof mount === 'function' ? mount : undefined}
-      fallback={classic}
-      placeholder={placeholderAt(mount)}
-    />
+  return (
+    <FadedMaterials attach={attach}>
+      {(pass, mount) => (
+        <SpatialShaderSlot
+          source={shaded}
+          attach={attach}
+          swap={typeof mount === 'function' ? mount : undefined}
+          isFaded={pass === 'alphaPass'}
+          fallback={materialBagElement(drawnBag(bags[pass], draws), mount, null)}
+          placeholder={placeholderAt(mount)}
+        />
+      )}
+    </FadedMaterials>
   );
-  return <StandardMaterialSlot bags={bags} attach={attach} draws={draws} unfaded={unfaded} />;
-}
-
-/** True for a StandardMaterial3D or Godot's default, which the classic path draws too. */
-function drawsClassicVariants(shaded: SurfaceShaderSource): boolean {
-  if ('shader' in shaded) return false;
-  return !('baseMaterial' in shaded) || hasClassicMaterial(shaded.baseMaterial.materialClass);
 }
 
 /** The surface a spatial shader falls back on, or null for a mesh's own surface, which draws it. */

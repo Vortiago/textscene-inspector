@@ -1,3 +1,4 @@
+import { instanceFadeOf } from '../materials/instanceFade';
 import * as THREE from 'three';
 import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { sceneReflectionProbes } from '../reflectionProbe/useSceneProbes.js';
@@ -113,6 +114,7 @@ export function spatialSurfaceOf(
     ...options,
     file: shader.file,
     instanceLayers: visualLayersOf,
+    instanceFade: instanceFadeOf,
     instanceGi: ({ scene, material }) => drawnGiOf(scene, material)?.gi ?? NO_GI,
     storedDepthRead: decideStoredDepthRead(gl),
   });

@@ -1,11 +1,12 @@
 import type * as THREE from 'three';
+import { byteOf } from '../../godot/project/image.js';
 import { NO_GI, type InstanceGi } from './lightmaps.js';
 import {
   INSTANCE_DATA_WORDS,
   INSTANCE_FLAGS_NON_UNIFORM_SCALE,
 } from '../../godot/rendering/forwardClustered.js';
 
-/** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an object that does not fade. */
+/** `INSTANCE_FLAGS_FADE_SHIFT`: the fade alpha's byte, 255 for an instance that does not fade. */
 const FADE_SHIFT = 24;
 
 /** What one draw's instance words hold. */
@@ -15,10 +16,12 @@ export interface DrawnInstance {
   /** The location of the instance's uniforms in the global buffer, -1 for none. */
   readonly instanceUniforms?: number;
   readonly gi?: InstanceGi;
+  /** The instance's fade, `fade_alpha` (`render_forward_clustered.cpp:979`), 1 for none. */
+  readonly fade?: number;
 }
 
 /**
- * An uncompressed, unfaded surface (`render_forward_clustered.cpp:820-850`).
+ * An uncompressed surface (`render_forward_clustered.cpp:820-850`).
  * @perFrame
  */
 export function instanceWords({
@@ -26,6 +29,7 @@ export function instanceWords({
   layers,
   instanceUniforms = -1,
   gi = NO_GI,
+  fade = 1,
 }: DrawnInstance): Uint32Array {
   const words = new Uint32Array(INSTANCE_DATA_WORDS);
   const floats = new Float32Array(words.buffer);
@@ -33,7 +37,7 @@ export function instanceWords({
   floats.set(transform, 0);
   // The surface's AABB of an uncompressed surface: position 0, size 1, and a uv scale of 0.
   floats.set([1, 1, 1, 0], 16);
-  words[24] = (instanceFlags(world) | gi.flags) >>> 0;
+  words[24] = (instanceFlags(world, fade) | gi.flags) >>> 0;
   words[25] = instanceUniforms >>> 0;
   words[26] = gi.offset;
   words[27] = layers;
@@ -57,8 +61,9 @@ export function transposed3x4(matrix: THREE.Matrix4): number[] {
  * The fade byte, and the non-uniform scale bit.
  * @perFrame
  */
-function instanceFlags(world: THREE.Matrix4): number {
-  return ((255 << FADE_SHIFT) | (isNonUniformScale(world) ? INSTANCE_FLAGS_NON_UNIFORM_SCALE : 0)) >>> 0;
+function instanceFlags(world: THREE.Matrix4, fade: number): number {
+  const scale = isNonUniformScale(world) ? INSTANCE_FLAGS_NON_UNIFORM_SCALE : 0;
+  return ((byteOf(Math.fround(fade)) << FADE_SHIFT) | scale) >>> 0;
 }
 
 /** @perFrame */

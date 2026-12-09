@@ -115,6 +115,10 @@ export interface SpatialOptions extends ShaderOptions {
   readonly sampling?: ProjectSampling;
   /** The render layers a light's cull mask tests, the first layer when left out. */
   readonly instanceLayers?: (object: THREE.Object3D) => number;
+  /** The fade of `object`'s geometry instance, 1 when left out. */
+  readonly instanceFade?: (object: THREE.Object3D) => number;
+  /** The variant a faded instance draws in the alpha pass, whatever the shader's own pass. */
+  readonly isFaded?: boolean;
   /** What a draw's instance words hold of its lightmap or its capture, none when left out. */
   readonly instanceGi?: (draw: SpatialDraw) => InstanceGi;
   /** How a raw read of the directional atlas takes the stored depth, four texels when left out. */
@@ -195,7 +199,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
       template
     )
   );
-  applySpatialPipeline(material, pipeline);
+  applySpatialPipeline(material, pipeline, options.isFaded === true);
   if (drawsLines(pipeline, renderer)) drawAsLines(material);
   const unfolded = template.unfoldedPasses;
   const addedPassMaterial = unfolded?.isUnfolded(pipeline)
@@ -294,13 +298,14 @@ function codeKeyOf(
     sampling,
     storedDepthRead,
     sceneShading = GODOT_SCENE_SHADING,
+    isFaded,
   }: SpatialOptions,
   templateTextures: ReadonlyMap<string, TextureNode>,
   parameters: ReadonlyMap<string, TranspiledUniform>
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading, isFaded]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())

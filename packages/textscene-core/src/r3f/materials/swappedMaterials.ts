@@ -9,6 +9,7 @@ import type * as THREE from 'three';
 import { createContext, useContext, useLayoutEffect, useMemo } from 'react';
 import { fadeAlpha, forcesAlphaPass } from '../../godot/rendering/fadeAlpha';
 import type { FadePass, FadeVariants } from './fadeVariants';
+import { setInstanceFade } from './instanceFade';
 
 /** A surface whose draw state a geometry instance's fade sets. */
 export interface FadedSurface {
@@ -109,6 +110,7 @@ class SwappedMaterials implements FadedSurface {
     const { host, variants, unfadedOpacity } = this;
     const { unfaded, alphaPass } = variants;
     if (!host || !unfaded || !unfadedOpacity) return;
+    setInstanceFade(host, this.fade);
     const alpha = fadeAlpha(this.fade);
     const drawn = forcesAlphaPass(this.fade) && alphaPass ? alphaPass : unfaded;
     if (drawn === alphaPass) alphaPass.opacity = unfadedOpacity.ownerValue * alpha;
