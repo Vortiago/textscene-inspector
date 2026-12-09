@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, normalize } from 'node:path';
 import { SourceCode } from 'eslint';
 import { parseForESLint } from '@typescript-eslint/parser';
@@ -15,6 +17,12 @@ import {
 
 const HOOK_SITE_TYPES = new Set(FRAME_HOOK_SITES.split(', '));
 const SOURCE_SUFFIXES = ['.ts', '.tsx', '/index.ts', '/index.tsx'];
+
+/** A summary holds what the rules decide, so a change to either file makes every summary stale. */
+const SUMMARY_VERSION = createHash('sha256')
+  .update(readFileSync(new URL('./frameGarbage.mjs', import.meta.url)))
+  .update(readFileSync(new URL(import.meta.url)))
+  .digest('hex');
 
 /** One module, parsed once, with the per-frame roots its own tags and hooks give. */
 function parseModule(path, text) {
@@ -51,84 +59,150 @@ function resolveImport(fromPath, specifier, has) {
   return SOURCE_SUFFIXES.map((suffix) => base + suffix).find(has) ?? null;
 }
 
-/** Reads modules by path through `read`, which returns the text or null, and parses each once. */
-function moduleStore(read) {
+/** A module's per-frame imports, module-level names and export statements, from one parse. */
+function summarise(path, text) {
+  const { sourceCode, roots } = parseModule(path, text);
+  return {
+    reads: importsReadEachFrame(sourceCode, roots),
+    names: moduleNames(sourceCode),
+    exports: exportSteps(sourceCode),
+  };
+}
+
+function importsReadEachFrame(sourceCode, roots) {
+  if (roots.length === 0) return [];
+  const variables = [];
+  roots.forEach((root) => {
+    if (root.type === 'Identifier') variables.push(findVariable(sourceCode, root));
+  });
+  perFrameFunctions(sourceCode, roots).forEach((fn) => {
+    variables.push(...variablesReadBy(fn, sourceCode.scopeManager));
+  });
+  const reads = new Map();
+  for (const variable of variables) {
+    const binding = importBinding(variable);
+    if (binding) reads.set(variable.name, { local: variable.name, ...binding });
+  }
+  return [...reads.values()];
+}
+
+/** The module and name a named import binds, or null for any other variable. */
+function importBinding(variable) {
+  const def = variable?.defs[0];
+  if (def?.type !== 'ImportBinding' || def.node.type !== 'ImportSpecifier') return null;
+  return { source: def.parent.source.value, name: def.node.imported.name };
+}
+
+/** Each module-level name that holds a function or a named import. */
+function moduleNames(sourceCode) {
+  const names = {};
+  const scope = sourceCode.scopeManager.globalScope.childScopes[0];
+  for (const [name, variable] of scope?.set ?? []) {
+    const binding = importBinding(variable);
+    if (binding) names[name] = { import: binding };
+    const def = variable.defs[0];
+    const fn = def?.type === 'FunctionName' ? def.node : isFunction(def?.node.init) ? def.node.init : null;
+    if (fn)
+      names[name] = {
+        fn: {
+          line: fn.loc.start.line,
+          isTagged: isTagged(fn, sourceCode),
+          isCold: isColdTagged(fn, sourceCode),
+        },
+      };
+  }
+  return names;
+}
+
+/** The module's `export * from` and `export { … }` statements, in order. */
+function exportSteps(sourceCode) {
+  const steps = [];
+  for (const statement of sourceCode.ast.body) {
+    if (statement.type === 'ExportAllDeclaration') steps.push({ all: statement.source.value });
+    if (statement.type !== 'ExportNamedDeclaration' || statement.declaration) continue;
+    const source = statement.source?.value ?? null;
+    steps.push({
+      source,
+      specifiers: statement.specifiers.map((each) => [each.exported.name, each.local.name]),
+    });
+  }
+  return steps;
+}
+
+/** Reads modules through `read`; `summaries` maps a path to its text's hash and summary, and grows. */
+function moduleStore(read, summaries) {
   const texts = new Map();
-  const modules = new Map();
   const text = (path) => {
     if (!texts.has(path)) texts.set(path, read(path));
     return texts.get(path);
   };
-  const get = (path) => {
-    if (!modules.has(path)) modules.set(path, text(path) === null ? null : parseModule(path, text(path)));
-    return modules.get(path);
+  const summary = (path) => {
+    const hash = createHash('sha1').update(text(path)).digest('hex');
+    const held = summaries.get(path);
+    if (held?.hash === hash) return held.summary;
+    const built = summarise(path, text(path));
+    summaries.set(path, { hash, summary: built });
+    return built;
   };
-  return { text, get, has: (path) => text(path) !== null };
+  return { text, summary, has: (path) => text(path) !== null };
 }
 
-/** The function `module` exports as `name`, following re-exports, or null. */
-function exportedFunction(store, module, name) {
-  for (const statement of module.sourceCode.ast.body) {
-    if (statement.type === 'ExportAllDeclaration') {
-      const found = importedFunction(store, module, statement.source.value, name);
+/** The function `path` exports as `name`, following re-exports, or null. */
+function exportedFunction(store, path, name) {
+  for (const step of store.summary(path).exports) {
+    if (step.all) {
+      const found = importedFunction(store, path, step.all, name);
       if (found) return found;
+      continue;
     }
-    if (statement.type !== 'ExportNamedDeclaration' || statement.declaration) continue;
-    const specifier = statement.specifiers.find((each) => each.exported.name === name);
+    const specifier = step.specifiers.find(([exported]) => exported === name);
     if (!specifier) continue;
-    if (statement.source)
-      return importedFunction(store, module, statement.source.value, specifier.local.name);
-    return ownFunction(store, module, specifier.local.name);
+    if (step.source) return importedFunction(store, path, step.source, specifier[1]);
+    return ownFunction(store, path, specifier[1]);
   }
-  return ownFunction(store, module, name);
+  return ownFunction(store, path, name);
 }
 
-function ownFunction(store, module, name) {
-  const variable = module.sourceCode.scopeManager.globalScope.childScopes[0]?.set.get(name);
-  return variable ? functionBehind(store, module, variable) : null;
+function ownFunction(store, path, name) {
+  const held = store.summary(path).names[name];
+  if (held?.import) return importedFunction(store, path, held.import.source, held.import.name);
+  return held?.fn ? { path, ...held.fn } : null;
 }
 
-function importedFunction(store, module, specifier, name) {
-  const path = resolveImport(module.path, specifier, store.has);
-  return path ? exportedFunction(store, store.get(path), name) : null;
+function importedFunction(store, path, specifier, name) {
+  const target = resolveImport(path, specifier, store.has);
+  return target ? exportedFunction(store, target, name) : null;
 }
-
-/** The function a module-level name holds, in this module or through its import, with its module. */
-function functionBehind(store, module, variable) {
-  const def = variable.defs[0];
-  if (def?.type === 'ImportBinding' && def.node.type === 'ImportSpecifier') {
-    return importedFunction(store, module, def.parent.source.value, def.node.imported.name);
-  }
-  const fn = def?.type === 'FunctionName' ? def.node : isFunction(def?.node.init) ? def.node.init : null;
-  return fn ? { module, fn } : null;
-}
-
-const lineOf = ({ module, fn }) => `${module.path}:${fn.loc.start.line}`;
 
 /** Callees in another module with no `@perFrame` tag, so the rule would not check them. */
-export function untaggedCallees(paths, read) {
-  const store = moduleStore(read);
+export function untaggedCallees(paths, read, summaries = new Map()) {
+  const store = moduleStore(read, summaries);
   const untagged = new Map();
   for (const path of paths) {
     const text = store.text(path);
     if (text === null || !mayHoldRoots(text)) continue;
-    const module = store.get(path);
-    if (module.roots.length === 0) continue;
-    const { sourceCode } = module;
-    const imported = [];
-    module.roots.forEach((root) => {
-      if (root.type === 'Identifier') imported.push(findVariable(sourceCode, root));
-    });
-    perFrameFunctions(sourceCode, module.roots).forEach((fn) => {
-      imported.push(...variablesReadBy(fn, sourceCode.scopeManager));
-    });
-    for (const variable of imported) {
-      if (variable?.defs[0]?.type !== 'ImportBinding') continue;
-      const callee = functionBehind(store, module, variable);
-      if (!callee || isTagged(callee.fn, callee.module.sourceCode)) continue;
-      if (isColdTagged(callee.fn, callee.module.sourceCode)) continue;
-      untagged.set(lineOf(callee), `${lineOf(callee)} ${variable.name}, called each frame from ${path}`);
+    for (const { local, source, name } of store.summary(path).reads) {
+      const callee = importedFunction(store, path, source, name);
+      if (!callee || callee.isTagged || callee.isCold) continue;
+      const at = `${callee.path}:${callee.line}`;
+      untagged.set(at, `${at} ${local}, called each frame from ${path}`);
     }
   }
   return [...untagged.values()].sort();
+}
+
+/** The summaries `file` holds, or none when it is missing or the rules have changed since. */
+export function loadSummaries(file) {
+  try {
+    const { version, entries } = JSON.parse(readFileSync(file, 'utf8'));
+    if (version === SUMMARY_VERSION) return new Map(entries);
+  } catch {
+    // No cache yet: the walk summarises every module.
+  }
+  return new Map();
+}
+
+export function saveSummaries(file, summaries) {
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify({ version: SUMMARY_VERSION, entries: [...summaries] }));
 }

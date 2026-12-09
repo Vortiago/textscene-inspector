@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { untaggedCallees } from './frameReach.mjs';
+import { loadSummaries, saveSummaries, untaggedCallees } from './frameReach.mjs';
 import { findRepoRoot } from '../repoRoot.mjs';
 
 /** The untagged callees across `modules`, a map from path to text. */
@@ -91,7 +91,11 @@ describe('the per-frame reach in the repo', () => {
         return null;
       }
     };
-    expect(untaggedCallees(paths, read)).toEqual([]);
-    // A whole-repo parse: about 4 s alone, so the 5 s default fails under the pre-push hook's parallel load.
-  }, 20000);
+    // A parse per module takes 4 s over the repo, so each run parses only the modules that changed.
+    const cache = join(root, 'node_modules/.cache/frame-reach/summaries.json');
+    const summaries = loadSummaries(cache);
+    const untagged = untaggedCallees(paths, read, summaries);
+    saveSummaries(cache, summaries);
+    expect(untagged).toEqual([]);
+  });
 });
