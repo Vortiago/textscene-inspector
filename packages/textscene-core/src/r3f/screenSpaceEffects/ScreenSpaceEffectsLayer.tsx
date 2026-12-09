@@ -8,6 +8,7 @@ import { useThree } from '@react-three/fiber';
 import {
   projectAmbientOcclusionSettings,
   projectDrawsDepthPrepass,
+  projectIndirectLightingSettings,
   projectTracesHalfSizeReflections,
 } from '../../parser/projectSettingsParser.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
@@ -15,21 +16,25 @@ import { observeSceneCamera, observeSceneRenderEnd } from '../sceneRenderCamera.
 import { registerEnvironmentPart, useEnvironmentKey } from '../environment/sceneEnvironment.js';
 import type {
   ScreenSpaceAmbientOcclusion,
+  ScreenSpaceIndirectLighting,
   ScreenSpaceReflection,
 } from '../../resources/environment/types.js';
 import { moduleOf, useLazyModuleState } from '../../resources/useLazyModule.js';
 import { useNodesHandler } from '../canvasRenderer/canvasNodesHandler.js';
 import { loadOcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw.js';
+import { loadIndirectLightDraw } from '../screenSpaceIndirectLighting/indirectLightDraw.js';
 import { loadDepthDraw } from './depthDraw.js';
+import { loadLastFrameDraw } from './lastFrameDraw.js';
 import { loadReflectionDraw } from '../screenSpaceReflection/reflectionDraw.js';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects.js';
 
 interface ScreenSpaceEffectsLayerProps {
   ssr: ScreenSpaceReflection | null;
   ssao: ScreenSpaceAmbientOcclusion | null;
+  ssil: ScreenSpaceIndirectLighting | null;
 }
 
-export function ScreenSpaceEffectsLayer({ ssr, ssao }: ScreenSpaceEffectsLayerProps) {
+export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil }: ScreenSpaceEffectsLayerProps) {
   const gl = useThree((state) => state.gl);
   const scene = useThree((state) => state.scene);
   const invalidate = useThree((state) => state.invalidate);
@@ -40,21 +45,31 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao }: ScreenSpaceEffectsLayerPr
     [projectSettings]
   );
   const ssaoProject = useMemo(() => projectAmbientOcclusionSettings(projectSettings), [projectSettings]);
+  const ssilProject = useMemo(() => projectIndirectLightingSettings(projectSettings), [projectSettings]);
   const drawsDepthPrepass = useMemo(() => projectDrawsDepthPrepass(projectSettings), [projectSettings]);
   // Godot's passes are node passes, so none draws before the handler and their module load.
   const isNodesHandlerReady = useNodesHandler(gl) === 'ready';
   const loadedOcclusion = moduleOf(useLazyModuleState(loadOcclusionDraw, !!ssao));
-  const loadedDepth = moduleOf(useLazyModuleState(loadDepthDraw, !!ssao));
+  const loadedLight = moduleOf(useLazyModuleState(loadIndirectLightDraw, !!ssil));
+  const loadedDepth = moduleOf(useLazyModuleState(loadDepthDraw, !!ssao || !!ssil));
+  const loadedLastFrame = moduleOf(useLazyModuleState(loadLastFrameDraw, !!ssr || !!ssil));
   const loadedReflection = moduleOf(useLazyModuleState(loadReflectionDraw, !!ssr));
   const occlusionDraw = isNodesHandlerReady ? loadedOcclusion : null;
+  const lightDraw = isNodesHandlerReady ? loadedLight : null;
   const depthDraw = isNodesHandlerReady ? loadedDepth : null;
+  const lastFrameDraw = isNodesHandlerReady ? loadedLastFrame : null;
   const reflectionDraw = isNodesHandlerReady ? loadedReflection : null;
-  useEffect(() => invalidate(), [occlusionDraw, depthDraw, reflectionDraw, invalidate]);
+  useEffect(
+    () => invalidate(),
+    [occlusionDraw, lightDraw, depthDraw, lastFrameDraw, reflectionDraw, invalidate]
+  );
   // Read at each render, so a new setting reaches the next render with each buffer's history kept.
   const current: ScreenSpaceSettings = {
     reflection: ssr && reflectionDraw && { ssr, isHalfSize: isHalfSizeReflection, draw: reflectionDraw },
     occlusion: ssao && occlusionDraw && { ssao, project: ssaoProject, draw: occlusionDraw },
+    indirectLight: ssil && lightDraw && { ssil, project: ssilProject, draw: lightDraw },
     depth: depthDraw && { project: ssaoProject, draw: depthDraw },
+    lastFrame: lastFrameDraw && { isSsrHalfSize: isHalfSizeReflection, draw: lastFrameDraw },
     drawsDepthPrepass,
   };
   const settings = useRef<ScreenSpaceSettings>(current);

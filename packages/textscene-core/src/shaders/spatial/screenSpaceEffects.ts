@@ -10,6 +10,8 @@ export interface ScreenSpaceEffects {
   readonly occlusion: THREE.Texture | null;
   readonly lightAffect: number;
   readonly aoChannelAffect: number;
+  /** `ssil_buffer`, null while the render shows no indirect light. */
+  readonly indirectLight: THREE.Texture | null;
   /** `ssr_buffer`: the half-size trace resolved to full size, or the full-size chain the pass resolves. */
   readonly reflection: THREE.Texture | null;
   /** `ssr_mip_level_buffer`, which the pass reads only where it resolves. */
@@ -19,13 +21,14 @@ export interface ScreenSpaceEffects {
 
 /** `SCREEN_SPACE_EFFECTS_FLAGS_*` (scene_forward_clustered_inc.glsl:188-191). */
 const USE_SSAO = 1 << 0;
+const USE_SSIL = 1 << 1;
 const USE_SSR = 1 << 2;
 const RESOLVE_SSR = 1 << 3;
 
 export function screenSpaceFlags(effects: ScreenSpaceEffects | undefined): number {
   if (!effects) return 0;
   const reflection = effects.reflection ? USE_SSR | (effects.resolvesReflection ? RESOLVE_SSR : 0) : 0;
-  return (effects.showsOcclusion ? USE_SSAO : 0) | reflection;
+  return (effects.showsOcclusion ? USE_SSAO : 0) | (effects.indirectLight ? USE_SSIL : 0) | reflection;
 }
 
 const DATA = 'implementation_data_block.data';
@@ -53,6 +56,8 @@ export function bindScreenSpaceBuffers(
 ): void {
   const occlusion = textures.get('ao_buffer');
   if (occlusion) occlusion.value = effects?.occlusion ?? BLACK();
+  const indirectLight = textures.get('ssil_buffer');
+  if (indirectLight) indirectLight.value = effects?.indirectLight ?? BLACK();
   const reflection = textures.get('ssr_buffer');
   if (reflection) reflection.value = effects?.reflection ?? BLACK();
   const mipLevel = textures.get('ssr_mip_level_buffer');

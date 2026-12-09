@@ -3,33 +3,20 @@ import {
   ssaoBufferSizes,
   ssaoGatheredSlices,
   SSAO_QUALITY,
-  SSAO_SLICE_COUNT,
   type BufferSize,
   type SsaoBufferSettings,
 } from '../../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
-import { TexelSum } from '../../template/compute/texelSum.js';
-
-/** Godot fills each buffer before a read, so none keeps a depth or builds its own mips. */
-const STORED = { depthBuffer: false, generateMipmaps: false } as const;
-
-/** `CANVAS_ITEM_TEXTURE_FILTER_LINEAR` with `REPEAT_DISABLED`, Godot's default sampler. */
-const DEFAULT_SAMPLER = {
-  minFilter: THREE.LinearFilter,
-  magFilter: THREE.LinearFilter,
-  wrapS: THREE.ClampToEdgeWrapping,
-  wrapT: THREE.ClampToEdgeWrapping,
-} as const;
-
-/** `mirror_sampler`, nearest at every level (`ss_effects.cpp:183-190`). */
-const MIRROR_SAMPLER = {
-  minFilter: THREE.NearestMipmapNearestFilter,
-  magFilter: THREE.NearestFilter,
-  wrapS: THREE.MirroredRepeatWrapping,
-  wrapT: THREE.MirroredRepeatWrapping,
-} as const;
+import {
+  AdaptiveBuffers,
+  blurSamplerOf,
+  DEFAULT_SAMPLER,
+  R8_UNORM,
+  sliceArray,
+  sliceTargets,
+  STORED,
+} from '../deinterleavedBuffers.js';
 
 const R8G8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RGFormat } as const;
-const R8_UNORM = { type: THREE.UnsignedByteType, format: THREE.RedFormat } as const;
 
 /** The world buffer an occlusion serves, and the project's settings that shape its buffers. */
 export interface OcclusionShape {
@@ -60,19 +47,12 @@ export class OcclusionBuffers {
     const { buffer, half } = ssaoBufferSizes({ width, height }, project.isHalfSize);
     this.sliceSize = buffer;
     this.slices = ssaoGatheredSlices(project.quality);
-    // Very Low blurs through the default sampler, the rest through the mirror sampler (`:1347-1363`).
-    const blurSampler =
-      project.quality === SSAO_QUALITY.VERY_LOW
-        ? DEFAULT_SAMPLER
-        : { ...MIRROR_SAMPLER, minFilter: THREE.NearestFilter };
-    this.deinterleaved = slices(buffer, blurSampler);
-    this.pong = slices(buffer, blurSampler);
-    this.sliceArray = new THREE.WebGLArrayRenderTarget(buffer.width, buffer.height, SSAO_SLICE_COUNT, {
-      ...STORED,
-      ...DEFAULT_SAMPLER,
-      ...R8G8_UNORM,
-    });
-    this.adaptive = project.quality === SSAO_QUALITY.ULTRA ? new AdaptiveBuffers(buffer, half) : null;
+    const blurSampler = { ...blurSamplerOf(project.quality), ...R8G8_UNORM };
+    this.deinterleaved = sliceTargets(buffer, blurSampler);
+    this.pong = sliceTargets(buffer, blurSampler);
+    this.sliceArray = sliceArray(buffer, R8G8_UNORM);
+    this.adaptive =
+      project.quality === SSAO_QUALITY.ULTRA ? new AdaptiveBuffers(buffer, half, R8G8_UNORM) : null;
     this.occlusion = new THREE.WebGLRenderTarget(width, height, {
       ...STORED,
       ...DEFAULT_SAMPLER,
@@ -85,54 +65,4 @@ export class OcclusionBuffers {
     for (const target of targets) target.dispose();
     this.adaptive?.dispose();
   }
-}
-
-/** Ultra's base gather, its importance map and the importance's total (`ss_effects.cpp:1255-1311`). */
-export class AdaptiveBuffers {
-  /** `RB_DEINTERLEAVED_PONG` as the base gather writes it: the importance map gathers its layers. */
-  readonly base: THREE.WebGLArrayRenderTarget;
-  /** `RB_IMPORTANCE_MAP` and `RB_IMPORTANCE_PONG`. */
-  readonly importance: THREE.WebGLRenderTarget;
-  readonly importancePong: THREE.WebGLRenderTarget;
-  /** Each invocation's adds into `counter.sum`, a texel each, and their total. */
-  readonly counterAdds: THREE.WebGLRenderTarget;
-  readonly counterTotal = new TexelSum();
-
-  constructor(slice: BufferSize, half: BufferSize) {
-    this.base = new THREE.WebGLArrayRenderTarget(slice.width, slice.height, SSAO_SLICE_COUNT, {
-      ...STORED,
-      ...DEFAULT_SAMPLER,
-      ...R8G8_UNORM,
-    });
-    const importance = () =>
-      new THREE.WebGLRenderTarget(half.width, half.height, { ...STORED, ...DEFAULT_SAMPLER, ...R8_UNORM });
-    this.importance = importance();
-    this.importancePong = importance();
-    // Godot dispatches whole groups of 8, and every invocation adds, inside the map or not.
-    const [width, height] = [Math.ceil(half.width / 8) * 8, Math.ceil(half.height / 8) * 8];
-    this.counterAdds = new THREE.WebGLRenderTarget(width, height, {
-      ...STORED,
-      type: THREE.FloatType,
-      format: THREE.RedFormat,
-      minFilter: THREE.NearestFilter,
-      magFilter: THREE.NearestFilter,
-    });
-    this.counterTotal.fit(width, height);
-  }
-
-  dispose(): void {
-    for (const target of [this.base, this.importance, this.importancePong, this.counterAdds])
-      target.dispose();
-    this.counterTotal.dispose();
-  }
-}
-
-function slices(
-  { width, height }: BufferSize,
-  sampler: THREE.RenderTargetOptions
-): THREE.WebGLRenderTarget[] {
-  return Array.from(
-    { length: SSAO_SLICE_COUNT },
-    () => new THREE.WebGLRenderTarget(width, height, { ...STORED, ...sampler, ...R8G8_UNORM })
-  );
 }

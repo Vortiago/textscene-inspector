@@ -85,6 +85,22 @@ const CATALOGUE: readonly Variant[] = [
     path: 'effects/ssao_interleave.glsl',
     defines: `\n#define ${mode}\n`,
   })),
+  ...['', '#define SSIL_BASE\n', '#define ADAPTIVE\n'].map((mode) => ({
+    path: 'effects/ssil.glsl',
+    defines: `\n${mode}`,
+  })),
+  ...['GENERATE_MAP', 'PROCESS_MAPA', 'PROCESS_MAPB'].map((mode) => ({
+    path: 'effects/ssil_importance_map.glsl',
+    defines: `\n#define ${mode}\n`,
+  })),
+  ...['MODE_NON_SMART', 'MODE_SMART', 'MODE_WIDE'].map((mode) => ({
+    path: 'effects/ssil_blur.glsl',
+    defines: `\n#define ${mode}\n`,
+  })),
+  ...['MODE_NON_SMART', 'MODE_SMART', 'MODE_HALF'].map((mode) => ({
+    path: 'effects/ssil_interleave.glsl',
+    defines: `\n#define ${mode}\n`,
+  })),
 ];
 
 const scatteredImages = ({ path, defines }: Variant) =>

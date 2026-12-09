@@ -25,6 +25,7 @@ import { installFogComposite } from '../fog/fogComposite.js';
 import { installEmissionExposure } from '../exposure/emissionExposure.js';
 import { installGodotScreenSpaceReflection } from '../screenSpaceReflection/ssrSceneChunk.js';
 import { installGodotScreenSpaceAmbientOcclusion } from '../screenSpaceAmbientOcclusion/ssaoSceneChunk.js';
+import { installGodotScreenSpaceIndirectLighting } from '../screenSpaceIndirectLighting/ssilSceneChunk.js';
 import { installGodotRefraction } from '../refraction/godotRefraction.js';
 import { installUnlitVaryings } from './unlitVaryings.js';
 import { installGodotStoredNormal } from '../storedNormal/storedNormalChunk.js';
@@ -49,6 +50,7 @@ const SHADER_PATCH_INSTALLS: readonly (() => unknown)[] = [
   installGodotClearcoat,
   installGodotReflectionProbes,
   installGodotScreenSpaceAmbientOcclusion,
+  installGodotScreenSpaceIndirectLighting,
   installGodotScreenSpaceReflection,
   installGodotRefraction,
   installGodotDecals,

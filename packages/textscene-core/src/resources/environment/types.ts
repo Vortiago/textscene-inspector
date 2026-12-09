@@ -256,8 +256,8 @@ export interface ScreenSpaceReflection {
 }
 
 /**
- * Screen-space ambient occlusion: each opaque surface darkens its ambient light by the depth and
- * the normals around it in the frame (`ss_effects.cpp:1130`).
+ * Screen-space indirect lighting: each opaque surface takes the last frame's colour of the
+ * surfaces around it in the frame as ambient light (`ss_effects.cpp:724`).
  */
 export interface ScreenSpaceIndirectLighting {
   radius: number;
@@ -266,6 +266,10 @@ export interface ScreenSpaceIndirectLighting {
   normalRejection: number;
 }
 
+/**
+ * Screen-space ambient occlusion: each opaque surface darkens its ambient light by the depth and
+ * the normals around it in the frame (`ss_effects.cpp:1130`).
+ */
 export interface ScreenSpaceAmbientOcclusion {
   radius: number;
   intensity: number;

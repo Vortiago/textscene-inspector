@@ -10,6 +10,7 @@ import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState';
 import { occlusionFold } from '../screenSpaceAmbientOcclusion/ssaoUniforms';
 import type { OcclusionDraw } from '../screenSpaceAmbientOcclusion/occlusionDraw';
 import type { ReflectionDraw } from '../screenSpaceReflection/reflectionDraw';
+import type { LastFrameDraw } from './lastFrameDraw';
 
 const SSAO = { ...SSAO_ENVIRONMENT_DEFAULTS, lightAffect: 0.25, aoChannelAffect: 0.5 };
 
@@ -20,7 +21,9 @@ const SETTINGS: ScreenSpaceSettings = {
     draw: {} as ReflectionDraw,
   },
   occlusion: null,
+  indirectLight: null,
   depth: null,
+  lastFrame: { isSsrHalfSize: true, draw: {} as LastFrameDraw },
   drawsDepthPrepass: true,
 };
 
@@ -53,11 +56,13 @@ describe('SceneScreenSpaceEffects', () => {
     const { renderer, effects, camera } = begunRender(SETTINGS);
     screenSpaceState[SCREEN_SPACE_STATE.showsReflection] = 1;
     screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion] = 1;
+    screenSpaceState[SCREEN_SPACE_STATE.showsIndirectLight] = 1;
 
     reach(effects.lastSentinel, renderer, camera);
 
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsReflection]).toBe(0);
     expect(screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion]).toBe(0);
+    expect(screenSpaceState[SCREEN_SPACE_STATE.showsIndirectLight]).toBe(0);
   });
 
   it('draws its last sentinel after every other surface of the opaque list', () => {
@@ -72,7 +77,9 @@ describe('SceneScreenSpaceEffects', () => {
       reflection: null,
       // With the prepass off no occlusion draws, so its passes are never loaded.
       occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
+      indirectLight: null,
       depth: null,
+      lastFrame: null,
       drawsDepthPrepass: false,
     };
     const { renderer, effects, camera } = begunRender(settings);

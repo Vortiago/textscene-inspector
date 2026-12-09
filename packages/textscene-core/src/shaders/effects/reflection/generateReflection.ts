@@ -6,9 +6,9 @@
  */
 
 import * as THREE from 'three';
-import type { StoredImage } from '../../template/compute/tiledDispatch.js';
 import { copyTexels } from '../../pipeline/copyTexels.js';
 import { effectDispatch } from '../effectDispatch.js';
+import { groupsOf, imageOf } from '../dispatchShapes.js';
 import { drawGodotDepth } from '../godotDepth.js';
 import type { ReflectionBuffers } from './reflectionBuffers.js';
 import { drawSeparableFilter } from './separableFilter.js';
@@ -18,6 +18,8 @@ export interface ReflectionInputs {
   readonly depth: THREE.Texture;
   /** Godot's normal and roughness, each normal component as `n * 0.5 + 0.5`. */
   readonly normalRoughness: THREE.Texture;
+  /** The last frame's level at the trace's size (`ss_effects.cpp:1635-1639`). */
+  readonly lastFrame: THREE.Texture;
   /** Godot's projection of the camera, its depth corrected (`ss_effects.cpp:1489-1494`). */
   readonly projection: THREE.Matrix4;
   readonly inverseProjection: THREE.Matrix4;
@@ -49,27 +51,8 @@ const TRACES = {
 const RESOLVE = effectDispatch('effects/screen_space_reflection_resolve.glsl', '\n', [
   'source_normal_roughness',
 ]);
-const LAST_FRAME_COPIES = {
-  whole: effectDispatch('effects/copy.glsl', '\n#define MODE_SIMPLE_COPY\n', ['source_color']),
-  halved: effectDispatch('effects/copy.glsl', '\n#define MODE_MIPMAP\n', ['source_color']),
-};
-
-/** `COPY_FLAG_SANITIZE_INF_NAN` (`copy.glsl:20`). */
-const FLAG_SANITIZE_INF_NAN = 1 << 9;
-
-/** `compute_list_dispatch_threads` rounds each axis up to whole groups of 8. */
-const groupsOf = ({ width, height }: { width: number; height: number }): [number, number, number] => [
-  Math.ceil(width / 8),
-  Math.ceil(height / 8),
-  1,
-];
 
 const sizeOf = ({ width, height }: THREE.WebGLRenderTarget) => new THREE.Vector2(width, height);
-
-const imageOf = (target: THREE.WebGLRenderTarget): StoredImage => ({
-  target,
-  size: [target.width, target.height],
-});
 
 /** The mode a level of `width` by `height` is read with. */
 const oddModeOf = ({ width, height }: { width: number; height: number }) => (width % 2) + 2 * (height % 2);
@@ -122,7 +105,7 @@ function drawHiz(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers): void {
 function trace(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers, inputs: ReflectionInputs): void {
   const base = buffers.colorLevels[0]!;
   const values = {
-    source_last_frame: buffers.lastFrame.texture,
+    source_last_frame: inputs.lastFrame,
     source_hiz: buffers.hiz.texture,
     source_normal_roughness: buffers.normalRoughness?.texture ?? inputs.normalRoughness,
     'scene_data.projection': [inputs.projection, inputs.projection],
@@ -169,24 +152,6 @@ function resolve(gl: THREE.WebGLRenderer, buffers: ReflectionBuffers, inputs: Re
     'params.screen_size': sizeOf(final),
   };
   RESOLVE(gl).run(gl, groupsOf(final), values, imageOf(final));
-}
-
-/** The finished `frame` for the next trace (`ss_effects.cpp:396`). */
-export function copyLastFrame(
-  gl: THREE.WebGLRenderer,
-  buffers: ReflectionBuffers,
-  frame: THREE.Texture
-): void {
-  const dest = buffers.lastFrame;
-  const { width, height } = frame.image as { width: number; height: number };
-  const isWhole = width === dest.width && height === dest.height;
-  const values = {
-    source_color: frame,
-    'params.section': new THREE.Vector4(0, 0, dest.width, dest.height),
-    'params.target': new THREE.Vector2(0, 0),
-    'params.flags': isWhole ? FLAG_SANITIZE_INF_NAN : 0,
-  };
-  LAST_FRAME_COPIES[isWhole ? 'whole' : 'halved'](gl).run(gl, groupsOf(dest), values, imageOf(dest));
 }
 
 /** Copies each level target into its level of `chain`, the one texture a read reaches every level of. */

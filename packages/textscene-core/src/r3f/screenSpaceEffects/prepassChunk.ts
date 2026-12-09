@@ -11,6 +11,7 @@ import { installUnlitVaryings, UNLIT_NORMAL_VARYING } from '../shaderPatch/unlit
 import {
   bestFitNormalsSlot,
   SCREEN_SPACE_READ,
+  SCREEN_SPACE_STATE_VECTORS,
   SCREEN_SPACE_UNIFORM,
   screenSpaceState,
 } from './screenSpaceState.js';
@@ -28,7 +29,7 @@ const { bestFitNormals, state } = SCREEN_SPACE_UNIFORM;
  */
 const PREPASS_PARS = /* glsl */ `
 uniform highp sampler2D ${bestFitNormals};
-uniform vec4 ${state};
+uniform vec4 ${state}[ ${SCREEN_SPACE_STATE_VECTORS} ];
 
 ${GODOT_ENCODE_NORMAL}
 vec4 godotNormalRoughness( vec3 normal, float roughness ) {

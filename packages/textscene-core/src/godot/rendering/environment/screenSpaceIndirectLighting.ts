@@ -44,9 +44,6 @@ export interface SsilEnvironment {
   normalRejection: number;
 }
 
-/** `allocate_last_frame_buffer`'s levels: six when the lighting reads it (`ss_effects.cpp:367-377`). */
-export const SSIL_LAST_FRAME_MIPS = 6;
-
 /** The gather's push constants (`ss_effects.cpp:776-811`), by Godot's names. */
 export interface SsilGatherParameters {
   screen_size: [number, number];

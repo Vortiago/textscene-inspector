@@ -194,6 +194,8 @@ export const LIGHTING_SCENES = [
   { name: 'environment-ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
   // The one variable: the project's SSAO at full size, whose downsample gathers the depth texture.
   { name: 'environment-ssao-full-size', file: 'ssao-full-size/unit-environment-ssao-full-size.tscn' },
+  // The one variable: ssil_enabled, which bounces the red wall and the green cube onto the white floor.
+  { name: 'environment-ssil', file: 'unit-environment-ssil.tscn' },
   // CameraAttributesPractical at exposure_multiplier 2: Godot scales a light's energy, an emission and
   // a colour background by it, and a flat ambient not at all.
   { name: 'camera-attributes-exposure', file: 'unit-camera-attributes-exposure.tscn', camera: 'Root/Camera3D' },

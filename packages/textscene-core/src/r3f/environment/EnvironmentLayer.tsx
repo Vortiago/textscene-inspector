@@ -83,8 +83,8 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   return (
     <>
       {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
-      {draws3D && (settings.ssr || settings.ssao) && (
-        <ScreenSpaceEffectsLayer ssr={settings.ssr} ssao={settings.ssao} />
+      {draws3D && (settings.ssr || settings.ssao || settings.ssil) && (
+        <ScreenSpaceEffectsLayer ssr={settings.ssr} ssao={settings.ssao} ssil={settings.ssil} />
       )}
       {sky && (showsSky || skyAmbient || reflectsSky) && (
         <AtHolder path={holderPath}>

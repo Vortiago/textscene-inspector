@@ -48,8 +48,6 @@ export class ReflectionBuffers {
   readonly mipLevel: THREE.WebGLRenderTarget;
   /** `RB_FINAL` at half size, null at full size, where the colour pass reads `color` itself. */
   readonly final: THREE.WebGLRenderTarget | null;
-  /** `RB_LAST_FRAME` at the trace's size (`ss_effects.cpp:366`): WebGL zeroes a new texture. */
-  readonly lastFrame: THREE.WebGLRenderTarget;
 
   constructor(shape: ReflectionShape) {
     const { width, height, isHalfSize } = shape;
@@ -79,7 +77,6 @@ export class ReflectionBuffers {
       );
     this.mipLevel = sized({ ...NEAREST, ...R8_UNORM });
     this.final = isHalfSize ? sized({ ...LINEAR, ...R16G16B16A16_SFLOAT }, { width, height }) : null;
-    this.lastFrame = sized({ ...LINEAR, ...R16G16B16A16_SFLOAT });
   }
 
   dispose(): void {
@@ -93,7 +90,6 @@ export class ReflectionBuffers {
       ...this.filterAcross,
       this.mipLevel,
       this.final,
-      this.lastFrame,
     ];
     for (const target of targets) target?.dispose();
   }

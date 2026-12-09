@@ -13,6 +13,7 @@ import {
 const occlusion = new THREE.Texture();
 const reflection = new THREE.Texture();
 const mipLevel = new THREE.Texture();
+const indirectLight = new THREE.Texture();
 
 function effects(fields: Partial<ScreenSpaceEffects>): ScreenSpaceEffects {
   return {
@@ -20,6 +21,7 @@ function effects(fields: Partial<ScreenSpaceEffects>): ScreenSpaceEffects {
     occlusion: null,
     lightAffect: 0.25,
     aoChannelAffect: 0.5,
+    indirectLight: null,
     reflection: null,
     reflectionMipLevel: null,
     resolvesReflection: false,
@@ -36,6 +38,10 @@ describe('ss_effects_flags (render_forward_clustered.cpp:749-769)', () => {
     expect(screenSpaceFlags(effects({ showsOcclusion: true }))).toBe(1);
     expect(screenSpaceFlags(effects({ reflection }))).toBe(1 << 2);
     expect(screenSpaceFlags(effects({ showsOcclusion: true, reflection }))).toBe(1 | (1 << 2));
+  });
+
+  it('sets USE_SSIL while the render shows an indirect light', () => {
+    expect(screenSpaceFlags(effects({ indirectLight }))).toBe(1 << 1);
   });
 
   it('sets RESOLVE_SSR with a full-size reflection the colour pass resolves', () => {
@@ -55,6 +61,7 @@ describe('the screen-space buffers (render_forward_clustered.cpp:3524-3650)', ()
       ['ao_buffer', texture(placeholderOf('texture2D')) as TextureNode],
       ['ssr_buffer', texture(placeholderOf('texture2D')) as TextureNode],
       ['ssr_mip_level_buffer', texture(placeholderOf('texture2D')) as TextureNode],
+      ['ssil_buffer', texture(placeholderOf('texture2D')) as TextureNode],
     ]);
 
   it("binds the render's occlusion and reflection", () => {
@@ -62,6 +69,17 @@ describe('the screen-space buffers (render_forward_clustered.cpp:3524-3650)', ()
     bindScreenSpaceBuffers(bound, effects({ showsOcclusion: true, occlusion, reflection }));
 
     expect([bound.get('ao_buffer')!.value, bound.get('ssr_buffer')!.value]).toEqual([occlusion, reflection]);
+  });
+
+  it("binds the render's indirect light, and Godot's black default where it shows none (:3615-3616)", () => {
+    const [shown, unshown] = [textures(), textures()];
+    bindScreenSpaceBuffers(shown, effects({ indirectLight }));
+    bindScreenSpaceBuffers(unshown, effects({}));
+
+    expect([shown, unshown].map((bound) => bound.get('ssil_buffer')!.value)).toEqual([
+      indirectLight,
+      placeholderOf('texture2D'),
+    ]);
   });
 
   it("binds the reflection's mip levels, which a resolving colour pass reads", () => {

@@ -7,7 +7,6 @@
 
 import * as THREE from 'three';
 import {
-  SSAO_ROTATION_MATRICES,
   ssaoBlurModes,
   ssaoGatherParameters,
   ssaoInterleaveMode,
@@ -20,9 +19,11 @@ import { sumImageName } from '../../template/compute/sumPasses.js';
 import type { StoredImage, TiledDispatch } from '../../template/compute/tiledDispatch.js';
 import { effectDispatch } from '../effectDispatch.js';
 import { groupsOf, imageOf } from '../dispatchShapes.js';
+import { arrayLayer, GATHER_ROTATION_MATRICES, paramsValues, sliceValues } from '../deinterleavedGather.js';
 import { readDepthFromLevel } from '../screenSpaceDepth/downsampleDepth.js';
 import type { ScreenSpaceDepthBuffers } from '../screenSpaceDepth/screenSpaceDepthBuffers.js';
-import type { AdaptiveBuffers, OcclusionBuffers } from './occlusionBuffers.js';
+import type { AdaptiveBuffers } from '../deinterleavedBuffers.js';
+import type { OcclusionBuffers } from './occlusionBuffers.js';
 
 /** The frame one occlusion reads, as WebGL drew it, and the camera and settings it reads it with. */
 export interface OcclusionInputs {
@@ -66,15 +67,6 @@ const INTERLEAVES: Record<SsaoInterleaveMode, ReturnType<typeof effectDispatch>>
   half: effectDispatch('effects/ssao_interleave.glsl', '\n#define MODE_HALF\n'),
 };
 
-/** `SSEffectsGatherConstants`, four `vec4` per pass (`ss_effects.cpp:75-104`). */
-const ROTATION_MATRICES = Array.from({ length: SSAO_ROTATION_MATRICES.length / 4 }, (_, index) =>
-  new THREE.Vector4().fromArray(SSAO_ROTATION_MATRICES, index * 4)
-);
-
-/** A push constant as its uniform reads it: a pair as a vector. */
-const uniformOf = (value: unknown) =>
-  Array.isArray(value) ? new THREE.Vector2(...(value as [number, number])) : value;
-
 /** `generate_ssao` into `buffers.occlusion` (`ss_effects.cpp:1130`). */
 export function generateOcclusion(
   gl: THREE.WebGLRenderer,
@@ -93,10 +85,10 @@ function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, input
   const shared = gatherValues(buffers, inputs);
   const isUnblurred = ssaoBlurModes(inputs.project.quality, inputs.project.blurPasses).length === 0;
   const storedOf = (slice: number) =>
-    isUnblurred ? arrayLayer(buffers.sliceArray, buffers, slice) : imageOf(buffers.deinterleaved[slice]!);
+    isUnblurred ? arrayLayer(buffers.sliceArray, slice) : imageOf(buffers.deinterleaved[slice]!);
   const { adaptive } = buffers;
   if (!adaptive) return gatherSlices(gl, GATHER(gl), buffers, shared, storedOf);
-  gatherSlices(gl, GATHER_BASE(gl), buffers, shared, (slice) => arrayLayer(adaptive.base, buffers, slice));
+  gatherSlices(gl, GATHER_BASE(gl), buffers, shared, (slice) => arrayLayer(adaptive.base, slice));
   const counterTotal = buildImportance(gl, buffers, adaptive, inputs);
   const adaptiveValues = {
     ...shared,
@@ -119,10 +111,8 @@ function gatherValues(buffers: OcclusionBuffers, inputs: OcclusionInputs): Recor
   return {
     source_depth_mipmaps: inputs.depth.linearDepth.texture,
     source_normal: inputs.normalRoughness,
-    'constants.rotation_matrices': ROTATION_MATRICES,
-    ...Object.fromEntries(
-      Object.entries(parameters).map(([name, value]) => [`params.${name}`, uniformOf(value)])
-    ),
+    'constants.rotation_matrices': GATHER_ROTATION_MATRICES,
+    ...paramsValues(parameters),
   };
 }
 
@@ -134,15 +124,8 @@ function gatherSlices(
   shared: Record<string, unknown>,
   storedOf: (slice: number) => StoredImage
 ): void {
-  const { width, height } = buffers.shape;
   for (const slice of buffers.slices) {
-    const offset = [slice % 2, Math.trunc(slice / 2)] as const;
-    const values = {
-      ...shared,
-      'params.pass': slice,
-      'params.pass_coord_offset': new THREE.Vector2(...offset),
-      'params.pass_uv_offset': new THREE.Vector2(offset[0] / width, offset[1] / height),
-    };
+    const values = { ...shared, ...sliceValues(slice, buffers.shape) };
     dispatch.run(gl, groupsOf(buffers.sliceSize), values, storedOf(slice));
   }
 }
@@ -197,7 +180,7 @@ function blur(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, { ssao, projec
     for (const slice of buffers.slices) {
       const values = { ...shared, source_ssao: source[slice]!.texture };
       const stored =
-        pass === modes.length - 1 ? arrayLayer(buffers.sliceArray, buffers, slice) : imageOf(target[slice]!);
+        pass === modes.length - 1 ? arrayLayer(buffers.sliceArray, slice) : imageOf(target[slice]!);
       dispatch.run(gl, groupsOf(buffers.sliceSize), values, stored);
     }
   });
@@ -222,13 +205,4 @@ function interleave(
     values,
     imageOf(buffers.occlusion)
   );
-}
-
-/** Layer `slice` of an array of slices, as the last pass to write a slice stores it for the interleave. */
-function arrayLayer(
-  array: THREE.WebGLArrayRenderTarget,
-  { sliceSize }: OcclusionBuffers,
-  slice: number
-): StoredImage {
-  return { target: array, size: [sliceSize.width, sliceSize.height], layer: slice };
 }

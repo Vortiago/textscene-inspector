@@ -15,6 +15,7 @@ export const RENDER_STEPS = [
   'Depth for SSAO and SSIL',
   'Back buffer copy',
   'Screen-space ambient occlusion',
+  'Screen-space indirect lighting',
   'Screen-space reflection',
   'Shadows',
   'Fog',
