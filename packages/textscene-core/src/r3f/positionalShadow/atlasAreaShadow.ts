@@ -146,6 +146,7 @@ readIntensityThroughSlot(AtlasAreaShadow);
 /** A rect area light that casts its shadow through the atlas. */
 export type AreaShadowLight = THREE.RectAreaLight & { shadow: AtlasAreaShadow };
 
+/** @perFrame */
 export function isAreaShadowLight(light: THREE.Light): light is AreaShadowLight {
   return (light as { shadow?: unknown }).shadow instanceof AtlasAreaShadow;
 }

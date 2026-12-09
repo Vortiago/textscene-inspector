@@ -76,18 +76,38 @@ export function setBuffersRead(material: THREE.Material, read: BuffersRead): voi
 
 const NONE_READ: BuffersRead = { hints: new Set(), sampler: PLAIN_SAMPLER };
 
-/** The buffers the surfaces `camera` sees read (`render_forward_clustered.cpp:1157-1165`). */
-function buffersRead(scene: THREE.Scene, camera: THREE.Camera): BuffersRead {
+/** What `buffersRead` collects into: the hints of the walk in progress, and the sampler they all read. */
+interface ReadScratch {
+  readonly hints: Set<BackBufferHint>;
+  sampler: StoredSampler;
+}
+
+/** @perFrame */
+function readsBackBuffer(material: THREE.Material): boolean {
+  return buffersReadBy.has(material);
+}
+
+/** @perFrame */
+function addHint(this: Set<BackBufferHint>, hint: BackBufferHint): void {
+  this.add(hint);
+}
+
+/**
+ * The buffers the surfaces `camera` sees read (`render_forward_clustered.cpp:1157-1165`), in `scratch`.
+ * @perFrame
+ */
+function buffersRead(scene: THREE.Scene, camera: THREE.Camera, scratch: ReadScratch): BuffersRead {
   // No reader alive skips the walk of the scene, so a frame with no reader pays nothing.
   if (readerCount === 0) return NONE_READ;
-  const hints = new Set<BackBufferHint>();
-  let sampler = PLAIN_SAMPLER;
-  for (const { material } of visibleSurfaces(scene, camera, (drawn) => buffersReadBy.has(drawn))) {
-    const read = buffersReadBy.get(material)!;
-    for (const hint of read.hints) hints.add(hint);
-    sampler = bothSamplers(sampler, read.sampler);
+  scratch.hints.clear();
+  scratch.sampler = PLAIN_SAMPLER;
+  const surfaces = visibleSurfaces(scene, camera, readsBackBuffer);
+  for (let index = 0; index < surfaces.length; index++) {
+    const read = buffersReadBy.get(surfaces[index]!.material)!;
+    read.hints.forEach(addHint, scratch.hints);
+    scratch.sampler = bothSamplers(scratch.sampler, read.sampler);
   }
-  return { hints, sampler };
+  return scratch;
 }
 
 /** The size, colour type and depth format of the target three draws the frame into. */
@@ -106,6 +126,7 @@ interface CopyShape extends FrameShape {
   readonly filtersFloats: boolean;
 }
 
+/** @perFrame */
 function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
   const target = renderer.getRenderTarget();
   if (!target) {
@@ -120,10 +141,21 @@ function frameShapeOf(renderer: THREE.WebGLRenderer): FrameShape {
     };
   }
   const { texture, width, height } = target;
-  return { width, height, ...textureShape(texture), depth: frameDepthFormatOf(target) };
+  return {
+    width,
+    height,
+    colorType: texture.type,
+    colorSpace: texture.colorSpace,
+    depth: frameDepthFormatOf(target),
+  };
 }
 
-const textureShape = ({ type, colorSpace }: THREE.Texture) => ({ colorType: type, colorSpace });
+/** @perFrame */
+function copyShapeOf(renderer: THREE.WebGLRenderer, sampler: StoredSampler): CopyShape {
+  const { width, height, colorType, colorSpace, depth } = frameShapeOf(renderer);
+  const filtersFloats = renderer.extensions.has('OES_texture_float_linear');
+  return { width, height, colorType, colorSpace, depth, sampler, filtersFloats };
+}
 
 const isSameShape = (a: CopyShape, b: CopyShape) =>
   isSameSampler(a.sampler, b.sampler) &&
@@ -334,14 +366,44 @@ function dispatchCopy(
   drawCompute(renderer, draw, { ...values, ...atlas }, target);
 }
 
+/** What one set of back buffers keeps between its two sentinels, and the pass in progress. */
+interface BackBufferState {
+  readonly copies: FrameCopies;
+  readonly normalRoughness: NormalRoughnessBuffer;
+  readonly timed: NonNullable<BackBufferOptions['timed']>;
+  readonly read: ReadScratch;
+  /** The draws `timed` runs: each reads the pass in progress below. */
+  readonly drawNormalRoughness: () => void;
+  readonly drawCopy: () => void;
+  readonly copyBuffers: () => void;
+  /** Written only by the first sentinel, once a main pass reaches it. */
+  hasStarted: boolean;
+  /** Written by the first sentinel, so the last one of the same render reuses its walk of the scene. */
+  lastScene: THREE.Scene | null;
+  lastCamera: THREE.Camera | null;
+  lastRead: BuffersRead | null;
+  renderer: THREE.WebGLRenderer | null;
+  scene: THREE.Scene | null;
+  camera: THREE.Camera | null;
+  readsScreen: boolean;
+  readsDepth: boolean;
+  source: FrameSource | null;
+}
+
+/** @perFrame */
+function runUntimed(_renderer: THREE.WebGLRenderer, _pass: BackBufferPass, draw: () => void): void {
+  draw();
+}
+
 /**
  * The buffers each render copies at the end of three's opaque list (render_forward_clustered.cpp:2330-2350).
  *
  * @canonical The screen and depth copies a spatial frame's alpha pass reads
+ * @notPerFrame a scene creates its back buffers once
  */
 export function createBackBuffers({
   unsetNormalRoughness,
-  timed = (_renderer, _pass, draw) => draw(),
+  timed = runUntimed,
 }: BackBufferOptions = {}): BackBuffers {
   const copies = new FrameCopies();
   const normalRoughness = new NormalRoughnessBuffer(unsetNormalRoughness);
@@ -350,47 +412,37 @@ export function createBackBuffers({
     depth: copies.depthValues.texture,
     normalRoughness: normalRoughness.target.texture,
   };
-  // Written only by the first sentinel, once a main pass reaches it.
-  let hasStarted = false;
-  // Written by the first sentinel, so the last one of the same render reuses its walk of the scene.
-  let lastRead: { scene: THREE.Scene; camera: THREE.Camera; read: BuffersRead } | null = null;
-  const readOf = (scene: THREE.Scene, camera: THREE.Camera): BuffersRead =>
-    lastRead?.scene === scene && lastRead.camera === camera ? lastRead.read : buffersRead(scene, camera);
-  // Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
-  const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) => {
-    if (drawsTransmissionPass(renderer)) return;
-    hasStarted = true;
-    lastRead = { scene, camera, read: buffersRead(scene, camera) };
-    const { hints, sampler } = lastRead.read;
-    if (!hints.has('hint_normal_roughness_texture')) return;
-    const { width, height } = frameShapeOf(renderer);
-    normalRoughness.fit(width, height, sampler);
-    timed(renderer, 'normal-roughness', () => normalRoughness.draw(renderer, scene, camera));
-  });
-  const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) => {
-    if (drawsTransmissionPass(renderer)) return;
-    const { hints, sampler } = readOf(scene, camera);
-    lastRead = null;
-    const readsScreen = hints.has('hint_screen_texture');
-    const readsDepth = hints.has('hint_depth_texture');
-    if (!readsScreen && !readsDepth) return;
-    const gl = renderer.getContext() as WebGL2RenderingContext;
-    const source = frameSourceOf(gl);
-    const filtersFloats = renderer.extensions.has('OES_texture_float_linear');
-    copies.fit({ ...frameShapeOf(renderer), sampler, filtersFloats });
-    timed(renderer, 'copy', () =>
-      drawOffscreen(renderer, () => {
-        if (readsScreen) copies.copyScreen(renderer, source);
-        if (readsDepth) copies.copyDepth(renderer, source);
-      })
-    );
-  });
+  const state: BackBufferState = {
+    copies,
+    normalRoughness,
+    timed,
+    read: { hints: new Set(), sampler: PLAIN_SAMPLER },
+    drawNormalRoughness: () => state.normalRoughness.draw(state.renderer!, state.scene!, state.camera!),
+    drawCopy: () => drawOffscreen(state.renderer!, state.copyBuffers),
+    copyBuffers: () => copyBuffersOf(state),
+    hasStarted: false,
+    lastScene: null,
+    lastCamera: null,
+    lastRead: null,
+    renderer: null,
+    scene: null,
+    camera: null,
+    readsScreen: false,
+    readsDepth: false,
+    source: null,
+  };
+  const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) =>
+    drawNormalRoughnessOf(state, renderer, scene, camera)
+  );
+  const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) =>
+    copyFrameOf(state, renderer, scene, camera)
+  );
   return {
     first,
     last,
     textures,
     get hasStarted() {
-      return hasStarted;
+      return state.hasStarted;
     },
     dispose() {
       copies.dispose();
@@ -399,4 +451,55 @@ export function createBackBuffers({
       last.dispose();
     },
   };
+}
+
+/**
+ * Godot's prepass writes the buffer when a surface reads it (render_forward_clustered.cpp:1893-1905).
+ * @perFrame
+ */
+function drawNormalRoughnessOf(
+  state: BackBufferState,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  if (drawsTransmissionPass(renderer)) return;
+  state.hasStarted = true;
+  const read = buffersRead(scene, camera, state.read);
+  state.lastScene = scene;
+  state.lastCamera = camera;
+  state.lastRead = read;
+  if (!read.hints.has('hint_normal_roughness_texture')) return;
+  const { width, height } = frameShapeOf(renderer);
+  state.normalRoughness.fit(width, height, read.sampler);
+  state.renderer = renderer;
+  state.scene = scene;
+  state.camera = camera;
+  state.timed(renderer, 'normal-roughness', state.drawNormalRoughness);
+}
+
+/** @perFrame */
+function copyFrameOf(
+  state: BackBufferState,
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  if (drawsTransmissionPass(renderer)) return;
+  const isHeld = state.lastScene === scene && state.lastCamera === camera && state.lastRead !== null;
+  const { hints, sampler } = isHeld ? state.lastRead! : buffersRead(scene, camera, state.read);
+  state.lastRead = null;
+  state.readsScreen = hints.has('hint_screen_texture');
+  state.readsDepth = hints.has('hint_depth_texture');
+  if (!state.readsScreen && !state.readsDepth) return;
+  state.source = frameSourceOf(renderer.getContext() as WebGL2RenderingContext);
+  state.copies.fit(copyShapeOf(renderer, sampler));
+  state.renderer = renderer;
+  state.timed(renderer, 'copy', state.drawCopy);
+}
+
+/** @perFrame */
+function copyBuffersOf({ copies, renderer, source, readsScreen, readsDepth }: BackBufferState): void {
+  if (readsScreen) copies.copyScreen(renderer!, source!);
+  if (readsDepth) copies.copyDepth(renderer!, source!);
 }

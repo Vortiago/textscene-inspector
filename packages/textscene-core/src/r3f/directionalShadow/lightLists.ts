@@ -13,6 +13,7 @@ import {
 } from '../../godot/rendering/lights/directionalShadow.js';
 import { readDirectionalShadowDeclaration, type DirectionalShadowDeclaration } from './declaration.js';
 import { isLight } from '../isLight.js';
+import { truncate } from '@textscene/utils/truncate';
 
 /** A light in the scene, and whether three's render reaches it: it and every ancestor are visible. */
 export interface SceneLight {
@@ -32,6 +33,7 @@ export type DeclaredDirectionalLight = DeclaredLight<THREE.DirectionalLight, Dir
 /**
  * Every light in the scene, in the pre-order three's `projectObject` visits them (r187
  * `WebGLRenderer.js:1873-1897`), each marked by whether the render reaches it.
+ * @perFrame
  */
 export function sceneLights(scene: THREE.Object3D): SceneLight[] {
   const lights: SceneLight[] = [];
@@ -39,20 +41,27 @@ export function sceneLights(scene: THREE.Object3D): SceneLight[] {
   return lights;
 }
 
+/** @perFrame */
 function collectLights(object: THREE.Object3D, isParentVisible: boolean, lights: SceneLight[]): void {
   const isVisible = isParentVisible && object.visible;
   if (isLight(object)) lights.push({ light: object, isVisible });
-  for (const child of object.children) collectLights(child, isVisible, lights);
+  for (let index = 0; index < object.children.length; index++) {
+    collectLights(object.children[index]!, isVisible, lights);
+  }
 }
 
-/** The lights of one kind among `lights` that made a declaration, hidden ones included. */
+/**
+ * The lights of one kind among `lights` that made a declaration, hidden ones included.
+ * @perFrame
+ */
 export function declaredLights<Light extends THREE.Light, Declaration>(
   lights: readonly SceneLight[],
   isKind: (light: THREE.Light) => light is Light,
   read: (light: Light) => Declaration | null
 ): DeclaredLight<Light, Declaration>[] {
   const declared: DeclaredLight<Light, Declaration>[] = [];
-  for (const { light, isVisible } of lights) {
+  for (let index = 0; index < lights.length; index++) {
+    const { light, isVisible } = lights[index]!;
     if (!isKind(light)) continue;
     const declaration = read(light);
     if (declaration) declared.push({ light, declaration, isVisible });
@@ -60,12 +69,18 @@ export function declaredLights<Light extends THREE.Light, Declaration>(
   return declared;
 }
 
-/** The declared directional lights among `lights`, hidden ones included. */
+/**
+ * The declared directional lights among `lights`, hidden ones included.
+ * @perFrame
+ */
 export function declaredDirectionalLights(lights: readonly SceneLight[]): DeclaredDirectionalLight[] {
   return declaredLights(lights, isDirectionalLight, readDirectionalShadowDeclaration);
 }
 
-/** A split sun is no `DirectionalLight`, so a walk of the lights meets each sun once. */
+/**
+ * A split sun is no `DirectionalLight`, so a walk of the lights meets each sun once.
+ * @perFrame
+ */
 export function isDirectionalLight(light: THREE.Object3D): light is THREE.DirectionalLight {
   return (light as THREE.DirectionalLight).isDirectionalLight === true;
 }
@@ -78,20 +93,42 @@ export interface DirectionalLightLists {
   shares: ReadonlyMap<THREE.DirectionalLight, DirectionalShadowAtlasRect>;
 }
 
+/** Each call rewrites the lists `directionalLightLists` returns and the scratch it builds them from. */
+const visibleLights: DeclaredDirectionalLight[] = [];
+const shadowedLights: DeclaredDirectionalLight[] = [];
+const sharedLists = {
+  drawn: new Set<THREE.DirectionalLight>(),
+  first: null as THREE.DirectionalLight | null,
+  shares: new Map<THREE.DirectionalLight, DirectionalShadowAtlasRect>(),
+};
+
 /**
- * Godot's lists, from the visible declared lights in pre-order. Godot also skips a light on a layer
- * the camera does not see (`renderer_scene_cull.cpp:3258`). The previewer maps neither `cull_mask`
- * nor `layers` to three, so the lists ignore layers. Lists per camera would cost two cameras that
- * differ a sun attached and released, its map reallocated and every program switched on each render.
+ * The lists ignore layers, as the previewer maps no `cull_mask` to three (`renderer_scene_cull.cpp:3258`).
+ * @perFrame
  */
 export function directionalLightLists(declared: readonly DeclaredDirectionalLight[]): DirectionalLightLists {
-  const drawn = directionalLightsDrawn(declared.filter(({ isVisible }) => isVisible));
+  let visibleCount = 0;
+  for (let index = 0; index < declared.length; index++) {
+    if (declared[index]!.isVisible) visibleLights[visibleCount++] = declared[index]!;
+  }
+  truncate(visibleLights, visibleCount);
+  const drawn = directionalLightsDrawn(visibleLights);
   // `renderer_scene_cull.cpp:3257-3277`: the drawn lights that share the atlas take their shares
   // in drawn order.
-  const shadowed = drawn.filter(({ declaration }) => declaration.sharesAtlas);
-  const shares = new Map<THREE.DirectionalLight, DirectionalShadowAtlasRect>();
-  shadowed.forEach(({ light }, index) => {
-    shares.set(light, directionalShadowLightRect(DIRECTIONAL_SHADOW_SIZE_DEFAULT, shadowed.length, index));
-  });
-  return { drawn: new Set(drawn.map(({ light }) => light)), first: drawn[0]?.light ?? null, shares };
+  let shadowedCount = 0;
+  sharedLists.drawn.clear();
+  for (let index = 0; index < drawn.length; index++) {
+    sharedLists.drawn.add(drawn[index]!.light);
+    if (drawn[index]!.declaration.sharesAtlas) shadowedLights[shadowedCount++] = drawn[index]!;
+  }
+  truncate(shadowedLights, shadowedCount);
+  sharedLists.shares.clear();
+  for (let index = 0; index < shadowedCount; index++) {
+    sharedLists.shares.set(
+      shadowedLights[index]!.light,
+      directionalShadowLightRect(DIRECTIONAL_SHADOW_SIZE_DEFAULT, shadowedCount, index)
+    );
+  }
+  sharedLists.first = drawn[0]?.light ?? null;
+  return sharedLists;
 }

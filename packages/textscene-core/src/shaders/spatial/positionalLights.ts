@@ -67,24 +67,57 @@ export interface PositionalLightWords {
   readonly boxes: readonly ClusterBox[];
 }
 
-/** The light buffers of `lights` seen from a camera at `cameraWorld`. */
+const sortOrigin = new THREE.Vector3();
+const leftOrigin = new THREE.Vector3();
+const rightOrigin = new THREE.Vector3();
+const omniLights: PositionalLight[] = [];
+const spotLights: PositionalLight[] = [];
+
+/**
+ * The light buffers of `lights` seen from a camera at `cameraWorld`.
+ * @perFrame
+ */
 export function positionalLightWords(
   lights: readonly PositionalLight[],
   cameraWorld: THREE.Matrix4
 ): PositionalLightWords {
-  const cameraOrigin = new THREE.Vector3().setFromMatrixPosition(cameraWorld);
-  const byDistance = (kind: readonly PositionalLight[]) =>
-    kind
-      .map((light) => ({ light, distance: cameraOrigin.distanceTo(lightOrigin(light)) }))
-      .sort((a, b) => a.distance - b.distance)
-      .map(({ light }) => light);
-  const omni = byDistance(lights.filter((light) => !light.isSpot));
-  const spot = byDistance(lights.filter((light) => light.isSpot));
-  return {
-    omni: lightRows(omni, cameraWorld),
-    spot: lightRows(spot, cameraWorld),
-    boxes: [...omni, ...spot].map((light) => lightClusterBox(light, cameraWorld)),
-  };
+  sortOrigin.setFromMatrixPosition(cameraWorld);
+  splitByKind(lights);
+  omniLights.sort(compareByDistance);
+  spotLights.sort(compareByDistance);
+  const boxes: ClusterBox[] = [];
+  for (let index = 0; index < omniLights.length; index++)
+    boxes.push(lightClusterBox(omniLights[index]!, cameraWorld));
+  for (let index = 0; index < spotLights.length; index++)
+    boxes.push(lightClusterBox(spotLights[index]!, cameraWorld));
+  return { omni: lightRows(omniLights, cameraWorld), spot: lightRows(spotLights, cameraWorld), boxes };
+}
+
+/** @perFrame */
+function splitByKind(lights: readonly PositionalLight[]): void {
+  let omniCount = 0;
+  let spotCount = 0;
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
+    if (light.isSpot) spotLights[spotCount++] = light;
+    else omniLights[omniCount++] = light;
+  }
+  popTo(omniLights, omniCount);
+  popTo(spotLights, spotCount);
+}
+
+/**
+ * Pops, not `length =`: V8 frees the storage of a length well under it. Not `truncate` (ADR-0072).
+ * @perFrame
+ */
+function popTo(list: PositionalLight[], length: number): void {
+  while (list.length > length) list.pop();
+}
+
+/** @perFrame */
+function compareByDistance(left: PositionalLight, right: PositionalLight): number {
+  const leftDistance = sortOrigin.distanceTo(leftOrigin.setFromMatrixPosition(left.transform));
+  return leftDistance - sortOrigin.distanceTo(rightOrigin.setFromMatrixPosition(right.transform));
 }
 
 /** The light's position in world space. */
@@ -92,16 +125,18 @@ function lightOrigin(light: PositionalLight): THREE.Vector3 {
   return new THREE.Vector3().setFromMatrixPosition(light.transform);
 }
 
+/** @perFrame */
 function lightRows(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix4): Uint32Array {
   const words = new Uint32Array(lights.length * LIGHT_WORDS);
   const floats = new Float32Array(words.buffer);
   const view = cameraWorld.clone().invert();
-  lights.forEach((light, index) => {
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
     const row = new LightRow(words, floats, index * LIGHT_WORDS);
     row.writeLight(light, view);
     if (light.shadow) row.writeShadow(light, light.shadow, cameraWorld);
     if (light.projectorRect) row.writeProjector(light.isSpot, light.projectorRect);
-  });
+  }
   return words;
 }
 
@@ -214,7 +249,10 @@ function lightClusterBox(light: PositionalLight, cameraWorld: THREE.Matrix4): Cl
 
 const UNIT_SCALE: Readonly<THREE.Vector3> = new THREE.Vector3(1, 1, 1);
 
-/** The light's box in its own space (`light_storage.cpp:428-455`). */
+/**
+ * The light's box in its own space (`light_storage.cpp:428-455`).
+ * @perFrame
+ */
 function lightBox(light: PositionalLight): THREE.Box3 {
   const range = light.range;
   const angle = degToRad(light.spotAngle);
@@ -225,13 +263,19 @@ function lightBox(light: PositionalLight): THREE.Box3 {
   return new THREE.Box3(new THREE.Vector3(-side, -side, -range), new THREE.Vector3(side, side, 0));
 }
 
-/** Whether an instance on `layers` inside `box` pairs with `light` (`renderer_scene_cull.cpp:166-185`). */
+/**
+ * Whether an instance on `layers` inside `box` pairs with `light` (`renderer_scene_cull.cpp:166-185`).
+ * @perFrame
+ */
 function pairsWithLight(light: PositionalLight, box: THREE.Box3, layers: number): boolean {
   if (!(light.cullMask & layers)) return false;
   return lightBox(light).applyMatrix4(light.transform).intersectsBox(box);
 }
 
-/** Whether a light paired in `box` on `layers` has a size or a projector (`renderer_scene_cull.cpp:1786`). */
+/**
+ * Whether a light paired in `box` on `layers` has a size or a projector (`renderer_scene_cull.cpp:1786`).
+ * @perFrame
+ */
 export function pairedLightsOf(
   lights: readonly PositionalLight[],
   box: THREE.Box3,
@@ -239,7 +283,8 @@ export function pairedLightsOf(
 ): PairedLights {
   let hasSoftShadows = false;
   let hasProjector = false;
-  for (const light of lights) {
+  for (let index = 0; index < lights.length; index++) {
+    const light = lights[index]!;
     if (!pairsWithLight(light, box, layers)) continue;
     hasSoftShadows ||= light.size > CMP_EPSILON;
     hasProjector ||= light.projectorRect !== undefined;

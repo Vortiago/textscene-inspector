@@ -4,6 +4,7 @@ import type * as THREE from 'three';
 
 /**
  * @canonical Whether a light stands for the environment's ambient
+ * @perFrame
  */
 export function isAmbientLight(object: THREE.Object3D): object is THREE.Light {
   const o = object as THREE.Object3D & Record<string, unknown>;
@@ -23,7 +24,10 @@ export function flatAmbientIntensity(energy: number): number {
   return energy * FLAT_AMBIENT_SCALE;
 }
 
-/** The energy of the flat ambient that `light` stands for, the inverse of `flatAmbientIntensity`. */
+/**
+ * The energy of the flat ambient that `light` stands for, the inverse of `flatAmbientIntensity`.
+ * @perFrame
+ */
 export function flatAmbientEnergy(light: THREE.AmbientLight): number {
   return light.intensity / FLAT_AMBIENT_SCALE;
 }

@@ -105,6 +105,7 @@ export interface NavModifiers {
  * Godot's button and modifier map, plus its "Emulate 3 Button Mouse" alt+left bindings. Null
  * means navigation leaves the drag alone, as for a plain left-drag, which selects. Godot reads
  * the modifiers again on each motion event, so call it on every pointer move.
+ * @perFrame
  */
 export function resolveNavMode(button: number, mods: NavModifiers, projection: Projection): NavMode | null {
   if (button === 1) return mods.ctrlKey ? 'zoom' : mods.shiftKey ? 'pan' : 'orbit';
@@ -136,6 +137,7 @@ function clampPitch(xRot: number): number {
  * `to_camera_transform` rotates about X by `-xRot`, then about Y by `-yRot`. A quaternion, not
  * `Object3D.lookAt`: lookAt is undefined when the view is parallel to up, as in the top and
  * bottom view snaps.
+ * @perFrame
  */
 export function cursorQuaternion(cursor: EditorCursor): THREE.Quaternion {
   return new THREE.Quaternion()
@@ -143,12 +145,18 @@ export function cursorQuaternion(cursor: EditorCursor): THREE.Quaternion {
     .multiply(new THREE.Quaternion().setFromAxisAngle(AXIS_X, -cursor.xRot));
 }
 
-/** The unit vector from the focus point towards the eye. */
+/**
+ * The unit vector from the focus point towards the eye.
+ * @perFrame
+ */
 function cursorDirection(cursor: EditorCursor): THREE.Vector3 {
   return new THREE.Vector3(0, 0, 1).applyAxisAngle(AXIS_X, -cursor.xRot).applyAxisAngle(AXIS_Y, -cursor.yRot);
 }
 
-/** Where `to_camera_transform` puts the eye for this cursor. */
+/**
+ * Where `to_camera_transform` puts the eye for this cursor.
+ * @perFrame
+ */
 export function cursorCameraPosition(cursor: EditorCursor): THREE.Vector3 {
   return cursorDirection(cursor).multiplyScalar(cursor.distance).add(cursor.target);
 }
@@ -158,6 +166,7 @@ export function cursorCameraPosition(cursor: EditorCursor): THREE.Vector3 {
  * so a camera that `frameSceneBounds` moved is not snapped back to a stale pose on the next drag.
  * An eye on the focus point has no direction and yields zero rotations, which callers read as
  * "leave the orientation alone".
+ * @perFrame
  */
 export function cursorFromCamera(position: THREE.Vector3, target: THREE.Vector3): EditorCursor {
   const offset = position.clone().sub(target);
@@ -177,17 +186,22 @@ export function cursorFromCamera(position: THREE.Vector3, target: THREE.Vector3)
 /**
  * `_nav_orbit`: the eye swings around the focus point. Pitch is clamped at the poles. Yaw
  * accumulates without a wrap or a clamp, as in Godot.
+ * @perFrame
  */
 export function orbitCursor(cursor: EditorCursor, dx: number, dy: number): EditorCursor {
   const radiansPerPixel = degToRad(ORBIT_DEGREES_PER_PIXEL);
   return {
-    ...cursor,
+    target: cursor.target,
     xRot: clampPitch(cursor.xRot + dy * radiansPerPixel),
     yRot: cursor.yRot + dx * radiansPerPixel,
+    distance: cursor.distance,
   };
 }
 
-/** `_nav_pan`: the focus point slides in the screen plane, at a speed that scales with the radius. */
+/**
+ * `_nav_pan`: the focus point slides in the screen plane, at a speed that scales with the radius.
+ * @perFrame
+ */
 export function panCursor(cursor: EditorCursor, dx: number, dy: number): EditorCursor {
   const speed = (PAN_PIXELS_TO_UNITS * cursor.distance) / DISTANCE_DEFAULT;
   return slideCursorInViewPlane(cursor, -dx * speed, dy * speed);
@@ -200,15 +214,26 @@ export function panCursor(cursor: EditorCursor, dx: number, dy: number): EditorC
  */
 export function slideCursorInViewPlane(cursor: EditorCursor, right: number, up: number): EditorCursor {
   const translation = new THREE.Vector3(right, up, 0).applyQuaternion(cursorQuaternion(cursor));
-  return { ...cursor, target: cursor.target.clone().add(translation) };
+  return {
+    target: cursor.target.clone().add(translation),
+    xRot: cursor.xRot,
+    yRot: cursor.yRot,
+    distance: cursor.distance,
+  };
 }
 
 /**
  * `scale_cursor_distance`: the radius is multiplied, never added to, so zoom slows near the focus
  * point and never crosses it. The range comes from the camera's clip planes, as in Godot.
+ * @perFrame
  */
 export function scaleCursorDistance(cursor: EditorCursor, scale: number, range: ZoomRange): EditorCursor {
-  return { ...cursor, distance: clampToZoomRange(cursor.distance * scale, range) };
+  return {
+    target: cursor.target,
+    xRot: cursor.xRot,
+    yRot: cursor.yRot,
+    distance: clampToZoomRange(cursor.distance * scale, range),
+  };
 }
 
 /**
@@ -236,6 +261,7 @@ function clampToZoomRange(value: number, range: ZoomRange): number {
 /**
  * `_nav_zoom`, vertical style: dragging down pushes the eye out, up pulls it in. The two are
  * exact inverses, so a drag back to its start restores the radius.
+ * @perFrame
  */
 export function dollyCursor(cursor: EditorCursor, dy: number, range: ZoomRange): EditorCursor {
   if (dy === 0) return cursor;
@@ -267,16 +293,23 @@ export function resolveWheelMode(mods: NavModifiers): 'pan' | 'zoom' {
 /**
  * `_nav_look`: the eye stays put and the focus point swings around it. Godot rotates the cursor,
  * then moves the focus point by how far the eye would have moved.
+ * @perFrame
  */
 export function freelookCursor(cursor: EditorCursor, dx: number, dy: number): EditorCursor {
   const radiansPerPixel = degToRad(FREELOOK_DEGREES_PER_PIXEL);
   const rotated: EditorCursor = {
-    ...cursor,
+    target: cursor.target,
     xRot: clampPitch(cursor.xRot + dy * radiansPerPixel),
     yRot: cursor.yRot + dx * radiansPerPixel,
+    distance: cursor.distance,
   };
   const eyeDrift = cursorCameraPosition(cursor).sub(cursorCameraPosition(rotated));
-  return { ...rotated, target: rotated.target.clone().add(eyeDrift) };
+  return {
+    target: rotated.target.clone().add(eyeDrift),
+    xRot: rotated.xRot,
+    yRot: rotated.yRot,
+    distance: rotated.distance,
+  };
 }
 
 /**

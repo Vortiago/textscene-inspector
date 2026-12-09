@@ -22,7 +22,10 @@ export interface ViewportLayerFollow {
   readonly scale: number;
 }
 
-/** A layer sits on the view's top-left, or takes the view scaled about its centre where it follows. */
+/**
+ * A layer sits on the view's top-left, or takes the view scaled about its centre where it follows.
+ * @perFrame
+ */
 function viewportLayerMatrix(
   follow: ViewportLayerFollow,
   camera: THREE.OrthographicCamera,
@@ -37,7 +40,10 @@ function viewportLayerMatrix(
   return viewAnchorMatrix(camera, size, target);
 }
 
-/** The layer's matrix in `render`: anchored in a SubViewport's 2D pass, else the identity. */
+/**
+ * The layer's matrix in `render`: anchored in a SubViewport's 2D pass, else the identity.
+ * @perFrame
+ */
 export function canvasLayerAnchor(
   follow: ViewportLayerFollow,
   camera: THREE.Camera,
@@ -49,7 +55,10 @@ export function canvasLayerAnchor(
   return viewportLayerMatrix(follow, camera, canvasView, target);
 }
 
-/** Puts a layout of the canvas size on the view's top-left corner, unit for unit, turned with the view. */
+/**
+ * Puts a layout of the canvas size on the view's top-left corner, unit for unit, turned with the view.
+ * @perFrame
+ */
 export function viewAnchorMatrix(
   camera: THREE.OrthographicCamera,
   size: { x: number; y: number },

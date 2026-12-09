@@ -7,7 +7,7 @@
 
 import type * as THREE from 'three';
 import { canvasKeyBound, layerRankOf } from '../canvasPaintOrder';
-import { showBackground } from '../environment/sceneEnvironment';
+import { restoreBackground, setBackground } from '../environment/sceneEnvironment';
 import type { EnvironmentSettings } from '../../resources/environment/types';
 import { BackgroundMode } from '../../godot/scene/environment';
 
@@ -35,12 +35,21 @@ export const isBehindWorld = (bound: number) => (key: number) => key < bound;
 /** Whether an item with this paint-order key draws over the 3D render. */
 export const isOverWorld = (bound: number) => (key: number) => key >= bound;
 
-/** Runs `draw` with `texture` as the background of `scene`, and puts the scene back. */
-export function drawOverBackground<T>(scene: THREE.Scene, texture: THREE.Texture, draw: () => T): T {
-  const restore = showBackground(scene, texture, 1);
+/**
+ * Runs `draw` with `texture` as the background of `scene`, and puts the scene back.
+ * @perFrame
+ */
+export function drawOverBackground<T, A>(
+  scene: THREE.Scene,
+  texture: THREE.Texture,
+  draw: (arg: A) => T,
+  arg?: A
+): T {
+  const { background, backgroundIntensity } = scene;
+  setBackground(scene, texture, 1);
   try {
-    return draw();
+    return draw(arg as A);
   } finally {
-    restore();
+    restoreBackground(scene, background, backgroundIntensity);
   }
 }

@@ -1,29 +1,48 @@
 import type * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 
-/** Written only by `withWorldFrame`: the roots refreshed in the frame that runs, or null outside one. */
-let refreshedRoots: Set<THREE.Object3D> | null = null;
+/** Counts the frames `withWorldFrame` opens, so each has a token of its own. */
+let frames = 0;
+/** Written only by `withWorldFrame`: the token of the frame that runs, or null outside one. */
+let currentFrame: number | null = null;
+/** The frame each root was last refreshed in: a token, not a Set a frame, so a frame builds none. */
+const refreshedOf = perObject((_root: THREE.Object3D) => ({ frame: 0 }));
 
-/** Runs `draw` with the world matrices of `scene` refreshed once, as Godot's cull sets each once. */
-export function withWorldFrame<T>(scene: THREE.Object3D, draw: () => T): T {
-  const outer = refreshedRoots;
+/**
+ * Runs `draw` on `arg` and `scene`, with its world matrices refreshed once, as Godot's cull sets each once.
+ * @perFrame
+ */
+export function withWorldFrame<A, T>(
+  scene: THREE.Object3D,
+  draw: (arg: A, scene: THREE.Object3D) => T,
+  arg?: A
+): T {
+  const outer = currentFrame;
   scene.updateMatrixWorld();
-  refreshedRoots = new Set([scene]);
+  currentFrame = ++frames;
+  refreshedOf(scene).frame = currentFrame;
   try {
-    return draw();
+    return draw(arg as A, scene);
   } finally {
-    refreshedRoots = outer;
+    currentFrame = outer;
   }
 }
 
-/** Makes the world matrices of `object` and its subtree current: in a frame, one pass a root. */
+/**
+ * Makes the world matrices of `object` and its subtree current: in a frame, one pass a root.
+ * @perFrame
+ */
 export function refreshWorld(object: THREE.Object3D): void {
-  if (!refreshedRoots) return object.updateWorldMatrix(true, true);
+  if (currentFrame === null) return object.updateWorldMatrix(true, true);
   const root = rootOf(object);
-  if (refreshedRoots.has(root)) return;
+  const refreshed = refreshedOf(root);
+  // At or after, not equal: a nested frame takes a later token, and its refresh holds for the outer one.
+  if (refreshed.frame >= currentFrame) return;
   root.updateMatrixWorld();
-  refreshedRoots.add(root);
+  refreshed.frame = currentFrame;
 }
 
+/** @perFrame */
 function rootOf(object: THREE.Object3D): THREE.Object3D {
   let root = object;
   while (root.parent) root = root.parent;

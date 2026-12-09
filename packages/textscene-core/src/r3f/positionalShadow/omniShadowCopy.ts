@@ -91,12 +91,16 @@ const scratchLightPose = new THREE.Matrix4();
 
 export class OmniShadowCopy {
   private readonly material = copyPass();
+  /** The pass `drawParaboloids` draws. Written only by `copy`, and read inside that call. */
+  private copyRenderer!: THREE.WebGLRenderer;
+  private copySlot!: PositionalShadowSlot;
 
   /**
    * Writes the cube three rendered for `light` into both of its slots. Godot passes the cube camera's
    * near plane and the range as the far one (`render_forward_clustered.cpp:2732-2734`), which three's
    * shadow camera holds after its pass (r187 `WebGLShadowMap.js:304-311`). It leaves the render target
    * as it found it.
+   * @perFrame
    */
   copy(renderer: THREE.WebGLRenderer, light: THREE.PointLight, slot: PositionalShadowSlot): void {
     const cube = light.shadow.map;
@@ -109,13 +113,19 @@ export class OmniShadowCopy {
     uniforms.texelSize!.value = 1 / slot.size;
     // `setFromMatrix4` keeps the pose's rotation and drops its translation.
     (uniforms.lightToWorld!.value as THREE.Matrix3).setFromMatrix4(lightPoseMatrix(light, scratchLightPose));
-    drawOffscreen(renderer, () => {
-      for (let paraboloid = 0; paraboloid < PARABOLOID_SIGNS.length; paraboloid++) {
-        uniforms.paraboloidSign!.value = PARABOLOID_SIGNS[paraboloid];
-        this.drawInto(renderer, slot, paraboloid);
-      }
-    });
+    this.copyRenderer = renderer;
+    this.copySlot = slot;
+    drawOffscreen(renderer, this.drawParaboloids);
   }
+
+  /** @perFrame */
+  private readonly drawParaboloids = (): void => {
+    const uniforms = this.material.uniforms;
+    for (let paraboloid = 0; paraboloid < PARABOLOID_SIGNS.length; paraboloid++) {
+      uniforms.paraboloidSign!.value = PARABOLOID_SIGNS[paraboloid];
+      this.drawInto(this.copyRenderer, this.copySlot, paraboloid);
+    }
+  };
 
   dispose(): void {
     this.material.dispose();

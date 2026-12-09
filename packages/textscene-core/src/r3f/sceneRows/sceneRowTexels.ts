@@ -11,6 +11,7 @@ export const SCENE_ROW_TEXELS = 14;
  * Writes `x`, `y`, `z` and `w` as texel `texel` of `row`.
  *
  * @canonical A texel of a scene row written whole
+ * @perFrame
  */
 export function setTexel(row: Float32Array, texel: number, x: number, y: number, z: number, w: number): void {
   const at = texel * 4;
@@ -24,6 +25,7 @@ export function setTexel(row: Float32Array, texel: number, x: number, y: number,
  * Writes the first three rows of a matrix, from its column-major `elements`, as texels `first` to `first + 2`.
  *
  * @canonical A matrix written as texels of a scene row
+ * @perFrame
  */
 export function setMatrixRows(row: Float32Array, first: number, elements: ArrayLike<number>): void {
   for (let i = 0; i < 3; i++)
@@ -34,12 +36,16 @@ export function setMatrixRows(row: Float32Array, first: number, elements: ArrayL
  * The low 16 bits of a 32-bit mask. A float holds 24 bits exactly, so the mask goes in two halves.
  *
  * @canonical A 32-bit mask as two 16-bit halves, `lowMaskHalf` and `highMaskHalf`
+ * @perFrame
  */
 export function lowMaskHalf(mask: number): number {
   return mask & 0xffff;
 }
 
-/** The high 16 bits of a 32-bit mask. */
+/**
+ * The high 16 bits of a 32-bit mask.
+ * @perFrame
+ */
 export function highMaskHalf(mask: number): number {
   return mask >>> 16;
 }

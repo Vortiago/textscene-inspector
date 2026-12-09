@@ -106,18 +106,16 @@ export function AnimatedSprite2D({ node, children }: NodeComponentProps) {
             : Math.min(Math.max(base + delta * speed, 0), dur);
         reportTime(t);
         lastPlayingTimeRef.current = t;
-        // frameAtTime reads the animation's own loop flag, so it gets the
-        // override-effective flag, not the authored one.
-        const effectiveAnim = loops === currentAnim.loop ? currentAnim : { ...currentAnim, loop: loops };
-        const next = frameAtTime(effectiveAnim, t, isBackward(speed));
-        setPlaybackFrame((prev) => (prev === next ? prev : next));
+        // `t` is already wrapped or clamped to the clip, so its own loop flag has nothing left to wrap.
+        const next = frameAtTime(currentAnim, t, isBackward(speed));
+        setPlaybackFrame(next);
         break;
       }
       case 'seek':
       case 'hold-paused': {
         // Paused, no playing speed, so a boundary starts the next frame (animated_sprite_2d.cpp:394).
         const next = frameAtTime(currentAnim, transportTime, false);
-        setPlaybackFrame((prev) => (prev === next ? prev : next));
+        setPlaybackFrame(next);
         break;
       }
       case 'stop-and-restore':

@@ -57,11 +57,15 @@ function noteChangeOf(environments: SceneEnvironments, environment: Environment 
 /** Takes the parts on the scene off, last first, then puts the parts of `environment` on. */
 function putOn(environments: SceneEnvironments, environment: Environment | null): void {
   const { onScene } = environments;
-  for (let index = onScene.length - 1; index >= 0; index -= 1) onScene[index]!.takeOff();
-  onScene.length = 0;
+  while (onScene.length > 0) onScene.pop()!.takeOff();
   environments.applied = environment;
   if (environment === null) return;
-  for (const part of environments.parts.get(environment) ?? []) onScene.push({ part, takeOff: part() });
+  environments.parts.get(environment)?.forEach(putPartOn, environments);
+}
+
+/** @perFrame */
+function putPartOn(this: SceneEnvironments, part: EnvironmentPart): void {
+  this.onScene.push({ part, takeOff: part() });
 }
 
 /**
@@ -117,21 +121,12 @@ function showEnvironment(scene: THREE.Scene, environment: Environment): () => vo
   };
 }
 
-/** Whether an Environment is on `scene` for the draw that runs now, whether shown or a pass's own. */
+/**
+ * Whether an Environment is on `scene` for the draw that runs now, whether shown or a pass's own.
+ * @perFrame
+ */
 export function hasEnvironmentOn(scene: THREE.Scene): boolean {
   return environmentsOf(scene).applied !== null;
-}
-
-/** Runs `draw` with `environment` on `scene`, and puts the shown one back after it. */
-function drawWithEnvironment<T>(scene: THREE.Scene, environment: Environment | null, draw: () => T): T {
-  const environments = environmentsOf(scene);
-  if (environment === environments.applied) return draw();
-  try {
-    putOn(environments, environment);
-    return draw();
-  } finally {
-    putOn(environments, environments.shown);
-  }
 }
 
 /**
@@ -140,14 +135,23 @@ function drawWithEnvironment<T>(scene: THREE.Scene, environment: Environment | n
  * follow the exposure of each render of the draw (`followSceneExposure`).
  *
  * @canonical The Environment and the exposure a draw of a scene takes
+ * @perFrame
  */
-export function drawWith<T>(
+export function drawWith<T, A>(
   scene: THREE.Scene,
   environment: Environment | null,
   exposure: number | null,
-  draw: () => T
+  draw: (arg: A) => T,
+  arg?: A
 ): T {
-  return drawWithEnvironment(scene, environment, () => drawAtExposure(scene, exposure, draw));
+  const environments = environmentsOf(scene);
+  if (environment === environments.applied) return drawAtExposure(scene, exposure, draw, arg);
+  try {
+    putOn(environments, environment);
+    return drawAtExposure(scene, exposure, draw, arg);
+  } finally {
+    putOn(environments, environments.shown);
+  }
 }
 
 /**
@@ -155,9 +159,10 @@ export function drawWith<T>(
  * reflection probe with the scenario's and not the camera's (`renderer_scene_cull.cpp:3692`).
  *
  * @canonical The Environment and the exposure a draw of a scene takes
+ * @perFrame
  */
-export function drawAsWorld<T>(scene: THREE.Scene, draw: () => T): T {
-  return drawWith(scene, environmentsOf(scene).own, worldExposureOfScene(scene), draw);
+export function drawAsWorld<T, A>(scene: THREE.Scene, draw: (arg: A) => T, arg?: A): T {
+  return drawWith(scene, environmentsOf(scene).own, worldExposureOfScene(scene), draw, arg);
 }
 
 /**
@@ -238,17 +243,32 @@ export function DrawnEnvironment({
 }
 
 /**
- * Draws `texture` at `intensity` behind `scene`, and answers the restore of what it found.
+ * Draws `texture` at `intensity` behind `scene`. {@link restoreBackground} puts back what it found.
  *
  * @canonical A texture shown as the background of a scene
+ * @perFrame
  */
-export function showBackground(scene: THREE.Scene, texture: THREE.Texture, intensity: number): () => void {
-  const previousBackground = scene.background;
-  const previousIntensity = scene.backgroundIntensity;
+export function setBackground(scene: THREE.Scene, texture: THREE.Texture, intensity: number): void {
   scene.background = texture;
   scene.backgroundIntensity = intensity;
-  return () => {
-    scene.background = previousBackground;
-    scene.backgroundIntensity = previousIntensity;
-  };
+}
+
+/**
+ * {@link setBackground}, and answers the restore of what it found.
+ * @notPerFrame a part shows its background once each time its Environment goes on a scene
+ */
+export function showBackground(scene: THREE.Scene, texture: THREE.Texture, intensity: number): () => void {
+  const { background, backgroundIntensity } = scene;
+  setBackground(scene, texture, intensity);
+  return () => restoreBackground(scene, background, backgroundIntensity);
+}
+
+/** @perFrame */
+export function restoreBackground(
+  scene: THREE.Scene,
+  background: THREE.Scene['background'],
+  intensity: number
+): void {
+  scene.background = background;
+  scene.backgroundIntensity = intensity;
 }

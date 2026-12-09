@@ -60,7 +60,10 @@ interface CopyPass<Value extends THREE.Texture> {
   readonly source: TextureNode & { value: Value };
 }
 
-/** Points `pass` at `source` for one draw into `target`, so the pass outlives no bake's texture. */
+/**
+ * Points `pass` at `source` for one draw into `target`, so the pass outlives no bake's texture.
+ * @perFrame
+ */
 function drawCopy<Value extends THREE.Texture>(
   gl: THREE.WebGLRenderer,
   pass: CopyPass<Value>,
@@ -86,7 +89,10 @@ const cubeToOctmapFor = perObject(() => {
   return { mesh, size, borderSize, source: radiance as unknown as CopyPass<THREE.CubeTexture>['source'] };
 });
 
-/** `cube_to_octmap.glsl:26-37`: the cube `radiance` into an octmap as wide as `target`. */
+/**
+ * `cube_to_octmap.glsl:26-37`: the cube `radiance` into an octmap as wide as `target`.
+ * @perFrame
+ */
 export function drawCubeToOctmap(
   gl: THREE.WebGLRenderer,
   radiance: THREE.CubeTexture,

@@ -6,10 +6,13 @@ export const ROOT_WINDOW_PREFIX = `${ROOT_WINDOW_PATH}/`;
 
 /** The path the Live scene tree and the canvas name a node by: its absolute path without `/root/`. */
 export function livePathOf(path: string): string {
-  return path.slice(ROOT_WINDOW_PREFIX.length);
+  return path.substring(ROOT_WINDOW_PREFIX.length);
 }
 
-/** Null for no path and for the root window, which no canvas node stands for. */
+/**
+ * Null for no path and for the root window, which no canvas node stands for.
+ * @perFrame
+ */
 export function liveNodePathOf(path: string | undefined): string | null {
   return path?.startsWith(ROOT_WINDOW_PREFIX) ? livePathOf(path) : null;
 }

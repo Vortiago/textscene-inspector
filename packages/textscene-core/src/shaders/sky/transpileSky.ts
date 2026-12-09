@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { int, screenCoordinate, screenSize, uniform, varyingProperty, vec4, vertexIndex } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import {
@@ -129,10 +130,14 @@ export function transpileParsedSky(
   return sky;
 }
 
-/** Binds the layer array `radiance` to each pass of a sky behind the scene (`sky.cpp:533`). */
+/**
+ * Binds the layer array `radiance` to each pass of a sky behind the scene (`sky.cpp:533`).
+ * @perFrame
+ */
 export function bindRadiance(sky: TranspiledSky, radiance: THREE.DataArrayTexture): void {
-  for (const draw of skyDraws(sky)) {
-    const node = draw.textures.get('radiance');
+  const draws = skyDraws(sky);
+  for (let i = 0; i < draws.length; i++) {
+    const node = draws[i]!.textures.get('radiance');
     if (node) node.value = radiance;
   }
 }
@@ -222,9 +227,9 @@ export function disposeSky(sky: TranspiledSky): void {
 }
 
 /** The full pass of `sky`, then each of its half and quarter passes. */
-export function skyDraws(sky: TranspiledSky): SkyDraw[] {
-  return [sky, sky.half, sky.quarter].filter((draw) => draw !== undefined);
-}
+export const skyDraws = perObject((sky: TranspiledSky): readonly SkyDraw[] =>
+  [sky, sky.half, sky.quarter].filter((draw) => draw !== undefined)
+);
 
 function disposeSkyDraw({ mesh }: SkyDraw): void {
   mesh.geometry.dispose();

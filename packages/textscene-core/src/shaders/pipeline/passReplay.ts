@@ -56,7 +56,10 @@ export const replayHooksOf = perObject((_renderer: THREE.WebGLRenderer) => ({
 
 const NO_GROUPS: readonly UniformGroup[] = [];
 
-/** Answers false, drawing nothing, for a pass three must draw: hidden, unbuilt, changed or with inputs. */
+/**
+ * Answers false, drawing nothing, for a pass three must draw: hidden, unbuilt, changed or with inputs.
+ * @perFrame
+ */
 export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boolean {
   const material = mesh.material as THREE.Material & { uniformsGroups?: readonly UniformGroup[] };
   // three draws no hidden mesh or material (r187 `WebGLRenderer.js:1969`), so a replay draws none either.
@@ -96,7 +99,10 @@ export function replayPass(renderer: THREE.WebGLRenderer, mesh: THREE.Mesh): boo
   return true;
 }
 
-/** A replay sets uniforms behind three, so its next draw must upload (r187 `WebGLRenderer.js:2602`). */
+/**
+ * A replay sets uniforms behind three, so its next draw must upload (r187 `WebGLRenderer.js:2602`).
+ * @perFrame
+ */
 export function forgetReplayedProgram(renderer: THREE.WebGLRenderer): void {
   const hooks = replayHooksOf(renderer);
   if (!hooks.hasReplayed) return;
@@ -104,7 +110,10 @@ export function forgetReplayedProgram(renderer: THREE.WebGLRenderer): void {
   renderer.state.useProgram(null as unknown as WebGLProgram);
 }
 
-/** ANGLE lists `gl_VertexID` among a program's active attributes, though no buffer feeds it. */
+/**
+ * ANGLE lists `gl_VertexID` among a program's active attributes, though no buffer feeds it.
+ * @notPerFrame a program is read once, when it is first replayed
+ */
 function readsOnlyBuiltIns(gl: WebGL2RenderingContext, program: WebGLProgram): boolean {
   const count = gl.getProgramParameter(program, gl.ACTIVE_ATTRIBUTES) as number;
   for (let index = 0; index < count; index++) {
@@ -113,7 +122,10 @@ function readsOnlyBuiltIns(gl: WebGL2RenderingContext, program: WebGLProgram): b
   return true;
 }
 
-/** three's `WebGLUniforms.upload` (r187 `WebGLUniforms.js:1206-1222`). */
+/**
+ * three's `WebGLUniforms.upload` (r187 `WebGLUniforms.js:1206-1222`).
+ * @perFrame
+ */
 function upload(
   gl: WebGL2RenderingContext,
   list: readonly ProgramUniform[],
@@ -172,7 +184,8 @@ class TextureBinder implements TextureUnits {
 
   bindAll(): void {
     const { renderer, textures, targets, gl } = this;
-    for (const texture of textures) {
+    for (let unit = 0; unit < textures.length; unit++) {
+      const texture = textures[unit]!;
       if (needsUpload(texture, renderer.properties.get(texture) as StoredTexture))
         renderer.initTexture(texture);
     }
@@ -188,7 +201,10 @@ class TextureBinder implements TextureUnits {
   }
 }
 
-/** three's upload test (r187 `WebGLTextures.js:618-620`). */
+/**
+ * three's upload test (r187 `WebGLTextures.js:618-620`).
+ * @perFrame
+ */
 function needsUpload(texture: THREE.Texture, stored: StoredTexture): boolean {
   const kind = texture as {
     isRenderTargetTexture?: boolean;
@@ -200,6 +216,7 @@ function needsUpload(texture: THREE.Texture, stored: StoredTexture): boolean {
   return texture.version > 0 && stored.__version !== texture.version;
 }
 
+/** @perFrame */
 export const isPassMesh = (object: THREE.Object3D): object is THREE.Mesh =>
   (object as THREE.Mesh).isMesh === true &&
   (object as THREE.Mesh).geometry.attributes.position?.count === PASS_VERTICES;

@@ -1,4 +1,9 @@
-/** Replaces each run of joining `items` with what `merge` makes of `start` to `end`. Null keeps the run. */
+import { truncate } from '@textscene/utils/truncate';
+
+/**
+ * Replaces each run of joining `items` with what `merge` makes of `start` to `end`. Null keeps the run.
+ * @perFrame
+ */
 export function mergeRuns<T>(
   items: T[],
   joins: (before: T, item: T) => boolean,
@@ -13,5 +18,5 @@ export function mergeRuns<T>(
     else for (let at = start; at < index; at++) items[kept++] = items[at]!;
     start = index;
   }
-  items.length = kept;
+  truncate(items, kept);
 }

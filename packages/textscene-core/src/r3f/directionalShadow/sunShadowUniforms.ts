@@ -9,7 +9,7 @@
 import * as THREE from 'three';
 import { SPLIT_SLOTS } from './splitShadow.js';
 import { isSplitSun, type SplitSunLight } from './splitSun.js';
-import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
+import { LightUniformArrays, type LightArrays } from '../shaderPatch/lightUniformArrays.js';
 import { writeVec4 } from '../writeVec4.js';
 
 export const SUN_SHADOW_ROWS = 'godotSunShadowRows';
@@ -56,31 +56,49 @@ export function installSunShadowUniforms(): void {
  * Writes the terms of each split sun among `lights`, in their order. Pass the lights of three's
  * shadow pass, after it has updated the slot matrices: three lists every sun shadow in that order
  * (r187 `WebGLLights.js:289-325`). It runs on every pass, so it allocates no list of suns.
+ * @perFrame
  */
 export function writeSunShadowUniforms(lights: readonly THREE.Light[]): void {
-  const sunCount = lights.reduce((count, light) => (isSplitSun(light) ? count + 1 : count), 0);
+  let sunCount = 0;
+  for (let index = 0; index < lights.length; index++) if (isSplitSun(lights[index]!)) sunCount++;
   if (sunCount === 0) return;
-  arrays.write(sunCount, (set) => {
-    let index = 0;
-    for (const light of lights) {
-      if (!isSplitSun(light)) continue;
-      writeSunRows(light, set[SUN_SHADOW_ROWS], index * SUN_ROW_FLOATS);
-      writeSoftShadow(light, set[SUN_SOFT_SHADOWS], index);
-      light.shadow.rangeBegins.toArray(set[SUN_RANGE_BEGINS], index * SPLIT_SLOTS);
-      writeFade(light, set[SUN_SHADOW_FADES], index);
-      set[SUN_DRAWN_FIRST][index] = light.shadow.isDrawnFirst ? 1 : 0;
-      index++;
-    }
-  });
+  arrays.write(sunCount, writeSuns, lights);
 }
 
+type SunArrays = LightArrays<
+  | typeof SUN_SHADOW_ROWS
+  | typeof SUN_SOFT_SHADOWS
+  | typeof SUN_RANGE_BEGINS
+  | typeof SUN_SHADOW_FADES
+  | typeof SUN_DRAWN_FIRST
+>;
+
+/** @perFrame */
+function writeSuns(set: SunArrays, lights: readonly THREE.Light[]): void {
+  let index = 0;
+  for (let lightIndex = 0; lightIndex < lights.length; lightIndex++) {
+    const light = lights[lightIndex]!;
+    if (!isSplitSun(light)) continue;
+    writeSunRows(light, set[SUN_SHADOW_ROWS], index * SUN_ROW_FLOATS);
+    writeSoftShadow(light, set[SUN_SOFT_SHADOWS], index);
+    light.shadow.rangeBegins.toArray(set[SUN_RANGE_BEGINS], index * SPLIT_SLOTS);
+    writeFade(light, set[SUN_SHADOW_FADES], index);
+    set[SUN_DRAWN_FIRST][index] = light.shadow.isDrawnFirst ? 1 : 0;
+    index++;
+  }
+}
+
+/** @perFrame */
 function writeSunRows(sun: SplitSunLight, rows: Float32Array, offset: number): void {
   for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
     writeSlotRows(sun.shadow.getMatrix(slot), rows, offset + slot * SLOT_FLOATS);
   }
 }
 
-/** `Matrix4.elements` is column-major, so row `r` is elements `r`, `r + 4`, `r + 8` and `r + 12`. */
+/**
+ * `Matrix4.elements` is column-major, so row `r` is elements `r`, `r + 4`, `r + 8` and `r + 12`.
+ * @perFrame
+ */
 function writeSlotRows(matrix: THREE.Matrix4, rows: Float32Array, offset: number): void {
   const { elements } = matrix;
   for (let row = 0; row < SLOT_MATRIX_ROWS; row++) {
@@ -90,7 +108,10 @@ function writeSlotRows(matrix: THREE.Matrix4, rows: Float32Array, offset: number
   }
 }
 
-/** The fitter places the sun at the light's offset from its target (`followDeclaredLight`). */
+/**
+ * The fitter places the sun at the light's offset from its target (`followDeclaredLight`).
+ * @perFrame
+ */
 function writeSoftShadow(sun: SplitSunLight, softShadows: Float32Array, index: number): void {
   const { x, y, z } = scratchDirection.setFromMatrixPosition(sun.matrixWorld).normalize();
   writeVec4(softShadows, index, x, y, z, sun.shadow.softShadowAngle);

@@ -19,7 +19,10 @@ export interface DrawnInstance {
   readonly gi?: InstanceGi;
 }
 
-/** An uncompressed, unfaded surface (`render_forward_clustered.cpp:820-850`). */
+/**
+ * An uncompressed, unfaded surface (`render_forward_clustered.cpp:820-850`).
+ * @perFrame
+ */
 export function instanceWords({
   world,
   layers,
@@ -41,24 +44,39 @@ export function instanceWords({
   return words;
 }
 
-/** `store_transform_transposed_3x4` (`material_storage.h`): the first three rows, one after another. */
+/**
+ * `store_transform_transposed_3x4` (`material_storage.h`): the first three rows, one after another.
+ * @perFrame
+ */
 export function transposed3x4(matrix: THREE.Matrix4): number[] {
   const e = matrix.elements;
-  return [0, 1, 2].flatMap((row) => [e[row]!, e[4 + row]!, e[8 + row]!, e[12 + row]!]);
+  const rows: number[] = [];
+  for (let row = 0; row < 3; row++) rows.push(e[row]!, e[4 + row]!, e[8 + row]!, e[12 + row]!);
+  return rows;
 }
 
-/** The fade byte, and the non-uniform scale bit. */
+/**
+ * The fade byte, and the non-uniform scale bit.
+ * @perFrame
+ */
 function instanceFlags(world: THREE.Matrix4): number {
   return ((255 << FADE_SHIFT) | (isNonUniformScale(world) ? NON_UNIFORM_SCALE : 0)) >>> 0;
 }
 
-/** Whether a scale axis is under 0.9 of the largest (`renderer_geometry_instance.cpp:72-78`). */
+/** @perFrame */
+function axisLength(elements: readonly number[], column: number): number {
+  return Math.fround(Math.hypot(elements[column]!, elements[column + 1]!, elements[column + 2]!));
+}
+
+/**
+ * Whether a scale axis is under 0.9 of the largest (`renderer_geometry_instance.cpp:72-78`).
+ * @perFrame
+ */
 export function isNonUniformScale(world: THREE.Matrix4): boolean {
   const e = world.elements;
-  const axis = (column: number) => Math.fround(Math.hypot(e[column]!, e[column + 1]!, e[column + 2]!));
-  const x = axis(0);
-  const y = axis(4);
-  const z = axis(8);
+  const x = axisLength(e, 0);
+  const y = axisLength(e, 4);
+  const z = axisLength(e, 8);
   const most = Math.max(x, y, z);
   const least = Math.min(x, y, z);
   return most >= 0 && Math.fround(least / most) < 0.9;

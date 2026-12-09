@@ -72,7 +72,10 @@ export function surfaceBoneCounts(geometry: THREE.BufferGeometry): readonly numb
   return geometry.userData[SURFACE_BONE_COUNTS] as readonly number[] | undefined;
 }
 
-/** The primitive `godotSurfacesGeometry` built `geometry` for. */
+/**
+ * The primitive `godotSurfacesGeometry` built `geometry` for.
+ * @perFrame
+ */
 export function geometryPrimitive(geometry: THREE.BufferGeometry): SurfacePrimitive {
   return (geometry.userData[DRAWN_PRIMITIVE] as SurfacePrimitive | undefined) ?? 'triangles';
 }

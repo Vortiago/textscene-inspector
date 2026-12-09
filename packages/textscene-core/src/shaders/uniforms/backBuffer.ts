@@ -379,7 +379,7 @@ export class BackBufferBinding implements TranspiledUniform {
   }
 
   /** Binds `texture`, or the unbound default for null. */
-  bind(texture: Texture | null): void {
+  bindTexture(texture: Texture | null): void {
     this.node.value = texture ?? this.unbound;
   }
 

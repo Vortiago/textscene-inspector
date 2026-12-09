@@ -13,7 +13,10 @@ import { unitByte } from './unitByte.js';
  */
 const FADE_ALPHA_PASS_THRESHOLD = 0.999;
 
-/** `force_alpha = CLAMP(1.0 - p_transparency, 0, 1)` (`renderer_geometry_instance.cpp:110`), in float. */
+/**
+ * `force_alpha = CLAMP(1.0 - p_transparency, 0, 1)` (`renderer_geometry_instance.cpp:110`), in float.
+ * @perFrame
+ */
 function forceAlpha(transparency: number): number {
   return clamp(Math.fround(1 - Math.fround(transparency)), 0, 1);
 }
@@ -21,6 +24,7 @@ function forceAlpha(transparency: number): number {
 /**
  * The instance's fade: the visibility-range fade times `force_alpha`, in float
  * (`render_forward_clustered.cpp:979`). `rangeFade` is 1 outside a SELF fade's margins.
+ * @perFrame
  */
 export function geometryFade(transparency: number, rangeFade: number): number {
   return Math.fround(rangeFade * forceAlpha(transparency));
@@ -29,6 +33,7 @@ export function geometryFade(transparency: number, rangeFade: number): number {
 /**
  * The fade alpha the scene shader starts from, before a material multiplies its own in
  * (`scene_forward_clustered.glsl:1251,1357`): the fade as the 8-bit flags field holds it (`:981`).
+ * @perFrame
  */
 export function fadeAlpha(fade: number): number {
   return unitByte(fade);

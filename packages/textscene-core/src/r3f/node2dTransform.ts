@@ -118,7 +118,10 @@ export function transform2DFromThreeMatrix(matrix: THREE.Matrix4): Transform2DCo
   return transform2DFromThreeMatrixInto(mutableTransform2D(), matrix);
 }
 
-/** {@link transform2DFromThreeMatrix} written into `out`, for a render that allocates nothing. */
+/**
+ * {@link transform2DFromThreeMatrix} written into `out`, for a render that allocates nothing.
+ * @perFrame
+ */
 function transform2DFromThreeMatrixInto(out: MutableTransform2D, matrix: THREE.Matrix4): MutableTransform2D {
   const e = matrix.elements;
   out.a = e[0]!;
@@ -133,7 +136,10 @@ function transform2DFromThreeMatrixInto(out: MutableTransform2D, matrix: THREE.M
 /** Written by {@link canvasTransformInto} and {@link transform2DWithin}, and read back before each returns. */
 const scratchMatrix = new THREE.Matrix4();
 
-/** The node's global transform in Godot pixels, written into `out`: its world matrix within the frame of its canvas. */
+/**
+ * The world matrix within the frame of its canvas, in Godot pixels.
+ * @perFrame
+ */
 export function canvasTransformInto(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
   const frame = canvasFrameOf(object);
   const matrix = frame

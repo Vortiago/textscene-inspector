@@ -147,6 +147,13 @@ describe('the cluster buffer of a view', () => {
     expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 3, 3)).toBe(0);
   });
 
+  it('reads the camera of a view that holds it on its prototype, as a spatial frame does', () => {
+    const sphere = { ...box(ClusterElement.OMNI_LIGHT, 0, 0, -8, 4), shape: 'sphere' as const };
+    const cluster = buildCluster(Object.create(VIEW) as typeof VIEW, [sphere]);
+
+    expect(bitsAt(cluster, ClusterElement.OMNI_LIGHT, 1, 0)).toBe(1);
+  });
+
   it('marks a cone by its apex and its rim, not by the box around it', () => {
     // The apex sits at x -4 and the rim of radius 3 at x 4, so the cone stays within 38 px of the middle row.
     const sideways = new THREE.Matrix4()

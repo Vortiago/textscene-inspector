@@ -287,6 +287,8 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/pipeline/passReplay.ts':
+    'names the material it redraws to the node frame for one replay, as three does in its own render, so no mesh slot ever changes',
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
     'lends the scene the height pass material as its override for one offscreen draw, since three has no per-render object filter, and gives the old override back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':

@@ -5,6 +5,9 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+/** `bokeh_dof.glsl`'s groups are 8 by 8 (`BLOCK_SIZE`). */
+export const BOKEH_DOF_BLOCK_SIZE = 8;
+
 /** `RS::DOFBokehShape` (`rendering_server.h:1410-1414`). */
 export const DofBokehShape = {
   BOX: 0,

@@ -112,7 +112,10 @@ class RadianceChain {
     }
   }
 
-  /** Draws `drawRadiance` over the octmap, then shrinks it into the chain. */
+  /**
+   * Draws `drawRadiance` over the octmap, then shrinks it into the chain.
+   * @notPerFrame a sky bakes its radiance when it changes
+   */
   draw(drawRadiance: DrawRadiance): void {
     const { gl, layout, octmap, chain } = this;
     drawOffscreen(gl, () => {
@@ -124,7 +127,10 @@ class RadianceChain {
     });
   }
 
-  /** Draws layer `layer`, importance sampled from the chain, into `targetLayer` and `mip` of `target`. */
+  /**
+   * Draws layer `layer`, importance sampled from the chain, into `targetLayer` and `mip` of `target`.
+   * @notPerFrame a sky bakes its radiance when it changes
+   */
   importanceSampleInto(
     layer: number,
     target: THREE.WebGLRenderTarget,
@@ -168,7 +174,10 @@ export function copyRadianceMip(
   drawOffscreen(gl, () => drawRadianceMip(gl, layers.texture, mip, target));
 }
 
-/** `sky.cpp:313-333`. A capture reaches the octmap through no sky shader, so it has no debanding noise. */
+/**
+ * `sky.cpp:313-333`. A capture reaches the octmap through no sky shader, so it has no debanding noise.
+ * @notPerFrame a sky bakes its radiance when it changes
+ */
 export function bakeAtlasLayers(
   gl: THREE.WebGLRenderer,
   radiance: THREE.CubeTexture,
@@ -209,12 +218,18 @@ export function bakeAtlasLayers(
 /** Draws a bake's radiance over `octmap`, laid out as `layout`. */
 export type DrawRadiance = (octmap: THREE.WebGLRenderTarget, layout: SkyOctmapLayout) => void;
 
-/** The cube `radiance`, as wide as the radiance size, drawn into Godot's octmap. */
+/**
+ * The cube `radiance`, as wide as the radiance size, drawn into Godot's octmap.
+ * @notPerFrame a sky bakes its radiance when it changes
+ */
 export function cubeRadiance(gl: THREE.WebGLRenderer, radiance: THREE.CubeTexture): DrawRadiance {
   return (target, layout) => drawCubeToOctmap(gl, radiance, target, layout.borderSize);
 }
 
-/** Each mip draws into a scratch octmap, as a pass cannot read its own target, so `keep` copies it out. */
+/**
+ * Each mip draws into a scratch octmap, as a pass cannot read its own target, so `keep` copies it out.
+ * @notPerFrame a sky bakes its radiance when it changes
+ */
 function downsample(
   gl: THREE.WebGLRenderer,
   source: THREE.WebGLRenderTarget,

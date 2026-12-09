@@ -28,6 +28,7 @@ export function reversedRows<Source extends Pixels>(
  * Reverses the rows of `rgba` where they lie, through one row of scratch: no second buffer.
  *
  * @canonical Row order of RGBA pixels
+ * @perFrame
  */
 export function reverseRowsInPlace(rgba: Pixels, width: number, height: number): void {
   const rowTexels = width * 4;

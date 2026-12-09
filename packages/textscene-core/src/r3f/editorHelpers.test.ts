@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { editorHelperUserData, hideEditorHelpers, isEditorHelper, markEditorHelper } from './editorHelpers';
+import {
+  editorHelperUserData,
+  hideEditorHelpers,
+  isEditorHelper,
+  markEditorHelper,
+  showObjects,
+} from './editorHelpers';
 
 describe('markEditorHelper', () => {
   it('marks an object as editor chrome', () => {
@@ -61,9 +67,9 @@ describe('hideEditorHelpers', () => {
     expect([mesh.visible, chrome.visible]).toEqual([true, false]);
   });
 
-  it('shows the chrome again when the returned call runs', () => {
+  it('shows the chrome again when the hidden objects are shown', () => {
     const { scene, chrome } = sceneWithChrome();
-    hideEditorHelpers(scene)();
+    showObjects(hideEditorHelpers(scene));
 
     expect(chrome.visible).toBe(true);
   });
@@ -71,7 +77,7 @@ describe('hideEditorHelpers', () => {
   it('keeps chrome the authored scene already hid hidden after the restore', () => {
     const { scene, chrome } = sceneWithChrome();
     chrome.visible = false;
-    hideEditorHelpers(scene)();
+    showObjects(hideEditorHelpers(scene));
 
     expect(chrome.visible).toBe(false);
   });

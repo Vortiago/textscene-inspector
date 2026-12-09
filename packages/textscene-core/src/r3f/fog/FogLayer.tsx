@@ -64,6 +64,7 @@ export function FogLayer({ depth, volumetric }: FogLayerProps) {
     const volumes = new TrackedObjects(scene, isFogVolume);
     // Written by each render before the fog prepares for it.
     let exposure = 1;
+    /** @perFrame */
     const prepare = (camera: THREE.Camera) => {
       const capture = renderUnderWay()?.probeCapture;
       const fog = capture ? captureFog(settings.current, capture.isInterior) : settings.current;

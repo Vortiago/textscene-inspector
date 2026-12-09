@@ -21,7 +21,10 @@ export function numberOf(value: SceneValue | null, fallback: number): number {
   return read?.type === T.INT || read?.type === T.FLOAT ? read.value : fallback;
 }
 
-/** `std::signbit`: a negative speed, or a negative zero, plays backwards. */
+/**
+ * `std::signbit`: a negative speed, or a negative zero, plays backwards.
+ * @perFrame
+ */
 export function isBackward(speed: number): boolean {
   return speed < 0 || Object.is(speed, -0);
 }

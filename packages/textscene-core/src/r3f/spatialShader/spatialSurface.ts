@@ -27,6 +27,7 @@ import {
 import type { ShaderSampler } from '../../shaders/uniforms/shaderSamplers.js';
 import type { SurfaceShader } from './surfaceShader.js';
 import { warnOnce } from '../../utils/warnOnce.js';
+import type { Writable } from '../../utils/writable.js';
 import { canvasShaderTime } from '../shaderTime/canvasShaderTime.js';
 import { renderTargetSize } from '../renderTargetSize.js';
 import { renderedEnvironmentFog } from '../fog/fogFrame.js';
@@ -85,7 +86,24 @@ export interface SurfaceOptions extends SpatialOptions {
   readonly projectorFilter: TextureFilterState;
 }
 
-/** The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera. */
+/** What one surface's draws share: the render's inputs, and what its colour draw wrote for the program. */
+interface SurfaceDrawState {
+  readonly gl: THREE.WebGLRenderer;
+  readonly spatial: TranspiledSpatial;
+  readonly roughnessLimiter: RoughnessLimiter;
+  readonly quality: ShaderQuality;
+  readonly projectorFilter: TextureFilterState;
+  /** Written by each colour draw, so a program built between draws keeps the last one's soft shadows. */
+  drawsSoftShadows: boolean;
+  usesLightmap: boolean;
+  screenSpaceEffects: ScreenSpaceEffects | undefined;
+  pairedLights: PairedLights | undefined;
+}
+
+/**
+ * The material of `shader` for a surface `gl` draws, which writes the scene of each draw's camera.
+ * @notPerFrame a surface compiles once for each shader text
+ */
 export function spatialSurfaceOf(
   gl: THREE.WebGLRenderer,
   shader: SurfaceShader,
@@ -104,40 +122,21 @@ export function spatialSurfaceOf(
   releasedOnUnmount(dfgTexture());
   releasedOnUnmount(unboundShadowAtlasColour());
   releasedOnUnmount(GLOBAL_SHADER_UNIFORMS_RELEASE);
-  // Written by each colour draw, so a program built between draws keeps the last one's soft shadows.
-  let drawsSoftShadows = false;
-  let usesLightmap = false;
-  let screenSpaceEffects: ScreenSpaceEffects | undefined;
-  let pairedLights: PairedLights | undefined;
-  const specialise = () =>
-    specialiseSpatial(spatial, {
-      fog: renderedEnvironmentFog(),
-      drawsDirectionalSoftShadows: drawsSoftShadows,
-      directionalLights: renderedSuns(),
-      sky: sceneSkyLight(),
-      quality,
-      usesLightmap,
-      screenSpaceEffects,
-      pairedLights,
-    });
-  spatial.material.onBeforeProgram = specialise;
-  if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = specialise;
+  const state: SurfaceDrawState = {
+    gl,
+    spatial,
+    roughnessLimiter,
+    quality,
+    projectorFilter,
+    drawsSoftShadows: false,
+    usesLightmap: false,
+    screenSpaceEffects: undefined,
+    pairedLights: undefined,
+  };
+  spatial.material.onBeforeProgram = () => specialiseSurface(state);
+  if (spatial.addedPassMaterial) spatial.addedPassMaterial.onBeforeProgram = () => specialiseSurface(state);
   try {
-    beforeEachDraw(spatial, (drawn) => {
-      prepareDrawnSurface(drawn.object);
-      const isSurfaceDraw = drawn.material === spatial.material;
-      const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
-      const scene = { ...sceneOf(gl, drawn, roughnessLimiter, projectorFilter), drawsColour };
-      writeSpatialBindings(spatial, scene);
-      // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
-      if (!isSurfaceDraw) return;
-      drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
-      usesLightmap = scene.drawsLightmap === true;
-      ({ screenSpaceEffects } = scene);
-      pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
-      specialise();
-      followWithAddedPasses(drawn.object, spatial);
-    });
+    beforeEachDraw(spatial, drawSurface, state);
   } catch (failure) {
     disposeSpatial(spatial);
     return { refusal: refusalOf(shader, { failure }) };
@@ -152,7 +151,45 @@ export function spatialSurfaceOf(
   return compile;
 }
 
-/** The attributes of the surface `object` draws. Emulated points refresh before the render list. */
+/** @perFrame */
+function specialiseSurface(state: SurfaceDrawState): void {
+  specialiseSpatial(state.spatial, {
+    fog: renderedEnvironmentFog(),
+    drawsDirectionalSoftShadows: state.drawsSoftShadows,
+    directionalLights: renderedSuns(),
+    sky: sceneSkyLight(),
+    quality: state.quality,
+    usesLightmap: state.usesLightmap,
+    screenSpaceEffects: state.screenSpaceEffects,
+    pairedLights: state.pairedLights,
+  });
+}
+
+/**
+ * Writes the scene of one draw of the surface, and picks the colour draw's program.
+ * @perFrame
+ */
+function drawSurface(drawn: SpatialDraw, state: SurfaceDrawState): void {
+  const { spatial } = state;
+  prepareDrawnSurface(drawn.object);
+  const isSurfaceDraw = drawn.material === spatial.material;
+  const drawsColour = isSurfaceDraw || drawn.material === spatial.addedPassMaterial;
+  const scene = sceneOf(state, drawn, drawsColour);
+  writeSpatialBindings(spatial, scene);
+  // A shadow or depth draw runs before the frame's fog, and folds none: only the colour draw picks it.
+  if (!isSurfaceDraw) return;
+  state.drawsSoftShadows = hasDirectionalSoftShadowAngle(scene.directionalLights);
+  state.usesLightmap = scene.drawsLightmap === true;
+  state.screenSpaceEffects = scene.screenSpaceEffects;
+  state.pairedLights = pairedLightsOfObject(scene.positionalLights ?? [], drawn.object);
+  specialiseSurface(state);
+  followWithAddedPasses(drawn.object, spatial);
+}
+
+/**
+ * The attributes of the surface `object` draws. Emulated points refresh before the render list.
+ * @perFrame
+ */
 function prepareDrawnSurface(object: THREE.Object3D): void {
   if (isEmulatedPoints(object)) return;
   const geometry = (object as Partial<THREE.Mesh>).geometry;
@@ -171,13 +208,27 @@ const clearColor = new THREE.Color();
 const ambientLight = new THREE.Color();
 const targetSize = new THREE.Vector2();
 
-/** What the colour pass reads from the frame `gl` draws for `drawn`. */
+/** True when a light of `lights` has a shadow. */
+function hasShadow(lights: readonly { readonly shadow?: unknown }[]): boolean {
+  for (let index = 0; index < lights.length; index++) if (lights[index]!.shadow) return true;
+  return false;
+}
+
+/** True when a light of `lights` projects a texture. */
+function hasProjector(lights: readonly PositionalLight[]): boolean {
+  for (let index = 0; index < lights.length; index++) if (lights[index]!.projectorRect) return true;
+  return false;
+}
+
+/**
+ * What the colour pass reads from the frame `state.gl` draws for `drawn`.
+ * @perFrame
+ */
 function sceneOf(
-  gl: THREE.WebGLRenderer,
+  { gl, roughnessLimiter, projectorFilter }: SurfaceDrawState,
   { camera, scene, renderId, material }: SpatialDraw,
-  roughnessLimiter: RoughnessLimiter,
-  projectorFilter: TextureFilterState
-): Omit<SpatialScene, 'drawsColour'> {
+  drawsColour: boolean
+): SpatialScene {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
   const sky = sceneSkyLight();
   const sceneAmbient = sceneAmbientLight(scene, gl.getClearColor(clearColor), renderId);
@@ -186,44 +237,44 @@ function sceneOf(
   const drawnGi = drawnGiOf(scene, material);
   const lightmaps = lightmapsOf(scene);
   const positionalLights = scenePositionalLights(scene);
-  return {
+  const drawn: Writable<SpatialScene> = {
     camera: camera as SpatialScene['camera'],
     width,
     height,
     time: canvasShaderTime(gl).time,
     ambientLight: unmixedAmbientLight(sceneAmbient, sky, ambientLight),
     hasEnvironment: hasEnvironmentOn(scene),
-    ...(sky && { sky }),
     emissiveExposure: EMISSION_EXPOSURE[0]!,
     fog: renderedEnvironmentFog(),
     directionalLights,
-    // The atlas holds GPU memory only while a shadow draws into it.
-    ...(directionalLights.some(({ shadow }) => shadow) && {
-      directionalShadowAtlas: {
-        depth: directionalShadowAtlasDepth(),
-        colour: directionalShadowAtlasColour(),
-      },
-    }),
     positionalLights,
-    ...(positionalLights.some(({ shadow }) => shadow) && {
-      positionalShadowAtlas: {
-        depth: positionalShadowAtlasDepth(),
-        colour: positionalShadowAtlasColour(),
-      },
-    }),
     roughnessLimiter,
-    ...(backBuffers && { backBuffers }),
     reflectionProbes: sceneReflectionProbes(scene),
     decals: sceneShownDecals(scene),
-    ...(positionalLights.some(({ projectorRect }) => projectorRect) && {
-      lightProjectorAtlas: lightProjectorAtlasView(projectorFilter),
-    }),
     screenSpaceEffects: shownScreenSpaceEffects(),
     lightmaps: lightmaps.shown,
     lightmapCaptures: lightmaps.captures.words,
     drawsLightmap: drawnGi !== null,
-    ...(drawnGi?.textures && { drawnLightmap: drawnGi.textures }),
+    drawsColour,
   };
+  if (sky) drawn.sky = sky;
+  // The atlas holds GPU memory only while a shadow draws into it.
+  if (hasShadow(directionalLights)) {
+    drawn.directionalShadowAtlas = {
+      depth: directionalShadowAtlasDepth(),
+      colour: directionalShadowAtlasColour(),
+    };
+  }
+  if (hasShadow(positionalLights)) {
+    drawn.positionalShadowAtlas = {
+      depth: positionalShadowAtlasDepth(),
+      colour: positionalShadowAtlasColour(),
+    };
+  }
+  if (backBuffers) drawn.backBuffers = backBuffers;
+  if (hasProjector(positionalLights)) drawn.lightProjectorAtlas = lightProjectorAtlasView(projectorFilter);
+  if (drawnGi?.textures) drawn.drawnLightmap = drawnGi.textures;
+  return drawn;
 }
 
 /** Scratch for the world box of one draw's object, overwritten by the next. */
@@ -235,7 +286,10 @@ const EVERYWHERE = new THREE.Box3(
   new THREE.Vector3(Infinity, Infinity, Infinity)
 );
 
-/** The lights the instance `object` pairs with, by the world box of all it draws and its render layers. */
+/**
+ * The lights the instance `object` pairs with, by the world box of all it draws and its render layers.
+ * @perFrame
+ */
 function pairedLightsOfObject(lights: readonly PositionalLight[], object: THREE.Object3D): PairedLights {
   if (!(object as Partial<THREE.Mesh>).geometry) return pairedLightsOf(lights, worldBox.makeEmpty(), 0);
   const drawn = drawnWorldBox(object, worldBox) ?? EVERYWHERE;

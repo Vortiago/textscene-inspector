@@ -51,32 +51,56 @@ export interface ClipMasking {
   maskOf(mode: CanvasGroupClip['mode'], buffer: THREE.Texture): ClipMask;
 }
 
-/** One uniforms object for the owner's life: three keeps those `onBeforeCompile` first assigned. */
-export function createClipMasking(): ClipMasking {
-  const uniforms = { uClipBuffer: { value: null as THREE.Texture | null }, uClipMasking: { value: 0 } };
-  const watchers = new Set<(isMasking: boolean) => void>();
-  // The materials the owner compiled. While masked, each maps to the blend its `CanvasItemMaterial`
-  // held when the mask took over: a prop change lands only between masked draws, so it is current.
-  const materials = new Set<THREE.Material>();
-  const ownBlends = new Map<THREE.Material, Partial<THREE.Material>>();
-  const isMasked = () => uniforms.uClipBuffer.value !== null;
-  const takeMixBlend = (material: THREE.Material) => {
-    ownBlends.set(material, Object.fromEntries(BLEND_FIELDS.map((field) => [field, material[field]])));
-    Object.assign(material, MIX_BLEND);
-  };
-  const restoreOwnBlend = (material: THREE.Material) => {
-    Object.assign(material, ownBlends.get(material));
-    ownBlends.delete(material);
-  };
-  /** Masks with `buffer`, or stops masking for null. */
-  const maskWith = (buffer: THREE.Texture | null) => {
-    if (isMasked() === (buffer !== null)) return;
-    uniforms.uClipMasking.value = buffer ? 1 : 0;
-    uniforms.uClipBuffer.value = buffer;
-    for (const material of materials) (buffer ? takeMixBlend : restoreOwnBlend)(material);
-    for (const onMasking of watchers) onMasking(buffer !== null);
-  };
-  const injection: ProgramInjection = {
+/** What one owner's mask keeps for its life. Written by `maskWith` and by the material hook. */
+interface MaskState {
+  /** One uniforms object, as three keeps those `onBeforeCompile` first assigned. */
+  readonly uniforms: { uClipBuffer: { value: THREE.Texture | null }; uClipMasking: { value: number } };
+  readonly watchers: Set<(isMasking: boolean) => void>;
+  /** The materials the owner compiled. */
+  readonly materials: Set<THREE.Material>;
+  /** A prop change lands only between masked draws, so the held blend is current, each take rewrites it. */
+  readonly ownBlends: Map<THREE.Material, Partial<THREE.Material>>;
+}
+
+const isMasked = ({ uniforms }: MaskState) => uniforms.uClipBuffer.value !== null;
+
+/** @perFrame */
+function takeMixBlend(this: MaskState, material: THREE.Material): void {
+  let own = this.ownBlends.get(material);
+  if (!own) this.ownBlends.set(material, (own = {}));
+  for (let i = 0; i < BLEND_FIELDS.length; i++) {
+    const field = BLEND_FIELDS[i]!;
+    (own as Record<string, unknown>)[field] = material[field];
+  }
+  Object.assign(material, MIX_BLEND);
+}
+
+/** @perFrame */
+function restoreOwnBlend(this: MaskState, material: THREE.Material): void {
+  Object.assign(material, this.ownBlends.get(material));
+}
+
+/** @perFrame */
+function notifyWatcher(this: boolean, onMasking: (isMasking: boolean) => void): void {
+  onMasking(this);
+}
+
+/**
+ * Masks with `buffer`, or stops masking for null.
+ * @perFrame
+ */
+function maskWith(state: MaskState, buffer: THREE.Texture | null): void {
+  if (isMasked(state) === (buffer !== null)) return;
+  state.uniforms.uClipMasking.value = buffer ? 1 : 0;
+  state.uniforms.uClipBuffer.value = buffer;
+  state.materials.forEach(buffer ? takeMixBlend : restoreOwnBlend, state);
+  state.watchers.forEach(notifyWatcher, buffer !== null);
+}
+
+/** The program injection of an owner, whose material hook fills the owner's `state`. */
+function injectionOf(state: MaskState): ProgramInjection {
+  const { uniforms, materials, ownBlends } = state;
+  return {
     cacheKey: 'godot-clip-children',
     onBeforeCompile: function (shader) {
       // Once per material: a recompile while masked would read the MIX blend as the owner's own.
@@ -86,7 +110,7 @@ export function createClipMasking(): ClipMasking {
           materials.delete(this);
           ownBlends.delete(this);
         });
-        if (isMasked()) takeMixBlend(this);
+        if (isMasked(state)) takeMixBlend.call(state, this);
       }
       Object.assign(shader.uniforms, uniforms);
       editedProgram(
@@ -101,19 +125,32 @@ export function createClipMasking(): ClipMasking {
       );
     },
   };
+}
 
+/** One masking state for the owner's life, while its mode and buffer change. */
+export function createClipMasking(): ClipMasking {
+  const state: MaskState = {
+    uniforms: { uClipBuffer: { value: null }, uClipMasking: { value: 0 } },
+    watchers: new Set(),
+    materials: new Set(),
+    ownBlends: new Map(),
+  };
+  const injection = injectionOf(state);
   return {
     injection,
+    /**
+     * @notPerFrame ClipChildrenScope makes a mask in `useMemo`, once for each mode and buffer
+     */
     maskOf: (mode, buffer) => ({
       injection,
       mode,
       buffer,
-      startMasking: () => maskWith(buffer),
-      stopMasking: () => maskWith(null),
+      startMasking: () => maskWith(state, buffer),
+      stopMasking: () => maskWith(state, null),
       watchMasking: (onMasking) => {
-        watchers.add(onMasking);
-        onMasking(isMasked());
-        return () => watchers.delete(onMasking);
+        state.watchers.add(onMasking);
+        onMasking(isMasked(state));
+        return () => state.watchers.delete(onMasking);
       },
     }),
   };

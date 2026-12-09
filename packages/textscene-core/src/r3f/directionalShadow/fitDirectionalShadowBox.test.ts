@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
-  directionalShadowBoxFitter,
+  DirectionalShadowBoxFitter,
   isViewingCamera,
   viewSlice,
   type DirectionalShadowBox,
@@ -21,7 +21,7 @@ function fitDirectionalShadowBox(
   input: DirectionalShadowFitInput,
   depths: DirectionalShadowSlice
 ): DirectionalShadowBox | null {
-  return directionalShadowBoxFitter(input)(depths);
+  return new DirectionalShadowBoxFitter(input).fit(depths);
 }
 /** The sun's travel direction: down and away, as in most outdoor scenes. */
 const SUN_DIRECTION = new THREE.Vector3(-0.4, -0.8, -0.45).normalize();
@@ -243,21 +243,21 @@ describe('viewSlice', () => {
   });
 });
 
-describe('directionalShadowBoxFitter', () => {
+describe('DirectionalShadowBoxFitter', () => {
   it('fits each depth range as a single box fit of that range does', () => {
     const input = fitInput();
-    const fitter = directionalShadowBoxFitter(input);
+    const fitter = new DirectionalShadowBoxFitter(input);
     for (const depths of [viewSlice(input), { near: 0.05, far: 8 }, { near: 20, far: 40 }]) {
-      expect(fitter(depths)).toEqual(fitDirectionalShadowBox(input, depths));
+      expect(fitter.fit(depths)).toEqual(fitDirectionalShadowBox(input, depths));
     }
   });
 
   it('answers null for every range of a camera whose projection cannot be inverted (error case)', () => {
     const camera = perspectiveCamera();
     camera.projectionMatrixInverse.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
-    const fitter = directionalShadowBoxFitter(fitInput({ camera }));
-    expect(fitter({ near: 0.05, far: 8 })).toBeNull();
-    expect(fitter({ near: 20, far: 40 })).toBeNull();
+    const fitter = new DirectionalShadowBoxFitter(fitInput({ camera }));
+    expect(fitter.fit({ near: 0.05, far: 8 })).toBeNull();
+    expect(fitter.fit({ near: 20, far: 40 })).toBeNull();
   });
 });
 

@@ -73,18 +73,41 @@ export function useToneMapPass(options: ToneMapPassOptions): ToneMapPass {
   const worldBuffer = useWorldBuffer(msaaMode, width, height, name, passToneMap.dofBlur !== null);
   const gl = useThree((state) => state.gl);
   return useMemo(() => {
+    let sceneToRender: THREE.Scene;
+    let cameraToRender: THREE.Camera;
+    let cameraToToneMap: THREE.Camera | null = null;
+    /** @perFrame */
+    const renderPending = () => renderWorld(gl, worldBuffer, sceneToRender, cameraToRender);
+    /** @perFrame */
+    const toneMapDraw = () => toneMapper?.render(gl, worldBuffer, target, cameraToToneMap);
     return {
       worldBuffer,
-      drawWorld: (scene, camera) =>
-        drawOffscreen(gl, () => {
-          matchStencilToMaterials(worldBuffer);
-          gl.autoClear = true;
-          gl.setRenderTarget(worldBuffer);
-          gl.render(scene, camera);
-        }),
-      toneMap: (camera) => drawOffscreen(gl, () => toneMapper?.render(gl, worldBuffer, target, camera)),
+      /** @perFrame */
+      drawWorld: (scene, camera) => {
+        sceneToRender = scene;
+        cameraToRender = camera;
+        drawOffscreen(gl, renderPending);
+      },
+      /** @perFrame */
+      toneMap: (camera) => {
+        cameraToToneMap = camera;
+        drawOffscreen(gl, toneMapDraw);
+      },
     };
   }, [gl, toneMapper, worldBuffer, target]);
+}
+
+/** @perFrame */
+function renderWorld(
+  gl: THREE.WebGLRenderer,
+  worldBuffer: THREE.WebGLRenderTarget,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  matchStencilToMaterials(worldBuffer);
+  gl.autoClear = true;
+  gl.setRenderTarget(worldBuffer);
+  gl.render(scene, camera);
 }
 
 /** The world buffer, resized in place as the viewport resizes, with a depth texture where `readsDepth`. */
@@ -120,7 +143,10 @@ function depthTextureOf(hasStencil: boolean): THREE.DepthTexture {
   return texture;
 }
 
-/** three reads `stencilBuffer` only when it sets a target up, so a change frees it for the next render. */
+/**
+ * three reads `stencilBuffer` only when it sets a target up, so a change frees it for the next render.
+ * @perFrame
+ */
 function matchStencilToMaterials(buffer: THREE.WebGLRenderTarget): void {
   const needsStencil = isAnyStencilMaterialLive();
   if (buffer.stencilBuffer === needsStencil) return;

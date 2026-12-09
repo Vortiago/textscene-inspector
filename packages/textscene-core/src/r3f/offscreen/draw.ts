@@ -16,6 +16,7 @@ let depth = 0;
  * alpha and colour auto-clear. `draw` clears whatever it needs cleared, and writes alpha 1 into an
  * opaque target (`viewportTransfer`, the tonemap). three draws no tone curve into a target (r187
  * `WebGLPrograms.js:183`).
+ * @perFrame
  */
 export function renderToOffscreenTarget(
   gl: THREE.WebGLRenderer,

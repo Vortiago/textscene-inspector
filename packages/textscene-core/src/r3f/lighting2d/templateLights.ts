@@ -23,16 +23,29 @@ const ordersOf = perObject((lights: ReadonlyMap<number, CanvasLightDeclaration>)
   byLayer: new Map<number, LayerLightCandidates>(),
 }));
 
-/** The directional lights by slot, then the positional ones by sequence, that reach `layer`. */
+/**
+ * The directional lights by slot, then the positional ones by sequence, that reach `layer`.
+ * @perFrame
+ */
 export function layerLightCandidates(
   lights: ReadonlyMap<number, CanvasLightDeclaration>,
   layer: number
 ): LayerLightCandidates {
   const orders = ordersOf(lights);
-  let candidates = orders.byLayer.get(layer);
-  if (candidates) return candidates;
+  return orders.byLayer.get(layer) ?? collectCandidates(lights, orders, layer);
+}
+
+/**
+ * Lists the candidates of `layer` and keeps them with the orders of their state.
+ * @notPerFrame a layer collects its candidates once for each state of the lights
+ */
+function collectCandidates(
+  lights: ReadonlyMap<number, CanvasLightDeclaration>,
+  orders: ReturnType<typeof ordersOf>,
+  layer: number
+): LayerLightCandidates {
   const onLayer = (ordinal: number) => reachesCanvasLayer(lights.get(ordinal)!.reach, layer);
-  candidates = {
+  const candidates = {
     directional: orders.directional.filter(onLayer),
     positional: orders.positional.filter(onLayer),
   };

@@ -64,6 +64,7 @@ export function createEditorCameras(): EditorCameras {
   };
 }
 
+/** @notPerFrame the slot builds once for each mounted stage */
 function createSlot(
   type: EditorCameraType,
   ended: () => Error | null
@@ -76,10 +77,16 @@ function createSlot(
   const notify = () => observers.forEach((observer) => observer());
   let stopObservingBacking = () => {};
 
+  /** @perFrame */
   function mounted(): Promise<EditorCameraBacking> {
     const reason = ended();
     if (reason) return Promise.reject(reason);
     if (bound) return Promise.resolve(bound);
+    return waitForStage();
+  }
+
+  /** @notPerFrame a script waits only until the first stage mounts */
+  function waitForStage(): Promise<EditorCameraBacking> {
     return new Promise((resolve, reject) => waiters.push({ resolve, reject }));
   }
 
@@ -96,6 +103,7 @@ function createSlot(
     getParent: () => null,
     getChildren: () => [],
     isInsideTree: () => bound !== null && ended() === null,
+    /** @perFrame */
     get: async (property) => (await mounted()).get(property),
     set: async (property, value) => (await mounted()).set(property, value),
     call: async (method, ...args) =>
@@ -152,6 +160,7 @@ export function withEditorView<Answers extends object>(
   mode: () => ViewportMode
 ): Answers & EditorViewAnswers {
   return Object.defineProperties(answers, {
+    /** @perFrame */
     editorCamera: { get: () => cameras.of(mode()), enumerable: true },
     controlsHelp: { value: EDITOR_CONTROLS_HELP, enumerable: true },
   }) as Answers & EditorViewAnswers;

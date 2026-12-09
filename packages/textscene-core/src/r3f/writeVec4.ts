@@ -1,4 +1,7 @@
-/** Writes one vec4 into `target` at vec4 index `slot`, with no array literal per write. */
+/**
+ * Writes one vec4 into `target` at vec4 index `slot`, with no array literal per write.
+ * @perFrame
+ */
 export function writeVec4(target: Float32Array, slot: number, x: number, y: number, z: number, w = 0): void {
   const offset = slot * 4;
   target[offset] = x;

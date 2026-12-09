@@ -47,13 +47,19 @@ function readOf(renderer: THREE.WebGLRenderer): StoredDepthRead {
   return probed;
 }
 
-/** Picks the page's read on the first canvas's renderer, before any shadow or lit program draws. */
+/**
+ * Picks the page's read on the first canvas's renderer, before any shadow or lit program draws.
+ * @perFrame
+ */
 export function decideStoredDepthRead(renderer: THREE.WebGLRenderer): StoredDepthRead {
   pageRead ??= readOf(renderer);
   return pageRead;
 }
 
-/** The page's read, or the hand filter, which reads the two bytes on any GPU, before a canvas decides. */
+/**
+ * The page's read, or the hand filter, which reads the two bytes on any GPU, before a canvas decides.
+ * @perFrame
+ */
 export function storedDepthRead(): StoredDepthRead {
   return pageRead ?? 'fetched';
 }

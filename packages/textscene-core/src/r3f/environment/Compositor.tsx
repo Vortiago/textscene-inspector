@@ -4,8 +4,8 @@
  * canvas's scene into the world buffer, then tonemaps that buffer onto the canvas.
  */
 
-import { useMemo } from 'react';
-import { useFrame } from '@react-three/fiber';
+import { useCallback, useMemo } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useRootViewportDescription } from '../viewportRender/useRootViewportDescription';
 import { drawWorld, type WorldRender } from '../viewportRender/worldRender';
 import { withFrameStep } from '../frameProfile/frameProfile';
@@ -35,11 +35,13 @@ export function Compositor() {
     [root]
   );
   const isTimed = useViewShow().performance;
-  useFrame(({ gl, scene, camera }) => {
-    withFrameStep(gl, isTimed ? 'Compositor' : null, () => {
-      drawWorld(render, () => toneMap.drawWorld(scene, camera));
-      toneMap.toneMap(camera);
-    });
-  }, COMPOSITOR_PRIORITY);
+  const scene = useThree((state) => state.scene);
+  const camera = useThree((state) => state.camera);
+  const drawToneMapped = useCallback(() => toneMap.drawWorld(scene, camera), [toneMap, scene, camera]);
+  const composite = useCallback(() => {
+    drawWorld(render, drawToneMapped);
+    toneMap.toneMap(camera);
+  }, [render, drawToneMapped, toneMap, camera]);
+  useFrame(({ gl }) => withFrameStep(gl, isTimed ? 'Compositor' : null, composite), COMPOSITOR_PRIORITY);
   return null;
 }

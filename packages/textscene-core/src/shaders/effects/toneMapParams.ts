@@ -7,6 +7,7 @@
 
 import * as THREE from 'three';
 import { GlowBlendMode } from '../../godot/rendering/environment/glow.js';
+import { FORWARD_LUMINANCE_MULTIPLIER } from '../../godot/rendering/environment/toneMapping.js';
 
 /** `ToneMapper::TonemapSettings` (`tone_mapper.h:166-208`), its textures and view count left out. */
 export interface ToneMapSettings {
@@ -48,9 +49,6 @@ const FLAG = {
 /** `TonemapSettings`' glow levels when no glow sets them (`tone_mapper.h:171`). */
 const NO_GLOW_LEVELS = [1, 0.8, 0.4, 0.1, 0, 0, 0];
 
-/** Forward+ draws its scene buffer at a luminance multiplier of 1 (`render_scene_buffers_rd.cpp:783`). */
-const LUMINANCE_MULTIPLIER = 1;
-
 /** The push constant `tonemapper` fills from `settings` (`tone_mapper.cpp:126-171`), by `params.member`. */
 export function toneMapParams(settings: ToneMapSettings): Record<string, unknown> {
   const { glow, adjustments, autoExposureScale } = settings;
@@ -76,7 +74,7 @@ export function toneMapParams(settings: ToneMapSettings): Record<string, unknown
     'params.exposure': settings.exposure,
     'params.white': settings.white,
     'params.auto_exposure_scale': autoExposureScale ?? 0.5,
-    'params.luminance_multiplier': LUMINANCE_MULTIPLIER,
+    'params.luminance_multiplier': FORWARD_LUMINANCE_MULTIPLIER,
     'params.tonemapper_params': new THREE.Vector4(...settings.toneMapperParams),
   };
 }

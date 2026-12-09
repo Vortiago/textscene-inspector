@@ -7,7 +7,10 @@ import {
 } from '../screenSpaceReflection/ssrUniforms.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
 
-/** What the render that draws now shows of its screen-space effects, read as the classic programs read it. */
+/**
+ * What the render that draws now shows of its screen-space effects, read as the classic programs read it.
+ * @perFrame
+ */
 export function shownScreenSpaceEffects(): ScreenSpaceEffects {
   const showsOcclusion = screenSpaceState[SCREEN_SPACE_STATE.showsOcclusion] === 1;
   const showsReflection = screenSpaceState[SCREEN_SPACE_STATE.showsReflection]!;

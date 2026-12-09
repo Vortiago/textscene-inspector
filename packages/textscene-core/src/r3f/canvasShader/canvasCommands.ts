@@ -96,6 +96,7 @@ const corner = new THREE.Vector3();
 /**
  * Bounds `object` by the item rect of `commands`, which a canvas group's region reads.
  * @canonical Bound a canvas shader batch by its item rect
+ * @perFrame
  */
 export function boundByItem(
   object: THREE.Object3D & { geometry: THREE.BufferGeometry },
@@ -108,19 +109,28 @@ export function boundByItem(
   boundAgain(object.geometry, commands);
 }
 
-/** Writes the item rect of `commands` to the box and the sphere `boundByItem` gave `geometry`. */
+/**
+ * Writes the item rect of `commands` to the box and the sphere `boundByItem` gave `geometry`.
+ * @perFrame
+ */
 export function boundAgain(geometry: THREE.BufferGeometry, commands: readonly CanvasShaderCommand[]): void {
   itemBox(geometry.boundingBox!, commands).getBoundingSphere(geometry.boundingSphere!);
 }
 
-/** Writes the item rect of `commands` to `box`, which the caller owns. */
+/**
+ * Writes the item rect of `commands` to `box`, which the caller owns.
+ * @perFrame
+ */
 function itemBox(box: THREE.Box3, commands: readonly CanvasShaderCommand[]): THREE.Box3 {
   box.makeEmpty();
-  for (const command of commands) growItemBox(box, command);
+  for (let i = 0; i < commands.length; i++) growItemBox(box, commands[i]!);
   return box;
 }
 
-/** Grows `box` by `command` as `Item::get_rect` does (`renderer_canvas_render.cpp:59-86`), with three's y. */
+/**
+ * Grows `box` by `command` as `Item::get_rect` does (`renderer_canvas_render.cpp:59-86`), with three's y.
+ * @perFrame
+ */
 function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   if (command.kind === 'rect') {
     const { rect, source, transpose } = command.region;
@@ -132,7 +142,8 @@ function growItemBox(box: THREE.Box3, command: CanvasShaderCommand): void {
   }
   const { transform = TRANSFORM2D_IDENTITY } = command;
   if (command.kind === 'mesh') {
-    for (const { x, y } of command.arrays.points) growByPoint(box, transform, x, y);
+    const { points } = command.arrays;
+    for (let i = 0; i < points.length; i++) growByPoint(box, transform, points[i]!.x, points[i]!.y);
     return;
   }
   // The mesh's rect at each instance, as `multimesh_get_aabb` bounds it.
@@ -167,7 +178,7 @@ function growByPoint(box: THREE.Box3, transform: Transform2DColumns, x: number, 
 /** Writes the box of `points` in Godot's frame to `box`, which the caller owns. */
 function pointsBox(box: THREE.Box2, points: readonly Vector2[]): THREE.Box2 {
   box.makeEmpty();
-  for (const { x, y } of points) box.expandByPoint(point.set(x, y));
+  for (let i = 0; i < points.length; i++) box.expandByPoint(point.set(points[i]!.x, points[i]!.y));
   return box;
 }
 

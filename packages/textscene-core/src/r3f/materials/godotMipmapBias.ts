@@ -42,12 +42,15 @@ const BIASED_SAMPLES = new RegExp(
 /** WebGL2 has no sampler bias (`material_storage.cpp:2454-2502`). Only `drawAtMipmapBias` writes it. */
 const biasUniform: THREE.IUniform<number> = { value: 0 };
 
-/** Runs `draw` with `bias` as the bias of every program it draws. Only `drawWorld` calls it. */
-export function drawAtMipmapBias(bias: number, draw: () => void): void {
+/**
+ * Runs `draw` on `arg` with `bias` as the bias of every program it draws. Only `drawWorld` calls it.
+ * @perFrame
+ */
+export function drawAtMipmapBias<A>(bias: number, draw: (arg: A) => void, arg: A): void {
   const previous = biasUniform.value;
   biasUniform.value = bias;
   try {
-    draw();
+    draw(arg);
   } finally {
     biasUniform.value = previous;
   }
@@ -100,6 +103,7 @@ type MaterialBiasState = { userData?: unknown } & Partial<
 /**
  * The injection a material's state asks for: the bias, when it records the viewport samplers and a
  * biased slot samples a mip chain. A material without a mip chain is not changed by a bias.
+ * @perFrame
  */
 export function mipmapBiasInjection(state: MaterialBiasState): ProgramInjection | undefined {
   const { userData } = state;

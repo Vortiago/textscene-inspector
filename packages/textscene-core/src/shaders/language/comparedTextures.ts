@@ -27,7 +27,10 @@ class ComparedTextureNode extends ShaderUvTextureNode {
   }
 }
 
-/** The node every compared read of `node`'s texture samples, made on the first call. */
+/**
+ * The node every compared read of `node`'s texture samples, made on the first call.
+ * @perFrame
+ */
 export function comparedTextureOf(node: TextureNode): TextureNode {
   return twinOf(node);
 }

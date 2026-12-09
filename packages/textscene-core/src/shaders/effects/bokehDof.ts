@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { BOKEH_DOF_BLOCK_SIZE } from '../../godot/rendering/environment/depthOfField.js';
 import {
   DofBlurQuality,
   DofBokehShape,
@@ -36,9 +37,6 @@ const DISPATCHES = Object.fromEntries(
     effectDispatch('effects/bokeh_dof.glsl', defines, mode === 'genBlurSize' ? DRAWN_INPUTS : []),
   ])
 ) as Record<BokehMode, (gl: THREE.WebGLRenderer) => TiledDispatch>;
-
-/** `bokeh_dof.glsl`'s groups are 8 by 8 (`BLOCK_SIZE`). */
-const BLOCK_SIZE = 8;
 
 /** The box and hexagon samples a side at each quality (`bokeh_dof.cpp:131`). */
 const QUALITY_STEPS = [6, 12, 12, 24];
@@ -168,7 +166,11 @@ export class BokehDof {
     target: THREE.WebGLRenderTarget,
     size: readonly [number, number]
   ): void {
-    const groups = [Math.ceil(size[0] / BLOCK_SIZE), Math.ceil(size[1] / BLOCK_SIZE), 1] as const;
+    const groups = [
+      Math.ceil(size[0] / BOKEH_DOF_BLOCK_SIZE),
+      Math.ceil(size[1] / BOKEH_DOF_BLOCK_SIZE),
+      1,
+    ] as const;
     const all = { ...params.values, 'params.size': new THREE.Vector2(...size), ...values };
     DISPATCHES[mode](gl).run(gl, groups, all, { target, size });
   }

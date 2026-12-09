@@ -30,6 +30,7 @@ export interface DragState {
 /**
  * One mouse `pointermove` during a drag. Mutates `drag`'s last position, holds freelook on
  * while the drag resolves to it, and returns whether the view moved.
+ * @perFrame
  */
 export function applyEditorDragMove(
   event: PointerEvent,

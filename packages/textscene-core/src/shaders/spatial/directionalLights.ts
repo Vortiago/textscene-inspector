@@ -82,6 +82,7 @@ function lightMember<T>(
   return {
     uniform: `${LIGHTS}.${member}`,
     godot,
+    /** @perFrame */
     value: (frame) => {
       for (let slot = 0; slot < MAX_DIRECTIONAL_LIGHTS; slot++) {
         const light = frame.directionalLights[slot];
@@ -108,6 +109,7 @@ function directionMember(): Binding<SpatialFrame> {
   const member = lightMember('direction', 'light_storage.cpp:640-644', viewDirection, NO_DIRECTION);
   return {
     ...member,
+    /** @perFrame */
     value: (frame) => {
       viewBasis.setFromMatrix4(frame.camera.matrixWorldInverse);
       return member.value(frame);
@@ -115,7 +117,10 @@ function directionMember(): Binding<SpatialFrame> {
   };
 }
 
-/** A shadow member, which a light without a shadow fills with `empty`. */
+/**
+ * A shadow member, which a light without a shadow fills with `empty`.
+ * @notPerFrame a binding is built once
+ */
 function shadowMember<T>(
   member: string,
   godot: string,
@@ -125,7 +130,7 @@ function shadowMember<T>(
   return lightMember(
     member,
     godot,
-    (light, slot, frame) => (light.shadow ? valueOf(light.shadow, slot, frame) : empty),
+    /** @perFrame */ (light, slot, frame) => (light.shadow ? valueOf(light.shadow, slot, frame) : empty),
     empty
   );
 }
@@ -169,7 +174,10 @@ const GODOT_DEPTH: Readonly<THREE.Matrix4> = new THREE.Matrix4().set(
   1
 );
 
-/** Split `split`'s `shadow_matrix`, written into `target`: a view-space vertex to Godot's depth. */
+/**
+ * Split `split`'s `shadow_matrix`, written into `target`: a view-space vertex to Godot's depth.
+ * @perFrame
+ */
 export function godotShadowMatrix(
   shadow: DirectionalShadow,
   split: number,
@@ -179,13 +187,16 @@ export function godotShadowMatrix(
   return target.multiplyMatrices(GODOT_DEPTH, shadow.splitMatrix(split)).multiply(camera.matrixWorld);
 }
 
-/** `shadow_matrix1` to `4`, which the atlas reads map back to the stored depth. */
+/**
+ * `shadow_matrix1` to `4`, which the atlas reads map back to the stored depth.
+ * @notPerFrame a binding is built once
+ */
 function splitMatrixMember(split: number): Binding<SpatialFrame> {
   const matrices = Array.from({ length: MAX_DIRECTIONAL_LIGHTS }, () => new THREE.Matrix4());
   return shadowMember(
     `shadow_matrix${split + 1}`,
     'light_storage.cpp:706-728',
-    (shadow, slot, frame) => godotShadowMatrix(shadow, split, frame.camera, matrices[slot]!),
+    /** @perFrame */ (shadow, slot, frame) => godotShadowMatrix(shadow, split, frame.camera, matrices[slot]!),
     NO_MATRIX
   );
 }
@@ -216,6 +227,7 @@ export const DIRECTIONAL_LIGHT_BINDINGS: readonly Binding<SpatialFrame>[] = [
   {
     uniform: `${SCENE_DATA}.directional_light_count`,
     godot: 'render_scene_data_rd.cpp:151',
+    /** @perFrame */
     value: (frame) => Math.min(frame.directionalLights.length, MAX_DIRECTIONAL_LIGHTS),
   },
   directionMember(),
@@ -261,23 +273,31 @@ export const DIRECTIONAL_SHADOW_SCENE_BINDINGS: readonly Binding<SpatialFrame>[]
   {
     uniform: `${SCENE_DATA}.directional_shadow_pixel_size`,
     godot: 'renderer_scene_render_rd.cpp:1386-1390',
+    /** @perFrame */
     value: () => DIRECTIONAL_SHADOW_PIXEL_SIZE,
   },
   {
     uniform: `${SCENE_DATA}.directional_soft_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:124',
+    /** @perFrame */
     value: () => DIRECTIONAL_SOFT_SHADOW_KERNEL,
   },
   {
     uniform: `${SCENE_DATA}.directional_penumbra_shadow_kernel`,
     godot: 'render_scene_data_rd.cpp:123',
+    /** @perFrame */
     value: () => DIRECTIONAL_PENUMBRA_SHADOW_KERNEL,
   },
 ];
 
-/** A shadow has an angle only while the render draws soft shadows (`light_storage.cpp:680-686`). */
+/**
+ * A shadow has an angle only while the render draws soft shadows (`light_storage.cpp:680-686`).
+ * @perFrame
+ */
 export function hasDirectionalSoftShadowAngle(lights: readonly DirectionalLight[]): boolean {
-  return lights.some(({ shadow }) => (shadow?.softShadowAngle ?? 0) > 0);
+  for (let index = 0; index < lights.length; index++)
+    if ((lights[index]!.shadow?.softShadowAngle ?? 0) > 0) return true;
+  return false;
 }
 
 /** The template's texture of the directional shadows. */
@@ -294,7 +314,10 @@ export interface DirectionalShadowAtlasTextures {
   readonly colour: THREE.Texture;
 }
 
-/** Binds the atlas to the template's reads. With none, a compare reads one texel. */
+/**
+ * Binds the atlas to the template's reads. With none, a compare reads one texel.
+ * @perFrame
+ */
 export function bindDirectionalShadowAtlas(
   textures: ReadonlyMap<string, TextureNode>,
   atlas: DirectionalShadowAtlasTextures | undefined

@@ -32,7 +32,10 @@ export interface Camera2DStage {
   subscribe(listener: () => void): () => void;
 }
 
-/** `position` is the canvas point at the stage's centre, as a centred Camera2D's is (camera_2d.cpp:162). */
+/**
+ * `position` is the canvas point at the stage's centre, as a centred Camera2D's is (camera_2d.cpp:162).
+ * @notPerFrame the backing builds once for each mounted stage
+ */
 export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
   const centre = () => {
     const { pan, zoom } = stage.view();
@@ -110,6 +113,7 @@ export function editorCamera2D(stage: Camera2DStage): EditorCameraBacking {
   };
 }
 
+/** @perFrame */
 function vector2({ x, y }: { x: number; y: number }): SceneValue {
   return variantOf({ type: T.VECTOR2, value: [x, y] });
 }

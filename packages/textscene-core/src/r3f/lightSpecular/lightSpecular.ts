@@ -7,7 +7,7 @@
 
 import type * as THREE from 'three';
 import { declaredLightOf } from '../directionalShadow/splitSun.js';
-import { slotValues, type SlottedLights } from '../lightSlots.js';
+import { slotValues, writeLightValues, type SlottedLights } from '../lightSlots.js';
 import { LightUniformArrays } from '../shaderPatch/lightUniformArrays.js';
 import { userDataDeclaration } from '../userDataDeclaration.js';
 
@@ -43,14 +43,17 @@ export function installLightSpecularUniforms(): void {
  * The light's declared amount. A sun shades for the directional light it hangs under
  * (`directionalShadow/splitSun.ts`), so it takes that light's. A light without one, such as a GLB
  * light, keeps three's full specular.
+ * @perFrame
  */
 function specularAmountOf(light: THREE.Light): number {
   const declared = declaredLightOf(light);
   return (declared && declaration.read(declared)?.amount) ?? 1;
 }
 
-/** Writes the specular amount of each light among `slotted`. */
+/**
+ * Writes the specular amount of each light among `slotted`.
+ * @perFrame
+ */
 export function writeLightSpecularUniforms(slotted: SlottedLights): void {
-  const ordered = slotValues(slotted, specularAmountOf);
-  arrays.write(ordered.length, (set) => set[LIGHT_SPECULARS].set(ordered));
+  writeLightValues(arrays, LIGHT_SPECULARS, slotValues(slotted, specularAmountOf));
 }

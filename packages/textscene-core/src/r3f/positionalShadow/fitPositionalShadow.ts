@@ -11,6 +11,7 @@ import type { PositionalShadowDeclaration } from './declaration.js';
 /**
  * A null slot draws no shadow (`slotOpacity.ts`), and nothing draws into the light's map, which
  * the light keeps.
+ * @perFrame
  */
 export function fitPositionalShadow(
   light: AtlasLight,

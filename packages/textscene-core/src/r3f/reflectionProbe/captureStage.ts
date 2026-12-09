@@ -7,22 +7,24 @@
 import type * as THREE from 'three';
 import type { ReflectionProbeProperties } from '../../nodes/3d/reflectionprobe/types.js';
 import { isAmbientLight } from '../ambientLight.js';
-import { hideObjects, isEditorHelper } from '../editorHelpers.js';
+import { hideObjects, isEditorHelper, showObjects } from '../editorHelpers.js';
 import { isInMask } from '../visualLayers.js';
 
 /**
  * Stages `scene` for a capture of `probe`, and answers the call that puts it back. An interior
  * capture clears to `clearColor`, the project's default clear colour.
+ * @notPerFrame a capture stages the scene once for each stale probe
  */
 export function stageCapture(
   scene: THREE.Scene,
   probe: Pick<ReflectionProbeProperties, 'cullMask' | 'interior'>,
   clearColor: THREE.Color
 ): () => void {
-  const restores = [hideCulled(scene, probe.cullMask)];
-  if (probe.interior) restores.push(dropEnvironment(scene, clearColor));
+  const hidden = hideObjects(scene, isCulled, probe.cullMask);
+  const restoreEnvironment = probe.interior ? dropEnvironment(scene, clearColor) : null;
   return () => {
-    for (const restore of restores.reverse()) restore();
+    restoreEnvironment?.();
+    showObjects(hidden);
   };
 }
 
@@ -41,12 +43,9 @@ function isInstance(object: THREE.Object3D): boolean {
   );
 }
 
-/** Hides the instances outside `cullMask`, and the editor chrome, which no scene mask holds. */
-function hideCulled(scene: THREE.Scene, cullMask: number): () => void {
-  return hideObjects(
-    scene,
-    (object) => isEditorHelper(object) || (isInstance(object) && !isInMask(object, cullMask))
-  );
+/** Whether a capture hides `object`: editor chrome, which no mask holds, or an instance off the mask. */
+function isCulled(object: THREE.Object3D, cullMask: number): boolean {
+  return isEditorHelper(object) || (isInstance(object) && !isInMask(object, cullMask));
 }
 
 function dropEnvironment(scene: THREE.Scene, clearColor: THREE.Color): () => void {

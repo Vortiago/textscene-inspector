@@ -31,7 +31,10 @@ const SURFACE_STARTS = 'godotSurfaceStarts';
 // eslint-disable-next-line no-restricted-syntax -- it records a layout to compare, and builds nothing
 const vertexIdsBuiltFrom = new WeakMap<THREE.BufferAttribute | THREE.InterleavedBufferAttribute, string>();
 
-/** `geometry` as an uncompressed Godot surface (`rendering_server.cpp:425-700`), first corners as Godot's. */
+/**
+ * `geometry` as an uncompressed Godot surface (`rendering_server.cpp:425-700`), first corners as Godot's.
+ * @notPerFrame a geometry writes its attributes once, and again when a source attribute changes
+ */
 export function withGodotAttributes(
   geometry: THREE.BufferGeometry,
   primitive: GodotPrimitive = 'triangles'

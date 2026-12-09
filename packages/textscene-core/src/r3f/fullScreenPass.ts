@@ -36,6 +36,7 @@ const quadFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
  * A pass that overwrites its target with `fragmentShader`, reading `uniforms`.
  *
  * @canonical A full-screen pass
+ * @perFrame
  */
 export function fullScreenPass(
   name: string,
@@ -122,6 +123,7 @@ export function fullScreenDepthPass(
  * the drawing buffer.
  *
  * @canonical A full-screen pass
+ * @perFrame
  */
 export function drawFullScreen(
   renderer: THREE.WebGLRenderer,
@@ -133,6 +135,7 @@ export function drawFullScreen(
   drawCovering(quadFor(renderer), renderer, pass, target, layer, mip);
 }
 
+/** @perFrame */
 function drawCovering(
   mesh: THREE.Mesh,
   renderer: THREE.WebGLRenderer,

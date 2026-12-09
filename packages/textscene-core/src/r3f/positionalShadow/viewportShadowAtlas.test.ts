@@ -35,25 +35,25 @@ describe('ViewportShadowAtlas.allocate', () => {
   });
 });
 
-describe('ViewportShadowAtlas.bind', () => {
+describe('ViewportShadowAtlas.bindShadow', () => {
   it('keeps each viewport’s map for a light that two viewports render', () => {
     const { light, map: rootMap } = omniWithCube(1024);
     const root = rootAtlas();
     const sub = subViewportAtlas();
-    root.bind(light.shadow);
-    sub.bind(light.shadow);
+    root.bindShadow(light.shadow);
+    sub.bindShadow(light.shadow);
     expect(light.shadow.map).toBeNull();
     const subMap = new THREE.WebGLCubeRenderTarget(256);
     light.shadow.map = subMap;
-    root.bind(light.shadow);
+    root.bindShadow(light.shadow);
     expect(light.shadow.map).toBe(rootMap);
-    sub.bind(light.shadow);
+    sub.bindShadow(light.shadow);
     expect(light.shadow.map).toBe(subMap);
   });
 
   it('adopts the map three allocated before any viewport bound it (edge case)', () => {
     const { light, map } = omniWithCube(512);
-    rootAtlas().bind(light.shadow);
+    rootAtlas().bindShadow(light.shadow);
     expect(light.shadow.map).toBe(map);
   });
 
@@ -61,9 +61,9 @@ describe('ViewportShadowAtlas.bind', () => {
     const light = new THREE.SpotLight();
     const root = rootAtlas();
     const sub = subViewportAtlas();
-    root.bind(light.shadow);
-    sub.bind(light.shadow);
-    root.bind(light.shadow);
+    root.bindShadow(light.shadow);
+    sub.bindShadow(light.shadow);
+    root.bindShadow(light.shadow);
     expect(light.shadow.map).toBeNull();
   });
 });
@@ -74,8 +74,8 @@ describe('ViewportShadowAtlas.retain', () => {
     const dispose = vi.spyOn(map, 'dispose');
     const root = rootAtlas();
     root.allocate([{ owner: light, isOmni: true, coverage: 1 }], 0);
-    root.bind(light.shadow);
-    subViewportAtlas().bind(light.shadow);
+    root.bindShadow(light.shadow);
+    subViewportAtlas().bindShadow(light.shadow);
     root.retain(new Set());
     expect(dispose).toHaveBeenCalledOnce();
     expect(slotSizeOf(root, light)).toBeNull();
@@ -86,7 +86,7 @@ describe('ViewportShadowAtlas.retain', () => {
     const dispose = vi.spyOn(map, 'dispose');
     const root = rootAtlas();
     root.allocate([{ owner: light, isOmni: true, coverage: 1 }], 0);
-    root.bind(light.shadow);
+    root.bindShadow(light.shadow);
     root.retain(new Set([light]));
     expect(dispose).not.toHaveBeenCalled();
     expect(slotSizeOf(root, light)).toBe(1024);
@@ -96,7 +96,7 @@ describe('ViewportShadowAtlas.retain', () => {
     const { light, map } = omniWithCube(1024);
     const dispose = vi.spyOn(map, 'dispose');
     const root = rootAtlas();
-    root.bind(light.shadow);
+    root.bindShadow(light.shadow);
     root.retain(new Set());
     expect(dispose).not.toHaveBeenCalled();
     expect(light.shadow.map).toBe(map);
@@ -108,8 +108,8 @@ describe('ViewportShadowAtlas.dispose', () => {
     const { light, map } = omniWithCube(1024);
     const dispose = vi.spyOn(map, 'dispose');
     const root = rootAtlas();
-    root.bind(light.shadow);
-    subViewportAtlas().bind(light.shadow);
+    root.bindShadow(light.shadow);
+    subViewportAtlas().bindShadow(light.shadow);
     root.dispose();
     expect(dispose).toHaveBeenCalledOnce();
   });
@@ -117,9 +117,9 @@ describe('ViewportShadowAtlas.dispose', () => {
   it('lets the next viewport adopt the map its light holds (edge case)', () => {
     const { light, map } = omniWithCube(1024);
     const root = rootAtlas();
-    root.bind(light.shadow);
+    root.bindShadow(light.shadow);
     root.dispose();
-    subViewportAtlas().bind(light.shadow);
+    subViewportAtlas().bindShadow(light.shadow);
     expect(light.shadow.map).toBe(map);
   });
 
@@ -127,7 +127,7 @@ describe('ViewportShadowAtlas.dispose', () => {
     const { light, map } = omniWithCube(1024);
     const dispose = vi.spyOn(map, 'dispose');
     const root = rootAtlas();
-    root.bind(light.shadow);
+    root.bindShadow(light.shadow);
     root.dispose();
     expect(dispose).not.toHaveBeenCalled();
   });

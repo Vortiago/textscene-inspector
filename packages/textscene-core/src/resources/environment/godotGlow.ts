@@ -1,4 +1,4 @@
-import { GlowBlendMode } from '../../godot/rendering/environment/glow.js';
+import { GLOW_LEVEL_CUTOFF, GlowBlendMode } from '../../godot/rendering/environment/glow.js';
 import type { EnvironmentSettings } from './types';
 
 /** An Environment's glow as `render_buffers_post_process` reads it: Godot's setters clamp none of it. */
@@ -18,9 +18,6 @@ export interface GlowParams {
   /** Zero without a map, as Godot sets it (`renderer_scene_render_rd.cpp:705-710`). */
   mapStrength: number;
 }
-
-/** Godot draws no glow level at or below this weight (`renderer_scene_render_rd.cpp:587`). */
-const GLOW_LEVEL_CUTOFF = 0.01;
 
 /** Null when the environment draws no glow: none enabled, or no level weighted above the cutoff. */
 export function glowParamsFor(settings: EnvironmentSettings): GlowParams | null {

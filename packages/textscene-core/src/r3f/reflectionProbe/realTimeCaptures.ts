@@ -17,7 +17,10 @@ export function takeRealTimeCaptureRender(scene: THREE.Scene): boolean {
   return renders > 0;
 }
 
-/** Notes that `scene` draws `count` probes that update ALWAYS in this frame. */
+/**
+ * Notes that `scene` draws `count` probes that update ALWAYS in this frame.
+ * @perFrame
+ */
 export function noteRealTimeProbes(scene: THREE.Scene, count: number): void {
   if (count === 0) pendingRenders.delete(scene);
   else pendingRenders.set(scene, count * CAPTURE_FACES);
@@ -44,7 +47,10 @@ export function noteRealTimeSkyState(scene: THREE.Scene, state: string): void {
   skyStates.set(scene, state);
 }
 
-/** The state of `scene`'s sky radiance after its last step: equal states give equal ALWAYS captures. */
+/**
+ * The state of `scene`'s sky radiance after its last step: equal states give equal ALWAYS captures.
+ * @perFrame
+ */
 export function realTimeSkyState(scene: THREE.Scene): string {
   return skyStates.get(scene) ?? '';
 }

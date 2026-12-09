@@ -19,6 +19,7 @@ export type AtlasLight =
  * The light, its shadow replaced once. The new shadow copies what the light's component set on the
  * old one (`LightShadow.copy`), and react-three-fiber sets each later change on the light's current
  * shadow. The old shadow frees the map three built for it.
+ * @perFrame
  */
 export function adoptAtlasShadow(light: PositionalLight): AtlasLight {
   if (isAreaShadowLight(light)) return light;

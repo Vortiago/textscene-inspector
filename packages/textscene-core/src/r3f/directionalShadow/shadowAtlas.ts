@@ -45,12 +45,18 @@ const atlas = atlasTargetOf(installedUniformValue(DIRECTIONAL_SHADOW_ATLAS_UNIFO
  */
 const holders = new Set<THREE.LightShadow>();
 
-/** The depth texture every lit program samples. */
+/**
+ * The depth texture every lit program samples.
+ * @perFrame
+ */
 export function directionalShadowAtlasDepth(): THREE.DepthTexture {
   return atlas.depthTexture!;
 }
 
-/** The colour every lit program reads the raw depth from. */
+/**
+ * The colour every lit program reads the raw depth from.
+ * @perFrame
+ */
 export function directionalShadowAtlasColour(): THREE.Texture {
   return atlas.texture;
 }
@@ -69,7 +75,10 @@ export function formatDirectionalShadowColour(read: StoredDepthRead): void {
 const FLOAT_COLOUR = [THREE.RedFormat, THREE.FloatType] as const;
 const BYTE_COLOUR = [THREE.RGFormat, THREE.UnsignedByteType] as const;
 
-/** True when `target` is the atlas itself, as three binds it to draw a sun. */
+/**
+ * True when `target` is the atlas itself, as three binds it to draw a sun.
+ * @perFrame
+ */
 export function isDirectionalShadowAtlas(target: THREE.WebGLRenderTarget | null): boolean {
   return target === atlas;
 }

@@ -32,7 +32,10 @@ export class TemplateBlock {
   private readonly leaves: Leaf[] = [];
   private readonly packed: BlockWords;
 
-  /** An empty `prefix` names each member by its own name, as a uniform of the default block. */
+  /**
+   * An empty `prefix` names each member by its own name, as a uniform of the default block.
+   * @notPerFrame a block builds its leaves once, when its draw is built
+   */
   constructor(
     readonly prefix: string,
     readonly members: readonly StructMember[],
@@ -120,7 +123,10 @@ export class TemplateBlock {
   }
 }
 
-/** Writes a value of `type` from `word`: a matrix column starts a slot, and a missing value is zeros. */
+/**
+ * Writes a value of `type` from `word`: a matrix column starts a slot, and a missing value is zeros.
+ * @notPerFrame it builds the writer of a member once, with its block
+ */
 function valueWriter(type: string): (words: BlockWords, word: number, value: unknown) => boolean {
   const shape = glslShapeOf(type);
   if (!shape || shape.scalar === 'float16')
@@ -148,7 +154,10 @@ function valueWriter(type: string): (words: BlockWords, word: number, value: unk
 const LANES = new Float64Array(16);
 const NO_LANES: ArrayLike<number> = [];
 
-/** The lanes of a number, a bool, a vector, a colour, a matrix or a flat array, in place where it can. */
+/**
+ * The lanes of a number, a bool, a vector, a colour, a matrix or a flat array, in place where it can.
+ * @perFrame
+ */
 function lanesOf(value: unknown, columns: number, rows: number): ArrayLike<number> {
   if (typeof value === 'number') return scalarLanes(value);
   if (typeof value === 'boolean') return scalarLanes(value ? 1 : 0);
@@ -161,11 +170,15 @@ function lanesOf(value: unknown, columns: number, rows: number): ArrayLike<numbe
     (value as { toArray(array: Float64Array, offset: number): unknown }).toArray(LANES, 0);
   else {
     const { x, y, z, w } = value as Partial<Record<'x' | 'y' | 'z' | 'w', number>>;
-    LANES.set([x ?? 0, y ?? 0, z ?? 0, w ?? 0]);
+    LANES[0] = x ?? 0;
+    LANES[1] = y ?? 0;
+    LANES[2] = z ?? 0;
+    LANES[3] = w ?? 0;
   }
   return LANES;
 }
 
+/** @perFrame */
 function scalarLanes(lane: number): ArrayLike<number> {
   LANES.fill(0);
   LANES[0] = lane;

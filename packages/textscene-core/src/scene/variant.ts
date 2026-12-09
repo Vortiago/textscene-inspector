@@ -21,16 +21,25 @@ export type SceneValue = boolean | number | string | Variant;
 // eslint-disable-next-line no-restricted-syntax -- the value makes the key here, so no build from the key exists
 const values = new WeakMap<Variant, VariantValue>();
 
-/** The Variant of `value`, its text in the canonical spelling. */
+/**
+ * The Variant of `value`, its text in the canonical spelling.
+ * @perFrame
+ */
 export function variantOf(value: VariantValue): Variant {
   const components = componentsOf(value);
-  const made: Variant = Object.freeze({
-    type: variantTypeName(value.type) ?? 'Nil',
-    text: varToStr(value),
-    ...(components && { components: Object.freeze([...components]) }),
-  });
+  const type = variantTypeName(value.type) ?? 'Nil';
+  const text = varToStr(value);
+  const made: Variant = components
+    ? Object.freeze({ type, text, components: frozenCopy(components) })
+    : Object.freeze({ type, text });
   values.set(made, value);
   return made;
+}
+
+function frozenCopy(numbers: readonly number[]): readonly number[] {
+  const copy: number[] = [];
+  for (let i = 0; i < numbers.length; i++) copy.push(numbers[i]!);
+  return Object.freeze(copy);
 }
 
 /** `str_to_var`. It throws with Godot's parse error, so a typing mistake is not a write of null. */
@@ -45,7 +54,10 @@ function isVariant(value: unknown): value is Variant {
   return typeof value === 'object' && value !== null && values.has(value as Variant);
 }
 
-/** The Godot value of what a host passed. */
+/**
+ * The Godot value of what a host passed.
+ * @perFrame
+ */
 export function valueOfSceneValue(value: SceneValue): VariantValue {
   if (typeof value === 'boolean' || typeof value === 'number' || typeof value === 'string')
     return variantValueOfPrimitive(value);

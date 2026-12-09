@@ -21,6 +21,7 @@ const filledBy = new WeakSet<THREE.WebGLRenderer>();
  * The table, which `fill` draws for `renderer` on its first call, by whichever path draws first.
  *
  * @canonical Godot's best-fit normal table
+ * @perFrame
  */
 export function filledBestFitNormalsTable(
   renderer: THREE.WebGLRenderer,

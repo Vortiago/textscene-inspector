@@ -22,7 +22,10 @@ type StructOf = (type: string) => StructNode | undefined;
 /** A vec4's alignment: std140 rounds an array element and a struct up to it (rule 4 and rule 9). */
 const VEC4_ALIGNMENT = 16;
 
-/** The layout of `members` packed as `packing` (rules 1 to 10). */
+/**
+ * The layout of `members` packed as `packing` (rules 1 to 10).
+ * @notPerFrame a shader lays out a block once when it compiles
+ */
 export function blockLayout(
   members: readonly StructMember[],
   packing: BlockPacking,
@@ -85,7 +88,10 @@ export function elementStride(type: string, packing: BlockPacking, structOf: Str
   return placement({ name: '', type, arraySize: 1 }, packing, structOf).stride;
 }
 
-/** The bytes between two columns of a matrix of `rows` rows: rule 5 packs it as an array of its columns. */
+/**
+ * The bytes between two columns of a matrix of `rows` rows: rule 5 packs it as an array of its columns.
+ * @notPerFrame a shader lays out a block once when it compiles
+ */
 export function columnStride(rows: number, packing: BlockPacking): number {
   return placement({ name: '', type: `vec${rows}`, arraySize: 1 }, packing, () => undefined).stride;
 }

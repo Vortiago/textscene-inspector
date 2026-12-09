@@ -1,3 +1,4 @@
+import { perObject } from '@textscene/utils/perObject';
 import type { PositionalShadowAtlasSettings } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 import {
   DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
@@ -118,12 +119,17 @@ export function subViewportDescription(
   };
 }
 
-/** A transparent target, or one that never asks, clears black (`renderer_viewport.cpp:371`). */
+/**
+ * A transparent target, or one that never asks, clears black (`renderer_viewport.cpp:371`).
+ * @perFrame
+ */
 export function clearsBlack(viewport: ViewportDescription): boolean {
   return viewport.transparentBackground || !viewport.requestsClear;
 }
 
 /** Godot's default samplers (`render_forward_clustered.cpp:1824`, `material_storage.h:370`). */
-export function probeCaptureDescription(viewport: ViewportDescription): ViewportDescription {
-  return { ...viewport, mipmapBias: 0, anisotropicLevel: DEFAULT_ANISOTROPIC_FILTERING_LEVEL };
-}
+export const probeCaptureDescription = perObject((viewport: ViewportDescription): ViewportDescription => ({
+  ...viewport,
+  mipmapBias: 0,
+  anisotropicLevel: DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
+}));

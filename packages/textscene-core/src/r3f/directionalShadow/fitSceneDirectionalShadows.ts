@@ -53,10 +53,12 @@ const NO_SUNS: readonly SplitSunLight[] = [];
  * Whether a directional shadow split of this render of `scene` holds `box`: Godot culls a
  * geometry instance for each directional split as well as for the camera
  * (`renderer_scene_cull.cpp:3140`).
+ * @perFrame
  */
 export function sceneSplitsHold(scene: THREE.Object3D, box: THREE.Box3): boolean {
-  for (const sun of fittedSuns.get(scene) ?? NO_SUNS) {
-    if (sun.shadow.holdsBox(box)) return true;
+  const suns = fittedSuns.get(scene) ?? NO_SUNS;
+  for (let index = 0; index < suns.length; index++) {
+    if (suns[index]!.shadow.holdsBox(box)) return true;
   }
   return false;
 }
@@ -66,6 +68,7 @@ export function sceneSplitsHold(scene: THREE.Object3D, box: THREE.Box3): boolean
  * keeps its shadow camera untouched and casts unfaded. A declared light casts only from Godot's list
  * of shadowed lights, and a light past Godot's eighth leaves the render. `lights` is
  * `sceneLights(scene)`.
+ * @perFrame
  */
 export function fitSceneDirectionalShadows(
   scene: THREE.Object3D,
@@ -77,13 +80,15 @@ export function fitSceneDirectionalShadows(
   const declared = declaredDirectionalLights(lights);
   if (declared.length === 0) return;
   const lists = directionalLightLists(declared);
-  for (const declaredLight of declared) fitDeclaredLight(declaredLight, lists, camera);
+  for (let index = 0; index < declared.length; index++) fitDeclaredLight(declared[index]!, lists, camera);
   fittedSuns.set(scene, sunsOf(declared));
 }
 
+/** @perFrame */
 function sunsOf(declared: readonly DeclaredDirectionalLight[]): SplitSunLight[] {
   const suns: SplitSunLight[] = [];
-  for (const { light } of declared) {
+  for (let index = 0; index < declared.length; index++) {
+    const { light } = declared[index]!;
     const sun = isDropped(light) ? null : splitSunOf(light);
     if (sun) suns.push(sun);
   }
@@ -102,6 +107,7 @@ export function releaseSceneLights(scene: THREE.Object3D): void {
  * A visible light past Godot's eighth leaves the render. A light in Godot's list of shadowed lights
  * casts in its share of the atlas through its split sun, in one, two or four splits. Any other
  * declared light gets no fit and no split sun, and its declaration leaves its `castShadow` off.
+ * @perFrame
  */
 function fitDeclaredLight(
   { light, declaration, isVisible }: DeclaredDirectionalLight,
@@ -134,6 +140,7 @@ const scratchPlacement: LightPlacement = {
   targetPosition: new THREE.Vector3(),
 };
 
+/** @perFrame */
 function placementOf(light: THREE.DirectionalLight): LightPlacement {
   light.getWorldPosition(scratchPlacement.lightPosition);
   light.target.getWorldPosition(scratchPlacement.targetPosition);
@@ -145,12 +152,14 @@ function placementOf(light: THREE.DirectionalLight): LightPlacement {
  * share (`render_forward_clustered.cpp:2610-2630`). The sun attaches with its first fit, so it
  * never shades with slots no fit has written. The sun casts in the declared light's place, so the
  * fade goes to the sun.
+ * @perFrame
  */
 function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: ViewingCamera): void {
   const placement = placementOf(light);
   const splits = fitDirectionalShadowSplits({
     camera,
-    ...placement,
+    lightPosition: placement.lightPosition,
+    targetPosition: placement.targetPosition,
     up: SPLIT_CAMERA_UP,
     declaration,
     lightRect,
@@ -169,15 +178,18 @@ function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: 
   applySplits(sun, placement, splits);
 }
 
+/** @perFrame */
 function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: DirectionalShadowSplits): void {
-  splits.boxes.forEach((box, split) => {
+  for (let split = 0; split < splits.boxes.length; split++) {
     const splitCamera = sun.shadow.getCamera(split);
     splitCamera.position.copy(placement.lightPosition);
     splitCamera.lookAt(placement.targetPosition);
-    applyShadowCameraBox(splitCamera, box);
+    applyShadowCameraBox(splitCamera, splits.boxes[split]!);
     splitCamera.updateMatrixWorld();
-  });
-  splits.slots.forEach((slot, index) => sun.shadow._cascadeData[index]!.fromArray(slot));
+  }
+  for (let index = 0; index < splits.slots.length; index++) {
+    sun.shadow._cascadeData[index]!.fromArray(splits.slots[index]!);
+  }
   sun.shadow.rangeBegins.fromArray(splits.rangeBegins);
   sun.shadow.depthBiases.fromArray(splits.depthBiases);
   sun.shadow.godotRangeBegins.fromArray(splits.godotRangeBegins);
@@ -186,6 +198,7 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
   sun.shadow.placeSplitFrusta();
 }
 
+/** @perFrame */
 function applyShadowCameraBox(shadowCamera: THREE.OrthographicCamera, box: DirectionalShadowBox): void {
   shadowCamera.left = box.left;
   shadowCamera.right = box.right;

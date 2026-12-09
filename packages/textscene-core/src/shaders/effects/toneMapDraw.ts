@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
 import { int, sRGBTransferEOTF, varyingProperty, vec4, vertexIndex } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
@@ -11,9 +12,6 @@ import type { TemplateUniform } from '../template/templateUniforms.js';
 import type { Vec3, Vec4 } from '../tslTypes.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
 import { levelTexturesOf } from '../uniforms/samplerNodes.js';
-
-/** `params.glow_levels[7]` (`tonemap.glsl:79`). */
-export const GLOW_LEVELS = 7;
 
 /** The name a draw binds glow level `level` by: `source_glow` itself for the first. */
 export const glowLevelName = (level: number) => (level === 0 ? 'source_glow' : `source_glow#${level}`);
