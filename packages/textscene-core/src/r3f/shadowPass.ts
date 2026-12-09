@@ -116,8 +116,11 @@ function recordedLists(renderer: THREE.WebGLRenderer): RenderLists {
  * Whether a surface `list` draws may read a shadow map. A list never seen taken may.
  * @perFrame
  */
-function drawsLitSurface(list: THREE.WebGLRenderList | undefined): boolean {
+function drawsLitSurface(scene: THREE.Object3D, list: THREE.WebGLRenderList | undefined): boolean {
   if (!list) return true;
+  // three draws every item with the scene's override material, not the item's own (r187 `renderObjects`).
+  const { overrideMaterial } = scene as THREE.Scene;
+  if (overrideMaterial) return readsLight(overrideMaterial);
   return hasLitItem(list.opaque) || hasLitItem(list.transmissive) || hasLitItem(list.transparent);
 }
 
@@ -244,7 +247,7 @@ class WrappedShadowPass {
 
   /** @perFrame */
   private isRead(scene: THREE.Object3D): boolean {
-    return this.readers.has(scene) || drawsLitSurface(this.lists.get(scene));
+    return this.readers.has(scene) || drawsLitSurface(scene, this.lists.get(scene));
   }
 
   /**

@@ -420,6 +420,13 @@ describe('the shadow pass of a render that reads no light', () => {
     expect(runListedPass([new THREE.DirectionalLight()], list).threePass).not.toHaveBeenCalled();
   });
 
+  it('decides on the scene’s override material, which three draws every surface with (edge case)', () => {
+    const scene = new THREE.Scene();
+    scene.overrideMaterial = new THREE.MeshStandardMaterial();
+    const list = listOf(new THREE.MeshBasicMaterial());
+    expect(runListedPass([new THREE.DirectionalLight()], list, scene).threePass).toHaveBeenCalledOnce();
+  });
+
   it('draws the maps for a scene a reader reads, such as the fog volumes (edge case)', () => {
     const fogged = new THREE.Scene();
     const { renderer, threePass } = fakeRenderer();
