@@ -8,12 +8,14 @@
 import * as THREE from 'three';
 import type { PointLightShadow } from 'three/src/lights/PointLightShadow.js';
 import {
+  DUAL_PARABOLOID_PASSES,
   omniShadowCubeSize,
   type PositionalShadowSlot,
 } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 import { lightPoseMatrix, viewToLightPose } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
+import { ParaboloidHalf, ParaboloidHalfLight } from './dualParaboloidShadow.js';
 
 /** three exports no `PointLightShadow` class, so it comes from a point light's own shadow. */
 const ThreePointLightShadow = new THREE.PointLight().shadow.constructor as new () => PointLightShadow;
@@ -26,12 +28,37 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
   slot: PositionalShadowSlot | null = null;
   opacity = 1;
 
+  /** The stand-ins the shadow pass draws the two paraboloids for in Dual Paraboloid mode, else null. */
+  halfLights: readonly ParaboloidHalfLight[] | null = null;
+
   /**
-   * Takes `slot`, which the shadow pass copies the cube into, and renders the cube at the side the
-   * slot asks for. A null slot keeps the cube, and three renders none.
+   * Draws `light`'s casters straight into both paraboloids for `isDualParaboloid`, as Godot's Dual
+   * Paraboloid mode does, or through the cube of its Cube mode (`render_forward_clustered.cpp:2679`).
+   */
+  setShadowMode(light: THREE.PointLight, isDualParaboloid: boolean): void {
+    if (!isDualParaboloid) {
+      this.halfLights = null;
+      return;
+    }
+    this.halfLights ??= DUAL_PARABOLOID_PASSES.map(
+      (pass) => new ParaboloidHalfLight(light, new ParaboloidHalf(pass))
+    );
+    this.map?.dispose();
+    this.map = null;
+  }
+
+  /**
+   * Takes `slot`. In Cube mode, the shadow pass copies the cube into it, and three renders the cube
+   * at the side the slot asks for. A null slot keeps the cube, and three renders none.
    */
   place(slot: PositionalShadowSlot | null): void {
     this.slot = slot;
+    if (this.halfLights) {
+      this.autoUpdate = false;
+      if (slot !== null)
+        for (let pass = 0; pass < this.halfLights.length; pass++) this.halfLights[pass]!.shadow.place(slot);
+      return;
+    }
     this.autoUpdate = slot !== null;
     if (slot !== null) this.fitCube(omniShadowCubeSize(slot.size));
   }

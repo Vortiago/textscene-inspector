@@ -48,4 +48,13 @@ describe('positionalShadowDeclaration', () => {
   it('passes a non-finite blur through (error case)', () => {
     expect(positionalShadowDeclaration({ shadow_blur: Number.NaN }).softShadowRadius).toBeNaN();
   });
+
+  it('declares an omni light in Dual Paraboloid mode', () => {
+    expect(positionalShadowDeclaration({ omni_shadow_mode: 0 }).isDualParaboloid).toBe(true);
+  });
+
+  it('declares no mode for Cube mode, the class default, or a spot light (edge case)', () => {
+    expect(positionalShadowDeclaration({ omni_shadow_mode: 1 })).not.toHaveProperty('isDualParaboloid');
+    expect(positionalShadowDeclaration({})).not.toHaveProperty('isDualParaboloid');
+  });
 });

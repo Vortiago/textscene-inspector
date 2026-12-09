@@ -16,33 +16,13 @@ import {
 import type { PositionalShadowSlot } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 import { confineShadowScissor, type LightShadowInternals } from '../sharedAtlasShadow.js';
 import { readLightPose, viewToLightPose } from './lightPose.js';
-import { drawableLocalBox, type Drawable } from '../drawable.js';
+import { CasterVolume } from './casterVolume.js';
 import { drawIntoAtlasSlot, positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
+import { ParaboloidCamera } from './paraboloidCamera.js';
 
-/**
- * The camera the paraboloid renders through: the light's pose, and a projection that maps the
- * distance the vertex stage writes into z, from the light to `far`, onto the clip range. Godot
- * writes `distance / z_far * 2 - 1` and renders through an identity projection
- * (`scene_forward_clustered.glsl:503-518`, `renderer_scene_cull.cpp:2661`).
- */
-class ParaboloidCamera extends THREE.Camera {
-  far = 1;
-
-  updateProjectionMatrix(): void {
-    this.projectionMatrix.set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2 / this.far, -1, 0, 0, 0, 1);
-    this.projectionMatrixInverse.copy(this.projectionMatrix).invert();
-  }
-}
-
-const casterBox = new THREE.Box3();
-
-/**
- * The casters the paraboloid renders: those whose world box meets the light's volume, as Godot culls
- * an instance's AABB against the volume's planes (`renderer_scene_cull.cpp:2599-2662`,
- * `dynamic_bvh.h:137-177`). three's own test takes the bounding sphere, which reaches past a corner.
- */
-class AreaShadowVolume extends THREE.Frustum {
+/** The casters the paraboloid renders: those in the light's volume (`renderer_scene_cull.cpp:2599-2662`). */
+class AreaShadowVolume extends CasterVolume {
   /** Sets the planes to the faces of `box`, a box in the space of `pose`. */
   enclose(box: AreaLightBox, pose: THREE.Matrix4): void {
     for (let axis = 0; axis < 3; axis++) {
@@ -53,11 +33,6 @@ class AreaShadowVolume extends THREE.Frustum {
       upper.constant = box.max[axis]!;
     }
     for (const plane of this.planes) plane.applyMatrix4(pose);
-  }
-
-  override intersectsObject(object: THREE.Object3D): boolean {
-    casterBox.copy(drawableLocalBox(object as Drawable)).applyMatrix4(object.matrixWorld);
-    return this.intersectsBox(casterBox);
   }
 }
 

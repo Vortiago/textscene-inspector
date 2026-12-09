@@ -4,7 +4,7 @@
  */
 
 import { useMemo } from 'react';
-import { LIGHT_3D_DEFAULTS } from '../../../../godot/scene/light';
+import { LIGHT_3D_DEFAULTS, OmniShadowMode } from '../../../../godot/scene/light';
 import { positionalSoftShadow } from '../../../../godot/rendering/lights/positionalShadow';
 import {
   positionalShadowUserData,
@@ -17,7 +17,7 @@ import type { PositionalLightProperties } from './types';
 type PositionalShadowProperties = Pick<
   PositionalLightProperties,
   'shadow_normal_bias' | 'shadow_blur' | 'light_size' | 'shadow_bias' | 'shadow_transmittance_bias'
->;
+> & { omni_shadow_mode?: number };
 
 export function positionalShadowDeclaration(
   properties: PositionalShadowProperties
@@ -30,6 +30,7 @@ export function positionalShadowDeclaration(
     ...(properties.shadow_bias !== undefined && { bias: properties.shadow_bias }),
     blur,
     transmittanceBias: properties.shadow_transmittance_bias ?? LIGHT_3D_DEFAULTS.shadowTransmittanceBias,
+    ...(properties.omni_shadow_mode === OmniShadowMode.DUAL_PARABOLOID && { isDualParaboloid: true }),
   };
 }
 
@@ -40,6 +41,7 @@ export function usePositionalShadowUserData({
   light_size,
   shadow_bias,
   shadow_transmittance_bias,
+  omni_shadow_mode,
 }: PositionalShadowProperties): Record<string, unknown> {
   return useMemo(
     () =>
@@ -50,8 +52,9 @@ export function usePositionalShadowUserData({
           light_size,
           shadow_bias,
           shadow_transmittance_bias,
+          omni_shadow_mode,
         })
       ),
-    [shadow_normal_bias, shadow_blur, light_size, shadow_bias, shadow_transmittance_bias]
+    [shadow_normal_bias, shadow_blur, light_size, shadow_bias, shadow_transmittance_bias, omni_shadow_mode]
   );
 }

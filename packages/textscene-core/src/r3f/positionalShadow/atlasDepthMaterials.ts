@@ -126,26 +126,29 @@ const FLATTEN_NEAR_CASTERS: ProgramInjection = {
 };
 
 /**
- * Godot's bend, in the light's view space. `paraboloidSide` keeps the unbent z, so a triangle
- * behind the light draws nothing. The camera's projection then maps the distance to the light onto
- * the depth range (`ParaboloidCamera`).
+ * Godot's bend, in the light's view space, turned over in z for the +Z half. `paraboloidSide` keeps
+ * the unbent z, so a triangle behind the paraboloid draws nothing (`scene_forward_clustered.glsl:503-521`).
+ * The camera's projection then maps the distance to the light onto the depth range (`ParaboloidCamera`).
  */
-const PARABOLOID_VERTEX = /* glsl */ `#include <project_vertex>
-vec3 paraboloidVertex = mvPosition.xyz;
-paraboloidSide = mvPosition.z;
+const paraboloidVertex = (side: ParaboloidSide) => /* glsl */ `#include <project_vertex>
+vec3 paraboloidVertex = mvPosition.xyz;${side < 0 ? '\nparaboloidVertex.z = - paraboloidVertex.z;' : ''}
+paraboloidSide = paraboloidVertex.z;
 float paraboloidDistance = length( paraboloidVertex );
 paraboloidVertex = normalize( paraboloidVertex );
 paraboloidVertex.xy /= 1.0 - paraboloidVertex.z;
 gl_Position = projectionMatrix * vec4( paraboloidVertex.xy, paraboloidDistance, 1.0 );`;
 
-const PARABOLOID_BEND: ProgramInjection = {
-  cacheKey: 'godot-paraboloid-depth',
+/** Godot's `dual_paraboloid_side`: 1 bends the light's -Z half, and -1 its +Z half. */
+type ParaboloidSide = 1 | -1;
+
+const paraboloidBend = (side: ParaboloidSide): ProgramInjection => ({
+  cacheKey: side < 0 ? 'godot-paraboloid-depth-mirrored' : 'godot-paraboloid-depth',
   onBeforeCompile(shader) {
     const declareSide = { three: 'void main() {', godot: 'varying float paraboloidSide;\nvoid main() {' };
     editedProgram(
       shader,
       {
-        vertex: [declareSide, { three: '#include <project_vertex>', godot: PARABOLOID_VERTEX }],
+        vertex: [declareSide, { three: '#include <project_vertex>', godot: paraboloidVertex(side) }],
         fragment: [
           declareSide,
           {
@@ -157,7 +160,7 @@ const PARABOLOID_BEND: ProgramInjection = {
       'paraboloid depth'
     );
   },
-};
+});
 
 /**
  * A depth material whose program a copy that cuts a surface's alpha keeps (`surfaceDepthMaterial.ts`),
@@ -177,7 +180,6 @@ const PROJECTED: ShadowCast = { atlasColour: 'bytes', paraboloidSide: 0, usesPan
 const FLATTENED: ShadowCast = { ...PROJECTED, usesPancake: true };
 const FLOAT: ShadowCast = { ...PROJECTED, atlasColour: 'float' };
 const FLATTENED_FLOAT: ShadowCast = { ...FLOAT, usesPancake: true };
-const PARABOLOID: ShadowCast = { ...PROJECTED, paraboloidSide: 1 };
 
 /** The cast of an omni light's cube face, whose copy reads the cube's depth and none of its colour. */
 export const CUBE_FACE_CAST = PROJECTED;
@@ -214,7 +216,14 @@ export class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
 
 export class ParaboloidDepthMaterial extends InjectedDepthMaterial {
   constructor() {
-    super(composeInjections([PARABOLOID_BEND, ATLAS_DEPTH])!, PARABOLOID);
+    super(composeInjections([paraboloidBend(1), ATLAS_DEPTH])!, { ...PROJECTED, paraboloidSide: 1 });
+  }
+}
+
+/** The second pass of a Dual Paraboloid omni light, which bends the light's +Z half. */
+export class MirroredParaboloidDepthMaterial extends InjectedDepthMaterial {
+  constructor() {
+    super(composeInjections([paraboloidBend(-1), ATLAS_DEPTH])!, { ...PROJECTED, paraboloidSide: -1 });
   }
 }
 

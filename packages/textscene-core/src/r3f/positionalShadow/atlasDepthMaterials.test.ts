@@ -7,6 +7,7 @@ import {
   FlattenedAtlasDepthMaterial,
   FlattenedFloatAtlasDepthMaterial,
   FloatAtlasDepthMaterial,
+  MirroredParaboloidDepthMaterial,
   ParaboloidDepthMaterial,
   SunAtlasDepthMaterial,
   sunCasterBias,
@@ -111,7 +112,7 @@ describe('ParaboloidDepthMaterial', () => {
 
   it('draws nothing behind the light (edge case)', () => {
     const { vertexShader, fragmentShader } = compiled(new ParaboloidDepthMaterial());
-    expect(vertexShader).toContain('paraboloidSide = mvPosition.z;');
+    expect(vertexShader).toContain('paraboloidSide = paraboloidVertex.z;');
     expect(fragmentShader).toContain('if ( paraboloidSide > 0.0 ) discard;');
   });
 
@@ -136,5 +137,25 @@ describe('ParaboloidDepthMaterial', () => {
     expect(new ParaboloidDepthMaterial().customProgramCacheKey()).not.toBe(
       new AtlasDepthMaterial().customProgramCacheKey()
     );
+  });
+});
+
+describe('MirroredParaboloidDepthMaterial', () => {
+  it('turns z over before the bend, so it draws the light’s +Z half', () => {
+    const { vertexShader, fragmentShader } = compiled(new MirroredParaboloidDepthMaterial());
+    expect(vertexShader).toMatch(
+      /paraboloidVertex = mvPosition\.xyz;\s*paraboloidVertex\.z = - paraboloidVertex\.z;\s*paraboloidSide = paraboloidVertex\.z;/
+    );
+    expect(fragmentShader).toContain('if ( paraboloidSide > 0.0 ) discard;');
+  });
+
+  it('names the second pass as the cast a transpiled caster draws', () => {
+    expect(new MirroredParaboloidDepthMaterial().shadowCast.paraboloidSide).toBe(-1);
+  });
+
+  it('keeps the turn in a copy, under a program key of its own (edge case)', () => {
+    const copy = new MirroredParaboloidDepthMaterial().clone();
+    expect(compiled(copy).vertexShader).toContain('paraboloidVertex.z = - paraboloidVertex.z;');
+    expect(copy.customProgramCacheKey()).not.toBe(new ParaboloidDepthMaterial().customProgramCacheKey());
   });
 });

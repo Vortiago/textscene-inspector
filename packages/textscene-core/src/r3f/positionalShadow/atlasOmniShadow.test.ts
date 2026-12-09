@@ -69,6 +69,46 @@ describe('AtlasOmniShadow.place', () => {
   });
 });
 
+describe('AtlasOmniShadow.setShadowMode', () => {
+  const slot = { x: 2048, y: 0, size: 1024, paraboloidStep: [1, 0] as const };
+
+  it('draws both paraboloids itself in Dual Paraboloid mode, with no cube for three to render', () => {
+    const shadow = new AtlasOmniShadow();
+    const light = turnedLight();
+    shadow.place(slot);
+    const cube = shadow.map!;
+    const dispose = vi.spyOn(cube, 'dispose');
+    shadow.setShadowMode(light, true);
+    shadow.place(slot);
+    expect(shadow.map).toBeNull();
+    expect(dispose).toHaveBeenCalledOnce();
+    expect(shadow.autoUpdate).toBe(false);
+    expect(shadow.halfLights!.map(({ light: lit, shadow: half }) => [lit, half.pass])).toEqual([
+      [light, 0],
+      [light, 1],
+    ]);
+    expect(shadow.halfLights![1]!.shadow.getViewport(0).toArray()).toEqual([2049 + 1022, 1, 1022, 1022]);
+  });
+
+  it('keeps its stand-ins from one frame to the next (edge case)', () => {
+    const shadow = new AtlasOmniShadow();
+    shadow.setShadowMode(turnedLight(), true);
+    const halves = shadow.halfLights;
+    shadow.setShadowMode(turnedLight(), true);
+    expect(shadow.halfLights).toBe(halves);
+  });
+
+  it('renders the cube again back in Cube mode (edge case)', () => {
+    const shadow = new AtlasOmniShadow();
+    shadow.setShadowMode(turnedLight(), true);
+    shadow.setShadowMode(turnedLight(), false);
+    shadow.place(slot);
+    expect(shadow.halfLights).toBeNull();
+    expect(shadow.autoUpdate).toBe(true);
+    expect((shadow.map as THREE.WebGLCubeRenderTarget).width).toBe(512);
+  });
+});
+
 describe('AtlasOmniShadow.writeLookupMatrix', () => {
   it('maps the world into the light’s own space, without its scale', () => {
     const light = turnedLight();

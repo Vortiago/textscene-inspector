@@ -7,9 +7,14 @@
  */
 
 import type * as THREE from 'three';
+import { BackSide, FrontSide } from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasSpotShadow } from './atlasSpotShadow.js';
+import type { AtlasOmniShadow } from './atlasOmniShadow.js';
+import type { ParaboloidHalfLight } from './dualParaboloidShadow.js';
+import { DUAL_PARABOLOID_PASSES } from '../../godot/rendering/lights/positionalShadowAtlas.js';
+import { DUAL_PARABOLOID_SIDES } from '../../godot/rendering/lights/positionalShadow.js';
 import { isSplitSun, type SplitSunLight } from '../directionalShadow/splitSun.js';
 import { storedDepthRead } from '../directionalShadow/storedDepthRead.js';
 import {
@@ -17,6 +22,7 @@ import {
   FlattenedAtlasDepthMaterial,
   FlattenedFloatAtlasDepthMaterial,
   FloatAtlasDepthMaterial,
+  MirroredParaboloidDepthMaterial,
   ParaboloidDepthMaterial,
   SunAtlasDepthMaterial,
   sunCasterBias,
@@ -48,6 +54,9 @@ const flattenedFloatDepth = new FlattenedFloatAtlasDepthMaterial();
 
 /** The one depth material every area light's casters draw with: each vertex bent onto its paraboloid. */
 const areaDepth = new ParaboloidDepthMaterial();
+
+/** The depth material of each Dual Paraboloid pass, which bends each vertex onto that pass's paraboloid. */
+const paraboloidDepths = [areaDepth, new MirroredParaboloidDepthMaterial()];
 
 /**
  * Draws `lights`, each of which holds its place in an atlas. The caller decides that the pass draws
@@ -106,7 +115,40 @@ export function drawAreaShadows(
   drawWearing(pass, lights, areaDepth, scene, camera);
 }
 
-type AtlasLight = ProjectedShadowLight | AreaShadowLight;
+/** An omni light that draws both paraboloids itself, in Dual Paraboloid mode. */
+export type DualParaboloidLight = THREE.PointLight & {
+  shadow: AtlasOmniShadow & { halfLights: readonly ParaboloidHalfLight[] };
+};
+
+/** Written only by `drawDualParaboloidShadows`, which empties it after each pass: no array per frame. */
+const halfLights: ParaboloidHalfLight[] = [];
+
+/**
+ * Draws each light's two paraboloids, one pass each, as `drawProjectedShadows` does. The second pass
+ * turns z over, so it culls the other face (`render_forward_clustered.cpp:2806-2808`).
+ * @perFrame
+ */
+export function drawDualParaboloidShadows(
+  pass: ThreeShadowPass,
+  lights: readonly DualParaboloidLight[],
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  if (lights.length === 0) return;
+  for (let paraboloid = 0; paraboloid < DUAL_PARABOLOID_PASSES.length; paraboloid++) {
+    for (let index = 0; index < lights.length; index++)
+      halfLights.push(lights[index]!.shadow.halfLights[paraboloid]!);
+    mirrorsCull = DUAL_PARABOLOID_SIDES[paraboloid] < 0;
+    try {
+      drawWearing(pass, halfLights, paraboloidDepths[paraboloid]!, scene, camera);
+    } finally {
+      mirrorsCull = false;
+      truncate(halfLights, 0);
+    }
+  }
+}
+
+type AtlasLight = ProjectedShadowLight | AreaShadowLight | ParaboloidHalfLight;
 
 /** @perFrame */
 function drawWearing(
@@ -187,12 +229,38 @@ function wear(scene: THREE.Object3D, depth: THREE.Material): void {
   scene.traverse(wearCaster);
 }
 
+/** Written only by `drawDualParaboloidShadows`: true while a pass turns z over. */
+let mirrorsCull = false;
+
+/** Written only by `mirrorCull`: each caster material's own shadow side, which `restoreDepth` puts back. */
+const ownShadowSides = new Map<THREE.Material, THREE.Side | null>();
+
 /** @perFrame */
 function wearCaster(object: THREE.Object3D): void {
   if (!object.castShadow) return;
   wornCasters.push(object);
   wornMaterials.push(object.customDepthMaterial);
   object.customDepthMaterial = wornDepth;
+  if (!mirrorsCull) return;
+  const { material } = object as THREE.Mesh;
+  if (Array.isArray(material)) material.forEach(mirrorCull);
+  else if (material) mirrorCull(material);
+}
+
+/**
+ * Turns over the face three's pass culls for `material`: three culls `shadowSide`, or the face
+ * opposite `side` (r187 `WebGLShadowMap.js:466-470`).
+ * @perFrame
+ */
+function mirrorCull(material: THREE.Material): void {
+  if (ownShadowSides.has(material)) return;
+  ownShadowSides.set(material, material.shadowSide);
+  material.shadowSide = material.shadowSide === null ? material.side : oppositeSide(material.shadowSide);
+}
+
+function oppositeSide(side: THREE.Side): THREE.Side {
+  if (side === FrontSide) return BackSide;
+  return side === BackSide ? FrontSide : side;
 }
 
 /** @perFrame */
@@ -201,4 +269,10 @@ function restoreDepth(): void {
     wornCasters[index]!.customDepthMaterial = wornMaterials[index];
   truncate(wornCasters, 0);
   truncate(wornMaterials, 0);
+  ownShadowSides.forEach(restoreShadowSide);
+  ownShadowSides.clear();
+}
+
+function restoreShadowSide(side: THREE.Side | null, material: THREE.Material): void {
+  material.shadowSide = side;
 }

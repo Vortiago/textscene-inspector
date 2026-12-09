@@ -1,7 +1,15 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { SplitSunLight } from '../directionalShadow/splitSun';
-import { drawProjectedShadows, type ThreeShadowPass } from './atlasDepthPass';
+import {
+  drawDualParaboloidShadows,
+  drawProjectedShadows,
+  type DualParaboloidLight,
+  type ThreeShadowPass,
+} from './atlasDepthPass';
+import { AtlasOmniShadow } from './atlasOmniShadow';
+import { ParaboloidDepthMaterial } from './atlasDepthMaterials';
+import type { ParaboloidHalfLight } from './dualParaboloidShadow';
 import { sunCasterBias } from './atlasDepthMaterials';
 
 const suns: SplitSunLight[] = [];
@@ -63,5 +71,66 @@ describe('drawProjectedShadows', () => {
   it('leaves the caster bias at zero for the passes after it (edge case)', () => {
     drawsOf([sun(0.005)]);
     expect(sunCasterBias.value).toBe(0);
+  });
+});
+
+describe('drawDualParaboloidShadows', () => {
+  /** An omni light in Dual Paraboloid mode. */
+  function paraboloidLight(): DualParaboloidLight {
+    const light = new THREE.PointLight(0xffffff, 1, 5);
+    const shadow = new AtlasOmniShadow();
+    shadow.setShadowMode(light, true);
+    light.shadow = shadow;
+    return light as DualParaboloidLight;
+  }
+
+  /** A caster of `side`, and what each draw of the pass saw on it. */
+  function drawsOn(side: THREE.Side, shadowSide: THREE.Side | null = null) {
+    const material = new THREE.MeshBasicMaterial({ side });
+    material.shadowSide = shadowSide;
+    const caster = new THREE.Mesh(new THREE.BoxGeometry(), material);
+    caster.castShadow = true;
+    const scene = new THREE.Scene().add(caster);
+    const draws: { passes: number[]; depthSide: number; shadowSide: THREE.Side | null }[] = [];
+    const pass: ThreeShadowPass = {
+      shadowMap: { needsUpdate: false } as THREE.WebGLShadowMap,
+      draw: (drawn) =>
+        void draws.push({
+          passes: drawn.map((light) => (light as ParaboloidHalfLight).shadow.pass),
+          depthSide: (caster.customDepthMaterial as ParaboloidDepthMaterial).shadowCast.paraboloidSide,
+          shadowSide: material.shadowSide,
+        }),
+    };
+    drawDualParaboloidShadows(
+      pass,
+      [paraboloidLight(), paraboloidLight()],
+      scene,
+      new THREE.PerspectiveCamera()
+    );
+    return { draws, material, caster };
+  }
+
+  it('draws each pass of every light together, with the depth material of its side', () => {
+    const { draws } = drawsOn(THREE.FrontSide);
+    expect(draws.map(({ passes, depthSide }) => [passes, depthSide])).toEqual([
+      [[0, 0], 1],
+      [[1, 1], -1],
+    ]);
+  });
+
+  it('culls the other face in the second pass, which turns z over', () => {
+    const { draws } = drawsOn(THREE.FrontSide);
+    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.FrontSide]);
+  });
+
+  it('turns over a shadow side the material sets itself (edge case)', () => {
+    const { draws } = drawsOn(THREE.FrontSide, THREE.FrontSide);
+    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([THREE.FrontSide, THREE.BackSide]);
+  });
+
+  it('gives each caster back its own shadow side and depth material (edge case)', () => {
+    const { material, caster } = drawsOn(THREE.DoubleSide, THREE.BackSide);
+    expect(material.shadowSide).toBe(THREE.BackSide);
+    expect(caster.customDepthMaterial).toBeUndefined();
   });
 });

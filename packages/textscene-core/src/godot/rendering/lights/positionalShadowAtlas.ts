@@ -82,6 +82,23 @@ export interface PositionalShadowSlot {
   readonly paraboloidStep: readonly [number, number] | null;
 }
 
+/** A Dual Paraboloid omni light's two passes: the first draws its -Z half, the second its +Z half. */
+export const DUAL_PARABOLOID_PASSES = [0, 1] as const;
+
+/**
+ * The square, in texels, that pass `pass` of a Dual Paraboloid omni light draws into: the slot inset
+ * one texel a side, and for the second pass stepped by the inset side, not the slot's
+ * (`render_forward_clustered.cpp:2696-2701`).
+ */
+export function dualParaboloidRect(
+  slot: PositionalShadowSlot,
+  pass: (typeof DUAL_PARABOLOID_PASSES)[number]
+): { x: number; y: number; size: number } {
+  const size = slot.size - 2;
+  const [stepX, stepY] = slot.paraboloidStep ?? [1, 0];
+  return { x: slot.x + 1 + pass * size * stepX, y: slot.y + 1 + pass * size * stepY, size };
+}
+
 /** The slots a light claims: the first one's quadrant and index, and its neighbour for an omni light. */
 interface Claim {
   quadrant: number;

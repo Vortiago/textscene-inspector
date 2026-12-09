@@ -4,7 +4,9 @@ import { AtlasSpotShadow } from './positionalShadow/atlasSpotShadow.js';
 import { isAreaShadowLight, type AreaShadowLight } from './positionalShadow/atlasAreaShadow.js';
 import {
   drawAreaShadows,
+  drawDualParaboloidShadows,
   drawProjectedShadows,
+  type DualParaboloidLight,
   type ProjectedShadowLight,
   type ThreeShadowPass,
 } from './positionalShadow/atlasDepthPass.js';
@@ -106,6 +108,7 @@ interface MapsDraw {
   camera: THREE.Camera;
   projected: readonly ProjectedShadowLight[];
   areas: readonly AreaShadowLight[];
+  paraboloids: readonly DualParaboloidLight[];
   copied: readonly OmniLight[];
 }
 
@@ -176,6 +179,7 @@ class WrappedShadowPass {
     const copied = draws ? collected(lights, needsCopy) : NO_LIGHTS;
     const projected = draws ? collected(lights, isProjectedShadowLight) : NO_LIGHTS;
     const areas = draws ? collected(lights, isSlottedAreaLight) : NO_LIGHTS;
+    const paraboloids = draws ? collected(lights, isDualParaboloidLight) : NO_LIGHTS;
     // Three's pass draws no map with none to draw (r187 `WebGLShadowMap.js:94-97`).
     const isTimed = draws && lights.length > 0 && !this.isReading;
     const mapsDraw = this.mapsDraw;
@@ -184,6 +188,7 @@ class WrappedShadowPass {
     mapsDraw.camera = camera;
     mapsDraw.projected = projected;
     mapsDraw.areas = areas;
+    mapsDraw.paraboloids = paraboloids;
     mapsDraw.copied = copied;
     withFrameStep(this.renderer, isTimed ? 'Shadows' : null, this.drawMaps, mapsDraw);
     if (this.isReading) {
@@ -205,7 +210,15 @@ class WrappedShadowPass {
    * Reads its argument first: a copy or a reader renders, which runs `render` again and writes `mapsDraw`.
    * @perFrame
    */
-  private readonly drawMaps = ({ lights, scene, camera, projected, areas, copied }: MapsDraw): void => {
+  private readonly drawMaps = ({
+    lights,
+    scene,
+    camera,
+    projected,
+    areas,
+    paraboloids,
+    copied,
+  }: MapsDraw): void => {
     allocatePositionalShadowAtlas(this.renderer);
     // One whole clear of the positional atlas, unless an omni light keeps an earlier pass's slot.
     const clearsPositionalWhole = !lights.some(keepsOmniSlot);
@@ -215,6 +228,7 @@ class WrappedShadowPass {
     try {
       drawProjectedShadows(this.threePass, projected, scene, camera);
       drawAreaShadows(this.threePass, areas, scene, camera);
+      drawDualParaboloidShadows(this.threePass, paraboloids, scene, camera);
     } finally {
       // Off in the reverse order, so each hook finds its own clear on top.
       this.positionalAtlasClear.end();
@@ -222,6 +236,7 @@ class WrappedShadowPass {
     }
     // After the slot draws, whose clear erases a copy (render_forward_clustered.cpp:2722 copies first).
     copyOmniShadows(this.renderer, this.copy, copied);
+    writeLookupMatrices(paraboloids);
   };
 
   /**
@@ -291,6 +306,11 @@ function copyOmniShadows(
   }
 }
 
+/** @perFrame */
+function writeLookupMatrices(lights: readonly OmniLight[]): void {
+  for (let index = 0; index < lights.length; index++) lights[index]!.shadow.writeLookupMatrix(lights[index]!);
+}
+
 /**
  * Whether three's pass draws anything this time, read before the pass, which clears `needsUpdate`
  * (r187 `WebGLShadowMap.js:95`, `:170`, `:372`).
@@ -317,14 +337,26 @@ function collected<Kind extends THREE.Light>(
 
 /** An omni light with a slot whose cube three's pass is about to draw. */
 function needsCopy(light: THREE.Light): light is OmniLight {
-  const shadow = slottedOmniShadow(light);
+  const shadow = slottedCubeShadow(light);
   return shadow !== null && isRedrawn(shadow);
 }
 
 /** An omni light with a slot that this pass does not copy, so its slot keeps an earlier pass's map. */
 function keepsOmniSlot(light: THREE.Light): boolean {
-  const shadow = slottedOmniShadow(light);
+  const shadow = slottedCubeShadow(light);
   return shadow !== null && !isRedrawn(shadow);
+}
+
+/** An omni light with a slot that draws its paraboloids itself, which each pass that draws redraws. */
+function isDualParaboloidLight(light: THREE.Light): light is DualParaboloidLight {
+  const shadow = slottedOmniShadow(light);
+  return shadow !== null && shadow.halfLights !== null;
+}
+
+/** The light's omni shadow in Cube mode when it holds a slot, else null. */
+function slottedCubeShadow(light: THREE.Light): AtlasOmniShadow | null {
+  const shadow = slottedOmniShadow(light);
+  return shadow?.halfLights === null ? shadow : null;
 }
 
 /** The light's omni shadow when it holds a slot, else null. */
