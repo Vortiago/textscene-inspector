@@ -24,6 +24,7 @@ export const BUDGET_SCENES = [
   { name: 'ssao', file: 'unit-environment-ssao.tscn' },
   { name: 'ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
   { name: 'ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
+  { name: 'ssil', file: 'unit-environment-ssil.tscn' },
   { name: 'ssr', file: 'unit-environment-ssr.tscn' },
   { name: 'omni-spot-lights', file: 'perf-spatial-shader-omni-spot.tscn' },
   { name: 'pointlight2d', file: 'unit-pointlight2d-blend.tscn' },
