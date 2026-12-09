@@ -20,6 +20,7 @@ vi.mock('../NodeDispatcher.js', async () => {
 });
 
 import { World2DContents } from './World2DContents';
+import { World2DCamera } from './world2DCamera';
 import { createExternalStore } from '@textscene/utils/externalStore';
 
 const noScene = {
@@ -36,7 +37,8 @@ describe('the root canvas frame', () => {
       <SelectionProvider>
         <World2DContents {...noScene} />
         <CaptureRenderer captured={captured} />
-      </SelectionProvider>
+      </SelectionProvider>,
+      { camera: new World2DCamera() }
     );
     expect(reading.left).toBe(UNMOVED_LEFT);
 
