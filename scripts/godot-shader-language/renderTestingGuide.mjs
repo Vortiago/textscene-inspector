@@ -138,7 +138,7 @@ The mismatches below are known, each with its owner. The list only shrinks, as f
 | --- | --- | --- |
 ${mismatchLines.join('\n')}
 
-<details><summary>The ${openLines.length} shaders not transpiled yet, with their owners</summary>
+<details><summary>${shadersNotTranspiled(openLines.length)}</summary>
 
 | Shader | Owner |
 | --- | --- |
@@ -178,3 +178,9 @@ ${corpusSection(corpus)}
 ${materialSection(materials)}
 `;
 }
+
+/** The summary of the shaders not transpiled yet: one shader, or a count of them. */
+const shadersNotTranspiled = (count) =>
+  count === 1
+    ? 'The 1 shader not transpiled yet, with its owner'
+    : `The ${count} shaders not transpiled yet, with their owners`;

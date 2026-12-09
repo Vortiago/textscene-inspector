@@ -28,6 +28,7 @@ import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
 import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
+import { backBufferLevelCount } from '../../godot/rendering/textureStorage.js';
 import { blit, blitFlipped, frameSourceOf, type FrameSource } from '../pipeline/frameBlit.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
@@ -115,10 +116,6 @@ const isSameShape = (a: CopyShape, b: CopyShape) =>
   a.depth.type === b.depth.type &&
   a.depth.format === b.depth.format;
 
-/** Godot's halvings down to 1 by 1, its blur texture's levels (`render_scene_buffers_rd.cpp:521`). */
-const halvingsOf = (width: number, height: number) =>
-  Math.max(Math.floor(Math.log2(Math.max(width, height))), 1);
-
 /** A target as big as level `level` of a `width` by `height` texture. */
 const levelSize = (size: number, level: number) => Math.max(size >> level, 1);
 
@@ -151,7 +148,7 @@ class FrameCopies {
     if (this.shape && isSameShape(this.shape, shape)) return;
     this.shape = shape;
     const { width, height, colorType, colorSpace, screenSampler, depthSampler } = shape;
-    const levels = halvingsOf(width, height);
+    const levels = backBufferLevelCount(width, height);
     this.screen.dispose();
     Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(screenSampler) });
     withMipLevels(this.screen, levels).setSize(width, height);

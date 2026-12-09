@@ -34,6 +34,7 @@ function CompositingGroup({ node, children }: { node: TscnNode; children?: React
           {...drawn}
           fitMargin={props.fit_margin}
           clearMargin={props.clear_margin}
+          usesMipmaps={props.use_mipmaps}
         />
       )}
     >

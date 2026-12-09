@@ -1,0 +1,16 @@
+shader_type canvas_item;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+	vec3 col = (texture(screen_texture, SCREEN_UV).xyz * 1.599999964237213e-1);
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, SCREEN_PIXEL_SIZE.y))).xyz * 1.5000000596046448e-1));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, -(SCREEN_PIXEL_SIZE.y)))).xyz * 1.5000000596046448e-1));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, (2.0 * SCREEN_PIXEL_SIZE.y)))).xyz * 1.1999999731779099e-1));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, (2.0 * -(SCREEN_PIXEL_SIZE.y))))).xyz * 1.1999999731779099e-1));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, (3.0 * SCREEN_PIXEL_SIZE.y)))).xyz * 9.000000357627869e-2));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, (3.0 * -(SCREEN_PIXEL_SIZE.y))))).xyz * 9.000000357627869e-2));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, (4.0 * SCREEN_PIXEL_SIZE.y)))).xyz * 5.000000074505806e-2));
+	(col += (texture(screen_texture, (SCREEN_UV + vec2(0.0, (4.0 * -(SCREEN_PIXEL_SIZE.y))))).xyz * 5.000000074505806e-2));
+	(COLOR.xyz = col);
+}

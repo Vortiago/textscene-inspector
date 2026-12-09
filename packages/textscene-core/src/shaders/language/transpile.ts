@@ -8,7 +8,7 @@ import { parsedShader, type ParsedShader, type ShaderOptions } from './parseShad
 import { ShadingLanguageError } from './shadingLanguageError.js';
 import { checkTranspiled } from './transpiledRows.js';
 import { refuseProjectedBackBufferReads } from './projectedBackBuffer.js';
-import { BACK_BUFFER_HINTS, type ShaderNode } from './shaderTree.js';
+import { BACK_BUFFER_HINTS, isBackBufferHint, type ShaderNode } from './shaderTree.js';
 
 /** The entry that draws each shader type whose shader links into a template of Godot's. */
 const TEMPLATE_ENTRIES: Readonly<Record<string, string>> = { sky: 'transpileSky' };
@@ -37,7 +37,7 @@ export function transpileParsedShader(
   { tree }: ParsedShader,
   { usesLinearColors = isLinearByDefault(tree.shaderType), sampling = GODOT_SAMPLING }: TranspileOptions = {}
 ): TranspiledShader {
-  checkTranspiled(tree, { boundBuffers: boundBuffersOf(tree.shaderType) });
+  checkTranspiled(tree, { boundBuffers: BACK_BUFFER_HINTS });
   if (tree.shaderType === 'spatial') refuseProjectedBackBufferReads(tree);
   const entry = tree.shaderType && TEMPLATE_ENTRIES[tree.shaderType];
   if (entry)
@@ -46,6 +46,7 @@ export function transpileParsedShader(
       tree.headPosition!
     );
   refuseBufferUniforms(tree);
+  if (tree.shaderType !== 'spatial') refuseFrameBuffers(tree);
   const parameters = bindParameters(tree, { usesLinearColors, sampling });
   placeInWholeTarget(parameters);
   const values = new Map([...parameters].flatMap(([name, { value }]) => (value ? [[name, value]] : [])));
@@ -64,9 +65,15 @@ function refuseBufferUniforms(tree: ShaderNode): void {
     );
 }
 
-/** A spatial template binds the frame's back buffers (render_forward_clustered.cpp:3493-3523). */
-const boundBuffersOf = (shaderType: string | undefined) =>
-  shaderType === 'spatial' ? BACK_BUFFER_HINTS : undefined;
+/** Only a spatial text binds the frame's back buffers here (render_forward_clustered.cpp:3493-3523). */
+function refuseFrameBuffers(tree: ShaderNode): void {
+  const uniform = tree.uniforms.find(({ hint }) => isBackBufferHint(hint));
+  if (uniform)
+    throw new ShadingLanguageError(
+      `'${uniform.hint}' reads a buffer of the frame: draw it with transpileSpatial or transpileCanvasItem`,
+      uniform.position
+    );
+}
 
 /** A text with no head is a probe's, which Godot draws as a `canvas_item` in a viewport without HDR. */
 const isLinearByDefault = (shaderType: string | undefined) =>

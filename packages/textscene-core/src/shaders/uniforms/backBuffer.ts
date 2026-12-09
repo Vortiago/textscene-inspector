@@ -1,5 +1,6 @@
 import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
 import { defaultTexture } from './defaultTextures.js';
+import { isRenderTargetStandIn } from './renderTargetStandIns.js';
 import {
   ceil,
   clamp,
@@ -58,6 +59,9 @@ interface PropertyReader {
   getNodeProperties(node: Node): { outputNode?: Node | null };
 }
 
+/** More halvings than any texture size has, so the window's own count wins. */
+const HALVINGS_PAST_ANY_SIZE = 32;
+
 const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
 
 class ScreenTextureNode extends ShaderUvTextureNode {
@@ -70,6 +74,10 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     anisotropy: 1,
   };
   store: BufferStore = AS_STORED;
+  /** The levels Godot's bound texture holds: one for its render target, else every halving. */
+  readonly storedLevels = uniform(1, 'int').onObjectUpdate(() =>
+    isRenderTargetStandIn(this.value) ? 1 : HALVINGS_PAST_ANY_SIZE
+  );
   /** A tap fetches one texel of a hand filter's footprint. */
   isTap = false;
 
@@ -131,10 +139,12 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     return int(max(floor(log2(max(size.x, size.y))), 1)) as unknown as Node;
   }
 
-  /** The last level the uniform's sampler reads. */
+  /** The last level the uniform's sampler reads, of those the bound texture holds. */
   lastReadLevel(): Node {
-    if (!this.screenBase.sampling.readsLevels) return float(0) as unknown as Node;
-    return float(this.windowLevelCount() as never).sub(1) as unknown as Node;
+    const base = this.screenBase;
+    if (!base.sampling.readsLevels) return float(0) as unknown as Node;
+    const stored = min(this.windowLevelCount() as never, base.storedLevels as never);
+    return float(stored as never).sub(1) as unknown as Node;
   }
 
   /** The viewport's size in texels at `level`, as a float pair. */
@@ -313,11 +323,11 @@ function spatialBackBuffer(hint: BackBufferHint): BackBuffer {
   }
 }
 
-/** A spatial frame's buffer (render_forward_clustered.cpp:3493-3523), else a canvas group's. */
+/** Spatial (`render_forward_clustered.cpp:3493`), else canvas (`renderer_canvas_render_rd.cpp:426`). */
 export function backBufferOf(shaderType: string | undefined, hint: BackBufferHint): BackBuffer {
   if (shaderType === 'spatial') return spatialBackBuffer(hint);
   return {
-    store: { levels: 'halvings', readsStoredLevels: false },
+    store: { levels: 'halvings', readsStoredLevels: true },
     unbound: defaultTexture('flat', 'white'),
   };
 }

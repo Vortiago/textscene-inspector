@@ -62,11 +62,15 @@ function hiddenMovedSubject(type: string, base: Base): TscnNode {
       children: [],
       properties: parseNode2D(heading('Kid', 'Node2D'), {}),
     };
-    const properties = parseNode2D(heading('Subject', type), {
-      position: 'Vector2(30, 40)',
-      rotation: '0.5',
-      visible: 'false',
-    });
+    // A Node2D type's own properties at their defaults, as its component reads them.
+    const properties = {
+      ...parsedDefaults(type),
+      ...parseNode2D(heading('Subject', type), {
+        position: 'Vector2(30, 40)',
+        rotation: '0.5',
+        visible: 'false',
+      }),
+    };
     return { rawProperties: {}, name: 'Subject', type, children: [kid], properties };
   }
   const kid: TscnNode = {
