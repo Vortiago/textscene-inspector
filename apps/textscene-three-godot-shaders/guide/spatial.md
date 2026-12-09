@@ -6038,6 +6038,48 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-screen-texture-anisotropic-nearest-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-nearest-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-screen-texture-anisotropic-two-wraps`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D clamped : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);
+	ALBEDO = (SCREEN_UV.y < 0.5 ? texture(buffer, uv).rgb : texture(clamped, uv).rgb);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-anisotropic-two-wraps-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-two-wraps-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-screen-texture-anisotropic-wraps-across-buffers`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D clamped : hint_depth_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);
+	ALBEDO = SCREEN_UV.y < 0.5 ? texture(buffer, uv).rgb : vec3(texture(clamped, uv).r * 20.0);
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-screen-texture-anisotropic-wraps-across-buffers-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-screen-texture-anisotropic-wraps-across-buffers-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-screen-texture-grad`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -6314,6 +6356,27 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-depth-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
 
+## Showcase `spatial-depth-texture-anisotropic-two-wraps`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_depth_texture, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D clamped : hint_depth_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);
+	ALBEDO = (SCREEN_UV.y < 0.5 ? texture(buffer, uv).rrr : texture(clamped, uv).rrr) * 20.0;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-depth-texture-anisotropic-two-wraps-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-depth-texture-anisotropic-two-wraps-three.png" width="256" alt="Transpilation"> |
+
 ## Showcase `spatial-depth-texture-size`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -6478,6 +6541,27 @@ void fragment() {
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-normal-roughness-texture-anisotropic-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-anisotropic-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-normal-roughness-texture-anisotropic-two-wraps`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode unshaded;
+
+uniform sampler2D buffer : hint_normal_roughness_texture, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D clamped : hint_normal_roughness_texture, filter_linear_mipmap_anisotropic, repeat_disable;
+
+void fragment() {
+	vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);
+	ALBEDO = (SCREEN_UV.y < 0.5 ? texture(buffer, uv).xyz : texture(clamped, uv).xyz) * 0.5 + 0.5;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-normal-roughness-texture-anisotropic-two-wraps-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-normal-roughness-texture-anisotropic-two-wraps-three.png" width="256" alt="Transpilation"> |
 
 ## Showcase `spatial-normal-roughness-texture-normals`
 

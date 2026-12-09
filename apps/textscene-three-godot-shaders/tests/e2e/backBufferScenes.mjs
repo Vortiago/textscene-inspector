@@ -59,7 +59,7 @@ const screenScene = (name, shader) => readerScene(name, 'hint_screen_texture', s
 
 /** A second, clamped anisotropic uniform of `hint`, beside the reader's repeating `buffer`. */
 const CLAMPED_TWIN = (hint) =>
-  `uniform sampler2D clamped : ${hint}, filter_linear_mipmap_anisotropic, repeat_disable;\n`;
+  `uniform sampler2D clamped : ${hint}, filter_linear_mipmap_anisotropic, repeat_disable;`;
 
 /** The repeating read above the middle of the view and the clamped one below, past the right edge. */
 const TWO_WRAPS_READ = (channels, scale = '') =>
