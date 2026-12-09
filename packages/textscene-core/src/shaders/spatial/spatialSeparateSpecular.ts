@@ -6,7 +6,7 @@ import { BoundNodeMaterial, type MaterialShader } from '../uniforms/boundMateria
 import { setPosition, type EmittedStages } from './emittedStages.js';
 import type { SpatialPipeline } from './spatialPipeline.js';
 
-/** The scattering pass draws an opaque surface that names SSS_STRENGTH (`render_forward_clustered.cpp:1154`). */
+/** The scattering pass draws an opaque surface naming SSS_STRENGTH (`render_forward_clustered.cpp:1154`). */
 export function spatialSeparateSpecularDraw(
   material: BoundNodeMaterial,
   pipeline: SpatialPipeline,
