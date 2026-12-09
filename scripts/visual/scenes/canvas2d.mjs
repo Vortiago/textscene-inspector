@@ -81,22 +81,13 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-shader-light-shadows', file: 'unit-canvas-shader-light-shadows.tscn' },
   // The variables: instance uniform values and defaults on batched sprites, a child and a Polygon2D.
   { name: 'canvas-shader-instance-uniforms', file: 'unit-canvas-shader-instance-uniforms.tscn' },
-  // Captured with the switch on, as only these two are.
   {
     name: 'canvas-item-translated-materials',
     file: 'unit-canvas-item-translated-materials.tscn',
-    canvasItem: 'translated',
   },
   {
     name: 'canvas-item-translated-instances',
     file: 'unit-canvas-item-translated-instances.tscn',
-    canvasItem: 'translated',
-  },
-  // The lit template: ADD then MIX per layer, a CanvasLayer's own light and CanvasModulate.
-  {
-    name: 'canvas-layer-light-order-translated',
-    file: 'unit-canvas-layer-light-order.tscn',
-    canvasItem: 'translated',
   },
   // The one variable: `texture_filter` on the Node2D parent. A Nearest parent keeps a magnified
   // Sprite2D's edge a hard step, and the project's Linear default blends it over one texel.

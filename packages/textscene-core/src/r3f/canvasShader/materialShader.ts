@@ -2,16 +2,15 @@ import type { CanvasItemMaterialSlot } from '../../resources/materials/canvasite
 import type { CanvasItemMaterialProperties } from '../../resources/materials/canvasitemmaterial/types';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { canvasItemMaterialShader } from '../../shaders/canvas/canvasItemMaterialShader';
-import { canvasItemForm } from './canvasItemForm';
 import { DEFAULT_SHADER } from './defaultShaders';
 import { perObject } from '@textscene/utils/perObject';
 
 /** Written only by `generatedShader`, one shader per text. Unlike Godot's `shader_map`, it never clears. */
 const generatedByKey = new Map<string, ShaderText>();
 
-/** The translated form's shader for an item with no shader of its own (`canvas_item.cpp:1204`). */
+/** The shader for an item with no shader of its own (`canvas_item.cpp:1204`). */
 export function materialShaderOf(slot: CanvasItemMaterialSlot): ShaderText | null {
-  if (slot.shader || canvasItemForm() === 'classic') return null;
+  if (slot.shader) return null;
   return slot.properties ? generatedShader(slot.properties) : DEFAULT_SHADER;
 }
 

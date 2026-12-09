@@ -15,10 +15,7 @@ import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 import { FadedSurfacesContext, type FadedSurface, type FadedSurfaces } from './swappedMaterials';
 import type { ListedSurface } from './godotPoint';
 
-const page = vi.hoisted(() => ({ form: 'patched' as 'patched' | 'nodes' }));
 const translated = vi.hoisted(() => ({ surface: null as unknown }));
-
-vi.mock('../litSurface/litSurfaceForm', () => ({ litSurfaceForm: () => page.form }));
 
 vi.mock('../spatialShader/spatialSurface', () => ({
   surfaceShaderOf: vi.fn(() => ({
@@ -69,14 +66,12 @@ const surfaceShaderOf = vi.mocked(spatialSurface.surfaceShaderOf);
 
 describe('the shader a mesh surface draws', () => {
   afterEach(() => {
-    page.form = 'patched';
     translated.surface = null;
     surfaceShaderOf.mockClear();
   });
 
-  it('draws a StandardMaterial3D through its shader on the node lit surface', async () => {
+  it('draws a StandardMaterial3D through its shader', async () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    page.form = 'nodes';
 
     await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES));
 
@@ -85,17 +80,8 @@ describe('the shader a mesh surface draws', () => {
     });
   });
 
-  it('draws no ORMMaterial3D through a shader on the patched lit surface', async () => {
+  it('draws an ORMMaterial3D through its shader', async () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
-
-    await renderSlot(inlineSource(RESOURCES[1]!, RESOURCES));
-
-    expect(surfaceShaderOf).not.toHaveBeenCalled();
-  });
-
-  it('draws an ORMMaterial3D through its shader on the node lit surface', async () => {
-    vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    page.form = 'nodes';
 
     await renderSlot(inlineSource(RESOURCES[1]!, RESOURCES));
 
@@ -109,9 +95,8 @@ describe('the shader a mesh surface draws', () => {
     });
   });
 
-  it("draws Godot's default material through its default shader on the node lit surface", async () => {
+  it("draws Godot's default material through its default shader", async () => {
     vi.spyOn(logger, 'warn').mockImplementation(() => {});
-    page.form = 'nodes';
 
     await renderSlot(undefined);
 
@@ -120,16 +105,13 @@ describe('the shader a mesh surface draws', () => {
     });
   });
 
-  it('draws a StandardMaterial3D on points or lines as the classic material on the node lit surface', async () => {
-    page.form = 'nodes';
-
+  it('draws a StandardMaterial3D on points or lines as the classic material', async () => {
     await renderSlot(inlineSource(RESOURCES[0]!, RESOURCES), { primitive: 'points', placement: 'mesh' });
 
     expect(surfaceShaderOf).not.toHaveBeenCalled();
   });
 
   it("swaps a StandardMaterial3D's classic alpha-pass variant in under a geometry instance's fade", async () => {
-    page.form = 'nodes';
     const material = new THREE.MeshBasicMaterial();
     translated.surface = { spatial: { material, parameters: {}, pointDraw: null }, samplers: {} };
     const added: FadedSurface[] = [];
@@ -143,7 +125,6 @@ describe('the shader a mesh surface draws', () => {
   });
 
   it('keeps an ORMMaterial3D translated under a fade, as the classic path declines it', async () => {
-    page.form = 'nodes';
     const material = new THREE.MeshBasicMaterial();
     translated.surface = { spatial: { material, parameters: {}, pointDraw: null }, samplers: {} };
     const surfaces = { add: () => () => {} };
@@ -159,7 +140,6 @@ describe('the shader a mesh surface draws', () => {
     const translatedMaterial = new THREE.MeshBasicMaterial();
 
     async function renderSampling(fake: ReturnType<typeof createFakeResourceLoader>) {
-      page.form = 'nodes';
       translated.surface = {
         spatial: { material: translatedMaterial, parameters: {}, pointDraw: null },
         samplers: { texture_albedo: { kind: 'flat', isColor: true } },

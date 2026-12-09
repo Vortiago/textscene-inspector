@@ -51,7 +51,6 @@ export const MATERIAL_SCENES = [
   {
     name: 'material-spatial-shader-lit-vertex-lighting',
     file: 'unit-spatial-shader-lit-vertex-lighting.tscn',
-    litSurface: 'nodes',
   },
   // The variables: debug_shadow_splits' tint and a shadow_to_opacity catcher. Godot 4.6.3: 0 px over 2/255.
   { name: 'material-spatial-shader-lit-shadow-modes', file: 'unit-spatial-shader-lit-shadow-modes.tscn' },
@@ -59,7 +58,6 @@ export const MATERIAL_SCENES = [
   {
     name: 'material-scene-shading-overrides-lit',
     file: 'scene-shading-overrides/unit-scene-shading-overrides-lit.tscn',
-    litSurface: 'nodes',
   },
   // The one variable: a project's specular occlusion off, on the default lit surface. Godot 4.6.3: 0 px.
   { name: 'material-specular-occlusion-off', file: 'specular-occlusion-off/unit-specular-occlusion-off.tscn' },
@@ -100,51 +98,38 @@ export const MATERIAL_SCENES = [
   {
     name: 'material-standard-material-lit',
     file: 'unit-standard-material-lit.tscn',
-    litSurface: 'nodes',
   },
   // The one variable: subsurf_scatter_enabled at strength 1. Godot 4.6.3: 0 px over 2/255, max 1.
   { name: 'material-subsurface-scattering', file: 'unit-material-subsurface-scattering.tscn' },
-  // The one variable: the lit surface, Godot's generated shader, with its separate specular. Godot 4.6.3: 0 px, max 1.
-  {
-    name: 'material-subsurface-scattering-lit',
-    file: 'unit-material-subsurface-scattering.tscn',
-    litSurface: 'nodes',
-  },
-  // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255. Classic: 33,291 px.
+  // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255..
   {
     name: 'material-standard-material-shading-lit',
     file: 'unit-standard-material-shading-lit.tscn',
-    litSurface: 'nodes',
   },
-  // A normal map and anisotropy under the project's roughness limiter. Godot 4.6.3: 2 px. Classic: 25,121 px.
+  // A normal map and anisotropy under the project's roughness limiter. Godot 4.6.3: 2 px..
   {
     name: 'material-standard-material-limiter-lit',
     file: 'standard-material-limiter-lit/unit-standard-material-limiter-lit.tscn',
-    litSurface: 'nodes',
   },
-  // An ORM map with toon specular, and alpha with no specular. Godot 4.6.3: 0 px. Classic: 11,806 px.
+  // An ORM map with toon specular, and alpha with no specular. Godot 4.6.3: 0 px..
   {
     name: 'material-standard-material-orm-alpha-lit',
     file: 'unit-standard-material-orm-alpha-lit.tscn',
-    litSurface: 'nodes',
   },
-  // A missing and an absent material and two fades, all default. Godot 4.6.3: 4 px over 2/255. Classic: 8 px.
+  // A missing and an absent material and two fades, all default. Godot 4.6.3: 4 px over 2/255..
   {
     name: 'material-standard-material-default-fade-lit',
     file: 'unit-standard-material-default-fade-lit.tscn',
-    litSurface: 'nodes',
   },
   // A missing albedo file on three material classes. Godot refuses the scene, so there is no Godot number.
   {
     name: 'material-missing-map-placeholder-lit',
     file: 'unit-material-missing-map-placeholder-lit.tscn',
-    litSurface: 'nodes',
   },
   // An AtlasTexture albedo's size under MSDF, on the generated shader. Godot 4.6.3: 156 px, max 46.
   {
     name: 'material-albedo-atlas-msdf',
     file: 'unit-material-albedo-atlas-msdf.tscn',
-    litSurface: 'nodes',
   },
   // Spatial shaders with render_mode wireframe, drawn as the edges left after cull_back and cull_disabled.
   { name: 'material-spatial-shader-wireframe', file: 'unit-spatial-shader-wireframe.tscn' },

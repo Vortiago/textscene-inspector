@@ -59,10 +59,6 @@ describe('Godot default 3D material constants', () => {
 });
 
 describe('<SurfaceMaterialSlot> fallback', () => {
-  it('renders Godot’s default material when there is no material', async () => {
-    expectGodotDefault(await renderSlot(<SurfaceMaterialSlot source={undefined} drawnOn="mesh" />));
-  });
-
   it('renders Godot’s default material while a .tres has not resolved', async () => {
     expectGodotDefault(
       await renderSlot(

@@ -18,7 +18,6 @@ import { SurfaceMaterialSlot } from './SurfaceMaterialSlot';
 
 const TRANSLATED = new THREE.MeshBasicMaterial();
 
-vi.mock('../litSurface/litSurfaceForm', () => ({ litSurfaceForm: () => 'nodes' }));
 vi.mock('../../shaders/nodesHandler.js', () => ({ installNodesHandler: () => {} }));
 
 // The real generator names the samplers; the translation itself is a stub material.

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { TscnExternalResource } from '../../parser/types';
 import type { ScopedReference } from '../../resources/reading';
 import { ResourceLoaderProvider } from '../../resources/ResourceLoaderContext';
@@ -8,8 +8,6 @@ import { createFakeResourceLoader } from '../../resources/testing/createFakeReso
 import { fileMaterial } from './materialReference';
 import { inlineMaterial } from './surfaceMaterial.testkit';
 import { useShadedSurfaceMaterial } from './useSurfaceMaterial';
-
-vi.mock('../litSurface/litSurfaceForm', () => ({ litSurfaceForm: () => 'nodes' }));
 
 const ALBEDO_PATH = 'res://albedo.png';
 const EXTERNAL: TscnExternalResource[] = [{ id: '1_albedo', type: 'Texture2D', path: ALBEDO_PATH }];

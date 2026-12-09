@@ -11,7 +11,6 @@ import {
 } from '../../resources/materials/standardmaterial3d/materialBag';
 import type { StandardMaterial } from '../../resources/materials/material/types';
 import type { SurfaceShaderSource } from '../spatialShader/surfaceShader';
-import { litSurfaceForm } from '../litSurface/litSurfaceForm';
 import { DEFAULT_MATERIAL_SHADER } from '../../godot/rendering/materials/defaultMaterial';
 import type { ShaderText } from '../../resources/materials/shadermaterial/types';
 import { standardMaterial3DScalars } from '../../resources/materials/standardmaterial3d/scalars';
@@ -81,20 +80,15 @@ export function useShadedSurfaceMaterial(reference: ScopedReference | undefined)
   // No bags while a map loads or once one never draws: the slot keeps the placeholder, not the shader.
   const hasNoBags = loaded.status === 'ready' && surface.bags === null;
   const shaded = useMemo(() => {
-    if (namesNoMaterial) return defaultSourceOf();
+    if (namesNoMaterial) return GODOT_DEFAULT_SOURCE;
     return hasNoBags ? null : shadedSourceOf(loaded);
   }, [loaded, namesNoMaterial, hasNoBags]);
   return { ...surface, shaded };
 }
 
-/** Only the node lit surface draws Godot's default material through its shader. */
-const defaultSourceOf = (): SurfaceShaderSource | null =>
-  litSurfaceForm() === 'nodes' ? GODOT_DEFAULT_SOURCE : null;
-
-/** What a mesh surface draws through a shader: a ShaderMaterial, or on the node lit surface any material. */
+/** What a mesh surface draws through a shader: its ShaderMaterial, its BaseMaterial3D's generated text, or Godot's default. */
 function shadedSourceOf(loaded: LoadedMaterial): SurfaceShaderSource | null {
   if (loaded.status === 'spatial-shader') return { shader: loaded.shader };
-  if (litSurfaceForm() !== 'nodes') return null;
   if (loaded.status === 'base-material') return { baseMaterial: loaded.baseMaterial };
   if (loaded.status === 'ready') return { baseMaterial: loaded.material.baseMaterial };
   return loaded.status === 'declined' || loaded.status === 'unavailable' ? GODOT_DEFAULT_SOURCE : null;
