@@ -84,12 +84,13 @@ describe('drawDualParaboloidShadows', () => {
     return light as DualParaboloidLight;
   }
 
-  /** A caster of `side`, and what each draw of the pass saw on it. */
-  function drawsOn(side: THREE.Side, shadowSide: THREE.Side | null = null) {
+  /** A caster of `side` with a draw hook, and what each draw of the pass saw on it. */
+  function drawsOn(side: THREE.Side, shadowSide: THREE.Side | null = null, hasDrawHook = true) {
     const material = new THREE.MeshBasicMaterial({ side });
     material.shadowSide = shadowSide;
     const caster = new THREE.Mesh(new THREE.BoxGeometry(), material);
     caster.castShadow = true;
+    if (hasDrawHook) caster.onBeforeShadow = () => {};
     const scene = new THREE.Scene().add(caster);
     const draws: { passes: number[]; depthSide: number; shadowSide: THREE.Side | null }[] = [];
     const pass: ThreeShadowPass = {
@@ -121,6 +122,11 @@ describe('drawDualParaboloidShadows', () => {
   it('culls the other face in the second pass, which turns z over, as the draw hooks read the side', () => {
     const { draws } = drawsOn(THREE.FrontSide);
     expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.BackSide]);
+  });
+
+  it("turns over the face three's own draw culls, for a caster with no draw hook", () => {
+    const { draws } = drawsOn(THREE.FrontSide, null, false);
+    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.FrontSide]);
   });
 
   it('turns over a shadow side the material sets itself (edge case)', () => {

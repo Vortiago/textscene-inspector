@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { BackSide, FrontSide } from 'three';
+import { BackSide, FrontSide, Object3D } from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasSpotShadow } from './atlasSpotShadow.js';
@@ -212,8 +212,9 @@ function wearCaster(object: THREE.Object3D): void {
   object.customDepthMaterial = wornDepth;
   if (!mirrorsCull) return;
   const { material } = object as THREE.Mesh;
-  if (Array.isArray(material)) material.forEach(mirrorCull);
-  else if (material) mirrorCull(material);
+  const mirror = object.onBeforeShadow === Object3D.prototype.onBeforeShadow ? mirrorThreeCull : mirrorCull;
+  if (Array.isArray(material)) material.forEach(mirror);
+  else if (material) mirror(material);
 }
 
 /**
@@ -224,6 +225,16 @@ function mirrorCull(material: THREE.Material): void {
   if (ownShadowSides.has(material)) return;
   ownShadowSides.set(material, material.shadowSide);
   material.shadowSide = oppositeSide(material.shadowSide ?? material.side);
+}
+
+/**
+ * Turns over the face three's draw keeps: its shadow side, else its side flipped (`WebGLShadowMap.js:51`).
+ * @perFrame
+ */
+function mirrorThreeCull(material: THREE.Material): void {
+  if (ownShadowSides.has(material)) return;
+  ownShadowSides.set(material, material.shadowSide);
+  material.shadowSide = material.shadowSide === null ? material.side : oppositeSide(material.shadowSide);
 }
 
 function oppositeSide(side: THREE.Side): THREE.Side {

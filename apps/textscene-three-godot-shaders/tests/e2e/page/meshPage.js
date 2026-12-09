@@ -427,7 +427,8 @@ function drawMesh(spec) {
     samples: spec.msaa ?? 0,
   });
   for (const spatial of transpiled.values()) spatial.material.dispose();
-  for (const light of casting.values()) light.dispose();
+  // Leaving the scene releases a sun's split shadow and its hold on the atlas (`splitSun.ts`).
+  for (const light of casting.values()) light.removeFromParent().dispose();
   atlas.dispose();
   for (const instance of instances) instance.free();
   sky?.dispose();

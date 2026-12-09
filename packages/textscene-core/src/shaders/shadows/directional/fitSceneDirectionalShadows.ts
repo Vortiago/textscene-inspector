@@ -78,13 +78,14 @@ export function fitSceneDirectionalShadows(
   camera: THREE.Camera,
   lights: readonly SceneLight[]
 ): void {
+  const lastSuns = fittedSuns.get(scene);
   fittedSuns.set(scene, NO_SUNS);
   if (!isViewingCamera(camera)) return;
   const declared = declaredDirectionalLights(lights);
   if (declared.length === 0) return;
   const lists = directionalLightLists(declared);
   for (let index = 0; index < declared.length; index++) fitDeclaredLight(declared[index]!, lists, camera);
-  fittedSuns.set(scene, sunsOf(declared, fittedSuns.get(scene)));
+  fittedSuns.set(scene, sunsOf(declared, lastSuns));
 }
 
 /** @perFrame */

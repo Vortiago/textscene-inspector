@@ -22,5 +22,5 @@ export const CAST_OF_DEPTH: Readonly<Record<AtlasDepthKind, ShadowCast>> = {
 /** The cast of an omni light's cube face, whose copy reads the cube's depth and none of its colour. */
 export const CUBE_FACE_CAST = PROJECTED;
 
-/** The drawn sun's caster bias. Written only by `drawProjectedShadows`, and zero outside it. */
+/** The drawn sun's caster bias. Written only by `atlasDepthPass.ts`'s `drawBiasedApart`, else zero. */
 export const sunCasterBias: THREE.IUniform<number> = { value: 0 };

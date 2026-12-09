@@ -21,4 +21,5 @@ Godot draws every shadow caster with its own material's shadow pipeline. A spati
 
 - The plain three page draws sun, omni, spot and Dual Paraboloid shadows with all four caster kinds, and its end-to-end test compares each with Godot.
 - `shaders/` imports `@textscene/utils` for its logger and `truncate` (ADR-0072).
+- A light that leaves its scene lets go of its shadow and its hold on the atlas.
 - A caster that is no Godot material, in a plain app, draws three's depth. Godot never draws such a mesh, so no comparison covers it.
