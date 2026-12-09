@@ -20,7 +20,7 @@ The SubViewport sheet shows it.
 <!-- compare: image=unit-directionallight2d-shadow status=done fixture=unit-directionallight2d-shadow.tscn -->
 
 A square occluder under a light turned 0.5 rad casts a band down and to the left. Godot
-measures depth along the light across the project viewport's diagonal
+measures depth along the light across the view's diagonal
 (`renderer_canvas_render_rd.cpp:1140-1146`). The previewer
 builds the same 1D map, so the band covers the occluder's inside too. It culls an occluder
 on its local bounds, as Godot does (`renderer_viewport.cpp:635`).
@@ -32,11 +32,18 @@ upstream half (`renderer_canvas_render_rd.cpp:1166-1167`). An occluder more than
 The `directionallight2d-max-distance-clip` golden holds one clipped and one casting occluder at
 `max_distance` 150 to Godot's frame.
 
-The map spans the canvas's own view. On the main canvas that is the project viewport at the
-origin. No Camera2D becomes current in Godot's editor (`camera_2d.cpp:354`), and the previewer
-draws the canvas as the editor does. In a SubViewport the map spans `Rect2(0, 0, size)` through
+The map spans the canvas's own view. On the main canvas that is the editor's whole view, since
+Godot's editor viewport is its panel (`renderer_viewport.cpp:390`). No Camera2D becomes current in
+Godot's editor (`camera_2d.cpp:354`), and the previewer draws the canvas as the editor does. In a SubViewport the map spans `Rect2(0, 0, size)` through
 the viewport's camera. Every occluder casts on every lit item: the directional pass reads no
 `shadow_item_cull_mask` on the item (`canvas.glsl:747`).
+
+## An occluder past the project rect
+
+<!-- compare: image=unit-directionallight2d-stage-margin-shadow status=done fixture=unit-directionallight2d-stage-margin-shadow.tscn -->
+
+The light points up and to the side. Its one occluder sits below the project rect, inside the
+editor's view, and casts a band up into the rect, as the map spans the whole view.
 
 ## Soft shadows: shadow_filter and shadow_filter_smooth
 <!-- compare: image=unit-directionallight2d-shadow-pcf5 status=done fixture=unit-directionallight2d-shadow-pcf5.tscn -->

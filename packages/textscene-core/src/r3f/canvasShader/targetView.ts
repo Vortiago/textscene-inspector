@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
 import type { MutableTransform2D, Transform2DColumns } from '../../godot/math/transform2d';
+import type { Rect2 } from '../../godot/math/rect2';
 import { transformInViewportInto, type TargetViewport } from '../../shaders/canvas/canvasBindings';
 import { canvasDataTransformInto, targetViewportInto } from './canvasTransforms';
 
@@ -28,6 +29,21 @@ export function onScreenInto(
   canvasDataTransformInto(out, view.camera, object, view.size);
   return view.viewport ? transformInViewportInto(out, out, view.viewport) : out;
 }
+
+/**
+ * `clip_rect` (renderer_viewport.cpp:390): the whole target, as the editor's viewport is the panel.
+ * @perFrame
+ */
+export function clipRectInto(out: Rect2, { viewport, size }: TargetView): Rect2 {
+  const { x, y, scale } = viewport ?? WHOLE_TARGET;
+  out.x = (0 - x) / scale;
+  out.y = (0 - y) / scale;
+  out.w = size.width / scale;
+  out.h = size.height / scale;
+  return out;
+}
+
+const WHOLE_TARGET = { x: 0, y: 0, scale: 1 } as const;
 
 /** Written only by `targetViewOf`. */
 const viewport: TargetViewport = { x: 0, y: 0, width: 0, height: 0, scale: 1 };

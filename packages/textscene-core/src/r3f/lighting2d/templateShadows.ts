@@ -16,12 +16,12 @@ import { canvasShadowAtlasSize } from '../../godot/rendering/canvasShadowAtlas.j
 import type { CanvasShadowAtlas, LightShadow } from '../../shaders/canvas/canvasShadowAtlas.js';
 import type { ShadowAtlasKit } from '../../shaders/canvas/shadowAtlasKit.js';
 import { pointBounds } from '../editRect/pointBounds.js';
-import { onScreenInto, type TargetView } from '../canvasShader/targetView.js';
+import { clipRectInto, onScreenInto, type TargetView } from '../canvasShader/targetView.js';
 import { visibleInTree } from '../visibleInTree.js';
 import type { CanvasLightDeclaration } from './itemLightList.js';
 import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
-import { clipRect, directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
+import { directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
 import { drawsWithout, withFrameStep } from '../frameProfile/frameProfile.js';
 import { warnWithoutFloatColour } from './floatColourWarning.js';
 import { sameElements } from '../../utils/sameElements.js';
@@ -72,6 +72,8 @@ export class TemplateShadows {
   private renders = 0;
   /** Refilled by `listOccluders` each render. The render reads it before the next refill. */
   private readonly occluders: FrameOccluder[] = [];
+  /** Rewritten by each `update`, which draws the atlas before it returns. */
+  private readonly clip: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
 
   /** Adds a lit template draw that reads the pass, with the atlas parts it loaded. */
   addLitDraw(draw: object, kit: ShadowAtlasKit): void {
@@ -115,7 +117,7 @@ export class TemplateShadows {
       return;
     }
     const occluders = this.listOccluders(casters, view, kit);
-    const inputs = { size, clip: clipRect(view), shadowed, occluders };
+    const inputs = { size, clip: clipRectInto(this.clip, view), shadowed, occluders };
     const key = fillAtlasKey(this.nextKey, inputs);
     if (this.drawnKey && sameAtlasKey(this.drawnKey, key)) return;
     warnWithoutFloatColour(gl);
@@ -313,6 +315,8 @@ const keyCursor = new NumberCursor();
 function fillAtlasKey(key: AtlasKey, { size, clip, shadowed, occluders }: AtlasInputs): AtlasKey {
   const cursor = keyCursor.start(key.numbers);
   cursor.put(size);
+  cursor.put(clip.x);
+  cursor.put(clip.y);
   cursor.put(clip.w);
   cursor.put(clip.h);
   cursor.put(shadowed.length);

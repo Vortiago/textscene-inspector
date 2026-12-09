@@ -101,6 +101,12 @@ describe('the row of a light term', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 
+  it("lists a point light past the project's viewport that still meets the target", () => {
+    // World (0, 0) at the target's centre: the viewport spans x 0..16, the target x -32..32.
+    const view = { ...VIEW, viewport: { x: 32, y: 16, width: 16, height: 16, scale: 1 } };
+    expect(mountedRow(pointTerm(), new THREE.Vector3(20, 0, 0)).listedRow(view, null)).not.toBeNull();
+  });
+
   it('lists no row for a light under a hidden node, as Godot disables it (light_2d.cpp:59)', () => {
     const source = ownedRow(pointTerm());
     const parent = new THREE.Object3D();

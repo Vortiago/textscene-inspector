@@ -33,6 +33,7 @@ import {
   godotSpawnPlan,
   gpuTimeSizeMessage,
   timedCanvas2DSize,
+  pictureCanvas2DSize,
   projectViewportSizeFromIni,
   frameSizeOf,
   gpuTimeFramesAt,
@@ -1287,6 +1288,25 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     expect(projectViewportSizeFromIni(ini)).toEqual({ width: 640, height: 480 });
   });
 
+  describe('the rect a 2D picture draws', () => {
+    it("is the previewer's 2D stage, the editor's visible view that lights cull against", () => {
+      expect(pictureCanvas2DSize({ width: 1152, height: 648 })).toEqual({ width: 1275, height: 856 });
+    });
+
+    it('grows with a project rect larger than the default stage (edge case)', () => {
+      expect(pictureCanvas2DSize({ width: 1920, height: 1080 })).toEqual({ width: 1920, height: 1080 });
+    });
+  });
+
+  it('saves a 2D picture cut to the project rect at the origin, where the stage draws it', () => {
+    const script = bootstrap({
+      canvas2DSize: { width: 1275, height: 856 },
+      layout2DSize: { width: 1152, height: 648 },
+    });
+    expect(script).toMatch(/_save_project_rect\(vp\)/);
+    expect(script).toContain('get_region(Rect2i(Vector2i.ZERO, LAYOUT_2D_SIZE)).save_png(OUT)');
+  });
+
   describe('the rect a timed 2D arm draws', () => {
     it("is the previewer's 2D canvas for a timed render, so both times cover the same pixels", () => {
       expect(timedCanvas2DSize({ width: null, height: null })).toEqual({
@@ -1409,7 +1429,7 @@ describe('--gpu-time measures Godot on the host GPU', () => {
 
   it('records after each 2D capture, from the viewport it captured', () => {
     const script = bootstrap({ gpuTimeFrames: 300, gpuTimeOut: '/tmp/gpu.json' });
-    expect(script).toMatch(/_save_capture\(vp\)\n\tawait _record_gpu_time\(vp\)/);
+    expect(script).toMatch(/_save_project_rect\(vp\)\n\tawait _record_gpu_time\(vp\)/);
     expect(script).toMatch(
       /_save_capture\(get_tree\(\)\.root\)\n\tawait _record_gpu_time\(get_tree\(\)\.root\)/
     );

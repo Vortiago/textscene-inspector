@@ -18,7 +18,12 @@ import {
 } from '../../shaders/canvas/canvasLights.js';
 import type { TemplateShadows } from './templateShadows.js';
 import { decalAtlasRect, holdDecalTexture, releaseDecalTexture } from '../../nodes/3d/decal/decalAtlas.js';
-import { onScreenInto, type CanvasLightView, type TargetView } from '../canvasShader/targetView.js';
+import {
+  clipRectInto,
+  onScreenInto,
+  type CanvasLightView,
+  type TargetView,
+} from '../canvasShader/targetView.js';
 import { canvasTransformInto } from '../node2dTransform.js';
 import { visibleInTree } from '../visibleInTree.js';
 import type { DirectionalLightTerm, LightTerm, PointLightTerm } from './CanvasLight2D.js';
@@ -89,6 +94,7 @@ class LightTermRow implements OwnedLightRow {
   private readonly global = mutableTransform2D();
   private readonly lightShape = mutableTransform2D();
   private readonly textureRect = mutableTransform2D();
+  private readonly clip: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
   /** Written by `meetsViewport`: `shadowedLight` reads the bounds it just met the viewport with. */
   private readonly shapeBounds: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
   /** Rewritten by each `shadowedLight`: the shadow pass reads them within the frame. */
@@ -162,13 +168,12 @@ class LightTermRow implements OwnedLightRow {
     return shadowed;
   }
 
-  /** `rect_cache`, the light's texture rect on screen, meets the viewport's rect. */
+  /** `rect_cache`, the light's texture rect on screen, meets `clip_rect` (`renderer_viewport.cpp:470`). */
   private meetsViewport(term: PointLightTerm, view: TargetView): boolean {
     multiplyTransform2DInto(this.lightShape, this.onScreen, textureRectInto(this.textureRect, term));
-    // Met by `Rect2::intersects` against `clip_rect` at the origin.
     const { x, y, w, h } = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
-    const { width, height } = view.viewport ?? view.size;
-    return x < width && 0 < x + w && y < height && 0 < y + h;
+    const clip = clipRectInto(this.clip, view);
+    return x < clip.x + clip.w && clip.x < x + w && y < clip.y + clip.h && clip.y < y + h;
   }
 
   private writeKey(origin: THREE.Object3D, term: LightTerm, view: CanvasLightView): void {

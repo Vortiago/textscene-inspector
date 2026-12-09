@@ -5,6 +5,7 @@
  */
 
 import type * as THREE from 'three';
+import { orthoViewRect } from '../viewportRender/viewportFraming.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
 import type { Vector2 } from '../../godot/math/vector.js';
 
@@ -38,4 +39,18 @@ export interface LightPassHost {
   readBufferSize(out: THREE.Vector2): void;
   /** The clip now. The same object while it does not change, so a caller can compare by identity. */
   readClip(): CanvasClip;
+}
+
+/** Read by {@link stageClip} alone, which compares it before the next call writes it. */
+const stageView: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
+const STAGE_SCALE: Vector2 = { x: 1, y: 1 };
+
+/**
+ * The stage's `clip_rect`: the world rect its camera shows, or `held` while that is unchanged.
+ * @perFrame
+ */
+export function stageClip(camera: THREE.OrthographicCamera, held: CanvasClip | null): CanvasClip {
+  const { x, y, w, h } = orthoViewRect(camera, stageView);
+  if (held && held.rect.x === x && held.rect.y === y && held.rect.w === w && held.rect.h === h) return held;
+  return { rect: { x, y, w, h }, scale: STAGE_SCALE };
 }

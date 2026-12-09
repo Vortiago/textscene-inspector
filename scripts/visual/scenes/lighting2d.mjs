@@ -166,6 +166,22 @@ export const LIGHTING_2D_SCENES = [
     file: 'unit-pointlight2d-item-light-cap.tscn',
     canvasItem: 'translated',
   },
+  // The one variable: a light past the project rect, inside the editor's view, takes an item's cap slot.
+  // Godot 4.6.3: none over 1/255 on either path.
+  { name: 'pointlight2d-stage-margin-cap', file: 'unit-pointlight2d-stage-margin-cap.tscn' },
+  {
+    name: 'pointlight2d-stage-margin-cap-translated',
+    file: 'unit-pointlight2d-stage-margin-cap.tscn',
+    canvasItem: 'translated',
+  },
+  // The one variable: an occluder past the project rect, inside the editor's view, shadows into it.
+  // Godot 4.6.3: none over 1/255 on either path.
+  { name: 'directionallight2d-stage-margin-shadow', file: 'unit-directionallight2d-stage-margin-shadow.tscn' },
+  {
+    name: 'directionallight2d-stage-margin-shadow-translated',
+    file: 'unit-directionallight2d-stage-margin-shadow.tscn',
+    canvasItem: 'translated',
+  },
   // The one variable: neighbouring sprites of other light lists draw apart, each list from its Params.
   // Godot 4.6.3: every sprite pixel matches, the clear colour differs by 1/255.
   {

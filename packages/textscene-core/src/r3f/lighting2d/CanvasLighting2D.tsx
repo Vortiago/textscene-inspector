@@ -5,13 +5,13 @@
  */
 
 import type { CanvasColorSpace } from '../canvasColorSpace.js';
-import { useCallback, useMemo, useRef, type ReactNode } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
+import type * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { useCanvasLightPass } from '../world2D/canvasFrameSequence.js';
 import { CanvasLightPass } from './CanvasLightPass.js';
-import type { CanvasClip, LightPassHost } from './lightPassHost.js';
+import { stageClip, type CanvasClip, type LightPassHost } from './lightPassHost.js';
 import type { Rgba } from '../../godot/math/math.js';
-import { useViewportSize } from '../contexts/ViewportSizeContext.js';
 
 export { useCanvasLighting2D, type CanvasLighting2D } from './lightPassContext.js';
 export {
@@ -21,19 +21,10 @@ export {
   useRegisterLitItem,
 } from './lightPassDeclarations.js';
 
-/**
- * The stage as a pass host: the R3F scene and camera, buffers the size of the drawing buffer, and
- * a clip at the canvas origin. The camera is the stage's pan and zoom camera, not Godot's, and the
- * game viewport stays where the project puts it.
- */
 function useStageLightPassHost(): LightPassHost {
   const scene = useThree((state) => state.scene);
   const camera = useThree((state) => state.camera);
   const gl = useThree((state) => state.gl);
-  // Read through a ref, so a project viewport size change keeps the host and the context it feeds.
-  const size = useViewportSize();
-  const viewportSize = useRef(size);
-  viewportSize.current = size;
   return useMemo<LightPassHost>(() => {
     let clip: CanvasClip | null = null;
     return {
@@ -43,13 +34,7 @@ function useStageLightPassHost(): LightPassHost {
       run: { current: null },
       /** @perFrame */
       readBufferSize: (out) => gl.getDrawingBufferSize(out),
-      readClip: () => {
-        const { x: width, y: height } = viewportSize.current;
-        if (clip?.rect.w !== width || clip.rect.h !== height) {
-          clip = { rect: { x: 0, y: -height, w: width, h: height }, scale: { x: 1, y: 1 } };
-        }
-        return clip;
-      },
+      readClip: () => (clip = stageClip(camera as THREE.OrthographicCamera, clip)),
     };
   }, [scene, camera, gl]);
 }

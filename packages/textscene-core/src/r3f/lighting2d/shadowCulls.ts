@@ -1,6 +1,5 @@
 import type { ShadowOccluder } from '../../shaders/canvas/canvasShadowAtlas.js';
 import type { Rect2 } from '../../godot/math/rect2.js';
-import type { TargetView } from '../canvasShader/targetView.js';
 import type { ShadowedLight } from './lightRows.js';
 import { convexBoundsTest, edgeNormals, lightRectTest, type Quad2 } from './shadowCasterEdges.js';
 
@@ -23,16 +22,10 @@ export function pointOccluders(
   );
 }
 
-/** The viewport's rect in its own pixels, `clip_rect`. */
-export function clipRect({ viewport, size }: TargetView): Rect2 {
-  const { width, height } = viewport ?? size;
-  return { x: 0, y: 0, w: width, h: height };
-}
-
 /** Occluders that meet the viewport swept toward the light (`renderer_viewport.cpp:567-631`). */
 export function directionalOccluders(
   light: Extract<ShadowedLight, { kind: 'directional' }>,
-  { w, h }: Rect2,
+  { x, y, w, h }: Rect2,
   occluders: readonly FrameOccluder[]
 ): ShadowOccluder[] {
   const length = Math.hypot(light.onScreen.c, light.onScreen.d);
@@ -40,12 +33,12 @@ export function directionalOccluders(
   const back = length > 0 ? light.term.maxDistance / length : 0;
   const sweep = { x: -light.onScreen.c * back, y: -light.onScreen.d * back };
   const corners: Quad2 = [
-    { x: 0, y: 0 },
-    { x: w, y: 0 },
-    { x: w, y: h },
-    { x: 0, y: h },
+    { x, y },
+    { x: x + w, y },
+    { x: x + w, y: y + h },
+    { x, y: y + h },
   ];
-  const swept = corners.flatMap(({ x, y }) => [x, y, x + sweep.x, y + sweep.y]);
+  const swept = corners.flatMap((corner) => [corner.x, corner.y, corner.x + sweep.x, corner.y + sweep.y]);
   const meets = convexBoundsTest(swept, [...edgeNormals(corners), { x: -sweep.y, y: sweep.x }]);
   const mask = light.term.shadow.itemCullMask;
   return occluders.filter((occluder) => (occluder.lightMask & mask) !== 0 && meets(occluder.bounds));

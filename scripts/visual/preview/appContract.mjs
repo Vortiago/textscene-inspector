@@ -22,11 +22,7 @@ export const PERFORMANCE_TESTIDS = {
 
 export const VIEWPORT = { width: 1280, height: 800 };
 
-/**
- * The 2D capture frame: Godot's default project viewport (`DEFAULT_VIEWPORT_*` in `projectSettingsParser.ts`),
- * the rectangle a Control anchors to. Godot renders it through a SubViewport of this size, and
- * ours clips the stage's frame at zoom 1, so a 2D pair compares pixel for pixel.
- */
+/** Godot's default project viewport (`projectSettingsParser.ts`), at the origin of the stage at zoom 1. */
 export const CANVAS_2D_CAPTURE = {
   width: 1152,
   height: 648,
