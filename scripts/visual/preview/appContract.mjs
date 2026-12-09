@@ -73,11 +73,13 @@ export const CANVAS_CAPTURE = {
   width: VIEWPORT.width - SHELL_CHROME.width,
   height: VIEWPORT.height - SHELL_CHROME.height,
 };
-/** The canvas element's size on the 2D stage: `CANVAS_2D_CAPTURE.viewport` less the shell's chrome. */
-export const CANVAS_2D_CANVAS = {
-  width: CANVAS_2D_CAPTURE.viewport.width - SHELL_CHROME.width,
-  height: CANVAS_2D_CAPTURE.viewport.height - SHELL_CHROME.height,
-};
+/** The canvas element's size on the 2D stage around a project rect: its window less the shell's chrome. */
+export function canvas2DCanvasFor(frame) {
+  const window = canvas2DViewportFor(frame);
+  return { width: window.width - SHELL_CHROME.width, height: window.height - SHELL_CHROME.height };
+}
+
+export const CANVAS_2D_CANVAS = canvas2DCanvasFor(null);
 export const NETWORK_IDLE_MS = 20000; // Ceiling for the app's own resource chain to go quiet.
 // Past useFrameOnOpen's last timer (1100 ms). The convergence loop below waits out a later fit on settle.
 export const SETTLE_INITIAL_MS = 1200;

@@ -30,6 +30,8 @@ export function onScreenInto(
   return view.viewport ? transformInViewportInto(out, out, view.viewport) : out;
 }
 
+const WHOLE_TARGET = { x: 0, y: 0, scale: 1 } as const;
+
 /**
  * `clip_rect` (renderer_viewport.cpp:390): the whole target, as the editor's viewport is the panel.
  * @perFrame
@@ -42,8 +44,6 @@ export function clipRectInto(out: Rect2, { viewport, size }: TargetView): Rect2 
   out.h = size.height / scale;
   return out;
 }
-
-const WHOLE_TARGET = { x: 0, y: 0, scale: 1 } as const;
 
 /** Written only by `targetViewOf`. */
 const viewport: TargetViewport = { x: 0, y: 0, width: 0, height: 0, scale: 1 };

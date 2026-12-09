@@ -23,7 +23,7 @@ import {
   CANVAS_CAPTURE,
   SETTLE_SIM_SECONDS,
 } from '../visual/previewServer.mjs';
-import { canvas2DViewportFor, SHELL_CHROME } from '../visual/preview/appContract.mjs';
+import { canvas2DCanvasFor } from '../visual/preview/appContract.mjs';
 import { LAVAPIPE_LOADER_ENV } from './lavapipe.mjs';
 import {
   formatGpuTime,
@@ -1904,11 +1904,7 @@ async function renderInto(
   const untimed = onHostGpu && untimedMethodMessage(requestedRenderingMethod(sourceIni, renderingDriver));
   if (untimed) throw new Error(untimed);
   const layout2DSize = projectViewportSizeFromIni(sourceIni);
-  const canvas2DSize = onHostGpu
-    ? timedCanvas2DSize(askedSize)
-    : rootWindow || inGame
-      ? layout2DSize
-      : pictureCanvas2DSize(layout2DSize);
+  const canvas2DSize = canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout: layout2DSize });
   const unrootable = onHostGpu && rootWindow && rootWindowTimedSizeMessage(canvas2DSize, layout2DSize);
   if (unrootable) throw new Error(unrootable);
   const windowSize = projectWindowSizeFromIni(sourceIni);
@@ -2049,15 +2045,11 @@ export function frameSizeOf({ width, height }) {
   return { width: width ?? DEFAULT_WIDTH, height: height ?? DEFAULT_HEIGHT };
 }
 
-/** A timed 2D render draws the previewer's 2D canvas on each axis not asked, so both sides time one rect. */
-export function timedCanvas2DSize({ width, height }) {
-  return { width: width ?? CANVAS_2D_CANVAS.width, height: height ?? CANVAS_2D_CANVAS.height };
-}
-
-/** The previewer's 2D stage around a project rect: the editor's view, which `clip_rect` culls against. */
-export function pictureCanvas2DSize(layout) {
-  const window = canvas2DViewportFor(layout);
-  return { width: window.width - SHELL_CHROME.width, height: window.height - SHELL_CHROME.height };
+/** The rect a 2D arm draws: the previewer's 2D stage, which `clip_rect` culls against, or a game's window. */
+export function canvas2DSizeFor({ onHostGpu, rootWindow, inGame, askedSize, layout }) {
+  const stage = canvas2DCanvasFor(layout);
+  if (onHostGpu) return { width: askedSize.width ?? stage.width, height: askedSize.height ?? stage.height };
+  return rootWindow || inGame ? layout : stage;
 }
 
 /** Null when the root-window arm can draw the timed rect: only a SubViewport takes `size_2d_override`. */

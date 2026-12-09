@@ -32,8 +32,7 @@ import {
   FRAME_MARGIN,
   godotSpawnPlan,
   gpuTimeSizeMessage,
-  timedCanvas2DSize,
-  pictureCanvas2DSize,
+  canvas2DSizeFor,
   projectViewportSizeFromIni,
   frameSizeOf,
   gpuTimeFramesAt,
@@ -1288,13 +1287,27 @@ describe('--gpu-time measures Godot on the host GPU', () => {
     expect(projectViewportSizeFromIni(ini)).toEqual({ width: 640, height: 480 });
   });
 
+  const DEFAULT_LAYOUT = { width: 1152, height: 648 };
+  const NOT_ASKED = { width: null, height: null };
+  const untimed = (layout) => ({ onHostGpu: false, askedSize: NOT_ASKED, layout });
+  const timed = (width, height) => ({
+    onHostGpu: true,
+    askedSize: { width, height },
+    layout: DEFAULT_LAYOUT,
+  });
+
   describe('the rect a 2D picture draws', () => {
     it("is the previewer's 2D stage, the editor's visible view that lights cull against", () => {
-      expect(pictureCanvas2DSize({ width: 1152, height: 648 })).toEqual({ width: 1275, height: 856 });
+      expect(canvas2DSizeFor(untimed(DEFAULT_LAYOUT))).toEqual({ width: 1275, height: 856 });
     });
 
     it('grows with a project rect larger than the default stage (edge case)', () => {
-      expect(pictureCanvas2DSize({ width: 1920, height: 1080 })).toEqual({ width: 1920, height: 1080 });
+      const layout = { width: 1920, height: 1080 };
+      expect(canvas2DSizeFor(untimed(layout))).toEqual(layout);
+    });
+
+    it("is the project rect on the root window's own arm", () => {
+      expect(canvas2DSizeFor({ ...untimed(DEFAULT_LAYOUT), rootWindow: true })).toEqual(DEFAULT_LAYOUT);
     });
   });
 
@@ -1309,28 +1322,28 @@ describe('--gpu-time measures Godot on the host GPU', () => {
 
   describe('the rect a timed 2D arm draws', () => {
     it("is the previewer's 2D canvas for a timed render, so both times cover the same pixels", () => {
-      expect(timedCanvas2DSize({ width: null, height: null })).toEqual({
+      expect(canvas2DSizeFor(timed(null, null))).toEqual({
         width: 1275,
         height: 856,
       });
     });
 
     it('is the asked size for a timed render given --width and --height', () => {
-      expect(timedCanvas2DSize({ width: 1719, height: 1263 })).toEqual({
+      expect(canvas2DSizeFor(timed(1719, 1263))).toEqual({
         width: 1719,
         height: 1263,
       });
     });
 
     it('takes each asked axis alone, the other from the 2D canvas (edge case)', () => {
-      expect(timedCanvas2DSize({ width: 1719, height: null })).toEqual({
+      expect(canvas2DSizeFor(timed(1719, null))).toEqual({
         width: 1719,
         height: 856,
       });
     });
 
     it('keeps an asked size that equals the 3D default (edge case)', () => {
-      expect(timedCanvas2DSize({ width: 955, height: 756 })).toEqual({
+      expect(canvas2DSizeFor(timed(955, 756))).toEqual({
         width: 955,
         height: 756,
       });
