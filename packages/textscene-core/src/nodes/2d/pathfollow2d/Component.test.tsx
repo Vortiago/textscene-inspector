@@ -95,6 +95,11 @@ describe('<PathFollow2D>', () => {
     expect(group.position.y).toBeCloseTo(-10, 3);
   });
 
+  it('keeps its authored skew on the curve, which _update_transform leaves alone', async () => {
+    const group = namedGroup(await render(STRAIGHT, { progress: '50', skew: '0.3' }));
+    expect((group as THREE.Object3D & { skew: number }).skew).toBeCloseTo(0.3, 6);
+  });
+
   it('falls back to the authored Node2D transform when no curve is in scope', async () => {
     const renderer = await render(null, { position: 'Vector2(30, 40)' });
     const group = namedGroup(renderer)!;

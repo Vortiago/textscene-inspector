@@ -24,7 +24,7 @@ import { canvasRenderOrder, layerRankOf, layerRanks } from '../../canvasPaintOrd
 import { LayerRanksProvider } from '../../contexts/PaintOrderContext';
 import { controlNode, linkedTree, withPaintRanges } from './testing/solveNode';
 import { controlComponentRegistry, type NativeControlComponent } from '../ControlComponentRegistry';
-import { CanvasLayerIndexProvider } from '../../lighting2d/canvasItemPlacement';
+import { CanvasLayerIndexProvider, useCanvasLayerIndex } from '../../lighting2d/canvasItemPlacement';
 import { CANVAS_ITEM_Z_MAX, CANVAS_ITEM_Z_MIN } from '../../../godot/rendering/rendering';
 import { useResolvedTextureSampler } from '../../canvasItemTextureSampler';
 import { useEnclosingCanvasState, type CanvasItemLink } from '../../canvasItemPass/inheritedCanvasState';
@@ -450,6 +450,35 @@ describe('<ControlCanvasWalker>', () => {
       sequence: 0,
     });
     expect(lines.every((order) => order > worldCeiling)).toBe(true);
+  });
+
+  it('paints no Control under a modulate alpha below 0.007, but still paints one on its CanvasLayer below', async () => {
+    const PaintProbe: NativeControlComponent = ({ solveNode: painted }) => (
+      <group name={`painted:${painted.path}@${useCanvasLayerIndex()}`} />
+    );
+    controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
+    controlComponentRegistry.register({
+      typeName: 'CanvasLayer',
+      Component: StubCanvasLayerNative,
+      wrapsChildren: true,
+    });
+    const onLayer = solveNode('Root/Layer/OnLayer', PROBE_TYPE, { anchorsPreset: 15 });
+    const layer = solveNode('Root/Layer', 'CanvasLayer', { layer: 1 }, [onLayer]);
+    const child = solveNode('Root/Child', PROBE_TYPE, { anchorsPreset: 15 });
+    const root = solveNode(
+      'Root',
+      PROBE_TYPE,
+      { anchorsPreset: 15, modulate: { r: 1, g: 1, b: 1, a: 0.006 } },
+      [child, layer]
+    );
+    const renderer = await ReactThreeTestRenderer.create(
+      <LayerRanksProvider value={layerRanks([1])}>{walked(linkedTree(root))}</LayerRanksProvider>
+    );
+    const painted = renderer.scene
+      .findAllByType('Group')
+      .map((g) => (g.instance as THREE.Group).name)
+      .filter((name) => name.startsWith('painted:'));
+    expect(painted).toEqual(['painted:Root/Layer/OnLayer@1']);
   });
 
   it('draws a negative-layer CanvasLayer under the world canvas, still reaching its Control', async () => {

@@ -92,6 +92,7 @@ function computeFollowTransform(
     position: { x, y },
     rotation: props.rotates ? sample.angle : 0,
     scale: props.scale,
+    skew: props.skew,
   });
 }
 

@@ -131,13 +131,13 @@ export function controlDrawTransformOf(
   };
 }
 
-/** `Control::get_combined_pivot_offset()`: the pivot offset plus the ratio of the rect size. */
+/** `Control::get_combined_pivot_offset()` in float (`control.cpp:1655`). */
 function combinedPivotOffset(
   control: { pivotOffset?: Vector2; pivotOffsetRatio?: Vector2 },
   size: { w: number; h: number }
 ): Vector2 {
   return {
-    x: (control.pivotOffset?.x ?? 0) + (control.pivotOffsetRatio?.x ?? 0) * size.w,
-    y: (control.pivotOffset?.y ?? 0) + (control.pivotOffsetRatio?.y ?? 0) * size.h,
+    x: f(f(control.pivotOffset?.x ?? 0) + f(f(control.pivotOffsetRatio?.x ?? 0) * f(size.w))),
+    y: f(f(control.pivotOffset?.y ?? 0) + f(f(control.pivotOffsetRatio?.y ?? 0) * f(size.h))),
   };
 }

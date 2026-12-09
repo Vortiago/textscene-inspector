@@ -2,7 +2,8 @@
 ; subtree (`renderer_canvas_cull.cpp:326-330`), and a light below one, which still lights. MUL, PREMULT_ALPHA
 ; and a shader that writes COLOR show a drawn item at alpha 0. A child that lifts the product over 0.007
 ; stays culled, and an item at exactly 0.007 draws. The canvas item pass tests (`canvasItemPass.test.ts`,
-; "modulate cull") check each threshold case. No other golden draws an item under 0.007 alpha.
+; "modulate cull") check each threshold case, and `CanvasItem2D.test.tsx` ("a modulate alpha under 0.007")
+; checks the light below. No other golden draws an item under 0.007 alpha.
 
 [gd_scene format=3]
 

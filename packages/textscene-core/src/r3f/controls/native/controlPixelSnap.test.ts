@@ -191,3 +191,16 @@ describe('controlItemOrigin', () => {
     expect(controlItemOrigin({ x: 7.7, y: 7.2 }, IDENTITY, true)).toEqual({ x: 8, y: 7 });
   });
 });
+
+describe('controlDrawTransformOf', () => {
+  it('sums the pivot in float, as get_combined_pivot_offset does', () => {
+    const { pivot } = controlDrawTransformOf(
+      { pivotOffset: { x: 0.1, y: 0 }, pivotOffsetRatio: { x: 0.5, y: 0.3 } },
+      { w: 100.3, h: 7.1 }
+    );
+    expect(pivot).toEqual({
+      x: Math.fround(Math.fround(0.1) + Math.fround(Math.fround(0.5) * Math.fround(100.3))),
+      y: Math.fround(Math.fround(0.3) * Math.fround(7.1)),
+    });
+  });
+});
