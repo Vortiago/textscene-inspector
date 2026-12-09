@@ -28,7 +28,7 @@ describe("the clamped twin's fit", () => {
     twin.fit(BOTH_WRAPS);
 
     expect(twin.texture).not.toBe(buffer.texture);
-    expect([twin.texture.image.width, twin.texture.image.height]).toEqual([64, 32]);
+    expect(twin.texture.image).toMatchObject({ width: 64, height: 32 });
     expect([twin.texture.wrapS, twin.texture.wrapT, twin.texture.anisotropy]).toEqual([
       THREE.ClampToEdgeWrapping,
       THREE.ClampToEdgeWrapping,
