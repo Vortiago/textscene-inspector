@@ -39,6 +39,9 @@ export class ClampedTwin implements LiveTexture {
       target.height === buffer.height &&
       target.texture.format === buffer.texture.format &&
       target.texture.type === buffer.texture.type &&
+      target.texture.colorSpace === buffer.texture.colorSpace &&
+      target.texture.minFilter === buffer.texture.minFilter &&
+      target.texture.magFilter === buffer.texture.magFilter &&
       target.texture.anisotropy === buffer.texture.anisotropy &&
       target.texture.mipmaps.length === buffer.texture.mipmaps.length
     );

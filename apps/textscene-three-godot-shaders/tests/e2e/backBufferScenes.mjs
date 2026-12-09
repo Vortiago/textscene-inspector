@@ -132,11 +132,13 @@ const SCREEN_SCENES = [
   }),
   screenScene('spatial-screen-texture-anisotropic-two-wraps', {
     settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    rows: ['repeat_disable'],
     functions: CLAMPED_TWIN('hint_screen_texture'),
     fragment: TWO_WRAPS_READ('.rgb'),
   }),
   screenScene('spatial-screen-texture-anisotropic-wraps-across-buffers', {
     settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    rows: ['repeat_disable'],
     functions: CLAMPED_TWIN('hint_depth_texture'),
     fragment:
       'vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);\n\t' +
@@ -217,6 +219,7 @@ const DEPTH_SCENES = [
   }),
   depthScene('spatial-depth-texture-anisotropic-two-wraps', {
     settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    rows: ['repeat_disable'],
     functions: CLAMPED_TWIN('hint_depth_texture'),
     fragment: TWO_WRAPS_READ('.rrr', ' * 20.0'),
   }),
@@ -280,6 +283,7 @@ const NORMAL_ROUGHNESS_SCENES = [
   }),
   normalRoughnessScene('spatial-normal-roughness-texture-anisotropic-two-wraps', {
     settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    rows: ['repeat_disable'],
     functions: CLAMPED_TWIN('hint_normal_roughness_texture'),
     fragment: TWO_WRAPS_READ('.xyz', ' * 0.5 + 0.5'),
   }),
