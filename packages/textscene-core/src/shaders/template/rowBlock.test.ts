@@ -106,16 +106,20 @@ describe('RowBlock.writeEachDraw', () => {
   function rendererFor(rows: RowBlock) {
     const uploads: number[] = [];
     const properties = { __webglTexture: {}, __version: rows.texture.version };
+    const binding = { texture: { name: 'drawn' } as object | null };
     const gl = {
       TEXTURE_2D: 1,
+      TEXTURE_BINDING_2D: 2,
+      getParameter: () => binding.texture,
+      bindTexture: (_target: number, texture: object | null) => (binding.texture = texture),
       texSubImage2D: (...args: unknown[]) => uploads.push((args.at(-1) as Uint32Array)[0]!),
     };
     const renderer = {
       properties: { get: () => properties },
       getContext: () => gl,
-      state: { pixelStorei: () => undefined, bindTexture: () => undefined },
+      state: { pixelStorei: () => undefined },
     };
-    return { renderer, uploads, properties };
+    return { renderer, uploads, properties, binding };
   }
 
   /** Draws `object` as the draw `renderId` of the node handler. */
@@ -131,6 +135,16 @@ describe('RowBlock.writeEachDraw', () => {
     draw(rows, renderer, 1, { word: 5 });
     draw(rows, renderer, 2, { word: 9 });
     expect(uploads).toEqual([9]);
+  });
+
+  it("restores the unit's binding, which three does not rebind for an unchanged material", () => {
+    const { rows } = instancesBlock();
+    const { renderer, binding } = rendererFor(rows);
+    const drawn = binding.texture;
+    rows.writeEachDraw(wordsOf as never);
+    draw(rows, renderer, 1, { word: 5 });
+    draw(rows, renderer, 2, { word: 9 });
+    expect(binding.texture).toBe(drawn);
   });
 
   it('leaves the upload to three after a draw of another material', () => {
