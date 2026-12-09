@@ -342,7 +342,7 @@ export function bindCanvasLightsEachDraw(draw: CanvasDraw, framesOf: LightsFrame
   });
 }
 
-/** Godot writes these per instance (`:2385`). A draw holds one list, so two lists never batch (ADR-0110). */
+/** Godot writes these per instance (`:2385`). A draw holds one list, so two lists never batch (ADR-0111). */
 const DRAW_LIGHT_BINDINGS: readonly Binding<ItemLightBits>[] = [
   { uniform: 'params.flags', godot: 'renderer_canvas_render_rd.cpp:573', value: ({ flags }) => flags },
   { uniform: 'params.lights', godot: 'renderer_canvas_render_rd.cpp:572', value: ({ lights }) => lights },

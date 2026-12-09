@@ -61,7 +61,7 @@ const projectorTexture = (binding: number): TemplateEdit => ({
   edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler; uniform texture2D light_projector_atlas;\n`,
 });
 
-/** Every variant's Params holds the draw's light list, as the attributes variant's does (ADR-0110). */
+/** Every variant's Params holds the draw's light list, as the attributes variant's does (ADR-0111). */
 const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
   godot: `	vec4 modulation;
 	uvec4 lights;
@@ -76,7 +76,7 @@ const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
 `,
 };
 
-/** The light list and count from Params, not the per-pixel varying: a per-pixel index gathers (ADR-0110). */
+/** The light list and count from Params, not the per-pixel varying: a per-pixel index gathers (ADR-0111). */
 const LIGHTS_FROM_PARAMS: readonly TemplateEdit[] = [
   {
     godot: '#define read_draw_data_lights varying_C\n',

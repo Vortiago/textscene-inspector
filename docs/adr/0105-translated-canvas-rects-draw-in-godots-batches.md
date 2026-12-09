@@ -1,6 +1,6 @@
 # Translated canvas rects draw in Godot's batches
 
-- Status: Accepted. Amended by ADR-0110: a draw reads its light list from `Params`, so items of other light lists draw apart.
+- Status: Accepted. Amended by ADR-0111: a draw reads its light list from `Params`, so items of other light lists draw apart.
 - Amends: ADR-0101 (the canvas light array is a uniform block uploaded once a render). Its per-draw light indices go.
 
 ## Context
