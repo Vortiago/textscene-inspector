@@ -164,7 +164,7 @@ const GL_BINDING_QUERY = {
   selector:
     "CallExpression[callee.property.name='getParameter'] > MemberExpression.arguments:first-child[property.name=/_BINDING(_2D)?$|^SAMPLES$/]",
   message:
-    "Read three's record instead (renderer.getRenderTarget, renderer.properties, renderer.state): a getParameter of a binding waits on the GPU process.",
+    "Read three's record instead (renderer.getRenderTarget, renderer.properties, renderer.state): a getParameter of a binding waits on the GPU process. A raw bind between draws must restore the unit's texture, which three's state cannot report, so it keeps its query behind a disable (rowStore.ts uploadBetweenDraws).",
 };
 
 /** A node updated each draw repeats its work for every object a frame draws: once a frame is the default. */
