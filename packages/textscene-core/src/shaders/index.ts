@@ -183,6 +183,7 @@ export {
   directionalShadowAtlasColour,
   directionalShadowAtlasDepth,
 } from './shadows/directional/shadowAtlas.js';
+export { setStoredDepthRead } from './shadows/directional/pageStoredDepthRead.js';
 export {
   positionalShadowAtlasColour,
   positionalShadowAtlasDepth,

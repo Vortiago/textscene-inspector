@@ -10,7 +10,7 @@ import {
 import { AtlasOmniShadow } from './atlasOmniShadow';
 import type { ParaboloidHalfLight } from './dualParaboloidShadow';
 import { sunCasterBias } from './atlasDepthKinds';
-import { passCastNow } from '../../pipeline/shadowCasters';
+import { castCullOf, passCastNow } from '../../pipeline/shadowCasters';
 
 const suns: SplitSunLight[] = [];
 
@@ -84,23 +84,49 @@ describe('drawDualParaboloidShadows', () => {
     return light as DualParaboloidLight;
   }
 
-  /** A caster of `side` with a draw hook, and what each draw of the pass saw on it. */
-  function drawsOn(side: THREE.Side, shadowSide: THREE.Side | null = null, hasDrawHook = true) {
-    const material = new THREE.MeshBasicMaterial({ side });
-    material.shadowSide = shadowSide;
+  /** three's shadow side for a material (r187 `WebGLShadowMap.js:51`, `:490`). */
+  const THREE_SHADOW_SIDE: Record<number, THREE.Side> = {
+    [THREE.FrontSide]: THREE.BackSide,
+    [THREE.BackSide]: THREE.FrontSide,
+    [THREE.DoubleSide]: THREE.DoubleSide,
+  };
+
+  /** A draw hook that keeps the cull Godot's pass gives the material, as `castGodotShadows` does. */
+  const godotCull: THREE.Object3D['onBeforeShadow'] = (_r, object, _c, _s, _g, depth) => {
+    depth.side = castCullOf((object as unknown as THREE.Mesh).material as THREE.Material);
+  };
+
+  /** A caster of `material`, with Godot's draw hook or none. */
+  function casterOf(material: THREE.Material, hasDrawHook: boolean): THREE.Mesh {
     const caster = new THREE.Mesh(new THREE.BoxGeometry(), material);
     caster.castShadow = true;
-    if (hasDrawHook) caster.onBeforeShadow = () => {};
-    const scene = new THREE.Scene().add(caster);
-    const draws: { passes: number[]; depthSide: number; shadowSide: THREE.Side | null }[] = [];
+    if (hasDrawHook) caster.onBeforeShadow = godotCull;
+    return caster;
+  }
+
+  /** The face each caster's depth draw keeps in each pass, drawn as three's pass draws it. */
+  function sidesDrawn(casters: THREE.Mesh[]) {
+    const scene = new THREE.Scene().add(...casters);
+    const sides: THREE.Side[][] = [];
+    const passes: [number[], number][] = [];
+    const depth = new THREE.MeshDepthMaterial();
     const pass: ThreeShadowPass = {
       shadowMap: { needsUpdate: false } as THREE.WebGLShadowMap,
-      draw: (drawn) =>
-        void draws.push({
-          passes: drawn.map((light) => (light as ParaboloidHalfLight).shadow.pass),
-          depthSide: passCastNow()!.paraboloidSide,
-          shadowSide: material.shadowSide,
-        }),
+      draw: (drawn) => {
+        passes.push([
+          drawn.map((light) => (light as ParaboloidHalfLight).shadow.pass),
+          passCastNow()!.paraboloidSide,
+        ]);
+        sides.push(
+          casters.map((caster) => {
+            const material = caster.material as THREE.Material;
+            depth.side = material.shadowSide ?? THREE_SHADOW_SIDE[material.side]!;
+            const none = null as never;
+            caster.onBeforeShadow(none, caster as never, none, none, caster.geometry, depth, none);
+            return depth.side;
+          })
+        );
+      },
     };
     drawDualParaboloidShadows(
       pass,
@@ -108,35 +134,44 @@ describe('drawDualParaboloidShadows', () => {
       scene,
       new THREE.PerspectiveCamera()
     );
-    return { draws, material, caster };
+    return { sides, passes };
   }
 
+  const front = () => new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
+
   it('draws each pass of every light together, as the cast of its side', () => {
-    const { draws } = drawsOn(THREE.FrontSide);
-    expect(draws.map(({ passes, depthSide }) => [passes, depthSide])).toEqual([
+    expect(sidesDrawn([casterOf(front(), true)]).passes).toEqual([
       [[0, 0], 1],
       [[1, 1], -1],
     ]);
   });
 
-  it('culls the other face in the second pass, which turns z over, as the draw hooks read the side', () => {
-    const { draws } = drawsOn(THREE.FrontSide);
-    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.BackSide]);
+  it('culls the other face in the second pass, which turns z over', () => {
+    expect(sidesDrawn([casterOf(front(), true)]).sides).toEqual([[THREE.FrontSide], [THREE.BackSide]]);
   });
 
   it("turns over the face three's own draw culls, for a caster with no draw hook", () => {
-    const { draws } = drawsOn(THREE.FrontSide, null, false);
-    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([null, THREE.FrontSide]);
+    expect(sidesDrawn([casterOf(front(), false)]).sides).toEqual([[THREE.BackSide], [THREE.FrontSide]]);
   });
 
-  it('turns over a shadow side the material sets itself (edge case)', () => {
-    const { draws } = drawsOn(THREE.FrontSide, THREE.FrontSide);
-    expect(draws.map(({ shadowSide }) => shadowSide)).toEqual([THREE.FrontSide, THREE.BackSide]);
+  it('turns each caster over by its own rule when a hooked and a plain caster share a material', () => {
+    const material = front();
+    const { sides } = sidesDrawn([casterOf(material, true), casterOf(material, false)]);
+    expect(sides).toEqual([
+      [THREE.FrontSide, THREE.BackSide],
+      [THREE.BackSide, THREE.FrontSide],
+    ]);
   });
 
-  it('gives each caster back its own shadow side and depth material (edge case)', () => {
-    const { material, caster } = drawsOn(THREE.DoubleSide, THREE.BackSide);
-    expect(material.shadowSide).toBe(THREE.BackSide);
-    expect(caster.customDepthMaterial).toBeUndefined();
+  it('writes nothing to a caster material, and gives each caster back its hook and depth (edge case)', () => {
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    material.shadowSide = THREE.BackSide;
+    const caster = casterOf(material, false);
+    sidesDrawn([caster]);
+    expect([material.shadowSide, caster.customDepthMaterial, caster.onBeforeShadow]).toEqual([
+      THREE.BackSide,
+      undefined,
+      THREE.Object3D.prototype.onBeforeShadow,
+    ]);
   });
 });

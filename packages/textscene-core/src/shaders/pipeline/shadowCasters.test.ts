@@ -1,6 +1,13 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
-import { casterViewportNow, drawShadowCaster } from './shadowCasters.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  castCullOf,
+  casterScreenNow,
+  casterViewportNow,
+  drawShadowCaster,
+  setPassCast,
+  type ShadowCast,
+} from './shadowCasters.js';
 
 /** A renderer whose viewport starts at `start` and whose draw reads the caster viewport. */
 function viewportRenderer(start: readonly number[]) {
@@ -9,6 +16,7 @@ function viewportRenderer(start: readonly number[]) {
   const renderer = {
     state,
     getContext: () => ({ VIEWPORT: 0x0ba2, getParameter: () => Int32Array.from(start) }),
+    getRenderTarget: () => ({ width: 4096, height: 2048 }),
     renderBufferDirect: () => seen.push(casterViewportNow()?.toArray() ?? null),
   } as unknown as THREE.WebGLRenderer;
   return { renderer, seen, state };
@@ -37,5 +45,41 @@ describe('casterViewportNow', () => {
     const { renderer } = viewportRenderer([0, 0, 64, 64]);
     drawCaster(renderer);
     expect(casterViewportNow()).toBeNull();
+  });
+});
+
+describe('casterScreenNow', () => {
+  it('is the size of the render target the caster draw fills, as Godot sizes its screen there', () => {
+    const { renderer } = viewportRenderer([0, 0, 64, 64]);
+    let screen: number[] | null = null;
+    renderer.renderBufferDirect = () => void (screen = casterScreenNow()?.toArray() ?? null);
+    drawCaster(renderer);
+    expect(screen).toEqual([4096, 2048]);
+  });
+
+  it('is null outside a caster draw', () => {
+    const { renderer } = viewportRenderer([0, 0, 64, 64]);
+    drawCaster(renderer);
+    expect(casterScreenNow()).toBeNull();
+  });
+});
+
+describe('castCullOf', () => {
+  const MIRRORED: ShadowCast = { atlasColour: 'bytes', paraboloidSide: -1, usesPancake: false };
+
+  afterEach(() => setPassCast(null));
+
+  it("keeps the material's shadow side, else its side", () => {
+    const material = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
+    const ownSide = castCullOf(material);
+    material.shadowSide = THREE.BackSide;
+    expect([ownSide, castCullOf(material)]).toEqual([THREE.FrontSide, THREE.BackSide]);
+  });
+
+  it('turns the face over in the pass that mirrors z, and leaves both faces', () => {
+    setPassCast(MIRRORED);
+    const front = new THREE.MeshBasicMaterial({ side: THREE.FrontSide });
+    const both = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    expect([castCullOf(front), castCullOf(both)]).toEqual([THREE.BackSide, THREE.DoubleSide]);
   });
 });

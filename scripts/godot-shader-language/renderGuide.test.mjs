@@ -107,6 +107,27 @@ describe('renderGuide', () => {
     expect(chapter[1]).not.toContain('`add`');
   });
 
+  it('shows the shader of each other surface a mesh showcase draws, as its image measures it', () => {
+    const receiver = 'shader_type spatial;\nvoid fragment() { ALBEDO = vec3(1.0); }';
+    const caster = 'shader_type spatial;\nvoid vertex() { VERTEX.y += 1.0; }';
+    const showcase = {
+      name: 'spatial-shadow-vertex',
+      chapter: 'add.md',
+      mesh: 'quad',
+      width: 64,
+      source: receiver,
+      others: [{ source: caster }, { source: receiver }, {}],
+    };
+    const [, [, chapter]] = renderGuide({
+      chapters: chaptersWith([SECTION]),
+      rows: ROWS,
+      probes: [PROBE],
+      record: RECORD,
+      showcases: [showcase],
+    });
+    expect(chapter.split('VERTEX.y += 1.0').length - 1).toBe(1);
+  });
+
   it('fails for a transpiled row that no section explains', () => {
     expect(() =>
       renderGuide({ chapters: chaptersWith([]), rows: ROWS, probes: [PROBE], record: RECORD })

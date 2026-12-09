@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { drawShadowCaster, shadowCasterOf, surfaceCasterOf } from '../pipeline/shadowCasters.js';
+import { castCullOf, drawShadowCaster, shadowCasterOf, surfaceCasterOf } from '../pipeline/shadowCasters.js';
 import { transpiledCasterOf, type CasterLookup } from './transpiledCaster.js';
 import { castsShadowOf } from '../pipeline/castsShadow.js';
 
@@ -47,7 +47,7 @@ const castGodotShadow: ShadowHook = (
     : drawn.material;
   if (!material) return;
   // Godot keeps the material's cull (`render_forward_clustered.cpp:395-411`). three flips it (r187 `:51`).
-  depthMaterial.side = material.shadowSide ?? material.side;
+  depthMaterial.side = castCullOf(material);
   // Godot's render list leaves out a surface that casts none (`render_forward_clustered.cpp:4078-4088`).
   if (!castsShadowOf(material)) {
     skipDraw(geometry);

@@ -1,15 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as logger from '@textscene/utils/logger';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { OmniLight3D } from './Component';
 import type { TscnNode } from '../../../../parser/types';
 import type { OmniLight3DProperties } from './types';
 
 const handlerAsks = vi.hoisted(() => [] as boolean[]);
+const handler = vi.hoisted(() => ({ state: 'loading' }));
 
 vi.mock('../../../../r3f/canvasRenderer/canvasNodesHandler', () => ({
   useNodesHandler: (_gl: unknown, isNeeded = true) => {
     handlerAsks.push(isNeeded);
-    return 'loading';
+    return handler.state;
   },
 }));
 
@@ -36,5 +38,19 @@ describe('the cube shadow copy of an OmniLight3D', () => {
 
   it('loads nothing for a Dual Paraboloid shadow, which draws its casters straight in (edge case)', async () => {
     expect(await asksForHandler({ shadow_enabled: true, omni_shadow_mode: 0 })).toBe(false);
+  });
+
+  afterEach(() => {
+    handler.state = 'loading';
+    vi.restoreAllMocks();
+  });
+
+  it('warns that Cube shadows are gone when the nodes handler fails to load', async () => {
+    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+    handler.state = 'failed';
+    await asksForHandler({ shadow_enabled: true });
+    expect(warn).toHaveBeenCalledWith(
+      expect.stringMatching(/did not load, so no omni light casts a Cube shadow/)
+    );
   });
 });

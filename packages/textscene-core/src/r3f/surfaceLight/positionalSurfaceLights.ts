@@ -13,15 +13,13 @@ import { positionalShadowOf } from '../../shaders/shadows/positional/positionalS
 import { surfaceLightCullMask } from './surfaceLight.js';
 import type { Writable } from '../../utils/writable.js';
 import { lightProjectorRect } from '../lightProjector/lightProjector.js';
+import { isPointLight, isSpotLight } from '../../shaders/shadows/isLight.js';
 
 type OmniOrSpot = THREE.PointLight | THREE.SpotLight;
 
-const isSpotLight = (light: THREE.Light): light is THREE.SpotLight =>
-  (light as THREE.SpotLight).isSpotLight === true;
-
 /** @perFrame */
 function isOmniOrSpot(light: THREE.Light): light is OmniOrSpot {
-  return (light as THREE.PointLight).isPointLight === true || isSpotLight(light);
+  return isPointLight(light) || isSpotLight(light);
 }
 
 /**

@@ -19,6 +19,7 @@ import { useOmniProjector } from '../shared/lightProjector';
 import { useDrawsEditorOnly } from '../../../../r3f/contexts/EditorHintContext';
 import { useNodesHandler } from '../../../../r3f/canvasRenderer/canvasNodesHandler';
 import { OmniShadowMode } from '../../../../godot/scene/light';
+import { warnOnce } from '../../../../utils/warnOnce';
 
 export function OmniLight3D({ node, children }: NodeComponentProps) {
   const properties = node.properties as OmniLight3DProperties;
@@ -59,5 +60,11 @@ export function OmniLight3D({ node, children }: NodeComponentProps) {
 function useCubeShadowCopy(properties: OmniLight3DProperties): void {
   const gl = useThree((state) => state.gl);
   const isCube = (properties.omni_shadow_mode ?? OmniShadowMode.CUBE) === OmniShadowMode.CUBE;
-  useNodesHandler(gl, Boolean(properties.shadow_enabled) && isCube);
+  const handler = useNodesHandler(gl, Boolean(properties.shadow_enabled) && isCube);
+  if (handler === 'failed')
+    warnOnce(
+      gl,
+      'omni cube copy',
+      '[Shadow] The node handler did not load, so no omni light casts a Cube shadow'
+    );
 }

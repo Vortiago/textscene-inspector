@@ -1,4 +1,4 @@
-import { casterViewportNow, shadowCastOf } from '../pipeline/shadowCasters.js';
+import { casterScreenNow, casterViewportNow, shadowCastOf } from '../pipeline/shadowCasters.js';
 import type { SpatialDraw, SpatialScene } from './spatialBindings.js';
 import type { TranspiledSpatial } from './transpileSpatial.js';
 
@@ -14,5 +14,7 @@ export function sceneOfDraw(spatial: TranspiledSpatial, scene: DrawnScene, drawn
   scene.drawsColour = drawn.material === spatial.material || drawn.material === spatial.addedPassMaterial;
   scene.shadowCast = shadowCastOf(drawn.material);
   scene.shadowViewport = casterViewportNow() ?? undefined;
+  scene.shadowScreen = casterScreenNow() ?? undefined;
+  scene.mainCamera = drawn.mainCamera;
   return scene;
 }

@@ -95,6 +95,10 @@ export interface SpatialScene {
   readonly shadowCast?: ShadowCast;
   /** A shadow draw's rectangle in texels, its viewport (`render_forward_clustered.cpp:2784`). */
   readonly shadowViewport?: THREE.Vector2;
+  /** A shadow draw's render target in texels, its screen (`:2782`); `width` and `height` when left out. */
+  readonly shadowScreen?: THREE.Vector2;
+  /** The camera of the view a shadow draw serves (`:2773`); `camera` when left out. */
+  readonly mainCamera?: THREE.Camera;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -199,7 +203,7 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.main_cam_inv_view_matrix`,
     godot: 'render_scene_data_rd.cpp:110',
     /** @perFrame */
-    value: (scene) => scene.camera.matrixWorld.clone(),
+    value: ({ mainCamera, camera }) => (mainCamera ?? camera).matrixWorld.clone(),
   },
   {
     uniform: `${SCENE_DATA}.z_far`,
@@ -233,7 +237,8 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: `${SCENE_DATA}.screen_pixel_size`,
     godot: 'render_scene_data_rd.cpp:133-135',
     /** @perFrame */
-    value: (scene) => new THREE.Vector2(1 / scene.width, 1 / scene.height),
+    value: ({ shadowScreen, width, height }) =>
+      new THREE.Vector2(1 / (shadowScreen?.x ?? width), 1 / (shadowScreen?.y ?? height)),
   },
   /** @perFrame */
   { uniform: `${SCENE_DATA}.time`, godot: 'render_scene_data_rd.cpp:149', value: (scene) => scene.time },
@@ -357,6 +362,8 @@ export interface SpatialDraw {
   /** Counts the renders of the renderer's node handler, so a draw tells a new render from its own. */
   readonly renderId: number;
   readonly camera: THREE.Camera;
+  /** The outer render's camera, which a shadow draw keeps as Godot's main camera. */
+  readonly mainCamera: THREE.Camera;
   readonly scene: THREE.Scene;
   readonly object: THREE.Object3D;
   readonly material: THREE.Material;
@@ -380,6 +387,7 @@ export function spatialDrawOf({ renderId, camera, scene, object, material }: Nod
   return {
     renderId,
     camera: casterCameraNow() ?? camera!,
+    mainCamera: camera!,
     scene: scene!,
     object: object!,
     material: material!,

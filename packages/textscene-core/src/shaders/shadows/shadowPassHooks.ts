@@ -20,15 +20,15 @@ export interface ShadowPassHooks {
   depthMaterial(kind: AtlasDepthKind): THREE.Material;
 }
 
-/** three's own depth, for a caster that is no Godot material, which Godot never draws. */
-const THREE_DEPTH = new THREE.MeshDepthMaterial();
+/** Godot draws no caster without a depth variant, and three's depth would write an inverted atlas depth. */
+const NO_DEPTH = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
 /** The hooks of an app with no profile and no programs but the package's own. */
 const PLAIN_HOOKS: ShadowPassHooks = {
   runStep: (_renderer, _step, draw, arg) => draw(arg),
   countDraws: (_renderer, draw) => draw(),
   afterPass: () => {},
-  depthMaterial: () => THREE_DEPTH,
+  depthMaterial: () => NO_DEPTH,
 };
 
 /** Written only by `setShadowPassHooks`. */

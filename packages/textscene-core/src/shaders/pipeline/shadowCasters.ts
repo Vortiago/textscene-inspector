@@ -53,6 +53,7 @@ let casterCamera: THREE.Camera | null = null;
 
 /** Written only by `drawShadowCaster`, and read while `casterCamera` is set. */
 const casterViewport = new THREE.Vector2();
+const casterScreen = new THREE.Vector2();
 
 /**
  * The viewport three last set on a renderer, kept by its wrapped `state.viewport`: three gives no getter.
@@ -85,6 +86,8 @@ export function drawShadowCaster(
   const scene = null as unknown as THREE.Scene;
   const { z: width, w: height } = viewportOf(renderer);
   casterViewport.set(width, height);
+  const target = renderer.getRenderTarget();
+  if (target) casterScreen.set(target.width, target.height);
   casterCamera = camera;
   try {
     setNodeObject(renderer, object, caster);
@@ -109,6 +112,29 @@ export function casterCameraNow(): THREE.Camera | null {
  */
 export function casterViewportNow(): THREE.Vector2 | null {
   return casterCamera && casterViewport;
+}
+
+/**
+ * The caster draw's render target in texels, Godot's screen (`render_forward_clustered.cpp:2782`), else null.
+ * @perFrame
+ */
+export function casterScreenNow(): THREE.Vector2 | null {
+  return casterCamera && casterScreen;
+}
+
+/**
+ * A caster's cull: its material's, turned over in the pass that mirrors z (`:2806-2808`).
+ * @perFrame
+ */
+export function castCullOf(material: THREE.Material): THREE.Side {
+  const side = material.shadowSide ?? material.side;
+  return passCast?.paraboloidSide === -1 ? oppositeSide(side) : side;
+}
+
+/** @perFrame */
+export function oppositeSide(side: THREE.Side): THREE.Side {
+  if (side === THREE.FrontSide) return THREE.BackSide;
+  return side === THREE.BackSide ? THREE.FrontSide : side;
 }
 
 /** Sets the caster of each cast of `material`'s surfaces, or none for a surface that casts none. */

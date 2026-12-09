@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import { BackSide, FrontSide, Object3D } from 'three';
+import { Object3D } from 'three';
 import { truncate } from '@textscene/utils/truncate';
 import type { AreaShadowLight } from './atlasAreaShadow.js';
 import type { AtlasSpotShadow } from './atlasSpotShadow.js';
@@ -11,7 +11,7 @@ import { isSplitSun, type SplitSunLight } from '../directional/splitSun.js';
 import { storedDepthRead } from '../directional/pageStoredDepthRead.js';
 import { CAST_OF_DEPTH, sunCasterBias, type AtlasDepthKind } from './atlasDepthKinds.js';
 import { shadowPassHooks } from '../shadowPassHooks.js';
-import { setPassCast } from '../../pipeline/shadowCasters.js';
+import { oppositeSide, setPassCast } from '../../pipeline/shadowCasters.js';
 
 /** three's shadow pass as three wrote it, and the shadow map it draws for. */
 export interface ThreeShadowPass {
@@ -201,57 +201,33 @@ function wear(scene: THREE.Object3D, depth: THREE.Material): void {
 /** Written only by `drawDualParaboloidShadows`: true while a pass turns z over. */
 let mirrorsCull = false;
 
-/** Written only by `mirrorCull`: each caster material's own shadow side, which `restoreDepth` puts back. */
-const ownShadowSides = new Map<THREE.Material, THREE.Side | null>();
-
 /** @perFrame */
 function wearCaster(object: THREE.Object3D): void {
   if (!object.castShadow) return;
   wornCasters.push(object);
   wornMaterials.push(object.customDepthMaterial);
   object.customDepthMaterial = wornDepth;
-  if (!mirrorsCull) return;
-  const { material } = object as THREE.Mesh;
-  const mirror = object.onBeforeShadow === Object3D.prototype.onBeforeShadow ? mirrorThreeCull : mirrorCull;
-  if (Array.isArray(material)) material.forEach(mirror);
-  else if (material) mirror(material);
+  // A caster with a draw hook reads `castCullOf`. One without keeps three's draw, turned over each draw.
+  if (mirrorsCull && object.onBeforeShadow === Object3D.prototype.onBeforeShadow)
+    object.onBeforeShadow = turnThreeCullOver;
 }
 
 /**
- * Turns over the face a caster's draw hook keeps: its shadow side, or its own side without one.
+ * Turns over the face three's draw keeps (`WebGLShadowMap.js:51`), on the depth three sets for each draw.
  * @perFrame
  */
-function mirrorCull(material: THREE.Material): void {
-  if (ownShadowSides.has(material)) return;
-  ownShadowSides.set(material, material.shadowSide);
-  material.shadowSide = oppositeSide(material.shadowSide ?? material.side);
-}
-
-/**
- * Turns over the face three's draw keeps: its shadow side, else its side flipped (`WebGLShadowMap.js:51`).
- * @perFrame
- */
-function mirrorThreeCull(material: THREE.Material): void {
-  if (ownShadowSides.has(material)) return;
-  ownShadowSides.set(material, material.shadowSide);
-  material.shadowSide = material.shadowSide === null ? material.side : oppositeSide(material.shadowSide);
-}
-
-function oppositeSide(side: THREE.Side): THREE.Side {
-  if (side === FrontSide) return BackSide;
-  return side === BackSide ? FrontSide : side;
-}
+const turnThreeCullOver: THREE.Object3D['onBeforeShadow'] = (_r, _o, _c, _s, _g, depthMaterial) => {
+  depthMaterial.side = oppositeSide(depthMaterial.side);
+};
 
 /** @perFrame */
 function restoreDepth(): void {
-  for (let index = 0; index < wornCasters.length; index++)
-    wornCasters[index]!.customDepthMaterial = wornMaterials[index];
+  for (let index = 0; index < wornCasters.length; index++) {
+    const caster = wornCasters[index]!;
+    caster.customDepthMaterial = wornMaterials[index];
+    if (caster.onBeforeShadow === turnThreeCullOver)
+      caster.onBeforeShadow = Object3D.prototype.onBeforeShadow;
+  }
   truncate(wornCasters, 0);
   truncate(wornMaterials, 0);
-  ownShadowSides.forEach(restoreShadowSide);
-  ownShadowSides.clear();
-}
-
-function restoreShadowSide(side: THREE.Side | null, material: THREE.Material): void {
-  material.shadowSide = side;
 }

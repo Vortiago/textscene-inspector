@@ -58,7 +58,7 @@ export const COMPATIBILITY_TEMPLATE: SpatialTemplate = {
   usesLinearColors: false,
   prepassThreshold: 'opaque_prepass_threshold',
   prepare(resources, options) {
-    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
+    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead!);
     declareDirectionalPasses(resources.uniforms);
     declareFogSpecialisations(resources.uniforms);
     declareRadianceMap(resources.textures, resources.uniforms);

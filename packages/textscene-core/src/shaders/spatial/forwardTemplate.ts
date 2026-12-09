@@ -51,7 +51,7 @@ export const FORWARD_TEMPLATE: SpatialTemplate = {
     resources.textures.set(REFLECTION_ATLAS, reflectionAtlasNode());
     prepareLightmapTextures(resources.textures);
     resources.uniforms.specialisation(COLOR_PASS_LIGHTMAP, 'bool', false);
-    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead ?? 'fetched');
+    readDirectionalShadowAtlas(resources.textures, options.storedDepthRead!);
     // The positional colour holds two bytes that the GPU filters at 8 bits, so it filters by hand.
     readPositionalShadowAtlas(resources.textures, 'fetched');
     // Godot's default specialisation before the first emit (`render_forward_clustered.cpp:4968-4987`).

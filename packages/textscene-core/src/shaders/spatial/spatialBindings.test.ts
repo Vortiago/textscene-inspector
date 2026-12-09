@@ -27,6 +27,8 @@ interface WrittenScene {
   quality?: ShaderQuality;
   shadowCast?: ShadowCast;
   shadowViewport?: THREE.Vector2;
+  shadowScreen?: THREE.Vector2;
+  mainCamera?: THREE.Camera;
 }
 
 function written({
@@ -38,6 +40,8 @@ function written({
   quality,
   shadowCast,
   shadowViewport,
+  shadowScreen,
+  mainCamera,
 }: WrittenScene = {}) {
   const spatial = transpileSpatial(source);
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
@@ -57,6 +61,8 @@ function written({
     directionalShadowAtlas,
     ...(shadowCast && { shadowCast, drawsColour: false }),
     ...(shadowViewport && { shadowViewport }),
+    ...(shadowScreen && { shadowScreen }),
+    ...(mainCamera && { mainCamera }),
   });
   specialiseSpatial(spatial, {
     fog,
@@ -556,6 +562,21 @@ describe('the scene of a shadow draw', () => {
     const { value } = written({ shadowCast: SUN, shadowViewport: new THREE.Vector2(32, 16) });
     expect((value('viewport_size') as THREE.Vector2).toArray()).toEqual([32, 16]);
     expect((value('screen_pixel_size') as THREE.Vector2).toArray()).toEqual([1 / 128, 1 / 64]);
+  });
+
+  it("sizes the screen to the shadow draw's framebuffer where the scene names one", () => {
+    const { value } = written({ shadowCast: SUN, shadowScreen: new THREE.Vector2(4096, 2048) });
+    expect((value('screen_pixel_size') as THREE.Vector2).toArray()).toEqual([1 / 4096, 1 / 2048]);
+  });
+
+  it("keeps the main camera's transform in a shadow draw, as a billboard caster reads it", () => {
+    const mainCamera = new THREE.PerspectiveCamera();
+    mainCamera.position.set(4, 5, 6);
+    mainCamera.updateMatrixWorld();
+    const { value } = written({ shadowCast: SUN, mainCamera });
+    expect((value('main_cam_inv_view_matrix') as THREE.Matrix4).toArray()).toEqual(
+      mainCamera.matrixWorld.toArray()
+    );
   });
 
   it('writes the paraboloid side, 0 outside a paraboloid', () => {

@@ -74,6 +74,7 @@ import { GODOT_SCENE_SHADING, type SceneShading } from '../../godot/rendering/sc
 import { BACK_BUFFER_HINTS } from '../language/shaderTree.js';
 import type { TranspiledUniform } from '../uniforms/transpiledUniform.js';
 import type { GlobalParameters } from '../uniforms/globalParameters.js';
+import { storedDepthReadFor } from '../shadows/directional/pageStoredDepthRead.js';
 
 /** The scene template of each renderer. Mobile draws with Forward+'s. */
 const TEMPLATES: Readonly<Record<Renderer, SpatialTemplate>> = {
@@ -153,8 +154,9 @@ function storedSamplersOf(
   return samplers;
 }
 
-/** The material of `source`, a shader of `shader_type spatial`, preprocessed with `options`. */
-export function transpileSpatial(source: string, options: SpatialOptions = {}): TranspiledSpatial {
+/** The material of `source`, a shader of `shader_type spatial`, preprocessed with `requested`. */
+export function transpileSpatial(source: string, requested: SpatialOptions = {}): TranspiledSpatial {
+  const options = { ...requested, storedDepthRead: storedDepthReadFor(requested.storedDepthRead) };
   const renderer = rendererOf(options.renderingMethod ?? 'forward_plus');
   const template = TEMPLATES[renderer];
   const parsed = parsedShader(source, options);
@@ -298,7 +300,7 @@ function codeKeyOf(
 ): CodeKey {
   return {
     // No `file`: it names a fault's position only, so two files of one text share a program.
-    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead ?? 'fetched', sceneShading]))}`,
+    source: `colour|${textHash(JSON.stringify([code, renderingMethod, glVaryings, sampling, storedDepthRead, sceneShading]))}`,
     textures: function* () {
       yield* templateTextures.values();
       for (const parameter of parameters.values())

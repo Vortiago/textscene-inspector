@@ -14,7 +14,7 @@ Godot draws every shadow caster with its own material's shadow pipeline. A spati
 - `declareSunShadow` and `declarePositionalShadow` declare a light's shadow on the light.
 - `castGodotShadows(object)` makes each translated surface of `object` cast with its template's depth variant. A surface that casts nothing in Godot is left out of the pass. Every other caster shares one depth material, as in Godot (`render_forward_clustered.cpp:4109-4119`).
 - `fitGodotShadows(scene, camera, atlas, tickMsec)` fits the sun's splits and the positional slots before each render. `installGodotShading(renderer)` wraps three's shadow pass once.
-- `setShadowPassHooks`, which the package does not export, lets the previewer time the pass, count its draws, write what its classic lit programs read and give its classic depth materials. A plain app keeps the default hooks: no timing, and three's own depth for a mesh that is no Godot material.
+- `setShadowPassHooks`, which the package does not export, lets the previewer time the pass, count its draws, write what its classic lit programs read and give its classic depth materials. A plain app keeps the default hooks: no timing, and no shadow from a caster without a depth variant.
 - GLSL text stays in `r3f/` (ADR-0076): the classic lookups, the hand-written classic depth materials and the stored-depth probe.
 
 ## Consequences
@@ -22,4 +22,4 @@ Godot draws every shadow caster with its own material's shadow pipeline. A spati
 - The plain three page draws sun, omni, spot and Dual Paraboloid shadows with all four caster kinds, and its end-to-end test compares each with Godot.
 - `shaders/` imports `@textscene/utils` for its logger and `truncate` (ADR-0072).
 - A light that leaves its scene lets go of its shadow and its hold on the atlas.
-- A caster that is no Godot material, in a plain app, draws three's depth. Godot never draws such a mesh, so no comparison covers it.
+- In a plain app, a caster without a depth variant casts no shadow into the atlases. Godot never draws a mesh that is no Godot material, and three's depth would write an inverted atlas depth.

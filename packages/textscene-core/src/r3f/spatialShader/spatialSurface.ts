@@ -225,7 +225,7 @@ function hasProjector(lights: readonly PositionalLight[]): boolean {
  */
 function sceneOf(
   { gl, roughnessLimiter, projectorFilter }: SurfaceDrawState,
-  { camera, scene, renderId, material }: SpatialDraw,
+  { camera, mainCamera, scene, renderId, material }: SpatialDraw,
   drawsColour: boolean
 ): SpatialScene {
   const { x: width, y: height } = renderTargetSize(gl, targetSize);
@@ -238,6 +238,7 @@ function sceneOf(
   const positionalLights = scenePositionalLights(scene);
   const drawn: Writable<SpatialScene> = {
     camera: camera as SpatialScene['camera'],
+    mainCamera,
     width,
     height,
     time: canvasShaderTime(gl).time,

@@ -65,6 +65,7 @@ export {
   SCENE_BINDINGS,
   sceneOfDraw,
   setInstanceUniforms,
+  setStoredDepthRead,
   ShaderClock,
   ShadingLanguageError,
   SKY_BINDINGS,
