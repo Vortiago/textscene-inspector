@@ -314,9 +314,7 @@ function ControlItemGroup({
     return threeMatrixFromTransform2D(controlInternalTransform(parts));
   }, [rotation, scaleX, scaleY, pivotX, pivotY]);
 
-  // Godot snaps the canvas item, leaving `get_rect()` at full precision. The inner
-  // pivot groups add their own translation, so this is the outer half of one
-  // snapped origin.
+  // Godot snaps the canvas item, not `get_rect()`, and the internal matrix adds the pivot.
   const origin = snappedControlOrigin(rect, transform, snapToPixels);
 
   const Painter = controlComponentRegistry.get(solveNode.node.type) ?? ControlFallback;
@@ -405,8 +403,9 @@ function ControlItemGroup({
       </LitCanvasItemPixels>
     </ClipChildrenScope>
   );
-  // A culled Control keeps its child Controls, so a light below one still lights.
-  const content = state.isCulled ? (
+  // A CanvasLayer is no CanvasItem, so no modulate cull skips it.
+  const isCulled = state.isCulled && !isCanvasLayerType(solveNode.node.type);
+  const content = isCulled ? (
     childElements
   ) : (
     <>

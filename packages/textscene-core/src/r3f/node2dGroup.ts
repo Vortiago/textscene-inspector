@@ -10,8 +10,14 @@ class Node2DGroupObject extends THREE.Group {
   /** Written only by `updateMatrix`, so its trigonometry runs only when a part changes. */
   private readonly composed = { rotation: NaN, skew: NaN, sx: NaN, sy: NaN, x: NaN, y: NaN, z: NaN };
 
+  override copy(source: this, recursive?: boolean): this {
+    super.copy(source, recursive);
+    this.skew = source.skew;
+    return this;
+  }
+
   override updateMatrix(): void {
-    // three's own sets the flag on every call, and the patched `updateWorldMatrix` reads it.
+    // three's own sets the flag on every call, and `updateWorldMatrix` reads it.
     this.matrixWorldNeedsUpdate = true;
     if (this.isComposed()) return;
     const { rotation, position, scale, skew } = this;

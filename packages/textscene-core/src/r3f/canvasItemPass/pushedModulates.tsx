@@ -2,7 +2,12 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { animatedValueKey, rgbaOf, useAnimatedValueRegistry } from '../contexts/AnimatedValueContext';
 import type { Rgba } from '../../godot/math/math';
 import { multiplyModulate } from '../canvasItemModulate';
-import { CHAIN_START, type CanvasItemPassResult, type InheritedCanvasItemState } from './canvasItemPass';
+import {
+  CHAIN_START,
+  isCanvasItemCulled,
+  type CanvasItemPassResult,
+  type InheritedCanvasItemState,
+} from './canvasItemPass';
 
 /** The modulates an AnimationPlayer pushes on the items above a subtree, by live path. */
 export type PushedModulates = ReadonlyMap<string, Rgba>;
@@ -59,7 +64,7 @@ function withPushed(before: PushedModulates, path: string, modulate: Rgba | null
   return after.size === 0 ? NO_PUSHED_MODULATES : after;
 }
 
-/** What `giver` hands down with its chain's pushed modulates folded in (renderer_canvas_cull.cpp:326). */
+/** What `giver` hands down with its pushed modulates and cull folded in (renderer_canvas_cull.cpp:326). */
 export function withPushedModulates(
   results: ReadonlyMap<string, CanvasItemPassResult>,
   giver: string | null,
@@ -77,9 +82,12 @@ export function withPushedModulates(
     at = item.parent;
   }
   if (!paths.some((at) => pushed.has(at))) return inherited;
-  const modulate = chain.reduceRight(
-    (above, item, index) => multiplyModulate(above, pushed.get(paths[index]!) ?? item.fields.modulate),
-    CHAIN_START.modulate
+  const { modulate, isCulled } = chain.reduceRight<Pick<InheritedCanvasItemState, 'modulate' | 'isCulled'>>(
+    (above, item, index) => {
+      const own = pushed.get(paths[index]!) ?? item.fields.modulate;
+      return { modulate: multiplyModulate(above.modulate, own), isCulled: isCanvasItemCulled(above, own) };
+    },
+    CHAIN_START
   );
-  return { ...inherited, modulate };
+  return { ...inherited, modulate, isCulled };
 }

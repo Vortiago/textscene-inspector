@@ -40,6 +40,14 @@ describe('Node2DGroup', () => {
     expect(group.matrix.elements).toEqual(threeMatrixFromTransform2D(godot, 0.5).elements);
   });
 
+  it('keeps its skew through a clone', async () => {
+    const local = { position: { x: 0, y: 0 }, rotation: 0, scale: { x: 1, y: 1 }, skew: 0.4 };
+    const group = await mounted(node2dGroupProps(local));
+    const copy = group.clone();
+    copy.updateMatrix();
+    expect(copy.matrix.elements).toEqual(group.matrix.elements);
+  });
+
   it('moves a child world matrix when only the parent part changes', async () => {
     const parent = await mounted(turned(0));
     const child = await mounted(turned(0));

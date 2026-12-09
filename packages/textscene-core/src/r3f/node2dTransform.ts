@@ -163,6 +163,8 @@ export function transform2DWithin(
 
 /** Written by {@link node2dPartsMatrixInto}, and read back before it returns. */
 const scratchTransform = mutableTransform2D();
+/** Written by {@link node2dPartsMatrixInto}, and read back before it returns. */
+const scratchGodotOrigin = { x: 0, y: 0 };
 
 /**
  * The matrix of a Node2D's F-conjugated parts: Godot's float `Transform2D` (`transform_2d.h:249`).
@@ -175,10 +177,9 @@ export function node2dPartsMatrixInto(
   scale: THREE.Vector2Like,
   skew: number
 ): THREE.Matrix4 {
-  const godot = transform2DFromPartsInto(scratchTransform, 0 - rotationZ, scale, skew, {
-    x: position.x,
-    y: 0 - position.y,
-  });
+  scratchGodotOrigin.x = position.x;
+  scratchGodotOrigin.y = 0 - position.y;
+  const godot = transform2DFromPartsInto(scratchTransform, 0 - rotationZ, scale, skew, scratchGodotOrigin);
   return threeMatrixFromTransform2DInto(out, godot, position.z);
 }
 

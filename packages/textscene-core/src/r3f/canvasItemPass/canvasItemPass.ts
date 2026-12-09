@@ -169,7 +169,10 @@ export function handedDownState(
 }
 
 /** Whether the cull skips an item with `modulate` below `above` (`renderer_canvas_cull.cpp:326-330`). */
-export function isCanvasItemCulled(above: InheritedCanvasItemState, modulate: Rgba): boolean {
+export function isCanvasItemCulled(
+  above: Pick<InheritedCanvasItemState, 'modulate' | 'isCulled'>,
+  modulate: Rgba
+): boolean {
   return above.isCulled || above.modulate.a * modulate.a < CANVAS_ITEM_CULL_ALPHA;
 }
 
