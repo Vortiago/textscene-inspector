@@ -37,7 +37,11 @@ import { isCanvasLayerType } from '../../canvasItemClass';
 import { CanvasItemGroup, CanvasItemProvider } from '../../components/CanvasItemGroup';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { ControlClipProvider, useInheritedControlClip } from './controlClipping';
-import { snapControlsToPixelsEnabled, snappedControlOrigin } from './controlPixelSnap';
+import {
+  controlInternalTransform,
+  snapControlsToPixelsEnabled,
+  snappedControlOrigin,
+} from './controlPixelSnap';
 import { backPieceId, backPiecesOf, controlTransformsOf, solvedDrawTransformOf } from './solvedSortInputs';
 import { controlEditRectsOf } from '../../editRect/controlEditRects.js';
 import { usePublishEditRects } from '../../editRect/editRects.js';
@@ -303,6 +307,12 @@ function ControlItemGroup({
   const transform = solvedDrawTransformOf(solveNode, solvedEntry ?? { rect });
   const { rotation, scale, pivot } = transform;
   const hasOwnTransform = rotation !== 0 || scale.x !== 1 || scale.y !== 1;
+  const { x: scaleX, y: scaleY } = scale;
+  const { x: pivotX, y: pivotY } = pivot;
+  const internalMatrix = useMemo(() => {
+    const parts = { rotation, scale: { x: scaleX, y: scaleY }, pivot: { x: pivotX, y: pivotY } };
+    return threeMatrixFromTransform2D(controlInternalTransform(parts));
+  }, [rotation, scaleX, scaleY, pivotX, pivotY]);
 
   // Godot snaps the canvas item, leaving `get_rect()` at full precision. The inner
   // pivot groups add their own translation, so this is the outer half of one
@@ -395,10 +405,12 @@ function ControlItemGroup({
       </LitCanvasItemPixels>
     </ClipChildrenScope>
   );
-  // A culled Control keeps its children, so a light below it still lights.
-  const content = (
+  // A culled Control keeps its child Controls, so a light below one still lights.
+  const content = state.isCulled ? (
+    childElements
+  ) : (
     <>
-      {state.isCulled ? children.inPainter : litPainter}
+      {litPainter}
       {children.afterPainter}
     </>
   );
@@ -418,12 +430,8 @@ function ControlItemGroup({
         <CanvasParentProvider value={handedDown}>
           <OwnCanvasModulateProvider value={state.tint.canvasModulate}>
             {hasOwnTransform ? (
-              <CanvasItemGroup
-                position={[pivot.x, -pivot.y, 0]}
-                rotation={[0, 0, 0 - rotation]}
-                scale={[scale.x, scale.y, 1]}
-              >
-                <CanvasItemGroup position={[-pivot.x, pivot.y, 0]}>{content}</CanvasItemGroup>
+              <CanvasItemGroup matrix={internalMatrix} matrixAutoUpdate={false}>
+                {content}
               </CanvasItemGroup>
             ) : (
               content

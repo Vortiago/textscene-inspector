@@ -143,7 +143,8 @@ export function CanvasItem2D({
   // A pushed `visible` takes the place of the authored one, as for a Node3D.
   const animatedVisible = useAnimatedValue('visible', (value) => value[0] !== 0);
 
-  const ownDraw = (
+  const items = isCulled ? null : ownItems?.(state);
+  const ownDraw = isCulled ? null : (
     <CanvasItemInstanceValues values={props.instanceShaderParameters}>
       <ClipChildrenScope
         mode={props.clip_children}
@@ -210,12 +211,12 @@ export function CanvasItem2D({
       <CanvasItemProvider value={key}>
         <OwnCanvasModulateProvider value={tint.canvasModulate}>
           {/* A culled item keeps its group, so a light below it still lights. */}
-          {!isCulled && ownDraw}
+          {ownDraw}
           {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
-          {((ownItems && !isCulled) || light) && (
+          {(items || light) && (
             <group renderOrder={key} userData={childItemsTag}>
               <NoCanvasInstanceValues>
-                {!isCulled && ownItems?.(state)}
+                {items}
                 {light}
               </NoCanvasInstanceValues>
             </group>

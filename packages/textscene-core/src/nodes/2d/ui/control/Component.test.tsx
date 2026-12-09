@@ -5,6 +5,13 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
+import type * as THREE from 'three';
+import {
+  transform2DGetRotation,
+  transform2DXform,
+  type Transform2DColumns,
+} from '../../../../godot/math/transform2d';
+import { transform2DFromThreeMatrix } from '../../../../r3f/node2dTransform';
 import type { TscnNode } from '../../../../parser/types';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import type { SolveNode } from '../../../../r3f/controls/native/solveTree';
@@ -39,6 +46,15 @@ interface WrapperInstance {
   position: { x: number; y: number; z: number };
   rotation: { x: number; y: number; z: number };
   scale: { x: number; y: number; z: number };
+  matrix: THREE.Matrix4;
+  matrixAutoUpdate: boolean;
+}
+
+/** The Godot transform of the one group that holds a Control's own rotation, scale and pivot. */
+function ownTransformOf(groups: WrapperInstance[]): Transform2DColumns {
+  const baked = groups.filter((g) => !g.matrixAutoUpdate);
+  expect(baked).toHaveLength(1);
+  return transform2DFromThreeMatrix(baked[0]!.matrix);
 }
 
 function allGroups(scene: {
@@ -125,11 +141,12 @@ describe('<Control> registered through <ControlCanvasWalker> (end-to-end walker 
     );
 
     // pivot = pivotOffset + pivotOffsetRatio * size = (10, 5) + (0,0) * (80,40) = (10, 5).
-    const groups = allGroups(renderer.scene);
-    const pivotGroup = groups.find((g) => Math.abs(g.rotation.z - -(Math.PI / 2)) < 1e-9);
-    expect(pivotGroup).toBeDefined();
-    expect(pivotGroup!.position.x).toBeCloseTo(10);
-    expect(pivotGroup!.position.y).toBeCloseTo(-5);
+    const own = ownTransformOf(allGroups(renderer.scene));
+    expect(transform2DGetRotation(own)).toBeCloseTo(Math.PI / 2, 5);
+    // The pivot is the fixed point of `T(pivot) * R * S * T(-pivot)`.
+    const fixed = transform2DXform(own, { x: 10, y: 5 });
+    expect(fixed.x).toBeCloseTo(10, 4);
+    expect(fixed.y).toBeCloseTo(5, 4);
   });
 
   it('applies the free-Control rotation/scale about pivot_offset_ratio alone (no offset)', async () => {
@@ -152,11 +169,12 @@ describe('<Control> registered through <ControlCanvasWalker> (end-to-end walker 
     );
 
     // pivot = (0,0) + (0.5, 0.25) * (80, 40) = (40, 10).
-    const groups = allGroups(renderer.scene);
-    const pivotGroup = groups.find((g) => Math.abs(g.rotation.z - -(Math.PI / 4)) < 1e-9);
-    expect(pivotGroup).toBeDefined();
-    expect(pivotGroup!.position.x).toBeCloseTo(40);
-    expect(pivotGroup!.position.y).toBeCloseTo(-10);
+    const own = ownTransformOf(allGroups(renderer.scene));
+    expect(transform2DGetRotation(own)).toBeCloseTo(Math.PI / 4, 5);
+    // The pivot is the fixed point of `T(pivot) * R * S * T(-pivot)`.
+    const fixed = transform2DXform(own, { x: 40, y: 10 });
+    expect(fixed.x).toBeCloseTo(40, 4);
+    expect(fixed.y).toBeCloseTo(10, 4);
   });
 
   it('combines pivot_offset and pivot_offset_ratio into one effective pivot', async () => {
@@ -180,11 +198,13 @@ describe('<Control> registered through <ControlCanvasWalker> (end-to-end walker 
     );
 
     // pivot = (10, 5) + (0.25, 0.5) * (80, 40) = (30, 25).
-    const groups = allGroups(renderer.scene);
-    const pivotGroup = groups.find((g) => Math.abs(g.rotation.z - -Math.PI) < 1e-9);
-    expect(pivotGroup).toBeDefined();
-    expect(pivotGroup!.position.x).toBeCloseTo(30);
-    expect(pivotGroup!.position.y).toBeCloseTo(-25);
+    const own = ownTransformOf(allGroups(renderer.scene));
+    // `get_rotation` reads a half turn as -π, its float atan2 below π.
+    expect(Math.abs(transform2DGetRotation(own))).toBeCloseTo(Math.PI, 5);
+    // The pivot is the fixed point of `T(pivot) * R * S * T(-pivot)`.
+    const fixed = transform2DXform(own, { x: 30, y: 25 });
+    expect(fixed.x).toBeCloseTo(30, 4);
+    expect(fixed.y).toBeCloseTo(25, 4);
   });
 
   it("does NOT apply a Control's own rotation/scale when its parent imposes a container layout", async () => {
