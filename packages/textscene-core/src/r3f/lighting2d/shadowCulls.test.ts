@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { DirectionalLightTerm, LightShadowTerm, PointLightTerm } from './CanvasLight2D';
 import type { ShadowedLight } from './lightRows';
 import type { Quad2 } from './shadowCasterEdges';
-import { directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls';
+import type { ShadowOccluder } from '../../shaders/canvas/canvasShadowAtlas';
+import { directionalOccludersInto, pointOccluders, type FrameOccluder } from './shadowCulls';
 
 const SHADOW: LightShadowTerm = {
   enabled: true,
@@ -59,7 +60,13 @@ describe('pointOccluders', () => {
   });
 });
 
-describe('directionalOccluders', () => {
+function directionalOccluders(
+  ...args: [Parameters<typeof directionalOccludersInto>[1], typeof CLIP, FrameOccluder[]]
+) {
+  return [...directionalOccludersInto([], ...args)];
+}
+
+describe('directionalOccludersInto', () => {
   // A light down +y: the view swept back toward the light reaches above it, not below.
   const above = occluder(box(40, -60, 60, -40));
   const below = occluder(box(40, 140, 60, 160));
@@ -85,5 +92,11 @@ describe('directionalOccluders', () => {
     const left = occluder(box(-160, 40, -140, 60));
     const offset = { ...CLIP, x: -200 };
     expect(directionalOccluders(directional(0, 0, 100), offset, [left])).toEqual([left]);
+  });
+
+  it('writes into the array it is given, dropping what an earlier cull left there (edge case)', () => {
+    const out: ShadowOccluder[] = [below, below, below];
+    expect(directionalOccludersInto(out, directional(0, 2, 100), CLIP, [above, below])).toBe(out);
+    expect(out).toEqual([above]);
   });
 });

@@ -13,7 +13,11 @@ import {
   type ShadowAtlasRead,
 } from '../../shaders/canvas/canvasLights.js';
 import { canvasShadowAtlasSize } from '../../godot/rendering/canvasShadowAtlas.js';
-import type { CanvasShadowAtlas, LightShadow } from '../../shaders/canvas/canvasShadowAtlas.js';
+import type {
+  CanvasShadowAtlas,
+  LightShadow,
+  ShadowOccluder,
+} from '../../shaders/canvas/canvasShadowAtlas.js';
 import type { ShadowAtlasKit } from '../../shaders/canvas/shadowAtlasKit.js';
 import { pointBounds } from '../editRect/pointBounds.js';
 import { clipRectInto, onScreenInto, type TargetView } from '../canvasShader/targetView.js';
@@ -21,7 +25,7 @@ import { visibleInTree } from '../visibleInTree.js';
 import type { CanvasLightDeclaration } from './itemLightList.js';
 import type { ShadowedLight } from './lightRows.js';
 import type { ShadowCaster } from './shadowCasterRegistry.js';
-import { directionalOccluders, pointOccluders, type FrameOccluder } from './shadowCulls.js';
+import { directionalOccludersInto, pointOccluders, type FrameOccluder } from './shadowCulls.js';
 import { drawsWithout, withFrameStep } from '../frameProfile/frameProfile.js';
 import { warnWithoutFloatColour } from './floatColourWarning.js';
 import { sameElements } from '../../utils/sameElements.js';
@@ -248,6 +252,9 @@ interface AtlasKey {
   readonly geometries: THREE.BufferGeometry[];
 }
 
+/** Rewritten for each directional light, which the atlas draws before the next one. */
+const directionalScratch: ShadowOccluder[] = [];
+
 /** Each shadowed light's place in `atlas`, drawn from `inputs`. */
 function drawAtlas(gl: THREE.WebGLRenderer, atlas: CanvasShadowAtlas, inputs: AtlasInputs): LightShadow[] {
   const { clip, shadowed, occluders } = inputs;
@@ -262,7 +269,7 @@ function drawAtlas(gl: THREE.WebGLRenderer, atlas: CanvasShadowAtlas, inputs: At
               gl,
               index,
               { onScreen: light.onScreen, cullDistance: light.term.maxDistance, clip },
-              directionalOccluders(light, clip, occluders)
+              directionalOccludersInto(directionalScratch, light, clip, occluders)
             )
       );
     });
