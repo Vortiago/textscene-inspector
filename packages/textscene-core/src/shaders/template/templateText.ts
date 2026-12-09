@@ -61,18 +61,21 @@ const projectorTexture = (binding: number): TemplateEdit => ({
   edited: `layout(set = 1, binding = ${binding}) uniform sampler light_projector_sampler; uniform texture2D light_projector_atlas;\n`,
 });
 
-/** Every variant's Params holds the draw's light list, as the attributes variant's does (ADR-0111). */
+/** Every variant's Params holds the light list (ADR-0111). `} params;` keeps the file's line count. */
 const DRAW_LIGHTS_IN_PARAMS: TemplateEdit = {
   godot: `	vec4 modulation;
 	uvec4 lights;
 #endif
+}
+params;
+
 `,
   edited: `	vec4 modulation;
 	uvec4 lights;
 #else
-	uint flags;
-	uvec4 lights;
+	uint flags; uvec4 lights;
 #endif
+} params;
 `,
 };
 
