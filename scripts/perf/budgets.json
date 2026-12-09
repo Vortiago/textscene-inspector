@@ -283,6 +283,36 @@
       }
     }
   },
+  "ssao-ultra": {
+    "drawCalls": 55,
+    "sceneRenders": 0,
+    "steps": {
+      "Scene draw": {
+        "drawCalls": 5,
+        "runs": 1
+      },
+      "Depth prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Normal-roughness prepass": {
+        "drawCalls": 4,
+        "runs": 1
+      },
+      "Screen-space ambient occlusion": {
+        "drawCalls": 41,
+        "runs": 1
+      },
+      "Compositor": {
+        "drawCalls": 1,
+        "runs": 1
+      },
+      "Other": {
+        "drawCalls": 0,
+        "runs": 1
+      }
+    }
+  },
   "ssr": {
     "drawCalls": 54,
     "sceneRenders": 0,

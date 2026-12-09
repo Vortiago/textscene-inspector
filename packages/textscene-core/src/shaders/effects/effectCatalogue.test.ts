@@ -69,7 +69,14 @@ const CATALOGUE: readonly Variant[] = [
   { path: 'effects/copy.glsl', defines: '\n#define MODE_MIPMAP\n' },
   // `FLAG_FLIP_Y` moves the store to the mirrored row, which a uniform decides (copy.glsl:220-222).
   { path: 'effects/copy.glsl', defines: '\n#define MODE_SIMPLE_COPY\n', scattered: ['dest_buffer'] },
-  { path: 'effects/ssao.glsl', defines: '\n' },
+  ...['', '#define SSAO_BASE\n', '#define ADAPTIVE\n'].map((mode) => ({
+    path: 'effects/ssao.glsl',
+    defines: `\n${mode}`,
+  })),
+  ...['GENERATE_MAP', 'PROCESS_MAPA', 'PROCESS_MAPB'].map((mode) => ({
+    path: 'effects/ssao_importance_map.glsl',
+    defines: `\n#define ${mode}\n`,
+  })),
   ...['MODE_NON_SMART', 'MODE_SMART', 'MODE_WIDE'].map((mode) => ({
     path: 'effects/ssao_blur.glsl',
     defines: `\n#define ${mode}\n`,

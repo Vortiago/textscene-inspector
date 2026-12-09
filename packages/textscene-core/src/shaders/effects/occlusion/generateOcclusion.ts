@@ -19,9 +19,10 @@ import {
   type SsaoInterleaveMode,
   type SsaoProjectSettings,
 } from '../../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
-import type { StoredImage } from '../../template/compute/tiledDispatch.js';
+import { sumImageName } from '../../template/compute/sumPasses.js';
+import type { StoredImage, TiledDispatch } from '../../template/compute/tiledDispatch.js';
 import { effectDispatch } from '../effectDispatch.js';
-import type { OcclusionBuffers } from './occlusionBuffers.js';
+import type { AdaptiveBuffers, OcclusionBuffers } from './occlusionBuffers.js';
 
 /** The frame one occlusion reads, as WebGL drew it, and the camera and settings it reads it with. */
 export interface OcclusionInputs {
@@ -55,8 +56,23 @@ const DOWNSAMPLES = Object.fromEntries(
   { fullSize: ReturnType<typeof downsampleFor>; halfSize: ReturnType<typeof downsampleFor> }
 >;
 
-const gatherFor = (defines: string) => effectDispatch('effects/ssao.glsl', defines, ['source_normal']);
-const GATHER = gatherFor('\n');
+const GATHER = effectDispatch('effects/ssao.glsl', '\n', ['source_normal']);
+const GATHER_BASE = effectDispatch('effects/ssao.glsl', '\n#define SSAO_BASE\n', ['source_normal']);
+/** The adaptive gather reads `counter.sum` from the total of the importance's adds. */
+const GATHER_ADAPTIVE = effectDispatch(
+  'effects/ssao.glsl',
+  '\n#define ADAPTIVE\n',
+  ['source_normal'],
+  new Set(['counter'])
+);
+
+const COUNTER_SUM = sumImageName({ buffer: 'counter', member: 'sum' });
+
+const importanceFor = (mode: string) =>
+  effectDispatch('effects/ssao_importance_map.glsl', `\n#define ${mode}\n`);
+const GENERATE_IMPORTANCE = importanceFor('GENERATE_MAP');
+const PROCESS_IMPORTANCE_A = importanceFor('PROCESS_MAPA');
+const PROCESS_IMPORTANCE_B = importanceFor('PROCESS_MAPB');
 
 const BLURS: Record<SsaoBlurMode, ReturnType<typeof effectDispatch>> = {
   nonSmart: effectDispatch('effects/ssao_blur.glsl', '\n#define MODE_NON_SMART\n'),
@@ -134,9 +150,27 @@ function depthLevels({ linearDepth, downsample }: OcclusionBuffers): Map<string,
   return new Map(levels);
 }
 
-/** `gather_ssao` for each slice the quality gathers (`ss_effects.cpp:1056-1094`). */
+/** The gather of each slice, adaptive at Ultra after a base gather and its importance (`ss_effects.cpp:1150-1314`). */
 function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inputs: OcclusionInputs): void {
-  if (buffers.importance) throw new Error('expected a quality below Ultra, whose gather is not adaptive');
+  const shared = gatherValues(buffers, inputs);
+  const isUnblurred = ssaoBlurModes(inputs.project.quality, inputs.project.blurPasses).length === 0;
+  const storedOf = (slice: number) =>
+    isUnblurred ? arrayLayer(buffers.sliceArray, buffers, slice) : imageOf(buffers.deinterleaved[slice]!);
+  const { adaptive } = buffers;
+  if (!adaptive) return gatherSlices(gl, GATHER(gl), buffers, shared, storedOf);
+  gatherSlices(gl, GATHER_BASE(gl), buffers, shared, (slice) => arrayLayer(adaptive.base, buffers, slice));
+  const counterTotal = buildImportance(gl, buffers, adaptive, inputs);
+  const adaptiveValues = {
+    ...shared,
+    source_ssao: adaptive.base.texture,
+    source_importance: adaptive.importance.texture,
+    [COUNTER_SUM]: counterTotal,
+  };
+  gatherSlices(gl, GATHER_ADAPTIVE(gl), buffers, adaptiveValues, storedOf);
+}
+
+/** `SSAOGatherPushConstant` and the inputs every slice's gather reads (`ss_effects.cpp:1160-1208`). */
+function gatherValues(buffers: OcclusionBuffers, inputs: OcclusionInputs): Record<string, unknown> {
   const { width, height } = buffers.shape;
   const parameters = ssaoGatherParameters(
     inputs.ssao,
@@ -144,7 +178,7 @@ function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, input
     { width, height },
     inputs.projection.elements
   );
-  const shared: Record<string, unknown> = {
+  return {
     source_depth_mipmaps: buffers.linearDepth.texture,
     source_normal: inputs.normalRoughness,
     'constants.rotation_matrices': ROTATION_MATRICES,
@@ -152,8 +186,17 @@ function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, input
       Object.entries(parameters).map(([name, value]) => [`params.${name}`, uniformOf(value)])
     ),
   };
-  const dispatch = GATHER(gl);
-  const isUnblurred = ssaoBlurModes(inputs.project.quality, inputs.project.blurPasses).length === 0;
+}
+
+/** `gather_ssao`, each slice the quality gathers into `storedOf(slice)` (`ss_effects.cpp:1056-1094`). */
+function gatherSlices(
+  gl: THREE.WebGLRenderer,
+  dispatch: TiledDispatch,
+  buffers: OcclusionBuffers,
+  shared: Record<string, unknown>,
+  storedOf: (slice: number) => StoredImage
+): void {
+  const { width, height } = buffers.shape;
   for (const slice of buffers.slices) {
     const offset = [slice % 2, Math.trunc(slice / 2)] as const;
     const values = {
@@ -162,9 +205,46 @@ function gatherSamples(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, input
       'params.pass_coord_offset': new THREE.Vector2(...offset),
       'params.pass_uv_offset': new THREE.Vector2(offset[0] / width, offset[1] / height),
     };
-    const stored = isUnblurred ? arrayLayer(buffers, slice) : imageOf(buffers.deinterleaved[slice]!);
-    dispatch.run(gl, groupsOf(buffers.sliceSize), values, stored);
+    dispatch.run(gl, groupsOf(buffers.sliceSize), values, storedOf(slice));
   }
+}
+
+/**
+ * Ultra's importance map from the base gather, and the texture whose texel (0, 0) totals its adds into
+ * `counter.sum`, which Godot resets after each frame (`ss_effects.cpp:1255-1311`, `:1423`).
+ */
+function buildImportance(
+  gl: THREE.WebGLRenderer,
+  buffers: OcclusionBuffers,
+  adaptive: AdaptiveBuffers,
+  { ssao }: OcclusionInputs
+): THREE.Texture {
+  const { width, height } = buffers.sliceSize;
+  const shared = {
+    'params.half_screen_pixel_size': new THREE.Vector2(1 / width, 1 / height),
+    'params.intensity': ssao.intensity,
+    'params.power': ssao.power,
+  };
+  const { importance, importancePong, counterAdds, counterTotal } = adaptive;
+  const groups = groupsOf({ width: importance.width, height: importance.height });
+  GENERATE_IMPORTANCE(gl).run(
+    gl,
+    groups,
+    { ...shared, source_texture: adaptive.base.texture },
+    imageOf(importance)
+  );
+  PROCESS_IMPORTANCE_A(gl).run(
+    gl,
+    groups,
+    { ...shared, source_importance: importance.texture },
+    imageOf(importancePong)
+  );
+  const stored = new Map([
+    ['dest_image', imageOf(importance)],
+    [COUNTER_SUM, imageOf(counterAdds)],
+  ]);
+  PROCESS_IMPORTANCE_B(gl).run(gl, groups, { ...shared, source_importance: importancePong.texture }, stored);
+  return counterTotal.sum(gl, counterAdds.texture);
 }
 
 /** The edge-aware blur, from the slices to the pong and back (`ss_effects.cpp:1316-1381`). */
@@ -181,7 +261,8 @@ function blur(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, { ssao, projec
     const dispatch = BLURS[mode](gl);
     for (const slice of buffers.slices) {
       const values = { ...shared, source_ssao: source[slice]!.texture };
-      const stored = pass === modes.length - 1 ? arrayLayer(buffers, slice) : imageOf(target[slice]!);
+      const stored =
+        pass === modes.length - 1 ? arrayLayer(buffers.sliceArray, buffers, slice) : imageOf(target[slice]!);
       dispatch.run(gl, groupsOf(buffers.sliceSize), values, stored);
     }
   });
@@ -208,7 +289,11 @@ function interleave(
   );
 }
 
-/** The slice array's layer `slice`, which the last pass to write a slice stores into for the interleave. */
-function arrayLayer({ sliceArray, sliceSize }: OcclusionBuffers, slice: number): StoredImage {
-  return { target: sliceArray, size: [sliceSize.width, sliceSize.height], layer: slice };
+/** Layer `slice` of an array of slices, as the last pass to write a slice stores it for the interleave. */
+function arrayLayer(
+  array: THREE.WebGLArrayRenderTarget,
+  { sliceSize }: OcclusionBuffers,
+  slice: number
+): StoredImage {
+  return { target: array, size: [sliceSize.width, sliceSize.height], layer: slice };
 }

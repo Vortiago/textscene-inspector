@@ -11,6 +11,7 @@ import {
   type SsaoDepthDownsample,
 } from '../../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import { withMipLevels } from '../../pipeline/mipLevels.js';
+import { TexelSum } from '../../template/compute/texelSum.js';
 
 /** Godot fills each buffer before a read, so none keeps a depth or builds its own mips. */
 const STORED = { depthBuffer: false, generateMipmaps: false } as const;
@@ -47,7 +48,6 @@ export class OcclusionBuffers {
   readonly shape: OcclusionShape;
   readonly downsample: SsaoDepthDownsample;
   readonly sliceSize: BufferSize;
-  readonly importanceSize: BufferSize;
   /** The slices the quality gathers, blurs and interleaves (`ss_effects.cpp:1069`). */
   readonly slices: readonly number[];
   /** `RB_LINEAR_DEPTH` from the level the downsample writes first: a half-size frame reads no level 0. */
@@ -57,8 +57,8 @@ export class OcclusionBuffers {
   readonly pong: readonly THREE.WebGLRenderTarget[];
   /** Each slice as its last pass writes it, for the interleave, which samples the slices as one array. */
   readonly sliceArray: THREE.WebGLArrayRenderTarget;
-  /** Ultra's `RB_IMPORTANCE_MAP` and `RB_IMPORTANCE_PONG`, null below Ultra. */
-  readonly importance: readonly [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] | null;
+  /** What Ultra's adaptive gather reads, null below Ultra. */
+  readonly adaptive: AdaptiveBuffers | null;
   /** `RB_FINAL`, the occlusion at the world buffer's size. */
   readonly occlusion: THREE.WebGLRenderTarget;
 
@@ -78,7 +78,6 @@ export class OcclusionBuffers {
     );
     const { buffer, half } = ssaoBufferSizes({ width, height }, project.isHalfSize);
     this.sliceSize = buffer;
-    this.importanceSize = half;
     this.slices = ssaoGatheredSlices(project.quality);
     // Very Low blurs through the default sampler, the rest through the mirror sampler (`:1347-1363`).
     const blurSampler =
@@ -92,9 +91,7 @@ export class OcclusionBuffers {
       ...DEFAULT_SAMPLER,
       ...R8G8_UNORM,
     });
-    const importance = () =>
-      new THREE.WebGLRenderTarget(half.width, half.height, { ...STORED, ...DEFAULT_SAMPLER, ...R8_UNORM });
-    this.importance = project.quality === SSAO_QUALITY.ULTRA ? [importance(), importance()] : null;
+    this.adaptive = project.quality === SSAO_QUALITY.ULTRA ? new AdaptiveBuffers(buffer, half) : null;
     this.occlusion = new THREE.WebGLRenderTarget(width, height, {
       ...STORED,
       ...DEFAULT_SAMPLER,
@@ -103,15 +100,49 @@ export class OcclusionBuffers {
   }
 
   dispose(): void {
-    const targets = [
-      this.linearDepth,
-      ...this.deinterleaved,
-      ...this.pong,
-      this.sliceArray,
-      ...(this.importance ?? []),
-      this.occlusion,
-    ];
+    const targets = [this.linearDepth, ...this.deinterleaved, ...this.pong, this.sliceArray, this.occlusion];
     for (const target of targets) target.dispose();
+    this.adaptive?.dispose();
+  }
+}
+
+/** Ultra's base gather, its importance map and the importance's total (`ss_effects.cpp:1255-1311`). */
+export class AdaptiveBuffers {
+  /** `RB_DEINTERLEAVED_PONG` as the base gather writes it: the importance map gathers its layers. */
+  readonly base: THREE.WebGLArrayRenderTarget;
+  /** `RB_IMPORTANCE_MAP` and `RB_IMPORTANCE_PONG`. */
+  readonly importance: THREE.WebGLRenderTarget;
+  readonly importancePong: THREE.WebGLRenderTarget;
+  /** Each invocation's adds into `counter.sum`, a texel each, and their total. */
+  readonly counterAdds: THREE.WebGLRenderTarget;
+  readonly counterTotal = new TexelSum();
+
+  constructor(slice: BufferSize, half: BufferSize) {
+    this.base = new THREE.WebGLArrayRenderTarget(slice.width, slice.height, SSAO_SLICE_COUNT, {
+      ...STORED,
+      ...DEFAULT_SAMPLER,
+      ...R8G8_UNORM,
+    });
+    const importance = () =>
+      new THREE.WebGLRenderTarget(half.width, half.height, { ...STORED, ...DEFAULT_SAMPLER, ...R8_UNORM });
+    this.importance = importance();
+    this.importancePong = importance();
+    // `compute_list_dispatch_threads` runs whole groups of 8, and each invocation adds, inside the map or not.
+    const [width, height] = [Math.ceil(half.width / 8) * 8, Math.ceil(half.height / 8) * 8];
+    this.counterAdds = new THREE.WebGLRenderTarget(width, height, {
+      ...STORED,
+      type: THREE.FloatType,
+      format: THREE.RedFormat,
+      minFilter: THREE.NearestFilter,
+      magFilter: THREE.NearestFilter,
+    });
+    this.counterTotal.fit(width, height);
+  }
+
+  dispose(): void {
+    for (const target of [this.base, this.importance, this.importancePong, this.counterAdds])
+      target.dispose();
+    this.counterTotal.dispose();
   }
 }
 
