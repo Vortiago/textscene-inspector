@@ -16,6 +16,7 @@ import {
 } from './itemLightList.js';
 import type { PassMesh } from './lightAccumulationPass.js';
 import {
+  rect2FromCornersInto,
   rect2Intersects,
   rect2MergeInto,
   rect2SetInto,
@@ -120,7 +121,7 @@ const isLightShown = (quad: THREE.Object3D) => quad.parent === null || visibleIn
  * @perFrame
  */
 function boxRectInto(rect: Rect2, { min, max }: THREE.Box3): Rect2 {
-  return rect2SetInto(rect, min.x, min.y, max.x - min.x, max.y - min.y);
+  return rect2FromCornersInto(rect, min.x, min.y, max.x, max.y);
 }
 
 /** `userData` on the object of a lit item, whose geometry the item above it does not count. */
