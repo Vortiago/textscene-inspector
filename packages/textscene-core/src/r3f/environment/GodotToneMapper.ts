@@ -78,9 +78,12 @@ function postProcessSettingsOf(
   };
 }
 
-/** A viewport's post process for one set of options. Written only by `render` and the glow map setters. */
+/** A view's post process, kept across option changes so its variants and luminance live with the view. */
 export class GodotToneMapper {
-  private settings: PostProcessSettings;
+  /** Null until the first `setOptions`: the tone mapper draws nothing before it. */
+  private options: ToneMapperOptions | null = null;
+  private glowMap: THREE.Texture | null = null;
+  private settings: PostProcessSettings | null = null;
   /** When the last frame drew, which paces the auto exposure. */
   private lastFrameAt: number | null = null;
   private wasViewWorking = false;
@@ -88,20 +91,25 @@ export class GodotToneMapper {
   /** Owns `chain`, which it disposes. `work` is the view's loads, null outside a view. */
   constructor(
     private readonly chain: PostProcess,
-    private readonly options: ToneMapperOptions,
     private readonly work: ViewWork | null
-  ) {
-    this.settings = postProcessSettingsOf(options, null);
+  ) {}
+
+  /** Draws the next frame with `options`. A uniform-only change compiles nothing. */
+  setOptions(options: ToneMapperOptions): void {
+    this.options = options;
+    this.settings = postProcessSettingsOf(options, this.glowMap);
   }
 
   /** Scales the glow by `map`. The caller owns `map`. */
   setGlowMap(map: THREE.Texture): void {
-    this.settings = postProcessSettingsOf(this.options, map);
+    this.glowMap = map;
+    if (this.options) this.settings = postProcessSettingsOf(this.options, map);
   }
 
   /** Leaves the glow unscaled: the state while the map loads. */
   clearGlowMap(): void {
-    this.settings = postProcessSettingsOf(this.options, null);
+    this.glowMap = null;
+    if (this.options) this.settings = postProcessSettingsOf(this.options, null);
   }
 
   /** Post-processes `frame` into `target`, the canvas for null. `camera` places the depth of field. */
@@ -111,6 +119,7 @@ export class GodotToneMapper {
     target: THREE.WebGLRenderTarget | null,
     camera: THREE.Camera | null
   ): void {
+    if (!this.options || !this.settings) return;
     const now = performance.now();
     const timeStep = this.lastFrameAt === null ? 0 : (now - this.lastFrameAt) / 1000;
     this.lastFrameAt = now;

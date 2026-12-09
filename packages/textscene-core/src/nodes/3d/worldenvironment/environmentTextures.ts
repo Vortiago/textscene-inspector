@@ -13,6 +13,12 @@ import type { ColorCorrectionLut } from '../../../r3f/environment/passToneMap';
 import { glowParamsFor, samplesGlowMap } from '../../../resources/environment/godotGlow';
 import type { EnvironmentSettings } from '../../../resources/environment/types';
 import type { ScopedReference } from '../../../resources/reading';
+import {
+  findExtResource,
+  findSubResource,
+  parseResourceReference,
+} from '../../../resources/SubResourceResolver';
+import { descendsFromClass } from '../../../godot/classdb/classBaseTypes';
 
 /**
  * The texture `glow_map` names, in its raw view (`renderer_scene_render_rd.cpp:707`). Null while it
@@ -35,10 +41,23 @@ export function useColorCorrection(
   reference: ScopedReference | null
 ): ColorCorrectionLut | null {
   const sampled = settings?.adjustments ? reference : null;
-  const volume = useTexture3DState(sampled);
-  const flat = useTexture2D(volume.isMissing ? sampled : null, 'plain').texture;
+  const declared = sampled && declaredClassOf(sampled);
+  const isFlat = declared !== null && descendsFromClass(declared, 'Texture2D');
+  const volume = useTexture3DState(isFlat ? null : sampled);
+  const flat = useTexture2D(isFlat || (!declared && volume.isMissing) ? sampled : null, 'plain').texture;
   return useMemo(() => {
     if (volume.texture) return { texture: volume.texture, isOneDimensional: false };
     return flat && { texture: flat, isOneDimensional: true };
   }, [volume.texture, flat]);
+}
+
+/** The class the reference's own table declares: null for a path, and for an id the table lacks. */
+function declaredClassOf({ ref, resources }: ScopedReference): string | null {
+  const parsed = ref ? parseResourceReference(ref) : null;
+  if (!parsed) return null;
+  const entry =
+    parsed.type === 'ExtResource'
+      ? findExtResource(resources.externalResources, parsed.id)
+      : findSubResource(resources.internalResources, parsed.id);
+  return entry?.type ?? null;
 }

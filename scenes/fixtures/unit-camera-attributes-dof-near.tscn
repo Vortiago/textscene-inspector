@@ -1,6 +1,7 @@
 ; One variable: CameraAttributesPractical.dof_blur_near_enabled, at distance 6 and transition 2. The
 ; front boxes and the nearest sparks blur, the back stays sharp. Godot stores a near blur size as a
-; negative one, so this frame tests that sign through every pass. No other golden blurs the near field.
+; negative one, so this frame tests that sign through every pass. bokehDof.test.ts checks the near
+; range. No other golden blurs the near field alone.
 [gd_scene format=3]
 
 [sub_resource type="CameraAttributesPractical" id="Attr_1"]

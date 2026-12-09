@@ -10,6 +10,7 @@ import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthOfField.js';
 import { GLOW_LEVEL_CUTOFF, GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
+import { POST_PROCESS_EFFECTS_MIN_SIZE } from '../../godot/rendering/environment/toneMapping.js';
 import { BokehDof, type DofView } from './bokehDof.js';
 import type { ChainSource } from './effectDispatch.js';
 import { drawGlowLevel, type GlowFirstPass } from './gaussianGlow.js';
@@ -174,8 +175,9 @@ export class PostProcess {
     timeStep: number
   ): void {
     drawOffscreen(gl, () => {
-      const dof = settings.depthOfField;
       const { width, height } = frame;
+      const canUseEffects = width >= POST_PROCESS_EFFECTS_MIN_SIZE && height >= POST_PROCESS_EFFECTS_MIN_SIZE;
+      const dof = canUseEffects ? settings.depthOfField : undefined;
       const chainFrame = dof
         ? {
             texture: this.dof.draw(gl, frame, dof.blur, dof.bokeh, dof.view),
@@ -184,7 +186,8 @@ export class PostProcess {
             isTopFirst: true,
           }
         : { texture: frame.texture, width, height, isTopFirst: false };
-      this.afterDof(gl, chainFrame, target, settings, timeStep);
+      if (canUseEffects) this.afterDof(gl, chainFrame, target, settings, timeStep);
+      else this.toneMap(gl, chainFrame, target, settings, undefined, undefined, false);
     });
   }
 
@@ -197,7 +200,7 @@ export class PostProcess {
   ): void {
     const luminance = settings.autoExposure && this.reduce(gl, frame, settings.autoExposure, timeStep);
     const glowSize = settings.glow && this.blurGlow(gl, frame, settings, luminance);
-    this.toneMap(gl, frame, target, settings, luminance, glowSize);
+    this.toneMap(gl, frame, target, settings, luminance, glowSize, true);
   }
 
   private reduce(
@@ -257,9 +260,12 @@ export class PostProcess {
     target: THREE.WebGLRenderTarget | null,
     settings: PostProcessSettings,
     luminance: THREE.Texture | undefined,
-    glowSize: [number, number] | undefined
+    glowSize: [number, number] | undefined,
+    canUseEffects: boolean
   ): void {
-    const { glow, colorCorrection, adjustments } = settings;
+    const glow = canUseEffects ? settings.glow : undefined;
+    const colorCorrection = canUseEffects ? settings.colorCorrection : undefined;
+    const adjustments = canUseEffects ? settings.adjustments : undefined;
     const toneMap: ToneMapSettings = {
       ...(glow &&
         glowSize && {
