@@ -16,6 +16,7 @@ import {
   screenCoordinate,
   screenSize,
   select,
+  smoothstep,
   uniform,
   vec2,
   vec3,
@@ -125,13 +126,13 @@ function rowsPass(isFirst: boolean, isDrawn: boolean) {
 }
 
 /**
- * Vulkan saturates the step, so a NaN from equal edges is 0 where GLSL leaves it undefined.
+ * Vulkan's smoothstep, NaN to 0 and infinity to 1: the native call keeps Godot's last ulp.
  * @notPerFrame a pass is built once per renderer
  */
 function saturatedSmoothstep(low: Float, high: Float, x: Float): Float {
   const ramp = x.sub(low).div(high.sub(low));
-  const saturated = select(ramp.greaterThan(0), min(ramp, 1), float(0));
-  return saturated.mul(saturated).mul(float(3).sub(saturated.mul(2))) as unknown as Float;
+  const belowOne = select(ramp.lessThan(1), smoothstep(low, high, x), float(1));
+  return select(ramp.greaterThan(0), belowOne, float(0)) as unknown as Float;
 }
 
 /**
