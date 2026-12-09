@@ -9,19 +9,17 @@ import {
   vec2,
   vec4,
   vertexIndex,
-  viewport,
 } from 'three/tsl';
 import type { Node, TextureNode } from 'three/webgpu';
 import { NodeMaterial } from 'three/webgpu';
-import { fragCoord } from '../sky/transpileSky.js';
 import { readAsStored, readRowsReversed } from '../language/readAsStored.js';
 import { emitTemplateStage, programResources } from '../template/emitTemplate.js';
 import { ownTemplateStage } from '../template/link.js';
 import type { StageName } from '../template/stages.js';
 import type { TemplateUniform } from '../template/templateUniforms.js';
-import type { Vec3, Vec4 } from '../tslTypes.js';
+import type { Vec2, Vec3, Vec4 } from '../tslTypes.js';
 import { placeholderOf } from '../template/placeholderTextures.js';
-import { levelTexturesOf } from '../uniforms/samplerNodes.js';
+import { levelTexturesOf, samplerNodeOf } from '../uniforms/samplerNodes.js';
 
 /** The name a draw binds glow level `level` by: `source_glow` itself for the first. */
 export const glowLevelName = (level: number) => (level === 0 ? 'source_glow' : `source_glow#${level}`);
@@ -104,6 +102,8 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   levelTexturesOf(placeholderOf('texture2D'), GLOW_LEVELS).forEach((node, level) =>
     resources.textures.set(glowLevelName(level), node)
   );
+  const source = samplerNodeOf('flat', placeholderOf('texture2D'));
+  resources.textures.set('source_color', source);
   const uvInterp = varyingProperty('vec2', 'uv_interp') as unknown as Node;
   const vertex = emitTemplateStage(
     stage('vertex'),
@@ -117,8 +117,8 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   const fragment = emitTemplateStage(
     stage('fragment'),
     new Map([
-      ['uv_interp', pixelCentreUv()],
-      ['gl_FragCoord', fragCoord(false)],
+      ['uv_interp', pixelCentreUv(uvInterp, source)],
+      ['gl_FragCoord', topFirstFragCoord(source)],
     ]),
     { name: 'frag_color', type: 'vec4' },
     resources
@@ -152,10 +152,17 @@ export function toneMapDraw(variant: ToneMapVariant): ToneMapDraw {
   };
 }
 
-/** `uv_interp` at the pixel centre: the varying drifts 3e-5 texel and flips ties at `tonemap.glsl:585`. */
-function pixelCentreUv(): Node {
+/** `uv_interp` at its texel's centre: the varying drifts 3e-5 texel and flips ties at `tonemap.glsl:585`. */
+function pixelCentreUv(uvInterp: Node, source: TextureNode): Node {
+  const size = vec2(source.size(int(0)) as unknown as Vec2);
+  return (uvInterp as unknown as Vec2).mul(size).floor().add(0.5).div(size) as unknown as Node;
+}
+
+/** Godot's `gl_FragCoord`, row 0 at the top of `source`: a replayed draw leaves three's screen size stale. */
+function topFirstFragCoord(source: TextureNode): Node {
   const rowUp = screenSize.y.sub(screenCoordinate.y);
-  return vec2(screenCoordinate.x, rowUp).sub(viewport.xy).div(viewport.zw) as unknown as Node;
+  const height = vec2(source.size(int(0)) as unknown as Vec2).y;
+  return vec4(screenCoordinate.x, height.sub(rowUp), 0, 1) as unknown as Node;
 }
 
 /** The textures the chain draws: the glow, and the frame after a depth of field. */

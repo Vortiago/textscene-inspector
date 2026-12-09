@@ -85,11 +85,24 @@ describe('toneMapDraw', () => {
     expect(keys.size).toBe(6);
   });
 
-  it("reads each pixel at its centre from gl_FragCoord, so FXAA's ties break as Godot's (tonemap.glsl:585)", () => {
+  it("snaps uv_interp to its texel's centre, so FXAA's ties break as Godot's (tonemap.glsl:585)", () => {
     const { fragment } = generatedMaterialProgram(
       toneMapDraw({ ...PLAIN, flags: TONEMAP_FLAG.USE_FXAA }).mesh.material
     );
-    expect(fragment).toContain('gl_FragCoord');
+    expect(fragment).toMatch(/floor\(/);
+    expect(fragment).toContain('textureSize(');
+  });
+
+  it("counts the dither's rows from the frame's own height, as a replayed draw leaves three's stale", () => {
+    const { fragment } = generatedMaterialProgram(
+      toneMapDraw({ ...PLAIN, flags: TONEMAP_FLAG.USE_8_BIT_DEBANDING }).mesh.material
+    );
+    expect(fragment.match(/textureSize\(/g)!.length).toBeGreaterThan(1);
+  });
+
+  it('reads no screen uniform, which a replayed draw leaves stale', () => {
+    const { fragment } = generatedMaterialProgram(toneMapDraw(PLAIN).mesh.material);
+    expect(fragment).not.toMatch(/gl_FragCoord|nodeU\w*viewport/i);
   });
 
   it("names its pass by its template, for the profiler's draw table", () => {
