@@ -181,14 +181,14 @@ function levelPass(isFirst: boolean, usesAutoExposure: boolean) {
 type RowsPass = ReturnType<typeof rowsPass>;
 type LevelPass = ReturnType<typeof levelPass>;
 
-/** Each renderer's passes, built at first use: a variant folds what Godot's flags choose, so none branches. */
+/** Each renderer's passes, built at first use: a variant folds Godot's flags, so none branches. */
 const glowPassesFor = perObject(() => ({
   rows: new Map<string, RowsPass>(),
   levels: new Map<string, LevelPass>(),
 }));
 
 /**
- * Two separable passes give `copy.glsl`'s sums: emulating its shared memory cost 433 ms a frame on SwiftShader.
+ * Two passes give `copy.glsl`'s sums (ADR-0112): its emulated shared memory cost 433 ms a frame.
  * @perFrame
  */
 export function drawGlowLevel(gl: THREE.WebGLRenderer, level: GlowLevel): void {
