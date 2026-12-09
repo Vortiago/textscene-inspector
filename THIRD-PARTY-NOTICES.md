@@ -47,6 +47,8 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/gaussianGlow.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`gaussian_glow`: the first pass and the level passes) |
 | `packages/textscene-core/src/shaders/effects/postProcess.ts` | `servers/rendering/renderer_rd/renderer_scene_render_rd.cpp` (`_render_buffers_post_process`: the order of depth of field, auto exposure, glow and the tone map) |
 | `packages/textscene-core/src/shaders/effects/occlusion/generateOcclusion.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`downsample_depth` and `generate_ssao`: the SSAO passes, their sizes and push constants) |
+| `packages/textscene-core/src/shaders/effects/reflection/generateReflection.ts` | `servers/rendering/renderer_rd/effects/ss_effects.cpp` (`screen_space_reflection`: the SSR passes, their sizes and push constants) |
+| `packages/textscene-core/src/shaders/effects/reflection/separableFilter.ts` | `servers/rendering/renderer_rd/shaders/effects/screen_space_reflection_filter.glsl` (the Gaussian weights and the roughness radius of the reflection's blur) |
 | `packages/textscene-core/src/godot/rendering/environment/depthOfField.ts` | `scene/resources/camera_attributes.cpp` (`CameraAttributesPhysical::_update_frustum`, the practical blur defaults) and `servers/rendering/storage/camera_attributes_storage.h` (when a frame draws a depth of field) |
 | `packages/textscene-core/src/utils/colorSpace.ts` | `core/math/color.h` (`Color::srgb_to_linear`, `Color::linear_to_srgb`) |
 | `packages/textscene-core/src/godot/math/okLab.ts` | `thirdparty/misc/ok_color.h` (MIT, Copyright (c) 2021 Björn Ottosson: `linear_srgb_to_oklab`, `oklab_to_linear_srgb`) |

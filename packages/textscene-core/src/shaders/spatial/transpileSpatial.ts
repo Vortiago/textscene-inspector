@@ -56,7 +56,7 @@ import { textHash, type CodeKey } from '../uniforms/programKey.js';
 import { SamplerBinding } from '../uniforms/samplerUniform.js';
 import { BackBufferBinding, placeInWholeTarget } from '../uniforms/backBuffer.js';
 import { readsThroughStoredSampler } from '../uniforms/screenSampling.js';
-import { setBuffersRead } from './backBuffers.js';
+import { setBuffersRead } from './buffersRead.js';
 import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
 import type { InstanceGi } from './lightmaps.js';
 import type { SpatialDraw } from './spatialBindings.js';

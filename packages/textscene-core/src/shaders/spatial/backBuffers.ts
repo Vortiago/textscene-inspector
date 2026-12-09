@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import type { BackBufferHint } from '../language/shaderTree.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
@@ -12,17 +11,16 @@ import {
   createLastOpaqueSentinel,
   type OpaqueSentinel,
 } from '../pipeline/opaqueSentinel.js';
+import { buffersRead, type BuffersRead, type ReadScratch } from './buffersRead.js';
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
-  bothSamplers,
   isSameSampler,
   PLAIN_SAMPLER,
   storedSamplerState,
   type StoredSampler,
 } from './storedSampler.js';
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
-import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
 
@@ -48,66 +46,6 @@ export interface BackBufferOptions {
   readonly unsetNormalRoughness?: PrepassDrawOf;
   /** Runs each pass's draws, so a caller can time them. */
   readonly timed?: (renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => void) => void;
-}
-
-/** The buffers a material or a frame reads, and the sampler of its anisotropic reads. */
-interface BuffersRead {
-  readonly hints: ReadonlySet<BackBufferHint>;
-  readonly sampler: StoredSampler;
-}
-
-/** Written only by `setBuffersRead`. An entry goes with its material. */
-// eslint-disable-next-line no-restricted-syntax -- `setBuffersRead` writes it, so no read builds a value and perObject does not fit.
-const buffersReadBy = new WeakMap<THREE.Material, BuffersRead>();
-
-/** Written only by `setBuffersRead`: the entries of `buffersReadBy`, so a second dispose lowers nothing. */
-let readerCount = 0;
-
-/** Records the back buffers `material`'s shader reads: Godot's `uses_screen_texture` and its kin. */
-export function setBuffersRead(material: THREE.Material, read: BuffersRead): void {
-  if (read.hints.size === 0 || buffersReadBy.has(material)) return;
-  buffersReadBy.set(material, read);
-  readerCount++;
-  material.addEventListener('dispose', function forget() {
-    material.removeEventListener('dispose', forget);
-    if (buffersReadBy.delete(material)) readerCount--;
-  });
-}
-
-const NONE_READ: BuffersRead = { hints: new Set(), sampler: PLAIN_SAMPLER };
-
-/** What `buffersRead` collects into: the hints of the walk in progress, and the sampler they all read. */
-interface ReadScratch {
-  readonly hints: Set<BackBufferHint>;
-  sampler: StoredSampler;
-}
-
-/** @perFrame */
-function readsBackBuffer(material: THREE.Material): boolean {
-  return buffersReadBy.has(material);
-}
-
-/** @perFrame */
-function addHint(this: Set<BackBufferHint>, hint: BackBufferHint): void {
-  this.add(hint);
-}
-
-/**
- * The buffers the surfaces `camera` sees read (`render_forward_clustered.cpp:1157-1165`), in `scratch`.
- * @perFrame
- */
-function buffersRead(scene: THREE.Scene, camera: THREE.Camera, scratch: ReadScratch): BuffersRead {
-  // No reader alive skips the walk of the scene, so a frame with no reader pays nothing.
-  if (readerCount === 0) return NONE_READ;
-  scratch.hints.clear();
-  scratch.sampler = PLAIN_SAMPLER;
-  const surfaces = visibleSurfaces(scene, camera, readsBackBuffer);
-  for (let index = 0; index < surfaces.length; index++) {
-    const read = buffersReadBy.get(surfaces[index]!.material)!;
-    read.hints.forEach(addHint, scratch.hints);
-    scratch.sampler = bothSamplers(scratch.sampler, read.sampler);
-  }
-  return scratch;
 }
 
 /** The size, colour type and depth format of the target three draws the frame into. */

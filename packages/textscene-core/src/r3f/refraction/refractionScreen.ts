@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { setBuffersRead } from '../../shaders/spatial/backBuffers.js';
+import { setBuffersRead } from '../../shaders/spatial/buffersRead.js';
 import { PLAIN_SAMPLER } from '../../shaders/spatial/storedSampler.js';
 import { hasNodesHandler } from '../../shaders/pipeline/nodeObject.js';
+import { memoisedImport } from '../../resources/memoisedImport.js';
 import { backBufferMountOf } from '../backBuffers/SceneBackBuffers.js';
-import { sceneBackBuffers } from '../backBuffers/sceneBackBufferPasses.js';
 import { installNodesHandlerOnLoad } from '../canvasRenderer/canvasNodesHandler.js';
 import { installedSlot, showInSlot } from '../sharedTexture.js';
 
@@ -23,12 +23,25 @@ export function bindScreenCopy(material: THREE.Material): void {
   material.onBeforeRender = showScreenCopy;
 }
 
-// The copy's mipmaps draw node passes, which a scene of three's materials alone has not loaded yet.
+/** Imported by the first refracting draw, which keeps the copy's compute templates off the first paint. */
+const loadBackBufferPasses = memoisedImport(() => import('../backBuffers/sceneBackBufferPasses.js'));
+
 function showScreenCopy(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
-  if (!hasNodesHandler(renderer)) {
-    installNodesHandlerOnLoad(renderer, () => backBufferMountOf(scene)?.invalidate());
-    return;
-  }
-  const color = sceneBackBuffers(scene)?.color;
+  const passes = loadBackBufferPasses.state();
+  // A failed import leaves the slot's default, as a scene with no back buffers mounted does.
+  if (passes === 'failed') return;
+  if (!hasNodesHandler(renderer) || passes === 'loading') return loadCopyPasses(renderer, scene);
+  const color = passes.module.sceneBackBuffers(scene)?.color;
   if (color) showInSlot(renderer, screenSlot, color);
+}
+
+/**
+ * Loads the node passes the copy's mipmaps draw, which a scene of three's materials alone lacks.
+ * @notPerFrame it runs only until the passes have loaded
+ */
+function loadCopyPasses(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
+  const redraw = () => backBufferMountOf(scene)?.invalidate();
+  if (!hasNodesHandler(renderer)) installNodesHandlerOnLoad(renderer, redraw);
+  // `showScreenCopy` reads a failure from the import's state, so the promise drops it.
+  loadBackBufferPasses().then(redraw, () => undefined);
 }
