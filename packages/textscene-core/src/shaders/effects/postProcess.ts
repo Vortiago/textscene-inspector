@@ -17,16 +17,15 @@ import { LuminanceBuffers, reduceLuminance } from './luminance.js';
 import {
   glowLevelName,
   toneMapDraw,
-  isSameGlow,
   toneMapVariantKey,
   type ToneMapDraw,
   type ToneMapVariant,
 } from './toneMapDraw.js';
 import {
   toneMapFlags,
-  toneMapGlowLevels,
   toneMapGlowMode,
   toneMapParams,
+  toneMapWeighedGlowLevels,
   type ToneMapSettings,
 } from './toneMapParams.js';
 
@@ -295,7 +294,7 @@ export class PostProcess {
       flags: toneMapFlags(toneMap),
       toneMapper: toneMap.toneMapper,
       glowMode: toneMapGlowMode(toneMap),
-      glowLevels: toneMapGlowLevels(toneMap),
+      weighedGlowLevels: toneMapWeighedGlowLevels(toneMap),
     });
     const values = {
       ...toneMapParams(toneMap),
@@ -349,8 +348,7 @@ export class PostProcess {
   private toneMapFor(variant: ToneMapVariant): ToneMapDraw {
     const key = toneMapVariantKey(variant);
     const held = this.toneMaps.get(key);
-    if (held && isSameGlow(held, variant)) return held;
-    if (held) disposeToneMap(held);
+    if (held) return held;
     const draw = toneMapDraw(variant);
     this.toneMaps.set(key, draw);
     return draw;

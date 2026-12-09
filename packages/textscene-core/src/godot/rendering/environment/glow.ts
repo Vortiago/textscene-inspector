@@ -38,5 +38,8 @@ export const GLOW_GAUSSIAN_KERNEL = [0.2024, 0.179, 0.124, 0.0672, 0.0285];
 /** The luma weights of the firefly tonemap (`copy.glsl:110`). */
 export const GLOW_FIREFLY_LUMA_WEIGHTS = [0.299, 0.587, 0.114];
 
+/** The tone map samples a glow level only above this weight (`tonemap.glsl:380`). */
+export const GLOW_LEVEL_WEIGHT_EPSILON = 0.0001;
+
 /** `TonemapSettings`' glow levels when no glow sets them (`tone_mapper.h:171`). */
 export const TONEMAP_DEFAULT_GLOW_LEVELS: readonly number[] = [1, 0.8, 0.4, 0.1, 0, 0, 0];
