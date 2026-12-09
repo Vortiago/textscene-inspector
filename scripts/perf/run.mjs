@@ -9,7 +9,6 @@
  *   pnpm test:perf                  # compare every budget scene against budgets.json
  *   pnpm test:perf:update           # rewrite budgets.json from this run, then review and commit it
  *   node scripts/perf/run.mjs --scene glow
- *   node scripts/perf/run.mjs --shard 1/2   # every second scene from the first, as CI runs it
  */
 
 /* global document, window, requestAnimationFrame */
