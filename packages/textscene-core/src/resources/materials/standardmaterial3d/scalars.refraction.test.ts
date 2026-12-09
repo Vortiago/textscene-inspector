@@ -1,9 +1,3 @@
-/**
- * StandardMaterial3D refraction, parse layer, gated on `refraction_enabled`. Godot's
- * screen-space distortion maps in kind onto three's volumetric transmission: `transmission`
- * 1 at three's ior 1.5, and `refraction_scale` → `thickness`, at least 0. The per-pixel
- * `refraction_texture` has another channel meaning than `transmissionMap`, so it is unwired.
- */
 import { describe, expect, it } from 'vitest';
 import { parseStandardMaterial3DScalars } from './scalars.testkit';
 
@@ -12,6 +6,12 @@ describe('parseStandardMaterial3DScalars — refraction flag (WI-69)', () => {
     expect(
       parseStandardMaterial3DScalars({ refraction_enabled: 'true', refraction_scale: '0.2' })
     ).toMatchObject({ transmission: 1, refractionThickness: 0.2 });
+  });
+
+  it('keeps the albedo alpha, which refracts by one minus it (material.cpp:1821)', () => {
+    expect(
+      parseStandardMaterial3DScalars({ refraction_enabled: 'true', albedo_color: 'Color(1, 1, 1, 0.25)' })
+    ).toMatchObject({ transmission: 1, opacity: 0.25 });
   });
 
   it('enabled but scale unset → Godot default refraction_scale 0.05', () => {

@@ -1,36 +1,79 @@
-import { writtenNames } from '../../language/assignment.js';
+import { rootName, writtenTargets } from '../../language/assignment.js';
 import { block, declaration, flow, ifStatement, operator, variable } from '../../language/lowering/nodes.js';
-import type { Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
-import { swizzled } from '../../language/swizzle.js';
-import { everyExpression, everyStatement } from '../../language/treeWalk.js';
-import { constructed, glslCall, scalar } from './computeCalls.js';
+import type { BlockNode, Expression, FunctionNode, Statement } from '../../language/shaderTree.js';
+import {
+  everyExpression,
+  everyStatement,
+  statementBlocks,
+  statementExpressions,
+} from '../../language/treeWalk.js';
+import { isLoop } from './barrierLoops.js';
+import { constantScalar } from '../constantValue.js';
+import { constructed, expressionKey, glslCall, lane, scalar } from './computeCalls.js';
 import { COMPUTE_FRAGMENT } from './passNames.js';
 
-/** A store a fragment of the image draws: at the invocation's texel, moved by `offset` where it has one. */
+/** A store a fragment draws: at the invocation's texel, moved by any `offset`, in any array `layer`. */
 export interface DirectStore {
   readonly offset?: Expression;
+  readonly layer?: number;
 }
 
-/** `address` as the invocation's texel, alone or plus an offset that reads no value of the invocation's. */
+/** `address` as the invocation's texel: alone, in a constant layer, or plus an invocation-free offset. */
 export function directStoreOf(address: Expression, main: FunctionNode): DirectStore | undefined {
-  if (isInvocationTexel(address, main)) return {};
+  const reading = { main, store: address };
+  if (isInvocationTexel(address, reading)) return {};
+  const layer = layerOf(address, reading);
+  if (layer !== undefined) return { layer };
   if (address.kind !== 'operator' || address.op !== 'OP_ADD') return undefined;
   const [left, right] = address.operands as [Expression, Expression];
-  if (isInvocationTexel(left, main) && isUniform(right, main)) return { offset: right };
-  if (isInvocationTexel(right, main) && isUniform(left, main)) return { offset: left };
+  if (isInvocationTexel(left, reading) && isUniform(right, main)) return { offset: right };
+  if (isInvocationTexel(right, reading) && isUniform(left, main)) return { offset: left };
   return undefined;
 }
 
-/** `ivec2(gl_GlobalInvocationID.xy)`, through locals set once to it or to its `.xy`. */
-function isInvocationTexel(address: Expression, main: FunctionNode): boolean {
-  if (address.kind === 'variable') return valueOf(address.name, main, isInvocationTexel);
-  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT' || address.type !== 'ivec2') return false;
-  if (address.operands.length !== 1) return false;
-  return isInvocationXy(address.operands[0]!, main);
+/** The `main` a store's address is read in, and that address, which a local holds its first value until. */
+interface StoreReading {
+  readonly main: FunctionNode;
+  readonly store: Expression;
 }
 
-function isInvocationXy(value: Expression, main: FunctionNode): boolean {
-  if (value.kind === 'variable') return valueOf(value.name, main, isInvocationXy);
+/** `ivec2(gl_GlobalInvocationID)` or its `.xy`, through locals that hold it and `ivec2` or `uvec2` of it. */
+function isInvocationTexel(address: Expression, reading: StoreReading): boolean {
+  if (address.kind === 'variable') return valueOf(address.name, reading, isInvocationTexel);
+  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT' || address.operands.length !== 1)
+    return false;
+  if (address.type !== 'ivec2' && address.type !== 'uvec2') return false;
+  const [value] = address.operands as [Expression];
+  if (value.type === 'ivec2' || value.type === 'uvec2')
+    return isInvocationTexel(value, reading) || isInvocationXy(value, reading);
+  return value.kind === 'variable' && value.name === 'gl_GlobalInvocationID';
+}
+
+/** The constant `n` of `ivec3(texel, n)` or `ivec3(texel.x, texel.y, n)` at the invocation's texel. */
+function layerOf(address: Expression, reading: StoreReading): number | undefined {
+  if (address.kind !== 'operator' || address.op !== 'OP_CONSTRUCT' || address.type !== 'ivec3')
+    return undefined;
+  const layer = address.operands.at(-1)!;
+  const index = constantScalar(layer, () => undefined);
+  if (typeof index !== 'number') return undefined;
+  return isTexelOf(address.operands.slice(0, -1), reading) ? index : undefined;
+}
+
+/** Whether `lanes` are the invocation's texel whole, or its `.x` and `.y` in turn. */
+function isTexelOf(lanes: readonly Expression[], reading: StoreReading): boolean {
+  if (lanes.length === 1) {
+    const [texel] = lanes as [Expression];
+    return texel.type === 'ivec2' ? isInvocationTexel(texel, reading) : isInvocationXy(texel, reading);
+  }
+  if (lanes.length !== 2) return false;
+  const [x, y] = lanes as [Expression, Expression];
+  if (x.kind !== 'member' || y.kind !== 'member' || x.name !== 'x' || y.name !== 'y') return false;
+  if (expressionKey(x.owner) !== expressionKey(y.owner)) return false;
+  return isInvocationTexel(x.owner, reading) || isInvocationXy(x.owner, reading);
+}
+
+function isInvocationXy(value: Expression, reading: StoreReading): boolean {
+  if (value.kind === 'variable') return valueOf(value.name, reading, isInvocationXy);
   return (
     value.kind === 'member' &&
     value.name === 'xy' &&
@@ -39,19 +82,44 @@ function isInvocationXy(value: Expression, main: FunctionNode): boolean {
   );
 }
 
-/** Whether `name` is a local that `main` declares once, never writes, and sets to a value `is` keeps. */
+/** Whether `name` is a local that `main` declares once, to a value `is` keeps, and holds at the store. */
 function valueOf(
   name: string,
-  main: FunctionNode,
-  is: (value: Expression, main: FunctionNode) => boolean
+  reading: StoreReading,
+  is: (value: Expression, reading: StoreReading) => boolean
 ): boolean {
-  if (writtenNames(main.body).has(name)) return false;
-  const values = [...everyStatement(main.body)].flatMap((statement) =>
+  if (isWrittenBefore(name, reading)) return false;
+  const values = [...everyStatement(reading.main.body)].flatMap((statement) =>
     statement.kind === 'declaration'
       ? statement.declarators.filter((declarator) => declarator.name === name).map(({ value }) => value)
       : []
   );
-  return values.length === 1 && values[0] !== undefined && is(values[0], main);
+  return values.length === 1 && values[0] !== undefined && is(values[0], reading);
+}
+
+/** Whether `name` may be written before the store reads it: earlier, or in a loop that repeats the store. */
+function isWrittenBefore(name: string, { main, store }: StoreReading): boolean {
+  const statements = [...everyStatement(main.body)];
+  const at = statements.findIndex((statement) => holds(statement, store));
+  const before = at < 0 || isInLoop(main.body, store) ? statements : statements.slice(0, at);
+  return before.some((statement) =>
+    statementExpressions(statement).some((value) =>
+      [...everyExpression(value)].some((part) =>
+        writtenTargets(part).some((target) => rootName(target) === name)
+      )
+    )
+  );
+}
+
+const holds = (statement: Statement, part: Expression) =>
+  statementExpressions(statement).some((value) => [...everyExpression(value)].includes(part));
+
+function isInLoop(block: BlockNode, part: Expression, isLooped = false): boolean {
+  return block.statements.some((statement) => {
+    const looped = isLooped || (statement.kind === 'control flow' && isLoop(statement));
+    if (holds(statement, part)) return looped;
+    return statementBlocks(statement).some((inner) => isInLoop(inner, part, looped));
+  });
 }
 
 /** The built-ins every invocation of a dispatch shares. */
@@ -123,10 +191,4 @@ function localIndex(local: Expression, x: number, y: number): Expression {
   const row = operator('OP_MUL', [lane(local, 'y'), uint(x)], at);
   const layer = operator('OP_MUL', [lane(local, 'z'), uint(x * y)], at);
   return operator('OP_ADD', [operator('OP_ADD', [lane(local, 'x'), row], at), layer], at);
-}
-
-function lane(value: Expression, letters: string): Expression {
-  const picked = swizzled(value, letters);
-  if (typeof picked === 'string') throw new Error(picked);
-  return picked;
 }

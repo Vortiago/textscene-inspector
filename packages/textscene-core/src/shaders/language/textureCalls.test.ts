@@ -280,6 +280,12 @@ describe('builtInCall of a texture function', () => {
     expect([glsl.match(/textureLod\( nodeUniform/g)?.length, glsl.match(/\[ 2 \]/g)?.length]).toEqual([4, 4]);
   });
 
+  it('gathers a depth texture, whose read three types as one float, as a vec4 per texel', () => {
+    const depth = texture(new DepthTexture(1, 1)) as unknown as Node;
+    const glsl = glslOf('textureGather(sampler2D,vec2)', [depth, uv()]);
+    expect(glsl.match(/vec4\( nodeVar\d+ \)\[ 0 \]/g)).toHaveLength(4);
+  });
+
   it('gathers inline, so a compiler drops each texel no swizzle reads', () => {
     const glsl = glslOf('textureGather(sampler2D,vec2,int)', [flat(), uv(), int(2) as unknown as Node]);
     expect(glsl).not.toContain('tsl_textureGather');

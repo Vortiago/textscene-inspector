@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { BackBufferHint } from '../language/shaderTree.js';
+import { LAST_OPAQUE_STEP } from '../../godot/rendering/forwardClustered.js';
 import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
@@ -12,21 +12,21 @@ import {
   createLastOpaqueSentinel,
   type OpaqueSentinel,
 } from '../pipeline/opaqueSentinel.js';
+import { buffersRead, type BuffersRead, type ReadScratch } from './buffersRead.js';
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
-  bothSamplers,
   isSameSampler,
   PLAIN_SAMPLER,
   storedSamplerState,
   type StoredSampler,
 } from './storedSampler.js';
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
-import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
 import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects.js';
 import { backBufferLevelCount } from '../../godot/rendering/textureStorage.js';
+import { blit, blitFlipped, frameSourceOf, type FrameSource } from '../pipeline/frameBlit.js';
 
 /** The buffers a frame fills for its alpha pass, through a sentinel at each end of the opaque list. */
 export interface BackBuffers {
@@ -50,66 +50,6 @@ export interface BackBufferOptions {
   readonly unsetNormalRoughness?: PrepassDrawOf;
   /** Runs each pass's draws, so a caller can time them. */
   readonly timed?: (renderer: THREE.WebGLRenderer, pass: BackBufferPass, draw: () => void) => void;
-}
-
-/** The buffers a material or a frame reads, and the sampler of its anisotropic reads. */
-interface BuffersRead {
-  readonly hints: ReadonlySet<BackBufferHint>;
-  readonly sampler: StoredSampler;
-}
-
-/** Written only by `setBuffersRead`. An entry goes with its material. */
-// eslint-disable-next-line no-restricted-syntax -- `setBuffersRead` writes it, so no read builds a value and perObject does not fit.
-const buffersReadBy = new WeakMap<THREE.Material, BuffersRead>();
-
-/** Written only by `setBuffersRead`: the entries of `buffersReadBy`, so a second dispose lowers nothing. */
-let readerCount = 0;
-
-/** Records the back buffers `material`'s shader reads: Godot's `uses_screen_texture` and its kin. */
-export function setBuffersRead(material: THREE.Material, read: BuffersRead): void {
-  if (read.hints.size === 0 || buffersReadBy.has(material)) return;
-  buffersReadBy.set(material, read);
-  readerCount++;
-  material.addEventListener('dispose', function forget() {
-    material.removeEventListener('dispose', forget);
-    if (buffersReadBy.delete(material)) readerCount--;
-  });
-}
-
-const NONE_READ: BuffersRead = { hints: new Set(), sampler: PLAIN_SAMPLER };
-
-/** What `buffersRead` collects into: the hints of the walk in progress, and the sampler they all read. */
-interface ReadScratch {
-  readonly hints: Set<BackBufferHint>;
-  sampler: StoredSampler;
-}
-
-/** @perFrame */
-function readsBackBuffer(material: THREE.Material): boolean {
-  return buffersReadBy.has(material);
-}
-
-/** @perFrame */
-function addHint(this: Set<BackBufferHint>, hint: BackBufferHint): void {
-  this.add(hint);
-}
-
-/**
- * The buffers the surfaces `camera` sees read (`render_forward_clustered.cpp:1157-1165`), in `scratch`.
- * @perFrame
- */
-function buffersRead(scene: THREE.Scene, camera: THREE.Camera, scratch: ReadScratch): BuffersRead {
-  // No reader alive skips the walk of the scene, so a frame with no reader pays nothing.
-  if (readerCount === 0) return NONE_READ;
-  scratch.hints.clear();
-  scratch.sampler = PLAIN_SAMPLER;
-  const surfaces = visibleSurfaces(scene, camera, readsBackBuffer);
-  for (let index = 0; index < surfaces.length; index++) {
-    const read = buffersReadBy.get(surfaces[index]!.material)!;
-    read.hints.forEach(addHint, scratch.hints);
-    scratch.sampler = bothSamplers(scratch.sampler, read.sampler);
-  }
-  return scratch;
 }
 
 /** The size, colour type and depth format of the target three draws the frame into. */
@@ -256,58 +196,6 @@ class FrameCopies {
   }
 }
 
-/** The framebuffer three drew the opaque list into, and whether its pixels hold several samples. */
-interface FrameSource {
-  readonly framebuffer: WebGLFramebuffer | null;
-  readonly isMultisampled: boolean;
-}
-
-/** The framebuffer bound for drawing, read while three's opaque list still draws into it. */
-function frameSourceOf(gl: WebGL2RenderingContext): FrameSource {
-  return {
-    framebuffer: gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer | null,
-    isMultisampled: (gl.getParameter(gl.SAMPLES) as number) > 0,
-  };
-}
-
-/** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
-function blit(
-  renderer: THREE.WebGLRenderer,
-  source: WebGLFramebuffer | null,
-  target: THREE.WebGLRenderTarget,
-  mask: number
-): WebGLFramebuffer {
-  return blitRows(renderer, source, target, mask, [0, target.height]);
-}
-
-/** Copies `mask` of the single-sampled `source` into `target`, its first row last. */
-function blitFlipped(
-  renderer: THREE.WebGLRenderer,
-  source: WebGLFramebuffer | null,
-  target: THREE.WebGLRenderTarget,
-  mask: number
-): void {
-  blitRows(renderer, source, target, mask, [target.height, 0]);
-}
-
-function blitRows(
-  renderer: THREE.WebGLRenderer,
-  source: WebGLFramebuffer | null,
-  target: THREE.WebGLRenderTarget,
-  mask: number,
-  [targetY0, targetY1]: readonly [number, number]
-): WebGLFramebuffer {
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  const { width, height } = target;
-  renderer.setRenderTarget(target);
-  const drawn = gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) as WebGLFramebuffer;
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, source);
-  gl.blitFramebuffer(0, 0, width, height, 0, targetY0, width, targetY1, mask, gl.NEAREST);
-  // three tracks only the draw binding, so the read binding goes back to the target it bound.
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, drawn);
-  return drawn;
-}
-
 /** The mipmap pass of `effects/copy.glsl`. */
 const mipmapPassOf = onlyPassFor('effects/copy.glsl', '#define MODE_MIPMAP\n');
 
@@ -429,8 +317,10 @@ export function createBackBuffers({
   const first = createFirstOpaqueSentinel('BackBuffersNormalRoughness', (renderer, scene, camera) =>
     drawNormalRoughnessOf(state, renderer, scene, camera)
   );
-  const last = createLastOpaqueSentinel('BackBuffers', (renderer, scene, camera) =>
-    copyFrameOf(state, renderer, scene, camera)
+  const last = createLastOpaqueSentinel(
+    'BackBuffers',
+    LAST_OPAQUE_STEP.backBufferCopy,
+    (renderer, scene, camera) => copyFrameOf(state, renderer, scene, camera)
   );
   return {
     first,
@@ -487,7 +377,7 @@ function copyFrameOf(
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
   if (!state.readsScreen && !state.readsDepth) return;
-  state.source = frameSourceOf(renderer.getContext() as WebGL2RenderingContext);
+  state.source = frameSourceOf(renderer);
   state.copies.fit(copyShapeOf(renderer, sampler));
   state.renderer = renderer;
   state.timed(renderer, 'copy', state.drawCopy);

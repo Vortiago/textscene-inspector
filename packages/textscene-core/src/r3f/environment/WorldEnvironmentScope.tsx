@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { createPortal } from '@react-three/fiber';
 import { DrawnEnvironmentLayer, EnvironmentLayer, type EnvironmentLayerProps } from './EnvironmentLayer';
 import { NoEnvironmentLayer } from './NoEnvironmentLayer';
+import { WorldScatteringLayer } from '../screenSpaceEffects/WorldScatteringLayer';
 import { Compositor } from './Compositor';
 import { useDraws3D } from './draws3D';
 import { previewEnvironment, type PreviewToggles } from '../preview/godotPreviewLighting';
@@ -206,7 +207,7 @@ function SubViewportEnvironment({ children }: { children: ReactNode }) {
   // One tree shape in either state, so a resolve never remounts the portal.
   return (
     <WorldOwnEnvironmentContext.Provider value={own}>
-      {shown && <EnvironmentLayer {...shown} />}
+      {shown ? <EnvironmentLayer {...shown} /> : <WorldScatteringLayer />}
       <DrawnEnvironments shown={shown} own={own} />
       {children}
     </WorldOwnEnvironmentContext.Provider>

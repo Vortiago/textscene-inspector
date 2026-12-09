@@ -82,7 +82,7 @@ Assigning CameraAttributesPhysical again sets all three values. Assigning Camera
 The camera renders with the authored `keep_aspect` and projection mode. A physical assignment sets the editor gizmo
 to Keep Height until the next `keep_aspect` write (`camera_3d.cpp:568`, `camera_3d_gizmo_plugin.cpp:185-220`). Orthogonal and frustum projections keep their
 `size`, and a frustum keeps its offset (`camera_3d.cpp:102-117`, `:532-591`).
-A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes.
+A perspective camera can draw with positive near and far planes in reverse order. An orthogonal camera also accepts signed planes. An orthogonal camera lights each point with the view to that point, as Godot does: `in-game-orthographic-lighting` shows the specular light across a flat floor.
 A frustum requires its far plane to follow its near plane (`projection.cpp:260-275`, `:344-354`, `:367`).
 
 Godot stores a node `fov = nan` and draws no geometry in the physical-camera fixture.
@@ -106,5 +106,4 @@ The radiance of a sky that two such viewports draw is baked once, at the exposur
 ## Known limitations
 
 - **Approximated** `depth_of_field_bokeh_use_jitter` draws a random sample offset on both sides, so no two frames match and no golden pins it.
-- **Approximated** An orthogonal camera lights a surface with one view direction, not the direction to each point, so specular and Fresnel differ.
 - **Editor only** The frustum gizmo and the icon appear only in Godot's editor, and here they draw for every camera when the Gizmos toggle is on.

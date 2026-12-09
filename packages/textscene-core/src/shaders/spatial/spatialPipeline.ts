@@ -65,6 +65,8 @@ export interface SpatialPipeline {
   readonly buffersRead: ReadonlySet<BackBufferHint>;
   /** A function names DEPTH, renamed `gl_FragDepth` (`scene_shader_forward_clustered.cpp:770`). */
   readonly writesDepth: boolean;
+  /** `uses_sss`: a function names SSS_STRENGTH (`scene_shader_forward_clustered.cpp:130`). */
+  readonly usesScattering: boolean;
   /** Each flag that is set of those that keep a surface off the shared depth material. */
   readonly depthFlags: ReadonlySet<DepthFlag>;
   /** Null without a reference, as Godot's `stencil_enabled` (`scene_shader_forward_clustered.cpp:208`). */
@@ -143,6 +145,7 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     usesAlphaClip: reads('ALPHA_SCISSOR_THRESHOLD', 'ALPHA_HASH_SCALE'),
     usesAlphaAntialiasing: reads('ALPHA_ANTIALIASING_EDGE', 'ALPHA_TEXTURE_COORDINATE'),
     writesDepth: reads('DEPTH'),
+    usesScattering: reads('SSS_STRENGTH'),
     readsScreen: buffersRead.size > 0,
     buffersRead,
   };

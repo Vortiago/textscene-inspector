@@ -76,6 +76,7 @@ export const BASE_MATERIAL_3D_SLOT_READS_SOURCE_COLOR = {
   ao_texture: false,
   heightmap_texture: false,
   anisotropy_flowmap: false,
+  subsurf_scatter_texture: false,
 } as const;
 
 /** The texture parameters (`material.cpp:645`), by the property that holds each texture. */

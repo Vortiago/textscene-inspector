@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { RenderItem } from 'three/src/renderers/webgl/WebGLRenderLists.js';
-import { isOpaqueSentinelOrder } from './opaqueSentinel.js';
+import { isOpaqueSentinelOrder, sentinelStepOrder } from './opaqueSentinel.js';
 
 /** An opaque draw with a stencil state, which Godot's opaque pass draws last (`FLAG_USES_STENCIL`). */
 const usesStencil = (item: RenderItem): boolean => item.material.stencilWrite;
@@ -20,6 +20,10 @@ function godotOpaqueOrder(a: RenderItem, b: RenderItem): number {
   const byStencil = stencilRank(a, b);
   if (byStencil !== 0) return byStencil;
   if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder;
+  if (isOpaqueSentinelOrder(a.renderOrder)) {
+    const byStep = sentinelStepOrder(a.object, b.object);
+    if (byStep !== 0) return byStep;
+  }
   if (a.material.id !== b.material.id) return a.material.id - b.material.id;
   if (a.materialVariant !== b.materialVariant) return a.materialVariant - b.materialVariant;
   if (a.z !== b.z) return a.z - b.z;

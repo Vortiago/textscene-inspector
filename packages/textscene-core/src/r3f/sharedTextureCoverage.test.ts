@@ -23,6 +23,14 @@ const FREED_OTHERWISE: Record<string, string> = {
     'One empty 1x1x1 volume, shared by every sky that reads no fog, lives as long as the page.',
   'shaders/sky/radiance/radianceCopies.ts':
     'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/template/compute/texelSum.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/subsurfaceScattering/scatterSubsurface.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/godotDepth.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
+  'shaders/effects/reflection/separableFilter.ts':
+    'Each pass binds its placeholder only between draws. Its version stays 0, so no renderer uploads it.',
   'shaders/language/comparedTextures.ts':
     'One 1x1 depth, shared by every compared read while no shadow is bound, lives as long as the page.',
   'r3f/fog/fogUniforms.ts':
@@ -35,11 +43,15 @@ const FREED_OTHERWISE: Record<string, string> = {
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/sky/skyRadiance.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
+  'r3f/refraction/refractionScreen.ts':
+    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceReflection/ssrUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceEffects/screenSpaceState.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'r3f/screenSpaceAmbientOcclusion/ssaoUniforms.ts':
+    "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
+  'r3f/screenSpaceIndirectLighting/ssilUniforms.ts':
     "A slot shows another texture's handle and its version stays 0, so no renderer uploads it.",
   'shaders/uniforms/defaultTextures.ts':
     "The shader package holds no React, so the previewer's `SharedTextureRelease` frees its shared defaults.",

@@ -1,22 +1,15 @@
-/**
- * Godot's normal-roughness prepass (`PASS_MODE_DEPTH_NORMAL_ROUGHNESS`,
- * `render_forward_clustered.cpp:1893-1905`): before the colour pass, every surface of the opaque
- * list writes its depth and its encoded view normal and roughness. Each surface draws through its own
- * program, which `prepassChunk.ts` gives the prepass's output, so its cut, its billboard and its
- * skin place it as its colour draw does.
- */
-
 import * as THREE from 'three';
 import { DEPTH_PREPASS_OPAQUE_THRESHOLD } from '../../godot/rendering/opaquePrepass.js';
-import { opaquePrepassOf } from '../materials/opaquePrepass.js';
+import { depthCutOf, opaquePrepassOf } from '../materials/opaquePrepass.js';
 import {
   sampleJitter,
   standardSampleLocations,
   type SampleLocation,
 } from '../../godot/rendering/msaaSampleLocations.js';
 import { perObject } from '@textscene/utils/perObject';
-import { drawSurface, visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
-import { drawWithOwnDepth, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
+import { visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
+import { drawPrepass, drawWithOwnDepth, type PrepassDraw } from '../../shaders/pipeline/depthPrepass';
+import { normalRoughnessDrawOf } from '../../shaders/pipeline/normalRoughnessDraws.js';
 import { clearToZero } from '../../shaders/pipeline/clearToZero.js';
 import { withFrameStep } from '../frameProfile/frameProfile.js';
 import { SCREEN_SPACE_STATE, screenSpaceState } from './screenSpaceState.js';
@@ -56,7 +49,8 @@ function drawSamplePrepasses(
   camera: THREE.Camera,
   prepasses: readonly THREE.WebGLRenderTarget[]
 ): void {
-  const surfaces = visibleSurfaces(scene, camera, isInOpaqueList);
+  const drawOf = prepassDrawsOf(renderer);
+  const surfaces = visibleSurfaces(scene, camera, (material) => drawOf(material) !== null);
   if (prepasses.length === 1) {
     drawNormalRoughness(renderer, scene, camera, surfaces, prepasses[0]!);
     return;
@@ -102,12 +96,8 @@ function drawNormalRoughness(
 ): void {
   renderer.setRenderTarget(target);
   clearToZero(renderer);
-  screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 1;
-  try {
-    for (const surface of surfaces) drawPrepassSurface(renderer, scene, camera, surface);
-  } finally {
-    screenSpaceState[SCREEN_SPACE_STATE.drawsNormalRoughness] = 0;
-  }
+  const drawOf = prepassDrawsOf(renderer);
+  for (const surface of surfaces) drawPrepass(renderer, scene, camera, surface, drawOf(surface.material)!);
 }
 
 /**
@@ -132,6 +122,18 @@ export const handPathNormalRoughnessDraws = perObject(
     handPathDraw.bind(null, renderer)
 );
 
+/** Each surface's draw: a translated surface's own variant, else its hand path's. */
+const prepassDrawsOf = perObject(
+  (renderer: THREE.WebGLRenderer): ((material: THREE.Material) => PrepassDraw | null) =>
+    (material) =>
+      translatedDraw(material) ?? handPathDraw(renderer, material)
+);
+
+/** @perFrame */
+function translatedDraw(material: THREE.Material): PrepassDraw | null {
+  return material.visible && material.colorWrite ? normalRoughnessDrawOf(material) : null;
+}
+
 /** @perFrame */
 function handPathDraw(renderer: THREE.WebGLRenderer, material: THREE.Material): PrepassDraw | null {
   if (!isInOpaqueList(material)) return null;
@@ -151,26 +153,13 @@ const handPathDrawOf = perObject((material: THREE.Material): PrepassDraw => ({
   },
 }));
 
-/** One surface's prepass through its own program. */
-function drawPrepassSurface(
-  renderer: THREE.WebGLRenderer,
-  scene: THREE.Scene,
-  camera: THREE.Camera,
-  surface: Surface
-): void {
-  withPrepassState(surface.material, () => drawSurface(renderer, scene, camera, surface, surface.material));
-}
-
 /** Runs `draw` with `material`'s prepass state: a surface of the alpha pass writes unblended and cut. */
 function withPrepassState(material: THREE.Material, draw: () => void): void {
   const { blending, depthWrite } = material;
   if (material.transparent) {
     material.blending = THREE.NoBlending;
     material.depthWrite = true;
-    screenSpaceState[SCREEN_SPACE_STATE.prepassCut] = Math.max(
-      material.alphaTest,
-      DEPTH_PREPASS_OPAQUE_THRESHOLD
-    );
+    screenSpaceState[SCREEN_SPACE_STATE.prepassCut] = depthCutOf(material, DEPTH_PREPASS_OPAQUE_THRESHOLD);
   }
   try {
     drawWithOwnDepth(material, draw);

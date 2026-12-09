@@ -12,6 +12,7 @@ import {
   MESH_DEFAULT_NORMAL_Z,
 } from '../../godot/rendering/meshArrayFormat.js';
 import { UV2_ATTRIBUTE } from './uv2.js';
+import type { NormalFrame } from './arraymesh/vertexBuffers.js';
 import { customArrayAttribute } from '../../shaders/template/surfaceAttributes.js';
 import {
   VERTEX_STAGE_BONES_ATTRIBUTE,
@@ -33,6 +34,8 @@ export interface GodotSurface {
   normals?: Float32Array;
   /** `xyzw` per vertex, `w` the binormal sign, or undefined for a surface with no ARRAY_TANGENT. */
   tangents?: Float32Array;
+  /** The normals and tangents to draw, where they differ from those above: the stored lanes' centres. */
+  drawnFrame?: NormalFrame;
   /** The stored RGBA8 bytes per vertex, or undefined for a surface with no ARRAY_COLOR. */
   colors?: Uint8Array;
   /** `uv` per vertex with V down, or undefined for a surface with no ARRAY_TEX_UV. */
@@ -174,10 +177,11 @@ export function godotSurfacesGeometry(surfaces: readonly GodotSurface[]): THREE.
     }
     if (uv2s && surface.uv2s) uv2s.set(surface.uv2s, vertexBase * 2);
     if (normals) {
-      if (surface.normals) normals.set(surface.normals, vertexBase * 3);
+      if (surface.normals) normals.set(surface.drawnFrame?.normals ?? surface.normals, vertexBase * 3);
       else setDefaultPointNormals(normals, vertexBase, vertexCount);
     }
-    if (tangents && surface.tangents) tangents.set(surface.tangents, vertexBase * 4);
+    if (tangents && surface.tangents)
+      tangents.set(surface.drawnFrame?.tangents ?? surface.tangents, vertexBase * 4);
     if (skin && surface.bones) {
       skin.indices.set(surface.bones.indices, vertexBase * 4);
       skin.weights.set(surface.bones.weights, vertexBase * 4);

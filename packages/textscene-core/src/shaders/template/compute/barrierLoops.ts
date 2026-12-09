@@ -28,7 +28,7 @@ export function withBarrierLoopsUnrolled(main: FunctionNode): FunctionNode {
   return { ...main, body: { ...main.body, statements } };
 }
 
-const isLoop = (statement: ControlFlowNode) =>
+export const isLoop = (statement: ControlFlowNode) =>
   statement.flow === 'FLOW_OP_DO' || statement.flow === 'FLOW_OP_WHILE' || statement.flow === 'FLOW_OP_FOR';
 
 /** Each step's body in order: a `do` runs its body before its first test, a `while` after. */

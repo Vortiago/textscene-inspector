@@ -21,6 +21,7 @@ import { SkyLayer } from '../sky/SkyLayer';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
+import { useScatters } from '../screenSpaceEffects/WorldScatteringLayer';
 import { clearColorTexture, foggedClearColorTexture } from './colorBackground';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
@@ -77,14 +78,21 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   const { fog: showFog } = useViewShow();
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
+  const scatters = useScatters();
+  const environment = useEnvironmentKey();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
 
   return (
     <>
       {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
-      {draws3D && (settings.ssr || settings.ssao) && (
-        <ScreenSpaceEffectsLayer ssr={settings.ssr} ssao={settings.ssao} />
+      {draws3D && (settings.ssr || settings.ssao || settings.ssil || scatters) && (
+        <ScreenSpaceEffectsLayer
+          ssr={settings.ssr}
+          ssao={settings.ssao}
+          ssil={settings.ssil}
+          environment={environment}
+        />
       )}
       {sky && (showsSky || skyAmbient || reflectsSky) && (
         <AtHolder path={holderPath}>

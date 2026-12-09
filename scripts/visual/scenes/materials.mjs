@@ -102,6 +102,14 @@ export const MATERIAL_SCENES = [
     file: 'unit-standard-material-lit.tscn',
     litSurface: 'nodes',
   },
+  // The one variable: subsurf_scatter_enabled at strength 1. Godot 4.6.3: 0 px over 2/255, max 1.
+  { name: 'material-subsurface-scattering', file: 'unit-material-subsurface-scattering.tscn' },
+  // The one variable: the lit surface, Godot's generated shader, with its separate specular. Godot 4.6.3: 0 px, max 1.
+  {
+    name: 'material-subsurface-scattering-lit',
+    file: 'unit-material-subsurface-scattering.tscn',
+    litSurface: 'nodes',
+  },
   // Toon diffuse, clearcoat, rim, emission, AO, unshaded. Godot 4.6.3: 0 px over 2/255. Classic: 33,291 px.
   {
     name: 'material-standard-material-shading-lit',
