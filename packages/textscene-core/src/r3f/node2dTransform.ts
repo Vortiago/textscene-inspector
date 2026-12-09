@@ -1,9 +1,13 @@
 import * as THREE from 'three';
+import { truncate } from '@textscene/utils/truncate';
 import { canvasFrameOf } from './canvasFrame';
 import type { Node2DLocalTransform } from '../nodes/base/node2d/types';
 import type { Vec3Tuple } from './nodeTransform';
 import {
+  copyTransform2DInto,
+  multiplyTransform2DInto,
   mutableTransform2D,
+  TRANSFORM2D_IDENTITY,
   transform2DFromParts,
   transform2DFromPartsInto,
   type MutableTransform2D,
@@ -127,19 +131,29 @@ function transform2DFromThreeMatrixInto(out: MutableTransform2D, matrix: THREE.M
   return out;
 }
 
-/** Written by {@link canvasTransformInto} and {@link transform2DWithin}, and read back before each returns. */
+/** Written by {@link transform2DWithin}, and read back before it returns. */
 const scratchMatrix = new THREE.Matrix4();
 
+/** Written only by {@link canvasTransformInto}: the ancestors below the frame, emptied before it returns. */
+const chain: THREE.Object3D[] = [];
+const scratchLocal = mutableTransform2D();
+
 /**
- * The world matrix within the frame of its canvas, in Godot pixels.
+ * Its transform in its canvas frame, multiplied in float from the top (renderer_canvas_cull.cpp:365).
  * @perFrame
  */
 export function canvasTransformInto(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
   const frame = canvasFrameOf(object);
-  const matrix = frame
-    ? scratchMatrix.copy(frame.matrixWorld).invert().multiply(object.matrixWorld)
-    : object.matrixWorld;
-  return transform2DFromThreeMatrixInto(out, matrix);
+  for (let above = object.parent; above && above !== frame; above = above.parent) chain.push(above);
+  copyTransform2DInto(out, TRANSFORM2D_IDENTITY);
+  for (let index = chain.length - 1; index >= 0; index--) multiplyByLocal(out, chain[index]!);
+  truncate(chain, 0);
+  return multiplyByLocal(out, object);
+}
+
+/** @perFrame */
+function multiplyByLocal(out: MutableTransform2D, object: THREE.Object3D): MutableTransform2D {
+  return multiplyTransform2DInto(out, out, transform2DFromThreeMatrixInto(scratchLocal, object.matrix));
 }
 
 /**

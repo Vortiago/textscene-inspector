@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import * as THREE from 'three';
 import {
+  canvasTransformInto,
   node2DLocalTransform,
   node2dGroupProps,
   node2dGroupMatrix,
@@ -9,7 +10,13 @@ import {
   transform2DWithin,
   writeGodotPointAsThree,
 } from './node2dTransform';
-import { TRANSFORM2D_IDENTITY, transform2DFromParts } from '../godot/math/transform2d.js';
+import {
+  multiplyTransform2D,
+  mutableTransform2D,
+  TRANSFORM2D_IDENTITY,
+  transform2DFromParts,
+} from '../godot/math/transform2d.js';
+import { markCanvasFrame } from './canvasFrame';
 
 /** The local transform of a Node2D at rotation 0: `-sin(0)` leaves -0 in `c`, as in Godot. */
 const UNROTATED = { ...TRANSFORM2D_IDENTITY, c: -0 };
@@ -222,6 +229,27 @@ describe('transform2DWithin', () => {
     const turned = drawn(drawn(null, 432, 122), 30, 0, 0.3);
     const child = drawn(turned, 30, 0);
     expect(transform2DWithin(child, turned)).toEqual({ ...TRANSFORM2D_IDENTITY, tx: 30, ty: 0 });
+  });
+});
+
+describe('canvasTransformInto', () => {
+  /** A `<Node2DGroup>`'s matrix of a Godot local transform, under `parent`. */
+  function placed(parent: THREE.Object3D, local: ReturnType<typeof transform2DFromParts>): THREE.Object3D {
+    const object = new THREE.Object3D();
+    object.matrixAutoUpdate = false;
+    object.matrix.copy(threeMatrixFromTransform2D(local));
+    parent.add(object);
+    return object;
+  }
+
+  it('multiplies the local transforms in float from the frame down, as final_xform accumulates', () => {
+    const frame = new THREE.Object3D();
+    markCanvasFrame(frame);
+    const armLocal = transform2DFromParts(2.6, { x: 1, y: 1 }, 0, { x: 800.5, y: 320.25 });
+    const handLocal = transform2DFromParts(2.6, { x: 1, y: 1 }, 0, { x: 80.5, y: 0 });
+    const hand = placed(placed(frame, armLocal), handLocal);
+    frame.updateMatrixWorld(true);
+    expect(canvasTransformInto(mutableTransform2D(), hand)).toEqual(multiplyTransform2D(armLocal, handLocal));
   });
 });
 
