@@ -92,5 +92,6 @@ describe('the per-frame reach in the repo', () => {
       }
     };
     expect(untaggedCallees(paths, read)).toEqual([]);
-  });
+    // A whole-repo parse: about 4 s alone, so the 5 s default fails under the pre-push hook's parallel load.
+  }, 20000);
 });
