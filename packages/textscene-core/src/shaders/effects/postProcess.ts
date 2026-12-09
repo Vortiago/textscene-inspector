@@ -9,17 +9,12 @@ import * as THREE from 'three';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthOfField.js';
+import { GLOW_LEVEL_CUTOFF, GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
 import { BokehDof, type DofView } from './bokehDof.js';
 import type { ChainSource } from './effectDispatch.js';
 import { drawGlowLevel, type GlowFirstPass } from './gaussianGlow.js';
 import { LuminanceBuffers, reduceLuminance } from './luminance.js';
-import {
-  GLOW_LEVELS,
-  glowLevelName,
-  toneMapDraw,
-  type ToneMapDraw,
-  type ToneMapVariant,
-} from './toneMapDraw.js';
+import { glowLevelName, toneMapDraw, type ToneMapDraw, type ToneMapVariant } from './toneMapDraw.js';
 import { toneMapParams, type ToneMapSettings } from './toneMapParams.js';
 
 /** The environment's glow (`renderer_scene_render_rd.cpp:575-613`). */
@@ -90,9 +85,6 @@ export type Frame = Pick<THREE.WebGLRenderTarget, 'texture' | 'width' | 'height'
 
 /** The image the passes after the depth of field read: the drawn frame, or the depth of field's target. */
 type ChainFrame = Frame & ChainSource;
-
-/** A glow level is skipped at or below this weight (`renderer_scene_render_rd.cpp:587`). */
-const GLOW_LEVEL_CUTOFF = 0.01;
 
 /** The blur texture's levels, a target each: a draw samples no level of the texture it writes (RGBA16F). */
 function glowLevelTargets({ width, height }: Frame): THREE.WebGLRenderTarget[] {

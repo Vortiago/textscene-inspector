@@ -12,6 +12,12 @@
 
 import { enumNamesByValue } from '../../classdb/enumNames.js';
 
+/** `BLOCK_SIZE` of `luminance_reduce.glsl`: each pass averages blocks of 8 by 8 texels. */
+export const LUMINANCE_REDUCE_BLOCK_SIZE = 8;
+
+/** Forward+ draws its scene buffer at a luminance multiplier of 1 (`render_scene_buffers_rd.cpp:783`). */
+export const FORWARD_LUMINANCE_MULTIPLIER = 1;
+
 /** `Environment.ToneMapper` (`scene/resources/environment.h:64-70`). */
 export const ToneMapper = {
   LINEAR: 0,

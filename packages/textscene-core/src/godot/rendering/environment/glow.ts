@@ -20,5 +20,11 @@ export const GlowUpscaleMode = {
   BICUBIC: 1,
 } as const;
 
+/** Godot draws no glow level at or below this weight (`renderer_scene_render_rd.cpp:587`). */
+export const GLOW_LEVEL_CUTOFF = 0.01;
+
+/** `params.glow_levels[7]` (`tonemap.glsl:79`). */
+export const GLOW_LEVELS = 7;
+
 /** Each blend mode's name by the integer a `.tscn` stores, as a validator names it. */
 export const GLOW_BLEND_MODE_NAMES = enumNamesByValue(GlowBlendMode);

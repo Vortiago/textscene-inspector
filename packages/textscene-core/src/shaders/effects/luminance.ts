@@ -6,6 +6,7 @@
  */
 
 import * as THREE from 'three';
+import { LUMINANCE_REDUCE_BLOCK_SIZE } from '../../godot/rendering/environment/toneMapping.js';
 import { effectDispatch, type ChainSource } from './effectDispatch.js';
 
 /** `LUMINANCE_REDUCE_READ`, `LUMINANCE_REDUCE` and `LUMINANCE_REDUCE_WRITE` (`luminance.cpp:47-49`). */
@@ -25,9 +26,6 @@ const REDUCES = {
   reduce: reduceFor(REDUCE_DEFINES.reduce),
   write: reduceFor(REDUCE_DEFINES.write),
 };
-
-/** `BLOCK_SIZE` of `luminance_reduce.glsl`: each pass averages blocks of 8 by 8 texels. */
-const BLOCK_SIZE = 8;
 
 function luminanceTarget(width: number, height: number): THREE.WebGLRenderTarget {
   const target = new THREE.WebGLRenderTarget(width, height, {
@@ -50,8 +48,8 @@ export class LuminanceBuffers {
   constructor(readonly size: readonly [number, number]) {
     let [width, height] = size;
     do {
-      width = Math.max(Math.floor(width / BLOCK_SIZE), 1);
-      height = Math.max(Math.floor(height / BLOCK_SIZE), 1);
+      width = Math.max(Math.floor(width / LUMINANCE_REDUCE_BLOCK_SIZE), 1);
+      height = Math.max(Math.floor(height / LUMINANCE_REDUCE_BLOCK_SIZE), 1);
       this.reduce.push(luminanceTarget(width, height));
     } while (width > 1 || height > 1);
     // WebGL 2 starts a texture at zero, as `texture_clear` leaves Godot's.
@@ -94,10 +92,14 @@ export function reduceLuminance(
         : { source_luminance: buffers.reduce[index - 1]!.texture }),
       ...(mode === 'write' && { prev_luminance: buffers.current.texture }),
     };
-    const groups = [Math.ceil(width / BLOCK_SIZE), Math.ceil(height / BLOCK_SIZE), 1] as const;
+    const groups = [
+      Math.ceil(width / LUMINANCE_REDUCE_BLOCK_SIZE),
+      Math.ceil(height / LUMINANCE_REDUCE_BLOCK_SIZE),
+      1,
+    ] as const;
     REDUCES[mode](gl).run(gl, groups, values, { target: dest, size: [dest.width, dest.height] });
-    width = Math.max(Math.floor(width / BLOCK_SIZE), 1);
-    height = Math.max(Math.floor(height / BLOCK_SIZE), 1);
+    width = Math.max(Math.floor(width / LUMINANCE_REDUCE_BLOCK_SIZE), 1);
+    height = Math.max(Math.floor(height / LUMINANCE_REDUCE_BLOCK_SIZE), 1);
   });
   [buffers.current, buffers.reduce[last]] = [buffers.reduce[last]!, buffers.current];
 }

@@ -2,6 +2,8 @@
 export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'linter/validators/intSlot.ts:INT_SLOT_CITE':
     'the constant is a cite string for a diagnostic, not an engine value',
+  'shaders/effects/gaussianGlow.ts:GLOW':
+    'the constant is the defines of a shader variant, not an engine value',
   'r3f/components/SelectionHighlight.tsx:HIGHLIGHT_COLOR': 'the cite is three.js HelperManager, not Godot',
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
@@ -268,16 +270,7 @@ export const PENDING_MOVES: readonly string[] = [
   'r3f/surfaceBillboard.ts:KEPT_SCALE',
   'r3f/webglLimits.ts:MAX_TEXTURE_EXTENT',
   'resources/curves/curve/types.ts:DEFAULT_BAKE_RESOLUTION',
-  'resources/environment/godotCompositor.ts:DITHER_GLSL',
-  'resources/environment/godotCompositor.ts:FRAME_EXPOSURE',
-  'resources/environment/godotGlow.ts:GATHER_LEVEL_CUTOFF',
   'resources/environment/godotGlow.ts:GLOW_MAP_EPSILON',
-  'resources/environment/godotGlow.ts:PYRAMID_LEVEL_CUTOFF',
-  'resources/environment/godotGlowPyramid.ts:FIREFLY_LUMA_WEIGHTS',
-  'resources/environment/godotGlowPyramid.ts:GLOW_TEXTURE_SIZE_UNIFORM',
-  'resources/environment/godotLuminance.ts:LUMINANCE_BLOCK',
-  'resources/environment/godotLuminance.ts:LUMINANCE_MIN_UNIFORM',
-  'resources/environment/godotToneMapping.ts:NON_NEGATIVE_GLSL',
   'resources/formats/binaryresource/parse.ts:OBJECT_SCRIPT_PROPERTY',
   'resources/formats/bmfont/parseDescriptor.ts:DEFAULT_FIXED_SIZE',
   'resources/formats/bmfont/parseDescriptor.ts:NO_OEM_ENCODING',

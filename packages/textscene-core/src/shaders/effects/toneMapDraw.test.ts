@@ -2,7 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { generatedMaterialProgram } from '../generatedShader.testkit.js';
-import { GLOW_LEVELS, glowLevelName, toneMapDraw } from './toneMapDraw.js';
+import { GLOW_LEVELS } from '../../godot/rendering/environment/glow.js';
+import { glowLevelName, toneMapDraw } from './toneMapDraw.js';
 
 const PLAIN = {
   usesBicubicGlow: false,
