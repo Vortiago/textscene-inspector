@@ -29,6 +29,7 @@ import {
   transpileCanvasItem,
   triangleArrayCommand,
   writeCanvasBindings,
+  writeDrawLights,
 } from '@textscene/three-godot-shaders';
 import { drawShadows, SHADOW_FILTERS } from './canvasShadows.js';
 import { dataTexture } from './dataTexture.js';
@@ -277,7 +278,6 @@ class SceneDraws {
       transform: itemTransform(spec.item),
       finalModulate,
       usesLinearColors: spec.linear,
-      lights: this.lights?.bits,
       instanceUniformsLocation: this.instanceUniforms.location,
     };
   }
@@ -299,11 +299,12 @@ class SceneDraws {
     return { draw, texelSize };
   }
 
-  /** Specialises `draw` lit, and points its `light_array` at the scene's lights. */
+  /** Specialises `draw` lit, points its `light_array` at the scene's lights and writes the item's list. */
   light(draw) {
     specialiseCanvasDraw(draw, { useLighting: true });
-    const { frame } = this.lights;
+    const { frame, bits } = this.lights;
     bindCanvasLightsEachDraw(draw, () => frame);
+    writeDrawLights(draw, bits);
   }
 
   dispose() {

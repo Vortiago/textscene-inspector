@@ -88,6 +88,7 @@ const PUBLIC_VALUE_EXPORTS = [
   'withGodotAttributes',
   'withSurfaceStarts',
   'writeCanvasBindings',
+  'writeDrawLights',
   'writeSkyBindings',
   'writeSpatialBindings',
 ];

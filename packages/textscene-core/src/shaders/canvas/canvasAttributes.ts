@@ -29,7 +29,6 @@ import {
   instancingFlags,
 } from './canvasMultiMesh.js';
 import type { CanvasDraw, CanvasVariant } from './transpileCanvas.js';
-import { NO_ITEM_LIGHTS, type ItemLightBits } from './canvasLights.js';
 
 /** The vertex arrays of `Item::CommandPolygon`, or of one surface of a mesh. */
 export interface CanvasVertexArrays {
@@ -186,8 +185,6 @@ const repeated = (value: readonly number[], count: number) =>
 export interface AttributesConstants {
   readonly world: Transform2DColumns;
   readonly modulation: Rgba;
-  /** The item's lights, none when left out. */
-  readonly lights?: ItemLightBits;
   /** A multimesh batch's instances, which its `batch_flags` and the `transforms` buffer carry. */
   readonly instances?: CanvasInstances;
   /** `instance_uniforms_ofs`, the item's word (`renderer_canvas_render_rd.h:574`). */
@@ -199,7 +196,6 @@ export function polygonConstants(item: CanvasItemDraw): AttributesConstants {
   return {
     world: item.transform,
     modulation: modulated(WHITE, item),
-    lights: item.lights,
     instanceUniforms: instanceUniformsWord(item),
   };
 }
@@ -215,7 +211,6 @@ export function meshConstants(item: CanvasItemDraw, mesh: CanvasMeshPlacement): 
   return {
     world: multiplyTransform2D(item.transform, mesh.transform),
     modulation: modulated(mesh.modulate, item),
-    lights: item.lights,
     instanceUniforms: instanceUniformsWord(item),
   };
 }
@@ -228,8 +223,6 @@ interface AttributesParams {
   readonly modulation: THREE.Vector4;
   /** The texture's bits, which its binding writes, with this batch's instancing bits. */
   batchFlags: number;
-  flags: number;
-  readonly lights: THREE.Vector4;
   instanceUniforms: number;
 }
 
@@ -239,21 +232,13 @@ const newParams = (): AttributesParams => ({
   worldOfs: new THREE.Vector2(),
   modulation: new THREE.Vector4(),
   batchFlags: 0,
-  flags: 0,
-  lights: new THREE.Vector4(),
   instanceUniforms: NO_INSTANCE_UNIFORMS,
 });
 
 /** @perFrame */
 function setParams(
   params: AttributesParams,
-  {
-    world,
-    modulation: { r, g, b, a },
-    instances,
-    lights = NO_ITEM_LIGHTS,
-    instanceUniforms,
-  }: AttributesConstants,
+  { world, modulation: { r, g, b, a }, instances, instanceUniforms }: AttributesConstants,
   textureFlags: number
 ): void {
   // The fields, not `worldOf`: this runs before each attributes draw.
@@ -261,9 +246,6 @@ function setParams(
   params.worldY.set(world.c, world.d);
   params.worldOfs.set(world.tx, world.ty);
   params.modulation.set(r, g, b, a);
-  params.flags = lights.flags;
-  const ordinals = lights.lights;
-  params.lights.set(ordinals[0]!, ordinals[1]!, ordinals[2]!, ordinals[3]!);
   params.instanceUniforms = instanceUniforms;
   // `tex_info->flags | flags` (`renderer_canvas_render_rd.h:557`).
   params.batchFlags = (textureFlags & ~INSTANCING_BITS) | (instances ? instancingFlags(instances) : 0);
@@ -285,8 +267,6 @@ const ATTRIBUTES_BINDINGS: readonly Binding<AttributesParams>[] = [
     godot: 'renderer_canvas_render_rd.cpp:571',
     value: ({ modulation }) => modulation,
   },
-  { uniform: 'params.flags', godot: 'renderer_canvas_render_rd.cpp:573', value: ({ flags }) => flags },
-  { uniform: 'params.lights', godot: 'renderer_canvas_render_rd.cpp:572', value: ({ lights }) => lights },
   {
     uniform: 'params.instance_uniforms_ofs',
     godot: 'renderer_canvas_render_rd.cpp:574',

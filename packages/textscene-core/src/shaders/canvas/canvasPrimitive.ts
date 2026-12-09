@@ -8,7 +8,6 @@ import {
   instanceRecord,
   modulated,
   WHITE,
-  writeLightsOf,
 } from './canvasInstance.js';
 import { QUAD_VERTICES } from '../../godot/rendering/emulatedPoints.js';
 import { primitiveObject } from './canvasAttributes.js';
@@ -77,7 +76,6 @@ function primitiveRecord(
     record.floats.set([uvs[point]!.x, uvs[point]!.y], UVS + slot * 2);
     record.words.set(packedColor(modulated(colors[point]!, item)), COLORS + slot * 2);
   });
-  writeLightsOf(record, item);
   return record.bytes;
 }
 

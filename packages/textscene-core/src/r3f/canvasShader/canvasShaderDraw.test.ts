@@ -19,7 +19,6 @@ import { TemplateShadows } from '../lighting2d/templateShadows';
 import type { CanvasLightDeclaration } from '../lighting2d/itemLightList';
 import { type CanvasLightRow } from '../../shaders/canvas/canvasLights';
 import type { CanvasDraw, CanvasVariant } from '../../shaders/canvas/transpileCanvas';
-import { FLAGS } from '../../shaders/canvas/canvasInstance';
 import { fakeCanvasRenderer, MAX_ANISOTROPY_PARAMETER } from '../testing/fakeCanvasRenderer';
 import { DrawHooks } from '../../shaders/template/templateUniforms';
 import { canvasFrameOf, markCanvasFrame } from '../canvasFrame';
@@ -574,16 +573,11 @@ describe('canvasShaderDraw lighting', () => {
   const lightingBit = (item: ReturnType<typeof itemOf>) =>
     (item.draw('quad').specialisations.get('pso_sc_packed_0')!.value as number) & 1;
 
-  /** The first record's words: its float lanes lead one buffer, and its word lanes another. */
-  function recordWords(batch: THREE.Object3D): Uint32Array {
-    const buffers = Object.values((batch as THREE.Mesh).geometry.attributes).map(
-      (attribute) => (attribute as THREE.InterleavedBufferAttribute).data
-    );
-    const [floats, words] = [buffers[0]!, buffers.at(-1)!];
-    const record = new Uint32Array(floats.stride + words.stride);
-    record.set(new Uint32Array((floats.array as Float32Array).buffer, 0, floats.stride));
-    record.set((words.array as Uint32Array).subarray(0, words.stride), floats.stride);
-    return record;
+  /** The light flags and list that `variant`'s next draws read from Params. */
+  function paramsLights(item: ReturnType<typeof itemOf>, variant: CanvasVariant = 'quad') {
+    const { uniforms } = item.draw(variant);
+    const valueOf = (name: string) => (uniforms.get(name) as { value: unknown }).value;
+    return { flags: valueOf('params.flags'), lights: [...(valueOf('params.lights') as number[])] };
   }
 
   it('draws the lit variant while lights reach the item, and the unlit one again without', () => {
@@ -600,7 +594,7 @@ describe('canvasShaderDraw lighting', () => {
   /** The bits of the lights [2, 1] at their indices 2 and 1 of `light_array`. */
   const BITS = { flags: 2, lights: [2 | (1 << 8), 0, 0, 0] };
 
-  it("writes the item's light count and indices into each rect record before the render", () => {
+  it("writes the item's light count and indices into its rect draw's Params before the render", () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
@@ -609,8 +603,7 @@ describe('canvasShaderDraw lighting', () => {
 
     draw.writeRecords();
 
-    const words = recordWords(draw.object.children[0]!);
-    expect([words[FLAGS]! & 15, ...words.slice(28, 32)]).toEqual([2, ...BITS.lights]);
+    expect(paramsLights(item)).toEqual(BITS);
   });
 
   it('writes the shadow-masked bit when only the shadowed lights change', () => {
@@ -625,20 +618,51 @@ describe('canvasShaderDraw lighting', () => {
     draw.setLighting({ ...lighting, shadowMasked: new Set([2]) });
     draw.writeRecords();
 
-    expect((recordWords(draw.object.children[0]!)[FLAGS]! >> 13) & 1).toBe(1);
+    expect(((paramsLights(item).flags as number) >> 13) & 1).toBe(1);
   });
 
-  it('writes no light into the records before the first render lists the lights', () => {
-    const draw = drawOf();
+  it("keeps a lit build's light list while a new build of the item is made beside it", () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    draw.setLighting(lightingOf());
+    render(item, draw);
+    draw.writeRecords();
+
+    drawOf([RECT_COMMAND], item);
+
+    expect(paramsLights(item)).toEqual(BITS);
+  });
+
+  it('keeps the written light list while a new lighting of the same lights comes each frame', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
+    draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
+    const lightsNode = item.draw('quad').uniforms.get('params.lights') as { value: unknown };
+    draw.setLighting(lightingOf());
+    render(item, draw);
+    draw.writeRecords();
+    const written = lightsNode.value;
+
+    draw.setLighting(lightingOf());
+    render(item, draw);
+    draw.writeRecords();
+
+    expect(lightsNode.value).toBe(written);
+  });
+
+  it('writes no light into Params before the first render lists the lights', () => {
+    const item = itemOf();
+    const draw = drawOf([RECT_COMMAND], item);
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
     draw.setLighting(lightingOf());
 
     draw.writeRecords();
 
-    expect(recordWords(draw.object.children[0]!)[FLAGS]! & 15).toBe(0);
+    expect(paramsLights(item).flags).toBe(0);
   });
 
-  it('writes the light indices out of the records once the item draws unlit', () => {
+  it('writes the light list out of Params once the item draws unlit', () => {
     const item = itemOf();
     const draw = drawOf([RECT_COMMAND], item);
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
@@ -649,10 +673,10 @@ describe('canvasShaderDraw lighting', () => {
     draw.setLighting(null);
     draw.writeRecords();
 
-    expect(recordWords(draw.object.children[0]!)[FLAGS]! & 15).toBe(0);
+    expect(paramsLights(item).flags).toBe(0);
   });
 
-  it("hands a mesh the item's light indices", () => {
+  it("writes the item's light list into its mesh draw's Params", () => {
     const item = itemOf();
     const draw = drawOf([meshCommand()], item);
     draw.setColors({ finalModulate: WHITE, canvasModulate: WHITE });
@@ -662,7 +686,7 @@ describe('canvasShaderDraw lighting', () => {
 
     draw.writeRecords();
 
-    expect(draw.object.children[0]!.userData.attributesConstants.lights).toEqual(BITS);
+    expect(paramsLights(item, 'attributes')).toEqual(BITS);
   });
 
   it("binds the light atlas to a lit draw's atlas texture", () => {
