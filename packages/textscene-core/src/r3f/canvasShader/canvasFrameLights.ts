@@ -14,7 +14,7 @@ import { layerLightCandidates } from '../lighting2d/templateLights';
 import type { CanvasLightRows } from '../lighting2d/lightRows';
 import { renderTargetSize } from '../renderTargetSize';
 import type { CanvasItemFrame } from './canvasFrameBlocks';
-import { onScreenInto, targetViewOf, type CanvasLightView } from './targetView';
+import { onScreenInto, type CanvasLightView } from './targetView';
 import { truncate } from '@textscene/utils/truncate';
 
 /** One canvas layer's light rows as the last listing left them. */
@@ -194,11 +194,5 @@ function lightView(
   size: { readonly width: number; readonly height: number },
   canvas: THREE.Object3D | null
 ): CanvasLightView {
-  const target = targetViewOf(camera, size);
-  return {
-    camera: target.camera,
-    size: target.size,
-    viewport: target.viewport,
-    canvasTransform: onScreenInto(canvasTransform, target, canvas),
-  };
+  return { camera, size, canvasTransform: onScreenInto(canvasTransform, { camera, size }, canvas) };
 }

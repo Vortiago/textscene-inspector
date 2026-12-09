@@ -1,5 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { edgeCastsShadow, lightRectTest, type LightRect, type Quad2 } from './shadowCasterEdges';
+import {
+  convexBoundsTest,
+  convexMeets,
+  edgeCastsShadow,
+  lightRectTest,
+  type LightRect,
+  type Quad2,
+} from './shadowCasterEdges';
 import { axisAlignedBounds } from './testing/worldEdges';
 import { OccluderPolygon2DCullMode } from '../../godot/scene/lightOccluder2d';
 
@@ -83,5 +90,36 @@ describe('lightRectTest', () => {
 
   it('drops an occluder with no points, whose bounds are not finite', () => {
     expect(inRect(axisAlignedBounds([]))).toBe(false);
+  });
+});
+
+describe('convexMeets', () => {
+  // A unit diamond: the square (0,0)-(2,2) turned 45 degrees about (1,1).
+  const diamond = [1, -0.5, 2.5, 1, 1, 2.5, -0.5, 1];
+  const axes = [
+    { x: 1, y: 1 },
+    { x: -1, y: 1 },
+  ];
+  const quad = (minX: number, minY: number, maxX: number, maxY: number): Quad2 => [
+    { x: minX, y: minY },
+    { x: maxX, y: minY },
+    { x: maxX, y: maxY },
+    { x: minX, y: maxY },
+  ];
+
+  it('meets bounds inside the polygon, as convexBoundsTest does', () => {
+    const bounds = quad(0.8, 0.8, 1.2, 1.2);
+    expect(convexMeets(diamond, axes, bounds)).toBe(true);
+    expect(convexBoundsTest(diamond, axes)(bounds)).toBe(true);
+  });
+
+  it('misses bounds in the corner a bounding box would wrongly take', () => {
+    const bounds = quad(-0.4, -0.4, 0, 0);
+    expect(convexMeets(diamond, axes, bounds)).toBe(false);
+    expect(convexBoundsTest(diamond, axes)(bounds)).toBe(false);
+  });
+
+  it('meets nothing with bounds that are not finite (edge case)', () => {
+    expect(convexMeets(diamond, axes, quad(0.8, 0.8, Infinity, 1.2))).toBe(false);
   });
 });

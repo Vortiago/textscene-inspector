@@ -7,7 +7,7 @@ import {
   type MutableTransform2D,
   type Transform2DColumns,
 } from '../../godot/math/transform2d.js';
-import { ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
+import { rect2Intersects, ZERO_RECT, type Rect2 } from '../../godot/math/rect2.js';
 import { storedReal as f } from '../../godot/math/real.js';
 import {
   directionalLightRow,
@@ -18,7 +18,12 @@ import {
 } from '../../shaders/canvas/canvasLights.js';
 import type { TemplateShadows } from './templateShadows.js';
 import { decalAtlasRect, holdDecalTexture, releaseDecalTexture } from '../../nodes/3d/decal/decalAtlas.js';
-import { onScreenInto, type CanvasLightView, type TargetView } from '../canvasShader/targetView.js';
+import {
+  clipRectInto,
+  onScreenInto,
+  type CanvasLightView,
+  type TargetView,
+} from '../canvasShader/targetView.js';
 import { canvasTransformInto } from '../node2dTransform.js';
 import { visibleInTree } from '../visibleInTree.js';
 import type { DirectionalLightTerm, LightTerm, PointLightTerm } from './CanvasLight2D.js';
@@ -35,6 +40,9 @@ export interface CanvasLightRows {
 
 /** The values a row is built from, so an equal set reuses the row: 6 + 6 + 6 + 4 words. */
 const KEY_WORDS = 22;
+
+/** Written and read only inside `meetsClip`. */
+const clipScratch: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
 
 /** What a light hands the template draws: its row of `light_array` on a view, and its shadow's inputs. */
 export interface LightRowSource {
@@ -89,7 +97,7 @@ class LightTermRow implements OwnedLightRow {
   private readonly global = mutableTransform2D();
   private readonly lightShape = mutableTransform2D();
   private readonly textureRect = mutableTransform2D();
-  /** Written by `meetsViewport`: `shadowedLight` reads the bounds it just met the viewport with. */
+  /** Written by `meetsClip`: `shadowedLight` reads the bounds it just met the clip with. */
   private readonly shapeBounds: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
   /** Rewritten by each `shadowedLight`: the shadow pass reads them within the frame. */
   private readonly pointShadow = {
@@ -122,7 +130,7 @@ class LightTermRow implements OwnedLightRow {
     const { origin, term } = this;
     if (!isLit(origin)) return null;
     onScreenInto(this.onScreen, view, origin);
-    if (term.kind === 'point' && !this.meetsViewport(term, view)) return null;
+    if (term.kind === 'point' && !this.meetsClip(term, view)) return null;
     this.writeKey(origin, term, view);
     const isSameRow = this.rowTerm === term && this.rowShadow === shadow && sameKey(this.key, this.rowKey);
     if (this.row && isSameRow) return this.row;
@@ -147,7 +155,7 @@ class LightTermRow implements OwnedLightRow {
       shadowed.term = term;
       return shadowed;
     }
-    if (!this.meetsViewport(term, view)) return null;
+    if (!this.meetsClip(term, view)) return null;
     const shadowed = this.pointShadow;
     copyTransform2DInto(shadowed.onScreen, this.onScreen);
     const { x, y, w, h } = this.shapeBounds;
@@ -162,13 +170,11 @@ class LightTermRow implements OwnedLightRow {
     return shadowed;
   }
 
-  /** `rect_cache`, the light's texture rect on screen, meets the viewport's rect. */
-  private meetsViewport(term: PointLightTerm, view: TargetView): boolean {
+  /** `rect_cache`, the light's texture rect on screen, meets `clip_rect` (`renderer_viewport.cpp:470`). */
+  private meetsClip(term: PointLightTerm, view: TargetView): boolean {
     multiplyTransform2DInto(this.lightShape, this.onScreen, textureRectInto(this.textureRect, term));
-    // Met by `Rect2::intersects` against `clip_rect` at the origin.
-    const { x, y, w, h } = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
-    const { width, height } = view.viewport ?? view.size;
-    return x < width && 0 < x + w && y < height && 0 < y + h;
+    const bounds = parallelogramBoundsInto(this.shapeBounds, this.lightShape);
+    return rect2Intersects(bounds, clipRectInto(clipScratch, view));
   }
 
   private writeKey(origin: THREE.Object3D, term: LightTerm, view: CanvasLightView): void {

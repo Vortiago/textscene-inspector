@@ -82,6 +82,82 @@ export function convexBoundsTest(
   };
 }
 
+/** A quad's two edge normals into `out`, as `edgeNormals` gives them. @perFrame */
+export function edgeNormalsInto(out: [Vector2, Vector2, ...Vector2[]], quad: Quad2): void {
+  const a = quad[0];
+  const b = quad[1];
+  const c = quad[2];
+  out[0].x = a.y - b.y;
+  out[0].y = b.x - a.x;
+  out[1].x = b.y - c.y;
+  out[1].y = c.x - b.x;
+}
+
+/** Rewritten by each `projectInto` call, which its caller reads before the next one. */
+const interval = { min: 0, max: 0 };
+const boundsCorners = new Float64Array(8);
+
+function projectInto(points: ArrayLike<number>, axis: Vector2): typeof interval {
+  interval.min = Infinity;
+  interval.max = -Infinity;
+  for (let i = 0; i + 1 < points.length; i += 2) {
+    const along = axis.x * points[i]! + axis.y * points[i + 1]!;
+    if (along < interval.min) interval.min = along;
+    if (along > interval.max) interval.max = along;
+  }
+  return interval;
+}
+
+/** Whether `points` and `polygon` overlap along `axis`. @perFrame */
+function overlapAlong(points: ArrayLike<number>, polygon: ArrayLike<number>, axis: Vector2): boolean {
+  const { min, max } = projectInto(points, axis);
+  const polygonSpan = projectInto(polygon, axis);
+  return min <= polygonSpan.max && max >= polygonSpan.min;
+}
+
+/**
+ * `convexBoundsTest` for one bounds, with no closure or interval to collect each frame.
+ * @perFrame
+ */
+export function convexMeets(
+  polygon: ArrayLike<number>,
+  polygonAxes: readonly Vector2[],
+  bounds: Quad2
+): boolean {
+  const a = bounds[0];
+  const b = bounds[1];
+  const c = bounds[2];
+  const d = bounds[3];
+  boundsCorners[0] = a.x;
+  boundsCorners[1] = a.y;
+  boundsCorners[2] = b.x;
+  boundsCorners[3] = b.y;
+  boundsCorners[4] = c.x;
+  boundsCorners[5] = c.y;
+  boundsCorners[6] = d.x;
+  boundsCorners[7] = d.y;
+  for (let i = 0; i < 8; i++) if (!Number.isFinite(boundsCorners[i])) return false;
+  for (let i = 0; i < polygonAxes.length; i++) {
+    if (!overlapAlong(boundsCorners, polygon, polygonAxes[i]!)) return false;
+  }
+  const ax = a.y - b.y;
+  const ay = b.x - a.x;
+  const bx = b.y - c.y;
+  const by = c.x - b.x;
+  return (
+    overlapAlong(boundsCorners, polygon, setAxis(ax, ay)) &&
+    overlapAlong(boundsCorners, polygon, setAxis(bx, by))
+  );
+}
+
+const boundsAxis: Vector2 = { x: 0, y: 0 };
+
+function setAxis(x: number, y: number): Vector2 {
+  boundsAxis.x = x;
+  boundsAxis.y = y;
+  return boundsAxis;
+}
+
 /**
  * Twice the signed area of triangle (light, a, b), with the light at the origin.
  * Zero means the light is collinear with the edge, whichever side of it the light lies on.

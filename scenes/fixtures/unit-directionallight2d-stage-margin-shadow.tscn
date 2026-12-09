@@ -1,0 +1,24 @@
+; The one variable: an occluder past the project rect, inside the editor's view, shadows a
+; DirectionalLight2D into it. The light points up and to the side, so the occluder below the 648-px rect casts into
+; the bottom edge, as Godot's editor sweeps its panel (renderer_viewport.cpp:580). shadowCulls.test.ts
+; and directionalShadowView.test.tsx test the sweep. No other golden puts an occluder past the rect.
+
+[gd_scene format=3]
+
+[sub_resource type="OccluderPolygon2D" id="1"]
+polygon = PackedVector2Array(-30, -30, 30, -30, 30, 30, -30, 30)
+
+[node name="Root" type="Node2D"]
+
+[node name="Surface" type="Polygon2D" parent="."]
+color = Color(0.25, 0.25, 0.25, 1)
+polygon = PackedVector2Array(0, 0, 1275, 0, 1275, 856, 0, 856)
+
+[node name="Sun" type="DirectionalLight2D" parent="."]
+rotation = 3.6
+shadow_enabled = true
+energy = 1.5
+
+[node name="BelowTheRect" type="LightOccluder2D" parent="."]
+position = Vector2(600, 760)
+occluder = SubResource("1")

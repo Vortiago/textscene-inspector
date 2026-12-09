@@ -109,7 +109,7 @@ function canvasTransformInViewport({ canvasTransform, viewport }: CanvasFrame): 
  * Writes `inTarget`, a transform that ends in target pixels, as one that ends in `viewport`'s pixels.
  * @perFrame
  */
-export function transformInViewportInto(
+function transformInViewportInto(
   out: MutableTransform2D,
   inTarget: Transform2DColumns,
   { x, y, scale }: TargetViewport

@@ -65,7 +65,8 @@ export function viewAnchorMatrix(
   target: THREE.Matrix4
 ): THREE.Matrix4 {
   const { w, h } = orthoViewRect(camera, view);
-  const corner = target.makeScale(w / size.x, h / size.y, 1).setPosition(camera.left, camera.top, 0);
+  const { left, top, zoom } = camera;
+  const corner = target.makeScale(w / size.x, h / size.y, 1).setPosition(left / zoom, top / zoom, 0);
   return corner
     .premultiply(turn.makeRotationZ(camera.rotation.z))
     .premultiply(shift.makeTranslation(camera.position.x, camera.position.y, 0));

@@ -53,7 +53,6 @@ import type { CanvasLightRows } from './lightRows.js';
 import { createShadowCasterRegistry } from './shadowCasterRegistry.js';
 import { useShadowAtlasSize } from './shadowMap/useShadowAtlasSize.js';
 import { TemplateShadows } from './templateShadows.js';
-import { targetViewOf } from '../canvasShader/targetView.js';
 import { contextCanvasLights } from '../../shaders/rendererShaderOptions.js';
 
 interface CanvasLightPassProps {
@@ -255,7 +254,7 @@ export function CanvasLightPass({ host, canvasModulate, space, children }: Canva
     capItemLights({ lights, items: cappedItems, passMeshes, viewport: clip.rect, windows, perRender });
     for (const ordinal of apartOrdinals) apartPlacers.get(ordinal)?.(apartPlace(ordinal));
     readBufferSize(bufferSize);
-    const view = targetViewOf(camera, { width: bufferSize.x, height: bufferSize.y });
+    const view = { camera, size: { width: bufferSize.x, height: bufferSize.y } };
     rows.shadows.draw(gl, view, lights, casterRegistry.casters(), atlasSize);
     renderLightLists({
       gl,

@@ -123,10 +123,11 @@ export function applyOrthoFrame(camera: THREE.OrthographicCamera, frame: OrthoFr
  * @perFrame
  */
 export function orthoViewRect(camera: THREE.OrthographicCamera, out: Rect2): Rect2 {
-  out.x = camera.position.x + camera.left;
-  out.y = camera.position.y + camera.bottom;
-  out.w = camera.right - camera.left;
-  out.h = camera.top - camera.bottom;
+  const { zoom } = camera;
+  out.x = camera.position.x + camera.left / zoom;
+  out.y = camera.position.y + camera.bottom / zoom;
+  out.w = (camera.right - camera.left) / zoom;
+  out.h = (camera.top - camera.bottom) / zoom;
   return out;
 }
 

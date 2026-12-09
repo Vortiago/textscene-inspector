@@ -773,7 +773,7 @@ _Avoid_: "owner", which is Godot's scene owner.
 A render target texture that a **sub-viewport** pass redraws, which every reader shares (`liveTargets.ts`). A reader that copies it once, as a sky bake does, waits for the pass's first draw and follows each later draw.
 
 **Light pass host** (`r3f/lighting2d/lightPassHost.ts`):
-The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033).
+The scene, camera, buffer size and clip rect that one `CanvasLightPass` accumulates and shades through, and the call that runs it. The 2D stage and each **sub-viewport** with 2D content are hosts, and each one's lights, occluders and CanvasModulate act on its own items alone (ADR-0033). The stage's clip rect is the whole view its camera shows, not the project rect, as Godot's editor viewport is its panel.
 
 **Light pass inputs** (`r3f/lighting2d/lightPassInputs.ts`):
 Everything the 2D light pass draws from, read as numbers each frame: the camera, the buffer size, the canvas modulate, the lists and their windows, and each light mesh's matrix, material and uniform values. A frame whose inputs match the last drawn frame's keeps the light buffers and draws nothing (ADR-0095).

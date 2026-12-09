@@ -49,7 +49,6 @@ const directionalTerm = (energy = 2): DirectionalLightTerm => ({
 const VIEW: CanvasLightView = {
   camera: new THREE.OrthographicCamera(-32, 32, 16, -16),
   size: { width: 64, height: 32 },
-  viewport: undefined,
   canvasTransform: { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 },
 };
 
@@ -98,6 +97,10 @@ describe('the row of a light term', () => {
   });
 
   it('lists no row for a point light whose texture rect misses the viewport, as Godot culls it', () => {
+    expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
+  });
+
+  it('lists no row for a point light whose texture lies wholly past the target', () => {
     expect(mountedRow(pointTerm(), new THREE.Vector3(1000, 0, 0)).listedRow(VIEW, null)).toBeNull();
   });
 

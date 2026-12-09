@@ -14,6 +14,7 @@ import { buildDirectionalShadowMap, type DirectionalShadowView } from './directi
 import { CanvasLighting2DProvider } from '../CanvasLighting2D';
 import { CanvasLightPass } from '../CanvasLightPass';
 import { fakeLightPassHost } from '../testing/fakeLightPassHost';
+import { stageCamera } from '../testing/stageCamera';
 import type { CanvasClip, LightPassHost } from '../lightPassHost';
 import type { Quad2, ShadowCasterEdges } from '../shadowCasterEdges';
 import { canvasColorSpaceOf } from '../../canvasColorSpace';
@@ -113,9 +114,12 @@ function stage(children: ReactNode) {
   );
 }
 
-async function mountOnStage(props: HarnessProps = {}) {
+/** Mounts the harness on the stage, seen through `camera`, by default from the canvas origin. */
+async function mountOnStage(props: HarnessProps = {}, camera = stageCamera()) {
   let sampler!: DirectionalShadowSampler;
-  await ReactThreeTestRenderer.create(stage(<SamplerHarness onSampler={(s) => (sampler = s)} {...props} />));
+  await ReactThreeTestRenderer.create(stage(<SamplerHarness onSampler={(s) => (sampler = s)} {...props} />), {
+    camera,
+  });
   await ReactThreeTestRenderer.act(async () => {});
   return sampler;
 }
@@ -131,7 +135,7 @@ async function mountOver(host: LightPassHost, props: HarnessProps = {}) {
   return { renderer, sampler };
 }
 
-/** The canvas of the 2D stage: Godot's default project viewport at the origin. */
+/** What the stage camera shows at zoom 1 from the canvas origin. */
 const STAGE_CLIP = clipOf(0, -648, 1152, 648);
 const DOWN = { x: 0, y: -1 };
 
@@ -154,11 +158,11 @@ describe('useDirectionalShadow, in the map it builds', () => {
     expect(binsOf(await mountOnStage({ godotRotation: 0.5 }))).toEqual(expected);
   });
 
-  it("clips to Godot's default project viewport at the canvas origin", async () => {
+  it("clips to the view the stage camera shows, as the editor's viewport is the panel", async () => {
     const shifted = clipOf(100, -648, 1152, 648);
-    const expected = binsOver(STAGE_CLIP, DOWN);
-    expect(expected).not.toEqual(binsOver(shifted, DOWN));
-    expect(binsOf(await mountOnStage())).toEqual(expected);
+    const expected = binsOver(shifted, DOWN);
+    expect(expected).not.toEqual(binsOver(STAGE_CLIP, DOWN));
+    expect(binsOf(await mountOnStage({}, stageCamera(100)))).toEqual(expected);
   });
 
   it('keeps max_distance in canvas pixels', async () => {
