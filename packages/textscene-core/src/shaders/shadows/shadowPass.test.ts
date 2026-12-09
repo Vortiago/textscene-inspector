@@ -9,12 +9,7 @@ import { readShadowMaps } from './shadowPass';
 import { installPreviewerShadowPass } from '../../r3f/previewerShadowPass';
 import { holdPositionalShadowAtlas, positionalShadowAtlas } from './positional/shadowAtlasTarget';
 import { AtlasAreaShadow, type AreaShadowLight } from './positional/atlasAreaShadow';
-import {
-  AtlasDepthMaterial,
-  FlattenedAtlasDepthMaterial,
-  SunAtlasDepthMaterial,
-  ParaboloidDepthMaterial,
-} from '../../r3f/positionalShadow/atlasDepthMaterials';
+import { CLASSIC_ATLAS_DEPTHS } from '../../r3f/positionalShadow/atlasDepthMaterials';
 import { AtlasSpotShadow } from './positional/atlasSpotShadow';
 import { SplitSunLight } from './directional/splitSun';
 import {
@@ -281,7 +276,7 @@ describe('installShadowPass', () => {
     threePass.mockImplementation(() => worn.push(caster.customDepthMaterial));
     installPreviewerShadowPass(renderer);
     runPass(renderer, [new SplitSunLight()], scene);
-    expect(worn[1]).toBeInstanceOf(FlattenedAtlasDepthMaterial);
+    expect(worn[1]).toBe(CLASSIC_ATLAS_DEPTHS.flattenedSun);
   });
 
   it('draws the casters of a split sun with no pancake size unflattened (edge case)', () => {
@@ -296,8 +291,8 @@ describe('installShadowPass', () => {
     const sun = new SplitSunLight();
     sun.shadow.flattensNearCasters = false;
     runPass(renderer, [sun], scene);
-    expect(worn[1]).not.toBeInstanceOf(FlattenedAtlasDepthMaterial);
-    expect(worn[1]).toBeInstanceOf(SunAtlasDepthMaterial);
+    expect(worn[1]).not.toBe(CLASSIC_ATLAS_DEPTHS.flattenedSun);
+    expect(worn[1]).toBe(CLASSIC_ATLAS_DEPTHS.sun);
   });
 
   it('draws a spot light’s casters with the atlas’s depth, which writes the colour (edge case)', () => {
@@ -311,7 +306,7 @@ describe('installShadowPass', () => {
     installPreviewerShadowPass(renderer);
     runPass(renderer, [spotLight()], scene);
     expect(worn[0]).toBeUndefined();
-    expect(worn[1]).toBeInstanceOf(AtlasDepthMaterial);
+    expect(worn[1]).toBe(CLASSIC_ATLAS_DEPTHS.spot);
     expect(caster.customDepthMaterial).toBeUndefined();
   });
 
@@ -342,7 +337,7 @@ describe('installShadowPass', () => {
     installPreviewerShadowPass(renderer);
     runPass(renderer, [areaLight()], scene);
     expect(worn.slice(0, 2)).toEqual([ownDepth, undefined]);
-    expect(worn.slice(2).map((depth) => depth instanceof ParaboloidDepthMaterial)).toEqual([true, true]);
+    expect(worn.slice(2).map((depth) => depth === CLASSIC_ATLAS_DEPTHS.paraboloid)).toEqual([true, true]);
     expect(caster.customDepthMaterial).toBe(ownDepth);
     expect(plain.customDepthMaterial).toBeUndefined();
   });

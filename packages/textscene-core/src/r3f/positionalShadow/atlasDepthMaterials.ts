@@ -19,7 +19,7 @@ import { sunCasterBias, type AtlasDepthKind } from '../../shaders/shadows/positi
  * high byte in red and low byte in green. A lit draw compares the depth texture, so it reads the
  * raw depth for its blocker search from this colour (`positionalShadowLookup.ts`).
  */
-export const PACK_ATLAS_DEPTH = /* glsl */ `
+const PACK_ATLAS_DEPTH = /* glsl */ `
 vec2 packAtlasDepth( float depth ) {
 	float bits = floor( clamp( depth, 0.0, 1.0 ) * 65535.0 + 0.5 );
 	float high = floor( bits / 256.0 );
@@ -164,44 +164,44 @@ abstract class InjectedDepthMaterial extends THREE.MeshDepthMaterial {
 }
 
 // One class per depth, each built with no argument: three's `clone` builds the copy so.
-export class AtlasDepthMaterial extends InjectedDepthMaterial {
+class AtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(ATLAS_DEPTH);
   }
 }
 
-export class SunAtlasDepthMaterial extends InjectedDepthMaterial {
+class SunAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([BIAS_CASTERS, ATLAS_DEPTH])!);
   }
 }
 
-export class FlattenedAtlasDepthMaterial extends InjectedDepthMaterial {
+class FlattenedAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, ATLAS_DEPTH])!);
   }
 }
 
-export class FloatAtlasDepthMaterial extends InjectedDepthMaterial {
+class FloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
   }
 }
 
-export class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
+class FlattenedFloatAtlasDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([FLATTEN_NEAR_CASTERS, BIAS_CASTERS, FLOAT_ATLAS_DEPTH])!);
   }
 }
 
-export class ParaboloidDepthMaterial extends InjectedDepthMaterial {
+class ParaboloidDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([paraboloidBend(1), ATLAS_DEPTH])!);
   }
 }
 
 /** The second pass of a Dual Paraboloid omni light, which bends the light's +Z half. */
-export class MirroredParaboloidDepthMaterial extends InjectedDepthMaterial {
+class MirroredParaboloidDepthMaterial extends InjectedDepthMaterial {
   constructor() {
     super(composeInjections([paraboloidBend(-1), ATLAS_DEPTH])!);
   }

@@ -38,12 +38,7 @@ import { pixelDitherFade } from '../materials/godotPixelDitherFade';
 import { billboardInjections } from '../surfaceBillboard';
 import { surfaceAlphaProps } from '../materials/surfaceAlphaPatch';
 import { surfaceDepthMaterial } from '../materials/surfaceDepthMaterial';
-import {
-  AtlasDepthMaterial,
-  FlattenedAtlasDepthMaterial,
-  ParaboloidDepthMaterial,
-  SunAtlasDepthMaterial,
-} from '../positionalShadow/atlasDepthMaterials';
+import { CLASSIC_ATLAS_DEPTHS } from '../positionalShadow/atlasDepthMaterials';
 import { createClipMasking } from '../canvasGroup/clipMask';
 import { RECTANGULAR_LINES } from '../canvasMesh/rectangularLineDraw';
 import { canvasItemLightingProps } from '../lighting2d/canvasItemLighting';
@@ -227,29 +222,17 @@ const INJECTIONS: readonly InjectionCase[] = [
   compiledBy('materials/surfaceDepthMaterial.ts', 'surface depth', DEPTH_PROGRAMS, (program) =>
     surfaceDepthMaterial(surfaceWith({}), MATERIAL_OF_PROGRAM[program]() as DepthBase)
   ),
-  compiledBy(
-    'positionalShadow/atlasDepthMaterials.ts',
-    'atlas depth',
-    ['depth'],
-    () => new AtlasDepthMaterial()
+  compiledBy('positionalShadow/atlasDepthMaterials.ts', 'atlas depth', ['depth'], () =>
+    CLASSIC_ATLAS_DEPTHS.spot.clone()
   ),
-  compiledBy(
-    'positionalShadow/atlasDepthMaterials.ts',
-    'flattened depth',
-    ['depth'],
-    () => new FlattenedAtlasDepthMaterial()
+  compiledBy('positionalShadow/atlasDepthMaterials.ts', 'flattened depth', ['depth'], () =>
+    CLASSIC_ATLAS_DEPTHS.flattenedSun.clone()
   ),
-  compiledBy(
-    'positionalShadow/atlasDepthMaterials.ts',
-    'caster bias',
-    ['depth'],
-    () => new SunAtlasDepthMaterial()
+  compiledBy('positionalShadow/atlasDepthMaterials.ts', 'caster bias', ['depth'], () =>
+    CLASSIC_ATLAS_DEPTHS.sun.clone()
   ),
-  compiledBy(
-    'positionalShadow/atlasDepthMaterials.ts',
-    'paraboloid depth',
-    ['depth'],
-    () => new ParaboloidDepthMaterial()
+  compiledBy('positionalShadow/atlasDepthMaterials.ts', 'paraboloid depth', ['depth'], () =>
+    CLASSIC_ATLAS_DEPTHS.paraboloid.clone()
   ),
   injected(
     'lighting2d/canvasItemLighting.ts',
