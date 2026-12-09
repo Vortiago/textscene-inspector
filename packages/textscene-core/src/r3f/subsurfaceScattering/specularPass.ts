@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { drawSurface, visibleSurfaces, type Surface } from '../../shaders/pipeline/opaqueSurfaces';
 import { SCREEN_SPACE_STATE, screenSpaceState } from '../screenSpaceEffects/screenSpaceState.js';
+import { separateSpecularDrawOf } from '../../shaders/pipeline/separateSpecularDraws.js';
 import { scatteringStrengthOf } from './scatteringMaterial.js';
 
-/** The opaque surfaces whose material writes a strength. */
+/** The opaque surfaces whose material writes a strength, or whose shader draws a separate specular. */
 function isScatteringSurface(material: THREE.Material): boolean {
   const { visible, colorWrite, transparent } = material;
-  return visible && colorWrite && !transparent && scatteringStrengthOf(material) !== null;
+  if (!visible || !colorWrite || transparent) return false;
+  return scatteringStrengthOf(material) !== null || separateSpecularDrawOf(material) !== null;
 }
 
 /** The scattering surfaces `camera` sees of `scene`. */
@@ -51,6 +53,8 @@ function drawSpecular(
   camera: THREE.Camera,
   surface: Surface
 ): void {
+  const translated = separateSpecularDrawOf(surface.material);
+  if (translated) return drawSurface(renderer, scene, camera, surface, translated.material);
   const { material } = surface;
   const { depthFunc, depthWrite, depthTest } = material;
   screenSpaceState[SCREEN_SPACE_STATE.scatteringStrength] = scatteringStrengthOf(material)!;

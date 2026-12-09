@@ -6,6 +6,7 @@ import { editedProgram } from '../shaderPatch/chunkPatch';
 import { recordedOn } from '../materials/recordedOnMaterial';
 import { pendingMapStandIn } from '../materials/pendingMapStandIn';
 import { SCATTERING_TEXEL } from './separateSpecular.js';
+import { drawsSeparateSpecular } from '../../shaders/pipeline/separateSpecularDraws.js';
 
 const STRENGTH_KEY = 'godotScatteringStrength';
 
@@ -30,7 +31,7 @@ function forget(this: THREE.Material): void {
 }
 
 /** Whether a compiled material scatters, so a frame with none walks no scene for one. @perFrame */
-export const drawsScatteringMaterials = (): boolean => liveMaterials.size > 0;
+export const drawsScatteringMaterials = (): boolean => liveMaterials.size > 0 || drawsSeparateSpecular();
 
 /** Written only by `bindScatteringTexture`. Not `userData`, which a material's clone copies through JSON. */
 // eslint-disable-next-line no-restricted-syntax -- bindScatteringTexture writes or deletes an entry from outside
