@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { canvasCopyPlan, type CopyPlanItem } from './copyPlan';
+import type { CanvasGroupEntry } from '../canvasGroup/groupEntries';
 
 const WHOLE = { x: 0, y: 0, width: 0, height: 0 };
 const reader = (key: number, asksLevels = false, layer = 0): CopyPlanItem => ({
@@ -15,7 +16,8 @@ const copyNode = (key: number, rect = WHOLE, layer = 0): CopyPlanItem => ({
   copies: rect,
 });
 
-const GROUP = { name: 'group' };
+/** The plan only passes the group on, so any object stands in for one. */
+const GROUP = { name: 'group' } as unknown as CanvasGroupEntry;
 const groupEnd = (key: number, layer = 0): CopyPlanItem => ({
   key,
   layer,
