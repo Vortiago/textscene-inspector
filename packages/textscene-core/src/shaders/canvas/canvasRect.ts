@@ -8,7 +8,6 @@ import {
   instanceRecord,
   modulated,
   type InstanceRecord,
-  writeLightsOf,
 } from './canvasInstance.js';
 import { DEFAULT_TEXEL_SIZE, type TexelSize } from './canvasTexture.js';
 import {
@@ -89,7 +88,6 @@ export function rectInstanceData(
 ): ArrayBuffer {
   const record = instanceRecord(item);
   writeRectInstance(record, command, item, texelSize);
-  writeLightsOf(record, item);
   return record.bytes;
 }
 
@@ -207,7 +205,6 @@ export function ninePatchInstanceData(
     (axisModeIndex(command.axisX) << INSTANCE_FLAGS_NINEPATCH_H_MODE_SHIFT) |
     (axisModeIndex(command.axisY) << INSTANCE_FLAGS_NINEPATCH_V_MODE_SHIFT) |
     (command.drawsCenter ? INSTANCE_FLAGS_NINEPATCH_DRAW_CENTER : 0);
-  writeLightsOf(record, item);
   return record.bytes;
 }
 

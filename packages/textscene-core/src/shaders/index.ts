@@ -84,6 +84,7 @@ export {
   itemLightBitsIn,
   lightShadowRow,
   pointLightRow,
+  writeDrawLights,
   type CanvasLightRow,
   type CanvasLightsFrame,
   type DirectionalLightPlacement,

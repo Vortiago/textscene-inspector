@@ -71,6 +71,7 @@ export {
   withGodotAttributes,
   withSurfaceStarts,
   writeCanvasBindings,
+  writeDrawLights,
   writeSkyBindings,
   writeSpatialBindings,
 } from '@textscene/core/shaders';
