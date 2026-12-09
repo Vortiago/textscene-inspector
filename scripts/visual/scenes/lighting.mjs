@@ -190,7 +190,10 @@ export const LIGHTING_SCENES = [
   { name: 'environment-ssao', file: 'unit-environment-ssao.tscn' },
   // The one variable: the project's SSAO at High, whose gather reads the linear depth's mips.
   { name: 'environment-ssao-high', file: 'ssao-high/unit-environment-ssao-high.tscn' },
+  // The one variable: the project's SSAO at Ultra, whose gather adds samples the importance map asks for.
   { name: 'environment-ssao-ultra', file: 'ssao-ultra/unit-environment-ssao-ultra.tscn' },
+  // The one variable: the project's SSAO at full size, whose downsample gathers the depth texture.
+  { name: 'environment-ssao-full-size', file: 'ssao-full-size/unit-environment-ssao-full-size.tscn' },
   // CameraAttributesPractical at exposure_multiplier 2: Godot scales a light's energy, an emission and
   // a colour background by it, and a flat ambient not at all.
   { name: 'camera-attributes-exposure', file: 'unit-camera-attributes-exposure.tscn', camera: 'Root/Camera3D' },

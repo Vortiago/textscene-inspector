@@ -40,7 +40,7 @@ const DOWNSAMPLE_DEFINES: Record<SsaoDownsampleMode, string> = {
   plain: '\n',
   halfBuffers: '\n#define USE_HALF_BUFFERS\n',
   mips: '\n#define GENERATE_MIPS\n',
-  fullMips: '\n#define GENERATE_MIPS\n#define GENERATE_FULL_MIPS',
+  fullMips: '\n#define GENERATE_MIPS\n#define GENERATE_FULL_MIPS\n',
 };
 
 const downsampleFor = (defines: string) =>
@@ -127,8 +127,9 @@ function threeDepthLinearize(projection: THREE.Matrix4) {
 }
 
 function downsampleDepth(gl: THREE.WebGLRenderer, buffers: OcclusionBuffers, inputs: OcclusionInputs): void {
-  const { mode, isHalfSize } = buffers.downsample;
-  if (mode === 'fullMips') throw new Error('expected a gather from the base level, got full mips');
+  const { mode, isHalfSize, baseLevel, gatherLevel } = buffers.downsample;
+  if (gatherLevel !== baseLevel)
+    throw new Error(`expected a gather from level ${baseLevel}, got ${gatherLevel}`);
   const dispatch = DOWNSAMPLES[mode][isHalfSize ? 'halfSize' : 'fullSize'](gl);
   const { width, height } = buffers.shape;
   const values = {
