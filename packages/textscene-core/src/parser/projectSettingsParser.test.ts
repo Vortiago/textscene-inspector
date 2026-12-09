@@ -5,6 +5,7 @@
  * `make_default_theme` (`scene/theme/default_theme.cpp:1369`).
  */
 import { describe, expect, it } from 'vitest';
+import { SSS_QUALITY } from '../godot/rendering/environment/subsurfaceScattering';
 import { PositionalShadowAtlas } from '../godot/rendering/lights/positionalShadowAtlas';
 import { ContentScaleAspect, ContentScaleMode, ContentScaleStretch } from '../godot/scene/window';
 import {
@@ -49,6 +50,7 @@ import {
   projectVolumetricFogSettings,
   projectAmbientOcclusionSettings,
   projectIndirectLightingSettings,
+  projectSubsurfaceScatteringSettings,
   projectTreeSettings,
   projectFastFilterQuality,
 } from './projectSettingsParser';
@@ -1283,5 +1285,28 @@ describe('projectSnaps2DTransformsToPixel', () => {
 
   it('is off when the project omits it', () => {
     expect(projectSnaps2DTransformsToPixel({})).toBe(false);
+  });
+});
+
+describe('projectSubsurfaceScatteringSettings', () => {
+  it("gives Godot's defaults with no project (rendering_server.cpp:3814-3816)", () => {
+    expect(projectSubsurfaceScatteringSettings(null)).toEqual({
+      quality: SSS_QUALITY.LOW,
+      scale: 0.05,
+      depthScale: 0.01,
+    });
+  });
+
+  it('reads every subsurface scattering setting', () => {
+    const settings = {
+      'rendering/environment/subsurface_scattering/subsurface_scattering_quality': '3',
+      'rendering/environment/subsurface_scattering/subsurface_scattering_scale': '0.2',
+      'rendering/environment/subsurface_scattering/subsurface_scattering_depth_scale': '0.5',
+    };
+    expect(projectSubsurfaceScatteringSettings(settings)).toEqual({
+      quality: SSS_QUALITY.HIGH,
+      scale: 0.2,
+      depthScale: 0.5,
+    });
   });
 });

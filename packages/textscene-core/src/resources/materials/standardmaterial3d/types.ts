@@ -55,6 +55,12 @@ export interface Triplanar {
   isTangentWorld: boolean;
 }
 
+/** Unclamped, as the setter checks no range (`material.cpp:2292`). */
+export interface SubsurfaceScattering {
+  strength: number;
+  isSkin: boolean;
+}
+
 /** Godot's height mapping defaults (`material.cpp:3952`, `:3995-3997`). */
 export const HEIGHTMAP_DEFAULTS: Heightmap = {
   scale: BASE_MATERIAL_3D_DEFAULTS.heightmapScale,
@@ -79,6 +85,7 @@ export const TEXTURE_SLOTS = [
   'ao_texture',
   'heightmap_texture',
   'anisotropy_flowmap',
+  'subsurf_scatter_texture',
 ] as const;
 export type TextureSlot = (typeof TEXTURE_SLOTS)[number];
 
@@ -219,6 +226,8 @@ export interface StandardMaterial3DData {
   rimTint: number;
   /** Height mapping, null when `heightmap_enabled` is off or triplanar mapping overrides it. */
   heightmap: Heightmap | null;
+  /** Null when `subsurf_scatter_enabled` is off, or on an unshaded surface. */
+  subsurfaceScattering: SubsurfaceScattering | null;
   /** `use_particle_trails` (default false): the shader skins each trail section to its particle. */
   usesParticleTrails: boolean;
   /** `use_point_size` (default false): the shader writes `point_size` as POINT_SIZE and samples albedo at POINT_COORD. */
@@ -323,6 +332,7 @@ export interface StandardMaterial3DScalars extends EmissionScalars, MaterialBlen
   rim: number;
   rimTint: number;
   heightmap: Heightmap | null;
+  subsurfaceScattering: SubsurfaceScattering | null;
   usesPointSize: boolean;
   pointSize: number;
   billboardMode: number;

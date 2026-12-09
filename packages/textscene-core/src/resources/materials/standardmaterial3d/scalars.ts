@@ -58,6 +58,7 @@ export function standardMaterial3DScalars(data: StandardMaterial3DData): Standar
     clearcoat: data.clearcoat,
     clearcoatRoughness: data.clearcoatRoughness,
     rim: data.rim,
+    subsurfaceScattering: data.subsurfaceScattering,
     rimTint: data.rimTint,
     heightmap: data.heightmap,
     usesPointSize: data.usesPointSize,

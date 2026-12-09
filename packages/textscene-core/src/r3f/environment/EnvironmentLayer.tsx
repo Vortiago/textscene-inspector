@@ -6,7 +6,7 @@
  * viewport's tonemap pass (`toneMapPass.ts`).
  */
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 import * as THREE from 'three';
 import { useThree } from '@react-three/fiber';
 import { flatAmbientIntensity } from '../ambientLight';
@@ -21,6 +21,9 @@ import { SkyLayer } from '../sky/SkyLayer';
 import { NodePathProvider } from '../contexts/NodePathContext';
 import { FogLayer } from '../fog/FogLayer';
 import { ScreenSpaceEffectsLayer } from '../screenSpaceEffects/ScreenSpaceEffectsLayer';
+import { useProjectSettings } from '../contexts/ProjectSettingsContext';
+import { projectSubsurfaceScatteringSettings } from '../../parser/projectSettingsParser';
+import { SSS_QUALITY } from '../../godot/rendering/environment/subsurfaceScattering';
 import { clearColorTexture, foggedClearColorTexture } from './colorBackground';
 import { followSceneExposure } from '../exposure/sceneExposure';
 import { useExposureFactor } from './worldExposure';
@@ -77,13 +80,14 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
   const { fog: showFog } = useViewShow();
   // One value decides the fog programs, the fogged colour background and the fog passes.
   const hasFog = draws3D && showFog && (!!settings.fog || !!settings.volumetricFog);
+  const scatters = useScatters();
   useColorBackground(settings, !!sky, hasFog);
   useFlatAmbient(settings.ambient);
 
   return (
     <>
       {hasFog && <FogLayer depth={settings.fog} volumetric={settings.volumetricFog} />}
-      {draws3D && (settings.ssr || settings.ssao || settings.ssil) && (
+      {draws3D && (settings.ssr || settings.ssao || settings.ssil || scatters) && (
         <ScreenSpaceEffectsLayer ssr={settings.ssr} ssao={settings.ssao} ssil={settings.ssil} />
       )}
       {sky && (showsSky || skyAmbient || reflectsSky) && (
@@ -102,6 +106,15 @@ function EnvironmentParts({ settings, sky, holderPath }: EnvironmentLayerProps) 
         </AtHolder>
       )}
     </>
+  );
+}
+
+/** Whether the project scatters a surface that asks for it, which the effects layer runs. */
+function useScatters(): boolean {
+  const { settings } = useProjectSettings();
+  return useMemo(
+    () => projectSubsurfaceScatteringSettings(settings).quality !== SSS_QUALITY.DISABLED,
+    [settings]
   );
 }
 

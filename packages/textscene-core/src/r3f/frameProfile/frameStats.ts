@@ -17,6 +17,7 @@ export const RENDER_STEPS = [
   'Screen-space ambient occlusion',
   'Screen-space indirect lighting',
   'Screen-space reflection',
+  'Subsurface scattering',
   'Shadows',
   'Fog',
   'Compositor',

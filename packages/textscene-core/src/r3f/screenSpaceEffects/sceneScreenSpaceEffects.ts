@@ -20,6 +20,10 @@ import { WorldDepth, type DepthSettings } from './worldDepth.js';
 import { WorldLastFrame, type LastFrameSettings } from './worldLastFrame.js';
 import { PrepassBuffers, type PrepassShape } from './prepassBuffers.js';
 import { drawNormalRoughnessPrepass } from './normalRoughnessPrepass.js';
+import type { SssProjectSettings } from '../../godot/rendering/environment/subsurfaceScattering.js';
+import { WorldScattering } from '../subsurfaceScattering/worldScattering.js';
+import { drawsScatteringMaterials } from '../subsurfaceScattering/scatteringMaterial.js';
+import { loadScatteringDraw, type ScatteringDraw } from '../subsurfaceScattering/scatteringDraw.js';
 
 /** What the effects read at each render. Each effect is null while its Environment turns it off. */
 export interface ScreenSpaceSettings {
@@ -32,6 +36,8 @@ export interface ScreenSpaceSettings {
   lastFrame: LastFrameSettings | null;
   /** The project's `rendering/driver/depth_prepass/enable`, without which no effect is drawn. */
   drawsDepthPrepass: boolean;
+  /** The project's scattering, null at a quality of Disabled or before the passes can draw. */
+  scattering: SssProjectSettings | null;
 }
 
 /** One world buffer's effects, which live as long as the buffer. */
@@ -42,8 +48,10 @@ class WorldEffects {
   readonly reflection = new WorldReflection();
   readonly occlusion = new WorldOcclusion();
   readonly indirectLight = new WorldIndirectLight();
+  readonly scattering = new WorldScattering();
 
   release(renderer: THREE.WebGLRenderer): void {
+    this.scattering.release(renderer);
     this.reflection.release(renderer);
     this.occlusion.release(renderer);
     this.indirectLight.release(renderer);
@@ -58,8 +66,9 @@ class WorldEffects {
    */
   releaseUnused(
     renderer: THREE.WebGLRenderer,
-    { reflection, drawsOcclusion, indirectLight }: SceneRender
+    { reflection, drawsOcclusion, indirectLight, scattering }: SceneRender
   ): void {
+    if (!scattering) this.scattering.release(renderer);
     if (!reflection) this.reflection.release(renderer);
     if (!drawsOcclusion) this.occlusion.release(renderer);
     if (!indirectLight) this.indirectLight.release(renderer);
@@ -89,6 +98,8 @@ interface SceneRender {
   readonly lastFrame: LastFrameSettings | null;
   /** Whether the render draws its occlusion, or folds Godot's black default in (`render_forward_clustered.cpp:2086`). */
   readonly drawsOcclusion: boolean;
+  /** Null for none (`render_forward_clustered.cpp:1928-1933`). */
+  readonly scattering: SssProjectSettings | null;
   hasRun: boolean;
   /** Whether three is past the render's latest opaque list, after which its surfaces show no effect. */
   isPastOpaque: boolean;
@@ -100,6 +111,8 @@ export class SceneScreenSpaceEffects {
   private readonly worlds = new Map<THREE.WebGLRenderTarget, WorldEffects>();
   /** Written by `begin` and `end`, as renders of the scene nest. */
   private readonly renders: SceneRender[] = [];
+  /** Set once its module loads, which the first render with a scattering material starts. */
+  private scatteringDraw: ScatteringDraw | null = null;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -109,20 +122,24 @@ export class SceneScreenSpaceEffects {
     this.firstSentinel = createFirstOpaqueSentinel('ScreenSpaceEffects', (_renderer, scene, camera) =>
       this.beginOpaque(scene, camera)
     );
-    this.lastSentinel = createLastOpaqueSentinel('ScreenSpaceEffectsEnd', () => this.endOpaque());
+    this.lastSentinel = createLastOpaqueSentinel('ScreenSpaceEffectsEnd', (_renderer, scene, camera) =>
+      this.endOpaque(scene, camera)
+    );
   }
 
   /** Starts a render of the scene into `target`, null for the canvas. */
   readonly begin = (target: THREE.WebGLRenderTarget | null): void => {
     const world = this.worldOf(target);
-    const { reflection, occlusion, indirectLight, depth, lastFrame, drawsDepthPrepass } = this.settings();
+    const { reflection, occlusion, indirectLight, depth, lastFrame, drawsDepthPrepass, scattering } =
+      this.settings();
+    const isBackgroundTransparent = !!renderUnderWay()?.viewport.transparentBackground;
     const foldedOcclusion = world ? occlusion : null;
     const drawsOcclusion = !!foldedOcclusion && drawsDepthPrepass && !!depth;
     const drawnLight = world && drawsDepthPrepass && depth && lastFrame ? indirectLight : null;
     const tracedReflection =
-      world && drawsDepthPrepass && lastFrame && !renderUnderWay()?.viewport.transparentBackground
-        ? reflection
-        : null;
+      world && drawsDepthPrepass && lastFrame && !isBackgroundTransparent ? reflection : null;
+    const scattered = world && !isBackgroundTransparent ? scattering : null;
+    if (scattered && drawsScatteringMaterials()) this.loadScatteringDraw();
     this.renders.push({
       target,
       world,
@@ -132,6 +149,7 @@ export class SceneScreenSpaceEffects {
       depth: drawsOcclusion || drawnLight ? depth : null,
       lastFrame: tracedReflection || drawnLight ? lastFrame : null,
       drawsOcclusion,
+      scattering: scattered,
       hasRun: false,
       isPastOpaque: false,
     });
@@ -220,12 +238,24 @@ export class SceneScreenSpaceEffects {
     });
   }
 
-  /** Ends an opaque list of the innermost render: the transmissive and transparent lists show none. */
-  private endOpaque(): void {
+  /** The transmissive and transparent lists show no effect. The transmission pass's list scatters nothing. */
+  private endOpaque(scene: THREE.Scene, camera: THREE.Camera): void {
     const render = this.renders.at(-1);
     if (!render) return;
     render.isPastOpaque = true;
     hideEffects();
+    const { world, scattering, target } = render;
+    const draw = this.scatteringDraw;
+    if (!world || !scattering || !draw || this.renderer.getRenderTarget() !== target) return;
+    world.scattering.scatter(this.renderer, scene, camera, target!, { project: scattering, draw });
+  }
+
+  private loadScatteringDraw(): void {
+    if (this.scatteringDraw) return;
+    void loadScatteringDraw().then((draw) => {
+      this.scatteringDraw = draw;
+      this.askFrame();
+    });
   }
 
   private show(render: SceneRender): void {

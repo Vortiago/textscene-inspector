@@ -741,3 +741,28 @@ describe('decodeStandardMaterial3D — point size', () => {
     expect(decodeStandardMaterial3D({ point_size: '500' }).pointSize).toBe(500);
   });
 });
+
+describe('decodeStandardMaterial3D — subsurface scattering', () => {
+  it('reads none while subsurf_scatter_enabled is off', () => {
+    expect(decodeStandardMaterial3D({ subsurf_scatter_strength: '0.5' }).subsurfaceScattering).toBeNull();
+  });
+
+  it('reads the strength and skin mode once enabled', () => {
+    const data = decodeStandardMaterial3D({
+      subsurf_scatter_enabled: 'true',
+      subsurf_scatter_strength: '0.5',
+      subsurf_scatter_skin_mode: 'true',
+    });
+    expect(data.subsurfaceScattering).toEqual({ strength: 0.5, isSkin: true });
+  });
+
+  it("takes the constructor's strength of 0 when none is written", () => {
+    const data = decodeStandardMaterial3D({ subsurf_scatter_enabled: 'true' });
+    expect(data.subsurfaceScattering).toEqual({ strength: 0, isSkin: false });
+  });
+
+  it('reads none on an unshaded surface, whose diffuse buffer carries no strength', () => {
+    const data = decodeStandardMaterial3D({ subsurf_scatter_enabled: 'true', shading_mode: '0' });
+    expect(data.subsurfaceScattering).toBeNull();
+  });
+});

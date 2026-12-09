@@ -29,13 +29,15 @@ export const screenSpaceState = installedOr(
   () => new Float32Array(SCREEN_SPACE_STATE_VECTORS * 4)
 );
 
-/** Each flag is 1 while on. `prepassCut` is the alpha below which the prepass cuts a surface. */
+/** Each flag is 1 while on. `prepassCut` and `scatteringStrength` hold the drawn surface's values. */
 export const SCREEN_SPACE_STATE = {
   drawsNormalRoughness: 0,
   showsReflection: 1,
   prepassCut: 2,
   showsOcclusion: 3,
   showsIndirectLight: 4,
+  drawsSpecular: 5,
+  scatteringStrength: 6,
 } as const;
 
 /** The GLSL read of each component of the vector uniform `uniform`, by the component's index. */

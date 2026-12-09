@@ -9,6 +9,7 @@ import {
   projectAmbientOcclusionSettings,
   projectDrawsDepthPrepass,
   projectIndirectLightingSettings,
+  projectSubsurfaceScatteringSettings,
   projectTracesHalfSizeReflections,
 } from '../../parser/projectSettingsParser.js';
 import { useProjectSettings } from '../contexts/ProjectSettingsContext.js';
@@ -27,6 +28,7 @@ import { loadDepthDraw } from './depthDraw.js';
 import { loadLastFrameDraw } from './lastFrameDraw.js';
 import { loadReflectionDraw } from '../screenSpaceReflection/reflectionDraw.js';
 import { SceneScreenSpaceEffects, type ScreenSpaceSettings } from './sceneScreenSpaceEffects.js';
+import { SSS_QUALITY } from '../../godot/rendering/environment/subsurfaceScattering.js';
 
 interface ScreenSpaceEffectsLayerProps {
   ssr: ScreenSpaceReflection | null;
@@ -47,6 +49,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil }: ScreenSpaceEffectsL
   const ssaoProject = useMemo(() => projectAmbientOcclusionSettings(projectSettings), [projectSettings]);
   const ssilProject = useMemo(() => projectIndirectLightingSettings(projectSettings), [projectSettings]);
   const drawsDepthPrepass = useMemo(() => projectDrawsDepthPrepass(projectSettings), [projectSettings]);
+  const sssProject = useMemo(() => projectSubsurfaceScatteringSettings(projectSettings), [projectSettings]);
   // Godot's passes are node passes, so none draws before the handler and their module load.
   const isNodesHandlerReady = useNodesHandler(gl) === 'ready';
   const loadedOcclusion = moduleOf(useLazyModuleState(loadOcclusionDraw, !!ssao));
@@ -71,6 +74,7 @@ export function ScreenSpaceEffectsLayer({ ssr, ssao, ssil }: ScreenSpaceEffectsL
     depth: depthDraw && { project: ssaoProject, draw: depthDraw },
     lastFrame: lastFrameDraw && { isSsrHalfSize: isHalfSizeReflection, draw: lastFrameDraw },
     drawsDepthPrepass,
+    scattering: isNodesHandlerReady && sssProject.quality !== SSS_QUALITY.DISABLED ? sssProject : null,
   };
   const settings = useRef<ScreenSpaceSettings>(current);
   settings.current = current;

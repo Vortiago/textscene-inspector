@@ -39,6 +39,7 @@ import {
   TEXTURE_SLOTS,
   type Heightmap,
   type StandardMaterial3DData,
+  type SubsurfaceScattering,
   type TextureSlot,
   type TextureSlotReferences,
   type Triplanar,
@@ -83,6 +84,7 @@ const SLOT_GATES: Readonly<Record<TextureSlot, string | null>> = {
   ao_texture: 'ao_enabled',
   heightmap_texture: 'heightmap_enabled',
   anisotropy_flowmap: 'anisotropy_enabled',
+  subsurf_scatter_texture: 'subsurf_scatter_enabled',
 };
 
 export function decodeStandardMaterial3D(properties: Record<string, string>): StandardMaterial3DData {
@@ -110,6 +112,11 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
   const anisotropyEnabled = boolOr(properties['anisotropy_enabled'], false, CONTEXT);
   const refractionEnabled = boolOr(properties['refraction_enabled'], false, CONTEXT);
   const triplanar = decodeTriplanar(properties);
+  const shadingMode =
+    intOr(properties['shading_mode'], ShadingMode.PER_PIXEL, `${CONTEXT}.shading_mode`) ===
+    ShadingMode.UNSHADED
+      ? 'unshaded'
+      : 'per_pixel';
 
   // `_update_shader` emits `ALPHA *= albedo.a * albedo_tex.a` only when
   // `transparency != TRANSPARENCY_DISABLED` (or shadow-to-opacity, pixel-alpha
@@ -216,11 +223,7 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
     blendMode,
     cullMode: enumOr(properties['cull_mode'], CullMode.BACK, CULL_MODES, `${CONTEXT}.cull_mode`),
     cullModeExplicit: properties['cull_mode'] !== undefined,
-    shadingMode:
-      intOr(properties['shading_mode'], ShadingMode.PER_PIXEL, `${CONTEXT}.shading_mode`) ===
-      ShadingMode.UNSHADED
-        ? 'unshaded'
-        : 'per_pixel',
+    shadingMode,
     // `material.cpp:2462-2468`: the setter checks no range.
     diffuseMode: intOr(properties['diffuse_mode'], DiffuseMode.DIFFUSE_BURLEY, CONTEXT),
     specularMode: intOr(properties['specular_mode'], SpecularMode.SPECULAR_SCHLICK_GGX, CONTEXT),
@@ -249,6 +252,7 @@ export function decodeStandardMaterial3D(properties: Record<string, string>): St
         )
       : 0,
     rim: rimEnabled ? clamp(floatOr(properties['rim'], BASE_MATERIAL_3D_DEFAULTS.rim, CONTEXT), 0, 1) : 0,
+    subsurfaceScattering: decodeSubsurfaceScattering(properties, shadingMode),
     rimTint: rimEnabled
       ? clamp(floatOr(properties['rim_tint'], BASE_MATERIAL_3D_DEFAULTS.rimTint, CONTEXT), 0, 1)
       : 0,
@@ -491,5 +495,22 @@ function decodeHeightmap(properties: Record<string, string>): Heightmap {
     ],
     flip: [sign('heightmap_flip_tangent'), sign('heightmap_flip_binormal')],
     readsHeight: boolOr(properties['heightmap_flip_texture'], defaults.readsHeight, CONTEXT),
+  };
+}
+
+/** The unshaded branch writes no strength (`scene_forward_clustered.glsl:2958-2960`). */
+function decodeSubsurfaceScattering(
+  properties: Record<string, string>,
+  shadingMode: StandardMaterial3DData['shadingMode']
+): SubsurfaceScattering | null {
+  if (shadingMode === 'unshaded' || !boolOr(properties['subsurf_scatter_enabled'], false, CONTEXT))
+    return null;
+  return {
+    strength: floatOr(
+      properties['subsurf_scatter_strength'],
+      BASE_MATERIAL_3D_DEFAULTS.subsurfaceScatteringStrength,
+      CONTEXT
+    ),
+    isSkin: boolOr(properties['subsurf_scatter_skin_mode'], false, CONTEXT),
   };
 }

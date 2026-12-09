@@ -1,4 +1,11 @@
 import {
+  isOrthogonalProjection,
+  projectionColumn,
+  projectionZFar,
+  projectionZNear,
+  type Projection,
+} from '../cameraProjection.js';
+import {
   SSAO_QUALITY,
   ssaoBufferSizes,
   type BufferSize,
@@ -67,11 +74,6 @@ export interface SsilGatherParameters {
   adaptive_sample_limit: number;
 }
 
-/** A projection, column-major as Godot's `Projection::columns` and three's `Matrix4.elements`. */
-type Projection = ArrayLike<number>;
-
-const column = (projection: Projection, i: number, j: number): number => projection[i * 4 + j]!;
-
 /** The gather's push constants for `frame`, the internal size, seen through `projection`. */
 export function ssilGatherParameters(
   ssil: SsilEnvironment,
@@ -82,8 +84,8 @@ export function ssilGatherParameters(
   const { quality, isHalfSize } = project;
   const texelScale = isHalfSize ? 4 : 2;
   const halfScreenPixelSize: [number, number] = [texelScale / frame.width, texelScale / frame.height];
-  const tanHalfFovX = 1 / column(projection, 0, 0);
-  const tanHalfFovY = 1 / column(projection, 1, 1);
+  const tanHalfFovX = 1 / projectionColumn(projection, 0, 0);
+  const tanHalfFovY = 1 / projectionColumn(projection, 1, 1);
   let radius = ssil.radius;
   let radiusNearLimit = ssil.radius * 1.2;
   if (quality <= SSAO_QUALITY.LOW) {
@@ -101,9 +103,9 @@ export function ssilGatherParameters(
     size_multiplier: isHalfSize ? 2 : 1,
     NDC_to_view_mul: [tanHalfFovX * 2, tanHalfFovY * -2],
     NDC_to_view_add: [-tanHalfFovX, tanHalfFovY],
-    z_near: zNear(projection),
-    z_far: zFar(projection),
-    is_orthogonal: column(projection, 2, 3) === 0,
+    z_near: projectionZNear(projection),
+    z_far: projectionZFar(projection),
+    is_orthogonal: isOrthogonalProjection(projection),
     radius,
     intensity: ssil.intensity * Math.PI,
     fade_out_mul: -1 / fadeRange,
@@ -114,20 +116,4 @@ export function ssilGatherParameters(
     load_counter_avg_div: 9 / (half.width * half.height * 255),
     adaptive_sample_limit: project.adaptiveTarget,
   };
-}
-
-/** `Projection::get_z_near` (`core/math/projection.cpp:411-416`). */
-function zNear(projection: Projection): number {
-  return (
-    (column(projection, 3, 3) + column(projection, 3, 2)) /
-    (column(projection, 2, 3) + column(projection, 2, 2))
-  );
-}
-
-/** `Projection::get_z_far` (`core/math/projection.cpp:404-409`). */
-function zFar(projection: Projection): number {
-  return (
-    (column(projection, 3, 3) - column(projection, 3, 2)) /
-    (column(projection, 2, 3) - column(projection, 2, 2))
-  );
 }
