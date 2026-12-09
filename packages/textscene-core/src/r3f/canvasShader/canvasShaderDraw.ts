@@ -318,7 +318,7 @@ export function canvasShaderDraw(
       writeColors();
     },
     setLighting: (next) => {
-      for (const { draw } of variants.values()) lightDraw(gl, draw, next);
+      for (let index = 0; index < draws.length; index++) lightDraw(gl, draws[index]!, next);
       // A lit draw asks its pass for the shadow atlas, which the pass draws only while one reads it.
       lighting?.rows.shadows.removeLitDraw(object);
       next?.rows.shadows.addLitDraw(object, SHADOW_ATLAS_KIT);

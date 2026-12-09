@@ -7,6 +7,7 @@ import {
   CanvasLightsBlock,
   directionalLightRow,
   itemLightBitsIn,
+  clearLightBits,
   itemLightBitsInto,
   mutableItemLightBits,
   lightShadowRow,
@@ -14,6 +15,7 @@ import {
   pointLightRow,
   type PointLightPlacement,
   type ShadowAtlasRead,
+  writeDrawLights,
 } from './canvasLights';
 
 const WHITE = { r: 1, g: 1, b: 1, a: 1 };
@@ -250,5 +252,41 @@ describe('CanvasLightsBlock', () => {
 
   it('holds 32 words a light, the size of a light in the uniform block', () => {
     expect(new CanvasLightsBlock(3).write([], 0, NO_ATLAS).block.words.length).toBe(96);
+  });
+});
+
+describe('clearLightBits', () => {
+  it('zeroes a filled record', () => {
+    const bits = mutableItemLightBits();
+    bits.flags = 3;
+    bits.lights[2] = 7;
+
+    clearLightBits(bits);
+
+    expect(bits).toEqual({ flags: 0, lights: [0, 0, 0, 0] });
+  });
+});
+
+describe('writeDrawLights', () => {
+  const bits = { flags: 2 | (1 << 13), lights: [3 | (1 << 8), 0, 0, 0] as [number, number, number, number] };
+
+  it("writes the light count, shadow mask and list into the draw's Params", () => {
+    const flags = { value: 0 };
+    const lights = { value: [0, 0, 0, 0] };
+
+    const uniforms = new Map<string, { value: unknown }>([
+      ['params.flags', flags],
+      ['params.lights', lights],
+    ]);
+
+    writeDrawLights({ uniforms } as unknown as Parameters<typeof writeDrawLights>[0], bits);
+
+    expect([flags.value, lights.value]).toEqual([bits.flags, bits.lights]);
+  });
+
+  it('writes nothing into a draw whose Params holds no light list', () => {
+    const draw = { uniforms: new Map() } as unknown as Parameters<typeof writeDrawLights>[0];
+
+    expect(() => writeDrawLights(draw, bits)).not.toThrow();
   });
 });
