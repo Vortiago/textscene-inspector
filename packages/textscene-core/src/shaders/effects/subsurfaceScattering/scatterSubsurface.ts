@@ -14,6 +14,7 @@ import {
   sssParameters,
   SSS_QUALITIES,
   type SssProjectSettings,
+  type SssParameters,
   type SssQuality,
 } from '../../../godot/rendering/environment/subsurfaceScattering.js';
 import { readAsStored } from '../../language/readAsStored.js';
@@ -60,10 +61,44 @@ function drawDiffuse(gl: THREE.WebGLRenderer, buffers: ScatteringBuffers): void 
   }
 }
 
-/** Scratch for one scattering's size. */
-const frameSize = new THREE.Vector2();
-
 const mergeFor = perObject((_gl: THREE.WebGLRenderer) => specularMergeDraw());
+
+/** The inputs of each pass over `buffers`, which a scattering writes in place. */
+const passInputsFor = perObject((buffers: ScatteringBuffers) => {
+  const { width, height } = buffers.shape;
+  const shared = (source: THREE.WebGLRenderTarget, isVertical: boolean) => ({
+    source_depth: buffers.godotDepth.texture,
+    source_image: source.texture,
+    'params.screen_size': new THREE.Vector2(width, height),
+    'params.camera_z_far': 0,
+    'params.camera_z_near': 0,
+    'params.orthogonal': false,
+    'params.unit_size': 0,
+    'params.scale': 0,
+    'params.depth_scale': 0,
+    'params.vertical': isVertical,
+  });
+  return {
+    groups: groupsOf({ width, height }),
+    across: shared(buffers.diffuse, false),
+    acrossImages: new Map([['dest_image', imageOf(buffers.intermediate)]]),
+    down: shared(buffers.intermediate, true),
+    downImages: new Map([['dest_image', imageOf(buffers.diffuse)]]),
+    merge: { specular: buffers.specular.texture, diffuse: buffers.diffuse.texture },
+  };
+});
+
+type PassValues = ReturnType<typeof passInputsFor>['across'];
+
+/** @perFrame */
+function writeParameters(values: PassValues, parameters: SssParameters): void {
+  values['params.camera_z_far'] = parameters.camera_z_far;
+  values['params.camera_z_near'] = parameters.camera_z_near;
+  values['params.orthogonal'] = parameters.orthogonal;
+  values['params.unit_size'] = parameters.unit_size;
+  values['params.scale'] = parameters.scale;
+  values['params.depth_scale'] = parameters.depth_scale;
+}
 
 /** `ss_effects.cpp:1749-1815`, then `copy_effects.cpp:1440`. `projection` has no depth correction. */
 export function scatterSubsurface(
@@ -75,24 +110,12 @@ export function scatterSubsurface(
 ): void {
   drawDiffuse(gl, buffers);
   drawGodotDepth(gl, buffers.frame.depthTexture!, buffers.godotDepth);
-  const { width, height } = buffers.shape;
-  const parameters = sssParameters(project, { width, height }, projection.elements);
+  const parameters = sssParameters(project, buffers.shape, projection.elements);
+  const inputs = passInputsFor(buffers);
+  writeParameters(inputs.across, parameters);
+  writeParameters(inputs.down, parameters);
   const dispatch = SCATTERINGS[project.quality](gl);
-  const groups = groupsOf({ width, height });
-  const values = {
-    source_depth: buffers.godotDepth.texture,
-    'params.screen_size': frameSize.fromArray(parameters.screen_size),
-    'params.camera_z_far': parameters.camera_z_far,
-    'params.camera_z_near': parameters.camera_z_near,
-    'params.orthogonal': parameters.orthogonal,
-    'params.unit_size': parameters.unit_size,
-    'params.scale': parameters.scale,
-    'params.depth_scale': parameters.depth_scale,
-  };
-  const across = { ...values, source_image: buffers.diffuse.texture, 'params.vertical': false };
-  dispatch.run(gl, groups, across, new Map([['dest_image', imageOf(buffers.intermediate)]]));
-  const down = { ...values, source_image: buffers.intermediate.texture, 'params.vertical': true };
-  dispatch.run(gl, groups, down, new Map([['dest_image', imageOf(buffers.diffuse)]]));
-  const merge = { specular: buffers.specular.texture, diffuse: buffers.diffuse.texture };
-  drawCompute(gl, mergeFor(gl), merge, world);
+  dispatch.run(gl, inputs.groups, inputs.across, inputs.acrossImages);
+  dispatch.run(gl, inputs.groups, inputs.down, inputs.downImages);
+  drawCompute(gl, mergeFor(gl), inputs.merge, world);
 }
