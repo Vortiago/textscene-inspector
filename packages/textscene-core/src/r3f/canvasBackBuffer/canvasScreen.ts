@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { perObject } from '@textscene/utils/perObject';
 import { holdUntilReleased } from '../useDisposeOnRelease';
 import { CanvasBackBuffer } from './canvasBackBuffer';
-import { STORED_NEAREST, storeLike } from './blurredLevels';
+import { loadGaussianBlur, STORED_NEAREST, storeLike } from './blurredLevels';
 import type { TargetRect } from './copyPlan';
 import type { CanvasFrameTarget } from '../canvasGroup/groupEntries';
 
@@ -77,6 +77,7 @@ export function useCanvasScreen(): CanvasScreen {
 /** Lists `object` as a draw that reads the screen, while it is mounted. Null lists nothing. */
 export function useScreenReader(object: THREE.Object3D | null, reader: ScreenReader | null): void {
   const scene = useThree((state) => state.scene);
+  useBlurLoad(reader?.asksLevels ?? false);
   useLayoutEffect(() => {
     if (!object || !reader) return undefined;
     const { readers } = canvasScreenOf(scene);
@@ -98,4 +99,17 @@ export function useBackBufferCopy(object: THREE.Object3D | null, rect: TargetRec
       copies.delete(object);
     };
   }, [scene, object, rect]);
+}
+
+/** Loads the blur while a mounted draw needs blurred levels, then draws the canvas again. */
+export function useBlurLoad(isNeeded: boolean): void {
+  const invalidate = useThree((state) => state.invalidate);
+  useEffect(() => {
+    if (!isNeeded) return;
+    // A failure leaves the levels unblurred, and the import logs it.
+    loadGaussianBlur().then(
+      () => invalidate(),
+      () => undefined
+    );
+  }, [isNeeded, invalidate]);
 }

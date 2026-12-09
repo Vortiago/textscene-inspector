@@ -2,10 +2,14 @@ import * as THREE from 'three';
 import { hasNodesHandler } from '../../shaders/pipeline/nodeObject';
 import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
 import { withMipLevels } from '../../shaders/pipeline/mipLevels';
-import { drawBlurLevel, type LevelRegion } from '../../shaders/effects/gaussianBlur';
+import type { LevelRegion } from '../../shaders/effects/gaussianBlur';
+import { memoisedImport } from '../../resources/memoisedImport';
 import { backBufferLevelCount } from '../../godot/rendering/textureStorage';
 import { COPY_EFFECTS_GROUP_SIZE } from '../../godot/rendering/copyEffects';
 import { mipSize } from '../../resources/processing/mipChain';
+
+/** Loaded by `useBlurLoad`, which keeps the blur's compute templates off the first paint. */
+export const loadGaussianBlur = memoisedImport(() => import('../../shaders/effects/gaussianBlur.js'));
 
 export const STORED_NEAREST = {
   minFilter: THREE.NearestFilter,
@@ -73,6 +77,7 @@ export class BlurredLevels {
   /** The level size the row targets were made for. */
   private readonly fittedTo = { width: 0, height: 0, levels: 0 };
   private gl!: THREE.WebGLRenderer;
+  private drawBlurLevel!: typeof import('../../shaders/effects/gaussianBlur.js').drawBlurLevel;
   private target!: THREE.WebGLRenderTarget;
   private source!: THREE.Texture;
   private region!: LevelRegion;
@@ -80,7 +85,7 @@ export class BlurredLevels {
   private readonly built = { x: 0, y: 0, width: 0, height: 0, texture: null as THREE.Texture | null };
 
   /**
-   * `target`'s levels over `region` of level 0, the first blurred from `source`; none while node passes load.
+   * `target`'s levels over `region` of level 0, the first blurred from `source`; none while the blur loads.
    * @perFrame
    */
   build(
@@ -89,7 +94,9 @@ export class BlurredLevels {
     source: THREE.Texture,
     region: LevelRegion
   ): void {
-    if (!hasNodesHandler(gl)) return;
+    const blur = loadGaussianBlur.state();
+    if (typeof blur === 'string' || !hasNodesHandler(gl)) return;
+    this.drawBlurLevel = blur.module.drawBlurLevel;
     this.fit(target);
     this.gl = gl;
     this.target = target;
@@ -118,7 +125,7 @@ export class BlurredLevels {
       region = halved(region);
       const level = rows[index]!;
       const written = dispatchedRegion(region, level.width, level.height);
-      drawBlurLevel(this.gl, {
+      this.drawBlurLevel(this.gl, {
         source,
         sourceLevel: index,
         rows: level,

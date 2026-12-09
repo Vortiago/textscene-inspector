@@ -19,6 +19,7 @@ import { TemplateGroupRect } from './TemplateGroupRect';
 import { boxInSpaceOf } from './groupRectCommand';
 import { canvasPixelRect } from './canvasPixels';
 import { GroupLevels } from '../canvasBackBuffer/groupLevels';
+import { useBlurLoad } from '../canvasBackBuffer/canvasScreen';
 import { useDisposeOnRelease } from '../useDisposeOnRelease';
 import type { TargetRect } from '../canvasBackBuffer/copyPlan';
 
@@ -120,6 +121,7 @@ function canvasTargetRect(box: THREE.Box3, frameClip: CanvasClip): TargetRect {
 function useGroupLevels(usesMipmaps: boolean): GroupLevels | null {
   const levels = useMemo(() => (usesMipmaps ? new GroupLevels() : null), [usesMipmaps]);
   useDisposeOnRelease(levels);
+  useBlurLoad(usesMipmaps);
   return levels;
 }
 
