@@ -214,7 +214,7 @@ class Profile implements FrameProfile {
   /** Written only by `startTimings` and `stopTimings`: `recordFrames` reads it. */
   isTimed = false;
   private readonly wasAutoReset: boolean;
-  /** Read once, as the profile starts: the read waits for every queued frame, so inside a recording it bills them. */
+  /** Read as the profile starts: the read waits for every queued frame, so a recording bills it. */
   private readonly gpuName: string | null;
 
   constructor(

@@ -515,8 +515,7 @@ export default [
     },
   },
 
-  // A function tagged `@perFrame`, a draw hook or a useFrame callback builds no garbage (ADR-0110),
-  // and makes no WebGL call that waits for the GPU.
+  // A per-frame function builds no garbage (ADR-0110) and makes no WebGL call that waits for the GPU.
   {
     files: ['packages/*/src/**/*.{ts,tsx}', 'apps/*/src/**/*.{ts,tsx}', 'examples/*/src/**/*.ts'],
     ignores: ['**/*.test.ts', '**/*.test.tsx', '**/*.testkit.ts', '**/*.testkit.tsx', '**/testing/**'],

@@ -96,7 +96,7 @@ function wrapShadowPass(renderer: THREE.WebGLRenderer, shadowMap: WrappedShadowM
   return readers;
 }
 
-/** The list each scene's latest render took: three fills it before its shadow pass (r187 `WebGLRenderer.js:1736-1781`). */
+/** Each scene's latest render list, which three fills before its pass (r187 `WebGLRenderer.js:1736-1781`). */
 type RenderLists = WeakMap<THREE.Object3D, THREE.WebGLRenderList>;
 
 /** @notPerFrame it wraps the renderer's lists once, with its pass */

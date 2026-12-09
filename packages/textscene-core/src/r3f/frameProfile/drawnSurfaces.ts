@@ -10,8 +10,7 @@ interface DrawGroup {
 }
 
 /**
- * Whether `object` draws for the engine, not for a node of Godot's: the sky, or three's background,
- * which joins the list with no parent (r187 `WebGLBackground.js` `addToRenderList`).
+ * The sky, or three's background, which joins the list with no parent (r187 `WebGLBackground.js`).
  * @perFrame
  */
 export function isEngineDraw(object: THREE.Object3D): boolean {

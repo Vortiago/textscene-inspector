@@ -1,7 +1,3 @@
-/**
- * The rule that keeps a WebGL call that waits for the GPU out of per-frame code: each one stalls
- * the frame behind every command already queued.
- */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { FRAME_HOOK_SITES, perFrameFunctions, rootCollector } from './frameGarbage.mjs';

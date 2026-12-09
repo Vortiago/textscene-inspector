@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Records one fixture's Performance-panel run, as its Record run button does, on the host GPU, and
- * prints the step and function tables of the issue its Send to GitHub offers.
- *
- * @example
- *   pnpm perf:record unit-box-mesh.tscn
- *   pnpm perf:record dungeon.tscn --canvas-item translated
- */
 
 import { recordPerformanceRun } from '../e2e/performanceRunScenario.mjs';
 import { launchHostVulkanBrowser } from '../showcase/browser.mjs';
