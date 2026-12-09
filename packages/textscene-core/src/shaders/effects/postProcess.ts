@@ -17,11 +17,18 @@ import { LuminanceBuffers, reduceLuminance } from './luminance.js';
 import {
   glowLevelName,
   toneMapDraw,
+  isSameGlow,
   toneMapVariantKey,
   type ToneMapDraw,
   type ToneMapVariant,
 } from './toneMapDraw.js';
-import { toneMapFlags, toneMapParams, type ToneMapSettings } from './toneMapParams.js';
+import {
+  toneMapFlags,
+  toneMapGlowLevels,
+  toneMapGlowMode,
+  toneMapParams,
+  type ToneMapSettings,
+} from './toneMapParams.js';
 
 /** The environment's glow (`renderer_scene_render_rd.cpp:575-613`). */
 export interface PostProcessGlow {
@@ -256,6 +263,8 @@ export class PostProcess {
       isEncodedOnWrite: isEncodedOnWrite(target),
       flags: toneMapFlags(toneMap),
       toneMapper: toneMap.toneMapper,
+      glowMode: toneMapGlowMode(toneMap),
+      glowLevels: toneMapGlowLevels(toneMap),
     });
     const values = {
       ...toneMapParams(toneMap),
@@ -306,7 +315,8 @@ export class PostProcess {
   private toneMapFor(variant: ToneMapVariant): ToneMapDraw {
     const key = toneMapVariantKey(variant);
     const held = this.toneMaps.get(key);
-    if (held) return held;
+    if (held && isSameGlow(held, variant)) return held;
+    if (held) disposeToneMap(held);
     const draw = toneMapDraw(variant);
     this.toneMaps.set(key, draw);
     return draw;
@@ -316,10 +326,7 @@ export class PostProcess {
     this.dof.dispose();
     this.luminance?.dispose();
     this.disposeGlow();
-    for (const { mesh } of this.toneMaps.values()) {
-      mesh.geometry.dispose();
-      mesh.material.dispose();
-    }
+    for (const draw of this.toneMaps.values()) disposeToneMap(draw);
     this.toneMaps.clear();
   }
 }
@@ -332,4 +339,9 @@ function storesSrgb(gl: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget | n
 
 function isEncodedOnWrite(target: THREE.WebGLRenderTarget | null): boolean {
   return target?.texture.internalFormat === 'SRGB8_ALPHA8';
+}
+
+function disposeToneMap({ mesh }: ToneMapDraw): void {
+  mesh.geometry.dispose();
+  mesh.material.dispose();
 }

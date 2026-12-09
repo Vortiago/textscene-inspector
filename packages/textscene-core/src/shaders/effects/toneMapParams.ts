@@ -60,7 +60,19 @@ export function toneMapFlags(settings: ToneMapSettings): number {
 }
 
 /** `TonemapSettings`' glow levels when no glow sets them (`tone_mapper.h:171`). */
-const NO_GLOW_LEVELS = [1, 0.8, 0.4, 0.1, 0, 0, 0];
+const NO_GLOW_LEVELS: readonly number[] = [1, 0.8, 0.4, 0.1, 0, 0, 0];
+
+/**
+ * `params.glow_levels`, which the tone map folds as literals.
+ * @perFrame
+ */
+export const toneMapGlowLevels = (settings: ToneMapSettings) => settings.glow?.levels ?? NO_GLOW_LEVELS;
+
+/**
+ * `params.glow_mode`, which the tone map folds as a literal.
+ * @perFrame
+ */
+export const toneMapGlowMode = (settings: ToneMapSettings) => settings.glow?.mode ?? GlowBlendMode.SCREEN;
 
 /** The push constant `tonemapper` fills from `settings` (`tone_mapper.cpp:126-171`), but the literals. */
 export function toneMapParams(settings: ToneMapSettings): Record<string, unknown> {
@@ -72,8 +84,6 @@ export function toneMapParams(settings: ToneMapSettings): Record<string, unknown
     'params.glow_texture_size': new THREE.Vector2(...(glow?.textureSize ?? [0, 0])),
     'params.glow_intensity': glow?.intensity ?? 0.3,
     'params.glow_map_strength': glow?.mapStrength ?? 0,
-    'params.glow_mode': glow?.mode ?? GlowBlendMode.SCREEN,
-    'params.glow_levels': [...(glow?.levels ?? NO_GLOW_LEVELS)],
     'params.exposure': settings.exposure,
     'params.white': settings.white,
     'params.auto_exposure_scale': autoExposureScale ?? 0.5,

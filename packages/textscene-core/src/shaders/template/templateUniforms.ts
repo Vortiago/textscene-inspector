@@ -5,6 +5,7 @@ import {
   isArrayValue,
   isStructValue,
   uniformView,
+  type ArrayValue,
   type StructOf,
   type StructValue,
   type Value,
@@ -81,7 +82,9 @@ export class TemplateUniforms {
     const memberValue = (member: StructMember, index: number): Value => {
       const name = `${path}.${member.name}`;
       if (this.specialisedMembers.has(name))
-        return this.specialisation(name, member.type, initialValue(member.type) as number | boolean);
+        return member.arraySize === undefined
+          ? this.specialisation(name, member.type, initialValue(member.type) as number | boolean)
+          : this.specialisedArray(name, member.type, member.arraySize);
       const struct = member.arraySize === undefined ? structOf(member.type) : undefined;
       if (!struct) return values[index]!;
       const fields = [...(values[index] as StructValue).members.values()];
@@ -142,6 +145,20 @@ export class TemplateUniforms {
       this.specialisations.set(name, constant);
     }
     return constant.literal();
+  }
+
+  /** An array member folded element by element, each `name[index]`: an index must fold to a constant. */
+  private specialisedArray(name: string, type: string, count: number): ArrayValue {
+    const declared = initialValue(type) as number | boolean;
+    return {
+      kind: 'array',
+      count,
+      element: (index) => {
+        if (typeof index !== 'number')
+          throw new Error(`expected a constant index into the specialised array ${name}, got an expression`);
+        return this.specialisation(`${name}[${index}]`, type, declared);
+      },
+    };
   }
 
   /** Folds `value` for the constant `name` from the first emit on. */
