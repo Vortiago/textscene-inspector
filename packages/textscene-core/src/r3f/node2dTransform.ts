@@ -81,11 +81,7 @@ export function threeMatrixFromTransform2D(t: Transform2DColumns, z = 0): THREE.
  * {@link threeMatrixFromTransform2D} written into `out`.
  * @perFrame
  */
-export function threeMatrixFromTransform2DInto(
-  out: THREE.Matrix4,
-  t: Transform2DColumns,
-  z: number
-): THREE.Matrix4 {
+function threeMatrixFromTransform2DInto(out: THREE.Matrix4, t: Transform2DColumns, z: number): THREE.Matrix4 {
   return out.set(
     t.a,
     -t.c,

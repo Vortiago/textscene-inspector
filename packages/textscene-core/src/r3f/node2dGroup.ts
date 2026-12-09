@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { node2dPartsMatrixInto } from './node2dTransform.js';
 
 /** A Node2D's group: its matrix is Godot's float transform of its F-conjugated parts (`node_2d.cpp:136`). */
-export class Node2DGroupObject extends THREE.Group {
+class Node2DGroupObject extends THREE.Group {
   /** Godot's `skew`, which no Euler rotation and scale can hold. */
   skew = 0;
 

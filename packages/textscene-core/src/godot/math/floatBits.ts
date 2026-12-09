@@ -4,6 +4,7 @@ const word = new DataView(new ArrayBuffer(4));
  * The bits of a float as a signed 32-bit integer, which the C sources call its word.
  *
  * @canonical The bits of a float32
+ * @perFrame
  */
 export function floatWord(value: number): number {
   word.setFloat32(0, value);
