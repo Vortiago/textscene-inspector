@@ -26,7 +26,7 @@ import {
 } from './groupWindow';
 import { GroupBuffers, withFrozenMatrices } from './groupBuffers';
 import { clipRegions, type TexelRegion } from './groupRegion';
-import type { CanvasFrameTarget, CanvasGroupEntry, ClippingEntry } from './groupEntries';
+import type { CanvasFrameTarget, CanvasGroupEntry, ClippingEntry, CompositeEntry } from './groupEntries';
 import { drawnBoxes, keyScene, newKeyedScene, windowSpanOf, type WindowSpan } from './keyedScene';
 import {
   clipGroupsDrawingNothing,
@@ -36,15 +36,24 @@ import {
   type GroupNesting,
 } from './groupNesting';
 import { truncate } from '@textscene/utils/truncate';
+import { canvasScreenOf, type CanvasScreen } from '../canvasBackBuffer/canvasScreen';
+import { newScreenPlan, planScreen } from '../canvasBackBuffer/screenPlan';
+import type { CopyStep } from '../canvasBackBuffer/copyPlan';
+import { copyTexels, WHOLE_TEXELS } from '../texelCopy';
 
 /** What draws the canvas itself, over the groups' buffers. */
 export type CanvasSceneDraw = (gl: THREE.WebGLRenderer, scene: THREE.Object3D, camera: THREE.Camera) => void;
 
-/** A clipping group with the region its buffer covers. */
-interface QueuedGroup {
-  readonly group: ClippingEntry;
-  readonly region: TexelRegion;
-}
+/** What the frame does between two of its draws, before the item at `key`. */
+type FrameEvent =
+  | {
+      readonly kind: 'clip' | 'clipForBackBuffer';
+      readonly key: number;
+      readonly group: ClippingEntry;
+      readonly region: TexelRegion;
+    }
+  | { readonly kind: 'composite'; readonly key: number; readonly group: CompositeEntry }
+  | { readonly kind: 'screen'; readonly key: number; readonly step: CopyStep };
 
 /** The outermost groups by window, sorted once for each nesting, which `windowIndexAt` needs. */
 const sortedWindows = perObject((outermost: readonly CanvasGroupEntry[]) =>
@@ -75,8 +84,16 @@ class GroupPass {
   readonly drawing = new Set<CanvasGroupEntry>();
   readonly inertOwners: InertOwner[] = [];
   readonly clipping: ClippingEntry[] = [];
-  readonly queue: QueuedGroup[] = [];
-  readonly filled = new Set<ClippingEntry>();
+  /** Clip owners whose shader leaves their buffer unread, but whose buffer a later reader reads. */
+  readonly clipsForBackBuffer: ClippingEntry[] = [];
+  /** `clipping`, then `clipsForBackBuffer`: the groups whose regions the frame finds. */
+  private readonly filledClips: ClippingEntry[] = [];
+  readonly queue: FrameEvent[] = [];
+  readonly done = new Set<FrameEvent>();
+  /** Each clipping group's region this frame, which its buffer holds when Godot's back buffer takes it. */
+  readonly regionOfClip = new Map<ClippingEntry, TexelRegion>();
+  readonly screenPlan = newScreenPlan();
+  screen!: CanvasScreen;
   readonly frameKeys = new FrameKeys();
   readonly piece = new StepSlice();
   gl!: THREE.WebGLRenderer;
@@ -94,7 +111,19 @@ class GroupPass {
   readonly drawPlain = () => this.draw(this.gl, this.scene, this.camera);
 
   /** @perFrame */
+  filledClipsOfFrame(): readonly ClippingEntry[] {
+    const { filledClips, clipping, clipsForBackBuffer } = this;
+    truncate(filledClips, 0);
+    for (let i = 0; i < clipping.length; i++) filledClips.push(clipping[i]!);
+    for (let i = 0; i < clipsForBackBuffer.length; i++) filledClips.push(clipsForBackBuffer[i]!);
+    return filledClips;
+  }
+
+  /** @perFrame */
   readonly drawOverCanvas = () => drawOffscreen(this.gl, this.drawPlain);
+
+  /** @perFrame */
+  readonly copyBehind = () => copyTexels(this.gl, this.frame.texture, this.screen.behindGroup, WHOLE_TEXELS);
 }
 
 const passOf = perObject((_scene: THREE.Object3D) => new GroupPass());
@@ -124,10 +153,12 @@ export function drawCanvasGroups(
   draw: CanvasSceneDraw
 ): void {
   const pass = passOf(scene);
-  if (pass.groups.entries.size === 0) {
+  const screen = canvasScreenOf(scene);
+  if (pass.groups.entries.size === 0 && screen.readers.size === 0 && screen.copies.size === 0) {
     draw(gl, scene, camera);
     return;
   }
+  pass.screen = screen;
   scene.updateMatrixWorld();
   // The camera sits outside the scene, and the regions read its view before the first render updates it.
   camera.updateMatrixWorld();
@@ -157,6 +188,8 @@ function drawFittedGroups(pass: GroupPass): void {
   pass.buffers.begin(gl, keyed, scene, camera, frame, pass.inertOwners);
   groups.entries.forEach(stopMaskingClip);
   collectClipping(pass);
+  planScreen(pass.screen, camera, sortedWindows(nesting.outermost), drawing, pass.screenPlan);
+  collectClipsForBackBuffer(pass);
   withFrameStep(gl, 'Canvas groups', fillCompositeBuffers, pass);
   collectSkippedOwners(pass);
   try {
@@ -202,12 +235,29 @@ function collectClipping({ clipping, nesting, drawing }: GroupPass): void {
   clipping.sort(byWindowStart);
 }
 
+/**
+ * Godot fills a clip owner's buffer whatever its material (`renderer_canvas_render_rd.cpp:853`).
+ * @perFrame
+ */
+function collectClipsForBackBuffer({ clipsForBackBuffer, clipping, screenPlan }: GroupPass): void {
+  let count = 0;
+  const { steps } = screenPlan;
+  for (let i = 0; i < steps.length; i++) {
+    const step = steps[i]!;
+    if (step.kind !== 'group' || step.group.kind !== 'clip' || clipping.includes(step.group)) continue;
+    clipsForBackBuffer[count++] = step.group;
+  }
+  truncate(clipsForBackBuffer, count);
+}
+
 /** @perFrame */
 function fillCompositeBuffers(pass: GroupPass): void {
   const { outermost } = pass.nesting;
   for (let i = 0; i < outermost.length; i++) {
     const group = outermost[i]!;
     if (!pass.drawing.has(group) || group.kind !== 'composite') continue;
+    // A reader in the group reads the canvas behind it, so the buffer fills where the window starts.
+    if (pass.screenPlan.readGroups.has(group)) continue;
     pass.composite = group;
     withFrozenMatrices(pass.scene, fillComposite, pass);
   }
@@ -231,15 +281,15 @@ function collectSkippedOwners({ nesting, drawing, frameKeys }: GroupPass): void 
 }
 
 /**
- * `queue` is sorted by window start.
+ * `queue` is sorted by key.
  * @perFrame
  */
-function firstGroupStartingIn(queue: readonly QueuedGroup[], span: KeySpan): number {
+function firstEventIn(queue: readonly FrameEvent[], span: KeySpan): number {
   let low = 0;
   let high = queue.length;
   while (low < high) {
     const mid = (low + high) >> 1;
-    if (queue[mid]!.group.window.from < span.from) low = mid + 1;
+    if (queue[mid]!.key < span.from) low = mid + 1;
     else high = mid;
   }
   return low;
@@ -259,30 +309,61 @@ function drawFrame(pass: GroupPass): void {
   }
 }
 
+/** @perFrame */
+function byEventKey(a: FrameEvent, b: FrameEvent): number {
+  return a.key - b.key;
+}
+
 /**
- * A clipping group fills its buffer where its window starts, so the copy holds what Godot has drawn.
+ * The frame's events: a clipping group fills where its window starts, a plan copy runs before its item.
  * @perFrame
  */
+function queueEvents(pass: GroupPass): void {
+  const { keyed, drawn, camera, frame, clipping, queue, screenPlan } = pass;
+  const filled = pass.filledClipsOfFrame();
+  const regions = filled.length > 0 ? clipRegions(keyed, drawn, camera, frame, filled) : [];
+  truncate(queue, 0);
+  pass.regionOfClip.clear();
+  for (let i = 0; i < filled.length; i++) {
+    const group = filled[i]!;
+    const kind = i < clipping.length ? 'clip' : 'clipForBackBuffer';
+    queue.push({ kind, key: group.window.from, group, region: regions[i]! });
+    pass.regionOfClip.set(group, regions[i]!);
+  }
+  screenPlan.readGroups.forEach(queueComposite, pass);
+  for (let i = 0; i < screenPlan.steps.length; i++) {
+    const step = screenPlan.steps[i]!;
+    queue.push({ kind: 'screen', key: step.key, step });
+  }
+  queue.sort(byEventKey);
+}
+
+/** @perFrame */
+function queueComposite(this: GroupPass, group: CanvasGroupEntry): void {
+  if (group.kind !== 'composite' || !this.drawing.has(group)) return;
+  this.queue.push({ kind: 'composite', key: Math.min(group.window.from, group.window.own), group });
+}
+
+/** @perFrame */
 function drawSteps(pass: GroupPass): void {
-  const { keyed, drawn, camera, frame, clipping, queue, filled } = pass;
-  const regions = clipping.length > 0 ? clipRegions(keyed, drawn, camera, frame, clipping) : [];
-  for (let i = 0; i < clipping.length; i++) queue[i] = { group: clipping[i]!, region: regions[i]! };
-  truncate(queue, clipping.length);
-  filled.clear();
+  const { queue, done } = pass;
+  queueEvents(pass);
+  done.clear();
   pass.isFirstDraw = true;
-  // The steps cover every key, so each group's window start falls in one of them.
+  // The steps cover every key, so each event's key falls in one of them.
   const steps = drawOrderOf(pass.frameKeys.admits, -Infinity, Infinity, pass.inertOwners);
   for (let at = 0; at < steps.length; at++) {
     const step = steps[at]!;
     let from = step.from;
-    for (let i = firstGroupStartingIn(queue, step); i < queue.length; i++) {
-      const entry = queue[i]!;
-      if (!isIn(step, entry.group.window.from)) break;
-      if (filled.has(entry.group)) continue;
-      const to = entry.group.window.from;
+    for (let i = firstEventIn(queue, step); i < queue.length; i++) {
+      const event = queue[i]!;
+      if (!isIn(step, event.key)) break;
+      if (done.has(event)) continue;
+      const to = event.key;
       if (from < to || pass.isFirstDraw) drawPiece(pass, step, from, to);
       from = to;
-      fillGroup(pass, entry);
+      runEvent(pass, event);
+      done.add(event);
     }
     drawPiece(pass, step, from, step.to);
   }
@@ -298,10 +379,45 @@ function drawPiece(pass: GroupPass, step: DrawStep, from: number, to: number): v
 }
 
 /** @perFrame */
-function fillGroup(pass: GroupPass, { group, region }: QueuedGroup): void {
+function runEvent(pass: GroupPass, event: FrameEvent): void {
+  switch (event.kind) {
+    case 'clip':
+      fillGroup(pass, event.group, event.region);
+      return event.group.clip.startMasking();
+    case 'clipForBackBuffer':
+      return fillGroup(pass, event.group, event.region);
+    case 'composite':
+      copyBehindGroup(pass);
+      pass.composite = event.group;
+      return withFrozenMatrices(pass.scene, fillComposite, pass);
+    case 'screen':
+      return runScreenStep(pass, event.step);
+  }
+}
+
+/** @perFrame */
+function runScreenStep(pass: GroupPass, step: CopyStep): void {
+  const { gl, frame, screen } = pass;
+  if (step.kind === 'copy') screen.backBuffer.copy(gl, frame, step.rect, step.withLevels);
+  else if (step.kind === 'levels') screen.backBuffer.buildLevels(gl, frame, step.rect);
+  else if (step.group.kind === 'composite') {
+    if (step.group.buffer) screen.backBuffer.takeGroup(gl, frame, step.group.buffer, null);
+  } else screen.backBuffer.takeGroup(gl, frame, step.group.buffer, pass.regionOfClip.get(step.group) ?? null);
+}
+
+/**
+ * A draw into a group's buffer reads the canvas as drawn before the group (`:430-432`).
+ * @perFrame
+ */
+function copyBehindGroup(pass: GroupPass): void {
+  pass.screen.fitBehindGroup(pass.frame);
+  drawOffscreen(pass.gl, pass.copyBehind);
+}
+
+/** @perFrame */
+function fillGroup(pass: GroupPass, group: ClippingEntry, region: TexelRegion): void {
+  if (pass.screenPlan.readGroups.has(group)) copyBehindGroup(pass);
   pass.buffers.fillClipBuffer(group, region);
-  group.clip.startMasking();
-  pass.filled.add(group);
 }
 
 /** The clip an ortho camera shows over a frame of `width` x `height` pixels. */

@@ -3,6 +3,7 @@
  * owner, its mask switch.
  */
 
+import type { GroupLevels } from '../canvasBackBuffer/groupLevels';
 import type * as THREE from 'three';
 import type { CanvasClip } from '../lighting2d/lightPassHost';
 import type { CanvasGroupWindow, KeySpan } from './groupWindow';
@@ -39,6 +40,8 @@ interface GroupBase {
 /** A CanvasGroup: its items draw into a cleared buffer that its rect composites over the frame. */
 export interface CompositeEntry extends GroupBase {
   readonly kind: 'composite';
+  /** The blurred levels of `buffer` with `use_mipmaps`, absent without. */
+  readonly levels?: GroupLevels;
   /** The target the items draw into while the rect reads it, or null while a material replaces that. */
   readonly buffer: THREE.WebGLRenderTarget | null;
   /** `fit` for a group inside another group's window, which draws its rect plain into the outer buffer. */

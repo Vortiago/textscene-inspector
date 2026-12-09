@@ -27,6 +27,15 @@ function keyedOf(scene: THREE.Object3D): KeyedObjects {
   return { objects, keys, ends, minKeys, maxKeys };
 }
 
+describe('canvasKeyOf', () => {
+  it("keys a group with no sequence of its own, a CanvasLayer's, as its parent", () => {
+    const layer = new THREE.Group();
+    layer.renderOrder = Number.NaN;
+
+    expect(canvasKeyOf(layer, 7)).toBe(7);
+  });
+});
+
 describe('drawKeyedObjects', () => {
   it('draws a subtree over every layer in a span that ends at infinity', () => {
     const scene = new THREE.Group();

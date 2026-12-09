@@ -80,7 +80,7 @@ describe('transpileCanvasItem', () => {
     const readsScreen =
       'shader_type canvas_item;\nuniform sampler2D screen : hint_screen_texture;\n' +
       'void fragment() { COLOR = texture(screen, SCREEN_UV) * FRAGCOORD.x; }\n';
-    const draw = transpileCanvasItem(readsScreen, { bindsScreenTexture: true }).draw('quad');
+    const draw = transpileCanvasItem(readsScreen).draw('quad');
 
     expect(generatedMaterialProgram(draw.material).fragment).not.toMatch(/uniform object\b/);
   });

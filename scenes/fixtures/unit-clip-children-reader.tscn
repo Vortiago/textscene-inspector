@@ -1,0 +1,38 @@
+; The one variable: a screen reader in a CLIP_AND_DRAW owner.
+; copyPlan.test.ts checks the plan. No other golden reads the screen under a clip owner.
+
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="S_neg"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+COLOR.rgb = vec3(1.0) - textureLod(screen_texture, SCREEN_UV, 0.0).rgb;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M_neg"]
+shader = SubResource("S_neg")
+
+[node name="Root" type="Node2D"]
+
+[node name="Red" type="Polygon2D" parent="."]
+color = Color(0.8, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 576, 0, 576, 648, 0, 648)
+
+[node name="Blue" type="Polygon2D" parent="."]
+color = Color(0.2, 0.2, 0.8, 1)
+polygon = PackedVector2Array(576, 0, 1152, 0, 1152, 648, 576, 648)
+
+[node name="Owner" type="Polygon2D" parent="."]
+clip_children = 2
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(350, 80, 850, 80, 850, 450, 350, 450)
+
+[node name="C" type="Polygon2D" parent="Owner"]
+material = SubResource("M_neg")
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(300, 300, 700, 300, 700, 600, 300, 600)

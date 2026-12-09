@@ -109,9 +109,9 @@ describe('transpileShadingLanguage', () => {
     );
   });
 
-  it('refuses a screen texture hint with the issue that binds the screen', () => {
+  it('refuses a screen texture hint outside a spatial text, which only a draw binds', () => {
     expect(() => transpileShadingLanguage('uniform sampler2D s : hint_screen_texture;')).toThrow(
-      "'hint_screen_texture' is not transpiled yet (#1524)"
+      "'hint_screen_texture' reads a buffer of the frame: draw it with transpileSpatial or transpileCanvasItem"
     );
   });
 
