@@ -20,6 +20,7 @@ const SETTINGS: ScreenSpaceSettings = {
     draw: {} as ReflectionDraw,
   },
   occlusion: null,
+  depth: null,
   drawsDepthPrepass: true,
 };
 
@@ -71,6 +72,7 @@ describe('SceneScreenSpaceEffects', () => {
       reflection: null,
       // With the prepass off no occlusion draws, so its passes are never loaded.
       occlusion: { ssao: SSAO, project: SSAO_PROJECT_DEFAULTS, draw: {} as OcclusionDraw },
+      depth: null,
       drawsDepthPrepass: false,
     };
     const { renderer, effects, camera } = begunRender(settings);

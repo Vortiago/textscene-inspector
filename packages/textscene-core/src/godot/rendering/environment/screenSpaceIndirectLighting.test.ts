@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SSAO_QUALITY } from './screenSpaceAmbientOcclusion';
+import { SSAO_QUALITY, type SsaoQuality } from './screenSpaceAmbientOcclusion';
 import {
   SSIL_ENVIRONMENT_DEFAULTS,
   SSIL_PROJECT_DEFAULTS,
@@ -17,7 +17,7 @@ const perspective = (xScale: number, yScale: number): number[] => [
   ...[0, 0, (-2 * FAR * NEAR) / (FAR - NEAR), 0],
 ];
 
-const gather = (quality = SSAO_QUALITY.MEDIUM) =>
+const gather = (quality: SsaoQuality = SSAO_QUALITY.MEDIUM) =>
   ssilGatherParameters(
     SSIL_ENVIRONMENT_DEFAULTS,
     { ...SSIL_PROJECT_DEFAULTS, quality },
