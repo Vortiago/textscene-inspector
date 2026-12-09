@@ -6,12 +6,10 @@ import { drawPrepass, type PrepassDraw, type PrepassDrawOf } from '../pipeline/d
 import { normalRoughnessDrawOf } from '../pipeline/normalRoughnessDraws.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
-import { copyTexels } from '../pipeline/copyTexels.js';
+import { ClampedTwin } from './clampedTwin.js';
 import {
   ANISOTROPIC_SAMPLER,
-  clampedSamplerState,
   isSameSampler,
-  needsClampedTwin,
   PLAIN_SAMPLER,
   storedSamplerState,
   type StoredSampler,
@@ -28,11 +26,7 @@ const NORMAL_ROUGHNESS = {
 /** The normal-roughness prepass over a depth of its own, as a node material draws to one target. */
 export class NormalRoughnessBuffer {
   readonly target = withMipLevels(new THREE.WebGLRenderTarget(1, 1, NORMAL_ROUGHNESS), 1);
-  /** The buffer for its clamped anisotropic reads, a copy while the frame also repeats it. */
-  readonly clamped = withMipLevels(
-    new THREE.WebGLRenderTarget(1, 1, { ...NORMAL_ROUGHNESS, depthBuffer: false }),
-    1
-  );
+  readonly clamped = new ClampedTwin(this.target);
   private sampler = PLAIN_SAMPLER;
 
   constructor(private readonly unset: PrepassDrawOf = () => null) {}
@@ -41,22 +35,15 @@ export class NormalRoughnessBuffer {
     return normalRoughnessDrawOf(material) ?? this.unset(material);
   }
 
-  /** The texture a clamped anisotropic read binds: the twin while the frame copies one. */
-  get clampedTexture(): THREE.Texture {
-    return needsClampedTwin(this.sampler) ? this.clamped.texture : this.target.texture;
-  }
-
   /** Sizes the buffer, freeing its storage for a new sampler, which three sets as it makes the target. */
   fit(width: number, height: number, sampler: StoredSampler): void {
     if (!isSameSampler(this.sampler, sampler)) {
       this.sampler = sampler;
       this.target.dispose();
       Object.assign(this.target.texture, storedSamplerState(sampler));
-      this.clamped.dispose();
-      Object.assign(this.clamped.texture, clampedSamplerState(sampler));
     }
     this.target.setSize(width, height);
-    if (needsClampedTwin(sampler)) this.clamped.setSize(width, height);
+    this.clamped.fit(sampler);
   }
 
   /** Draws the surfaces `camera` sees, over a clear to zero (render_forward_clustered.cpp:1916). */
@@ -68,7 +55,7 @@ export class NormalRoughnessBuffer {
       clearToZero(renderer);
       for (const surface of surfaces)
         drawPrepass(renderer, scene, camera, surface, this.drawOf(surface.material)!);
-      if (needsClampedTwin(this.sampler)) copyTexels(renderer, this.target.texture, this.clamped);
+      this.clamped.copy(renderer);
     });
   }
 

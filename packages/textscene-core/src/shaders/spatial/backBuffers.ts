@@ -16,14 +16,13 @@ import { buffersRead, readScratch, type BuffersRead, type ReadScratch } from './
 import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
-  clampedSamplerState,
   isSameSampler,
-  needsClampedTwin,
   storedSamplerState,
   type BufferSamplers,
   type StoredSampler,
 } from './storedSampler.js';
 import { copyTexels } from '../pipeline/copyTexels.js';
+import { ClampedTwin } from './clampedTwin.js';
 import type { PrepassDrawOf } from '../pipeline/depthPrepass.js';
 import { drawsTransmissionPass } from '../pipeline/transmissionPass.js';
 import { bufferDepthFormat, frameDepthFormatOf, type DepthFormat } from '../pipeline/frameDepthFormat.js';
@@ -135,27 +134,15 @@ class FrameCopies {
   readonly depth = new THREE.WebGLRenderTarget(1, 1, { ...STORED_NEAREST, depthBuffer: true });
   /** Godot's R32F depth copy, which a read filters as Godot's sampler does. */
   readonly depthValues = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
-  /** The screen and depth for their clamped anisotropic reads, copies while the frame also repeats them. */
-  readonly clampedScreen = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
-  readonly clampedDepth = withMipLevels(new THREE.WebGLRenderTarget(1, 1, DEPTH_VALUES), 1);
+  readonly clampedScreen = new ClampedTwin(this.screen);
+  readonly clampedDepth = new ClampedTwin(this.depthValues);
   /** Level `i` drawn apart from the screen, so the draw reads level `i - 1` with no feedback loop. */
   private levelScratch: THREE.WebGLRenderTarget[] = [];
   private shape: CopyShape | null = null;
 
   constructor() {
     Object.assign(this.screen.texture, ANISOTROPIC_SAMPLER);
-    Object.assign(this.clampedScreen.texture, ANISOTROPIC_SAMPLER);
     this.depth.depthTexture = new THREE.DepthTexture(1, 1);
-  }
-
-  /** Whether the frame copies the screen's clamped twin. */
-  get hasClampedScreen(): boolean {
-    return this.shape !== null && needsClampedTwin(this.shape.screenSampler);
-  }
-
-  /** Whether the frame copies the depth's clamped twin. */
-  get hasClampedDepth(): boolean {
-    return this.shape !== null && needsClampedTwin(this.shape.depthSampler);
   }
 
   /** Refits the copies to `shape`, freeing their GPU storage when it changes. */
@@ -167,13 +154,7 @@ class FrameCopies {
     this.screen.dispose();
     Object.assign(this.screen.texture, { type: colorType, colorSpace, ...storedSamplerState(screenSampler) });
     withMipLevels(this.screen, levels).setSize(width, height);
-    this.clampedScreen.dispose();
-    Object.assign(this.clampedScreen.texture, {
-      type: colorType,
-      colorSpace,
-      ...clampedSamplerState(screenSampler),
-    });
-    if (this.hasClampedScreen) withMipLevels(this.clampedScreen, levels).setSize(width, height);
+    this.clampedScreen.fit(screenSampler);
     this.resolved.dispose();
     Object.assign(this.resolved.texture, { type: colorType, colorSpace });
     this.resolved.setSize(width, height);
@@ -195,9 +176,7 @@ class FrameCopies {
     const filters = shape.filtersFloats ? ANISOTROPIC_SAMPLER : STORED_NEAREST;
     Object.assign(this.depthValues.texture, filters, storedSamplerState(depthSampler));
     this.depthValues.setSize(width, height);
-    this.clampedDepth.dispose();
-    Object.assign(this.clampedDepth.texture, filters, clampedSamplerState(depthSampler));
-    if (this.hasClampedDepth) this.clampedDepth.setSize(width, height);
+    this.clampedDepth.fit(depthSampler);
   }
 
   /** The screen in Godot's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */
@@ -206,13 +185,12 @@ class FrameCopies {
     // WebGL 2 resolves samples only into an equal rectangle, so a multisampled frame flips in a second blit.
     const resolved = source.isMultisampled ? blit(renderer, source.framebuffer, this.resolved, colour) : null;
     blitFlipped(renderer, resolved ?? source.framebuffer, this.screen, colour);
-    const hasTwin = this.hasClampedScreen;
-    if (hasTwin) copyTexels(renderer, this.screen.texture, this.clampedScreen);
+    this.clampedScreen.copy(renderer);
     let previous = this.screen;
     this.levelScratch.forEach((scratch, index) => {
       drawMipmap(renderer, previous.texture, scratch);
       copyTexels(renderer, scratch.texture, this.screen, { level: index + 1 });
-      if (hasTwin) copyTexels(renderer, scratch.texture, this.clampedScreen, { level: index + 1 });
+      this.clampedScreen.copy(renderer, scratch.texture, { level: index + 1 });
       previous = scratch;
     });
   }
@@ -221,7 +199,7 @@ class FrameCopies {
   copyDepth(renderer: THREE.WebGLRenderer, source: FrameSource): void {
     blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
     drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues);
-    if (this.hasClampedDepth) copyTexels(renderer, this.depthValues.texture, this.clampedDepth);
+    this.clampedDepth.copy(renderer);
   }
 
   dispose(): void {
@@ -335,21 +313,9 @@ export function createBackBuffers({
     depth: copies.depthValues.texture,
     normalRoughness: normalRoughness.target.texture,
     clamped: {
-      color: {
-        get texture() {
-          return copies.hasClampedScreen ? copies.clampedScreen.texture : copies.screen.texture;
-        },
-      },
-      depth: {
-        get texture() {
-          return copies.hasClampedDepth ? copies.clampedDepth.texture : copies.depthValues.texture;
-        },
-      },
-      normalRoughness: {
-        get texture() {
-          return normalRoughness.clampedTexture;
-        },
-      },
+      color: copies.clampedScreen,
+      depth: copies.clampedDepth,
+      normalRoughness: normalRoughness.clamped,
     },
   };
   const state: BackBufferState = {

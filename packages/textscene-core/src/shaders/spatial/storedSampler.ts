@@ -26,19 +26,20 @@ export const PLAIN_SAMPLERS: BufferSamplers = {
  * One sampler for the anisotropic reads of `a` and `b`.
  * @perFrame
  */
-export const bothSamplers = (a: StoredSampler, b: StoredSampler): StoredSampler =>
-  a === PLAIN_SAMPLER
-    ? b
-    : {
-        anisotropy: Math.max(a.anisotropy, b.anisotropy),
-        repeats: a.repeats || b.repeats,
-        clamps: a.clamps || b.clamps,
-      };
+export function bothSamplers(a: StoredSampler, b: StoredSampler): StoredSampler {
+  if (isSameSampler(a, b) || isSameSampler(b, PLAIN_SAMPLER)) return a;
+  if (isSameSampler(a, PLAIN_SAMPLER)) return b;
+  return {
+    anisotropy: Math.max(a.anisotropy, b.anisotropy),
+    repeats: a.repeats || b.repeats,
+    clamps: a.clamps || b.clamps,
+  };
+}
 
 export const isSameSampler = (a: StoredSampler, b: StoredSampler) =>
   a.anisotropy === b.anisotropy && a.repeats === b.repeats && a.clamps === b.clamps;
 
-// One sampler per texture in WebGL 2, one per uniform in Godot (material_storage.cpp:2454-2500).
+/** One sampler per texture in WebGL 2, one per uniform in Godot (material_storage.cpp:2454-2500). */
 export const needsClampedTwin = (sampler: StoredSampler): boolean => sampler.repeats && sampler.clamps;
 
 /** Godot's linear anisotropic sampler, which only an anisotropic hint's reads take: the rest fetch texels. */
@@ -51,9 +52,4 @@ export const ANISOTROPIC_SAMPLER = {
 export function storedSamplerState({ anisotropy, repeats }: StoredSampler) {
   const wrap = repeats ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
   return { anisotropy, wrapS: wrap, wrapT: wrap };
-}
-
-/** The texture properties of `sampler`'s clamped twin. */
-export function clampedSamplerState({ anisotropy }: StoredSampler) {
-  return { anisotropy, wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping };
 }

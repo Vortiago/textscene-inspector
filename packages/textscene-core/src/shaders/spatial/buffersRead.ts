@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { BackBufferHint } from '../language/shaderTree.js';
+import { BACK_BUFFER_HINTS, type BackBufferHint } from '../language/shaderTree.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
 import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 
@@ -66,12 +66,12 @@ export function buffersRead(scene: THREE.Scene, camera: THREE.Camera, scratch: R
   return scratch;
 }
 
+const HINTS = [...BACK_BUFFER_HINTS];
+
 /** @perFrame */
 function addSamplers(into: ReadScratch['samplers'], samplers: BufferSamplers): void {
-  into.hint_screen_texture = bothSamplers(into.hint_screen_texture, samplers.hint_screen_texture);
-  into.hint_depth_texture = bothSamplers(into.hint_depth_texture, samplers.hint_depth_texture);
-  into.hint_normal_roughness_texture = bothSamplers(
-    into.hint_normal_roughness_texture,
-    samplers.hint_normal_roughness_texture
-  );
+  for (let index = 0; index < HINTS.length; index++) {
+    const hint = HINTS[index]!;
+    into[hint] = bothSamplers(into[hint], samplers[hint]);
+  }
 }
