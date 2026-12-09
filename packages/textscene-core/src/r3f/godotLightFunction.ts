@@ -15,6 +15,7 @@ import { glslFloat } from '../utils/glslLiterals.js';
 const CHUNK = 'lights_physical_pars_fragment';
 const SETUP_CHUNK = 'lights_physical_fragment';
 const MAPS_CHUNK = 'lights_fragment_maps';
+const BEGIN_CHUNK = 'lights_fragment_begin';
 
 const ROUGHNESS_SETUP = 'material.roughness = min( material.roughness, 1.0 );';
 
@@ -243,7 +244,7 @@ const GODOT_IBL_RETRO_RADIANCE = editedShader(
   'three’s anisotropic retroreflection line'
 );
 
-type LightChunk = typeof CHUNK | typeof SETUP_CHUNK | typeof MAPS_CHUNK;
+type LightChunk = typeof CHUNK | typeof SETUP_CHUNK | typeof MAPS_CHUNK | typeof BEGIN_CHUNK;
 
 /**
  * Each edit to three's chunks: Godot's roughness and anisotropic alphas beside three's, Godot's
@@ -251,6 +252,12 @@ type LightChunk = typeof CHUNK | typeof SETUP_CHUNK | typeof MAPS_CHUNK;
  * and the anisotropic reflection bent about Godot's direction.
  */
 const GODOT_LIGHT_FUNCTION_EDITS: readonly ChunkEdit<LightChunk>[] = [
+  {
+    // Godot's view is the fragment's direction under either projection (`scene_forward_clustered.glsl:1222`).
+    chunk: BEGIN_CHUNK,
+    three: 'vec3 geometryViewDir = ( isOrthographic ) ? vec3( 0, 0, 1 ) : normalize( vViewPosition );',
+    godot: 'vec3 geometryViewDir = normalize( vViewPosition );',
+  },
   {
     chunk: CHUNK,
     three: MATERIAL_STRUCT,

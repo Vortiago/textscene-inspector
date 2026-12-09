@@ -33,6 +33,13 @@ const godotChunks = installedShaderChunks;
 restoreShaderGlobalsAfterEach();
 
 describe('the installed light function', () => {
+  it('takes the view from the fragment under an orthographic camera too, as Godot does', () => {
+    installGodotLightFunction();
+    expect(godotChunks().lights_fragment_begin).toContain(
+      'vec3 geometryViewDir = normalize( vViewPosition );'
+    );
+  });
+
   it("scales each specular mode by the light's specular amount", () => {
     const sum = godotChunks()[CHUNK].split('if ( material.godotRoughness <= 0.0 ) {')[1]!;
     expect(sum).toContain('* directLight.color * godotSpecularAmount * material.diffuseContribution;');
