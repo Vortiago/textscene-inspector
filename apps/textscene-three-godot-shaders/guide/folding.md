@@ -24,6 +24,13 @@ Lowered rows:
 - `mix(vec2,vec2,bvec2)`: WebGL 2 lowered: select by lane.
 - `mix(vec3,vec3,bvec3)`: WebGL 2 lowered: select by lane.
 - `mix(vec4,vec4,bvec4)`: WebGL 2 lowered: select by lane.
+- `smoothstep(float,float,float)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(vec2,vec2,vec2)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(vec3,vec3,vec3)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(vec4,vec4,vec4)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(float,float,vec2)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(float,float,vec3)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(float,float,vec4)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
 - `isnan(float)`: WebGL 2 lowered: x != x.
 - `isnan(vec2)`: WebGL 2 lowered: x != x.
 - `isnan(vec3)`: WebGL 2 lowered: x != x.

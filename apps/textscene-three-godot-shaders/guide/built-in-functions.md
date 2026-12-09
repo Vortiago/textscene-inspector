@@ -2536,7 +2536,7 @@ Godot does not compile this shader: Godot refuses it at line 3, `A constant valu
 
 ## Limits and blends
 
-`min`, `max` and `clamp` of floats, ints and uints, with a scalar second and third argument for a vector. `mix(a, b, t)` blends by a float or a vector `t`, and by a `bvec` `t` picks each lane of `b` where `t` is true. three's `mix` casts a `bvec` to a float, so the transpiler builds that form as a `select` for each lane. `step(edge, x)` is 0 under the edge and 1 from it, and `smoothstep` blends between two edges on a cubic curve.
+`min`, `max` and `clamp` of floats, ints and uints, with a scalar second and third argument for a vector. `mix(a, b, t)` blends by a float or a vector `t`, and by a `bvec` `t` picks each lane of `b` where `t` is true. three's `mix` casts a `bvec` to a float, so the transpiler builds that form as a `select` for each lane. `step(edge, x)` is 0 under the edge and 1 from it, and `smoothstep` blends between two edges on a cubic curve. The transpiler builds `smoothstep` lane by lane and saturates its step as Vulkan does: equal edges give a NaN step, which a native call can keep and Godot's frame shows as 0.
 
 The transpiler emits `clamp(a, b, c)`. Rows: `min(float,float)`, `min(vec2,vec2)`, `min(vec2,float)`, `min(vec3,vec3)`, `min(vec3,float)`, `min(vec4,vec4)`, `min(vec4,float)`, `min(int,int)`, `min(ivec2,ivec2)`, `min(ivec2,int)`, `min(ivec3,ivec3)`, `min(ivec3,int)`, `min(ivec4,ivec4)`, `min(ivec4,int)`, `min(uint,uint)`, `min(uvec2,uvec2)`, `min(uvec2,uint)`, `min(uvec3,uvec3)`, `min(uvec3,uint)`, `min(uvec4,uvec4)`, `min(uvec4,uint)`, `max(float,float)`, `max(vec2,vec2)`, `max(vec2,float)`, `max(vec3,vec3)`, `max(vec3,float)`, `max(vec4,vec4)`, `max(vec4,float)`, `max(int,int)`, `max(ivec2,ivec2)`, `max(ivec2,int)`, `max(ivec3,ivec3)`, `max(ivec3,int)`, `max(ivec4,ivec4)`, `max(ivec4,int)`, `max(uint,uint)`, `max(uvec2,uvec2)`, `max(uvec2,uint)`, `max(uvec3,uvec3)`, `max(uvec3,uint)`, `max(uvec4,uvec4)`, `max(uvec4,uint)`, `clamp(float,float,float)`, `clamp(vec2,vec2,vec2)`, `clamp(vec3,vec3,vec3)`, `clamp(vec4,vec4,vec4)`, `clamp(vec2,float,float)`, `clamp(vec3,float,float)`, `clamp(vec4,float,float)`, `clamp(int,int,int)`, `clamp(ivec2,ivec2,ivec2)`, `clamp(ivec3,ivec3,ivec3)`, `clamp(ivec4,ivec4,ivec4)`, `clamp(ivec2,int,int)`, `clamp(ivec3,int,int)`, `clamp(ivec4,int,int)`, `clamp(uint,uint,uint)`, `clamp(uvec2,uvec2,uvec2)`, `clamp(uvec3,uvec3,uvec3)`, `clamp(uvec4,uvec4,uvec4)`, `clamp(uvec2,uint,uint)`, `clamp(uvec3,uint,uint)`, `clamp(uvec4,uint,uint)`, `mix(float,float,float)`, `mix(vec2,vec2,float)`, `mix(vec2,vec2,bvec2)`, `mix(vec2,vec2,vec2)`, `mix(vec3,vec3,float)`, `mix(vec3,vec3,bvec3)`, `mix(vec3,vec3,vec3)`, `mix(vec4,vec4,float)`, `mix(vec4,vec4,bvec4)`, `mix(vec4,vec4,vec4)`, `step(float,float)`, `step(vec2,vec2)`, `step(vec3,vec3)`, `step(vec4,vec4)`, `step(float,vec2)`, `step(float,vec3)`, `step(float,vec4)`, `smoothstep(float,float,float)`, `smoothstep(vec2,vec2,vec2)`, `smoothstep(vec3,vec3,vec3)`, `smoothstep(vec4,vec4,vec4)`, `smoothstep(float,float,vec2)`, `smoothstep(float,float,vec3)`, `smoothstep(float,float,vec4)`. Godot source: `servers/rendering/shader_language.cpp:2822`.
 
@@ -2545,6 +2545,13 @@ Lowered rows:
 - `mix(vec2,vec2,bvec2)`: WebGL 2 lowered: select by lane.
 - `mix(vec3,vec3,bvec3)`: WebGL 2 lowered: select by lane.
 - `mix(vec4,vec4,bvec4)`: WebGL 2 lowered: select by lane.
+- `smoothstep(float,float,float)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(vec2,vec2,vec2)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(vec3,vec3,vec3)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(vec4,vec4,vec4)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(float,float,vec2)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(float,float,vec3)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
+- `smoothstep(float,float,vec4)`: WebGL 2 lowered: cubic of a step saturated as Vulkan does, NaN to 0.
 
 The other rows are native on WebGL 2. WebGPURenderer runs the same nodes and is untested (#1788).
 

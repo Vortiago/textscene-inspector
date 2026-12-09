@@ -531,7 +531,7 @@ Two forms differ from Godot, each with its cause in \`tests/probes/knownProbeDif
     {
       heading: 'Limits and blends',
       rows: functionRows(['min', 'max', 'clamp', 'mix', 'step', 'smoothstep']),
-      what: "`min`, `max` and `clamp` of floats, ints and uints, with a scalar second and third argument for a vector. `mix(a, b, t)` blends by a float or a vector `t`, and by a `bvec` `t` picks each lane of `b` where `t` is true. three's `mix` casts a `bvec` to a float, so the transpiler builds that form as a `select` for each lane. `step(edge, x)` is 0 under the edge and 1 from it, and `smoothstep` blends between two edges on a cubic curve.",
+      what: "`min`, `max` and `clamp` of floats, ints and uints, with a scalar second and third argument for a vector. `mix(a, b, t)` blends by a float or a vector `t`, and by a `bvec` `t` picks each lane of `b` where `t` is true. three's `mix` casts a `bvec` to a float, so the transpiler builds that form as a `select` for each lane. `step(edge, x)` is 0 under the edge and 1 from it, and `smoothstep` blends between two edges on a cubic curve. The transpiler builds `smoothstep` lane by lane and saturates its step as Vulkan does: equal edges give a NaN step, which a native call can keep and Godot's frame shows as 0.",
       tsl: 'clamp(a, b, c)',
       probes: isOverloadProbe,
     },
