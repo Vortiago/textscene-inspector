@@ -5,8 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { computePasses } from '../template/compute/computePasses.js';
 import { ownTemplateStage } from '../template/link.js';
 import {
+  SSS_PROJECT_DEFAULTS,
   SSS_QUALITIES,
-  SSS_QUALITY,
+  scattersInProject,
   sssDefines,
 } from '../../godot/rendering/environment/subsurfaceScattering.js';
 
@@ -106,10 +107,12 @@ const CATALOGUE: readonly Variant[] = [
     path: 'effects/ssil_interleave.glsl',
     defines: `\n#define ${mode}\n`,
   })),
-  ...SSS_QUALITIES.filter((quality) => quality !== SSS_QUALITY.DISABLED).map((quality) => ({
-    path: 'effects/subsurface_scattering.glsl',
-    defines: sssDefines(quality),
-  })),
+  ...SSS_QUALITIES.filter((quality) => scattersInProject({ ...SSS_PROJECT_DEFAULTS, quality })).map(
+    (quality) => ({
+      path: 'effects/subsurface_scattering.glsl',
+      defines: sssDefines(quality),
+    })
+  ),
 ];
 
 const scatteredImages = ({ path, defines }: Variant) =>

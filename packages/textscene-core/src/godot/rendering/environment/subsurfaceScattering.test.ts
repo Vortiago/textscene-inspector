@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SSS_PROJECT_DEFAULTS, SSS_QUALITY, sssDefines, sssParameters } from './subsurfaceScattering';
+import {
+  SSS_PROJECT_DEFAULTS,
+  SSS_QUALITIES,
+  scattersInProject,
+  sssDefines,
+  sssParameters,
+} from './subsurfaceScattering';
 
 const NEAR = 0.05;
 const FAR = 4000;
@@ -50,10 +56,10 @@ describe('sssParameters', () => {
 
 describe('sssDefines', () => {
   it('names the kernel of each quality, Low the smallest (ss_effects.cpp:352-354)', () => {
-    expect([SSS_QUALITY.LOW, SSS_QUALITY.MEDIUM, SSS_QUALITY.HIGH].map(sssDefines)).toEqual([
-      '\n#define USE_11_SAMPLES\n',
-      '\n#define USE_17_SAMPLES\n',
-      '\n#define USE_25_SAMPLES\n',
-    ]);
+    expect(
+      SSS_QUALITIES.filter((quality) => scattersInProject({ ...SSS_PROJECT_DEFAULTS, quality })).map(
+        sssDefines
+      )
+    ).toEqual(['\n#define USE_11_SAMPLES\n', '\n#define USE_17_SAMPLES\n', '\n#define USE_25_SAMPLES\n']);
   });
 });

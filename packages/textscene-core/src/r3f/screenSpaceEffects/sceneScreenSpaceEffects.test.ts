@@ -25,6 +25,7 @@ const SETTINGS: ScreenSpaceSettings = {
   depth: null,
   lastFrame: { isSsrHalfSize: true, draw: {} as LastFrameDraw },
   drawsDepthPrepass: true,
+  scattering: null,
 };
 
 /** A render of one world buffer at `settings`, begun but not yet at its opaque list. */
@@ -81,6 +82,7 @@ describe('SceneScreenSpaceEffects', () => {
       depth: null,
       lastFrame: null,
       drawsDepthPrepass: false,
+      scattering: null,
     };
     const { renderer, effects, camera } = begunRender(settings);
 
