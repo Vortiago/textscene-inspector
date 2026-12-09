@@ -2,8 +2,6 @@
 export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'linter/validators/intSlot.ts:INT_SLOT_CITE':
     'the constant is a cite string for a diagnostic, not an engine value',
-  'shaders/effects/gaussianGlow.ts:GLOW':
-    'the constant is the defines of a shader variant, not an engine value',
   'r3f/components/SelectionHighlight.tsx:HIGHLIGHT_COLOR': 'the cite is three.js HelperManager, not Godot',
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
