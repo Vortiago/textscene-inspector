@@ -29,10 +29,6 @@ export function ssrMipCount(size: BufferSize): number {
   return mips;
 }
 
-/** The Gaussian weights of the roughness filter, as GLSL (`screen_space_reflection_filter.glsl:20-27`). */
-export const SSR_FILTER_WEIGHTS_GLSL = `0.07130343198685299, 0.1315141208431224, 0.18987923288883812, 0.21460642856237303,
-	0.18987923288883812, 0.1315141208431224, 0.07130343198685299`;
-
 /** `WEIGHTS` (`screen_space_reflection_filter.glsl:20-27`). */
 export const SSR_FILTER_WEIGHTS = [
   0.07130343198685299, 0.1315141208431224, 0.18987923288883812, 0.21460642856237303, 0.18987923288883812,
