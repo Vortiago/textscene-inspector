@@ -1,12 +1,12 @@
 import type * as THREE from 'three';
 import type { BackBufferHint } from '../language/shaderTree.js';
 import { visibleSurfaces } from '../pipeline/opaqueSurfaces.js';
-import { bothSamplers, PLAIN_SAMPLER, type StoredSampler } from './storedSampler.js';
+import { bothSamplers, PLAIN_SAMPLERS, type BufferSamplers } from './storedSampler.js';
 
-/** The buffers a material or a frame reads, and the sampler of its anisotropic reads. */
+/** The buffers a material or a frame reads, and the sampler of each buffer's anisotropic reads. */
 export interface BuffersRead {
   readonly hints: ReadonlySet<BackBufferHint>;
-  readonly sampler: StoredSampler;
+  readonly samplers: BufferSamplers;
 }
 
 /** Written only by `setBuffersRead`. An entry goes with its material. */
@@ -27,13 +27,16 @@ export function setBuffersRead(material: THREE.Material, read: BuffersRead): voi
   });
 }
 
-const NONE_READ: BuffersRead = { hints: new Set(), sampler: PLAIN_SAMPLER };
+const NONE_READ: BuffersRead = { hints: new Set(), samplers: PLAIN_SAMPLERS };
 
-/** What `buffersRead` collects into: the hints of the walk in progress, and the sampler they all read. */
+/** What `buffersRead` collects into: the hints of the walk in progress, and each buffer's sampler. */
 export interface ReadScratch {
   readonly hints: Set<BackBufferHint>;
-  sampler: StoredSampler;
+  readonly samplers: { -readonly [hint in BackBufferHint]: BufferSamplers[hint] };
 }
+
+/** A scratch with no hint read. */
+export const readScratch = (): ReadScratch => ({ hints: new Set(), samplers: { ...PLAIN_SAMPLERS } });
 
 /** @perFrame */
 function readsBackBuffer(material: THREE.Material): boolean {
@@ -53,12 +56,22 @@ export function buffersRead(scene: THREE.Scene, camera: THREE.Camera, scratch: R
   // No reader alive skips the walk of the scene, so a frame with no reader pays nothing.
   if (readerCount === 0) return NONE_READ;
   scratch.hints.clear();
-  scratch.sampler = PLAIN_SAMPLER;
+  Object.assign(scratch.samplers, PLAIN_SAMPLERS);
   const surfaces = visibleSurfaces(scene, camera, readsBackBuffer);
   for (let index = 0; index < surfaces.length; index++) {
     const read = buffersReadBy.get(surfaces[index]!.material)!;
     read.hints.forEach(addHint, scratch.hints);
-    scratch.sampler = bothSamplers(scratch.sampler, read.sampler);
+    addSamplers(scratch.samplers, read.samplers);
   }
   return scratch;
+}
+
+/** @perFrame */
+function addSamplers(into: ReadScratch['samplers'], samplers: BufferSamplers): void {
+  into.hint_screen_texture = bothSamplers(into.hint_screen_texture, samplers.hint_screen_texture);
+  into.hint_depth_texture = bothSamplers(into.hint_depth_texture, samplers.hint_depth_texture);
+  into.hint_normal_roughness_texture = bothSamplers(
+    into.hint_normal_roughness_texture,
+    samplers.hint_normal_roughness_texture
+  );
 }

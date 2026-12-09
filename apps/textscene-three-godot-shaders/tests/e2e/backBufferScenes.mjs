@@ -57,6 +57,15 @@ const readerScene = (name, hint, { settings = [], rows = [], backdrop = BACKDROP
 
 const screenScene = (name, shader) => readerScene(name, 'hint_screen_texture', shader);
 
+/** A second, clamped anisotropic uniform of `hint`, beside the reader's repeating `buffer`. */
+const CLAMPED_TWIN = (hint) =>
+  `uniform sampler2D clamped : ${hint}, filter_linear_mipmap_anisotropic, repeat_disable;\n`;
+
+/** The repeating read above the middle of the view and the clamped one below, past the right edge. */
+const TWO_WRAPS_READ = (channels, scale = '') =>
+  'vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);\n\t' +
+  `ALBEDO = (SCREEN_UV.y < 0.5 ? texture(buffer, uv)${channels} : texture(clamped, uv)${channels})${scale};`;
+
 /** The screen read through each texture function, filter, repeat and mip level. */
 const SCREEN_SCENES = [
   screenScene('spatial-screen-texture', {
@@ -120,6 +129,18 @@ const SCREEN_SCENES = [
   screenScene('spatial-screen-texture-anisotropic-nearest', {
     settings: ['filter_nearest_mipmap_anisotropic'],
     fragment: 'ALBEDO = textureGrad(buffer, SCREEN_UV, dFdx(SCREEN_UV) * 8.0, dFdy(SCREEN_UV)).rgb;',
+  }),
+  screenScene('spatial-screen-texture-anisotropic-two-wraps', {
+    settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    functions: CLAMPED_TWIN('hint_screen_texture'),
+    fragment: TWO_WRAPS_READ('.rgb'),
+  }),
+  screenScene('spatial-screen-texture-anisotropic-wraps-across-buffers', {
+    settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    functions: CLAMPED_TWIN('hint_depth_texture'),
+    fragment:
+      'vec2 uv = SCREEN_UV * vec2(3.0, 0.4) + vec2(0.3, 0.0);\n\t' +
+      'ALBEDO = SCREEN_UV.y < 0.5 ? texture(buffer, uv).rgb : vec3(texture(clamped, uv).r * 20.0);',
   }),
   screenScene('spatial-screen-texture-grad', {
     settings: ['filter_linear_mipmap'],
@@ -194,6 +215,11 @@ const DEPTH_SCENES = [
     settings: ['filter_linear_mipmap_anisotropic'],
     fragment: 'ALBEDO = vec3(texture(buffer, SCREEN_UV * vec2(0.4, 3.0)).r * 20.0);',
   }),
+  depthScene('spatial-depth-texture-anisotropic-two-wraps', {
+    settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    functions: CLAMPED_TWIN('hint_depth_texture'),
+    fragment: TWO_WRAPS_READ('.rrr', ' * 20.0'),
+  }),
   depthScene('spatial-depth-texture-size', {
     fragment: 'ALBEDO = vec3(vec2(textureSize(buffer, 0)) / 128.0, float(textureQueryLevels(buffer)) / 4.0);',
   }),
@@ -251,6 +277,11 @@ const NORMAL_ROUGHNESS_SCENES = [
   normalRoughnessScene('spatial-normal-roughness-texture-anisotropic', {
     settings: ['filter_linear_mipmap_anisotropic'],
     fragment: 'ALBEDO = texture(buffer, SCREEN_UV * vec2(3.0, 0.4)).xyz * 0.5 + 0.5;',
+  }),
+  normalRoughnessScene('spatial-normal-roughness-texture-anisotropic-two-wraps', {
+    settings: ['filter_linear_mipmap_anisotropic', 'repeat_enable'],
+    functions: CLAMPED_TWIN('hint_normal_roughness_texture'),
+    fragment: TWO_WRAPS_READ('.xyz', ' * 0.5 + 0.5'),
   }),
   {
     // A see-through reader over the view shows every stored normal, the backdrop's off the diagonal.
