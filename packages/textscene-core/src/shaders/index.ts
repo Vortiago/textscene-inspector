@@ -171,6 +171,7 @@ export {
   type SpatialScene,
 } from './spatial/spatialBindings.js';
 export { sceneOfDraw, type DrawnScene } from './spatial/drawnScene.js';
+export type { LiveTexture } from './uniforms/backBuffer.js';
 export type { EnvironmentFog } from './pipeline/environmentFog.js';
 export { PlaybackShaderTime, ShaderClock, type Playback } from './time/shaderClock.js';
 export { castGodotShadows } from './shadows/godotCasters.js';

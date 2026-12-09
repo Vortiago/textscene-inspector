@@ -1,0 +1,39 @@
+; The one variable: a screen reader in a CanvasGroup, which reads the canvas before the group.
+; copyPlan.test.ts checks the plan. No other golden reads the screen inside a group.
+
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="S_inv"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+COLOR = vec4(vec3(1.0) - textureLod(screen_texture, SCREEN_UV, 0.0).rgb, 1.0);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M_inv"]
+shader = SubResource("S_inv")
+
+[node name="Root" type="Node2D"]
+
+[node name="Red" type="Polygon2D" parent="."]
+color = Color(0.8, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 576, 0, 576, 648, 0, 648)
+
+[node name="Blue" type="Polygon2D" parent="."]
+color = Color(0.2, 0.2, 0.8, 1)
+polygon = PackedVector2Array(576, 0, 1152, 0, 1152, 648, 576, 648)
+
+[node name="Group" type="CanvasGroup" parent="."]
+
+[node name="A" type="Polygon2D" parent="Group"]
+color = Color(0, 1, 0, 1)
+polygon = PackedVector2Array(400, 100, 700, 100, 700, 300, 400, 300)
+
+[node name="B" type="Polygon2D" parent="Group"]
+material = SubResource("M_inv")
+color = Color(1, 1, 0, 0.5)
+polygon = PackedVector2Array(600, 200, 900, 200, 900, 400, 600, 400)

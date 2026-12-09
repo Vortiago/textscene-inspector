@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { setBuffersRead } from '../../shaders/spatial/buffersRead.js';
-import { PLAIN_SAMPLER } from '../../shaders/spatial/storedSampler.js';
+import { PLAIN_SAMPLERS } from '../../shaders/spatial/storedSampler.js';
 import { hasNodesHandler } from '../../shaders/pipeline/nodeObject.js';
 import { memoisedImport } from '../../resources/memoisedImport.js';
 import { backBufferMountOf } from '../backBuffers/SceneBackBuffers.js';
@@ -16,7 +16,7 @@ export const SCREEN_UNIFORM = 'godotScreenTexture';
 export const screenSlot = installedSlot(SCREEN_UNIFORM, THREE.Texture);
 
 /** `filter_linear_mipmap, repeat_disable`, the sampler of Godot's refraction (`material.cpp:1083`). */
-const SCREEN_READ = { hints: new Set(['hint_screen_texture'] as const), sampler: PLAIN_SAMPLER };
+const SCREEN_READ = { hints: new Set(['hint_screen_texture'] as const), samplers: PLAIN_SAMPLERS };
 
 /** Gives a refracting `material` the frame's copy, which it reads in place of three's transmission. */
 export function bindScreenCopy(material: THREE.Material): void {

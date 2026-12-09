@@ -204,7 +204,7 @@ The previewer asks the browser's driver for the same maximum. A comparison captu
 - [AspectRatioContainer](../../packages/textscene-core/src/nodes/2d/ui/aspectratiocontainer/comparison.md): each child scaled and aligned to a fixed ratio
 - [AudioListener2D](../../packages/textscene-core/src/nodes/2d/audiolistener2d/comparison.md): nothing (a transform-only group)
 - [AudioStreamPlayer2D](../../packages/textscene-core/src/nodes/audio/audiostreamplayer2d/comparison.md): an invisible Node2D transform group
-- [BackBufferCopy](../../packages/textscene-core/src/nodes/2d/backbuffercopy/comparison.md): nothing (a transform-only group)
+- [BackBufferCopy](../../packages/textscene-core/src/nodes/2d/backbuffercopy/comparison.md): nothing of its own, the screen readers after it read its copy
 - [BaseButton](../../packages/textscene-core/src/nodes/2d/ui/basebutton/comparison.md): nothing of its own
 - [Bone2D](../../packages/textscene-core/src/nodes/2d/bone2d/comparison.md): a kite gizmo for every bone
 - [BoxContainer](../../packages/textscene-core/src/nodes/2d/ui/boxcontainer/comparison.md): children laid out along its own `vertical`-chosen axis

@@ -52,6 +52,8 @@ const BODY_PROP_OWNERS = [
   'r3f/canvasMesh/CanvasMeshBody.tsx',
   'r3f/components/CanvasItem2D.tsx',
   'r3f/canvasShader/TileShaderRun.tsx',
+  // A BackBufferCopy holds a body only for its place in the draw order, and draws no pixels.
+  'nodes/2d/backbuffercopy/Component.tsx',
 ];
 const BUILDS_ITS_OWN_DRAW = new RegExp(`${BUILDS_ITS_OWN_MATERIAL.source}|\\buseCanvasItemTexture\\(`);
 
@@ -81,7 +83,7 @@ describe('a texture-drawing canvas item', () => {
     expect(buildsItsOwn).toEqual([]);
   });
 
-  it('lets only the canvas mesh body, CanvasItem2D and a shaded tile run hand on a canvasTexture or isDrawn', () => {
+  it('lets only the canvas mesh body, CanvasItem2D, a shaded tile run and a BackBufferCopy hand on a canvasTexture or isDrawn', () => {
     const passes = sources
       .filter(({ name, text }) => !BODY_PROP_OWNERS.includes(name) && PASSES_BODY_PROPS.test(text))
       .map(({ name }) => name);

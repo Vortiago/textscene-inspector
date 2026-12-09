@@ -18,7 +18,10 @@ export interface MipLevel {
 
 export const RGBA_BYTES = 4;
 
-/** A mip's side: `size` halved `level` times, at least 1 (`image.cpp:1885-1945`). */
+/**
+ * A mip's side: `size` halved `level` times, at least 1 (`image.cpp:1885-1945`).
+ * @perFrame
+ */
 export function mipSize(size: number, level: number): number {
   return Math.max(size >> level, 1);
 }

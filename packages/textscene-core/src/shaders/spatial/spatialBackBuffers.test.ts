@@ -60,6 +60,64 @@ describe('a spatial uniform of a back buffer hint', () => {
   });
 });
 
+/** A shader that reads the screen anisotropically through the uniform `buffer`, with `repeat`. */
+const anisotropicWith = (repeat: string) =>
+  readingWith(`hint_screen_texture, filter_linear_mipmap_anisotropic, ${repeat}`);
+
+/** Back buffers whose clamped reads find `clamped.texture` in the screen's place. */
+const withClampedScreen = (
+  screen: THREE.Texture,
+  clamped: { texture: THREE.Texture }
+): BackBufferTextures => {
+  const live = { texture: null };
+  return {
+    color: screen,
+    depth: null,
+    normalRoughness: null,
+    clamped: { color: clamped, depth: live, normalRoughness: live },
+  };
+};
+
+describe('a clamped anisotropic read of a back buffer', () => {
+  it('reads the texture the frame holds for clamped reads', () => {
+    const spatial = transpileSpatial(anisotropicWith('repeat_disable'));
+    const twin = new THREE.Texture();
+
+    bind(spatial, withClampedScreen(new THREE.Texture(), { texture: twin }));
+
+    expect(bufferNodeOf(spatial).value).toBe(twin);
+  });
+
+  it("reads again at each render, as a frame's copy picks the twin or the buffer", () => {
+    const spatial = transpileSpatial(anisotropicWith('repeat_disable'));
+    const clamped = { texture: new THREE.Texture() };
+    bind(spatial, withClampedScreen(new THREE.Texture(), clamped));
+    const twin = new THREE.Texture();
+
+    clamped.texture = twin;
+    (bufferNodeOf(spatial) as unknown as { update(): void }).update();
+
+    expect(bufferNodeOf(spatial).value).toBe(twin);
+  });
+
+  it('is a read of its own uniform, which three merges for no other read of the buffer', () => {
+    const spatial = transpileSpatial(anisotropicWith('repeat_disable'));
+
+    expect(bufferNodeOf(spatial).mergeable).toBe(false);
+  });
+});
+
+describe('a repeating anisotropic read of a back buffer', () => {
+  it('reads the buffer itself', () => {
+    const spatial = transpileSpatial(anisotropicWith('repeat_enable'));
+    const screen = new THREE.Texture();
+
+    bind(spatial, withClampedScreen(screen, { texture: new THREE.Texture() }));
+
+    expect(bufferNodeOf(spatial).value).toBe(screen);
+  });
+});
+
 describe('a spatial back buffer the frame holds none of', () => {
   /** The red texel of the texture `buffer` reads with no frame buffer bound. */
   const unboundTexelOf = (hint: string) => {

@@ -1,18 +1,24 @@
 ---
 type: BackBufferCopy
 category: 2D
-status: linter-only
-fixture: unit-back-buffer-copy.tscn
-# image: unit-back-buffer-copy
-visual: false
-renders_as: nothing (a transform-only group)
+status: done
+fixture: unit-back-buffer-copy-rect.tscn
+image: unit-back-buffer-copy-rect
+renders_as: nothing of its own, the screen readers after it read its copy
 ---
 
 # BackBufferCopy
 
-BackBufferCopy copies a screen region into the backbuffer for shaders to sample. It
-draws nothing of its own, so the previewer renders it as a transform-only group
-(ADR-0008) and its children still show.
+BackBufferCopy copies the canvas drawn so far into the back buffer, at its place in the draw
+order. Each later `hint_screen_texture` read of the canvas reads that copy, and makes no copy of its
+own (`renderer_canvas_render_rd.cpp:762-891`). It draws nothing of its own, and its children show
+as under a Node2D.
+
+`copy_mode` Rect copies `rect` as target pixels. Godot reads the rect as the node sets it: the
+node's transform and the canvas transform do not move it (`renderer_canvas_render_rd.cpp:768`).
+Viewport, or a zero rect, copies the whole target. Disabled copies nothing. A hidden
+BackBufferCopy copies nothing, and one inside a CanvasGroup or a clip owner copies nothing either.
+The `back-buffer-copy-rect` golden pins this.
 
 ## Linting
 
@@ -31,5 +37,5 @@ Strict parsing format-checks these `BackBufferCopy` properties, plus 12 inherite
 |  | `canvasitem-ancestor-is-canvasgroup` | warning |
 <!-- lint:end -->
 
-The lenient parser reuses `parseNode2D`, which never reads `copy_mode` or `rect`. Both
-keys are dropped whatever their value, valid or malformed.
+The lenient parser reads `copy_mode` and `rect` at Godot's defaults, Rect and
+`Rect2(-100, -100, 200, 200)` (`back_buffer_copy.h:46-47`).

@@ -21,7 +21,8 @@ export function canvasKeyOf(object: THREE.Object3D, inherited: number): number {
   if (inherited === Number.POSITIVE_INFINITY || object.userData[OVER_EVERY_LAYER]) {
     return Number.POSITIVE_INFINITY;
   }
-  return object instanceof THREE.Group ? object.renderOrder : inherited;
+  // A CanvasLayer is no item and has no sequence (`canvasRootRanges`), so its group's order is NaN.
+  return object instanceof THREE.Group && !Number.isNaN(object.renderOrder) ? object.renderOrder : inherited;
 }
 
 /**

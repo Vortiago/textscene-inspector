@@ -67,15 +67,14 @@ The instruction count says how much of the language is transpiled, not how many 
 | docs | 37 | 37 | spatial, canvas_item, sky |
 | scenes | 2 | 2 | spatial, sky |
 
-**158 of 176 real shaders transpile.** Godot rejects the other 192. Each shader ends in one of three states: transpiled, refused as Godot refuses with the same message and line, or not transpiled yet, where the transpiler names the open row and its owner. Any other outcome fails the test. A shader never moves back from transpiled or from refused as Godot refuses, so the shaders not transpiled yet only grow fewer.
+**175 of 176 real shaders transpile.** Godot rejects the other 192. Each shader ends in one of three states: transpiled, refused as Godot refuses with the same message and line, or not transpiled yet, where the transpiler names the open row and its owner. Any other outcome fails the test. A shader never moves back from transpiled or from refused as Godot refuses, so the shaders not transpiled yet only grow fewer.
 
-The printed tree of each shader the transpiler accepts is a checked-in file under `tests/corpus/trees/`, so a review shows how a change moves a real shader's tree. It holds 158 files. `vitest -u` writes a moved tree, and a tree file whose shader the transpiler no longer accepts fails the test. The generated GLSL gets no file: three.js writes that text, and each upgrade of three.js would change every file.
+The printed tree of each shader the transpiler accepts is a checked-in file under `tests/corpus/trees/`, so a review shows how a change moves a real shader's tree. It holds 175 files. `vitest -u` writes a moved tree, and a tree file whose shader the transpiler no longer accepts fails the test. The generated GLSL gets no file: three.js writes that text, and each upgrade of three.js would change every file.
 
 | State | Shaders |
 | --- | --- |
 | refused as Godot refuses | 192 |
-| transpiled | 158 |
-| not transpiled yet (#1524) | 17 |
+| transpiled | 175 |
 | not transpiled yet (#1831) | 1 |
 
 The mismatches below are known, each with its owner. The list only shrinks, as for the random programs.
@@ -84,28 +83,11 @@ The mismatches below are known, each with its owner. The list only shrinks, as f
 | --- | --- | --- |
 
 
-<details><summary>The 18 shaders not transpiled yet, with their owners</summary>
+<details><summary>The 1 shader not transpiled yet, with its owner</summary>
 
 | Shader | Owner |
 | --- | --- |
 | `generator/ORMMaterial3D/use_particle_trails=true` | #1831 |
-| `demos/2d/screen_space_shaders/shaders/BCS.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/blur.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/contrasted.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/mirage.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/negative.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/normalized.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/old_film.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/pixelize.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/sepia.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/vignette.gdshader` | #1524 |
-| `demos/2d/screen_space_shaders/shaders/whirl.gdshader` | #1524 |
-| `docs/tutorials/shaders/custom_postprocessing.rst#0` | #1524 |
-| `docs/tutorials/shaders/custom_postprocessing.rst#1` | #1524 |
-| `docs/tutorials/shaders/custom_postprocessing.rst#2` | #1524 |
-| `docs/tutorials/shaders/screen-reading_shaders.rst#0` | #1524 |
-| `docs/tutorials/shaders/screen-reading_shaders.rst#1` | #1524 |
-| `docs/tutorials/shaders/shaders_style_guide.rst#0` | #1524 |
 
 </details>
 

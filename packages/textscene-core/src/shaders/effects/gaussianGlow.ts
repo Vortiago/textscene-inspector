@@ -30,6 +30,7 @@ import { drawPassMesh } from '../template/compute/drawCompute.js';
 import { passMesh } from '../template/compute/emitComputePass.js';
 import { GLOW_FIREFLY_LUMA_WEIGHTS, GLOW_GAUSSIAN_KERNEL } from '../../godot/rendering/environment/glow.js';
 import type { ChainSource } from './effectDispatch.js';
+import { pairedEdge } from './gaussianTaps.js';
 
 /** The bright pass of the first level, from the environment (`renderer_scene_render_rd.cpp:606`). */
 export interface GlowFirstPass {
@@ -61,17 +62,6 @@ type Vec4 = ReturnType<typeof vec4>;
 const fragCoord = vec2(screenCoordinate.x, screenSize.y.sub(screenCoordinate.y));
 
 /**
- * `copy.glsl:98-105`: a cache pair shares one clamped centre, so past an edge reads alternate two texels.
- * @notPerFrame a pass is built once per renderer
- */
-function glowEdge(texel: Int, size: Int): Int {
-  const odd = texel.bitAnd(1);
-  return max(min(texel.sub(odd) as never, max(size.sub(2) as never, 0 as never) as never), 0 as never).add(
-    odd as never
-  ) as unknown as Int;
-}
-
-/**
  * The uniforms both passes read: the level's size and the first level's luminance cap.
  * @notPerFrame a pass is built once per renderer
  */
@@ -88,7 +78,7 @@ const fireflyWeights = ({ luminanceCap }: Section) =>
   );
 
 /**
- * The nine taps of `copy.glsl`'s glow kernel, each at its offset, summed as Godot sums them.
+ * The nine taps of `copy.glsl`'s glow kernel, each pair summed together, which the glow goldens pin.
  * @notPerFrame a pass is built once per renderer
  */
 function blurred(tap: (offset: number) => Vec4): Vec4 {
@@ -114,7 +104,7 @@ function rowsPass(isFirst: boolean, isDrawn: boolean) {
   const size = vec2(float(section.width), float(section.height));
   const entry = (offset: number) => {
     const texel = vec2(
-      float(glowEdge(x.add(offset) as unknown as Int, section.width as unknown as Int)),
+      float(pairedEdge(x.add(offset) as unknown as Int, section.width as unknown as Int)),
       float(y)
     );
     const color = source
@@ -157,7 +147,7 @@ function levelPass(isFirst: boolean, usesAutoExposure: boolean) {
   const lastRow = section.height.sub(1) as unknown as Int;
   const rowAt = (offset: number) =>
     min(
-      glowEdge(y.add(offset) as unknown as Int, section.height as unknown as Int) as never,
+      pairedEdge(y.add(offset) as unknown as Int, section.height as unknown as Int) as never,
       lastRow as never
     );
   const row = (offset: number) =>

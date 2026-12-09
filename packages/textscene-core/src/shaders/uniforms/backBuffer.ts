@@ -1,5 +1,6 @@
 import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
 import { defaultTexture } from './defaultTextures.js';
+import { isRenderTargetStandIn } from './renderTargetStandIns.js';
 import {
   ceil,
   clamp,
@@ -35,6 +36,7 @@ import { samplerSettings, type SamplerSettings } from './samplerTextures.js';
 import type { ProjectSampling } from './samplerState.js';
 import {
   readsThroughGpuSampler,
+  readsThroughStoredSampler,
   screenSamplingOf,
   type BufferStore,
   type ScreenSampling,
@@ -57,6 +59,9 @@ interface PropertyReader {
   getNodeProperties(node: Node): { outputNode?: Node | null };
 }
 
+/** More halvings than any texture size has, so the window's own count wins. */
+const HALVINGS_PAST_ANY_SIZE = 32;
+
 const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
 
 class ScreenTextureNode extends ShaderUvTextureNode {
@@ -69,6 +74,10 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     anisotropy: 1,
   };
   store: BufferStore = AS_STORED;
+  /** The levels Godot's bound texture holds: one for its render target, else every halving. */
+  readonly storedLevels = uniform(1, 'int').onObjectUpdate(() =>
+    isRenderTargetStandIn(this.value) ? 1 : HALVINGS_PAST_ANY_SIZE
+  );
   /** A tap fetches one texel of a hand filter's footprint. */
   isTap = false;
 
@@ -130,10 +139,12 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     return int(max(floor(log2(max(size.x, size.y))), 1)) as unknown as Node;
   }
 
-  /** The last level the uniform's sampler reads. */
+  /** The last level the uniform's sampler reads, of those the bound texture holds. */
   lastReadLevel(): Node {
-    if (!this.screenBase.sampling.readsLevels) return float(0) as unknown as Node;
-    return float(this.windowLevelCount() as never).sub(1) as unknown as Node;
+    const base = this.screenBase;
+    if (!base.sampling.readsLevels) return float(0) as unknown as Node;
+    const stored = min(this.windowLevelCount() as never, base.storedLevels as never);
+    return float(stored as never).sub(1) as unknown as Node;
   }
 
   /** The viewport's size in texels at `level`, as a float pair. */
@@ -264,6 +275,11 @@ function unboundDepth(): Texture {
   return depth;
 }
 
+/** A texture a frame's copy can change, which a binding reads again at each render. */
+export interface LiveTexture {
+  readonly texture: Texture | null;
+}
+
 /** A back buffer as the frame fills it, and the texture Godot binds while the frame holds none. */
 export interface BackBuffer {
   readonly store: BufferStore;
@@ -307,11 +323,11 @@ function spatialBackBuffer(hint: BackBufferHint): BackBuffer {
   }
 }
 
-/** A spatial frame's buffer (render_forward_clustered.cpp:3493-3523), else a canvas group's. */
+/** Spatial (`render_forward_clustered.cpp:3493`), else canvas (`renderer_canvas_render_rd.cpp:426`). */
 export function backBufferOf(shaderType: string | undefined, hint: BackBufferHint): BackBuffer {
   if (shaderType === 'spatial') return spatialBackBuffer(hint);
   return {
-    store: { levels: 'halvings', readsStoredLevels: false },
+    store: { levels: 'halvings', readsStoredLevels: true },
     unbound: defaultTexture('flat', 'white'),
   };
 }
@@ -327,10 +343,14 @@ export class BackBufferBinding implements TranspiledUniform {
   readonly isDrawable = true;
   readonly hint: BackBufferHint;
   readonly sampling: ScreenSampling;
+  /** The read clamps through the buffer's anisotropic sampler, so it reads the buffer's clamped twin. */
+  readonly clampsStoredSampler: boolean;
   private readonly node: ScreenTextureNode;
   private readonly unboundNode: ScreenTextureNode;
 
   private readonly unbound: Texture;
+  /** Written only by the two binds: what each render reads, none for a texture bound once. */
+  private live: LiveTexture | null = null;
 
   /** The binding owns the buffer's unbound texture. */
   constructor(
@@ -341,8 +361,13 @@ export class BackBufferBinding implements TranspiledUniform {
     this.hint = declaration.hint as BackBufferHint;
     this.unbound = unbound;
     this.sampling = screenSamplingOf(samplerSettings(declaration, defaults), sampling);
+    this.clampsStoredSampler =
+      store.hasAnisotropicSampler === true &&
+      readsThroughStoredSampler(this.sampling) &&
+      !this.sampling.repeats;
     this.node = this.screenNode(store);
     this.unboundNode = this.screenNode(store);
+    if (this.clampsStoredSampler) this.readsEachRender();
   }
 
   private screenNode(store: BufferStore): ScreenTextureNode {
@@ -378,7 +403,27 @@ export class BackBufferBinding implements TranspiledUniform {
 
   /** Binds `texture`, or the unbound default for null. */
   bindTexture(texture: Texture | null): void {
+    this.live = null;
     this.node.value = texture ?? this.unbound;
+  }
+
+  /** Binds the texture `live` holds at each render, or the unbound default while it holds none. */
+  bindEachRender(live: LiveTexture): void {
+    this.live = live;
+    this.readLive();
+  }
+
+  /** Its own uniform, which the read's twin can rebind after the build, and the update that rebinds it. */
+  private readsEachRender(): void {
+    // A mergeable texture node shares the uniform of any node bound to the same texture at the build.
+    this.node.mergeable = false;
+    // The node handler runs only the updates a program was built with (`WebGLNodesHandler.js:390`).
+    this.node.onRenderUpdate(() => this.readLive());
+  }
+
+  /** @perFrame */
+  private readLive(): void {
+    if (this.live) this.node.value = this.live.texture ?? this.unbound;
   }
 
   dispose(): void {

@@ -150,6 +150,7 @@ const PUBLIC_TYPE_EXPORTS = [
   'LightShadow',
   'LightShadowRow',
   'LightsFrameOf',
+  'LiveTexture',
   'NinePatchAxisMode',
   'NodeOutput',
   'PairedLights',

@@ -3,14 +3,17 @@
 import { enumNamesByValue, pascalCaseLabel, relabelEnumNames } from '../classdb/enumNames.js';
 
 /** `BackBufferCopy::CopyMode` (`scene/2d/back_buffer_copy.h:39-43`). */
-const CopyMode = {
+export const BackBufferCopyMode = {
   DISABLED: 0,
   RECT: 1,
   VIEWPORT: 2,
 } as const;
 
 /** Each copy mode by its integer, as `back_buffer_copy.cpp:98` hints it. */
-export const BACK_BUFFER_COPY_MODE_NAMES = relabelEnumNames(enumNamesByValue(CopyMode), pascalCaseLabel);
+export const BACK_BUFFER_COPY_MODE_NAMES = relabelEnumNames(
+  enumNamesByValue(BackBufferCopyMode),
+  pascalCaseLabel
+);
 
 /**
  * `TouchScreenButton::VisibilityMode` (`scene/2d/physics/touch_screen_button.h:42-45`), whose

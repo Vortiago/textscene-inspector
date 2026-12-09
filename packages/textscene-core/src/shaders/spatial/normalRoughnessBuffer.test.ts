@@ -62,28 +62,44 @@ describe("the normal-roughness buffer's fit", () => {
   it('takes the frame size', () => {
     const buffer = new NormalRoughnessBuffer();
 
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false });
+    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
 
     expect([buffer.target.width, buffer.target.height]).toEqual([64, 32]);
   });
 
   it('keeps its storage for the same sampler', () => {
     const buffer = new NormalRoughnessBuffer();
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false });
+    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
     const freed = vi.spyOn(buffer.target, 'dispose');
 
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false });
+    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
 
     expect(freed).not.toHaveBeenCalled();
   });
 
   it('frees its storage for a new sampler, which three then makes (edge case)', () => {
     const buffer = new NormalRoughnessBuffer();
-    buffer.fit(64, 32, { anisotropy: 1, repeats: false });
+    buffer.fit(64, 32, { anisotropy: 1, repeats: false, clamps: false });
     const freed = vi.spyOn(buffer.target, 'dispose');
 
-    buffer.fit(64, 32, { anisotropy: 16, repeats: true });
+    buffer.fit(64, 32, { anisotropy: 16, repeats: true, clamps: false });
 
     expect(freed).toHaveBeenCalledOnce();
+  });
+
+  it('gives clamped reads a twin of its own while the frame reads both wraps', () => {
+    const buffer = new NormalRoughnessBuffer();
+
+    buffer.fit(64, 32, { anisotropy: 4, repeats: true, clamps: true });
+
+    expect(buffer.clamped.texture).not.toBe(buffer.target.texture);
+  });
+
+  it('gives clamped reads the buffer itself while the frame reads one wrap', () => {
+    const buffer = new NormalRoughnessBuffer();
+
+    buffer.fit(64, 32, { anisotropy: 4, repeats: false, clamps: true });
+
+    expect(buffer.clamped.texture).toBe(buffer.target.texture);
   });
 });
