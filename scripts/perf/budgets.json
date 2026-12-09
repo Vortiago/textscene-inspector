@@ -546,11 +546,11 @@
     }
   },
   "dungeon-pan": {
-    "drawCalls": 607,
+    "drawCalls": 945,
     "sceneRenders": 0,
     "steps": {
       "2D lights": {
-        "drawCalls": 298,
+        "drawCalls": 636,
         "runs": 1
       },
       "Scene draw": {
@@ -568,11 +568,11 @@
     }
   },
   "dungeon-zoom": {
-    "drawCalls": 607,
+    "drawCalls": 945,
     "sceneRenders": 0,
     "steps": {
       "2D lights": {
-        "drawCalls": 298,
+        "drawCalls": 636,
         "runs": 1
       },
       "Scene draw": {
