@@ -138,7 +138,7 @@ export function drawDualParaboloidShadows(
   for (let paraboloid = 0; paraboloid < DUAL_PARABOLOID_PASSES.length; paraboloid++) {
     for (let index = 0; index < lights.length; index++)
       halfLights.push(lights[index]!.shadow.halfLights[paraboloid]!);
-    mirrorsCull = DUAL_PARABOLOID_SIDES[paraboloid] < 0;
+    mirrorsCull = DUAL_PARABOLOID_SIDES[paraboloid]! < 0;
     try {
       drawWearing(pass, halfLights, paraboloidDepths[paraboloid]!, scene, camera);
     } finally {
