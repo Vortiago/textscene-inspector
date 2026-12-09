@@ -63,6 +63,8 @@ export interface SpatialPipeline {
   readonly readsScreen: boolean;
   /** The back buffer hints of the uniforms a function reads: `uses_screen_texture` and its kin. */
   readonly buffersRead: ReadonlySet<BackBufferHint>;
+  /** The names of the back buffer uniforms a function reads. */
+  readonly bufferUniformsRead: ReadonlySet<string>;
   /** A function names DEPTH, renamed `gl_FragDepth` (`scene_shader_forward_clustered.cpp:770`). */
   readonly writesDepth: boolean;
   /** `uses_sss`: a function names SSS_STRENGTH (`scene_shader_forward_clustered.cpp:130`). */
@@ -128,12 +130,10 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     (variable) => variable.builtIn !== undefined || variable.isUniform === true
   );
   const reads = (...wanted: string[]) => wanted.some((name) => names.has(name));
-  const buffersRead = new Set(
-    tree.uniforms
-      .filter((uniform) => names.has(uniform.name))
-      .map(({ hint }) => hint)
-      .filter(isBackBufferHint)
+  const bufferUniforms = tree.uniforms.filter(
+    (uniform) => names.has(uniform.name) && isBackBufferHint(uniform.hint)
   );
+  const buffersRead = new Set(bufferUniforms.map(({ hint }) => hint as BackBufferHint));
   const pipeline = {
     blendMode: pick(BLEND_MODE_OF, BlendMode.MIX),
     depthDrawMode: pick(DEPTH_DRAW_MODE_OF, DepthDrawMode.OPAQUE_ONLY),
@@ -148,6 +148,7 @@ export function spatialPipeline(tree: ShaderNode): SpatialPipeline {
     usesScattering: reads('SSS_STRENGTH'),
     readsScreen: buffersRead.size > 0,
     buffersRead,
+    bufferUniformsRead: new Set(bufferUniforms.map(({ name }) => name)),
   };
   const usesPointSize = reads('POINT_SIZE', 'POINT_COORD');
   const stencil = stencilTest(tree);

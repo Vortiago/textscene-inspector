@@ -17,6 +17,7 @@ import { NormalRoughnessBuffer } from './normalRoughnessBuffer.js';
 import {
   ANISOTROPIC_SAMPLER,
   isSameSampler,
+  PLAIN_SAMPLER,
   storedSamplerState,
   type BufferSamplers,
   type StoredSampler,
@@ -176,7 +177,7 @@ class FrameCopies {
     const filters = shape.filtersFloats ? ANISOTROPIC_SAMPLER : STORED_NEAREST;
     Object.assign(this.depthValues.texture, filters, storedSamplerState(depthSampler));
     this.depthValues.setSize(width, height);
-    this.clampedDepth.fit(depthSampler);
+    this.clampedDepth.fit(shape.filtersFloats ? depthSampler : PLAIN_SAMPLER);
   }
 
   /** The screen in Godot's rows, then each level from the last (renderer_scene_render_rd.cpp:374-396). */
@@ -200,6 +201,12 @@ class FrameCopies {
     blit(renderer, source.framebuffer, this.depth, renderer.getContext().DEPTH_BUFFER_BIT);
     drawDepthCopy(renderer, this.depth.depthTexture!, this.depthValues);
     this.clampedDepth.copy(renderer);
+  }
+
+  /** Frees both twins in a frame that copies neither buffer. */
+  releaseTwins(): void {
+    this.clampedScreen.release();
+    this.clampedDepth.release();
   }
 
   dispose(): void {
@@ -377,7 +384,7 @@ function drawNormalRoughnessOf(
   state.lastScene = scene;
   state.lastCamera = camera;
   state.lastRead = read;
-  if (!read.hints.has('hint_normal_roughness_texture')) return;
+  if (!read.hints.has('hint_normal_roughness_texture')) return state.normalRoughness.clamped.release();
   const { width, height } = frameShapeOf(renderer);
   state.normalRoughness.fit(width, height, read.samplers.hint_normal_roughness_texture);
   state.renderer = renderer;
@@ -399,7 +406,7 @@ function copyFrameOf(
   state.lastRead = null;
   state.readsScreen = hints.has('hint_screen_texture');
   state.readsDepth = hints.has('hint_depth_texture');
-  if (!state.readsScreen && !state.readsDepth) return;
+  if (!state.readsScreen && !state.readsDepth) return state.copies.releaseTwins();
   state.source = frameSourceOf(renderer);
   state.copies.fit(copyShapeOf(renderer, samplers));
   state.renderer = renderer;

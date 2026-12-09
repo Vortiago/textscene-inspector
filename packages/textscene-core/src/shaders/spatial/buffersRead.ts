@@ -35,7 +35,6 @@ export interface ReadScratch {
   readonly samplers: { -readonly [hint in BackBufferHint]: BufferSamplers[hint] };
 }
 
-/** A scratch with no hint read. */
 export const readScratch = (): ReadScratch => ({ hints: new Set(), samplers: { ...PLAIN_SAMPLERS } });
 
 /** @perFrame */

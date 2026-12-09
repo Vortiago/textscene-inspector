@@ -56,4 +56,17 @@ describe('the samplers a frame reads its back buffers with', () => {
 
     expect(needsClampedTwin(samplers.hint_screen_texture)).toBe(false);
   });
+
+  it('ask for no twin for a uniform the shader declares but never reads (edge case)', () => {
+    const unread =
+      'uniform sampler2D unread : hint_screen_texture, filter_linear_mipmap_anisotropic, repeat_disable;\n';
+    const source = anisotropicReader('hint_screen_texture', 'repeat_enable').replace(
+      'void fragment',
+      unread + 'void fragment'
+    );
+
+    const samplers = frameRead(source);
+
+    expect(needsClampedTwin(samplers.hint_screen_texture)).toBe(false);
+  });
 });

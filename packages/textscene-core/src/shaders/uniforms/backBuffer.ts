@@ -333,6 +333,8 @@ export class BackBufferBinding implements TranspiledUniform {
   readonly isDrawable = true;
   readonly hint: BackBufferHint;
   readonly sampling: ScreenSampling;
+  /** The read clamps through the buffer's anisotropic sampler, so it reads the buffer's clamped twin. */
+  readonly clampsStoredSampler: boolean;
   private readonly node: ScreenTextureNode;
   private readonly unboundNode: ScreenTextureNode;
 
@@ -349,6 +351,10 @@ export class BackBufferBinding implements TranspiledUniform {
     this.hint = declaration.hint as BackBufferHint;
     this.unbound = unbound;
     this.sampling = screenSamplingOf(samplerSettings(declaration, defaults), sampling);
+    this.clampsStoredSampler =
+      store.hasAnisotropicSampler === true &&
+      readsThroughStoredSampler(this.sampling) &&
+      !this.sampling.repeats;
     this.node = this.screenNode(store);
     this.unboundNode = this.screenNode(store);
     if (this.clampsStoredSampler) this.readsEachRender();
@@ -369,11 +375,6 @@ export class BackBufferBinding implements TranspiledUniform {
   /** What a function reads in a pass that binds no render buffers: the unbound default. */
   get unboundValue(): TextureNode {
     return this.unboundNode;
-  }
-
-  /** Whether the read takes the stored buffer's sampler and clamps, so it reads the buffer's clamped twin. */
-  get clampsStoredSampler(): boolean {
-    return readsThroughStoredSampler(this.sampling) && !this.sampling.repeats;
   }
 
   /** The texture nodes, which the program key reads. */

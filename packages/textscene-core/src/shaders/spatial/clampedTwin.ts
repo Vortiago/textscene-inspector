@@ -4,7 +4,10 @@ import type { LiveTexture } from '../uniforms/backBuffer.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
 import { needsClampedTwin, type StoredSampler } from './storedSampler.js';
 
-/** A buffer's copy for its clamped anisotropic reads, with storage only while a frame needs one. */
+/**
+ * A buffer's copy for its clamped anisotropic reads, with storage only while a frame needs one.
+ * @canonical A clamped copy of a back buffer for its clamped anisotropic reads
+ */
 export class ClampedTwin implements LiveTexture {
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   private isWanted = false;
@@ -18,11 +21,10 @@ export class ClampedTwin implements LiveTexture {
 
   /** Fits the twin to the buffer, after the buffer's own fit: its texture and size, clamped. */
   fit(sampler: StoredSampler): void {
-    const isWanted = needsClampedTwin(sampler);
-    if (isWanted === this.isWanted && (!isWanted || this.matchesBuffer())) return;
-    this.isWanted = isWanted;
+    if (!needsClampedTwin(sampler)) return this.release();
+    if (this.isWanted && this.matchesBuffer()) return;
+    this.isWanted = true;
     this.target.dispose();
-    if (!isWanted) return;
     const { format, type, colorSpace, minFilter, magFilter, anisotropy, mipmaps } = this.buffer.texture;
     Object.assign(this.target.texture, { format, type, colorSpace, minFilter, magFilter, anisotropy });
     Object.assign(this.target.texture, {
@@ -50,6 +52,13 @@ export class ClampedTwin implements LiveTexture {
   /** Copies `source`, the buffer's level 0 when left out, into the twin while the frame needs one. */
   copy(renderer: THREE.WebGLRenderer, source: THREE.Texture = this.buffer.texture, place?: CopyPlace): void {
     if (this.isWanted) copyTexels(renderer, source, this.target, place);
+  }
+
+  /** Frees the twin's storage, so clamped reads bind the buffer. */
+  release(): void {
+    if (!this.isWanted) return;
+    this.isWanted = false;
+    this.target.dispose();
   }
 
   dispose(): void {

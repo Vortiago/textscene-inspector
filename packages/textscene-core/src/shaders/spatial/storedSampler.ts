@@ -11,7 +11,6 @@ export interface StoredSampler {
   readonly clamps: boolean;
 }
 
-/** The stored sampler of each back buffer. */
 export type BufferSamplers = Readonly<Record<BackBufferHint, StoredSampler>>;
 
 export const PLAIN_SAMPLER: StoredSampler = { anisotropy: 1, repeats: false, clamps: false };

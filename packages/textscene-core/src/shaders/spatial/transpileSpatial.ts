@@ -132,11 +132,15 @@ function valuesWithoutRenderBuffers({
   return parameterValues.map(([id, value]) => [id, unbound.get(id) ?? value] as const);
 }
 
-/** The sampler each stored buffer takes for the anisotropic back buffer reads of `parameters`. */
-function storedSamplersOf(parameters: ReadonlyMap<string, TranspiledUniform>): BufferSamplers {
+/** The sampler each stored buffer takes for the anisotropic back buffer reads of `uniformsRead`. */
+function storedSamplersOf(
+  parameters: ReadonlyMap<string, TranspiledUniform>,
+  uniformsRead: ReadonlySet<string>
+): BufferSamplers {
   const samplers = { ...PLAIN_SAMPLERS };
-  for (const parameter of parameters.values()) {
-    if (!(parameter instanceof BackBufferBinding) || !readsThroughStoredSampler(parameter.sampling)) continue;
+  for (const [name, parameter] of parameters) {
+    if (!uniformsRead.has(name) || !(parameter instanceof BackBufferBinding)) continue;
+    if (!readsThroughStoredSampler(parameter.sampling)) continue;
     const { anisotropy, repeats } = parameter.sampling;
     const read = { anisotropy, repeats, clamps: !repeats };
     samplers[parameter.hint] = bothSamplers(samplers[parameter.hint], read);
@@ -214,7 +218,10 @@ export function transpileSpatial(source: string, options: SpatialOptions = {}): 
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
-  setBuffersRead(material, { hints: pipeline.buffersRead, samplers: storedSamplersOf(parameters) });
+  setBuffersRead(material, {
+    hints: pipeline.buffersRead,
+    samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),
+  });
   const queueError = stencilQueueError(pipeline, options.file ?? '');
   template.bindDraws(resources, options);
   return {

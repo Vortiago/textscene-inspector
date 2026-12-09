@@ -115,6 +115,7 @@ export type {
   LightShadow,
   LightShadowRow,
   LightsFrameOf,
+  LiveTexture,
   NinePatchAxisMode,
   NodeOutput,
   PairedLights,
