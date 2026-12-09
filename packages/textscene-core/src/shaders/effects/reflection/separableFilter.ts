@@ -15,7 +15,6 @@ import {
   screenCoordinate,
   screenSize,
   select,
-  texture,
   textureLoad,
   uniform,
   vec2,
@@ -25,6 +24,7 @@ import type { Node, TextureNode, UniformNode } from 'three/webgpu';
 import type { Float } from '../../tslTypes.js';
 import { perObject } from '@textscene/utils/perObject';
 import { readAsStored } from '../../language/readAsStored.js';
+import { shaderUvTexture } from '../../uniforms/shaderUvTexture.js';
 import { passMesh } from '../../template/compute/emitComputePass.js';
 import { drawPassMesh } from '../../template/compute/drawCompute.js';
 
@@ -77,7 +77,7 @@ const placeholder = () => new THREE.Texture();
 const acrossPassFor = perObject(() => {
   const mipLevel = uniform(1, 'int');
   const size = uniform(new THREE.Vector2(1, 1));
-  const source = texture(placeholder());
+  const source = shaderUvTexture(placeholder());
   readAsStored(source);
   const pixel = drawnPixel().sub(ivec2(0, FILTER_RADIUS));
   const sample = (offset: number) =>
