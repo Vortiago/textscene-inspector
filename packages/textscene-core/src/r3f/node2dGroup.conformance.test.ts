@@ -1,7 +1,3 @@
-/**
- * Drift guard: a Node2D's transform props go on a `<Node2DGroup>`, never a bare `<group>`, whose
- * double Euler compose turns by other cosines than Godot's float ones.
- */
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isProductionSource, jsxTags, reportOffenders, walkSources } from './testing/sourceScan';
@@ -24,6 +20,7 @@ function spreadGroupLines(source: string): number[] {
     .map(({ line }) => line);
 }
 
+// A bare `<group>` composes in double, so it turns by other cosines than Godot's float ones.
 describe('Node2D group conformance', () => {
   it('spreads Node2D group props on a <Node2DGroup>, never a bare <group>', () => {
     const offenders = reportOffenders(node2dPropsReaders(), spreadGroupLines);

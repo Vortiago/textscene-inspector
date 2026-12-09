@@ -2,20 +2,17 @@ import { extend } from '@react-three/fiber';
 import * as THREE from 'three';
 import { node2dPartsMatrixInto } from './node2dTransform.js';
 
-/**
- * The three group of a Node2D. Its matrix is Godot's float `Transform2D` of its parts
- * (`transform_2d.h:249`, `node_2d.cpp:135-137`), not three's double compose, so every reader of
- * `matrixWorld` agrees with Godot to the last bit. `rotation.z` and `position.y` hold the parts
- * conjugated by F, as `node2dGroupProps` writes them and an animation track drives them.
- */
+/** A Node2D's group: its matrix is Godot's float transform of its F-conjugated parts (`node_2d.cpp:136`). */
 export class Node2DGroupObject extends THREE.Group {
   /** Godot's `skew`, which no Euler rotation and scale can hold. */
   skew = 0;
 
-  /** Written only by `updateMatrix`, so the trigonometry runs only when a part changes. */
+  /** Written only by `updateMatrix`, so its trigonometry runs only when a part changes. */
   private readonly composed = { rotation: NaN, skew: NaN, sx: NaN, sy: NaN, x: NaN, y: NaN, z: NaN };
 
   override updateMatrix(): void {
+    // three's own sets the flag on every call, and the patched `updateWorldMatrix` reads it.
+    this.matrixWorldNeedsUpdate = true;
     if (this.isComposed()) return;
     const { rotation, position, scale, skew } = this;
     const c = this.composed;
@@ -27,7 +24,6 @@ export class Node2DGroupObject extends THREE.Group {
     c.y = position.y;
     c.z = position.z;
     node2dPartsMatrixInto(this.matrix, position, rotation.z, scale, skew);
-    this.matrixWorldNeedsUpdate = true;
   }
 
   private isComposed(): boolean {
@@ -44,5 +40,5 @@ export class Node2DGroupObject extends THREE.Group {
   }
 }
 
-/** An element, not a `<primitive>`: R3F builds it, so it takes `position`, `rotation`, `scale` and `skew` props. */
+/** An element, not a `<primitive>`, so R3F sets `position`, `rotation`, `scale` and `skew` on it. */
 export const Node2DGroup = extend(Node2DGroupObject);

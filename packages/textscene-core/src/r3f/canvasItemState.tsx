@@ -19,7 +19,7 @@ import { useNodePaint } from './canvasItemPass/nodePaint';
 import type { TscnNode } from '../parser/types';
 import { useNodePath } from './contexts/NodePathContext';
 import { useInheritedCanvasState } from './canvasItemPass/inheritedCanvasState';
-import type { InheritedCanvasItemState } from './canvasItemPass/canvasItemPass';
+import { isCanvasItemCulled, type InheritedCanvasItemState } from './canvasItemPass/canvasItemPass';
 import type { Node2DProperties } from '../nodes/base/node2d/types';
 import { accumulateCanvasItemZ, useCanvasLayerIndex } from './lighting2d/canvasItemPlacement';
 
@@ -68,6 +68,8 @@ export interface CanvasItemState {
   materialShader: ShaderText | null;
   sampler: CanvasItemTextureSampler;
   lightMask: number | undefined;
+  /** Whether Godot's cull skips the item and its subtree. */
+  isCulled: boolean;
 }
 
 /**
@@ -92,6 +94,7 @@ export function useCanvasItemState(fields: CanvasItemFields): CanvasItemState {
     materialShader: materialShaderOf(fields.material),
     sampler: fields.sampler,
     lightMask: fields.lightMask,
+    isCulled: isCanvasItemCulled(fields.inherited, fields.modulate),
   };
 }
 

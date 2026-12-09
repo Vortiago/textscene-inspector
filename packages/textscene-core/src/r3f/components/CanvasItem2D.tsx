@@ -71,13 +71,10 @@ export interface CanvasItem2DProps {
   shadedCommands?: (() => CanvasItemCommands | null) | null;
   /** Whether `body` draws any pixels, true when omitted. A body that draws none declares no light read. */
   isDrawn?: boolean;
-  /**
-   * Draws what this node holds that reads no light as its own pixels: a TileMapLayer's rendering
-   * quadrants, each a child canvas item with its own light list, or a light's quads. A node that
-   * draws them passes no `body`. They take this node's CanvasItem state: its own-pixel tint, the
-   * material in force, sampler, `z_final` and keys.
-   */
+  /** Child canvas items drawn in this node's state, a TileMapLayer's quadrants, in place of `body`. */
   ownItems?: (state: CanvasItemState) => ReactNode;
+  /** A light's quads, which no modulate cull skips: a canvas light is no item of the cull walk. */
+  light?: ReactNode;
   /** An editor gizmo of the node: drawn in its place, outside its pixels, so it declares no light read. */
   gizmo?: ReactNode;
   /** Whether Godot gives the item draw commands that the previewer does not draw, false when omitted. */
@@ -93,6 +90,7 @@ export function CanvasItem2D({
   shadedCommands,
   isDrawn,
   ownItems,
+  light,
   gizmo,
   hasUndrawnCommands = false,
   children,
@@ -135,7 +133,7 @@ export function CanvasItem2D({
   });
   const clips = props.clip_children !== CanvasItemClipChildrenMode.DISABLED;
   const behindRanges = clips ? paint.behind : NO_RANGES;
-  const { key, zFinal, tint, material, shader, materialShader } = state;
+  const { key, zFinal, tint, material, shader, materialShader, isCulled } = state;
   // Null from the ask: the item draws, but the shader draw cannot draw it.
   const shaded = useMemo(
     () => ((shader ?? materialShader) && shadedCommands ? shadedCommands() : undefined),
@@ -144,6 +142,60 @@ export function CanvasItem2D({
   useUndrawnShaderWarning(shader, node, shaded === null);
   // A pushed `visible` takes the place of the authored one, as for a Node3D.
   const animatedVisible = useAnimatedValue('visible', (value) => value[0] !== 0);
+
+  const ownDraw = (
+    <CanvasItemInstanceValues values={props.instanceShaderParameters}>
+      <ClipChildrenScope
+        mode={props.clip_children}
+        isYSorted={ysortsChildren(node)}
+        state={state}
+        behindRanges={behindRanges}
+        range={paint.range}
+        hasUndrawnCommands={hasUndrawnCommands}
+      >
+        {body && (
+          <LitCanvasItemPixels
+            material={material}
+            lightMask={state.lightMask}
+            zFinal={zFinal}
+            surface={surface}
+            isDrawn={isDrawn}
+          >
+            {(pixelMaterial) => {
+              const pixels = body({
+                tint,
+                material,
+                shader,
+                materialShader,
+                sampler: state.sampler,
+                pixelMaterial,
+              });
+              if (!shaded) return pixels;
+              return (
+                <ShaderInForce
+                  shader={shader}
+                  materialShader={materialShader}
+                  hasMaterial={shader !== null || material !== null}
+                  fallback={pixels}
+                >
+                  {(inForce, screenTexture) => (
+                    <CanvasShaderSlot
+                      shader={inForce}
+                      {...shaded}
+                      finalModulate={tint.self}
+                      firstOrder={0}
+                      screenTexture={screenTexture}
+                      fallback={pixels}
+                    />
+                  )}
+                </ShaderInForce>
+              );
+            }}
+          </LitCanvasItemPixels>
+        )}
+      </ClipChildrenScope>
+    </CanvasItemInstanceValues>
+  );
 
   // Draw order is `renderOrder`, which three compares before distance, so every canvas item
   // stays in the z=0 plane. three compares the nearest group's order first, so the item's meshes
@@ -157,61 +209,15 @@ export function CanvasItem2D({
     >
       <CanvasItemProvider value={key}>
         <OwnCanvasModulateProvider value={tint.canvasModulate}>
-          <CanvasItemInstanceValues values={props.instanceShaderParameters}>
-            <ClipChildrenScope
-              mode={props.clip_children}
-              isYSorted={ysortsChildren(node)}
-              state={state}
-              behindRanges={behindRanges}
-              range={paint.range}
-              hasUndrawnCommands={hasUndrawnCommands}
-            >
-              {body && (
-                <LitCanvasItemPixels
-                  material={material}
-                  lightMask={state.lightMask}
-                  zFinal={zFinal}
-                  surface={surface}
-                  isDrawn={isDrawn}
-                >
-                  {(pixelMaterial) => {
-                    const pixels = body({
-                      tint,
-                      material,
-                      shader,
-                      materialShader,
-                      sampler: state.sampler,
-                      pixelMaterial,
-                    });
-                    if (!shaded) return pixels;
-                    return (
-                      <ShaderInForce
-                        shader={shader}
-                        materialShader={materialShader}
-                        hasMaterial={shader !== null || material !== null}
-                        fallback={pixels}
-                      >
-                        {(inForce, screenTexture) => (
-                          <CanvasShaderSlot
-                            shader={inForce}
-                            {...shaded}
-                            finalModulate={tint.self}
-                            firstOrder={0}
-                            screenTexture={screenTexture}
-                            fallback={pixels}
-                          />
-                        )}
-                      </ShaderInForce>
-                    );
-                  }}
-                </LitCanvasItemPixels>
-              )}
-            </ClipChildrenScope>
-          </CanvasItemInstanceValues>
+          {/* A culled item keeps its group, so a light below it still lights. */}
+          {!isCulled && ownDraw}
           {/* Child canvas items of this node in Godot (`tile_map_layer.cpp:349`), so no mask of its own. */}
-          {ownItems && (
+          {((ownItems && !isCulled) || light) && (
             <group renderOrder={key} userData={childItemsTag}>
-              <NoCanvasInstanceValues>{ownItems(state)}</NoCanvasInstanceValues>
+              <NoCanvasInstanceValues>
+                {!isCulled && ownItems?.(state)}
+                {light}
+              </NoCanvasInstanceValues>
             </group>
           )}
           {gizmo}

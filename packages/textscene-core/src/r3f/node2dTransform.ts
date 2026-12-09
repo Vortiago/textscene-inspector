@@ -1,11 +1,3 @@
-/**
- * Maps a Godot `Node2D` transform into three.js: `<Node2DGroup>` props for a local one, and a
- * `Matrix4` both ways for any `Transform2D`. Godot 2D is `+Y` down with clockwise
- * rotation, and three.js is `+Y` up, so each transform is conjugated by
- * `F = diag(1, -1, 1)`: Y translation and rotation negate, scale stays. One pixel is
- * one world unit, in the z=0 plane.
- */
-
 import * as THREE from 'three';
 import { canvasFrameOf } from './canvasFrame';
 import type { Node2DLocalTransform } from '../nodes/base/node2d/types';
@@ -177,8 +169,7 @@ export function transform2DWithin(
 const scratchTransform = mutableTransform2D();
 
 /**
- * The matrix of a Node2D's parts as a `<Node2DGroup>` holds them, conjugated by F: Godot's float
- * `Transform2D` (`transform_2d.h:249`), not three's double compose.
+ * The matrix of a Node2D's F-conjugated parts: Godot's float `Transform2D` (`transform_2d.h:249`).
  * @perFrame
  */
 export function node2dPartsMatrixInto(

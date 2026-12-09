@@ -44,6 +44,55 @@ self_modulate = Color(0, 0, 0, 0)
   });
 });
 
+describe('canvasItemPass: modulate cull', () => {
+  function culledByPath(body: string): Record<string, boolean> {
+    const results = passOver(parsed(body));
+    return Object.fromEntries([...results].map(([path, result]) => [path, result.inherited.isCulled]));
+  }
+
+  it('culls an item whose modulate alpha falls under 0.007, and keeps one at 0.007', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+
+[node name="Faint" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0.006)
+
+[node name="Shown" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0.007)
+`);
+    expect(culled).toEqual({ Root: false, 'Root/Faint': true, 'Root/Shown': false });
+  });
+
+  it('culls the product of the chain, though no one link falls under 0.007', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+modulate = Color(1, 1, 1, 0.05)
+
+[node name="Leaf" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 0.1)
+`);
+    expect(culled['Root/Leaf']).toBe(true);
+  });
+
+  it('keeps a child culled whose own modulate lifts the product back over 0.007', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+modulate = Color(1, 1, 1, 0.005)
+
+[node name="Lifted" type="Polygon2D" parent="."]
+modulate = Color(1, 1, 1, 2)
+`);
+    expect(culled['Root/Lifted']).toBe(true);
+  });
+
+  it('starts a top_level item uncut, as its chain starts at the canvas', () => {
+    const culled = culledByPath(`[node name="Root" type="Node2D"]
+modulate = Color(1, 1, 1, 0)
+
+[node name="Top" type="Polygon2D" parent="."]
+top_level = true
+`);
+    expect(culled['Root/Top']).toBe(false);
+  });
+});
+
 describe('canvasItemPass: z_final', () => {
   it('adds a relative z to the parent, restarts at an absolute one, and clamps at 4096', () => {
     const results = passOver(

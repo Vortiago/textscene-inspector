@@ -395,9 +395,10 @@ function ControlItemGroup({
       </LitCanvasItemPixels>
     </ClipChildrenScope>
   );
+  // A culled Control keeps its children, so a light below it still lights.
   const content = (
     <>
-      {litPainter}
+      {state.isCulled ? children.inPainter : litPainter}
       {children.afterPainter}
     </>
   );

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { Node2DGroupObject } from './node2dGroup';
 import { threeMatrixFromTransform2D } from './node2dTransform';
 import { transform2DFromParts } from '../godot/math/transform2d.js';
@@ -39,12 +40,12 @@ describe('Node2DGroupObject', () => {
     expect(group.matrix.elements).toEqual(threeMatrixFromTransform2D(godot, 0.5).elements);
   });
 
-  it('marks its world matrix stale when a part changes', () => {
-    const group = turnedGroup(1);
-    group.matrixWorldNeedsUpdate = false;
-    group.position.x = 3;
-    group.updateMatrix();
-    expect(group.matrixWorldNeedsUpdate).toBe(true);
-    expect(group.matrix.elements[12]).toBe(3);
+  it('moves a child world matrix when only the parent part changes', () => {
+    const parent = new Node2DGroupObject();
+    const child = new Node2DGroupObject();
+    parent.add(new THREE.Group().add(child));
+    child.getWorldPosition(new THREE.Vector3());
+    parent.position.x = 15;
+    expect(child.getWorldPosition(new THREE.Vector3()).x).toBe(15);
   });
 });
