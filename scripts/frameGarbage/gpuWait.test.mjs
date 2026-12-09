@@ -42,6 +42,15 @@ describe('the per-frame GPU wait rule', () => {
     expect(reportedOn('function f(gl) { return gl.getParameter(gl.RENDERER); }')).toEqual([]);
   });
 
+  it('reports a wait in a callback built inside a per-frame function once, at its own root (edge case)', () => {
+    expect(
+      reportedOn(
+        '/** @perFrame */',
+        'function f(gl) { useFrame(() => gl.getError()); return () => gl.finish(); }'
+      )
+    ).toEqual(['gpuWait']);
+  });
+
   it('accepts a per-frame call that queues work without waiting', () => {
     expect(reportedOn('/** @perFrame */', 'function f(gl) { gl.drawArrays(4, 0, 3); }')).toEqual([]);
   });

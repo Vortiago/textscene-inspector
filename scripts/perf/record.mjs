@@ -10,6 +10,7 @@ function parseArgs(argv) {
   const params = {};
   for (let i = 0; i < rest.length; i += 2) {
     if (rest[i] !== '--canvas-item') throw new Error(`expected --canvas-item, got ${rest[i]}`);
+    if (rest[i + 1] === undefined) throw new Error('expected a value after --canvas-item');
     params.canvasItem = rest[i + 1];
   }
   return { fixture, params };
@@ -24,7 +25,7 @@ async function main() {
     process.exit(2);
   }
   const { issueUrl, reason } = await withPreviewBrowser(
-    { ...previewPort('perf'), launchBrowser: launchHostVulkanBrowser },
+    { ...previewPort('perfRecord'), launchBrowser: launchHostVulkanBrowser },
     (browser, baseUrl) => recordPerformanceRun(browser, baseUrl, run)
   );
   if (!issueUrl) throw new Error(`expected a recorded run of ${run.fixture}, got "${reason}"`);

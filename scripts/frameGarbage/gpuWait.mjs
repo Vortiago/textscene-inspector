@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { FRAME_HOOK_SITES, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
+import { FRAME_HOOK_SITES, isFunction, perFrameFunctions, rootCollector } from './frameGarbage.mjs';
 
 /** WebGL2 calls that read back from the GPU process, so Chrome runs each as a synchronous round trip. */
 const GPU_WAITS = new Set([
@@ -22,10 +22,11 @@ const GPU_WAITS = new Set([
 const calledName = (callee) =>
   callee.type === 'MemberExpression' && callee.property.type === 'Identifier' ? callee.property.name : null;
 
-/** Reports each GPU wait in `fn`, without entering a function built inside it. */
+/** Reports each GPU wait in `fn`. A function built inside it is a root of its own or runs once. */
 function reportWaitsIn(fn, context) {
   const keys = context.sourceCode.visitorKeys;
   const walk = (node) => {
+    if (node !== fn && isFunction(node)) return;
     if (node.type === 'CallExpression' && GPU_WAITS.has(calledName(node.callee))) {
       context.report({ node, messageId: 'gpuWait', data: { call: calledName(node.callee) } });
     }

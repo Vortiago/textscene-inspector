@@ -41,10 +41,13 @@ const MAX_STEADY_WAIT_MS = 180000;
 
 async function main() {
   const { update, scene: only, shard } = parseArgs(process.argv.slice(2));
-  const listed = shard ? scenesOfShard(BUDGET_SCENES, shard) : BUDGET_SCENES;
+  const listed = shard ? shardScenes(shard) : BUDGET_SCENES;
   const scenes = only ? listed.filter((s) => s.name === only) : listed;
   if (scenes.length === 0) {
-    fail(`no budget scene named "${only}". Known: ${BUDGET_SCENES.map((s) => s.name).join(', ')}`, 2);
+    fail(
+      `no budget scene named "${only}" in shard ${shard ?? '1/1'}. Known: ${listed.map((s) => s.name).join(', ')}`,
+      2
+    );
   }
 
   const measured = {};
@@ -63,6 +66,14 @@ async function main() {
   if (update) writeBudgets(measured);
   else checkBudgets(measured);
   process.exit(0);
+}
+
+function shardScenes(shard) {
+  try {
+    return scenesOfShard(BUDGET_SCENES, shard);
+  } catch (error) {
+    return fail(error.message, 2);
+  }
 }
 
 /** Parses `--update`, `--scene <name>` and `--shard <k/n>`. Anything else is a usage error (exit 2). */

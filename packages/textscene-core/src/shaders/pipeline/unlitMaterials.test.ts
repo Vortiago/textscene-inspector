@@ -13,6 +13,10 @@ describe('readsLight', () => {
 
   it.each([
     ['MeshBasicMaterial', new THREE.MeshBasicMaterial()],
+    ['MeshDepthMaterial', new THREE.MeshDepthMaterial()],
+    ['MeshDistanceMaterial', new THREE.MeshDistanceMaterial()],
+    ['MeshNormalMaterial', new THREE.MeshNormalMaterial()],
+    ['MeshMatcapMaterial', new THREE.MeshMatcapMaterial()],
     ['LineBasicMaterial', new THREE.LineBasicMaterial()],
     ['PointsMaterial', new THREE.PointsMaterial()],
     ['SpriteMaterial', new THREE.SpriteMaterial()],

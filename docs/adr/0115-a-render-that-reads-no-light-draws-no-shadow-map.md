@@ -6,11 +6,11 @@
 
 Godot draws the shadow map of every shadowed light in view, whether a drawn surface reads it or not. The editor adds a shadowed preview sun to any scene without a DirectionalLight3D, so a scene of unshaded shaders draws a sun shadow that no pixel reads. On lavapipe, `unit-spatial-shader-unshaded.tscn` spent 25.5 of its 37.5 ms of GPU time a frame in that pass (Record run, Shadows step).
 
-A shader feature a shader does not use is already compiled out: the translator ports Godot's usage defines and `sc_*` specialisation constants, and the back-buffer passes read the materials' usage record (`buffersRead.ts`).
+A shader feature a shader does not use is already compiled out: the translator ports Godot's usage defines and `sc_*` specialisation constants. The back-buffer passes read the materials' usage record (`buffersRead.ts`).
 
 ## Decision
 
-**The shadow pass of a render draws only when a surface in that render's list reads light, or a reader of the scene's maps, such as the fog volumes, reads them.**
+**The shadow pass of a render draws only when a surface in its list reads light. A reader of the scene's maps, such as the fog volumes, also makes it draw.**
 
 - A material reads light unless it is one of three's unlit materials or a translated `render_mode unshaded` material, which marks itself unlit as it compiles (`unlitMaterials.ts`). A material the module does not know of counts as a reader.
 - The pass reads the list three took for the render, recorded as three's render takes it. A render whose list the pass never saw taken draws its maps.
@@ -18,7 +18,7 @@ A shader feature a shader does not use is already compiled out: the translator p
 
 ## Departures from Godot
 
-- Godot draws every shadow map in view. A render with no lit surface and no map reader draws none. Reason: nothing reads that map. Cost: none; the pixels are the same.
+- Godot draws every shadow map in view. A render with no lit surface and no map reader draws none. Reason: nothing reads that map. Cost: none. The pixels are the same.
 
 ## Consequences
 

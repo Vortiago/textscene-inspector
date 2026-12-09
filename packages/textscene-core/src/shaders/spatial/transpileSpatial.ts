@@ -231,7 +231,7 @@ export function transpileSpatial(source: string, requested: SpatialOptions = {})
     material,
     spatialSeparateSpecularDraw(material, pipeline, shader, separateSpecularStages)
   );
-  if (pipeline.isUnshaded) markUnlit(material, addedPassMaterial);
+  if (pipeline.isUnshaded) setUnlit(material);
   setBuffersRead(material, {
     hints: pipeline.buffersRead,
     samplers: storedSamplersOf(parameters, pipeline.bufferUniformsRead),
@@ -470,9 +470,4 @@ export function disposeSpatial({
   for (const parameter of parameters.values()) parameter.dispose?.();
   addedPassMaterial?.dispose();
   for (const rows of buffers.values()) rows.texture.dispose();
-}
-
-function markUnlit(material: THREE.Material, addedPassMaterial: THREE.Material | undefined): void {
-  setUnlit(material);
-  if (addedPassMaterial) setUnlit(addedPassMaterial);
 }

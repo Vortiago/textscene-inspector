@@ -87,7 +87,8 @@ export const BUDGET_SCENES = [
 
 /** The scenes of shard `k/n`, dealt in turn: the heavy demos sit side by side in the list. */
 export function scenesOfShard(scenes, shard) {
-  const [k, n] = shard.split('/').map(Number);
-  if (!(k >= 1 && k <= n)) throw new Error(`expected a shard k/n with 1 <= k <= n, got ${shard}`);
+  const [k, n, ...extra] = shard.split('/').map(Number);
+  if (extra.length > 0 || !Number.isInteger(k) || !Number.isInteger(n) || !(k >= 1 && k <= n))
+    throw new Error(`expected a shard k/n with 1 <= k <= n, got ${shard}`);
   return scenes.filter((_scene, index) => index % n === k - 1);
 }

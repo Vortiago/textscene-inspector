@@ -1,8 +1,12 @@
 import type * as THREE from 'three';
 
-/** three's materials whose programs take no light (r187 `WebGLRenderer.js` `materialNeedsLights`). */
+/** Built-in materials outside r187 `WebGLRenderer.js` `materialNeedsLights`: their programs take no light. */
 const UNLIT_TYPES: ReadonlySet<string> = new Set([
   'MeshBasicMaterial',
+  'MeshDepthMaterial',
+  'MeshDistanceMaterial',
+  'MeshNormalMaterial',
+  'MeshMatcapMaterial',
   'LineBasicMaterial',
   'LineDashedMaterial',
   'PointsMaterial',

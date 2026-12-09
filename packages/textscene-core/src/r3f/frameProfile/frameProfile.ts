@@ -214,8 +214,8 @@ class Profile implements FrameProfile {
   /** Written only by `startTimings` and `stopTimings`: `recordFrames` reads it. */
   isTimed = false;
   private readonly wasAutoReset: boolean;
-  /** Read as the profile starts: the read waits for every queued frame, so a recording bills it. */
-  private readonly gpuName: string | null;
+  /** Read before a recording, as the read waits for every queued frame. Null while the context is lost. */
+  private gpuName: string | null;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -397,6 +397,7 @@ class Profile implements FrameProfile {
     const complete = this.recordings.filter((recording) => recording.isComplete());
     if (complete.length === 0) return;
     this.recordings = this.recordings.filter((recording) => !recording.isComplete());
+    this.gpuName ??= glRendererName(this.renderer.getContext() as WebGL2RenderingContext);
     const device = recordedDevice(this.renderer, this.gpuName);
     for (const recording of complete) recording.finish(this.gpu !== null, device);
     this.isTimingDraws = this.recordings.some((recording) => recording.timesDraws);
