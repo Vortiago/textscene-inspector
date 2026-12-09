@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mapPool } from '../compare-docs/godotLinks/pool.mjs';
-import { godotSpawnPlan } from '../godot-ref/run.mjs';
+import { godotSpawnPlan, RENDER_QUIET_MSEC } from '../godot-ref/run.mjs';
 
 /** The only Godot release the probes and showcases compare with: the transpiler follows its source. */
 const GODOT_VERSION = '4.6.3';
@@ -22,6 +22,15 @@ const SERVER_SLOTS = 64;
 
 /** Frames a main script draws before it reads its viewports: the first frames compile the pipelines. */
 export const FRAMES_BEFORE_READ = 4;
+
+/**
+ * Tab-indented GDScript that holds before the last frame so queued pipelines land (`render-wait.md`).
+ * @canonical draw the frames before a Godot run reads its viewports
+ */
+export const DRAW_FRAMES_BEFORE_READ = `\tfor frame in ${FRAMES_BEFORE_READ - 1}:
+\t\tawait RenderingServer.frame_post_draw
+\tOS.delay_msec(${RENDER_QUIET_MSEC})
+\tawait RenderingServer.frame_post_draw`;
 
 const PLAIN_PROJECT = `config_version=5
 

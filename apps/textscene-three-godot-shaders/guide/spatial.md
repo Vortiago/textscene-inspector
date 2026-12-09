@@ -4724,44 +4724,6 @@ void fragment() {
 | --- | --- |
 | <img src="showcase/spatial-lit-specular-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-specular-disabled-three.png" width="256" alt="Transpilation"> |
 
-## Showcase `spatial-lit-shadows-disabled`
-
-Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
-
-```glsl
-shader_type spatial;
-render_mode shadows_disabled;
-
-void fragment() {
-	ALBEDO = vec3(0.8, 0.7, 0.6);
-	ROUGHNESS = 0.4;
-	METALLIC = 0.1;
-}
-```
-
-| Godot | Transpilation on three.js |
-| --- | --- |
-| <img src="showcase/spatial-lit-shadows-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-shadows-disabled-three.png" width="256" alt="Transpilation"> |
-
-## Showcase `spatial-lit-debug-shadow-splits`
-
-Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
-
-```glsl
-shader_type spatial;
-render_mode debug_shadow_splits;
-
-void fragment() {
-	ALBEDO = vec3(0.8, 0.7, 0.6);
-	ROUGHNESS = 0.4;
-	METALLIC = 0.1;
-}
-```
-
-| Godot | Transpilation on three.js |
-| --- | --- |
-| <img src="showcase/spatial-lit-debug-shadow-splits-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-debug-shadow-splits-three.png" width="256" alt="Transpilation"> |
-
 ## Showcase `spatial-lit-normal`
 
 Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
@@ -5757,6 +5719,195 @@ void fragment() {
 | Godot | Transpilation on three.js |
 | --- | --- |
 | <img src="showcase/spatial-lit-vertex-lighting-suns-compatibility-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-vertex-lighting-suns-compatibility-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-sun`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-sun-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-sun-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-sun-opacity`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-sun-opacity-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-sun-opacity-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-omni-cube`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-omni-cube-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-omni-cube-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-omni-dual-paraboloid`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-omni-dual-paraboloid-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-omni-dual-paraboloid-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-spot`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-spot-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-spot-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-vertex`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-vertex-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-vertex-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-alpha-scissor`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-alpha-scissor-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-alpha-scissor-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-alpha-hash`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-alpha-hash-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-alpha-hash-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-shadow-point-size`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-shadow-point-size-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-shadow-point-size-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-shadows-disabled`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode shadows_disabled;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-shadows-disabled-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-shadows-disabled-three.png" width="256" alt="Transpilation"> |
+
+## Showcase `spatial-lit-debug-shadow-splits`
+
+Godot draws this spatial shader on a mesh of a 3D view, with the scene's camera (`tests/e2e/meshScenes.mjs`). A plain three.js page draws the transpiled material on the same mesh with the same values. `pnpm test:shaders:e2e` draws both again and fails on any pixel over 2/255 apart.
+
+```glsl
+shader_type spatial;
+render_mode debug_shadow_splits;
+
+void fragment() {
+	ALBEDO = vec3(0.8, 0.75, 0.7);
+	ROUGHNESS = 0.8;
+}
+```
+
+| Godot | Transpilation on three.js |
+| --- | --- |
+| <img src="showcase/spatial-lit-debug-shadow-splits-godot.png" width="256" alt="Godot"> | <img src="showcase/spatial-lit-debug-shadow-splits-three.png" width="256" alt="Transpilation"> |
 
 ## Showcase `spatial-screen-texture`
 

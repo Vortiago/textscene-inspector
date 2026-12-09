@@ -1,5 +1,5 @@
 import {
-  FRAMES_BEFORE_READ,
+  DRAW_FRAMES_BEFORE_READ,
   printedField,
   printedImages,
 } from '../../../../scripts/godot-probes/godotRun.mjs';
@@ -24,8 +24,7 @@ func _ready() -> void:
 		rect.material = material
 		viewport.add_child(rect)
 		viewports.append(viewport)
-	for frame in ${FRAMES_BEFORE_READ}:
-		await RenderingServer.frame_post_draw
+${DRAW_FRAMES_BEFORE_READ}
 	print("GODOT ", Engine.get_version_info().string)
 	for index in data.size():
 		var image: Image = viewports[index].get_texture().get_image()

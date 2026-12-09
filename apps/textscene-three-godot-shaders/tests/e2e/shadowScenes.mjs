@@ -68,19 +68,13 @@ const shadowScene = (
   rows: [...LIT_ROWS, ...rows],
 });
 
-/** `scene` with an omni or spot shadow's edge a pixel off Godot's, as in the previewer's goldens. */
-const withShadowEdgeOff = (scene, knownPixels) => ({ ...scene, knownPixels });
-
 /** Each light type's shadow, and each way a surface's own code changes the shadow it casts. */
 export const SHADOW_SCENES = [
   shadowScene('spatial-shadow-sun'),
   shadowScene('spatial-shadow-sun-opacity', { lights: [sun({ shadow_opacity: 0.4 })] }),
-  withShadowEdgeOff(shadowScene('spatial-shadow-omni-cube', { lights: [omni(CUBE)] }), 34),
-  withShadowEdgeOff(
-    shadowScene('spatial-shadow-omni-dual-paraboloid', { lights: [omni(DUAL_PARABOLOID)] }),
-    56
-  ),
-  withShadowEdgeOff(shadowScene('spatial-shadow-spot', { lights: [SPOT] }), 42),
+  shadowScene('spatial-shadow-omni-cube', { lights: [omni(CUBE)] }),
+  shadowScene('spatial-shadow-omni-dual-paraboloid', { lights: [omni(DUAL_PARABOLOID)] }),
+  shadowScene('spatial-shadow-spot', { lights: [SPOT] }),
   shadowScene('spatial-shadow-vertex', {
     caster: { vertex: 'VERTEX.x *= 1.8;\n\tVERTEX.y += 0.3 * VERTEX.x;' },
     rows: ['spatial.vertex.VERTEX'],

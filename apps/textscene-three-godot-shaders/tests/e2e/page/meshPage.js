@@ -11,6 +11,7 @@ import {
   positionalShadowAtlasDepth,
   sceneOfDraw,
   ViewportShadowAtlas,
+  VIEWPORT_POSITIONAL_SHADOW_ATLAS,
   createBackBuffers,
   createDepthPrepass,
   disposeSky,
@@ -400,7 +401,8 @@ function drawMesh(spec) {
     ...[...casting.values()].flatMap((light) => [light, light.target ?? []].flat())
   );
   scene.updateMatrixWorld();
-  const atlas = new ViewportShadowAtlas();
+  // Each Godot scene renders in a SubViewport, whose atlas is its own (`viewport.h:305`).
+  const atlas = new ViewportShadowAtlas(VIEWPORT_POSITIONAL_SHADOW_ATLAS);
   displayRenderer.shadowMap.enabled = casting.size > 0;
   fitGodotShadows(scene, camera, atlas, 0);
   for (const spatial of transpiled.values()) {
