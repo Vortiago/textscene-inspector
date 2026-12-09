@@ -347,14 +347,6 @@ define. A slot count that varied by scene would need a define three's program ke
 
 ## Where it differs from Godot
 
-- **Axes.** Godot snaps along the light node's own X and Y axes. three builds each shadow
-  camera with `lookAt` and the camera's `up`, which can roll the square about the light
-  direction. The box covers the same slice. Only the snap grid turns.
-- **Normal bias direction.** three moves the lookup along the whole world normal
-  (r187 `shadowmap_vertex.glsl.js:35`). Godot scales the normal by `1 - max(0, -N·L)`, which is 1 on a
-  lit face, and removes its component along the light (`scene_forward_clustered.glsl:2301-2307`).
-  So its offset is never longer than three's. The offset is two texels. In Truck Town, even a zero
-  normal bias changes only acne and shadow edges one pixel wide, not the extent of a shadow.
 - **Last of two splits.** With blending on, Godot's last split of two blends towards a third
   slot it never set up. Here the last split never blends.
 - **Clip planes.** Godot's editor camera clips at 0.05 and 4000 (`editor_settings.cpp:931-932`),

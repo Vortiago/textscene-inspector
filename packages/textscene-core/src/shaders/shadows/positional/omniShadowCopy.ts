@@ -26,7 +26,6 @@ import { drawOffscreen } from '../../pipeline/drawOffscreen.js';
 import { hasNodesHandler } from '../../pipeline/nodeObject.js';
 import { atlasColourOf } from '../../spatial/shadowAtlasDepth.js';
 import type { Float, Vec2, Vec3 } from '../../tslTypes.js';
-import { lightPoseMatrix } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { OMNI_SHADOW_PARABOLOID_SIGNS } from '../../../godot/rendering/lights/positionalShadow.js';
 
@@ -38,7 +37,6 @@ interface CopyUniforms {
   readonly zFar: UniformNode<'float', number>;
   readonly texelSize: UniformNode<'float', number>;
   readonly paraboloidSign: UniformNode<'float', number>;
-  readonly lightToWorld: UniformNode<'mat3', THREE.Matrix3>;
 }
 
 const asFloat = (node: unknown) => node as Float;
@@ -94,8 +92,8 @@ function copyDepth(u: CopyUniforms, vUv: Vec2): Float {
   const uv = clamp(vUv.mul(texelSize.mul(2).add(1)).sub(texelSize), vec2(0), vec2(1));
   const flat = asVec2(uv.mul(2).sub(1));
   const bent = normalize(vec3(flat, float(0.5).mul(float(1).sub(dot(flat, flat)))));
-  const normal = vec3(bent.xy, bent.z.mul(asFloat(u.paraboloidSign)));
-  const dir = asVec3(u.lightToWorld.mul(normal));
+  // The cube's faces turn with the light (`omniCubeCamera.ts`), so a light-space direction reads it.
+  const dir = asVec3(vec3(bent.xy, bent.z.mul(asFloat(u.paraboloidSign))));
   const a = abs(dir);
   const axisCos = max(max(a.x, a.y), a.z);
   const ndcDepth = cubeDepth(u, dir).mul(2).sub(1);
@@ -119,7 +117,6 @@ function copyPass(): { material: NodeMaterial; uniforms: CopyUniforms } {
     zFar: uniform(1),
     texelSize: uniform(0),
     paraboloidSign: uniform(-1),
-    lightToWorld: uniform(new THREE.Matrix3()),
   };
   const vUv = varying(positionGeometry.xy.add(0.5)) as unknown as Vec2;
   const material = new NodeMaterial();
@@ -148,9 +145,6 @@ const quadFor = perObject<THREE.WebGLRenderer, THREE.Mesh>(() => {
   return quad;
 });
 
-/** Written only by `OmniShadowCopy.copy`, and valid only inside that call. */
-const scratchLightPose = new THREE.Matrix4();
-
 export class OmniShadowCopy {
   /** The material each slot's quad wears, and the uniforms `copy` writes before its draws. */
   readonly pass = copyPass();
@@ -173,8 +167,6 @@ export class OmniShadowCopy {
     uniforms.zNear.value = light.shadow.camera.near;
     uniforms.zFar.value = light.shadow.camera.far;
     uniforms.texelSize.value = 1 / slot.size;
-    // `setFromMatrix4` keeps the pose's rotation and drops its translation.
-    uniforms.lightToWorld.value.setFromMatrix4(lightPoseMatrix(light, scratchLightPose));
     this.copyRenderer = renderer;
     this.copySlot = slot;
     drawOffscreen(renderer, this.drawParaboloids);

@@ -25,9 +25,6 @@ import { holdDirectionalShadowAtlas, releaseDirectionalShadowAtlas } from './sha
  */
 export const SPLIT_SLOTS = DIRECTIONAL_SHADOW_MAX_SPLITS;
 
-/** The `up` of every split camera, which three's `lookAt` rolls the split boxes by. */
-export const SPLIT_CAMERA_UP: Readonly<THREE.Vector3> = new THREE.Vector3(0, 1, 0);
-
 /** Index of the near plane in a frustum three builds (r187 `Frustum.js:112-124`). */
 const NEAR_PLANE = 5;
 
@@ -131,9 +128,7 @@ export class DirectionalSplitShadow extends ThreeLightShadow {
     this._viewportCount = SPLIT_SLOTS;
     this._viewports = [];
     for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
-      const camera = new THREE.OrthographicCamera();
-      camera.up.copy(SPLIT_CAMERA_UP);
-      this.splitCameras.push(camera);
+      this.splitCameras.push(new THREE.OrthographicCamera());
       this.splitMatrices.push(new THREE.Matrix4());
       this.splitFrustums.push(new THREE.Frustum());
       this._viewports.push(new THREE.Vector4());

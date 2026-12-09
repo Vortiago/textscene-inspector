@@ -13,6 +13,7 @@ import {
   type PositionalShadowSlot,
 } from '../../../godot/rendering/lights/positionalShadowAtlas.js';
 import { lightPoseMatrix, viewToLightPose } from './lightPose.js';
+import { OmniCubeCamera } from './omniCubeCamera.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
 import { readIntensityThroughSlot, type ParaboloidShadow } from './slotOpacity.js';
 import { ParaboloidHalf, ParaboloidHalfLight } from './dualParaboloidShadow.js';
@@ -31,8 +32,25 @@ export class AtlasOmniShadow extends ThreePointLightShadow implements Paraboloid
   /** The stand-ins the shadow pass draws the two paraboloids for in Dual Paraboloid mode, else null. */
   halfLights: readonly ParaboloidHalfLight[] | null = null;
 
+  declare camera: OmniCubeCamera;
+
+  constructor() {
+    super();
+    const { fov, aspect, near, far } = this.camera;
+    this.camera = new OmniCubeCamera(fov, aspect, near, far);
+  }
+
+  /** `LightShadow.copy` clones the source's camera, which would drop the turning one. */
+  override copy(source: THREE.LightShadow): this {
+    const camera = this.camera;
+    super.copy(source);
+    this.camera = camera.copy(source.camera as THREE.PerspectiveCamera);
+    return this;
+  }
+
   /** Dual Paraboloid draws both halves, Cube mode a cube (`render_forward_clustered.cpp:2679`). */
   setShadowMode(light: THREE.PointLight, isDualParaboloid: boolean): void {
+    this.camera.light = light;
     if (!isDualParaboloid) {
       this.halfLights = null;
       return;

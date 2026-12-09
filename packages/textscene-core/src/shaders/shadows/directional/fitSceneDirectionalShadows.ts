@@ -26,7 +26,7 @@ import {
   splitSunOf,
   type SplitSunLight,
 } from './splitSun.js';
-import { NO_SHADOW_FADE, SPLIT_CAMERA_UP } from './splitShadow.js';
+import { NO_SHADOW_FADE } from './splitShadow.js';
 
 /** A declared light and its share of Godot's directional shadow atlas for this render. */
 interface SharingLight {
@@ -35,10 +35,12 @@ interface SharingLight {
   lightRect: DirectionalShadowAtlasRect;
 }
 
-/** Where the light stands and what it looks at, in world space. */
+/** Where the light stands, what it looks at and how it rolls, in world space. */
 interface LightPlacement {
   lightPosition: THREE.Vector3;
   targetPosition: THREE.Vector3;
+  /** The light's Y axis: Godot fits each split on the light's own basis (`renderer_scene_cull.cpp:2214`). */
+  up: THREE.Vector3;
 }
 
 /**
@@ -138,12 +140,14 @@ function fitDeclaredLight(
 const scratchPlacement: LightPlacement = {
   lightPosition: new THREE.Vector3(),
   targetPosition: new THREE.Vector3(),
+  up: new THREE.Vector3(),
 };
 
 /** @perFrame */
 function placementOf(light: THREE.DirectionalLight): LightPlacement {
   light.getWorldPosition(scratchPlacement.lightPosition);
   light.target.getWorldPosition(scratchPlacement.targetPosition);
+  scratchPlacement.up.setFromMatrixColumn(light.matrixWorld, 1).normalize();
   return scratchPlacement;
 }
 
@@ -160,7 +164,7 @@ function fitSplitLight({ light, declaration, lightRect }: SharingLight, camera: 
     camera,
     lightPosition: placement.lightPosition,
     targetPosition: placement.targetPosition,
-    up: SPLIT_CAMERA_UP,
+    up: placement.up,
     declaration,
     lightRect,
   });
@@ -183,6 +187,7 @@ function applySplits(sun: SplitSunLight, placement: LightPlacement, splits: Dire
   for (let split = 0; split < splits.boxes.length; split++) {
     const splitCamera = sun.shadow.getCamera(split);
     splitCamera.position.copy(placement.lightPosition);
+    splitCamera.up.copy(placement.up);
     splitCamera.lookAt(placement.targetPosition);
     applyShadowCameraBox(splitCamera, splits.boxes[split]!);
     splitCamera.updateMatrixWorld();

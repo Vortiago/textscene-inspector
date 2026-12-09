@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { AtlasOmniShadow } from './atlasOmniShadow';
+import { OmniCubeCamera } from './omniCubeCamera';
 import { holdPositionalShadowAtlas } from './shadowAtlasTarget';
 
 // The tests read the atlas at the root viewport's size.
@@ -190,5 +191,32 @@ describe('AtlasOmniShadow.dispose', () => {
 
   it('frees nothing for a shadow that never drew (edge case)', () => {
     expect(() => new AtlasOmniShadow().dispose()).not.toThrow();
+  });
+});
+
+describe('AtlasOmniShadow cube faces', () => {
+  it('turns each face with the light, as Godot’s faces follow the light’s basis', () => {
+    const light = turnedLight();
+    const shadow = new AtlasOmniShadow();
+    shadow.setShadowMode(light, false);
+    const camera = shadow.camera;
+    camera.up.set(0, -1, 0);
+    camera.lookAt(camera.position.clone().add(new THREE.Vector3(1, 0, 0)));
+    camera.updateMatrixWorld();
+    const facing = camera.getWorldDirection(new THREE.Vector3());
+    [0, 0, -1].forEach((axis, i) => expect(facing.getComponent(i)).toBeCloseTo(axis, 9));
+  });
+
+  it('keeps its turning camera through a copy of a light’s first shadow (edge case)', () => {
+    const shadow = new AtlasOmniShadow().copy(new THREE.PointLight().shadow);
+    expect(shadow.camera).toBeInstanceOf(OmniCubeCamera);
+  });
+
+  it('keeps world faces before any light sets it (edge case)', () => {
+    const camera = new AtlasOmniShadow().camera;
+    camera.lookAt(new THREE.Vector3(1, 0, 0));
+    camera.updateMatrixWorld();
+    const facing = camera.getWorldDirection(new THREE.Vector3());
+    [1, 0, 0].forEach((axis, i) => expect(facing.getComponent(i)).toBeCloseTo(axis, 9));
   });
 });

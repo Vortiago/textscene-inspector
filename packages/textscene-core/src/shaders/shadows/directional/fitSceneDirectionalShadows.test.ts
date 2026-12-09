@@ -203,6 +203,19 @@ describe('fitSceneDirectionalShadows with splits', () => {
     expect(direction.toArray()).toEqual([10, 20, 5]);
   });
 
+  it('rolls each split camera with the light’s own Y axis, as Godot fits on the light’s basis', () => {
+    const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 2 });
+    light.rotation.set(0, 0, Math.PI);
+    scene.updateMatrixWorld();
+    fitRender(scene, viewingCamera());
+    const lightY = new THREE.Vector3().setFromMatrixColumn(light.matrixWorld, 1);
+    const cameraY = new THREE.Vector3().setFromMatrixColumn(
+      splitSunOf(light)!.shadow.getCamera(1).matrixWorld,
+      1
+    );
+    expect(cameraY.dot(lightY)).toBeGreaterThan(0);
+  });
+
   it('keeps the sun’s direction through a scene update (edge case)', () => {
     const { scene, light } = sceneWithSun({ declared: true, casts: true, splitCount: 4 });
     fitRender(scene, viewingCamera());

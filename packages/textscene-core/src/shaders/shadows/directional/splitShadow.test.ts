@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import { DirectionalSplitShadow, SPLIT_CAMERA_UP, SPLIT_SLOTS } from './splitShadow';
+import { DirectionalSplitShadow, SPLIT_SLOTS } from './splitShadow';
 import { directionalShadowAtlasDepth } from './shadowAtlas';
 import { directionalShadowUserData } from './declaration';
 import { fitSceneDirectionalShadows } from './fitSceneDirectionalShadows';
@@ -302,13 +302,6 @@ describe('DirectionalSplitShadow.updateMatrices', () => {
     shadow.updateMatrices(new THREE.DirectionalLight());
     expect(shadow.getCamera(0).reversedDepth).toBe(true);
     expect(shadow.getCamera(0).projectionMatrix.equals(forwardDepth)).toBe(false);
-  });
-
-  it('rolls every split camera by the up the fitter fits with (edge case)', () => {
-    const shadow = new DirectionalSplitShadow();
-    for (let slot = 0; slot < SPLIT_SLOTS; slot++) {
-      expect(shadow.getCamera(slot).up.equals(SPLIT_CAMERA_UP)).toBe(true);
-    }
   });
 });
 

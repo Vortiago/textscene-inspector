@@ -101,8 +101,8 @@ the first of the next row after a row's last slot (`light_storage.h:683-691`).
 - `OmniShadowCopy` ports `cube_to_dp.glsl`. Each texel of a slot holds the distance to the light
   over its range, along the direction its paraboloid maps it to. The first slot holds the light's
   -Z half, and the second its +Z half. Godot's cube follows its own face convention, which its copy
-  undoes by turning the lookup over in y. three's cube answers a world direction, so the copy turns
-  the light's own direction into the world.
+  undoes by turning the lookup over in y. `OmniCubeCamera` turns three's faces with the light, as
+  Godot's (`renderer_scene_cull.cpp:2468`), so the copy reads the cube in the light's own directions.
 - A copy is a render of its own. It neither clears nor resets the frame's render info, and the
   pass restores the render target after the last copy.
 
@@ -175,9 +175,6 @@ Any omni, spot or area shadow adds one unit: the atlas depth that the lookups co
 
 ## Where it differs from Godot
 
-- **Cube faces.** three renders the cube along the world's axes, and Godot along the light's
-  (`renderer_scene_cull.cpp:2451-2468`). The copy reads either through the light's own directions,
-  so only the cube's texel centres differ, by under a texel, for a turned light.
 - **Dual Paraboloid mode.** Godot draws each caster straight into the two paraboloids, and bends
   its vertices (`render_forward_clustered.cpp:2695-2710`). Here every omni light takes the Cube
   path.
