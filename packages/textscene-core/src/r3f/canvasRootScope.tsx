@@ -15,6 +15,7 @@ import type * as THREE from 'three';
 import type { TscnNode } from '../parser/types.js';
 import { isCanvasRoot } from './canvasPaintOrder.js';
 import { CHAIN_START_PARENT, CanvasParentProvider } from './canvasItemPass/inheritedCanvasState.js';
+import { FixedMatrixGroup } from './fixedMatrix';
 
 /**
  * The three-space transform the `<CanvasItem2D>` groups accumulate since the last object whose
@@ -70,11 +71,5 @@ export function CanvasRootScope({
 
   // paint-order-safe: a bare transform group outside the item's own, which
   // carries the canvas key and so still decides `groupOrder` for its pixels.
-  return inverse ? (
-    <group matrix={inverse} matrixAutoUpdate={false}>
-      {scoped}
-    </group>
-  ) : (
-    scoped
-  );
+  return inverse ? <FixedMatrixGroup matrix={inverse}>{scoped}</FixedMatrixGroup> : scoped;
 }

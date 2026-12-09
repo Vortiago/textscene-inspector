@@ -62,7 +62,8 @@ const VIEWPORT: Rect2 = { x: 0, y: 0, w: 1152, h: 648 };
 
 /** Whether `group` holds a Control's own transform at Godot `rotation` and uniform `scale`. */
 function isTurnedAndScaled(group: THREE.Group, rotation: number, scale: number): boolean {
-  if (group.matrixAutoUpdate) return false;
+  if (!('skew' in group)) return false;
+  group.updateMatrix();
   const t = transform2DFromThreeMatrix(group.matrix);
   const close = (a: number, b: number) => Math.abs(a - b) < 1e-5;
   return close(transform2DGetRotation(t), rotation) && close(Math.hypot(t.a, t.b), scale);
@@ -281,6 +282,39 @@ describe('<ControlCanvasWalker>', () => {
 
     const groups = renderer.scene.findAllByType('Group').map((g) => g.instance as THREE.Group);
     expect(groups.some((g) => isTurnedAndScaled(g, Math.PI / 2, 1))).toBe(true);
+  });
+
+  it('gives a child the scale of its Control in the world matrix a clip reads before any frame', async () => {
+    const PaintProbe: NativeControlComponent = ({ solveNode: painted }) => (
+      <group name={`painted:${painted.path}`} />
+    );
+    controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
+    const root = solveNode('Root', PROBE_TYPE, { anchorsPreset: 15, scale: { x: 1.25, y: 1.25 } });
+    const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
+    const painted = renderer.scene
+      .findAllByType('Group')
+      .map((g) => g.instance as THREE.Group)
+      .find((g) => g.name === 'painted:Root')!;
+    painted.updateWorldMatrix(true, false);
+    expect(painted.matrixWorld.elements[0]).toBe(1.25);
+  });
+
+  it('gives a promoted Control its skipped chain in the world matrix a clip reads before any frame', async () => {
+    const PaintProbe: NativeControlComponent = ({ solveNode: painted }) => (
+      <group name={`painted:${painted.path}`} />
+    );
+    controlComponentRegistry.register({ typeName: PROBE_TYPE, Component: PaintProbe });
+    const root = {
+      ...solveNode('Root', PROBE_TYPE, {}),
+      skippedTransform: { ...TRANSFORM2D_IDENTITY, a: 2, d: 2 },
+    };
+    const renderer = await ReactThreeTestRenderer.create(walked(linkedTree(root)));
+    const painted = renderer.scene
+      .findAllByType('Group')
+      .map((g) => g.instance as THREE.Group)
+      .find((g) => g.name === 'painted:Root')!;
+    painted.updateWorldMatrix(true, false);
+    expect(painted.matrixWorld.elements[0]).toBe(2);
   });
 
   it('composes a promoted Control’s OWN rotation with its `skippedTransform` transform — never double-applying, never disagreeing on direction/origin', async () => {

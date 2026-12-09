@@ -47,14 +47,15 @@ interface WrapperInstance {
   rotation: { x: number; y: number; z: number };
   scale: { x: number; y: number; z: number };
   matrix: THREE.Matrix4;
-  matrixAutoUpdate: boolean;
+  updateMatrix: () => void;
 }
 
 /** The Godot transform of the one group that holds a Control's own rotation, scale and pivot. */
 function ownTransformOf(groups: WrapperInstance[]): Transform2DColumns {
-  const baked = groups.filter((g) => !g.matrixAutoUpdate);
-  expect(baked).toHaveLength(1);
-  return transform2DFromThreeMatrix(baked[0]!.matrix);
+  const own = groups.filter((g) => 'skew' in g);
+  expect(own).toHaveLength(1);
+  own[0]!.updateMatrix();
+  return transform2DFromThreeMatrix(own[0]!.matrix);
 }
 
 function allGroups(scene: {

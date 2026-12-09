@@ -8,7 +8,8 @@ import { useId, useLayoutEffect, useMemo } from 'react';
 import { ZERO_RECT, type Rect2 } from '../../../godot/math/rect2';
 import { controlProps, type SolveNode } from './solveTree';
 import type { ControlProperties } from '../../../nodes/2d/ui/control/types';
-import { threeMatrixFromTransform2D } from '../../node2dTransform';
+import { node2dGroupProps, threeMatrixFromTransform2D } from '../../node2dTransform';
+import { Node2DGroup } from '../../node2dGroup';
 import type { NativeTheme } from './nativeTheme';
 import { childRectsOf, createSolveContext, solveControlTree, type SolvedControl } from './controlRectSolver';
 import { controlComponentRegistry, NO_PIECE_SLOTS } from '../ControlComponentRegistry';
@@ -34,7 +35,7 @@ import { ysortsChildren, type PaintRange } from '../../canvasPaintOrder';
 import { joinPath } from '../../../utils/nodePath';
 import { controlSolverRegistry, type TextMeasurer } from './solverRegistry';
 import { isCanvasLayerType } from '../../canvasItemClass';
-import { CanvasItemGroup, CanvasItemProvider } from '../../components/CanvasItemGroup';
+import { CanvasItemProvider } from '../../components/CanvasItemGroup';
 import { NodePathProvider } from '../../contexts/NodePathContext';
 import { ControlClipProvider, useInheritedControlClip } from './controlClipping';
 import {
@@ -55,6 +56,7 @@ import { sortedPaintOf } from '../../canvasItemPass/ySort';
 import { useProjectSettings } from '../../contexts/ProjectSettingsContext';
 import { rgbaOf, useAnimatedValueAt } from '../../contexts/AnimatedValueContext';
 import { patchedNode } from '../../nodePatch';
+import { FixedMatrixGroup } from '../../fixedMatrix';
 import {
   useCanvasItemState,
   ownAndBackSlots,
@@ -245,9 +247,9 @@ function ControlNodeGroup(props: ControlNodeGroupProps) {
   if (!skipped) return <ControlItemGroup {...props} />;
   // paint-order-safe: outside the keyed item group, never between it and a mesh.
   return (
-    <group matrix={threeMatrixFromTransform2D(skipped)} matrixAutoUpdate={false}>
+    <FixedMatrixGroup matrix={threeMatrixFromTransform2D(skipped)}>
       <ControlItemGroup {...props} />
-    </group>
+    </FixedMatrixGroup>
   );
 }
 
@@ -309,9 +311,10 @@ function ControlItemGroup({
   const hasOwnTransform = rotation !== 0 || scale.x !== 1 || scale.y !== 1;
   const { x: scaleX, y: scaleY } = scale;
   const { x: pivotX, y: pivotY } = pivot;
-  const internalMatrix = useMemo(() => {
+  const internalTransform = useMemo(() => {
     const parts = { rotation, scale: { x: scaleX, y: scaleY }, pivot: { x: pivotX, y: pivotY } };
-    return threeMatrixFromTransform2D(controlInternalTransform(parts));
+    const { tx, ty } = controlInternalTransform(parts);
+    return node2dGroupProps({ position: { x: tx, y: ty }, rotation, scale: parts.scale, skew: 0 });
   }, [rotation, scaleX, scaleY, pivotX, pivotY]);
 
   // Godot snaps the canvas item, not `get_rect()`, and the internal matrix adds the pivot.
@@ -429,9 +432,10 @@ function ControlItemGroup({
         <CanvasParentProvider value={handedDown}>
           <OwnCanvasModulateProvider value={state.tint.canvasModulate}>
             {hasOwnTransform ? (
-              <CanvasItemGroup matrix={internalMatrix} matrixAutoUpdate={false}>
+              // A composing group, not a fixed `matrix`: updateWorldMatrix skips a group that never updates.
+              <Node2DGroup {...internalTransform} renderOrder={renderOrder}>
                 {content}
-              </CanvasItemGroup>
+              </Node2DGroup>
             ) : (
               content
             )}

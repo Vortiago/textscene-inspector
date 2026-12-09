@@ -21,6 +21,7 @@ import { CanvasSpaceProvider, useCanvasSpace } from './canvasRootScope.js';
 import { joinPath } from '../utils/nodePath.js';
 import { pathsAlong, useLiveDrawnChain } from './liveNodePatches.js';
 import { useCanvasItemVisible } from './canvasItemVisible.js';
+import { FixedMatrixGroup } from './fixedMatrix';
 import {
   useControlTransform,
   useControlTransformsUnder,
@@ -134,9 +135,9 @@ function LiftedGroup({
   if (matrix) {
     return (
       // paint-order-safe: as the group below, it wraps the item's own group.
-      <group matrix={matrix} matrixAutoUpdate={false} visible={visible}>
+      <FixedMatrixGroup matrix={matrix} visible={visible}>
         {children}
-      </group>
+      </FixedMatrixGroup>
     );
   }
   return (
