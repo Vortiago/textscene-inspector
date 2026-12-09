@@ -8,6 +8,10 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/controls/native/text/strike/png.ts:USER_SIZE_MAX': 'the cite is libpng, which Godot only links',
   'r3f/controls/native/text/svg/contentBox/contentBox.ts:MAX_DEPTH':
     'the cite is ThorVG, which Godot only links',
+  'r3f/storedNormal/storedNormalChunk.ts:STORED_NORMAL_FUNCTIONS':
+    "shader text that ports Godot's octahedral functions, not an engine value",
+  'r3f/refraction/refractionScreen.ts:SCREEN_UNIFORM':
+    "the name of the previewer's own uniform: the cite names the Godot uniform it stands for",
   'r3f/godotIndirectSpecular.ts:THREE_ENVIRONMENT_DFG':
     "three.js shader text, kept to show where Godot's refraction departs from it",
   'r3f/controls/native/themeIcons.ts:COLOR_PICKER_OVERBRIGHT_B64':
@@ -259,13 +263,7 @@ export const PENDING_MOVES: readonly string[] = [
   'r3f/reflectionProbe/probeSlots.ts:NO_RENDER_EXPOSURE',
   'r3f/reflectionProbe/realTimeCaptures.ts:CAPTURE_FACES',
   'r3f/refraction/godotRefraction.ts:MATERIAL_ROUGHNESS',
-  'r3f/screenSpaceAmbientOcclusion/occlusionBuffers.ts:GATHER_DEPTH_LEVELS',
-  'r3f/screenSpaceAmbientOcclusion/occlusionBuffers.ts:LOAD_COUNTER_STRIDE',
-  'r3f/screenSpaceAmbientOcclusion/occlusionBuffers.ts:SLICE_COUNT',
   'r3f/screenSpaceEffects/unshadedRoughness.ts:DEFAULT_ROUGHNESS',
-  'r3f/screenSpaceReflection/ssrShaders.ts:FILTER_WEIGHTS',
-  'r3f/screenSpaceReflection/ssrShaders.ts:HIZ_FRAGMENT',
-  'r3f/screenSpaceReflection/ssrShaders.ts:STORED_ROUGHNESS',
   'r3f/sky/skyProjection.ts:GODOT_SKY_VIEW_RAY',
   'r3f/surfaceBillboard.ts:KEPT_SCALE',
   'r3f/webglLimits.ts:MAX_TEXTURE_EXTENT',

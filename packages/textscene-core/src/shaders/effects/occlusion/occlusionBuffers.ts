@@ -5,14 +5,12 @@ import {
   ssaoDepthLevelSize,
   ssaoGatheredSlices,
   SSAO_QUALITY,
+  SSAO_SLICE_COUNT,
   type BufferSize,
   type SsaoBufferSettings,
   type SsaoDepthDownsample,
 } from '../../../godot/rendering/environment/screenSpaceAmbientOcclusion.js';
 import { withMipLevels } from '../../pipeline/mipLevels.js';
-
-/** The four deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */
-const SLICE_COUNT = 4;
 
 /** Godot fills each buffer before a read, so none keeps a depth or builds its own mips. */
 const STORED = { depthBuffer: false, generateMipmaps: false } as const;
@@ -71,7 +69,7 @@ export class OcclusionBuffers {
     const { baseLevel, mipLevels } = this.downsample;
     const base = ssaoDepthLevelSize({ width, height }, baseLevel);
     this.linearDepth = withMipLevels(
-      new THREE.WebGLArrayRenderTarget(base.width, base.height, SLICE_COUNT, {
+      new THREE.WebGLArrayRenderTarget(base.width, base.height, SSAO_SLICE_COUNT, {
         ...STORED,
         ...MIRROR_SAMPLER,
         ...R16_SFLOAT,
@@ -89,7 +87,7 @@ export class OcclusionBuffers {
         : { ...MIRROR_SAMPLER, minFilter: THREE.NearestFilter };
     this.deinterleaved = slices(buffer, blurSampler);
     this.pong = slices(buffer, blurSampler);
-    this.sliceArray = new THREE.WebGLArrayRenderTarget(buffer.width, buffer.height, SLICE_COUNT, {
+    this.sliceArray = new THREE.WebGLArrayRenderTarget(buffer.width, buffer.height, SSAO_SLICE_COUNT, {
       ...STORED,
       ...DEFAULT_SAMPLER,
       ...R8G8_UNORM,
@@ -122,7 +120,7 @@ function slices(
   sampler: THREE.RenderTargetOptions
 ): THREE.WebGLRenderTarget[] {
   return Array.from(
-    { length: SLICE_COUNT },
+    { length: SSAO_SLICE_COUNT },
     () => new THREE.WebGLRenderTarget(width, height, { ...STORED, ...sampler, ...R8G8_UNORM })
   );
 }

@@ -131,6 +131,9 @@ export function ssaoDepthDownsample(project: SsaoBufferSettings): SsaoDepthDowns
   return { mode, isHalfSize, baseLevel: isHalfSize ? 1 : 0, mipLevels, gatherLevel: isSsaoHalfSize ? 1 : 0 };
 }
 
+/** The four deinterleaved slices of each buffer (`ss_effects.cpp:1145-1149`). */
+export const SSAO_SLICE_COUNT = 4;
+
 /** The deinterleaved slices the gather and the blur draw: Very Low skips 1 and 2 (`ss_effects.cpp:1069`). */
 export function ssaoGatheredSlices(quality: SsaoQuality): number[] {
   return quality === SSAO_QUALITY.VERY_LOW ? [0, 3] : [0, 1, 2, 3];
