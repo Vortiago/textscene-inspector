@@ -368,6 +368,7 @@ describe('comparison sheets', () => {
     const DRIVER_COMPONENT_TYPES = new Set([
       'AnimationPlayer',
       'AnimationTree',
+      'BackBufferCopy',
       'ShaderGlobalsOverride',
       'Skeleton2D',
     ]);

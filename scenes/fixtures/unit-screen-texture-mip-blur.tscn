@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="S_mip"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear_mipmap;
+
+void fragment() {
+COLOR.rgb = textureLod(screen_texture, SCREEN_UV, 2.0).rgb;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M_mip"]
+shader = SubResource("S_mip")
+
+[node name="Root" type="Node2D"]
+
+[node name="Red" type="Polygon2D" parent="."]
+color = Color(0.8, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 576, 0, 576, 648, 0, 648)
+
+[node name="Blue" type="Polygon2D" parent="."]
+color = Color(0.2, 0.2, 0.8, 1)
+polygon = PackedVector2Array(576, 0, 1152, 0, 1152, 648, 576, 648)
+
+[node name="Full" type="Polygon2D" parent="."]
+material = SubResource("M_mip")
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(0, 0, 1152, 0, 1152, 648, 0, 648)

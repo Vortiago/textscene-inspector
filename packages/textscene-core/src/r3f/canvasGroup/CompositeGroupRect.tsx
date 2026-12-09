@@ -17,6 +17,10 @@ import { useGroupFit } from './useGroupFit';
 import { useCompositeMaterial, useGroupBuffer } from './compositeBuffer';
 import { TemplateGroupRect } from './TemplateGroupRect';
 import { boxInSpaceOf } from './groupRectCommand';
+import { canvasPixelRect } from './canvasPixels';
+import { GroupLevels } from '../canvasBackBuffer/groupLevels';
+import { useDisposeOnRelease } from '../useDisposeOnRelease';
+import type { TargetRect } from '../canvasBackBuffer/copyPlan';
 
 /** A unit square at the origin, which each rect mesh scales to the fitted rect. */
 const UNIT_SQUARE = new THREE.PlaneGeometry(1, 1);
@@ -34,6 +38,8 @@ export interface CompositeGroupRectProps {
   pixelMaterial: CanvasItemPixelMaterial;
   fitMargin: number;
   clearMargin: number;
+  /** `use_mipmaps`: the buffer's levels blur over the rect once the group is drawn. */
+  usesMipmaps: boolean;
 }
 
 /** `rect` is null while the group draws nothing. `isPlain` asks for the rect that reads no buffer. */
@@ -75,27 +81,46 @@ export function CompositeGroupRect(props: CompositeGroupRectProps) {
 
 /** Registers the group with the pass, which fits it each frame through `place`. */
 function useGroupRectEntry(
-  { window, material, fitMargin, clearMargin }: CompositeGroupRectProps,
+  { window, material, fitMargin, clearMargin, usesMipmaps }: CompositeGroupRectProps,
   buffer: THREE.WebGLRenderTarget,
   place: { readonly current: PlaceGroupRect }
 ): void {
   const scene = useThree((state) => state.scene);
   const fitRect = useGroupFit({ fitMargin, clearMargin });
   const readsBuffer = material === null;
+  const levels = useGroupLevels(usesMipmaps);
   useLayoutEffect(() => {
     const fitAndPlace = (drawn: readonly THREE.Box3[], frameClip: CanvasClip | null, isPlain: boolean) => {
       const rects = fitRect(drawn, frameClip);
       place.current(rects && rects.fitted, isPlain);
+      if (levels && rects)
+        levels.place(frameClip ? canvasTargetRect(rects.cleared, frameClip) : WHOLE_TARGET);
       return rects && rects.cleared;
     };
     return registerCanvasGroup(scene, {
       kind: 'composite',
       window,
       buffer: readsBuffer ? buffer : null,
+      ...(levels && { levels }),
       fit: (drawn, frameClip) => fitAndPlace(drawn, frameClip, !readsBuffer),
       fitNested: (drawn, frameClip) => fitAndPlace(drawn, frameClip, true),
     });
-  }, [scene, window, buffer, readsBuffer, fitRect, place]);
+  }, [scene, window, buffer, readsBuffer, levels, fitRect, place]);
+}
+
+const WHOLE_TARGET = { x: 0, y: 0, width: 0, height: 0 } as const;
+
+/** The target pixels `box`, a world box, covers. */
+function canvasTargetRect(box: THREE.Box3, frameClip: CanvasClip): TargetRect {
+  const { x, y, w, h } = canvasPixelRect(box, frameClip);
+  return { x, y, width: w, height: h };
+}
+
+/** The group's blurred levels while it uses mipmaps, null without. */
+function useGroupLevels(usesMipmaps: boolean): GroupLevels | null {
+  const levels = useMemo(() => (usesMipmaps ? new GroupLevels() : null), [usesMipmaps]);
+  useDisposeOnRelease(levels);
+  return levels;
 }
 
 interface ClassicGroupRectProps {

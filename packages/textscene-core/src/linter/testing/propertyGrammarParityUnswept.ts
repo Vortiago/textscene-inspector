@@ -10,7 +10,6 @@
  */
 export const UNSWEPT_SLICES: readonly string[] = [
   '2d/audiolistener2d',
-  '2d/backbuffercopy',
   '2d/navigationagent2d',
   '2d/navigationlink2d',
   '2d/navigationobstacle2d',

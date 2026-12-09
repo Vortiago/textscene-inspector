@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="S_neg"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+COLOR.rgb = vec3(1.0) - textureLod(screen_texture, SCREEN_UV, 0.0).rgb;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M_neg"]
+shader = SubResource("S_neg")
+
+[node name="Root" type="Node2D"]
+
+[node name="Red" type="Polygon2D" parent="."]
+color = Color(0.8, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 576, 0, 576, 648, 0, 648)
+
+[node name="Blue" type="Polygon2D" parent="."]
+color = Color(0.2, 0.2, 0.8, 1)
+polygon = PackedVector2Array(576, 0, 1152, 0, 1152, 648, 576, 648)
+
+[node name="N1" type="Polygon2D" parent="."]
+material = SubResource("M_neg")
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(400, 100, 760, 100, 760, 300, 400, 300)
+
+[node name="Copy" type="BackBufferCopy" parent="."]
+copy_mode = 2
+
+[node name="Green" type="Polygon2D" parent="."]
+color = Color(0, 1, 0, 1)
+polygon = PackedVector2Array(600, 350, 700, 350, 700, 450, 600, 450)
+
+[node name="Copy2" type="BackBufferCopy" parent="."]
+copy_mode = 1
+rect = Rect2(600, 350, 50, 50)
+
+[node name="N2" type="Polygon2D" parent="."]
+material = SubResource("M_neg")
+color = Color(1, 1, 1, 1)
+polygon = PackedVector2Array(500, 200, 900, 200, 900, 400, 500, 400)

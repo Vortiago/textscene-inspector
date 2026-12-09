@@ -603,8 +603,12 @@ The canvas group of a `clip_children` owner. The pass copies the canvas drawn so
 _Avoid_: "clip mask", "stencil".
 
 **Back buffer** (`BackBufferBinding`, `shaders/uniforms/backBuffer.ts`):
-The texture a uniform of `hint_screen_texture`, `hint_depth_texture` or `hint_normal_roughness_texture` reads: Godot's `color_buffer`, `depth_buffer` or `normal_roughness_buffer`. A spatial shader reads the **frame copies**. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer as the screen texture, and a read maps `SCREEN_UV` of Godot's viewport into the target. The read filters and repeats in the viewport's texels as the uniform's hints say, over a buffer stored nearest. Outside a group a canvas draw binds none yet, and the translator refuses the uniform (#1524).
+The texture a uniform of `hint_screen_texture`, `hint_depth_texture` or `hint_normal_roughness_texture` reads: Godot's `color_buffer`, `depth_buffer` or `normal_roughness_buffer`. A spatial shader reads the **frame copies**. A canvas draw reads the **canvas back buffer**, and a draw inside a group reads the canvas as drawn before the group. A CanvasGroup's rect and a **clip group**'s owner bind the group's buffer as the screen texture, and a read maps `SCREEN_UV` of Godot's viewport into the target. The read filters and repeats in the viewport's texels as the uniform's hints say, over a buffer stored nearest.
 _Avoid_: "screen copy", "grab pass".
+
+**Canvas back buffer** (`CanvasBackBuffer`, `r3f/canvasBackBuffer/canvasBackBuffer.ts`):
+The **back buffer** of one 2D canvas: a copy of the canvas target with Godot's blurred levels. The canvas pass copies into it before the first screen reader of each canvas layer and at each BackBufferCopy, as `canvasCopyPlan` plans. It blurs the levels when a reader's filter asks for mipmaps.
+_Avoid_: "screen grab", "backbuffer texture".
 
 **Frame copies** (`createBackBuffers`, `shaders/spatial/backBuffers.ts`):
 The **back buffers** of a spatial render. At the end of three's opaque list, after the sky, the render copies the screen with its mip levels and the depth. Before the list, the **normal-roughness prepass** draws the normal and roughness. Each runs only while a surface the camera sees reads its buffer.

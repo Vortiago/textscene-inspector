@@ -598,6 +598,20 @@ export const CANVAS_2D_SCENES = [
   { name: 'canvas-group-shader-texel-fetch', file: 'unit-canvas-group-shader-texel-fetch.tscn', mode: '2d' },
   // The one variable: a `textureGather` of the screen texture. 0 px over 2/255 from Godot 4.6.3.
   { name: 'canvas-group-shader-gather', file: 'unit-canvas-group-shader-gather.tscn', mode: '2d' },
+  // The one variable: `use_mipmaps`, a group shader that reads LOD 3 of the blurred levels. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-mipmaps', file: 'unit-canvas-group-mipmaps.tscn', mode: '2d' },
+  // The one variable: a screen reader inside a CanvasGroup, which reads the canvas before the group. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'canvas-group-child-reader', file: 'unit-canvas-group-child-reader.tscn', mode: '2d' },
+  // The one variable: a screen reader after a CanvasGroup, which reads the group's buffer. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'screen-texture-after-group', file: 'unit-screen-texture-after-group.tscn', mode: '2d' },
+  // The one variable: a screen reader in a CLIP_AND_DRAW owner, which reads the canvas before the owner. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'clip-children-reader', file: 'unit-clip-children-reader.tscn', mode: '2d' },
+  // The one variable: a reader in a second CanvasLayer, which gets its own copy. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'screen-texture-layers', file: 'unit-screen-texture-layers.tscn', mode: '2d' },
+  // The one variable: a reader of LOD 2, the screen copy's blurred levels. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'screen-texture-mip-blur', file: 'unit-screen-texture-mip-blur.tscn', mode: '2d' },
+  // A viewport BackBufferCopy, then a rect one: each later reader reads the last copy. 0 px over 2/255 from Godot 4.6.3.
+  { name: 'back-buffer-copy-rect', file: 'unit-back-buffer-copy-rect.tscn', mode: '2d' },
   // The variables: textureSize, textureQueryLevels and textureQueryLod. 0 px over 2/255 from Godot 4.6.3.
   { name: 'canvas-group-shader-queries', file: 'unit-canvas-group-shader-queries.tscn', mode: '2d' },
   // A group in a group. Godot 4.6.3 `--mode 2d`: (125,125) rgb(166,102,102), (175,175) rgb(102,102,166),

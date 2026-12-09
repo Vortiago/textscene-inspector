@@ -19,7 +19,7 @@ import {
   type ShaderOptions,
 } from '../language/parseShader.js';
 import type { BackBufferHint, ShaderNode } from '../language/shaderTree.js';
-import { builtInsNamed } from '../language/treeWalk.js';
+import { builtInsNamed, variablesRead } from '../language/treeWalk.js';
 import { CANVAS_CUSTOM_ARRAYS } from '../../godot/rendering/meshArrayFormat.js';
 import { INSTANCE_ID_ATTRIBUTE, VERTEX_ID_ATTRIBUTE } from '../template/surfaceAttributes.js';
 import { devicePoints, sizesPoints, type DevicePoints } from '../template/devicePoints.js';
@@ -115,10 +115,17 @@ export interface TranspiledCanvasItem {
   readonly parameters: ReadonlyMap<string, TranspiledUniform>;
   /** Binds the texture every `hint_screen_texture` uniform reads, or Godot's white default for null. */
   bindScreenTexture(texture: THREE.Texture | null): void;
+  /** Godot's `uses_screen_texture` and `uses_screen_texture_mipmaps`, or null for a shader that reads no screen. */
+  readonly screenRead: ScreenRead | null;
   /** The material of `variant`, built on the first ask and the same one after. */
   draw(variant: CanvasVariant): CanvasDraw;
   /** A second material of `variant`, for the commands that bind Godot's white texture beside the item's. */
   untexturedDraw(variant: CanvasVariant): CanvasDraw;
+}
+
+/** How a shader reads the screen texture: whether its read asks the copy for blurred levels. */
+export interface ScreenRead {
+  readonly asksLevels: boolean;
 }
 
 export interface CanvasItemOptions extends ShaderOptions {
@@ -128,8 +135,6 @@ export interface CanvasItemOptions extends ShaderOptions {
   readonly usesLinearColors?: boolean;
   /** How the target holds Godot's rows: `flipped`, three's drawing buffer, when left out. */
   readonly rows?: TargetRows;
-  /** Whether the draw binds a screen texture, as a canvas group binds its buffer. */
-  readonly bindsScreenTexture?: boolean;
   /** The lights `light_array` holds, as the context's uniform blocks allow: see `canvasLightsPerRender`. */
   readonly canvasLights?: number;
   /** The global parameters a `global uniform` reads, the default buffer's when left out. */
@@ -147,7 +152,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
     sampling: options.sampling,
     usesLinearColors: options.usesLinearColors ?? false,
     globals: options.globals,
-    ...(options.bindsScreenTexture && { boundBuffers: SCREEN_TEXTURE_BOUND }),
+    boundBuffers: SCREEN_TEXTURE_BOUND,
   });
   const item: ItemProgram = {
     program,
@@ -174,6 +179,7 @@ export function transpileCanvasItem(source: string, options: CanvasItemOptions =
   return {
     parameters: program.parameters,
     bindScreenTexture: (texture) => screenTextures.forEach((binding) => binding.bindTexture(texture)),
+    screenRead: screenReadOf(parsed.tree),
     draw: (variant) => drawIn(draws, variant),
     untexturedDraw: (variant) => drawIn(untexturedDraws, variant),
   };
@@ -221,6 +227,18 @@ function builtInUses(shader: ShaderNode): Pick<ItemProgram, 'usesPointSize' | 'c
     // The template declares only the custom arrays whose built-in the shader names (`canvas.glsl:12-18`).
     customsRead: CANVAS_CUSTOM_ARRAYS.filter((custom) => names.has(`CUSTOM${custom}`)),
   };
+}
+
+/** A filter at or past `filter_nearest_mipmap`, the default included (`shader_compiler.cpp:929`, `shader_language.h:331`). */
+const asksLevels = (filter: string | undefined) => filter === undefined || filter.includes('mipmap');
+
+function screenReadOf(shader: ShaderNode): ScreenRead | null {
+  const read = variablesRead(shader, (variable) => variable.isUniform === true);
+  const screens = shader.uniforms.filter(
+    (uniform) => uniform.hint === 'hint_screen_texture' && read.has(uniform.name)
+  );
+  if (screens.length === 0) return null;
+  return { asksLevels: screens.some((uniform) => asksLevels(uniform.filter)) };
 }
 
 /** The variant a draw links, the rows of the target it draws to, and the lights one render holds. */

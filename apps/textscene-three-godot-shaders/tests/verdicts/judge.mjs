@@ -1,6 +1,7 @@
 import { ShadingLanguageError } from '../../../../packages/textscene-core/src/shaders/language/shadingLanguageError.ts';
 import { parsedShader } from '../../../../packages/textscene-core/src/shaders/language/parseShader.ts';
 import { transpileParsedShader } from '../../../../packages/textscene-core/src/shaders/language/transpile.ts';
+import { isBackBufferHint } from '../../../../packages/textscene-core/src/shaders/language/shaderTree.ts';
 import { transpileParsedSky } from '../../../../packages/textscene-core/src/shaders/sky/transpileSky.ts';
 import { transpileParsedParticles } from '../../../../packages/textscene-core/src/shaders/particles/transpileParticles.ts';
 import { transpileSpatial } from '../../../../packages/textscene-core/src/shaders/spatial/transpileSpatial.ts';
@@ -12,15 +13,20 @@ const TEMPLATE_ENTRIES = {
   particles: (parsed) => transpileParsedParticles(parsed, ''),
 };
 
-/** The entry of a shader with an `instance` or `global` uniform: only a template's draw binds its slots. */
-const BUFFER_UNIFORM_ENTRIES = {
+/**
+ * The entry of a shader with an `instance` or `global` uniform, or a read of a frame's buffer: only a
+ * template's draw binds those.
+ */
+const TEMPLATE_DRAW_ENTRIES = {
   spatial: (_parsed, text) => transpileSpatial(text),
   canvas_item: (_parsed, text) => transpileCanvasItem(text),
 };
 
 function entryOf({ tree }) {
-  const readsBufferUniforms = tree.uniforms.some(({ scope }) => scope === 'instance' || scope === 'global');
-  const templateEntry = readsBufferUniforms ? BUFFER_UNIFORM_ENTRIES[tree.shaderType] : undefined;
+  const needsTemplateDraw = tree.uniforms.some(
+    ({ scope, hint }) => scope === 'instance' || scope === 'global' || isBackBufferHint(hint)
+  );
+  const templateEntry = needsTemplateDraw ? TEMPLATE_DRAW_ENTRIES[tree.shaderType] : undefined;
   return TEMPLATE_ENTRIES[tree.shaderType] ?? templateEntry ?? transpileParsedShader;
 }
 

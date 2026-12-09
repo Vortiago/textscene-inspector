@@ -15,3 +15,11 @@ export const TEXTURE_STORAGE_DEFAULT_TEXELS = {
 
 /** The default canvas texture has no diffuse map, so its size is 1 by 1 (`texture_storage.cpp:751-752`). */
 export const TEXTURE_STORAGE_DEFAULT_CANVAS_TEXTURE_SIZE = { width: 1, height: 1 } as const;
+
+/**
+ * The levels of a back buffer: Godot's halvings down to 1 by 1, not the levels with the base
+ * (`texture_storage.cpp:3669`, `image.cpp:2863`).
+ * @perFrame
+ */
+export const backBufferLevelCount = (width: number, height: number) =>
+  Math.max(Math.floor(Math.log2(Math.max(width, height))), 1);

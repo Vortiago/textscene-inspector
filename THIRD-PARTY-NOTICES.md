@@ -44,7 +44,9 @@ Godot Engine source, used under the MIT licence. Each carries the same notice in
 | `packages/textscene-core/src/shaders/effects/toneMapParams.ts` | `servers/rendering/renderer_rd/effects/tone_mapper.cpp` (the push constant `tonemapper` fills) and `tone_mapper.h` (`TonemapSettings`) |
 | `packages/textscene-core/src/shaders/effects/bokehDof.ts` | `servers/rendering/renderer_rd/effects/bokeh_dof.cpp` (`bokeh_dof_compute`: the passes per shape and quality, and their sizes) |
 | `packages/textscene-core/src/shaders/effects/luminance.ts` | `servers/rendering/renderer_rd/effects/luminance.cpp` (`luminance_reduction`: the reduce levels and the adaption) |
+| `packages/textscene-core/src/shaders/effects/gaussianBlur.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`gaussian_blur`) and `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (the gaussian blur) |
 | `packages/textscene-core/src/shaders/effects/gaussianGlow.ts` | `servers/rendering/renderer_rd/effects/copy_effects.cpp` (`gaussian_glow`: the first pass and the level passes) |
+| `packages/textscene-core/src/shaders/effects/gaussianTaps.ts` | `servers/rendering/renderer_rd/shaders/effects/copy.glsl` (the cache pairs and the kernel sums) |
 | `packages/textscene-core/src/shaders/effects/postProcess.ts` | `servers/rendering/renderer_rd/renderer_scene_render_rd.cpp` (`_render_buffers_post_process`: the order of depth of field, auto exposure, glow and the tone map) |
 | `packages/textscene-core/src/godot/rendering/environment/depthOfField.ts` | `scene/resources/camera_attributes.cpp` (`CameraAttributesPhysical::_update_frustum`, the practical blur defaults) and `servers/rendering/storage/camera_attributes_storage.h` (when a frame draws a depth of field) |
 | `packages/textscene-core/src/utils/colorSpace.ts` | `core/math/color.h` (`Color::srgb_to_linear`, `Color::linear_to_srgb`) |

@@ -86,9 +86,16 @@ y-sorted parent composites as usual.
 Control children draw into the group's buffer as Node2D children do, and composite with the group's
 `self_modulate`.
 
-## Known limitations
+## Mipmaps
 
-- **Mipmaps missing** With `use_mipmaps`, a group shader reads level 0 at every LOD: the buffer has
-  no blurred levels (#1530).
-- **Screen read inside a group** A child whose shader reads `hint_screen_texture` draws without
-  its shader, where Godot binds it the canvas as drawn before the group (#1534).
+<!-- compare: image=unit-canvas-group-mipmaps status=done fixture=unit-canvas-group-mipmaps.tscn -->
+
+With `use_mipmaps`, Godot blurs the levels of the group buffer over the group rect, the fitted rect
+grown by `clear_margin`, once the children are drawn. A group shader that reads a level sees that blur.
+
+## Screen read inside a group
+
+<!-- compare: image=unit-canvas-group-child-reader status=done fixture=unit-canvas-group-child-reader.tscn -->
+
+A child whose shader reads `hint_screen_texture` reads the canvas as drawn before the group. A
+reader after the group reads the group buffer, which is Godot's back buffer.

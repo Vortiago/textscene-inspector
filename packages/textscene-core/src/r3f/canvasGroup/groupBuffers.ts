@@ -78,9 +78,10 @@ export class GroupBuffers {
    * It clears the buffer itself: a frame drawn over a kept target turns the render's colour clear off.
    * @perFrame
    */
-  fillBuffer({ window, buffer }: CompositeEntry): void {
+  fillBuffer({ window, buffer, levels }: CompositeEntry): void {
     if (!buffer) return;
-    sizeLike(buffer, this.frame);
+    if (levels) levels.fit(buffer, this.frame.width, this.frame.height);
+    else sizeLike(buffer, this.frame);
     this.window = window;
     renderToOffscreenTarget(this.gl, {
       target: buffer,
@@ -88,6 +89,7 @@ export class GroupBuffers {
       transparentBg: true,
       draw: this.drawBuffer,
     });
+    levels?.build(this.gl, buffer);
   }
 
   /**

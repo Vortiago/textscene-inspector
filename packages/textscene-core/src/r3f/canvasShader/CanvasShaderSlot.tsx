@@ -22,6 +22,7 @@ import type { CanvasShaderDraw } from './canvasShaderDraw';
 import { topDownTexture } from '../../resources/textures/topDownTexture';
 import { useCanvasShaderMaps } from './useCanvasShaderMaps';
 import type { CanvasItemTexture } from '../canvasItemTexture';
+import { ScreenReader, useCanvasScreen, useScreenReader } from '../canvasBackBuffer/canvasScreen';
 
 /** Imported by the first canvas_item shader only: it holds the shader parser and three's TSL. */
 const loadCanvasShaderDraw = memoisedImport(() => import('./canvasShaderDraw'));
@@ -46,7 +47,7 @@ interface CanvasShaderSlotProps extends CanvasItemCommands {
   finalModulate: Rgba;
   /** The `renderOrder` of the first batch, which orders it inside the canvas item's group. */
   firstOrder: number;
-  /** The texture a `hint_screen_texture` uniform reads, as a canvas group binds its buffer. */
+  /** The buffer a group's rect or a clip mask reads as its screen texture, in place of the canvas's. */
   screenTexture?: THREE.Texture;
   /** Receives the draw, for a caller that sets its commands each frame. */
   drawRef?: { current: CanvasShaderDraw | null };
@@ -73,7 +74,7 @@ export function CanvasShaderSlot({
   const module = translator?.module ?? null;
   const sampling = translator?.sampling;
   const usesLinearColors = useCanvasColorSpace().isLinear;
-  const bindsScreenTexture = screenTexture !== undefined;
+  const canvasScreen = useCanvasScreen().backBuffer.target.texture;
   const compiled = useMemo(
     () =>
       translator &&
@@ -81,10 +82,9 @@ export function CanvasShaderSlot({
         ...translator.options,
         sampling: translator.sampling,
         usesLinearColors,
-        bindsScreenTexture,
         globals: translator.globals,
       }),
-    [translator, shader, usesLinearColors, bindsScreenTexture]
+    [translator, shader, usesLinearColors]
   );
   const shaded = compiled && 'item' in compiled ? compiled : null;
   const item = shaded?.item ?? null;
@@ -94,10 +94,18 @@ export function CanvasShaderSlot({
     return () => module!.disposeCanvasShader(item);
   }, [module, shader, item]);
   useShaderRefusalWarning(shader, compiled && 'refusal' in compiled ? compiled.refusal : null);
+  // A buffer the caller binds is no copy of the canvas, so its draw plans none.
+  const reader = useMemo(
+    () =>
+      item?.screenRead && !screenTexture
+        ? new ScreenReader(item.screenRead.asksLevels, item.bindScreenTexture, canvasScreen)
+        : null,
+    [item, screenTexture, canvasScreen]
+  );
   useLayoutEffect(() => {
-    item?.bindScreenTexture(screenTexture ?? null);
+    if (!reader) item?.bindScreenTexture(screenTexture ?? canvasScreen);
     invalidate();
-  }, [item, screenTexture, invalidate]);
+  }, [item, reader, screenTexture, canvasScreen, invalidate]);
 
   const canvasModulate = useCanvasModulate();
   const textureState = useMemo(
@@ -160,6 +168,7 @@ export function CanvasShaderSlot({
     invalidate();
   }, [draw, instanceValues, invalidate]);
   useRecordWriter(draw?.writeRecords ?? null);
+  useScreenReader(draw?.object ?? null, reader);
 
   const samplers = shaded?.samplers ?? null;
   const [textures, textureSlots] = useShaderTextures(

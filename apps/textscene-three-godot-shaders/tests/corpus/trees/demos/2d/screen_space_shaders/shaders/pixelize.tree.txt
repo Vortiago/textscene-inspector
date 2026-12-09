@@ -1,0 +1,13 @@
+shader_type canvas_item;
+
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap;
+
+uniform float size_x = 8.00000037997961e-3;
+
+uniform float size_y = 8.00000037997961e-3;
+
+void fragment() {
+	vec2 uv = SCREEN_UV;
+	(uv -= mod(uv, vec2(size_x, size_y)));
+	(COLOR.rgb = textureLod(screen_texture, uv, 0.0).rgb);
+}
