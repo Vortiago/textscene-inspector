@@ -9,6 +9,7 @@ function rendererDrawingInto(target: THREE.WebGLRenderTarget | null, antialias =
   const framebuffers = { __webglFramebuffer: single, __webglMultisampledFramebuffer: sampled };
   return {
     getRenderTarget: () => target,
+    getActiveMipmapLevel: () => 0,
     getContext: () => ({ getContextAttributes: () => ({ antialias }) }),
     properties: { get: () => (target?.samples ? framebuffers : { __webglFramebuffer: single }) },
   } as unknown as THREE.WebGLRenderer;
@@ -30,5 +31,15 @@ describe('the frame source', () => {
       framebuffer: null,
       isMultisampled: true,
     });
+  });
+
+  it('reads the drawn level of a target three gives a framebuffer per mip level (edge case)', () => {
+    const levelOne = {} as WebGLFramebuffer;
+    const renderer = {
+      getRenderTarget: () => new THREE.WebGLRenderTarget(1, 1),
+      getActiveMipmapLevel: () => 1,
+      properties: { get: () => ({ __webglFramebuffer: [single, levelOne] }) },
+    } as unknown as THREE.WebGLRenderer;
+    expect(frameSourceOf(renderer).framebuffer).toBe(levelOne);
   });
 });

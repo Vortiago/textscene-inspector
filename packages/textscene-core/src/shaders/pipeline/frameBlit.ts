@@ -7,9 +7,9 @@ export interface FrameSource {
   readonly isMultisampled: boolean;
 }
 
-/** three's framebuffers of a target (`WebGLTextures.js` `setupRenderTarget`). */
+/** three's framebuffers of a target: one per mip level when mipmapped (`WebGLTextures.js`). */
 interface TargetFramebuffers {
-  readonly __webglFramebuffer?: WebGLFramebuffer;
+  readonly __webglFramebuffer: WebGLFramebuffer | readonly WebGLFramebuffer[];
   readonly __webglMultisampledFramebuffer?: WebGLFramebuffer;
 }
 
@@ -42,12 +42,14 @@ export function frameSourceOf(renderer: THREE.WebGLRenderer): FrameSource {
 }
 
 /**
- * The framebuffer three draws `target` through: its sampled one where it has samples.
+ * The framebuffer three draws `target` through, as `WebGLRenderer.setRenderTarget` picks it.
  * @perFrame
  */
 function framebufferOf(renderer: THREE.WebGLRenderer, target: THREE.WebGLRenderTarget): WebGLFramebuffer {
   const framebuffers = renderer.properties.get(target) as TargetFramebuffers;
-  return (framebuffers.__webglMultisampledFramebuffer ?? framebuffers.__webglFramebuffer)!;
+  if (framebuffers.__webglMultisampledFramebuffer) return framebuffers.__webglMultisampledFramebuffer;
+  const drawn = framebuffers.__webglFramebuffer;
+  return Array.isArray(drawn) ? drawn[renderer.getActiveMipmapLevel()]! : (drawn as WebGLFramebuffer);
 }
 
 /** Copies `mask` of `source` into `target`, resolving its samples. Returns `target`'s framebuffer. */
