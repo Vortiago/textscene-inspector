@@ -15,7 +15,10 @@ const droppedScale = new THREE.Vector3();
 const scratchPosition = new THREE.Vector3();
 const scratchRotation = new THREE.Quaternion();
 
-/** Writes the light's world position into `position` and its world rotation into `rotation`. */
+/**
+ * Writes the light's world position into `position` and its world rotation into `rotation`.
+ * @perFrame
+ */
 export function readLightPose(
   light: THREE.Object3D,
   position: THREE.Vector3,
