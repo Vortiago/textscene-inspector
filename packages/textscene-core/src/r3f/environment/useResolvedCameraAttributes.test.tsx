@@ -48,17 +48,20 @@ async function resolution(
 
 describe('useResolvedCameraAttributes', () => {
   const physicalFrustum = { fov: expect.closeTo(37.849, 2), near: 0.05, far: 4000 };
+  const noDofBlur = expect.objectContaining({ nearEnabled: false, farEnabled: false });
+  // A physical camera's blur follows its lens (camera_attributes.cpp:400-401): depthOfField.test covers it.
+  const physicalDofBlur = expect.objectContaining({ nearTransition: -1, farTransition: -1 });
   it('reads a CameraAttributesPractical sub-resource', async () => {
     const seen = await resolution('SubResource("Cam")', [
       subResource('CameraAttributesPractical', 'Cam', { exposure_multiplier: '2' }),
     ]);
     expect(seen).toEqual({
       status: 'resolved',
-      attributes: { exposureMultiplier: 2, autoExposure: null, frustum: null },
+      attributes: { exposureMultiplier: 2, autoExposure: null, frustum: null, dofBlur: noDofBlur },
     });
   });
 
-  it('reads a CameraAttributesPhysical sub-resource, whose aperture and shutter speed change nothing', async () => {
+  it('reads a CameraAttributesPhysical sub-resource, whose aperture and shutter speed change no exposure', async () => {
     const seen = await resolution('SubResource("Cam")', [
       subResource('CameraAttributesPhysical', 'Cam', {
         exposure_aperture: '4',
@@ -67,7 +70,12 @@ describe('useResolvedCameraAttributes', () => {
     ]);
     expect(seen).toEqual({
       status: 'resolved',
-      attributes: { exposureMultiplier: 1, autoExposure: null, frustum: physicalFrustum },
+      attributes: {
+        exposureMultiplier: 1,
+        autoExposure: null,
+        frustum: physicalFrustum,
+        dofBlur: physicalDofBlur,
+      },
     });
   });
 
@@ -77,7 +85,12 @@ describe('useResolvedCameraAttributes', () => {
     ]);
     expect(seen).toEqual({
       status: 'resolved',
-      attributes: { exposureMultiplier: 2, autoExposure: null, frustum: physicalFrustum },
+      attributes: {
+        exposureMultiplier: 2,
+        autoExposure: null,
+        frustum: physicalFrustum,
+        dofBlur: physicalDofBlur,
+      },
     });
   });
 
@@ -90,7 +103,7 @@ describe('useResolvedCameraAttributes', () => {
     );
     expect(seen).toEqual({
       status: 'resolved',
-      attributes: { exposureMultiplier: 3, autoExposure: null, frustum: null },
+      attributes: { exposureMultiplier: 3, autoExposure: null, frustum: null, dofBlur: noDofBlur },
     });
   });
 

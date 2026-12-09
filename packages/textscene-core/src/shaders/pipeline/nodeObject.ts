@@ -14,6 +14,12 @@ export function registerNodesHandler(renderer: THREE.WebGLRenderer, handler: Obj
 }
 
 /**
+ * The nodes handler of `renderer`, for a draw that runs the handler's steps itself.
+ * @perFrame
+ */
+export const nodesHandlerOf = (renderer: THREE.WebGLRenderer): unknown => handlers.get(renderer);
+
+/**
  * Whether `renderer` holds a nodes handler.
  * @perFrame
  */

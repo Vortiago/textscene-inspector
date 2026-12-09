@@ -196,6 +196,8 @@ export function materialConstructorLines(source: string): number[] {
  * absent because its `new THREE.ShaderMaterial({…})` is inside a doc comment.
  */
 const IMPERATIVE_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
+    'the tone map pass material of one variant, built once from the template and drawn offscreen, never added to a scene',
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
     'the height pass material, built once with its shaders fixed and drawn only as the override of an offscreen height render',
   'packages/textscene-core/src/shaders/canvas/canvasOcclusion.ts':
@@ -285,6 +287,8 @@ export function meshArgumentMounts(source: string): MeshArgumentMount[] {
  * to mount one.
  */
 const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/pipeline/passReplay.ts':
+    'names the material it redraws to the node frame for one replay, as three does in its own render, so no mesh slot ever changes',
   'packages/textscene-core/src/nodes/3d/particles/volume/useHeightFieldTexture.ts':
     'lends the scene the height pass material as its override for one offscreen draw, since three has no per-render object filter, and gives the old override back after it, so no mount ever sees the swap',
   'packages/textscene-core/src/shaders/canvas/canvasShadowAtlas.ts':
@@ -310,6 +314,8 @@ const ASSIGNED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
  * and separate from both lists above for the same reason.
  */
 const CONSTRUCTED_MOUNT_EXEMPTIONS: Readonly<Record<string, string>> = {
+  'packages/textscene-core/src/shaders/effects/toneMapDraw.ts':
+    'the triangle of the tone map pass, drawn offscreen by the post-process chain and never added to a scene, so the material never passes through React',
   'packages/textscene-core/src/r3f/canvasShader/canvasShaderDraw.ts':
     "the rect of a user's canvas_item shader: built once per material and texture, mounted as a primitive, and disposed on replacement",
   'packages/textscene-core/src/r3f/directionalShadow/twoByteFilterProbe.ts':

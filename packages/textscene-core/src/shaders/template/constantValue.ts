@@ -38,5 +38,6 @@ function operatorValue(
   if (op === 'OP_CONSTRUCT' && values.length === 1)
     return convertedLane(a!, from as ScalarKind, type as ScalarKind);
   if (values.length === 1) return unaryLane(op, type as ScalarKind, a!);
+  if (op === 'OP_EQUAL' || op === 'OP_NOT_EQUAL') return (a === b) === (op === 'OP_EQUAL');
   return binaryLane(op, from as ScalarKind)?.(a!, b!);
 }

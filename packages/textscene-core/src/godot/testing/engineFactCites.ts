@@ -81,14 +81,8 @@ export const NOT_ENGINE_VALUES: Readonly<Record<string, string>> = {
   'r3f/surfaceBillboard.ts:KEPT_SCALE': 'shader code the renderer runs, not a value',
   'r3f/surfaceLight/surfaceLight.ts:FADES_NOTHING': 'a previewer ceiling that cites Godot only for contrast',
   'r3f/webglLimits.ts:MAX_TEXTURE_EXTENT': 'a previewer WebGL limit; Godot asks the device',
-  'resources/environment/godotCompositor.ts:DITHER_GLSL': 'shader code the renderer runs, not a value',
-  'resources/environment/godotCompositor.ts:FRAME_EXPOSURE':
-    'a name the previewer chose, not one Godot spells',
-  'resources/environment/godotGlowPyramid.ts:GLOW_TEXTURE_SIZE_UNIFORM':
-    'a name the previewer chose, not one Godot spells',
-  'resources/environment/godotLuminance.ts:LUMINANCE_MIN_UNIFORM':
-    'a name the previewer chose, not one Godot spells',
-  'resources/environment/godotToneMapping.ts:NON_NEGATIVE_GLSL': 'shader code the renderer runs, not a value',
+  'shaders/effects/bokehDof.ts:MODES': 'the defines of each shader variant, not an engine value',
+  'shaders/effects/luminance.ts:REDUCE_DEFINES': 'the defines of each shader variant, not an engine value',
   'resources/sky/cubemapFilterShader.ts:FRAGMENT_SHADER': 'shader code the renderer runs, not a value',
   'resources/sky/cubemapFilterShader.ts:VERTEX_SHADER': 'shader code the renderer runs, not a value',
   'resources/sky/skyLayerShaders.ts:OCTMAP_GLSL': 'shader code the renderer runs, not a value',

@@ -3,7 +3,7 @@
  * the world's own (`renderer_scene_cull.cpp:3594-3597`). Two viewports of one World3D so draw one
  * frame with two backgrounds, two ambients and two tonemaps.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
 import { waitFor } from '@testing-library/react';
@@ -18,6 +18,7 @@ import { textureTexel } from '../../../r3f/testing/backgroundTexel';
 import { createFakeResourceLoader } from '../../../resources/testing/createFakeResourceLoader';
 import { ViewportPassStack } from './viewportPasses.testkit';
 import { fireSceneRender, fireSceneRenderEnd } from '../../../r3f/testing/fireSceneRender';
+import { PostProcess } from '../../../shaders/effects/postProcess';
 
 import '../../../r3f/nodes/index';
 
@@ -157,18 +158,6 @@ function drawnEnvironmentOf(scene: THREE.Scene): DrawnEnvironment {
   };
 }
 
-/** The tonemap exposure the full-screen tonemap draw of a pass reads. */
-function toneMapExposureOf(scene: THREE.Object3D): number {
-  let exposure: number | null = null;
-  scene.traverse((object) => {
-    const material = (object as THREE.Mesh).material as THREE.ShaderMaterial | undefined;
-    const uniform = material?.uniforms?.godotExposure;
-    if (uniform) exposure = uniform.value as number;
-  });
-  if (exposure === null) throw new Error(`expected a tonemap draw in ${scene.name}, found none`);
-  return exposure;
-}
-
 async function drawFrame(source: string, workspace: '2d' | '3d'): Promise<Frame> {
   const parsed = new TscnParser().parse(source);
   const captured: { current: THREE.WebGLRenderer | null } = { current: null };
@@ -189,6 +178,7 @@ async function drawFrame(source: string, workspace: '2d' | '3d'): Promise<Frame>
   );
   const worlds = new Map<string, DrawnEnvironment>();
   const toneMaps = new Map<string, number>();
+  const postProcess = vi.spyOn(PostProcess.prototype, 'render');
   let passScene: THREE.Scene | null = null;
   await waitFor(async () => {
     await withStubbedGl(
@@ -202,15 +192,18 @@ async function drawFrame(source: string, workspace: '2d' | '3d'): Promise<Frame>
             fireSceneRender(scene, camera);
             worlds.set(name.replace('::world', ''), drawnEnvironmentOf(passScene));
             fireSceneRenderEnd(scene, camera);
-          } else if (name?.endsWith('::target')) {
-            toneMaps.set(name.replace('::target', ''), toneMapExposureOf(scene));
           }
         },
       },
       () => renderer.advanceFrames(1, 16)
     );
+    for (const [, , target, settings] of postProcess.mock.calls) {
+      const name = target?.texture.name;
+      if (name?.endsWith('::target')) toneMaps.set(name.replace('::target', ''), settings.exposure);
+    }
     expect(toneMaps.size).toBeGreaterThan(1);
   });
+  postProcess.mockRestore();
   const passes = new Map(
     [...worlds].map(([name, drawn]) => [name, { ...drawn, toneMapExposure: toneMaps.get(name)! }])
   );

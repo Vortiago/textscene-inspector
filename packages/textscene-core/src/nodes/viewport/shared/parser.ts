@@ -8,6 +8,7 @@ import { parseAnisotropicFilteringLevel } from '../../../parser/projectSettingsP
 import { boolOr, enumOr, parseOptionalFloat, parseOptionalInt } from '../../../parser/valueParsers';
 import { parseNode } from '../../node/parser';
 import { MSAA_DISABLED, MSAA_MODES } from '../../../godot/rendering/msaa';
+import { SCREEN_SPACE_AA_MODES, ScreenSpaceAA } from '../../../godot/scene/viewport';
 import {
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_FILTER,
   VIEWPORT_DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT,
@@ -39,6 +40,12 @@ export function parseViewport(
     handle_input_locally: boolOr(properties.handle_input_locally, true, context),
     msaa_2d: enumOr(properties.msaa_2d, MSAA_DISABLED, MSAA_MODES, context),
     msaa_3d: enumOr(properties.msaa_3d, MSAA_DISABLED, MSAA_MODES, context),
+    screen_space_aa: enumOr(
+      properties.screen_space_aa,
+      ScreenSpaceAA.DISABLED,
+      SCREEN_SPACE_AA_MODES,
+      context
+    ),
     use_hdr_2d: boolOr(properties.use_hdr_2d, false, context),
     use_debanding: boolOr(properties.use_debanding, false, context),
     snap_2d_transforms_to_pixel: boolOr(properties.snap_2d_transforms_to_pixel, false, context),

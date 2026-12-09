@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import type { BackBufferHint } from '../language/shaderTree.js';
+import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import { drawCompute } from '../template/compute/drawCompute.js';
 import type { ComputeDraw } from '../template/compute/emitComputePass.js';
 import { onlyPassFor } from '../template/compute/onlyPassFor.js';
-import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../template/compute/scatterPasses.js';
 import type { BackBufferTextures } from './spatialBindings.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { withMipLevels } from '../pipeline/mipLevels.js';
@@ -326,7 +326,7 @@ function drawDepthCopy(
   dispatchCopy(renderer, depthCopyPassOf(renderer), depth, target);
 }
 
-const wholeGroups = (size: number) => Math.ceil(size / COPY_EFFECTS_GROUP_SIZE) * COPY_EFFECTS_GROUP_SIZE;
+const groupsOver = (size: number) => Math.ceil(size / COPY_EFFECTS_GROUP_SIZE);
 
 /** Draws the level after `source` into `target` (`copy_effects.cpp:950-982`). */
 function drawMipmap(
@@ -337,12 +337,13 @@ function drawMipmap(
   dispatchCopy(renderer, mipmapPassOf(renderer), source, target);
 }
 
-/** Scratch for one copy's size and section, overwritten by the next. */
+/** Scratch for one copy's size, section and groups, overwritten by the next. */
 const copySize = new THREE.Vector2();
 const copySection = new THREE.Vector4();
+const copyGroups = new THREE.Vector3();
 const COPY_ORIGIN = new THREE.Vector2(0, 0);
 
-/** Runs `draw` over the whole of `target`, reading `source`. */
+/** Runs `draw` over the whole of `target`, reading `source`: a fragment per texel, or a point. */
 function dispatchCopy(
   renderer: THREE.WebGLRenderer,
   draw: ComputeDraw,
@@ -351,15 +352,16 @@ function dispatchCopy(
 ): void {
   copySize.set(target.width, target.height);
   copySection.set(0, 0, target.width, target.height);
-  const values = {
-    source_color: source,
-    'params.section': copySection,
+  copyGroups.set(groupsOver(target.width), groupsOver(target.height), 1);
+  const values = { source_color: source, 'params.section': copySection };
+  if (!draw.dispatch) return drawCompute(renderer, draw, { ...values, gl_NumWorkGroups: copyGroups }, target);
+  draw.dispatch([copyGroups.x * COPY_EFFECTS_GROUP_SIZE, copyGroups.y * COPY_EFFECTS_GROUP_SIZE, 1]);
+  const atlas = {
     [computeOriginName(0)]: COPY_ORIGIN,
     [computeSizeName(0)]: copySize,
     [COMPUTE_ATLAS_SIZE]: copySize,
   };
-  draw.dispatch!([wholeGroups(target.width), wholeGroups(target.height), 1]);
-  drawCompute(renderer, draw, values, target);
+  drawCompute(renderer, draw, { ...values, ...atlas }, target);
 }
 
 /** What one set of back buffers keeps between its two sentinels, and the pass in progress. */

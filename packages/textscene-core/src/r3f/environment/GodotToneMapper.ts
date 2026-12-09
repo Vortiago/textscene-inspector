@@ -1,96 +1,160 @@
 import * as THREE from 'three';
-import { glowLevelCap, glowLevelSize, type GlowParams } from '../../resources/environment/godotGlow';
-import {
-  autoExposedFirstLevelBlurGlsl,
-  BLUR_BLURRED_UNIFORM,
-  BLUR_SOURCE_UNIFORM,
-  firstLevelBlurGlsl,
-  GLOW_TEXTURE_SIZE_UNIFORM,
-  glowLevelUniform,
-  laterLevelBlurGlsl,
-  type LevelBlurGlsl,
-} from '../../resources/environment/godotGlowPyramid';
-import {
-  compositeProgram,
-  FRAME_UNIFORM,
-  GLOW_MAP_UNIFORM,
-  RESOLUTION_UNIFORM,
-  type CompositeOptions,
-} from '../../resources/environment/godotCompositor';
-import { LUMINANCE_UNIFORM } from '../../resources/environment/godotLuminance';
+import type { GlowParams } from '../../resources/environment/godotGlow';
+import type { AutoExposure } from '../../resources/cameraattributes/types';
+import type { EnvironmentAdjustments, EnvironmentSettings } from '../../resources/environment/types';
 import type { ViewSampler } from '../../resources/textures/textureView';
-import { defaultWhiteTexture } from '../materials/defaultWhiteTexture';
-import { drawFullScreen, drawFullScreenTriangle, fullScreenPass } from '../fullScreenPass';
-import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen';
-import { createPassTarget } from './passTarget';
-import { LuminanceReduction } from './LuminanceReduction';
+import {
+  resolvedWhite,
+  TONEMAP_AGX_CONTRAST_DEFAULT,
+  toneMapperParams,
+} from '../../godot/rendering/environment/toneMapping.js';
+import type { ColorCorrection, PostProcess, PostProcessSettings } from '../../shaders/effects/postProcess.js';
+import type { DofView } from '../../shaders/effects/bokehDof.js';
+import type { DofBlur, DofBokeh } from '../../godot/rendering/environment/depthOfField.js';
+import type { ViewWork } from '../../resources/viewWork.js';
+import { isViewWorking } from '../sceneWork.js';
 
+export type ToneMapperToneMapping = Pick<EnvironmentSettings['toneMapping'], 'mode' | 'white'> &
+  Partial<Pick<EnvironmentSettings['toneMapping'], 'agxContrast'>>;
+
+/** What a viewport's post process reads: one field per `tonemap.glsl` flag group, null clearing it. */
+export interface ToneMapperOptions {
+  /** Null when the environment has no glow: `FLAG_USE_GLOW` clear. */
+  glow: GlowParams | null;
+  toneMapping: ToneMapperToneMapping;
+  /** Null when `adjustment_enabled` is false: `FLAG_USE_BCS` clear. */
+  adjustments: EnvironmentAdjustments | null;
+  /** Null for none and while it loads: `FLAG_USE_COLOR_CORRECTION` clear. */
+  colorCorrection: ColorCorrection | null;
+  /** `rendering/viewport/transparent_background`: the pass writes the frame's alpha through. */
+  transparentBackground: boolean;
+  /** `rendering/environment/glow/upscale_mode` above Linear (`renderer_scene_render_rd.cpp:1717`). */
+  usesBicubicGlowUpscale: boolean;
+  /** Null when the camera attributes hold no auto exposure: `FLAG_USE_AUTO_EXPOSURE` clear. */
+  autoExposure: AutoExposure | null;
+  /** Godot `tonemap_exposure`. */
+  exposure: number;
+  /** Null when nothing blurs or the background is transparent (`renderer_scene_render_rd.cpp:493`). */
+  dof: { blur: DofBlur; bokeh: DofBokeh } | null;
+  /** `use_debanding`: every target here stores 8-bit values (`renderer_scene_render_rd.cpp:784-797`). */
+  usesDebanding: boolean;
+  /** The viewport's `screen_space_aa` at FXAA (`renderer_scene_render_rd.cpp:718`). */
+  usesFxaa: boolean;
+}
+
+/** The chain's settings for `options`, with `glowMap` as the environment's `glow_map`. */
+function postProcessSettingsOf(
+  options: ToneMapperOptions,
+  glowMap: THREE.Texture | null
+): PostProcessSettings {
+  const { glow, toneMapping, adjustments, autoExposure } = options;
+  const agxContrast = toneMapping.agxContrast ?? TONEMAP_AGX_CONTRAST_DEFAULT;
+  return {
+    ...(glow && {
+      glow: {
+        levels: glow.levels,
+        strength: glow.strength,
+        bloom: glow.bloom,
+        hdrBleedThreshold: glow.hdrThreshold,
+        hdrBleedScale: glow.hdrScale,
+        luminanceCap: glow.luminanceCap,
+        blendMode: glow.blendMode,
+        intensity: glow.intensity,
+        mapStrength: glowMap ? glow.mapStrength : 0,
+        ...(glowMap && { map: glowMap }),
+        usesBicubicUpscale: options.usesBicubicGlowUpscale,
+      },
+    }),
+    ...(autoExposure && { autoExposure }),
+    toneMapper: toneMapping.mode,
+    toneMapperParams: toneMapperParams(toneMapping.mode, toneMapping.white, agxContrast),
+    exposure: options.exposure,
+    white: resolvedWhite(toneMapping.mode, toneMapping.white),
+    ...(adjustments && { adjustments }),
+    ...(options.colorCorrection && { colorCorrection: options.colorCorrection }),
+    usesFxaa: options.usesFxaa,
+    usesDebanding: options.usesDebanding,
+    keepsAlpha: options.transparentBackground,
+  };
+}
+
+/** A view's post process, kept across option changes so its variants and luminance live with the view. */
 export class GodotToneMapper {
-  private readonly composite: THREE.ShaderMaterial;
-  /** Null when the environment has no glow: nothing to gather, nothing to own. */
-  private readonly pyramid: GlowPyramid | null;
-  /** Null when the camera attributes hold no auto exposure. */
-  private readonly luminance: LuminanceReduction | null;
+  /** Null until the first `setOptions`: the tone mapper draws nothing before it. */
+  private options: ToneMapperOptions | null = null;
+  private glowMap: THREE.Texture | null = null;
+  private settings: PostProcessSettings | null = null;
+  /** When the last frame drew, which paces the auto exposure. */
+  private lastFrameAt: number | null = null;
+  private wasViewWorking = false;
 
-  constructor(options: CompositeOptions) {
-    const { fragmentShader, uniforms } = compositeProgram(options);
-    this.composite = fullScreenPass(
-      'GodotToneMap',
-      fragmentShader,
-      Object.fromEntries(Object.entries(uniforms).map(([name, value]) => [name, { value }]))
-    );
-    this.clearGlowMap();
-    this.luminance = options.autoExposure && new LuminanceReduction(options.autoExposure);
-    if (this.luminance) this.uniforms[LUMINANCE_UNIFORM]!.value = this.luminance.texture;
-    this.pyramid = options.glow
-      ? new GlowPyramid(options.glow, this.uniforms, this.luminance?.gainUniforms ?? null)
-      : null;
-    const resolution = this.uniforms[RESOLUTION_UNIFORM];
-    if (resolution) resolution.value = new THREE.Vector2();
+  /** Owns `chain`, which it disposes. `work` is the view's loads, null outside a view. */
+  constructor(
+    private readonly chain: PostProcess,
+    private readonly work: ViewWork | null
+  ) {}
+
+  /** Draws the next frame with `options`. A uniform-only change compiles nothing. */
+  setOptions(options: ToneMapperOptions): void {
+    this.options = options;
+    this.settings = postProcessSettingsOf(options, this.glowMap);
   }
 
-  /** The composite's uniforms, by the names `compositeProgram` declares. */
-  get uniforms(): Record<string, THREE.IUniform> {
-    return this.composite.uniforms;
-  }
-
-  /** Samples `map` as the glow map. The caller owns `map`. A no-op when the composite samples no map. */
+  /** Scales the glow by `map`. The caller owns `map`. */
   setGlowMap(map: THREE.Texture): void {
-    const uniform = this.uniforms[GLOW_MAP_UNIFORM];
-    if (uniform) uniform.value = map;
+    this.glowMap = map;
+    if (this.options) this.settings = postProcessSettingsOf(this.options, map);
   }
 
-  /** Samples white, which leaves the glow unscaled: the state while the map loads. */
+  /** Leaves the glow unscaled: the state while the map loads. */
   clearGlowMap(): void {
-    this.setGlowMap(defaultWhiteTexture());
+    this.glowMap = null;
+    if (this.options) this.settings = postProcessSettingsOf(this.options, null);
   }
 
-  setSize(width: number, height: number): void {
-    // Only debanding reads the frame size, so a composite without it declares no such uniform.
-    (this.uniforms[RESOLUTION_UNIFORM]?.value as THREE.Vector2 | undefined)?.set(width, height);
-    this.pyramid?.setSize(width, height);
-  }
-
-  /** The bright pass reads the luminance (`renderer_scene_render_rd.cpp:551-607`). Null is the canvas. */
+  /** Post-processes `frame` into `target`, the canvas for null. `camera` places the depth of field. */
   render(
     renderer: THREE.WebGLRenderer,
     frame: THREE.WebGLRenderTarget,
-    target: THREE.WebGLRenderTarget | null
+    target: THREE.WebGLRenderTarget | null,
+    camera: THREE.Camera | null
   ): void {
-    this.luminance?.reduce(renderer, frame);
-    this.pyramid?.build(renderer, frame);
-    const frameUniform = this.uniforms[FRAME_UNIFORM]!;
-    frameUniform.value = frame.texture;
-    drawFullScreenTriangle(renderer, this.composite, target);
-    // The world buffer can be replaced and disposed between frames.
-    frameUniform.value = null;
+    if (!this.options || !this.settings) return;
+    const now = performance.now();
+    const timeStep = this.lastFrameAt === null ? 0 : (now - this.lastFrameAt) / 1000;
+    this.lastFrameAt = now;
+    this.restartAdaptationWhileLoading();
+    const { dof } = this.options;
+    const view = dof && frame.depthTexture && camera && dofViewOf(frame.depthTexture, camera);
+    const settings = view ? { ...this.settings, depthOfField: { ...dof, view } } : this.settings;
+    this.chain.render(renderer, frame, target, settings, timeStep);
+  }
+
+  /**
+   * Godot draws no frame before its scene loads, so the luminance sets outright until a frame after it.
+   * @perFrame
+   */
+  private restartAdaptationWhileLoading(): void {
+    const isWorking = isViewWorking(this.work);
+    if (isWorking || this.wasViewWorking) this.chain.restartAdaptation();
+    this.wasViewWorking = isWorking;
   }
 
   dispose(): void {
-    this.luminance?.dispose();
-    this.pyramid?.dispose();
-    this.composite.dispose();
+    this.chain.dispose();
   }
+}
+
+/** The view `camera` draws `depth` through, null for a camera with no planes. */
+function dofViewOf(depth: THREE.Texture, camera: THREE.Camera): DofView | null {
+  const projected = camera as Partial<THREE.PerspectiveCamera & THREE.OrthographicCamera>;
+  if (projected.near === undefined || projected.far === undefined) return null;
+  return {
+    depth,
+    zNear: projected.near,
+    zFar: projected.far,
+    isOrthogonal: projected.isOrthographicCamera === true,
+  };
 }
 
 /**
@@ -102,129 +166,17 @@ export const GLOW_MAP_SAMPLER: ViewSampler = {
   wrap: THREE.ClampToEdgeWrapping,
 };
 
-/** Each level blurs the one above it (`renderer_scene_render_rd.cpp:603-613`). */
-class GlowPyramid {
-  private readonly levelTargets: THREE.WebGLRenderTarget[] = [];
-  /** Each level's horizontal blur, which its vertical pass reads. */
-  private readonly horizontalTargets: THREE.WebGLRenderTarget[] = [];
-  private readonly firstBlur: LevelBlur;
-  private readonly laterBlur: LevelBlur;
-  private readonly maxLevel: number;
-  private readonly gatheredLevels: number[];
-  /** The highest level built and read for the frame size, which `setSize` lowers for a small frame. */
-  private topLevel: number;
-  /** The composite's size uniform, which `setSize` writes. Null under the Linear upscale mode. */
-  private readonly textureSize: THREE.Vector2 | null;
-  /** The frame `blurLevels` blurs. Written only by `build`, and read inside that call. */
-  private blurRenderer!: THREE.WebGLRenderer;
-  private blurInput!: THREE.WebGLRenderTarget;
-
-  /** Binds each gathered level's sampler in `compositeUniforms`, and rebinds it on every resize. */
-  constructor(
-    glow: GlowParams,
-    private readonly compositeUniforms: Record<string, THREE.IUniform>,
-    autoExposureUniforms: Record<string, THREE.IUniform> | null
-  ) {
-    // `glowParamsFor` returns null rather than an empty pyramid, so a `GlowParams`
-    // that exists always has at least one weighted level.
-    this.maxLevel = glow.maxLevel;
-    this.topLevel = glow.maxLevel;
-    this.gatheredLevels = glow.gatheredLevels;
-    this.firstBlur = autoExposureUniforms
-      ? new LevelBlur('First', autoExposedFirstLevelBlurGlsl(glow), autoExposureUniforms)
-      : new LevelBlur('First', firstLevelBlurGlsl(glow));
-    this.laterBlur = new LevelBlur('Later', laterLevelBlurGlsl(glow));
-
-    for (let level = 0; level <= this.maxLevel; level++) {
-      this.levelTargets.push(createPassTarget(`GodotGlow.Level${level}`));
-      this.horizontalTargets.push(createPassTarget(`GodotGlow.Horizontal${level}`));
-    }
-    const sizeUniform = compositeUniforms[GLOW_TEXTURE_SIZE_UNIFORM];
-    this.textureSize = sizeUniform ? (sizeUniform.value = new THREE.Vector2()) : null;
-    this.rebindLevels();
-  }
-
-  /**
-   * A level past the cap reads the last level there is. Godot's `textureLod` clamps a lod to the
-   * last mip of the glow texture the same way (`tonemap.glsl:384-406`).
-   */
-  private rebindLevels(): void {
-    for (const level of this.gatheredLevels) {
-      this.compositeUniforms[glowLevelUniform(level)]!.value =
-        this.levelTargets[Math.min(level, this.topLevel)]!.texture;
-    }
-  }
-
-  setSize(width: number, height: number): void {
-    this.topLevel = Math.min(this.maxLevel, glowLevelCap(width, height));
-    const glowTexture = glowLevelSize(width, height, 0);
-    this.textureSize?.set(glowTexture.width, glowTexture.height);
-    for (let level = 0; level < this.levelTargets.length; level++) {
-      const size = glowLevelSize(width, height, level);
-      this.levelTargets[level]!.setSize(size.width, size.height);
-      this.horizontalTargets[level]!.setSize(size.width, size.height);
-    }
-    this.rebindLevels();
-  }
-
-  /**
-   * Blurs the frame into level 0 and each level into the next (`renderer_scene_render_rd.cpp:603-613`).
-   * @perFrame
-   */
-  build(renderer: THREE.WebGLRenderer, inputBuffer: THREE.WebGLRenderTarget): void {
-    this.blurRenderer = renderer;
-    this.blurInput = inputBuffer;
-    drawOffscreen(renderer, this.blurLevels);
-  }
-
-  /** @perFrame */
-  private readonly blurLevels = (): void => {
-    for (let level = 0; level <= this.topLevel; level++) {
-      const source = level === 0 ? this.blurInput : this.levelTargets[level - 1]!;
-      const blur = level === 0 ? this.firstBlur : this.laterBlur;
-      blur.draw(this.blurRenderer, source, this.horizontalTargets[level]!, this.levelTargets[level]!);
-    }
-  };
-
-  dispose(): void {
-    for (const target of [...this.levelTargets, ...this.horizontalTargets]) {
-      target.dispose();
-    }
-    this.firstBlur.dispose();
-    this.laterBlur.dispose();
-  }
-}
-
-/** One level's two passes: each pass reads the texture the one before wrote. */
-class LevelBlur {
-  private readonly horizontal: THREE.ShaderMaterial;
-  private readonly vertical: THREE.ShaderMaterial;
-
-  /** `verticalUniforms` are the ones the vertical pass reads besides the horizontal result. */
-  constructor(name: string, glsl: LevelBlurGlsl, verticalUniforms: Record<string, THREE.IUniform> = {}) {
-    this.horizontal = fullScreenPass(`GodotGlow.${name}Horizontal`, glsl.horizontal, {
-      [BLUR_SOURCE_UNIFORM]: { value: null },
-    });
-    this.vertical = fullScreenPass(`GodotGlow.${name}Vertical`, glsl.vertical, {
-      [BLUR_BLURRED_UNIFORM]: { value: null },
-      ...verticalUniforms,
-    });
-  }
-
-  draw(
-    renderer: THREE.WebGLRenderer,
-    source: THREE.WebGLRenderTarget,
-    horizontalTarget: THREE.WebGLRenderTarget,
-    destination: THREE.WebGLRenderTarget
-  ): void {
-    this.horizontal.uniforms[BLUR_SOURCE_UNIFORM]!.value = source.texture;
-    drawFullScreen(renderer, this.horizontal, horizontalTarget);
-    this.vertical.uniforms[BLUR_BLURRED_UNIFORM]!.value = horizontalTarget.texture;
-    drawFullScreen(renderer, this.vertical, destination);
-  }
-
-  dispose(): void {
-    this.horizontal.dispose();
-    this.vertical.dispose();
-  }
-}
+/** Godot's linear sampler that clamps, without mipmaps (`tone_mapper.cpp:177`), through each colour view. */
+const LINEAR_CLAMPED = {
+  wrap: THREE.ClampToEdgeWrapping,
+  filter: {
+    magFilter: THREE.LinearFilter,
+    minFilter: THREE.LinearFilter,
+    generateMipmaps: false,
+    anisotropy: 1,
+  },
+} as const;
+export const COLOR_CORRECTION_SAMPLERS: Readonly<Record<'raw' | 'decoding', ViewSampler>> = {
+  raw: { colorSpace: THREE.NoColorSpace, ...LINEAR_CLAMPED },
+  decoding: { colorSpace: THREE.SRGBColorSpace, ...LINEAR_CLAMPED },
+};

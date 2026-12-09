@@ -1091,13 +1091,13 @@ step(vec4,vec4)	function	servers/rendering/shader_language.cpp:2916	#1826			vec4
 step(float,vec2)	function	servers/rendering/shader_language.cpp:2917	#1826			vec2	(float,vec2)	native	native
 step(float,vec3)	function	servers/rendering/shader_language.cpp:2918	#1826			vec3	(float,vec3)	native	native
 step(float,vec4)	function	servers/rendering/shader_language.cpp:2919	#1826			vec4	(float,vec4)	native	native
-smoothstep(float,float,float)	function	servers/rendering/shader_language.cpp:2923	#1826			float	(float,float,float)	native	native
-smoothstep(vec2,vec2,vec2)	function	servers/rendering/shader_language.cpp:2924	#1826			vec2	(vec2,vec2,vec2)	native	native
-smoothstep(vec3,vec3,vec3)	function	servers/rendering/shader_language.cpp:2925	#1826			vec3	(vec3,vec3,vec3)	native	native
-smoothstep(vec4,vec4,vec4)	function	servers/rendering/shader_language.cpp:2926	#1826			vec4	(vec4,vec4,vec4)	native	native
-smoothstep(float,float,vec2)	function	servers/rendering/shader_language.cpp:2927	#1826			vec2	(float,float,vec2)	native	native
-smoothstep(float,float,vec3)	function	servers/rendering/shader_language.cpp:2928	#1826			vec3	(float,float,vec3)	native	native
-smoothstep(float,float,vec4)	function	servers/rendering/shader_language.cpp:2929	#1826			vec4	(float,float,vec4)	native	native
+smoothstep(float,float,float)	function	servers/rendering/shader_language.cpp:2923	#1826			float	(float,float,float)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
+smoothstep(vec2,vec2,vec2)	function	servers/rendering/shader_language.cpp:2924	#1826			vec2	(vec2,vec2,vec2)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
+smoothstep(vec3,vec3,vec3)	function	servers/rendering/shader_language.cpp:2925	#1826			vec3	(vec3,vec3,vec3)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
+smoothstep(vec4,vec4,vec4)	function	servers/rendering/shader_language.cpp:2926	#1826			vec4	(vec4,vec4,vec4)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
+smoothstep(float,float,vec2)	function	servers/rendering/shader_language.cpp:2927	#1826			vec2	(float,float,vec2)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
+smoothstep(float,float,vec3)	function	servers/rendering/shader_language.cpp:2928	#1826			vec3	(float,float,vec3)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
+smoothstep(float,float,vec4)	function	servers/rendering/shader_language.cpp:2929	#1826			vec4	(float,float,vec4)	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1	lowered: native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1
 isnan(float)	function	servers/rendering/shader_language.cpp:2933	#1826			bool	(float)	lowered: x != x	lowered: x != x
 isnan(vec2)	function	servers/rendering/shader_language.cpp:2934	#1826			bvec2	(vec2)	lowered: x != x	lowered: x != x
 isnan(vec3)	function	servers/rendering/shader_language.cpp:2935	#1826			bvec3	(vec3)	lowered: x != x	lowered: x != x

@@ -204,7 +204,8 @@ export async function diffOne(
     render({
       scene: scenePath,
       out: join(outDir, `${label}.godot.png`),
-      ...canvas,
+      // The game fills the window its project sets, so it takes no canvas size.
+      ...(renderMode === IN_GAME_MODE ? {} : canvas),
       camera,
       frame,
       mode: renderMode,

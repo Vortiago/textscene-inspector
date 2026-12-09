@@ -5,6 +5,7 @@ import {
   isArrayValue,
   isStructValue,
   uniformView,
+  type ArrayValue,
   type StructOf,
   type StructValue,
   type Value,
@@ -81,7 +82,9 @@ export class TemplateUniforms {
     const memberValue = (member: StructMember, index: number): Value => {
       const name = `${path}.${member.name}`;
       if (this.specialisedMembers.has(name))
-        return this.specialisation(name, member.type, initialValue(member.type) as number | boolean);
+        return member.arraySize === undefined
+          ? this.specialisation(name, member.type, initialValue(member.type) as number | boolean)
+          : this.specialisedArray(name, member.type, values[index] as ArrayValue);
       const struct = member.arraySize === undefined ? structOf(member.type) : undefined;
       if (!struct) return values[index]!;
       const fields = [...(values[index] as StructValue).members.values()];
@@ -107,8 +110,9 @@ export class TemplateUniforms {
     }
     const block = new TemplateBlock(prefix, members, structOf);
     block.node.beforeDraw = (frame) => this.drawHooks.run(frame);
+    // A specialised array keeps its writer: an element left unpreset reads the uniform.
     for (const [member, writer] of block.writers)
-      if (!this.specialisedMembers.has(member)) this.byName.set(member, writer);
+      if (!this.specialisedMembers.has(member) || 'array' in writer) this.byName.set(member, writer);
     this.blocks.set(name, block);
     return block;
   }
@@ -144,7 +148,23 @@ export class TemplateUniforms {
     return constant.literal();
   }
 
-  /** Folds `value` for the constant `name` from the first emit on. */
+  /** An array member: each preset `name[index]` folds to a literal, the rest read `uniform`. */
+  private specialisedArray(name: string, type: string, uniform: ArrayValue): ArrayValue {
+    const declared = initialValue(type) as number | boolean;
+    return {
+      kind: 'array',
+      count: uniform.count,
+      element: (index) => {
+        if (typeof index !== 'number')
+          throw new Error(`expected a constant index into the specialised array ${name}, got an expression`);
+        const element = `${name}[${index}]`;
+        return this.presets.has(element)
+          ? this.specialisation(element, type, declared)
+          : uniform.element(index);
+      },
+    };
+  }
+
   presetSpecialisation(name: string, value: number | boolean): void {
     this.presets.set(name, value);
   }

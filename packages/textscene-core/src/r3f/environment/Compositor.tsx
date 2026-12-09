@@ -27,6 +27,7 @@ export function Compositor() {
     height,
     transparentBackground: root.transparentBackground,
     usesDebanding: root.usesDebanding,
+    usesFxaa: root.usesFxaa,
     name: 'Canvas',
   });
   const render = useMemo<WorldRender>(
@@ -39,8 +40,8 @@ export function Compositor() {
   const drawToneMapped = useCallback(() => toneMap.drawWorld(scene, camera), [toneMap, scene, camera]);
   const composite = useCallback(() => {
     drawWorld(render, drawToneMapped);
-    toneMap.toneMap();
-  }, [render, drawToneMapped, toneMap]);
+    toneMap.toneMap(camera);
+  }, [render, drawToneMapped, toneMap, camera]);
   useFrame(({ gl }) => withFrameStep(gl, isTimed ? 'Compositor' : null, composite), COMPOSITOR_PRIORITY);
   return null;
 }

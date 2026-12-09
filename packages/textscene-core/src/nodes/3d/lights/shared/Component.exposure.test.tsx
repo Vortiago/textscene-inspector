@@ -5,6 +5,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { PRACTICAL_DOF_DEFAULTS } from '../../../../godot/rendering/environment/depthOfField';
 import type { ReactNode } from 'react';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -66,7 +67,12 @@ const area = (properties: Record<string, unknown> = {}) =>
 function Exposure({ multiplier }: { multiplier: number }) {
   const resolution: CameraAttributesResolution = {
     status: 'resolved',
-    attributes: { frustum: null, exposureMultiplier: multiplier, autoExposure: null },
+    attributes: {
+      frustum: null,
+      exposureMultiplier: multiplier,
+      autoExposure: null,
+      dofBlur: PRACTICAL_DOF_DEFAULTS,
+    },
   };
   usePublishCameraAttributes(resolution);
   return null;

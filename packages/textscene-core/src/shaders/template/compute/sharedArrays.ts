@@ -21,7 +21,7 @@ export interface SharedArray {
 }
 
 /** The texture a pass after the fill reads a shared array from. */
-const sharedTextureName = (name: string) => `compute_shared_${name}`;
+export const sharedTextureName = (name: string) => `compute_shared_${name}`;
 
 /** The lanes of a texel an element type of up to four floats takes. */
 const FLOAT_LANES: ReadonlyMap<string, string> = new Map([
@@ -45,19 +45,34 @@ export function sharedArraysOf(stage: TemplateStageNode): SharedArray[] {
   });
 }
 
-/** The sampler globals a stage reads its shared arrays from after their fill. */
-export function sharedTextureGlobals(arrays: readonly SharedArray[], position: SourcePosition): GlobalNode[] {
-  return arrays.map(({ name }) => ({
+/** The samplers a stage reads its shared arrays from after their fill, a layer per write in `layered`. */
+export function sharedTextureGlobals(
+  arrays: readonly SharedArray[],
+  position: SourcePosition,
+  layered: ReadonlySet<string> = new Set()
+): GlobalNode[] {
+  return arrays.map(({ name }) =>
+    samplerGlobal(sharedTextureName(name), layered.has(name) ? 'sampler2DArray' : 'sampler2D', position)
+  );
+}
+
+/** A `uniform sampler2D` for each of `names`. */
+export function samplerGlobals(names: readonly string[], position: SourcePosition): GlobalNode[] {
+  return names.map((name) => samplerGlobal(name, 'sampler2D', position));
+}
+
+function samplerGlobal(name: string, type: string, position: SourcePosition): GlobalNode {
+  return {
     kind: 'global',
     qualifiers: { layout: [], words: ['uniform'] },
-    type: 'sampler2D',
-    declarators: [{ name: sharedTextureName(name), position }],
+    type,
+    declarators: [{ name, position }],
     position,
-  }));
+  };
 }
 
 /** The shared array `array`, a variable, names, or nothing. */
-function sharedArrayOf(array: Expression & { kind: 'variable' }, arrays: readonly SharedArray[]) {
+export function sharedArrayOf(array: Expression & { kind: 'variable' }, arrays: readonly SharedArray[]) {
   return arrays.find(({ name }) => name === array.name);
 }
 
@@ -76,10 +91,10 @@ export interface SharedWrite {
   readonly value: Expression;
 }
 
-const isBarrier = (statement: Statement) =>
+export const isBarrier = (statement: Statement) =>
   statement.kind === 'operator' && isCall(statement) && BARRIER_CALLS.has(statement.function);
 
-const containsBarrier = (statement: Statement): boolean =>
+export const containsBarrier = (statement: Statement): boolean =>
   isBarrier(statement) || statementBlocks(statement).some((inner) => inner.statements.some(containsBarrier));
 
 /** `body` without its barriers. */
@@ -157,9 +172,15 @@ export function withoutSharedWrites(body: BlockNode, arrays: readonly SharedArra
 }
 
 function texelOf(array: SharedArray, index: Expression, position: SourcePosition): Expression {
-  const texture = variable(sharedTextureName(array.name), 'sampler2D', position);
   const column = index.type === 'int' ? index : constructed('int', [index], position);
-  const texel = constructed('ivec2', [column, scalar('int', 0, position)], position);
+  return entryAt(array, constructed('ivec2', [column, scalar('int', 0, position)], position));
+}
+
+/** The entry of `array` its texture holds at `texel`, as its element type: an `ivec3` reads a layer. */
+export function entryAt(array: SharedArray, texel: Expression): Expression {
+  const position = texel.position;
+  const sampler = texel.type === 'ivec3' ? 'sampler2DArray' : 'sampler2D';
+  const texture = variable(sharedTextureName(array.name), sampler, position);
   const fetched = glslCall('texelFetch', [texture, texel, scalar('int', 0, position)], position);
   const lanes = FLOAT_LANES.get(array.elementType)!;
   if (lanes === 'xyzw') return fetched;

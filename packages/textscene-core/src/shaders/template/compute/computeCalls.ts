@@ -53,3 +53,19 @@ export function imageOf(store: CallNode): string {
     throw new Error(`expected an image variable to store into, got ${image.kind}`);
   return image.name;
 }
+
+/** A key two expressions share when they are the same apart from where the text holds them. */
+export const expressionKey = (expression: Expression): string =>
+  JSON.stringify(expression, (key, value) => (key === 'position' || key === 'row' ? undefined : value));
+
+export function asInt(index: Expression): Expression {
+  return index.type === 'int' ? index : constructed('int', [index], index.position);
+}
+
+/** A value of up to four floats as the texel that holds it. */
+export function asTexel(value: Expression): Expression {
+  if (value.type === 'vec4') return value;
+  const lanes = { float: 1, vec2: 2, vec3: 3 }[value.type as 'float'];
+  const zeros = Array.from({ length: 4 - lanes }, () => scalar('float', 0, value.position));
+  return constructed('vec4', [value, ...zeros], value.position);
+}

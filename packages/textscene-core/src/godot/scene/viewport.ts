@@ -51,13 +51,14 @@ const Scaling3DMode = {
 export const SCALING_3D_MODE_NAMES = enumNamesByValue(Scaling3DMode);
 
 /** `Viewport::ScreenSpaceAA` (`viewport.h:137-142`), without its `_MAX`. */
-const ScreenSpaceAA = {
+export const ScreenSpaceAA = {
   DISABLED: 0,
   FXAA: 1,
   SMAA: 2,
 } as const;
 
 export const SCREEN_SPACE_AA_NAMES = enumNamesByValue(ScreenSpaceAA);
+export const SCREEN_SPACE_AA_MODES: readonly number[] = Object.values(ScreenSpaceAA);
 
 /**
  * `Viewport::DebugDraw` (`viewport.h:158-186`). The enum has no `_MAX` sentinel: it ends with

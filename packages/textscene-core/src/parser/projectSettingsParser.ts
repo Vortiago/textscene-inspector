@@ -16,6 +16,12 @@ import {
   type FastFilterQuality,
 } from '../godot/rendering/environment/skyReflection.js';
 import { DEPTH_PREPASS_DISABLED_VENDORS } from '../godot/rendering/depthPrepassVendors.js';
+import {
+  DOF_PROJECT_DEFAULTS,
+  DofBlurQuality,
+  DofBokehShape,
+  type DofBokeh,
+} from '../godot/rendering/environment/depthOfField.js';
 import type { ProjectSampling } from '../shaders/uniforms/samplerState.js';
 import type { RenderingMethod } from '../shaders/preprocessor/renderingMethod.js';
 import {
@@ -77,6 +83,7 @@ import {
   viewportCanvasItemTextureDefaults,
   ROOT_POSITIONAL_SHADOW_ATLAS,
   viewportPositionalShadowAtlas,
+  ScreenSpaceAA,
   type CanvasItemTextureDefaults,
 } from '../godot/scene/viewport.js';
 
@@ -329,6 +336,28 @@ export function projectUsesLightmapBicubicFilter(settings: ProjectSettings | nul
   );
 }
 
+const DOF_SETTING = 'rendering/camera/depth_of_field/depth_of_field_';
+
+/** The project's bokeh for every depth of field, or Godot's default for an absent or malformed value. */
+export function projectDofBokeh(settings: ProjectSettings | null): DofBokeh {
+  const defaults = DOF_PROJECT_DEFAULTS;
+  return {
+    shape: enumOr(
+      settings?.[`${DOF_SETTING}bokeh_shape`],
+      defaults.shape,
+      Object.values(DofBokehShape),
+      'bokeh_shape'
+    ),
+    quality: enumOr(
+      settings?.[`${DOF_SETTING}bokeh_quality`],
+      defaults.quality,
+      Object.values(DofBlurQuality),
+      'bokeh_quality'
+    ),
+    usesJitter: boolSlotValue(settings?.[`${DOF_SETTING}use_jitter`]) ?? defaults.usesJitter,
+  };
+}
+
 /**
  * `rendering/environment/glow/upscale_mode`, which every glow read takes
  * (`renderer_scene_render_rd.cpp:1717`): bicubic for any mode above Linear, and for an absent or
@@ -403,6 +432,13 @@ export function projectMsaaModes(settings: ProjectSettings | null): MsaaModes {
     msaa2D: mode('rendering/anti_aliasing/quality/msaa_2d'),
     msaa3D: mode('rendering/anti_aliasing/quality/msaa_3d'),
   };
+}
+
+/** `screen_space_aa` for the root viewport (`scene_tree.cpp:2091-2092`). */
+export function projectScreenSpaceAa(settings: ProjectSettings | null): number {
+  return (
+    parseOptionalInt(settings?.['rendering/anti_aliasing/quality/screen_space_aa']) ?? ScreenSpaceAA.DISABLED
+  );
 }
 
 /** The `res://` path a project setting names, or null for no setting and an empty one. */

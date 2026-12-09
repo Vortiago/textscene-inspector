@@ -9,7 +9,8 @@ import {
   RGBAIntegerFormat,
   UnsignedIntType,
 } from 'three';
-import { float, int, ivec2, ivec3, texture, texture3D, vec2, vec3, vec4 } from 'three/tsl';
+import { float, int, ivec2, ivec3, texture, texture3D, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { readFlipFrom, readRowsReversed } from './readAsStored';
 import { NodeMaterial, type Node, type NodeFrame, type TextureNode } from 'three/webgpu';
 import {
   generatedFragmentShader,
@@ -115,6 +116,31 @@ describe('builtInCall of a texture function', () => {
 
   it('reads a level with textureLod', () => {
     expect(glslOf('textureLod(sampler2D,vec2,float)', [flat(), uv(), lod()])).toContain('textureLod(');
+  });
+
+  it('reads a level at a texel offset with textureLodOffset', () => {
+    const offset = ivec2(0, -1) as unknown as Node;
+    expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [flat(), uv(), lod(), offset])).toMatch(
+      /textureLodOffset\( nodeUniform\d+, .*, 1\.5, ivec2\( 0, -1 \) \)/
+    );
+  });
+
+  it("moves a reversed read's offset down Godot's rows, as ss_effects_downsample.glsl reads the frame", () => {
+    const frame = flat() as unknown as TextureNode;
+    readRowsReversed(frame);
+    const offset = ivec2(0, 2) as unknown as Node;
+    expect(glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [frame, uv(), lod(), offset])).toContain(
+      'ivec2( ( ivec2( 0, 2 ) ).x, -( ivec2( 0, 2 ) ).y )'
+    );
+  });
+
+  it("reads an offset both ways where a uniform decides the flip, as a canvas texture's rows", () => {
+    const frame = flat() as unknown as TextureNode;
+    readFlipFrom(frame, uniform(true));
+    const offset = ivec2(0, 2) as unknown as Node;
+    const glsl = glslOf('textureLodOffset(sampler2D,vec2,float,ivec2)', [frame, uv(), lod(), offset]);
+    expect(glsl).toContain('ivec2( ( ivec2( 0, 2 ) ).x, -( ivec2( 0, 2 ) ).y )');
+    expect(glsl).toMatch(/textureLodOffset\( nodeUniform\d+, .*, ivec2\( 0, 2 \) \)/);
   });
 
   it('reads with gradients with textureGrad', () => {

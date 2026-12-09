@@ -2,6 +2,7 @@ import { perObject } from '@textscene/utils/perObject';
 import type { PositionalShadowAtlasSettings } from '../../godot/rendering/lights/positionalShadowAtlas.js';
 import {
   DEFAULT_ANISOTROPIC_FILTERING_LEVEL,
+  ScreenSpaceAA,
   SubViewportClearMode,
   VIEWPORT_POSITIONAL_SHADOW_ATLAS,
   viewportPositionalShadowAtlas,
@@ -14,6 +15,7 @@ import {
   projectPositionalShadowAtlas,
   projectTextureMipmapBias,
   projectTransparentBackground,
+  projectScreenSpaceAa,
   projectUsesDebanding,
   type ProjectSettings,
 } from '../../parser/projectSettingsParser.js';
@@ -23,6 +25,8 @@ export interface ViewportDescription {
   msaa2D: number;
   msaa3D: number;
   usesDebanding: boolean;
+  /** `screen_space_aa` at FXAA, which the tone map runs (`renderer_scene_render_rd.cpp:718`). */
+  usesFxaa: boolean;
   transparentBackground: boolean;
   /** False when the target never asks for a clear: its clear colour is black (`texture_storage.cpp:4033`). */
   requestsClear: boolean;
@@ -45,6 +49,7 @@ export function rootViewportDescription(settings: ProjectSettings | null): Viewp
     msaa2D,
     msaa3D,
     usesDebanding: projectUsesDebanding(settings),
+    usesFxaa: projectScreenSpaceAa(settings) === ScreenSpaceAA.FXAA,
     transparentBackground: projectTransparentBackground(settings),
     requestsClear: true,
     mipmapBias: projectTextureMipmapBias(settings),
@@ -71,6 +76,7 @@ type SubViewportFacts = Pick<
   | 'msaa_2d'
   | 'msaa_3d'
   | 'use_debanding'
+  | 'screen_space_aa'
   | 'use_hdr_2d'
   | 'transparent_bg'
   | 'render_target_clear_mode'
@@ -93,6 +99,7 @@ export function subViewportDescription(
     msaa3D: properties.msaa_3d,
     // A half-float target holds no banding to dither (`renderer_scene_render_rd.cpp:941`).
     usesDebanding: properties.use_debanding && !properties.use_hdr_2d,
+    usesFxaa: properties.screen_space_aa === ScreenSpaceAA.FXAA,
     transparentBackground: properties.transparent_bg,
     requestsClear: properties.render_target_clear_mode !== SubViewportClearMode.NEVER,
     mipmapBias: properties.texture_mipmap_bias ?? root.mipmapBias,

@@ -1,4 +1,4 @@
-import { abs, equal, floor, fract, mod, notEqual, round, select, trunc } from 'three/tsl';
+import { abs, equal, floor, fract, mod, notEqual, round, select, smoothstep, trunc } from 'three/tsl';
 import type { Node } from 'three/webgpu';
 import { byLane, chained, type Composite, laneOf, lanesOf, splat, tsl } from './compositeParts.js';
 import { CONSTRUCTORS, floatNode } from './emitConstant.js';
@@ -22,6 +22,23 @@ const roundEven: Composite = ([x], [type]) =>
 const isnan: Composite = ([x]) => tsl(notEqual)(x!, x!);
 
 const isinf: Composite = ([x], [type]) => tsl(equal)(tsl(abs)(x!), splat(type!, Infinity));
+
+/** `smoothstep` of one lane, saturated as Vulkan saturates: a NaN step is 0, an infinite one 1. */
+function smoothstepLane(low: Node, high: Node, x: Node): Node {
+  const step = chained(chained(x).sub(low)).div(chained(high).sub(low));
+  const belowOne = tsl(select)(
+    chained(step).lessThan(floatNode(1)),
+    tsl(smoothstep)(low, high, x),
+    floatNode(1)
+  );
+  return tsl(select)(chained(step).greaterThan(floatNode(0)), belowOne, floatNode(0));
+}
+
+/** GLSL leaves equal edges undefined, and a native call gives NaN there, where Godot's frame shows 0. */
+const saturatedSmoothstep: Composite = ([low, high, x], [lowType, highType, type]) =>
+  byLane(type!, (index) =>
+    smoothstepLane(laneOf(low!, lowType!, index), laneOf(high!, highType!, index), laneOf(x!, type!, index))
+  );
 
 /** `mix(a, b, t)` with a `bvec` `t`: each lane of `b` where `t` is true, else of `a`. */
 const mixByLane: Composite = ([a, b, t], [type]) =>
@@ -72,6 +89,7 @@ const COMPOSITES: Readonly<Record<string, Composite>> = {
   modf,
   isnan,
   isinf,
+  smoothstep: saturatedSmoothstep,
   matrixCompMult,
   outerProduct,
 };

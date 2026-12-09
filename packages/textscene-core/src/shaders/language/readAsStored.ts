@@ -10,7 +10,18 @@ export function readAsStored(texture: TextureNode): void {
   readFlipFrom(texture, bool(false));
 }
 
+/** Reads `texture`'s rows in reverse: Godot stores an image's top row first, and WebGL its bottom row. */
+export function readRowsReversed(texture: TextureNode): void {
+  readFlipFrom(texture, bool(true));
+}
+
 /** Reads `texture` flipped where `flip` holds, in place of three's per-object flip uniform. */
 export function readFlipFrom(texture: TextureNode, flip: Node): void {
   (texture as unknown as { _flipYUniform: Node })._flipYUniform = flip;
+}
+
+/** The flip `texture` reads its rows with, a constant or a uniform, or nothing where three's own decides. */
+export function rowsFlipOf(texture: TextureNode): (Node & { isConstNode?: boolean; value?: unknown }) | null {
+  const base = (texture as unknown as { getBase(): TextureNode }).getBase();
+  return (base as unknown as { _flipYUniform: Node | null })._flipYUniform;
 }

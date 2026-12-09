@@ -173,6 +173,7 @@ export function OffscreenViewportPass({
             height={height}
             transparentBackground={transparentBg}
             usesDebanding={viewport.usesDebanding}
+            usesFxaa={viewport.usesFxaa}
             name={node.name}
           />
         </ViewportPassEnvironment>
@@ -335,7 +336,7 @@ export function OffscreenViewportPass({
           }
         },
       });
-      toneMap?.toneMap();
+      toneMap?.toneMap(camera);
       if (canvasScene) renderCanvas(target, behindTo === null ? null : isOverWorld(behindTo));
     } finally {
       if (camera && restoreAspect !== null && restoreAspect !== aspect) fitToAspect(camera, restoreAspect);

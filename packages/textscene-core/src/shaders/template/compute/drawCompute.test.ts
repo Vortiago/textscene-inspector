@@ -1,7 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { registerNodesHandler } from '../../pipeline/nodeObject';
-import { compilePassMesh, setBlockMembers, setPassUniform, wordTarget } from './drawCompute';
+import {
+  compilePassMesh,
+  drawCompute,
+  drawPassMesh,
+  setBlockMembers,
+  setPassUniform,
+  wordTarget,
+} from './drawCompute';
 import type { ComputeDraw } from './emitComputePass';
 
 /** A draw that reads only `params.shape` and `compute_dispatch`. */
@@ -91,5 +98,35 @@ describe('compilePassMesh', () => {
       THREE.SRGBColorSpace,
     ]);
     target.dispose();
+  });
+});
+
+describe('drawCompute', () => {
+  it('writes the elements of an array member of a block', () => {
+    const levels = { array: [0, 0, 0] };
+    const draw = {
+      mesh: new THREE.Mesh(),
+      uniforms: new Map([['params.levels', levels]]),
+      textures: new Map(),
+    };
+    const gl = { toneMapping: THREE.NoToneMapping, setRenderTarget() {}, render() {} };
+    registerNodesHandler(gl as unknown as THREE.WebGLRenderer, {} as never);
+    drawCompute(gl as unknown as THREE.WebGLRenderer, draw as never, { 'params.levels': [1, 0.5] }, null);
+    expect(levels.array).toEqual([1, 0.5, 0]);
+  });
+});
+
+describe('drawPassMesh', () => {
+  it("draws into a mip level through that level's viewport, and gives the target's back", () => {
+    const target = new THREE.WebGLRenderTarget(16, 8);
+    const seen: number[][] = [];
+    const gl = {
+      toneMapping: THREE.NoToneMapping,
+      setRenderTarget() {},
+      render: () => seen.push(target.viewport.toArray()),
+    };
+    registerNodesHandler(gl as unknown as THREE.WebGLRenderer, {} as never);
+    drawPassMesh(gl as unknown as THREE.WebGLRenderer, new THREE.Mesh(), target, 0, 2);
+    expect([seen, target.viewport.toArray()]).toEqual([[[0, 0, 4, 2]], [0, 0, 16, 8]]);
   });
 });

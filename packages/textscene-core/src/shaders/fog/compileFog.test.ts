@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { generatedMaterialProgram } from '../generatedShader.testkit';
 import { compileFog } from './compileFog';
 import { disposeFog, type TranspiledFog } from './transpileFog';
 import { DEFAULT_FOG_SHADER } from '../../godot/rendering/environment/defaultFogShader';
@@ -24,6 +25,12 @@ describe('compileFog', () => {
     expect([timed.usesTime, still.usesTime]).toEqual([true, false]);
     disposeFog(timed);
     disposeFog(still);
+  });
+
+  it("places its quads from the geometry, which holds a volume's tiles alone", () => {
+    const fog = fogOf(DEFAULT_FOG_SHADER);
+    expect(generatedMaterialProgram(fog.draw.mesh.material).vertex).toMatch(/\bin vec3 position;/);
+    disposeFog(fog);
   });
 
   it('names the sampler of each texture parameter', () => {

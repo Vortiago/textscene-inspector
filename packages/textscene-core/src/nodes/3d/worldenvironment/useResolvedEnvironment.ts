@@ -14,7 +14,7 @@ import { SKY } from '../../../resources/sky/kind';
 import { useProjectClearColorSrgb } from '../../../r3f/useProjectClearColor';
 import type { EnvironmentResolution } from '../../../r3f/environment/WorldEnvironmentScope';
 import { NO_RESOLUTION, PENDING_RESOLUTION } from '../../../r3f/environment/worldGroup';
-import { useGlowMap } from './environmentTextures';
+import { useColorCorrection, useGlowMap } from './environmentTextures';
 import { useNodePath } from '../../../r3f/contexts/NodePathContext';
 
 /**
@@ -43,11 +43,12 @@ export function useEnvironmentOf(reference: ScopedReference | null): Environment
   );
 
   const glowMap = useGlowMap(settings, environment?.glowMap ?? null);
+  const colorCorrection = useColorCorrection(settings, environment?.colorCorrection ?? null);
   const holderPath = useNodePath();
 
   return useMemo((): EnvironmentResolution => {
     if (read.status === 'pending') return PENDING_RESOLUTION;
     if (!settings) return NO_RESOLUTION;
-    return { status: 'resolved', environment: { settings, sky, glowMap, holderPath } };
-  }, [read.status, settings, sky, glowMap, holderPath]);
+    return { status: 'resolved', environment: { settings, sky, glowMap, colorCorrection, holderPath } };
+  }, [read.status, settings, sky, glowMap, colorCorrection, holderPath]);
 }

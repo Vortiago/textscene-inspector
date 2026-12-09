@@ -15,6 +15,8 @@ const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** The modules that hold a texture three frees another way, each with that way. */
 const FREED_OTHERWISE: Record<string, string> = {
+  'shaders/template/compute/tiledDispatch.ts':
+    'One zero 1x1 tile, shared by every tile read before a phase writes it, lives as long as the page.',
   'shaders/particles/particleProcess.ts':
     "Godot's white volume and black texture, shared by every particle step that binds no collision texture, live as long as the page.",
   'shaders/sky/fogVolumeTextureNode.ts':

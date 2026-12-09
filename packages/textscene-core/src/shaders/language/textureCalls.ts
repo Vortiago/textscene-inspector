@@ -13,6 +13,7 @@ import { layerScaledRead } from './layerScaledReads.js';
 import { swizzles } from './compositeParts.js';
 import { textureKindOf } from './types.js';
 import { storedDepthOf, storedDepthRead } from './storedDepthReads.js';
+import { offsetRead } from './offsetReads.js';
 
 /** A gradient of its own type: three builds every `textureGrad` gradient as `vec2` (`TextureNode.js:699`). */
 class GradientNode extends TslNode {
@@ -87,6 +88,15 @@ const CALLS: Readonly<Record<string, TextureCall>> = {
   },
   textureLod: (texture, coordinate, [level]) =>
     sampled(texture, coordinate).level(level as never) as unknown as Node,
+  textureLodOffset: (texture, coordinate, [level, offset]) =>
+    offsetRead(
+      texture,
+      (rowsOffset) =>
+        sampled(texture, coordinate)
+          .level(level as never)
+          .offset(rowsOffset as never) as unknown as Node,
+      offset!
+    ),
   textureGrad: (texture, coordinate, [dx, dy]) => {
     const [x, y] = [dx!, dy!].map((gradient) => new GradientNode(gradient));
     return sampled(texture, coordinate).grad(x as never, y as never) as unknown as Node;

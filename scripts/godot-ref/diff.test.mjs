@@ -361,6 +361,7 @@ describe('diffOne', () => {
         {
           render: async (args) => {
             asked.renderMode = args.mode;
+            asked.renderSize = [args.width, args.height];
             return { out: godotOut, mode: args.mode };
           },
           capture: async (args) => {
@@ -379,12 +380,13 @@ describe('diffOne', () => {
   it('pairs the Godot game start with our In-game mode at the game window', async () => {
     expect(await inGamePair('in-game')).toEqual({
       renderMode: 'in-game',
+      renderSize: [undefined, undefined],
       inGameFrame: { width: 640, height: 360 },
     });
   });
 
   it("captures our editor's view, not the In-game mode, with no mode", async () => {
-    expect(await inGamePair(null)).toEqual({ renderMode: 'auto', inGameFrame: null });
+    expect(await inGamePair(null)).toMatchObject({ renderMode: 'auto', inGameFrame: null });
   });
 
   /**

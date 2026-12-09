@@ -35,6 +35,8 @@ const FUNCTION_COMPOSITES = {
   modf: 'trunc(x) and x - trunc(x)',
   isnan: 'x != x',
   isinf: 'abs(x) == infinity',
+  smoothstep:
+    'native call where the step is in (0, 1), else saturated as Vulkan does: NaN to 0, infinity to 1',
   matrixCompMult: 'column by column',
   outerProduct: 'column by column',
   bitCount: 'sums of bit pairs, nibbles and bytes',

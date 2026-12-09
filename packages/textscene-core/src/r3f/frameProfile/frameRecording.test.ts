@@ -10,6 +10,7 @@ import {
 } from './frameProfile';
 import type { FrameRecording } from './frameStats';
 import { addDrawGpuTime, DrawSources, Recording, timeEachDraw } from './frameRecording';
+import { replayHooksOf } from '../../shaders/pipeline/passReplay';
 import {
   cpuOnlyRenderer,
   FRAME_INTERVAL_MS,
@@ -478,6 +479,21 @@ describe('timeEachDraw', () => {
     })();
     expect(renderer.renderBufferDirect).toBe(own);
     expect(renderer.clear).toBe(ownClear);
+  });
+
+  it("brackets a lowered pass that replays outside three's draw, until removed", () => {
+    const renderer = cpuOnlyRenderer();
+    const begun: string[] = [];
+    const remove = timeEachDraw(renderer, {
+      beginDraw: (object) => begun.push(object.name),
+      beginClear: () => {},
+      end: () => begun.push('end'),
+    });
+    const pass = Object.assign(new THREE.Object3D(), { name: 'glow' });
+    replayHooksOf(renderer).brackets?.beginDraw(pass, new THREE.MeshBasicMaterial());
+    replayHooksOf(renderer).brackets?.end();
+    remove();
+    expect([begun, replayHooksOf(renderer).brackets]).toEqual([['glow', 'end'], null]);
   });
 
   it('keeps a hook installed over it, which still calls it (edge case)', () => {

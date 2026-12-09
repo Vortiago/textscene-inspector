@@ -12,6 +12,12 @@
 
 import { enumNamesByValue } from '../../classdb/enumNames.js';
 
+/** `BLOCK_SIZE` of `luminance_reduce.glsl`: each pass averages blocks of 8 by 8 texels. */
+export const LUMINANCE_REDUCE_BLOCK_SIZE = 8;
+
+/** Forward+ draws its scene buffer at a luminance multiplier of 1 (`render_scene_buffers_rd.cpp:783`). */
+export const FORWARD_LUMINANCE_MULTIPLIER = 1;
+
 /** `Environment.ToneMapper` (`scene/resources/environment.h:64-70`). */
 export const ToneMapper = {
   LINEAR: 0,
@@ -34,7 +40,7 @@ export const TONE_MAPPER_NAMES = enumNamesByValue(ToneMapper);
  * Hable's filmic curve with Godot's bias (`environment_storage.cpp:292-300`, `tonemap.glsl`
  * `tonemap_filmic`). The bias scales A by its square and B by itself, inside the curve.
  */
-export const FILMIC_CURVE = {
+const FILMIC_CURVE = {
   exposureBias: 2.0,
   A: 0.22,
   B: 0.3,
@@ -48,7 +54,7 @@ export const FILMIC_CURVE = {
  * Godot's fitted ACES (`environment_storage.cpp:303-312`, `tonemap.glsl` `tonemap_aces`). The bias
  * scales the colour before the curve.
  */
-export const ACES_CURVE = {
+const ACES_CURVE = {
   exposureBias: 1.8,
   A: 0.0245786,
   B: 0.000090537,
@@ -117,7 +123,7 @@ export function resolvedWhite(mode: number, white: number): number {
  * FILMIC and ACES, so white maps to 1.0. For AgX it is the high-clip point, where the curve
  * reaches `output_max`. LINEAR has none, so 1.
  */
-export function toneMappingWhiteParam(mode: number, white: number): number {
+function toneMappingWhiteParam(mode: number, white: number): number {
   const resolved = resolvedWhite(mode, white);
   switch (mode) {
     case ToneMapper.REINHARDT:
@@ -149,3 +155,17 @@ export function toneMapperParams(
   const w = ((resolvedWhite(mode, white) - crossover) ** 2 / shoulderMax) * slope;
   return [agxContrast, toeA, slope, w];
 }
+
+/** `TONEMAP_FLAG_*` (`tone_mapper.h:72-80`). */
+export const TONEMAP_FLAG = {
+  USE_BCS: 1 << 0,
+  USE_GLOW: 1 << 1,
+  USE_AUTO_EXPOSURE: 1 << 2,
+  USE_COLOR_CORRECTION: 1 << 3,
+  USE_FXAA: 1 << 4,
+  USE_8_BIT_DEBANDING: 1 << 5,
+  CONVERT_TO_SRGB: 1 << 6,
+} as const;
+
+/** A side under this skips glow, auto exposure, DOF and adjustments (`renderer_scene_render_rd.cpp:466`). */
+export const POST_PROCESS_EFFECTS_MIN_SIZE = 8;
