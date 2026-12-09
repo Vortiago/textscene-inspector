@@ -1,3 +1,6 @@
+; The one variable: a reader in a second CanvasLayer, which gets its own copy.
+; copyPlan.test.ts checks the copy per layer. No other golden reads the screen in two layers.
+
 [gd_scene format=3]
 
 [sub_resource type="Shader" id="S_neg"]

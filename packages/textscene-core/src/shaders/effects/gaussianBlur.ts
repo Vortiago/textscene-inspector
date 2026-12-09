@@ -14,7 +14,7 @@ import { readAsStored } from '../language/readAsStored.js';
 import { drawPassMesh } from '../template/compute/drawCompute.js';
 import { passMesh } from '../template/compute/emitComputePass.js';
 import { COPY_GAUSSIAN_KERNEL } from '../../godot/rendering/copyEffects.js';
-import { blurredWith, pairedEdge } from './gaussianTaps.js';
+import { blurred, pairedEdge } from './gaussianTaps.js';
 import type { Vec4 } from '../tslTypes.js';
 
 /** A region of a level, in its texels. */
@@ -72,7 +72,7 @@ function rowsPass() {
       .level(float(sourceLevel) as never) as unknown as Vec4;
   };
   return {
-    mesh: passMesh(blurredWith(COPY_GAUSSIAN_KERNEL, entry) as unknown as Node),
+    mesh: passMesh(blurred(entry) as unknown as Node),
     section,
     source,
     sourceLevel,
@@ -99,7 +99,7 @@ function levelPass() {
         ) as never
       ) as never
     ) as unknown as Vec4;
-  return { mesh: passMesh(blurredWith(COPY_GAUSSIAN_KERNEL, row) as unknown as Node), section, rows };
+  return { mesh: passMesh(blurred(row) as unknown as Node), section, rows };
 }
 
 type RowsPass = ReturnType<typeof rowsPass>;

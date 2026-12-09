@@ -1,3 +1,6 @@
+; The variables: a viewport BackBufferCopy and a rect one, each read by a later reader.
+; backbuffercopy.test.ts and canvasBackBuffer.test.ts check each. No other golden draws a BackBufferCopy.
+
 [gd_scene format=3]
 
 [sub_resource type="Shader" id="S_neg"]

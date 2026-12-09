@@ -1,3 +1,6 @@
+; The one variable: a reader of LOD 2, the screen copy's blurred levels.
+; canvasScreenTexture.test.ts checks the read. No other golden reads blurred screen levels.
+
 [gd_scene format=3]
 
 [sub_resource type="Shader" id="S_mip"]

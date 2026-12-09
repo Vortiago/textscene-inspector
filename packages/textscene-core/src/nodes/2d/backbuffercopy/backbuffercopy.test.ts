@@ -37,4 +37,8 @@ describe('parseBackBufferCopy', () => {
     expect(parsed.copy_mode).toBe(2);
     expect(parsed.rect).toEqual({ x: 10, y: 20, w: 30, h: 40 });
   });
+
+  it('copies nothing for a mode past the enum', () => {
+    expect(parseBackBufferCopy(HEADING, { copy_mode: '7' }).copy_mode).toBe(0);
+  });
 });

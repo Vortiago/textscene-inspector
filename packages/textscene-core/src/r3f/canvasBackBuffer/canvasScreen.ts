@@ -6,6 +6,7 @@ import { holdUntilReleased } from '../useDisposeOnRelease';
 import { CanvasBackBuffer } from './canvasBackBuffer';
 import { loadGaussianBlur, STORED_NEAREST, storeLike } from './blurredLevels';
 import type { TargetRect } from './copyPlan';
+import { standsForRenderTarget } from '../../shaders/uniforms/renderTargetStandIns';
 import type { CanvasFrameTarget } from '../canvasGroup/groupEntries';
 
 /** A draw that reads the screen: its `uses_screen_texture_mipmaps`, and the texture its pass binds it to. */
@@ -32,11 +33,18 @@ export class ScreenReader {
   }
 }
 
+/** The canvas behind a group, which a reader in the group reads as Godot's render target. */
+function behindGroupTarget(): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
+  standsForRenderTarget(target.texture);
+  return target;
+}
+
 /** One canvas's screen textures, and the draws its pass plans the copies for. */
 export class CanvasScreen {
   readonly backBuffer = new CanvasBackBuffer();
   /** Filled at the start of each group a reader draws in, so no draw reads the target it writes. */
-  readonly behindGroup = new THREE.WebGLRenderTarget(1, 1, STORED_NEAREST);
+  readonly behindGroup = behindGroupTarget();
   /** Each reading draw's object, written by `useScreenReader` while it is mounted. */
   readonly readers = new Map<THREE.Object3D, ScreenReader>();
   /** Each BackBufferCopy's object and rect, written by `useBackBufferCopy` while it is mounted. */

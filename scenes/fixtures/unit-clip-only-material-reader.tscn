@@ -1,0 +1,48 @@
+; The one variable: a CLIP_ONLY owner with a CanvasItemMaterial, read by a later reader.
+; The golden alone checks it: the buffer fill needs a GL context. No other golden reads after such an owner.
+
+[gd_scene format=3]
+
+[sub_resource type="Shader" id="S_neg"]
+code = "shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_nearest;
+
+void fragment() {
+COLOR.rgb = vec3(1.0) - textureLod(screen_texture, SCREEN_UV, 0.0).rgb;
+}
+"
+
+[sub_resource type="ShaderMaterial" id="M_neg"]
+shader = SubResource("S_neg")
+
+[sub_resource type="CanvasItemMaterial" id="CIM"]
+
+[node name="Root" type="Node2D"]
+
+[node name="Red" type="Polygon2D" parent="."]
+color = Color(0.8, 0.2, 0.2, 1)
+polygon = PackedVector2Array(0, 0, 576, 0, 576, 648, 0, 648)
+
+[node name="Blue" type="Polygon2D" parent="."]
+color = Color(0.2, 0.2, 0.8, 1)
+polygon = PackedVector2Array(576, 0, 1152, 0, 1152, 648, 576, 648)
+
+[node name="R1" type="Polygon2D" parent="."]
+material = SubResource("M_neg")
+polygon = PackedVector2Array(50, 50, 250, 50, 250, 250, 50, 250)
+
+[node name="Owner" type="Polygon2D" parent="."]
+clip_children = 1
+material = SubResource("CIM")
+color = Color(0.2, 0.8, 0.2, 1)
+polygon = PackedVector2Array(350, 80, 850, 80, 850, 450, 350, 450)
+
+[node name="C" type="Polygon2D" parent="Owner"]
+color = Color(1, 1, 0.2, 1)
+polygon = PackedVector2Array(300, 300, 700, 300, 700, 600, 300, 600)
+
+[node name="R2" type="Polygon2D" parent="."]
+material = SubResource("M_neg")
+polygon = PackedVector2Array(300, 150, 1000, 150, 1000, 500, 300, 500)

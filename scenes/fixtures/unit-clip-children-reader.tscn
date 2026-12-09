@@ -1,3 +1,6 @@
+; The one variable: a screen reader in a CLIP_AND_DRAW owner.
+; copyPlan.test.ts checks the plan. No other golden reads the screen under a clip owner.
+
 [gd_scene format=3]
 
 [sub_resource type="Shader" id="S_neg"]

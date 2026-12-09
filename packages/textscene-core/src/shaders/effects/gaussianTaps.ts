@@ -23,15 +23,13 @@ export function pairedEdge(texel: Int, size: Int, origin: Int | number = 0): Int
 }
 
 /**
- * `copy.glsl`'s taps of `kernel` in Godot's order, as a float sum rounds by order (`copy.glsl:127-149`).
+ * `copy.glsl`'s plain gaussian taps in Godot's order, as a float sum rounds by order (`copy.glsl:127-133`).
  * @notPerFrame a pass is built once per renderer
  */
-export function blurredWith(kernel: readonly number[], tap: (offset: number) => Vec4): Vec4 {
-  const weighted = (offset: number) => tap(offset).mul(kernel[Math.abs(offset)]!);
-  const copyTaps = COPY_GAUSSIAN_KERNEL.length;
+export function blurred(tap: (offset: number) => Vec4): Vec4 {
+  const weighted = (offset: number) => tap(offset).mul(COPY_GAUSSIAN_KERNEL[Math.abs(offset)]!);
   let sum = weighted(0);
-  for (let step = 1; step < copyTaps; step++) sum = sum.add(weighted(step));
-  for (let step = 1; step < copyTaps; step++) sum = sum.add(weighted(-step));
-  for (let step = copyTaps; step < kernel.length; step++) sum = sum.add(weighted(step)).add(weighted(-step));
+  for (let step = 1; step < COPY_GAUSSIAN_KERNEL.length; step++) sum = sum.add(weighted(step));
+  for (let step = 1; step < COPY_GAUSSIAN_KERNEL.length; step++) sum = sum.add(weighted(-step));
   return sum as unknown as Vec4;
 }

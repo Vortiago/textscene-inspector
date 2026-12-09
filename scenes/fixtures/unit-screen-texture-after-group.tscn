@@ -1,3 +1,6 @@
+; The one variable: a screen reader after a CanvasGroup, which reads the group's buffer.
+; copyPlan.test.ts checks the group step. No other golden reads the screen after a group.
+
 [gd_scene format=3]
 
 [sub_resource type="Shader" id="S_neg"]

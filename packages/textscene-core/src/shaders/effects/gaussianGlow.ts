@@ -30,10 +30,7 @@ import { drawPassMesh } from '../template/compute/drawCompute.js';
 import { passMesh } from '../template/compute/emitComputePass.js';
 import { GLOW_FIREFLY_LUMA_WEIGHTS, GLOW_GAUSSIAN_KERNEL } from '../../godot/rendering/environment/glow.js';
 import type { ChainSource } from './effectDispatch.js';
-import { blurredWith, pairedEdge } from './gaussianTaps.js';
-
-/** The nine taps of `copy.glsl`'s glow kernel. */
-const blurred = (tap: (offset: number) => Vec4) => blurredWith(GLOW_GAUSSIAN_KERNEL, tap);
+import { pairedEdge } from './gaussianTaps.js';
 
 /** The bright pass of the first level, from the environment (`renderer_scene_render_rd.cpp:606`). */
 export interface GlowFirstPass {
@@ -79,6 +76,20 @@ const fireflyWeights = ({ luminanceCap }: Section) =>
   vec3(GLOW_FIREFLY_LUMA_WEIGHTS[0]!, GLOW_FIREFLY_LUMA_WEIGHTS[1]!, GLOW_FIREFLY_LUMA_WEIGHTS[2]!).div(
     max(luminanceCap, 6)
   );
+
+/**
+ * The nine taps of `copy.glsl`'s glow kernel, each pair summed together, which the glow goldens pin.
+ * @notPerFrame a pass is built once per renderer
+ */
+function blurred(tap: (offset: number) => Vec4): Vec4 {
+  let sum = tap(0).mul(GLOW_GAUSSIAN_KERNEL[0]!);
+  for (let step = 1; step < GLOW_GAUSSIAN_KERNEL.length; step++) {
+    sum = sum
+      .add(tap(step).mul(GLOW_GAUSSIAN_KERNEL[step]!))
+      .add(tap(-step).mul(GLOW_GAUSSIAN_KERNEL[step]!));
+  }
+  return sum as unknown as Vec4;
+}
 
 /**
  * `copy.glsl:99-152`: each fragment's cache load and horizontal pass, one row of the level.

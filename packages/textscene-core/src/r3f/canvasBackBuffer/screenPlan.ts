@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { OVER_EVERY_LAYER } from '../canvasKeyWindow';
 import { canvasKeyBound } from '../canvasPaintOrder';
 import { collects, windowIndexAt } from '../canvasGroup/groupWindow';
@@ -50,6 +50,9 @@ export function planScreen(
   into: ScreenPlan
 ): void {
   into.readGroups.clear();
+  view.setFromProjectionMatrix(
+    viewMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+  );
   listing.screen = screen;
   listing.camera = camera;
   listing.windows = windows;
@@ -75,12 +78,35 @@ function byKey(a: CopyPlanItem, b: CopyPlanItem): number {
 /** @perFrame */
 function listReader(reader: ScreenReader, object: THREE.Object3D): void {
   const key = drawnKeyOf(object, listing.camera);
-  if (key === null) return;
+  if (key === null || !isInView(object)) return;
   const group = groupAt(key);
   if (group) listing.readGroups.add(group);
   // A group buffer's draw reads the canvas drawn before the group (`renderer_canvas_render_rd.cpp:426-441`).
   reader.read(group ? listing.screen.behindGroup.texture : listing.screen.backBuffer.target.texture);
   listing.items.push({ key, layer: layerOf(key), isGrouped: group !== null, reads: reader });
+}
+
+/** The camera's view `planScreen` culls readers by, and scratch for a reader's placed rect. */
+const view = new THREE.Frustum();
+const viewMatrix = new THREE.Matrix4();
+const placedRect = new THREE.Box3();
+
+/**
+ * Godot culls an item whose rect misses the view (`renderer_canvas_cull.cpp:259`).
+ * @perFrame
+ */
+function isInView(object: THREE.Object3D): boolean {
+  const { children } = object;
+  if (children.length === 0) return isRectInView(object);
+  for (let i = 0; i < children.length; i++) if (isRectInView(children[i]!)) return true;
+  return false;
+}
+
+/** @perFrame */
+function isRectInView(object: THREE.Object3D): boolean {
+  const rect = (object as THREE.Mesh).geometry?.boundingBox;
+  if (!rect) return true;
+  return view.intersectsBox(placedRect.copy(rect).applyMatrix4(object.matrixWorld));
 }
 
 /** @perFrame */
@@ -126,7 +152,8 @@ function drawnKeyOf(object: THREE.Object3D, camera: THREE.Camera): number | null
   for (let at: THREE.Object3D | null = object; at; at = at.parent) {
     if (!at.visible) return null;
     if (at.userData[OVER_EVERY_LAYER]) return Number.POSITIVE_INFINITY;
-    if (key === null && (at as THREE.Group).isGroup) key = at.renderOrder;
+    // A CanvasLayer's group has a NaN order and keys its items by their parent, as `canvasKeyOf` does.
+    if (key === null && (at as THREE.Group).isGroup && !Number.isNaN(at.renderOrder)) key = at.renderOrder;
   }
   return key ?? 0;
 }

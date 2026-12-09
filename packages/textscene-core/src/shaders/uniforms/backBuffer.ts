@@ -1,5 +1,6 @@
 import { DataTexture, FloatType, RedFormat, Vector4, type Texture } from 'three';
 import { defaultTexture } from './defaultTextures.js';
+import { isRenderTargetStandIn } from './renderTargetStandIns.js';
 import {
   ceil,
   clamp,
@@ -57,6 +58,9 @@ interface PropertyReader {
   getNodeProperties(node: Node): { outputNode?: Node | null };
 }
 
+/** More halvings than any texture size has, so the window's own count wins. */
+const HALVINGS_PAST_ANY_SIZE = 32;
+
 const AS_STORED: BufferStore = { levels: 'base', readsStoredLevels: false };
 
 class ScreenTextureNode extends ShaderUvTextureNode {
@@ -69,9 +73,9 @@ class ScreenTextureNode extends ShaderUvTextureNode {
     anisotropy: 1,
   };
   store: BufferStore = AS_STORED;
-  /** The levels the bound texture holds, clamped past; read each draw, as a resize changes them. */
+  /** The levels Godot's bound texture holds: one for its render target, else every halving. */
   readonly storedLevels = uniform(1, 'int').onObjectUpdate(() =>
-    Math.max(this.value.mipmaps?.length ?? 0, 1)
+    isRenderTargetStandIn(this.value) ? 1 : HALVINGS_PAST_ANY_SIZE
   );
   /** A tap fetches one texel of a hand filter's footprint. */
   isTap = false;
