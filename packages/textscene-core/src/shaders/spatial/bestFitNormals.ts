@@ -6,11 +6,8 @@ import { COMPUTE_ATLAS_SIZE, computeOriginName, computeSizeName } from '../templ
 import { readAsStored } from '../language/readAsStored.js';
 import { drawOffscreen } from '../pipeline/drawOffscreen.js';
 import { shaderUvTexture } from '../uniforms/shaderUvTexture.js';
-import {
-  BEST_FIT_NORMALS_SIZE,
-  bestFitNormalsTable,
-  filledBestFitNormalsTable,
-} from '../pipeline/bestFitNormalsTable.js';
+import { bestFitNormalsTable, filledBestFitNormalsTable } from '../pipeline/bestFitNormalsTable.js';
+import { BEST_FIT_NORMALS_SIZE } from '../../godot/rendering/forwardClustered.js';
 
 const bestFitNormalPassOf = onlyPassFor('forward_clustered/best_fit_normal.glsl');
 

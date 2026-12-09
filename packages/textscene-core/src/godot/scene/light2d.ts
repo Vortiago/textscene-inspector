@@ -28,3 +28,6 @@ export const LIGHT_2D_SHADOW_FILTER_HINT_NAMES = labelEnumNames(Light2DShadowFil
   PCF5: 'PCF5',
   PCF13: 'PCF13',
 });
+
+/** `DirectionalLight2D::max_distance`'s initialiser (`scene/2d/light_2d.h:188`). */
+export const DIRECTIONAL_LIGHT_2D_DEFAULT_MAX_DISTANCE = 10000;

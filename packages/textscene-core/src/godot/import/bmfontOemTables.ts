@@ -1,9 +1,5 @@
-/**
- * The code pages a non-Unicode BMFont maps its characters through: for each OEM encoding, the
- * Unicode character of the bytes 0x80 to 0xFF (`scene/resources/font.cpp:1447-1461`, `_oem_to_unicode`).
- * U+FFFE marks a byte the code page leaves unassigned. The index is Godot's encoding number.
- */
-export const OEM_TO_UNICODE: readonly (readonly number[])[] = [
+/** Per OEM encoding, the Unicode of bytes 0x80 to 0xFF, U+FFFE where unassigned (`font.cpp:1447-1461`). */
+export const BMFONT_OEM_TO_UNICODE: readonly (readonly number[])[] = [
   // 0: EASTEUROPE (Latin 2, 0xEE)
   [
     0x20ac, 0xfffe, 0x201a, 0xfffe, 0x201e, 0x2026, 0x2020, 0x2021, 0xfffe, 0x2030, 0x0160, 0x2039, 0x015a,

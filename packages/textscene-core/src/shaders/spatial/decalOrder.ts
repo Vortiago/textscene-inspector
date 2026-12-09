@@ -8,8 +8,10 @@ import {
   transform3DOf,
   type Transform3D,
 } from '../../godot/math/transform3d.js';
+import { DECAL_MIN_SIZE } from '../../godot/scene/decal.js';
 import { distanceFade } from '../../godot/rendering/distanceFade.js';
 import type { Rgba } from '../../godot/math/math.js';
+import { MAX_DECALS } from '../../godot/rendering/decalAtlas.js';
 
 /** The four textures of a Decal, each an entry of the decal atlas. */
 export type DecalMap = 'albedo' | 'normal' | 'orm' | 'emission';
@@ -46,16 +48,10 @@ export interface DecalSource {
   mapRect(map: DecalMap): DecalRect | null;
 }
 
-/** `max_decals` (`texture_storage.h:348`). */
-export const MAX_DECALS = 512;
-
-/** `Decal::set_size` floors each component here (`decal.cpp:33-36`). */
-const MIN_SIZE = 0.001;
-
 /** The decal's half size, `decal_extents` (`texture_storage.cpp:3367`). */
 export function decalExtents({ size }: DecalLook, target: THREE.Vector3): THREE.Vector3 {
   return target
-    .set(Math.max(size.x, MIN_SIZE), Math.max(size.y, MIN_SIZE), Math.max(size.z, MIN_SIZE))
+    .set(Math.max(size.x, DECAL_MIN_SIZE), Math.max(size.y, DECAL_MIN_SIZE), Math.max(size.z, DECAL_MIN_SIZE))
     .multiplyScalar(0.5);
 }
 

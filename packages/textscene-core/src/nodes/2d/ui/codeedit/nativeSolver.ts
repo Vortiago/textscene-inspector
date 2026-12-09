@@ -27,16 +27,13 @@ import type { CodeEditProperties } from './types';
 import type { Rgba } from '../../../../godot/math/math';
 import { requiredThemeItem } from '../../../../r3f/controls/native/themeItems';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
+import {
+  CODE_EDIT_LINE_NUMBERS_MIN_DIGITS_DEFAULT,
+  CODE_EDIT_LINE_NUMBER_PADDING_DEFAULT,
+  CODE_EDIT_LINE_NUMBER_DIGITS_DEFAULT,
+} from '../../../../godot/scene/codeEdit';
 
-/** `line_numbers_min_digits`'s own default (`code_edit.h:114`). */
-const CODE_EDIT_LINE_NUMBERS_MIN_DIGITS_DEFAULT = 3;
-
-/** `line_number_padding`'s default: a space, not zero (`code_edit.h:115`). */
-const SPACE_PAD = ' ';
 const ZERO_PAD = '0';
-
-/** `line_number_digits`'s own default (`code_edit.h:113`), the count a CodeEdit keeps until something recomputes it. */
-const CODE_EDIT_LINE_NUMBER_DIGITS_DEFAULT = 1;
 
 /**
  * `CodeEdit::_text_changed` (`code_edit.cpp:3875`): `MAX(line_numbers_min_digits, std::log10(lc) + 1)`,
@@ -59,7 +56,10 @@ export function codeEditLineNumberText(
   zeroPad: boolean | undefined,
   numerals: Numerals
 ): string {
-  const padded = String(lineIndex + 1).padStart(digits, zeroPad ? ZERO_PAD : SPACE_PAD);
+  const padded = String(lineIndex + 1).padStart(
+    digits,
+    zeroPad ? ZERO_PAD : CODE_EDIT_LINE_NUMBER_PADDING_DEFAULT
+  );
   return formatControlNumber(padded, numerals);
 }
 

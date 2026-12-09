@@ -11,8 +11,7 @@
  * `tonemap.glsl` and `copy.glsl`, used under the MIT licence: see THIRD-PARTY-NOTICES.md.
  */
 
-/** The texels a level of the reduction averages in each axis (`luminance_reduce.glsl:7`). */
-const LUMINANCE_BLOCK = 8;
+import { LUMINANCE_REDUCE_BLOCK } from '../../godot/rendering/environment/luminance.js';
 
 /** The reduction's source: the frame for the first level, the level before it for the rest. */
 export const LUMINANCE_SOURCE_UNIFORM = 'godotLuminanceSource';
@@ -39,8 +38,8 @@ export function luminanceChainSizes(width: number, height: number): LuminanceLev
   let level = { width, height };
   do {
     level = {
-      width: Math.max(Math.floor(level.width / LUMINANCE_BLOCK), 1),
-      height: Math.max(Math.floor(level.height / LUMINANCE_BLOCK), 1),
+      width: Math.max(Math.floor(level.width / LUMINANCE_REDUCE_BLOCK), 1),
+      height: Math.max(Math.floor(level.height / LUMINANCE_REDUCE_BLOCK), 1),
     };
     sizes.push(level);
   } while (level.width !== 1 || level.height !== 1);
@@ -68,11 +67,11 @@ ${clamps ? `uniform float ${LUMINANCE_MIN_UNIFORM};\nuniform float ${LUMINANCE_M
 
 void main() {
   ivec2 sourceSize = textureSize(${LUMINANCE_SOURCE_UNIFORM}, 0);
-  ivec2 origin = ivec2(gl_FragCoord.xy) * ${LUMINANCE_BLOCK};
-  ivec2 extent = min(sourceSize - origin, ivec2(${LUMINANCE_BLOCK}));
+  ivec2 origin = ivec2(gl_FragCoord.xy) * ${LUMINANCE_REDUCE_BLOCK};
+  ivec2 extent = min(sourceSize - origin, ivec2(${LUMINANCE_REDUCE_BLOCK}));
   float sum = 0.0;
-  for (int y = 0; y < ${LUMINANCE_BLOCK}; y++) {
-    for (int x = 0; x < ${LUMINANCE_BLOCK}; x++) {
+  for (int y = 0; y < ${LUMINANCE_REDUCE_BLOCK}; y++) {
+    for (int x = 0; x < ${LUMINANCE_REDUCE_BLOCK}; x++) {
       if (x < extent.x && y < extent.y) {
         ivec2 position = origin + ivec2(x, y);
         vec3 texel = texelFetch(${LUMINANCE_SOURCE_UNIFORM}, ${texelAt}, 0).rgb;

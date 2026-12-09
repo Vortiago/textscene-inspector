@@ -8,11 +8,8 @@
  */
 import type { FontResource } from './types';
 import { perObject } from '@textscene/utils/perObject';
-import {
-  FACELESS_FONT,
-  MAX_FALLBACK_DEPTH,
-  hasGlyphs,
-} from '../../../r3f/controls/native/text/sceneFontResolution';
+import { FACELESS_FONT, hasGlyphs } from '../../../r3f/controls/native/text/sceneFontResolution';
+import { FONT_MAX_FALLBACK_DEPTH } from '../../../godot/scene/font';
 
 /**
  * The fonts each Godot class without a face tries, in Godot's order: the default theme context's
@@ -34,11 +31,7 @@ const resolutionOver = perObject((defaults: DefaultFonts): Resolution => ({
   resolved: new WeakMap(),
 }));
 
-/**
- * The walks of font graphs over one set of defaults. `resolved` holds each font a walk has
- * finished, so a default that two fonts or two paths reach resolves once. Only a cycle walks past
- * `MAX_FALLBACK_DEPTH`, and there the first walk to finish a font answers for the later ones.
- */
+/** `resolved` lets a default that two paths reach resolve once. In a cycle the first walk answers. */
 interface Resolution {
   readonly defaults: DefaultFonts;
   readonly resolved: WeakMap<FontResource, FontResource>;
@@ -64,7 +57,7 @@ function defaultOf(
   depth: number
 ): FontResource | null {
   const index = candidates.findIndex((candidate) => !isBaseCyclic(candidate, font));
-  if (index < 0 || depth >= MAX_FALLBACK_DEPTH) return FACELESS_FONT;
+  if (index < 0 || depth >= FONT_MAX_FALLBACK_DEPTH) return FACELESS_FONT;
   const chosen = candidates[index]!;
   return chosen && replaceDefaults(chosen, resolution, depth + 1);
 }

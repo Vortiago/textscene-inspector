@@ -86,3 +86,9 @@ export function gpuParticlesCollisionHeightFieldSize(
 export function gpuParticlesCollisionSdfCells(resolution: number): number {
   return 16 << resolution;
 }
+
+/** `gpu_particles_collision_3d.h:39,273`. */
+export const GPU_PARTICLES_COLLISION_3D_DEFAULT_CULL_MASK = 0xffffffff;
+
+/** The default radius (`gpu_particles_collision_3d.h:58,304`). */
+export const GPU_PARTICLES_COLLISION_SPHERE_3D_DEFAULT_RADIUS = 1;

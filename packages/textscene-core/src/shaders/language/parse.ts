@@ -7,7 +7,7 @@ import { rendererOf, type RenderingMethod } from '../preprocessor/renderingMetho
 import { ModeParser } from './parseModes.js';
 import { parseDeclaration } from './parseDeclaration.js';
 import { ShadingLanguageError } from './shadingLanguageError.js';
-import { parseVarying, varyingLimitRefusal, VaryingStages, VULKAN_VARYINGS } from './parseVarying.js';
+import { parseVarying, varyingLimitRefusal, VaryingStages } from './parseVarying.js';
 import { MODE_TABLES } from '../template/modeTables.generated.js';
 import { BlockScope, type Identifier } from './scope.js';
 import { callTarget, type FunctionSignature } from './parseCall.js';
@@ -32,6 +32,7 @@ import { TokenCursor } from './tokenCursor.js';
 import { isPrecisionToken, type Token } from './tokenizer.js';
 import { shapeOf } from './types.js';
 import { everyStatement, isReturn } from './treeWalk.js';
+import { VULKAN_VARYINGS } from '../../godot/rendering/vulkanDriver.js';
 
 /** The shader types in Godot's order (`shader_types.cpp:523`), from their `shader_type` rows. */
 const SHADER_TYPES = INSTRUCTION_TABLE.filter((row) => row.id.startsWith('shader_type ')).map((row) =>

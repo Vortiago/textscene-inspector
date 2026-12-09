@@ -10,6 +10,8 @@
  * See THIRD-PARTY-NOTICES.md.
  */
 
+import { GRAPH_FRAME_TITLE_LABEL_VARIATION } from '../../../../godot/scene/graphFrame.js';
+import { GRAPH_NODE_TITLE_LABEL_VARIATION } from '../../../../godot/scene/graphNode.js';
 import type { Rect2 } from '../../../../godot/math/rect2';
 import { HorizontalAlignment } from '../../../../godot/math/alignment';
 import { SIZE_EXPAND_FILL } from '../../../../godot/scene/control';
@@ -34,12 +36,10 @@ interface TitleLabelSpec {
   horizontalAlignment?: number;
 }
 
-/** `graph_node.cpp:1327-1330`. */
-export const GRAPH_NODE_TITLE_LABEL: TitleLabelSpec = { variation: 'GraphNodeTitleLabel' };
+export const GRAPH_NODE_TITLE_LABEL: TitleLabelSpec = { variation: GRAPH_NODE_TITLE_LABEL_VARIATION };
 
-/** `graph_frame.cpp:353-357`. */
 export const GRAPH_FRAME_TITLE_LABEL: TitleLabelSpec = {
-  variation: 'GraphFrameTitleLabel',
+  variation: GRAPH_FRAME_TITLE_LABEL_VARIATION,
   horizontalAlignment: HorizontalAlignment.HORIZONTAL_ALIGNMENT_CENTER,
 };
 

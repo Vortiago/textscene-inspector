@@ -20,3 +20,6 @@ export const CollisionType = {
   HEIGHT_FIELD: 3,
   '2D_SDF': 4,
 } as const;
+
+/** The frame rate of a trailed emitter with `fixed_fps` 0 (`particles_storage.cpp:1471-1478`). */
+export const PARTICLES_TRAIL_DEFAULT_FPS = 60;

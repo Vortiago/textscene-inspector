@@ -14,6 +14,7 @@ import {
 } from './godotLuminance';
 import { bicubicFilterGlsl } from '../../utils/bicubicFilterGlsl';
 import { glslFloat } from '../../utils/glslLiterals';
+import { GLOW_FIREFLY_LUMA_WEIGHTS_GLSL, GLOW_GAUSSIAN_KERNEL } from '../../godot/rendering/environment/glow';
 
 /** The texture a blur pass reads: the frame for level 0, the level before it for the rest. */
 export const BLUR_SOURCE_UNIFORM = 'sourceBuffer';
@@ -30,14 +31,8 @@ export function glowLevelUniform(level: number): string {
   return `godotGlowLevel${level}`;
 }
 
-/**
- * The five weights of `MODE_GLOW`'s gaussian (`copy.glsl:116`): the centre, then each step out.
- * They sum to one over the nine taps. Godot's plain blur has its own, narrower four.
- */
-const KERNEL = [0.2024, 0.179, 0.124, 0.0672, 0.0285];
-
 const BLUR_HEADER = /* glsl */ `
-const float kernel[5] = float[5](${KERNEL.map(glslFloat).join(', ')});
+const float kernel[5] = float[5](${GLOW_GAUSSIAN_KERNEL.map(glslFloat).join(', ')});
 
 // Godot loads the source 2x2 pixels at a time, clamping the even pixel of a pair into
 // [0, size - 2] and reading its odd partner one on (copy.glsl:99-105). Past an edge the
@@ -47,16 +42,13 @@ int godotGlowEdge(int pixel, int size) {
 }
 `;
 
-/** Godot's own luma weights for the firefly tonemap (`copy.glsl:110`). */
-const FIREFLY_LUMA_WEIGHTS = 'vec3(0.299, 0.587, 0.114)';
-
 /**
  * The tonemap that keeps one firefly from owning the first level: each source sample is divided
  * by `1 + luma / max(cap, 6)` before the blur and the blur is multiplied back after
  * (`copy.glsl:108-114`, `:183-185`). `max(cap, 6)` stops a small cap from weighting too hard.
  */
 function fireflyLumaGlsl(params: GlowParams): string {
-  return `${FIREFLY_LUMA_WEIGHTS} / ${glslFloat(Math.max(params.luminanceCap, 6))}`;
+  return `${GLOW_FIREFLY_LUMA_WEIGHTS_GLSL} / ${glslFloat(Math.max(params.luminanceCap, 6))}`;
 }
 
 /** One horizontal pass: nine taps, each a bilinear read at its pixel's centre, so 2x2 is a box. */

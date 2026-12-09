@@ -45,3 +45,15 @@ export function richTextLabelTypes(scale: number): DefaultThemeTypes {
     }),
   };
 }
+
+/** `theme->set_font("normal_font", "RichTextLabel", Ref<Font>())` (`default_theme.cpp:1194`). */
+export const RICH_TEXT_LABEL_NORMAL_FONT_KEY = 'normal_font';
+
+/** The key of the bold face (`default_theme.cpp:1195-1197`). */
+export const RICH_TEXT_LABEL_BOLD_FONT_KEY = 'bold_font';
+
+/** The shear of `Transform2D(1.0, 0.2, 0.0, 1.0, 0.0, 0.0)` (`default_theme.cpp:1399,1403`). */
+export const RICH_TEXT_LABEL_ITALIC_SKEW = 0.2;
+
+/** `variation_embolden` of the bold face (`default_theme.cpp:1394,1398`). */
+export const RICH_TEXT_LABEL_BOLD_EMBOLDEN = 1.2;

@@ -150,19 +150,11 @@ function canvasBoundaryRect(originX: number, originY: number, viewport: Rect2): 
   return { x: viewport.x - originX, y: viewport.y - originY, w: viewport.w, h: viewport.h };
 }
 
-/** `CanvasItem::get_anchorable_rect` (`canvas_item.h:414`). Only `Control` overrides it. */
-const NON_CONTROL_ANCHORABLE_RECT: Rect2 = { x: 0, y: 0, w: 0, h: 0 };
-
-/**
- * `Control::get_parent_anchorable_rect` (`control.cpp:685-711`) reads the direct
- * parent (`canvas_item.cpp:565-571`), so a node promoted past a non-Control
- * `CanvasItem` anchors against a zero rect. With no `CanvasItem` parent,
- * `parentRect` is already the viewport.
- */
+/** Past a non-Control `CanvasItem`, a node anchors on zero (`control.cpp:685`, `canvas_item.h:414`). */
 function parentAnchorableRect(n: SolveNode, parentRect: Rect2): Rect2 {
   // `Control::get_anchorable_rect` is `Rect2(Point2(), get_size())`
   // (`control.cpp:1563-1566`); the position never enters the anchor formula.
-  return n.skippedTransform ? NON_CONTROL_ANCHORABLE_RECT : parentRect;
+  return n.skippedTransform ? ZERO_RECT : parentRect;
 }
 
 // --- Phase 1: combined minimum size ------------------------------------------

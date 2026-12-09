@@ -5,9 +5,6 @@
  * Control's minimum size reads that. No THREE.
  */
 
-/** The `type` an AtlasTexture sub-resource declares. */
-export const ATLAS_TEXTURE_TYPE = 'AtlasTexture';
-
 /**
  * A rectangle in an atlas: left, top, width and height, top row first. An AtlasTexture's `region`
  * holds atlas pixels, and `fractionOfAtlas` returns fractions of the atlas.

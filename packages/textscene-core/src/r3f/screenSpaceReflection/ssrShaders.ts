@@ -6,6 +6,8 @@
  * a read of the frame three drew, and the scene's read of the result, turn the rows over.
  */
 
+import { SSR_ROUGHNESS_FADE } from '../../godot/rendering/forwardClustered.js';
+import { SSR_FILTER_WEIGHTS_GLSL } from '../../godot/rendering/environment/screenSpaceReflection.js';
 import { FETCH_OR_ZERO, GODOT_DEPTH, THREE_ROW } from '../screenSpaceEffects/frameGlsl.js';
 
 /** Folds Godot's dynamic flag out of a stored roughness (`screen_space_reflection.glsl:114-118`). */
@@ -133,12 +135,6 @@ void main() {
 `;
 
 /**
- * The roughness range over which the scene fades a reflection out (`scene_forward_clustered.glsl:2204`).
- * The trace draws none from its end.
- */
-export const ROUGHNESS_FADE = { start: 0.6, end: 0.7 } as const;
-
-/**
  * The trace (`screen_space_reflection.glsl`, cited as `:N`): from each smooth pixel, a ray along the
  * reflection through the depth pyramid, which reads the last frame where it hits, faded by its
  * screen length, its confidence and the screen's margin, and tone mapped. It writes the colour, and
@@ -240,7 +236,7 @@ void main() {
 		float roughness = storedRoughness( normal_roughness.w );
 
 		// :120-126
-		if ( roughness >= ${ROUGHNESS_FADE.end} ) {
+		if ( roughness >= ${SSR_ROUGHNESS_FADE.end} ) {
 			output_color = vec4( 0.0 );
 			output_mip_level = vec4( 0.0 );
 			return;
@@ -429,10 +425,6 @@ void main() {
 }
 `;
 
-/** Gaussian weights of the roughness filter (`screen_space_reflection_filter.glsl:20-27`). */
-const FILTER_WEIGHTS = `0.07130343198685299, 0.1315141208431224, 0.18987923288883812, 0.21460642856237303,
-	0.18987923288883812, 0.1315141208431224, 0.07130343198685299`;
-
 /** The taps on each side of the roughness filter's centre. */
 export const FILTER_RADIUS = 3;
 
@@ -442,7 +434,7 @@ const FILTER_TAPS = 2 * FILTER_RADIUS + 1;
 const FILTER_TAP_WEIGHT = /* glsl */ `
 uniform int mip_level;
 
-const float WEIGHTS[ ${FILTER_TAPS} ] = float[ ${FILTER_TAPS} ]( ${FILTER_WEIGHTS} );
+const float WEIGHTS[ ${FILTER_TAPS} ] = float[ ${FILTER_TAPS} ]( ${SSR_FILTER_WEIGHTS_GLSL} );
 
 float get_weight( vec4 c ) {
 	return mix( clamp( float( mip_level ) * 0.2, 0.0, 1.0 ), 1.0, c.a );
@@ -506,7 +498,7 @@ void main() {
  * A stored roughness from which the scene's own roughness is past the fade's end. A stored roughness
  * is the scene's within half a step of its 127, so one whole step past the end clears it.
  */
-const SHOWN_ROUGHNESS_LIMIT = `( ${ROUGHNESS_FADE.end} + 1.0 / 127.0 )`;
+const SHOWN_ROUGHNESS_LIMIT = `( ${SSR_ROUGHNESS_FADE.end} + 1.0 / 127.0 )`;
 
 /**
  * The half-size reflection at full size (`screen_space_reflection_resolve.glsl`): the four nearest

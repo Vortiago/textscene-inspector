@@ -1,15 +1,13 @@
 import { stripEdges } from '../../godot/string/string.js';
 import { isCharSpace, isCharWord } from './preprocessorChars.js';
 import { PreprocessorError } from './preprocessorError.js';
+import { SHADER_PREPROCESSOR_PASSES_AT_MOST } from '../../godot/rendering/shaderLanguage.js';
 
 export interface Define {
   readonly body: string;
   readonly arguments: readonly string[];
   readonly isBuiltIn: boolean;
 }
-
-// The 51st pass fails even when it expands nothing (shader_preprocessor.cpp:1019).
-const PASSES_AT_MOST = 50;
 
 /** The defines of one run. The sorted names last until the next `#define` or `#undef`. */
 export class Defines {
@@ -56,7 +54,8 @@ export function expandMacros(text: string, defines: Defines, line: number): stri
       expanded = once;
       didExpand = true;
     }
-    if (pass > PASSES_AT_MOST) throw new PreprocessorError('Macro expansion limit exceeded.', line);
+    if (pass > SHADER_PREPROCESSOR_PASSES_AT_MOST)
+      throw new PreprocessorError('Macro expansion limit exceeded.', line);
     if (!didExpand) return expanded;
   }
 }

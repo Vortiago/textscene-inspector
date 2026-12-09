@@ -4,9 +4,6 @@ import type { Aabb } from '../../../../godot/math/aabb';
 import type { GpuEmitter } from '../../../shared/gpuparticles/emitter';
 import type { GeometryInstance3DProperties } from '../../geometryinstance3d/types';
 
-/** `MAX_DRAW_PASSES` (`gpu_particles_3d.h`). */
-export const MAX_DRAW_PASSES = 4;
-
 export interface GPUParticles3DProperties extends GeometryInstance3DProperties {
   /**
    * `visibility_aabb`, the whole box of the instance (`particles_storage.cpp:691-696`). An

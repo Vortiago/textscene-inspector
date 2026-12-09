@@ -3,11 +3,10 @@ import { storedReal as f } from '../../godot/math/real.js';
 import type { DerivedProperties, NodeReads, StoredWrite } from './derivedProperty.js';
 import { dbToLinear, linearToDb } from './decibels.js';
 import { numberOf, realValue } from './valueOf.js';
-
-/** `video_stream_player.cpp:420-426`: a level this low sets the volume to silence. */
-const SILENT_BELOW_DB = -79;
-/** `get_volume_db` answers this for silence (`video_stream_player.cpp:428-434`). */
-const SILENCE_DB = -80;
+import {
+  VIDEO_STREAM_PLAYER_SILENT_BELOW_DB,
+  VIDEO_STREAM_PLAYER_SILENCE_DB,
+} from '../../godot/scene/videoStreamPlayer.js';
 
 /** VideoStreamPlayer's `volume`, kept exactly as written until `volume_db` is, as Godot keeps it. */
 export class VideoVolumeProperties implements DerivedProperties {
@@ -22,12 +21,14 @@ export class VideoVolumeProperties implements DerivedProperties {
     if (property !== 'volume') return undefined;
     if (this.volume !== null) return realValue(this.volume);
     const db = numberOf(stored('volume_db'));
-    return realValue(db < SILENT_BELOW_DB ? 0 : dbToLinear(db));
+    return realValue(db < VIDEO_STREAM_PLAYER_SILENT_BELOW_DB ? 0 : dbToLinear(db));
   }
 
   set(property: string, value: VariantValue): readonly StoredWrite[] | undefined {
     if (property !== 'volume') return undefined;
     this.volume = f(numberOf(value));
-    return [['volume_db', realValue(this.volume === 0 ? SILENCE_DB : linearToDb(this.volume))]];
+    return [
+      ['volume_db', realValue(this.volume === 0 ? VIDEO_STREAM_PLAYER_SILENCE_DB : linearToDb(this.volume))],
+    ];
   }
 }

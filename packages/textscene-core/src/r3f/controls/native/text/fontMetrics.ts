@@ -13,6 +13,10 @@ import type { SizedClusterOffsets } from './fallbackMarkPositioning';
 import type { RunGlyph, RunShaping } from './glyphRun';
 import type { SfntOutlines } from './sfntOutlines';
 import type { StrikeSize } from './strike/strikeSize';
+import {
+  SUBPIXEL_POSITIONING_ONE_HALF_MAX_SIZE,
+  SUBPIXEL_POSITIONING_ONE_QUARTER_MAX_SIZE,
+} from '../../../../godot/text/textServerEnums';
 
 /**
  * Which glyph-painting path a `FontMetrics` pairs with, since shaping is font-agnostic but
@@ -374,11 +378,6 @@ export function freeTypeTrueTypeSize(
 export function getFontOutlineScale(unitsPerEm: number, fontSizePx: number): number {
   return freeTypeSizeRequest(unitsPerEm, fontSizePx).xScale;
 }
-
-/** `servers/text/text_server.h:172`: the largest font size `SUBPIXEL_POSITIONING_AUTO` still positions subpixel-precisely. */
-const SUBPIXEL_POSITIONING_ONE_HALF_MAX_SIZE = 20;
-/** `servers/text/text_server.h:173`: the largest font size `SUBPIXEL_POSITIONING_AUTO` positions to a quarter pixel. */
-const SUBPIXEL_POSITIONING_ONE_QUARTER_MAX_SIZE = 16;
 
 /**
  * Godot's `scale != 1.0` (`text_server_adv.cpp:4082`): a fixed-size font drawn off its own size, or

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { DecalMap, DecalSource } from './decalOrder.js';
-import { DecalBuffer, DECAL_WORDS } from './decals.js';
+import { DecalBuffer } from './decals.js';
+import { DECAL_DATA_WORDS } from '../../godot/rendering/lightData.js';
 
 const RECT = { x: 0.25, y: 0.5, width: 0.125, height: 0.0625 };
 
@@ -55,7 +56,7 @@ describe("the decals buffer, as Godot's DecalData (light_data_inc.glsl)", () => 
     const buffer = packed([decal(new THREE.Vector3(0, 0, -8), { modulate: { r: 0.5, g: 1, b: 0, a: 0.5 } })]);
     const floats = floatsOf(buffer);
 
-    expect(buffer.words).toHaveLength(DECAL_WORDS);
+    expect(buffer.words).toHaveLength(DECAL_DATA_WORDS);
     expect(floats[19]).toBe(0.75);
     expect([...floats.slice(20, 24)]).toEqual([0.25, 0.5, 0.125, 0.0625]);
     expect([...floats.slice(24, 36)]).toEqual(new Array(12).fill(0));
@@ -94,7 +95,9 @@ describe("the decals buffer, as Godot's DecalData (light_data_inc.glsl)", () => 
     const offset = decal(new THREE.Vector3(0, 0, -12), { albedo_mix: 1, sorting_offset: 10 });
     const floats = floatsOf(packed([far, near, offset]));
 
-    expect([floats[19], floats[DECAL_WORDS + 19], floats[2 * DECAL_WORDS + 19]]).toEqual([1, 0.25, 0.5]);
+    expect([floats[19], floats[DECAL_DATA_WORDS + 19], floats[2 * DECAL_DATA_WORDS + 19]]).toEqual([
+      1, 0.25, 0.5,
+    ]);
   });
 
   it("leaves out a decal past its distance fade, and fades one inside it by Godot's smoothstep", () => {
@@ -105,7 +108,7 @@ describe("the decals buffer, as Godot's DecalData (light_data_inc.glsl)", () => 
     ]);
     const floats = floatsOf(buffer);
 
-    expect(buffer.words).toHaveLength(DECAL_WORDS);
+    expect(buffer.words).toHaveLength(DECAL_DATA_WORDS);
     expect(floats[39]).toBe(0.25);
     expect(floats[40]).toBe(1);
   });
@@ -115,7 +118,7 @@ describe("the decals buffer, as Godot's DecalData (light_data_inc.glsl)", () => 
     const drawn = decal(new THREE.Vector3(0, 0, -8));
     const buffer = packed([empty, drawn]);
 
-    expect(buffer.words).toHaveLength(2 * DECAL_WORDS);
+    expect(buffer.words).toHaveLength(2 * DECAL_DATA_WORDS);
     expect(buffer.boxes).toHaveLength(1);
     expect(buffer.boxes[0]!.transform).toBe(drawn.matrixWorld);
     expect(buffer.boxes[0]!.halfSize.toArray()).toEqual([1, 2, 1]);

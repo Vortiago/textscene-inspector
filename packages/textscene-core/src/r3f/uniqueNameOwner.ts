@@ -7,7 +7,7 @@
  */
 
 import type { RawNode, TscnNode } from '../parser/types.js';
-import { NO_OWNER, type HeadingsInsideInstance } from '../parser/nodeOwner.js';
+import { type HeadingsInsideInstance } from '../parser/nodeOwner.js';
 import { belowRoot, joinPath, parentPathOf, pathBetween, pathUnder } from '../utils/nodePath.js';
 import { UNIQUE_NODE_PREFIX, nodePathWalkNames, simplifiedNodePath } from '../godot/string/nodePath.js';
 import {
@@ -25,6 +25,7 @@ import {
   type LiveChildGroup,
   type LiveTreeContext,
 } from './liveSceneTree.js';
+import { PACKED_SCENE_NO_OWNER } from '../godot/scene/packedScene.js';
 
 export interface ClaimOwner {
   /** Live path of the node this owner's root renders at. */
@@ -237,7 +238,7 @@ function explicitOwnerPath(
   filePath: string,
   walk: OwnerWalk
 ): string | undefined {
-  const walked = owner === NO_OWNER ? undefined : ownerLivePath(filePath, owner, walk);
+  const walked = owner === PACKED_SCENE_NO_OWNER ? undefined : ownerLivePath(filePath, owner, walk);
   const walkFinds = walked !== undefined && (!ownerTrailFallback || !walkFindsNothing(walked, walk));
   if (walkFinds) return withContentTrailFollowed(walked, ownerContentTrail, walk);
   if (!ownerTrailFallback) return undefined;

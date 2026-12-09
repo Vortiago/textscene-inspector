@@ -32,6 +32,7 @@
  */
 
 import { storedReal as f } from '../../../godot/math/real.js';
+import { PARTICLES_TRAIL_DEFAULT_FPS } from '../../../godot/rendering/particlesFrameParams.js';
 import { settleFrameTime, settleSeconds } from '../cpuparticles/process';
 import type { GpuEmitter } from './emitter';
 
@@ -54,7 +55,7 @@ export interface TrailLayout {
 }
 
 export interface SettledGpuParticles {
-  /** The live particles in index order, {@link PARTICLE_FLOATS} floats each, one row a trail section. */
+  /** The live particles in index order, one row a trail section. */
   buffer: Float32Array;
   /** Each row's velocity, three floats (`particles.glsl` `velocity`). */
   velocity: Float32Array;
@@ -81,9 +82,8 @@ export function gpuFrameTime(emitter: GpuEmitter, isTrailed: boolean): number {
   return isTrailed ? 1.0 / trailFps(emitter) : settleFrameTime(emitter);
 }
 
-// Trails step at 60 fps for `fixed_fps` 0 (`particles_storage.cpp:1471-1478`).
-const TRAIL_FPS = 60;
-const trailFps = (emitter: GpuEmitter) => (emitter.fixedFps > 0 ? emitter.fixedFps : TRAIL_FPS);
+const trailFps = (emitter: GpuEmitter) =>
+  emitter.fixedFps > 0 ? emitter.fixedFps : PARTICLES_TRAIL_DEFAULT_FPS;
 
 /** `particles_storage.cpp:1484`. */
 export function trailDepth(emitter: GpuEmitter, trail: TrailRequest): number {

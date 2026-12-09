@@ -9,10 +9,8 @@ import {
   type TileGrid,
   type TileSetModel,
 } from '../../resources/tileset/types';
+import { TILE_MAP_LAYER_FP_ADJUST } from '../../godot/scene/tileMapLayer';
 import type { CanvasShaderCommand } from './canvasCommands';
-
-/** `TileMapLayer::FP_ADJUST` (`tile_map_layer.h:385`). */
-const FP_ADJUST = 0.00001;
 
 /** What the tile draw reads from the layer's TileSet. */
 export type TileSetDraw = TileGrid & Pick<TileSetModel, 'usesUvClipping'>;
@@ -50,8 +48,8 @@ function transformedDestRect(
   position: Vector2,
   size: Vector2
 ): Rect2 {
-  const w = size.x + FP_ADJUST;
-  const h = size.y + FP_ADJUST;
+  const w = size.x + TILE_MAP_LAYER_FP_ADJUST;
+  const h = size.y + TILE_MAP_LAYER_FP_ADJUST;
   const placed = transpose ? { x: h, y: w } : { x: w, y: h };
   const x = -0.5 * placed.x + centreOffset.x + position.x;
   const y = -0.5 * placed.y + centreOffset.y + position.y;

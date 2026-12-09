@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { compileFog } from './compileFog';
-import { DEFAULT_FOG_SHADER } from './fogShaders';
 import { disposeFog, type TranspiledFog } from './transpileFog';
+import { DEFAULT_FOG_SHADER } from '../../godot/rendering/environment/defaultFogShader';
 
 const compiled = (code: string) => compileFog(code, { file: 'res://f.gdshader' });
 

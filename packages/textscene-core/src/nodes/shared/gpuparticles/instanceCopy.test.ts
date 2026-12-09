@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { identityTransform3D, transform3DOf } from '../../../godot/math/transform3d';
 import { GpuDrawOrder, GpuTransformAlign } from '../../../godot/scene/particles3d';
-import { PARTICLE_FLOATS } from '../particles3d/particleBuffer';
 import { copyInstances, type InstanceCopy } from './instanceCopy';
 import type { SettledGpuParticles, TrailLayout } from './settle';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 interface HandParticle {
   origin?: [number, number, number];
@@ -20,7 +20,7 @@ function settled(
   trail: TrailLayout | null = null
 ): SettledGpuParticles {
   const sections = trail?.sections ?? 1;
-  const buffer = new Float32Array(particles.length * PARTICLE_FLOATS);
+  const buffer = new Float32Array(particles.length * PARTICLE_INSTANCE_FLOATS);
   const velocity = new Float32Array(particles.length * 3);
   particles.forEach(({ origin = [0, 0, 0], columns, velocity: v = [0, 0, 0] }, row) => {
     const [x, y, z] = columns ?? [
@@ -28,7 +28,7 @@ function settled(
       [0, 1, 0],
       [0, 0, 1],
     ];
-    const at = row * PARTICLE_FLOATS;
+    const at = row * PARTICLE_INSTANCE_FLOATS;
     buffer.set([x![0]!, y![0]!, z![0]!, origin[0]], at);
     buffer.set([x![1]!, y![1]!, z![1]!, origin[1]], at + 4);
     buffer.set([x![2]!, y![2]!, z![2]!, origin[2]], at + 8);
@@ -62,14 +62,14 @@ function request(overrides: Partial<InstanceCopy>): InstanceCopy {
 /** The index of each drawn particle, in draw order. */
 function drawnIndices(buffer: Float32Array): number[] {
   return Array.from(
-    { length: buffer.length / PARTICLE_FLOATS },
-    (_, row) => buffer[row * PARTICLE_FLOATS + 16]!
+    { length: buffer.length / PARTICLE_INSTANCE_FLOATS },
+    (_, row) => buffer[row * PARTICLE_INSTANCE_FLOATS + 16]!
   );
 }
 
 /** Column `column` of particle `row`'s basis. */
 function columnOf(buffer: Float32Array, row: number, column: number): number[] {
-  const at = row * PARTICLE_FLOATS + column;
+  const at = row * PARTICLE_INSTANCE_FLOATS + column;
   return [buffer[at]!, buffer[at + 4]!, buffer[at + 8]!];
 }
 
@@ -291,9 +291,9 @@ describe('copyInstances of a trail', () => {
   /** Six sections of a particle at height 2 flying up at 2 units a second, then the next particle. */
   const section = (z: number, y = 2): HandParticle => ({ origin: [0, y, z], velocity: [0, 2, 0] });
   const column = (buffer: Float32Array, row: number) => [
-    buffer[row * PARTICLE_FLOATS + 3]!,
-    buffer[row * PARTICLE_FLOATS + 7]!,
-    buffer[row * PARTICLE_FLOATS + 11]!,
+    buffer[row * PARTICLE_INSTANCE_FLOATS + 3]!,
+    buffer[row * PARTICLE_INSTANCE_FLOATS + 7]!,
+    buffer[row * PARTICLE_INSTANCE_FLOATS + 11]!,
   ];
   /** `translation` along Y from the mesh's bind pose `i`. */
   const bindPoses = Array.from({ length: 6 }, (_, i) =>

@@ -12,6 +12,7 @@ import { drawOffscreen } from '../../shaders/pipeline/drawOffscreen.js';
 import { PACK_ATLAS_DEPTH } from './atlasDepthMaterials.js';
 import { lightPoseMatrix } from './lightPose.js';
 import { positionalShadowAtlas } from './shadowAtlasTarget.js';
+import { OMNI_SHADOW_PARABOLOID_SIGNS } from '../../godot/rendering/lights/positionalShadow.js';
 
 /**
  * `cube_to_dp.glsl`'s fragment stage, which reads three's cube through a world direction. A depth
@@ -83,9 +84,6 @@ void main() {
 }
 `;
 
-/** The first paraboloid looks down the light's -Z, and the second down its +Z (`cube_to_dp.glsl`). */
-const PARABOLOID_SIGNS = [-1, 1] as const;
-
 /** Written only by `OmniShadowCopy.copy`, and valid only inside that call. */
 const scratchLightPose = new THREE.Matrix4();
 
@@ -121,8 +119,8 @@ export class OmniShadowCopy {
   /** @perFrame */
   private readonly drawParaboloids = (): void => {
     const uniforms = this.material.uniforms;
-    for (let paraboloid = 0; paraboloid < PARABOLOID_SIGNS.length; paraboloid++) {
-      uniforms.paraboloidSign!.value = PARABOLOID_SIGNS[paraboloid];
+    for (let paraboloid = 0; paraboloid < OMNI_SHADOW_PARABOLOID_SIGNS.length; paraboloid++) {
+      uniforms.paraboloidSign!.value = OMNI_SHADOW_PARABOLOID_SIGNS[paraboloid];
       this.drawInto(this.copyRenderer, this.copySlot, paraboloid);
     }
   };

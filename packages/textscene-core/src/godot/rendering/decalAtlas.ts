@@ -8,3 +8,6 @@ export const DECAL_ATLAS_BORDER = 1 << DECAL_ATLAS_MIPMAPS;
 
 /** The cells the base width starts at (`texture_storage.cpp:3064`). */
 export const DECAL_ATLAS_MIN_COLUMNS = 8;
+
+/** `max_decals` (`texture_storage.h:348`). */
+export const MAX_DECALS = 512;

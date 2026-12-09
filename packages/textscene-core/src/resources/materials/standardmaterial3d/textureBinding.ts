@@ -9,28 +9,18 @@ import * as THREE from 'three';
 import type { ViewSampler } from '../../textures/textureView';
 import { godotTextureFilterState, type TextureFilterState } from '../../textures/godotTextureFilter';
 import { FULL_UV_WINDOW, type UvWindow } from '../../../r3f/uvWindow';
-import { BASE_MATERIAL_3D_DEFAULTS } from '../../../godot/scene/baseMaterial3D';
+import {
+  BASE_MATERIAL_3D_DEFAULTS,
+  BASE_MATERIAL_3D_SLOT_READS_SOURCE_COLOR,
+} from '../../../godot/scene/baseMaterial3D.js';
 import { sourceColorSpace } from '../../textures/sourceColorSpace';
 import { UV2_CHANNEL } from '../../meshes/uv2';
 import { bottomUpV } from '../../../godot/math/uv';
 import type { StandardMaterial3DScalars, TextureSlot } from './types';
 
-/**
- * Whether each slot's sampler carries `source_color`, which reads a texture's sRGB view: albedo
- * (`scene/resources/material.cpp:969`), emission (:1066) and detail albedo (:1137). Every other
- * sampler reads raw. Exhaustive, so a new slot fails to compile until someone reads Godot's
- * shader. `textureBinding.md` has the shader chain and every sampler.
- */
-const SLOT_READS_SOURCE_COLOR: Readonly<Record<TextureSlot, boolean>> = {
-  albedo_texture: true,
-  emission_texture: true,
-  normal_texture: false,
-  roughness_texture: false,
-  metallic_texture: false,
-  ao_texture: false,
-  heightmap_texture: false,
-  anisotropy_flowmap: false,
-};
+/** Whether each slot's sampler carries `source_color`. Exhaustive: `textureBinding.md` lists each sampler. */
+const SLOT_READS_SOURCE_COLOR: Readonly<Record<TextureSlot, boolean>> =
+  BASE_MATERIAL_3D_SLOT_READS_SOURCE_COLOR;
 
 /**
  * The colour space `slot`'s sampler reads `texture` in. It overrides the producer's tag: sRGB only

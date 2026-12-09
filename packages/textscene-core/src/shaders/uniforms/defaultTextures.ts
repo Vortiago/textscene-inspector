@@ -1,28 +1,49 @@
 import { CubeTexture, Data3DTexture, DataArrayTexture, DataTexture, LinearFilter, type Texture } from 'three';
 import type { TextureKind } from '../language/types.js';
 import { DEFAULT_TEXELS, type DefaultTexture } from './samplerTextures.js';
-
-/** Godot's defaults are 4 by 4 texels of one level, 4 deep for a 3D texture (`texture_storage.cpp:85`). */
-const SIZE = 4;
+import { TEXTURE_STORAGE_DEFAULT_SIZE } from '../../godot/rendering/textureStorage.js';
 
 /** The texels of `count` faces or slices of 4 by 4, each texel `texel`. */
 function texels(texture: DefaultTexture, count: number): Uint8Array {
   const texel = DEFAULT_TEXELS[texture];
-  return Uint8Array.from({ length: SIZE * SIZE * count * 4 }, (_, index) => texel[index % 4]!);
+  return Uint8Array.from(
+    { length: TEXTURE_STORAGE_DEFAULT_SIZE * TEXTURE_STORAGE_DEFAULT_SIZE * count * 4 },
+    (_, index) => texel[index % 4]!
+  );
 }
 
 function created(kind: TextureKind, fill: DefaultTexture): Texture {
   switch (kind) {
     case 'flat':
-      return new DataTexture(texels(fill, 1), SIZE, SIZE);
+      return new DataTexture(texels(fill, 1), TEXTURE_STORAGE_DEFAULT_SIZE, TEXTURE_STORAGE_DEFAULT_SIZE);
     case 'volume':
-      return new Data3DTexture(texels(fill, SIZE), SIZE, SIZE, SIZE);
+      return new Data3DTexture(
+        texels(fill, TEXTURE_STORAGE_DEFAULT_SIZE),
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE
+      );
     case 'layers':
-      return new DataArrayTexture(texels(fill, 1), SIZE, SIZE, 1);
+      return new DataArrayTexture(
+        texels(fill, 1),
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        1
+      );
     case 'cubes':
-      return new DataArrayTexture(texels(fill, 6), SIZE, SIZE, 6);
+      return new DataArrayTexture(
+        texels(fill, 6),
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        TEXTURE_STORAGE_DEFAULT_SIZE,
+        6
+      );
     case 'cube':
-      return new CubeTexture(Array.from({ length: 6 }, () => new DataTexture(texels(fill, 1), SIZE, SIZE)));
+      return new CubeTexture(
+        Array.from(
+          { length: 6 },
+          () => new DataTexture(texels(fill, 1), TEXTURE_STORAGE_DEFAULT_SIZE, TEXTURE_STORAGE_DEFAULT_SIZE)
+        )
+      );
   }
 }
 

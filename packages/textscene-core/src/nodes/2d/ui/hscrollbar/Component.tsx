@@ -8,7 +8,7 @@ import type { NativeControlComponentProps } from '../../../../r3f/controls/Contr
 import { painterView, controlLayoutOrder } from '../../../../r3f/controls/native/solveTree';
 import { CanvasItemGroup } from '../../../../r3f/components/CanvasItemGroup';
 import { StyleBoxQuad } from '../../../../r3f/controls/native/StyleBoxQuad';
-import { rangeRatio, RANGE_DEFAULT_MAX, RANGE_DEFAULT_MIN, RANGE_DEFAULT_PAGE } from '../shared/range';
+import { rangeRatio, RANGE_DEFAULT_MAX, RANGE_DEFAULT_MIN } from '../shared/range';
 import { scrollBarBoxes } from '../shared/scrollBarBoxes';
 import {
   scrollBarGrabberGeometry,
@@ -16,6 +16,7 @@ import {
   scrollBarTrackRect,
 } from '../shared/scrollBarSolver';
 import type { HScrollBarProperties } from './types';
+import { RANGE_DEFAULT_PAGE } from '../../../../godot/scene/range';
 
 export function HScrollBar({ solveNode, tint, rect, renderOrder }: NativeControlComponentProps) {
   const props = painterView<HScrollBarProperties>(solveNode);

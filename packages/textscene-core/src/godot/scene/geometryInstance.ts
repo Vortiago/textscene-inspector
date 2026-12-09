@@ -11,3 +11,6 @@ export const GiMode = {
 
 /** Each GI mode by its integer, spelled as its constant without `GI_MODE_`. */
 export const GEOMETRY_INSTANCE_3D_GI_MODE_NAMES = enumNamesByValue(GiMode);
+
+/** Each `LightmapScale`'s texel scale (`visual_instance_3d.cpp:438-456`). */
+export const LIGHTMAP_SCALE_TEXEL_SCALES = [1, 2, 4, 8] as const;

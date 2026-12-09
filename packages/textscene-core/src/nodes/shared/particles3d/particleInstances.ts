@@ -9,11 +9,12 @@ import * as THREE from 'three';
 import { MATRIX_FLOATS, VEC4_FLOATS } from '../../../resources/meshes/multimesh/types';
 import { colouredInstances } from '../../../r3f/surfacedMeshDrawer/colouredInstances';
 import type { MeshInstances } from '../../../r3f/surfacedMeshDrawer/meshInstances';
-import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET, PARTICLE_FLOATS } from './particleBuffer';
+import { PARTICLE_COLOR_OFFSET, PARTICLE_CUSTOM_OFFSET } from './particleBuffer';
+import { PARTICLE_INSTANCE_FLOATS } from '../../../godot/scene/cpuParticles.js';
 
 /** The particle count of `buffer`. */
 function particleCount(buffer: Float32Array): number {
-  return buffer.length / PARTICLE_FLOATS;
+  return buffer.length / PARTICLE_INSTANCE_FLOATS;
 }
 
 /** `buffer` as the instances the surfaced mesh drawer draws a mesh at. */
@@ -39,7 +40,7 @@ function particleMatrices(buffer: Float32Array): Float32Array {
 
 /** Particle `i`'s transform as a matrix, written into `target`. */
 function particleMatrix(target: THREE.Matrix4, buffer: Float32Array, i: number): THREE.Matrix4 {
-  const at = i * PARTICLE_FLOATS;
+  const at = i * PARTICLE_INSTANCE_FLOATS;
   return target.set(
     buffer[at]!,
     buffer[at + 1]!,
@@ -66,7 +67,7 @@ export function particleSlices(buffer: Float32Array, offset: number, width: numb
   const slices = new Float32Array(count * width);
   for (let i = 0; i < count; i++) {
     slices.set(
-      buffer.subarray(i * PARTICLE_FLOATS + offset, i * PARTICLE_FLOATS + offset + width),
+      buffer.subarray(i * PARTICLE_INSTANCE_FLOATS + offset, i * PARTICLE_INSTANCE_FLOATS + offset + width),
       i * width
     );
   }

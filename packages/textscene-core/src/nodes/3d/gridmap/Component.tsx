@@ -24,10 +24,11 @@ import { usePathResolution } from '../../../resources/useSubOrExtResource';
 import type { MeshLibraryItem } from '../../../resources/meshlibrary/types';
 import type { Transform3D } from '../../../godot/math/transform3d';
 import type { GridMapProperties } from './types';
-import { decodeGridMapCells, ORTHO_BASES, type GridMapCell } from './cellData';
+import { decodeGridMapCells, type GridMapCell } from './cellData';
 import { wireGizmoProgram } from '../../../r3f/components/wireGizmoProgram';
 import { transform3DToMatrix } from '../../../r3f/nodeTreeTransforms';
 import { isLocalToScene } from '../../../resources/textures/viewporttexture/localToScene.js';
+import { GRID_MAP_ORTHO_BASES } from '../../../godot/scene/gridMap.js';
 
 /** Where each cell sits in the grid, and how much its mesh scales. */
 type CellGrid = Pick<GridMapProperties, 'cellSize' | 'cellCenter' | 'cellScale'>;
@@ -56,7 +57,7 @@ function cellOrigin(cell: GridMapCell, { cellSize, cellCenter }: Omit<CellGrid, 
  * (`modules/gridmap/grid_map.cpp:685-687,696`).
  */
 function cellMatrix(cell: GridMapCell, grid: CellGrid, meshTransform: Transform3D | null): THREE.Matrix4 {
-  const basis = ORTHO_BASES[cell.rot] ?? ORTHO_BASES[0]!;
+  const basis = GRID_MAP_ORTHO_BASES[cell.rot] ?? GRID_MAP_ORTHO_BASES[0]!;
   const orient = new THREE.Matrix4().set(
     basis[0]!,
     basis[1]!,

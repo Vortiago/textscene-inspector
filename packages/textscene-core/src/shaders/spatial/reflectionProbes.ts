@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Binding } from '../uniforms/bindingTable.js';
 import { SCENE_DATA } from './sceneDataBlock.js';
+import { REFLECTION_DATA_WORDS } from '../../godot/rendering/lightData.js';
 
 /** A ReflectionProbe as its row reads it (`light_storage.cpp:1786-1825`). */
 export interface ReflectionProbe {
@@ -34,20 +35,17 @@ export interface ReflectionProbes {
   readonly renderExposure: number | null;
 }
 
-/** `ReflectionData`'s words in std430 (`light_data_inc.glsl:37-55`). */
-const REFLECTION_WORDS = 36;
-
 /** The `reflections` buffer of `probes`, seen from a camera at `cameraWorld`. */
 export function reflectionWords(
   probes: readonly ReflectionProbe[],
   cameraWorld: THREE.Matrix4,
   renderExposure: number | null
 ): Uint32Array {
-  const words = new Uint32Array(probes.length * REFLECTION_WORDS);
+  const words = new Uint32Array(probes.length * REFLECTION_DATA_WORDS);
   const floats = new Float32Array(words.buffer);
   const localMatrix = new THREE.Matrix4();
   probes.forEach((probe, index) => {
-    const at = index * REFLECTION_WORDS;
+    const at = index * REFLECTION_DATA_WORDS;
     const { size, originOffset, ambient } = probe;
     floats.set([size.x / 2, size.y / 2, size.z / 2, probe.atlasLayer], at);
     floats.set([originOffset.x, originOffset.y, originOffset.z], at + 4);

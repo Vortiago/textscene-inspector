@@ -3,11 +3,11 @@
  * A gizmo line is a `LineSegments`. Test-only: the `testing/` directories under `src` are excluded
  * from the build.
  */
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../../godot/editors/editorSettings.js';
 import { describe, expect, it } from 'vitest';
 import type * as THREE from 'three';
 import { computeWorldBoundingBox } from '../bounds';
 import { godotColorToLinear } from '../godotColor';
-import { INSTANTIATED_GIZMO_COLOUR } from '../gizmo/gizmoVariant';
 import type { GizmoDrawnFor } from '../hooks/useGizmoState';
 import { lineMaterials, lineOpacities, type TestRenderer } from './GizmoScene';
 
@@ -60,7 +60,7 @@ export function describeGizmoToggle(label: string, { mount, nodePath, drawnFor }
  * grey, at its alpha, times 0.3 while the node is not selected (`node_3d_editor_gizmos.cpp:907-920`).
  */
 export function describeInstantiatedGizmo(label: string, { mount, nodePath, drawnFor }: GizmoNodeCase): void {
-  const grey = godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray();
+  const grey = godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray();
   const instantiated = { instantiated: true, showGizmos: true };
 
   describe(`${label} instantiated gizmo`, () => {
@@ -68,7 +68,7 @@ export function describeInstantiatedGizmo(label: string, { mount, nodePath, draw
       const renderer = await mount({ ...instantiated, selectedPath: nodePath });
       expect(lineOpacities(renderer).length).toBeGreaterThan(0);
       for (const opacity of lineOpacities(renderer))
-        expect(opacity).toBeCloseTo(INSTANTIATED_GIZMO_COLOUR.a, 10);
+        expect(opacity).toBeCloseTo(EDITOR_GIZMO_INSTANTIATED_COLOR.a, 10);
       for (const material of lineMaterials(renderer)) expect(material.color.toArray()).toEqual(grey);
     });
 

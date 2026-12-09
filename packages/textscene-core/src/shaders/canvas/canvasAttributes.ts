@@ -29,6 +29,7 @@ import {
   instancingFlags,
 } from './canvasMultiMesh.js';
 import type { CanvasDraw, CanvasVariant } from './transpileCanvas.js';
+import { MESH_DEFAULT_COLOR, MESH_DEFAULT_UV } from '../../godot/rendering/meshStorage.js';
 
 /** The vertex arrays of `Item::CommandPolygon`, or of one surface of a mesh. */
 export interface CanvasVertexArrays {
@@ -92,10 +93,6 @@ export function attributesVariant(primitive: CanvasPrimitive): CanvasVariant {
   return primitive === 'lines' || primitive === 'line_strip' ? 'attributes_lines' : 'attributes';
 }
 
-/** The default vertex buffers of a missing array (`mesh_storage.cpp:86-157`). */
-const DEFAULT_COLOR = [1, 1, 1, 1];
-const DEFAULT_UV = [0, 0];
-
 /**
  * `request_polygon` (`renderer_canvas_render_rd.cpp:104-300`): default buffers, and the custom arrays read.
  * @canonical The vertex attributes of a canvas polygon or mesh surface
@@ -121,8 +118,9 @@ export function attributesGeometry(
   );
   const colorOf = (index: number) => colors[colors.length === 1 ? 0 : index];
   const colorValues = colors.length > 0 ? points.flatMap((_, index) => channels(colorOf(index)!)) : null;
-  geometry.setAttribute('color_attrib', floats(colorValues ?? repeated(DEFAULT_COLOR, count), 4));
-  const uvValues = uvs.length === count ? uvs.flatMap(({ x, y }) => [x, y]) : repeated(DEFAULT_UV, count);
+  geometry.setAttribute('color_attrib', floats(colorValues ?? repeated(MESH_DEFAULT_COLOR, count), 4));
+  const uvValues =
+    uvs.length === count ? uvs.flatMap(({ x, y }) => [x, y]) : repeated(MESH_DEFAULT_UV, count);
   geometry.setAttribute('uv_attrib', floats(uvValues, 2));
   customsRead.forEach((custom) => {
     const values = customLanesRead(arrays, custom);

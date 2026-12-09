@@ -36,17 +36,6 @@ export interface SkinLayout {
 }
 
 /**
- * Godot `Mesh.PrimitiveType` (`servers/rendering_server.h`: POINTS 0, LINES 1, LINE_STRIP 2,
- * TRIANGLES 3, TRIANGLE_STRIP 4). Any other value reads no way, and a LINES surface read as
- * triangles fabricates faces.
- */
-export const PRIMITIVE_POINTS = 0;
-export const PRIMITIVE_LINES = 1;
-export const PRIMITIVE_LINE_STRIP = 2;
-export const PRIMITIVE_TRIANGLES = 3;
-export const PRIMITIVE_TRIANGLE_STRIP = 4;
-
-/**
  * Byte geometry of one surface's buffers, mirroring Godot's
  * `RenderingServer::mesh_surface_make_offsets_from_format`. Every byte size is
  * decided here, so a format combination is described once.

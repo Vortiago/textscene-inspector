@@ -48,3 +48,6 @@ const TerrainMode = {
 } as const;
 
 export const TERRAIN_MODE_NAMES = enumNamesByValue(TerrainMode);
+
+/** `(next_scene_id % 1073741823) + 1`: the ids wrap at 2 ** 30 (`tile_set.cpp:5741`). */
+export const TILE_SET_MAX_SCENE_ID = 1073741823;

@@ -4,24 +4,21 @@
  * (`scene_forward_clustered.glsl:2177-2208`).
  */
 
+import { SSR_ROUGHNESS_FADE } from '../../godot/rendering/forwardClustered.js';
 import { installChunkEdits } from '../shaderPatch/chunkPatch.js';
 import { installLitUniform } from '../shaderPatch/litUniform.js';
 import { installGodotIndirectSpecular } from '../godotIndirectSpecular.js';
 import { installNormalRoughnessPrepass } from '../screenSpaceEffects/prepassChunk.js';
 import { SCREEN_SPACE_READ } from '../screenSpaceEffects/screenSpaceState.js';
 import { reflectionSlot, SSR_UNIFORM } from './ssrUniforms.js';
-import { ROUGHNESS_FADE } from './ssrShaders.js';
 
 const { reflection } = SSR_UNIFORM;
 
-/**
- * The fade keeps a reflection whole up to `ROUGHNESS_FADE.start` and none from its end, where the
- * trace draws nothing (`:2204`). The caller checks that the render shows its reflection.
- */
+/** The fade keeps a reflection whole up to `SSR_ROUGHNESS_FADE.start`, and none from its end (`:2204`). */
 const SSR_FUNCTIONS = /* glsl */ `
 uniform highp sampler2D ${reflection};
 float godotSsrRoughnessFade( float roughness ) {
-	return smoothstep( 0.0, 1.0, 1.0 - clamp( ( roughness - ${ROUGHNESS_FADE.start} ) / ( ${ROUGHNESS_FADE.end} - ${ROUGHNESS_FADE.start} ), 0.0, 1.0 ) );
+	return smoothstep( 0.0, 1.0, 1.0 - clamp( ( roughness - ${SSR_ROUGHNESS_FADE.start} ) / ( ${SSR_ROUGHNESS_FADE.end} - ${SSR_ROUGHNESS_FADE.start} ), 0.0, 1.0 ) );
 }
 
 vec4 godotScreenSpaceReflection( float roughness ) {

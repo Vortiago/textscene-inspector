@@ -3,6 +3,7 @@
  * the sweep line and offset wireframe ported from shape_cast_3d.cpp:498-515, the wireframe from
  * Shape3D::get_debug_mesh_lines. The node's own debug material never varies.
  */
+import { EDITOR_GIZMO_INSTANTIATED_COLOR } from '../../../../godot/editors/editorSettings.js';
 import { describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import ReactThreeTestRenderer from '@react-three/test-renderer';
@@ -16,7 +17,7 @@ import { createPendingProbe } from '../../../../resources/testing/pendingProbe';
 import { createFakeResourceLoader } from '../../../../resources/testing/createFakeResourceLoader';
 import { SceneResourcesProvider } from '../../../../r3f/SceneResourcesContext';
 import { godotColorToLinear } from '../../../../r3f/godotColor';
-import { INSTANTIATED_GIZMO_COLOUR, gizmoAlpha } from '../../../../r3f/gizmo/gizmoVariant';
+import { gizmoAlpha } from '../../../../r3f/gizmo/gizmoVariant';
 import { DEFAULT_COLLISION_DEBUG_COLOR, debugShapeColour } from '../../shared/debugColor';
 import {
   describeGizmoToggle,
@@ -187,8 +188,8 @@ describe('<ShapeCast3D> disabled gizmo', () => {
   it('draws both parts in the grey Godot fetches alone while disabled, selected and unselected', async () => {
     for (const selectedPath of [null, 'Cast']) {
       const renderer = await renderCast(selectedPath, { enabled: 'false' });
-      const expected = godotColorToLinear(INSTANTIATED_GIZMO_COLOUR).toArray();
-      const disabledOpacity = gizmoAlpha('unselected', INSTANTIATED_GIZMO_COLOUR.a);
+      const expected = godotColorToLinear(EDITOR_GIZMO_INSTANTIATED_COLOR).toArray();
+      const disabledOpacity = gizmoAlpha('unselected', EDITOR_GIZMO_INSTANTIATED_COLOR.a);
       for (const material of lineMaterials(renderer)) {
         expect(material.color.toArray()).toEqual(expected);
         expect(material.opacity).toBe(disabledOpacity);

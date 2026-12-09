@@ -18,6 +18,7 @@ import { dictNumberEntries } from '../../../../godot/variant/variantParser';
 import type { OpentypeCoordinates } from './fontMetrics';
 import { NO_FACE_SPACING, type FaceSpacing } from './fontSpacing';
 import { perObject } from '@textscene/utils/perObject';
+import { FONT_MAX_FALLBACK_DEPTH } from '../../../../godot/scene/font';
 
 export type FileWithBytes = FontFileResource & { bytes: ArrayBuffer };
 type FileWithBitmap = FontFileResource & { bitmap: BitmapFont };
@@ -31,9 +32,6 @@ export const hasGlyphs = (file: FontFileResource): file is FileWithBytes | FileW
 
 /** What no font, a `SystemFont` and a `FontVariation` with no `base_font` draw: the bundled font. */
 export const BUNDLED_FACE = Symbol('bundled face');
-
-/** Godot's `MAX_FALLBACK_DEPTH` (`font.h:93`): a deeper chain of fonts is a cycle. */
-export const MAX_FALLBACK_DEPTH = 64;
 
 /** What a font whose every default is itself draws: no face, so Godot gives it no RID (`font.cpp:3675-3694`). */
 export const NO_FACE = Symbol('no face');
@@ -85,7 +83,7 @@ function hasOwnFace(font: FontResource | null): boolean {
 
 /** `Font::_update_rids_fb` (`font.cpp:104-117`): `font` where it has a face, then its `fallbacks` and theirs, depth first. */
 function pushFallbacks(font: FontResource, depth: number, chain: FontResource[]): void {
-  if (depth > MAX_FALLBACK_DEPTH) return;
+  if (depth > FONT_MAX_FALLBACK_DEPTH) return;
   if (hasOwnFace(font)) chain.push(font);
   for (const fallback of font.fallbacks) pushFallbacks(fallback, depth + 1, chain);
 }

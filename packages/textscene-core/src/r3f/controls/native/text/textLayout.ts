@@ -40,6 +40,8 @@ import { scriptRunIds } from './scriptRuns';
 import { resolveParagraphBidi } from './bidi';
 import { isDrawnRtl } from './textBidiOptions';
 import type { StructuredTextRange } from '../../../../godot/text/structuredText';
+import { LABEL_PARAGRAPH_TERMINATOR } from '../../../../godot/scene/label.js';
+import { LineBreakFlag } from '../../../../godot/text/textServerEnums.js';
 
 /**
  * Narrows a parsed `autowrap_mode` to the enum, else returns `fallback`, as leniently as
@@ -160,11 +162,7 @@ export interface ShapeTextOptions {
    * of `tabStopsPx`, so a paragraph with none has no tab alignment.
    */
   tabStopsPxAt?: (paragraphStart: number) => readonly number[];
-  /**
-   * `Label.autowrap_trim_flags`. Only `BREAK_TRIM_START_EDGE_SPACES` (64) and
-   * `BREAK_TRIM_END_EDGE_SPACES` (128) are read, not `BREAK_TRIM_INDENT` (32). Undefined turns both
-   * trims on (`label.h:45`).
-   */
+  /** Only the edge-space trims, 64 and 128, are read. Undefined turns both on (`label.h:45`). */
   autowrapTrimFlags?: number;
   /**
    * `BREAK_MANDATORY`: a hard break starts a new line. It defaults to true, as every `Label` sets it.
@@ -179,10 +177,6 @@ export interface ShapeTextOptions {
    */
   preserveControl?: boolean;
 }
-
-/** `TextServer::LineBreakFlag` subset this module reads (`servers/text/text_server.h:113-120`). */
-const BREAK_TRIM_START_EDGE_SPACES = 1 << 6;
-export const BREAK_TRIM_END_EDGE_SPACES = 1 << 7;
 
 /** One glyph's placement within its line, in target-font-size px. */
 export interface GlyphPlacement {
@@ -1254,7 +1248,6 @@ function shapedTextGetLineBreaks(
     if (lWidth > 0 && width_ + adv > lWidth && lastSafeBreak >= 0) {
       const curSafeBrk = lastSafeBreak;
 
-      // BREAK_TRIM_START_EDGE_SPACES and BREAK_TRIM_END_EDGE_SPACES walk start and end off edge spaces.
       let startPos = prevSafeBreak;
       let endPos = lastSafeBreak;
       while (trim.start && trimNext && startPos < endPos && isSpaceOrBreak(startPos)) startPos += 1;
@@ -1336,9 +1329,6 @@ function shapedTextGetLineBreaks(
   return lines;
 }
 
-/** `String::chr(0x200B)`, the per-paragraph terminator `Label::_shape` appends (`label.cpp:164`). */
-const PARAGRAPH_TERMINATOR = '\u200b';
-
 interface ShapedParagraph {
   text: string;
   /** Index of this paragraph's first character in the whole (post-uppercase) text. */
@@ -1415,8 +1405,12 @@ export function shapeText(text: string, options: ShapeTextOptions): TextLayoutRe
   const transformed = uppercase ? upperCaseFor(text, language) : text;
   const flags = { ...breakFlagsForAutowrap(autowrapMode), mandatory: breakMandatory };
   const trim = {
-    start: autowrapTrimFlags === undefined ? true : (autowrapTrimFlags & BREAK_TRIM_START_EDGE_SPACES) !== 0,
-    end: autowrapTrimFlags === undefined ? true : (autowrapTrimFlags & BREAK_TRIM_END_EDGE_SPACES) !== 0,
+    start:
+      autowrapTrimFlags === undefined
+        ? true
+        : (autowrapTrimFlags & LineBreakFlag.TRIM_START_EDGE_SPACES) !== 0,
+    end:
+      autowrapTrimFlags === undefined ? true : (autowrapTrimFlags & LineBreakFlag.TRIM_END_EDGE_SPACES) !== 0,
   };
   // AUTOWRAP_OFF never soft-wraps: force an unconstrained width regardless of
   // what the caller passed, so only the hard-break branch can
@@ -1432,7 +1426,7 @@ export function shapeText(text: string, options: ShapeTextOptions): TextLayoutRe
     // The terminator is in the shaped text but not the source. It takes the style of the separator
     // it stands for, as RichTextLabel shapes it in the font of its newline (`rich_text_label.cpp:643`).
     const sourceIndex = (i: number): number => para.offset + Math.min(i, para.text.length);
-    const paraText = para.terminated ? para.text + PARAGRAPH_TERMINATOR : para.text;
+    const paraText = para.terminated ? para.text + LABEL_PARAGRAPH_TERMINATOR : para.text;
     const paragraphBidi = { direction, language, bidiOverride, ...paragraphBidiAt?.(para.offset) };
     const indentPx = paragraphIndentPx?.(para.offset) ?? 0;
     // A paragraph inset past the box wraps nowhere, as a box of no width does.

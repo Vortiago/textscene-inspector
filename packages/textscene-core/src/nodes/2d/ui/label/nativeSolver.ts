@@ -58,6 +58,7 @@ import {
 } from '../../../../godot/text/textServerEnums';
 import { controlBidiOptions } from '../../../../r3f/controls/native/text/textBidiOptions';
 import { FALLBACK_THEME_CONSTANT } from '../../../../godot/scene/theme';
+import { LABEL_PARAGRAPH_SEPARATOR } from '../../../../godot/scene/label.js';
 
 /** Label reads `theme_override_font_sizes/font_size` and `theme_override_colors/font_color`. */
 const LABEL_THEME_KEYS: TextThemeKeys = { sizeKey: 'font_size', colorKey: 'font_color' };
@@ -70,13 +71,6 @@ const LABEL_THEME_FONT_KEY = 'font';
 
 /** Label's `paragraph_spacing`: the default theme sets none, so a lookup ends at the fallback theme. */
 const LABEL_PARAGRAPH_SPACING_PX = FALLBACK_THEME_CONSTANT;
-
-/**
- * `Label.paragraph_separator`'s default (`label.cpp:158`, `c_unescape`'d). Label splits on it
- * before line-breaking and shapes each paragraph alone, so an empty paragraph stays a blank
- * line (`ShapeTextOptions.paragraphSeparator`).
- */
-export const LABEL_PARAGRAPH_SEPARATOR = '\n';
 
 /** This Label's theme font size and colour (`resolveTextTheme`). */
 export function labelTextTheme(n: ShareNode, props: TextThemeProps): ResolvedTextTheme {

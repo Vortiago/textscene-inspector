@@ -4,7 +4,7 @@ import type { ParsedHeading } from '../../../../parser/utils';
 import { parseNode2D } from '../../../base/node2d/parser';
 import { floatOr, boolOr, enumOr, intOr } from '../../../../parser/valueParsers';
 import { colorOr } from '../../../../utils/colorParser';
-import { LIGHT_2D_RANGE_DEFAULTS } from './types';
+import { LIGHT_2D_RANGE_DEFAULTS } from '../../../../godot/scene/light2dRange.js';
 import type { Light2DProperties } from './types';
 import { Light2DBlendMode, Light2DShadowFilter } from '../../../../godot/scene/light2d';
 

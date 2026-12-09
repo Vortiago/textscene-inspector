@@ -319,7 +319,7 @@ the point of use, for example `nodes/physics/shared/debugColor.ts`,
 The native (WebGL) Control renderer's CheckBox, OptionButton, SplitContainer-family,
 CheckButton, FoldableContainer, TextEdit/CodeEdit, TabBar and ColorPicker/
 ColorPickerButton painters need the same indicator glyphs Godot's editor bakes into its
-built-in dark theme. Rather than redraw approximations, `packages/textscene-core/src/r3f/controls/native/themeIcons.ts`
+built-in dark theme. Rather than redraw approximations, `packages/textscene-core/src/godot/scene/defaultTheme/icons.ts`
 embeds unmodified copies of the actual SVG files, base64-encoded as `data:` URLs, from
 Godot 4.6.3's `scene/theme/icons/`. At theme scale 1 the previewer draws Godot's own ThorVG
 raster of each icon instead: `packages/textscene-core/src/r3f/controls/native/themeIconRasters.generated.ts`

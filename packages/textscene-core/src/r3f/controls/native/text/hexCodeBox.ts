@@ -10,6 +10,11 @@
  */
 import { round as godotRound } from '../../../../godot/math/math';
 import type { Vector2 } from '../../../../godot/math/vector';
+import {
+  HEX_CODE_BOX_CELLS_HIGH,
+  HEX_CODE_BOX_ASCENT,
+  HEX_DIGIT_SEGMENTS,
+} from '../../../../godot/text/hexCodeBox';
 
 // Pure geometry in `shaped_text_draw`'s pen-relative space: `(0, 0)` is the glyph's
 // advance-box origin on the baseline, and the box extends up and right from it
@@ -31,15 +36,6 @@ function hexCodeBoxCells(
   return { byteWidth, spacer, cellPx: hexCodeBoxCellPx(fontSizePx) };
 }
 
-/** The cells of a hex-code box frame, top to bottom (`text_server.cpp:742`). */
-export const HEX_CODE_BOX_CELLS_HIGH = 15;
-
-/** The part of a hex-code box above the baseline (`text_server_adv.cpp:6894`, `text_server.cpp:781`). */
-export const HEX_CODE_BOX_ASCENT = 0.85;
-
-/** The part of a hex-code box below the baseline, which grows its line's descent (`text_server_adv.cpp:6892`). */
-export const HEX_CODE_BOX_DESCENT = 0.15;
-
 /** `sz` (`text_server.cpp:740`): the pixels of one cell of a hex-code box. */
 export function hexCodeBoxCellPx(fontSizePx: number): number {
   return Math.max(1, godotRound(fontSizePx / HEX_CODE_BOX_CELLS_HIGH));
@@ -54,11 +50,6 @@ export function hexCodeBoxAdvanceSize(fontSizePx: number, codepoint: number): Ve
   const { byteWidth, spacer, cellPx } = hexCodeBoxCells(fontSizePx, codepoint);
   return { x: (4 + 3 * byteWidth + spacer + 1) * cellPx, y: HEX_CODE_BOX_CELLS_HIGH * cellPx };
 }
-
-/** `text_server.cpp:745-767`: the bitmask of a 7-segment digit's rectangles (top/upper-right/lower-right/bottom/lower-left/upper-left/middle), one entry per hex nibble 0x0-0xF. */
-const HEX_DIGIT_SEGMENTS = [
-  0x7e, 0x30, 0x6d, 0x79, 0x33, 0x5b, 0x5f, 0x70, 0x7f, 0x7b, 0x77, 0x1f, 0x4e, 0x3d, 0x4f, 0x47,
-];
 
 /** `TextServer::_draw_hex_code_box_number` (`:745-767`), one digit at `(x, y)`, cell size `sz`. */
 function hexDigitRects(x: number, y: number, sz: number, nibble: number): HexCodeBoxRect[] {

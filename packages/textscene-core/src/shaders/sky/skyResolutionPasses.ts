@@ -1,10 +1,8 @@
 import * as THREE from 'three';
 import { skyDraws, type SkyDraw, type TranspiledSky } from './transpileSky.js';
+import { SKY_PASS_MIN_SCREEN_SIZE } from '../../godot/rendering/environment/skyRadianceUpdate.js';
 
 export type SkyPassResolution = 'half' | 'quarter';
-
-/** Godot sizes the passes from a screen of at least 4 by 4 (`sky.cpp:996-997`). */
-const MIN_SCREEN = 4;
 
 /** Each pass in draw order, its size as a power of two under the target's (`sky.cpp:1433`, `:1449`). */
 const PASSES = [
@@ -68,7 +66,10 @@ export class SkyResolutionPasses {
   ): void {
     const target = this.targets[resolution];
     if (!target) return;
-    target.setSize(Math.max(size.x, MIN_SCREEN) >> shift, Math.max(size.y, MIN_SCREEN) >> shift);
+    target.setSize(
+      Math.max(size.x, SKY_PASS_MIN_SCREEN_SIZE) >> shift,
+      Math.max(size.y, SKY_PASS_MIN_SCREEN_SIZE) >> shift
+    );
     const pass = this.sky[resolution];
     if (!pass) return;
     this.scene.add(pass.mesh);

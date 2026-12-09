@@ -5,6 +5,7 @@ import { SOFT_LOW_QUALITY_RADIUS } from '../../godot/rendering/lights/softShadow
 import { ClusterElement, WIDE_SPOT_ANGLE_THRESHOLD_DEG } from '../../godot/rendering/clusterElement.js';
 import type { ClusterBox } from './cluster/cluster.js';
 import type { PairedLights } from './packedSpecialisation.js';
+import { LIGHT_DATA_WORDS } from '../../godot/rendering/lightData.js';
 
 /** An omni or spot light's shadow in its slot of the positional shadow atlas. */
 export interface PositionalShadow {
@@ -55,9 +56,6 @@ export interface PositionalLight {
   /** The projector texture in the sRGB decal atlas, nothing for none. */
   readonly projectorRect?: THREE.Vector4;
 }
-
-/** `LightData`'s words in std430 (`light_data_inc.glsl:5-30`). */
-const LIGHT_WORDS = 48;
 
 /** `omni_lights` and `spot_lights`, each nearest the camera first (`light_storage.cpp:818-826`). */
 export interface PositionalLightWords {
@@ -127,12 +125,12 @@ function lightOrigin(light: PositionalLight): THREE.Vector3 {
 
 /** @perFrame */
 function lightRows(lights: readonly PositionalLight[], cameraWorld: THREE.Matrix4): Uint32Array {
-  const words = new Uint32Array(lights.length * LIGHT_WORDS);
+  const words = new Uint32Array(lights.length * LIGHT_DATA_WORDS);
   const floats = new Float32Array(words.buffer);
   const view = cameraWorld.clone().invert();
   for (let index = 0; index < lights.length; index++) {
     const light = lights[index]!;
-    const row = new LightRow(words, floats, index * LIGHT_WORDS);
+    const row = new LightRow(words, floats, index * LIGHT_DATA_WORDS);
     row.writeLight(light, view);
     if (light.shadow) row.writeShadow(light, light.shadow, cameraWorld);
     if (light.projectorRect) row.writeProjector(light.isSpot, light.projectorRect);

@@ -22,7 +22,6 @@ import type {
 import { fitChildInRect, hasFlag, isSortableControl } from '../shared/fitChildInRect';
 import {
   SCROLL_HINT_HORIZONTAL_WIDTH,
-  SCROLL_HINT_VERTICAL_HEIGHT,
   scrollBarPlacement,
   scrollBarThicknesses,
   type ScrollBarPlacement,
@@ -35,9 +34,10 @@ import type { Vector2 } from '../../../../godot/math/vector';
 import { SizeFlags } from '../../../../godot/scene/control';
 import { ScrollContainerScrollHintMode, ScrollMode } from '../../../../godot/scene/gui';
 import { clampRangeValue } from '../shared/range';
-
-/** `scrollbar_h_separation`/`scrollbar_v_separation` default to 0 (`scroll_container.h:104-105`), and the table sets them only for `Tree`. */
-const SCROLLBAR_SEPARATION = 0;
+import {
+  SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT,
+  SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
+} from '../../../../godot/scene/scrollContainer';
 
 /** The four content insets `_get_margins` returns, spelled by side rather than as Godot's `Rect2(left, top, right, bottom)` packing. */
 interface ScrollContainerMargins {
@@ -101,13 +101,17 @@ export const scrollContainerMinimumSize: MinimumSizeFn = (n, ctx) => {
   if (hMode === ScrollMode.DISABLED) {
     x = largest.x;
     if (vMode === ScrollMode.SHOW_ALWAYS || vMode === ScrollMode.RESERVE) {
-      x += scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth + SCROLLBAR_SEPARATION;
+      x +=
+        scrollBarThicknesses(internalScrollBarBoxes(n)).verticalWidth +
+        SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT;
     }
   }
   if (vMode === ScrollMode.DISABLED) {
     y = largest.y;
     if (hMode === ScrollMode.SHOW_ALWAYS || hMode === ScrollMode.RESERVE) {
-      y += scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight + SCROLLBAR_SEPARATION;
+      y +=
+        scrollBarThicknesses(internalScrollBarBoxes(n)).horizontalHeight +
+        SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT;
     }
   }
 
@@ -160,7 +164,12 @@ function scrollContainerHints(
   const showHorizontal = scroll.x > 1 || hBelowMax;
 
   if (showVertical) {
-    const rectAt = (y: number): Rect2 => ({ x: 0, y, w: size.x * 2, h: SCROLL_HINT_VERTICAL_HEIGHT });
+    const rectAt = (y: number): Rect2 => ({
+      x: 0,
+      y,
+      w: size.x * 2,
+      h: SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT,
+    });
     const wantsTopLeft =
       mode === ScrollContainerScrollHintMode.ALL || mode === ScrollContainerScrollHintMode.TOP_AND_LEFT;
     const wantsBottomRight =
@@ -173,7 +182,7 @@ function scrollContainerHints(
       bottomRight:
         !showHorizontal && wantsBottomRight && vBelowMax
           ? {
-              rect: rectAt(size.y - SCROLL_HINT_VERTICAL_HEIGHT),
+              rect: rectAt(size.y - SCROLL_CONTAINER_SCROLL_HINT_VERTICAL_HEIGHT),
               vertical: true,
               flipH: false,
               flipV: true,
@@ -273,8 +282,8 @@ export function scrollContainerScrollBars(
   const vReserved = vVisible || vMode === ScrollMode.RESERVE;
 
   const contentSize: Vector2 = {
-    x: innerW - (vReserved ? vThickness + SCROLLBAR_SEPARATION : 0),
-    y: innerH - (hReserved ? hThickness + SCROLLBAR_SEPARATION : 0),
+    x: innerW - (vReserved ? vThickness + SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT : 0),
+    y: innerH - (hReserved ? hThickness + SCROLL_CONTAINER_SCROLLBAR_SEPARATION_DEFAULT : 0),
   };
 
   // _update_scrollbar_position (scroll_container.cpp:284-308): each bar dodges the other bar

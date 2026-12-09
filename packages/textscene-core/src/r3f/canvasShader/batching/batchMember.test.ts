@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_CANVAS_SHADER } from '../../../shaders/canvas/defaultCanvasShader';
 import { CanvasTextureBinding, GODOT_CANVAS_TEXTURE_STATE } from '../../../shaders/canvas/canvasTexture';
 import { transpileCanvasItem } from '../../../shaders/canvas/transpileCanvas';
 import { quadBatchGeometry } from '../../../shaders/canvas/canvasRect';
@@ -8,6 +7,7 @@ import { WHITE } from '../../../shaders/canvas/canvasInstance';
 import { writeDrawLights, type ItemLightBits } from '../../../shaders/canvas/canvasLights';
 import type { CanvasLightRows } from '../../lighting2d/lightRows';
 import { joinsBatch, type BatchMember } from './batchMember';
+import { DEFAULT_CANVAS_SHADER } from '../../../godot/rendering/defaultCanvasShader';
 
 /** The material of every item that names none. */
 const NO_MATERIAL = {};

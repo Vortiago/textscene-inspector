@@ -55,3 +55,9 @@ export function missingField(type: string, keys: readonly string[]): string | un
 export function hasBody(type: string): boolean {
   return type === 'node' || type === 'sub_resource' || type === 'resource';
 }
+
+/** The `parent=` of a node directly under the scene root (`resource_format_text.cpp:2018`). */
+export const TEXT_RESOURCE_ROOT_PARENT = '.';
+
+/** The last format with integer ids: version 3 introduced string ids (`resource_format_text.h:44`). */
+export const TEXT_RESOURCE_LAST_INTEGER_ID_FORMAT = 2;

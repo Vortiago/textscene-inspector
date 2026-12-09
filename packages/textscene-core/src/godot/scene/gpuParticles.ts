@@ -11,3 +11,6 @@ export const GPU_PARTICLES_DEFAULT_VISIBILITY_AABB: Aabb = Object.freeze({
   position: Object.freeze({ x: -4, y: -4, z: -4 }),
   size: Object.freeze({ x: 8, y: 8, z: 8 }),
 });
+
+/** The top of the `lifetime` range (`gpu_particles_3d.cpp:825`). */
+export const GPU_PARTICLES_3D_LIFETIME_MAX = 600;

@@ -102,3 +102,15 @@ export const ShadowCastingSetting = {
 
 /** Each `ShadowCastingSetting` name by its integer, as a validator or an inspector names it. */
 export const SHADOW_CASTING_SETTING_NAMES = enumNamesByValue(ShadowCastingSetting);
+
+/** The default margin of `canvas_item_set_canvas_group_mode` (`rendering_server.h:1636`). */
+export const CANVAS_ITEM_GROUP_MODE_DEFAULT_CLEAR_MARGIN = 5;
+
+/** `rendering/limits/time/time_rollover_secs` (`rendering_server.cpp:3700`). */
+export const DEFAULT_TIME_ROLLOVER_SECONDS = 3600;
+
+/** `LINEAR_MIPMAPS`, the default decal and light projector filter (`rendering_server.cpp:3804-3805`). */
+export const DEFAULT_DECAL_LIGHT_PROJECTOR_FILTER = 3;
+
+/** The default `rendering/textures/default_filters/texture_mipmap_bias` (`rendering_server.cpp:3803`). */
+export const DEFAULT_TEXTURE_MIPMAP_BIAS = 0;
