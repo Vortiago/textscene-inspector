@@ -58,7 +58,7 @@ import { recordCastsShadow } from '../materials/recordedOnMaterial.js';
 import type { RoughnessLimiter } from '../../godot/rendering/roughnessLimiter.js';
 import type { ShaderQuality } from '../../shaders/spatial/packedSpecialisation.js';
 import { NO_GI } from '../../shaders/spatial/lightmaps.js';
-import { shadowCastOf } from '../../shaders/pipeline/shadowCasters.js';
+import { casterViewportNow, shadowCastOf } from '../../shaders/pipeline/shadowCasters.js';
 import type { ScreenSpaceEffects } from '../../shaders/spatial/screenSpaceEffects.js';
 import { shownScreenSpaceEffects } from '../screenSpaceEffects/shownEffects.js';
 import { sceneShownDecals } from '../decal/useSceneDecals.js';
@@ -261,6 +261,8 @@ function sceneOf(
   if (sky) drawn.sky = sky;
   const shadowCast = shadowCastOf(material);
   if (shadowCast) drawn.shadowCast = shadowCast;
+  const shadowViewport = casterViewportNow();
+  if (shadowViewport) drawn.shadowViewport = shadowViewport;
   // The atlas holds GPU memory only while a shadow draws into it.
   if (hasShadow(directionalLights)) {
     drawn.directionalShadowAtlas = {

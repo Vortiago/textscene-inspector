@@ -26,6 +26,7 @@ interface WrittenScene {
   roughnessLimiter?: RoughnessLimiter;
   quality?: ShaderQuality;
   shadowCast?: ShadowCast;
+  shadowViewport?: THREE.Vector2;
 }
 
 function written({
@@ -36,6 +37,7 @@ function written({
   directionalShadowAtlas,
   quality,
   shadowCast,
+  shadowViewport,
 }: WrittenScene = {}) {
   const spatial = transpileSpatial(source);
   const camera = new THREE.PerspectiveCamera(75, 2, 0.05, 4000);
@@ -54,6 +56,7 @@ function written({
     roughnessLimiter,
     directionalShadowAtlas,
     ...(shadowCast && { shadowCast, drawsColour: false }),
+    ...(shadowViewport && { shadowViewport }),
   });
   specialiseSpatial(spatial, {
     fog,
@@ -547,6 +550,12 @@ describe('the scene of a shadow draw', () => {
   it("cuts alpha at the shadow pass's threshold, and at the prepass's outside it", () => {
     expect(written({ shadowCast: SUN }).value('opaque_prepass_threshold')).toBeCloseTo(0.1, 6);
     expect(written().value('opaque_prepass_threshold')).toBeCloseTo(0.99, 6);
+  });
+
+  it("sizes the viewport to the caster's shadow rectangle, and the screen to the atlas", () => {
+    const { value } = written({ shadowCast: SUN, shadowViewport: new THREE.Vector2(32, 16) });
+    expect((value('viewport_size') as THREE.Vector2).toArray()).toEqual([32, 16]);
+    expect((value('screen_pixel_size') as THREE.Vector2).toArray()).toEqual([1 / 128, 1 / 64]);
   });
 
   it('writes the paraboloid side, 0 outside a paraboloid', () => {

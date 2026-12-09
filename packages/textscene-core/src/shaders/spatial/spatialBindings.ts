@@ -93,6 +93,8 @@ export interface SpatialScene {
   readonly drawsColour?: boolean;
   /** The cast of a shadow draw, left out for any other draw. */
   readonly shadowCast?: ShadowCast;
+  /** A shadow draw's rectangle in texels, its viewport (`render_forward_clustered.cpp:2784`). */
+  readonly shadowViewport?: THREE.Vector2;
 }
 
 /** The back buffers of a frame: each null while the frame holds none, as Godot binds its default then. */
@@ -216,7 +218,8 @@ export const SCENE_BINDINGS: readonly Binding<SpatialFrame>[] = [
     uniform: VIEWPORT_SIZE,
     godot: 'render_scene_data_rd.cpp:130-131',
     /** @perFrame */
-    value: (scene) => new THREE.Vector2(scene.width, scene.height),
+    value: ({ shadowViewport, width, height }) =>
+      new THREE.Vector2(shadowViewport?.x ?? width, shadowViewport?.y ?? height),
   },
   {
     uniform: `${SCENE_DATA}.screen_pixel_size`,

@@ -1,4 +1,5 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
+import { perObject } from '@textscene/utils/perObject';
 import { setNodeObject } from './nodeObject.js';
 
 /** What one shadow pass draws a caster for: the atlas colour it keeps, its paraboloid and its pancake. */
@@ -25,6 +26,24 @@ const casts = new WeakMap<THREE.Material, ShadowCast>();
 /** Written only by `drawShadowCaster`, for the one draw it makes, and null outside it. */
 let casterCamera: THREE.Camera | null = null;
 
+/** Written only by `drawShadowCaster`: the size of the caster draw's viewport, read while `casterCamera` is set. */
+const casterViewport = new THREE.Vector2();
+
+/**
+ * The viewport three last set on a renderer, kept by its wrapped `state.viewport`: three gives no getter.
+ * @perFrame
+ */
+const viewportOf = perObject((renderer: THREE.WebGLRenderer): THREE.Vector4 => {
+  const gl = renderer.getContext();
+  const viewport = new THREE.Vector4().fromArray(gl.getParameter(gl.VIEWPORT) as Int32Array);
+  const setViewport = renderer.state.viewport;
+  renderer.state.viewport = (next) => {
+    viewport.copy(next);
+    setViewport(next);
+  };
+  return viewport;
+});
+
 /**
  * Draws `caster` through `camera`; three's node frame keeps the outer render's camera.
  * @perFrame
@@ -39,6 +58,8 @@ export function drawShadowCaster(
 ): void {
   // The scene three's own shadow draw passes: none (r187 `WebGLShadowMap.js:550`), typed as one.
   const scene = null as unknown as THREE.Scene;
+  const { z: width, w: height } = viewportOf(renderer);
+  casterViewport.set(width, height);
   casterCamera = camera;
   try {
     setNodeObject(renderer, object, caster);
@@ -55,6 +76,14 @@ export function drawShadowCaster(
  */
 export function casterCameraNow(): THREE.Camera | null {
   return casterCamera;
+}
+
+/**
+ * The size in texels of the shadow rectangle the caster draw in progress fills, null outside one.
+ * @perFrame
+ */
+export function casterViewportNow(): THREE.Vector2 | null {
+  return casterCamera && casterViewport;
 }
 
 /** Sets the caster of each cast of `material`'s surfaces, or none for the pass's shared default. */
